@@ -67,6 +67,33 @@ pub struct Frame {
 pub struct Video {
     info: Info,
     shared: Arc<Shared>,
+    opening: Opening,
+}
+
+/// What a reader of the file is opened with.
+#[derive(Clone, Debug)]
+struct Opening {
+    path: PathBuf,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+impl Opening {
+    fn open(&self, closing: &Arc<Closing>) -> Result<(Reader, Opened), Error> {
+        Reader::open(&self.path, &self.device, &self.queue, closing)
+    }
+
+    /// Starts the thread that reads, which runs `body`.
+    fn spawn(&self, body: impl FnOnce() + Send + 'static) -> Result<(), Error> {
+        thread::Builder::new()
+            .name("sigil video".to_owned())
+            .spawn(body)
+            .map(drop)
+            .map_err(|problem| Error::NotFound {
+                path: self.path.clone(),
+                reason: format!("no thread could be started to read it: {problem}"),
+            })
+    }
 }
 
 /// What the video and its thread both hold.
@@ -98,46 +125,90 @@ impl Video {
     /// work of its own to `queue`, always before a frame that needs it is
     /// given.
     pub fn open(path: impl AsRef<Path>, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Self, Error> {
-        let path = path.as_ref().to_owned();
-        let (device, queue) = (device.clone(), queue.clone());
+        let opening = Opening {
+            path: path.as_ref().to_owned(),
+            device: device.clone(),
+            queue: queue.clone(),
+        };
         let (answer, opened) = mpsc::sync_channel(1);
-        let unopened = path.clone();
-        thread::Builder::new()
-            .name("sigil video".to_owned())
-            .spawn(move || {
-                // The reader is opened here because it stays on the thread
-                // it was opened on.
-                let closing = Arc::new(Closing::default());
-                let (mut reader, Opened { info, rounding }) = match Reader::open(&path, &device, &queue, &closing) {
-                    Ok(opened) => opened,
-                    Err(problem) => {
-                        let _ = answer.send(Err(problem));
-                        return;
-                    }
-                };
-                let shared = Arc::new(Shared {
-                    timeline: Mutex::new(Timeline::new(rounding)),
-                    changed: Condvar::new(),
-                    closing,
-                });
-                let video = Self {
-                    info,
-                    shared: Arc::clone(&shared),
-                };
-                if answer.send(Ok(video)).is_ok() {
-                    let _leaving = Leaving { shared: &shared, path };
-                    read(&mut reader, &shared);
+        let begun = opening.clone();
+        opening.spawn(move || {
+            // The reader is opened here because it stays on the thread
+            // it was opened on.
+            let closing = Arc::new(Closing::default());
+            let (mut reader, Opened { info, rounding }) = match begun.open(&closing) {
+                Ok(opened) => opened,
+                Err(problem) => {
+                    let _ = answer.send(Err(problem));
+                    return;
                 }
-            })
-            .map_err(|problem| Error::NotFound {
-                path: unopened.clone(),
-                reason: format!("no thread could be started to read it: {problem}"),
-            })?;
+            };
+            let shared = Arc::new(Shared {
+                timeline: Mutex::new(Timeline::new(rounding)),
+                changed: Condvar::new(),
+                closing,
+            });
+            let path = begun.path.clone();
+            let video = Self {
+                info,
+                shared: Arc::clone(&shared),
+                opening: begun,
+            };
+            if answer.send(Ok(video)).is_ok() {
+                let _leaving = Leaving {
+                    shared: &shared,
+                    path,
+                    problem: None,
+                };
+                read(&mut reader, &shared);
+            }
+        })?;
         opened.recv().unwrap_or_else(|_| {
             Err(Error::Damaged {
-                path: unopened,
+                path: opening.path,
                 reason: "the thread that opened it stopped".to_owned(),
             })
+        })
+    }
+
+    /// The same file opened once more, for a time shown beside this one's,
+    /// without waiting for it: what the file is is known. Why it could not
+    /// be opened again, should it not be, is answered to whoever asks it
+    /// for a frame.
+    pub fn another(&self) -> Result<Self, Error> {
+        let (rounding, looping) = {
+            let timeline = self.shared.timeline();
+            (timeline.rounding(), timeline.looping)
+        };
+        let mut timeline = Timeline::new(rounding);
+        timeline.looping = looping;
+        let shared = Arc::new(Shared {
+            timeline: Mutex::new(timeline),
+            changed: Condvar::new(),
+            closing: Arc::default(),
+        });
+        let (begun, expected, theirs) = (self.opening.clone(), self.info.clone(), Arc::clone(&shared));
+        self.opening.spawn(move || {
+            let mut leaving = Leaving {
+                shared: &theirs,
+                path: begun.path.clone(),
+                problem: None,
+            };
+            match begun.open(&theirs.closing) {
+                Ok((mut reader, opened)) if opened.info == expected => read(&mut reader, &theirs),
+                Ok(_) => {
+                    leaving.problem = Some(Error::Damaged {
+                        path: begun.path.clone(),
+                        reason: "it is no longer the file that was opened first".to_owned(),
+                    });
+                }
+                Err(problem) => leaving.problem = Some(problem),
+            }
+        })?;
+        Ok(Self {
+            info: self.info.clone(),
+            shared,
+            opening: self.opening.clone(),
         })
     }
 
@@ -159,8 +230,12 @@ impl Video {
     pub fn frame(&mut self, time: f64) -> Result<Frame, Error> {
         let mut timeline = self.want(time)?;
         loop {
-            if let Some(found) = timeline.exact() {
-                return found;
+            if timeline.exact().is_some() {
+                // Certain, so this is the exact one, and it is noted as
+                // given for a caller that does not wait after this.
+                if let Some(found) = timeline.latest()? {
+                    return Ok(found);
+                }
             }
             timeline = self.shared.wait(timeline);
         }
@@ -201,14 +276,17 @@ impl Drop for Video {
 struct Leaving<'a> {
     shared: &'a Shared,
     path: PathBuf,
+    /// Why it leaves, where that is known.
+    problem: Option<Error>,
 }
 
 impl Drop for Leaving<'_> {
     fn drop(&mut self) {
-        self.shared.timeline().stop(Error::Damaged {
+        let problem = self.problem.take().unwrap_or_else(|| Error::Damaged {
             path: std::mem::take(&mut self.path),
             reason: "the thread that read it stopped".to_owned(),
         });
+        self.shared.timeline().stop(problem);
         self.shared.changed.notify_all();
     }
 }

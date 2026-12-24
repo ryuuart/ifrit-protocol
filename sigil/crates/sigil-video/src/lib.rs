@@ -8,6 +8,9 @@
 //! which is what a live window asks. A thread of the video's own reads
 //! ahead of what was asked for.
 //!
+//! [`Moments`] is an open file shown at several times at once, with a
+//! [`Video`] for each of them.
+//!
 //! A [`Playback`] is the arithmetic between a clock and that timeline:
 //! where a video that loops, runs at another rate, is paused or was sought
 //! stands at a moment of the caller's clock. It knows no file and no
@@ -42,6 +45,7 @@ mod deliver;
 mod encoder;
 mod error;
 mod ffmpeg;
+mod moments;
 mod playback;
 mod reader;
 mod timeline;
@@ -51,6 +55,7 @@ mod writer;
 
 pub use coding::Coding;
 pub use error::Error;
+pub use moments::Moments;
 pub use playback::Playback;
 pub use video::{Frame, Info, Video};
 pub use wgpu;

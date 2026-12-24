@@ -7,7 +7,7 @@ const AHEAD: usize = 4;
 
 /// How far past the last frame read, in seconds, a time is still read on
 /// to. A time further on is sought, which begins again near it.
-const FAR: f64 = 1.0;
+pub(crate) const FAR: f64 = 1.0;
 
 /// Frames read one after another, none missing between them.
 #[derive(Debug)]
@@ -82,7 +82,7 @@ pub(crate) struct Timeline {
     run: Run,
     /// The frames from the file's start, read once its end has been.
     round: Option<Run>,
-    /// The frame a caller that does not wait was given last.
+    /// The frame given last, for a caller that does not wait.
     shown: Option<Frame>,
     runs: u64,
     /// Why nothing will be read any more, once the thread has stopped of
@@ -103,6 +103,11 @@ impl Timeline {
             runs: 0,
             stopped: None,
         }
+    }
+
+    /// How long before its own time a frame counts as begun.
+    pub(crate) fn rounding(&self) -> f64 {
+        self.rounding
     }
 
     /// Asks for the frame at `time`.

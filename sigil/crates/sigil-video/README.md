@@ -39,10 +39,13 @@ let written = writer.finish()?;
   gives the frame at a time exactly and waits for it; `try_frame` gives
   the newest one ready at or before the time and never waits for one to be
   decoded. Opening waits until the file's header has been read.
+- **`Moments`** is an open file shown at several times at once, with a
+  `Video` for each time shown together.
 - **`Frame`** is one picture: its texture and the time it is first shown.
 - **`Playback`** is the arithmetic from a clock to a time in the file, in
   the words of an HTML video element: a playback rate, looping, playing,
-  pausing, going to a time, having ended. It knows no file and no device,
+  pausing, going to a time, having ended. `within` says where a time past
+  either end of the file is shown. It knows no file and no device,
   and `Video` does not know it: a caller asks for the time it says.
 - **`Writer`** is a file being written. It is made from a path, whose name
   says the kind of file, and **`Settings`**: the size, the frame rate as a
@@ -164,6 +167,18 @@ wants a picture from the first moment asks `frame` once.
 
 One video is asked for one time at a time: two moments of one file shown
 at once, far apart, seek against each other, and are two videos.
+`another` opens the file of a video once more without waiting for it, since
+what the file is is known.
+
+`Moments` does this for whoever shows any number of times: it is asked for
+a time under a number, the turn, which says what is shown together, and
+hands each time to the video that reads toward it, whatever order they are
+asked in. The file is opened once more only where every video it holds is
+shown already in the turn, and no more than eight times. Past that a caller
+that waits has each frame by a seek, and one that does not is given what
+the video standing nearest shows. A video is let go once 120 turns have
+passed that did not ask for it, but for one, which stays as long as the
+`Moments` does.
 
 ## The texture
 

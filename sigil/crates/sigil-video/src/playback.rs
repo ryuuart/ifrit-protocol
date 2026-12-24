@@ -45,7 +45,13 @@ impl Playback {
 
     /// The time on the file's timeline at `clock`, from 0 to the duration.
     pub fn current_time(&self, clock: f64) -> f64 {
-        let position = self.position(clock);
+        self.within(self.position(clock))
+    }
+
+    /// A position that may lie past either end of the file, as the time on
+    /// its timeline that shows there: held at the end or, looping, come
+    /// round at the other.
+    pub fn within(&self, position: f64) -> f64 {
         if !self.looping {
             return position.clamp(0.0, self.duration);
         }
@@ -158,6 +164,10 @@ mod tests {
         let clock = (0..90).fold(0.0, |clock, _| clock + 1.0 / 30.0);
         assert!(clock != 3.0);
         assert!(playback.current_time(clock) < 1e-6);
+        // So does a position asked for by itself, before the start too.
+        assert_eq!((playback.within(7.5), playback.within(-0.5)), (1.5, 2.5));
+        playback.set_looping(0.0, false).unwrap();
+        assert_eq!((playback.within(7.5), playback.within(-0.5)), (3.0, 0.0));
     }
 
     #[test]
