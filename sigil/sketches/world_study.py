@@ -15,7 +15,7 @@ from math import cos, pi, radians, sin
 from sigil import kit, sketch
 from sigil.page import Element, Page, column, div, row, text
 from sigil.compositor import solid, stack
-from sigil.world import World, box, camera, dodecahedron, lathe, parametric, scene
+from sigil.world import World, box, camera, dodecahedron, lathe, material, parametric, scene
 
 INK, MUTED, RULE, PAPER = "#ebeee7", "#93a4aa", "#364550", "#141d25"
 WIDTH, HEIGHT = 1200, 820
@@ -79,9 +79,9 @@ class WorldStudy:
         glazes = [station[3] for station in STATIONS]
         # The forms are made once; each frame only turns them.
         self.forms = (
-            lathe(PROFILE, segments=64, color=glazes[0], roughness=0.45, double_sided=True),
-            parametric(knot, columns=180, rows=22, color=glazes[1], roughness=0.45, double_sided=True),
-            dodecahedron(0.52, color=glazes[2], roughness=0.45),
+            lathe(PROFILE, segments=64, material=material(glazes[0], roughness=0.45, double_sided=True)),
+            parametric(knot, columns=180, rows=22, material=material(glazes[1], roughness=0.45, double_sided=True)),
+            dodecahedron(0.52, material=material(glazes[2], roughness=0.45)),
         )
         # How each form stands on its plinth: its scale and the height of its centre.
         self.stands = ((1.0, 0.0), (0.42, -0.36), (1.0, -0.24))
@@ -94,8 +94,8 @@ class WorldStudy:
         for index, (x, form, (size, height)) in enumerate(zip((-2.05, 0.0, 2.05), self.forms, self.stands)):
             things.append(form.placed(at=(x, height, 0), rotate=(0, radians(time * 14), 0), scale=size,
                                       key=f"form-{index}"))
-            things.append(box(1.6, 0.18, 1.36, at=(x, -0.74, 0), color="#283642", roughness=0.9,
-                              key=f"plinth-{index}"))
+            things.append(box(1.6, 0.18, 1.36, at=(x, -0.74, 0), key=f"plinth-{index}",
+                              material=material("#283642", roughness=0.9)))
         self.world.render(scene(
             things,
             kit.three_point(radians(-35 + time * 8), radians(38), shadows=True),

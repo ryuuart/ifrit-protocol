@@ -18,7 +18,7 @@ from sigil import kit, shapes, sketch
 from sigil.elements import Tree, image
 from sigil.shapes import star
 from sigil.solids import extrude, lathe, read
-from sigil.world import World, facing, scene, shape
+from sigil.world import World, facing, material, scene, shape
 
 PALETTE = kit.PALETTE
 
@@ -58,7 +58,8 @@ class Solids:
         # Each solid is made once; a frame only turns it.
         with tempfile.TemporaryDirectory() as folder:
             self.shown = [
-                (World(264, 300), shape(make(), color=color, roughness=0.45, double_sided=label == "Vase"),
+                (World(264, 300),
+                 shape(make(), material=material(color, roughness=0.45, double_sided=label == "Vase")),
                  label, kit.source(make), caption)
                 for label, caption, color, make in solids(folder)
             ]

@@ -15,7 +15,7 @@ from math import cos, copysign, pi, radians, sin
 
 from sigil import motion, sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import Mesh, World, camera, instances, lamp, lumens, scene, shape
+from sigil.world import Mesh, World, camera, instances, lamp, lumens, material, scene, shape
 
 WIDTH, HEIGHT = 900, 460
 COUNT, PITCH = 7, 62
@@ -69,10 +69,11 @@ def light(bearing: float, elevation: float, strength: float):
 
 
 LIGHTS = [light(-34, 34, 2.6), light(56, 13.6, 0.9), light(146, 54.4, 1.4)]
-FLOOR = shape(superellipsoid((420, 10, 300), 8, 12, 8), at=(0, -12, 0), color=(0.20, 0.21, 0.24), roughness=0.7)
+FLOOR = shape(superellipsoid((420, 10, 300), 8, 12, 8), at=(0, -12, 0),
+              material=material((0.20, 0.21, 0.24), roughness=0.7))
 SLAB = superellipsoid((22, 30, 22), 3, 18, 12)
-COOL = shape(SLAB, color=(0.62, 0.68, 0.78), roughness=0.45)
-WARM = shape(SLAB, color=(0.86, 0.62, 0.34), roughness=0.38)
+COOL = shape(SLAB, material=material((0.62, 0.68, 0.78), roughness=0.45))
+WARM = shape(SLAB, material=material((0.86, 0.62, 0.34), roughness=0.38))
 
 
 def row(body, z: float, time: float, each: float, origin: str):

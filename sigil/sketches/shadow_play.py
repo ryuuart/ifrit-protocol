@@ -22,7 +22,7 @@ from math import cos, pi, radians, sin, tau
 
 from sigil import sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import World, box, camera, group, lamp, scene, sheet, sphere, spot, sun, torus
+from sigil.world import World, box, camera, group, lamp, material, scene, sheet, sphere, spot, sun, torus
 
 WIDTH, HEIGHT = 1280, 720
 LOOP = 8.0
@@ -33,16 +33,18 @@ STONES = []
 for index in range(7):
     angle, tall = pi * (0.15 + 0.7 * index / 6), 0.52 * (0.7 + 0.15 * (index % 3))
     STONES.append(box(0.52, tall, 0.52, at=(3 * cos(angle), tall / 2, 1.8 - 1.26 * sin(angle)),
-                      rotate=(0, angle, 0), color="#8a7f74", roughness=0.8))
+                      rotate=(0, angle, 0), material=material("#8a7f74", roughness=0.8)))
 
-SLAB = box(1.6, 2, 0.28, at=(3, 1, -2.6), rotate=(0, radians(-25), 0), color="#4e9a6a", roughness=0.8)
+SLAB = box(1.6, 2, 0.28, at=(3, 1, -2.6), rotate=(0, radians(-25), 0), material=material("#4e9a6a", roughness=0.8))
 FORMS = [
-    sheet(18, 13, rotate=(-pi / 2, 0, 0), color="#b9b2a6", roughness=0.8),
-    sheet(18, 7.6, at=(0, 3.8, -5.2), color="#9ea4ad", roughness=0.8),
-    box(0.84, 2.8, 0.84, at=(-4.2, 1.4, -2), rotate=(0, radians(20), 0), color="#c75b3c", roughness=0.8),
-    sphere(0.7, at=(-2.5, 0.7, -1.1), color="#3d6fc4", roughness=0.45),
+    sheet(18, 13, rotate=(-pi / 2, 0, 0), material=material("#b9b2a6", roughness=0.8)),
+    sheet(18, 7.6, at=(0, 3.8, -5.2), material=material("#9ea4ad", roughness=0.8)),
+    box(0.84, 2.8, 0.84, at=(-4.2, 1.4, -2), rotate=(0, radians(20), 0),
+        material=material("#c75b3c", roughness=0.8)),
+    sphere(0.7, at=(-2.5, 0.7, -1.1), material=material("#3d6fc4", roughness=0.45)),
     # Held in the air, so its shadow stands apart from it.
-    torus(0.62, 0.16, at=(0.6, 2.5, -1.5), rotate=(radians(70), 0, 0), color="#e2b33a", roughness=0.4),
+    torus(0.62, 0.16, at=(0.6, 2.5, -1.5), rotate=(radians(70), 0, 0),
+          material=material("#e2b33a", roughness=0.4)),
     STONES,
 ]
 
@@ -94,13 +96,15 @@ class ShadowPlay:
         self.forms, self.spotted, self.spotted_slab, self.slab, self.cube, self.bulb = (
             World(WIDTH, HEIGHT) for _ in range(6))
         self.slab.render(scene(SLAB, VIEW))
-        self.bulb.render(scene(sphere(0.1, at=LAMP, color=(1, 0.8, 0.55), unlit=True), VIEW, tonemap="none"))
+        bulb = sphere(0.1, at=LAMP, material=material((1, 0.8, 0.55), unlit=True))
+        self.bulb.render(scene(bulb, VIEW, tonemap="none"))
 
     def draw(self):
         time = self.context.clock.time % LOOP
         steady, moving = sun_and_lamp(tau * time / LOOP), circling(tau * time / LOOP)
         # The cube turns about its own upright axis, which leans toward the viewer.
-        cube = group(box(0.68, 0.68, 0.68, rotate=(0, radians(30 + 30 * time), 0), color="#d8d8de", roughness=0.3),
+        cube = group(box(0.68, 0.68, 0.68, rotate=(0, radians(30 + 30 * time), 0),
+                         material=material("#d8d8de", roughness=0.3)),
                      at=(-3.6, 3.3, 1.2), rotate=(radians(25), 0, 0))
         ambient = 0.06 * LUX
         self.forms.render(scene(FORMS, SLAB, steady, VIEW, ambient=ambient, tonemap="none"))

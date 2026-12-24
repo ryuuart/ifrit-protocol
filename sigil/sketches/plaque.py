@@ -19,7 +19,7 @@ from math import pi, radians, sin
 from sigil import Graphics, kit, motion, sketch
 from sigil.page import Element, Page, canvas, column, div, text
 from sigil.compositor import solid, stack
-from sigil.world import World, box, camera, group, scene, sheet, sun, texture
+from sigil.world import World, box, camera, group, material, scene, sheet, sun, texture
 
 WIDTH, HEIGHT = 960, 540
 PAGE = (768, 384)
@@ -83,12 +83,12 @@ class Plaque:
         arrival = motion.tween(time, radians(-90), 0.0, 1.6, easing="cubic-out")
         width, height, depth = PLATE
         plaque = group(
-            box(width, height, depth, color=STONE, roughness=0.85, key="slab"),
-            sheet(width, height, at=(0, 0, depth / 2 + 0.001), key="face",
-                  texture=painted["colour"],
-                  relief=painted["height"], relief_depth=5, relief_shoulder=5,
-                  metallic_texture=painted["metal"], roughness=0.7,
-                  emissive_texture=texture(self.glow, density=2), emissive_strength=4 + 5 * breath),
+            box(width, height, depth, key="slab", material=material(STONE, roughness=0.85)),
+            sheet(width, height, at=(0, 0, depth / 2 + 0.001), key="face", material=material(
+                texture=painted["colour"],
+                relief=painted["height"], relief_depth=5, relief_shoulder=5,
+                metallic_texture=painted["metal"], roughness=0.7,
+                emissive_texture=texture(self.glow, density=2), emissive_strength=4 + 5 * breath)),
             rotate=(radians(-12), arrival, 0), key="plaque",
         )
         self.world.render(scene(

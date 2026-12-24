@@ -14,7 +14,7 @@ import math
 
 from sigil import Graphics, curves, kit, sketch
 from sigil.elements import Tree, canvas, image
-from sigil.world import World, box, camera, scene, shape, sphere
+from sigil.world import World, box, camera, material, scene, shape, sphere
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 360, 330
@@ -53,16 +53,17 @@ class CurvesInSpace:
     def setup(self):
         self.tree = Tree(*self.context.size, sheet=kit.SHEET)
         self.plates, self.type, self.line = (World(WIDTH, HEIGHT, scale=2) for _ in range(3))
-        self.tube = shape(curves.tube(LOOP, 0.05), color=PALETTE.cool, roughness=0.4)
-        half = shape(curves.tube(LOOP, 0.05, end="50%"), color=PALETTE.cool, roughness=0.4)
-        band = shape(curves.ribbon(HUNG, 0.42), texture=tape(), roughness=0.6, double_sided=True)
+        cool, rose = material(PALETTE.cool, roughness=0.4), material(PALETTE.rose)
+        self.tube = shape(curves.tube(LOOP, 0.05), material=cool)
+        half = shape(curves.tube(LOOP, 0.05, end="50%"), material=cool)
+        band = shape(curves.ribbon(HUNG, 0.42), material=material(texture=tape(), roughness=0.6, double_sided=True))
         self.type.render(lit(band))
-        self.line.render(lit(half, [sphere(0.09, at=point, color=PALETTE.rose) for point in POINTS]))
+        self.line.render(lit(half, [sphere(0.09, at=point, material=rose) for point in POINTS]))
 
     def draw(self):
         travelled = 0.2 * self.context.clock.time
         self.plates.render(lit(self.tube, [
-            box(0.05, 0.42, 0.26, at=place.at, rotate=place.rotate, color=PALETTE.warm)
+            box(0.05, 0.42, 0.26, at=place.at, rotate=place.rotate, material=material(PALETTE.warm))
             for place in curves.along(LOOP, 24, start=travelled, end=travelled + LOOP.length())
         ]))
         self.tree.render(kit.stage(

@@ -14,7 +14,8 @@ from math import cos, radians, sin
 
 from sigil import kit, sketch
 from sigil.solids import superellipsoid
-from sigil.world import World, lamp, lumens, scene, shape, spot, sun
+from sigil.world import World, lamp, lumens, material, scene, shape, spot, sun
+from sigil.world.materials import Material
 
 FLOOR, RING = -0.96, 2.6
 LUX = 998  # Under this much a white matte surface shows one part in pi of white.
@@ -36,28 +37,28 @@ BODIES = [
 
 SHELL = superellipsoid((0.19, 0.26, 0.19), 1.4, columns=24, rows=16)
 ROOM = [
-    shape(superellipsoid((2.8, 0.16, 2.8), 8, columns=48, rows=16), at=(0, FLOOR, 0), color=(0.13, 0.13, 0.16),
-          roughness=0.8),
-    [shape(superellipsoid(radii, exponent, columns=40, rows=26), at=(x, FLOOR + y, z), color=(0.52, 0.53, 0.57),
-           roughness=0.5) for (x, y, z), radii, exponent in BODIES],
+    shape(superellipsoid((2.8, 0.16, 2.8), 8, columns=48, rows=16), at=(0, FLOOR, 0),
+          material=material((0.13, 0.13, 0.16), roughness=0.8)),
+    [shape(superellipsoid(radii, exponent, columns=40, rows=26), at=(x, FLOOR + y, z),
+           material=material((0.52, 0.53, 0.57), roughness=0.5)) for (x, y, z), radii, exponent in BODIES],
     sun((-0.35, -0.85, -0.4), color=(0.52, 0.60, 0.86), illuminance=0.55 * LUX),
     spot((0, 5.2, 0), (0, 0, 0), color=(1, 0.96, 0.88), intensity=lumens(1.4 * LUX, 6), range=9,
          outer_cone_angle="22deg"),
 ]
 
 
-def glow(color: tuple) -> dict:
+def glow(color: tuple) -> Material:
     """The material that shows ``color`` itself once the scene's tone curve, which darkens by luminance, is over it."""
     red, green, blue = (((part + 0.055) / 1.055) ** 2.4 for part in color)
-    return dict(color="black", roughness=1, emissive=color,
-                emissive_strength=1 / (1 - 0.2126 * red - 0.7152 * green - 0.0722 * blue))
+    return material("black", roughness=1, emissive=color,
+                    emissive_strength=1 / (1 - 0.2126 * red - 0.7152 * green - 0.0722 * blue))
 
 
 def lantern(time: float, bearing: float, height: float, color: tuple, strength: float = 2.0, light=None) -> list:
     """A shell and the lamp inside it, whose light is the shell's colour unless it is given its own."""
     around = radians(bearing)
     at = (RING * sin(around), FLOOR + height + 0.42 * sin(0.75 * time + 0.03 * bearing), RING * cos(around))
-    return [shape(SHELL, at=at, **glow(color)),
+    return [shape(SHELL, at=at, material=glow(color)),
             lamp(at, color=light or color, intensity=lumens(strength * LUX, RING), range=6.2, shadows=True)]
 
 

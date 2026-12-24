@@ -10,6 +10,7 @@ EDIT THESE FIRST
   draw() — what each sheet is made of, over the words that say it.
 """
 
+from dataclasses import replace
 from math import sin
 
 from sigil import Graphics, kit, shapes, sketch
@@ -34,18 +35,20 @@ class Relief:
         title = Graphics(WIDTH, HEIGHT)
         draw_title(title)
         self.title = texture(title, density=2)
-        # What is drawn is metal, and smoother than what it is drawn on.
-        self.metal = dict(metallic_texture=amount(title), roughness_texture=amount(title, outside=0.9, inside=0.4))
+        # What is drawn is metal, and smoother than what it is drawn on. White in each drawing stands for 1.
+        self.metal = dict(metallic=1, metallic_texture=amount(title),
+                          roughness=1, roughness_texture=amount(title, outside=0.9, inside=0.4))
         self.worlds = [World(WIDTH, HEIGHT) for _ in range(4)]
         self.tree = Tree(*self.context.size, sheet=kit.SHEET)
 
     def draw(self):
         title, metal = self.title, self.metal
+        raised = relief(title, background=PAPER)
         sheets = [
             ("Flat", lambda: sheet(4.8, 2.4, material=relief(title, background=PAPER, depth=0))),
             ("Raised", lambda: sheet(4.8, 2.4, material=relief(title, background=PAPER))),
             ("Sunk", lambda: sheet(4.8, 2.4, material=relief(title, background=PAPER, depth=-4))),
-            ("Raised in metal", lambda: sheet(4.8, 2.4, material=relief(title, background=PAPER), **metal)),
+            ("Raised in metal", lambda: sheet(4.8, 2.4, material=replace(raised, **metal))),
         ]
         light = kit.three_point(f"{-45 + 40 * sin(self.context.clock.time * 0.8)}deg")
         figures = []
