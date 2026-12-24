@@ -45,6 +45,11 @@ struct Described {
     children: Vec<usize>,
 }
 
+/// Each property stated with its value.
+fn stated(declared: &BTreeMap<usize, &'static str>) -> Vec<(&'static str, &'static str)> {
+    declared.iter().map(|(&property, &value)| (DECLARATIONS[property].0, value)).collect()
+}
+
 /// Words 20.3 wide and 10 tall, 5 apart, as many as `words` says of the content, in the lines the room gives them.
 fn measured(words: &[u64], content: u64, known: (Option<f32>, Option<f32>), room: (Extent, Extent)) -> (f32, f32) {
     let count = words[content as usize] as f32;
@@ -173,18 +178,23 @@ impl Page {
         self.kept.remove(self.nodes.remove(&gone).unwrap()).unwrap();
     }
 
-    /// States one property of a box, or takes it back.
+    /// Has a box state a property otherwise, or no longer.
     fn declare(&mut self, of: usize) {
         let property = self.chance.usize(..DECLARATIONS.len());
         let (name, values) = DECLARATIONS[property];
-        let described = self.described.get_mut(&of).unwrap();
+        let declared = &mut self.described.get_mut(&of).unwrap().declared;
+        let node = self.nodes[&of];
         if self.chance.usize(..3) == 0 {
-            described.declared.remove(&property);
-            self.kept.reset(self.nodes[&of], name).unwrap();
+            declared.remove(&property);
+            self.kept.give(&[node], &stated(declared)).unwrap();
         } else {
             let value = values[self.chance.usize(..values.len())];
-            described.declared.insert(property, value);
-            self.kept.set(self.nodes[&of], name, value).unwrap();
+            declared.insert(property, value);
+            if self.chance.bool() {
+                self.kept.set(node, name, value).unwrap();
+            } else {
+                self.kept.give(&[node], &stated(declared)).unwrap();
+            }
         }
     }
 
@@ -231,9 +241,7 @@ impl Page {
         let nodes: HashMap<usize, NodeId> = self.listed(ROOT).into_iter().map(|of| (of, boxes.create())).collect();
         for (of, &node) in &nodes {
             let described = &self.described[of];
-            for (&property, value) in &described.declared {
-                boxes.set(node, DECLARATIONS[property].0, value).unwrap();
-            }
+            boxes.give(&[node], &stated(&described.declared)).unwrap();
             boxes.set_content(node, described.content).unwrap();
             let children: Vec<NodeId> = described.children.iter().map(|child| nodes[child]).collect();
             boxes.set_children(node, &children).unwrap();

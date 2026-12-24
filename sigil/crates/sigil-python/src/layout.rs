@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use pyo3::prelude::*;
+use pyo3::pybacked::PyBackedStr;
 use sigil_layout::Extent;
 
 use crate::convert::refused;
@@ -48,14 +49,18 @@ impl Boxes {
         self.inner.set_children(parent.into(), &children).map_err(refused)
     }
 
-    /// Sets one property of a box's style from CSS text.
-    fn set(&mut self, node: u64, name: &str, value: &str) -> PyResult<()> {
-        self.inner.set(node.into(), name, value).map_err(refused)
+    /// Gives each box listed the style that `declared` states, as names and
+    /// CSS text, and nothing else; one that is refused leaves them all as
+    /// they were.
+    fn give(&mut self, nodes: Vec<u64>, declared: Vec<(PyBackedStr, PyBackedStr)>) -> PyResult<()> {
+        let nodes: Vec<_> = nodes.into_iter().map(Into::into).collect();
+        let declared: Vec<(&str, &str)> = declared.iter().map(|(name, value)| (&**name, &**value)).collect();
+        self.inner.give(&nodes, &declared).map_err(refused)
     }
 
-    /// Puts one property of a box's style back to its default.
-    fn reset(&mut self, node: u64, name: &str) -> PyResult<()> {
-        self.inner.reset(node.into(), name).map_err(refused)
+    /// Sets one property of a box's style from CSS text, and leaves the rest.
+    fn set(&mut self, node: u64, name: &str, value: &str) -> PyResult<()> {
+        self.inner.set(node.into(), name, value).map_err(refused)
     }
 
     /// Names the content `measure` is asked about for a box, or takes it back.
@@ -152,7 +157,7 @@ impl Boxes {
         ))
     }
 
-    /// The properties `set` takes.
+    /// The properties `give` and `set` take.
     #[staticmethod]
     fn properties() -> Vec<&'static str> {
         sigil_layout::PROPERTIES.to_vec()

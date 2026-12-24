@@ -397,11 +397,14 @@ class Boxes:
     def create(self) -> int: ...
     def remove(self, node: int) -> None: ...
     def set_children(self, parent: int, children: Sequence[int]) -> None: ...
-    def set(self, node: int, name: str, value: str) -> None:
-        """Sets one property of a box's style from CSS text."""
+    def give(self, nodes: Sequence[int], declared: Sequence[tuple[str, str]]) -> None:
+        """Gives each box listed the style that `declared` states, as names and
+        CSS text, and nothing else; one that is refused leaves them all as
+        they were.
+        """
 
-    def reset(self, node: int, name: str) -> None:
-        """Puts one property of a box's style back to its default."""
+    def set(self, node: int, name: str, value: str) -> None:
+        """Sets one property of a box's style from CSS text, and leaves the rest."""
 
     def set_content(self, node: int, content: int | None = None) -> None:
         """Names the content `measure` is asked about for a box, or takes it back."""
@@ -450,7 +453,7 @@ class Boxes:
 
     @staticmethod
     def properties() -> list[str]:
-        """The properties `set` takes."""
+        """The properties `give` and `set` take."""
 
 @final
 class Page:

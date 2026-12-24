@@ -565,9 +565,9 @@ class BoxLayout(Layout):
         """Gives an element's box what it states, where that is not what it was last given, and says whether it was.
 
         Settings overlap, as ``padding`` and ``padding_left`` do, so what one
-        that changed or went leaves in the box depends on the others. The
-        box is therefore put back to a new one's style and given all it
-        states in the order any box is, and is what a new one would be.
+        that changed or went would leave in the box depends on the others.
+        The box is therefore given all it states, in the order any box is,
+        and nothing else, and is what a new one would be.
         """
         was = self._applied.get(placed.handle, (None, {}))[1]
         declared = {name: value for name, value in zip(_BOXES, _boxed(placed.settings)) if value is not None}
@@ -577,15 +577,10 @@ class BoxLayout(Layout):
         declared = self._baselines.declared(placed, declared)
         moved = declared != was
         if moved:
-            # Until it holds everything, the box is known to have been given these names and no values, which
-            # equals nothing an element states, so a box left part way is given its style anew whatever is next.
-            self._applied[placed.handle] = (placed.settings, dict.fromkeys((*was, *declared)))
-            for name in was:
-                self._boxes.reset(placed.handle, name.replace("_", "-"))
             # One that states several sides writes the fields each side's does, and what is written later stands,
             # so these come first and one side's stands over every side's.
-            for name in sorted(declared, key=lambda name: name not in covering.SIDES):
-                self._boxes.set(placed.handle, name.replace("_", "-"), declared[name])
+            self._boxes.give([placed.handle], [(name.replace("_", "-"), declared[name]) for name in
+                                               sorted(declared, key=lambda name: name not in covering.SIDES)])
         self._applied[placed.handle] = (placed.settings, declared)
         return moved
 

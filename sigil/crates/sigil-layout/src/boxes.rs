@@ -69,7 +69,28 @@ impl Boxes {
         Ok(())
     }
 
-    /// Sets one property of a box's style from CSS text.
+    /// Gives each of `nodes` the style that `declared` states and nothing
+    /// else: Taffy's default with each property set from CSS text, as
+    /// [`Boxes::set`] sets one, in the order given.
+    ///
+    /// The style is read once however many boxes are given it. A property or
+    /// a value that is refused leaves every box as it was.
+    pub fn give(&mut self, nodes: &[NodeId], declared: &[(&str, &str)]) -> Result<()> {
+        for &node in nodes {
+            self.known(node)?;
+        }
+        let mut style = Style::default();
+        for (name, value) in declared {
+            property::set(&mut style, name, value)?;
+        }
+        for &node in nodes {
+            self.style_with(node, style.clone());
+        }
+        Ok(())
+    }
+
+    /// Sets one property of a box's style from CSS text, and leaves the rest
+    /// as they are.
     ///
     /// The names are those in [`crate::PROPERTIES`]. A length is `12px` or
     /// `50%`; a bare number is refused except where the property is a
@@ -78,15 +99,6 @@ impl Boxes {
         self.known(node)?;
         let mut style = self.tree[node].style.clone();
         property::set(&mut style, name, value)?;
-        self.style_with(node, style);
-        Ok(())
-    }
-
-    /// Puts one property of a box's style back to Taffy's default.
-    pub fn reset(&mut self, node: NodeId, name: &str) -> Result<()> {
-        self.known(node)?;
-        let mut style = self.tree[node].style.clone();
-        property::reset(&mut style, name)?;
         self.style_with(node, style);
         Ok(())
     }

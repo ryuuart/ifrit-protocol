@@ -301,7 +301,7 @@ fn a_box_out_of_the_flow_is_removed_from_a_box_that_is_hidden_since() {
         assert_eq!(rect(&boxes, placed).0, 5.0);
 
         if reset {
-            boxes.reset(placed, "position").unwrap();
+            boxes.set(placed, "position", "static").unwrap();
         }
         boxes.remove(placed).unwrap();
         boxes.remove(innermost).unwrap();
@@ -364,7 +364,7 @@ fn children_are_replaced_whole_and_a_removed_box_is_gone() {
 }
 
 #[test]
-fn every_property_takes_a_value_and_goes_back_to_its_default() {
+fn every_property_takes_a_value_and_goes_with_a_style_that_does_not_state_it() {
     let values = |name: &str| -> &str {
         match name {
             "display" => "grid",
@@ -393,9 +393,25 @@ fn every_property_takes_a_value_and_goes_back_to_its_default() {
         let node = boxes.create();
         boxes.set(node, name, values(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
         assert_ne!(style(&mut boxes, node), style(&mut boxes, untouched), "{name} changed nothing");
-        boxes.reset(node, name).unwrap();
-        assert_eq!(style(&mut boxes, node), style(&mut boxes, untouched), "{name} did not reset");
+        boxes.give(&[node], &[]).unwrap();
+        assert_eq!(style(&mut boxes, node), style(&mut boxes, untouched), "{name} was left behind");
     }
+}
+
+#[test]
+fn a_style_is_given_whole_to_every_box_listed_or_to_none() {
+    let mut boxes = Boxes::new();
+    let nodes = [styled(&mut boxes, &[("width", "10px"), ("flex-grow", "2")]), boxes.create()];
+    boxes.give(&nodes, &[("padding", "4px"), ("padding-left", "1px"), ("height", "8px")]).unwrap();
+    let alone = styled(&mut boxes, &[("padding", "4px"), ("padding-left", "1px"), ("height", "8px")]);
+    let given = style(&mut boxes, alone);
+    assert_eq!(nodes.map(|node| style(&mut boxes, node)), [given.clone(), given.clone()]);
+
+    assert!(boxes.give(&nodes, &[("width", "3px"), ("height", "tall")]).is_err());
+    let gone = boxes.create();
+    boxes.remove(gone).unwrap();
+    assert!(boxes.give(&[nodes[0], gone], &[("width", "3px")]).is_err());
+    assert_eq!(nodes.map(|node| style(&mut boxes, node)), [given.clone(), given]);
 }
 
 #[test]

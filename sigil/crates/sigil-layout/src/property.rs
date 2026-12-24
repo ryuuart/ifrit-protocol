@@ -9,7 +9,7 @@ use std::str::FromStr;
 use sigil_core::{Error, Result};
 use taffy::{GridAutoTracks, GridPlacement, GridTemplateComponent, GridTemplateTracks, Line, Rect, Size, Style};
 
-/// Every property [`crate::Boxes::set`] takes.
+/// Every property [`crate::Boxes::set`] and [`crate::Boxes::give`] take.
 pub const PROPERTIES: &[&str] = &[
     "align-content",
     "align-items",
@@ -71,42 +71,21 @@ pub const PROPERTIES: &[&str] = &[
     "width",
 ];
 
+/// Sets the fields `name` stands for from `value`.
 pub(crate) fn set(style: &mut Style, name: &str, value: &str) -> Result<()> {
-    apply(style, name, Some(value.trim()))
-}
-
-pub(crate) fn reset(style: &mut Style, name: &str) -> Result<()> {
-    apply(style, name, None)
-}
-
-/// Sets the fields `name` stands for from `value`, or from Taffy's default
-/// style when there is none.
-fn apply(style: &mut Style, name: &str, value: Option<&str>) -> Result<()> {
-    let default = Style::default();
+    let text = value.trim();
     // One field, read by its own type's parser.
     macro_rules! field {
         ($($path:tt)+) => {
-            style.$($path)+ = match value {
-                Some(text) => parse(name, text)?,
-                None => default.$($path)+.clone(),
-            }
+            style.$($path)+ = parse(name, text)?
         };
     }
     // A field that `auto` leaves unset.
     macro_rules! optional {
         ($($path:tt)+) => {
-            style.$($path)+ = match value {
-                Some("auto") | None => None,
-                Some(text) => Some(parse(name, text)?),
-            }
-        };
-    }
-    // Four sides from one to four values, in CSS's order.
-    macro_rules! sides {
-        ($field:ident) => {
-            style.$field = match value {
-                Some(text) => sides(name, text)?,
-                None => default.$field.clone(),
+            style.$($path)+ = match text {
+                "auto" => None,
+                _ => Some(parse(name, text)?),
             }
         };
     }
@@ -129,22 +108,22 @@ fn apply(style: &mut Style, name: &str, value: Option<&str>) -> Result<()> {
         "max-height" => field!(max_size.height),
         "aspect-ratio" => optional!(aspect_ratio),
 
-        "inset" => sides!(inset),
+        "inset" => style.inset = sides(name, text)?,
         "top" => field!(inset.top),
         "right" => field!(inset.right),
         "bottom" => field!(inset.bottom),
         "left" => field!(inset.left),
-        "margin" => sides!(margin),
+        "margin" => style.margin = sides(name, text)?,
         "margin-top" => field!(margin.top),
         "margin-right" => field!(margin.right),
         "margin-bottom" => field!(margin.bottom),
         "margin-left" => field!(margin.left),
-        "padding" => sides!(padding),
+        "padding" => style.padding = sides(name, text)?,
         "padding-top" => field!(padding.top),
         "padding-right" => field!(padding.right),
         "padding-bottom" => field!(padding.bottom),
         "padding-left" => field!(padding.left),
-        "border-width" => sides!(border),
+        "border-width" => style.border = sides(name, text)?,
         "border-top-width" => field!(border.top),
         "border-right-width" => field!(border.right),
         "border-bottom-width" => field!(border.bottom),
@@ -157,16 +136,13 @@ fn apply(style: &mut Style, name: &str, value: Option<&str>) -> Result<()> {
         "align-content" => field!(align_content),
         "justify-content" => field!(justify_content),
         "gap" => {
-            style.gap = match value {
-                Some(text) => match *words(text).as_slice() {
-                    [both] => {
-                        let both = parse(name, both)?;
-                        Size { width: both, height: both }
-                    }
-                    [row, column] => Size { width: parse(name, column)?, height: parse(name, row)? },
-                    _ => return Err(refusal(name, text)),
-                },
-                None => default.gap,
+            style.gap = match *words(text).as_slice() {
+                [both] => {
+                    let both = parse(name, both)?;
+                    Size { width: both, height: both }
+                }
+                [row, column] => Size { width: parse(name, column)?, height: parse(name, row)? },
+                _ => return Err(refusal(name, text)),
             }
         }
         "row-gap" => field!(gap.height),
@@ -178,44 +154,23 @@ fn apply(style: &mut Style, name: &str, value: Option<&str>) -> Result<()> {
         "flex-grow" => field!(flex_grow),
         "flex-shrink" => field!(flex_shrink),
 
-        "grid-template-columns" => match template(name, value)? {
-            Some(tracks) => {
-                style.grid_template_columns = tracks.tracks;
-                style.grid_template_column_names =
-                    tracks.line_names.into_iter().collect();
-            }
-            None => {
-                style.grid_template_columns = default.grid_template_columns;
-                style.grid_template_column_names = default.grid_template_column_names;
-            }
-        },
-        "grid-template-rows" => match template(name, value)? {
-            Some(tracks) => {
-                style.grid_template_rows = tracks.tracks;
-                style.grid_template_row_names = tracks.line_names.into_iter().collect();
-            }
-            None => {
-                style.grid_template_rows = default.grid_template_rows;
-                style.grid_template_row_names = default.grid_template_row_names;
-            }
-        },
-        "grid-auto-columns" => {
-            style.grid_auto_columns = match value {
-                Some(text) => parse::<GridAutoTracks>(name, text)?.0,
-                None => default.grid_auto_columns,
-            }
+        "grid-template-columns" => {
+            let tracks = template(name, text)?;
+            style.grid_template_columns = tracks.tracks;
+            style.grid_template_column_names = tracks.line_names.into_iter().collect();
         }
-        "grid-auto-rows" => {
-            style.grid_auto_rows = match value {
-                Some(text) => parse::<GridAutoTracks>(name, text)?.0,
-                None => default.grid_auto_rows,
-            }
+        "grid-template-rows" => {
+            let tracks = template(name, text)?;
+            style.grid_template_rows = tracks.tracks;
+            style.grid_template_row_names = tracks.line_names.into_iter().collect();
         }
+        "grid-auto-columns" => style.grid_auto_columns = parse::<GridAutoTracks>(name, text)?.0,
+        "grid-auto-rows" => style.grid_auto_rows = parse::<GridAutoTracks>(name, text)?.0,
         "grid-auto-flow" => field!(grid_auto_flow),
-        "grid-column" => style.grid_column = span(name, value)?,
+        "grid-column" => style.grid_column = span(name, text)?,
         "grid-column-start" => field!(grid_column.start),
         "grid-column-end" => field!(grid_column.end),
-        "grid-row" => style.grid_row = span(name, value)?,
+        "grid-row" => style.grid_row = span(name, text)?,
         "grid-row-start" => field!(grid_row.start),
         "grid-row-end" => field!(grid_row.end),
 
@@ -259,19 +214,16 @@ fn sides<T: FromStr + Copy>(name: &str, text: &str) -> Result<Rect<T>> {
 
 type Template = GridTemplateTracks<String, GridTemplateComponent<String>>;
 
-/// A grid's explicit tracks, or `None` for no explicit tracks.
-fn template(name: &str, value: Option<&str>) -> Result<Option<Template>> {
-    match value {
-        Some("none") | None => Ok(None),
-        Some(text) => parse(name, text).map(Some),
+/// A grid's explicit tracks, with none for `none`.
+fn template(name: &str, text: &str) -> Result<Template> {
+    match text {
+        "none" => Ok(Template::default()),
+        _ => parse(name, text),
     }
 }
 
 /// The lines an item runs between: `start / end`, or a start alone.
-fn span(name: &str, value: Option<&str>) -> Result<Line<GridPlacement<String>>> {
-    let Some(text) = value else {
-        return Ok(Line { start: GridPlacement::Auto, end: GridPlacement::Auto });
-    };
+fn span(name: &str, text: &str) -> Result<Line<GridPlacement<String>>> {
     let (start, end) = match text.split_once('/') {
         Some((start, end)) => (start.trim(), Some(end.trim())),
         None => (text, None),
