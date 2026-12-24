@@ -10,10 +10,17 @@ repository.workspace = true
 [dependencies]
 sigil-core.workspace = true
 bevy.workspace = true
+bitflags.workspace = true
+slotmap.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
+fastrand.workspace = true
 pollster.workspace = true
+
+[[bench]]
+name = "kept"
+harness = false
 
 [lints]
 workspace = true

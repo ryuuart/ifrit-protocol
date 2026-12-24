@@ -6,11 +6,16 @@
 //! shadow map where it falls, how far the camera is from what it looks at
 //! and how far back the scene goes.
 
-use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder};
-use bevy::math::Vec3;
+use bevy::camera::CameraUpdateSystems;
+use bevy::camera::visibility::VisibilitySystems;
+use bevy::light::cluster::{ClusterConfig, ClusterFarZMode, ClusterZConfig};
+use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, SimulationLightSystems};
+use bevy::math::Vec3A;
+use bevy::prelude::*;
 
-use super::describe::Placed;
-use crate::scene::{Camera, Mesh, Object};
+use super::lights::ENDLESS;
+use crate::Instances;
+use crate::scene::Camera;
 
 /// How far a surface is lifted off itself, along the way it faces, before
 /// it is looked for in a shadow map. The renderer counts it in diagonals of
@@ -31,28 +36,119 @@ pub(super) const NEAREST: f32 = 1.0e-6;
 /// size leave a renderer nothing to divide.
 const FURTHEST: f32 = 1.0e7;
 
+/// How far a body, with all its places, reaches from its own origin before
+/// it is scaled.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub(super) struct Reach(f32);
+
+impl Reach {
+    /// Of a body whose mesh reaches as far as `radius`.
+    pub(super) fn of(radius: f32, instances: Option<&Instances>) -> Self {
+        let Some(instances) = instances else { return Self(radius) };
+        let reach = instances.places().iter().map(|place| {
+            Vec3::from(place.translation).length() + radius * Vec3::from(place.scale).abs().max_element()
+        });
+        Self(reach.fold(0.0, f32::max))
+    }
+}
+
+/// For whom the depth of a scene is worked out.
+#[derive(Resource, Default)]
+pub(super) struct Sight {
+    pub(super) camera: Camera,
+    /// Whether there is a light that asks how deep the scene is.
+    pub(super) deep: bool,
+}
+
+/// How many times the depth of a scene was worked out.
+#[derive(Resource, Default)]
+pub(super) struct Measured(pub(super) u64);
+
+/// Has the shadows of a sun, and the parts of the frame that are each lit by
+/// the lights that reach them, lie as deep as the scene does.
+///
+/// Where a body is in the world is told by all it is in, which the renderer
+/// works out for what moved, so this comes right after that and before
+/// anything reads how deep the scene is. It looks at the bodies only when one
+/// of them moved, came or went, or the camera or a light is another.
+pub(super) struct DepthPlugin;
+
+impl Plugin for DepthPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Sight>().init_resource::<Measured>().add_systems(
+            PostUpdate,
+            measure
+                .after(TransformSystems::Propagate)
+                .after(CameraUpdateSystems)
+                .before(VisibilitySystems::UpdateFrusta)
+                .before(SimulationLightSystems::UpdateDirectionalLightCascades)
+                .before(SimulationLightSystems::AssignLightsToClusters),
+        );
+    }
+}
+
+/// Bodies that stand elsewhere in the world than they did, or reach further or
+/// less far, the new ones among them.
+type Moved = (With<Reach>, Or<(Changed<GlobalTransform>, Changed<Reach>)>);
+
+fn measure(
+    sight: Res<Sight>,
+    moved: Query<(), Moved>,
+    mut gone: RemovedComponents<Reach>,
+    bodies: Query<(&GlobalTransform, &Reach)>,
+    mut views: Query<(&mut ClusterConfig, &mut Projection)>,
+    mut suns: Query<&mut CascadeShadowConfig>,
+    mut measured: ResMut<Measured>,
+) {
+    // Those gone are read whatever else there is, or they would be found again in the next frame.
+    let fewer = gone.read().count() > 0;
+    if !sight.deep || !(sight.is_changed() || fewer || !moved.is_empty()) {
+        return;
+    }
+    measured.0 += 1;
+    let depth = Depth::of(&sight.camera, bodies.iter());
+    let far = depth.deepest.max(sight.camera.far);
+    for (mut parts, mut projection) in &mut views {
+        *parts = lit_parts(far);
+        // With a perspective this cuts nothing off, and leaves out the lights
+        // whose reach begins beyond it.
+        if let Projection::Perspective(perspective) = &mut *projection {
+            perspective.far = far;
+        }
+    }
+    let cascades = depth.cascades();
+    for mut sun in &mut suns {
+        *sun = cascades.clone();
+    }
+}
+
+/// How many times as long as it was a length may come to be under a
+/// transform, or a little more than that where it leans.
+fn stretch(stands: &GlobalTransform) -> f32 {
+    let matrix = stands.affine().matrix3;
+    let squared = matrix.transpose() * matrix;
+    let row = |row: Vec3A| row.abs().element_sum();
+    row(squared.x_axis).max(row(squared.y_axis)).max(row(squared.z_axis)).sqrt()
+}
+
 /// How far before the camera a scene goes.
-pub(super) struct Depth {
+struct Depth {
     /// How far off what the camera looks at is.
     looked_at: f32,
     /// How far off the furthest of what the camera sees is, or a little more.
-    pub(super) deepest: f32,
+    deepest: f32,
 }
 
 impl Depth {
-    /// The depth of what is `placed`, as far as the camera sees it. One with
+    /// The depth of what stands in the world, as far as the camera sees it. One with
     /// no perspective sees nothing past its far, and one that has sees
     /// whatever is before it.
-    pub(super) fn of<'a>(camera: &Camera, placed: impl Iterator<Item = &'a Placed>) -> Self {
+    fn of<'a>(camera: &Camera, bodies: impl Iterator<Item = (&'a GlobalTransform, &'a Reach)>) -> Self {
         let position = Vec3::from(camera.position);
         let sight = Vec3::from(camera.target) - position;
         let (ahead, looked_at) = (sight.normalize_or_zero(), sight.length());
-        let deepest = placed
-            .map(|placed| {
-                let object = &placed.described;
-                let across = placed.radius * object.scale.into_iter().fold(0.0, |most: f32, scale| most.max(scale.abs()));
-                (Vec3::from(object.translation) - position).dot(ahead) + across
-            })
+        let deepest = bodies
+            .map(|(stands, reach)| (stands.translation() - position).dot(ahead) + reach.0 * stretch(stands))
             .fold(0.0, f32::max);
         let looked_at = if looked_at > 0.0 { looked_at } else { deepest.max(1.0) };
         // The scene's depth is counted in doublings, so that the maps hold still
@@ -65,7 +161,7 @@ impl Depth {
     /// How the shadows of a sun are shared out over it: the first of its maps
     /// as deep as what the camera looks at, or half as deep as the scene where
     /// that is less, and the last as deep as the scene.
-    pub(super) fn cascades(&self) -> CascadeShadowConfig {
+    fn cascades(&self) -> CascadeShadowConfig {
         CascadeShadowConfigBuilder {
             minimum_distance: 0.0,
             first_cascade_far_bound: self.looked_at.min(self.deepest / 2.0),
@@ -76,23 +172,19 @@ impl Depth {
     }
 }
 
-/// How far an object reaches from its own origin, before it is scaled.
-pub(super) fn radius(object: &Object) -> f32 {
-    let body = match &object.mesh {
-        Mesh::Rectangle { width, height } => width.hypot(*height) / 2.0,
-        Mesh::Box { size } => Vec3::from(*size).length() / 2.0,
-        Mesh::Sphere { radius } => *radius,
-        Mesh::Cylinder { radius, height } => radius.hypot(height / 2.0),
-        Mesh::Torus { minor, major } => minor + major,
-        Mesh::Triangles { positions, .. } => positions
-            .iter()
-            .map(|position| Vec3::from(*position).length_squared())
-            .fold(0.0, f32::max)
-            .sqrt(),
-    };
-    let Some(instances) = &object.instances else { return body };
-    let reach = instances.places().iter().map(|place| {
-        Vec3::from(place.translation).length() + body * Vec3::from(place.scale).abs().max_element()
-    });
-    reach.fold(0.0, f32::max)
+/// The parts of a view that are each lit by the lights that reach them, as
+/// many as the renderer makes of its own accord. They lie as deep as the
+/// view and the scene do, and not as deep as the lights of the frame before
+/// reached.
+pub(super) fn lit_parts(far: f32) -> ClusterConfig {
+    let far = far.min(ENDLESS);
+    ClusterConfig::FixedZ {
+        total: 4096,
+        z_slices: 24,
+        z_config: ClusterZConfig {
+            first_slice_depth: far / 200.0,
+            far_z_mode: ClusterFarZMode::Constant(far),
+        },
+        dynamic_resizing: true,
+    }
 }

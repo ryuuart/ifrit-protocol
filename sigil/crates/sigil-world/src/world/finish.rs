@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
 use bevy::shader::{Shader, ShaderDefVal};
 
-use super::describe::color;
+use super::view::color;
 
 /// The material every object is drawn in.
 pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;

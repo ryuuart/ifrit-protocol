@@ -3,11 +3,12 @@
 use std::collections::HashMap;
 
 use bevy::camera::Exposure;
+use bevy::light::TransmittedShadowReceiver;
 use bevy::prelude::*;
 
-use super::describe::color;
 use super::finish::{Finish, finish};
 use super::textures::Worn;
+use super::view::color;
 use crate::scene::{self, Alpha, Anisotropy, Clearcoat, Transmission};
 
 pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> Finish {
@@ -85,4 +86,18 @@ pub(super) fn oriented(material: &scene::Material) -> bool {
 /// Whether a material's shine is drawn out along one direction.
 pub(super) fn turned(material: &scene::Material) -> bool {
     material.anisotropy.is_some_and(|anisotropy| anisotropy.strength > 0.0)
+}
+
+/// Has the light that comes through a body from behind blocked by what
+/// stands in its way, where the body's material lets such light through.
+pub(super) fn shade_from_behind(world: &mut bevy::ecs::world::World, body: Entity, material: &scene::Material) {
+    let through = material.transmission.as_ref().is_some_and(|transmission| transmission.diffuse > 0.0);
+    let mut body = world.entity_mut(body);
+    if through != body.contains::<TransmittedShadowReceiver>() {
+        if through {
+            body.insert(TransmittedShadowReceiver);
+        } else {
+            body.remove::<TransmittedShadowReceiver>();
+        }
+    }
 }

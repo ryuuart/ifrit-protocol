@@ -4,11 +4,12 @@
 //! toward the viewer. Colours are straight sRGB; light is in the units a
 //! physically based renderer expects (lux for a sun, lumens for a lamp).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use sigil_core::Color;
 
-use crate::Instances;
+use crate::{Error, Instances, Texel};
 
 /// Where the scene is seen from.
 #[derive(Clone, Debug, PartialEq)]
@@ -400,6 +401,17 @@ impl Material {
     pub fn textures(&self) -> impl Iterator<Item = &str> {
         self.colors().chain(self.data())
     }
+
+    /// Whether the frame behind a surface of this is seen through it.
+    pub(crate) fn seen_through(&self) -> bool {
+        !self.unlit && self.transmission.as_ref().is_some_and(|transmission| transmission.factor > 0.0)
+    }
+
+    /// Whether what is behind a surface of this shows, through it or past
+    /// what it covers, so that its bodies are drawn the farthest first.
+    pub(crate) fn shows_behind(&self) -> bool {
+        self.seen_through() || self.alpha == Alpha::Blend
+    }
 }
 
 /// One thing in the scene.
@@ -466,6 +478,72 @@ pub struct Scene {
     /// How strongly bright light spreads past its edges; `None` for none.
     pub bloom: Option<f32>,
     pub tonemap: Tonemap,
+}
+
+impl Scene {
+    /// All of the scene but what stands in it.
+    pub fn setting(&self) -> Setting {
+        Setting {
+            camera: self.camera.clone(),
+            background: self.background,
+            ambient: self.ambient.clone(),
+            environment: self.environment.clone(),
+            lights: self.lights.clone(),
+            exposure: self.exposure,
+            bloom: self.bloom,
+            tonemap: self.tonemap,
+        }
+    }
+
+    /// The name of every texture the scene wears, and what it is read as.
+    pub fn textures(&self) -> Result<HashMap<String, Texel>, Error> {
+        worn(self.objects.iter().map(|object| &object.material), self.environment.as_ref())
+    }
+}
+
+/// All of a scene but what stands in it: from where it is seen, how, and by
+/// what light. Each of these is what a [`Scene`] has under the same name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Setting {
+    pub camera: Camera,
+    pub background: Color,
+    pub ambient: Ambient,
+    pub environment: Option<Environment>,
+    pub lights: Vec<Light>,
+    pub exposure: f32,
+    pub bloom: Option<f32>,
+    pub tonemap: Tonemap,
+}
+
+impl Default for Setting {
+    fn default() -> Self {
+        Scene::default().setting()
+    }
+}
+
+/// The name of every texture some materials and the surroundings of a scene
+/// wear, and what it is read as. A texture is read one way.
+pub(crate) fn worn<'a>(
+    materials: impl Iterator<Item = &'a Material>,
+    environment: Option<&Environment>,
+) -> Result<HashMap<String, Texel>, Error> {
+    let mut texels: HashMap<String, Texel> = HashMap::new();
+    let materials = materials.flat_map(|material| {
+        let colors = material.colors().map(|name| (name, Texel::Color));
+        colors.chain(material.data().map(|name| (name, Texel::Data)))
+    });
+    for (name, texel) in materials.chain(environment.map(|around| (around.texture.as_str(), Texel::Color))) {
+        match texels.get(name) {
+            None => {
+                let _ = texels.insert(name.to_owned(), texel);
+            }
+            Some(before) if *before != texel => {
+                return Err(Error::Value(format!("the texture '{name}' is worn both as colour and as a map of numbers")));
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(texels)
 }
 
 impl Default for Scene {

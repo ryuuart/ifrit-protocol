@@ -4176,8 +4176,11 @@ name = "sigil-world"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "bitflags",
+ "fastrand",
  "pollster",
  "sigil-core",
+ "slotmap",
  "wgpu",
 ]
 

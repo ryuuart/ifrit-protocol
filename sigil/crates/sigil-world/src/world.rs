@@ -21,23 +21,29 @@ use bevy::window::ExitCondition;
 use sigil_core::{Error, Result};
 
 use crate::exchange::Exchange;
+use crate::kept::{self, KeptScene, NodeId};
+use crate::scene::{Scene, Setting};
 use crate::texel::{decoding, encoded, encoding};
-use crate::scene::{Light, Scene};
 
 mod bodies;
-mod describe;
+mod described;
 mod finish;
 mod lights;
 mod materials;
 mod meshes;
 mod shadows;
 mod sky;
+mod stand;
 mod surroundings;
 mod textures;
 mod turns;
+mod view;
 
-use describe::Placed;
+use described::Described;
+use meshes::Meshes;
+use shadows::{DepthPlugin, Measured};
 use sky::SkyPlugin;
+use stand::Standing;
 use surroundings::Surroundings;
 use textures::{Pixels, Worn};
 use turns::TurnsPlugin;
@@ -107,11 +113,38 @@ pub struct World {
     /// The names that have come to stand for a texture made since the last
     /// scene was shown: what already wears one is to be shown the new one.
     anew: HashSet<String>,
-    objects: HashMap<String, Placed>,
+    /// Whether a texture was forgotten since a scene was last shown.
+    forgot: bool,
+    /// The number that tells this world from others.
+    number: u64,
+    /// The number of the scene that was last shown, whose things these are.
+    shows: Option<u64>,
+    standing: Standing,
+    meshes: Meshes,
     lights: Vec<Entity>,
-    lit: Vec<Light>,
-    described: Option<Scene>,
+    /// The setting of the scene that was last shown.
+    setting: Option<Setting>,
+    /// How many times a scene was shown.
+    shown: u64,
+    described: Described,
+    counts: Counts,
     objections: Objections,
+}
+
+/// What a world did for its renderer since it was made. Each number only
+/// goes up, so what was done in between is one reading less another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Things that stood already and were placed elsewhere, one write of a
+    /// transform each.
+    pub placed: u64,
+    /// Meshes made or written.
+    pub meshes: u64,
+    /// Materials of bodies made or written.
+    pub painted: u64,
+    /// Times how deep the scene is was worked out, which goes through every
+    /// body.
+    pub measured: u64,
 }
 
 impl World {
@@ -168,6 +201,7 @@ impl World {
             app.add_plugins(finish::Finishing);
             app.add_plugins(SkyPlugin);
             app.add_plugins(TurnsPlugin);
+            app.add_plugins(DepthPlugin);
             // The device is shared, so what it objects to may be another
             // library's doing and is no reason to stop rendering worlds:
             // the objection is kept, and the render it fell in refuses
@@ -207,6 +241,7 @@ impl World {
                 Camera3d::default(),
                 RenderTarget::TextureView(TARGET),
                 Tonemapping::TonyMcMapface,
+                shadows::lit_parts(crate::Camera::default().far),
                 Transform::IDENTITY,
             ))
             .id();
@@ -223,10 +258,16 @@ impl World {
             textures: HashMap::new(),
             waiting: HashMap::new(),
             anew: HashSet::new(),
-            objects: HashMap::new(),
+            forgot: false,
+            number: kept::number(),
+            shows: None,
+            standing: Standing::new(),
+            meshes: Meshes::default(),
             lights: Vec::new(),
-            lit: Vec::new(),
-            described: None,
+            setting: None,
+            shown: 0,
+            described: Described::default(),
+            counts: Counts::default(),
             objections: Objections::default(),
         })
     }
@@ -248,12 +289,19 @@ impl World {
         Ok(())
     }
 
+    /// What the world did so far.
+    pub fn counts(&self) -> Counts {
+        let measured = self.apps.main.world().resource::<Measured>().0;
+        Counts { meshes: self.meshes.built, measured, ..self.counts }
+    }
+
     /// Renders a scene and returns the frame as straight sRGB red, green,
     /// blue and alpha, a byte each, top row first.
+    ///
+    /// What the scene says is brought by comparison into one the world keeps,
+    /// which is then shown as [`render_kept`](Self::render_kept) shows one.
     pub fn render(&mut self, scene: &Scene) -> Result<Vec<u8>> {
-        let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
-        self.draw(scene, own)?;
-        self.read()
+        self.described(scene, |world, kept, named| world.show(kept, named))
     }
 
     /// Renders a scene into a texture of the world's device, where it
@@ -265,6 +313,52 @@ impl World {
     /// how the renderer writes it. The frame is on the device's queue when
     /// this returns, ahead of anything submitted after.
     pub fn render_into(&mut self, scene: &Scene, target: &wgpu::TextureView) -> Result<()> {
+        self.described(scene, |world, kept, named| world.show_into(kept, named, target))
+    }
+
+    /// Renders a kept scene as [`render`](Self::render) does a described
+    /// one.
+    ///
+    /// The world makes what changed since it last showed the scene. After
+    /// another scene, described or kept, it lets go of all that stood in
+    /// that one and stands this one up whole.
+    pub fn render_kept(&mut self, scene: &mut KeptScene) -> Result<Vec<u8>> {
+        self.show(scene, &|node| format!("node {node}"))
+    }
+
+    /// Renders a kept scene into a texture of the world's device, as
+    /// [`render_into`](Self::render_into) does a described one.
+    pub fn render_kept_into(&mut self, scene: &mut KeptScene, target: &wgpu::TextureView) -> Result<()> {
+        self.show_into(scene, &|node| format!("node {node}"), target)
+    }
+
+    /// Brings a described scene into the one kept for it, and shows that.
+    fn described<T>(
+        &mut self,
+        scene: &Scene,
+        show: impl FnOnce(&mut Self, &mut KeptScene, &dyn Fn(NodeId) -> String) -> Result<T>,
+    ) -> Result<T> {
+        let mut described = std::mem::take(&mut self.described);
+        let shown = match described.describe(scene) {
+            Ok(()) => show(self, &mut described.kept, &|node| described.keys.named(node)),
+            Err(refused) => Err(refused.into()),
+        };
+        self.described = described;
+        shown
+    }
+
+    fn show(&mut self, scene: &mut KeptScene, named: &dyn Fn(NodeId) -> String) -> Result<Vec<u8>> {
+        let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
+        self.draw(scene, named, own)?;
+        self.read()
+    }
+
+    fn show_into(
+        &mut self,
+        scene: &mut KeptScene,
+        named: &dyn Fn(NodeId) -> String,
+        target: &wgpu::TextureView,
+    ) -> Result<()> {
         let texture = target.texture();
         if (texture.width(), texture.height()) != (self.width, self.height) {
             return Err(Error::new(format!(
@@ -275,13 +369,13 @@ impl World {
                 texture.height()
             )));
         }
-        if scene.background.a < 1.0 {
+        if scene.setting().background.a < 1.0 {
             // Over a see-through background the renderer leaves light
             // multiplied by its coverage, which is not what encoded colour
             // multiplied by its coverage holds; the frame is rendered
             // apart and carried over.
             let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
-            self.draw(scene, own.clone())?;
+            self.draw(scene, named, own.clone())?;
             let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("sigil world frame"),
             });
@@ -292,7 +386,7 @@ impl World {
                 format: Some(FORMAT),
                 ..wgpu::TextureViewDescriptor::default()
             });
-            self.draw(scene, lit)?;
+            self.draw(scene, named, lit)?;
         }
         Ok(())
     }
@@ -303,17 +397,25 @@ impl World {
     }
 
     /// Renders a scene into `view`, which the renderer writes light through.
-    fn draw(&mut self, scene: &Scene, view: wgpu::TextureView) -> Result<()> {
+    fn draw(
+        &mut self,
+        scene: &mut KeptScene,
+        named: &dyn Fn(NodeId) -> String,
+        view: wgpu::TextureView,
+    ) -> Result<()> {
         self.objections.listen(&self.device);
-        self.surroundings.check(&self.apps, scene, &self.textures)?;
-        self.describe(scene)?;
-        self.turn_to_panorama(scene);
+        if let Some(environment) = &scene.setting().environment {
+            self.surroundings.check(&self.apps, environment, &self.textures)?;
+        }
+        self.stand(scene, named)?;
+        let environment = scene.setting().environment.as_ref();
+        self.turn_to_panorama(environment);
         let world = self.apps.main.world_mut();
         aim(world, view, self.width, self.height);
         // The camera sizes itself from its target when the target is set.
         world.entity_mut(self.camera).insert(RenderTarget::TextureView(TARGET));
         self.fill()?;
-        self.surround(scene);
+        self.surround(environment);
         let render = RenderApp.intern();
         for _ in 0..PATIENCE {
             let filters = self.surroundings.filtering() && self.surroundings.ready(&self.apps);
@@ -400,7 +502,7 @@ impl World {
         }
         // Over a see-through background the renderer leaves colour
         // multiplied by its coverage; the frame is handed on undone of that.
-        if self.described.as_ref().is_some_and(|scene| scene.background.a < 1.0) {
+        if self.setting.as_ref().is_some_and(|setting| setting.background.a < 1.0) {
             let (decode, encode) = (decoding(), encoding());
             for pixel in pixels.as_chunks_mut::<4>().0 {
                 let alpha = pixel[3];

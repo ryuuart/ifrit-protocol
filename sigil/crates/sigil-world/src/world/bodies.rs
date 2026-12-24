@@ -11,10 +11,10 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use super::describe::{color, shade_from_behind};
-use super::materials::build_material;
 use super::finish::Finish;
+use super::materials::{build_material, shade_from_behind};
 use super::textures::Worn;
+use super::view::color;
 use crate::scene;
 use crate::{Instances, Place};
 
@@ -31,12 +31,12 @@ pub(super) struct Bodies {
 }
 
 /// What every body of an object is made with.
-pub(super) struct Body<'a> {
+pub(super) struct Within<'a> {
     /// The object's own entity, which the bodies stand under.
     pub(super) object: Entity,
     pub(super) mesh: &'a Handle<Mesh>,
     pub(super) material: &'a Handle<Finish>,
-    pub(super) described: &'a scene::Material,
+    pub(super) made_of: &'a scene::Material,
     pub(super) textures: &'a HashMap<String, Worn>,
 }
 
@@ -46,24 +46,26 @@ impl Bodies {
         &self.entities
     }
 
-    /// The materials of the colours the bodies have of their own.
-    pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<Finish>> {
-        self.materials.values()
+    /// Has every body be of another mesh.
+    pub(super) fn wear(&self, world: &mut bevy::ecs::world::World, mesh: &Handle<Mesh>) {
+        for entity in &self.entities {
+            world.entity_mut(*entity).insert(Mesh3d(mesh.clone()));
+        }
     }
 
     /// Makes the materials again from what the object is now made of.
-    pub(super) fn repaint(&mut self, world: &mut bevy::ecs::world::World, body: &Body<'_>) {
+    pub(super) fn repaint(&mut self, world: &mut bevy::ecs::world::World, body: &Within<'_>) {
         let mut assets = world.resource_mut::<Assets<Finish>>();
         for (shade, handle) in &self.materials {
             let _ = assets.insert(handle.id(), material(*shade, body));
         }
         for entity in &self.entities {
-            shade_from_behind(world, *entity, body.described);
+            shade_from_behind(world, *entity, body.made_of);
         }
     }
 
     /// Makes the bodies stand where `instances` says, in its colours.
-    pub(super) fn place(&mut self, world: &mut bevy::ecs::world::World, instances: &Instances, body: &Body<'_>) {
+    pub(super) fn place(&mut self, world: &mut bevy::ecs::world::World, instances: &Instances, body: &Within<'_>) {
         let places = instances.places();
         for gone in self.entities.drain(places.len().min(self.entities.len())..) {
             world.despawn(gone);
@@ -85,7 +87,7 @@ impl Bodies {
             let Some(entity) = self.entities.get(index) else {
                 let bundle = (Mesh3d(body.mesh.clone()), worn(), standing(place), ChildOf(body.object));
                 let entity = world.spawn(bundle).id();
-                shade_from_behind(world, entity, body.described);
+                shade_from_behind(world, entity, body.made_of);
                 self.entities.push(entity);
                 self.shades.push(shade);
                 continue;
@@ -102,9 +104,9 @@ impl Bodies {
     }
 }
 
-fn material(shade: Shade, body: &Body<'_>) -> Finish {
+fn material(shade: Shade, body: &Within<'_>) -> Finish {
     let [red, green, blue, alpha] = shade.map(|part| f32::from(part) / 255.0);
-    let mut finish = build_material(body.described, body.textures);
+    let mut finish = build_material(body.made_of, body.textures);
     finish.base.base_color = color(sigil_core::Color::rgba(red, green, blue, alpha));
     finish
 }

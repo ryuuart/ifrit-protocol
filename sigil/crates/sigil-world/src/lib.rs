@@ -6,6 +6,11 @@
 //! the second scene still has in common with the first, so describing the
 //! whole scene every frame costs only what changed.
 //!
+//! A [`KeptScene`] is one whose things exist: each is mounted once and named,
+//! and moved, painted and let go of by that name, so that a frame costs
+//! what changed in it. A described scene is brought into a kept one by
+//! comparison, and both are drawn by the same steps.
+//!
 //! A material's texture is named, not held: [`World::set_texture`] gives a
 //! name its pixels as bytes and [`World::set_texture_from`] as a texture
 //! of the device, and whoever drew them (a page, a pen, a decoder, a
@@ -18,17 +23,23 @@
 //! and renders into its own texture to be read back or into a texture of
 //! that device another library reads.
 
+mod error;
 mod exchange;
 mod instances;
+mod kept;
+mod placing;
 mod refusals;
 mod scene;
 mod texel;
 mod world;
 
+pub use error::Error;
 pub use instances::{Instances, Place};
+pub use kept::{Body, KeptScene, NodeId, Property, Thing};
+pub use placing::{Placing, Rotation};
 pub use texel::Texel;
 pub use scene::{
-    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Sheen, Tonemap,
-    Transmission,
+    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Setting, Sheen,
+    Tonemap, Transmission,
 };
-pub use world::World;
+pub use world::{Counts, World};

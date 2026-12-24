@@ -6,8 +6,10 @@ it is handed.
 The renderer is Bevy's: physically based materials, lights, shadows,
 tonemapping and bloom. This crate is the adapter that lets something with
 no window and no game loop use it, on a device it shares with whatever
-else draws there. A caller hands over a **`Scene`**, a plain value, and
-gets the frame back, as bytes or as a texture of that device.
+else draws there. A caller hands over a **`Scene`**, a plain value that
+describes all of it, or writes to a **`KeptScene`**, whose things exist from
+one frame to the next, and gets the frame back, as bytes or as a texture of
+that device.
 
 A scene is a `Camera`, what surrounds it, `Light`s (directional, point,
 spot, rectangle) and keyed `Object`s. The light of a point, a spot or a
@@ -39,6 +41,41 @@ becomes the face of a surface:
 
 How the last two are made from drawings an author can paint is not
 this crate's: whoever makes them hands them over as numbers.
+
+## A scene that is kept
+
+In a `KeptScene` a body and a group are each mounted once and named by a
+`NodeId`, and a frame costs what was written since the one before.
+
+| `KeptScene` | Does |
+| --- | --- |
+| `mount` | adds a list of `Thing`s, each a `Body` or a `Group` of more, to a group or to the scene itself, and answers a name for every one, a group's before those of what it holds |
+| `order` | states the whole of what a group or the scene holds, in order; one that another held goes over with all it holds |
+| `release` | lets go of things, each with all it holds |
+| `place` | says where things are: a list of names, each with a `Placing` |
+| `set` | gives bodies a property each: a list of names with a `Property`, a mesh, a material or instances |
+| `set_setting` | states the `Setting`: the camera, the lights and everything else of a scene but its things |
+| `textures` | tells the textures the scene wears, each with how it is read |
+| `revision` | is a number that stays while the scene would be drawn as it was |
+
+A `Placing` is a position, a rotation and a scale in the space of what holds
+the thing. The rotation is a `Rotation::Turns`, the three angles about x, then
+y, then z as they were written, so that one that is turned further and further
+goes on turning, or a `Rotation::Quaternion`. A thing that goes to another
+holder keeps the placing it has, so it stands elsewhere.
+
+A name is never given twice. In `place` and `set` the name of a thing that was
+let go is passed over and answered, and every other write goes through, so a
+write that comes too late stops no other. Every other mistake refuses the whole
+call and leaves the scene as it was: a place that is no number, a mesh or a
+material that cannot be drawn, a property a group has not; and in `mount`,
+`order` and `release`, which say how things are held, an unknown name too.
+Each is an `Error` that tells what is wrong with which.
+
+A kept scene holds nothing of the renderer's. `World::render_kept` makes what
+changed since that world last showed it; a scene that another world showed in
+between, or a world that showed another scene, stands up whole. What a world
+made and wrote is told by `World::counts`.
 
 ## What a surface can be
 
@@ -109,7 +146,9 @@ one way at every point, and sees the one colour that lies there.
 `World::render` and `World::render_into` make the renderer's entities
 match the scene, changing only what differs from the scene before: the
 same key is the same object, moved or repainted, and a key that is gone
-is an object that is gone. A scene that cannot be shown is refused
+is an object that is gone. The world keeps a `KeptScene` for this and brings
+what is described into it by comparison, so a described scene and a kept one
+are drawn by the same steps. A scene that cannot be shown is refused
 whole, before any of it is, with an error that says what is wrong and
 names the object, or the light by its place in the scene, counted from 1.
 Among what is refused are:
@@ -220,6 +259,18 @@ renders, so of several worlds on a device the one at fault is refused.
   `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
   of its mesh is, and those as far off as each other in the scene's order
   (`world/turns.rs`).
+- What is mounted is an entity, and one in a group is a child of the group's,
+  so where it is in the world is worked out by Bevy, for what moved. A body
+  with instances is a parent whose bodies are its children.
+- Bodies of one shape share a mesh, made for the first of them and let go
+  with the last (`world/meshes.rs`). A body whose shape changes takes another
+  and leaves its equals alone; one that changes in two frames running is taken
+  to go on changing, and has a mesh of its own that is written in place.
+- How deep the scene is goes by where its bodies are in the world, so it is
+  worked out in Bevy's own schedule, after they are placed and before the
+  shadows and the lights are laid out (`world/shadows.rs`). It is worked out
+  again only when a body moved, grew, came or went, or the camera or the
+  lights changed, and never for a scene whose lights ask nothing of it.
 - What keeps a surface from shading itself is counted in texels of the
   shadow map and not in a length, and the maps of a sun reach as deep as the
   scene does, the first as deep as what the camera looks at. So a scene
@@ -287,7 +338,7 @@ keep, but never the panorama of the scene rendered last.
 
 The crate knows nothing of pages, pens, compositions or sketches: a
 texture is pixels under a name, and a device is four handles. Shapes
-beyond the few above are triangles the caller computes. Grouping, a
+beyond the few above are triangles the caller computes. A
 turned profile, a surface from a function, and the maps of relief and of
 roughness and metal made from drawings are Python's (`sigil.world`).
 
@@ -321,6 +372,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   render some hundred frames of a sun that turns and assert that the device
   holds no more buffers after the last than after the tenth. Setting a light
   that is still of its kind anew, on the entity it has, would do it.
+- Any change to a kept scene's camera or lights is a new `Setting`, stated
+  whole, and only a body and a group have a name. A light was meant to be
+  mounted, placed in a group and changed as a body is. A test should assert that
+  a lamp in a group that moves lights from where the group takes it, and that
+  dimming one of three lamps writes one light.
+- A body holds nothing: only a group does. One mounted in a body is refused.
 - Opaque surfaces that lie in one plane are seen in the order the renderer
   holds them in, which is not always the scene's: one that is painted anew may come
   to lie over another or under it, and stay there, and a world that has just

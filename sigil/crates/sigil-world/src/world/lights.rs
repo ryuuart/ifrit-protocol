@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::describe::color;
+use super::view::color;
 use super::shadows;
 use crate::scene::Light;
 

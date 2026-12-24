@@ -13,7 +13,6 @@ use bevy::render::texture::GpuImage;
 use sigil_core::{Error, Result};
 
 use super::World;
-use super::finish::Finish;
 use crate::exchange::levels;
 use crate::texel::Texel;
 
@@ -105,28 +104,16 @@ impl World {
             anisotropy_clamp: 16,
             ..default()
         });
+        // A material shows the texture a name now stands for once the material
+        // itself is made anew.
+        let _ = self.anew.insert(name.to_owned());
         let world = self.apps.main.world_mut();
         match self.textures.get_mut(name) {
             Some(worn) => {
                 let _ = world.resource_mut::<Assets<Image>>().insert(worn.handle.id(), image);
                 (worn.width, worn.height, worn.texel, worn.texture) = (width, height, texel, None);
-                // A material shows the texture a name now stands for once
-                // the material itself is seen to have changed.
-                let mut materials = world.resource_mut::<Assets<Finish>>();
-                for placed in self.objects.values() {
-                    let wears = placed.described.material.textures().any(|worn| worn == name);
-                    if !wears {
-                        continue;
-                    }
-                    for handle in placed.materials() {
-                        if let Some(material) = materials.get_mut(handle.id()) {
-                            let _ = material.into_inner();
-                        }
-                    }
-                }
             }
             None => {
-                let _ = self.anew.insert(name.to_owned());
                 let handle = world.resource_mut::<Assets<Image>>().add(image);
                 let _ = self.textures.insert(
                     name.to_owned(),
@@ -208,9 +195,11 @@ impl World {
     /// the scene rendered last has for its environment. A scene rendered
     /// afterwards that still wears a forgotten texture is refused.
     pub fn retain_textures(&mut self, mut keep: impl FnMut(&str) -> bool) {
-        let environment = self.described.as_ref().and_then(|scene| scene.environment.as_ref());
+        let environment = self.setting.as_ref().and_then(|setting| setting.environment.as_ref());
         let panorama = environment.map(|environment| environment.texture.as_str());
+        let before = self.textures.len();
         self.textures.retain(|name, _| keep(name) || panorama == Some(name));
+        self.forgot |= self.textures.len() < before;
         self.waiting.retain(|name, _| self.textures.contains_key(name));
         self.surroundings.retain(self.apps.main.world_mut(), &self.textures);
     }

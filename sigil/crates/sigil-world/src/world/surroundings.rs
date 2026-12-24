@@ -22,7 +22,7 @@ use super::World;
 use super::sky::Sky;
 use super::textures::Worn;
 use crate::exchange::{Exchange, FACES, LIGHT, levels};
-use crate::scene::{Ambient, Environment, Scene};
+use crate::scene::{Ambient, Environment};
 use crate::texel::{Texel, decoding, encoded, encoding};
 
 /// How many texels a side of a cube of a sky and a ground has, and how many
@@ -128,10 +128,7 @@ impl Surroundings {
 
     /// Refuses an environment that cannot be shown. One whose texture has
     /// been given no pixels is refused with the rest of the scene.
-    pub(super) fn check(&self, apps: &SubApps, scene: &Scene, textures: &HashMap<String, Worn>) -> Result<()> {
-        let Some(environment) = &scene.environment else {
-            return Ok(());
-        };
+    pub(super) fn check(&self, apps: &SubApps, environment: &Environment, textures: &HashMap<String, Worn>) -> Result<()> {
         let Environment {
             texture,
             brightness,
@@ -262,10 +259,10 @@ impl Surroundings {
 impl World {
     /// Readies the panorama of a scene that has an environment to be filled
     /// and filtered, where what is kept is not of its pixels.
-    pub(super) fn turn_to_panorama(&mut self, scene: &Scene) {
+    pub(super) fn turn_to_panorama(&mut self, environment: Option<&Environment>) {
         let world = self.apps.main.world_mut();
         let panorama = &mut self.surroundings.panorama;
-        let named = scene.environment.as_ref().map(|environment| environment.texture.as_str());
+        let named = environment.map(|environment| environment.texture.as_str());
         let Some((name, worn)) = named.and_then(|name| Some((name, self.textures.get(name)?))) else {
             let given = panorama.name.as_ref().is_some_and(|name| self.waiting.contains_key(name));
             panorama.leave(world, given);
@@ -275,10 +272,10 @@ impl World {
     }
 
     /// Lights the scene by its environment, and shows it where it is shown.
-    pub(super) fn surround(&mut self, scene: &Scene) {
+    pub(super) fn surround(&mut self, environment: Option<&Environment>) {
         let world = self.apps.main.world_mut();
         let panorama = &mut self.surroundings.panorama;
-        let (Some(environment), Some(cube), Some(maps)) = (&scene.environment, &panorama.cube, &panorama.maps) else {
+        let (Some(environment), Some(cube), Some(maps)) = (environment, &panorama.cube, &panorama.maps) else {
             return;
         };
         world.entity_mut(self.camera).insert(EnvironmentMapLight {
