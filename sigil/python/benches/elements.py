@@ -13,7 +13,9 @@ surface, scrolled by whole pixels or between them; and the last a page of
 panels full of small print, drawn at two pixels a unit, of which one
 changes. Each case is what a sketch does in
 one frame: describes the same tree again, renders the very same
-elements, changes one text, changes one text where a function that
+elements, renders them in a box whose own step paints each row by itself
+(``one by one``) or all of them with a setting of its own in force (``under
+a stroke``), changes one text, changes one text where a function that
 remembers the cards it made gives every other card as the very element
 of the frame before (``remembered parts``), changes one fill, one card's turn and fade or its
 width, or every text; or, with no new description, states one fill anew
@@ -64,7 +66,7 @@ import time
 
 import sigil
 from sigil import Frame, Session, compositor
-from sigil.elements import Shadow, Tree, box, row, rule, text
+from sigil.elements import Shadow, Tree, box, paint, row, rule, text
 from sigil.signals import signal
 
 SHEET = [
@@ -133,6 +135,21 @@ def in_turn(first, number):
     return rows[line].children[column]
 
 
+def one_by_one(graphics, placed):
+    """A step that paints each element its own holds by itself."""
+    for child in placed.children:
+        paint.subtree(graphics, child)
+
+
+def under_a_stroke(graphics, placed):
+    """A step that paints what its element holds with a setting of its own in force."""
+    graphics.stroke_weight(3)
+    paint.children(graphics, placed)
+
+
+one_by_one.paints_children = under_a_stroke.paints_children = True
+
+
 def live_fill():
     """A case that writes the signal the first card's fill follows from the first frame on."""
     fill = signal(ink(0))
@@ -178,6 +195,8 @@ def cases(scene, rows, columns):
     return {
         "described again": lambda number, first: cards(rows, columns),
         "same elements": cards(rows, columns),
+        **{name: [box(cards(rows, columns), paint=step, flex_direction="column", gap=8)]
+           for name, step in (("one by one", one_by_one), ("under a stroke", under_a_stroke))},
         "one text": lambda number, first: cards(rows, columns, one_text(number)),
         "remembered parts": lambda number, first: cards(rows, columns, one_text(number), card=remembered),
         "one fill": lambda number, first: cards(rows, columns, first={"fill": ink(number)}),
