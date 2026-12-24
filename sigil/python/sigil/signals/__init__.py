@@ -5,8 +5,9 @@ value worked out from others by a function. Both are read by calling them,
 and are followed by whatever reads them. :mod:`sigil.signals.values` has
 them, what both are, :class:`Readable`, and how anything that is no signal
 follows one, a :class:`Watcher`. :mod:`sigil.signals.components` has
-:func:`each` and :func:`when`, which answer a computed of what a function
-makes of every item of a list, or while a condition holds.
+:func:`each` and :func:`when`, which answer a computed of what a component
+makes for every item of a list, or while a condition holds, and
+:mod:`sigil.signals.rows` when such a component runs, rests and ends.
 
 :mod:`sigil.signals.owner` has whose the running code is, which a sketch that
 is a function goes by, and :mod:`sigil.signals.run` follows what one run of a

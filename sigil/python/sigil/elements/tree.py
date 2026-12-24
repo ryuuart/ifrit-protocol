@@ -153,6 +153,9 @@ class Tree:
         # The things that were given another place than they had, each with
         # that one, which nothing may stand in once the change is done.
         self._moved: list[tuple[Thing, Placed]] = []
+        # The elements mounted since the time was last told, where drawings are followed: no picture has shown them, so
+        # what is stated of them otherwise is no change from anything, and takes no time.
+        self._unshown: set[Placed] = set()
         # Whether something the layout reads changed since it last arranged:
         # ``True``, or ``_HEARD`` where nothing but a live value may have.
         self._stale: bool | object = True
@@ -279,7 +282,7 @@ class Tree:
         for refused in self._refused.values():
             refused.close()
         self._heard, self._refused, self._marked, self._unordered = {}, {}, {}, {}
-        self._written, self._moved = {}, []
+        self._written, self._moved, self._unshown = {}, [], set()
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._released, placed._part, placed._past = True, None, None
@@ -366,6 +369,8 @@ class Tree:
                 self._mounted[id(placed)] = placed
                 self._keyed.add(placed)
                 self._unlocated[placed] = None
+                if self._follows_drawings:
+                    self._unshown.add(placed)
                 self._drawing.mount(placed)
                 change.mounted.append(placed)
                 self.layout.mounted(placed)
@@ -387,6 +392,7 @@ class Tree:
                     placed._leaving, placed._pinned, placed.element = False, {}, element
                     for each in self._walk(placed):
                         self._keyed.add(each)
+                        self._drawing.wake(each)
                     self._keyed.reordered()
                     self._state(placed, before, element, context)
                 elif reached:
@@ -593,6 +599,7 @@ class Tree:
             for each in self._walk(placed):
                 self._stood(each, None)
                 self._unfollow(each)
+                self._drawing.rest(each)
                 each._altered, each._given = True, None
                 self._keyed.remove(each)
         if gone:
@@ -929,6 +936,11 @@ class Tree:
             self._stale = False
         if problems:
             raise _note_beside(problems[0], problems[1:])
+
+    def _catch_up_children(self) -> None:
+        """Has every element there is to be be mounted, and what is not to be let go, where a live child was told of."""
+        if any(each.__class__ is Stretch for each in self._heard):
+            self._catch_up(elements=False)
 
     def _told(self) -> bool:
         """Whether something is to be brought up: a signal was told of, a thing assigned to, or an element marked."""
@@ -1341,6 +1353,8 @@ class Tree:
         plan = self._checked(target.own, element.kind)
         self._pins = self._pins or styled._own.get("ending_style", {}).get("position") in ("absolute", "fixed")
         changing = placed._changing
+        if placed in self._unshown:
+            before = changing = None
         if changing is None:
             changing = placed._changing = Changing()
         shown = None
@@ -1405,6 +1419,7 @@ class Tree:
 
     def _advance(self, now: float | None) -> None:
         """Has everything under way show what it does ``now``, each element after those it is in."""
+        self._unshown.clear()
         if self._moving and (self._waiting or now != self._time):
             self._waiting = False
             left = []
@@ -1492,6 +1507,7 @@ class Tree:
         self._moving.pop(placed, None)
         self._unlocated.pop(placed, None)
         self._marked.pop(placed, None)
+        self._unshown.discard(placed)
         self._offsets.discard(placed)
         self._drawing.forget(placed)
         placed._released, placed._leaving, placed._part, placed._past = True, False, None, None
@@ -1714,8 +1730,8 @@ class Tree:
 
         Those a live child has come to since are among them.
         """
-        if self._busy is None and any(each.__class__ is Stretch for each in self._heard):
-            self._catch_up(elements=False)
+        if self._busy is None:
+            self._catch_up_children()
         return self._keyed.find(key, lambda: self._walk(self._root))
 
     def bounds(self, key) -> tuple[float, float, float, float] | None:

@@ -4,7 +4,9 @@ A component is a function that makes things, and its body runs once. What it
 made belongs to its :class:`Owner`, and so do the functions it gave to be
 called later: when the owner ends, all of it does. A function that makes
 things and is called in a body is part of that body and belongs to the same
-owner.
+owner. The component of a row of a list, or of a condition, has an owner of
+its own, which ends when the row is gone; while the row is on its way out all
+it owns rests.
 
 Code of a sketch runs in other places too, and a thing made in one of those
 would belong to nothing: at the top of the file, before any component runs,
@@ -57,8 +59,6 @@ class Place:
 
 #: The body of a component.
 BODY = Place("in the body of a component", makes=True)
-#: The component of a row of ``each`` or ``when``, which runs again where something it read has changed.
-ROW = Place("in a component given to each or when", makes=True)
 #: The function of a computed.
 COMPUTED = Place("inside the function of a computed, which runs again whenever something it read has changed",
                  "call it in the body of the component; what is there only while a condition holds is given by "
@@ -140,22 +140,52 @@ def run(place: Place, function: Callable[..., Any], *given: Any) -> Any:
         return function(*given)
 
 
+class Work:
+    """What is kept for the whole of one sketch, by all its owners together.
+
+    ``turn`` counts the frames, whether or not a picture came of one.
+    ``calls`` are the functions called in every frame, in the order they
+    were given, as :mod:`sigil.frame` keeps them. ``told`` are the lists and
+    conditions that may have changed since their rows were last made, and
+    ``leaving`` the rows on their way out, both as
+    :mod:`sigil.signals.rows` keeps them. ``warned`` has each line that was
+    warned of, by its file, so that the many rows of one component say it
+    once.
+    """
+
+    __slots__ = ("turn", "calls", "told", "leaving", "warned")
+
+    def __init__(self) -> None:
+        self.turn = 0
+        self.calls: dict[Any, None] = {}
+        self.told: dict[Any, None] = {}
+        self.leaving: dict[Any, None] = {}
+        self.warned: set[tuple[str, int]] = set()
+
+
 class Owner:
     """What a component holds, all of which ends with it.
 
     ``name`` is the component's, for an error to say, and ``time`` the time
     of the sketch it is part of, as a live value. ``cleanups`` are the
-    functions it gave to :func:`on_cleanup`, as they were given, and
-    ``frames`` those it gave to be called in every frame, as
-    :mod:`sigil.frame` keeps them.
+    functions it gave to :func:`on_cleanup`, as they were given,
+    ``frames`` those it gave to be called in every frame, and ``lists`` the
+    lists and conditions its body made, each with the owners of its rows.
+
+    The owner of a sketch has no other round it. That of a ``row`` is within
+    ``outer``, that of the component whose body made the list, and is
+    ``depth`` owners deep.
     """
 
-    __slots__ = ("name", "time", "cleanups", "frames", "_reads", "_writes")
+    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "_reads", "_writes")
 
-    def __init__(self, name: str, time: Any) -> None:
-        self.name, self.time = name, time
+    def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
+        self.name, self.time, self.outer, self.row = name, time, outer, row
+        self.depth: int = 0 if outer is None else outer.depth + 1
+        self.work: Work = Work() if outer is None else outer.work
         self.cleanups: list[Callable[[], object]] = []
         self.frames: list[Any] = []
+        self.lists: list[Any] = []
         # What the body read itself, by the code and the line that did, and what it wrote, by the code.
         self._reads: dict[tuple[CodeType, int, object], None] = {}
         self._writes: set[tuple[CodeType, object]] = set()
@@ -170,20 +200,33 @@ class Owner:
         finally:
             self._reads, self._writes = {}, set()
 
+    def rests(self) -> bool:
+        """Whether the row it is of, or one round it, is on its way out."""
+        # The outermost is asked first, since what an inner list reads may be gone with the row that is round it.
+        return self.outer is not None and (self.outer.rests() or self.row.is_leaving())
+
     def end(self) -> None:
-        """Ends the component: runs its cleanups, the last one given first, each whatever the ones before it raised."""
+        """Ends the component: the rows of its lists, then its cleanups, the last one given first.
+
+        Each is called whatever the ones before it raised, which is raised at the end.
+        """
+        raise_all(self.ended(), f"several cleanups of {self.name} raised as it ended")
+
+    def ended(self) -> list[Exception]:
+        """Ends the component as :meth:`end` does, and answers what its cleanups raised."""
         errors: list[Exception] = []
+        for each in self.frames:
+            self.work.calls.pop(each, None)
         self.frames.clear()
+        while self.lists:
+            errors += self.lists.pop().ended()
         with At(CLEANUP, self):
             while self.cleanups:
                 try:
                     self.cleanups.pop()()
                 except Exception as error:
                     errors.append(error)
-        if len(errors) == 1:
-            raise errors[0]
-        if errors:
-            raise ExceptionGroup(f"several cleanups of {self.name} raised as it ended", errors)
+        return errors
 
     def _warn(self) -> None:
         """Warns of each line that read a signal while the body ran, which reads it once and never again.
@@ -194,6 +237,9 @@ class Owner:
         lines = {(code.co_filename, line): None for code, line, source in self._reads
                  if (code, source) not in self._writes}
         for file, line in lines:
+            if (file, line) in self.work.warned:
+                continue
+            self.work.warned.add((file, line))
             # The line is shown with the warning, as it was last saved.
             linecache.checkcache(file)
             warnings.warn_explicit(
@@ -201,6 +247,14 @@ class Owner:
                 "never changes: give the signal itself, as in text(count, \" pressed\"), or a computed, as in "
                 "text(computed(lambda: f\"{count()} pressed\")); count.peek() says that one reading is meant",
                 UserWarning, file, line)
+
+
+def raise_all(errors: list[Exception], several: str) -> None:
+    """Raises the one error there is, or more than one as a group that says ``several``."""
+    if len(errors) == 1:
+        raise errors[0]
+    if errors:
+        raise ExceptionGroup(several, errors)
 
 
 def read_in_body(source: object) -> None:
@@ -240,10 +294,12 @@ def on_cleanup(function: Function) -> Function:
     """Has ``function`` called once, when the component whose body is running ends.
 
     It is for closing what the component opened and the package knows
-    nothing of, such as a file or a task. A component ends when the sketch
-    is closed or started again, when a new version of it that was saved has
-    drawn, and also when its body raises after this was called. Of
-    several functions the last one given is called first::
+    nothing of, such as a file or a task. The body of the sketch ends when
+    that is closed or started again, when a new version of it that was
+    saved has drawn, and also when it raises after this was called. The
+    component of a row, given to ``each`` or ``when``, ends when all it
+    showed has gone, and before what it is in. Of several functions the
+    last one given is called first::
 
         @sketch
         def log():
@@ -257,8 +313,5 @@ def on_cleanup(function: Function) -> Function:
         raise TypeError(f"on_cleanup() takes a function of no arguments, not {function!r}: give it without calling it, "
                         "as in on_cleanup(file.close)")
     owner = running("on_cleanup()", "A sketch that is a class closes what it opened in finish(self)")
-    if _place is ROW:
-        raise RuntimeError(f"on_cleanup() is called {ROW.where}, which runs again where something it read has changed "
-                           "and is not ended by itself: call it in the body of the sketch")
     owner.cleanups.append(function)
     return function

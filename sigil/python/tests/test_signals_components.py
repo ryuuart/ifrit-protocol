@@ -10,7 +10,7 @@ import pytest
 from sigil.signals import Computed, computed, each, signal, when
 
 
-def listing(items, key=None, reads=lambda item: None):
+def listing(items, reads=lambda item: None):
     """An ``each`` over some items whose component notes what it is handed, and the notes."""
     ran = []
 
@@ -18,7 +18,7 @@ def listing(items, key=None, reads=lambda item: None):
         ran.append(item)
         reads(item)
         return f"<{item}>"
-    return each(items, component, key), ran
+    return each(items, component), ran
 
 
 def values(rows):
@@ -52,19 +52,19 @@ def test_adding_an_item_runs_the_component_once_and_removing_or_moving_one_runs_
     assert rows() == [before[2], before[0]] and values(rows) == ["<c>", "<a>"] and ran == []
 
 
-def test_an_item_known_by_a_key_runs_its_component_again_only_where_it_no_longer_equals_the_one_before():
-    items = signal([{"name": "a", "level": 1}, {"name": "b", "level": 2}])
-    rows, ran = listing(items, key=lambda item: item["name"])
-    values(rows)
+def test_the_keys_of_a_dictionary_name_the_rows_and_each_looks_up_what_it_shows():
+    levels, ran = signal({"a": 1, "b": 2}), []
+    rows = each(levels, lambda name: ran.append(name) or computed(lambda: levels()[name]))
+    assert [row()() for row in rows()] == [1, 2]
+    before = rows()
     told = []
     reader = computed(lambda: told.append(1) or rows())
     reader()
     ran.clear()
-    items.set([dict(item) for item in items()])
-    assert values(rows) and reader() and ran == [] and told == [1]
-    items.set([{"name": "a", "level": 1}, {"name": "b", "level": 3}])
-    first, _ = rows()
-    assert values(rows)[1] == "<{'name': 'b', 'level': 3}>" and ran == [{"name": "b", "level": 3}] and rows()[0] is first
+    levels.set({"b": 3, "a": 1})
+    assert [row()() for row in rows()] == [3, 1] and rows() == before[::-1] and ran == []
+    levels.set({"b": 4, "a": 1})
+    assert reader() and rows()[0]()() == 4 and told == [1, 1]
 
 
 def test_a_row_whose_component_read_a_signal_runs_again_when_that_changes_and_no_other_row_does():
@@ -74,15 +74,6 @@ def test_a_row_whose_component_read_a_signal_runs_again_when_that_changes_and_no
     ran.clear()
     levels["b"].set(1)
     assert values(rows) and ran == ["b"]
-
-
-def test_a_key_that_reads_a_signal_is_followed():
-    column = signal(0)
-    rows, ran = listing([("a", 1), ("b", 1)], key=lambda item: item[column()])
-    assert len(values(rows)) == 2
-    column.set(1)
-    with pytest.raises(ValueError, match="two rows have the key 1"):
-        rows()
 
 
 def test_a_refused_list_leaves_the_rows_as_they_were():
@@ -118,28 +109,19 @@ class Drawn:
     (lambda: each(b"Bass", row), r"give a list, such as \[\*items\]"),
     (lambda: each(7, row), "give a list, or a signal or a computed that holds one"),
     (lambda: each(["a"], Drawn()), "given one item.*give the function itself, without calling it"),
-    (lambda: each(["a"], row, "name"), "the key of each is a function"),
     (lambda: when(lambda: True, row), r"to have what it answers followed wrap it, computed\(\.\.\.\)"),
     (lambda: when(True, row), "write component\\(\\) if value else None"),
     (lambda: when(signal(True), Drawn()), "given nothing.*give the function itself, without calling it"),
+    (lambda: when(signal(True), row, fallback=Drawn()), "for its fallback=.*give the function itself, without calling it"),
     (each(signal(iter("ab")), row), "gone through only once: give a list"),
     (each(signal({"a"}), row), "a set has no order"),
     (each(signal(lambda: ["a"]), row), r"wrap it, computed\(\.\.\.\)"),
-    (each([["a"]], row), r"\['a'\] cannot be hashed.*key=lambda item"),
-    (each([{"name": []}], row, lambda item: item["name"]), r"\[\], the key of \{'name': \[\]\}, cannot be hashed"),
-    (each(signal(["a", "b", "a"]), row), r"two rows have the key 'a'.*by position, each\(range\(count\), component\)"),
+    (each([["a"]], row), r"\['a'\] cannot be hashed.*the keys of a dictionary.*computed\(lambda: cards\(\)\[name\]"),
+    (each(signal(["a", "b", "a"]), row), r"two items are equal, 'a'.*by position, each\(range\(count\), component\)"),
 ])
 def test_what_is_no_list_no_condition_or_no_component_is_refused_with_what_to_write(wrong, says):
     with pytest.raises((TypeError, ValueError), match=says):
         wrong()
-
-
-def test_what_a_key_function_raises_says_of_which_item():
-    rows = each(signal([{"name": "a"}, {"nme": "b"}]), row, lambda item: item["name"])
-    for _ in range(2):
-        with pytest.raises(KeyError, match="name") as raised:
-            rows()
-        assert raised.value.__notes__ == ["raised by the key= given to each, for the item {'nme': 'b'}"]
 
 
 def test_a_condition_runs_its_component_as_it_comes_to_hold_and_not_again_while_it_goes_on():
@@ -155,6 +137,20 @@ def test_a_condition_runs_its_component_as_it_comes_to_hold_and_not_again_while_
     assert panel() is None
     level.set(6)
     assert panel()() == "panel" and panel() is not shown and ran == [4, 6]
+
+
+def test_the_fallback_of_a_condition_runs_as_it_ceases_to_hold_and_at_the_start_where_it_does_not():
+    level, ran = signal(0), []
+    panel = when(level, lambda: ran.append("panel") or "panel", fallback=lambda: ran.append("none") or "none")
+    shown = panel()
+    assert shown() == "none" and repr(shown).startswith("the fallback of when(")
+    level.set(0.0)
+    assert panel() is shown and ran == ["none"]
+    level.set(2)
+    assert panel()() == "panel"
+    level.set(3)
+    level.set(0)
+    assert panel()() == "none" and panel() is not shown and ran == ["none", "panel", "none"]
 
 
 def test_a_condition_that_raises_brings_nothing_anew_once_it_holds_again():
@@ -243,7 +239,7 @@ def test_a_view_of_a_dictionary_that_was_altered_is_taken_as_another_and_refused
 
 def test_a_dictionary_that_is_replaced_has_a_row_for_each_of_its_items_through_a_computed():
     state = signal({"a": 1, "b": 2})
-    rows, ran = listing(computed(lambda: state().items()), key=lambda item: item[0])
+    rows, ran = listing(computed(lambda: state().items()))
     values(rows)
     ran.clear()
     state.set({**state(), "b": 3, "c": 4})
@@ -260,16 +256,3 @@ def test_a_list_written_again_unaltered_is_no_change():
     shown.set(pages[1])
     shown.set(pages[1])
     assert count() == 2 and ran == [1, 1]
-
-
-def test_an_item_replaced_in_a_new_list_runs_its_row_alone_and_one_altered_in_place_runs_none():
-    cards = signal([{"name": "a", "on": False}, {"name": "b", "on": False}])
-    rows, ran = listing(cards, key=lambda card: card["name"])
-    values(rows)
-    ran.clear()
-    cards()[0]["on"] = True
-    cards.set([*cards(), {"name": "c", "on": False}])
-    assert len(values(rows)) == 3 and [card["name"] for card in ran] == ["c"]
-    ran.clear()
-    cards.set([{**card, "on": True} if card["name"] == "b" else card for card in cards()])
-    assert values(rows) and ran == [{"name": "b", "on": True}]

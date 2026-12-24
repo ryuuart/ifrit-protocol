@@ -474,13 +474,22 @@ class Session:
         self.start()
         with self._at_work():
             self._turn(time)
-            if not owed and self.sketch._is_function and not self.instance.wants():
-                return None
-            return self._compose(self._live, pixel_ratio)
+            composed = None
+            if owed or not self.sketch._is_function or self.instance.wants():
+                composed = self._compose(self._live, pixel_ratio)
+            self._settle()
+            return composed
 
     def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None) -> ComposedFrame:
         self._turn(time)
-        return self._compose(live, pixel_ratio)
+        composed = self._compose(live, pixel_ratio)
+        self._settle()
+        return composed
+
+    def _settle(self) -> None:
+        """Ends what has left the picture, now that this is as it is."""
+        if self.sketch._is_function:
+            self.instance.let_go()
 
     def _turn(self, time: float | None) -> None:
         """Moves the clock to a time, with all that the sketch does on the way there."""

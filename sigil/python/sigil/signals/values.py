@@ -514,9 +514,8 @@ class Computed(Readable[Answer]):
                 if source is None:
                     reads: dict[_Source, int] = {}
                     _reads = reads
-                    raising = _apart(step._function if owners._owner is None else partial(
-                        owners.run, owners.COMPUTED if step._made is None or step._made.row is None else owners.ROW,
-                        step._function))
+                    raising = _apart(step._function if owners._owner is None
+                                     else partial(owners.run, owners.COMPUTED, step._function))
                     value, error = next(raising)
                     changed = (
                         error is not None

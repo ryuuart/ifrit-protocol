@@ -224,12 +224,12 @@ def track(name: str) -> Element:
 assert_type(each(names, track), Computed[list[Computed[Any]]])
 assert_type(when(louder, lambda: text("Loud")), Computed[Computed[Any] | None])
 box(each(names, lambda name: text(name.upper())), each({"Red": 1}.items(), lambda item: text(item[0].upper(), item[1] + 1)))
-each(computed(lambda: range(3)), lambda index: box(width=index * 2), key=lambda index: index + 1)
+each(computed(lambda: range(3)), lambda index: box(width=index * 2))
 each(names, lambda name: text(name.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
 each({"Red": 1}, track)
 each({"Red": 1}.keys(), track)
 each({1: "Red"}.values(), track)
-each(computed(lambda: {"Red": 1}.items()), lambda item: text(item[0].upper(), item[1] + 1), key=lambda item: item[0])
+each(computed(lambda: {"Red": 1}.items()), lambda item: text(item[0].upper(), item[1] + 1))
 each(signal(deque(["Red"])), track)
 each(("Red", "Green"), track)
 each({"Red", "Green"}, track)  # pyright: ignore[reportArgumentType]
@@ -242,6 +242,8 @@ each(names, text("Red"))  # pyright: ignore[reportArgumentType]
 when(lambda: True, lambda: text("Loud"))  # pyright: ignore[reportArgumentType]
 when(True, lambda: text("Loud"))  # pyright: ignore[reportArgumentType]
 when(louder, text("Loud"))  # pyright: ignore[reportArgumentType]
+when(louder, lambda: text("Loud"), fallback=lambda: text("Quiet"))
+when(louder, lambda: text("Loud"), fallback=text("Quiet"))  # pyright: ignore[reportArgumentType]
 
 meter("A function", lambda: 0.5)  # pyright: ignore[reportArgumentType]
 meter("A number", 0.5)  # pyright: ignore[reportArgumentType]

@@ -3,7 +3,8 @@
 The body of a component runs once. What moves is written in a function
 inside it, put under :func:`use_frame`: that is called in every frame with
 the :class:`Frame`, and changes the things the body made by assigning to
-them. What it changes is in that very picture.
+them. What it changes is in that very picture. One of a row of a list goes on
+for as long as the row is there, and rests while that is on its way out.
 
 A simulation is stepped apart from the pictures: under
 ``@use_frame(time_step=1 / 240)`` the function is called once for every
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, NamedTuple, TypeVar, overload
 
 from sigil.signals import owner as owners
@@ -53,7 +54,7 @@ class Frame:
 
     #: Seconds on the sketch's clock; in a function with a ``time_step``, the time of the step.
     time: float
-    #: Seconds since the frame before, 0 in the first; in a function with a ``time_step``, always that.
+    #: Seconds since the frame before, 0 in the first a function is called in; in a function with a ``time_step``, always that.
     delta: float
     #: The width and the height of the sketch's frame, in its units.
     size: Size
@@ -67,12 +68,18 @@ Function = TypeVar("Function", bound=Callable[[Frame], object])
 class _Called:
     """A function that a body gave to be called in every frame, or in every step of its own, as it was given."""
 
-    __slots__ = ("function", "time_step", "_origin", "_taken")
+    __slots__ = ("function", "time_step", "owner", "_origin", "_taken", "_last")
 
-    def __init__(self, function: Callable[[Frame], object], time_step: float | None, began: float) -> None:
-        self.function, self.time_step = function, time_step
+    def __init__(self, function: Callable[[Frame], object], time_step: float | None, owner: owners.Owner) -> None:
+        self.function, self.time_step, self.owner = function, time_step, owner
         # Steps are counted from where the component began, so that adding never drifts.
-        self._origin, self._taken = began, 0
+        self._origin, self._taken = owner.time.peek(), 0
+        # The turn of the sketch it was last called in, by its number.
+        self._last: int | None = None
+
+    def call(self, frame: Frame) -> None:
+        with owners.At(owners.FRAME, self.owner):
+            self.function(frame)
 
     def due(self, time: float) -> Iterator[tuple[float, int]]:
         """The time of each whole step passed by ``time`` that was not taken yet, and its number.
@@ -81,43 +88,80 @@ class _Called:
         """
         step = self.time_step
         assert step is not None
-        passed = (time - self._origin) / step - self._taken
-        if passed < -TOLERANCE:
-            self._origin, self._taken = time, 0
-            return
+        passed = self._passed(time)
         if passed > MOST:
             raise ValueError(f"time_step={step} of {self.function.__name__}() comes to more than {MOST} steps in one "
                              "frame: it is in seconds, as in time_step=1 / 240")
         for taken in range(self._taken + 1, self._taken + 1 + int(passed + TOLERANCE)):
             yield self._origin + taken * step, taken
 
+    def rest(self, time: float) -> None:
+        """Lets the steps go by that are due, which none is then called for."""
+        if self.time_step is not None:
+            self._taken += int(self._passed(time) + TOLERANCE)
 
-def run(owner: owners.Owner, context: Context, first: bool) -> None:
-    """Calls what a component gave to be called in a frame, now that the clock stands at that frame's time.
+    def _passed(self, time: float) -> float:
+        """How many steps have passed since the last that was taken."""
+        assert self.time_step is not None
+        passed = (time - self._origin) / self.time_step - self._taken
+        if passed < -TOLERANCE:
+            self._origin, self._taken = time, 0
+            return 0.0
+        return passed
+
+
+def run(work: owners.Work, context: Context) -> None:
+    """Calls what the components of a sketch gave to be called in a frame, now that the clock stands at that frame's time.
 
     Those with a step of their own come first, every step of all of them in
     the order of their times, and two at one time in the order they were
-    given. Then come the others, in that order. ``first`` says that the
-    component was just made.
+    given. Then come the others, in that order. Those of a row on its way
+    out are not called.
     """
-    called: list[_Called] = owner.frames
-    if not called:
+    work.turn += 1
+    if not work.calls:
         return
-    clock, pointer = context.clock, context.pointer
-    size, keys = context.size, _Keys(context.keys.held)
-    at = _Pointer(pointer.x, pointer.y, pointer.inside, pointer.pressed)
-    steps = [(round(time, 9), order, time, taken, each) for order, each in enumerate(called) if each.time_step is not None
-             for time, taken in each.due(clock.time)]
+    time = context.clock.time
+    steps = []
+    for order, each in enumerate(work.calls):
+        if each.owner.rests():
+            each.rest(time)
+        elif each.time_step is not None:
+            steps += [(round(at, 9), order, at, taken, each) for at, taken in each.due(time)]
     steps.sort(key=lambda step: step[:2])
-    with owners.At(owners.FRAME, owner):
-        for _, _, time, taken, each in steps:
+    now = _now(context)
+    for _, _, at, taken, each in steps:
+        # What a step before it did may have its row leave.
+        if not each.owner.rests():
             # Taken before it is called, so one that raises is not taken again and again.
             each._taken = taken
-            each.function(Frame(time, each.time_step, size, at, keys))
-        now = Frame(clock.time, 0.0 if first else max(clock.delta, 0.0), size, at, keys)
-        for each in called:
-            if each.time_step is None:
-                each.function(now)
+            each.call(replace(now, time=at, delta=each.time_step))
+    call(work, context)
+
+
+def call(work: owners.Work, context: Context) -> None:
+    """Calls the functions with no step of their own that were not called in this frame yet, in the order they were given.
+
+    One is called for the first time with no time passed. So a row that was
+    made in the middle of a frame, or came back in it, has its things where
+    they belong in the first picture they are in.
+    """
+    waiting = [each for each in work.calls
+               if each.time_step is None and each._last != work.turn and not each.owner.rests()]
+    if not waiting:
+        return
+    now = _now(context)
+    first = replace(now, delta=0.0)
+    for each in waiting:
+        if not each.owner.rests():
+            new, each._last = each._last is None, work.turn
+            each.call(first if new else now)
+
+
+def _now(context: Context) -> Frame:
+    clock, pointer = context.clock, context.pointer
+    return Frame(clock.time, max(clock.delta, 0.0), context.size,
+                 _Pointer(pointer.x, pointer.y, pointer.inside, pointer.pressed), _Keys(context.keys.held))
 
 
 @overload
@@ -145,9 +189,12 @@ def use_frame(function: Any = None, /, *, time_step: float | None = None) -> Any
 
             return box(dot)
 
-    It is called before the first picture, with a ``delta`` of 0, and then
-    once in every frame, whether or not a picture comes of it: where
-    nothing it wrote is another value, none is made.
+    It is called before the first picture that what the component made is
+    in, with a ``delta`` of 0, and then once in every frame, whether or not a
+    picture comes of it: where nothing it wrote is another value, none is
+    made. In a component given to ``each`` or ``when`` it is called until the
+    item is gone or the condition is otherwise, and again if that is back
+    while the row is still leaving.
 
     With a ``time_step``, in seconds, it is called once for every whole step
     the clock has passed since the component began, and with that for its
@@ -166,11 +213,10 @@ def use_frame(function: Any = None, /, *, time_step: float | None = None) -> Any
 
     def declare(function: Any) -> Any:
         owner = owners.running("use_frame", "A sketch that is a class moves what it shows in update(self)")
-        if owners._place is owners.ROW:
-            raise RuntimeError(f"use_frame is called {owners.ROW.where}, which runs again where something it read has "
-                               "changed and is not ended by itself: call it in the body of the sketch")
         _check(function)
-        owner.frames.append(_Called(function, time_step, owner.time.peek()))
+        called = _Called(function, time_step, owner)
+        owner.frames.append(called)
+        owner.work.calls[called] = None
         return function
 
     return declare if function is None else declare(function)

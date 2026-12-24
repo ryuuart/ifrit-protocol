@@ -45,18 +45,20 @@ def test_adding_an_item_runs_the_component_once_and_mounts_one_element_and_remov
 
 @pytest.mark.parametrize("count", [4, 300])
 @pytest.mark.parametrize("change, ran, stated, paired", [
-    # A row that is another is paired among the list's, and then its element among the row's.
-    (lambda held: [(0, 2), *held[1:-1], (held[-1][0], 2)], 2, 2, 4),
+    # An element that looks another height up is stated and nothing is paired for it.
+    (lambda held: [(0, 2), *held[1:-1], (held[-1][0], 2)], 0, 2, 0),
     (lambda held: [held[-1], *held[1:-1], held[0]], 0, 0, 0),
     (lambda held: [*held[1:], held[0]], 0, 0, 0),
     (lambda held: held[::-1], 0, 0, 0),
     (lambda held: [*held[1:], ("new", 2)], 1, 1, 1),
     (lambda held: [("new", 2), *held, ("newer", 2)], 2, 2, 2),
-    (lambda held: [("new", 2), *held[1:-1], (held[-1][0], 2), ("newer", 2)], 3, 3, 4),
+    (lambda held: [("new", 2), *held[1:-1], (held[-1][0], 2), ("newer", 2)], 2, 3, 2),
 ])
 def test_the_work_of_a_change_of_a_list_is_of_the_rows_that_are_others_however_far_apart(count, change, ran, stated, paired):
-    items, (component, notes) = signal([(name, 1) for name in range(count)]), counted(lambda item: bar(height=item[1]))
-    tree = shown(box(each(items, component, key=lambda item: item[0]), key="page"))
+    items = signal([(name, 1) for name in range(count)])
+    heights = computed(lambda: dict(items()))
+    component, notes = counted(lambda name: bar(height=computed(lambda: heights()[name])))
+    tree = shown(box(each(computed(lambda: [name for name, _ in items()]), component), key="page"))
     placed = {each.key: each for each in tree.find("page").children}
     notes.clear()
     work = did(tree, lambda: items.set(change(items())))
@@ -75,31 +77,26 @@ def test_a_reversed_list_keeps_every_mounted_element_runs_nothing_and_states_not
 
 
 def test_an_equal_item_in_a_new_list_runs_nothing_and_has_the_very_picture_answered_again():
-    cards, (component, ran) = signal([{"name": "a"}, {"name": "b"}]), counted(lambda card: bar())
-    tree = shown(box(each(cards, component, key=lambda card: card["name"])))
+    cards, (component, ran) = signal([("a", 1), ("b", 1)]), counted(lambda card: bar())
+    tree = shown(box(each(cards, component)))
     painted = tree.paint()
     ran.clear()
-    cards.set([dict(card) for card in cards()])
+    cards.set([(*card,) for card in map(list, cards())])
     assert tree.paint() is painted and ran == []
 
 
 @pytest.mark.parametrize("count", [3, 300])
-def test_a_changed_item_under_a_kept_key_runs_that_row_alone_and_plays_the_transition_and_not_the_starting_style(count):
-    def card(item):
-        _, fade = item
-        return bar(height=1, opacity=fade, **MOVING)
-
-    component, ran = counted(card)
-    items, layout = signal([(name, 1.0) for name in range(count)]), Ordered()
-    tree = shown(box(each(items, component, key=lambda item: item[0])), layout=layout)
+def test_a_changed_entry_under_a_kept_key_states_that_row_alone_and_plays_the_transition_and_not_the_starting_style(count):
+    items, layout = signal({name: 1.0 for name in range(count)}), Ordered()
+    component, ran = counted(lambda name: bar(height=1, opacity=computed(lambda: items()[name]), **MOVING))
+    tree = shown(box(each(items, component)), layout=layout)
     tree.update(0)
     tree.update(5)
     placed = tree.find(1)
     ran.clear()
     layout.orders.clear()
-    work = did(tree, lambda: items.set([items()[0], (1, 0.5), *items()[2:]]))
-    # The row among the list's, and then its element among the row's.
-    assert ran == [(1, 0.5)] and (work.stated, work.paired) == (1, 2) and layout.orders == []
+    work = did(tree, lambda: items.set({**items(), 1: 0.5}))
+    assert ran == [] and (work.stated, work.paired) == (1, 0) and layout.orders == []
     tree.update(5.5)
     assert tree.find(1) is placed and placed.own["opacity"] == 0.75
 
@@ -316,14 +313,15 @@ def test_a_row_shown_all_along_or_still_leaving_as_it_comes_back_keeps_the_signa
     assert placed.shows == "b 6"
 
 
-def test_a_row_whose_other_item_was_refused_is_the_one_it_was_once_the_item_is_as_before():
-    items, (component, ran) = signal([("a", 5)]), counted(lambda item: bar(height=item[1]))
-    tree = shown(box(each(items, component, key=lambda item: item[0]), key="page"))
-    items.set([("a", "nonsense")])
+def test_a_row_that_looked_up_what_is_refused_is_the_one_it_was_once_that_is_as_before():
+    items = signal({"a": 5})
+    component, ran = counted(lambda name: bar(height=computed(lambda: items()[name])))
+    tree = shown(box(each(items, component), key="page"))
+    items.set({"a": "nonsense"})
     with pytest.raises(ValueError, match="'nonsense'"):
         tree.paint()
     ran.clear()
-    items.set([("a", 5)])
+    items.set({"a": 5})
     assert tree.bounds("a")[3] == 5 and ran == []
 
 
@@ -367,7 +365,7 @@ def test_two_rows_of_one_key_are_refused_by_name_and_the_list_and_its_rows_stay_
     tree.update(2)
     before, held = pixels(tree), list(tree.find("page").children)
     names.set(["b", "a", "b"])
-    with pytest.raises(RuntimeError, match=r"in <box key='page'.*each\(Signal.*two rows have the key 'b'"):
+    with pytest.raises(RuntimeError, match=r"in <box key='page'.*each\(Signal.*two items are equal, 'b'"):
         tree.paint()
     assert tree.find("page").children == held and pixels(tree) == before
     ran.clear()
@@ -426,15 +424,19 @@ def test_a_tree_of_lists_paints_as_one_made_afresh_after_any_run_of_changes_and_
     refused = turned = 0
     for seed in range(40):
         pick, now, spare = random.Random(seed), 0.0, "abcdefgh"
-        cards = signal([])
+        # What is listed, by name, and the card each row looks up.
+        names, held, cards = signal([]), {}, []
         inline = seed % 2
 
+        def hold(card):
+            held.setdefault(card.name, signal(card)).set(card)
+
         def described(note):
-            follows = each(cards, live, key=lambda card: card.name)
-            return box(text(note), when(cards, lambda: bar("some", 3, **ENDING)), follows, key="page", width=50)
+            follows = each(names, lambda name: live(held[name]()))
+            return box(text(note), when(names, lambda: bar("some", 3, **ENDING)), follows, key="page", width=50)
         tree = shown(described("0"))
         for number in range(14):
-            listed = list(cards())
+            listed = list(cards)
             for _ in range(pick.randrange(1, 4)):
                 chance = pick.random()
                 if chance < 0.4:
@@ -450,16 +452,22 @@ def test_a_tree_of_lists_paints_as_one_made_afresh_after_any_run_of_changes_and_
                     place = pick.randrange(len(listed))
                     listed[place] = listed[place]._replace(height=pick.randrange(4, 9), parts=tuple(
                         pick.sample(fills, pick.randrange(4))))
-            if cards() and listed and pick.random() < 0.25:
+            if cards and listed and pick.random() < 0.25:
                 before = tree.paint()
                 bad = pick.choice([Card("bad", 5, "nonsense"), listed[0], listed[-1]._replace(name="z", parts=("nonsense",))])
-                cards.set([*listed, bad])
+                for card in (*listed, bad):
+                    if card.name not in names():
+                        hold(card)
+                names.set([card.name for card in (*listed, bad)])
                 with pytest.raises((TypeError, ValueError, RuntimeError)):
                     tree.lay_out()
                 refused += 1
                 assert picture(tree.paint()) == picture(before), (seed, number)
             leaving = {placed for placed in tree._mounted.values() if placed.leaving}
-            cards.set(listed)
+            cards = listed
+            for card in cards:
+                hold(card)
+            names.set([card.name for card in cards])
             if inline and pick.random() < 0.3:
                 tree.render(described(str(number)))
             tree.paint()

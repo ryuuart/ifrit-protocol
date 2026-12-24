@@ -353,8 +353,6 @@ def test_the_time_and_a_cleanup_are_asked_for_in_a_body_alone():
     for called in (use_time, lambda: on_cleanup(print)):
         with pytest.raises(RuntimeError, match="is called inside a drawing, which"):
             paged(lambda: box(canvas(lambda pen: called(), height=4))).frame(0.0)
-    with pytest.raises(RuntimeError, match=r"on_cleanup\(\) is called in a component given to each or when"):
-        paged(lambda: box(when(signal(True), lambda: on_cleanup(print) and None))).frame(0.0)
     with pytest.raises(TypeError, match=r"takes a function of no arguments, not None.*without calling it"):
         paged(lambda: on_cleanup(None)).frame(0.0)
 
@@ -412,7 +410,7 @@ def test_one_reading_that_is_meant_or_that_something_follows_is_not_warned_of():
 
         add("b")
         return box(text(computed(lambda: f"{count()}")), text(str(count.peek())),
-                   canvas(lambda pen: count(), height=4), each(names, lambda name: text(f"{name} {count()}")))
+                   canvas(lambda pen: count(), height=4), each(names, lambda name: text(f"{name} {count.peek()}")))
 
     assert warned(page) == []
 

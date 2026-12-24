@@ -123,12 +123,14 @@ canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
 | --- | --- |
 | the top of the file | once, when it is opened, and once at each save |
 | the body | once, before the first frame, and once at each save |
-| a function under `@use_frame` | before the first picture, and once in every frame |
+| the component given to `each` | once for each item, when that first appears in the list; not where the list is put in another order |
+| the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
+| a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
 | the function of a `canvas`, and a text's `move` | before the first picture, then when something it read has changed, or its size has, or the colour or type it starts in; if it shows a maker or a composition, in every picture |
 | a step of `paint=` | in every picture, as in a class |
-| a function given to `on_cleanup` | once, when the sketch ends |
+| a function given to `on_cleanup` | once, when its component ends: the body when the sketch does, a row when it is gone |
 
 So a drawing that reads nothing is run once and costs nothing while it
 stands, and one that reads `time()` is run in every frame. A drawing follows
@@ -212,7 +214,7 @@ assigned.
 
 **What runs in every frame** is given the frame, a `sigil.Frame`: `frame.time`,
 the seconds on the sketch's clock; `frame.delta`, those since the frame before, 0
-in the first; `frame.size`; `frame.pointer`, with `x`, `y`, `inside` and
+in the first a function is called in; `frame.size`; `frame.pointer`, with `x`, `y`, `inside` and
 `pressed`; and `frame.keys`, with `held` and `pressed(name)`. It changes what the
 body made and makes nothing: a `box(...)` in it is refused with where to write
 it.
@@ -225,10 +227,12 @@ every whole step the clock has passed since the body ran, with that for
 1. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start.
 2. The other functions under `@use_frame`, in the order they were written.
-3. What was assigned and written since the last picture is brought up: lists
-   and conditions, live values, transitions, the layout.
-4. The drawings that read something which is another now.
-5. The picture, where anything it shows is another.
+3. Lists and conditions: rows are made and let go, and the functions under
+   `@use_frame` of the new ones are called, again until no more appear.
+4. What else was assigned and written since the last picture is brought up:
+   live values, transitions, the layout.
+5. The drawings that read something which is another now.
+6. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -242,10 +246,66 @@ so and moved by hand.
 computed, in a drawing, or in a cleanup would belong to nothing or be made
 again and again, and is refused with where to write it. What is there only
 while a condition holds is given by `when(condition, component)`, and what is
-there for every item of a list by `each(items, component)`, whose components
-make things too.
+there for every item of a list by `each(items, component)`.
 
-**A signal read in the body is read once.** `text(f"{count()} pressed")`
+**A row is a component of its own.** What is given to `each` or `when` has a body
+that runs once, as the sketch's has, and may do whatever that may: make things,
+ask for the time, write signals, call `use_frame` and `on_cleanup`, and hold
+further lists. `each` hands it the item:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, row, rule, text
+from sigil.signals import computed, each, signal, when
+
+FADES = rule(".fades", transition="opacity 400ms", starting_style=dict(opacity=0), ending_style=dict(opacity=0))
+
+@sketch(size=(640, 360))
+def watches():
+    names = signal(["Vega", "Altair"])
+
+    @use_frame
+    def relieve(frame: Frame):
+        names.set([["Vega", "Altair"], ["Altair", "Mira", "Vega"], []][int(frame.time) % 3])
+
+    def star(name: str):
+        mark = box(width=18, height=18, background="#efb87e")
+
+        @use_frame
+        def turn(frame: Frame):
+            mark.rotate += 180 * frame.delta
+
+        return row(mark, text(name), gap=16, classes="fades")
+
+    return box(each(names, star), when(computed(lambda: not names()), lambda: text("Nobody", classes="fades")),
+               stylesheet=[FADES], background="#101820", color="#e6edf3", padding=40, gap=12)
+```
+
+- **It is there from the picture its item is listed in.** Its functions under
+  `@use_frame` have been called by then, with a `frame.delta` of 0, so it shows
+  where they put it. What they state before that picture takes no
+  `transition`; what is to be seen arriving says from where in its
+  `starting_style`.
+- **Another order runs nothing.** The row is the same, and what moves in it goes on.
+- **A row that is gone rests, and then ends.** As soon as its item is not in the
+  list its functions under `@use_frame` are called no more, its live values and
+  its drawings stand as they were, and only what `ending_style` states goes
+  on. An item that is back before that is over has the row it had, and nothing is
+  run: its functions and its live values go on, and steps that passed meanwhile
+  are not made up for. Once all of it has gone, what it gave to `on_cleanup` is
+  called, that of the lists within it first.
+- **What a row reads is there.** `flights()[number]` in a row of `each(flights,
+  flight)` is never worked out for a number that is not in `flights` any more.
+- **A row may bring others about,** by writing the list itself or by holding one.
+  They are made in the same frame, and where that has not come to an end after a
+  hundred rounds it is an error that names the component.
+- **A list that is refused,** or a component that raises, leaves the rows there
+  were, and the list is read again once it has changed.
+
+`sketches/rows_function.py` is a list that gains, loses and moves rows, each of
+which turns by itself.
+
+**A signal read in a body is read once,** in that of a row too. `text(f"{count()} pressed")`
 there shows what `count` was when the body ran, and never another, so it is
 warned of with its line. Give the signal, `text(count, " pressed")`, or a
 computed, `text(computed(lambda: f"{count()} pressed"))`; and where one reading
@@ -253,11 +313,11 @@ is meant, `count.peek()` says so. A function called in the body that reads a
 signal in order to write it, `names.set([*names(), "Hat"])`, is not warned of.
 
 **What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
-of no arguments called once when the sketch ends: when it is closed or started
-again, when a saved version of it has taken its place, and also when the body
-raises after that line. It is for the body of the sketch and what that calls: in
-a component given to `each` or `when` it is refused. The last one given is called first, and one that
-raises stops none of the others.
+of no arguments called once when its component ends. The body of the sketch ends
+when that is closed or started again, when a saved version of it has taken its
+place, and also when it raises after that line. A row ends when it is
+gone, and before the body it is in does. The last one given is called first, and
+one that raises stops none of the others.
 
 ```python
 from sigil import on_cleanup, sketch
@@ -1080,8 +1140,8 @@ gives that one: `box(width=dial.level)`.
 Signals belong to the thread that runs the sketch.
 
 `each(items, component)` and `when(condition, component)` of the same module
-answer computeds too: of what a function answers for every item of a list, and
-of what one answers while a condition holds. *A list and a condition* below
+answer computeds too: of what a component makes for every item of a list, and
+of what one makes while a condition holds. *A list and a condition* below
 tells of them.
 
 Elements take both where a value goes, as *An element that follows a signal*
@@ -2907,7 +2967,9 @@ that is not a computed is refused too: `box(lambda: ...)` is
 `each(items, component)` is a row for every item of a list, and
 `when(condition, component)` is there while a condition holds. A *component* is a
 function from data to whatever a child may be. Both answer a computed, so they
-stand wherever a child does:
+stand wherever a child does. In the body of a sketch that is a function each row
+is a component whose body runs once, as *A sketch that is a function* above
+tells. What is said here is so there too, where it does not say otherwise:
 
 ```python
 from sigil.elements import Tree, box, row, rule, text
@@ -2929,51 +2991,59 @@ assert tree.find("Drums") is drums and tree.find("Keys")
 ```
 
 **The items.** `items` is a signal or a computed that holds a list, a tuple or a
-range, whose changes are followed, or such a collection itself. For a dictionary
-the signal holds that, and is written another, `state.set({**state(), "Hat": 0.4})`:
-`each(state, ...)` goes through its keys, and a computed answers its items,
-`each(computed(lambda: state().items()), ..., key=lambda item: item[0])`. A signal
-that holds the view itself shows its dictionary as that is now, so of an alteration
-that keeps the length nothing is known. The component is handed the item as it is.
-An iterator is refused, since it can be read only once, and so is a set, which has
-no order, and a text, which is one item: `[*word]` is a list of its letters.
+range, whose changes are followed, or such a collection itself. A dictionary gives
+its keys, and the signal that holds one is written another,
+`state.set({**state(), "Hat": 0.4})`. A signal that holds a view of one shows
+its dictionary as that is now, so of an alteration that keeps the length nothing is
+known. The component is handed the item as it is. An iterator is refused, since it
+can be read only once, and so is a set, which has no order, and a text, which is
+one item: `[*word]` is a list of its letters.
 
-**A key names a row.** It is the item itself, or `key(item)`:
-`each(cards, card, key=lambda card: card["name"])`. What cannot be hashed is
-refused without a `key=`, and so are two rows of one key.
+**An item is what its row is known by,** so two equal ones are refused, and so is
+one that cannot be hashed, as a dictionary cannot.
 
-- An item whose key is new runs the component once. Another order moves the
-  elements and runs nothing, and neither does an item equal to the one before. A
-  row whose key is gone goes.
-- An item that is another under the same key runs its component again, and so
-  does a change of a signal the component read. The row is the same one: its
-  element stays mounted and its `transition` plays.
+- An item that is new runs the component once. Another order moves the elements
+  and runs nothing, and neither does an item equal to the one before. The row of an
+  item that is gone goes.
 - A row that comes back while it is leaving turns back, and is the row it was: its
   component is not run, so a signal that made is as it stands. So is one that was
   on screen all along while a list without it was refused. Once a row has gone, its
-  key brings another.
-- An element that is alone in its row and states no `key` is known by the row's:
+  item brings another.
+- An element that is alone in its row and states no `key` is known by the item:
   `tree.find("Drums")` above, and its `placed.key`. Where a component answers
   several, each has only the key it states.
+- In a sketch that is a class, and in a tree of your own, a change of a signal that
+  the component itself read runs it again. The row is the same one: its
+  element stays mounted and its `transition` plays.
+
+**What a row shows may be replaced while the row stays.** List what names each, and
+have the row look up the rest in a computed:
+
+```python
+from sigil.elements import Tree, box, text
+from sigil.signals import computed, each, signal
+
+flights = signal({"BA 12": "Rome", "LH 7": "Oslo"})
+
+def flight(number):
+    return text(number, " to ", computed(lambda: flights()[number]))
+
+tree = Tree(480, 240)
+tree.render(box(each(flights, flight)))
+oslo = tree.find("LH 7")
+flights.set({"LH 7": "Bergen", "BA 12": "Rome"})
+tree.paint()
+assert oslo and tree.find("LH 7") is oslo and oslo.shows == "LH 7 to Bergen"
+```
 
 A write of the list has all its items gone through once, to compare each with the one
 before; described are only the rows that are others, wherever in the list they are. A
-value that changes often is best a signal that the row reads, which looks at no list.
+value that changes often is best a signal of its own, which looks at no list: an
+item may be an object that holds signals, which the component gives to what shows
+them. An object altered in place, without one, is the very item its row was made
+for, and the row goes on showing what it did.
 
-**An item is replaced,** as the list is. One altered in place is the very item its
-row was made for, so the row goes on showing what it did, in a new list too. Write
-another in its place, or have the item hold a signal, which the component gives to
-what shows it:
-
-```python
-from sigil.signals import signal
-
-cards = signal([{"name": "Kick", "on": False}, {"name": "Hat", "on": False}])
-cards.set([{**card, "on": True} if card["name"] == "Hat" else card for card in cards()])
-```
-
-**What changes in every frame** is best not an item, whose component would run in
-every frame too. Values are listed by position, each read in a computed, so that
+**Values with no name** are listed by position, each read in a computed, so that
 two equal ones are two rows and none leaves as they move:
 
 ```python
@@ -2996,18 +3066,19 @@ Things that move are objects that hold signals, and are the items themselves:
 `each(discs, lambda disc: box(translate_x=disc.x))`.
 
 **A condition** is a signal or a computed, of which only the truth is asked. A
-level that goes from 4 to 5 runs nothing, where
-`computed(lambda: panel() if level() else None)` would make the panel anew. What
-the component answers comes and goes with its stylesheet, and turns back when it
-comes back while it is leaving. The component runs each time the condition comes to
-hold, then too, so what it is to remember is a signal made outside it. For one of two, write two:
-`when(is_day, day)` and `when(computed(lambda: not is_day()), night)`. In a tree of
-your own or a sketch that is a class, `computed(lambda: day() if is_day() else
-night())` says it too, and has a component the value chooses.
+level that goes from 4 to 5 runs nothing. What the component answers comes and goes
+with its stylesheet, and turns back when it comes back while it is leaving. The
+component runs each time the condition comes to hold; what it is to remember from
+one time to the next is a signal made outside it. In a class that is so while it is
+still leaving too, where in a body the panel that turns back is the one it was.
 
-**What is refused**, two rows of one key or a component that raises or answers
+`when(is_day, day, fallback=night)` shows `night()` while it does not hold. For one
+of many, list the one: `each(computed(lambda: [page()]), show)` runs `show` with the
+page there is, and once more as another comes.
+
+**What is refused**, two equal items or a component that raises or answers
 what is no child, changes nothing of the list, and the error names the list and
-the key. Given to either, a function that is not a computed is refused,
+the item. Given to either, a function that is not a computed is refused,
 `each(lambda: ..., card)`, and so is an element where the component goes, which
 is given without calling it.
 
@@ -5234,12 +5305,6 @@ with what is published on the machine now.
   that `Live.step` answers `None` for the second frame of a body that returns
   `box(image(world))` of a still scene. Until then draw in a `canvas`, which
   knows what it read.
-- `use_frame` is refused in a component given to `each` or `when`, since a row
-  is made anew where something it read has changed and does not end. It was meant
-  to be called there, for as long as the row is there. A test should assert that
-  the function of a row runs in every frame until its item is gone, and no more.
-  Until then keep the rows' things in a dictionary, and move them all in one
-  function of the body.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has

@@ -198,13 +198,13 @@ def test_a_frame_function_changes_what_the_body_made_and_makes_nothing():
         paged(nested).frame(0.0)
 
 
-@pytest.mark.parametrize("place", ["computed", "row", "outside"])
+@pytest.mark.parametrize("place", ["computed", "outside"])
 def test_use_frame_is_called_in_the_body_alone(place):
     def page():
-        def watch(name=""):
+        def watch():
             use_frame(lambda frame: None)
-            return text(name)
-        return box(text(computed(lambda: watch() and "")) if place == "computed" else each(["a"], watch))
+            return "watched"
+        return box(text(computed(lambda: watch() and "")))
 
     with pytest.raises(RuntimeError, match=r"use_frame.* is called .*the body"):
         use_frame(print) if place == "outside" else paged(page).frame(0.0)

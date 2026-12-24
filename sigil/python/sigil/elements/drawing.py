@@ -156,6 +156,8 @@ class Drawing:
         # which some of that may be another since.
         self._runs: dict[object, Run] = {}
         self._told: dict[object, None] = {}
+        # The elements on their way out whose function was followed. What each drew last stands, whatever it read is now.
+        self._resting: set = set()
         # Whether the last paint found nothing to draw, so that one before which nothing is noted finds the same.
         self._still = False
         #: How many elements had a part drawn, a paint each.
@@ -195,6 +197,7 @@ class Drawing:
         self._unsettled.pop(placed, None)
         self._takes.pop(placed._node, None)
         self._unfollow(placed)
+        self._resting.discard(placed)
         self._unname(placed, _EVERY)
 
     def close(self) -> None:
@@ -205,7 +208,23 @@ class Drawing:
 
     def mark(self, placed, parts: int) -> None:
         """Parts of an element would now be drawn otherwise. Said while the tree is painted, it is of the next paint."""
+        if placed in self._resting:
+            parts &= ~_CONTENT
         self._marks[placed] = self._marks.get(placed, 0) | parts
+
+    def rest(self, placed) -> None:
+        """An element is on its way out: what a followed function drew for it stands, and the function is not run."""
+        if placed in self._runs:
+            self._unfollow(placed)
+            self._resting.add(placed)
+            self.mark(placed, 0)
+            self._marks[placed] &= ~_CONTENT
+
+    def wake(self, placed) -> None:
+        """An element that was on its way out is not: its function is run again, and followed."""
+        if placed in self._resting:
+            self._resting.remove(placed)
+            self.mark(placed, _CONTENT)
 
     def stated(self, placed) -> None:
         """What an element declares is another, so other parts of it may be drawn."""

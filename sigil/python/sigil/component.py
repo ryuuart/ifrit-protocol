@@ -4,9 +4,11 @@ The function under ``@sketch`` is a component: its body runs once, and
 returns the one element that fills the frame. A :class:`Component` is one
 run of it. It has the methods a session calls of a sketch that is a class,
 so either is run by one session: its ``setup`` runs the body, its ``turn``
-tells the time and calls what the body gave to be called in a frame, its
-``draw`` shows what the body returned, and its ``finish`` ends all the body
-made. ``wants`` says whether a picture would show anything new.
+tells the time, calls what the components gave to be called in a frame and
+brings the rows of lists and conditions up to them, its ``draw`` shows what
+the body returned, and its ``finish`` ends all that was made. ``wants`` says
+whether a picture would show anything new, and ``let_go``, called once that is
+settled, ends the rows of which nothing is shown any more.
 
 :func:`use_time` is what a body asks for to have something follow the time.
 """
@@ -20,6 +22,7 @@ from sigil.elements.element import Element
 from sigil.elements.tree import Tree
 from sigil.signals import Readable, Signal
 from sigil.signals import owner as owners
+from sigil.signals import rows
 from . import frame
 from .context import Context
 
@@ -38,35 +41,45 @@ class Component:
         self._owner = owners.Owner(function.__name__, self._time)
         # What the body returned, once it has.
         self._shown: Element | None = None
-        # Whether no frame has come yet.
-        self._new = True
 
     def at_work(self) -> owners.At:
         """What is open while the package works for this sketch, so that its code is known for a function's."""
         return owners.At(None, self._owner)
 
     def setup(self) -> Element:
-        """Runs the body, and answers the element it returned."""
+        """Runs the body, and the components of the rows its lists have from the start, and answers the element it returned."""
         self._time.set(self.context.clock.time)
         shown = self._owner.run(self._function)
         if not isinstance(shown, Element):
             raise TypeError(f"{self._function.__name__}() returns the one element that fills the frame, such as "
                             f"box(...), not {shown!r}" + (
                                 ": put it in one, box(...)" if shown is not None else ": is a return missing?"))
+        rows.bring_up(self._owner.work)
         self._shown = shown
         self.context.tree._follows_drawings = True
         return shown
 
     def turn(self) -> None:
-        """Tells whatever follows the time what it is now, and calls what the body gave to be called in a frame."""
+        """Tells whatever follows the time what it is now, calls what is to be called in a frame, and has rows come and go."""
         self._time.set(self.context.clock.time)
         if self.context._described() is None:
             # Where the tree let go of everything, as when a value was refused, it is described again. What refuses it
             # still may be what is changed now, and is raised as the picture is drawn if it is not.
             with suppress(Exception):
                 self.context.tree.render(self._shown)
-        first, self._new = self._new, False
-        frame.run(self._owner, self.context, first)
+        frame.run(self._owner.work, self.context)
+        rows.bring_up(self._owner.work, self._begin)
+
+    def _begin(self) -> None:
+        """Has the rows just made stand in the tree, where their bounds may be asked, and calls what they gave to be called."""
+        described = self.context._described()
+        if described is not None:
+            described._catch_up_children()
+        frame.call(self._owner.work, self.context)
+
+    def let_go(self) -> None:
+        """Ends each row that has left the picture."""
+        rows.let_go(self._owner.work)
 
     def wants(self) -> bool:
         """Whether a picture of the present time may show anything that the last one did not."""
