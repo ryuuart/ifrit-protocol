@@ -244,8 +244,7 @@ fn a_clip_that_says_it_is_turned_is_shown_turned() {
     let Some(gpu) = device("a_clip_that_says_it_is_turned_is_shown_turned") else { return };
     let mut clip = Clip::new(12, 1, 30);
     // A quarter turn clockwise: what was the left edge is the top.
-    (clip.transform.a, clip.transform.b, clip.transform.c, clip.transform.d) = (0.0, 1.0, -1.0, 0.0);
-    clip.transform.tx = 96.0;
+    clip.transform = [0.0, 1.0, -1.0, 0.0, 96.0, 0.0];
     let file = clip.write("turned");
     let mut video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();
     assert_eq!((video.info().width, video.info().height), (96, 128));
