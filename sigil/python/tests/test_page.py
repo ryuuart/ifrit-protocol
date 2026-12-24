@@ -31,6 +31,24 @@ def test_a_child_is_an_element_text_or_a_list_of_them_and_a_key_is_one_a_dict_ca
         div(key=[1])
 
 
+def test_an_element_replaced_is_a_copy_with_some_declarations_stated_anew():
+    ref = Ref()
+    card = div("a", key="card", id="one", classes="raised", ref=ref, width=30, padding=4, color="red")
+    wide = card.replace(width=60, padding=None, font_size=12, margin=None)
+    assert wide.style == {"width": "60px", "color": "red", "font-size": "12px"}
+    assert (wide.tag, wide.children, wide.key, wide.attributes, wide.ref) == (
+        "div", ("a",), "card", {"id": "one", "class": "raised"}, ref)
+    # The one it was made from is as it was, and what is done to the copy does not reach it.
+    wide.attributes["id"] = "two"
+    assert card.style == {"width": "30px", "padding": "4px", "color": "red"} and card.attributes["id"] == "one"
+    # A drawing and a fragment of markup go with it.
+    drawn = canvas(lambda graphics: None, width=10)
+    assert drawn.replace(width=20).draw is drawn.draw and html("<b>a</b>").replace(color="red").markup == "<b>a</b>"
+    for name in ("key", "classes", "id", "attrs", "style", "ref"):
+        with pytest.raises(TypeError, match=f"'{name}' is given to an element where it is described, not stated anew"):
+            card.replace(**{name: "a"})
+
+
 def test_a_description_lays_out_as_css_says(needs_page_engine):
     page = Page(200, 100)
     page.render(row(div(id="a", width=30, height=20), div(id="b", flex_grow=1, height=20), gap=10, padding=5))

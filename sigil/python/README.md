@@ -755,7 +755,9 @@ element, the value and the property. `classes`, `id`, `key`, `attrs`,
 `style` and `ref` are the element's own. A `key` is any value a dict
 can hold as a key, and another is refused where it is written. A
 `sigil.page.Ref` passed as `ref` answers `bounds()` and
-`style(property)` after layout.
+`style(property)` after layout. `element.replace(width=60, padding=None)`
+is a copy of an element with some of its declarations stated anew and those
+given as `None` taken back, and leaves the element as it was.
 
 `sigil.page.Page` is the document and a maker. A sketch makes one in
 `setup`, `Page(width, height, stylesheet=...)`, hands it the whole tree

@@ -23,6 +23,7 @@ a bare number (``opacity``, ``flex_grow``, ``line_height``), a time
 
 from __future__ import annotations
 
+import copy
 import numbers
 import os
 from collections.abc import Mapping, Set
@@ -58,15 +59,23 @@ _TIMES = frozenset({
 })
 _ANGLES = frozenset({"rotate"})
 
+# What an element is given beside its declarations.
+_GIVEN = frozenset({"key", "classes", "id", "attrs", "style", "ref"})
+
 
 def _number(value: float) -> str:
     rounded = round(float(value), 4)
     return str(int(rounded)) if rounded == int(rounded) else repr(rounded)
 
 
+def _property(name: str) -> str:
+    """The CSS property a keyword argument names."""
+    return name if name.startswith("--") else name.rstrip("_").replace("_", "-")
+
+
 def _declaration(name: str, value) -> tuple[str, str]:
     """A keyword argument as a CSS property and its value text."""
-    name = name if name.startswith("--") else name.rstrip("_").replace("_", "-")
+    name = _property(name)
     return name, _value(name, value)
 
 
@@ -156,12 +165,27 @@ class Element:
         self.markup: str | None = None
         self.ref = ref
 
-    def styled(self, **properties) -> "Element":
-        """This element with more declarations, for kits that restyle what they are given."""
-        for name, value in properties.items():
-            name, value = _declaration(name, value)
-            self.style[name] = value
-        return self
+    def replace(self, **declared) -> "Element":
+        """This element with some declarations stated anew, and without those given as ``None``.
+
+        For a kit that restyles what it is given: the element itself is
+        left as it was, and the one answered shares its children and its
+        ``ref``. Only declarations are stated anew. The key, the classes
+        and the rest are given where the element is described.
+        """
+        for name in declared:
+            if name in _GIVEN:
+                raise TypeError(f"'{name}' is given to an element where it is described, not stated anew: replace() "
+                                f"takes CSS declarations")
+        replaced = copy.copy(self)
+        replaced.attributes, replaced.style = dict(self.attributes), dict(self.style)
+        for name, value in declared.items():
+            if value is None:
+                replaced.style.pop(_property(name), None)
+            else:
+                name, value = _declaration(name, value)
+                replaced.style[name] = value
+        return replaced
 
     def __repr__(self) -> str:
         return f"<{self.tag} {len(self.children)} children>"
