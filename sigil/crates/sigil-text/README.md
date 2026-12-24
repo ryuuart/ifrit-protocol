@@ -286,7 +286,7 @@ whole. A base longer than its line stands past the end.
 
 An annotation stands on the square of the type of its base, as tall as the
 size of that, or of what reaches farthest in the base where some of it is raised,
-sunk or larger, and is as tall as its own size, or in the middle of its own
+sunk or larger or is a box, and is as tall as its own size, or in the middle of its own
 `line_height` where its `Partial` states one. The height of a line does not change for it while the line is
 as tall as the text and all that is beside it, even where the annotation then
 reaches out of the box of the line, since the lines beside keep the same room.

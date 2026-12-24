@@ -171,8 +171,8 @@ pub(crate) struct Base {
     right: (usize, f32),
     /// Whether it reads from the right.
     right_to_left: bool,
-    /// How far the farthest of the squares of its characters reaches above the
-    /// baseline and below it, or to the right of the middle of a column whose
+    /// How far the farthest of the squares of its characters and of its boxes
+    /// reaches above the baseline and below it, or to the right of the middle of a column whose
     /// characters stand in it and to the left.
     reach: (f32, f32),
     /// How far into its room what is at the left end stands, where that is not
@@ -445,13 +445,13 @@ impl Paragraph {
 
     /// Every character of `set`, this text shaped, and how far the square of
     /// each reaches, by what [`Base::reach`] says it from, wherever it is
-    /// raised. That of a box is of the type it is among.
+    /// raised. A box reaches as far as it does, or as the type it is among.
     fn units(&self, set: &mut parley::Layout<Ink>, adjustments: &Adjustments, fonts: &mut Fonts) -> (Vec<Unit>, Vec<(f32, f32)>) {
         let raises = self.raises(&mut fonts.context, &mut fonts.scratch);
-        let raised = |square: (f32, f32), byte: usize, fonts: &mut Fonts| {
-            let by = raises.within(&(byte..byte + 1)).next();
-            let by = by.map_or(0.0, |raise| self.above_the_baseline(raise, &mut fonts.context, &mut fonts.scratch));
-            (square.0 + by, square.1 - by)
+        let boxes = self.raised_boxes(&raises, &mut fonts.context, &mut fonts.scratch);
+        let raised = |byte: usize, fonts: &mut Fonts| {
+            let raise = raises.within(&(byte..byte + 1)).next();
+            raise.map_or(0.0, |raise| self.above_the_baseline(raise, &mut fonts.context, &mut fonts.scratch))
         };
         set.break_all_lines(None);
         let mut clusters = Vec::new();
@@ -484,8 +484,14 @@ impl Paragraph {
                 continue;
             }
             let object = objects.binary_search(&bytes.start).ok();
-            let reach = if object.is_some() { self.square_at(&bytes, fonts) } else { reach };
-            reaches.push(raised(reach, bytes.start, fonts));
+            let by = raised(bytes.start, fonts);
+            let square = if object.is_some() { self.square_at(&bytes, fonts) } else { reach };
+            let mut reach = (square.0 + by, square.1 - by);
+            if let Some(object) = object.and_then(|object| boxes.get(object)) {
+                let own = self.box_reach((object, bytes.start), by, &mut fonts.context, &mut fonts.scratch);
+                reach = (reach.0.max(own.0), reach.1.max(own.1));
+            }
+            reaches.push(reach);
             let character = self.text[bytes.clone()].chars().next().filter(|_| object.is_none());
             let joined = units.last().filter(|_| continues).map_or(0, |last| last.joined + 1);
             units.push(Unit { bytes, character, object, advance, right_to_left, joined, left: 0.0, right: 0.0, covered: (0.0, 0.0) });

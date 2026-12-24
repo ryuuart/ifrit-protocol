@@ -507,6 +507,53 @@ fn an_annotation_is_past_whatever_is_raised_or_sunk_or_larger_within_its_base() 
 }
 
 #[test]
+fn an_annotation_is_clear_of_the_boxes_in_its_base() {
+    use VerticalAlign::{Bottom, Middle, Percentage, Raised, Sub, Super, TextBottom, TextTop, Top};
+    let mut fonts = fonts();
+    let up = |by| Span { range: 0..6, style: Partial { vertical_align: Some(Raised(by)), ..Partial::default() } };
+    for writing_mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl, WritingMode::VerticalLr] {
+        for (text, range) in [("\u{FFFC}", 0..3), ("\u{FFFC}中", 0..6), ("中中\u{FFFC}中", 0..12)] {
+            for align in [Raised(0.0), Raised(9.0), Raised(-9.0), Percentage(20.0), Sub, Super, TextTop, TextBottom, Middle, Top, Bottom] {
+                for (ruby_position, by) in [(RubyPosition::Over, 0.0), (RubyPosition::Under, 0.0), (RubyPosition::Over, 7.0)] {
+                    let mut own = paragraph(text, vec![ruby(range.clone(), "ab")]);
+                    own.style.ruby_position = ruby_position;
+                    let object = crate::InlineBox { width: 50.0, height: 50.0, vertical_align: align };
+                    let spans = if by > 0.0 { vec![up(by)] } else { Vec::new() };
+                    let layout = Paragraph { inline_boxes: vec![object], writing_mode, spans, ..own }.layout(&mut fonts);
+                    let [annotation] = &layout.annotations[..] else { panic!("{:?}", layout.annotations) };
+                    let (rect, line, placed) = (annotation.rect, &layout.lines[0], &layout.boxes[0]);
+                    let across = |rect: Rect| if layout.vertical { (rect.x0, rect.x1) } else { (-rect.y1, -rect.y0) };
+                    let (left, top) = (f64::from(placed.x), f64::from(placed.y));
+                    let own = across(Rect::new(left, top, left + 50.0, top + 50.0));
+                    let near = if ruby_position == RubyPosition::Over { across(rect).0 - own.1 } else { own.0 - across(rect).1 };
+                    let what = format!("{writing_mode:?} {text:?} {align:?} {ruby_position:?} {by}: {near}");
+                    // By the box, or by the type beside it where that reaches
+                    // farther.
+                    assert!(near > -0.01 && near < 20.0, "{what}");
+                    let of_line = across(if layout.vertical {
+                        Rect::new(line.left.into(), 0.0, (line.left + line.width).into(), 0.0)
+                    } else {
+                        Rect::new(0.0, line.top.into(), 0.0, line.bottom.into())
+                    });
+                    let tall = of_line.1 - of_line.0;
+                    assert!(tall > 59.99, "{what}, {tall}");
+                }
+            }
+        }
+    }
+    // A picture alone has it right over it, and so has one at the foot of a
+    // letter.
+    for (text, range) in [("\u{FFFC}", 0..3), ("\u{FFFC}中", 0..6)] {
+        let object = crate::InlineBox { width: 50.0, height: 50.0, ..Default::default() };
+        let own = Paragraph { inline_boxes: vec![object], ..paragraph(text, vec![ruby(range, "ab")]) };
+        let layout = set(&own);
+        assert_eq!((layout.boxes[0].y, layout.annotations[0].rect.y0, layout.annotations[0].rect.y1), (10.0, 0.0, 10.0));
+        let column = set(&Paragraph { writing_mode: WritingMode::VerticalRl, ..own });
+        assert_eq!(f64::from(column.boxes[0].x + 50.0), column.annotations[0].rect.x0);
+    }
+}
+
+#[test]
 fn a_text_that_reads_from_the_right_has_its_first_annotation_at_the_right() {
     let own = |align| {
         let style = Style { ruby_align: align, ..style() };

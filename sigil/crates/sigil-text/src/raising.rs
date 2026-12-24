@@ -163,7 +163,7 @@ impl Paragraph {
                 Some(VerticalAlign::Bottom) => raise = Raise { edge: Some(Edge::Bottom(0.0)), ..Raise::default() },
                 Some(align) => {
                     let (.., over, under) = reach(&style, context, scratch);
-                    raise = Raise { by: self.against_the_face(align, (over, under), context, scratch), ..Raise::default() };
+                    raise = Raise { by: against_the_face(&self.style, align, (over, under), context, scratch), ..Raise::default() };
                 }
             }
         }
@@ -186,24 +186,41 @@ impl Paragraph {
         })
     }
 
-    /// How far above the baseline of the text that of what is placed by `align`
-    /// against its face is, where that reaches `over` its own and `under` it.
-    fn against_the_face(
+    /// How far the box at byte `at`, one of those [`Paragraph::raised_boxes`]
+    /// gives, reaches over the baseline and under it, or to the right of the
+    /// middle of a column whose characters stand in it and to the left. The text
+    /// it is in is above the baseline `by` as much, and one at the edge of its line
+    /// is as [`Paragraph::above_the_baseline`] has it.
+    pub(crate) fn box_reach(
         &self,
-        align: VerticalAlign,
-        (over, under): (f32, f32),
+        (object, at): (&InlineBox, usize),
+        by: f32,
         context: &mut FontContext,
         scratch: &mut LayoutContext<Ink>,
-    ) -> f32 {
-        let (Some(face), ..) = reach(&self.style, context, scratch) else {
-            return 0.0;
-        };
-        match align {
-            VerticalAlign::TextTop => face.ascent - over,
-            VerticalAlign::TextBottom => under - face.descent,
-            VerticalAlign::Middle => (face.x_height - over + under) / 2.0,
-            _ => 0.0,
+    ) -> (f32, f32) {
+        let across = if self.writing_mode.is_vertical() { object.width } else { object.height };
+        // In the middle of a column is one that is raised by a length, and it
+        // was given what the text round it is raised by.
+        if let (VerticalAlign::Raised(distance), true) = (object.vertical_align, self.stands()) {
+            return (across / 2.0 + distance, across / 2.0 - distance);
         }
+        let (style, _) = self.style_of(&(at..at + OBJECT.len_utf8()), self.spans.len());
+        let by = if self.stands() { 0.0 } else { by };
+        let (_, line_over, line_under) = reach(&self.style, context, scratch);
+        let foot = match object.vertical_align {
+            VerticalAlign::Raised(distance) => by + distance,
+            VerticalAlign::Percentage(_) => by,
+            VerticalAlign::Sub => by + sub(style.size),
+            VerticalAlign::Super => by + super_(style.size),
+            VerticalAlign::Top => Edge::Top(across).raise_in((line_over, line_under)),
+            VerticalAlign::Bottom => Edge::Bottom(0.0).raise_in((line_over, line_under)),
+            align => by + against_the_face(&style, align, (across, 0.0), context, scratch),
+        };
+        let (over, under) = (foot + across, -foot);
+        // Any other makes the column wider on the side it is at, and the middle
+        // is that of all of it.
+        let middle = if self.stands() { (over.max(line_over) - under.max(line_under)) / 2.0 } else { 0.0 };
+        (over - middle, under + middle)
     }
 
     /// The paragraph's boxes, each that stands by the baseline standing a
@@ -250,6 +267,26 @@ fn sub(size: f32) -> f32 {
 /// How far an exponent is raised in text of this size.
 fn super_(size: f32) -> f32 {
     size / 3.0
+}
+
+/// How far above the baseline of text in `style` that of what is placed by
+/// `align` against its face is, where that reaches `over` its own and `under` it.
+fn against_the_face(
+    style: &Style,
+    align: VerticalAlign,
+    (over, under): (f32, f32),
+    context: &mut FontContext,
+    scratch: &mut LayoutContext<Ink>,
+) -> f32 {
+    let (Some(face), ..) = reach(style, context, scratch) else {
+        return 0.0;
+    };
+    match align {
+        VerticalAlign::TextTop => face.ascent - over,
+        VerticalAlign::TextBottom => under - face.descent,
+        VerticalAlign::Middle => (face.x_height - over + under) / 2.0,
+        _ => 0.0,
+    }
 }
 
 /// The face text in `style` is in, and how far the box of a line of it reaches
