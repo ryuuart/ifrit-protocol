@@ -35,7 +35,7 @@ from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil._bound import bind
 from . import baseline as baselines
-from . import covering
+from . import clean, covering
 from . import flowing
 from .containing import Containing
 from .flows import Flows
@@ -191,6 +191,9 @@ _PASSES = 12
 #: text that flows.
 LAYOUT = frozenset(name.replace("-", "_") for name in _native.Boxes.properties()) | _OWN
 
+# The settings the boxes laid out are given.
+_BOXES = LAYOUT - _OWN
+
 BoxSettings = dataclasses.make_dataclass(
     "BoxSettings", [(name, "float | str | tuple | None", dataclasses.field(default=None)) for name in sorted(LAYOUT)],
     frozen=True)
@@ -317,11 +320,22 @@ class BoxLayout(Layout):
     Its settings are CSS's box properties, :class:`BoxSettings`. It keeps
     one Taffy box an element, and gives a box its style anew only when
     what the element states of it changed.
+
+    A subclass takes settings of its own beside those by a ``Settings``
+    that extends :class:`BoxSettings`. Each is on ``placed.settings`` as
+    it was written, for the subclass's :meth:`arrange` to read, and the
+    boxes know nothing of it. One that changed asks for an arrange.
     """
 
     Settings = BoxSettings
 
     def __init__(self):
+        names = frozenset(self.settings())
+        if not names >= LAYOUT:
+            raise TypeError(f"{type(self).__name__}.Settings leaves out settings of a box, such as "
+                            f"'{min(LAYOUT - names)}': the settings of a BoxLayout extend BoxSettings")
+        # The settings an element may state, and those among them a subclass added.
+        self._names, self._added = names, names - LAYOUT
         self._boxes = _native.Boxes()
         bind(self, self._boxes)
         self._placed: dict[int, object] = {}
@@ -345,28 +359,29 @@ class BoxLayout(Layout):
         self._accepted = Kept(_KEPT)
 
     def read(self, element, em: float = ROOT["size"], rem: float = ROOT["size"]):
-        """An element's settings as :class:`BoxSettings`, each the CSS text Taffy takes, every length in px.
+        """An element's settings as :attr:`Settings`, each the CSS text Taffy takes, every length in px.
 
         A pt is 96/72 px, an em ``em`` px and a rem ``rem`` px, in what the
-        element states and in what its kind starts it from alike.
+        element states and in what its kind starts it from alike. A setting
+        a subclass added is answered as it was written.
         """
-        self.refuse(element, element._settings.keys() - LAYOUT)
-        stated = {name: value for name, value in element.kind.layout.items() if name in LAYOUT}
+        self.refuse(element, element._settings.keys() - self._names)
+        stated = {name: value for name, value in element.kind.layout.items() if name in self._names}
         stated.update(element._settings)
         read = {name: self._flowing(element, name, value, em, rem) if name in flowing.NAMES
-                else self._checked(element, name, value, em, rem) for name, value in stated.items()}
+                else self._checked(element, name, value, em, rem) if name in LAYOUT
+                else value for name, value in stated.items()}
         if read.get("flow_into") is not None and read.get("flow_from") is None:
             # Its text is shown elsewhere, and it takes no room where it stands.
             read["display"] = "none"
-        return BoxSettings(**read)
+        return self.Settings(**read)
 
-    @staticmethod
-    def _flowing(element, name: str, written, em: float, rem: float):
+    def _flowing(self, element, name: str, written, em: float, rem: float):
         """A setting of text that flows, or a refusal naming the element."""
         try:
             return flowing.read(name, written, element.kind, em, rem)
         except (TypeError, ValueError) as problem:
-            raise type(problem)(f"on a {element.kind.name} under BoxLayout: {problem}") from None
+            raise type(problem)(f"on a {element.kind.name} under {type(self).__name__}: {problem}") from None
 
     def _checked(self, element, name: str, written, em: float, rem: float) -> str:
         """A setting as written, as CSS text Taffy takes for ``name``, or a refusal naming the element.
@@ -381,7 +396,7 @@ class BoxLayout(Layout):
         try:
             text = length(name, written)
         except ValueError as problem:
-            raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
+            raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: {problem}") from None
         if not isinstance(written, (str, tuple, list)) and (name in _LENGTHS or name in _NUMBERS or name == _DEPTH):
             return text
         value = lengths.rewritten(text, em, rem, zero=name in _LENGTHS)
@@ -391,12 +406,12 @@ class BoxLayout(Layout):
         try:
             _ranged(name, value, written)
         except ValueError as problem:
-            raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
+            raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: {problem}") from None
         if name == _DEPTH:
             try:
                 float(value)
             except ValueError:
-                raise ValueError(f"on a {element.kind.name} under BoxLayout: '{value}' is not a value of "
+                raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: '{value}' is not a value of "
                                  f"'z-index': write a number") from None
         elif not (name in _LENGTHS and _PIXELS.fullmatch(value)):
             try:
@@ -404,7 +419,7 @@ class BoxLayout(Layout):
             except ValueError as problem:
                 if text != value:
                     problem = f"{problem}, which is {written!r} with its lengths in px"
-                raise ValueError(f"on a {element.kind.name} under BoxLayout: {problem}") from None
+                raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: {problem}") from None
         self._accepted.put(key, True)
         return value
 
@@ -433,6 +448,9 @@ class BoxLayout(Layout):
         if settings is None or settings.z_index != placed.settings.z_index:
             self._deepened.add(placed)
             moved = True
+        if self._added and not moved:
+            # What a subclass reads of these is not known, so one that is another may move anything.
+            moved = any(not clean.same(getattr(settings, name), getattr(placed.settings, name)) for name in self._added)
         return moved or flows or bool(parted)
 
     def _give(self, placed) -> bool:
@@ -445,7 +463,7 @@ class BoxLayout(Layout):
         """
         was = self._applied.get(placed.handle, (None, {}))[1]
         declared = {name: value for name, value in vars(placed.settings).items()
-                    if value is not None and name not in _OWN}
+                    if value is not None and name in _BOXES}
         if placed.parent is None:
             # The surface is the tree's size at its corner: what would size or place it otherwise is not applied.
             declared = {name: value for name, value in declared.items() if name not in _SURFACE}

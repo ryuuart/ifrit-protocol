@@ -1,10 +1,12 @@
 """Extending elements where they are painted, laid out and shown: the steps, the box layout, and a tree in a frame."""
 
+from dataclasses import dataclass
+
 import pytest
 
-from sigil import Graphics, Session, sketch
+from sigil import Session, sketch
 from sigil.compositor import layer, shader, solid, stack
-from sigil.elements import Tree, box, text
+from sigil.elements import BoxLayout, BoxSettings, Tree, box, rule, text
 from sigil.geometry import Transform
 
 PASSED_ON = "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv); }"
@@ -87,6 +89,7 @@ def test_an_enlarged_tree_shown_live_follows_its_description_and_draws_what_a_fr
 
 def test_a_layer_returned_from_draw_is_the_stack_of_it_and_what_draw_refuses_is_told_what_it_takes():
     tree = Tree(20, 20, fill="#ff0000")
+    tree.render(())
     placed = layer(tree, opacity=0.5, transform=Transform.translate(5, 0))
     alone = shown(lambda _: placed, (40, 20)).frame(0)
     stacked = shown(lambda _: stack(placed), (40, 20)).frame(0)
@@ -94,3 +97,71 @@ def test_a_layer_returned_from_draw_is_the_stack_of_it_and_what_draw_refuses_is_
     assert [alone.render("cpu").pixel(x, 10) for x in (2, 10)] == [(0, 0, 0, 0), (255, 0, 0, 128)]
     with pytest.raises(TypeError, match=r"a Graphics, a Tree, a Page, a World, a Guest, or .*layer\(\.\.\.\).*not 'red'"):
         shown(lambda _: "red").frame(0)
+
+
+# -- a box layout with a setting of its own ------------------------------
+
+
+class Leaning(BoxLayout):
+    """CSS's boxes, each then moved across by its ``lean``."""
+
+    @dataclass(frozen=True)
+    class Settings(BoxSettings):
+        lean: float | None = None
+
+    def __init__(self):
+        super().__init__()
+        self.stood, self.asked = {}, 0
+
+    def arrange(self, root, width, height):
+        self.asked += 1
+        self.stood.update({placed: placed.place for placed in super().arrange(root, width, height)})
+        for placed, place in self.stood.items():
+            placed.place = place._replace(x=place.x + (placed.settings.lean or 0.0))
+
+
+def leaning(*held, **declared):
+    tree = Tree(100, 100, layout=Leaning(), align_items="start", **declared)
+    tree.render(list(held))
+    return tree
+
+
+def test_a_box_layout_extended_with_a_setting_takes_it_as_written_beside_those_of_a_box():
+    tree = leaning(box(key="a", width="2em", height=10, padding="1pt", lean=7, size=10), box(key="b", width=5, height=5))
+    assert (tree.bounds("a"), tree.bounds("b")) == ((7, 0, 20, 10), (0, 10, 5, 5))
+    stated = tree.find("a").settings
+    assert isinstance(stated, Leaning.Settings) and (stated.lean, stated.width) == (7, "20px")
+    # A rule states it as it states any setting, and the element itself over the rule.
+    ruled = leaning(box(key="a", width=5, height=5, classes="leans"),
+                    box(key="b", width=5, height=5, classes="leans", lean=1), sheet=[rule(".leans", lean=9)])
+    assert (ruled.bounds("a")[0], ruled.bounds("b")[0]) == (9, 1)
+    with pytest.raises(TypeError, match="'slant' is not something a box declares under Leaning. Leaning takes .*lean"):
+        tree.render(box(slant=2))
+    with pytest.raises(ValueError, match="on a box under Leaning: .*'width'"):
+        tree.render(box(width=-2, lean=2))
+
+
+def test_a_setting_a_box_layout_was_extended_with_is_placed_by_anew_when_it_alone_changes():
+    def described(lean, fill="#ff0000"):
+        return box(key="a", width=10, height=10, lean=lean, fill=fill)
+
+    kept = leaning(described(3))
+    for lean in (3, 20, None, 4):
+        kept.render([described(lean)])
+        fresh = leaning(described(lean))
+        assert kept.bounds("a") == fresh.bounds("a") == (lean or 0, 0, 10, 10)
+        assert kept.paint().transcript() == fresh.paint().transcript()
+    # What changes only its paint asks for no places.
+    asked = kept.layout.asked
+    kept.render([described(4, "#0000ff")])
+    assert kept.bounds("a") == (4, 0, 10, 10) and kept.layout.asked == asked
+
+
+def test_a_box_layout_whose_settings_are_not_those_of_a_box_is_refused_where_it_is_made():
+    class Bare(BoxLayout):
+        @dataclass(frozen=True)
+        class Settings:
+            lean: float = 0.0
+
+    with pytest.raises(TypeError, match="Bare.Settings leaves out settings of a box, .*extend BoxSettings"):
+        Bare()
