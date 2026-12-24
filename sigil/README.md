@@ -81,7 +81,7 @@ To work on the tree, `./setup.sh` does the steps below in one run and
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install maturin pytest numpy pillow
+.venv/bin/pip install maturin pytest pyright numpy pillow
 .venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
 .venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
@@ -97,6 +97,10 @@ cargo test --workspace               # the primitives' tests
 needs no rebuild; editing a crate does. Tests that need a graphics device
 skip themselves on a machine without one (Python) or when `SIGIL_NO_GPU`
 is set (Rust). A software Vulkan such as llvmpipe is a device.
+
+The test that reads the package as an editor does, `python/tests/test_typing.py`
+over the lines of `python/tests/typed.py`, needs pyright and skips itself
+where it is not installed.
 
 Tests that make a page need the engine library. Without it they skip
 themselves (Python) or fail saying how to build it, unless

@@ -16,11 +16,13 @@ A sketch is a class under `@sketch` whose `draw` returns what is shown:
 ```python
 from math import sin
 
-from sigil import sketch
+from sigil import Context, sketch
 from sigil.elements import box, text
 
 @sketch(size=(640, 360))
 class Hello:
+    context: Context
+
     def draw(self):
         time = self.context.clock.time
         return box(
@@ -34,8 +36,15 @@ class Hello:
 What it returns here is a description: one element of `sigil.elements`,
 holding others, laid out in boxes and set in type. Every frame describes
 the whole of what is shown, and only what differs from the frame before is
-worked out and painted again. A sketch may draw with verbs instead, on the
-canvas it is lent, and return nothing:
+worked out and painted again.
+
+`context: Context` is for the editor: it says what `self.context` is, so
+that `self.context.clock.time` is completed and known to be a number. It
+does nothing when the sketch runs, and a sketch without the line runs just
+the same, though a type checker then knows no `self.context` there.
+
+A sketch may draw with verbs instead, on the canvas it is lent, and return
+nothing:
 
 ```python
 from math import sin
@@ -157,10 +166,10 @@ computeds of its own, and answers a description:
 ```python
 from sigil import motion, sketch
 from sigil.elements import box, row, text
-from sigil.signals import computed, signal
+from sigil.signals import Readable, computed, signal
 
-def meter(name, level):
-    """A name over a bar as long as a level, a signal or a computed from 0 to 1."""
+def meter(name: str, level: Readable[float]):
+    """A name over a bar as long as a level from 0 to 1, a signal or a computed."""
     reading = computed(lambda: f"{level():.0%}")
     return box(
         row(text(name), text(reading), justify_content="space-between"),
@@ -845,9 +854,19 @@ assert label() == "level 6"           # runs it once more, and not again until l
 - **Nothing holds those that read it.** A computed is let go when its
   author lets go of it.
 
-Neither class is to be extended, and a class that does is refused where it
-is written. A class with more to it holds a signal or a computed, and gives
-that one: `box(width=dial.level)`.
+`Readable[float]` is a signal or a computed that answers a number: the class
+both extend, for the annotation of a function that takes either, and for
+`isinstance`. One of whole numbers serves there too. A plain function does
+not, though it is called alike, since nothing tells when its answer changes.
+
+A signal and a computed are neither true nor false themselves. `if level:`
+and `level and box(...)` raise `TypeError`, and an editor marks the `if` as it
+is typed: write `level()`. `==` asks whether two are the same one, so they
+serve as keys of a dictionary.
+
+None of the three is to be extended, and a class that does is refused where
+it is written. A class with more to it holds a signal or a computed, and
+gives that one: `box(width=dial.level)`.
 
 Signals belong to the thread that runs the sketch.
 

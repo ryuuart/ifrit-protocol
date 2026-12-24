@@ -1,3 +1,4 @@
+import inspect
 import os
 import textwrap
 import time
@@ -153,6 +154,22 @@ DESCRIBED = """
             return box(box(key="card", width={width}, flex_grow=1,
                        background="{ink}"), background="#000000")
 """
+
+
+def test_the_line_that_types_the_context_may_be_added_and_taken_out_while_a_sketch_runs(tmp_path):
+    typed = DOT.replace("import sketch", "import Context, sketch").replace("class Dot:", "class Dot:\n        context: Context\n")
+    assert typed.count("Context") == 2
+    path = write(tmp_path / "dot.py", DOT)
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.0)
+    instance = live.session.instance
+    for later, (source, annotated) in enumerate([(typed, True), (DOT, False), (typed, True)], start=1):
+        write(path, source.replace("#ff0000", f"#0000f{later}"), later=2 * later)
+        assert live.poll(), reports
+        assert live.step(0.1).image().pixel(5, 5) == (0, 0, 0xf0 + later, 255)
+        assert live.session.instance is instance and instance.context is live.session.context
+        assert ("context" in inspect.get_annotations(type(instance))) is annotated
 
 
 def test_a_description_is_shown_live_and_follows_the_code_that_gives_it(tmp_path):

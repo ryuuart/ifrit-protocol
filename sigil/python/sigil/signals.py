@@ -21,6 +21,10 @@ an ``==`` that answers ``True`` itself: where it raises, or answers
 something else as an array does, the value counts as changed. An object
 altered in place and written again is the same object, and so no change.
 
+Both are a :class:`Readable`, which is what an annotation says of whatever
+takes either: ``level: Readable[float]``. Neither is true or false itself,
+so ``if level:`` is refused, and ``if level():`` asks its value.
+
 A computed holds what it read; nothing holds those that read it. One that
 its author lets go is let go here too.
 
@@ -44,11 +48,11 @@ from types import BuiltinMethodType, MemberDescriptorType
 from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
 from weakref import ref
 
-__all__ = ["Computed", "Signal", "Watcher", "computed", "signal"]
+__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "signal"]
 
 Value = TypeVar("Value")
-#: What a computed answers, which it only ever gives out: a computed of
-#: whole numbers serves where one of numbers is asked for.
+#: What is read by calling, which is only ever given out: a computed of
+#: whole numbers serves where a readable of numbers is asked for.
 Answer = TypeVar("Answer", covariant=True)
 
 _Source: TypeAlias = "Signal[Any] | Computed[Any]"
@@ -232,15 +236,52 @@ def _again(error: Exception) -> Exception:
         return error
 
 
-def _extended(made: type, base: str) -> NoReturn:
-    raise TypeError(
-        f"{made.__name__} extends {base}, which is not to be extended: a class with more to it holds a "
-        "signal or a computed, and gives that one where the value goes"
-    )
+class Readable(Generic[Answer]):
+    """What is read by calling it: a :class:`Signal` or a :class:`Computed`.
+
+    It is for annotations, and for ``isinstance``::
+
+        def meter(name: str, level: Readable[float]) -> Element: ...
+
+    What is annotated so takes either, and only reads it. A signal or a
+    computed of a narrower type serves too, such as one of whole numbers
+    there. A plain function is not one, although it is called alike:
+    nothing knows when what it answers has changed.
+
+    None is made of this class itself, and no other class extends it.
+    """
+
+    __slots__ = ()
+
+    def __init_subclass__(cls, **options: Any) -> None:
+        if cls.__module__ == __name__:
+            return
+        base = next(kind.__name__ for kind in cls.__mro__[1:] if issubclass(kind, Readable))
+        raise TypeError(
+            f"{cls.__name__} extends {base}, which is not to be extended: a class with more to it holds a "
+            "signal or a computed, and gives that one where the value goes"
+        )
+
+    def __init__(self) -> None:
+        raise TypeError(
+            "a Readable is not made itself, and only says in an annotation that a signal or a computed is "
+            "taken: write signal(value) or computed(function)"
+        )
+
+    def __call__(self) -> Answer:
+        """The value, noted as read by the computed whose function is running."""
+        raise NotImplementedError
+
+    def __bool__(self) -> NoReturn:
+        # Annotated as never answering, which has a type checker report the test too.
+        raise TypeError(
+            f"a {type(self).__name__.lower()} is neither true nor false itself: call it to ask its value, "
+            "as in level() for one named level"
+        )
 
 
 @final
-class Signal(Generic[Value]):
+class Signal(Readable[Value]):
     """A value that is written, and that knows who read it.
 
     Calling it answers the value and, inside the function of a computed,
@@ -256,9 +297,6 @@ class Signal(Generic[Value]):
 
     # Stands beside a computed's own, so that either is asked alike.
     _state: ClassVar[int] = _CURRENT
-
-    def __init_subclass__(cls, **options: Any) -> None:
-        _extended(cls, "Signal")
 
     def __init__(self, value: Value) -> None:
         self._value = value
@@ -322,7 +360,7 @@ class Signal(Generic[Value]):
 
 
 @final
-class Computed(Generic[Answer]):
+class Computed(Readable[Answer]):
     """A value worked out from others by a function, and kept.
 
     The function takes no arguments. It runs at the first read, and again
@@ -352,9 +390,6 @@ class Computed(Generic[Answer]):
         "_function", "_value", "_error", "_raising", "_state", "_version",
         "_sources", "_readers", "_reference", "__weakref__",
     )
-
-    def __init_subclass__(cls, **options: Any) -> None:
-        _extended(cls, "Computed")
 
     def __init__(self, function: Callable[[], Answer]) -> None:
         if not callable(function):
@@ -612,9 +647,7 @@ class Watcher(Generic[Answer]):
 
     __slots__ = ("_source", "_notify", "_listening", "_reference", "__weakref__")
 
-    def __init__(
-        self, source: Signal[Answer] | Computed[Answer], notify: Callable[[], object]
-    ) -> None:
+    def __init__(self, source: Readable[Answer], notify: Callable[[], object]) -> None:
         if not isinstance(source, (Signal, Computed)):
             raise TypeError(f"a watcher takes a signal or a computed, not {_brief.repr(source)}")
         if not callable(notify):

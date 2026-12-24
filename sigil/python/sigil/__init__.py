@@ -88,6 +88,7 @@ from . import (
 from ._native import (
     Gradient, Image, Path, Pattern, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
 )
+from .context import Context
 from .draw import Graphics
 from .geometry import Transform
 from .session import Frame, Session, device, has_device
@@ -96,7 +97,7 @@ from .sketch import Settings, Sketch, as_sketch, declared, sketch
 __version__ = "0.1.0"
 
 __all__ = [
-    "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
+    "Context", "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
     "motion", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",

@@ -3,13 +3,26 @@
 import ast
 import importlib
 import inspect
+import json
+import os
 import pathlib
 import pkgutil
+import re
+import shutil
+import subprocess
+import sys
+import sysconfig
+import typing
+from dataclasses import fields
+
+import pytest
 
 import sigil
 from sigil import _native
 
 PACKAGE = pathlib.Path(sigil.__file__).parent
+TYPED = pathlib.Path(__file__).with_name("typed.py")
+README = pathlib.Path(__file__).resolve().parents[1] / "README.md"
 
 #: What a class has whether or not its author wrote it. A constructor is not
 #: among them: a class of the module that has none cannot be made by calling it.
@@ -72,6 +85,48 @@ def test_a_class_of_the_native_module_is_a_class_in_its_stub():
     stubbed = {statement.name for statement in stub.body if isinstance(statement, ast.ClassDef)}
     built = {name for name, value in vars(_native).items() if inspect.isclass(value)}
     assert built <= stubbed, f"declare these as classes in python/sigil/_native.pyi: {sorted(built - stubbed)}"
+
+
+@pytest.fixture(scope="module")
+def reported(tmp_path_factory):
+    """What a type checker finds wrong with the guide's first sketch and with ``typed.py``, a list for each."""
+    scripts = os.pathsep.join([sysconfig.get_path("scripts"), os.environ.get("PATH", "")])
+    pyright = shutil.which("pyright", path=scripts)
+    if pyright is None:
+        pytest.skip("pyright is not installed: install it with `pip install pyright`")
+    # Read in a folder of their own, whose settings name the package these tests run.
+    folder = tmp_path_factory.mktemp("typed")
+    (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(PACKAGE.parent)]}))
+    shutil.copy(TYPED, folder)
+    guide = re.search(r"^```python\n(.*?)^```", README.read_text(encoding="utf-8"), re.S | re.M)[1]
+    (folder / "guide.py").write_text(guide, encoding="utf-8")
+    ran = subprocess.run([pyright, "--pythonpath", sys.executable, "--outputjson"], cwd=folder, text=True,
+                         capture_output=True, env={**os.environ, "PYRIGHT_PYTHON_IGNORE_WARNINGS": "1"})
+    try:
+        answer = json.loads(ran.stdout)
+    except ValueError:
+        pytest.fail(f"pyright did not run: {ran.stdout}{ran.stderr}")
+    assert answer["summary"]["filesAnalyzed"] == 2
+    found = {"guide.py": [], "typed.py": []}
+    for each in answer["generalDiagnostics"]:
+        name = pathlib.Path(each["file"]).name
+        found[name].append(f"{name}:{each['range']['start']['line'] + 1}: {each['message']}")
+    return found
+
+
+def test_a_sketch_as_the_guide_writes_it_has_no_error_in_an_editor(reported):
+    assert not reported["guide.py"], "\n".join(reported["guide.py"])
+
+
+def test_each_line_of_the_typed_file_has_the_type_it_states_or_is_refused_where_it_says_so(reported):
+    assert not reported["typed.py"], "\n".join(reported["typed.py"])
+
+
+def test_the_decorator_of_a_sketch_names_every_setting_with_its_type_to_an_editor():
+    bare, declaring = typing.get_overloads(sigil.sketch)
+    assert len(inspect.signature(bare).parameters) == 1
+    keywords = {name: each.annotation for name, each in inspect.signature(declaring).parameters.items()}
+    assert keywords == {each.name: each.type for each in fields(sigil.Settings)}
 
 
 def test_the_package_says_that_it_is_typed():

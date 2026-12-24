@@ -13,7 +13,7 @@ import weakref
 import pytest
 
 from sigil import signals
-from sigil.signals import Watcher, computed, signal
+from sigil.signals import Readable, Watcher, computed, signal
 
 
 class Counted:
@@ -86,10 +86,41 @@ def chain_from(level, length):
 # The public surface
 
 
-def test_the_public_names_are_the_two_kinds_what_makes_them_and_what_follows_them():
-    assert signals.__all__ == ["Computed", "Signal", "Watcher", "computed", "signal"]
+def test_the_public_names_are_the_two_kinds_what_they_share_what_makes_them_and_what_follows_them():
+    assert signals.__all__ == ["Computed", "Readable", "Signal", "Watcher", "computed", "signal"]
     assert isinstance(signal(1), signals.Signal)
     assert isinstance(computed(lambda: 1), signals.Computed)
+
+
+def test_a_signal_and_a_computed_are_readable_and_a_function_is_not():
+    assert isinstance(signal(1), Readable)
+    assert isinstance(computed(lambda: 1), Readable)
+    assert not isinstance(lambda: 1, Readable)
+
+
+def test_a_readable_of_its_own_is_not_made_and_says_what_is():
+    with pytest.raises(TypeError, match=r"write signal\(value\) or computed\(function\)"):
+        Readable()
+
+
+@pytest.mark.parametrize("made, named", [(signal(0), "a signal"), (computed(lambda: 0), "a computed")])
+@pytest.mark.parametrize("tested", [
+    bool,
+    lambda level: not level,
+    lambda level: level and 1,
+    lambda level: 1 if level else 0,
+])
+def test_the_truth_of_a_signal_or_a_computed_is_refused_and_says_to_call_it(made, named, tested):
+    with pytest.raises(TypeError, match=rf"^{named} is neither true nor false itself: call it .*level\(\)"):
+        tested(made)
+
+
+def test_a_signal_and_a_computed_are_equal_to_themselves_alone_and_are_keys():
+    for make in (lambda: signal(1), lambda: computed(lambda: 1)):
+        one, other = make(), make()
+        assert one == one and one != other
+        assert {one: "one", other: "other"}[one] == "one"
+        assert one in [other, one] and one not in (other,)
 
 
 # Signals
@@ -1320,8 +1351,10 @@ def test_every_computed_of_a_random_graph_equals_its_function_worked_out_afresh(
             assert answer(nodes[node]) == answer(afresh, node), (seed, node)
 
 
-@pytest.mark.parametrize("extended", [signals.Signal, signals.Computed, signals.Signal[float]])
-def test_a_class_that_extends_a_signal_or_a_computed_is_refused_where_it_is_written(extended):
-    with pytest.raises(TypeError, match="Dial extends (Signal|Computed).*holds a signal"):
+@pytest.mark.parametrize("extended", [
+    signals.Signal, signals.Computed, signals.Signal[float], Readable, Readable[float],
+])
+def test_a_class_that_extends_a_signal_a_computed_or_what_they_share_is_refused_where_it_is_written(extended):
+    with pytest.raises(TypeError, match="Dial extends (Signal|Computed|Readable),.*holds a signal"):
         class Dial(extended):
             pass

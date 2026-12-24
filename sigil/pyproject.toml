@@ -20,7 +20,9 @@ classifiers = [
 # What the adapters in `sigil.io` reach for when a sketch loads data. None of
 # it is needed to draw.
 io = ["numpy", "pillow"]
-test = ["pytest"]
+# `pyright` is what reads the package as an editor does; the tests that ask it
+# are skipped where it is not installed.
+test = ["pytest", "pyright"]
 
 [project.scripts]
 sigil = "sigil.cli:main"

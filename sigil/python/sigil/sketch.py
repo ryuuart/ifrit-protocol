@@ -20,13 +20,19 @@ its lifecycle:
 ``finish(self)``
     Closes what ``setup`` opened. Runs when the sketch is restarted or
     closed.
+
+``context: Context`` in the body of the class, with
+:class:`sigil.context.Context`, tells an editor and a type checker what
+``self.context`` is. A sketch without the line runs just the same.
 """
 
 from __future__ import annotations
 
 import inspect
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
+from typing import Any, TypeVar, overload
 
 __all__ = ["Settings", "Sketch", "as_sketch", "declared", "sketch", "LIFECYCLE"]
 
@@ -140,15 +146,39 @@ def _check(target: type) -> None:
                             "the clock, the input, the size, the canvas and the tree are in self.context")
 
 
-def sketch(target=None, /, **settings):
+_Class = TypeVar("_Class", bound=type)
+
+
+@overload
+def sketch(target: _Class, /) -> _Class: ...
+
+
+@overload
+def sketch(
+    *,
+    size: tuple[float, float] = ...,
+    capture_at: float = ...,
+    duration: float | None = ...,
+    fps: float = ...,
+    pixel_ratio: float = ...,
+    time_step: float | None = ...,
+    name: str | None = ...,
+    tags: tuple[str, ...] = ...,
+) -> Callable[[_Class], _Class]: ...
+
+
+def sketch(target: Any = None, /, **settings: Any) -> Any:
     """Declares a sketch: the class under it, with its settings as keywords.
 
     The settings are ``size``, ``capture_at``, ``duration``, ``fps``,
-    ``pixel_ratio``, ``time_step``, ``name`` and ``tags``; any other is refused.
+    ``pixel_ratio``, ``time_step``, ``name`` and ``tags``, each a field of
+    :class:`Settings`; any other is refused. The class is handed back as it
+    is, declared.
     """
+    # Taken as they come, so that one that is no setting is refused with those there are.
     read = _settings(settings)
 
-    def declare(declared_class):
+    def declare(declared_class: Any) -> Any:
         if not inspect.isclass(declared_class):
             raise TypeError("sketch() goes over a class whose methods are setup, update, draw and finish")
         _check(declared_class)

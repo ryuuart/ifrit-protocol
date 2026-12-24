@@ -1,0 +1,137 @@
+# pyright: standard, reportUnnecessaryTypeIgnoreComment=true
+"""What a type checker, and so an editor, is to make of the package. ``test_typing.py`` has one read this file; nothing runs it.
+
+A line that is right is here with the type the checker is to find,
+``assert_type(value, type)``. A line it must refuse ends in ``# pyright:
+ignore[rule]`` with the rule it is refused by, and is an error where the
+checker does not refuse it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection
+from math import sin
+from typing import assert_type
+
+import sigil
+from sigil import Context, sketch
+from sigil.elements import Element, box, text
+from sigil.signals import Computed, Readable, Signal, Watcher, computed, signal
+
+
+# A sketch
+
+
+@sketch(size=(640, 360), capture_at=1.5, tags=("Motion/Clocks",))
+class Seconds:
+    context: Context
+
+    def setup(self) -> None:
+        self.presses = signal(0)
+        self.seconds = computed(lambda: int(self.context.clock.time))
+        assert_type(self.presses, Signal[int])
+        assert_type(self.seconds, Computed[int])
+
+    def update(self) -> None:
+        if self.context.pointer.just_pressed:
+            self.presses.set(self.presses() + 1)
+        self.presses.set("one")  # pyright: ignore[reportArgumentType]
+
+    def draw(self) -> Element:
+        time = self.context.clock.time
+        assert_type(time, float)
+        assert_type(self.seconds(), int)
+        assert_type(self.context.size.width, float)
+        assert_type(self.context.pointer.pressed, bool)
+        self.context.clock.tine  # pyright: ignore[reportAttributeAccessIssue]
+        return box(
+            text(f"{self.seconds()} seconds"),
+            box(width=280 + 200 * sin(time), height=12, background="#efb87e"),
+            background="#101820", padding=40,
+        )
+
+
+# The decorator hands back the class it was given, with its settings or bare.
+assert_type(Seconds(), Seconds)
+assert_type(Seconds().seconds, Computed[int])
+
+
+@sketch
+class Bare:
+    count = 3
+
+
+assert_type(Bare().count, int)
+
+
+@sigil.sketch(time_step=1 / 30, duration=None, name="named")
+class Named:
+    pass
+
+
+sketch(sise=(640, 360))  # pyright: ignore[reportCallIssue]
+sketch(size=640)  # pyright: ignore[reportArgumentType]
+sketch(size=(640, 360))(lambda: None)  # pyright: ignore[reportArgumentType]
+
+
+# What is read by calling it
+
+
+def meter(name: str, level: Readable[float]) -> Element:
+    assert_type(level(), float)
+    level.set(0.5)  # pyright: ignore[reportAttributeAccessIssue]
+    return box(text(name), box(width=computed(lambda: f"{level():.0%}"), height=8))
+
+
+def listing(names: Readable[Collection[str]]) -> int:
+    return len(names())
+
+
+def raising(problem: Callable[[], float]) -> None:
+    pass
+
+
+loudness = signal(0.5)
+count = signal(3)
+names = signal(["Red", "Green"])
+assert_type(loudness, Signal[float])
+assert_type(names(), list[str])
+assert_type(computed(lambda: loudness() > 0.8), Computed[bool])
+
+
+@computed
+def louder() -> float:
+    return max(loudness(), 0.1)
+
+
+assert_type(louder, Computed[float])
+
+meter("A signal", loudness)
+meter("A computed", louder)
+meter("One of whole numbers", count)
+meter("One of whole numbers", computed(lambda: count() * 2))
+listing(names)
+listing(computed(lambda: ("Red", "Green")))
+raising(loudness)
+
+meter("A function", lambda: 0.5)  # pyright: ignore[reportArgumentType]
+meter("A number", 0.5)  # pyright: ignore[reportArgumentType]
+meter("A signal of words", names)  # pyright: ignore[reportArgumentType]
+listing(iter(["Red", "Green"]))  # pyright: ignore[reportArgumentType]
+listing(name for name in names())  # pyright: ignore[reportArgumentType]
+
+
+def watched(level: Readable[float]) -> None:
+    watcher = Watcher(level, lambda: None)
+    assert_type(watcher.read(), float)
+
+
+# The value has a truth, and what holds it has none.
+if loudness():
+    pass
+if loudness:  # pyright: ignore[reportGeneralTypeIssues]
+    pass
+shown = "loud" if louder else "quiet"  # pyright: ignore[reportGeneralTypeIssues]
+silent = not louder  # pyright: ignore[reportGeneralTypeIssues]
+assert_type(loudness == louder, bool)
+assert_type({loudness: "left", louder: "right"}[loudness], str)
