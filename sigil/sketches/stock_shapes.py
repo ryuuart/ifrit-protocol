@@ -64,7 +64,7 @@ def drawn(call, stroked: bool):
         if stroked:
             graphics.no_fill()
             graphics.stroke(PALETTE.cool)
-            graphics.stroke_weight(2)
+            graphics.stroke_width(2)
         else:
             graphics.no_stroke()
             graphics.fill(PALETTE.figure)
@@ -76,7 +76,7 @@ def drawn(call, stroked: bool):
 def clipped(graphics):
     with graphics.layer(clip=star(radius=39, x=54, y=43)):
         graphics.stroke(PALETTE.warm)
-        graphics.stroke_weight(3)
+        graphics.stroke_width(3)
         for y in range(0, 80, 7):
             graphics.line(0, y, 108, y)
 

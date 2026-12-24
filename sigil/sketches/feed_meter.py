@@ -71,7 +71,7 @@ class FeedMeter:
                   for index, value in enumerate(self.trail)]
         canvas.no_fill()
         canvas.stroke(kit.PALETTE.warm)
-        canvas.stroke_weight(2)
+        canvas.stroke_width(2)
         canvas.polygon(points, closed=False)
         canvas.no_stroke()
         canvas.fill(kit.PALETTE.warm)

@@ -165,11 +165,11 @@ def test_a_stroke_lies_inside_on_or_outside_the_outline_of_a_box_and_of_a_shape(
              "outside": [RED, RED, BLACK, BLACK]}
     for alignment, colours in drawn.items():
         for shape in ({}, {"border_radius": 2}, {"border_radius": 20}, {"border_shape": ROUND}):
-            at = shown(box(width=40, height=40, stroke="#ff0000", stroke_width=6, stroke_alignment=alignment, **shape))
+            at = shown(box(width=40, height=40, stroke="#ff0000", stroke_width=6, stroke_align=alignment, **shape))
             assert at(*across) == colours, (alignment, shape)
     # It takes no room, and one with no room left inside covers the box and nothing past it.
     assert placed(stroke="red", stroke_width=6).inner == (0, 0, 40, 40)
-    at = shown(box(width=40, height=20, stroke="#ff0000", stroke_width=30, stroke_alignment="inside"))
+    at = shown(box(width=40, height=20, stroke="#ff0000", stroke_width=30, stroke_align="inside"))
     assert at((11, 11), (30, 20), (30, 31), (8, 20)) == [RED, RED, BLACK, BLACK]
 
 
@@ -244,11 +244,11 @@ def test_several_strokes_lie_the_first_on_top_and_take_what_they_leave_unsaid_fr
     at = shown(box(width=40, height=40, stroke=[Stroke("#ff0000", 2), "#0000ff"], stroke_width="0.6em", font_size=20))
     assert at((10, 30), (13, 30), (6, 30), (18, 30)) == [RED, BLUE, BLUE, BLACK]
     # A stroke's own lengths may be times the size of the element's type.
-    at = shown(box(width=40, height=40, stroke=Stroke("#ff0000", "1em", alignment="inside"), font_size=5))
+    at = shown(box(width=40, height=40, stroke=Stroke("#ff0000", "1em", align="inside"), font_size=5))
     assert at((13, 30), (16, 30)) == [RED, BLACK]
     # Its paint may be laid against the box, or be the element's colour.
     at = shown(box(width=40, height=40, stroke=linear_gradient("to right", "#ff0000", "#0000ff"), stroke_width=8,
-                   stroke_alignment="inside"))
+                   stroke_align="inside"))
     (left, right), (red, blue) = at((11, 30), (48, 30)), (0, 2)
     assert left[red] > 240 and right[blue] > 240
     assert shown(box(width=40, height=40, stroke="currentcolor", stroke_width=4), color="#00ff00")((10, 30)) == [GREEN]
@@ -259,7 +259,7 @@ def test_several_strokes_lie_the_first_on_top_and_take_what_they_leave_unsaid_fr
 
 
 def test_strokes_are_stated_in_rules_and_beneath_what_the_element_says():
-    stylesheet = [rule(".drawn", stroke="#ff0000", stroke_width=6, stroke_alignment="inside"),
+    stylesheet = [rule(".drawn", stroke="#ff0000", stroke_width=6, stroke_align="inside"),
                   rule(".half", stroke_end=0.5)]
     at = shown(box(classes="drawn half", width=40, height=40), stylesheet=stylesheet)
     assert at((30, 13), (13, 30)) == [RED, BLACK]
@@ -273,7 +273,7 @@ def test_an_elements_strokes_and_outline_are_painted_last_or_where_its_steps_say
         graphics.fill("#00ff00")
         graphics.rect(0, 0, 40, 40)
 
-    declared = dict(width=40, height=40, stroke="#ff0000", stroke_width=8, stroke_alignment="inside",
+    declared = dict(width=40, height=40, stroke="#ff0000", stroke_width=8, stroke_align="inside",
                     outline="4px solid #0000ff", outline_offset=-8)
     held = box(width=40, height=40, background="#ffffff")
     points = [(12, 30), (16, 30), (30, 30)]
@@ -282,9 +282,9 @@ def test_an_elements_strokes_and_outline_are_painted_last_or_where_its_steps_say
     assert shown(box(paint=[paint.strokes, over, paint.outline], **declared))(*points) == [GREEN, BLUE, GREEN]
 
     # One line of its own is a step too, along the element's outline or along another.
-    step = paint.stroke("#ff0000", 4, alignment="inside", end=0.5)
+    step = paint.stroke("#ff0000", 4, align="inside", end=0.5)
     assert shown(box(width=40, height=40, paint=step))((30, 12), (12, 30)) == [RED, BLACK]
-    step = paint.stroke("#ff0000", 4, alignment="inside", shape=ROUND)
+    step = paint.stroke("#ff0000", 4, align="inside", shape=ROUND)
     assert shown(box(width=40, height=40, paint=step))((30, 12), (12, 12)) == [RED, BLACK]
     step = paint.border("#ff0000", 9, style="double")
     assert shown(box(width=40, height=40, paint=step))((30, 11), (30, 14), (30, 17)) == [RED, BLACK, RED]
@@ -320,9 +320,9 @@ def test_what_is_drawn_outside_an_element_is_in_the_ink_bounds_its_texture_is_cu
         tree.paint()
         return tree._drawing.engine.inside(tree.find("a")._node).alone(1.0)[:4]
 
-    for declared in (dict(stroke="red", stroke_width=6, stroke_alignment="outside"),
+    for declared in (dict(stroke="red", stroke_width=6, stroke_align="outside"),
                      dict(stroke="red", stroke_width=12), dict(outline="2px solid red", outline_offset=4),
-                     dict(border_shape=ROUND, stroke="red", stroke_width=6, stroke_alignment="outside"),
+                     dict(border_shape=ROUND, stroke="red", stroke_width=6, stroke_align="outside"),
                      dict(border_shape=ROUND, outline="2px dotted red", outline_offset=4)):
         left, top, right, bottom = reaches(**declared)
         assert left <= -6 and top <= -6 and right >= 26 and bottom >= 26, declared
@@ -342,7 +342,7 @@ def test_what_an_edge_cannot_be_is_refused_where_it_is_written():
         "'stroke_width' takes a length of zero or more": lambda: box(stroke_width=-1),
         "'stroke_linecap' takes one of butt, round, square": lambda: Stroke("red", linecap="flat"),
         "'stroke_linejoin' takes one of miter, round, bevel": lambda: box(stroke_linejoin="sharp"),
-        "'stroke_alignment' takes one of inside, center, outside": lambda: box(stroke_alignment="middle"),
+        "'stroke_align' takes one of inside, center, outside": lambda: box(stroke_align="middle"),
         "'stroke_dasharray' takes lengths of zero or more": lambda: box(stroke_dasharray=(4, -2)),
         "'50%' is not a length for 'stroke_dasharray'": lambda: box(stroke_dasharray="50% 2"),
         "'stroke_miterlimit' takes a multiple of the width": lambda: box(stroke_miterlimit=0.5),

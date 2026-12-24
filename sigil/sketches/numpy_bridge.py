@@ -116,8 +116,8 @@ class NumpyBridge:
         self.segments[:, 3] = y + np.sin(angle) * REACH
         graphics.no_fill()
         graphics.stroke((1.0, 1.0, 1.0, 190 / 255))
-        graphics.stroke_weight(0.55)
-        graphics.stroke_cap("square")
+        graphics.stroke_width(0.55)
+        graphics.stroke_linecap("square")
         # A segment that begins inside the panel can end outside it.
         with graphics.layer(clip=Path.rect(0, 0, graphics.width, graphics.height)):
             graphics.path(strokes(self.segments))

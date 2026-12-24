@@ -246,7 +246,7 @@ class Graphics:
         self._state.fill = None
 
     def stroke(self, paint: object | Sequence[tuple[object, float]]) -> None:
-        """What outlines are drawn with: any paint :meth:`fill` takes, as wide as :meth:`stroke_weight` says.
+        """What outlines are drawn with: any paint :meth:`fill` takes, as wide as :meth:`stroke_width` says.
 
         A list of ``(paint, width)`` draws every outline once with each,
         in the order of the list, so the widest comes first and is seen
@@ -256,7 +256,7 @@ class Graphics:
         draws before the next, every line of :meth:`lines` and every mark
         of :meth:`instances`, so lines that cross or meet are joined
         inside one casing. The last is the pen's stroke wherever there is
-        one alone: :meth:`stroke_weight` is the width of that, and a colour
+        one alone: :meth:`stroke_width` is the width of that, and a colour
         for each line or mark is its colour.
         """
         state = self._state
@@ -275,27 +275,27 @@ class Graphics:
     def no_stroke(self) -> None:
         self._state.stroke, self._state.casing = None, ()
 
-    def stroke_weight(self, weight: float) -> None:
+    def stroke_width(self, width: float) -> None:
         """How wide outlines are drawn, the last of them where :meth:`stroke` was given a list."""
-        self._state.weight = float(weight)
+        self._state.weight = float(width)
 
-    def stroke_cap(self, cap: str) -> None:
+    def stroke_linecap(self, linecap: str) -> None:
         """How an open outline ends: butt, round or square."""
-        self._state.cap = cap
+        self._state.cap = linecap
 
-    def stroke_join(self, join: str, miter_limit: float = 4.0) -> None:
-        """How an outline turns a corner: miter, round or bevel."""
-        self._state.join = join
-        self._state.miter_limit = miter_limit
+    def stroke_linejoin(self, linejoin: str, miterlimit: float = 4.0) -> None:
+        """How an outline turns a corner: miter, round or bevel, a miter longer than ``miterlimit`` times the width cut."""
+        self._state.join = linejoin
+        self._state.miter_limit = miterlimit
 
-    def dash(self, pattern: Sequence[float] | None, offset: float = 0.0) -> None:
-        """Lengths of dash and gap in turn along an outline; ``None`` draws it solid.
+    def stroke_dasharray(self, dasharray: Sequence[float] | None, dashoffset: float = 0.0) -> None:
+        """Lengths of dash and gap in turn along an outline, begun ``dashoffset`` into them; ``None`` draws it solid.
 
-        Drawing an outline refuses a pattern that holds a length below nought, or comes to more
-        than a million dashes and gaps along it.
+        Drawing an outline refuses a length below nought, and lengths that
+        come to more than a million dashes and gaps along it.
         """
-        self._state.dash = None if pattern is None else tuple(float(length) for length in pattern)
-        self._state.dash_offset = offset
+        self._state.dash = None if dasharray is None else tuple(float(length) for length in dasharray)
+        self._state.dash_offset = dashoffset
 
     def fill_rule(self, rule: str) -> None:
         """Which parts of a self-crossing shape are inside: nonzero or evenodd."""

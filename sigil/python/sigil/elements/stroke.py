@@ -5,7 +5,7 @@
 ``stroke_dasharray`` and ``stroke_dashoffset`` are SVG's. Four are not:
 ``stroke_start`` and ``stroke_end`` are the part of the way round that is
 drawn, ``stroke_corners`` draws the corners alone, and
-``stroke_alignment`` is the side of the outline the line lies on.
+``stroke_align`` is the side of the outline the line lies on.
 
 A :class:`Stroke` is one stroke as a value, and ``stroke`` takes a list of
 them, the first over the rest. What one of them leaves unsaid is what the
@@ -105,12 +105,12 @@ _PARTS = {
     "start": _fraction,
     "end": _fraction,
     "corners": _length,
-    "alignment": _one_of(ALIGNMENTS),
+    "align": _one_of(ALIGNMENTS),
 }
 
 # What each part is where nothing says.
 _INITIAL = {"width": 1.0, "linecap": "butt", "linejoin": "miter", "miterlimit": 4.0, "dasharray": (),
-            "dashoffset": 0.0, "start": 0.0, "end": 1.0, "corners": None, "alignment": "center"}
+            "dashoffset": 0.0, "start": 0.0, "end": 1.0, "corners": None, "align": "center"}
 
 
 @dataclass(frozen=True)
@@ -136,7 +136,7 @@ class Stroke:
     by more than 30 degrees at a point, and a curve between two straight
     lines, the whole of which is drawn.
 
-    ``alignment`` is the side of the outline the line lies on:
+    ``align`` is the side of the outline the line lies on:
     ``"center"`` has the outline along its middle, ``"inside"`` and
     ``"outside"`` along its edge.
 
@@ -154,7 +154,7 @@ class Stroke:
     start: float | None = None
     end: float | None = None
     corners: float | str | None = None
-    alignment: str | None = None
+    align: str | None = None
 
     def __post_init__(self):
         for part, read in _PARTS.items():
@@ -216,14 +216,14 @@ def draw(graphics: Graphics, placed, listed: tuple[Stroke, ...], shape=None) -> 
                                      placed.color)
         line = _Line(graphics, one, paint, None if placing is None else coefficients(placing))
         near, far = {"inside": (-one.width, 0.0), "center": (-one.width / 2, one.width / 2),
-                     "outside": (0.0, one.width)}[one.alignment]
+                     "outside": (0.0, one.width)}[one.align]
         if path is None:
             middle = band.middle(width, height, radii, near, far)
             outer = band.traced(0.0, 0.0, width, height, radii)
             if middle is not None:
                 with graphics.layer(clip=outer) if middle[1] else nullcontext():
                     line(middle[0], one.width)
-            elif one.alignment == "inside" and _whole(one) and not any(one.dasharray):
+            elif one.align == "inside" and _whole(one) and not any(one.dasharray):
                 # A line with no room left inside it covers the box.
                 graphics.picture.fill(outer, graphics._paint_of(paint), coefficients(graphics.transform), False,
                                       line.placing)

@@ -31,24 +31,24 @@ def dial(graphics: Graphics, size: float, time: float) -> None:
     """A dial with sixty ticks, three arcs and one hand, on a square of ``size``."""
     centre, radius = size / 2, size * 0.42
     graphics.no_fill()
-    graphics.stroke_cap("round")
+    graphics.stroke_linecap("round")
     for tick in range(60):
         angle = tick * tau / 60
         long = tick % 5 == 0
         inner = radius * (0.86 if long else 0.93)
         graphics.stroke(INK if long else BRASS)
-        graphics.stroke_weight(size * (0.012 if long else 0.005))
+        graphics.stroke_width(size * (0.012 if long else 0.005))
         graphics.line(centre + cos(angle) * inner, centre + sin(angle) * inner,
                       centre + cos(angle) * radius, centre + sin(angle) * radius)
     for ring, (colour, sweep) in enumerate(((BRASS, 0.62), (INK, 0.38), (SIGNAL, 0.2))):
         span = radius * (0.72 - ring * 0.14)
         start = time * (0.5 + ring * 0.35) + ring
         graphics.stroke(colour)
-        graphics.stroke_weight(size * 0.022)
+        graphics.stroke_width(size * 0.022)
         graphics.arc(centre, centre, span * 2, span * 2, start, start + sweep * tau)
     hand = time * tau / 6 - pi / 2
     graphics.stroke(SIGNAL)
-    graphics.stroke_weight(size * 0.016)
+    graphics.stroke_width(size * 0.016)
     graphics.line(centre, centre, centre + cos(hand) * radius * 0.8, centre + sin(hand) * radius * 0.8)
     graphics.no_stroke()
     graphics.fill(INK)

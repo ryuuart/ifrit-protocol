@@ -76,7 +76,7 @@ def specimen(label, code, caption, line):
             graphics.rect(x - 33, y - 14, 66, 28)
         graphics.no_fill()
         graphics.stroke(PALETTE.figure)
-        graphics.stroke_weight(1.6)
+        graphics.stroke_width(1.6)
         graphics.path(line)
 
     return kit.figure(kit.well(draw, height=226), label=label, code=code, caption=caption)

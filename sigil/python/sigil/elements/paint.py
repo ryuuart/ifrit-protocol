@@ -341,7 +341,7 @@ def border(color: Any, width: float | str | None = None, *, shape: Shape | None 
 
 def stroke(paint: Any = ink.CURRENT, width: float = 1.0, *, linecap: str = "butt", linejoin: str = "miter",
            miterlimit: float = 4.0, dasharray=(), dashoffset: float = 0.0, start: float = 0.0, end: float = 1.0,
-           corners: float | None = None, alignment: str = "center", shape: Shape | None = None) -> Step:
+           corners: float | None = None, align: str = "center", shape: Shape | None = None) -> Step:
     """A step that draws one line along the element's outline, each option that of :class:`~sigil.elements.Stroke`.
 
     Given a ``shape`` the line runs along that in the element's box. Its
@@ -351,7 +351,7 @@ def stroke(paint: Any = ink.CURRENT, width: float = 1.0, *, linecap: str = "butt
     if shape is not None:
         outlines.shape("shape", shape)
     one = lines.Stroke(paint, width, linecap, linejoin, miterlimit, dasharray, dashoffset, start, end, corners,
-                       alignment)
+                       align)
     for part in lines.LENGTHS:
         if lengths.unresolved(getattr(one, part)):
             raise ValueError(f"a stroke a step paints is in units, px or pt, not {getattr(one, part)!r}: "

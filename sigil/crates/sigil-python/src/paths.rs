@@ -34,17 +34,17 @@ pub(crate) fn offset_path(
     path: Path,
     distance: f64,
     even_odd: bool,
-    join: &str,
-    miter_limit: f64,
+    linejoin: &str,
+    miterlimit: f64,
 ) -> PyResult<Path> {
-    let join = match join {
+    let join = match linejoin {
         "miter" => Join::Miter,
         "round" => Join::Round,
         "bevel" => Join::Bevel,
-        _ => return Err(PyValueError::new_err(format!("'{join}' is not a join: use miter, round or bevel"))),
+        _ => return Err(PyValueError::new_err(format!("'{linejoin}' is not a join: use miter, round or bevel"))),
     };
     let inner = py
-        .detach(|| sigil_path::offset(&path.inner, rule(even_odd), distance, join, miter_limit))
+        .detach(|| sigil_path::offset(&path.inner, rule(even_odd), distance, join, miterlimit))
         .map_err(refused)?;
     Ok(Path { inner })
 }

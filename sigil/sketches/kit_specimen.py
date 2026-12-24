@@ -82,7 +82,7 @@ def along_path() -> Element:
     def guide(graphics) -> None:
         graphics.no_fill()
         graphics.stroke("#a5b4a2")
-        graphics.stroke_weight(1.2)
+        graphics.stroke_width(1.2)
         graphics.path(CURVE)
 
     # Twenty-two beads at equal distances along the curve, both ends included.

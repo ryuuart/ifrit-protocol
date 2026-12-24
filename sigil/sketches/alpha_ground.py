@@ -35,7 +35,7 @@ class AlphaGround:
 
         canvas.no_fill()
         canvas.stroke(INK)
-        canvas.stroke_weight(2)
+        canvas.stroke_width(2)
         with canvas.state():
             canvas.translate(cx, cy)
             canvas.rotate(time / TURN * tau)
@@ -45,5 +45,5 @@ class AlphaGround:
                 canvas.line(RADIUS - length, 0, RADIUS, 0)
                 canvas.rotate(tau / TICKS)
 
-        canvas.stroke_weight(1)
+        canvas.stroke_width(1)
         canvas.line(cx - RADIUS, cy + RADIUS + 24, cx + RADIUS, cy + RADIUS + 24)

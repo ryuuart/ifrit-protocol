@@ -296,10 +296,10 @@ state is a stack:
 - the surface: `clear()` wipes it to transparent and `clear(color)` to a
   colour, and either puts the transform back
 
-- paint: `fill`, `no_fill`, `stroke`, `no_stroke`, `stroke_weight`,
-  `stroke_cap`, `stroke_join`, `dash`, `fill_rule`; a paint is a CSS
-  colour, numbers, a `Gradient`, an `Image`, a pattern of one, or a
-  composition, and anything else is refused where it is given.
+- paint: `fill`, `no_fill`, `stroke`, `no_stroke`, `stroke_width`,
+  `stroke_linecap`, `stroke_linejoin`, `stroke_dasharray`, `fill_rule`; a
+  paint is a CSS colour, numbers, a `Gradient`, an `Image`, a pattern of
+  one, or a composition, and anything else is refused where it is given.
   `stroke([(paint, width), ...])` draws every outline once with each, the
   widest first, so `stroke([("black", 8), ("gold", 5)])` is a cased line;
   the pen's cap, join and dash are those of them all
@@ -1232,7 +1232,7 @@ box(outline=(2, "dashed", "#e58f84"), outline_offset=4)
 box(stroke="#8bd0bd", stroke_width=3, stroke_linecap="round", stroke_dasharray=(0, 8))
 box(stroke="#8bd0bd", stroke_width=3, stroke_end=0.6)     # part of the way round
 box(stroke="#8bd0bd", stroke_corners=12)                  # brackets
-box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, alignment="outside")])
+box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, align="outside")])
 ```
 
 - **A border** has a width, a colour and a style on each side:
@@ -1253,7 +1253,7 @@ box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, alignment="outside")])
   takes no room. `stroke` is a colour, any paint or a fill laid against
   the box, and `stroke_width` (1 unstated), `stroke_linecap`,
   `stroke_linejoin`, `stroke_miterlimit`, `stroke_dasharray` and
-  `stroke_dashoffset` are SVG's. `stroke_alignment` lays it `"inside"`
+  `stroke_dashoffset` are SVG's. `stroke_align` lays it `"inside"`
   the outline, on its `"center"` or `"outside"`
 
 `stroke_start` and `stroke_end` are fractions of the way round, from 0 to
@@ -3919,7 +3919,7 @@ from sigil import Graphics, paths, shapes
 
 ring = paths.subtract(shapes.circle(radius=60, x=90, y=90), shapes.circle(radius=44, x=90, y=90))
 badge = paths.unite(ring, shapes.star(5, radius=40, x=90, y=90))
-halo = paths.offset(badge, 8, join="round")
+halo = paths.offset(badge, 8, linejoin="round")
 
 graphics = Graphics(400, 200)
 graphics.no_stroke()
@@ -3933,8 +3933,8 @@ graphics.path(badge)
   `intersect` what all of them do, `subtract(path, *others)` what the first
   covers and no other does, and `exclude` what an odd number covers
 - `sigil.paths.offset(path, distance)` moves the edge of an area outward,
-  or inward when the distance is less than 0. `join=` is `"miter"`,
-  `"round"` or `"bevel"`, as for a stroke, with a `miter_limit`. The time it
+  or inward when the distance is less than 0. `linejoin=` is `"miter"`,
+  `"round"` or `"bevel"`, as for a stroke, with a `miterlimit`. The time it
   takes grows about as the corners do, and an outline of several thousand
   takes longer than a frame, so work that out in `setup`
 - what of a path that crosses itself is inside it is said by
@@ -3953,7 +3953,7 @@ graphics.path(badge)
   the inner one is cut off. What it answers is straight lines, and it
   crosses itself where the path bends more tightly than it is moved
 
-**Weaving.** `sigil.paths.weave(graphics, strands, strokes)` draws paths
+**Weaving.** `sigil.paths.weave(graphics, strands, stroke)` draws paths
 that pass over and under one another where they cross, or where one crosses
 itself:
 

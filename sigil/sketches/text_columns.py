@@ -81,10 +81,10 @@ class TextColumns:
             each = (width - GAP * (COLUMNS - 1)) / COLUMNS
             canvas.no_fill()
             canvas.stroke(kit.PALETTE.rule)
-            canvas.stroke_weight(1)
+            canvas.stroke_width(1)
             for column in range(1, COLUMNS):
                 rule = column * (each + GAP) - GAP / 2
                 canvas.line(rule, 0, rule, height)
             canvas.stroke(kit.PALETTE.warm)
-            canvas.stroke_weight(2)
+            canvas.stroke_width(2)
             canvas.circle(x, y, radius * 2)

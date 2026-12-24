@@ -52,8 +52,8 @@ def edged(graphics: Graphics, room: tuple[float, float, float, float], radii, wi
         graphics.no_stroke()
         graphics.no_fill()
         # A solid border is a line of its own, whatever pen the drawing round it has.
-        graphics.dash(None)
-        graphics.stroke_join("miter")
+        graphics.stroke_dasharray(None)
+        graphics.stroke_linejoin("miter")
         first = shown[0]
         alike = len(shown) == len(seen) and all(
             styles[side] == styles[first] and _same(paints[side], paints[first]) for side in shown)
@@ -84,14 +84,14 @@ def edged_path(graphics: Graphics, path: _native.Path, near: float, far: float, 
 
     def line(path: _native.Path, width: float) -> None:
         graphics.stroke(paint)
-        graphics.stroke_weight(width)
-        graphics.dash(pattern)
+        graphics.stroke_width(width)
+        graphics.stroke_dasharray(pattern)
         graphics.path(path)
 
     with graphics.state():
         graphics.no_fill()
-        graphics.stroke_cap("butt")
-        graphics.stroke_join("miter", _MITER)
+        graphics.stroke_linecap("butt")
+        graphics.stroke_linejoin("miter", _MITER)
         band.along(graphics, path, near, far, line, _MITER)
 
 
@@ -172,7 +172,7 @@ def _filled(graphics: Graphics, room, radii, widths, paint, style: str) -> None:
         # along the middle of it, whose corners are rounded half its width less.
         half = top / 2
         graphics.stroke(paint)
-        graphics.stroke_weight(top)
+        graphics.stroke_width(top)
         graphics.path(outline(x + half, y + half, across - top, down - top, inset(radii, half, half, half, half)))
         graphics.no_stroke()
         return
@@ -285,9 +285,9 @@ def _followed(graphics: Graphics, room, radii, widths, width: float, paint, styl
     pattern = _fitted(path.length(), width, style)
     with graphics.state():
         graphics.stroke(paint)
-        graphics.stroke_weight(width)
-        graphics.stroke_cap("round" if pattern is not None and pattern[0] == _DOT else "butt")
-        graphics.dash(pattern)
+        graphics.stroke_width(width)
+        graphics.stroke_linecap("round" if pattern is not None and pattern[0] == _DOT else "butt")
+        graphics.stroke_dasharray(pattern)
         graphics.path(path)
 
 

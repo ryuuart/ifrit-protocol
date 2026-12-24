@@ -29,7 +29,7 @@ __all__ = ["READ", "ANSWERS", "draw"]
 ANSWERS = frozenset(inspect.signature(glyphs.Piece.draw).parameters) - {"self", "graphics", "x", "y"}
 
 # The parts of a Stroke that say which stretch of an outline it is drawn along, and that lie to one side of it.
-_ALONG = ("start", "end", "corners", "alignment")
+_ALONG = ("start", "end", "corners", "align")
 
 
 # -- reading ----------------------------------------------------------------
@@ -145,9 +145,9 @@ class _Moved:
             graphics.fill(paint)
             stroke = self.stroke
             if stroke is not None:
-                graphics.stroke_cap(stroke.linecap)
-                graphics.stroke_join(stroke.linejoin, stroke.miterlimit)
-                graphics.dash(dashes(stroke), stroke.dashoffset)
+                graphics.stroke_linecap(stroke.linecap)
+                graphics.stroke_linejoin(stroke.linejoin, stroke.miterlimit)
+                graphics.stroke_dasharray(dashes(stroke), stroke.dashoffset)
             # Every letter's outline is beneath every letter's fill, or over it.
             under, filled, over = [], [], []
             for piece, given in self.poses:

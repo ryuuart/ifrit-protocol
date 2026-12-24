@@ -168,10 +168,10 @@ def _crisp(place: float, width: float) -> float:
 def _pen(graphics, paint: Any, width: float, dashes: Sequence[float] | None, cap: str = "butt") -> None:
     graphics.no_fill()
     graphics.stroke(paint)
-    graphics.stroke_weight(width)
-    graphics.stroke_cap(cap)
-    graphics.stroke_join("round")
-    graphics.dash(dashes)
+    graphics.stroke_width(width)
+    graphics.stroke_linecap(cap)
+    graphics.stroke_linejoin("round")
+    graphics.stroke_dasharray(dashes)
 
 
 def _padding(value: Padding) -> tuple[float, float, float, float]:
@@ -405,7 +405,7 @@ class _Dots(Layer):
 
     def paint(self, graphics, field):
         graphics.stroke(self.stroke)
-        graphics.stroke_weight(self.stroke_width)
+        graphics.stroke_width(self.stroke_width)
         for x, y, radius, fill in self.data:
             place = field.at(x, y)
             if place is None or not radius > 0:

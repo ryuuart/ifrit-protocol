@@ -115,7 +115,7 @@ def combine_paths(operation: str, paths: Sequence[tuple[Path, bool]]) -> Path:
     read by the even-odd rule where the flag beside it says so.
     """
 
-def offset_path(path: Path, distance: float, even_odd: bool, join: str, miter_limit: float) -> Path:
+def offset_path(path: Path, distance: float, even_odd: bool, linejoin: str, miterlimit: float) -> Path:
     """The path round the area `path` fills, its edge moved outward by `distance`."""
 
 def displace_path(path: Path, across: Sequence[float]) -> Path:
@@ -711,8 +711,9 @@ class Picture:
     def fill(self, path: Path, paint: _Paint, transform: _Transform | None = None, even_odd: bool = False,
              paint_transform: _Transform | None = None) -> None: ...
     def stroke(self, path: Path, paint: _Paint, width: float = 1.0, transform: _Transform | None = None,
-               cap: str = "butt", join: str = "miter", miter_limit: float = 4.0, dash: Sequence[float] | None = None,
-               dash_offset: float = 0.0, paint_transform: _Transform | None = None) -> None: ...
+               linecap: str = "butt", linejoin: str = "miter", miterlimit: float = 4.0,
+               dasharray: Sequence[float] | None = None, dashoffset: float = 0.0,
+               paint_transform: _Transform | None = None) -> None: ...
     def image(self, image: Image, transform: _Transform | None = None, opacity: float = 1.0,
               source: Sequence[float] | None = None, image_rendering: str = "auto") -> None:
         """An image with its top-left corner on the origin, one pixel a unit,
@@ -1012,8 +1013,9 @@ class TextLayout:
         """
 
     def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,
-             over_spans: bool = False, stroke_width: float | None = None, cap: str = "butt", join: str = "miter",
-             miter_limit: float = 4.0, dash: Sequence[float] | None = None, dash_offset: float = 0.0) -> None:
+             over_spans: bool = False, stroke_width: float | None = None, linecap: str = "butt",
+             linejoin: str = "miter", miterlimit: float = 4.0, dasharray: Sequence[float] | None = None,
+             dashoffset: float = 0.0) -> None:
         """Records the whole layout into a picture. With `paint` a run and its
         decoration take that paint, whose coordinates are the layout's own,
         unless a span stated the run's colour: that run keeps its colour,

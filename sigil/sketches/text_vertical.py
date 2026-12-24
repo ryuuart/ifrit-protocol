@@ -43,7 +43,7 @@ class TextVertical:
         # A hairline to the left of every column, as ruled paper has.
         canvas.no_fill()
         canvas.stroke(kit.PALETTE.rule)
-        canvas.stroke_weight(1)
+        canvas.stroke_width(1)
         for column in layout.lines:
             edge = right - layout.width + column.left
             canvas.line(edge, top, edge, top + COLUMN)

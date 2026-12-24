@@ -64,14 +64,14 @@ def draw_rings() -> Graphics:
     with pen.state():
         pen.rotate(radians(-130))
         pen.stroke(Gradient.sweep(0, 0, 0, 2 * pi, [(0, GOLD), (0.5, UMBER), (1, GOLD)]))
-        pen.stroke_weight(10)
+        pen.stroke_width(10)
         for radius in RADII:
             pen.circle(0, 0, 2 * radius)
     pen.stroke(TICK)
-    pen.stroke_cap("round")
+    pen.stroke_linecap("round")
     for index in range(120):
         tenth = index % 10 == 0
-        pen.stroke_weight(3 if tenth else 1.5)
+        pen.stroke_width(3 if tenth else 1.5)
         pen.line(262, 0, 292 if tenth else 276, 0)
         pen.rotate(2 * pi / 120)
     return pen
@@ -90,7 +90,7 @@ def draw_hatching() -> Graphics:
     so the layer can slide by a spacing without showing its edge."""
     pen = Graphics(WIDTH, HEIGHT)
     pen.stroke(HATCH_INK)
-    pen.stroke_weight(3.5)
+    pen.stroke_width(3.5)
     slant = round(HEIGHT * 0.45)
     pen.lines([(x, 0, x + slant, HEIGHT) for x in range(-slant - HATCH_SPACING, WIDTH + HATCH_SPACING, HATCH_SPACING)])
     return pen

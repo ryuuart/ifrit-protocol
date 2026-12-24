@@ -237,7 +237,7 @@ def test_everything_that_follows_an_outline_follows_the_shape_its_corners_are_cu
     # A shadow is cast by the shape, and an outline and a stroke run along it.
     shaded = quarter(corner_shape="notch", box_shadow=Shadow(0, 0, 0, 3, color="#0000ff"))
     assert shaded[11] == clear and shaded[14] == (0, 0, 255, 255)
-    stroked = quarter(corner_shape="notch", stroke="#000000", stroke_width=2, stroke_alignment="inside")
+    stroked = quarter(corner_shape="notch", stroke="#000000", stroke_width=2, stroke_align="inside")
     assert stroked[15] == clear and stroked[16] == black and stroked[19] == red
     # Two shapes are the first and third corners' and the other two's, and a square corner has none.
     two = pixels(tree(badge(border_radius=16, corner_shape="bevel square")))

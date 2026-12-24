@@ -347,13 +347,13 @@ fn fill_rule(even_odd: bool) -> Fill {
 /// canvas gives it.
 pub(crate) fn stroke(
     width: f64,
-    cap: &str,
-    join: &str,
-    miter_limit: f64,
-    dash: Option<Vec<f64>>,
-    dash_offset: f64,
+    linecap: &str,
+    linejoin: &str,
+    miterlimit: f64,
+    dasharray: Option<Vec<f64>>,
+    dashoffset: f64,
 ) -> PyResult<Stroke> {
-    let cap = match cap {
+    let cap = match linecap {
         "butt" => Cap::Butt,
         "round" => Cap::Round,
         "square" => Cap::Square,
@@ -363,7 +363,7 @@ pub(crate) fn stroke(
             )));
         }
     };
-    let join = match join {
+    let join = match linejoin {
         "miter" => Join::Miter,
         "round" => Join::Round,
         "bevel" => Join::Bevel,
@@ -376,9 +376,9 @@ pub(crate) fn stroke(
     let stroke = Stroke::new(width)
         .with_caps(cap)
         .with_join(join)
-        .with_miter_limit(miter_limit);
-    Ok(match dash {
-        Some(dash) => stroke.with_dashes(dash_offset, dash),
+        .with_miter_limit(miterlimit);
+    Ok(match dasharray {
+        Some(lengths) => stroke.with_dashes(dashoffset, lengths),
         None => stroke,
     })
 }
@@ -459,8 +459,8 @@ impl Picture {
         Ok(())
     }
 
-    #[pyo3(signature = (path, paint, width=1.0, transform=None, cap="butt", join="miter",
-                        miter_limit=4.0, dash=None, dash_offset=0.0, paint_transform=None))]
+    #[pyo3(signature = (path, paint, width=1.0, transform=None, linecap="butt", linejoin="miter",
+                        miterlimit=4.0, dasharray=None, dashoffset=0.0, paint_transform=None))]
     #[allow(clippy::too_many_arguments)]
     fn stroke(
         &mut self,
@@ -468,14 +468,14 @@ impl Picture {
         paint: &Bound<'_, PyAny>,
         width: f64,
         transform: Option<[f64; 6]>,
-        cap: &str,
-        join: &str,
-        miter_limit: f64,
-        dash: Option<Vec<f64>>,
-        dash_offset: f64,
+        linecap: &str,
+        linejoin: &str,
+        miterlimit: f64,
+        dasharray: Option<Vec<f64>>,
+        dashoffset: f64,
         paint_transform: Option<[f64; 6]>,
     ) -> PyResult<()> {
-        let stroke = self::stroke(width, cap, join, miter_limit, dash, dash_offset)?;
+        let stroke = self::stroke(width, linecap, linejoin, miterlimit, dasharray, dashoffset)?;
         check_dashes(&path.inner, &stroke).map_err(refused)?;
         self.inner.record(Op::Stroke {
             shape: path.inner.clone(),

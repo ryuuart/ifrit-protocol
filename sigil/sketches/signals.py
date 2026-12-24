@@ -69,7 +69,7 @@ class Signals:
         canvas.fill(kit.PALETTE.ash)
         canvas.text(name, 0, -28)
         canvas.no_fill()
-        canvas.stroke_weight(1)
+        canvas.stroke_width(1)
         canvas.stroke(kit.PALETTE.rule)
         canvas.line(0, 0, WIDTH, 0)
         canvas.line(0, HEIGHT, WIDTH, HEIGHT)
@@ -77,7 +77,7 @@ class Signals:
         for curve, ink in zip(curves, inks):
             canvas.no_fill()
             canvas.stroke(ink)
-            canvas.stroke_weight(1.5)
+            canvas.stroke_width(1.5)
             places = [index / SAMPLES for index in range(SAMPLES + 1)]
             canvas.polygon([(at * WIDTH, HEIGHT * (1 - curve(at))) for at in places], closed=False)
             canvas.no_stroke()

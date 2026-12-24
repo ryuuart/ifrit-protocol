@@ -15,7 +15,7 @@ def test_a_graphics_records_what_it_is_told_and_draws_nothing():
     pen.fill("#ff0000")
     pen.rect(10, 20, 30, 40)
     pen.stroke("#00ff00")
-    pen.stroke_weight(3)
+    pen.stroke_width(3)
     pen.no_fill()
     pen.circle(100, 50, 20)
     assert pen.finish().transcript().splitlines() == [
@@ -81,10 +81,10 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
     def change_everything(pen):
         pen.fill("#ffffff")
         pen.no_stroke()
-        pen.stroke_weight(5)
-        pen.stroke_cap("round")
-        pen.stroke_join("bevel")
-        pen.dash([2, 1], 1)
+        pen.stroke_width(5)
+        pen.stroke_linecap("round")
+        pen.stroke_linejoin("bevel")
+        pen.stroke_dasharray([2, 1], 1)
         pen.fill_rule("evenodd")
         pen.text_align("center", "top")
         pen.text_font("Mono", 30)
@@ -95,7 +95,7 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
     pen = Graphics(100, 100)
     pen.fill("#123456")
     pen.stroke([("#ff0000", 9), ("#00ff00", 3)])
-    pen.stroke_join("round", 2.0)
+    pen.stroke_linejoin("round", 2.0)
     pen.text_font("Inter", 12)
     pen.text_style(font_weight=700)
     pen.translate(3, 4)
@@ -250,7 +250,7 @@ def test_an_outline_no_rasteriser_can_draw_is_refused_where_it_is_written():
     pen.stroke("#ffffff")
     for pattern, problem in (((4, -1), "holds -1: a dash or a gap is nought long or more"),
                              ((1e-6, 1e-6), "more than 1000000 dashes and gaps")):
-        pen.dash(pattern)
+        pen.stroke_dasharray(pattern)
         with pytest.raises(ValueError, match=problem):
             pen.rect(5, 5, 50, 30)
 
@@ -314,11 +314,11 @@ def test_a_gradient_and_a_transform_reach_the_picture():
 def cased(*strokes):
     pen = Graphics(100, 100)
     pen.no_fill()
-    pen.stroke_join("round")
-    pen.stroke_cap("round")
+    pen.stroke_linejoin("round")
+    pen.stroke_linecap("round")
     pen.stroke(list(strokes) if len(strokes) > 1 else strokes[0][0])
     if len(strokes) == 1:
-        pen.stroke_weight(strokes[0][1])
+        pen.stroke_width(strokes[0][1])
     return pen
 
 
@@ -344,7 +344,7 @@ def test_a_list_of_strokes_is_laid_one_over_another_with_the_pens_join_and_cap()
     assert len(lettered.finish()) == 2
 
     # The last is the pen's own stroke, and one paint takes the place of them all.
-    whole.stroke_weight(2)
+    whole.stroke_width(2)
     assert whole._state.strokes() == (beneath, ("#ff0000", 2.0))
     whole.stroke("#00ff00")
     assert whole._state.strokes() == (("#00ff00", 2.0),)
@@ -385,7 +385,7 @@ def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
         graphics = Graphics(150, 120)
         graphics.no_fill()
         graphics.stroke("#ff0000")
-        graphics.stroke_weight(3)
+        graphics.stroke_width(3)
         graphics.scale(3)
         set_stroke(graphics)
         if letters:
@@ -399,13 +399,13 @@ def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
         report = sigil.compare_images(one, other)
         return max(report[part]["max"] for part in ("clear", "graze", "content"))
 
-    strokes = {"miter": lambda pen: pen.stroke_join("miter"),
-               "miter held": lambda pen: pen.stroke_join("miter", 1),
-               "round": lambda pen: pen.stroke_join("round"),
-               "bevel": lambda pen: pen.stroke_join("bevel"),
-               "butt dashes": lambda pen: pen.dash([4, 5], 2),
-               "round dashes": lambda pen: (pen.dash([4, 5], 2), pen.stroke_cap("round")),
-               "square dashes": lambda pen: (pen.dash([4, 5], 2), pen.stroke_cap("square"))}
+    strokes = {"miter": lambda pen: pen.stroke_linejoin("miter"),
+               "miter held": lambda pen: pen.stroke_linejoin("miter", 1),
+               "round": lambda pen: pen.stroke_linejoin("round"),
+               "bevel": lambda pen: pen.stroke_linejoin("bevel"),
+               "butt dashes": lambda pen: pen.stroke_dasharray([4, 5], 2),
+               "round dashes": lambda pen: (pen.stroke_dasharray([4, 5], 2), pen.stroke_linecap("round")),
+               "square dashes": lambda pen: (pen.stroke_dasharray([4, 5], 2), pen.stroke_linecap("square"))}
     letters = {name: drawn(set_stroke, True) for name, set_stroke in strokes.items()}
     for name, set_stroke in strokes.items():
         assert apart(drawn(set_stroke, False), letters[name]) <= 4, name
@@ -413,9 +413,9 @@ def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
     assert apart(letters["butt dashes"], letters["square dashes"]) > 100
     assert apart(letters["round dashes"], letters["square dashes"]) > 100
 
-    for wrong, refusal in ((lambda pen: pen.stroke_cap("flat"), "'flat' is not a line cap"),
-                           (lambda pen: pen.dash([-1, 2]), "a dash pattern holds -1"),
-                           (lambda pen: pen.dash([1e-6, 1e-6]), "more than 1000000 dashes and gaps")):
+    for wrong, refusal in ((lambda pen: pen.stroke_linecap("flat"), "'flat' is not a line cap"),
+                           (lambda pen: pen.stroke_dasharray([-1, 2]), "a dash pattern holds -1"),
+                           (lambda pen: pen.stroke_dasharray([1e-6, 1e-6]), "more than 1000000 dashes and gaps")):
         with pytest.raises(ValueError, match=refusal):
             drawn(wrong, True)
 
@@ -477,7 +477,7 @@ def own_paint(pen, setting):
 
 def outlined(pen, setting):
     pen.stroke(pen._state.fill)
-    pen.stroke_weight(5)
+    pen.stroke_width(5)
     pen.no_fill()
     pen.text(setting, 20, 90)
 

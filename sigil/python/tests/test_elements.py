@@ -240,7 +240,7 @@ def test_each_element_paints_at_its_rectangle():
         expected.rect(0, 0, 20, 20)
         expected.no_fill()
         expected.stroke("#0000ff")
-        expected.stroke_weight(2)
+        expected.stroke_width(2)
         expected.rect(1, 1, 18, 18)
     inner = Graphics(10, 10)
     inner.clear("#ffffff")
@@ -691,7 +691,7 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  stroke=[Stroke("#f00", width="1em", dasharray=("1em", 2)), "currentcolor"], stroke_width="0.2em",
                  stroke_linecap="round", stroke_linejoin="bevel", stroke_miterlimit=2, stroke_dasharray="1em 2 3",
                  stroke_dashoffset="1em", stroke_start=0.25, stroke_end=1.5, stroke_corners="1em",
-                 stroke_alignment="outside",
+                 stroke_align="outside",
                  border_shape=ROUND, opacity=0.5, mix_blend_mode="multiply", blur="0.2em", translate_x="50%",
                  translate_y="1em", rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],

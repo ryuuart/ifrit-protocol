@@ -943,7 +943,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
 
     def echo(graphics, placed):
         # A step that sets a drawing setting and then paints another element, which it reaches.
-        graphics.dash(shade["dash"])
+        graphics.stroke_dasharray(shade["dash"])
         framed = next(child for child in placed.parent.children if child.key == "framed")
         paint.subtree(graphics, framed, framed.bounds[:2])
 

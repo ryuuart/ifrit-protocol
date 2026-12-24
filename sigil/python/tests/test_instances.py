@@ -40,7 +40,7 @@ def test_a_thousand_marks_from_one_call_are_the_marks_drawn_one_by_one():
         graphics.translate(10, 5)
         graphics.scale(0.9)
         graphics.stroke("navy")
-        graphics.stroke_weight(0.5)
+        graphics.stroke_width(0.5)
 
     many, single = Graphics(200, 200), Graphics(200, 200)
     setting(many)
@@ -96,9 +96,9 @@ def test_many_lines_are_the_lines_drawn_one_by_one():
     many, single = Graphics(100, 100), Graphics(100, 100)
     for graphics in (many, single):
         graphics.scale(1, 0.8)
-        graphics.stroke_weight(2)
-        graphics.stroke_cap("round")
-        graphics.dash((6, 5))
+        graphics.stroke_width(2)
+        graphics.stroke_linecap("round")
+        graphics.stroke_dasharray((6, 5))
     many.lines(ends, stroke=colors)
     for row, color in zip(ends.tolist(), colors.tolist()):
         single.stroke(tuple(color))
@@ -226,7 +226,7 @@ def test_marks_painted_with_a_composition_are_windows_onto_one_that_does_not_mov
     def begun():
         graphics = Graphics(60, 60)
         graphics.translate(1, 2)
-        graphics.stroke_weight(3)
+        graphics.stroke_width(3)
         return graphics
 
     many, single = begun(), begun()
@@ -234,13 +234,13 @@ def test_marks_painted_with_a_composition_are_windows_onto_one_that_does_not_mov
         graphics.fill(ink)
         graphics.stroke(solid("white"))
     many.instances(Path.rect(-6, -4, 12, 8), at, rotate=turns, scale=1.5)
-    single.stroke_weight(4.5)
+    single.stroke_width(4.5)
     for (x, y), turn in zip(at, turns):
         placed = Transform.translate(x, y) @ Transform.rotate(turn) @ Transform.scale(1.5)
         single.path(Path.rect(-6, -4, 12, 8).transformed(placed.coefficients))
     many.stroke(ink)
     single.stroke(ink)
-    single.stroke_weight(3)
+    single.stroke_width(3)
     many.lines(ends)
     for row in ends.tolist():
         single.line(*row)
@@ -410,7 +410,7 @@ def test_a_stroke_is_scaled_with_its_mark_or_as_wide_on_every_one():
         graphics.scale(1.1, 0.9)
         graphics.fill("teal")
         graphics.stroke("white")
-        graphics.stroke_weight(1.5)
+        graphics.stroke_width(1.5)
         return graphics
 
     even, single = begun(), begun()

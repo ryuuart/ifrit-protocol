@@ -69,7 +69,7 @@ def end(key: tuple[int, str], **place):
 def pen(graphics, color: str) -> None:
     graphics.no_fill()
     graphics.stroke(color)
-    graphics.stroke_weight(2)
+    graphics.stroke_width(2)
 
 
 def threaded(stops, options):

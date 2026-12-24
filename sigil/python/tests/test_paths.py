@@ -149,8 +149,8 @@ def test_a_result_fills_the_same_by_either_rule():
 def test_an_offset_moves_the_edge_out_and_in():
     assert paths.offset(ONE, 2).bounds() == pytest.approx((-2, -2, 12, 12))
     assert paths.offset(ONE, -2).bounds() == pytest.approx((2, 2, 8, 8))
-    assert paths.offset(ONE, 2, join="round").area() == pytest.approx(180 + 4 * math.pi, rel=1e-3)
-    assert paths.offset(ONE, 2, miter_limit=1).area() == pytest.approx(paths.offset(ONE, 2, join="bevel").area())
+    assert paths.offset(ONE, 2, linejoin="round").area() == pytest.approx(180 + 4 * math.pi, rel=1e-3)
+    assert paths.offset(ONE, 2, miterlimit=1).area() == pytest.approx(paths.offset(ONE, 2, linejoin="bevel").area())
     assert paths.offset(ONE, -6) == Path()
 
 
@@ -261,8 +261,8 @@ def test_a_weave_of_narrow_and_wide_strands_leaves_none_of_what_lies_beneath_sho
 
 def test_a_weave_that_is_refused_has_drawn_nothing():
     strands, strokes = [Path.line(0, 50, 100, 50), Path.line(50, 0, 50, 100)], [("gold", 10)]
-    for given in (dict(strokes=[strokes, [("nocolor", 10)]]), dict(strokes=strokes, rule=lambda crossing: "up"),
-                  dict(strokes=strokes, rule=lambda crossing: 1 / 0), dict(strokes=strokes, rule="over")):
+    for given in (dict(stroke=[strokes, [("nocolor", 10)]]), dict(stroke=strokes, rule=lambda crossing: "up"),
+                  dict(stroke=strokes, rule=lambda crossing: 1 / 0), dict(stroke=strokes, rule="over")):
         pen = Graphics(100, 100)
         with pytest.raises((ValueError, TypeError, ZeroDivisionError)):
             paths.weave(pen, strands, **given)
@@ -279,7 +279,7 @@ def test_a_weave_of_strands_that_never_part_leaves_no_line_between_two_crossings
 def test_a_weave_leaves_the_pen_as_it_was_and_takes_its_placement():
     pen = Graphics(100, 100)
     pen.stroke("red")
-    pen.dash([3, 2])
+    pen.stroke_dasharray([3, 2])
     pen.translate(50, 0)
     paths.weave(pen, [Path.line(0, 50, 40, 50), Path.line(20, 0, 20, 100)], [("white", 10)])
     paths.weave(pen, [], [("white", 10)])
@@ -311,8 +311,8 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     (lambda: paths.unite(ONE, fill_rule="odd"), "not a fill rule"),
     (lambda: paths.unite(ONE, OTHER, fill_rule=["nonzero"]), "one for each of the 2 paths"),
     (lambda: paths.offset(ONE, math.nan), "distance"),
-    (lambda: paths.offset(ONE, 1, join="square"), "not a join"),
-    (lambda: paths.offset(ONE, 1, miter_limit=0), "miter_limit"),
+    (lambda: paths.offset(ONE, 1, linejoin="square"), "not a join"),
+    (lambda: paths.offset(ONE, 1, miterlimit=0), "miterlimit"),
     (lambda: paths.unite(ONE, fill_rule=None), "'None' is not a fill rule"),
     (lambda: paths.crossings(ONE, width=0), "width"),
     (lambda: paths.crossings(ONE, OTHER, width=[1, 0]), "width"),
@@ -330,9 +330,9 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     (lambda: paths.pairs((1, 1)), "does not pass over itself"),
     (lambda: paths.pairs((0, 1), (1, 0)), "each pass over the other"),
     (lambda: paths.pinned({0: "up"}), "'orders' says 'over' or 'under'"),
-    (lambda: paths.weave(Graphics(9, 9), [ONE], []), "'strokes' is a list"),
-    (lambda: paths.weave(Graphics(9, 9), [ONE], "red"), "'strokes' is a list"),
-    (lambda: paths.weave(Graphics(9, 9), [ONE], [("red",)]), "'strokes' is a list"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], []), "'stroke' is a list"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], "red"), "'stroke' is a list"),
+    (lambda: paths.weave(Graphics(9, 9), [ONE], [("red",)]), "'stroke' is a list"),
     (lambda: paths.weave(Graphics(9, 9), [ONE], [[("red", 1)], [("red", 1)]]), "1 of them, not 2"),
     (lambda: paths.weave(Graphics(9, 9), [ONE], [("red", 0)]), "the width a number above 0"),
 ])

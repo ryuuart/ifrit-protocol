@@ -57,13 +57,13 @@ class Flock:
         graphics.instances(BIRD, self.birds.positions, rotate=np.arctan2(down, across))
 
     def fountain(self, graphics):
-        graphics.stroke_cap("round")
+        graphics.stroke_linecap("round")
         # A drop is a line as long as it moves in a fiftieth of a second.
         ends = np.concatenate([self.drops.positions, self.drops.positions - self.drops.velocities / 50], axis=1)
         for index, color in enumerate((PALETTE.figure, PALETTE.warm, PALETTE.rose)):
             of_age = (self.drops.progress * 3).astype(int) == index
             graphics.stroke(color)
-            graphics.stroke_weight(2.5 - 0.6 * index)
+            graphics.stroke_width(2.5 - 0.6 * index)
             graphics.lines(ends[of_age])
 
     def hanging(self, graphics):

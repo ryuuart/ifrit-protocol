@@ -249,18 +249,18 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
         pen.no_fill()
         for colored, width in widths:
             pen.stroke(colored)
-            pen.stroke_weight(width)
+            pen.stroke_width(width)
             pen.path(layout.outline())
 
     def outlined(stroke, **options):
         def draw(pen) -> None:
-            pen.stroke_join("round")
+            pen.stroke_linejoin("round")
             word.draw(pen, 9, 5, move, fill="transparent", stroke=stroke, **options)
         return painted(draw)
 
     def expected(*widths):
         def draw(pen) -> None:
-            pen.stroke_join("round")
+            pen.stroke_linejoin("round")
             by_hand(pen, widths)
         return painted(draw)
 

@@ -178,7 +178,7 @@ def chalk(fat, thin):
     graphics = Graphics(WIDTH, HEIGHT)
     graphics.no_fill()
     graphics.stroke("rgb(244 241 232 / 0.9)")
-    graphics.stroke_weight(1.6)
+    graphics.stroke_width(1.6)
     graphics.path(Path.polygons(pairs(np.concatenate([fat, thin]))))
     return graphics
 
@@ -194,7 +194,7 @@ def rules(fat, thin):
     graphics.fill("rgb(7 9 13 / 0.2)")
     graphics.rect(0, 0, WIDTH, HEIGHT)
     graphics.no_fill()
-    graphics.stroke_weight(3.4)
+    graphics.stroke_width(3.4)
     for color, corner, radii in (GOLD, 1, (EDGE / GOLDEN, EDGE / GOLDEN ** 2)), (BLUE, 3, (EDGE / GOLDEN ** 3,) * 2):
         graphics.stroke(color)
         with graphics.layer(shadow=(0, 0, 2.5, color)):

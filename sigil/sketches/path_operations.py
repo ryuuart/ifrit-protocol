@@ -53,8 +53,8 @@ def rings(pen):
     pen.no_fill()
     for step in range(-2, 4):
         pen.stroke(PALETTE.warm if step == 0 else PALETTE.cool)
-        pen.stroke_weight(3 if step == 0 else 1.4)
-        pen.path(paths.offset(outline, step * STEP, join="round"))
+        pen.stroke_width(3 if step == 0 else 1.4)
+        pen.path(paths.offset(outline, step * STEP, linejoin="round"))
 
 
 def joins(pen):
@@ -63,7 +63,7 @@ def joins(pen):
     for x, join in ((54, "miter"), (145, "round"), (222, "bevel")):
         shape = star(5, inner=0.5, radius=24, x=x, y=88)
         pen.fill(PALETTE.rose + "70")
-        pen.path(paths.offset(shape, 11, join=join, miter_limit=8))
+        pen.path(paths.offset(shape, 11, linejoin=join, miterlimit=8))
         pen.fill(PALETTE.figure)
         pen.path(shape)
 
@@ -84,7 +84,7 @@ def letters(pen):
     word = paths.unite(*cells)
     pen.no_stroke()
     pen.fill(PALETTE.sky + "60")
-    pen.path(paths.offset(word, 6, join="round"))
+    pen.path(paths.offset(word, 6, linejoin="round"))
     pen.fill(PALETTE.figure)
     pen.path(word)
 

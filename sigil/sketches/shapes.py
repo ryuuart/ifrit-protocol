@@ -32,7 +32,7 @@ def hatch(graphics, placed):
     with graphics.layer(clip=placed.outline):
         graphics.no_fill()
         graphics.stroke(CLAY)
-        graphics.stroke_weight(4)
+        graphics.stroke_width(4)
         for along in range(-int(height), int(width) + 13, 13):
             graphics.line(along, 0, along + height, height)
 

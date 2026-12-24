@@ -217,7 +217,7 @@ def test_a_fill_paints_shapes_outlines_text_and_elements(needs_device, instrumen
     def outline(canvas, paint):
         canvas.no_fill()
         canvas.stroke(paint)
-        canvas.stroke_weight(12)
+        canvas.stroke_width(12)
         canvas.rect(20, 14, 50, 36)
 
     def letters(canvas, paint):

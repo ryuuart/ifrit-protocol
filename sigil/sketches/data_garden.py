@@ -78,7 +78,7 @@ def scatter(graphics: Graphics) -> None:
     """Light against final height, each specimen a bubble whose area is the water it was given."""
     graphics.clear(GROUND)
     graphics.text_font(kit.MONO, 10)
-    graphics.stroke_weight(1)
+    graphics.stroke_width(1)
     for tick in ticks(0, 80, 20):
         y = HEIGHT(tick)
         graphics.stroke(RULE)
@@ -98,7 +98,7 @@ def scatter(graphics: Graphics) -> None:
     for sample in TABLE:
         x, y = LIGHT(sample["light"]), HEIGHT(sample["height"])
         graphics.stroke(GROUND)
-        graphics.stroke_weight(2)
+        graphics.stroke_width(2)
         graphics.fill(ROOMS[sample["room"]])
         graphics.circle(x, y, RADIUS(sample["water"]) * 2)
         graphics.no_stroke()

@@ -106,7 +106,7 @@ def along(graphics: Graphics, path: _native.Path, near: float, far: float, line:
             line(path, 2 * wide)
             with graphics.layer(blend_mode="destination-out"), graphics.state():
                 graphics.no_fill()
-                graphics.dash(None)
+                graphics.stroke_dasharray(None)
                 graphics.stroke("#000000")
-                graphics.stroke_weight(2 * close)
+                graphics.stroke_width(2 * close)
                 graphics.path(path)

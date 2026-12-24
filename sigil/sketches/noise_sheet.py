@@ -61,19 +61,19 @@ class NoiseSheet:
     def draw_curve(self, graphics):
         time, low, high = self.context.clock.time, 0.1 * HEIGHT, 0.9 * HEIGHT
         graphics.no_fill()
-        graphics.stroke_join("round")
+        graphics.stroke_linejoin("round")
         graphics.stroke(CHANCE)
-        graphics.stroke_weight(2)
+        graphics.stroke_width(2)
         x = numpy.arange(0, WIDTH + 25, 24)
         graphics.polygon(zip(x, motion.random(x, low, high, seed=int(time * 3))), closed=False)
         graphics.stroke(NOISE)
-        graphics.stroke_weight(3)
+        graphics.stroke_width(3)
         x = numpy.arange(WIDTH + 1)
         graphics.polygon(zip(x, motion.noise(x / WIDTH * 4 + time * 0.15, low, high, octaves=4)), closed=False)
 
     def draw_walk(self, graphics):
         graphics.stroke(GROUND)
-        graphics.stroke_weight(1)
+        graphics.stroke_width(1)
         for x, y, color in self.walk[:60 + int(self.context.clock.time * 60 % 600)]:
             graphics.fill(color)
             graphics.circle(x, y, STEP)

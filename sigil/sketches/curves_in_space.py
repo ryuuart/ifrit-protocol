@@ -40,7 +40,7 @@ def seen(graphics):
     """The whole curve in the picture, drawn over the world that shows half of it."""
     graphics.no_fill()
     graphics.stroke(PALETTE.warm)
-    graphics.stroke_weight(1.5)
+    graphics.stroke_width(1.5)
     graphics.path(curves.project(LOOP, EYE, WIDTH, HEIGHT))
 
 

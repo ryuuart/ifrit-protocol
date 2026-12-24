@@ -86,7 +86,7 @@ def samples(places, length, weight, ink):
     graphics = Graphics(WIDTH, HEIGHT)
     graphics.clear("black")
     graphics.stroke(ink)
-    graphics.stroke_weight(weight)
+    graphics.stroke_width(weight)
     for start, end in zip(places, places + flow(places) * length):
         graphics.line(*start, *end)
     return graphics
@@ -105,9 +105,9 @@ def streamlines(graphics, time):
     graphics.no_fill()
     noise = turbulence(type="fractalNoise", base_frequency=0.01375, num_octaves=4, seed=23, x=-16.4 * time)
     graphics.stroke(shader(INK, noise, time=time))
-    graphics.stroke_weight(3)
-    graphics.stroke_cap("round")
-    graphics.stroke_join("round")
+    graphics.stroke_width(3)
+    graphics.stroke_linecap("round")
+    graphics.stroke_linejoin("round")
     for line in np.stack(walk[:-1], axis=1):
         with graphics.layer(blend_mode="plus-lighter"):  # light over light: lines are brighter where they cross
             graphics.polygon(line.tolist(), closed=False)
@@ -156,12 +156,12 @@ class Deposit:
     def picture(self):
         """The paper as it was with the new steps on it: a wide wet pass, and a narrow dry one over it."""
         self.wet.clear()
-        self.wet.stroke_cap("round")
+        self.wet.stroke_linecap("round")
         for wider, opacity in ((4.6, 0.05), (1, 0.42)):
             for index, *ends in self.marks:
                 ribbon, bristle = divmod(index, BRISTLES)
                 self.wet.stroke(color.with_alpha(PIGMENTS[ribbon % len(PIGMENTS)], opacity))
-                self.wet.stroke_weight((0.6, 1.2)[bristle % 2] * wider)
+                self.wet.stroke_width((0.6, 1.2)[bristle % 2] * wider)
                 self.wet.line(*ends)
         self.marks.clear()
         return stack(PAPER, previous(), layer(self.wet, blend_mode="multiply"))

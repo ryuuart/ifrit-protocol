@@ -74,13 +74,13 @@ def square_spiral(graphics) -> None:
     graphics.scale(scale)
     graphics.translate(-block.center.x, -block.center.y)
     graphics.stroke("#ffffff3c")
-    graphics.stroke_weight(1 / scale)
+    graphics.stroke_width(1 / scale)
     for index, square in enumerate(squares):
         graphics.fill(mix("black", SEED, 0.12 + 0.5 * index / SQUARES, "srgb"))
         graphics.rect(*square)
     graphics.no_fill()
     graphics.stroke("#f0c878")
-    graphics.stroke_weight(2 / scale)
+    graphics.stroke_width(2 / scale)
     graphics.path(arcs)
 
 

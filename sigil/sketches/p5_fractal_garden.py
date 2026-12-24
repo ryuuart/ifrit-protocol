@@ -79,9 +79,9 @@ class P5FractalGarden:
         ink = shader(INK, TOOTH, time=time)
         canvas.no_fill()
         canvas.stroke(ink)
-        canvas.stroke_cap("round")
+        canvas.stroke_linecap("round")
         for generation, (start, end) in enumerate(grow(complex(x, y), time)):
-            canvas.stroke_weight(1.35 + 0.52 * (FORKS - generation))
+            canvas.stroke_width(1.35 + 0.52 * (FORKS - generation))
             canvas.path(Path.lines(np.stack([start, end], axis=1).view(float).round(2)))
 
         self.tips.clear()

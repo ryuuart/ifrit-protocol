@@ -111,7 +111,7 @@ class KaraokeWipe:
         sung = (cycle - LEAD_IN) * self.span / LINE
         arrived = [motion.clamp((sung - opens) / SWITCH) for opens in self.opens]
         graphics.no_stroke()
-        graphics.stroke_join("round")
+        graphics.stroke_linejoin("round")
         # Only what has been sung throws light: a copy of the line, sung from black, blurred and added beneath it.
         with graphics.layer(blur=9, blend_mode="plus-lighter"):
             self.sing(graphics, sung, arrived, KEY)
