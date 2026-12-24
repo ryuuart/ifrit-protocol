@@ -32,11 +32,13 @@ mod shadows;
 mod sky;
 mod surroundings;
 mod textures;
+mod turns;
 
 use describe::Placed;
 use sky::SkyPlugin;
 use surroundings::Surroundings;
 use textures::{Pixels, Worn};
+use turns::TurnsPlugin;
 
 /// How many times a frame is rendered again while the renderer is still
 /// loading the shaders its pipelines are made from, before the frame is
@@ -132,6 +134,7 @@ impl World {
             );
             app.add_plugins(finish::Finishing);
             app.add_plugins(SkyPlugin);
+            app.add_plugins(TurnsPlugin);
             // The device is shared, so what it objects to may be another
             // library's doing and is no reason to stop rendering worlds:
             // the objection is kept, and the render it fell in refuses

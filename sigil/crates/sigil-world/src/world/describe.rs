@@ -21,7 +21,8 @@ use super::finish::Finish;
 use super::lights::{ENDLESS, spawn_light};
 use super::materials::{build_material, oriented, turned};
 use super::shadows;
-use crate::scene::{self, Light, Scene, Tonemap};
+use super::turns::Turns;
+use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
 mod refusals;
 
@@ -42,6 +43,11 @@ impl Placed {
     /// Every material the object is drawn in.
     pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<Finish>> {
         std::iter::once(&self.material).chain(self.bodies.iter().flat_map(Bodies::materials))
+    }
+
+    /// Every entity the object is drawn as.
+    fn drawn(&self) -> &[Entity] {
+        self.bodies.as_ref().map_or(std::slice::from_ref(&self.entity), Bodies::entities)
     }
 }
 
@@ -249,6 +255,12 @@ impl World {
             world.despawn(gone.entity);
         }
         self.objects = kept;
+        let sheer = scene.objects.iter().filter(|object| {
+            let material = &object.material;
+            seen_through(material) || material.alpha == Alpha::Blend
+        });
+        let turns = sheer.flat_map(|object| self.objects[&object.key].drawn()).copied().collect();
+        world.insert_resource(Turns(turns));
         let depth = shadows::Depth::of(&scene.camera, self.objects.values());
         let far = depth.deepest.max(scene.camera.far);
         let mut camera = world.entity_mut(self.camera);
@@ -289,12 +301,13 @@ const LAYERS: usize = 4;
 
 /// How many bodies of a scene the frame behind them is seen through.
 fn glasses(objects: &[scene::Object]) -> usize {
-    let seen_through = |object: &&scene::Object| {
-        let through = object.material.transmission.as_ref().is_some_and(|transmission| transmission.factor > 0.0);
-        through && !object.material.unlit
-    };
     let bodies = |object: &scene::Object| object.instances.as_ref().map_or(1, |instances| instances.places().len());
-    objects.iter().filter(seen_through).map(bodies).sum()
+    objects.iter().filter(|object| seen_through(&object.material)).map(bodies).sum()
+}
+
+/// Whether the frame behind a surface is seen through it.
+fn seen_through(material: &scene::Material) -> bool {
+    !material.unlit && material.transmission.as_ref().is_some_and(|transmission| transmission.factor > 0.0)
 }
 
 fn has_rectangles(lights: &[Light]) -> bool {

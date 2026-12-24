@@ -43,6 +43,11 @@ pub(super) struct Body<'a> {
 }
 
 impl Bodies {
+    /// The bodies, in the order of their places.
+    pub(super) fn entities(&self) -> &[Entity] {
+        &self.entities
+    }
+
     /// The materials of the colours the bodies have of their own.
     pub(super) fn materials(&self) -> impl Iterator<Item = &Handle<Finish>> {
         self.materials.values()

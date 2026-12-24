@@ -1,0 +1,95 @@
+//! A world that has drawn other scenes draws one as a new world does.
+
+mod common;
+
+use common::{Opened, SIZE, object};
+use sigil_core::Color;
+use sigil_world::{Alpha, Ambient, Instances, Material, Mesh, Object, Place, Scene, Transmission};
+
+/// The two kinds of surface that are drawn one after another, the farthest
+/// first: one the frame is seen through, and one laid over it.
+fn seen_through(color: Color) -> [Material; 2] {
+    let plain = Material { color, roughness: 0.2, ..Material::default() };
+    [
+        Material { transmission: Some(Transmission::default()), ..plain.clone() },
+        Material { alpha: Alpha::Blend, ..plain },
+    ]
+}
+
+const RED: Color = Color::rgba(1.0, 0.2, 0.2, 0.6);
+const GREEN: Color = Color::rgba(0.2, 1.0, 0.2, 0.6);
+const BLUE: Color = Color::rgba(0.2, 0.2, 1.0, 0.6);
+
+const HERE: Place = Place { translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
+
+fn ball(key: &str, material: Material, at: [f32; 3]) -> Object {
+    Object { translation: at, ..object(key, Mesh::Sphere { radius: 1.0 }, material) }
+}
+
+fn lit(objects: Vec<Object>) -> Scene {
+    Scene {
+        background: Color::rgba(0.7, 0.7, 0.7, 1.0),
+        ambient: Ambient { brightness: 900.0, ..Ambient::default() },
+        objects,
+        ..Scene::default()
+    }
+}
+
+/// Draws `scenes` one after another and says where a frame is not what a new
+/// world draws of its scene.
+fn differing(opened: &Opened, scenes: &[Scene]) -> Vec<usize> {
+    let mut kept = opened.world(SIZE, SIZE).unwrap();
+    scenes
+        .iter()
+        .enumerate()
+        .filter(|(_, scene)| kept.render(scene).unwrap() != opened.world(SIZE, SIZE).unwrap().render(scene).unwrap())
+        .map(|(at, _)| at)
+        .collect()
+}
+
+#[test]
+fn what_is_seen_through_is_drawn_from_where_it_is_now() {
+    let Some(opened) = Opened::new() else { return };
+    for (kind, (moving, still)) in seen_through(RED).into_iter().zip(seen_through(BLUE)).enumerate() {
+        let passing = |z: f32| {
+            lit(vec![ball("moves", moving.clone(), [0.3, 0.0, z]), ball("still", still.clone(), [-0.3, 0.0, 0.0])])
+        };
+        assert_eq!(differing(&opened, &[passing(-1.0), passing(1.0)]), [], "an object passed another, kind {kind}");
+        let places = |z: f32| {
+            let at = |translation| Place { translation, ..HERE };
+            let places = vec![at([0.3, 0.0, z]), at([-0.3, 0.0, 0.0])];
+            let instances = Instances::new(places, Some(vec![RED, BLUE])).unwrap();
+            lit(vec![Object { instances: Some(instances), ..ball("many", moving.clone(), [0.0; 3]) }])
+        };
+        assert_eq!(differing(&opened, &[places(-1.0), places(1.0)]), [], "a body passed another, kind {kind}");
+    }
+}
+
+#[test]
+fn bodies_as_far_off_as_each_other_are_drawn_in_the_scenes_order() {
+    let Some(opened) = Opened::new() else { return };
+    let kinds = |color| seen_through(color);
+    for (kind, ((red, green), blue)) in kinds(RED).into_iter().zip(kinds(GREEN)).zip(kinds(BLUE)).enumerate() {
+        let row = |first: Material| {
+            vec![
+                ball("a", first, [-0.5, 0.0, 0.0]),
+                ball("b", green.clone(), [0.0; 3]),
+                ball("c", blue.clone(), [0.5, 0.0, 0.0]),
+            ]
+        };
+        let repainted = Material { color: Color::rgba(1.0, 0.6, 0.2, 0.6), ..red.clone() };
+        let turned = |mut objects: Vec<Object>| {
+            objects.reverse();
+            objects
+        };
+        let scenes = [
+            lit(row(red.clone())[..1].to_vec()),
+            lit(row(red.clone())),
+            lit(row(red.clone())),
+            lit(row(repainted)),
+            lit(turned(row(red.clone()))),
+            lit(row(red)[1..].to_vec()),
+        ];
+        assert_eq!(differing(&opened, &scenes), [], "kind {kind}");
+    }
+}
