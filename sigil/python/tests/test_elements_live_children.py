@@ -388,6 +388,34 @@ def test_an_element_is_set_to_what_only_the_children_that_are_about_to_come_can_
     assert tree.find("a").own["background"] == "#ff0000"
 
 
+def test_what_was_refused_and_is_described_plain_along_with_what_it_is_in_follows_nothing_from_then_on():
+    height, plain = signal(5), signal(False)
+    tree = shown(box(computed(lambda: bar("a", 7, background=var("x")) if plain() else bar("a", height, width=var("x"))),
+                     key="page", variables={"x": 10}))
+    height.set("nonsense")
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.paint()
+    plain.set(True)
+    page = tree.root.children[0]
+    page.set(variables={"x": "#ff0000"})
+    tree.paint()
+    assert tree.bounds("a")[3] == 7
+    height.set("nonsense again")
+    tree.paint()
+
+
+def test_an_element_that_follows_nothing_and_refused_a_set_is_stated_along_with_what_it_is_in():
+    taken = signal("width")
+    tree = shown(box(bar("a", 5), computed(lambda: box(key="b", height=5, **{taken(): var("x")})),
+                     key="page", variables={"x": 10}))
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.find("a").set(height="nonsense")
+    page = tree.find("page")
+    taken.set("background")
+    page.set(variables={"x": "#ff0000"})
+    assert tree.bounds("a")[3] == 5 and tree.find("b").own.get("background") == "#ff0000"
+
+
 def test_a_change_that_takes_an_element_and_what_it_holds_together_awaits_all_that_was_refused_in_it():
     mode, fill = signal(0), signal("nonsense")
 

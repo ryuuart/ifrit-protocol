@@ -693,6 +693,8 @@ class Tree:
 
     def _hear_again(self, follows: Placed | Stretch, heard) -> None:
         """Notes as told of what was read, or taken to be, and is to be read once more."""
+        if not heard:
+            return
         self._heard.setdefault(follows, {}).update(dict.fromkeys(heard))
         if not self._stale:
             self._stale = _HEARD
@@ -973,6 +975,8 @@ class Tree:
 
         Of a value it was refused before, and that was raised, it goes on showing what it had.
         """
+        # What it holds may be brought up along with it, and what of that was refused is read again there too.
+        self._try_again()
         before, following, heard = placed._following, None, self._heard.pop(placed, ())
         refused = self._refused[placed].said if placed in self._refused else ()
         try:
@@ -987,7 +991,6 @@ class Tree:
             self._hear_again(placed, heard)
             raise
         self._follows_now(placed, following)
-        self._try_again()
         # What is mounted in the elements it is in is no longer what their descriptions say.
         placed._given = None
         above = placed.parent
