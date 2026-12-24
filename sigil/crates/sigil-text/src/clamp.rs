@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::paragraph::Breaking;
 use crate::shaped::Hand;
-use crate::{Align, Direction, Flow, Fonts, Layout, OBJECT, Paragraph, Span, TextBoxTrim, unicode};
+use crate::{Align, Direction, Flow, Fonts, Layout, Line, OBJECT, Paragraph, Span, TextBoxTrim, unicode};
 
 /// The same flow lent once more, for text that is set more than once.
 fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
@@ -230,12 +230,19 @@ impl Paragraph {
         flow.map_or(self.width, |flow| Some(flow.width()))
     }
 
+    /// Whether `line`, one of this text, stands within `widest`, how far in it
+    /// starts included and what hangs past an edge not.
+    fn has_room(&self, line: &Line, widest: f32) -> bool {
+        line.inset + self.indent_at(&line.text) + line.width - line.hung <= widest + 0.01
+    }
+
     /// Whether the character in `own` and the `ellipsis` fit on a line that has
     /// nothing else on it and is as wide as any may be. A character is asked
     /// after by itself so that a long text whose lines are all too short for the
     /// two is not set anew for each of its words.
     fn has_room_on_a_line(&self, own: Range<usize>, ellipsis: &str, widest: Option<f32>, fonts: &mut Fonts) -> bool {
-        let Some(widest) = widest else {
+        // A line that starts before the edge has the room there besides.
+        let Some(widest) = widest.map(|widest| widest - self.text_indent.length.min(0.0) - self.last_line_indent.min(0.0)) else {
             return true;
         };
         let character = &self.text[own.clone()];
@@ -317,7 +324,7 @@ impl Paragraph {
         let mut layout = shortened.whole(&mut hand, fonts, flow);
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
-            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.inset + line.width - line.hung <= widest + 0.01));
+            && widest.is_none_or(|widest| layout.lines.iter().all(|line| shortened.has_room(line, widest)));
         // The glyphs are numbered as those of the text that is set.
         layout.numbered();
         // Every position is one of the text as it was given: the
@@ -524,6 +531,19 @@ mod tests {
                 let cut = layout.overflow.unwrap();
                 let (dots, kept): (Vec<_>, Vec<_>) = layout.glyphs().into_iter().partition(|glyph| glyph.text == cut);
                 assert!(kept.iter().all(|kept| dots.iter().all(|dot| dot.x < kept.x)), "{width}: {dots:?} {kept:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_ellipsis_on_an_indented_line_stands_within_the_width() {
+        use crate::{TextIndent, Wrap};
+        for (text, length, cut) in [("aaaaaaaa bbb", 10.0, 3), ("aaaaaaaa bbb", -10.0, 6), ("aaaaaaaaaaa", 10.0, 3)] {
+            for wrap in [Wrap::Wrap, Wrap::Pretty] {
+                let text_indent = TextIndent { length, ..TextIndent::default() };
+                let own = Paragraph { wrap, text_indent, max_lines: Some(1), ellipsis: Some("...".into()), ..paragraph(&format!("{text}\nccc")) };
+                let layout = own.layout(&mut fonts());
+                assert_eq!((layout.lines[0].left, layout.overflow), (length, Some(cut)), "{text:?} in by {length}, {wrap:?}");
             }
         }
     }
