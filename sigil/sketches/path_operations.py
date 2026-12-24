@@ -151,14 +151,14 @@ LAST = [
 
 def cell(label: str, draw, width: float, height: float):
     return box(canvas(draw, width=width, height=height),
-               text(label, font_size=11, ink=PALETTE.ash, font_family=kit.MONO, align="center"),
+               text(label, font_size=11, color=PALETTE.ash, font_family=kit.MONO, align="center"),
                padding=(0, 0, 12), align_items="center", fill=PALETTE.cell, border_radius=8)
 
 
 @sketch(size=(1180, 800))
 class PathOperations:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=14, fill=PALETTE.background, ink=PALETTE.foreground,
+        self.tree = Tree(*self.context.size, padding=24, gap=14, fill=PALETTE.background, color=PALETTE.foreground,
                          font_family=kit.SANS)
         self.tree.render([
             text("Paths out of paths", font_size=18, font_weight=600),

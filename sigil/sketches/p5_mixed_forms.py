@@ -50,7 +50,7 @@ def noise(x, y):
 @sketch(size=(720, 480), capture_at=2.5, tags=("Drawing/Primitives",))
 class P5MixedForms:
     def setup(self):
-        self.tree = Tree(*self.context.size, ink="white", **TYPE)
+        self.tree = Tree(*self.context.size, color="white", **TYPE)
 
     def loop(self, graphics):
         time = self.context.clock.time * DRIFT

@@ -359,7 +359,7 @@ def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_
 
 
 def test_a_layout_with_a_setting_every_element_takes_for_itself_is_refused_by_the_tree_naming_both():
-    for name in ("rotate", "fill", "opacity", "font_size", "ink", "key", "paint", "content", "classes", "stylesheet",
+    for name in ("rotate", "fill", "opacity", "font_size", "color", "key", "paint", "content", "classes", "stylesheet",
                  "layout",
                  "options", "border", "border_left", "border_color", "outline", "transition", "starting_style"):
         class Fan(Placing):

@@ -1,10 +1,10 @@
 """Spans: stretches of a text element's content set apart from the rest.
 
 A text element shows a string, or strings and spans in the order they
-read. A :class:`Span` states the type and ink of its stretch; what it
+read. A :class:`Span` states the type and colour of its stretch; what it
 does not state is the text element's, or that of the span it is in::
 
-    text("Signal ", span("lost", font_weight=700, ink="#ff5a4e"), " on channel ", span(3, underline=True))
+    text("Signal ", span("lost", font_weight=700, color="#ff5a4e"), " on channel ", span(3, underline=True))
 
 The text is still one paragraph: it breaks into lines, aligns and is
 measured as a whole, and a span changes only how its own characters are
@@ -34,24 +34,23 @@ __all__ = ["STATES", "Span", "bound", "flat", "resolved", "sources", "span", "un
 # What is of the lines of a whole text, which no stretch of it states.
 _WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line_margin"})
 
-#: What a span may state: the ink its stretch is painted in, and every
-#: text style property but the colour, which is the ink, and those of the
-#: lines of a whole text.
-STATES = frozenset({"ink"} | (set(STYLE) - _WHOLE - {"color"}))
+#: What a span may state: every text style property, the colour its stretch
+#: is painted in among them, but those of the lines of a whole text.
+STATES = frozenset(STYLE) - _WHOLE
 
 # What a span states that may be an em or a rem once read.
 _LENGTHS = ("font_size", "letter_spacing", "word_spacing", "line_height")
 
 
 class Span:
-    """A stretch of text and the type and ink it states for itself.
+    """A stretch of text and the type and colour it states for itself.
 
     ``parts`` are strings, numbers and spans, in the order they read, and
     iterables of them in order, such as lists and generators, which are
     opened; ``None``, ``True`` and ``False`` are nothing, and a dict, a set
     and bytes are refused, as an element's children are. A span inside a
     span has what the outer one states wherever it states nothing
-    itself. ``ink`` is a colour.
+    itself. ``color`` is a colour, never a gradient.
 
     A part, and what the span states, may be a signal or a computed, whose
     present value the text that shows the span has in its place.
@@ -66,13 +65,13 @@ class Span:
                 raise TypeError(f"'{name}' is of a whole text and its lines: the text or an element round it states "
                                 f"it, and a span does not")
             if name not in STATES:
-                raise TypeError(f"a span states type and ink, and '{name}' is neither: "
+                raise TypeError(f"a span states type and its colour, and '{name}' is neither: "
                                 f"use one of {', '.join(sorted(STATES))}")
-            if name == "ink" and value is not None and value.__class__ not in following.LIVE:
+            if name == "color" and value is not None and value.__class__ not in following.LIVE:
                 try:
                     colors.rgba(value)
                 except (TypeError, ValueError) as problem:
-                    raise type(problem)(f"a span's 'ink' takes a colour, not {value!r}: {problem}") from None
+                    raise type(problem)(f"a span's 'color' takes a colour, not {value!r}: {problem}") from None
         self.style = {name: read(name, value) for name, value in style.items() if value is not None} if style else {}
         # Whether this span, or one inside it, states an em or a rem: a
         # length read as one is kept as the text it was written in.
@@ -105,7 +104,7 @@ class Span:
 
 
 def span(*parts, **style) -> Span:
-    """A stretch of a text element's content set in its own type and ink."""
+    """A stretch of a text element's content set in its own type and colour."""
     return Span(*parts, **style)
 
 
@@ -167,8 +166,7 @@ def flat(content) -> tuple[str, tuple[tuple[int, int, dict], ...]]:
                 pieces.append(piece)
                 end += len(piece)
         if part.style and end > start:
-            style = {"color" if name == "ink" else name: value for name, value in part.style.items()}
-            stretches[slot] = (start, end, style)
+            stretches[slot] = (start, end, dict(part.style))
         return end
 
     walk(content, 0)

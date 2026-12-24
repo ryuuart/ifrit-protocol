@@ -187,10 +187,10 @@ def test_no_line_of_a_paragraph_is_left_alone_at_a_break_unless_it_may_be(tree):
 
 def test_a_text_shown_elsewhere_is_painted_as_it_was_written_with_its_spans_and_lines(tree):
     def described(ink):
-        return [text("aaa bbb ", span("ccc ddd", ink="#ff0000", underline=True), key="source", flow_into="story",
-                     ink=ink),
-                text(key="one", flow_from="story", width=45, height=10, ink="#0000ff"),
-                text(key="two", flow_from="story", width=45, ink="#0000ff")]
+        return [text("aaa bbb ", span("ccc ddd", color="#ff0000", underline=True), key="source", flow_into="story",
+                     color=ink),
+                text(key="one", flow_from="story", width=45, height=10, color="#0000ff"),
+                text(key="two", flow_from="story", width=45, color="#0000ff")]
 
     tree.render(described("#00ff00"))
     first = tree.paint().transcript()

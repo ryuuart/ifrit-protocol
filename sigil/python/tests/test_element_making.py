@@ -66,12 +66,12 @@ GIVEN = {
                 LIVE, [LIVE], ["card", LIVE], ["1bad", LIVE]],
     "border": EDGES, "border_top": EDGES, "border_left": EDGES, "column_rule": EDGES,
     "border_width": NUMBERS, "border_top_width": NUMBERS, "border_color": COLORS, "border_left_color": COLORS,
-    "transition": ["fill 1s", "opacity 0.5s ease-in 1s, ink 2s", None, "none 1s 1s 1s", "fill 1s cubic-bezier(0.1, 0, 0.5, 1)",
-                   ("fill 1s", "font_size 2s"), ["fill 1s", "font_size 2s"]],
+    "transition": ["fill 1s", "opacity 0.5s ease-in 1s, color 2s", None, "none 1s 1s 1s",
+                   "fill 1s cubic-bezier(0.1, 0, 0.5, 1)", ("fill 1s", "font_size 2s"), ["fill 1s", "font_size 2s"]],
     "transition_delay": ["1s", 1, True, None], "fill": [*COLORS, linear("#000000", "#ffffff"), max],
     "box_shadow": [Shadow(1, 1, 2), None, (Shadow(1, 1, 2), Shadow(2, 2, 0))], "opacity": NUMBERS, "font_size": NUMBERS,
-    "ink": COLORS, "letter_spacing": NUMBERS, "padding": NUMBERS, "width": [*NUMBERS, WIDE], "gap": NUMBERS, "stray": NUMBERS,
-    "variables": [{"a": 1}, {}, None], "paint": [None, max, [max, min], 3],
+    "color": COLORS, "letter_spacing": NUMBERS, "padding": NUMBERS, "width": [*NUMBERS, WIDE], "gap": NUMBERS,
+    "stray": NUMBERS, "variables": [{"a": 1}, {}, None], "paint": [None, max, [max, min], 3],
     "stylesheet": [None, [rule("box", fill="#ff0000")]],
     "layout": [None, BoxSettings(padding=3), BoxSettings(border_top_width=2)], "content": [None, "a"], "children": [None],
 }
@@ -83,7 +83,7 @@ MAKERS = {
     BOX: (box, column, CHILDREN), ROW: (row, None, CHILDREN), GRID: (grid, None, CHILDREN),
     CANVAS: (canvas, None, [(max,), (min,)]), IMAGE: (image, None, [(PICTURE,)]),
     TEXT: (text, None, [
-        ("a",), ("",), ("a", "b"), (1,), (), (span("a", ink="#ff0000"),), (span("b", font_size="2em"), "a"),
+        ("a",), ("",), ("a", "b"), (1,), (), (span("a", color="#ff0000"),), (span("b", font_size="2em"), "a"),
     ]),
 }
 

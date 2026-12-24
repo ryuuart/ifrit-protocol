@@ -2,7 +2,7 @@
 
 An element is painted by a list of steps, each a function of a
 :class:`~sigil.Graphics`, whose origin is the top left corner of the box
-being painted and which starts in the element's ink and type, and the
+being painted and which starts in the element's colour and type, and the
 :class:`~sigil.elements.Placed` element. Nothing here decides where a box
 is or what it declares: a step reads a placed element and draws.
 
@@ -80,8 +80,8 @@ _UNGROUPED = nullcontext()
 
 
 def started(graphics: Graphics, placed: Placed) -> None:
-    """Has a graphics fill with an element's ink and set text in its type, as drawing of an author's own starts."""
-    graphics.fill(placed.ink)
+    """Has a graphics fill with an element's colour and set text in its type, as drawing of an author's own starts."""
+    graphics.fill(placed.color)
     graphics.text_style(**{name: value for name, value in placed.inherited.items() if name in TYPE})
 
 
@@ -271,7 +271,7 @@ def outline(graphics: Graphics, placed: Placed) -> None:
     if stated is None or across <= 0 or down <= 0:
         return
     color, style, width, offset = stated
-    paint = placed.ink if color == ink.CURRENT else color
+    paint = placed.color if color == ink.CURRENT else color
     if not _boxed(placed, None):
         edging.edged_path(graphics, outlines.of(placed), offset, offset + width, paint, style)
         return
@@ -489,7 +489,7 @@ def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
     if width <= 0 or height <= 0:
         return
     path = outlines.of(placed, shape)
-    paint, placing = laying.laid(placed.ink if filled == ink.CURRENT else filled, width, height, placed.ink)
+    paint, placing = laying.laid(placed.color if filled == ink.CURRENT else filled, width, height, placed.color)
     if placing is None:
         graphics.no_stroke()
         graphics.fill(paint)
@@ -525,7 +525,7 @@ def _border(graphics: Graphics, placed: Placed, colors: tuple, styles: tuple, wi
     widths = placed.border if width is None else (width,) * 4
     if max(widths) <= 0.0:
         return
-    paints = tuple(placed.ink if color == ink.CURRENT else color for color in colors)
+    paints = tuple(placed.color if color == ink.CURRENT else color for color in colors)
     if _boxed(placed, shape):
         edging.edged(graphics, (0.0, 0.0, across, down), corners(placed, across, down), widths, paints, styles)
         return

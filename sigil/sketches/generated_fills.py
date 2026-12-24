@@ -45,7 +45,7 @@ FILLS = [
 
 
 def label(call):
-    return text(kit.source(call), font_size=10.5, ink=PALETTE.ash, font_family=kit.MONO)
+    return text(kit.source(call), font_size=10.5, color=PALETTE.ash, font_family=kit.MONO)
 
 
 def swatch(call):
@@ -67,14 +67,14 @@ def stroked(graphics):
 @sketch(size=(1160, 900))
 class GeneratedFills:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
                          font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([
             text("Generated fills", font_size=18, font_weight=600),
             grid([swatch(call) for call in FILLS], grid_template_columns="repeat(4, 1fr)", gap=(16, 20)),
-            grid(box(text("Speckled", font_size=112, font_weight=800, line_height=1.1, ink=SPECKLED()),
+            grid(box(text("Speckled", font_size=112, font_weight=800, line_height=1.1, color=SPECKLED()),
                      label(SPECKLED), gap=8),
                  box(canvas(stroked, height=123), label(SLANTED), gap=8),
                  grid_template_columns="1fr 1fr", gap=20),

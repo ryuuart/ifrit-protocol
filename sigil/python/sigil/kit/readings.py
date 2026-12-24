@@ -119,7 +119,7 @@ def console(rows: Iterable[str | tuple[str, str]], *, visible: int | None = None
         shown = shown[max(0, len(shown) - visible):]
     if levels:
         given = declared.pop("stylesheet", None)
-        colors = [rule(f".{name}", ink=color) for name, color in levels.items()]
+        colors = [rule(f".{name}", color=color) for name, color in levels.items()]
         declared["stylesheet"] = colors if given is None else [*colors, given]
     return piece("console", tuple(
         text(each) if isinstance(each, str) else text(each[0], classes=each[1] or None) for each in shown

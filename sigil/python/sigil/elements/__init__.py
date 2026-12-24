@@ -12,12 +12,12 @@ not change. ::
     box(
         text("Signal", font_size=24),
         row((text(channel.label, key=channel.id) for channel in channels), gap=8),
-        padding=24, gap=12, fill="#101820", ink="#e6edf3",
+        padding=24, gap=12, fill="#101820", color="#e6edf3",
     )
 
 Three steps make a frame, with plain values between them. *Style*: each
 element's declarations are resolved, the rules of the stylesheets in force
-that match it beneath its own keywords, and the type and ink neither
+that match it beneath its own keywords, and the type and colour neither
 states coming from the element it is in. *Layout*: the boxes are laid
 out as flex containers, grids and blocks, and every element is given a
 rectangle. *Paint*: each element paints at its rectangle through a
@@ -54,7 +54,7 @@ A value many declarations share is a variable, CSS's custom property: an
 element or a rule states ``variables``, and :func:`var` takes one wherever
 a declaration takes a value, in that element or in anything in it. ::
 
-    box(text("Signal", ink=var("accent")), variables=dict(accent="#61d9cc"))
+    box(text("Signal", color=var("accent")), variables=dict(accent="#61d9cc"))
 
 A declaration may take time to change, as CSS has it: a ``transition``
 moves what it names on the clock of the frames a tree is painted in, a

@@ -46,7 +46,7 @@ _CENTRE = ((0.5, True), (0.5, True))
 _NOTHING = (0.0, 0.0, 0.0, 0.0)
 
 # The declarations whose value is a colour, or one for each side.
-_COLOURS = frozenset({"fill", "ink", "outline_color", "border_color", "border_top_color", "border_right_color",
+_COLOURS = frozenset({"fill", "color", "outline_color", "border_color", "border_top_color", "border_right_color",
                       "border_bottom_color", "border_left_color"})
 
 # What an element that states none of these has.
@@ -94,7 +94,7 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
 
     A value is as painting or the layout reads it, every length in units,
     and ``None`` where it is not stated. ``inks`` are the element's own
-    ink beside each value, which ``"currentcolor"`` stands for.
+    ``color`` beside each value, which ``"currentcolor"`` stands for.
     """
     start, end = (_unstated(name) if value is None else value for value in (start, end))
     if start is None or end is None:
@@ -202,7 +202,7 @@ def _is_colour(value) -> bool:
 
 
 def _reads_as_colour(value) -> bool:
-    """Whether a value is one a colour is written as, or the ink's own name."""
+    """Whether a value is one a colour is written as, or the name of the element's own."""
     if not _is_colour(value):
         return False
     try:

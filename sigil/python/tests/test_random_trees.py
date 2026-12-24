@@ -21,14 +21,15 @@ FILLS = ["#203040", "#80202099", "#2080201a", "#c0c0f033", "#ffcc0080", linear("
 INKS = ["#e0e0e0", "#10101080", "#ff8800", "currentcolor", var("accent"), var("word", "#ff00ff")]
 VARIABLES = [{"accent": "#40c0a0"}, {"accent": "#c04080", "gutter": 6}, {"accent": None, "gutter": "0.5em"},
              {"accent": var("word", "#2060c0"), "word": "#f0e060"}, {"word": var("accent"), "faded": 0.6}, {}]
-STYLESHEETS = [[rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", ink="#e0e0e0")],
+STYLESHEETS = [[rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", color="#e0e0e0")],
           [rule(".lit", fill="#a0506080", font_size="1.2em"), rule(".dim", opacity=0.5)],
-          [rule(".lit", fill=None, border_color=None), rule(".dim.lit", fill=var("accent"), ink=None)],
-          [rule(".dim", variables={"accent": "#e0c040"}, fill="currentcolor"), rule("text", ink=None),
-           rule("text.lit", ink="currentcolor")]]
+          [rule(".lit", fill=None, border_color=None), rule(".dim.lit", fill=var("accent"), color=None)],
+          [rule(".dim", variables={"accent": "#e0c040"}, fill="currentcolor"), rule("text", color=None),
+           rule("text.lit", color="currentcolor")]]
 MOVES = [None, None, lambda piece: glyphs.Move((0, 3 * piece.index % 5), opacity=0.8 if piece.index == 2 else 1.0),
          lambda piece: dict(move=glyphs.Move(rotate="9deg"), tint="#80ff80") if piece.index % 2 else None]
-WORDS = ["signal steady", "a b c", "hello wide world", span("spanned", ink="#00ff00", font_size="1.3em"), "WWW iiii x"]
+WORDS = ["signal steady", "a b c", "hello wide world", span("spanned", color="#00ff00", font_size="1.3em"),
+         "WWW iiii x"]
 
 
 class Stacked(Layout):
@@ -95,7 +96,7 @@ class Description:
                             Shadow(0, 0, 2, 1, "#ff0000", inset=True)],
              "opacity": [0, 0.5, 0.77, 1, var("faded")], "blend": ["multiply", "screen", "destination-out"],
              "blur": [1.5, 3, 6], "rotate": ["90deg", "15deg"], "scale": [0.5, 1.5],
-             "translate_x": [3, -40, 12, 0.5, "10px"], "translate_y": [2, -20, 0.37], "ink": INKS,
+             "translate_x": [3, -40, 12, 0.5, "10px"], "translate_y": [2, -20, 0.37], "color": INKS,
              "font_size": [8, 14, "1.5em", "0.8rem"],
              "text_shadow": [Shadow(1, 1, color="#0000ff"), Shadow(0, 1, 4, color="#ff000080")],
              "text_stroke": ["1px #00ffff", ("0.1em", var("accent"))], "paint_order": ["stroke"],
@@ -200,7 +201,7 @@ class Description:
             # Most changes are to one element for a while, beside which the others stand still.
             key = self.restless if chance < 0.7 else self.key()
             if chance < 0.8:
-                stated = self.restated(["fill", "ink", "opacity", "border_color", "border_left_color", "fill_blend",
+                stated = self.restated(["fill", "color", "opacity", "border_color", "border_left_color", "fill_blend",
                                         "variables", "translate_x"], None)
                 if self.layout is BoxLayout and pick.random() < 0.3:
                     stated = self.restated(self.OVERLAPPING, None)

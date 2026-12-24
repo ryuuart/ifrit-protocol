@@ -45,9 +45,9 @@ class _Plot:
         y = _found("y", [layer for layer in layers if isinstance(layer, Layer)], x, y) if y is None else y
         return _Plot(layers, x, y, clip)
 
-    def paint(self, graphics, width: float, height: float, ink: Any, set_text: Callable) -> None:
+    def paint(self, graphics, width: float, height: float, color: Any, set_text: Callable) -> None:
         """Draws the plot from the graphics' origin, ``width`` by ``height``, in the type the graphics is set in."""
-        field = self._field(width, height, ink, set_text)
+        field = self._field(width, height, color, set_text)
         if field.right <= field.left or field.bottom <= field.top:
             return
         inside = Path.rect(field.left, field.top, field.right - field.left, field.bottom - field.top)
@@ -58,7 +58,7 @@ class _Plot:
             else:
                 _paint(graphics, layers, field)
 
-    def _field(self, width: float, height: float, ink: Any, set_text: Callable) -> Field:
+    def _field(self, width: float, height: float, color: Any, set_text: Callable) -> Field:
         """The room the axes leave the data, in whole units, and the scales carried to it."""
         left = top = right = bottom = 0.0
         for layer in self.layers:
@@ -70,7 +70,7 @@ class _Plot:
         left, top = float(round(left)), float(round(top))
         right, bottom = float(round(width - right)), float(round(height - bottom))
         return Field(self.x.restated(range=(left, right)), self.y.restated(range=(bottom, top)), left, top, right,
-                     bottom, ink, set_text)
+                     bottom, color, set_text)
 
 
 def _paint(graphics, layers: Iterable, field: Field) -> None:
@@ -159,7 +159,7 @@ class _PlotKind(Kind):
                 found = now[words] = before.get(words) or typesetting.layout(words, **placed.depends)
             return found
 
-        placed.element.content.paint(graphics, width, height, placed.ink, set_text)
+        placed.element.content.paint(graphics, width, height, placed.color, set_text)
         # Words the plot no longer shows are let go.
         placed.state[_SET] = now
 
@@ -192,7 +192,7 @@ def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = Fal
     left, top, width, height = (0.0, 0.0, graphics.width, graphics.height) if within is None else within
     with graphics.state():
         graphics.translate(left, top)
-        ink = graphics._state.fill
+        color = graphics._state.fill
         typed = graphics._state.type
         kept: dict[str, typesetting.Layout] = {}
 
@@ -201,4 +201,4 @@ def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = Fal
                 kept[words] = typesetting.layout(words, **typed)
             return kept[words]
 
-        _Plot.of(layers, x, y, clip).paint(graphics, width, height, "#ffffff" if ink is None else ink, set_text)
+        _Plot.of(layers, x, y, clip).paint(graphics, width, height, "#ffffff" if color is None else color, set_text)

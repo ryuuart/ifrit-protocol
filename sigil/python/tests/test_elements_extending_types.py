@@ -44,7 +44,7 @@ def test_a_method_of_a_kind_says_what_it_is_handed_and_what_it_answers(name, ans
 
 @pytest.mark.parametrize("name, answered", [
     ("bounds", RECTANGLE), ("inner", RECTANGLE), ("content", RECTANGLE), ("padding", RECTANGLE),
-    ("border", RECTANGLE), ("outline", Path), ("offset", SIZE), ("leaving", bool), ("ink", Any), ("key", Any),
+    ("border", RECTANGLE), ("outline", Path), ("offset", SIZE), ("leaving", bool), ("color", Any), ("key", Any),
 ])
 def test_a_measure_of_a_placed_element_says_its_type(name, answered):
     assert hints(getattr(Placed, name).fget)["return"] == answered

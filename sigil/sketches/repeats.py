@@ -87,13 +87,13 @@ FIGURES = [
 def figure(call):
     """What a call answers, over the call."""
     return box(box(image(call()), fill=PALETTE.cell, overflow="hidden"),
-               text(kit.source(call), font_size=9.5, ink=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
+               text(kit.source(call), font_size=9.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
 
 @sketch(size=(1172, 610))
 class Repeats:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
                          font_family=kit.SANS)
         self.figures = [figure(call) for call in FIGURES]
 

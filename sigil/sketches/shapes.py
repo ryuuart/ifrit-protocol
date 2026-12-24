@@ -18,7 +18,7 @@ SHADOW = Shadow(0, 9, 14, color="#000000d0")
 ROUND = Path.circle(0, 0, 1)
 BADGE = dict(width=150, height=150, align_items="center", justify_content="center",
              fill=CLAY, border_width=5, border_color=BONE, box_shadow=SHADOW,
-             ink=BONE, font_size=58, font_weight=700)
+             color=BONE, font_size=58, font_weight=700)
 
 
 def tag(width: float, height: float) -> Path:
@@ -38,14 +38,14 @@ def hatch(graphics, placed):
 
 
 def badge(caption: str, element):
-    return box(element, text(caption, font_size=13, ink=kit.PALETTE.ash, align="center"),
+    return box(element, text(caption, font_size=13, color=kit.PALETTE.ash, align="center"),
                gap=22, width=150, align_items="center")
 
 
 @sketch(size=(1140, 330))
 class Shapes:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=(40, 45), gap=26, fill="#14161b", ink=BONE, font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=(40, 45), gap=26, fill="#14161b", color=BONE, font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([

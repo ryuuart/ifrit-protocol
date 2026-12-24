@@ -26,7 +26,7 @@ STRIPES = f"repeating-linear-gradient(45deg, {PALETTE.rule} 0 6px, {PALETTE.cell
 def plate(*held, **declared):
     """The plate every figure starts from: a word on a warm ground, over whatever is declared."""
     return box(*(held or (text("Signal", font_size=26, font_weight=700),)),
-               **{"width": 150, "height": 72, "fill": PALETTE.warm, "ink": PALETTE.background, "padding": (16, 24),
+               **{"width": 150, "height": 72, "fill": PALETTE.warm, "color": PALETTE.background, "padding": (16, 24),
                   **declared})
 
 
@@ -72,7 +72,7 @@ FIGURES = [
     lambda: plate(filter="blur(3px)"),
     lambda: plate(filter="hue-rotate(150deg) saturate(1.4)"),
     lambda: plate(filter=glow),
-    lambda: plate(fill="#ffffff22", ink=PALETTE.foreground, backdrop_filter="blur(5px) brightness(1.6)"),
+    lambda: plate(fill="#ffffff22", color=PALETTE.foreground, backdrop_filter="blur(5px) brightness(1.6)"),
 
     lambda: plate(mask_image=fade),
     lambda: plate(mask_image=light, mask_mode="luminance"),
@@ -95,13 +95,13 @@ def figure(call):
     """What a call answers on a striped ground, over the call."""
     return box(box(call(), height=HEIGHT, fill=STRIPES, position="relative", overflow="hidden",
                    align_items="center", justify_content="center"),
-               text(kit.source(call), font_size=9.5, ink=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
+               text(kit.source(call), font_size=9.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
 
 @sketch(size=(1160, 736))
 class ElementDoors:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
                          font_family=kit.SANS)
 
     def draw(self):

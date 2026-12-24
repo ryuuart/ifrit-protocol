@@ -26,11 +26,11 @@ BOOK = "'Iowan Old Style', Georgia, 'Times New Roman', serif"
 
 STYLESHEET = (
     rule(".title", font_family=SANS, font_size=24, letter_spacing=3.2, position="absolute", left=42, top=34),
-    rule(".subtitle", font_family=SANS, font_size=13, letter_spacing=0.5, ink=QUIET, position="absolute", left=43,
+    rule(".subtitle", font_family=SANS, font_size=13, letter_spacing=0.5, color=QUIET, position="absolute", left=43,
          top=76),
     rule(".panel", fill=PANEL, width=476, height=438, padding=22, position="absolute", top=126),
     rule(".label", font_family=SANS, font_size=11, letter_spacing=1.8),
-    rule(".note", font_family=SANS, font_size=11, ink=QUIET, margin=(5, 0, 18, 0)),
+    rule(".note", font_family=SANS, font_size=11, color=QUIET, margin=(5, 0, 18, 0)),
     rule(".passage", width=MEASURE),
     rule(".ornament", position="absolute", align_items="center", justify_content="center",
          wrap_flow="both", shape_outside="border-box", shape_margin=MARGIN),
@@ -62,7 +62,8 @@ def panel(left, label, note, passage, ornament):
 @sketch(size=(1080, 620))
 class HorizontalFlow:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, fill=PAPER, ink=INK, font_family=BOOK, font_size=15)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, fill=PAPER, color=INK, font_family=BOOK,
+                         font_size=15)
         self.tree.render(box(
             text("HORIZONTAL TEXT FLOW", classes="title"),
             text("one exclusion rule · a shape in the measure · an ornament at the opening", classes="subtitle"),
@@ -70,7 +71,7 @@ class HorizontalFlow:
                   box(text("FLOW", font_family=SANS, font_size=14, letter_spacing=1.2), classes="ornament",
                       shape=MEDALLION, fill=GOLD, left=139, top=74, width=STAR, height=STAR)),
             panel(562, "ORNAMENTED DROP CAP", "a caller-built element supplies the painted outline", OPENED,
-                  box(text("H", font_size=50, ink=PAPER), classes="ornament", shape=SEAL,
+                  box(text("H", font_size=50, color=PAPER), classes="ornament", shape=SEAL,
                       fill=CINNABAR, left=0, top=0, width=INITIAL[0], height=INITIAL[1])),
         ))
 

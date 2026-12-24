@@ -10,7 +10,7 @@ __all__ = ["Laid", "laid"]
 class Laid:
     """A fill worked out against the box it fills.
 
-    :meth:`lay` is given the box's width and height, with the ink of the
+    :meth:`lay` is given the box's width and height, with the colour of the
     element it is part of where there is one, and answers what a graphics
     fills with, and the transform that places that paint in the box when it
     needs one.

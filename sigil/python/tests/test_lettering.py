@@ -11,16 +11,17 @@ from conftest import each_shown, pixels
 
 def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_span_in_it_alike(instrument):
     def inks(**stated):
-        """How much of the picture is of the ink and of the outline, on a tree kept and on a new one."""
-        [shown] = each_shown([box(text("O", span("O", ink="#ff0000"), font_size=40), **stated)], 80, 60,
-                             font_family=instrument, ink="#ff0000", fill="#000000")
+        """How much of the picture is of the letters' own colour and of the outline, on a tree kept and on a new one."""
+        [shown] = each_shown([box(text("O", span("O", color="#ff0000"), font_size=40), **stated)], 80, 60,
+                             font_family=instrument, color="#ff0000", fill="#000000")
         channels = numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(-1, 4).astype(int)
         return channels[:, 0].sum() // 255, channels[:, 2].sum() // 255
 
     plain, over = inks(), inks(text_stroke="4px #0000ff")
     under = inks(text_stroke="4px #0000ff", paint_order="stroke")
     assert plain[1] == 0 and over[0] < plain[0] == under[0] and over[1] > under[1] > 0
-    # However it is written it is the same line, its ems times the type and its colour the ink where it states none.
+    # However it is written it is the same line, its ems times the type and its colour the text's where it states
+    # none.
     for written in ("#0000ff 4px", (4, "#0000ff"), ("#0000ff", "4px"), "0.25em #0000ff", (4, (0, 0, 1)),
                     Stroke("#0000ff", 4), "4px blue", (var("wide"), "#0000ff")):
         assert inks(text_stroke=written, font_size=16, variables={"wide": 4}) == over, written
@@ -31,7 +32,7 @@ def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_sp
 
     # A shadow is of the letters with their outline.
     def cast(**stated):
-        [shown] = each_shown([text("O", font_size=40, ink="#ff0000", text_shadow=Shadow(40, 0, color="#0000ff"),
+        [shown] = each_shown([text("O", font_size=40, color="#ff0000", text_shadow=Shadow(40, 0, color="#0000ff"),
                                    **stated)],
                              90, 60, font_family=instrument, fill="#000000")
         return numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(60, 90, 4)[:, 42:]
@@ -58,15 +59,15 @@ def test_a_text_stroke_takes_time_to_change_as_what_it_is_made_of_does(instrumen
 
 
 def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid_out_as_it_stands_still(instrument):
-    declared = dict(font_family=instrument, ink="#ffffff")
-    words = ("abc de ", span("fg", ink="#ff0000"))
+    declared = dict(font_family=instrument, color="#ffffff")
+    words = ("abc de ", span("fg", color="#ff0000"))
 
     def lettered(**stated):
         return box(text(*words, key="text", font_size=20, padding=3, width=60, **stated), text("after", key="after"))
 
     # Pieces that stay are painted as the text is, its shadows and its outline with them.
     dressed = dict(text_stroke="2px #0000ff", text_shadow=[Shadow(2, 3, 2, color="#00ff00"), Shadow(1, 1)])
-    for stated in ({}, dressed, {**dressed, "paint_order": "stroke"}, dict(ink=Gradient.linear(0, 0, 50, 0, [
+    for stated in ({}, dressed, {**dressed, "paint_order": "stroke"}, dict(color=Gradient.linear(0, 0, 50, 0, [
             (0, "#ff0000"), (1, "#0000ff")])), dict(writing_mode="vertical-rl", height=70)):
         for by in ("glyphs", "words", "lines"):
             still, moved = each_shown([lettered(**stated), lettered(**stated, move=lambda piece: None, by=by)], 90, 90,
@@ -93,7 +94,7 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
     assert shown[0] == shown[1]
     assert asked[:7] == [(index, 7) for index in range(7)]
 
-    # The ink by its name is what the piece is painted in already.
+    # The text's own colour by its name is what the piece is painted in already.
     named, unsaid = each_shown([lettered(move=lambda piece: dict(paint="currentColor", stroke=("currentcolor", 1))),
                                 lettered(move=lambda piece: dict(stroke=("currentcolor", 1)))], 90, 90, **declared)
     assert bytes(named.rgba8()) == bytes(unsaid.rgba8())

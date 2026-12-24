@@ -37,7 +37,7 @@ def _side(every: str | None, index: int) -> str | None:
 
 
 class Values(NamedTuple):
-    """An element's declarations in their three groups: the type and ink in force, its own paint, and its layout's settings.
+    """An element's declarations in their three groups: the type and colour in force, its own paint, and its layout's settings.
 
     One is asked for by its group and its name, such as ``("own", "fill")``:
     a kind may declare a name that is a layout setting's too, or one of the
@@ -188,8 +188,8 @@ class Changing:
         return target.replaced(held) if held else target
 
     def _mixing(self, declaration: tuple[str, str], value, timing: Timing, shown: Values | None = None):
-        ink, end = self.target.inherited.get("ink"), self.target.get(declaration)
-        inks = (ink if shown is None else shown.inherited.get("ink"), ink)
+        ink, end = self.target.inherited.get("color"), self.target.get(declaration)
+        inks = (ink if shown is None else shown.inherited.get("color"), ink)
         group, name = declaration
         # A name only its kind knows, though a setting may be called so too, is known by its values alone.
         mixed = (mixing_by_value(value, end, inks) if group == "own" and name not in READ

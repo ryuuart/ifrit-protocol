@@ -36,7 +36,7 @@ def settling():
         area(LEVEL, fill=COLORS.cool + "30"),
         line(LEVEL, stroke=COLORS.cool, stroke_width=2),
         rules(y=0.9, stroke=COLORS.warm, stroke_dasharray=(4, 4)),
-        label("90%", 120, 0.9, horizontal="right", vertical="top", offset=(-8, 6), ink=COLORS.warm),
+        label("90%", 120, 0.9, horizontal="right", vertical="top", offset=(-8, 6), color=COLORS.warm),
         x=scales.time((0, 120)), y=(0, 1.2), height=250,
     )
 

@@ -34,16 +34,16 @@ STYLESHEET = [
     rule(".stage", padding=(48, 48, 24)),
     rule(".header", gap=8),
     rule(".title", font_variation_settings="'opsz' 20"),
-    rule(".paper", fill=PAPER, ink=INK, padding=10, gap=16, line_height="normal", font_variation_settings=""),
+    rule(".paper", fill=PAPER, color=INK, padding=10, gap=16, line_height="normal", font_variation_settings=""),
     rule(".rule", height=1, fill=FAINT),
     rule(".figure", gap=9, align_items="flex-start"),
-    rule(".label", font_family=SANS, font_size=17, letter_spacing=0.6, ink=MARK),
-    rule(".code", font_family=SANS, font_size=12.5, ink=FAINT, width=MEASURE, margin_bottom=4),
+    rule(".label", font_family=SANS, font_size=17, letter_spacing=0.6, color=MARK),
+    rule(".code", font_family=SANS, font_size=12.5, color=FAINT, width=MEASURE, margin_bottom=4),
     rule(".body", font_family=SERIF, font_size=15, lang="en-US"),
     rule(".figures", font_family=MONO, font_size=13.5),
 ]
 # A specimen inside a panel: the call that set it, close over the setting.
-CALL = [rule(".figure", gap=5), rule(".label", font_size=11, letter_spacing=0, ink=FAINT)]
+CALL = [rule(".figure", gap=5), rule(".label", font_size=11, letter_spacing=0, color=FAINT)]
 
 
 def specimen(call: str, *body, width: float):

@@ -70,7 +70,7 @@ class Element:
     its present value there, and states the element again when that changes.
     The element itself holds the signal.
 
-    A declaration that is neither the kind's own nor type and ink is a
+    A declaration that is neither the kind's own nor type and colour is a
     setting of the layout that will place the element, kept in
     ``settings`` as written, a list as a tuple. ``layout`` takes the same
     settings as one object of the layout's own ``Settings`` class, for an
@@ -127,7 +127,7 @@ class Element:
 
     @property
     def inherited(self) -> dict[str, Any]:
-        """What the element states of the type and ink it hands down, as painting takes it. Read, never written."""
+        """What the element states of the type and colour it hands down, as painting takes it. Read, never written."""
         return style.Stated(self._inherited)
 
     @property
@@ -744,11 +744,11 @@ def text(*parts, key=None, classes=None, wrap: str = "wrap", max_lines: int | No
          indent: float | str = 0.0, hanging: bool = False, writing_mode: str = "horizontal-tb",
          paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
          by: Literal["glyphs", "words", "lines"] = "glyphs", **declared) -> Element:
-    """Text, set in the type and ink of the element it is in unless it states its own.
+    """Text, set in the type and colour of the element it is in unless it states its own.
 
     ``parts`` are strings, numbers and what :func:`~sigil.elements.span`
     makes, read one after the other as one paragraph: a span sets its
-    stretch in the type and ink it states. The text breaks into lines at
+    stretch in the type and colour it states. The text breaks into lines at
     the width layout gives it. ``wrap``, ``max_lines``, ``ellipsis``,
     ``indent``, ``hanging``, ``writing_mode`` and ``paragraph_spacing``
     are those of :func:`sigil.text.layout`, and are refused here when
@@ -815,8 +815,8 @@ def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Ste
            **declared) -> Element:
     """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content.
 
-    The graphics starts in the type and ink of the element: its fill is
-    the ink, and it sets text in the family, the size and the rest that a
+    The graphics starts in the type and colour of the element: its fill is
+    that colour, and it sets text in the family, the size and the rest that a
     text there would have. Everything else is as a new graphics has it.
     """
     if draw.__class__ in following.LIVE:

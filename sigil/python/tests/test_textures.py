@@ -19,7 +19,7 @@ BLENDS = ("multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "
 
 
 def stylesheet(family):
-    return [rule(":root", font_family=family, font_size=12, ink="#e6edf3"),
+    return [rule(":root", font_family=family, font_size=12, color="#e6edf3"),
             rule(".card", width=60, height=48, padding=4, fill="#2d4a66", border_width=1,
                  border_color="#8fb0d0", border_radius=6)]
 
@@ -55,7 +55,7 @@ def scenes(family):
     def overlapping(number):
         # Four translucent parts over one place, beside one that changes.
         held = [box(text("Wg kept"), text("over it"), key=f"over {index}", width=60, height=48, fill="#c080401a",
-                    ink="#f0e0d01a", border_width=1, border_color="#8fb0d01a", translate_x=-56 * index)
+                    color="#f0e0d01a", border_width=1, border_color="#8fb0d01a", translate_x=-56 * index)
                 for index in range(4)]
         return [row(box(width=10, height=10, fill=ink(number)), *held)]
 
@@ -64,7 +64,7 @@ def scenes(family):
         # antialiased text over a fill in a soft shadow, and one more.
         held = [box(text("Wg kept"), text("over it"), key=f"over {index}", width=60, height=48,
                     fill=("#c080401a", "#40c08033", "#8040c080", "#c0c04033")[index],
-                    ink=("#f0e0d033", "#f0e0d080", "#20304080", "#f0e0d01a")[index], border_width=1,
+                    color=("#f0e0d033", "#f0e0d080", "#20304080", "#f0e0d01a")[index], border_width=1,
                     border_color="#8fb0d033", border_radius=6, translate_x=-56 * index, translate_y=2 * index,
                     box_shadow=Shadow(0, 2, 12, color="#00000080"))
                 for index in range(4)]
@@ -135,7 +135,7 @@ def scenes(family):
         # Translucent ink, antialiased text and rounded corners over a dark gradient, blended as a group.
         found[f"{blend} around a part"] = (
             lambda number, blend=blend: [*cards(first={"fill": ink(number)}),
-                                         box(card("g", fill="#c0804080", ink="#f8f0e0", blend=blend),
+                                         box(card("g", fill="#c0804080", color="#f8f0e0", blend=blend),
                                              padding=4, fill=linear("#000000", "#303030"))], False)
     return found
 
@@ -199,7 +199,7 @@ def test_letters_of_whole_pixels_are_the_same_shown_from_a_texture_as_painted(ne
     class Shown:
         def setup(self):
             self.tree, self.number = Tree(WIDTH, HEIGHT, font_family=instrument, font_size=10, fill="#101820",
-                                          ink="#ffffff"), 0
+                                          color="#ffffff"), 0
 
         def draw(self):
             self.number += 1
@@ -218,7 +218,7 @@ def test_letters_of_whole_pixels_are_the_same_shown_from_a_texture_as_painted(ne
 
 def soft(family, words, size, deviation, left, top, colour, **declared):
     """An element blurred by ``deviation`` units that holds two texts, each of which is a part."""
-    return [box(text(words, font_size=size, ink=colour), text("beneath", font_size=20, ink="#ff8800"), key="soft",
+    return [box(text(words, font_size=size, color=colour), text("beneath", font_size=20, color="#ff8800"), key="soft",
                 position="absolute", left=left, top=top, blur=deviation, font_family=family, **declared)]
 
 

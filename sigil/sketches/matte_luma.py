@@ -57,7 +57,7 @@ def draw_content(width: float, height: float) -> Tree:
     """A ramp of three colours, corner to corner, under a word."""
     tree = Tree(width, height, align_items="center", justify_content="center", font_family=kit.SANS,
                 fill=linear("to bottom right", (1, 0.85, 0.2), (0.95, 0.32, 0.42), (0.35, 0.4, 0.98)))
-    tree.render(text("MATTE", font_size=30, ink=(1, 1, 1, 0.92)))
+    tree.render(text("MATTE", font_size=30, color=(1, 1, 1, 0.92)))
     return tree
 
 
@@ -131,9 +131,9 @@ class MatteLuma:
                 text("Rec. 601 on ENCODED values · each colour paired with its 0.299 R + 0.587 G + 0.114 B grey twin",
                      font_size=13),
                 panel(bands, *STRIP),
-                grid([text(label, font_size=10, ink=DIM, align="center") for label, _ in BANDS],
+                grid([text(label, font_size=10, color=DIM, align="center") for label, _ in BANDS],
                      grid_template_columns=f"repeat({len(BANDS)}, 1fr)"),
-                text("…the same eight bands as a luma matte ↓ each pair reads the SAME", font_size=11, ink=DIM,
+                text("…the same eight bands as a luma matte ↓ each pair reads the SAME", font_size=11, color=DIM,
                      margin_top=6),
                 panel(banded, *STRIP),
                 gap=6,

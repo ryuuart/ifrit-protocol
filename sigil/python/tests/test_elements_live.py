@@ -46,7 +46,7 @@ def same_as(tree, description, **declared):
 
 @pytest.mark.parametrize("name, values", [
     ("fill", ("#ff0000", "#00ff00", "currentcolor")), ("opacity", (0.25, 1, 0.5)), ("rotate", (0, "90deg", 1)),
-    ("ink", ("#ff0000", "#0000ff")), ("font_size", (8, "2em", 12)), ("width", (10, "50%", 30)),
+    ("color", ("#ff0000", "#0000ff")), ("font_size", (8, "2em", 12)), ("width", (10, "50%", 30)),
     ("padding", (0, (2, 4), [1, 2])),
     ("border", ((1, "solid", "#ff0000"), "2px dashed blue", None)), ("border_width", (1, (1, 2, 3, 4))),
     ("variables", ({"accent": "#ff0000"}, {"accent": "#00ff00"})), ("translate_x", (3, "1em")),
@@ -132,13 +132,13 @@ def test_a_list_a_kind_shows_with_nothing_live_in_it_is_the_very_list_it_was_giv
 def test_a_text_shows_a_signal_as_all_it_says_a_part_of_it_or_a_part_of_a_span():
     count = signal(1)
     tree = shown(box(text(count, key="all"), text("of ", count, " and ", span(count, font_weight=700), key="part"),
-                     text(span("tinted", ink=computed(lambda: "red" if count() else "blue")), key="ink")))
+                     text(span("tinted", color=computed(lambda: "red" if count() else "blue")), key="ink")))
     assert (tree.find("all").shows, tree.find("part").shows) == \
         ("1", span("of ", "1", " and ", span("1", font_weight=700)))
     count.set(None)
     tree.lay_out()
     assert (tree.find("all").shows, tree.find("part").shows) == ("", "of  and ")
-    assert tree.find("ink").shows == span(span("tinted", ink="blue"))
+    assert tree.find("ink").shows == span(span("tinted", color="blue"))
     count.set(span("bold", font_weight=700))
     tree.lay_out()
     assert tree.find("all").shows == span(span("bold", font_weight=700))
@@ -893,7 +893,7 @@ class Live(Description):
         self.PAINT = {name: values if name == "stylesheet" else with_live(name, values) for name,
                       values in self.PAINT.items()}
         self.word = signal("steady")
-        self.signals[self.word] = ["steady", "a longer word", 7, None, span("spanned", ink="#00ff00")]
+        self.signals[self.word] = ["steady", "a longer word", 7, None, span("spanned", color="#00ff00")]
         super().__init__(seed, layout)
 
     def node(self, depth):

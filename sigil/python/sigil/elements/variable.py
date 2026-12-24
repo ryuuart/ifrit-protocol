@@ -4,7 +4,7 @@ An element or a rule states ``variables``, a dictionary of names and
 values, and a declaration of that element or of anything in it takes one
 by :func:`var` wherever it takes a value::
 
-    box(row(box(width=12, height=12, fill=var("accent")), text("Signal", ink=var("accent"))),
+    box(row(box(width=12, height=12, fill=var("accent")), text("Signal", color=var("accent"))),
         variables=dict(accent="#61d9cc", gutter=12), padding=var("gutter"))
 
 As in CSS a variable is inherited, one stated nearer stands over the same

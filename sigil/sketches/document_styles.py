@@ -37,7 +37,7 @@ def article():
         text("The shape of a page", classes="h1"),
         text("A few familiar elements give a thought its structure, before a design gives it a voice.", classes="lead"),
         box(classes="rule"),
-        text("A paragraph is one shaped passage. ", span("This phrase keeps its own ink", ink="#8c4561"),
+        text("A paragraph is one shaped passage. ", span("This phrase keeps its own ink", color="#8c4561"),
              ", while the surrounding words follow the document. Changing the sheet changes its voice without "
              "rebuilding the content."),
         text("Room for a thought", classes="h2"),
@@ -56,21 +56,21 @@ def article():
 def voice(family: str, natural: float, title: float, ink: str, muted: str, accent: str):
     """The stylesheet of one voice: its face, the line it asks for in ems, the size of its title and its three inks."""
     return [
-        rule(".article", font_family=family, font_size=17, ink=ink),
+        rule(".article", font_family=family, font_size=17, color=ink),
         rule("text", **leaded(natural)),
         rule(".article, .quote", gap=12),
-        rule(".h1", font_size=title, ink=accent),
+        rule(".h1", font_size=title, color=accent),
         rule(".h2", font_size=22),
-        rule(".lead", font_size=19, ink=muted),
-        rule(".eyebrow", **MONO, letter_spacing=1.1, ink=accent),
-        rule(".caption", font_size=13, ink=muted),
-        rule(".footer", **MONO, ink=muted, margin_top=0),
+        rule(".lead", font_size=19, color=muted),
+        rule(".eyebrow", **MONO, letter_spacing=1.1, color=accent),
+        rule(".caption", font_size=13, color=muted),
+        rule(".footer", **MONO, color=muted, margin_top=0),
         rule(".rule", border_top="1px solid", opacity=0.25),
-        rule(".quote", padding=(0, "1em"), ink=accent),
+        rule(".quote", padding=(0, "1em"), color=accent),
         rule(".list", gap=7),
         rule(".marker", width="1.5em", flex_shrink=0),
         rule(".item", flex_grow=1, flex_basis=0),
-        rule(".accent", ink=accent),
+        rule(".accent", color=accent),
     ]
 
 

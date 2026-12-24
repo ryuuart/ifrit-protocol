@@ -52,8 +52,8 @@ CHART = plot(
     area(wave, base=0, fill=COLORS.figure + "40"),
     line(wave, stroke=COLORS.figure, stroke_width=2),
     dots([(index / 8, wave(index / 8)) for index in range(9)], fill=RUST),
-    label("e^-2.2x cos 9x", 0.62, 0.8, ink=COLORS.foreground),
-    x=(0, 1), y=(-1, 1), height=172, ink=COLORS.ash, letter_spacing=0.5,
+    label("e^-2.2x cos 9x", 0.62, 0.8, color=COLORS.foreground),
+    x=(0, 1), y=(-1, 1), height=172, color=COLORS.ash, letter_spacing=0.5,
 )
 
 

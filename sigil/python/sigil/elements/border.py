@@ -10,7 +10,7 @@ every side in one value, ``"1px dashed red"``. An ``outline`` has one
 width, colour and style, and an ``outline_offset``.
 
 A side is drawn where it states a colour or a style: the colour it does
-not state is the element's ink, and the style it does not state is
+not state is the element's colour, and the style it does not state is
 ``"solid"``. A side whose style is ``"none"`` has no width, in layout too.
 
 Whichever is stated last decides: a value for every side takes the place

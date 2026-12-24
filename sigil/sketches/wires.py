@@ -57,7 +57,7 @@ def arrowhead(graphics, place) -> None:
 
 def panel(caption: str, *shown, **declared):
     return box(box(*shown, position="relative", height=150, **declared),
-               text(caption, font_size=10.5, ink=PALETTE.ash, font_family=kit.MONO),
+               text(caption, font_size=10.5, color=PALETTE.ash, font_family=kit.MONO),
                gap=12, padding=(8, 12, 14), min_width=0, fill=PALETTE.cell, border_radius=8)
 
 
@@ -110,7 +110,7 @@ def marked(graphics):
 @sketch(size=(1200, 922))
 class Wires:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
+        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, color=PALETTE.foreground,
                          font_family=kit.SANS)
 
     def wired(self, index: int, options: dict):

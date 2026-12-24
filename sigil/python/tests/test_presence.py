@@ -167,18 +167,18 @@ def test_an_element_enters_from_its_starting_style_whether_it_or_a_rule_states_i
 
 
 def test_a_declaration_taken_back_in_a_starting_or_an_ending_style_is_not_stated_at_that_moment():
-    tree = Tree(100, 100, ink="#ffffff", stylesheet=[rule(".card", padding=8, opacity=0.5)])
-    card = box(key="a", classes="card", width=40, height=40, ink="#000000", padding_left=12, transition="1s linear",
-               starting_style=dict(opacity=None, padding=None, ink=None),
+    tree = Tree(100, 100, color="#ffffff", stylesheet=[rule(".card", padding=8, opacity=0.5)])
+    card = box(key="a", classes="card", width=40, height=40, color="#000000", padding_left=12, transition="1s linear",
+               starting_style=dict(opacity=None, padding=None, color=None),
                ending_style=dict(opacity=None, padding_left=None))
     shown(tree, None, 0.0)
     shown(tree, card, 1.0)
     held = tree.find("a")
-    assert (own(tree, "opacity"), held.padding, held.inherited["ink"]) == (1, (0, 0, 0, 0), (1, 1, 1, 1))
+    assert (own(tree, "opacity"), held.padding, held.inherited["color"]) == (1, (0, 0, 0, 0), (1, 1, 1, 1))
     tree.update(1.5)
     assert own(tree, "opacity") == pytest.approx(0.75)
     tree.update(2.0)
-    assert (own(tree, "opacity"), held.padding, held.inherited["ink"]) == (0.5, (8, 8, 8, 12), "#000000")
+    assert (own(tree, "opacity"), held.padding, held.inherited["color"]) == (0.5, (8, 8, 8, 12), "#000000")
     shown(tree, None, 3.0)
     tree.update(3.5)
     assert held.leaving and (held.own["opacity"], held.padding) == (pytest.approx(0.75), (8, 8, 8, 10))
@@ -345,7 +345,7 @@ def test_a_sketch_shows_its_transitions_on_its_own_clock():
 def _described(chance, depth=0):
     """A description drawn by chance, whose elements change, enter, leave and turn back."""
     values = {"opacity": (0, 0.5, 1), "width": (10, 40, "50%"), "height": (8, 20), "translate_x": (0, 10, "50%"),
-              "fill": ("#ff0000", "transparent", None), "font_size": (8, "2em"), "ink": ("#ffffff", "#00ff00"),
+              "fill": ("#ff0000", "transparent", None), "font_size": (8, "2em"), "color": ("#ffffff", "#00ff00"),
               "padding": (0, "4px 8px"), "z_index": (0, 3), "margin_top": (2, "1em"), "rotate": (0, "90deg"),
               "position": (None, "relative", "absolute"), "border_width": (0, 2)}
 
@@ -356,7 +356,7 @@ def _described(chance, depth=0):
     for key in chance.sample("abcde", chance.randint(0, 4)):
         declared = some(5)
         if chance.random() < 0.7:
-            declared["transition"] = chance.choice(("1s", "opacity 1s, width 2s 0.5s", "all 0.5s steps(3)", "ink 1s"))
+            declared["transition"] = chance.choice(("1s", "opacity 1s, width 2s 0.5s", "all 0.5s steps(3)", "color 1s"))
         if chance.random() < 0.4:
             declared["starting_style"] = some(3)
         if chance.random() < 0.5:

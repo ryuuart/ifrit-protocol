@@ -98,7 +98,7 @@ class Placed:
     element: _Element
     parent: Placed | None
     children: list[Placed]
-    #: The type and ink in force here: what the element and the rules
+    #: The type and colour in force here: what the element and the rules
     #: that match it state, over what the element it is in has, every
     #: length in units.
     inherited: dict[str, Any]
@@ -167,8 +167,9 @@ class Placed:
         self._matched: stylesheets.Matched | None = None
         self._styled: _Element | None = None
         # What the element it is in passed down when it was last stated:
-        # the type and ink in force there, the stylesheets in force there, and
-        # the size a rem was times. ``None`` until it is first stated.
+        # the type and colour in force there, the stylesheets in force
+        # there, and the size a rem was times. ``None`` until it is first
+        # stated.
         self._context: tuple | None = None
         # Whether an element in it was stated anew by ``set`` since it was
         # last described, so that what is mounted inside it is not what its
@@ -300,9 +301,9 @@ class Placed:
         return IDENTITY if moved is None else moved
 
     @property
-    def ink(self) -> Any:
-        """What the element's text is painted in: its own ink, or that of the element it is in."""
-        return self.inherited["ink"]
+    def color(self) -> Any:
+        """What the element's text is painted in: its own colour, or that of the element it is in."""
+        return self.inherited["color"]
 
     @property
     def text(self) -> typesetting.Layout | None:

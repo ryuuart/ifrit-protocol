@@ -42,7 +42,7 @@ STYLESHEET = [
     rule(".comparison", gap=24),
     rule(".well", height=290, padding=14, gap=4),
     rule(".track", width=112, fill=FIGURE + "40"),
-    rule(".readout", font_size=11, letter_spacing=0.5, ink=FIGURE),
+    rule(".readout", font_size=11, letter_spacing=0.5, color=FIGURE),
 ]
 
 
@@ -51,7 +51,7 @@ def answer(rows):
     largest = max(value for _, value in rows)
     return [
         row(
-            text(name, classes="caption", width=96, **({} if index else {"ink": FIGURE})),
+            text(name, classes="caption", width=96, **({} if index else {"color": FIGURE})),
             kit.meter(value / largest, bar=FIGURE + "80" if index else FIGURE),
             text(f"{value:.0f}", classes="readout"),
             gap=10, align_items="center",

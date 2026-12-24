@@ -80,7 +80,7 @@ def test_a_console_shows_its_last_rows_each_in_the_colour_of_its_level():
     rows = ["one", ("two", "warn"), ("three", "own"), ("four", "")]
     tree = mounted(kit.console(rows, visible=3, levels={"warn": "#ff0000", "own": "#00ff00"}))
     console, = every(tree.root, "console")
-    assert [(line.element.content, line.ink) for line in console.children] == [
+    assert [(line.element.content, line.color) for line in console.children] == [
         ("two", "#ff0000"), ("three", "#00ff00"), ("four", kit.PALETTE.foreground)]
     assert [len(kit.console(rows, visible=count).children) for count in (0, 9, None)] == [0, 4, 4]
 

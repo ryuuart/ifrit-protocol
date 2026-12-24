@@ -146,7 +146,7 @@ def described(number):
     """Effects beside, inside and over parts that rest while one box changes."""
     ink = f"rgb({40 * number % 255} 90 160)"
     card = [box(text(f"{name} steady " * 3, font_size=6), key=name, width=36, height=30, padding=4, fill="#c08040",
-                ink="#ffffff", border_radius=6, box_shadow=Shadow(0, 1, 4)) for name in "ab"]
+                color="#ffffff", border_radius=6, box_shadow=Shadow(0, 1, 4)) for name in "ab"]
     return [box(width=10, height=10, fill=ink), row(*card, gap=4),
             row(box(*card[:1], key="blurred", filter="blur(1.5px)"), box(*card[:1], key="grey", filter="grayscale(1)"),
                 box(*card[:1], key="masked", mask_image=linear("black", "transparent")), gap=4),
@@ -382,7 +382,7 @@ def test_a_filter_covers_the_same_room_in_a_trees_first_drawing_as_in_every_late
     def shadowed(**declared):
         cast = row(text("hello"), filter="drop-shadow(2px 2px 2px #000)")
         return tree(text("hello"), row(row(cast, **declared), font_size=11),
-                    fill="#101820", ink="#e0e0e0", font_family=instrument)
+                    fill="#101820", color="#e0e0e0", font_family=instrument)
 
     made = shadowed(filter="saturate(1)")
     first, *later = [pixels(made, "device") for _ in range(3)]

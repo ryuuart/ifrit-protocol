@@ -37,7 +37,7 @@ def furthest(one, other) -> int:
 
 
 def test_what_a_layer_enlarges_is_as_sharp_on_the_device_as_in_a_still(needs_device, instrument):
-    tree = Tree(50, 25, fill="white", ink="black", font_family=instrument)
+    tree = Tree(50, 25, fill="white", color="black", font_family=instrument)
     tree.render(text("Rag", font_size=15))
     larger, twice = Transform.scale(4), Transform.scale(2)
     ways = {
@@ -57,7 +57,7 @@ def test_what_a_layer_enlarges_is_as_sharp_on_the_device_as_in_a_still(needs_dev
 
 
 def test_what_a_layer_enlarges_is_sharp_in_a_composition_a_drawing_shows_and_one_a_shader_reads(needs_device, instrument):
-    tree = Tree(50, 25, fill="white", ink="black", font_family=instrument)
+    tree = Tree(50, 25, fill="white", color="black", font_family=instrument)
     tree.render(text("Rag", font_size=15))
     enlarged = stack(layer(tree, transform=Transform.scale(4)))
     still = shown(lambda _: enlarged).frame(0).render("cpu")
@@ -79,7 +79,7 @@ def test_an_enlarged_tree_shown_live_follows_its_description_and_draws_what_a_fr
         return stack(layer(tree, transform=Transform.scale(4 if step < 4 else 3)))
 
     def made():
-        return Tree(50, 25, ink="black", font_family=instrument, flex_direction="row")
+        return Tree(50, 25, color="black", font_family=instrument, flex_direction="row")
 
     kept, steps = made(), [0, 0, 0, 1, 1, 2, 4, 4]
     current = {}
@@ -249,8 +249,8 @@ def test_a_step_reads_its_lengths_and_its_opacity_as_a_declaration_does():
     for step, written in alike:
         assert len({drawn(step(value)) for value in written}) == 1, written
         assert drawn(step(written[0])) != drawn(step(0.5))
-    # A border's colour is any its declaration takes, the element's ink among them.
-    assert drawn(paint.border("currentcolor", 3), ink="#ff0000") == drawn(paint.border("#ff0000", 3))
+    # A border's colour is any its declaration takes, the element's colour among them.
+    assert drawn(paint.border("currentcolor", 3), color="#ff0000") == drawn(paint.border("#ff0000", 3))
 
 
 @pytest.mark.parametrize("step, named", [

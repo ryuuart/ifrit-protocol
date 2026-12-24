@@ -467,7 +467,7 @@ def seen(tree):
 
 def test_a_text_the_boxes_measure_is_as_large_and_painted_as_the_kind_would_have_it(monkeypatch):
     described = [every_room(declared, words) for declared in SET
-                 for words in (WORDS, span("signal ", span("wide", font_size="1.6em", ink="#ff0000"), " and strong"),
+                 for words in (WORDS, span("signal ", span("wide", font_size="1.6em", color="#ff0000"), " and strong"),
                                "")]
     page = dict(font_family=HAN, font_size=10, line_height=1.0)
     kept, by_boxes = Tree(300, 200, **page), []
@@ -582,7 +582,7 @@ def test_the_boxes_keep_no_text_of_an_element_let_go(instrument):
 
 def left_showing(instrument, described, keys, size=(320, 120)):
     """Where the elements of some keys stand and what the tree paints, after each description in turn."""
-    tree = Tree(*size, font_family=instrument, font_size=10, line_height=1.0, ink="#ffffff")
+    tree = Tree(*size, font_family=instrument, font_size=10, line_height=1.0, color="#ffffff")
     for description in described:
         tree.render(description)
         tree.lay_out()

@@ -89,14 +89,14 @@ USED = [
 
 
 def cell(label: str, shown):
-    return box(shown, text(label, font_size=10.5, ink=PALETTE.ash, align="center", font_family=kit.MONO),
+    return box(shown, text(label, font_size=10.5, color=PALETTE.ash, align="center", font_family=kit.MONO),
                gap=12, padding=(14, 8, 10), min_width=0, align_items="center", fill=PALETTE.cell, border_radius=8)
 
 
 @sketch(size=(1200, 1072))
 class StockShapes:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
+        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, color=PALETTE.foreground,
                          font_family=kit.SANS)
 
     def draw(self):

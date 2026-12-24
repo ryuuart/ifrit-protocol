@@ -55,7 +55,7 @@ STYLESHEET = [
     rule(".readings", width=501, margin_top=-5, gap=1, fill=PALETTE.rule),
     rule(".reading", padding=(5, 0), fill=PALETTE.background),
     rule(".output", font_family=kit.SANS, letter_spacing=0.5),
-    rule(".card", **TYPE, ink=PALETTE.figure, fill="#2b2e36", padding=PAD),
+    rule(".card", **TYPE, color=PALETTE.figure, fill="#2b2e36", padding=PAD),
     rule(".placed", position="absolute", inset=INSET),
 ]
 

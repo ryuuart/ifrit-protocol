@@ -8,7 +8,7 @@ four groups, and the set decides which step reads it:
   (:data:`GROUP`), and where that is painted from where layout put it
   (:data:`~sigil.elements.transform.TRANSFORM`). A kind of element may
   read others of its own beside them.
-- :data:`INHERITED` declarations are the type and ink text is set in, and
+- :data:`INHERITED` declarations are the type and colour text is set in, and
   how the pixels of images are shown, and the variables other declarations
   take. An element that does not state one has the value of the element it is in.
 - :data:`~sigil.elements.transition.NAMES` say how the others change:
@@ -79,7 +79,8 @@ GROUP = frozenset({"opacity", "blend", "blur"}) | effect.EFFECTS
 PAINT = BOX | GROUP | TRANSFORM
 
 #: The declarations that are the type text is set in: every text style
-#: property but its colour, which is the ink.
+#: property but its colour, which is painted, so that another colour sets
+#: nothing again.
 TYPE = frozenset(_TEXT_STYLE) - {"color"}
 
 #: The declarations that say how the lines of a whole text are set, each an
@@ -89,11 +90,11 @@ TYPE = frozenset(_TEXT_STYLE) - {"color"}
 SETTING = frozenset({"align", "text_align_last", "text_justify", "text_box_edge"})
 
 #: The declarations text is set by, which an element takes from the one it
-#: is in when it states none: its type, the ink it is painted in, the line
+#: is in when it states none: its type, the colour it is painted in, the line
 #: round its letters and whether that is over them, how its lines are set and
 #: the shadows its glyphs cast; how the pixels of images are shown; and the
 #: variables a declaration takes by name.
-INHERITED = TYPE | SETTING | frozenset(lettering.READ) | {"ink", "text_shadow", "image_rendering", "variables"}
+INHERITED = TYPE | SETTING | frozenset(lettering.READ) | {"color", "text_shadow", "image_rendering", "variables"}
 
 # What an element is given beside its declarations, which no rule states,
 # each with what it is.
@@ -131,7 +132,7 @@ def refuse_options(names, options: frozenset, where: str) -> None:
                         f"it says how that one text is set or drawn")
 
 #: What a tree is set in where no element says otherwise.
-ROOT = {"ink": "#000000", "align": "start", "font_size": 16.0, "variables": variable.NONE}
+ROOT = {"color": "#000000", "align": "start", "font_size": 16.0, "variables": variable.NONE}
 
 
 def _radii(name: str, value) -> float | str | tuple:
@@ -352,7 +353,7 @@ def _blends(name: str, value) -> tuple[str, ...]:
 READ = {
     "fill": ink.fills,
     "fill_blend": _blends,
-    "ink": ink.read,
+    "color": ink.read,
     **{name: border.style if name.endswith("_style") else border.color for name in border.NAMES},
     "outline_color": ink.read,
     "outline_style": border.style,
@@ -523,7 +524,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
 
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
     ``declares`` are the names the element may state of its own, a type
-    or ink name is inherited, and every other name is a setting of the
+    or colour name is inherited, and every other name is a setting of the
     layout. ``None`` says nothing: a name given it is taken out of
     ``given``, as if it had not been written. ``typed`` is a layout's settings object, whose fields that
     are not what they are when unstated are settings too: one that is says

@@ -64,7 +64,7 @@ class Tree:
     :class:`~sigil.elements.Layout`; with none it is a
     :class:`~sigil.elements.BoxLayout`, CSS's boxes. ``declared`` are
     declarations of the surface itself, which is a box holding the
-    described elements: its ``fill``, the ``ink`` and type everything is
+    described elements: its ``fill``, the ``color`` and type everything is
     set in unless it says otherwise, and whatever settings the layout
     takes, such as a box layout's ``padding``. Its size is the tree's,
     and the ``font_size`` of its type is what a length in rems is times.
@@ -176,7 +176,7 @@ class Tree:
         """Makes what is mounted match a description, changing only what differs.
 
         An element equal to the one mounted where it falls, under the same
-        type, ink, stylesheets and rem as before, is passed over with
+        type, colour, stylesheets and rem as before, is passed over with
         everything in it, and one equal in all but what it holds is not
         stated again. Every offset set since the last render is set back.
 
@@ -253,7 +253,7 @@ class Tree:
                    level: int) -> list[Placed]:
         """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
 
-        ``context`` is what it passes down: the type and ink in force in
+        ``context`` is what it passes down: the type and colour in force in
         ``parent``, the stylesheets in force there, and the size a rem is
         times. Only what changed is stated. Each child is brought up to its
         description here and what it holds by :meth:`_describe_children`,
@@ -568,7 +568,7 @@ class Tree:
 
         What is in it is not described again, so a change made to one of
         them earlier stands; each is stated again only where the type,
-        ink, stylesheets or rem that reach it changed.
+        colour, stylesheets or rem that reach it changed.
         """
         context = self._context_of(placed.parent)
         # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
@@ -797,7 +797,7 @@ class Tree:
             return shown
         # What it comes to under the type in force has every one it states but those times its size.
         stated = style.resolved({name: value for name, value in styled._inherited.items()
-                                 if name not in ("font_size", "ink")},
+                                 if name not in ("font_size", "color")},
                                 size, self._rem)
         resized = Values({**target.inherited, **stated}, style.resolved(styled._own, size, self._rem),
                          self.layout.read(styled, size, self._rem))
@@ -1107,7 +1107,7 @@ class Tree:
     def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
         """``(width, height)`` of the box an element would have on this surface, before it is described there.
 
-        It is laid out by itself, in the type, ink and stylesheets the tree
+        It is laid out by itself, in the type, colour and stylesheets the tree
         was made with, as the only child of a box ``width`` wide, or with none
         of one as wide as the element wants and no wider than the
         surface. What it changes to over time, it is measured as having
@@ -1330,13 +1330,13 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
 
 
 def _typed(inherited: dict, stated: dict) -> dict:
-    """The type and ink in force at an element that states ``stated`` in one where ``inherited`` is: the same dict where it states none."""
+    """The type and colour in force at an element that states ``stated`` in one where ``inherited`` is: the same dict where it states none."""
     if not stated:
         return inherited
     typed = {**inherited, **stated}
-    if stated.get("ink") == CURRENT:
-        # As CSS has ``color: currentcolor``, the ink of the element it is in.
-        typed["ink"] = inherited["ink"]
+    if stated.get("color") == CURRENT:
+        # As CSS has it, the colour of the element it is in.
+        typed["color"] = inherited["color"]
     return typed
 
 

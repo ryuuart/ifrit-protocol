@@ -21,7 +21,7 @@ def test_a_text_whose_room_changes_by_less_than_the_unit_its_box_is_rounded_to_i
         instrument):
     # Two words 27 units across, in a box half the surface wide, which is rounded to 27 units either way.
     def made(width):
-        tree = Tree(width, 40, font_family=instrument, font_size=10, ink="#ffffff")
+        tree = Tree(width, 40, font_family=instrument, font_size=10, color="#ffffff")
         tree.render(box(text("aa bb", height=24, key="words"), width="50%"))
         return tree
 
@@ -38,7 +38,7 @@ def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):
     tree = Tree(200, 100, font_family=instrument, font_size=10, line_height=1.0)
     tree.render(box(
         text("abcde", key="plain"),
-        box(text("abcde", key="large"), text("abcde", key="own", font_size=30), font_size=20, ink="#ff0000"),
+        box(text("abcde", key="large"), text("abcde", key="own", font_size=30), font_size=20, color="#ff0000"),
         key="column", align_items="start",
     ))
     assert tree.bounds("plain") == (0, 0, 30, 10)
@@ -46,7 +46,7 @@ def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):
     assert tree.bounds("large") == (0, 10, 90, 20)
     assert [line.width for line in tree.find("large").text.lines] == [60]
     assert tree.bounds("own") == (0, 30, 90, 30)
-    assert tree.find("plain").ink == "#000000" and tree.find("own").ink == "#ff0000"
+    assert tree.find("plain").color == "#000000" and tree.find("own").color == "#ff0000"
     assert tree.find("large").text.text == "abcde" and len(tree.find("large").text.glyphs) == 5
 
     # Two words of 30 and a space of 3 do not fit in 40: the text wraps and the box grows down.
@@ -62,7 +62,7 @@ def test_text_is_set_in_what_it_inherits_and_wraps_at_its_box(instrument):
 
 
 def test_text_casts_the_shadows_it_inherits(instrument):
-    tree = Tree(100, 40, font_family=instrument, font_size=10, line_height=1.0, ink="#ffffff")
+    tree = Tree(100, 40, font_family=instrument, font_size=10, line_height=1.0, color="#ffffff")
     tree.render(box(text("ab", key="shadowed"), text("ab", key="own", text_shadow=Shadow(0, 2, blur=4, color="#00ff00")),
                     text_shadow=[Shadow(1, 1, color="#ff0000"), Shadow(2, 2, color="#0000ff")], align_items="start"))
     lines = [line.strip() for line in tree.paint().transcript().splitlines()]
@@ -84,36 +84,36 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
     # Text no span sets apart is its string, however it was written; a span among a box's children is text.
     assert text("a", "b", 3) == text("ab3") and text(span("ab")).content == "ab"
     assert box(span("a", font_weight=700)).children[0] == text(span("a", font_weight=700))
-    # A span lies under the spans inside it, and its ink is the colour its stretch is set in.
-    mixed = span("a", span("bc", span("d", ink="#0000ff"), font_size=20, ink="#ff0000"), "e", [None, "f"])
+    # A span lies under the spans inside it, and its colour is the one its stretch is painted in.
+    mixed = span("a", span("bc", span("d", color="#0000ff"), font_size=20, color="#ff0000"), "e", [None, "f"])
     assert flat(mixed) == ("abcdef", ((1, 4, {"font_size": 20, "color": "#ff0000"}), (3, 4, {"color": "#0000ff"})))
-    assert flat(span("a", span("", ink="#ff0000"))) == ("a", ())
+    assert flat(span("a", span("", color="#ff0000"))) == ("a", ())
 
-    tree = Tree(200, 60, font_family=instrument, font_size=10, line_height=1.0, ink="#ffffff", align_items="start")
-    tree.render([text(mixed, key="mixed"), text("ab ", span("cd ef", ink="#00ff00"), key="broken", width=40),
-                 text("a", span("b", ink="#00ff00"), key="shadowed", text_shadow=Shadow(1, 1, color="#ff00ff"))])
+    tree = Tree(200, 60, font_family=instrument, font_size=10, line_height=1.0, color="#ffffff", align_items="start")
+    tree.render([text(mixed, key="mixed"), text("ab ", span("cd ef", color="#00ff00"), key="broken", width=40),
+                 text("a", span("b", color="#00ff00"), key="shadowed", text_shadow=Shadow(1, 1, color="#ff00ff"))])
     placed = tree.find("mixed")
     # One paragraph: the span's size sets its own glyphs and the line they are on.
     assert [glyph.advance for glyph in placed.text.glyphs] == [6, 12, 12, 12, 6, 6]
     assert placed.bounds == (0, 0, 54, 20)
     # A span runs on over a line break.
     assert [(line.start, line.end) for line in tree.find("broken").text.lines] == [(0, 6), (6, 8)]
-    # The ink paints what no span inks; a shadow is cast in its own colour by every span.
+    # The element's colour paints what no span states one for; a shadow is cast in its own colour by every span.
     assert colours(tree) == ["#ffffff", "#ff0000", "#0000ff", "#ffffff",
                              "#ffffff", "#00ff00", "#00ff00",
                              "#ff00ff", "#ff00ff", "#ffffff", "#00ff00"]
 
-    # An ink stated anew sets nothing again, and the spans keep theirs.
+    # A colour stated anew sets nothing again, and the spans keep theirs.
     set_before = placed.text
-    placed.set(ink="#ffff00")
+    placed.set(color="#ffff00")
     assert placed.text is set_before and colours(tree)[:4] == ["#ffff00", "#ff0000", "#0000ff", "#ffff00"]
     placed.set(content=span("ab", span("c", font_weight=700)))
     assert placed.text.text == "abc" and isinstance(placed.element.content, Span)
 
-    with pytest.raises(TypeError, match="a span states type and ink, and 'fill' is neither"):
+    with pytest.raises(TypeError, match="a span states type and its colour, and 'fill' is neither"):
         span("a", fill="#ff0000")
-    with pytest.raises(TypeError, match="a span's 'ink' takes a colour, not 3"):
-        span("a", ink=3)
+    with pytest.raises(TypeError, match="a span's 'color' takes a colour, not 3"):
+        span("a", color=3)
     with pytest.raises(TypeError, match="a part of a text is a string, a number or a span"):
         text("a", object())
 
@@ -121,7 +121,7 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
 def test_text_stands_in_columns_that_break_at_the_height_layout_gives(instrument):
     han = f"'Sigil Instrument Han Sans', '{instrument}'"
     passage = "\u4e2d\u3042\u4e2d\u3042ab"
-    tree = Tree(400, 100, font_family=han, font_size=10, line_height=2.0, ink="#ffffff", flex_direction="row",
+    tree = Tree(400, 100, font_family=han, font_size=10, line_height=2.0, color="#ffffff", flex_direction="row",
                 align_items="start")
     tree.render([
         text(passage, key="free", writing_mode="vertical-rl"),
@@ -287,13 +287,13 @@ def test_a_text_measures_as_wide_as_its_lines_with_their_indent_and_never_less_t
     assert together.bounds[2] == 0 and "glyphs 2" in tree.paint().transcript()
 
 
-def test_a_spans_ink_stated_anew_is_painted_with_nothing_set_again(instrument, monkeypatch):
+def test_a_spans_color_stated_anew_is_painted_with_nothing_set_again(instrument, monkeypatch):
     def colours(tree):
         lines = [line.strip() for line in tree.paint().transcript().splitlines()]
         return [next(word for word in line.split() if word.startswith("#")) for line in lines if line.startswith("glyphs")]
 
-    tree = Tree(200, 60, font_family=instrument, font_size=10, ink="#ffffff", align_items="start")
-    described = lambda ink: text("ab ", span("cd", ink=ink, underline=True), " ef", key="inked", width=40)
+    tree = Tree(200, 60, font_family=instrument, font_size=10, color="#ffffff", align_items="start")
+    described = lambda ink: text("ab ", span("cd", color=ink, underline=True), " ef", key="inked", width=40)
     tree.render(described("#ff0000"))
     # Two lines: the span's run among the first's, and the second's.
     assert colours(tree) == ["#ffffff", "#ff0000", "#ffffff", "#ffffff"]
@@ -308,7 +308,7 @@ def test_a_spans_ink_stated_anew_is_painted_with_nothing_set_again(instrument, m
     placed = tree.find("inked").text
     assert placed.lines == set_before.lines and placed.glyphs == set_before.glyphs
     assert "fill rect" in tree.paint().transcript() and "#00ff00" in tree.paint().transcript().split("fill rect")[-1]
-    # A span that states an ink where it stated none is set again.
+    # A span that states a colour where it stated none is set again.
     tree.render(text("ab ", span("cd", underline=True), " ef", key="inked", width=40))
     assert set(colours(tree)) == {"#ffffff"} and len(lengths) > 0
 
@@ -406,7 +406,7 @@ def test_a_normal_line_height_is_the_face_s_own_whatever_it_is_in(instrument):
 
 
 def test_spacing_and_text_shadows_in_ems_are_times_the_size_that_states_them_and_inherited_in_units(instrument):
-    tree = Tree(300, 100, font_family=instrument, line_height=1.0, ink="#ffffff", align_items="start")
+    tree = Tree(300, 100, font_family=instrument, line_height=1.0, color="#ffffff", align_items="start")
     tree.render(box(text("ab", key="near"), box(text("ab", key="far"), font_size=40),
                     font_size=10, letter_spacing="0.1em", word_spacing="0.5em", text_shadow=Shadow("0.1em", "0.2em"),
                     align_items="start"))

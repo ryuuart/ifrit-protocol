@@ -32,7 +32,7 @@ STYLESHEET = [
     rule(".content", gap=30),
     rule(".comparison", gap=18),
     rule(".well", align_items="center", justify_content="center"),
-    rule(".readout", letter_spacing=0.5, ink=kit.PALETTE.figure),
+    rule(".readout", letter_spacing=0.5, color=kit.PALETTE.figure),
 ]
 
 

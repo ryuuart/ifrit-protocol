@@ -72,7 +72,7 @@ from sigil.elements import Shadow, Tree, box, paint, row, rule, text
 from sigil.signals import signal
 
 STYLESHEET = [
-    rule(":root", font_size="10pt", ink="#e6edf3"),
+    rule(":root", font_size="10pt", color="#e6edf3"),
     rule(".card", width="9rem", padding="0.75em", gap="0.25rem", fill="#203040",
          border_width=1, border_color="#5a6b7d", border_radius=8),
     rule(".raised", box_shadow=Shadow(0, 4, 12, color="#00000066")),

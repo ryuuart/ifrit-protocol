@@ -61,7 +61,7 @@ def mapping(title, remark, along, drawn):
     return kit.figure(
         kit.well(plot(
             rules(y=(0, 0.25, 0.5, 0.75, 1), stroke=COLORS.rule),
-            (label(f"{tick:g}", tick, 0, vertical="top", offset=(0, 3), ink=COLORS.ash) for tick in along.ticks(5)),
+            (label(f"{tick:g}", tick, 0, vertical="top", offset=(0, 3), color=COLORS.ash) for tick in along.ticks(5)),
             drawn,
             x=along, y=(0, 1), height=114, font_size=11, letter_spacing=0.5,
         ), width=336, height=158, padding=(16, 24)),

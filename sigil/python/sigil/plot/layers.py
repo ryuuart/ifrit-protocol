@@ -18,8 +18,8 @@ A ``line`` or an ``area`` may be given a function of x instead, which is
 read at ``samples`` places along the plot. A value that is ``None``, or is
 no number, leaves a gap.
 
-Where a layer states no colour it is drawn in the plot's ink. Any function
-of a graphics and the :class:`Field` is a layer too, for what none of
+Where a layer states no colour it is drawn in the plot's ``color``. Any
+function of a graphics and the :class:`Field` is a layer too, for what none of
 these draws.
 """
 
@@ -52,8 +52,8 @@ Padding: TypeAlias = float | str | tuple[float | str, ...]
 
 _CURVES = ("linear", "step", "step-before", "step-after", "monotone-x")
 
-# How much of the ink shows in what stands behind the data: an axis's line
-# and ticks, its words, a line across the field, and the room under a curve.
+# How much of the plot's ``color`` shows in what stands behind the data: an
+# axis's line and ticks, its words, a line across the field, and the room under a curve.
 _LINE, _WORDS, _RULE, _AREA = 0.5, 0.75, 0.18, 0.2
 
 
@@ -61,7 +61,7 @@ class Field(NamedTuple):
     """The room a plot's data is drawn in, with its two scales carried to it, as every layer is given it.
 
     ``x`` and ``y`` answer places on the graphics being drawn on, ``y``
-    running up from ``bottom`` to ``top``. ``ink`` is what the plot draws
+    running up from ``bottom`` to ``top``. ``color`` is what the plot draws
     in where a layer states no colour, and ``set_text`` sets a line of
     text in the plot's type, once for as long as the plot shows it.
     """
@@ -72,7 +72,7 @@ class Field(NamedTuple):
     top: float
     right: float
     bottom: float
-    ink: Any
+    color: Any
     set_text: Callable[[str], Any]
 
     def at(self, x: Any, y: Any) -> tuple[float, float] | None:
@@ -150,14 +150,14 @@ def _each(given: Any, record: Any) -> Any:
 
 # Painting.
 
-def _faded(ink: Any, share: float) -> Any:
-    """The ink with ``share`` of it showing; what is no colour, such as a gradient, as it is."""
-    if isinstance(ink, (str, tuple, list)):
+def _faded(color: Any, share: float) -> Any:
+    """A colour with ``share`` of it showing; what is no colour, such as a gradient, as it is."""
+    if isinstance(color, (str, tuple, list)):
         try:
-            return with_alpha(ink, rgba(ink)[3] * share)
+            return with_alpha(color, rgba(color)[3] * share)
         except (TypeError, ValueError):
-            return ink
-    return ink
+            return color
+    return color
 
 
 def _crisp(place: float, width: float) -> float:
@@ -194,13 +194,13 @@ def _extent(words: Any, padding: tuple) -> tuple[float, float]:
     return left + words.width + right, top + words.height + bottom
 
 
-def _write(graphics, words: Any, left: float, top: float, padding: tuple, ground: Any, ink: Any) -> None:
+def _write(graphics, words: Any, left: float, top: float, padding: tuple, ground: Any, color: Any) -> None:
     """Draws words that are set, the room round them from ``(left, top)``, on a ground of their own if they have one."""
     graphics.no_stroke()
     if ground is not None:
         graphics.fill(ground)
         graphics.rect(left, top, *_extent(words, padding))
-    graphics.fill(ink)
+    graphics.fill(color)
     graphics.text_align("left", "top")
     graphics.text(words, left + padding[3], top + padding[0])
 
@@ -305,8 +305,8 @@ class _Line(_Series):
     def paint(self, graphics, field):
         path = self._outline(field)
         if path is not None:
-            _pen(graphics, field.ink if self.stroke is None else self.stroke, self.stroke_width, self.stroke_dasharray,
-                 "butt" if self.stroke_dasharray else "round")
+            _pen(graphics, field.color if self.stroke is None else self.stroke, self.stroke_width,
+                 self.stroke_dasharray, "butt" if self.stroke_dasharray else "round")
             graphics.path(path)
 
 
@@ -331,7 +331,7 @@ class _Area(_Series):
             _trace(path, [(x, base) for x, _, base in reversed(run)], back)
             path.close()
         graphics.no_stroke()
-        graphics.fill(_faded(field.ink, _AREA) if self.fill is None else self.fill)
+        graphics.fill(_faded(field.color, _AREA) if self.fill is None else self.fill)
         graphics.path(path)
 
     @staticmethod
@@ -375,7 +375,7 @@ class _Bars(Layer):
                 continue
             middle, end = place[::-1] if across else place
             low, extent = min(start, end), abs(end - start)
-            graphics.fill(field.ink if fill is None else fill)
+            graphics.fill(field.color if fill is None else fill)
             radius = min(self.corner_radius, width / 2, extent / 2)
             if across:
                 graphics.rect(low, middle - width / 2, extent, width, radius)
@@ -410,7 +410,7 @@ class _Dots(Layer):
             place = field.at(x, y)
             if place is None or not radius > 0:
                 continue
-            graphics.fill(field.ink if fill is None else fill)
+            graphics.fill(field.color if fill is None else fill)
             if self.symbol is None:
                 graphics.circle(*place, 2 * radius)
             else:
@@ -429,7 +429,7 @@ class _Rules(Layer):
         return self.x if of == "x" else self.y
 
     def paint(self, graphics, field):
-        _pen(graphics, _faded(field.ink, _LINE) if self.stroke is None else self.stroke, self.stroke_width,
+        _pen(graphics, _faded(field.color, _LINE) if self.stroke is None else self.stroke, self.stroke_width,
              self.stroke_dasharray)
         _across_field(graphics, field, "x", self.x, self.stroke_width)
         _across_field(graphics, field, "y", self.y, self.stroke_width)
@@ -457,7 +457,7 @@ class _Label(Layer):
     horizontal: str
     vertical: str
     offset: tuple[float, float]
-    ink: Any
+    color: Any
     fill: Any
     padding: tuple
     type: dict
@@ -476,7 +476,7 @@ class _Label(Layer):
                place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.horizontal],
                place[1] + self.offset[1]
                - {"baseline": baseline, "top": 0.0, "center": high / 2, "bottom": high}[self.vertical],
-               self.padding, self.fill, field.ink if self.ink is None else self.ink)
+               self.padding, self.fill, field.color if self.color is None else self.color)
 
 
 def _coordinates(data: Any, x: Channel | None, y: Channel | None, base: Any) -> tuple:
@@ -569,7 +569,7 @@ def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float =
 
 
 def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: str = "center",
-          offset: tuple[float, float] = (0.0, 0.0), ink: Any = None, fill: Any = None, padding: Padding = 0.0,
+          offset: tuple[float, float] = (0.0, 0.0), color: Any = None, fill: Any = None, padding: Padding = 0.0,
           **type: Any) -> Layer:
     """Words at a value of x and of y.
 
@@ -581,7 +581,7 @@ def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: s
     ``padding`` the room it has round them; it is the padded box whose
     side or corner is placed.
     """
-    return _Label(str(words), x, y, horizontal, vertical, tuple(offset), ink, fill, _padding(padding), type)
+    return _Label(str(words), x, y, horizontal, vertical, tuple(offset), color, fill, _padding(padding), type)
 
 
 # The sides of the field an axis stands on, by what it measures, the first where none is stated.
@@ -605,7 +605,7 @@ class _Axis(Layer):
     label: str | None
     room: float | None
     stroke: Any
-    ink: Any
+    color: Any
     fill: Any
     padding: tuple
 
@@ -675,7 +675,7 @@ class _Axis(Layer):
         near, far = (field.bottom, field.top) if upright else (field.left, field.right)
         marked = self.marked(scale, abs(far - near), field.set_text)
         if self.grid:
-            _pen(graphics, _faded(field.ink, _RULE), 1.0, None)
+            _pen(graphics, _faded(field.color, _RULE), 1.0, None)
             _across_field(graphics, field, self.of, [tick for tick, _ in marked], 1.0)
 
         # An axis is drawn as one across, its ticks reaching out from the
@@ -689,7 +689,7 @@ class _Axis(Layer):
             ends = (from_along, stands + out * from_out), (to_along, stands + out * to_out)
             graphics.line(*(each for end in ends for each in (end[::-1] if upright else end)))
 
-        _pen(graphics, _faded(field.ink, _LINE) if self.stroke is None else self.stroke, 1.0, None)
+        _pen(graphics, _faded(field.color, _LINE) if self.stroke is None else self.stroke, 1.0, None)
         if self.line:
             stroke(near, 0, far, 0)
         if self.tick_size:
@@ -697,7 +697,7 @@ class _Axis(Layer):
                 place = _crisp(scale.center(tick), 1.0)
                 stroke(place, 0, place, self.tick_size)
 
-        ink = _faded(field.ink, _WORDS) if self.ink is None else self.ink
+        color = _faded(field.color, _WORDS) if self.color is None else self.color
 
         def write(words, center, reach, padding, ground):
             """Writes words centred along the axis, beginning ``reach`` out from it."""
@@ -706,7 +706,7 @@ class _Axis(Layer):
                 left, top = stands + out * reach - (wide if out < 0 else 0), center - high / 2
             else:
                 left, top = center - wide / 2, stands + out * reach - (high if out < 0 else 0)
-            _write(graphics, words, left, top, padding, ground, ink)
+            _write(graphics, words, left, top, padding, ground, color)
 
         reach = self.tick_size + self.tick_padding
         written = [(tick, field.set_text(text)) for tick, text in marked if text]
@@ -721,7 +721,7 @@ class _Axis(Layer):
             # Over the axis, from as far out as its words reach.
             half = max((high for _, high in sizes), default=0.0) / 2
             _write(graphics, named, stands - deep if out < 0 else stands + deep - named.width,
-                   field.top - half - self.tick_padding - named.height, bare, None, ink)
+                   field.top - half - self.tick_padding - named.height, bare, None, color)
         else:
             write(named, field.right - named.width / 2, deep + self.tick_padding, bare, None)
 
@@ -729,7 +729,7 @@ class _Axis(Layer):
 def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "right"] | None = None, at: Any = None,
          ticks: int | Iterable | None = None, tick_format: Format | None = None, tick_size: float = 5.0,
          tick_padding: float = 4.0, line: bool = True, grid: bool = False, label: str | None = None,
-         room: float | None = None, stroke: Any = None, ink: Any = None, fill: Any = None,
+         room: float | None = None, stroke: Any = None, color: Any = None, fill: Any = None,
          padding: Padding = 0.0) -> Layer:
     """The axis of ``"x"`` or of ``"y"``: its line, its ticks and the words for them.
 
@@ -754,4 +754,4 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     if anchor not in _SIDES[of]:
         raise ValueError(f"an axis of {of} stands at the {' or the '.join(_SIDES[of])}, not at {anchor!r}")
     return _Axis(of, anchor, at, ticks if ticks is None or isinstance(ticks, int) else tuple(ticks), tick_format,
-                 tick_size, tick_padding, line, grid, label, room, stroke, ink, fill, _padding(padding))
+                 tick_size, tick_padding, line, grid, label, room, stroke, color, fill, _padding(padding))

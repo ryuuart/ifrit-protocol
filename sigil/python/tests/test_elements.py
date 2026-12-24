@@ -628,7 +628,7 @@ def test_several_fills_lie_the_first_on_top_each_blended_with_those_beneath_it()
 
     each_shown([box(width=20, height=20, **declared) for declared in (
         dict(fill=[half, red]), dict(fill=[half, red], fill_blend="screen"), dict(fill=[red, half], fill_blend="screen"),
-        dict(fill=red, fill_blend="screen"), dict(fill=[half, "currentcolor"], ink="#ffff00"), {})])
+        dict(fill=red, fill_blend="screen"), dict(fill=[half, "currentcolor"], color="#ffff00"), {})])
 
     # As many colours as before are mixed each with its own; any other list takes the place of the one before.
     tree = Tree(40, 20)
@@ -878,7 +878,7 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
             # The box is painted before a kind is asked: this is the content alone.
             x, y, width, height = placed.inner
             graphics.no_stroke()
-            graphics.fill(placed.ink)
+            graphics.fill(placed.color)
             graphics.rect(x, y, width, height)
 
     METER = Meter()
@@ -886,7 +886,7 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
     def meter(level, **declared):
         return Element(METER, level=level, **declared)
 
-    tree = Tree(200, 50, ink="#00ff00")
+    tree = Tree(200, 50, color="#00ff00")
     tree.render(box(meter(0.5, key="half", fill="#222222", padding=2), meter(0.25, key="quarter"),
                         align_items="start"))
     assert tree.bounds("half") == (0, 0, 54, 8)
@@ -1053,7 +1053,7 @@ def test_a_shape_is_a_path_stretched_over_the_box_or_a_function_of_its_size():
 
 def test_an_element_is_painted_by_the_steps_it_states():
     def usual(**stated):
-        tree = Tree(60, 60, fill="#000000", padding=10, ink="#ffffff")
+        tree = Tree(60, 60, fill="#000000", padding=10, color="#ffffff")
         tree.render(box(text("7"), key="a", width=40, height=40, fill="#ff0000", border_width=4,
                         border_color="#00ff00", box_shadow=Shadow(4, 4, color="#0000ff"), **stated))
         return tree
@@ -1104,7 +1104,7 @@ def test_an_element_is_painted_by_the_steps_it_states():
         paint.border("#00ff00", -1)
 
 
-def test_what_an_author_draws_of_an_element_starts_in_its_ink_and_type_whether_a_step_a_canvas_or_a_kind(instrument):
+def test_what_an_author_draws_of_an_element_starts_in_its_colour_and_type_whether_a_step_a_canvas_or_a_kind(instrument):
     def drawn(graphics, placed=None):
         graphics.text("ab", 0, 20)
         graphics.rect(0, 30, 10, 10)
@@ -1127,7 +1127,7 @@ def test_what_an_author_draws_of_an_element_starts_in_its_ink_and_type_whether_a
         for name, way in ways.items():
             afresh = Tree(80, 60, font_family=instrument)
             for tree in (kept, afresh):
-                tree.render(box(way(), ink=ink, font_size=size_of_type))
+                tree.render(box(way(), color=ink, font_size=size_of_type))
             shown[name] = bytes(pixels(kept).rgba8())
             assert shown[name] == bytes(pixels(afresh).rgba8()), name
         assert len(set(shown.values())) == 1, [name for name in shown if shown[name] != shown["canvas"]]
@@ -1146,7 +1146,8 @@ def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or
     # Steps in one layer do not show through each other, and what one sets is not the next one's.
     assert painted(paint.layer(red, green, opacity=0.5)) == painted(paint.layer(green, opacity=0.5))
     assert painted(paint.layer(lambda graphics, placed: graphics.no_fill(),
-                               lambda graphics, placed: graphics.rect(0, 0, 40, 40)), ink="#0000ff") == (0, 0, 255, 255)
+                               lambda graphics, placed: graphics.rect(0, 0, 40, 40)),
+                   color="#0000ff") == (0, 0, 255, 255)
 
     # Cut to the element's own outline whatever the step's shape is, or to a shape in its box.
     square = paint.fill("#ff0000", lambda width, height: whole)
@@ -1644,7 +1645,7 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "font_feature_settings": (["tnum"], "'font_feature_settings' takes CSS's settings as text"),
         "align": ("middle", "'align' takes one of start, center, end, left, right, justify, not 'middle'"),
         "font_weight": ("heavy", "'font_weight' takes a weight"),
-        "ink": ("nope", "'ink' takes a colour"),
+        "color": ("nope", "'color' takes a colour"),
         "font_size": ("big", "'big' is not a length for 'font_size'"),
         "line_height": ("tall", "'line_height' takes a multiple of the size, a number such as 1.2, a length as text"),
         "font_stretch": ("wide", "'font_stretch' takes a multiple"),
@@ -1680,7 +1681,7 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         writers = [(lambda: text("a", **{name: value}), ""), (lambda: box(**{name: value}), ""),
                    (lambda: rule(".x", **{name: value}), "in the rule '.x': ")]
         if name in SPAN_STATES:
-            writers.append((lambda: span("a", **{name: value}), "a span's " if name == "ink" else ""))
+            writers.append((lambda: span("a", **{name: value}), "a span's " if name == "color" else ""))
         for write, prefix in writers:
             with pytest.raises((TypeError, ValueError), match="^" + re.escape(prefix + sentence)):
                 write()
@@ -1799,7 +1800,7 @@ def test_what_an_element_does_not_state_is_empty_and_takes_nothing_that_would_sh
 
 
 def test_what_an_element_states_refuses_to_be_written_into_and_a_tree_that_mounted_it_shows_what_a_new_one_does():
-    element = box(key="b", width=8, height=8, fill="#ff0000", ink="#00ff00", starting_style=dict(opacity=0.0))
+    element = box(key="b", width=8, height=8, fill="#ff0000", color="#00ff00", starting_style=dict(opacity=0.0))
     chart = Element(GAUGE, level=1, options={"marks": [1, 2]})
     tree = Tree(40, 40)
     tree.render(element)
@@ -1819,7 +1820,7 @@ def test_what_an_element_states_refuses_to_be_written_into_and_a_tree_that_mount
         with pytest.raises(TypeError):
             held[name] = 1
     assert chart.options == {"marks": (1, 2)}
-    assert (element.settings, element.inherited) == ({"width": 8, "height": 8}, {"ink": "#00ff00"})
+    assert (element.settings, element.inherited) == ({"width": 8, "height": 8}, {"color": "#00ff00"})
     fresh = Tree(40, 40)
     for each in (tree, fresh):
         each.render(element)
@@ -1984,11 +1985,11 @@ def test_a_maker_takes_by_name_what_it_does_not_give_an_element_itself_and_refus
 
 
 def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not_change():
-    title = rule(".title", font_size="12pt", ink="#ff0000", padding=8)
+    title = rule(".title", font_size="12pt", color="#ff0000", padding=8)
     assert isinstance(title, Rule) and title.selector == ".title"
     # Read as an element reads them.
-    assert dict(title.declared) == {"font_size": 16.0, "ink": "#ff0000", "padding": 8}
-    assert title == rule(".title", font_size=16, ink="#ff0000", padding=8) != rule(".title", font_size=17)
+    assert dict(title.declared) == {"font_size": 16.0, "color": "#ff0000", "padding": 8}
+    assert title == rule(".title", font_size=16, color="#ff0000", padding=8) != rule(".title", font_size=17)
     assert Rule(".title", font_size=16) == rule(".title", font_size=16)
     with pytest.raises(AttributeError, match="a rule is a value"):
         title.selector = ".other"
@@ -2000,7 +2001,7 @@ def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not
 
 
 def test_a_stylesheet_is_rules_in_order_flattened_and_applies_to_the_element_it_is_given_to_and_everything_in_it():
-    first, second, third = rule(".a", ink="#000001"), rule(".b", ink="#000002"), rule(".c", ink="#000003")
+    first, second, third = rule(".a", color="#000001"), rule(".b", color="#000002"), rule(".c", color="#000003")
     assert Stylesheet(first, [second, Stylesheet(third)]).rules == (first, second, third)
     assert Stylesheet(first, second) == Stylesheet([first, second]) != Stylesheet(second, first)
     with pytest.raises(AttributeError, match="a stylesheet is a value"):
@@ -2012,7 +2013,7 @@ def test_a_stylesheet_is_rules_in_order_flattened_and_applies_to_the_element_it_
         tree = Tree(100, 100)
         tree.render([box(box(classes="a", key="inside"), classes="a", key="holder", stylesheet=sheet_on),
                      box(classes="a", key="beside")])
-        return tree.find(key).inherited["ink"]
+        return tree.find(key).inherited["color"]
 
     # A stylesheet, a rule, or rules and stylesheets in a list.
     for sheet_on in (Stylesheet(first), first, [first], (first, Stylesheet(second)), [second, [first]]):
@@ -2053,9 +2054,9 @@ def test_a_selector_is_kinds_star_classes_and_root_and_any_other_form_is_refused
     }
     assert {selector: matched(selector) for selector in matches} == matches
     # The root of a tree's stylesheet is the surface, whose own declarations are the tree's keywords.
-    tree = Tree(100, 100, font_size=10, stylesheet=[rule(":root", font_size=20, ink="#ff0000")])
+    tree = Tree(100, 100, font_size=10, stylesheet=[rule(":root", font_size=20, color="#ff0000")])
     tree.render(text("t", key="t"))
-    assert (tree.root.inherited["font_size"], tree.find("t").inherited["ink"]) == (10, "#ff0000")
+    assert (tree.root.inherited["font_size"], tree.find("t").inherited["color"]) == (10, "#ff0000")
 
     refused = {
         ".a .b": "a combinator in '.a .b'",
@@ -2106,22 +2107,22 @@ def test_a_rule_that_states_a_normal_line_height_takes_the_place_of_the_one_the_
 
 
 def test_none_in_a_rule_takes_a_name_back_from_the_rules_weaker_than_it():
-    under = [rule(".t", ink="#ff0000", fill="#00ff00", padding=4, border_left_color="#0000ff", border_left_width=2)]
-    over = [rule(".t", ink=None, fill=None, padding=None, border=None)]
+    under = [rule(".t", color="#ff0000", fill="#00ff00", padding=4, border_left_color="#0000ff", border_left_width=2)]
+    over = [rule(".t", color=None, fill=None, padding=None, border=None)]
 
     def described(*rules, **declared):
-        return box(text("a", key="t", classes="t", **declared), ink="#253b40", stylesheet=rules)
+        return box(text("a", key="t", classes="t", **declared), color="#253b40", stylesheet=rules)
 
     def found(*rules, **declared):
         tree = Tree(100, 100)
         tree.render(described(*rules, **declared))
         placed = tree.find("t")
-        return (placed.ink, dict(placed.own), placed.settings.padding, placed.border)
+        return (placed.color, dict(placed.own), placed.settings.padding, placed.border)
 
     assert found(*under, *over) == found() == ("#253b40", {}, None, (0, 0, 0, 0))
     # A stronger rule, or the element itself, states it again.
-    assert found(*under, *over, rule(".t", ink="#111111"))[0] == "#111111"
-    assert found(*over, *under)[0] == "#ff0000" and found(*under, *over, ink="#222222")[0] == "#222222"
+    assert found(*under, *over, rule(".t", color="#111111"))[0] == "#111111"
+    assert found(*over, *under)[0] == "#ff0000" and found(*under, *over, color="#222222")[0] == "#222222"
     # What the element's kind starts from is no rule's to take back.
     tree = Tree(100, 100, stylesheet=[rule("row", flex_direction=None)])
     tree.render(row(box(width=10), box(width=10, key="second")))
@@ -2133,31 +2134,31 @@ def test_none_in_a_rule_takes_a_name_back_from_the_rules_weaker_than_it():
         rule(".t", key=None)
 
 
-def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_is_in_as_an_ink(instrument):
+def test_currentcolor_is_the_color_in_force_as_a_fill_and_that_of_the_element_it_is_in_as_a_color(instrument):
     red, green, blue = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)
 
     def described(around, **declared):
-        return box(box(width=10, height=10, **declared), ink=around)
+        return box(box(width=10, height=10, **declared), color=around)
 
     shown = each_shown([described("#ff0000", fill="currentcolor"), described("#0000ff", fill="currentcolor"),
-                        described("#ff0000", fill="currentColor", ink="#00ff00"),
+                        described("#ff0000", fill="currentColor", color="#00ff00"),
                         described("#ff0000", paint=paint.fill("currentcolor")),
                         described(Gradient.linear(0, 0, 1, 0, [(0, "#00f"), (1, "#00f")]), fill="currentcolor")])
     assert [picture.pixel(5, 5) for picture in shown] == [red, blue, green, red, blue]
 
-    # It stands over the ink a rule states, and a rule that says it over a weaker one's.
-    label = rule(".label", ink="#00ff00", font_size=20)
-    tree = Tree(100, 100, ink="#ff0000", stylesheet=[label, rule("text.label", ink="currentcolor")])
-    tree.render(box(text("a", key="ruled", classes="label"), box(key="own", classes="label", ink="currentcolor"),
-                    box(box(key="far", ink="currentcolor"), classes="label")))
-    assert [tree.find(key).ink for key in ("ruled", "own", "far")] == ["#ff0000", "#ff0000", "#00ff00"]
-    assert Tree(10, 10, ink="currentcolor").picture(box(width=10, height=10, fill="currentcolor")).transcript() == \
+    # It stands over the ``color`` a rule states, and a rule that says it over a weaker one's.
+    label = rule(".label", color="#00ff00", font_size=20)
+    tree = Tree(100, 100, color="#ff0000", stylesheet=[label, rule("text.label", color="currentcolor")])
+    tree.render(box(text("a", key="ruled", classes="label"), box(key="own", classes="label", color="currentcolor"),
+                    box(box(key="far", color="currentcolor"), classes="label")))
+    assert [tree.find(key).color for key in ("ruled", "own", "far")] == ["#ff0000", "#ff0000", "#00ff00"]
+    assert Tree(10, 10, color="currentcolor").picture(box(width=10, height=10, fill="currentcolor")).transcript() == \
         Tree(10, 10).picture(box(width=10, height=10, fill="#000000")).transcript()
 
-    # On its way from one size to another, and from one colour to the ink, it is what the ink is.
+    # On its way from one size to another, and from a colour of its own to the element's, it is what the element's is.
     def moving(size, fill):
-        return box(box(key="it", ink="currentcolor", font_size=size, letter_spacing="1em", width=10, height=10,
-                       fill=fill, transition="1s linear"), ink="#ff0000")
+        return box(box(key="it", color="currentcolor", font_size=size, letter_spacing="1em", width=10, height=10,
+                       fill=fill, transition="1s linear"), color="#ff0000")
 
     tree = Tree(40, 20)
     for now, description in ((0.0, moving(10, "#0000ff")), (1.0, moving(20, "currentcolor")), (1.5, None)):
@@ -2165,15 +2166,15 @@ def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_i
             tree.render(description)
         tree.update(now)
     placed = tree.find("it")
-    assert (placed.ink, placed.inherited["font_size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
+    assert (placed.color, placed.inherited["font_size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
     assert placed.own["fill"] == pytest.approx((0.5, 0, 0.5, 1))
 
 
-def test_a_stop_of_a_gradient_may_be_the_ink_wherever_that_is_a_colour():
+def test_a_stop_of_a_gradient_may_be_the_elements_color_wherever_that_is_a_colour():
     lime = (0, 255, 0, 255)
 
     def described(ink, **declared):
-        return box(width=10, height=10, ink=ink, **declared)
+        return box(width=10, height=10, color=ink, **declared)
 
     same = [f"{kind}-gradient(currentcolor, currentColor)" for kind in ("linear", "radial", "conic")]
     same += [make("currentcolor", ("currentcolor", 1)) for make in (linear, radial, sweep)]
@@ -2185,16 +2186,16 @@ def test_a_stop_of_a_gradient_may_be_the_ink_wherever_that_is_a_colour():
                         described("#00ff0000", fill="lime", mask_image=linear("currentcolor", "currentcolor"))])
     assert [picture.pixel(5, 5) for picture in clear] == [lime, (0, 0, 0, 0)]
 
-    # Kept from one frame to the next, it follows the ink.
+    # Kept from one frame to the next, it follows the element's colour.
     fading = linear("currentcolor", "#0000ff")
     kept = Tree(10, 10)
     for ink in ("#ff0000", "#00ff00", "#00ff0080", "#ff0000"):
         assert kept.picture(described(ink, fill=fading)).transcript() == \
             Tree(10, 10).picture(described(ink, fill=fading)).transcript(), ink
 
-    with pytest.raises(ValueError, match="a stop 'currentcolor', and the ink there is no colour but"):
+    with pytest.raises(ValueError, match="a stop 'currentcolor', and the element's 'color' is no colour but"):
         Tree(10, 10).picture(described(Gradient.linear(0, 0, 1, 0, [(0, "red"), (1, "blue")]), fill=fading))
-    with pytest.raises(ValueError, match="there is no element here whose ink that is"):
+    with pytest.raises(ValueError, match="there is no element here whose 'color' that is"):
         mask(Graphics(10, 10), fading)
     with pytest.raises(TypeError, match="a stop is a colour"):
         io.image([[0.0]], colors=["currentcolor", "red"])
@@ -2222,13 +2223,13 @@ def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
     assert "fill" not in found(swatch(fill=var("accent"), classes="lit"), stylesheet=[rule(".lit", fill="#fff")]).own
 
     # Wherever a value is written, of every group, and in a list; read where it is taken, so an em is times the type there.
-    placed = found(box(key="it", padding=(var("gutter"), 8), fill=[var("accent"), "#000"], ink=var("accent"),
+    placed = found(box(key="it", padding=(var("gutter"), 8), fill=[var("accent"), "#000"], color=var("accent"),
                        border=(2, "solid", var("accent")), box_shadow=var("lift"), font_size=var("size"), height=10,
                        border_radius=var("gutter")),
                    font_size=10, variables=dict(warm, gutter="1em", size="2em", lift=[Shadow(0, 1, 2)]))
     assert placed.padding == (20, 8, 20, 8)
     assert placed.inherited["font_size"] == 20 and placed.own["border_radius"] == 20
-    assert (placed.own["fill"], placed.ink, placed.own["border_color"], placed.own["box_shadow"]) == (
+    assert (placed.own["fill"], placed.color, placed.own["border_color"], placed.own["box_shadow"]) == (
         ("#ff8000", "#000"), "#ff8000", "#ff8000", (Shadow(0, 1, 2),))
     # Not drawn, a side has no width, though what says so is a variable.
     assert found(box(key="it", border_width=4, border_style=var("edge")), variables=dict(edge="none")).border == (0,) * 4
@@ -2262,42 +2263,42 @@ def test_among_matching_rules_the_more_specific_wins_then_the_nearer_stylesheet_
     def ink(outer, inner, classes):
         tree = Tree(100, 100, stylesheet=outer)
         tree.render(box(text("t", key="t", classes=classes), stylesheet=inner))
-        return tree.find("t").inherited["ink"]
+        return tree.find("t").inherited["color"]
 
     one, two = "#000001", "#000002"
     cases = [
         # A class beats a kind, written before it or after.
-        (((rule(".a", ink=one), rule("text", ink=two)), (), "a"), one),
+        (((rule(".a", color=one), rule("text", color=two)), (), "a"), one),
         # A kind beside a class beats the class alone.
-        (((rule("text.a", ink=one), rule(".a", ink=two)), (), "a"), one),
+        (((rule("text.a", color=one), rule(".a", color=two)), (), "a"), one),
         # Of two as specific, the later.
-        (((rule(".a", ink=one), rule(".a", ink=two)), (), "a"), two),
+        (((rule(".a", color=one), rule(".a", color=two)), (), "a"), two),
         # '*' weighs nothing.
-        (((rule("text", ink=one), rule("*", ink=two)), (), ""), one),
-        (((rule(".a", ink=one), rule("*.a", ink=two)), (), "a"), two),
+        (((rule("text", color=one), rule("*", color=two)), (), ""), one),
+        (((rule(".a", color=one), rule("*.a", color=two)), (), "a"), two),
         # A comma list weighs the alternative that matched.
-        (((rule(".a.b.c, .b", ink=one), rule("text.b", ink=two)), (), "b"), two),
-        (((rule("text.b", ink=two), rule(".a.b.c, .b", ink=one)), (), "a b c"), one),
+        (((rule(".a.b.c, .b", color=one), rule("text.b", color=two)), (), "b"), two),
+        (((rule("text.b", color=two), rule(".a.b.c, .b", color=one)), (), "a b c"), one),
         # The nearer stylesheet, however early its rule.
-        (((rule(".a", ink=one),), (rule(".a", ink=two), rule(".z", ink=one)), "a"), two),
+        (((rule(".a", color=one),), (rule(".a", color=two), rule(".z", color=one)), "a"), two),
         # Specificity before nearness.
-        (((rule("text.a", ink=one),), (rule(".a", ink=two),), "a"), one),
+        (((rule("text.a", color=one),), (rule(".a", color=two),), "a"), one),
     ]
     assert [ink(*case) for case, _ in cases] == [expected for _, expected in cases]
 
-    def holder_ink(inner):
+    def holder_color(inner):
         tree = Tree(100, 100)
         tree.render(box(key="holder", classes="a", stylesheet=inner))
-        return tree.find("holder").inherited["ink"]
+        return tree.find("holder").inherited["color"]
 
     # ':root' counts as a class does, each time it is written.
     held = [
-        ((rule(":root", ink=one), rule(".a", ink=two)), two),
-        ((rule(":root:root", ink=one), rule(".a", ink=two)), one),
-        ((rule(".a.a", ink=one), rule(".a", ink=two)), one),
-        ((rule(":root.a", ink=one), rule(".a.a", ink=two)), two),
+        ((rule(":root", color=one), rule(".a", color=two)), two),
+        ((rule(":root:root", color=one), rule(".a", color=two)), one),
+        ((rule(".a.a", color=one), rule(".a", color=two)), one),
+        ((rule(":root.a", color=one), rule(".a.a", color=two)), two),
     ]
-    assert [holder_ink(inner) for inner, _ in held] == [expected for _, expected in held]
+    assert [holder_color(inner) for inner, _ in held] == [expected for _, expected in held]
 
 
 def test_type_a_rule_states_is_inherited_and_its_ems_and_rems_resolve_as_if_written_on_the_element():
@@ -2325,7 +2326,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
         lambda: rule(".x", fill="#ff000"): "in the rule '.x': 'fill' takes a colour",
         lambda: rule(".x", fill=5): "in the rule '.x': 'fill' takes a colour",
         lambda: rule(".x", border_color=(1, 0)): "in the rule '.x': 'border_color' takes a colour",
-        lambda: rule(".x", ink="nope"): "in the rule '.x': 'ink' takes a colour",
+        lambda: rule(".x", color="nope"): "in the rule '.x': 'color' takes a colour",
         lambda: rule(".x", font_size="big"): "in the rule '.x': 'big' is not a length for 'font_size'",
         lambda: rule(".x", box_shadow="soft"): "in the rule '.x': ",
         lambda: rule(".x", rotate="far"): "in the rule '.x': ",
@@ -2373,7 +2374,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
         image(picture, fit="squash")
 
 
-def test_a_fill_border_colour_or_ink_taken_where_written_is_painted_and_any_other_is_refused_there_naming_it():
+def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_other_is_refused_there_naming_it():
     gradient = Gradient.linear(0, 0, 40, 0, [(0, "#f00"), (1, "#00f")])
     picture = _native.Image.from_rgba8(1, 1, bytes(4))
     maker = Graphics(4, 4)
@@ -2382,7 +2383,7 @@ def test_a_fill_border_colour_or_ink_taken_where_written_is_painted_and_any_othe
     colours = ["#ff0000", (1, 0, 0), [1, 0, 0], (1.0, 0.0, 0.0, 0.5), [numpy.float32(1), Fraction(0), 0, 1]]
     paints = colours + [("feed", 40, 40), ["feed", 40.0, 40.0], gradient, picture, maker]
     taken = {"fill": paints + [linear("#f00", "#00f"), lambda width, height: "#ff0000"],
-             "border_color": paints, "ink": paints}
+             "border_color": paints, "color": paints}
     for name, values in taken.items():
         for value in values:
             tree = Tree(40, 40)
@@ -2395,7 +2396,7 @@ def test_a_fill_border_colour_or_ink_taken_where_written_is_painted_and_any_othe
     # Anything else is refused where it is written, on an element, in a rule and through set, naming it.
     refused = {"fill": [(1, 2), ("feed", "x", 40), [1, "a", 0], (True, 0, 0), object(), 5],
                "border_color": [linear("#f00", "#00f"), lambda width, height: "#ff0000", (1, 2), object()],
-               "ink": [radial("#f00", "#00f"), lambda width, height: "#ff0000", ("feed", 40, -1), object()]}
+               "color": [radial("#f00", "#00f"), lambda width, height: "#ff0000", ("feed", 40, -1), object()]}
     for name, values in refused.items():
         for value in values:
             with pytest.raises((TypeError, ValueError), match=f"^'{name}' takes "):
@@ -2409,13 +2410,13 @@ def test_a_fill_border_colour_or_ink_taken_where_written_is_painted_and_any_othe
 
 
 def test_placed_rules_are_the_rules_that_matched_weakest_first_and_the_placed_element_holds_what_was_written():
-    kind, title = rule("text", ink="#000001"), rule(".title", font_size=32, padding=4)
+    kind, title = rule("text", color="#000001"), rule(".title", font_size=32, padding=4)
     both = rule("text.title", fill="#ff0000")
     tree = Tree(100, 100, stylesheet=[both, title, kind, rule(".other", font_size=1)])
     tree.render(text("a", key="t", classes="title"))
     placed = tree.find("t")
     assert placed.rules == (kind, title, both)
-    assert (placed.own, placed.inherited["font_size"], placed.inherited["ink"], placed.settings.padding) == \
+    assert (placed.own, placed.inherited["font_size"], placed.inherited["color"], placed.settings.padding) == \
         ({"fill": "#ff0000"}, 32, "#000001", "4px")
     assert (placed.element.own, placed.element.inherited, placed.element.settings) == ({}, {}, {})
     tree.render(text("a", key="t"))
@@ -2475,7 +2476,7 @@ def test_a_rem_is_times_the_size_any_rule_states_for_the_surface():
         assert tree.root.children[0].bounds[2] == (40 if stylesheet else 32), stylesheet
 
 
-def test_a_canvas_starts_in_the_type_and_ink_of_its_element_and_follows_them(instrument):
+def test_a_canvas_starts_in_the_type_and_colour_of_its_element_and_follows_them(instrument):
     set_in = []
 
     def draw(graphics):
@@ -2484,7 +2485,7 @@ def test_a_canvas_starts_in_the_type_and_ink_of_its_element_and_follows_them(ins
         set_in.append(graphics.text_layout("Hamburg").width)
 
     def described(ink, size):
-        return box(canvas(draw, width=10, height=10), ink=ink, font_size=size, font_family=instrument,
+        return box(canvas(draw, width=10, height=10), color=ink, font_size=size, font_family=instrument,
                    letter_spacing="0.1em")
 
     warm, cool = each_shown([described("#ff0000", 10), described("#0000ff", 20)])

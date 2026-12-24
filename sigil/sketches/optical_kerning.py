@@ -37,10 +37,10 @@ WARM, COOL = "rgb(242 112 82 / 80%)", "rgb(102 194 250 / 80%)"
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(".figure", gap=4),
-    rule(".label", ink=kit.PALETTE.foreground),
+    rule(".label", color=kit.PALETTE.foreground),
     rule(".code", font_family=kit.SANS),
     rule(".well", margin_top=6),
-    rule(".eyebrow", ink=kit.PALETTE.foreground),
+    rule(".eyebrow", color=kit.PALETTE.foreground),
     rule(".output", font_family=kit.SANS, letter_spacing=0.5),
 ]
 

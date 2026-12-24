@@ -40,7 +40,7 @@ STYLESHEET = [
     rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
     rule(".comparison", gap=28),
     rule(".well", border_radius=0),
-    rule(".readout", letter_spacing=0.5, ink=kit.PALETTE.figure),
+    rule(".readout", letter_spacing=0.5, color=kit.PALETTE.figure),
 ]
 
 
@@ -112,7 +112,7 @@ def draw_guides(graphics, placed):
 
 def panel(words, *behind, width=WIDTH, height=HEIGHT, **declared):
     """A line of type in the middle of a frame."""
-    return box(*behind, text(words, font_size=17, ink=LETTERING), width=width, height=height, align_self="center",
+    return box(*behind, text(words, font_size=17, color=LETTERING), width=width, height=height, align_self="center",
                align_items="center", justify_content="center", position="relative", **declared)
 
 

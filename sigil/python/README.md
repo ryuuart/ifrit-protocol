@@ -27,7 +27,7 @@ class Hello:
             text("Signal", font_size=32),
             text(f"{time:.1f} seconds"),
             box(width=280 + 200 * sin(time), height=12, fill="#efb87e"),
-            fill="#101820", ink="#e6edf3", padding=40, gap=16,
+            fill="#101820", color="#e6edf3", padding=40, gap=16,
         )
 ```
 
@@ -101,7 +101,7 @@ time as the frame is painted, so a `transition` runs on the sketch's clock.
 
 **The outermost element is the ground of the frame.** It fills the frame,
 unless it says how large it is, and what is so of everything is stated on
-it: `fill` is the background, `ink` and the type (`font_family`, `font_size`
+it: `fill` is the background, `color` and the type (`font_family`, `font_size`
 and the rest) are what text is set in unless it says otherwise, `stylesheet`
 is the stylesheet, whose `:root` is that element, and `variables` are the
 values its declarations take by name.
@@ -111,7 +111,7 @@ from sigil import sketch
 from sigil.elements import box, rule, text, var
 
 STYLESHEET = [
-    rule(":root", fill="#101820", ink="#e6edf3", padding=40, gap=12, variables=dict(accent="#61d9cc")),
+    rule(":root", fill="#101820", color="#e6edf3", padding=40, gap=12, variables=dict(accent="#61d9cc")),
     rule(".title", font_size=32),
     rule(".card", padding=12, border=(1, "solid", var("accent")), transition="opacity 300ms"),
 ]
@@ -140,7 +140,7 @@ from sigil.elements import box, text
 @sketch(size=(640, 360))
 class Counting:
     def setup(self):
-        return box(text("Steps", font_size=32), text("0", key="count"), fill="#101820", ink="#e6edf3", padding=40)
+        return box(text("Steps", font_size=32), text("0", key="count"), fill="#101820", color="#e6edf3", padding=40)
 
     def update(self):
         self.context.tree.find("count").set(content=str(round(self.context.clock.time / self.context.clock.step)))
@@ -172,7 +172,7 @@ class Levels:
         self.left, self.right = signal(0.0), signal(0.0)
         louder = computed(lambda: max(self.left(), self.right()))
         return box(meter("Left", self.left), meter("Right", self.right), meter("Louder", louder),
-                   fill="#101820", ink="#e6edf3", padding=40, gap=24)
+                   fill="#101820", color="#e6edf3", padding=40, gap=24)
 
     def update(self):
         time = self.context.clock.time
@@ -871,7 +871,7 @@ from sigil.elements import Tree, box, row, text
 def channel(label):
     return row(text(label), key=label, padding=12, fill="#203040")
 
-tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
+tree = Tree(480, 180, padding=24, gap=12, fill="#101820", color="#e6edf3")
 tree.render([text("Signal", font_size=24), box((channel(label) for label in ("Red", "Green")), gap=8)])
 ```
 
@@ -931,7 +931,7 @@ Keyword arguments are declarations, of three groups:
   `Graphics.layer` takes, `blur` blurs them by a Gaussian of that
   sigma, and `filter`, `backdrop_filter` and `mask_image`, below, are
   CSS's. Where they are painted: the transform declarations below.
-- **Type** (`sigil.elements.INHERITED`) is what text is set in: `ink`,
+- **Type** (`sigil.elements.INHERITED`) is what text is set in: `color`,
   `text_stroke`, `paint_order` and `text_shadow`, how its letters are
   painted; `align`, `text_align_last`, `text_justify` and `text_box_edge`,
   how its lines stand; and the style properties of `sigil.text.layout`
@@ -998,8 +998,8 @@ of element, and every name that would have been taken. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
 font_size="big")` is refused by `text`. So is a `fill`, `border_color` or
-`ink` that is not a colour or a paint (`fill="#ff000"`), a fill laid
-against the box given as a `border_color` or an `ink`, which are not
+`color` that is not a colour or a paint (`fill="#ff000"`), a fill laid
+against the box given as a `border_color` or a `color`, which are not
 laid against a box, a `blend` no layer has (`blend="overly"`), a
 `font_family`, `font_variation_settings` or `font_feature_settings` that is
 not text, `font_variation_settings` or `font_feature_settings` that are not
@@ -1044,14 +1044,14 @@ stylesheet applies to the element it is given to and everything in it:
 from sigil.elements import Tree, box, row, rule, text
 
 tree = Tree(480, 180, fill="#101820", stylesheet=[
-    rule(":root", font_family="Inter", font_size="16pt", ink="#e6edf3"),
+    rule(":root", font_family="Inter", font_size="16pt", color="#e6edf3"),
     rule(".title", font_size=32),
-    rule("text.title", ink="#ff5a4e"),
+    rule("text.title", color="#ff5a4e"),
     rule(".lit", fill="#203040"),
 ])
 tree.render(box(text("Signal", classes="title"),
                 row(text("A"), text("B", font_size=10), classes="lit", padding=8,
-                    stylesheet=[rule("text", ink="#58a6ff")])))
+                    stylesheet=[rule("text", color="#58a6ff")])))
 ```
 
 A selector is a comma list of compounds, and a compound is a kind's name
@@ -1141,8 +1141,8 @@ tree = Tree(480, 180, variables=dict(accent="#61d9cc", gutter=12), stylesheet=[
     rule(".warm", variables=dict(accent="#efb87e")),       # what is in it takes the nearer one
     rule(".card", fill="#203040", padding=(var("gutter"), 24), border=(1, "solid", var("accent"))),
 ])
-tree.render(row(box(text("Signal", ink=var("accent")), classes="card"),
-                box(text("Noise", ink=var("accent")), classes="card warm"), gap=var("gutter", 8)))
+tree.render(row(box(text("Signal", color=var("accent")), classes="card"),
+                box(text("Noise", color=var("accent")), classes="card warm"), gap=var("gutter", 8)))
 ```
 
 A variable is inherited, one stated nearer stands over the same name stated
@@ -1208,7 +1208,7 @@ box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, alignment="outside")])
   being 3, CSS's `medium`. A style is `"solid"`, `"dashed"`, `"dotted"`,
   `"double"` or `"none"`, which has no width in layout either. A side is
   drawn where it states a colour or a style; unstated, the colour is the
-  element's ink, `"currentcolor"`, and the style is solid, where CSS
+  element's colour, `"currentcolor"`, and the style is solid, where CSS
   draws nothing. What is stated last wins, as in CSS: `border_color`
   takes the place of a weaker rule's `border_top_color`
 - **An outline** is alike all the way round, lies over what the element
@@ -1288,13 +1288,13 @@ never with what is beneath the element, which `blend` is for.
 box(fill=[linear("to right", "#ffffff66", "transparent"), "#8a3b2e"], fill_blend="overlay")
 ```
 
-`fill="currentcolor"` is the ink in force where the element stands, and
-`ink="currentcolor"` the ink of the element it is in, which takes a rule's
-ink back. A span's `ink` and the colour of a `Shadow` are colours, and
+`fill="currentcolor"` is the `color` in force where the element stands, and
+`color="currentcolor"` that of the element it is in, which takes a rule's
+colour back. A span's `color` and the colour of a `Shadow` are colours, and
 refuse the word. A stop of a gradient laid against the box takes it, in a
-`fill`, a `stroke` and a `mask_image`, and follows the ink from frame to
+`fill`, a `stroke` and a `mask_image`, and follows that `color` from frame to
 frame: `fill=linear("currentcolor", "transparent")`. It is refused where the
-ink is itself a gradient or an image, and where a gradient is laid over no
+`color` is itself a gradient or an image, and where a gradient is laid over no
 element, as by `sigil.masks.mask`.
 
 Beneath them is one seam: `fill`
@@ -1417,24 +1417,24 @@ where it stands. `placed.transform` is what they come to, as a
 `sigil.geometry.Transform`.
 
 A text shows strings and spans, in the order they read:
-`text("Signal ", span("lost", font_weight=700, ink="#ff5a4e"))`. A
-`sigil.elements.span(*parts, **style)` states the type and ink of its
-stretch: `ink`, a colour, and any style property of `sigil.text.layout` but
+`text("Signal ", span("lost", font_weight=700, color="#ff5a4e"))`. A
+`sigil.elements.span(*parts, **style)` states the type and colour of its
+stretch: `color`, a colour, and any style property of `sigil.text.layout` but
 `no_line_start`, `no_line_end`, `hanging_punctuation` and `line_margin`,
 which are of a whole text and are refused there, as the words of alignment,
 `text_stroke` and `paint_order` are. What it does not state is
 the text element's, or that of the span it is in. The text is still one
 paragraph, broken, aligned and measured as a whole, and its shadows are cast
-by every span alike. Where no span states an ink the element's ink paints,
-so stating another ink sets nothing again.
+by every span alike. Where no span states a colour the element's colour
+paints, so stating another colour sets nothing again.
 
 `text_stroke` is a line round every letter: a width and a colour,
-`"2px #101820"` or `(2, "#101820")`, a width alone in the ink, a `Stroke`
-for its join, cap and dashes, or `"none"`. It lies half inside the letter,
-over its fill, and `paint_order="stroke"` puts it under, so the letter keeps
-its weight. Shadows are cast by it too, and it changes over a `transition`.
-A `Stroke` that says which part of an outline it runs along or which side it
-lies to is refused, and so is a gradient laid against the box.
+`"2px #101820"` or `(2, "#101820")`, a width alone in the text's colour, a
+`Stroke` for its join, cap and dashes, or `"none"`. It lies half inside the
+letter, over its fill, and `paint_order="stroke"` puts it under, so the
+letter keeps its weight. Shadows are cast by it too, and it changes over a
+`transition`. A `Stroke` that says which part of an outline it runs along or
+which side it lies to is refused, and so is a gradient laid against the box.
 `text_box_trim`, with the `text_box_edge` it is cut back to, is the text's
 own and inherited by nothing, and does nothing where the text is parted by a
 `column_count`, runs round something or goes on into another element.
@@ -1454,8 +1454,8 @@ def title(time):
 It answers a `Move`, `None` for a piece that stays, or a dictionary of what
 `Piece.draw` takes, `{"move": ..., "tint": ...}`. The text is set, broken
 and measured as it stands still, so what is round it does not move, and its
-ink, stroke and shadows go with each piece; a line under it or through it is
-not drawn. A function is known by its identity, so one that reads a time is
+colour, stroke and shadows go with each piece; a line under it or through it
+is not drawn. A function is known by its identity, so one that reads a time is
 written anew with each description, as here. `sketches/elastic_type.py` is
 such a text.
 
@@ -1508,7 +1508,7 @@ A text that states `flow_into="story"` sends what it shows into the flow
 of that name, and each `text(flow_from="story")` shows what of it the ones
 before had no room for, in the order the tree has them. Stating both, a
 text holds the story and is the first to show it; stating `flow_into`
-alone it takes no room where it is written. The text keeps the type, ink
+alone it takes no room where it is written. The text keeps the type, colour
 and alignment it was written in, and is told by its own `ellipsis` how it
 ends when the last has no room. An element with no height of its own is as
 tall as all that is left. `placed.text` is the lines that element shows,
@@ -1546,8 +1546,8 @@ Siblings of one kind given an equal key are matched among themselves in
 order, as children without keys are; keys are equal as a dict's are, so
 `1`, `1.0` and `True` are one key. An
 element equal to the one mounted in its place, in everything it holds
-too, under the same type, ink, stylesheets and rem as before, is passed over
-with everything in it: the two are compared as they were written, in one
+too, under the same type, colour, stylesheets and rem as before, is passed
+over with everything in it: the two are compared as they were written, in one
 step however much they hold. Where they differ the tree goes on to each
 element in them, comparing it so in turn in the first levels and below
 those only at the levels that are a power of two, so what lies deep is
@@ -1571,7 +1571,7 @@ it equals the one before: what an image or a canvas shows, a paint step,
 and a maker or a function that is a declaration's value or in a list
 given as one. Anything else may be kept in place of an equal one given
 later: any other value or key, a step, a maker or a function that can be
-hashed and so does not change, and a maker that is an `ink`, that a
+hashed and so does not change, and a maker that is a `color`, that a
 rule states or that a composition holds. A function that cannot be hashed,
 such as an instance of a dataclass that is not frozen, may answer otherwise
 later, so an element that declares one or takes one from a rule or a
@@ -1597,7 +1597,7 @@ from sigil.elements import Tree, box, text
 def card(name, level):
     return box(text(name), text(f"{level:.0%}"), key=name, padding=12, fill="#203040")
 
-tree = Tree(480, 320, gap=8, ink="#e6edf3")
+tree = Tree(480, 320, gap=8, color="#e6edf3")
 levels = {"Intake": 0.42, "Review": 0.18, "Archive": 0.9}
 tree.render([card(name, level) for name, level in levels.items()])
 ```
@@ -1622,7 +1622,7 @@ recording from the element's own top left corner: its box (the fill, border
 and shadow), its content, its strokes and outline, and the edge what it
 holds is cut to. A change draws the parts it reaches and no other: another
 fill draws the box, other words the text, a border radius everything that
-follows the element's outline, and another type, ink, size, padding or
+follows the element's outline, and another type, colour, size, padding or
 border layout all of the element. How an element stands in what holds it is
 in none of them, so one moved (by its offset, by layout, or by
 `translate_x`, `rotate` and the rest of its transform), put in another
@@ -1645,7 +1645,7 @@ painted as they are kept. And what can paint otherwise with nothing about it
 changed is asked every time: an element's own `paint=` steps, a canvas, a kind that
 says it is `volatile`, an image of anything but an `Image` (a maker, which
 makes anew, or a composition), and any part that shows a composition, as a
-fill or an ink or otherwise. Where it paints the same as before, nothing
+fill or a colour or otherwise. Where it paints the same as before, nothing
 that holds it is put together again.
 
 A tree that never
@@ -1755,7 +1755,7 @@ so a sketch can stand between any two:
   cuts it off.
 - `tree.measure(element, width=None)` answers the `(width, height)` an
   element would have on the tree's surface before it is described there,
-  in the type, ink and stylesheets the tree was made with: in a box `width`
+  in the type, colour and stylesheets the tree was made with: in a box `width`
   wide, or as wide as it wants. It touches nothing mounted, and is for a
   tree laid out in boxes.
 - `placed.offset = (dx, dy)` paints an element and what is in it away
@@ -1772,7 +1772,7 @@ so a sketch can stand between any two:
   element's. What only a description gives (`key`, `paint`, `options`,
   `layout`, the children, and the arguments of `text(...)` that say how
   it is broken) is refused, saying what it is. What the element holds is stated again only where what it
-  passes down changed (its type and ink, its stylesheets, or, for the
+  passes down changed (its type and colour, its stylesheets, or, for the
   surface, the size a rem is times), and nothing else in the tree is
   visited. The next description brings the element back to what it
   says.
@@ -1780,7 +1780,7 @@ so a sketch can stand between any two:
   a function `(graphics, placed)` that draws with the box's top left
   corner at the origin, or a list of them, each painted over the one
   before. `placed.paint_own(graphics)` is the usual painting, for a
-  function that adds to it. The pen starts with the element's ink as its
+  function that adds to it. The pen starts with the element's colour as its
   fill and the element's type as its own, as a `canvas` does, and its
   stroke is black.
 
@@ -1899,7 +1899,7 @@ its `settings`, `inherited`, `own` and `shows` are those now in force.
 base class answers, says any place may have changed. The box layout
 answers `False` when the element's settings are the ones it already
 holds, so a new description or a `set` that changes only paint, a fill or
-an ink, leaves every place as it was and arranges nothing. An arrange
+a colour, leaves every place as it was and arranges nothing. An arrange
 that raises is asked again by the next question that needs places. So is
 one that gives an element what is not a `Place` of finite numbers, or
 answers what is not a placed element, which is refused naming the layout
@@ -2098,7 +2098,7 @@ class Meter(Kind):
     def paint(self, graphics, placed):
         x, y, width, height = placed.inner         # the room inside the border and padding
         graphics.no_stroke()
-        graphics.fill(placed.ink)
+        graphics.fill(placed.color)
         graphics.rect(x, y, width * placed.own["level"], height)
 
 METER = Meter()
@@ -2178,8 +2178,8 @@ def pane(guest, time, **declared):                 # pane(self.page, self.contex
 ```
 
 `sigil.elements.canvas(draw, **declared)` is an element drawn by
-`draw(graphics)`, on a graphics that starts in the element's own ink and
-type: its fill is the ink, it sets text as a text there would be set, and
+`draw(graphics)`, on a graphics that starts in the element's own colour and
+type: its fill is that colour, it sets text as a text there would be set, and
 the rest is as a new graphics has it. `sigil.elements.image(source, **declared)` shows an
 `Image` or a maker, as large as its source unless a size is declared or the
 box it is in stretches it. A box stretches what it holds across itself, as
@@ -2255,7 +2255,7 @@ no longer stated changes to what the declaration for every side gives it.
 - **What moves.** Every declaration with something between its two values:
   numbers, lengths, angles, colours, shadows and strokes paired in order,
   filters where both lists run the same ones, `offset_distance` along a path,
-  the type and ink, and layout settings, whose neighbours move with them.
+  the type and colour, and layout settings, whose neighbours move with them.
   A count, such as `column_count`, passes through whole numbers.
   Colours are mixed with each channel multiplied by its alpha, in sRGB, or
   in Oklab where either is written in `oklch()`, `lab()` or another of the
@@ -2272,7 +2272,7 @@ no longer stated changes to what the declaration for every side gives it.
 - **A change of mind** starts from where the value is. One turned back to
   where it came from takes as long to return as it had taken.
 - **What is inherited** moves in what holds it: an element that states an
-  `ink` or a `font_size` passes down the values between, and what is in it
+  `color` or a `font_size` passes down the values between, and what is in it
   follows, whatever transition of its own it states.
 - **Entering.** `starting_style` is a dictionary of declarations, CSS's
   `@starting-style`: what the element changes from on the frame it is
@@ -2321,7 +2321,7 @@ from sigil.signals import computed, signal
 
 level = signal(0.2)
 
-tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
+tree = Tree(480, 180, padding=24, gap=12, fill="#101820", color="#e6edf3")
 tree.render([
     text("Level ", computed(lambda: f"{level():.0%}"), key="reading"),
     box(key="bar", height=12, width=computed(lambda: 400 * level()),
@@ -2335,8 +2335,8 @@ assert tree.find("reading").shows == "Level 90%"
 **Where one may go:**
 
 - for any declaration: a layout setting (`width`, `padding`), the paint
-  (`fill`, `opacity`, `rotate`), the type and ink (`font_size`, `ink`), and
-  a name that a kind of the sketch's own declares;
+  (`fill`, `opacity`, `rotate`), the type and colour (`font_size`, `color`),
+  and a name that a kind of the sketch's own declares;
 - inside a list, a tuple or a dictionary of one: `border=(1, "solid",
   colour)`, `padding=(gap, 0)`, `variables={"accent": colour}`;
 - for `classes`, or among the names in a list of them, where one that is
@@ -2402,7 +2402,7 @@ A sheet of specimens is made of pieces, each a function that answers an
 element, and `sigil.kit.STYLESHEET` is the stylesheet that styles them
 all. The tree is given the stylesheet, or in a sketch the outermost element is
 (`return kit.stage(..., stylesheet=kit.STYLESHEET)`), and with it the look's
-ground, ink and type:
+ground, colour and type:
 
 ```python
 from sigil import kit, shapes
@@ -2542,7 +2542,7 @@ from sigil.plot import area, axis, bars, dots, line, plot, rules
 
 trials = [{"dose": 2, "response": 11}, {"dose": 90, "response": 24}, {"dose": 4000, "response": 61}]
 
-tree = Tree(900, 260, padding=20, gap=20, fill="#0e1013", ink="#ede9e0", font_size=11)
+tree = Tree(900, 260, padding=20, gap=20, fill="#0e1013", color="#ede9e0", font_size=11)
 tree.render([
     plot(axis("x"), axis("y", grid=True), area([3, 5, 4, 7]), line([3, 5, 4, 7]), flex_grow=1),
     plot(axis("x"), axis("y"), bars({"Staghorn": 45, "Holly": 41}, corner_radius=2), flex_grow=1),
@@ -2576,7 +2576,7 @@ axis that stands over the data, by `at=`, comes after what it covers.
 
 The axes find room inside the box for their own words, so the field moves
 as the words change; `axis("y", room=40)` holds it still. Nothing states a
-colour or a size: a plot is drawn in the `ink` and type of where it
+colour or a size: a plot is drawn in the `color` and type of where it
 stands, behind the data more faintly, and carries the class `plot` for a
 rule to style. It shrinks and grows with its box, and is 300 by 150 where
 nothing else decides its size. Where data leaves its domain it is drawn outside the axes
@@ -2585,7 +2585,7 @@ unless `clip=True`.
 Layers hold what they read and not the list they read it from, so a plot
 made each frame from the same data equals the last and is painted from
 its recording. Any function of a graphics and the field, which has `x`,
-`y`, `left`, `top`, `right`, `bottom`, `ink` and `at(x, y)`, is a layer
+`y`, `left`, `top`, `right`, `bottom`, `color` and `at(x, y)`, is a layer
 too, and is called at every paint. `paint(graphics, *layers, within=)`,
 from the same module, draws a plot on a graphics with no tree, in its
 fill and its type.
@@ -3711,7 +3711,7 @@ brush.paint(graphics, shapes.curve([(230, 250), (330, 180), (450, 240)]), soft_l
 `sigil.brush.paint(graphics, path, brush)` is the whole of it. `color=` is
 the pen's stroke colour unless given, and is refused where that is none or
 a gradient; its alpha fades the stroke as a whole. A pen's stroke is black
-until it is told another, in an element's `canvas` too, whose ink is the
+until it is told another, in an element's `canvas` too, whose colour is the
 pen's fill alone. `size=` is the brush's own unless given. The same call
 paints the same stroke, and another `seed` another by the same brush, a
 negative one its own. `start` and `end` are the part of the path that is
@@ -3999,7 +3999,7 @@ Fills that are worked out and not drawn: patterns, noise, grain, and
 colours laid by how far a shape is. Each function answers what `shader`
 answers, a composition, so a fill goes wherever one does: the pen's
 `fill` and `stroke`, for shapes, outlines and text, `graphics.image`, an
-element's `fill`, a text's `ink`, a layer of a `stack`:
+element's `fill`, a text's `color`, a layer of a `stack`:
 
 ```python
 from sigil import Graphics, fills, shapes
@@ -4459,8 +4459,8 @@ with what is published on the machine now.
   as everywhere. A test should assert that such a kind reads the present
   value and is painted again when it changes. Until then give it one computed
   of the whole list: `content=computed(lambda: [span(level())])`.
-- The fills of `sigil.fills` are drawn for no element, so they have no ink to
-  take and refuse `"currentcolor"`.
+- The fills of `sigil.fills` are drawn for no element, so they have no
+  `color` to take and refuse `"currentcolor"`.
 - What Python counts equal is one value to a tree, so `True` given where
   `1` stood, or `1.0`, is passed over, and a kind of a sketch's own that
   shows the two otherwise goes on showing the first, where a new tree shows

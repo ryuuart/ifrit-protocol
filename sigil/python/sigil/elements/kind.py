@@ -17,7 +17,7 @@ else, so a sketch that needs another kind writes one the same way::
         def paint(self, graphics, placed):
             x, y, width, height = placed.inner
             graphics.no_stroke()
-            graphics.fill(placed.ink)
+            graphics.fill(placed.color)
             graphics.rect(x, y, width * placed.own["level"], height)
 
     METER = Meter()
@@ -141,7 +141,7 @@ class Kind:
 
         The box is already painted when this is called: a kind draws its
         content in ``placed.inner``, the room inside the border and
-        padding. The graphics starts in the element's type and ink, as a
+        padding. The graphics starts in the element's type and colour, as a
         canvas does. A kind that shows nothing of its own paints nothing.
         """
 
@@ -189,15 +189,15 @@ class _Text(Kind):
     """Text set in the type the element inherits, broken at the width layout gives it.
 
     What it shows is a string, or a :class:`~sigil.elements.Span` whose
-    stretches are set in the type and ink each states.
+    stretches are set in the type and colour each states.
 
     The text is shaped once for each change to what it shows or how it is
     set, and broken once for each length a line may be that layout asks
     about, of which the last few are kept. It is painted with the lines it
     was set in for the room layout laid it out in, before that room was
     rounded to whole units, so it paints the lines its box was measured
-    for, aligned in the room it is painted in. A span's ink is painted,
-    not set: a span whose ink alone changed is painted in it with nothing
+    for, aligned in the room it is painted in. A span's colour is painted,
+    not set: a span whose colour alone changed is painted in it with nothing
     set again.
 
     Where the layout has areas for the text to run round, or the element
@@ -215,7 +215,7 @@ class _Text(Kind):
         inherited = placed.inherited
         style = {name: value for name, value in inherited.items() if name in TYPE}
         # What it shows with its spans' lengths in units, as the tree
-        # resolved them, and of each span's ink only whether it states one.
+        # resolved them, and of each span's colour only whether it states one.
         string, stretches = flat(placed.shows)
         if stretches:
             stretches = tuple((start, end, {**stated, "color": True} if "color" in stated else stated)
@@ -441,16 +441,17 @@ class _Text(Kind):
         rule, room = getattr(placed.settings, "column_rule", None), placed.inner
         columns = None if rule is None or self.vertical(placed) else columned.of(placed, self.extent(placed, room[2]))
         if columns is not None:
-            columned.rules(graphics, rule, columns, set_text, room, placed.ink)
+            columned.rules(graphics, rule, columns, set_text, room, placed.color)
         shown = threads.of(placed)
         if shown is not None and shown[0].source is not None:
-            # What is shown of another text is in the ink that text was written in.
+            # What is shown of another text is in the colour that text was written in.
             placed = shown[0].source
         inherited = placed.inherited
         if (placed.element.options["move"] is None and not inherited.get("text_stroke")
                 and not inherited.get("text_shadow")):
             # Letters that are filled where they were set, and nothing more.
-            set_text._draw(graphics.picture, graphics.transform @ Transform.translate(x, y), graphics._paint_of(placed.ink))
+            set_text._draw(graphics.picture, graphics.transform @ Transform.translate(x, y),
+                           graphics._paint_of(placed.color))
             return
         lettering.draw(graphics, placed, set_text, x, y)
 
@@ -550,7 +551,7 @@ def _inks(stretches) -> tuple:
 
 
 class _Canvas(Kind):
-    """An element drawn by a function of a graphics the size of its content, which starts in the element's type and ink."""
+    """An element drawn by a function of a graphics the size of its content, which starts in the element's type and colour."""
 
     name = "canvas"
     _sets_out = True

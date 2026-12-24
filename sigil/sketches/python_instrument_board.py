@@ -29,7 +29,7 @@ STYLESHEET = [
     rule(".well", border_radius=6),
     rule(".track", height=4, fill=kit.PALETTE.cell),
     rule(".heading, .code", font_family="Menlo"),
-    rule(".readout", font_size=46, letter_spacing=0.5, ink=kit.PALETTE.figure),
+    rule(".readout", font_size=46, letter_spacing=0.5, color=kit.PALETTE.figure),
 ]
 
 

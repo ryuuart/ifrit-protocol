@@ -22,7 +22,7 @@ STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(".header", gap=9),
     rule(".well", padding=20),
-    rule(".japanese", font_family=FACE, font_size=SIZE, ink=INK, line_height=1.5),
+    rule(".japanese", font_family=FACE, font_size=SIZE, color=INK, line_height=1.5),
 ]
 
 

@@ -11,7 +11,7 @@ from the size layout gave it, the way CSS lays a gradient::
     box(fill=radial("#ffffff", "#101820"))                    # out from the centre to the corners
     box(fill=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
 
-A stop is a colour, ``"currentcolor"`` being the ink of the element, or
+A stop is a colour, ``"currentcolor"`` being the colour of the element, or
 ``(colour, place)`` with the place a number, 0 where the colours start and
 1 where they end, or a percentage. Stops given no place are spread evenly
 between the ones beside them, the first at 0 and the last at 1. A place before 0 or past 1 stands where it is

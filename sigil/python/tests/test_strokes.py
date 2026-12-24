@@ -86,9 +86,9 @@ def test_each_side_is_drawn_in_its_own_colour_as_far_as_the_line_between_two_cor
     assert at((30, 14), (46, 30), (30, 46), (14, 30), (30, 30)) == [RED, GREEN, BLUE, YELLOW, BLACK]
     assert at((16, 11), (11, 16), (43, 11), (48, 16)) == [RED, YELLOW, RED, GREEN]
 
-    # Round corners are parted along the same line, and what is not stated is the ink and a solid line.
+    # Round corners are parted along the same line, and what is not stated is the element's colour and a solid line.
     at = shown(box(width=40, height=40, border_width=8, border_radius=16, border_style="solid",
-                   border_top_color="#ff0000"), ink="#0000ff")
+                   border_top_color="#ff0000"), color="#0000ff")
     assert at((30, 14), (46, 30), (24, 13), (13, 24), (10, 10), (30, 30)) == [RED, BLUE, RED, BLUE, BLACK, BLACK]
     # A side that states neither is not drawn, and one with no width takes nothing of the corner.
     at = shown(box(width=40, height=40, border_width=(8, 0, 0), border_top_color="#ff0000"))
@@ -149,7 +149,7 @@ def test_an_outline_takes_no_room_and_lies_over_everything_the_element_holds():
     # An outline is drawn where it has a colour or a style, and not where its style is none.
     assert set(shown(box(width=40, height=40, outline_width=4))((8, 30), (30, 8))) == {BLACK}
     assert set(shown(box(width=40, height=40, outline="none"))((8, 30), (30, 8))) == {BLACK}
-    assert shown(box(width=40, height=40, outline_style="solid"), ink="#00ff00")((8, 30)) == [GREEN]
+    assert shown(box(width=40, height=40, outline_style="solid"), color="#00ff00")((8, 30)) == [GREEN]
 
     # Round a shape it stands the same way off.
     at = shown(box(width=20, height=20, shape=ROUND, outline="4px solid #ff0000", outline_offset=4), padding=20)
@@ -245,12 +245,12 @@ def test_several_strokes_lie_the_first_on_top_and_take_what_they_leave_unsaid_fr
     # A stroke's own lengths may be times the size of the element's type.
     at = shown(box(width=40, height=40, stroke=Stroke("#ff0000", "1em", alignment="inside"), font_size=5))
     assert at((13, 30), (16, 30)) == [RED, BLACK]
-    # Its paint may be laid against the box, or be the element's ink.
+    # Its paint may be laid against the box, or be the element's colour.
     at = shown(box(width=40, height=40, stroke=linear("to right", "#ff0000", "#0000ff"), stroke_width=8,
                    stroke_alignment="inside"))
     (left, right), (red, blue) = at((11, 30), (48, 30)), (0, 2)
     assert left[red] > 240 and right[blue] > 240
-    assert shown(box(width=40, height=40, stroke="currentcolor", stroke_width=4), ink="#00ff00")((10, 30)) == [GREEN]
+    assert shown(box(width=40, height=40, stroke="currentcolor", stroke_width=4), color="#00ff00")((10, 30)) == [GREEN]
     assert placed(stroke="none").own["stroke"] == () and placed(stroke=[]).own["stroke"] == ()
     # A shape that is a line is stroked where the box has no height.
     at = shown(box(width=40, height=0, shape=Path.line(0, 0, 1, 0), stroke="#ff0000", stroke_width=4))

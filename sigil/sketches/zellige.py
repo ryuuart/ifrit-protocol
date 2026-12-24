@@ -105,7 +105,7 @@ def course(contact: int, edge: int, glaze: tuple[str, str, str], turn: float):
 def wall(laying: int):
     return [
         box(text("ZELLIJE", font_size=34, letter_spacing=3),
-            text("Three glazed wall courses · contact angles of 30°, 45° and 60°", font_size=13, ink=FADED,
+            text("Three glazed wall courses · contact angles of 30°, 45° and 60°", font_size=13, color=FADED,
                  letter_spacing=0.2), gap=5),
         row([course(contact, *laid) for contact, laid in zip(CONTACT, courses(laying))], flex_grow=1, gap=22),
     ]
@@ -115,7 +115,7 @@ def wall(laying: int):
 class Zellige:
     def setup(self):
         grit = fills.dots(GRIT, spacing=96 / sqrt(60), radius=(0.4, 1.1), jitter=1)
-        self.tree = Tree(*self.context.size, padding=(44, 50), gap=14, fill=[grit, PLASTER], ink=INK,
+        self.tree = Tree(*self.context.size, padding=(44, 50), gap=14, fill=[grit, PLASTER], color=INK,
                          font_family="Helvetica, sans-serif")
         self.laying = None
 

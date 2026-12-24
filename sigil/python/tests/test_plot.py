@@ -333,7 +333,7 @@ def test_an_axis_stood_over_the_data_knocks_its_numbers_out_of_the_lines_they_na
         return [image.pixel(x, 50)[:3] == (255, 0, 0) for x in range(200)]
 
     left, _, wide, _ = pen.grounds[1]
-    shown = red(fill="#101014", padding=(0, 4), ink="#101014")
+    shown = red(fill="#101014", padding=(0, 4), color="#101014")
     assert not any(shown[math.ceil(left):math.floor(left + wide)])
     assert all(shown[:math.floor(left)]) and all(shown[math.ceil(left + wide):])
     assert any(red()[math.ceil(left):math.floor(left + wide)])

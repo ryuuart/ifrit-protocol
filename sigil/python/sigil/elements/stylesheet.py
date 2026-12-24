@@ -4,7 +4,7 @@ A :class:`Rule` is a selector and the declarations an element takes, as
 the same flat keywords::
 
     rule(".title", font_size=32, font_weight=700)
-    rule("text.title", ink="#ff5a4e")
+    rule("text.title", color="#ff5a4e")
     rule(":root", font_family="Inter", font_size="16pt")
 
 A :class:`Stylesheet` is rules in order. One is given to a tree, or to any

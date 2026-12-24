@@ -25,8 +25,8 @@ START, SPREAD = 0.18, 1.1
 MINCHO = "'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', 'Noto Serif CJK JP'"
 SHELL, INDIGO, VERMILION = "#ebe7de", "#7a96ad", "#d84b37"
 
-PASSAGE = (span("縦組み", ink=VERMILION), "の文章は、上から下へ、右から左へと流れる。平成31年12月、組版の器",
-           span("sigil.text", font_size="0.86em", ink=INDIGO), "は縦書きに対応した。字は立ち、欧文は寝る。"
+PASSAGE = (span("縦組み", color=VERMILION), "の文章は、上から下へ、右から左へと流れる。平成31年12月、組版の器",
+           span("sigil.text", font_size="0.86em", color=INDIGO), "は縦書きに対応した。字は立ち、欧文は寝る。"
            "数字は縦中横に組み、二桁のまま読ませる。行は列となり、列は右から左へ積まれてゆく。")
 
 # How wide a number of two digits is, in ems: it is set in the room of one character, and let out to this.
@@ -45,7 +45,7 @@ def vertical(*words, size: float, **declared):
 
 
 def label(words: str, size: float, ink=SHELL, tracking: float = 0, **declared):
-    return text(words, font_size=size, ink=ink, letter_spacing=tracking, **declared)
+    return text(words, font_size=size, color=ink, letter_spacing=tracking, **declared)
 
 
 def specimen(name: str, body):
@@ -53,13 +53,13 @@ def specimen(name: str, body):
 
 
 def short(*words, size: float = 28, ink=SHELL):
-    return vertical(*words, size=size, ink=ink, width=46, height=140)
+    return vertical(*words, size=size, color=ink, width=46, height=140)
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=2.4)
 class Tategaki:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, font_family="Helvetica", ink=SHELL, fill=linear("#161412", "#0e0d0c"))
+        self.tree = Tree(WIDTH, HEIGHT, font_family="Helvetica", color=SHELL, fill=linear("#161412", "#0e0d0c"))
 
     def draw(self):
         since = self.context.clock.time - START
@@ -82,7 +82,7 @@ class Tategaki:
                       width=240),
                 row(specimen("UPRIGHT", short("字は立つ")),
                     specimen("ROTATED", short("Latin lies", size=24, ink=INDIGO)),
-                    specimen("TATE-CHU-YOKO", short("令和", span("07", ink=VERMILION), "年")),
+                    specimen("TATE-CHU-YOKO", short("令和", span("07", color=VERMILION), "年")),
                     gap=34, margin_top=36),
                 label("one paragraph · one writing_mode · three forms", 13, "#8c8780", width=300, margin_top=32),
                 position="absolute", left=64, top=88, gap=10, align_items="flex-start"),

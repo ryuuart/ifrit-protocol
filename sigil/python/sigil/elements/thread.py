@@ -7,7 +7,7 @@ has it. A text that states both of one name holds the text and is the
 first to show it; one that only sends it away shows nothing where it
 stands and takes no room.
 
-The text is set in the type, ink and alignment it was written in,
+The text is set in the type, colour and alignment it was written in,
 whichever element shows it. It is shaped once and set in all the rooms
 together, so a word is never broken off or left out between two, and it is
 set again only when a room is another size or the text itself changes. An

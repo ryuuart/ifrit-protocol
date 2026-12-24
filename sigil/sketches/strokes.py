@@ -66,13 +66,13 @@ def moving(seconds: float) -> list:
 
 def figure(call):
     return box(grid(call(), padding=(18, 40), height=116, fill=PALETTE.cell),
-               text(kit.source(call), font_size=8.5, ink=PALETTE.ash, font_family=kit.MONO), gap=7, min_width=0)
+               text(kit.source(call), font_size=8.5, color=PALETTE.ash, font_family=kit.MONO), gap=7, min_width=0)
 
 
 @sketch(size=(1240, 1090), capture_at=2.6)
 class Strokes:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
                          font_family=kit.SANS)
 
     def draw(self):

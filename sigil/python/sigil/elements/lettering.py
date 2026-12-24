@@ -1,7 +1,7 @@
 """Lettering: how the letters of a text element are painted once they are set.
 
-They are filled with the ink and outlined with the ``text_stroke``, one
-over the other as the ``paint_order`` says, and cast each
+They are filled with the element's ``color`` and outlined with the
+``text_stroke``, one over the other as the ``paint_order`` says, and cast each
 ``text_shadow`` beneath them, a line in the shadow's colour under a line
 and a letter under a letter.
 
@@ -91,14 +91,15 @@ def draw(graphics: Graphics, placed, set_text, x: float, y: float) -> None:
         letters = _Still(set_text, stroke, under)
     else:
         letters = _Moved(set_text, move, options["by"], stroke, under)
-    # Beneath the text, and beneath the shadows listed before it. A span's own ink casts the shadow's colour like the rest.
+    # Beneath the text, and beneath the shadows listed before it. A span's own colour casts the shadow's colour like
+    # the rest.
     for shadow in reversed(inherited.get("text_shadow", ())):
         if shadow.blur > 0.0:
             with graphics.layer(blur=shadow.sigma):
                 letters.draw(graphics, x + shadow.x, y + shadow.y, shadow.color, True)
         else:
             letters.draw(graphics, x + shadow.x, y + shadow.y, shadow.color, True)
-    letters.draw(graphics, x, y, placed.ink, False)
+    letters.draw(graphics, x, y, placed.color, False)
 
 
 class _Still:
@@ -110,7 +111,7 @@ class _Still:
         self.set_text, self.stroke, self.under = set_text, stroke, under
 
     def draw(self, graphics: Graphics, x: float, y: float, paint, cast: bool) -> None:
-        """Paints it in ``paint``, which a span's own ink stands over unless what is painted is ``cast`` by the text."""
+        """Paints it in ``paint``, which a span's own colour stands over unless what is painted is ``cast`` by the text."""
         where, outlined = graphics.transform @ Transform.translate(x, y), self.stroke is not None
         if outlined and self.under:
             self._outline(graphics, where, paint, cast)
@@ -215,7 +216,7 @@ def _in_paint(given: dict, paint, cast: bool) -> dict:
         given = {name: value for name, value in given.items() if name != "tint"}
         given["paint"] = paint
     elif isinstance(given.get("paint"), str) and given["paint"].strip().lower() == ink.CURRENT:
-        # Every letter is in its ink already, that of a span of its own among them.
+        # Every letter is in its colour already, that of a span of its own among them.
         given = {name: value for name, value in given.items() if name != "paint"}
     lines = [(paint if cast or line == ink.CURRENT else line, width) for line, width in glyphs._strokes(given.get("stroke"))]
     if lines:

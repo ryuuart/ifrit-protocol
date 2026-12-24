@@ -16,7 +16,7 @@ from . import color as colors
 
 __all__ = ["CURRENT", "Stops"]
 
-#: The colour that is the ink of the element a gradient fills, as CSS writes it.
+#: The colour that is the ``color`` of the element a gradient fills, as CSS writes it.
 CURRENT = "currentcolor"
 
 Stops = tuple[tuple[float, object], ...]
@@ -63,7 +63,7 @@ def _color(value):
 def _stops(given, turning: bool = False, inked: bool = False) -> Stops:
     """Stops as ``(place, colour)`` in the order given, with every place worked out unless one of them is a length.
 
-    One that is ``inked`` is laid where there may be an ink, and may name it.
+    One that is ``inked`` is laid for an element, whose colour it may name.
     """
     read = []
     for stop in given:
@@ -81,13 +81,13 @@ def _inked(stops: Stops, ink) -> Stops:
     if not any(colour == CURRENT for _, colour in stops):
         return stops
     if ink is None:
-        raise ValueError("a gradient has a stop 'currentcolor', and there is no element here whose ink that is: "
+        raise ValueError("a gradient has a stop 'currentcolor', and there is no element here whose 'color' that is: "
                          "write the colour")
     try:
         colors.rgba(ink)
     except (TypeError, ValueError):
-        raise ValueError(f"a gradient has a stop 'currentcolor', and the ink there is no colour but {ink!r}: write the "
-                         f"colour") from None
+        raise ValueError(f"a gradient has a stop 'currentcolor', and the element's 'color' is no colour but {ink!r}: "
+                         f"write the colour") from None
     return tuple((place, ink if colour == CURRENT else colour) for place, colour in stops)
 
 

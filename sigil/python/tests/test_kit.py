@@ -164,7 +164,7 @@ def test_a_stylesheet_in_another_palette_changes_the_colours_and_no_distance():
 
     def distances(stylesheet):
         return [{name: value for name,
-                 value in each.declared.items() if name not in ("fill", "ink")} for each in stylesheet]
+                 value in each.declared.items() if name not in ("fill", "color")} for each in stylesheet]
 
     assert distances(kit.stylesheet(paper)) == distances(kit.STYLESHEET)
 

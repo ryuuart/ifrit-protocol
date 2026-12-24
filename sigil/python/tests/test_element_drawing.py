@@ -44,7 +44,7 @@ class Tied(Kind):
         graphics.stroke_weight(placed.element.options["weight"])
         for child in placed.children:
             graphics.line(0, 0, child.place.x, child.place.y)
-        if placed.own.get("ink") is not None:
+        if placed.own.get("color") is not None:
             graphics.circle(4, 4, 3)
 
 
@@ -241,7 +241,7 @@ class Authored(Description):
             return "set", self.key(), {name: pick.choice([*EFFECTS[name], None])}
         if chance < 0.5:
             return "set", self.key(), self.restated(["fill", "opacity", "rotate", "translate_x", "blend", "border_radius",
-                                                     "box_shadow", "ink", "z_index", "overflow", "blur", "stroke",
+                                                     "box_shadow", "color", "z_index", "overflow", "blur", "stroke",
                                                      "outline_color", "outline_style"], None)
         if chance < 0.6:
             return "offset", self.key(), pick.choice([(3, 2), (0, 0), (-20, 8)])

@@ -71,14 +71,14 @@ def lettering(word: str, ink, poses: list, **declared) -> Element:
         wide, tall, lean, *shade = poses[piece.index]
         return dict(move=glyphs.Move(scale=(wide, tall), skew_x=radians(lean), skew_y=radians(lean)), tint=(*shade,),
                     transform_origin="baseline")
-    return text(word, ink=ink, move=posed, **WORD, **declared)
+    return text(word, color=ink, move=posed, **WORD, **declared)
 
 
 def relief(word: str, poses: list, **moved) -> Element:
     """The word at rest as an outline, and over it the slab in its shadow and the face, ``moved`` as one."""
     over = dict(position="absolute", left=0, top=0, **moved)
     return box(
-        text(word, ink="transparent", text_stroke=(1.1, REST), **WORD),
+        text(word, color="transparent", text_stroke=(1.1, REST), **WORD),
         box(lettering(word, SLAB, poses),
             box(position="absolute", left="-6%", top="70%", width="112%", height="36%", fill=FLOOR),
             translate_x=2.5, translate_y=4, **over),
@@ -90,7 +90,7 @@ def effect(word: str, name: str, says: str, table: Callable, time: float) -> Ele
     count = len(word)
     wide, tall, lean, *shade = table(time)
     return box(
-        text(span(name, font_family="SF Mono, Menlo, monospace", letter_spacing=0, ink=INK), says,
+        text(span(name, font_family="SF Mono, Menlo, monospace", letter_spacing=0, color=INK), says,
              font_size="0.75em", letter_spacing=2.4),
         row(relief(word, [table(time - motion.stagger(index, EACH)) for index in range(count)]),
             relief(word, [(1, 1, 0, *shade)] * count, scale_x=wide, scale_y=tall,
@@ -132,7 +132,7 @@ def chart(lane: Lane) -> list[Element]:
              line(lane.value, stroke=lane.color, stroke_width=1.6),
              dots([(at, lane.value(at)) for at in stops], radius=2.6, fill=lane.color),
              axis("x", at=low, ticks=stops[1:-1], tick_format=lambda at: f"{at * 100:g}%", tick_size=0,
-                  tick_padding=5, line=False, ink=LABEL),
+                  tick_padding=5, line=False, color=LABEL),
              x=(0, 1), y=lane.domain, position="absolute", inset=0, font_size=9, letter_spacing=0.3),
         # A number is knocked out of the hairline it names.
         *(text(reading, position="absolute", right=6, top=LANE_HEIGHT * (high - value) / (high - low),
@@ -156,19 +156,19 @@ def panel(lane: Lane, drawn: list[Element], time: float) -> Element:
 @sketch(size=(WIDTH, HEIGHT), capture_at=0.52)
 class ElasticType:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, padding=(40, MARGIN), gap=18, fill=GROUND, ink=LABEL, font_size=11.5,
+        self.tree = Tree(WIDTH, HEIGHT, padding=(40, MARGIN), gap=18, fill=GROUND, color=LABEL, font_size=11.5,
                          font_weight=500,
                          letter_spacing=0.2, font_family=".SF NS, SF Pro Text, Helvetica Neue, system-ui")
 
     def draw(self):
         time = self.context.clock.time % LOOP
         self.tree.render([
-            box(text("Elastic type", font_size=28, letter_spacing=0.4, ink=INK, **SPECIMEN),
+            box(text("Elastic type", font_size=28, letter_spacing=0.4, color=INK, **SPECIMEN),
                 text("Animate.css · rubberBand, then jello", font_size=12, letter_spacing=0.3), gap=5),
             box(height=1, fill=FAINT),
             row(text(f"Per letter · each glyph on its own beat, {EACH * 1000:.0f} ms apart", width=COLUMN),
                 text("One body · the class on the element, as a browser runs it", width=COLUMN),
-                gap=GAP, font_size=13, ink=INK),
+                gap=GAP, font_size=13, color=INK),
             effect("RUBBERBAND", "rubberBand", " · SEVEN STOPS ON TWO SCALE AXES", RUBBER, time),
             effect("JELLO", "jello", " · ANSWERS THE FIRST SQUASH · A HALVING SHEAR ON BOTH AXES", SHEAR,
                    time - ANSWER),
