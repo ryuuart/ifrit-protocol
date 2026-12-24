@@ -49,6 +49,8 @@ h1 { margin: 0; padding: 11px 14px; font-size: 12px; line-height: 16px; letter-s
 .button.hit { background: #a4441f; color: #fdf6e8; border-color: #a4441f; }
 """
 
+# The kit's plain sheet, set in the system's text face and Menlo with wider gaps and no hairlines, then the
+# shade under the panel and the remarks beside it, which are this sketch's own.
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(":root", font_family="SF Pro Text, system-ui"),
@@ -59,7 +61,7 @@ STYLESHEET = [
     rule(".heading, .code", font_family="Menlo, monospace"),
     rule(".comparison", gap=24),
     rule(".shade", position="absolute", inset=0, translate_y=10, border_radius=16, background="#0000008c", blur=13),
-    rule(".remark", width=300, padding=14, gap=6, align_items="stretch"),
+    rule(".remark", width=300, padding=14, gap=6),
     rule(".remark_heading", font_family="Menlo, monospace", font_size=14, letter_spacing=1.4),
 ]
 
@@ -87,20 +89,19 @@ def panel():
     return page.div(
         page.h1("Web layout — ", page.em("on the scene canvas")),
         card("Grid, flexbox, gradients, shadows",
-             page.p("This panel is HTML and CSS laid out by the page engine and handed over as a picture, "
-                    "drawn into the box the surrounding layout gave it — an element like everything around it."),
+             page.p("This panel is HTML and CSS laid out by the web engine and handed over as an image, drawn into "
+                    "the box the surrounding layout gave it — the same Element vocabulary as everything around it."),
              tag="image(page)", shape="wide"),
         card("Transparent",
-             page.p("The page paints no background, so the scene's own ground is what shows between these cards."),
+             page.p("The page paints no background, so the scene's own gradient is what shows between these cards."),
              tag="no background"),
         card("And the other way",
              page.canvas(disc, width=104, height=104, margin="0 auto"),
-             page.p("A drawing, in a box this page lays out."),
+             page.p("A drawing, into a slot this page lays out."),
              tag="canvas(draw)", shape="slot"),
-        card("Frames are pictures",
-             page.p("Each repaint is one picture that never changes again. The sheet always shows the newest; a "
-                    "static document paints the same one every time, which is what makes a still of it "
-                    "reproducible."),
+        card("Frames are snapshots",
+             page.p("Each repaint publishes one immutable frame. The leaf always paints the newest; a static document "
+                    "publishes the same one every time, which is what makes a still of it reproducible."),
              tag="paint()", shape="wide"),
         classes="board",
     )
@@ -151,15 +152,15 @@ class WebPanel:
                     box(box(classes="shade"),
                         image(laid_out(panel(), 640, 470, PANEL), border_radius=16), position="relative"),
                     box(
-                        remark("HTML → canvas", "The page is painted into a picture; the image element draws the "
-                                                "newest one into the bounds the layout gave it."),
-                        remark("canvas → HTML", "An element of the page drawn by a function, on a graphics as large "
-                                                "as the box the page gave it."),
-                        remark("one renderer", "A process loads exactly one page engine, so it is held beside the "
-                                               "sketch rather than inside it."),
+                        remark("HTML → canvas", "The engine publishes each repaint as a frame; the leaf draws "
+                                                "the newest one into the bounds the layout gave it."),
+                        remark("canvas → HTML", "A slot the page lays out, filled by drawing into the canvas that "
+                                                "is handed over at the size of the slot."),
+                        remark("one renderer", "A process loads exactly one engine, so the package holds it "
+                                               "rather than the sketch that makes the pages."),
                         gap=14),
                     gap=28, align_items="flex-start"),
-                note="image(page) draws the page's newest picture; the page's background is transparent"),
+                note="image(page) draws the page's newest frame; the page's background is transparent"),
             kit.section(
                 "ONE DOCUMENT, DRIVEN FOUR WAYS",
                 kit.comparison(
@@ -168,13 +169,14 @@ class WebPanel:
                     driven(rewritten, "EVALUATE", "document(head, rows, fill=…)",
                            f"Heading, rows and fills rewritten · rewrote {rewritten.count('.row')} rows"),
                     driven(scrolled, "SCROLL", f"document(scrolled={SCROLLED})",
-                           f"Only the place on the page moves · scrolled {-scrolled.bounds('#document')[1]:.0f}"),
+                           f"Only the viewport moves · scrollY {-scrolled.bounds('#document')[1]:.0f}"),
                     driven(pressed, "PRESS", "bounds('.button'), then render",
-                           f"The sketch finds the button and marks it · {pressed.count('.hit')} marked")),
-                note="each page is given the same document; its arguments change its words, its place or its button"),
+                           "The sketch's own handler marks the button · "
+                           f"class {'hit' if pressed.count('.button.hit') else 'none'}")),
+                note="each page renders the same document; one call changes its words, viewport or interaction state"),
             title="A page as a leaf",
-            subtitle="HTML laid out by the page engine inside the sheet, a drawing inside the page, then one document "
+            subtitle="HTML laid out by the web engine inside the sheet, a drawing inside the page, then one document "
                      "driven four ways",
-            footer="Every page has answered and finished painting.",
+            footer="Every page has answered and the views have finished painting.",
             stylesheet=STYLESHEET,
         )
