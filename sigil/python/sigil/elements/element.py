@@ -17,7 +17,6 @@ from sigil.glyphs import Move, Piece
 from . import border, covering, following, style, transition, variable
 from . import span as spans
 from .asked import live, told
-from .clean import same
 from .held import held, typed, without
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .paint import Step
@@ -99,7 +98,7 @@ class Element:
                  content=None, options: dict | None = None, layout=None, classes=None, sheet=None, **declared):
         # Children given as one value, a list or a string among them, are that one child.
         _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
-                   key, paint, layout, classes, sheet)
+                   paint, key, layout, classes, sheet)
         if content is not None and _is_live(content):
             _following(self)
 
@@ -177,14 +176,16 @@ class Element:
 
         ``asked`` is what tells apart the makers and functions among them that are not the element's own.
         """
-        stated = object.__new__(Element)
-        for name in Element.__slots__:
-            setattr(stated, name, getattr(self, name))
+        # Every slot is named, not gone through: this is done for each element a rule matches, whenever it is stated.
+        stated = _new(Element)
+        stated.kind, stated.children, stated.key = self.kind, self.children, self.key
+        stated.classes, stated.sheet, stated.painters = self.classes, self.sheet, self.painters
+        stated.content, stated.options = self.content, self.options
         stated._settings, stated._own, stated._inherited = settings, own, inherited
+        stated._declared, stated._typed, stated._whole = self._declared, self._typed, self._whole
         stated._unresolved = self._unresolved or relative
         stated._varies = varies
-        if asked:
-            stated._asked = [*(self._asked or ()), *asked]
+        stated._asked = [*(self._asked or ()), *asked] if asked else self._asked
         stated.__class__ = _Made
         return stated
 
@@ -220,23 +221,17 @@ class Element:
         return self._stated(border.settled(settings, own), own,
                             {**covering.without(self._inherited, taken), **inherited}, relative, self._varies or varies)
 
-    def _alike(self, other: "Element") -> bool:
+    def _alike(self, other: "Element", showing: bool = True) -> bool:
         """Whether ``other`` states what this element does and shows it from then on, whatever children each holds.
 
         A function that may answer otherwise than one equal to it makes the
-        two differ here, where a tree would keep what the one before painted.
-        """
-        return self is other or ((self._asked is other._asked or same(self._asked, other._asked))
-                                 and self._states_as(other))
-
-    def _states_as(self, other: "Element") -> bool:
-        """Whether ``other`` states what this element does, whatever children each holds.
-
-        The cheaper parts are compared first, and each by identity before
-        equality. Declarations written alike are read alike, so those are
-        compared as written first, and as read only where they were
-        written otherwise. Parts that cannot be compared are taken to
-        differ.
+        two differ here, where a tree would keep what the one before
+        painted; with ``showing`` false it is only what they state that is
+        compared. The cheaper parts are compared first, and each by
+        identity before equality. Declarations written alike are read
+        alike, so those are compared as written first, and as read only
+        where they were written otherwise. Parts that cannot be compared
+        are taken to differ.
         """
         if self is other:
             return True
@@ -251,7 +246,8 @@ class Element:
                 and (self.options is other.options or self.options == other.options)
                 and ((self._declared == other._declared and self._typed == other._typed)
                      or (self._own == other._own and self._inherited == other._inherited
-                         and self._settings == other._settings)))
+                         and self._settings == other._settings))
+                and (self._asked is other._asked or not showing or self._asked == other._asked))
         except Exception:
             return False
 
@@ -259,8 +255,8 @@ class Element:
         """Whether ``other`` states what this element does, and holds equal children: the two paint alike under any sheet."""
         if self is other:
             return True
-        return (isinstance(other, Element) and len(self.children) == len(other.children) and self._states_as(other)
-                and self.children == other.children)
+        return (isinstance(other, Element) and len(self.children) == len(other.children)
+                and self._alike(other, False) and self.children == other.children)
 
     __hash__ = None
 
@@ -326,7 +322,7 @@ class _Following(_Made):
             _shows(self.kind, content)
         present = _described(_new(Element), self.kind, self.children, content, self.options,
                              {name: following.bound(value, values) for name, value in self._declared.items()},
-                             self.key, self.painters, self._typed, _named(self.classes, values), self.sheet)
+                             self.painters, self.key, self._typed, _named(self.classes, values), self.sheet)
         object.__setattr__(present, "_whole", self._whole)
         object.__setattr__(present, "_asked", [*(present._asked or ()), self._asked])
         return present
@@ -417,7 +413,7 @@ _SEVERAL = border._WHOLE.keys() | {"transition"}
 
 
 def _described(element: Element, kind: Kind, children: tuple | None, content, options, declared: dict,
-               key=None, paint=None, layout=None, classes=None, sheet=None) -> Element:
+               paint=None, key=None, layout=None, classes=None, sheet=None) -> Element:
     """Fills in ``element``, made and still empty, from what it was given, and answers it as it stays.
 
     ``children`` is what was given, not yet opened. ``declared`` is the
@@ -427,6 +423,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     ``None`` for ``children``, ``content`` and ``options`` where it says
     nothing of them, and its keywords may then name them.
     """
+    # Whether every keyword left is a declaration that says nothing of another.
+    plain = True
     if declared:
         if "key" in declared:
             key = declared.pop("key")
@@ -436,10 +434,11 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
             layout = declared.pop("layout")
         if "sheet" in declared:
             sheet = declared.pop("sheet")
+        if "paint" in declared:
+            paint = declared.pop("paint")
+        plain = _ASIDE.isdisjoint(declared)
     # What it becomes once it is made.
     made = _Made
-    # Whether every keyword left is a declaration that says nothing of another.
-    plain = not declared or _ASIDE.isdisjoint(declared)
     if not plain and not _HELD.isdisjoint(declared):
         given = {name: value for name, value in (("content", content), ("options", options)) if value is not None}
         # Said twice, by the maker and by a keyword, a name is refused as Python refuses it of any call.
@@ -478,14 +477,28 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                 class_names([each for each in classes if each.__class__ not in following.LIVE])
                 classes = tuple(classes)
             element.classes, made = classes, _Following
+    # What tells apart the makers and functions the element is given.
+    asked = None
     # The sheet given to the element, or ``None``.
-    element.sheet = None if sheet is None else Sheet.of(sheet)
+    if sheet is not None:
+        sheet = Sheet.of(sheet)
+        if sheet._changeable:
+            asked = sheet._live()
+    element.sheet = sheet
     # The steps that paint the element, or ``None`` for the usual ones.
     element.painters = None if paint is None else _steps(paint)
     element.content = content
-    # Options given read only are held as they are; others are copied.
-    element.options = (_NO_OPTIONS if not options else options if options.__class__ is MappingProxyType
-                       else held(dict(options)))
+    if options is _TEXT_AS_UNASKED:
+        element.options = options
+    elif not options:
+        element.options = _NO_OPTIONS
+    else:
+        # Options given read only are held as they are; others are copied.
+        element.options = options if options.__class__ is MappingProxyType else held(dict(options))
+        given = live(options)
+        if given:
+            _refuse_live(options, f"is given to {kind.name}(...) where it is described, and stays as it is")
+            asked = [*(asked or ()), *given]
     if layout is not None:
         layout = typed(layout)
     element._typed = layout
@@ -495,8 +508,6 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # to units where it places the element. Its layout settings are the
     # layout's to read, with the sizes the tree hands it. What takes a
     # variable is bound to its value there too.
-    # What tells apart the makers and functions among the declarations.
-    asked = None
     if declared or layout is not None:
         if not plain:
             written = declared
@@ -515,7 +526,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                 if not plain:
                     element._declared = declared = _spread(written)
                     settings, own, inherited = style.declarations(kind, declared, layout)[:3]
-            asked = live(declared) or None
+            asked = [*(asked or ()), *live(declared)] or None
             if made is _Following and not plain:
                 # Of these the order says which stands.
                 asked = [*(asked or ()), tuple(declared)]
@@ -528,18 +539,14 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         if not plain or layout is not None:
             settings = border.settled(settings, own)
         element._settings, element._own, element._inherited = settings, own, inherited
-        element._unresolved = relative or (isinstance(content, Span) and content._unresolved)
+        element._unresolved = (relative or content is not None and content.__class__ is not str
+                               and isinstance(content, Span) and content._unresolved)
     else:
         # The one empty dict stands for every group, so an element that declares nothing makes none.
         element._declared = element._settings = element._own = element._inherited = style.NOTHING
-        element._unresolved, element._varies = isinstance(content, Span) and content._unresolved, False
-    if options is not None and options is not _TEXT_AS_UNASKED:
-        given = live(options)
-        if given:
-            _refuse_live(options, f"is given to {kind.name}(...) where it is described, and stays as it is")
-        asked = [*(asked or ()), *given] or None
-    if element.sheet is not None and element.sheet._changeable:
-        asked = [*(asked or ()), *element.sheet._live()]
+        element._unresolved = (content is not None and content.__class__ is not str
+                               and isinstance(content, Span) and content._unresolved)
+        element._varies = 0
     element._asked = asked
     # Everything the element states, as it was written, and the same of each
     # of its children. Two elements whose wholes are equal are alike, as
@@ -604,7 +611,7 @@ def _gather(children, gathered: list) -> None:
 
 def box(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children stack downward."""
-    return _described(_new(Element), BOX, children, None, None, declared, paint=paint)
+    return _described(_new(Element), BOX, children, None, None, declared, paint)
 
 
 #: A box whose children stack downward, named for what it does.
@@ -613,12 +620,12 @@ column = box
 
 def row(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children run across."""
-    return _described(_new(Element), ROW, children, None, None, declared, paint=paint)
+    return _described(_new(Element), ROW, children, None, None, declared, paint)
 
 
 def grid(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
-    return _described(_new(Element), GRID, children, None, None, declared, paint=paint)
+    return _described(_new(Element), GRID, children, None, None, declared, paint)
 
 
 def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
@@ -662,12 +669,6 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
     is described: the same function, or the same method, is taken to
     answer what it did, and is not asked again.
     """
-    if len(parts) == 1 and parts[0].__class__ is str:
-        content = parts[0]
-    else:
-        content = Span(*parts)
-        if not content._follows:
-            content = _worded(content)
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (wrap == "wrap" and max_lines is None and ellipsis is None and indent == 0.0
                                     and indent is not False and hanging is False and writing_mode == "horizontal-tb"
@@ -675,8 +676,12 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
                                     and move is None and by == "glyphs")
                else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
                                                   paragraph_spacing, move, by)))
-    element = _described(_new(Element), TEXT, None, content, options, declared, paint=declared.pop("paint", None))
-    return _following(element) if content.__class__ is Span and content._follows else element
+    if len(parts) == 1 and parts[0].__class__ is str:
+        return _described(_new(Element), TEXT, None, parts[0], options, declared)
+    content = Span(*parts)
+    if content._follows:
+        return _following(_described(_new(Element), TEXT, None, content, options, declared))
+    return _described(_new(Element), TEXT, None, _worded(content), options, declared)
 
 
 def _worded(spanned: Span) -> str | Span:
@@ -699,10 +704,10 @@ def canvas(draw: Callable, *, paint: Step | Sequence[Step] | None = None, **decl
     text there would have. Everything else is as a new graphics has it.
     """
     if draw.__class__ in following.LIVE:
-        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint=paint))
+        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint))
     if not callable(draw):
         raise TypeError("canvas takes a function of a graphics")
-    return _described(_new(Element), CANVAS, None, draw, None, declared, paint=paint)
+    return _described(_new(Element), CANVAS, None, draw, None, declared, paint)
 
 
 def image(source, *, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
@@ -719,9 +724,9 @@ def image(source, *, paint: Step | Sequence[Step] | None = None, **declared) -> 
     :func:`sigil.io.image`, and anything else is refused here.
     """
     if source.__class__ in following.LIVE:
-        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint=paint))
+        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint))
     IMAGE.natural(source)
-    return _described(_new(Element), IMAGE, None, source, None, declared, paint=paint)
+    return _described(_new(Element), IMAGE, None, source, None, declared, paint)
 
 
 def each(items: Iterable, component: Callable) -> list[Element]:

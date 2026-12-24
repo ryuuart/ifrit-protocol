@@ -473,6 +473,9 @@ NOTHING = Stated()
 #: The classes of values that are neither a maker nor a function and hold none.
 SIMPLE = frozenset({str, int, float, bool})
 
+# What an element states of how its declarations change, looked for among the names each element states.
+_CHANGES = transition.NAMES
+
 
 # What declarations were read as: under each name, by the text or the whole
 # number written, the value painting takes and whether it holds an em or a
@@ -556,7 +559,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             silent = True
             continue
         declaring = name in declares
-        if declaring or name in transition.NAMES:
+        if declaring or name in _CHANGES:
             if reading and not declaring and name in _MOMENTS and kind._given and isinstance(value, Mapping):
                 refuse_options(value.keys() - declares, kind._given, f"'{name}'")
             if own is NOTHING:
