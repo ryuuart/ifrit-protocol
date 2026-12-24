@@ -4,6 +4,8 @@
 //! The font library reads the selectors, so what a style says is written into
 //! the text that is set as the selector it stands for.
 
+use std::ops::RangeInclusive;
+
 use icu_properties::CodePointSetData;
 use icu_properties::props::{Emoji, EmojiModifier, EmojiPresentation, RegionalIndicator};
 
@@ -15,6 +17,8 @@ const TEXT: char = '\u{FE0E}';
 const EMOJI: char = '\u{FE0F}';
 const JOINER: char = '\u{200D}';
 const KEYCAP: char = '\u{20E3}';
+/// What spells the country of a flag after it, and ends that.
+const TAGS: RangeInclusive<char> = '\u{E0020}'..='\u{E007F}';
 
 /// How characters are shown that are both text and an emoji. The names are
 /// those of the CSS `font-variant-emoji` property.
@@ -46,13 +50,14 @@ impl FontVariantEmoji {
 /// not a part of one that is written with several.
 fn takes_a_selector(before: Option<char>, character: char, after: Option<char>) -> bool {
     let modifier = |character| CodePointSetData::new::<EmojiModifier>().contains(character);
+    let goes_on = |after| matches!(after, TEXT | EMOJI | JOINER | KEYCAP) || TAGS.contains(&after) || modifier(after);
     // An ASCII digit is an emoji only with the keycap round it.
     !character.is_ascii()
         && CodePointSetData::new::<Emoji>().contains(character)
         && !CodePointSetData::new::<RegionalIndicator>().contains(character)
         && !modifier(character)
         && before != Some(JOINER)
-        && !after.is_some_and(|after| matches!(after, TEXT | EMOJI | JOINER | KEYCAP) || modifier(after))
+        && !after.is_some_and(goes_on)
 }
 
 impl Paragraph {
@@ -128,6 +133,24 @@ mod tests {
         for whole in ["❤\u{FE0F}", "1\u{20E3}", "\u{1F44D}\u{1F3FD}", "\u{1F1EF}\u{1F1F5}", "\u{1F468}\u{200D}\u{1F469}"] {
             assert_eq!(written(&paragraph(whole, FontVariantEmoji::Text)), whole, "{whole:?}");
         }
+    }
+
+    #[test]
+    fn a_flag_whose_country_is_spelled_in_tags_stays_whole() {
+        for country in ["gbeng", "gbsct", "gbwls"] {
+            let tags = country.chars().map(|letter| char::from_u32(0xE0000 + letter as u32).unwrap());
+            let flag: String = std::iter::once('\u{1F3F4}').chain(tags).chain(['\u{E007F}']).collect();
+            let glyphs = |shown| {
+                let layout = paragraph(&flag, shown).layout(&mut fonts());
+                layout.runs.iter().flat_map(|run| &run.glyphs.glyphs).map(|glyph| glyph.id).collect::<Vec<_>>()
+            };
+            for shown in [FontVariantEmoji::Text, FontVariantEmoji::Emoji, FontVariantEmoji::Unicode] {
+                assert_eq!(written(&paragraph(&flag, shown)), flag, "{country} {shown:?}");
+                assert_eq!(glyphs(shown), glyphs(FontVariantEmoji::Normal), "{country} {shown:?}");
+            }
+        }
+        // A black flag by itself is shown as it is asked to be.
+        assert_eq!(written(&paragraph("\u{1F3F4}a", FontVariantEmoji::Text)), "\u{1F3F4}\u{FE0E}a");
     }
 
     #[test]
