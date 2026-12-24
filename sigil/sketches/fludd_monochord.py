@@ -4,9 +4,10 @@ The engraving is Robert Fludd's, a scan whose dark is kept as ink and whose
 paper is let go, so its hatching is printed on the sheet drawn here. A hair
 of ink laid along the engraved string is plucked every twelve seconds and
 falls quiet, sounding its first three partials by turns, with a faint red ring
-at each place between its ends that stands still. The leaf on the right draws the octave, the fifth and
-the fourth as the share of a string that sounds, each under its Latin name
-set on a curve, and below them the three partials, the one that sounds in red.
+at each place between its ends that stands still. The leaf on the right draws
+the octave, the fifth and the fourth as the share of a string that sounds,
+each under its Latin name set on a curve, and below them the three partials,
+the one that sounds in red.
 
 EDIT THESE FIRST
   EVERY, FADE — the seconds from pluck to pluck, and those in which a pluck falls to about a third.
@@ -229,4 +230,5 @@ class FluddMonochord:
             pen.fill(INK if sounds else "#9b9789")
             for still in np.linspace(left, right, partial + 1):
                 pen.circle(still, y, 4.5)
-        write(pen, f"Partial {self.partial} · its nodes remain still as the string moves", 49, 1391, font_style="italic")
+        write(pen, f"Partial {self.partial} · its nodes remain still as the string moves", 49, 1391,
+              font_style="italic")
