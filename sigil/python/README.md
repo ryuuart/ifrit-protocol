@@ -3014,8 +3014,7 @@ world.render(scene(star, vase, sun(), facing(3)))
   and a box, reaching `radii` from its middle along x, y and z: 2 is an
   ellipsoid, a higher exponent a box with its edges rounded over, and 1 has
   eight flat faces. `width_segments` round it and `height_segments` from top
-  to bottom are how finely it is drawn, the words `sigil.world` has for the
-  same
+  to bottom are how finely it is drawn
 - `sigil.solids.read(file)` reads every mesh of a glTF (`.glb`,
   `.gltf`), `.obj`, `.stl` or `.ply` as one, a glTF's where its scene
   places them, and none of their materials or movement. `size=3` centres
