@@ -14,8 +14,12 @@ points, the stages still to burn, the altimeter, the clock, a card about the
 vessel and its pilot. The orbit is drawn on in the first second. From then on
 only the dots move, along the way each path is flown.
 
-Beside this file, `map.json` holds the conics and what stands on them, and
-`interface.json` the words of the interface and what its instruments read.
+Beside this file, `map.json` holds the conics and what stands on them,
+`sky.json` the clouds of the galaxy and the stars, and `interface.json` the
+words of the interface and what its instruments read. The outline of a cloud
+or a continent is its "reach": how far it goes from the middle of its "box",
+as shares of the way to the ellipse in that box, at equal angles clockwise
+from the top, with one smooth curve through all of them.
 
 EDIT THESE FIRST
   ksp_mapview/map.json: the "orbits", in units and degrees; all that stands on one follows it.
@@ -45,13 +49,16 @@ AIR, ORBIT, ORANGE = "#6fb3d9", "#4dd0c8", "#dc6f2a"
 PROGRADE, RADIAL, NORMAL = "#4cd964", "#5ac8e0", "#b87ce0"
 LCD, TAB, GOLD, KEYLINE = "#35c93a", "#be5907", "#fcb100", "#22282d"
 SANS, MONO = "Helvetica Neue, Arial", "Menlo, Courier New"
-MARKS = "Zapf Dingbats, Hiragino Sans, AppleGothic, Menlo, Noto Sans Symbols 2"  # faces that have the signs on the keys
 
 DOWN = shapes.inscribed(shapes.regular_polygon(3, start="90deg"), object_fit="fill")
-HAZARD = "repeating-linear-gradient(135deg, #282415 0 4px, #e0b720 4px 8px)"
+HAZARD = "#e0b720"
+# The faces that have the signs on the keys, and how much larger or smaller than the others some signs are set.
+MARKS = "Zapf Dingbats, Hiragino Sans, AppleGothic, Menlo, Noto Sans Symbols 2"
+RESIZED = {"◆": 0.78, "▤": 0.88, "▥": 0.88, "▲": 1.17, "▼": 1.15, "◈": 0.85}
 
 FOLDER = File(__file__).with_suffix("")
 MAP = json.loads((FOLDER / "map.json").read_text())
+SKY = json.loads((FOLDER / "sky.json").read_text())
 INTERFACE = json.loads((FOLDER / "interface.json").read_text())
 
 STYLESHEET = [
@@ -60,6 +67,7 @@ STYLESHEET = [
     rule(".placed", position="absolute"),
     rule(".whole", position="absolute", inset=0),
     rule(".centred", justify_content="center", text_align="center"),
+    rule(".window", justify_content="center", text_align="center", padding_right=1.5),  # a hair left of the middle
     rule(".middle", align_items="center"),
     rule(".bold", font_weight=700),
     rule(".lcd", font_family=MONO, font_size=13, color=LCD),
@@ -185,33 +193,29 @@ def filament(path, light, core, scale, **declared):
 # The map.
 
 
+def outline(reach):
+    """The ``border_shape`` of a cloud or a continent, from how far it goes from its middle at equal angles."""
+    step = 360 / len(reach)
+    shore = shapes.curve([toward((0, 0), step * index - 90, share) for index, share in enumerate(reach)], closed=True)
+    return shapes.inscribed(shore, object_fit="fill")
+
+
+def patch(land, background, **declared):
+    left, top, width, height = land["box"]
+    return box(classes="placed", left=left, top=top, width=width, height=height, background=background,
+               border_shape=outline(land["reach"]), **declared)
+
+
 def space():
     """Clouds of a galaxy along a diagonal, and stars."""
-    chance = np.random.default_rng(6)
-    clouds = []
-    for index, along in enumerate(np.linspace(0, 1, 16)):
-        width, alpha = chance.uniform(180, 440), chance.uniform(0.07, 0.14)
-        clouds.append(box(
-            classes="placed", left=-140 + 1360 * along + chance.uniform(-95, 95),
-            top=40 + 190 * along + chance.uniform(-115, 115), width=width, height=width * chance.uniform(0.5, 0.9),
-            rotate=f"{chance.uniform(-30, 30)}deg",
-            border_shape=shapes.inscribed(shapes.blob(index, lobes=9, amplitude=0.3), object_fit="fill"),
-            background=radial_gradient(*(with_alpha("#6e7288", alpha * share) for share in (1, 0.45, 0)))))
+    clouds = (patch(cloud, radial_gradient(*(with_alpha("#6e7288", cloud["light"] * share) for share in (1, 0.45, 0))),
+                    rotate=f"{cloud['turn']}deg") for cloud in SKY["clouds"])
+    left, top, width, height, light = np.array(SKY["stars"]).T
     stars = Graphics(*SIZE)
     stars.no_stroke()
-    stars.instances(Path.circle(0, 0, 1), chance.uniform(0, SIZE, (320, 2)),
-                    scale=0.5 + 1.3 * chance.random(320) * chance.random(320),
-                    fill=np.column_stack([np.ones((320, 3)), chance.uniform(0.25, 0.95, 320)]))
+    stars.instances(Path.circle(0, 0, 0.5), np.column_stack([left + width / 2, top + height / 2]),
+                    scale=np.column_stack([width, height]), fill=np.column_stack([np.ones((len(light), 3)), light]))
     return [clouds, image(stars, classes="whole")]
-
-
-def continent(land):
-    left, top, width, height = land["box"]
-    step = 360 / len(land["reach"])
-    shore = shapes.curve([toward((0, 0), step * index - 90, reach) for index, reach in enumerate(land["reach"])],
-                         closed=True)
-    return box(classes="placed", left=left, top=top, width=width, height=height, background=land["color"],
-               border_shape=shapes.inscribed(shore, object_fit="fill"))
 
 
 def planet():
@@ -223,8 +227,8 @@ def planet():
                             size="farthest-side")
     return [
         disc(*KERBIN, RADIUS + 16, background=air),
-        disc(*KERBIN, RADIUS, map(continent, MAP["continents"]), box(classes="whole", background=night),
-             background=ocean, overflow="hidden"),
+        disc(*KERBIN, RADIUS, (patch(land, land["color"]) for land in MAP["continents"]),
+             box(classes="whole", background=night), background=ocean, overflow="hidden"),
         disc(*KERBIN, RADIUS, stroke=AIR + "b3", stroke_width=1.6),
     ]
 
@@ -329,10 +333,23 @@ def on_the_map():
 # The instruments.
 
 
-def plate(metal, *children, **declared):
+def plate(metal, *children, border_radius=4, **declared):
     """A sheet of metal, from the colour of its top to that of its foot."""
     return box(*children, background=linear_gradient(*metal), stroke=KEYLINE, stroke_alignment="inside",
-               **{"border_radius": 4, **declared})
+               border_radius=border_radius, **declared)
+
+
+def sign(glyph, size):
+    return text(glyph, classes="mark", font_size=size * RESIZED.get(glyph, 1))
+
+
+def slashes(feet, color, width):
+    """Bars that lean to the right by 45 degrees, each from its foot to past the top of the box."""
+    bars = Path()
+    for x, y in feet:
+        bars.move_to(x, y)
+        bars.line_to(x + y + width, -width)
+    return box(classes="whole", border_shape=lambda *_: bars, stroke=color, stroke_width=width)
 
 
 def caret(left, width, height, color):
@@ -425,9 +442,9 @@ def navball():
         image(dial(readings), classes="placed", left=x - RIM, top=y - RIM),
         box(text(readings["mode"], classes="lcd", font_size=11),
             text(readings["speed"], classes="lcd", color="#dceef2"),
-            classes="placed centred", left=x - 68, top=y - BEZEL - 6, width=136, height=38, padding_bottom=2, **window),
+            classes="placed window", left=x - 68, top=y - BEZEL - 6, width=136, height=38, padding_bottom=2, **window),
         row(text("HDG", font_size=10, color="#a9b4b8"), text(readings["heading"], classes="lcd", font_size=12),
-            classes="placed centred middle", left=x - 52, top=y + BEZEL - 8, width=104, height=24, gap=6, **window),
+            classes="placed window middle", left=x - 52, top=y + BEZEL - 8, width=104, height=24, gap=6, **window),
         box(classes="placed", left=x - 8, top=y - BEZEL - 9, width=16, height=10, background="#d7dde0",
             border_shape=DOWN),
         (box(text(name, font_size=10, font_weight=700), classes="placed centred", left=at, top=y - BEZEL + 4,
@@ -440,7 +457,7 @@ def navball():
               row(text(f"{INTERFACE['burn']['change']}m/s", color="#14181a"),
                   box(text("×", font_weight=700), classes="centred", width=13, height=13, border_radius=2,
                       background=TAB),
-                  classes="centred middle", height=20, gap=5),
+                  classes="window middle", height=20, gap=6),
               classes="placed", left=x + BEZEL + 18, top=y - BEZEL - 2, width=92, border_radius=3),
     ]
 
@@ -448,7 +465,7 @@ def navball():
 def part(glyph, count, fuel):
     """A part of a stage and how many there are of it, with the gauge of a tank beside it."""
     return row(
-        plate(("#767f86", "#333a3f"), text(glyph, classes="mark", font_size=14),
+        plate(("#767f86", "#333a3f"), sign(glyph, 14),
               text(str(count), classes="placed bold", right=1, bottom=0, font_size=8, color="#f6d488"),
               classes="centred", position="relative", width=27, height=27, border_radius=2),
         fuel and box(
@@ -464,9 +481,8 @@ def part(glyph, count, fuel):
 def stage(number, parts):
     return box(
         box(text(str(number), classes="bold", font_size=13),
-            box(classes="whole",
-                background="repeating-linear-gradient(135deg, #10101073 0 3.4px, transparent 3.4px 8px)"),
-            classes="centred", position="relative", width=58, height=25, padding_bottom=2,
+            slashes([(5.7, 11.3), *((5.7 + 11.3 * index, 22.6) for index in range(5))], "#10101073", 3.4),
+            classes="window", position="relative", width=58, height=25, padding_bottom=2,
             border_radius=2, background=TAB, overflow="hidden"),
         box((part(*each) for each in parts), gap=4, padding_left=4),
         gap=6,
@@ -487,13 +503,14 @@ def tape(name, reading, top):
 def staging():
     """The stages still to burn down the left edge, over the key that lets one go and the two trims."""
     panel = INTERFACE["stage"]
-    digits = (box(text(digit, classes="lcd", color="#16181a"), classes="centred", width=13, height=17,
+    digits = (box(text(digit, classes="lcd", color="#16181a"), classes="window", width=13, height=17,
                   background=linear_gradient("#f2f2f2", "#bfbfbf")) for digit in panel["digits"])
     return box(
         box(classes="placed", left=0, top=512, width=528, height=288,
             background=linear_gradient("#0a0c104d", ("#0a0c109e", 0.35), "#0a0c10bd")),
         box((stage(**each) for each in INTERFACE["stages"]), classes="placed", left=14, top=528, gap=8),
-        box(box(height=9, background=HAZARD),
+        box(box(slashes([(11.3 * index, 5.7) for index in range(1, 13)], "#141414e6", 4), position="relative",
+                height=9, background=HAZARD, overflow="hidden"),
             row(box(width=15, height=15, border_radius=7.5, background=ball("#e6fdd1", "#4caf50", "#2e6e33")),
                 text("STAGE", classes="bold", font_size=9, flex_grow=1), row(digits, gap=2),
                 classes="middle", flex_grow=1, gap=5, padding=(0, 6)),
@@ -539,7 +556,7 @@ def altimeter():
     return plate(
         ("#a8afb4", "#4e565c"),
         box(classes="placed", left=0, top=0, width=11, height=82, background=HAZARD),
-        (box(text(figure, classes="lcd", font_size=20, color=color), classes="placed centred", left=18 + 28 * index,
+        (box(text(figure, classes="lcd", font_size=20, color=color), classes="placed window", left=18 + 28 * index,
              top=8, width=26, height=34, background=linear_gradient(top, bottom), stroke="#50585e",
              stroke_alignment="inside")
          for index, (figure, color, top, bottom) in enumerate(figures)),
@@ -585,18 +602,18 @@ def vessel_card():
 def clock():
     """How long the flight has lasted, and the keys of the clock."""
     return [
-        box(text(INTERFACE["clock"], classes="lcd"), classes="placed centred", left=18, top=14, width=200, height=28,
+        box(text(INTERFACE["clock"], classes="lcd"), classes="placed window", left=18, top=14, width=200, height=28,
             border_radius=4, background="#26282cf0", stroke="#4a5157"),
         box(text("MET", classes="bold"), classes="placed centred", left=222, top=14, width=40, height=28,
             border_radius=4, background=linear_gradient("#707e89", "#3e4750")),
-        row((box(text(glyph, classes="mark", font_size=10), classes="centred", width=24, height=24, border_radius=3,
+        row((box(sign(glyph, 10), classes="centred", width=24, height=24, border_radius=3,
                  background="#474f57") for glyph in INTERFACE["clock icons"]),
             classes="placed", left=272, top=16, gap=4, color="#8ce07a"),
     ]
 
 
 def toolbar():
-    keys = (plate(("#6e7b85", "#3e4750"), text(glyph, classes="mark", font_size=13), classes="centred", width=38,
+    keys = (plate(("#6e7b85", "#3e4750"), sign(glyph, 13), classes="centred", width=38,
                   height=38, border_radius=5) for glyph in INTERFACE["toolbar"])
     return box(keys, classes="placed", left=1156, top=34, gap=8)
 
@@ -641,7 +658,7 @@ def pilot():
         disc(92, 80, 46, background=ball("#ffffff", "#d3d8db", "#7c858b")),
         disc(92, 80, 32, background=ball("#9fc45c", "#7fa446", "#5f8330")),
         canvas(draw_face, classes="whole"),
-        box(text(INTERFACE["crew"], color="#14181a"), classes="placed centred", left=5, top=160, width=168, height=21,
+        box(text(INTERFACE["crew"], color="#14181a"), classes="placed window", left=5, top=160, width=168, height=21,
             border_radius=2, background=linear_gradient("#9aa2a7", "#666e74")),
         classes="placed", left=986, top=594, width=178, height=186, border_radius=3, overflow="hidden",
     )
