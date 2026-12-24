@@ -327,6 +327,53 @@ def test_a_plain_value_takes_the_place_of_a_live_one_written_since_the_last_pain
     assert same_as(tree, box(height=10, fill=value))
 
 
+@pytest.mark.parametrize("give", [
+    lambda tree, **declared: tree.render([box(key="card", height=10, **declared), box(key="other", height=4)]),
+    lambda tree, **declared: tree.find("card").set(**{"fill": None, "width": None, **declared}),
+])
+def test_a_signal_written_and_given_for_another_declaration_shows_what_it_holds_now(give):
+    value = signal("#ff0000")
+    tree = shown([box(key="card", height=10, fill=value), box(key="other", height=4)])
+    tree.paint()
+    value.set(12)
+    give(tree, width=value)
+    assert tree.bounds("card") == (0, 0, 12, 10)
+    value.set("#00ff00")
+    give(tree, fill=value)
+    assert same_as(tree, [box(height=10, fill="#00ff00"), box(height=4)])
+
+
+def test_an_element_described_otherwise_is_stated_once_with_values_of_one_moment():
+    seen = []
+
+    class Pair(Kind):
+        name = "pair"
+        declares = PAINT | {"first", "second"}
+        measured = True
+
+        def depends(self, placed):
+            seen.append((placed.own["first"], placed.own["second"]))
+
+    pair, count = Pair(), signal(1)
+    tree = shown(Element(pair, key="pair", first=count, second=0))
+    count.set(2)
+    tree.render(Element(pair, key="pair", first=count, second=computed(lambda: count() * 10)))
+    tree.paint()
+    assert seen == [(1, 0), (2, 20)]
+
+
+def test_a_set_that_is_refused_leaves_a_write_before_it_to_be_shown():
+    fill = signal("#ff0000")
+    tree = shown(box(key="card", height=10, fill=fill))
+    tree.paint()
+    fill.set("#00ff00")
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.find("card").set(width="nonsense")
+    assert same_as(tree, box(height=10, fill="#00ff00"))
+    fill.set("#0000ff")
+    assert same_as(tree, box(height=10, fill="#0000ff"))
+
+
 def test_set_gives_an_element_a_live_value_and_takes_one_back():
     fill, width = signal("#ff0000"), signal(10)
     tree = shown(box(key="card", height=10, fill=fill))

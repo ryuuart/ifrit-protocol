@@ -15,7 +15,7 @@ signal, which tells the tree that the element is to be stated again.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import partial
 from types import MappingProxyType
@@ -114,25 +114,25 @@ class Following:
     ``watchers`` has one watcher for each signal, which calls ``hear`` with
     the signal once its value may have changed.
 
-    One made where there was one ``before`` takes over the watcher and the
-    value of each signal both follow, unread: whether it changed since was
-    told, and is for whoever was told to find out. What it follows anew it
-    reads, and when that is refused nothing is watched that was not.
+    One made where there was one ``before`` takes over the watcher of each
+    signal both follow, and its value too, unread, unless the signal is among
+    those ``heard`` of since. Those, and what it follows anew, it reads, so
+    all its values are of one moment. When one is refused nothing is watched
+    that was not.
     """
 
     __slots__ = ("described", "present", "values", "watchers")
 
-    def __init__(self, described, before: Following | None, hear: Callable[[Signal | Computed], object]):
+    def __init__(self, described, before: Following | None, hear: Callable[[Signal | Computed], object],
+                 heard: Collection[Signal | Computed] = ()):
         self.described = described
         self.values: dict[Signal | Computed, object] = {}
         self.watchers: dict[Signal | Computed, Watcher] = {}
         try:
             for source in described._followed():
-                if before is not None and source in before.watchers:
-                    self.watchers[source], self.values[source] = before.watchers[source], before.values[source]
-                else:
-                    self.watchers[source] = Watcher(source, partial(hear, source))
-                    self.values[source] = self.read(source)
+                kept = None if before is None else before.watchers.get(source)
+                self.watchers[source] = Watcher(source, partial(hear, source)) if kept is None else kept
+                self.values[source] = self.read(source) if kept is None or source in heard else before.values[source]
             self.present = self.shown(self.values)
         except BaseException:
             self.close(before)

@@ -370,20 +370,29 @@ class Tree:
         if not self._stale:
             self._stale = _HEARD
 
+    def _hear_again(self, placed: Placed, heard) -> None:
+        """Notes as told of what was taken to be read and is still to be."""
+        for source in heard:
+            self._hear(placed, source)
+
     def _follow(self, placed: Placed, element: Element) -> Element:
         """Has a mounted element follow the signals of ``element`` in place of its own, and answers the one to mount.
 
         That is ``element`` itself where it is given none. What
-        both follow is not read again: a change to it is stated by itself.
+        both follow is read again only where it was told of since: the
+        element is stated here, and with values that belong together.
         """
         before = placed._following
-        if before is not None and element.__class__ is _Followed:
+        if element.__class__ is not _Followed:
+            self._follows_now(placed, None)
+            return element
+        if before is not None:
             still = before.redescribed(element)
             if still is not None:
                 return still
-        following = Following(element, before, partial(self._hear, placed)) if element.__class__ is _Followed else None
+        following = Following(element, before, partial(self._hear, placed), self._heard.pop(placed, ()))
         self._follows_now(placed, following)
-        return element if following is None else following.present
+        return following.present
 
     def _follows_now(self, placed: Placed, following: Following | None) -> None:
         """Has a mounted element follow what ``following`` does and nothing else, not even what it was told of before."""
@@ -432,8 +441,7 @@ class Tree:
                 problem = problem or raised
         except BaseException:
             # Cut short, so what was told of is still to be read.
-            for source in heard:
-                self._hear(placed, source)
+            self._hear_again(placed, heard)
             raise
         if problem is not None:
             raise problem
@@ -457,13 +465,16 @@ class Tree:
 
     def _restate(self, placed: Placed, element: Element) -> None:
         """States one mounted element as ``element``, whose signals it follows from then on."""
-        before = placed._following
-        following = Following(element, before, partial(self._hear, placed)) if element.__class__ is _Followed else None
+        before, following, heard = placed._following, None, self._heard.pop(placed, ())
         try:
+            if element.__class__ is _Followed:
+                following = Following(element, before, partial(self._hear, placed), heard)
             self._state_anew(placed, element if following is None else following.present)
         except BaseException:
             if following is not None:
                 following.close(before)
+            # What it followed it follows still, with the values it had.
+            self._hear_again(placed, heard)
             raise
         self._follows_now(placed, following)
         # What is mounted in the elements it is in is no longer what their descriptions say.
