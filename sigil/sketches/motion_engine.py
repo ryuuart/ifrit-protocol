@@ -1,9 +1,10 @@
-"""One clock stepped by hand, and what it moves: four ways a value advances, then one flight sent somewhere new.
+"""One ticker stepped by hand, and what it moves: four ways a value advances, then one flight sent somewhere new.
 
 Every trace is what was read after a tick, not a drawing of what should be.
-The upper plots follow one signal that holds the time: a phase that
-repeats, steps counted at a rate of their own with the fraction between
-them, a value worked out from another, and a ramp that arrives and rests.
+The ticker is one signal that holds the time. The upper plots follow it: a
+phase that repeats, steps counted at a rate of their own with the fraction
+between them, a value worked out from another, and a ramp that arrives and
+rests.
 
 The lower plots are the width of a box in a tree, read as its transition
 runs. Part way there the box is described anew with another width. A single
@@ -38,10 +39,11 @@ ARRIVAL = "#30333d"
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(":root", font_family="SF Pro Text, system-ui"),
-    rule(".title", letter_spacing=-0.4),
+    rule(".title", letter_spacing=-0.4, line_height=1.2),
     rule(".header", gap=8),
+    rule(".footer.ruled", padding_top=12, line_height="13px"),
     rule(".heading, .code", font_family="Menlo, monospace"),
-    rule(".hairline", display="none"),
+    rule(".hairline", display="none"),  # The one a heading is followed by; the stage's own two stay.
     rule(".content", gap=30),
     rule(".comparison", gap=24),
     rule(".well", height=150, padding=10),
@@ -56,6 +58,8 @@ def advance():
     values = {
         "phase": phase,
         "steps": computed(lambda: motion.step_index(time(), frequency=STEP_RATE) / (SPAN * STEP_RATE)),
+        # The step a time is in allows for rounding where a step begins, and loop
+        # does not: there it could answer nearly 1 beside a count already taken.
         "between": computed(lambda: (time() - motion.hold(time(), frequency=STEP_RATE)) * STEP_RATE),
         "rounded": computed(lambda: round(phase() * (LEVELS - 1)) / (LEVELS - 1)),
         "ramp": computed(lambda: motion.tween(time(), 0, 1, RAMP, easing="linear")),
@@ -69,7 +73,12 @@ def advance():
 
 
 def fly(name, first, second):
-    """How wide a box is at every tick, in thousandths, its grid's declaration ``name`` changed on the way."""
+    """How wide a box is at every tick, in thousandths, where ``name`` goes from one value to another on the way.
+
+    ``name`` is ``width`` or ``grid_template_columns``, both declared on a
+    grid. The box is all the grid holds and fills its first column, so its
+    width is the one that is changing, whichever was declared.
+    """
     def described(value):
         return grid(box(key="flown"), **{name: value}, transition=f"{FLIGHT}s quad-out", starting_style={name: "0px"})
 
@@ -86,10 +95,11 @@ def fly(name, first, second):
 
 
 def graph(*lanes, arrival=()):
-    """Lanes and their colours over the seconds plotted, in a well."""
+    """Lanes and their colours in a well, the samples of each spread over the whole of the seconds plotted."""
+    across = [SPAN * index / (len(TICKS) - 1) for index in range(len(TICKS))]
     return kit.well(plot(
         rules(x=arrival, stroke=ARRIVAL), rules(y=0, stroke=kit.PALETTE.rule),
-        *(line(zip(TICKS, lane), stroke=color, stroke_width=1.6) for lane, color in lanes),
+        *(line(zip(across, lane), stroke=color, stroke_width=1.6) for lane, color in lanes),
         x=(0, SPAN), y=(0, 1),
     ))
 
@@ -99,6 +109,8 @@ class MotionEngine:
     def setup(self):
         lanes = advance()
         last = TICKS[-1]
+        # What repeats was still changing at the last tick; what has arrived was not.
+        running = lanes["phase"][-1] != lanes["phase"][-2]
         first, second = f"{1000 * FIRST:g}px", f"{1000 * SECOND:g}px"
         alone = fly("width", first, first)
         slot = fly("width", first, second)
@@ -115,7 +127,7 @@ class MotionEngine:
                 kit.comparison(
                     kit.figure(graph((lanes["phase"], GOLD)), label="01 / EVERY FRAME",
                                code="motion.loop · a repeating one-second phase",
-                               caption=f"{len(TICKS)} ticks · repeats for as long as the clock runs"),
+                               caption=f"{len(TICKS)} ticks · running {str(running).lower()}"),
                     kit.figure(graph((lanes["steps"], GOLD), (lanes["between"], BLUE)),
                                label="02 / FIXED INTERVALS",
                                code=f"motion.step_index at {STEP_RATE} Hz · count and the fraction between steps",
@@ -148,11 +160,11 @@ class MotionEngine:
                 note=f"0 → {FIRST}, then {SECOND} at {ARRIVES} s, {1000 * FLIGHT:g} ms each · "
                      "grey: the flight left alone",
             ),
-            title="One clock, stepped by hand",
-            subtitle=f"Every trace is the clock's own answer · {last:.3f} seconds at a {TICK_RATE} Hz delta",
+            title="One ticker, stepped by hand",
+            subtitle=f"Every trace is the ticker's own answer · {last:.3f} seconds at a {TICK_RATE} Hz delta",
             footer="A computed value is worked out after the one it reads. A finished tween rests; the phase here "
                    "deliberately keeps running.",
-            stylesheet=STYLESHEET,
+            ruled=True, stylesheet=STYLESHEET,
         )
 
     def draw(self):
