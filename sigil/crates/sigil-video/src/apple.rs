@@ -9,7 +9,7 @@
 mod surface;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
@@ -31,7 +31,8 @@ use objc2_core_video::{
 };
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString, NSURL};
 
-use crate::reader::Opened;
+use crate::closing::Closing;
+use crate::reader::{Opened, rounding};
 use crate::{Error, Frame, Info};
 use surface::Surfaces;
 
@@ -39,16 +40,13 @@ use surface::Surfaces;
 /// enough that no frame rate in use falls between two.
 const TICKS: i32 = 6_000_000;
 
-/// The least rounding any time is allowed, in seconds, for one worked out
-/// in floating point.
-const ROUNDING: f64 = 1e-6;
-
 type Settings = Retained<NSDictionary<NSString, AnyObject>>;
 
 /// A file open in AVFoundation.
 #[derive(Debug)]
 pub(crate) struct Reader {
     path: PathBuf,
+    closing: Arc<Closing>,
     asset: Retained<AVURLAsset>,
     track: Retained<AVAssetTrack>,
     settings: Settings,
@@ -66,17 +64,17 @@ pub(crate) struct Reader {
 }
 
 impl Reader {
-    pub(crate) fn open(path: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(Self, Opened), Error> {
+    pub(crate) fn open(
+        path: &Path,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        closing: &Arc<Closing>,
+    ) -> Result<(Self, Opened), Error> {
         autoreleasepool(|_| {
-            let missing = |reason: String| Error::NotFound {
+            let url = NSURL::from_file_path(path).ok_or_else(|| Error::NotFound {
                 path: path.to_owned(),
-                reason,
-            };
-            let file = std::fs::metadata(path).map_err(|problem| missing(problem.to_string()))?;
-            if !file.is_file() {
-                return Err(missing("it is not a file".to_owned()));
-            }
-            let url = NSURL::from_file_path(path).ok_or_else(|| missing("its name cannot be a file's".to_owned()))?;
+                reason: "its name cannot be a file's".to_owned(),
+            })?;
             let asset = asset(&url);
             let Some(track) = tracks(&asset, video()).firstObject() else {
                 // A file that could not be parsed has no tracks either; the
@@ -124,11 +122,12 @@ impl Reader {
             };
             let opened = Opened {
                 info,
-                rounding: rounding(ticks, frame_rate),
+                rounding: rounding(f64::from(ticks), frame_rate),
             };
             let settings = settings(&track);
             let reader = Self {
                 path: path.to_owned(),
+                closing: Arc::clone(closing),
                 asset,
                 track,
                 settings,
@@ -151,7 +150,7 @@ impl Reader {
     /// the one after it is already past `time`, as with a frame that
     /// stands for seconds, the stretch is begun earlier and earlier, at
     /// last with the file itself, whose first picture is taken as it is.
-    pub(crate) fn seek(&mut self, time: f64, closed: &AtomicBool) -> Result<(), Error> {
+    pub(crate) fn seek(&mut self, time: f64) -> Result<(), Error> {
         self.pending = None;
         self.reached = time;
         let time = time.min(self.end);
@@ -161,7 +160,7 @@ impl Reader {
             // the system has only so many.
             self.stretch = None;
             let start = time - lead;
-            if start <= 0.0 || closed.load(Ordering::Relaxed) {
+            if start <= 0.0 || self.closing.is_closed() {
                 return Ok(());
             }
             self.stretch = Some(self.begin(Some(start))?);
@@ -431,13 +430,4 @@ fn seconds(time: CMTime) -> f64 {
 fn frame_rate(mean: f64, shortest: f64) -> f64 {
     let exact = 1.0 / shortest;
     if (exact - mean).abs() < mean * 1e-4 { exact } else { mean }
-}
-
-/// How far a frame's time in the file may be from its true one: half a
-/// tick of the file's clock, where the clock is finer than the frames and
-/// their times had to be rounded to it. A clock that ticks once or twice a
-/// frame was made for them, and rounded nothing.
-fn rounding(ticks: i32, frame_rate: f64) -> f64 {
-    let ticks = f64::from(ticks);
-    if ticks > frame_rate * 4.0 { (0.5 / ticks).max(ROUNDING) } else { ROUNDING }
 }

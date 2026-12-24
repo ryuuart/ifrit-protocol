@@ -1,7 +1,12 @@
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
+use crate::closing::Closing;
 use crate::{Error, Frame, Info};
+
+/// The least rounding any time is allowed, in seconds, for one worked out
+/// in floating point.
+const ROUNDING: f64 = 1e-6;
 
 /// What a reader says of the file it opened.
 #[derive(Debug)]
@@ -18,37 +23,47 @@ pub(crate) struct Opened {
 /// One case for each way of reading a file, the file deciding which: one
 /// that answers [`Error::UnknownFormat`] leaves the file to the next.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant, reason = "a video has one, on its thread's stack, and it is never moved about")]
 pub(crate) enum Reader {
     #[cfg(target_os = "macos")]
     Apple(crate::apple::Reader),
+    Ffmpeg(crate::ffmpeg::Reader),
 }
 
 impl Reader {
-    /// Opens the file and stands before its first frame.
-    #[cfg(target_os = "macos")]
-    pub(crate) fn open(path: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(Self, Opened), Error> {
-        let (reader, opened) = crate::apple::Reader::open(path, device, queue)?;
-        Ok((Self::Apple(reader), opened))
-    }
-
-    /// Refuses the file: this system has no reader of its own.
-    #[cfg(not(target_os = "macos"))]
-    pub(crate) fn open(path: &Path, _device: &wgpu::Device, _queue: &wgpu::Queue) -> Result<(Self, Opened), Error> {
-        Err(Error::UnknownFormat {
+    /// Opens the file and stands before its first frame. Reading gives up
+    /// early once `closing` says so.
+    pub(crate) fn open(
+        path: &Path,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        closing: &Arc<Closing>,
+    ) -> Result<(Self, Opened), Error> {
+        let missing = |reason: String| Error::NotFound {
             path: path.to_owned(),
-            reason: "this system has no reader of its own".to_owned(),
-        })
+            reason,
+        };
+        let file = std::fs::metadata(path).map_err(|problem| missing(problem.to_string()))?;
+        if !file.is_file() {
+            return Err(missing("it is not a file".to_owned()));
+        }
+        #[cfg(target_os = "macos")]
+        match crate::apple::Reader::open(path, device, queue, closing) {
+            Err(Error::UnknownFormat { .. }) => {}
+            opened => return opened.map(|(reader, opened)| (Self::Apple(reader), opened)),
+        }
+        let (reader, opened) = crate::ffmpeg::Reader::open(path, device, queue, closing)?;
+        Ok((Self::Ffmpeg(reader), opened))
     }
 
     /// Begins again so that the next frame read is one at or before
     /// `time`, with none missing from there on, or the file's first when
-    /// there is none before. Gives up early once `closed` is set.
-    pub(crate) fn seek(&mut self, time: f64, closed: &AtomicBool) -> Result<(), Error> {
+    /// there is none before.
+    pub(crate) fn seek(&mut self, time: f64) -> Result<(), Error> {
         match self {
             #[cfg(target_os = "macos")]
-            Self::Apple(reader) => reader.seek(time, closed),
-            #[cfg(not(target_os = "macos"))]
-            _ => unreachable!("no reader of this system has opened a file"),
+            Self::Apple(reader) => reader.seek(time),
+            Self::Ffmpeg(reader) => reader.seek(time),
         }
     }
 
@@ -57,8 +72,16 @@ impl Reader {
         match self {
             #[cfg(target_os = "macos")]
             Self::Apple(reader) => reader.next(),
-            #[cfg(not(target_os = "macos"))]
-            _ => unreachable!("no reader of this system has opened a file"),
+            Self::Ffmpeg(reader) => reader.next(),
         }
     }
+}
+
+/// How far a frame's time in a file may be from its true one: half a tick
+/// of the file's clock, of `ticks` to a second, where the clock is finer
+/// than the frames and their times had to be rounded to it. A clock that
+/// ticks once or twice a frame was made for them, and rounded nothing. The
+/// least rounding comes on top, for a time that falls on half a tick.
+pub(crate) fn rounding(ticks: f64, frame_rate: f64) -> f64 {
+    if ticks > frame_rate * 4.0 { 0.5 / ticks + ROUNDING } else { ROUNDING }
 }

@@ -10,7 +10,7 @@ use objc2_metal::{MTLDevice, MTLPixelFormat, MTLTexture, MTLTextureDescriptor, M
 use wgpu::hal::api::Metal;
 
 use crate::Error;
-use crate::conform::{Conform, Difference, FORMAT};
+use crate::conform::{Conform, Difference, FORMAT, fits};
 
 /// A decoded picture as the framework hands it out.
 pub(super) struct Picture {
@@ -83,13 +83,8 @@ impl Surfaces {
             transform,
             conform: None,
         };
-        let ((width, height), limit) = (surfaces.size(), device.limits().max_texture_dimension_2d);
-        let longest = width.max(height).max(natural.width.max(natural.height) as u32);
-        if longest > limit {
-            return Err(Error::Device {
-                reason: format!("they are {width} by {height} pixels, and a texture is at most {limit} on a side"),
-            });
-        }
+        fits(device, surfaces.size())?;
+        fits(device, (natural.width as u32, natural.height as u32))?;
         Ok(surfaces)
     }
 
@@ -120,8 +115,8 @@ impl Surfaces {
         let Some(difference) = self.difference(&picture.buffer) else {
             return Ok(texture);
         };
-        let conform = self.conform.get_or_insert_with(|| Conform::new(&self.device));
-        Ok(conform.frame(&self.device, &self.queue, &texture, difference))
+        let conform = self.conform.get_or_insert_with(|| Conform::new(&self.device, None));
+        Ok(conform.frame(&self.device, &self.queue, &[texture], difference))
     }
 
     /// How the picture in `buffer` differs from its frame, if it does.

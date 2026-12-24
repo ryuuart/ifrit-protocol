@@ -37,17 +37,6 @@ fn a_sound_file_is_refused_for_want_of_a_picture() {
     assert!(matches!(problem, Error::NoPicture { .. }), "{problem:?}");
 }
 
-/// A Matroska header, which is also WebM's. The refusal says who reads it.
-#[test]
-fn a_format_the_system_does_not_know_is_refused_as_one_ffmpeg_reads() {
-    let Some(gpu) = device("a_format_the_system_does_not_know_is_refused_as_one_ffmpeg_reads") else { return };
-    let file = File::new("clip.webm");
-    std::fs::write(file.path(), b"\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\xf7\x81\x01\x42\xf2\x81\x04webm").unwrap();
-    let problem = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap_err();
-    assert!(matches!(problem, Error::UnknownFormat { .. }), "{problem:?}");
-    assert!(problem.to_string().contains("ffmpeg"), "{problem}");
-}
-
 /// Cut short, a file whose header comes last cannot be opened; one whose
 /// header comes first opens, gives the frames that are there and refuses
 /// the others.

@@ -26,7 +26,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            ├─ sigil-compositor  a frame's surfaces made and combined on one device
            ├─ sigil-world       a lit 3D scene rendered into a texture
            ├─ sigil-syphon      frames shared with other programs as textures, out and in (macOS)
-           ├─ sigil-video       a video file's frames as textures, found by their time (macOS)
+           ├─ sigil-video       a video file's frames as textures, found by their time
            └─ sigil-core        colour, time, errors, reporting
 ```
 
@@ -288,7 +288,8 @@ element between where layout put it and where it is painted.
 **Assets that end on the GPU load in Rust; text and data load in
 Python.** Images and the like are decoded and uploaded natively, through
 the host's asset loading, and video is read through a Rust crate,
-`sigil-video`, which leaves each frame on the device it was decoded on.
+`sigil-video`, which leaves each frame on the device it was decoded on,
+and uploads those of files that only the program ffmpeg opens.
 Text, tables, arrays and network data come in through Python libraries
 and cross as bytes and numbers.
 

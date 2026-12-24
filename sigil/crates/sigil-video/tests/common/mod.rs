@@ -8,9 +8,11 @@
 
 #[cfg(target_os = "macos")]
 mod apple;
+mod ffmpeg;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use sigil_compositor::Gpu;
 
@@ -39,6 +41,20 @@ pub fn device(test: &str) -> Option<Gpu> {
     }
 }
 
+/// As [`device`], for a test that also needs FFmpeg's programs and what
+/// they write VP8 and VP9 with.
+pub fn device_and_ffmpeg(test: &str) -> Option<Gpu> {
+    let lacking = |program: &str, needed: &str| match Command::new(program).arg("-encoders").output() {
+        Err(problem) => Some(format!("{program} could not be started: {problem}")),
+        Ok(told) => (!String::from_utf8_lossy(&told.stdout).contains(needed)).then(|| format!("{program} has no {needed}")),
+    };
+    if let Some(reason) = lacking("ffmpeg", "libvpx-vp9").or_else(|| lacking("ffprobe", "")) {
+        let _ = writeln!(std::io::stderr(), "skipped: {test}: {reason}");
+        return None;
+    }
+    device(test)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Coding {
     H264,
@@ -46,6 +62,12 @@ pub enum Coding {
     ProRes4444,
     /// Keeps alpha.
     HevcWithAlpha,
+    /// This and the ones after it are written by ffmpeg, as WebM, which
+    /// tells time in thousandths of a second.
+    Vp8,
+    Vp8WithAlpha,
+    Vp9,
+    Vp9WithAlpha,
 }
 
 /// What clip to write.
@@ -113,11 +135,20 @@ impl Clip {
         self.coding == Coding::H264 && !self.sound
     }
 
+    fn keeps_alpha(&self) -> bool {
+        !matches!(self.coding, Coding::H264 | Coding::Vp8 | Coding::Vp9)
+    }
+
     /// Writes the clip and answers its file, which is removed when it is
     /// let go.
     pub fn write(&self, name: &str) -> File {
-        let extension = if self.is_mp4() { "mp4" } else { "mov" };
-        let file = File::new(&format!("{name}.{extension}"));
+        if matches!(self.coding, Coding::Vp8 | Coding::Vp8WithAlpha | Coding::Vp9 | Coding::Vp9WithAlpha) {
+            let file = File::new(&format!("{name}.webm"));
+            self.convert(file.path());
+            return file;
+        }
+        let file = File::new(&format!("{name}.{}", if self.is_mp4() { "mp4" } else { "mov" }));
+        #[cfg(target_os = "macos")]
         self.encode(file.path());
         file
     }
@@ -136,7 +167,7 @@ impl Clip {
                 } else {
                     [0; 3]
                 };
-                let alpha: u8 = if self.coding != Coding::H264 && x < self.width / 2 { 128 } else { 255 };
+                let alpha: u8 = if self.keeps_alpha() && x < self.width / 2 { 128 } else { 255 };
                 // The one coding is documented to be given colour that
                 // is multiplied by its alpha, and the other not.
                 let part = |channel: u8| match self.coding {

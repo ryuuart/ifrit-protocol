@@ -2,15 +2,10 @@
 //! tell.
 
 use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use super::*;
-
-#[path = "../../tests/common/mod.rs"]
-mod common;
-
-use common::{Clip, device};
+use crate::common::{Clip, device};
 
 /// Dropped while it decodes, waits or has only just been opened, a video
 /// is not waited for, and its thread ends of itself.
@@ -51,7 +46,7 @@ fn a_frame_let_go_gives_its_surface_back() {
     let Some(gpu) = device("a_frame_let_go_gives_its_surface_back") else { return };
     let clip = Clip::new(150, 1, 30);
     let file = clip.write("surfaces");
-    let (mut reader, _) = Reader::open(file.path(), &gpu.device, &gpu.queue).unwrap();
+    let (mut reader, _) = Reader::open(file.path(), &gpu.device, &gpu.queue, &Arc::default()).unwrap();
     let held = reader.next().unwrap().unwrap();
     let kept = surface(&held);
     let mut seen = HashSet::new();
@@ -67,7 +62,7 @@ fn a_frame_let_go_gives_its_surface_back() {
     assert!(seen.len() < 50, "{} surfaces were used for {frames} frames", seen.len());
     // A stretch given up in the middle gives back what it held too.
     for _ in 0..200 {
-        reader.seek(2.0, &AtomicBool::new(false)).unwrap();
+        reader.seek(2.0).unwrap();
         reader.next().unwrap().unwrap();
     }
 }

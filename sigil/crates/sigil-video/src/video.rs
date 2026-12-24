@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 
+use crate::closing::Closing;
 use crate::error::finite;
 use crate::reader::{Opened, Reader};
 use crate::timeline::{Step, Timeline};
@@ -75,7 +75,7 @@ struct Shared {
     timeline: Mutex<Timeline>,
     /// Told when a frame has been read and when another is asked for.
     changed: Condvar,
-    closed: AtomicBool,
+    closing: Arc<Closing>,
 }
 
 impl Shared {
@@ -107,7 +107,8 @@ impl Video {
             .spawn(move || {
                 // The reader is opened here because it stays on the thread
                 // it was opened on.
-                let (mut reader, Opened { info, rounding }) = match Reader::open(&path, &device, &queue) {
+                let closing = Arc::new(Closing::default());
+                let (mut reader, Opened { info, rounding }) = match Reader::open(&path, &device, &queue, &closing) {
                     Ok(opened) => opened,
                     Err(problem) => {
                         let _ = answer.send(Err(problem));
@@ -117,7 +118,7 @@ impl Video {
                 let shared = Arc::new(Shared {
                     timeline: Mutex::new(Timeline::new(rounding)),
                     changed: Condvar::new(),
-                    closed: AtomicBool::new(false),
+                    closing,
                 });
                 let video = Self {
                     info,
@@ -188,7 +189,7 @@ impl Drop for Video {
         // Set while the timeline is held, so that the thread either sees
         // it before it waits or is waiting when it is told.
         let timeline = self.shared.timeline();
-        self.shared.closed.store(true, Ordering::Relaxed);
+        self.shared.closing.close();
         drop(timeline);
         self.shared.changed.notify_all();
     }
@@ -215,7 +216,7 @@ impl Drop for Leaving<'_> {
 /// Reads what the timeline asks for until the video is dropped.
 fn read(reader: &mut Reader, shared: &Shared) {
     let mut timeline = shared.timeline();
-    while !shared.closed.load(Ordering::Relaxed) {
+    while !shared.closing.is_closed() {
         let run = match timeline.next() {
             Step::Wait => {
                 timeline = shared.wait(timeline);
@@ -223,7 +224,7 @@ fn read(reader: &mut Reader, shared: &Shared) {
             }
             Step::Seek { run, time } => {
                 drop(timeline);
-                let sought = reader.seek(time, &shared.closed);
+                let sought = reader.seek(time);
                 timeline = shared.timeline();
                 if let Err(problem) = sought {
                     timeline.take(run, Err(problem));

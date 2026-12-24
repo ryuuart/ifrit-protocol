@@ -92,6 +92,7 @@ impl Clip {
                 Coding::H264 => AVVideoCodecTypeH264,
                 Coding::ProRes4444 => AVVideoCodecTypeAppleProRes4444,
                 Coding::HevcWithAlpha => AVVideoCodecTypeHEVCWithAlpha,
+                other => panic!("the Mac writes no {other:?}"),
             };
             let color = NSDictionary::from_slices(
                 &[AVVideoColorPrimariesKey.unwrap(), AVVideoTransferFunctionKey.unwrap(), AVVideoYCbCrMatrixKey.unwrap()],

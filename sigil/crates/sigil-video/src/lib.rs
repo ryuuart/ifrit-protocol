@@ -15,15 +15,21 @@
 //!
 //! On a Mac the frames are decoded by AVFoundation into surfaces the
 //! graphics device reads where they lie, so no pixel crosses the
-//! processor. On any other system every file is refused with
-//! [`Error::UnknownFormat`].
+//! processor. A file it does not know, such as WebM, and any file on
+//! another system, is decoded by the program `ffmpeg`, whose pictures are
+//! uploaded; where that is not installed the file is refused with
+//! [`Error::MissingProgram`].
 
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod apple;
-#[cfg(target_os = "macos")]
+mod closing;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../tests/common/mod.rs"]
+mod common;
 mod conform;
 mod error;
+mod ffmpeg;
 mod playback;
 mod reader;
 mod timeline;

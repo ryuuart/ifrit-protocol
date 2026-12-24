@@ -7,9 +7,16 @@ use std::path::PathBuf;
 pub enum Error {
     /// There is no file at the path, or it cannot be read at all.
     NotFound { path: PathBuf, reason: String },
-    /// The file is in a format, or holds pictures in a coding, that the
-    /// system's reader does not decode. Another reader might.
+    /// The file is in a format, or holds pictures in a coding, that no
+    /// reader here decodes.
     UnknownFormat { path: PathBuf, reason: String },
+    /// The file is one for the programs of FFmpeg to read, and `program`,
+    /// which is one of them, could not be started.
+    MissingProgram {
+        path: PathBuf,
+        program: &'static str,
+        reason: String,
+    },
     /// The file is in a format the reader knows and is not whole, or is
     /// not what its name says.
     Damaged { path: PathBuf, reason: String },
@@ -32,9 +39,14 @@ impl fmt::Display for Error {
             }
             Self::UnknownFormat { path, reason } => write!(
                 formatter,
-                "the video '{}' is in a format the system's own reader does not decode, as WebM and Matroska \
-                 files are: {reason}. The ffmpeg program reads such files; converted by it to an mp4 or mov \
-                 file, the video opens here",
+                "the video '{}' is in a format, or its pictures are in a coding, that is not decoded here: {reason}",
+                path.display()
+            ),
+            Self::MissingProgram { path, program, reason } => write!(
+                formatter,
+                "the video '{}' is in a format that the program {program} reads, as WebM and Matroska files are, \
+                 and {program} could not be started: {reason}. It is one of FFmpeg's programs, looked for on PATH: \
+                 install them with 'brew install ffmpeg' on a Mac, or with the package 'ffmpeg' of a Linux system",
                 path.display()
             ),
             Self::Damaged { path, reason } => write!(
