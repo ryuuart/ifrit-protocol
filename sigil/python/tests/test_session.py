@@ -1,6 +1,7 @@
 import gc
 import subprocess
 import sys
+import weakref
 
 import pytest
 
@@ -240,6 +241,32 @@ def test_a_description_that_is_refused_leaves_the_sketch_to_be_described_again()
         session.frame(0.1)
     wrong = None
     assert session.frame(0.2).render("cpu") == shows(draw=draw).frame(0.0).render("cpu")
+
+
+def test_what_setup_described_is_let_go_once_another_description_is_shown_and_shown_again_until_then():
+    class Held:
+        """What a description may hold, which nothing else does."""
+
+        def __call__(self, graphics, placed):
+            graphics.clear("#ffffff")
+
+    held = []
+
+    def setup(self):
+        step = Held()
+        held.append(weakref.ref(step))
+        return box(paint=step)
+
+    session = shows(setup=setup)
+    session.frame(0.0)
+    with pytest.raises(ValueError, match="'width'"):
+        session.context.tree.render(box(width="bogus"))
+    assert session.context.tree.root is None
+    assert session.frame(0.1).render("cpu").pixel(5, 5) == (255, 255, 255, 255)
+    session.context.tree.render(box(fill="#000000"))
+    assert session.frame(0.2).render("cpu").pixel(5, 5) == (0, 0, 0, 255)
+    gc.collect()
+    assert held[0]() is None
 
 
 def test_the_outermost_element_fills_the_frame_unless_it_says_how_large_it_is():

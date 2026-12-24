@@ -316,7 +316,8 @@ class Session:
         #: The instance of the sketch's class, once :meth:`start` made it.
         self.instance = None
         # The description ``setup`` returned, for a sketch with no ``draw`` to be shown again
-        # where a description that was refused has left its tree with none.
+        # where a description that was refused has left its tree with none; until the first
+        # frame that finds another in the tree.
         self._set_up: Element | None = None
         self._stream = next(_streams)
         self._names = Names()
@@ -374,7 +375,7 @@ class Session:
             try:
                 self._call("finish")
             finally:
-                self.instance = None
+                self.instance = self._set_up = None
                 if self._release is not None:
                     self._release()
                     self._release = None
@@ -461,6 +462,10 @@ class Session:
             raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
                             "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Guest, or a "
                             f"composition such as stack(...) or layer(...) of them, not {product!r}")
+        if self._set_up is not None:
+            described = context._described()
+            if described is not None and all(held is not self._set_up for held in described.root.element.children):
+                self._set_up = None
         self._names.turn()
         scale = self.settings.scale if scale is None else scale
         painter = Painter(clock.time, scale if live is None else live, canvas=canvas,
