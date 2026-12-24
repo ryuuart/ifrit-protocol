@@ -23,9 +23,10 @@ pub(crate) const LATEST_FIRST: bool = true;
 /// nothing; only its lines are broken and read again. What names a kept
 /// text is what shaping reads: its text, style and spans, the characters
 /// kept from its lines' edges, the boxes in its lines, and whether it is
-/// set in columns. The texts kept are those set most recently, up to a
-/// budget each weighs against by its text's length. Two collections share
-/// nothing.
+/// set in columns. A text a [`ShapedParagraph`](crate::ShapedParagraph)
+/// holds is kept; of the rest, those set most recently, up to a budget each
+/// weighs against by its text's length, which is brought back to it as
+/// another text is shaped. Two collections share nothing.
 pub struct Fonts {
     pub(crate) context: FontContext,
     pub(crate) scratch: LayoutContext<Ink>,

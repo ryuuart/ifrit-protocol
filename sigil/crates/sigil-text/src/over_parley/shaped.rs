@@ -842,10 +842,11 @@ mod tests {
         drop(held);
         again.layout(Some(9.0), &mut fonts);
         assert_eq!(fonts.kept.built, 9);
-        // Let go of by both it weighs as any other does, once.
+        // Let go of by both, on whatever thread, it weighs as any other
+        // does, once.
         let before = kept(&mut fonts).1;
         let weight = again.paragraph().text.len() + super::SHARE;
-        drop(again);
+        std::thread::spawn(move || drop(again)).join().unwrap();
         assert_eq!(kept(&mut fonts), (9, before + weight));
         assert_eq!(kept(&mut fonts), (9, before + weight));
     }
