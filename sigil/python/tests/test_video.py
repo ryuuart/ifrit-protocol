@@ -155,6 +155,28 @@ def test_a_change_takes_hold_in_the_next_frame_that_shows_the_video(clip, needs_
     assert at(13.0) == 0 and at(13.2) == 3 and not video.ended
 
 
+def test_what_is_said_while_a_video_is_not_shown_holds_when_it_is_and_does_not_pile_up(clip, needs_device):
+    video, told = Video(clip), Video(clip)
+    for step in range(5000):
+        video.loop, video.playback_rate, video.current_time = step % 2 == 0, 1.0 + step / 5000, step / 10000
+        video.pause()
+        video.play()
+        video.playback_rate, video.loop = 0.5, False
+    assert len(video._said) < 10 and video.current_time == pytest.approx(0.4999)
+    told.playback_rate, told.current_time = 0.5, 0.2
+    for one, change, expected in (
+        (told, lambda: None, 6),
+        # To begin again it goes by where it stood and which way it ran when it was told to.
+        (told, lambda: (setattr(told, "current_time", 0.5), told.play(), told.pause()), 0),
+        (told, lambda: (told.play(), setattr(told, "current_time", 0.5), told.pause()), 14),
+        (told, lambda: (setattr(told, "playback_rate", -1.0), told.play(), setattr(told, "playback_rate", 1.0)), 14),
+        (told, lambda: (setattr(told, "playback_rate", 1.0), told.play(), setattr(told, "playback_rate", 1.0)), 0),
+    ):
+        change()
+        frame = showing(lambda self: one).frame(1.0)
+        assert number(frame.render().pixel(5, 5)) == expected
+
+
 def test_two_videos_and_several_times_of_one_are_shown_at_once(clip, tmp_path, needs_device):
     other = saved(frames(blue=200), tmp_path / "other.mp4")
     first, second = Video(clip), Video(other, playback_rate=0.5)

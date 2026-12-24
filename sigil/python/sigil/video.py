@@ -76,8 +76,8 @@ class Video:
         self._native = _native.Video(device(), self.path)
         bind(self, self._native)
         self._playback = _native.Playback(self._native.duration)
-        # What was said since a frame last showed the video, each as the name of the playback's method and what
-        # it is given, and the sketch's time in that frame.
+        # What was said since a frame last showed the video and still matters, each as the name of the playback's
+        # method and what it is given, and the sketch's time in that frame.
         self._said: list[tuple] = []
         self._shown = 0.0
         # The painter that last asked for a frame, and how many have.
@@ -123,7 +123,7 @@ class Video:
     @loop.setter
     def loop(self, loop: bool) -> None:
         self._loop = bool(loop)
-        self._said.append(("set_looping", self._loop))
+        self._say("set_looping", self._loop)
 
     @property
     def playback_rate(self) -> float:
@@ -133,7 +133,7 @@ class Video:
     @playback_rate.setter
     def playback_rate(self, playback_rate: float) -> None:
         self._playback_rate = number("playback_rate", playback_rate)
-        self._said.append(("set_playback_rate", self._playback_rate))
+        self._say("set_playback_rate", self._playback_rate)
 
     @property
     def current_time(self) -> float:
@@ -143,7 +143,7 @@ class Video:
 
     @current_time.setter
     def current_time(self, current_time: float) -> None:
-        self._said.append(("set_current_time", number("current_time", current_time)))
+        self._say("set_current_time", number("current_time", current_time))
 
     @property
     def paused(self) -> bool:
@@ -158,12 +158,12 @@ class Video:
     def play(self) -> None:
         """Runs the video on from where it stands, or over again where it has ended."""
         self._paused = False
-        self._said.append(("play",))
+        self._say("play")
 
     def pause(self) -> None:
         """Has the video stand where it is."""
         self._paused = True
-        self._said.append(("pause",))
+        self._say("pause")
 
     def frame(self, time: float) -> VideoFrame:
         """The frame at ``time``, in seconds of the video, whatever time the video itself is at.
@@ -174,6 +174,25 @@ class Video:
         return VideoFrame(self, time)
 
     # -- how it is shown -----------------------------------------------
+
+    def _say(self, change: str, *given) -> None:
+        """Has a change take hold in the next frame that shows the video, in place of what it overrides.
+
+        All that is said before that frame takes hold at one moment, so the
+        last of each kind is all that counts. ``play`` alone goes by what
+        was said before it, for a video that has ended runs over again: the
+        last of each kind before the last ``play`` is kept too.
+        """
+        said, play = self._said, ("play",)
+        if change == "play":
+            last = {name: values for name, *values in said if name not in ("play", "pause")}
+            self._said = [*((name, *values) for name, values in last.items()), play]
+            return
+        since = said.index(play) + 1 if play in said else 0
+        if change == "set_looping" and (change, *given) in said[since:]:
+            # It has held since it was first said, for a time given after it too.
+            return
+        self._said = [*said[:since], *(one for one in said[since:] if one[0] != change), (change, *given)]
 
     def _stand(self, time: float) -> None:
         """Takes what was said since the last frame to hold at ``time``, the sketch's time in the next."""
