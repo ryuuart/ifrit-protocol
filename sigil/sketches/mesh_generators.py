@@ -5,8 +5,8 @@ star pushed into a solid, a ring, a vase turned on a lathe, and the broad
 slab of a superellipsoid, on which the way the light falls is read. On
 the right one closed curve is used three times: a tube is swept along it,
 panels lean out from its frames, and it is drawn as a line in the picture
-the camera takes. The panels are lit by nothing, so the colours they run
-through are their own. Nothing moves.
+the camera takes. The panels are one sheet at many places, lit by
+nothing, so the colours they run through are their own. Nothing moves.
 
 EDIT THESE FIRST
   EYE — where all of it is seen from.
@@ -18,34 +18,46 @@ EDIT THESE FIRST
 from math import asin, atan2, cos, hypot, pi, radians, sin, tau
 
 from sigil import curves, shapes, sketch, solids
+from sigil.color import mix
 from sigil.elements import box, canvas, image, rule, text
-from sigil.world import World, camera, group, material, scene, shape, sheet, sun, torus
+from sigil.world import World, camera, group, instances, material, scene, shape, sheet, sun, torus
 
 WIDTH, HEIGHT = 1400, 500
 EYE = camera((0, 520, 1000), fov=radians(34))
 LEFT, RIGHT = -400, 470
+GROUND = (0.04, 0.04, 0.062)
 
 STAR = shapes.star(radius=95, inner=44 / 95, y=95 * (1 - cos(pi / 5)) / 2)  # As far above the middle as below it.
 VASE = [(46 + 34 * sin(3.1 * t + 0.4) + 18 * sin(8 * t), 240 * (t - 0.5)) for t in (step / 24 for step in range(25))]
 KNOT = curves.curve([(RIGHT + 250 * cos(turn), 105 * sin(3 * turn), 250 * sin(turn))
                      for turn in (tau * step / 10 for step in range(10))], closed=True)
-LEAN, PANELS = 1.2, 14
+LEAN, PANELS = 1.2, 13
 
 STYLESHEET = [
-    rule(":root", background=(0.04, 0.04, 0.062), color=(0.93, 0.916, 0.878), font_family="Helvetica", font_size=15),
+    rule(":root", background=GROUND, color=(0.93, 0.916, 0.878), font_family="Helvetica", font_size=15),
     rule(".title", font_family="'SF Pro', system-ui", font_size=32, letter_spacing=-0.4),
     rule(".heading", font_family="Menlo, monospace", font_size=20, letter_spacing=1.4),
     rule(".note", gap=8),
 ]
 
 
-def panel(share):
-    """A panel level across, so far round the curve, that faces between its frame's side and its up."""
-    place = curves.on_curve(KNOT, share * KNOT.length())
-    x, y, z = (side + LEAN * up for side, up in zip(place.side, place.up))
-    tint = (0.86 * (0.35 + 0.6 * share), 0.87 * (0.9 - 0.5 * share), 0.92, 0.85)
-    return sheet(96, 64, at=place.at, rotate=(-asin(y / hypot(x, y, z)), atan2(x, z), 0),
-                 material=material(tint, alpha="blend", unlit=True, double_sided=True))
+def panels():
+    """One sheet at places round the curve, level across and facing between each frame's side and its up.
+
+    They are solid, so the tube is hidden where a panel stands before it
+    and cuts through where it does not. The curve is closed, so the last
+    stands where it begins, and none is set there twice.
+    """
+    at, rotate, color = [], [], []
+    for step in range(PANELS):
+        share = (step + 1) / PANELS
+        place = curves.on_curve(KNOT, share * KNOT.length())
+        x, y, z = (side + LEAN * up for side, up in zip(place.side, place.up))
+        tint = (0.86 * (0.35 + 0.6 * share), 0.87 * (0.9 - 0.5 * share), 0.92)
+        at.append(place.at)
+        rotate.append((-asin(y / hypot(x, y, z)), atan2(x, z), 0))
+        color.append(mix(GROUND, tint, 0.85, space="srgb"))
+    return instances(sheet(96, 64, material=material(unlit=True, double_sided=True)), at, rotate=rotate, color=color)
 
 
 def bodies():
@@ -62,8 +74,7 @@ def bodies():
               at=(LEFT + 20, 40, -60), rotate=(radians(-32), 0, 0)),
         shape(solids.lathe(VASE), at=(LEFT + 310, 30, -30), material=material((0.35, 0.8, 0.6), roughness=0.3)),
         shape(curves.tube(KNOT, 9), material=material((0.6, 0.68, 0.8), roughness=0.35)),
-        # The curve is closed, so the last panel lies over the first in the colour the run ends in.
-        [panel(step / (PANELS - 1)) for step in range(PANELS)],
+        panels(),
         sun((-0.55, -0.7, -0.45), color=(1, 0.96, 0.9), illuminance=2.9),
         sun((0.7, -0.2, -0.3), color=(0.4, 0.55, 0.9), illuminance=1.3),
         EYE, ambient=0.3, ambient_color=(0.8, 0.8, 1), exposure=998, tonemap="neutral",
@@ -82,7 +93,7 @@ def note(left, heading, words):
     return box(text(heading, classes="heading"), text(words), classes="note", position="absolute", left=left, top=590)
 
 
-@sketch(size=(WIDTH, 690), capture_at=1.0, tags=("Geometry/Meshes",))
+@sketch(size=(WIDTH, 690), tags=("Geometry/Meshes",))
 class MeshGenerators:
     def setup(self):
         world = World(WIDTH, HEIGHT)
