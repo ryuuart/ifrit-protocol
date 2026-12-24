@@ -6,7 +6,8 @@ import math
 from dataclasses import dataclass
 from typing import Sequence
 
-from .values import Vector, _numbers, _vector
+from sigil._checked import Vector, _vector
+from .values import _numbers
 
 __all__ = ["Camera", "camera", "fit_camera"]
 

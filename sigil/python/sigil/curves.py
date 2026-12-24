@@ -34,14 +34,14 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import NamedTuple
 
-from ._checked import count
+from ._checked import Vector, _vector, count
+from ._mesh import Mesh
 from ._native import Path
 from ._numpy import numpy
 from .arrange import _SAME, _dealt, _units, _whole_turns
 from ._angle import read as read_angle
 from .solids import _from_zero, _unit
-from .world.objects import Mesh
-from .world.values import Quaternion, Vector, _vector
+from .world.values import Quaternion
 from .world.view import Camera
 
 __all__ = ["Curve", "Frame", "along", "curve", "on_curve", "project", "ribbon", "tube"]

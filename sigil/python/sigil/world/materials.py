@@ -8,10 +8,10 @@ from dataclasses import dataclass, fields, replace
 from sigil import _angle as angles
 from sigil import _native
 from sigil import compositor as composition
-from sigil._checked import endless, number
+from sigil._checked import Vector, endless, number
 from sigil._drawn import Drawing
 from sigil.color import Color
-from .values import Vector, _brightness, _color, _hex, _linear, _numbers, _read_color
+from .values import _brightness, _color, _hex, _linear, _numbers, _read_color
 
 __all__ = ["Material", "NORMALS", "Texture", "material", "texture"]
 

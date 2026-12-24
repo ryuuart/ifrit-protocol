@@ -7,22 +7,12 @@ import numbers
 from typing import Iterable, Sequence
 
 from sigil import _native
+from sigil._checked import Vector, _vector
 from sigil.color import in_range
 
-__all__ = ["Quaternion", "Vector", "quaternion"]
+__all__ = ["Quaternion", "quaternion"]
 
-Vector = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
-
-
-def _vector(value, what: str) -> Vector:
-    try:
-        x, y, z = (float(part) for part in value)
-    except (TypeError, ValueError):
-        raise TypeError(f"{what} is three numbers, not {value!r}") from None
-    if not math.isfinite(x + y + z):
-        raise ValueError(f"{what} is three finite numbers, not {value!r}")
-    return (x, y, z)
 
 
 #: The most light the renderer can count.

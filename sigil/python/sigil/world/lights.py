@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from sigil import _angle as angles
-from sigil._checked import endless, number
+from sigil._checked import Vector, _vector, endless, number
 from sigil.color import Color
-from .values import Vector, _brightness, _color, _hex, _numbers, _read_color, _vector
+from .values import _brightness, _color, _hex, _numbers, _read_color
 
 __all__ = [
     "DirectionalLight", "PointLight", "RectLight", "SpotLight", "directional_light", "lumens", "point_light",

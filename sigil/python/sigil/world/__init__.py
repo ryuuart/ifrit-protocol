@@ -23,11 +23,12 @@ for what surrounds them. An object keeps its identity from one frame to the next
 or by its place among the scene's objects when it has none.
 """
 
+from sigil._mesh import Mesh
 from .lights import directional_light, lumens, point_light, rect_light, spot_light
 from .materials import Material, material, texture
 from .objects import (
-    Mesh, Object, box, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model, parametric,
-    plane, polyhedron, sphere, torus,
+    Object, box, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model, parametric, plane,
+    polyhedron, sphere, torus,
 )
 from .scenes import Scene, World, scene
 from .surroundings import environment

@@ -33,11 +33,11 @@ from typing import Any, Literal, TypeAlias
 from urllib.parse import unquote
 
 from ._checked import MOST, count, number
+from ._mesh import Mesh
 from ._native import Path
 from ._numpy import numpy
 from ._angle import read as angle
 from .paths import FillRule
-from .world.objects import Mesh
 
 __all__ = ["Part", "extrude", "lathe", "read", "superellipsoid"]
 
