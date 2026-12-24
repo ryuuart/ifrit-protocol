@@ -429,12 +429,32 @@ crate's `src/installed.rs`.
   between two of them.
 - A line of a script whose letters join is opened between its words alone:
   none of its joins is drawn longer.
-- Vertical text with two emoji beside one another and a right-to-left letter
-  before or after them panics in the fork of Parley this workspace pins, in
-  its `shape/shaped_text.rs`, and Python sees a `PanicException`. It was meant
-  to be laid out. A test should assert that
-  `text.layout("\U0001F642\U0001F642\u0629", writing_mode="vertical-lr")`
-  answers a layout with its glyphs, and so with `\u05dd` before the two.
+- Vertical text panics where characters that stand upright are read from
+  the right and are shaped as more than one cluster: two emoji beside a
+  right-to-left letter, two signs such as `©©` or `±±` there, a single `©`
+  with an emoji presentation selector (U+FE0F), two Han characters after a
+  right-to-left override. Python sees a `PanicException`. The fork of Parley
+  this workspace pins shapes such a run from top to bottom, which gives its
+  glyphs in the order they are read, and then walks them backwards as it does
+  a run shaped from right to left, in `push_glyph_buffer` of its
+  `shape/shaped_text.rs`. It was meant to be laid out. A test should assert
+  that `text.layout("\U0001F642\U0001F642\u0629", writing_mode="vertical-lr")`
+  answers a layout with its three glyphs, the two emoji one em apart down the
+  column and the second above the first, and so with `\u05dd` before the two.
+- A character with an emoji presentation selector (U+FE0F) is drawn in a named
+  family that has the character, though as a plain glyph: a heart asked for in
+  colour is Menlo's black one in Menlo. The fork of Parley asks the emoji
+  family after the named ones, in `select_font` of its `shape/mod.rs`, where
+  browsers use an emoji face for such a character. With no selector the named
+  family is right to win. A test should assert that `\u2764\uFE0F` in Menlo is
+  drawn in the machine's emoji family, that `\u2764` alone and `\u26A1` are
+  drawn in Menlo, and that a family of colour emoji named first is kept.
+- On macOS a sign that no named family has can be drawn as the face's box for
+  a missing glyph where another installed face has it: `\u2764`, `\u2600` or
+  `\u2708` in `sans-serif`, and an emoji with the selector for plain text
+  (U+FE0E). The fork of Parley asks the machine for one fallback family for a
+  script and not for the character. A test should assert that no glyph of
+  `\u2764` in `sans-serif` is glyph 0.
 - There are no tab stops: a tab is as wide as its face has it.
 - The last line of a paragraph has no indent of its own.
 - Marks hang past the edges of text set to a width, and none past those of
