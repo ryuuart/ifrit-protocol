@@ -716,8 +716,8 @@ class Live(Description):
     def restated(self, names, *others):
         return Given(self, super().restated(names, *others))
 
-    def write(self):
-        for followed in self.random.sample(list(self.signals), 4):
+    def write(self, several=4):
+        for followed in self.random.sample(list(self.signals), several):
             followed.set(self.random.choice(self.signals[followed]))
 
     def afresh(self, family):
@@ -735,11 +735,17 @@ def test_a_tree_of_live_values_paints_the_very_pixels_of_one_made_afresh_with_th
         described = Live(seed, Stacked if seed % 4 == 0 else BoxLayout)
         live = described.tree(instrument)
         for number in range(8):
-            described.step(live)
-            before = live.counts.stated
-            described.write()
-            live.lay_out()
-            restated += live.counts.stated - before
+            if number % 2:
+                # As a sketch does it: what is written has not been shown when the tree is described or set. All
+                # of it is, since few steps change what an element that follows a signal is given.
+                described.write(len(described.signals))
+                described.step(live)
+            else:
+                described.step(live)
+                before = live.counts.stated
+                described.write()
+                live.lay_out()
+                restated += live.counts.stated - before
             if number % 3 == 1:
                 assert picture(live) == picture(described.afresh(instrument)), (seed, number)
     assert restated > 1000
