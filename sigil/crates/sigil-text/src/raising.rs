@@ -52,9 +52,15 @@ pub(crate) enum Edge {
 impl Edge {
     /// How far above the baseline of `line` that of what stands there is.
     pub(crate) fn raise_on(self, line: &Line) -> f32 {
+        self.raise_in(line.reach)
+    }
+
+    /// The same in the box of a line that reaches so far over its baseline and
+    /// under it.
+    fn raise_in(self, (line_over, line_under): (f32, f32)) -> f32 {
         match self {
-            Self::Top(over) => line.reach.0 - over,
-            Self::Bottom(under) => under - line.reach.1,
+            Self::Top(over) => line_over - over,
+            Self::Bottom(under) => under - line_under,
         }
     }
 }
@@ -168,6 +174,16 @@ impl Paragraph {
         }
         raise.size = style.size;
         raise
+    }
+
+    /// How far above the baseline what is raised by `raise` is, for what is
+    /// asked before there is a line. What stands at the edge of its line does as
+    /// in one that holds nothing taller than this text and it.
+    pub(crate) fn above_the_baseline(&self, raise: Raise, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> f32 {
+        raise.edge.map_or(raise.by, |edge| {
+            let (_, over, under) = reach(&self.style, context, scratch);
+            edge.raise_in((over, under))
+        })
     }
 
     /// How far above the baseline of the text that of what is placed by `align`

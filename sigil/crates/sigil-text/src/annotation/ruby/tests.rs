@@ -465,6 +465,48 @@ fn an_annotation_of_a_raised_base_is_raised_with_it() {
 }
 
 #[test]
+fn an_annotation_is_past_whatever_is_raised_or_sunk_or_larger_within_its_base() {
+    let of = |align| Partial { vertical_align: Some(align), ..Partial::default() };
+    let large = || Partial { size: Some(40.0), ..Partial::default() };
+    let digit = || Partial { text_combine_upright: Some(TextCombineUpright::All), size: Some(40.0), ..Partial::default() };
+    // Where the annotation starts past the baseline or the middle of the line,
+    // on its side, and how far its line reaches there.
+    let past = |text: &str, spans: Vec<(Range<usize>, Partial)>, writing_mode, ruby_position| {
+        let spans = spans.into_iter().map(|(range, style)| Span { range, style }).collect();
+        let mut own = Paragraph { spans, writing_mode, ..paragraph(text, vec![ruby(0..text.len(), "あ")]) };
+        own.style.ruby_position = ruby_position;
+        let layout = set(&own);
+        let (line, rect) = (&layout.lines[0], layout.annotations[0].rect);
+        let found = match (layout.vertical, ruby_position) {
+            (false, RubyPosition::Under) => (rect.y0 as f32 - line.baseline, line.bottom - line.baseline),
+            (false, _) => (line.baseline - rect.y1 as f32, line.baseline - line.top),
+            (true, RubyPosition::Under) => (line.middle - rect.x1 as f32, line.middle - line.left),
+            (true, _) => (rect.x0 as f32 - line.middle, line.left + line.width - line.middle),
+        };
+        (round(found.0), round(found.1))
+    };
+    let (over, under) = (RubyPosition::Over, RubyPosition::Under);
+    let (across, column) = (WritingMode::HorizontalTb, WritingMode::VerticalRl);
+    let middle = |partial| vec![(3..6, partial)];
+    assert_eq!(past("中中中", middle(of(VerticalAlign::Raised(8.0))), across, over), (24.0, 34.0));
+    assert_eq!(past("中中中", middle(of(VerticalAlign::Raised(-8.0))), across, over), (16.0, 26.0));
+    assert_eq!(past("中中中", middle(of(VerticalAlign::Raised(-8.0))), across, under), (12.0, 22.0));
+    assert_eq!(past("中中中", middle(of(VerticalAlign::Raised(8.0))), across, under), (4.0, 14.0));
+    // The column is eight wider at both sides for what is raised, which is room
+    // for all but two.
+    assert_eq!(past("中中中", middle(of(VerticalAlign::Raised(8.0))), column, over), (18.0, 20.0));
+    assert_eq!(past("中中中", middle(of(VerticalAlign::Raised(-8.0))), column, under), (18.0, 20.0));
+    // Larger type in a column is as wide as it is, also what is set across it.
+    assert_eq!(past("中中中", middle(large()), across, over), (32.0, 42.0));
+    assert_eq!(past("中中中", middle(large()), column, over).0, 20.0);
+    assert_eq!(past("中12中", vec![(3..5, digit())], column, over).0, 20.0);
+    // Type of forty at the foot of a line of twenty is raised over it.
+    for align in [VerticalAlign::Bottom, VerticalAlign::TextBottom] {
+        assert_eq!(past("中中中", middle(Partial { size: Some(40.0), ..of(align) }), across, over), (36.0, 46.0), "{align:?}");
+    }
+}
+
+#[test]
 fn a_text_that_reads_from_the_right_has_its_first_annotation_at_the_right() {
     let own = |align| {
         let style = Style { ruby_align: align, ..style() };

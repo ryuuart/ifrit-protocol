@@ -8,8 +8,7 @@
 use sigil_picture::Glyph;
 
 use super::ruby::Base;
-use super::{Annotation, Beside, square};
-use crate::decoration::Face;
+use super::{Annotation, Beside};
 use crate::vertical::RunFace;
 use crate::{Fonts, Layout, OBJECT, Paragraph, Run, Style, TextCombineUpright, TextDecorationLine, TextOrientation, TextTransform, unicode};
 
@@ -189,13 +188,9 @@ impl Paragraph {
                 continue;
             };
             let range = *first..last + 1;
-            let raise = self.raise_of(&stretch, self.spans.len(), &mut fonts.context, &mut fonts.scratch).by;
-            let (above, below) = if self.stands() {
-                (style.size / 2.0, style.size / 2.0)
-            } else {
-                let face = Face::of(&style, fonts);
-                square(face.ascent, face.descent, style.size)
-            };
+            let raise = self.raise_of(&stretch, self.spans.len(), &mut fonts.context, &mut fonts.scratch);
+            let raise = self.above_the_baseline(raise, &mut fonts.context, &mut fonts.scratch);
+            let (above, below) = self.square_at(&stretch, fonts);
             let (above, below) = (above + raise, below - raise);
             let own_color = style.text_emphasis_color.is_some();
             let mark = Paragraph {

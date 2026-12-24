@@ -171,10 +171,10 @@ pub(crate) struct Base {
     right: (usize, f32),
     /// Whether it reads from the right.
     right_to_left: bool,
-    /// How far the square of its type reaches above the baseline and below it,
-    /// and how large that is.
-    square: (f32, f32),
-    size: f32,
+    /// How far the farthest of the squares of its characters reaches above the
+    /// baseline and below it, or to the right of the middle of a column whose
+    /// characters stand in it and to the left.
+    reach: (f32, f32),
     /// How far into its room what is at the left end stands, where that is not
     /// a box.
     pub lead: f32,
@@ -328,7 +328,7 @@ impl Paragraph {
     ) {
         // 1. Every character of the text as it stands with none of them broken
         //    off, and how far the faces of each reach.
-        let (mut units, reaches) = self.units(set, adjustments);
+        let (mut units, reaches) = self.units(set, adjustments, fonts);
         let within = |units: &[Unit], range: &Range<usize>| {
             units.partition_point(|unit| unit.bytes.end <= range.start)..units.partition_point(|unit| unit.bytes.start < range.end)
         };
@@ -400,7 +400,7 @@ impl Paragraph {
             }
 
             // 4. Where its room starts and ends.
-            let reach = reaches[own.clone()].iter().flatten().copied().reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
+            let reach = reaches[own.clone()].iter().copied().reduce(|one, other| (one.0.max(other.0), one.1.max(other.1)));
             given.push((leftmost, units[leftmost].left, rightmost, units[rightmost].right));
             bases.push(Base {
                 index: reading.index,
@@ -408,8 +408,7 @@ impl Paragraph {
                 left: (units[leftmost].bytes.start, 0.0),
                 right: (units[rightmost].bytes.start, 0.0),
                 right_to_left,
-                square: reach.unwrap_or_else(|| square(0.0, 0.0, reading.size)),
-                size: reading.size,
+                reach: reach.unwrap_or_default(),
                 lead: 0.0,
                 annotation: Arc::new((reading.annotation.clone(), annotation)),
                 align: reading.align,
@@ -445,16 +444,23 @@ impl Paragraph {
     }
 
     /// Every character of `set`, this text shaped, and how far the square of
-    /// the face each is in reaches above the baseline and below it, but for a
-    /// box.
-    fn units(&self, set: &mut parley::Layout<Ink>, adjustments: &Adjustments) -> (Vec<Unit>, Vec<Option<(f32, f32)>>) {
+    /// each reaches, by what [`Base::reach`] says it from, wherever it is
+    /// raised. That of a box is of the type it is among.
+    fn units(&self, set: &mut parley::Layout<Ink>, adjustments: &Adjustments, fonts: &mut Fonts) -> (Vec<Unit>, Vec<(f32, f32)>) {
+        let raises = self.raises(&mut fonts.context, &mut fonts.scratch);
+        let raised = |square: (f32, f32), byte: usize, fonts: &mut Fonts| {
+            let by = raises.within(&(byte..byte + 1)).next();
+            let by = by.map_or(0.0, |raise| self.above_the_baseline(raise, &mut fonts.context, &mut fonts.scratch));
+            (square.0 + by, square.1 - by)
+        };
         set.break_all_lines(None);
         let mut clusters = Vec::new();
         let mut widened: Vec<(usize, f32)> = Vec::new();
         for line in set.lines() {
             for run in line.runs() {
                 let face = run.font_metrics();
-                let reach = square(face.ascent, face.descent, run.font_size());
+                let size = run.font_size();
+                let reach = if self.stands() { (size / 2.0, size / 2.0) } else { square(face.ascent, face.descent, size) };
                 clusters.extend(run.clusters().map(|cluster| (cluster.text_range(), cluster.advance(), cluster.is_rtl(), cluster.is_ligature_continuation(), reach)));
             }
             if adjustments.is_scaled() {
@@ -466,7 +472,7 @@ impl Paragraph {
         // The clusters of a character with its marks are one.
         let edges: Vec<usize> = unicode::grapheme_boundaries(&self.text).collect();
         let mut units: Vec<Unit> = Vec::with_capacity(clusters.len());
-        let mut reaches: Vec<Option<(f32, f32)>> = Vec::with_capacity(clusters.len());
+        let mut reaches: Vec<(f32, f32)> = Vec::with_capacity(clusters.len());
         for (bytes, advance, right_to_left, continues, reach) in clusters {
             let by = widened.binary_search_by_key(&bytes.start, |(at, _)| *at).map_or(0.0, |found| widened[found].1);
             let advance = advance + by;
@@ -478,7 +484,8 @@ impl Paragraph {
                 continue;
             }
             let object = objects.binary_search(&bytes.start).ok();
-            reaches.push(object.is_none().then_some(reach));
+            let reach = if object.is_some() { self.square_at(&bytes, fonts) } else { reach };
+            reaches.push(raised(reach, bytes.start, fonts));
             let character = self.text[bytes.clone()].chars().next().filter(|_| object.is_none());
             let joined = units.last().filter(|_| continues).map_or(0, |last| last.joined + 1);
             units.push(Unit { bytes, character, object, advance, right_to_left, joined, left: 0.0, right: 0.0, covered: (0.0, 0.0) });
@@ -498,11 +505,9 @@ impl Paragraph {
 
     /// Where the annotation of `base` stands, with those `inside` it set
     /// already.
-    pub(super) fn beside(&self, base: &Base, inside: &[Beside], fonts: &mut Fonts) -> Beside {
+    pub(super) fn beside(&self, base: &Base, inside: &[Beside]) -> Beside {
         let (style, _) = self.style_of(&base.range, self.spans.len());
-        let raise = self.raise_of(&base.range, self.spans.len(), &mut fonts.context, &mut fonts.scratch).by;
-        let (above, below) = if self.stands() { (base.size / 2.0, base.size / 2.0) } else { base.square };
-        let (above, below) = (above + raise, below - raise);
+        let (above, below) = base.reach;
         let inside: Vec<&Beside> = inside.iter().filter(|other| other.is_beside(&base.range)).collect();
         let level = inside.iter().map(|other| other.level + 1).max().unwrap_or(0);
         let own = &self.ruby[base.index].style;

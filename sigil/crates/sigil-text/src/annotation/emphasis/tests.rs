@@ -5,7 +5,8 @@ use sigil_picture::kurbo::Rect;
 use crate::testing::{HAN_THEN_SANS, SANS, fonts, same_faces};
 use crate::{
     Align, Block, EmphasisMark, Layout, LineHeight, Paragraph, Partial, Ruby, ShapedParagraph, Span, Style,
-    TextAutospace, TextCombineUpright, TextEmphasisPosition, TextEmphasisStyle, TextOrientation, WritingMode,
+    TextAutospace, TextCombineUpright, TextEmphasisPosition, TextEmphasisStyle, TextOrientation, VerticalAlign,
+    WritingMode,
 };
 
 /// Marks that are a letter six wide on each character, of which Han characters
@@ -61,6 +62,17 @@ fn a_mark_stands_over_the_middle_of_each_character_and_over_no_stop_or_space() {
     assert!((f64::from(annotation.runs[0].glyphs.glyphs[0].y) - (foot - 2.0)).abs() < 0.01);
     // The line is opened for them, and stands as tall as both.
     assert_eq!((line.top, line.bottom, layout.width), (0.0, 30.0, 94.0));
+}
+
+#[test]
+fn a_mark_goes_up_with_a_character_that_stands_against_the_face_or_the_line() {
+    use VerticalAlign::{Bottom, Raised, TextBottom, TextTop, Top};
+    for align in [Raised(5.0), TextTop, TextBottom, Top, Bottom] {
+        let span = part(3..6, Partial { size: Some(40.0), vertical_align: Some(align), ..Partial::default() });
+        let layout = set(&Paragraph { spans: vec![span], ..paragraph("中中") });
+        let foot = |mark: usize| round(layout.glyphs()[mark].y - layout.annotations[mark].rect.y1 as f32);
+        assert_eq!((foot(0), foot(1)), (16.0, 32.0), "{align:?}");
+    }
 }
 
 #[test]

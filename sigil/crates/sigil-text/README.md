@@ -285,7 +285,8 @@ it might between the same characters without the ruby. The ellipsis takes a base
 whole. A base longer than its line stands past the end.
 
 An annotation stands on the square of the type of its base, as tall as the
-size of that, and is as tall as its own size, or in the middle of its own
+size of that, or of what reaches farthest in the base where some of it is raised,
+sunk or larger, and is as tall as its own size, or in the middle of its own
 `line_height` where its `Partial` states one. The height of a line does not change for it while the line is
 as tall as the text and all that is beside it, even where the annotation then
 reaches out of the box of the line, since the lines beside keep the same room.
@@ -966,6 +967,11 @@ crate's `src/installed.rs`.
   on the baseline of the one round it: a layout of Parley's knows of no span
   within another where its styles are given by range. A test should assert that
   the glyphs of both have one baseline.
+- What stands at the `Top` or the `Bottom` of a line that something else makes
+  taller has its annotation and its marks where they would be in one it does not,
+  since they are given their room before the lines are broken. A test should assert
+  that a ruby over a span at the `Top` is clear of the span where a word three times
+  as large is on the line.
 - A registered font is not let go of before its `Fonts` are, and what it
   states of its weight, its width and its style is what it is found by: nothing
   hands it others, as the descriptors of `@font-face` do.

@@ -13,6 +13,7 @@ use sigil_core::Color;
 use sigil_picture::Paint;
 use sigil_picture::kurbo::{Rect, Vec2};
 
+use crate::decoration::Face;
 use crate::{Decoration, Fonts, Layout, Line, LineHeight, OBJECT, Paragraph, Run, Style, WritingMode};
 
 pub(crate) mod emphasis;
@@ -104,16 +105,28 @@ pub(crate) fn square(ascent: f32, descent: f32, size: f32) -> (f32, f32) {
 }
 
 impl Paragraph {
+    /// The square of the type that the bytes in `range` are in, over the baseline
+    /// and under it, or on each side of the middle of a column whose characters
+    /// stand in it, where they are not raised.
+    pub(crate) fn square_at(&self, range: &Range<usize>, fonts: &mut Fonts) -> (f32, f32) {
+        let (style, _) = self.style_of(range, self.spans.len());
+        if self.stands() {
+            return (style.size / 2.0, style.size / 2.0);
+        }
+        let face = Face::of(&style, fonts);
+        square(face.ascent, face.descent, style.size)
+    }
+
     /// Whether anything stands beside the lines of this text.
     pub(crate) fn is_annotated(&self) -> bool {
         !self.ruby.is_empty() || self.is_emphasized()
     }
 
     /// Where the rubies that stand on `bases` do.
-    fn beside_bases(&self, bases: &[Base], fonts: &mut Fonts) -> Vec<Beside> {
+    fn beside_bases(&self, bases: &[Base]) -> Vec<Beside> {
         let mut besides: Vec<Beside> = Vec::with_capacity(bases.len());
         for base in bases {
-            let beside = self.beside(base, &besides, fonts);
+            let beside = self.beside(base, &besides);
             besides.push(beside);
         }
         besides
@@ -123,7 +136,7 @@ impl Paragraph {
     /// `bases`. Where this is the text a column is broken from, a box in it may
     /// be a character that is marked.
     pub(crate) fn besides(&self, bases: &[Base], boxes_are_marked: bool, fonts: &mut Fonts) -> Vec<Beside> {
-        let mut besides = self.beside_bases(bases, fonts);
+        let mut besides = self.beside_bases(bases);
         let emphases = self.emphases(&besides, boxes_are_marked, fonts);
         besides.extend(emphases.into_iter().map(|emphasis| emphasis.beside));
         besides
@@ -203,7 +216,7 @@ impl Paragraph {
             return;
         }
         let bases = std::mem::take(&mut layout.bases);
-        let besides = self.beside_bases(&bases, fonts);
+        let besides = self.beside_bases(&bases);
         let starts = layout.starts(&self.text);
         for (base, beside) in bases.iter().zip(&besides) {
             layout.annotations.extend(self.reading_beside(base, beside, layout, &starts, fonts));
