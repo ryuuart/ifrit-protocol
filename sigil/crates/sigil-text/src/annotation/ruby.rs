@@ -321,7 +321,7 @@ impl Paragraph {
             }
             let right_to_left = first.right_to_left;
             let long = if annotation.vertical { annotation.height } else { annotation.width };
-            let kerned = adjustments.kerned_within(&reading.range);
+            let kerned = adjustments.given_within(&reading.range);
             let base = units[own.clone()].iter().map(|unit| unit.left + unit.advance + unit.right).sum::<f32>() + kerned;
             let (start, end) = (own.start, last);
             let (leftmost, rightmost) = if right_to_left { (end, start) } else { (start, end) };
@@ -405,9 +405,9 @@ impl Paragraph {
             between,
         };
         let openings = units.iter().filter(|unit| unit.left != 0.0 || unit.right != 0.0);
-        let openings = openings.map(|unit| opening(unit, unit.left, unit.right, None)).collect();
-        let overlaps = overlaps.iter().map(|(between, left, by)| opening(&units[*left], 0.0, -by, Some(*between))).collect();
-        adjustments.open(openings, overlaps, bases);
+        let openings = openings.map(|unit| opening(unit, unit.left, unit.right, None));
+        let overlaps = overlaps.iter().map(|(between, left, by)| opening(&units[*left], 0.0, -by, Some(*between)));
+        adjustments.stand_on(bases, openings.chain(overlaps).collect());
     }
 
     /// Every character of `set`, this text shaped, and how far the square of

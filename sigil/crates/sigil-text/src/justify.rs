@@ -274,6 +274,7 @@ mod tests {
         let own = |text: &str, text_justify| {
             let mut own = Paragraph { text_justify, ..paragraph(text, 46.0) };
             own.style.family = crate::testing::HAN_THEN_SANS.into();
+            own.style.text_autospace = crate::TextAutospace::NONE;
             set(&own)
         };
         // Four of ten in forty-six leave two between each and the next.

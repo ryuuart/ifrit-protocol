@@ -336,8 +336,8 @@ mod tests {
         };
         let (plain, narrow) = (set(&own(1.0)), set(&own(0.5)));
         // The letters that lie on their side are narrowed down the column.
-        near(&of(&narrow, |glyph| glyph.y), &[of(&plain, |glyph| glyph.y)[0], 10.0, 13.0]);
-        near(&of(&narrow, |glyph| glyph.advance), &[10.0, 3.0, 3.0]);
+        near(&of(&narrow, |glyph| glyph.y), &[of(&plain, |glyph| glyph.y)[0], 11.25, 14.25]);
+        near(&of(&narrow, |glyph| glyph.advance), &[11.25, 3.0, 3.0]);
         let ink = |layout: &Layout| {
             let mut outline = layout.glyph_outline(0, 0).unwrap();
             let glyph = layout.glyphs()[0];

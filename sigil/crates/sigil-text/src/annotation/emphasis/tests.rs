@@ -5,7 +5,7 @@ use sigil_picture::kurbo::Rect;
 use crate::testing::{HAN_THEN_SANS, SANS, fonts, same_faces};
 use crate::{
     Align, Block, EmphasisMark, Layout, LineHeight, Paragraph, Partial, Ruby, ShapedParagraph, Span, Style,
-    TextCombineUpright, TextEmphasisPosition, TextEmphasisStyle, TextOrientation, WritingMode,
+    TextAutospace, TextCombineUpright, TextEmphasisPosition, TextEmphasisStyle, TextOrientation, WritingMode,
 };
 
 /// Marks that are a letter six wide on each character, of which Han characters
@@ -16,6 +16,7 @@ fn style() -> Style {
         size: 20.0,
         line_height: LineHeight::Multiple(1.0),
         text_emphasis_style: TextEmphasisStyle::Text("x".into()),
+        text_autospace: TextAutospace::NONE,
         ..Style::default()
     }
 }

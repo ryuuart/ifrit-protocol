@@ -556,7 +556,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{HAN_THEN_SANS, SANS, fonts};
-    use crate::{Align, LineHeight, Partial, Span, TextJustify, WritingMode};
+    use crate::{Align, LineHeight, Partial, Span, TextAutospace, TextJustify, WritingMode};
 
     const BOTH: TextDecorationLine = TextDecorationLine { underline: true, ..TextDecorationLine::LINE_THROUGH };
 
@@ -569,6 +569,7 @@ mod tests {
             size: 10.0,
             line_height: LineHeight::Multiple(1.2),
             text_decoration_line: TextDecorationLine::UNDERLINE,
+            text_autospace: TextAutospace::NONE,
             ..Style::default()
         }
     }

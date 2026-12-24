@@ -690,7 +690,7 @@ mod tests {
         assert_eq!(set(&paragraph("中123中", digits(3))).height, 30.0);
         // One digit stands as well, which it does not of itself.
         assert_eq!(set(&paragraph("中1中", digits(2))).height, 30.0);
-        assert!(set(&paragraph("中1中", style())).height < 26.0);
+        assert!(set(&paragraph("中1中", style())).height < 29.0);
     }
 
     #[test]

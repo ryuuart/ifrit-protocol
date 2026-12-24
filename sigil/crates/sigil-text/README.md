@@ -691,7 +691,7 @@ bracket or quote that opens the first line, one that closes the last, and a
 stop or comma at the end of any, where it has no room or always. The names
 are those of the CSS `hanging-punctuation` property.
 
-## Kerning and full-width marks
+## Room between characters
 
 `Kerning::Optical` measures instead of asking the face's table: each pair of
 letters in a word is brought to the narrowest distance that two of the
@@ -709,6 +709,19 @@ gives its blank half up where the line has no room for it whole, before the
 line would break sooner, unless it hangs past the edge. Which marks are at an
 edge is known once the breaks are, so they are given and lose their halves
 then, and what fits is counted with it.
+
+A Han character or a kana that stands beside a letter or a digit, with no space
+or mark between them, is given an eighth of its own width there, as Chinese and
+Japanese are set. `text_autospace` says beside which of the two, by the names of
+the CSS property, and `text_autospace_size` how much, as a ratio of the width of
+a Han character. `TextAutospace::NORMAL`, beside both, is the initial value in
+CSS and the default here; Chrome starts with none. What is between two
+characters is as the text that holds both says, so a span that ends there has no
+say. It is given to the two that stand side by side once the line is in its
+order, after Hebrew has been turned round, and a line that ends between them has
+none. A letter as wide as a Han character, a Korean one, and one that stands
+upright in a column or is set across it are set as Han characters are, and have
+none beside them.
 
 ## Boxes in a line
 
@@ -800,6 +813,9 @@ crate's `src/installed.rs`.
 - Where a span lays Han characters or kana on their side in a column
   (`TextOrientation::Sideways`), a justified column opens none of the places
   between two of them.
+- `text_autospace` takes no typed space out, as CSS's `replace` does, and puts no
+  room before the marks of French, as its `punctuation` does. Han characters a
+  span lays on their side in a column of others that stand have none.
 - A line of a script whose letters join is opened between its words alone:
   none of its joins is drawn longer.
 - On macOS a character that only PingFang has, such as the strokes of Han

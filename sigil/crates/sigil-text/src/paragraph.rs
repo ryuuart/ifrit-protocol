@@ -19,7 +19,7 @@ use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
     FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InitialLetter, InitialLetterWrap, InlineBox, Layout,
-    OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextBoxEdge, TextBoxTrim,
+    OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextAutospace, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
     TextTransform, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
@@ -139,6 +139,11 @@ pub struct Style {
     /// halves where they meet. It needs a face with the feature `halt`, or
     /// `vhal` in columns; `features` that set it are heeded over this.
     pub text_spacing_trim: SpacingTrim,
+    /// Whether a Han character or a kana is given room beside a letter or a
+    /// digit where no space is, and how much, as a ratio of the width of a Han
+    /// character. What is between two is as the text that holds both says.
+    pub text_autospace: TextAutospace,
+    pub text_autospace_size: f32,
     /// Whether the text is set in the forms its face has for an index or an
     /// exponent, which it may not have. They are drawn as high as they stand,
     /// so text set in them is not raised besides. `features` that set the tags
@@ -233,6 +238,8 @@ impl Default for Style {
             font_kerning: Kerning::Auto,
             features: String::new(),
             text_spacing_trim: SpacingTrim::Normal,
+            text_autospace: TextAutospace::NORMAL,
+            text_autospace_size: 0.125,
             font_variant_position: FontVariantPosition::Normal,
             font_variant_caps: FontVariantCaps::default(),
             font_variant_numeric: FontVariantNumeric::default(),
@@ -294,6 +301,8 @@ impl Style {
             font_kerning,
             features,
             text_spacing_trim,
+            text_autospace,
+            text_autospace_size,
             font_variant_position,
             font_variant_caps,
             font_variant_numeric,
@@ -350,6 +359,8 @@ pub struct Partial {
     pub font_kerning: Option<Kerning>,
     pub features: Option<String>,
     pub text_spacing_trim: Option<SpacingTrim>,
+    pub text_autospace: Option<TextAutospace>,
+    pub text_autospace_size: Option<f32>,
     pub font_variant_position: Option<FontVariantPosition>,
     pub font_variant_caps: Option<FontVariantCaps>,
     pub font_variant_numeric: Option<FontVariantNumeric>,
@@ -672,7 +683,10 @@ impl Paragraph {
             let raises = self.raises(context, scratch);
             inline::center_in_column(&mut set, &self.raised_boxes(&raises, context, scratch));
         }
-        (set, Adjustments::new(kerns, hyphens, halves, self.tabs(context, scratch), self.has_scaled_letters()))
+        let autospaces = self.autospaces(&mut set);
+        let mut adjustments = Adjustments::new(kerns, hyphens, halves, self.tabs(context, scratch), self.has_scaled_letters());
+        adjustments.open(autospaces);
+        (set, adjustments)
     }
 
     /// The text shaped, with its letter spacing where it is `spaced`.

@@ -24,7 +24,8 @@ pub(crate) struct Kern {
 }
 
 /// The room a character or a box is given at either side of it, as the base of a
-/// ruby is under an annotation wider than it is, or loses when below zero.
+/// ruby is under an annotation wider than it is and a Han character beside a
+/// letter, or loses when below zero.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Opening {
     /// The bytes of the character, its marks among them.
@@ -99,10 +100,18 @@ impl Adjustments {
 
     /// Gives the characters of the text room besides, for what stands on
     /// `bases`.
-    pub(crate) fn open(&mut self, mut openings: Vec<Opening>, mut overlaps: Vec<Opening>, bases: Vec<Base>) {
-        openings.sort_by_key(|opening| opening.at.start);
-        overlaps.sort_by_key(|opening| opening.between);
-        (self.openings, self.overlaps, self.bases) = (openings, overlaps, bases);
+    pub(crate) fn stand_on(&mut self, bases: Vec<Base>, openings: Vec<Opening>) {
+        self.bases = bases;
+        self.open(openings);
+    }
+
+    /// Gives characters of the text room besides.
+    pub(crate) fn open(&mut self, openings: Vec<Opening>) {
+        let (overlaps, openings): (Vec<Opening>, Vec<Opening>) = openings.into_iter().partition(|opening| opening.between.is_some());
+        self.openings.extend(openings);
+        self.overlaps.extend(overlaps);
+        self.openings.sort_by_key(|opening| opening.at.start);
+        self.overlaps.sort_by_key(|opening| opening.between);
     }
 
     pub(crate) fn bases(&self) -> &[Base] {
@@ -119,7 +128,7 @@ impl Adjustments {
 
     /// Whether lines that end only where the text says so are given nothing.
     pub(crate) fn is_for_breaks_alone(&self) -> bool {
-        !self.scaled && self.kerns.is_empty() && self.tabs.is_empty() && self.openings.is_empty()
+        !self.scaled && self.kerns.is_empty() && self.tabs.is_empty() && self.openings.is_empty() && self.overlaps.is_empty()
     }
 
     /// The mark at a byte, where it is one that changes at a line's edge.
