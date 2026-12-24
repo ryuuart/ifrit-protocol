@@ -961,6 +961,11 @@ class Paragraph:
         it was set at.
         """
 
+    def measure(self, fonts: Fonts, width: float | None = None) -> tuple[float, float]:
+        """The width and the height `layout` comes to at `width`, with no glyph
+        placed where the lines alone say them.
+        """
+
 @final
 class TextLayout:
     """Text after setting."""

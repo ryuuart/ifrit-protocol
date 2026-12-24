@@ -463,6 +463,15 @@ states is the colour its range is drawn in whatever the fill; the
 `color` of the whole text is what it is drawn in where there is no fill
 to paint it.
 
+`sigil.text.Paragraph(text, align=..., spans=..., **style)` is the same text
+kept, for one who sets it at one width after another: `layout(width)` is the
+`Layout` at a width and `measure(width)` that layout's `(width, height)`,
+which places no glyph where the lines alone say it. Its letters are shaped
+once however many widths are asked, and the sizes and layouts asked for lately
+are kept with it. Vertical text takes `height=` in both, and `layout` takes a
+`flow=`. A paragraph never changes: other text or another style is another
+`Paragraph`.
+
 A layout keeps what setting found, for an author to use:
 
 - **Units.** Every `sigil.text.Glyph` carries its `cluster` and its
@@ -2108,6 +2117,49 @@ METER = Meter()
 
 def meter(level, **declared):
     return Element(METER, level=level, **declared)
+```
+
+A kind that shows text keeps a `sigil.text.Paragraph` in `placed.state`, which
+is emptied when `depends` answers otherwise, and measures and paints by it. Its
+text is then shaped once a change, however many rooms layout asks about:
+
+```python
+import math
+
+from sigil.elements import PAINT, Element, Kind
+from sigil.text import Paragraph
+
+SET_BY = ("font_family", "font_size", "font_weight", "line_height")
+
+class Label(Kind):
+    name = "label"
+    measured = True
+    declares = PAINT | {"words"}
+
+    def depends(self, placed):
+        return placed.own["words"], {name: value for name, value in placed.inherited.items() if name in SET_BY}
+
+    def paragraph(self, placed):
+        if "paragraph" not in placed.state:
+            words, style = placed.depends
+            placed.state["paragraph"] = Paragraph(words, **style)
+        return placed.state["paragraph"]
+
+    def measure(self, placed, known_width, known_height, width, height):
+        room = known_width if known_width is not None else None if math.isinf(width) else width
+        placed.state["room"] = room                # what it is told last is the room it is laid out in
+        across, down = self.paragraph(placed).measure(room)
+        return math.ceil(across), math.ceil(down)
+
+    def paint(self, graphics, placed):
+        x, y, _, _ = placed.inner
+        lines = self.paragraph(placed).layout(placed.state["room"])
+        graphics.text(lines, x, y + lines.baseline)
+
+LABEL = Label()
+
+def label(words, **declared):
+    return Element(LABEL, words=words, **declared)
 ```
 
 A kind that is told when what it reads changed need not be volatile, and is

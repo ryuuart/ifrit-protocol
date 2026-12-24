@@ -202,8 +202,8 @@ def test_a_text_shown_elsewhere_is_painted_as_it_was_written_with_its_spans_and_
 
 def test_nothing_is_set_again_while_no_text_and_no_box_it_runs_round_changes(tree, monkeypatch):
     settings = []
-    set_at = typesetting._Paragraph.layout
-    monkeypatch.setattr(typesetting._Paragraph, "layout",
+    set_at = typesetting.Paragraph._set
+    monkeypatch.setattr(typesetting.Paragraph, "_set",
                         lambda paragraph, extent=None, flow=None: (settings.append(1), set_at(paragraph, extent, flow))[1])
 
     def described(fill, stone, gap=0):

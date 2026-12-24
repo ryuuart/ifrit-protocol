@@ -15,9 +15,10 @@ understood and tested by itself.
 - **`Text`** is a paragraph with the settings lately made of it. `set`
   answers it broken at one extent (how long a line may be: a width, or a
   height for text in columns), setting it only when that extent is not
-  among the last sixteen asked for. `measure` answers its size in the
-  room a layout offers, and keeps the last sixteen sizes apart from the
-  settings: a length layout asks about and nothing is painted at has its
+  among the last sixteen asked for. `size` answers how large `set` would
+  come to at an extent, and `measure` how large a leaf is in the room a
+  layout offers, in whole units. The last sixteen sizes are kept apart from
+  the settings: a length layout asks about and nothing is painted at has its
   lines broken and no glyph read. A `Text` holds its paragraph shaped, so no
   further length and no other text shaped meanwhile has it shaped again.
   `set_in` sets it into a flow of the caller's, afresh each time.

@@ -123,14 +123,14 @@ def set_in(paragraph, width: float, height: float | None, areas: tuple, columns:
     paragraph a column may part from the rest.
     """
     if columns is None:
-        return paragraph.layout(None, Frame(width, None, areas).flow())
+        return paragraph.layout(flow=Frame(width, None, areas).flow())
 
     def setting(tall: float, columns: Columns = columns):
         return breaks.set_in(paragraph, frames(width, tall, areas, columns), kept)
 
     tall = height
     if height is None or fill != "auto":
-        whole = paragraph.layout(None, Frame(columns.width, None, areas).flow())
+        whole = paragraph.layout(flow=Frame(columns.width, None, areas).flow())
         tall = even(setting, whole, columns.count)
         tall = tall if height is None else min(tall, height)
     made = setting(tall)

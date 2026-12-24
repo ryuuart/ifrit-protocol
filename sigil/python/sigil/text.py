@@ -5,7 +5,9 @@ its size, its lines and where every glyph sits. A graphics draws a layout
 whole, or glyph by glyph when each glyph is to move on its own: every
 glyph knows its cluster and its word, gives its outline as a path, and is
 drawn wherever a :class:`Placed` puts it. A :class:`Flow` is a column with
-shapes cut out of it, for text that runs round things.
+shapes cut out of it, for text that runs round things. A
+:class:`Paragraph` is the same text kept, to be measured and set at one
+width after another with its letters shaped once.
 
 A soft hyphen (``"\u00ad"``) in the text is a place a word may break: it
 shows nothing unless a line ends there, and then the line ends in a
@@ -26,8 +28,8 @@ from . import _travel as travel
 from ._native import Flow, Path, hyphenate
 from .geometry import Transform, coefficients
 
-__all__ = ["Flow", "Layout", "Line", "Glyph", "InlineBox", "Placed", "PlacedBox", "layout", "hyphenate",
-           "families", "installed"]
+__all__ = ["Flow", "Layout", "Line", "Glyph", "InlineBox", "Paragraph", "Placed", "PlacedBox", "layout",
+           "hyphenate", "families", "installed"]
 
 #: The properties a text style holds, as the extension reads them.
 STYLE: tuple[str, ...] = tuple(_native.Paragraph.STYLE)
@@ -364,14 +366,25 @@ def _units(name: str, value: float | str, size: float | None) -> float:
     return lengths.resolved(read, size, size)
 
 
-class _Paragraph:
-    """Text and how it is to be set, which sets it at any width asked and shapes it once for all of them.
+class Paragraph:
+    """Text and how it is to be set, for one who measures it and sets it at one width after another.
 
     It takes what :func:`layout` takes but the room, and refuses there
-    what that refuses.
+    what that refuses::
+
+        paragraph = Paragraph("signal steady and strong", font_size=12)
+        width, height = paragraph.measure(80)
+        graphics.text(paragraph.layout(80), 20, 40)
+
+    The text is shaped once, when it is first measured or set, and held
+    shaped for as long as the paragraph is. The sizes and the layouts asked
+    for lately are kept with it, a fixed number of each, known by the length
+    their lines were broken at. A paragraph never changes, so none of them
+    goes stale: other text, or a text in another style, is another
+    ``Paragraph``.
     """
 
-    __slots__ = ("_native", "text")
+    __slots__ = ("_native", "_text", "_vertical")
 
     def __init__(self, text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
                  wrap: str = "wrap", indent: float | str = 0.0, hanging: bool = False, max_lines: int | None = None,
@@ -395,11 +408,46 @@ class _Paragraph:
             for _, _, span in spans:
                 _worded(**span)
             raise
-        self.text = text
+        self._text = text
+        self._vertical = writing_mode != "horizontal-tb"
 
-    def layout(self, extent: float | None = None, flow=None) -> Layout:
-        """The text set into lines ``extent`` long: a width, or for vertical text a height."""
-        return Layout(self._native.layout(_fonts(), extent, flow), self.text)
+    @property
+    def text(self) -> str:
+        """The text the paragraph was made of."""
+        return self._text
+
+    def layout(self, width: float | None = None, *, height: float | None = None, flow=None) -> Layout:
+        """The text set with its lines broken at ``width``, or with none only where the text ends them.
+
+        Vertical text breaks its columns at ``height`` instead and takes no
+        ``width``. With a ``flow`` the lines fill the stretches it opens and
+        ``width`` is not used, and nothing is kept of that. Each is as
+        :func:`layout` has it.
+        """
+        return self._set(self._extent(width, height), flow)
+
+    def measure(self, width: float | None = None, *, height: float | None = None) -> tuple[float, float]:
+        """How wide and how tall :meth:`layout` comes to at ``width``, or for vertical text at ``height``.
+
+        It is exactly that layout's ``width`` and ``height``. It takes less
+        than setting the text does, since no glyph is placed where the lines
+        alone say the size.
+        """
+        return self._native.measure(_fonts(), self._extent(width, height))
+
+    def _extent(self, width: float | None, height: float | None) -> float | None:
+        """How long a line may be: the one of the two that the text's lines run along."""
+        if self._vertical:
+            if width is not None:
+                raise ValueError("vertical text breaks its columns at a height: give height, not width")
+            return height
+        if height is not None:
+            raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
+        return width
+
+    def _set(self, extent: float | None = None, flow=None) -> Layout:
+        """The text set into lines ``extent`` long, whichever way they run, or into ``flow``."""
+        return Layout(self._native.layout(_fonts(), extent, flow), self._text)
 
 
 def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, align: str = "start",
@@ -557,17 +605,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     room about the lines are stated by the whole text, and refused in a
     span.
     """
-    if writing_mode != "horizontal-tb":
-        if width is not None:
-            raise ValueError("vertical text breaks its columns at a height: give height, not width")
-        width = height
-    elif height is not None:
-        raise ValueError("horizontal text breaks its lines at a width: a height is for vertical text")
-    return _Paragraph(text, spans=spans, align=align, wrap=wrap, indent=indent, hanging=hanging,
-                      max_lines=max_lines, ellipsis=ellipsis, writing_mode=writing_mode,
-                      paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes,
-                      text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,
-                      text_box_edge=text_box_edge, **style).layout(width, flow)
+    paragraph = Paragraph(text, spans=spans, align=align, wrap=wrap, indent=indent, hanging=hanging,
+                          max_lines=max_lines, ellipsis=ellipsis, writing_mode=writing_mode,
+                          paragraph_spacing=paragraph_spacing, inline_boxes=inline_boxes,
+                          text_align_last=text_align_last, text_justify=text_justify, text_box_trim=text_box_trim,
+                          text_box_edge=text_box_edge, **style)
+    return paragraph.layout(width, height=height, flow=flow)
 
 
 class _Part(Layout):

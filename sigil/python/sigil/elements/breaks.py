@@ -70,7 +70,7 @@ class Frame(NamedTuple):
 def set_in(paragraph, frames: list[Frame], kept: Keep):
     """A paragraph set into frames one after another."""
     def setting():
-        return paragraph.layout(None, Flow.frames([(frame.flow(), frame.x, frame.y) for frame in frames]))
+        return paragraph.layout(flow=Flow.frames([(frame.flow(), frame.x, frame.y) for frame in frames]))
 
     made = setting()
     if kept.orphans <= 1 and kept.widows <= 1 or len(frames) == 1:

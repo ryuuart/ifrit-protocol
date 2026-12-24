@@ -112,9 +112,13 @@ class Kind:
         infinity for all it wants. A width that comes to another than the
         content answered for the room on offer, as one wider than that room
         does, is known when its height is asked for again, and so with a
-        height. When both are known they are the room
-        the content is laid out in: the box layout tells each content it
-        lays out so last, before it rounds the box's edges to whole units.
+        height. When both are known they are the room the content is laid
+        out in: the box layout tells each content it lays out so last,
+        before it rounds the box's edges to whole units.
+
+        A kind that shows text keeps a :class:`sigil.text.Paragraph` in
+        ``placed.state`` and answers what its ``measure`` does: its text is
+        then shaped once, however many rooms layout asks about.
 
         So the room the content is painted in may be a fraction of a unit
         less than what was answered. Content that comes out otherwise in
@@ -242,14 +246,14 @@ class _Text(Kind):
         return placed.element.options.get("writing_mode", "horizontal-tb") != "horizontal-tb"
 
     @staticmethod
-    def paragraph(placed: Placed) -> typesetting._Paragraph:
+    def paragraph(placed: Placed) -> typesetting.Paragraph:
         """The element's own text, ready to be set in any room."""
         state = placed.state
         if _PARAGRAPH not in state:
             string, _, options, style = placed.depends
             # The spans as they are shown, their inks among them, in the order their colours are given when painted.
             stretches = flat(placed.shows)[1]
-            state[_PARAGRAPH] = typesetting._Paragraph(string, spans=stretches, **options, **style)
+            state[_PARAGRAPH] = typesetting.Paragraph(string, spans=stretches, **options, **style)
             state[_INKS] = _inks(stretches)
         return state[_PARAGRAPH]
 
@@ -297,10 +301,10 @@ class _Text(Kind):
         paragraph = self.paragraph(placed)
         # The most and the least a text can take are those of its words, whatever is in its room.
         if not extent or self.vertical(placed):
-            return paragraph.layout(extent)
+            return paragraph._set(extent)
         areas, columns = placed.state.get(threads.AREAS, ()), columned.of(placed, extent)
         if not areas and columns is None:
-            return paragraph.layout(extent)
+            return paragraph._set(extent)
         options = placed.element.options
         return columned.set_in(paragraph, extent, height, areas, columns,
                                None if columns is None else placed.settings.column_fill,
@@ -478,7 +482,7 @@ _RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\u200f\u202b\u202e\u2067\ufb1d-\ufdff
 
 def _nothing() -> typesetting.Layout:
     """What an element shows whose text is shown elsewhere, or that shows a flow no text is sent into."""
-    return typesetting._Paragraph("").layout()
+    return typesetting.Paragraph("").layout()
 
 
 def _breaks(set_text: typesetting.Layout) -> list:

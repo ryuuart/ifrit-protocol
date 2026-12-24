@@ -699,3 +699,39 @@ def test_vertical_text_stands_in_columns_from_the_right(instrument):
         text.layout("a", width=10, writing_mode="vertical-rl", font_family=instrument)
     with pytest.raises(ValueError, match="'sideways' is not a writing mode"):
         text.layout("a", writing_mode="sideways", font_family=instrument)
+
+
+HELD = [{}, {"wrap": "balance"}, {"wrap": "pretty", "align": "justify"}, {"align": "end", "indent": 7.5},
+        {"indent": 9, "hanging": True, "paragraph_spacing": 4.5}, {"max_lines": 2, "ellipsis": "."},
+        {"text_box_trim": "trim-both", "text_box_edge": "cap alphabetic"}, {"letter_spacing": -8},
+        {"spans": [(3, 9, {"font_size": 17.5})]}]
+
+
+@pytest.mark.parametrize("stated", HELD)
+def test_a_paragraph_kept_is_measured_and_set_as_a_layout_made_afresh_at_each_width(instrument, stated):
+    words = "signal steady and strong\nab cd ef"
+    how = dict(font_size=13.7, line_height=1.13, font_family=instrument, **stated)
+    kept = text.Paragraph(words, **how)
+    assert kept.text == words
+    # More widths than are remembered, forth and back, a width measured before it is set and one after.
+    widths = [None, 0, *(20.5 + 7 * step for step in range(24))]
+    for width in [*widths, *reversed(widths)]:
+        fresh = text.layout(words, width=width, **how)
+        assert kept.measure(width) == (fresh.width, fresh.height), width
+        held = kept.layout(width)
+        assert (held.lines, held.glyphs, held.overflow) == (fresh.lines, fresh.glyphs, fresh.overflow), width
+        assert kept.measure(width) == (held.width, held.height)
+
+
+def test_a_paragraph_takes_its_room_as_a_layout_does(instrument):
+    column = text.Paragraph("ab cd", font_size=10, line_height=1, writing_mode="vertical-rl", font_family=instrument)
+    assert column.measure(height=15) == (20, 12) and len(column.layout(height=15).lines) == 2
+    line = text.Paragraph("ab cd", font_size=10, line_height=1, font_family=instrument)
+    for method in ("layout", "measure"):
+        with pytest.raises(ValueError, match="give height, not width"):
+            getattr(column, method)(15)
+        with pytest.raises(ValueError, match="a height is for vertical text"):
+            getattr(line, method)(height=15)
+    assert [found.left for found in line.layout(flow=text.Flow(15)).lines] == [0, 0]
+    with pytest.raises(ValueError, match="'colour' is not a text style property"):
+        text.Paragraph("a", colour="red")

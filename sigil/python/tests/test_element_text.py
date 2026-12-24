@@ -8,7 +8,7 @@ import numpy
 import pytest
 
 from sigil import glyphs
-from sigil.elements import Tree, Shadow, Span, box, rule, span, text, var
+from sigil.elements import PAINT, Element, Kind, Shadow, Span, Tree, box, row, rule, span, text, var
 from sigil.elements.span import flat
 from sigil.elements import ink
 from sigil import text as typesetting
@@ -239,8 +239,8 @@ def test_a_text_whose_room_comes_back_to_a_length_it_had_finds_it_set(instrument
     from sigil.elements import kind as kinds
 
     lengths = []
-    set_at = typesetting._Paragraph.layout
-    monkeypatch.setattr(typesetting._Paragraph, "layout",
+    set_at = typesetting.Paragraph._set
+    monkeypatch.setattr(typesetting.Paragraph, "_set",
                         lambda paragraph, extent=None, flow=None: (lengths.append(extent), set_at(paragraph, extent, flow))[1])
     tree = Tree(400, 100, font_family=instrument, font_size=10)
     for frame in range(40):
@@ -255,10 +255,10 @@ def test_a_text_whose_room_comes_back_to_a_length_it_had_finds_it_set(instrument
 
 def test_a_changed_text_is_made_ready_once_and_set_only_at_the_lengths_layout_asks_about(instrument, monkeypatch):
     made, lengths = [], []
-    ready, set_at = typesetting._Paragraph.__init__, typesetting._Paragraph.layout
-    monkeypatch.setattr(typesetting._Paragraph, "__init__",
+    ready, set_at = typesetting.Paragraph.__init__, typesetting.Paragraph._set
+    monkeypatch.setattr(typesetting.Paragraph, "__init__",
                         lambda paragraph, text, **how: (made.append(text), ready(paragraph, text, **how))[1])
-    monkeypatch.setattr(typesetting._Paragraph, "layout",
+    monkeypatch.setattr(typesetting.Paragraph, "_set",
                         lambda paragraph, extent=None, flow=None: (lengths.append(extent), set_at(paragraph, extent, flow))[1])
     tree = Tree(200, 100, font_family=instrument, font_size=10, line_height=1.0)
     for label in ("one", "two"):
@@ -274,6 +274,49 @@ def test_a_changed_text_is_made_ready_once_and_set_only_at_the_lengths_layout_as
     tree.render(box(text("signal two", key="label"), width=45.5, padding_top=5))
     tree.paint()
     assert lengths == [45.5]
+
+
+def test_a_kind_that_keeps_a_paragraph_is_as_large_as_a_text_and_makes_its_words_ready_once_a_change(
+        instrument, monkeypatch):
+    made = []
+    ready = typesetting.Paragraph.__init__
+
+    class Label(Kind):
+        name = "label"
+        measured = True
+        declares = PAINT | {"words"}
+
+        def depends(self, placed):
+            type_ = placed.inherited
+            return placed.own["words"], {name: type_[name] for name in ("font_family", "font_size", "line_height")}
+
+        def paragraph(self, placed):
+            if "paragraph" not in placed.state:
+                words, style = placed.depends
+                placed.state["paragraph"] = typesetting.Paragraph(words, **style)
+            return placed.state["paragraph"]
+
+        def measure(self, placed, known_width, known_height, width, height):
+            room = known_width if known_width is not None else None if math.isinf(width) else width
+            wide, tall = self.paragraph(placed).measure(room)
+            return math.ceil(wide), math.ceil(tall)
+
+    label = Label()
+    words = ["signal steady", "and strong", "wonderfully so"]
+    page = lambda make, end: box(row([make(each + end, key=key) for key, each in enumerate(words)], width=130, gap=3),
+                                 make(words[0] + end, key="below"), width=61.5, align_items="start")
+    trees = [Tree(400, 200, font_family=instrument, font_size=10, line_height=1.2) for _ in range(2)]
+    for end in ("", " more"):
+        trees[0].render(page(text, end))
+        with monkeypatch.context() as patched:
+            patched.setattr(typesetting.Paragraph, "__init__",
+                            lambda paragraph, text, **how: (made.append(text), ready(paragraph, text, **how))[1])
+            trees[1].render(page(lambda each, key: Element(label, words=each, key=key), end))
+            trees[1].lay_out()
+        for key in (0, 1, 2, "below"):
+            assert trees[0].bounds(key) == trees[1].bounds(key), (end, key)
+        assert sorted(made) == sorted(each + end for each in [*words, words[0]])
+        made.clear()
 
 
 def test_what_a_text_keeps_of_how_it_was_set_is_bounded_however_its_width_moves(instrument):
@@ -314,8 +357,8 @@ def test_a_spans_color_stated_anew_is_painted_with_nothing_set_again(instrument,
     assert colours(tree) == ["#ffffff", "#ff0000", "#ffffff", "#ffffff"]
     set_before = tree.find("inked").text
     lengths = []
-    set_at = typesetting._Paragraph.layout
-    monkeypatch.setattr(typesetting._Paragraph, "layout",
+    set_at = typesetting.Paragraph._set
+    monkeypatch.setattr(typesetting.Paragraph, "_set",
                         lambda paragraph, extent=None, flow=None: (lengths.append(extent), set_at(paragraph, extent, flow))[1])
     tree.render(described("#00ff00"))
     assert colours(tree) == ["#ffffff", "#00ff00", "#ffffff", "#ffffff"] and lengths == []

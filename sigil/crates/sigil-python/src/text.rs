@@ -687,6 +687,15 @@ impl Paragraph {
             characters: Arc::clone(&self.characters),
         })
     }
+
+    /// The width and the height `layout` comes to at `width`, with no glyph
+    /// placed where the lines alone say them.
+    #[pyo3(signature = (fonts, width=None))]
+    fn measure(&self, fonts: &Fonts, width: Option<f32>) -> PyResult<(f32, f32)> {
+        let mut fonts = fonts.setting()?;
+        let mut text = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(text.size(width, &mut fonts))
+    }
 }
 
 /// Text after setting.
