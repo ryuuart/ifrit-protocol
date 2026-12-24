@@ -244,7 +244,7 @@ def taskbar(glow):
         background=linear_gradient(white(0.26), white(0.08), white(0.16)),
     )
     # A glint low in the bar: the light goes through grey on its way to the dark at the foot.
-    glint = [((1 - share, 1 - share, 1 - share, 0.18 * share), 0.55 + 0.45 * share) for share in (0, 0.25, 0.5, 0.75, 1)]
+    glint = [((1 - down, 1 - down, 1 - down, 0.18 * down), 0.55 + 0.45 * down) for down in (0, 0.25, 0.5, 0.75, 1)]
     light = linear_gradient((white(0.22), 0), (white(0.05), 0.08), *glint)
     return row(
         start_button(glow), running, box(flex_grow=1),
