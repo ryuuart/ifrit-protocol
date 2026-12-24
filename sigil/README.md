@@ -558,6 +558,7 @@ a page or a world holds it and returns it.
 | `tategaki.py` | a Japanese paragraph in columns, upright characters, Latin on its side and two-digit numbers set across, settling a character at a time |
 | `paragraph_sheet.py` | seven controls over a block of text: leading, room between blocks, indents, justification, tab stops, where a frame seats its lines, upright columns |
 | `lines_and_forms.py` | lines under, over and through type and whose they are, letters leant, narrowed and thickened by hand, a face's other forms, case, raised spans, and a grade that swells letter by letter |
+| `breaks_and_paragraphs.py` | where a word breaks and what holds a hyphen back, what is left of white space, which way a text reads, indents, tab stops and their leaders, lines kept to a step, and justifying within limits |
 | `annotated_margin.py` | numbers, notes, a rule and meters placed beside a text from the type as it was laid out |
 | `elastic_type.py` | two elastic moves run letter by letter and on the whole word, over plots of their keyframes |
 | `karaoke_wipe.py` | a sung line whose colour crosses letter by letter while a ball hops word by word |
