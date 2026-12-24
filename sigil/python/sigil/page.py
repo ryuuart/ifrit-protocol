@@ -34,7 +34,7 @@ from .color import css as color_text
 from .compositor import is_maker
 from .draw import Graphics
 from .geometry import Transform
-from .painter import Painter
+from .painter import Painter, extent
 from .reconcile import pair
 
 __all__ = [
@@ -241,7 +241,8 @@ def image(source, **properties) -> Element:
     """
     if not isinstance(source, _native.Image) and not is_maker(source):
         raise TypeError(f"image() shows an Image or a maker, not {source!r}")
-    return canvas(_Showing(source), **{"width": source.width, "height": source.height, **properties})
+    width, height = extent(source)
+    return canvas(_Showing(source), **{"width": width, "height": height, **properties})
 
 
 class _Showing:
@@ -258,7 +259,7 @@ class _Showing:
         if not isinstance(shown, _native.Picture):
             graphics.image(shown, 0, 0, graphics.width, graphics.height)
         else:
-            graphics._stretch(shown, (source.width, source.height), graphics.width, graphics.height)
+            graphics._stretch(shown, extent(source), graphics.width, graphics.height)
 
 
 def html(markup: str, tag: str = "div", **properties) -> Element:

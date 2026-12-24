@@ -37,7 +37,7 @@ from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil.draw import Graphics
 from sigil.geometry import Transform
-from sigil.painter import Painter
+from sigil.painter import Painter, extent
 from . import breaks, clean
 from . import columns as columned
 from . import lettering
@@ -565,7 +565,19 @@ class _Image(Kind):
 
     @staticmethod
     def natural(source) -> tuple[float, float]:
-        return (float(getattr(source, "width", 0.0)), float(getattr(source, "height", 0.0)))
+        """How large ``source`` is by itself, none for a composition, or a refusal of what an image element cannot show."""
+        if isinstance(source, _native.Image):
+            return (float(source.width), float(source.height))
+        if isinstance(source, composition.Node):
+            return (0.0, 0.0)
+        if composition.is_maker(source):
+            return extent(source)
+        if isinstance(source, _native.Picture):
+            raise TypeError("image() is not given a Picture, which has no size of its own to be shown at: give it the "
+                            "graphics, the tree or the page that drew it, or draw it in "
+                            "canvas(lambda graphics: graphics.draw(picture))")
+        raise TypeError(f"image() shows an Image, a maker or a composition, not {source!r}: a file or an array is read "
+                        f"with sigil.io.image")
 
     def depends(self, placed) -> object:
         return self.natural(placed.element.content)
@@ -618,11 +630,9 @@ class _Image(Kind):
             else:
                 graphics.image(source, *room)
             return
-        is_maker = callable(getattr(source, "_paint", None))
         # With no frame at work it is painted at the time the tree was last told, as the tree itself is.
-        made = Painter.current(placed._tree._time or 0.0).content(source) if is_maker else source
-        if not isinstance(made, (_native.Image, _native.Picture, composition.Node)):
-            raise TypeError(f"an image element shows an image, a maker or a composition, not {source!r}")
+        made = (source if isinstance(source, _native.Image)
+                else Painter.current(placed._tree._time or 0.0).content(source))
         if not isinstance(made, _native.Image):
             self._only_images(placed, source)
         natural, own = placed.depends, placed.own

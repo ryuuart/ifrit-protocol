@@ -25,6 +25,7 @@ from . import text as typesetting
 from ._native import Gradient, Image, Path, Pattern, Picture, check_paint
 from .color import in_range
 from .geometry import IDENTITY, Transform, coefficients
+from .painter import extent
 
 if TYPE_CHECKING:
     from typing_extensions import Buffer
@@ -596,8 +597,9 @@ class Graphics:
         if not isinstance(image, Image) and (source is not None or image_rendering != "auto"):
             raise TypeError(f"image() takes a source and an image_rendering for an Image, not for {_named(image)}")
         if composition.is_maker(image):
-            width = image.width if width is None else width
-            height = image.height if height is None else height
+            if width is None or height is None:
+                across, down = extent(image)
+                width, height = across if width is None else width, down if height is None else height
             image = composition.Shown(image)
         if isinstance(image, composition.Node):
             if width is None or height is None:
@@ -607,6 +609,9 @@ class Graphics:
             self.picture.surface(named, width, height,
                                  coefficients(self._state.transform @ Transform.translate(x, y)), opacity)
             return
+        if not isinstance(image, Image):
+            raise TypeError(f"image() draws an Image, a composition or a maker, not {_named(image)}"
+                            + (": draw() draws a Picture" if isinstance(image, Picture) else ""))
         if source is None:
             across, down = image.width, image.height
         else:

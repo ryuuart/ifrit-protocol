@@ -1,9 +1,14 @@
 """What an element shows that something else made: another tree, a page, a graphics or a maker of a sketch's own."""
 
+import re
+
+import numpy
 import pytest
 
-from sigil import Graphics, render_cpu
-from sigil.elements import Tree, box, image
+from sigil import Graphics, Session, render_cpu, sketch
+from sigil.compositor import stack
+from sigil.elements import Element, Tree, box, image
+from sigil.elements.kind import IMAGE
 from sigil.page import Page, div
 from sigil.page import image as page_image
 
@@ -127,3 +132,112 @@ def test_a_guest_that_stays_within_its_size_is_drawn_with_no_layer_round_it():
     drawn = Graphics(100, 60)
     drawn.draw(guest)
     assert tree.picture(image(guest, width=40, height=20)).transcript() == drawn.finish().transcript()
+
+
+# -- what cannot be shown is refused where it is written ----------------------
+
+
+PICTURE = spilling_graphics().finish()
+
+
+@pytest.mark.parametrize("source, told", [
+    ("portrait.png", "'portrait.png': a file or an array is read with sigil.io.image"),
+    (None, "None: a file"), (numpy.zeros((4, 4)), "a file or an array is read"),
+    (PICTURE, "image() is not given a Picture, which has no size of its own")], ids=["path", "none", "array", "picture"])
+def test_an_image_element_refuses_what_it_cannot_show_where_it_is_written(source, told):
+    with pytest.raises(TypeError, match=re.escape(told)):
+        image(source)
+    with pytest.raises(TypeError, match=re.escape(told)):
+        image(source, width=20, height=20)
+    tree = Tree(40, 40, fill="white")
+    tree.render(image(Graphics(20, 20), key="shown"))
+    if source is not None:
+        with pytest.raises(TypeError, match=re.escape(told)):
+            tree.find("shown").set(content=source)
+        # An element made of the kind itself is refused as it is described.
+        with pytest.raises(TypeError, match=re.escape(told)):
+            Tree(40, 40).render(Element(IMAGE, content=source))
+    tree.find("shown").set(content=spilling_graphics())
+    assert render_cpu(tree.paint(), 40, 40).pixel(10, 10) == RED
+
+
+def test_a_composition_is_shown_in_the_room_the_element_declares():
+    tree = Tree(40, 40)
+    tree.render([image(stack(Graphics(20, 20)), key="unsized", align_self="flex-start"),
+                 image(stack(Graphics(20, 20)), key="sized", width=30, height=10)])
+    assert tree.bounds("unsized")[2:] == (0, 0) and tree.bounds("sized")[2:] == (30, 10)
+
+
+# -- a maker of a sketch's own that lacks something ---------------------------
+
+
+class Maker:
+    """A maker that answers what it was made with."""
+
+    width = height = 10
+
+    def __init__(self, answers=None, **sizes):
+        self.answers = answers
+        self.__dict__.update(sizes)
+
+    def _paint(self, painter):
+        return self.answers
+
+
+class NoSize:
+    def _paint(self, painter):
+        return PICTURE
+
+
+@pytest.mark.parametrize("shows", [
+    image, page_image, lambda maker: Graphics(40, 40).image(maker, 0, 0)], ids=["element", "page", "graphics"])
+@pytest.mark.parametrize("maker, told", [
+    (NoSize(), "a NoSize has no 'width'"), (Maker(width=None), "'Maker.width' takes a number of units from zero"),
+    (Maker(height="tall"), "'Maker.height' takes a number of units from zero"), (Maker(width=-4), "'Maker.width'"),
+    (Maker(height=float("nan")), "'Maker.height'")], ids=["none", "nothing", "text", "negative", "nan"])
+def test_a_maker_with_no_size_is_refused_where_it_is_given_by_its_class(shows, maker, told):
+    with pytest.raises((TypeError, ValueError), match=re.escape(told)):
+        shows(maker)
+
+
+def test_a_maker_of_no_width_shows_nothing():
+    maker = Maker(PICTURE, width=0)
+    tree = Tree(40, 40, fill="white")
+    tree.render(image(maker, width=20, height=20))
+    assert render_cpu(tree.paint(), 40, 40).pixel(10, 10) == WHITE
+    page = Page(40, 40, stylesheet="body { margin: 0; background: white }")
+    page.render(page_image(maker, display="block", width=20, height=20))
+    page.update()
+    assert render_cpu(page.paint(), 40, 40).pixel(10, 10) == WHITE
+
+
+@pytest.mark.parametrize("answers", [None, Graphics(4, 4), "red"], ids=["nothing", "a graphics", "text"])
+def test_a_maker_that_answers_no_picture_is_refused_by_its_class_and_the_tree_goes_on(answers):
+    told = "a Maker painted .*: what a maker's '_paint' answers is a Picture"
+    maker = Maker(answers)
+    tree = Tree(40, 40, fill="white")
+    tree.render(image(maker))
+    with pytest.raises(TypeError, match=told):
+        tree.paint()
+    page = Page(40, 40)
+    page.render(page_image(maker))
+    with pytest.raises(TypeError, match=told):
+        page.update()
+
+    @sketch(size=(40, 40))
+    class Shows:
+        def draw(self):
+            return maker
+
+    with pytest.raises(TypeError, match=told):
+        Session(Shows).frame(0)
+    maker.answers = PICTURE
+    assert render_cpu(tree.paint(), 40, 40).pixel(5, 5) == RED
+
+
+def test_a_graphics_is_told_what_it_cannot_draw_as_an_image():
+    graphics = Graphics(40, 40)
+    with pytest.raises(TypeError, match=r"image\(\) draws an Image, a composition or a maker, not 'portrait.png'"):
+        graphics.image("portrait.png")
+    with pytest.raises(TypeError, match=r"draw\(\) draws a Picture"):
+        graphics.image(PICTURE, 0, 0, 10, 10)

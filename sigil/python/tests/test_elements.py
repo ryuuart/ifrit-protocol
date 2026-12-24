@@ -774,9 +774,8 @@ def test_an_image_element_takes_its_source_size_and_shows_a_maker():
     shown = tree.picture().transcript()
     assert shown.count("#336699") == 2
 
-    tree.render(image(object(), width=10, height=10))
-    with pytest.raises(TypeError, match="an image element shows an image, a maker or a composition"):
-        tree.paint()
+    with pytest.raises(TypeError, match="shows an Image, a maker or a composition"):
+        image(object(), width=10, height=10)
 
 
 def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_device):
@@ -1100,8 +1099,8 @@ def test_an_element_is_painted_by_the_steps_it_states():
         box(paint="red")
     with pytest.raises(TypeError, match="'shadow' takes a Shadow or a list of them"):
         paint.shadow((0, 4, 8))
-    with pytest.raises(TypeError, match="a border's width is a number of zero or more"):
-        paint.border("#00ff00", "thick")
+    with pytest.raises(ValueError, match="'border_width' takes a width of zero or more, and -1 is below 0"):
+        paint.border("#00ff00", -1)
 
 
 def test_what_an_author_draws_of_an_element_starts_in_its_ink_and_type_whether_a_step_a_canvas_or_a_kind(instrument):
@@ -1966,7 +1965,7 @@ def test_a_maker_takes_by_name_what_it_does_not_give_an_element_itself_and_refus
         ["a"], {"b": 1}, "c", {"width": 3})
     assert box("a", content="b").content == "b"
     for make in (lambda: box(children=[]), lambda: row(kind=1), lambda: text("a", content="b"),
-                 lambda: image("a.png", content="b")):
+                 lambda: image(Graphics(4, 4), content="b")):
         with pytest.raises(TypeError, match="got multiple values for"):
             make()
 

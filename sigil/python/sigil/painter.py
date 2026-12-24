@@ -44,11 +44,12 @@ from typing import TYPE_CHECKING, Iterator
 
 from . import _native
 from . import compositor as composition
+from ._length import number
 
 if TYPE_CHECKING:
     from ._native import _Source
 
-__all__ = ["Names", "Painter", "Sized", "Staged", "sources"]
+__all__ = ["Names", "Painter", "Sized", "Staged", "extent", "sources"]
 
 
 class Names:
@@ -159,6 +160,20 @@ class Names:
             self._take(known[0])
         known[1] = self.frame
         return known[0]
+
+
+def extent(maker) -> tuple[float, float]:
+    """How many units wide and high ``maker`` says its surface is, refused naming its class where it says none."""
+    sizes = []
+    for name in ("width", "height"):
+        try:
+            size = getattr(maker, name)
+        except AttributeError:
+            raise TypeError(f"a {type(maker).__name__} has no '{name}': a maker something else shows says how large "
+                            f"its surface is, by its 'width' and its 'height' in units") from None
+        sizes.append(number(f"{type(maker).__name__}.{name}", size, "a number of units from zero", least=0.0))
+    return tuple(sizes)
+
 
 # The painters at work, innermost last, so that a maker shown inside a
 # page finds the painter painting the page.
@@ -330,6 +345,9 @@ class Painter:
                     painted = maker._paint(self)
         finally:
             self._open.pop()
+        if not isinstance(painted, _MADE):
+            raise TypeError(f"a {type(maker).__name__} painted {painted!r}: what a maker's '_paint' answers is a "
+                            f"Picture, such as a graphics' finish(), an Image or a texture")
         self._painted[key] = painted
         # Kept so that no other object takes the same id while this painter remembers it.
         self._kept.append(maker)
@@ -384,6 +402,10 @@ class Staged:
         graphics device they share, at the world's own scale on top.
         """
         return self.world._stage(self.lowered, self.wears, scale * self.world.scale)
+
+
+# What a maker may make: a drawing, pixels, a world's scene or a composition with its size.
+_MADE = (_native.Picture, _native.Image, _native.Texture, Staged, composition.Composed)
 
 
 def sources(surfaces: dict[str, object], scale: float) -> dict[str, _Source]:

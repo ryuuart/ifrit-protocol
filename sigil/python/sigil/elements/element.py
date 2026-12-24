@@ -122,6 +122,8 @@ class Element:
             if name in self.options:
                 raise TypeError(f"'{name}' is given to {self.kind.name}(...) where it is described, not set: "
                                 f"it is one of its kind's own settings that are not declarations")
+        if content is not None and self.kind is IMAGE:
+            IMAGE.natural(content)
         classes = declared.pop("classes", self.classes)
         sheet = declared.pop("sheet", self.sheet)
         restated = Element(self.kind, self.children, key=self.key, paint=self.painters,
@@ -508,8 +510,16 @@ def image(source, **declared) -> Element:
     """An image, or what a maker makes, stretched over the element's content.
 
     With no size declared the element is as large as the source: an
-    image's pixels, or the ``width`` and ``height`` a maker has.
+    image's pixels, or the ``width`` and ``height`` a maker has; but
+    where the box it is in stretches what it holds, as a box does across
+    itself unless it says otherwise, the element is stretched to it, and
+    keeps the source's shape. ``align_self="flex-start"`` on it, or
+    ``align_items="flex-start"`` on the box, leaves it at the source's
+    size. A composition has no size, and is made at that of the room the
+    element declares. A file or an array is read with
+    :func:`sigil.io.image`, and anything else is refused here.
     """
+    IMAGE.natural(source)
     return _described(_new(Element), IMAGE, None, source, None, declared)
 
 
