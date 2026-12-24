@@ -417,28 +417,78 @@ _ASIDE = _HELD | border.JOINED | {"transition"}
 _SEVERAL = border._WHOLE.keys() | {"transition"}
 
 
-# What the declarations of an element were read as where one of them states several, such as ``border``, by what
-# :func:`_written_as` answers. That is all they were read from and cannot change, so an entry is never stale, and is
-# let go only as the store makes room. Elements share the dicts in it, which nobody writes to.
+# The declarations that say something of one another: which of these stand, and as what, is known of them together.
+# What any other is read as depends on none of them.
+_JOINED = border.JOINED | border._OVER | {"transition"} | transition.READ.keys()
+
+# What the joined declarations of an element were read as, by what :func:`_read_joined` finds them by. That is all they
+# were read from and cannot change, so an entry is never stale, and is let go only as the store makes room. Elements
+# share the dicts in it, which nobody writes to.
 _READ_AS = Kept(4096)
 _FIXED = frozenset({str, int, float, bool, type(None)})
 
 
-def _written_as(kind: Kind, declared: dict) -> tuple | None:
-    """What declarations are read from, to find again what they were read as; ``None`` where that is not kept.
+def _read_joined(kind: Kind, joined: dict) -> tuple | None:
+    """What :data:`_JOINED` declarations are read as, once for each way they are written; ``None`` where that is not kept.
 
-    It is the names the kind declares, the names given in their order, the
-    values, and the class of each, since ``1``, ``1.0`` and ``True`` are
-    equal and are not read alike. Only text, numbers and ``None`` cannot
-    change, so a set with any other value has none; nor has one with a zero
-    that has a point, which equals the zero below nothing.
+    Answered are the declarations, each that states several named by
+    those, the layout settings, own and inherited declarations they come
+    to, and whether one holds an em or a rem. They are found by the names
+    the kind declares, the names given in their order, the values, and the
+    class of each, since ``1``, ``1.0`` and ``True`` are equal and are not
+    read alike. Only text, numbers and ``None`` cannot change, so a set
+    with any other value is not kept; nor is one with a zero that has a
+    point, which equals the zero below nothing.
     """
-    values = tuple(declared.values())
+    values = tuple(joined.values())
     given = tuple([value.__class__ for value in values])
     if (not _FIXED.issuperset(given) or kind.declares.__class__ is not frozenset
             or 0.0 in values and any(value == 0.0 and value.__class__ is float for value in values)):
         return None
-    return (kind.declares, tuple(declared), values, given)
+    written_as = (kind.declares, tuple(joined), values, given)
+    found = _READ_AS[written_as]
+    if found is None:
+        declared = transition.expanded(border.expanded(joined, False), False)
+        settings, own, inherited, relative = style.declarations(kind, declared)[:4]
+        found = (declared, border.settled(settings, own), own, inherited, relative)
+        _READ_AS.put(written_as, found)
+    return found
+
+
+def _read_apart(kind: Kind, declared: dict) -> tuple | None:
+    """Declarations some of which say something of one another, read as those and the others beside them.
+
+    Answered are the five :func:`_read_joined` answers, of all of them,
+    with what :func:`~sigil.elements.style.declarations` says of when they
+    are known and what tells apart the makers and functions among them; or
+    ``None``, for them to be read together as they were written, where the
+    joined are not kept, where one follows a signal, which is held as it
+    was written, and where one is wrong, so that the first is the one
+    refused.
+    """
+    joined: dict = {}
+    others: dict = {}
+    for name, value in declared.items():
+        if name in _JOINED:
+            joined[name] = value
+        else:
+            others[name] = value
+    try:
+        read = _read_joined(kind, joined)
+        if read is None or not others:
+            return read and (*read, 0, None)
+        settings, own, inherited, relative, simple, varies = style.declarations(kind, others)
+    except (TypeError, ValueError):
+        return None
+    if varies == variable.FOLLOWS:
+        return None
+    return (_together(read[0], others), _together(read[1], settings), _together(read[2], own),
+            _together(read[3], inherited), read[4] or relative, varies, None if simple else live(others))
+
+
+def _together(some: dict, others: dict) -> dict:
+    """Two groups of declarations that share no name as one: the very dict of one where the other has none."""
+    return {**some, **others} if some and others else some or others
 
 
 def _described(element: Element, kind: Kind, children: tuple | None, content, options, declared: dict,
@@ -534,12 +584,14 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # layout's to read, with the sizes the tree hands it. What takes a
     # variable is bound to its value there too.
     #
-    # One that states several takes the most reading, so a set with one is
-    # read once for each way it is written. Any other set is read in less
-    # than it takes to look the whole of it up.
-    written_as = None if plain or layout is not None else _written_as(kind, declared)
-    if written_as is not None and (found := _READ_AS[written_as]) is not None:
-        (element._declared, element._settings, element._own, element._inherited, relative, element._varies) = found
+    # Those that say something of one another take the most reading, and
+    # are seldom written anew where others change, so they are read apart,
+    # once for each way they are written, and the others beside them.
+    read = None if plain or layout is not None else _read_apart(kind, declared)
+    if read is not None:
+        element._declared, element._settings, element._own, element._inherited, relative, element._varies, given = read
+        if given:
+            asked = [*(asked or ()), *given]
         element._unresolved = (relative or content is not None and content.__class__ is not str
                                and isinstance(content, Span) and content._unresolved)
     elif declared or layout is not None:
@@ -573,8 +625,6 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         if not plain or layout is not None:
             settings = border.settled(settings, own)
         element._settings, element._own, element._inherited = settings, own, inherited
-        if written_as is not None:
-            _READ_AS.put(written_as, (declared, settings, own, inherited, relative, element._varies))
         element._unresolved = (relative or content is not None and content.__class__ is not str
                                and isinstance(content, Span) and content._unresolved)
     else:
