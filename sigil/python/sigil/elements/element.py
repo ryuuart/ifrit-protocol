@@ -18,9 +18,10 @@ from . import border, covering, following, style, transition, variable
 from . import span as spans
 from .asked import live, told
 from .held import held, typed, without
+from .kept import Kept
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .paint import Step
-from .selector import _NONE as _NO_CLASSES, classes as class_names
+from .selector import _CLASSES, _NONE as _NO_CLASSES, classes as class_names
 from .sheet import Sheet
 from .span import _UNORDERED, Span, _unordered, flat
 
@@ -416,24 +417,44 @@ _ASIDE = _HELD | border.JOINED | {"transition"}
 _SEVERAL = border._WHOLE.keys() | {"transition"}
 
 
+# What the declarations of an element were read as where one of them states several, such as ``border``, by what
+# :func:`_written_as` answers. That is all they were read from and cannot change, so an entry is never stale, and is
+# let go only as the store makes room. Elements share the dicts in it, which nobody writes to.
+_READ_AS = Kept(4096)
+_FIXED = frozenset({str, int, float, bool, type(None)})
+
+
+def _written_as(kind: Kind, declared: dict) -> tuple | None:
+    """What declarations are read from, to find again what they were read as; ``None`` where that is not kept.
+
+    It is the names the kind declares, the names given in their order, the
+    values, and the class of each, since ``1``, ``1.0`` and ``True`` are
+    equal and are not read alike. Only text, numbers and ``None`` cannot
+    change, so a set with any other value has none; nor has one with a zero
+    that has a point, which equals the zero below nothing.
+    """
+    values = tuple(declared.values())
+    given = tuple([value.__class__ for value in values])
+    if (not _FIXED.issuperset(given) or kind.declares.__class__ is not frozenset
+            or 0.0 in values and any(value == 0.0 and value.__class__ is float for value in values)):
+        return None
+    return (kind.declares, tuple(declared), values, given)
+
+
 def _described(element: Element, kind: Kind, children: tuple | None, content, options, declared: dict,
                paint=None, key=None, layout=None, classes=None, sheet=None) -> Element:
     """Fills in ``element``, made and still empty, from what it was given, and answers it as it stays.
 
     ``children`` is what was given, not yet opened. ``declared`` is the
     dict the keywords were gathered in for this one element, and becomes
-    the element's; a maker leaves the key, the classes and the rest of
-    what is no declaration in it, to be taken out here. A maker gives
+    the element's; a maker leaves a layout, a sheet and steps of paint in
+    it, which are no declarations, to be taken out here. A maker gives
     ``None`` for ``children``, ``content`` and ``options`` where it says
     nothing of them, and its keywords may then name them.
     """
     # Whether every keyword left is a declaration that says nothing of another.
     plain = True
     if declared:
-        if "key" in declared:
-            key = declared.pop("key")
-        if "classes" in declared:
-            classes = declared.pop("classes")
         if "layout" in declared:
             layout = declared.pop("layout")
         if "sheet" in declared:
@@ -512,7 +533,16 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # to units where it places the element. Its layout settings are the
     # layout's to read, with the sizes the tree hands it. What takes a
     # variable is bound to its value there too.
-    if declared or layout is not None:
+    #
+    # One that states several takes the most reading, so a set with one is
+    # read once for each way it is written. Any other set is read in less
+    # than it takes to look the whole of it up.
+    written_as = None if plain or layout is not None else _written_as(kind, declared)
+    if written_as is not None and (found := _READ_AS[written_as]) is not None:
+        (element._declared, element._settings, element._own, element._inherited, relative, element._varies) = found
+        element._unresolved = (relative or content is not None and content.__class__ is not str
+                               and isinstance(content, Span) and content._unresolved)
+    elif declared or layout is not None:
         if not plain:
             written = declared
             try:
@@ -543,6 +573,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         if not plain or layout is not None:
             settings = border.settled(settings, own)
         element._settings, element._own, element._inherited = settings, own, inherited
+        if written_as is not None:
+            _READ_AS.put(written_as, (declared, settings, own, inherited, relative, element._varies))
         element._unresolved = (relative or content is not None and content.__class__ is not str
                                and isinstance(content, Span) and content._unresolved)
     else:
@@ -565,6 +597,25 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                       [child._whole for child in children] if children else None)
     # Made: from here on it refuses to change.
     element.__class__ = made
+    return element
+
+
+def _undeclared(kind: Kind, children: tuple, content: str | None, options, key, classes: str | None) -> Element:
+    """An element given nothing but a key, class names in one text, and plain text or finished children.
+
+    Most elements are given no more, and are filled in straight: each slot
+    holds what :func:`_described` has there of the same.
+    """
+    element = _new(Element)
+    element.kind, element.children, element.content, element.options = kind, children, content, options
+    element.key = key
+    element.classes = named = _NO_CLASSES if classes is None else _CLASSES[classes] or class_names(classes)
+    element.sheet = element.painters = element._typed = element._asked = None
+    element._declared = element._settings = element._own = element._inherited = style.NOTHING
+    element._unresolved, element._varies = False, 0
+    element._whole = (kind, key, content, named, None, options, style.NOTHING, None, None, None,
+                      [child._whole for child in children] if children else None)
+    element.__class__ = _Made
     return element
 
 
@@ -613,26 +664,33 @@ def _gather(children, gathered: list) -> None:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
 
 
-def box(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children stack downward."""
-    return _described(_new(Element), BOX, children, None, None, declared, paint)
+    if (not declared and paint is None and (classes is None or classes.__class__ is str)
+            and (key is None or key.__class__ is str or key.__class__ is int)):
+        for child in children:
+            if child.__class__ is not _Made:
+                break
+        else:
+            return _undeclared(BOX, children, None, _NO_OPTIONS, key, classes)
+    return _described(_new(Element), BOX, children, None, None, declared, paint, key, None, classes)
 
 
 #: A box whose children stack downward, named for what it does.
 column = box
 
 
-def row(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def row(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children run across."""
-    return _described(_new(Element), ROW, children, None, None, declared, paint)
+    return _described(_new(Element), ROW, children, None, None, declared, paint, key, None, classes)
 
 
-def grid(*children, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
-    return _described(_new(Element), GRID, children, None, None, declared, paint)
+    return _described(_new(Element), GRID, children, None, None, declared, paint, key, None, classes)
 
 
-def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
+def text(*parts, key=None, classes=None, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str | None = None,
          indent: float | str = 0.0, hanging: bool = False, writing_mode: str = "horizontal-tb",
          paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
          by: Literal["glyphs", "words", "lines"] = "glyphs", **declared) -> Element:
@@ -681,11 +739,14 @@ def text(*parts, wrap: str = "wrap", max_lines: int | None = None, ellipsis: str
                else MappingProxyType(_text_options(wrap, max_lines, ellipsis, indent, hanging, writing_mode,
                                                   paragraph_spacing, move, by)))
     if len(parts) == 1 and parts[0].__class__ is str:
-        return _described(_new(Element), TEXT, None, parts[0], options, declared)
+        if (not declared and options is _TEXT_AS_UNASKED and (classes is None or classes.__class__ is str)
+                and (key is None or key.__class__ is str or key.__class__ is int)):
+            return _undeclared(TEXT, (), parts[0], options, key, classes)
+        return _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
     content = Span(*parts)
     if content._follows:
-        return _following(_described(_new(Element), TEXT, None, content, options, declared))
-    return _described(_new(Element), TEXT, None, _worded(content), options, declared)
+        return _following(_described(_new(Element), TEXT, None, content, options, declared, None, key, None, classes))
+    return _described(_new(Element), TEXT, None, _worded(content), options, declared, None, key, None, classes)
 
 
 def _worded(spanned: Span) -> str | Span:
@@ -700,7 +761,8 @@ _TEXT_AS_UNASKED = MappingProxyType({"wrap": "wrap", "max_lines": None, "ellipsi
                                      "move": None, "by": "glyphs"})
 
 
-def canvas(draw: Callable, *, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None,
+           **declared) -> Element:
     """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content.
 
     The graphics starts in the type and ink of the element: its fill is
@@ -708,12 +770,12 @@ def canvas(draw: Callable, *, paint: Step | Sequence[Step] | None = None, **decl
     text there would have. Everything else is as a new graphics has it.
     """
     if draw.__class__ in following.LIVE:
-        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint))
+        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes))
     CANVAS.check_content(draw)
-    return _described(_new(Element), CANVAS, None, draw, None, declared, paint)
+    return _described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes)
 
 
-def image(source, *, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
+def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """An image, or what a maker makes, stretched over the element's content.
 
     With no size declared the element is as large as the source: an
@@ -727,9 +789,9 @@ def image(source, *, paint: Step | Sequence[Step] | None = None, **declared) -> 
     :func:`sigil.io.image`, and anything else is refused here.
     """
     if source.__class__ in following.LIVE:
-        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint))
+        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
     IMAGE.check_content(source)
-    return _described(_new(Element), IMAGE, None, source, None, declared, paint)
+    return _described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes)
 
 
 def each(items: Iterable, component: Callable) -> list[Element]:

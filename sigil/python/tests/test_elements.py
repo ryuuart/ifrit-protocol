@@ -1690,8 +1690,8 @@ def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_
         with pytest.raises(TypeError, match=f"^in the rule '.x': '{name}' is given to an element itself, not a "
                                             f"declaration a rule states: .*{sentence}"):
             rule(".x", **{name: 1})
-    # Every option text(...) takes beside its declarations.
-    for name in text.__kwdefaults__:
+    # Every option text(...) takes beside its declarations and what any element is given.
+    for name in text.__kwdefaults__.keys() - {"key", "classes"}:
         with pytest.raises(TypeError, match=rf"^'{name}' is given to text\(\.\.\.\) where it is described, not set"):
             tree.find("text").set(**{name: 1})
         with pytest.raises(TypeError, match=rf"^in the rule 'text.x': '{name}' is given to text\(\.\.\.\) itself, "

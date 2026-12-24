@@ -20,6 +20,8 @@ does what a stronger rule or the element itself states over a weaker one.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from sigil import _length as lengths
 from . import ink
 from .covering import SIDES as _SIDED
@@ -162,6 +164,10 @@ def _three(name: str, value) -> tuple:
     return (stated.get("width", WIDTHS["medium"]), stated.get("style", "solid"), stated.get("color", ink.CURRENT))
 
 
+# The same of a text, which always states the same three: by the name and the text, the last ones asked for.
+_three_of_text = lru_cache(maxsize=1024)(_three)
+
+
 def expanded(declared: dict, taking: bool = True) -> dict:
     """Declarations with each that states three named by the three, and no side's that a later one took the place of.
 
@@ -176,7 +182,8 @@ def expanded(declared: dict, taking: bool = True) -> dict:
         if value is None and not taking:
             continue
         if name in _WHOLE:
-            three = (None, None, None) if value is None else _three(name, value)
+            three = ((None, None, None) if value is None
+                     else (_three_of_text if value.__class__ is str else _three)(name, value))
             for each, part in zip(_WHOLE[name], three):
                 _put(stated, each, part)
         else:

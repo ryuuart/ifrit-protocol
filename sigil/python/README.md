@@ -1020,7 +1020,9 @@ rule, write it as a keyword, beside the object or without one. A setting
 the element states, by its keywords or a rule, beats the same setting its
 kind starts from, under any layout. CSS text the box layout has read once is
 not read again while it is kept, and it keeps a bounded number, so a length that changes every frame
-is read once a frame and does not grow what it keeps.
+is read once a frame and does not grow what it keeps. The keywords of an
+element one of which states several, such as `border` or `transition`,
+are read once in the same way for each set of text and numbers written.
 
 Declarations shared by many elements are written once, in rules. Every
 element takes `classes=`: names in one text separated by spaces, or a

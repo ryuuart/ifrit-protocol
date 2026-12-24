@@ -159,6 +159,10 @@ def _shorthand(value) -> tuple:
     return tuple(zip(*changes))
 
 
+# The same of a text, which always states the same five: by the text, the last ones asked for.
+_shorthand_of_text = lru_cache(maxsize=1024)(_shorthand)
+
+
 def _refuse(value):
     raise ValueError(f"'transition' takes a name, a duration, an easing and a delay for each change, such as "
                      f"'opacity 300ms ease-out, translate_y 1s', not {value!r}")
@@ -176,7 +180,9 @@ def expanded(declared: dict, taking: bool = True) -> dict:
         if value is None and not taking:
             continue
         if name == "transition":
-            for each, part in zip(READ, (None,) * 5 if value is None else _shorthand(value)):
+            five = ((None,) * 5 if value is None
+                    else (_shorthand_of_text if value.__class__ is str else _shorthand)(value))
+            for each, part in zip(READ, five):
                 stated.pop(each, None)
                 stated[each] = part
         else:
