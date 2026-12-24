@@ -450,13 +450,15 @@ run by its path:
 hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window
 ```
 
-Every sketch is a class under `@sketch`. One that draws only with verbs
-draws on the canvas the session lends and returns nothing; one that shows
-a page or a world holds it and returns it.
+A sketch is a class under `@sketch`, whose `draw` is asked for every frame, or
+a function, whose body runs once. A class that draws only with verbs draws on
+the canvas the session lends and returns nothing; one that shows a page or a
+world holds it and returns it.
 
 | Sketch | What it shows |
 | --- | --- |
 | `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
+| `hello_function.py` | the same circle and greeting as a function: elements made once, and a canvas drawn in every frame because it reads the time |
 | `hello_cards.py` | three cards, a wave the pen draws every frame and a number that counts, on one page |
 | `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
 | `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |
