@@ -189,16 +189,21 @@ class Painter:
 
     ``live`` says the frame is drawn on the graphics device at
     ``pixel_ratio``, as one of a run of frames shown as they come.
+    ``waits`` says that what is still on its way, as a frame of a video is
+    until it has been decoded, is waited for, as a still does; without it
+    whatever is there already is shown.
     """
 
     def __init__(self, time: float | None = 0.0, pixel_ratio: float = 1.0, *, canvas=None, names: Names | None = None,
-                 live: bool = False):
+                 live: bool = False, waits: bool = True):
         self.time = 0.0 if time is None else float(time)
         #: Whether :attr:`time` was told, and is not 0 for want of one.
         self.told = time is not None
         self.pixel_ratio = float(pixel_ratio)
         #: Whether the frame is drawn on the graphics device at :attr:`pixel_ratio`, one of a run shown as they come.
         self.live = bool(live)
+        #: Whether what is still on its way is waited for.
+        self.waits = bool(waits)
         #: What each maker shown in the composition made, by its name.
         self.surfaces: dict[str, object] = {}
         #: The parts each surface shows as surfaces of their own, by the

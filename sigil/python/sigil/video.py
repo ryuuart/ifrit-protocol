@@ -189,7 +189,7 @@ class Video:
             self._painter, self._turn = weakref.ref(painter), self._turn + 1
         self._stand(painter.time if painter.told else self._shown)
         at = self._playback.current_time(self._shown) if time is None else self._playback.within(time)
-        turn, wait = self._turn, not painter.live
+        turn, wait = self._turn, painter.waits
 
         def texture() -> tuple[_native.Texture | _native.Image, bool]:
             found, behind = self._native.frame(turn, at, wait)

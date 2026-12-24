@@ -243,6 +243,8 @@ class Live:
                 self._dirty = True
             return None
         self._undo = None
+        # From its first frame on the sketch runs, and nothing in it is waited for.
+        self.session._running = True
         if self.drawn._behind:
             self._dirty = True
         if self.error is not None and not self._rejected and not self.error.startswith("reading"):

@@ -333,6 +333,8 @@ class Session:
         # The pixels a unit its last frame was drawn at, live on the
         # graphics device; ``None`` when it was drawn otherwise.
         self._live: float | None = None
+        # Whether its frames are shown as they come, whatever they are drawn with, so that the next waits for nothing.
+        self._running = False
         self._fewer_collections = fewer_collections
         # Lets the collector's threshold go, once, when called or when the session is no more.
         self._release: weakref.finalize | None = None
@@ -403,6 +405,7 @@ class Session:
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
         self._live = None
+        self._running = False
         # A sketch whose tree calls back into it is in a cycle with its context, which only the collector undoes,
         # and that seldom comes by itself while a session runs.
         gc.collect()
@@ -440,10 +443,14 @@ class Session:
         sketch's own when left out: it draws at any, and what in it is
         made of pixels lands on whole ones at that.
         """
-        return self._frame(time, self._live, pixel_ratio)
+        return self._frame(time, self._live, pixel_ratio, waits=self._live is None and not self._running)
 
-    def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None) -> Frame:
-        """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``."""
+    def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None, *,
+               waits: bool = True) -> Frame:
+        """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``.
+
+        One that ``waits`` shows exactly what is of its time, however long that takes to come.
+        """
         self.start()
         context = self.context
         clock = context.clock
@@ -483,7 +490,7 @@ class Session:
         self._names.turn()
         pixel_ratio = self.settings.pixel_ratio if pixel_ratio is None else pixel_ratio
         painter = Painter(clock.time, pixel_ratio if live is None else live, canvas=canvas,
-                          names=self._names, live=live is not None)
+                          names=self._names, live=live is not None, waits=waits)
         composed = painter.composition(product)
         width, height = self.settings.size
         frame = Frame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,

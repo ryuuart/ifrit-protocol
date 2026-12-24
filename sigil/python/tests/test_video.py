@@ -292,7 +292,8 @@ def comes_to(live, index):
     assert number(live.image.pixel(5, 5)) == index
 
 
-def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(clip, tmp_path, needs_device):
+@pytest.mark.parametrize("target", ["live", "auto", "device"])
+def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(target, clip, tmp_path, needs_device):
     file = tmp_path / "plays.py"
     source = textwrap.dedent(f"""
         from sigil import sketch
@@ -305,7 +306,7 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(clip,
                 self.context.canvas.image(self.video, 0, 0, 64, 48)
         """)
     file.write_text(source)
-    live = Live(file)
+    live = Live(file, target=target)
     video = live.session.instance.video
     told = Told(video)
     live.step(0.0)
@@ -323,6 +324,13 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(clip,
     assert live.session.instance.video is video and live.error is None and told.asked[-1] == (11, False)
     # A still of the same session is exact again.
     assert seen(live.session, 0.4) == 11 and told.asked[-1] == (11, True)
+    # Started again it waits once more, for its first frame alone.
+    live.playback.playing = True
+    live.restart()
+    told = Told(live.session.instance.video)
+    live.step(0.0)
+    live.step(0.1)
+    assert [wait for _, wait in told.asked] == [True, False]
 
 
 def test_a_file_saved_again_while_it_is_shown_goes_on_as_it_was(tmp_path, needs_device):
