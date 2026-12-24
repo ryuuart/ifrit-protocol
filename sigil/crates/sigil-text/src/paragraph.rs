@@ -17,7 +17,8 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TextBoxEdge, TextBoxTrim,
-    TextCombineUpright, TextJustify, TextOrientation, Wrap, WritingMode, inline, unicode,
+    TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
+    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, Wrap, WritingMode, inline, unicode,
 };
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -140,11 +141,22 @@ pub struct Style {
     /// Whether the edges of the letters are smoothed.
     pub font_smooth: FontSmooth,
     pub color: Color,
-    /// Whether a line is drawn under the text, and through it. A span that
-    /// asks for one has a line of its own, in the face, the size and the
-    /// colour the span is in, whatever is within it.
-    pub underline: bool,
-    pub strikethrough: bool,
+    /// The lines drawn under, over and through the text. A span that asks for
+    /// one has a line of its own, by the face, the size and the colour the
+    /// span is in, whatever is within it, and one the text round the span
+    /// asked for runs on through it.
+    pub text_decoration_line: TextDecorationLine,
+    /// The colour of those lines, and `None` where it is the text's. This, the
+    /// style and the thickness are of the lines the same style or span asks
+    /// for, and no span takes them from the text it is in.
+    pub text_decoration_color: Option<Color>,
+    pub text_decoration_style: TextDecorationStyle,
+    pub text_decoration_thickness: TextDecorationThickness,
+    /// How far a line under the text is from where it is put.
+    pub text_underline_offset: TextUnderlineOffset,
+    pub text_underline_position: TextUnderlinePosition,
+    /// Whether the lines under and over the text are broken for its letters.
+    pub text_decoration_skip_ink: TextDecorationSkipInk,
 }
 
 impl Default for Style {
@@ -169,8 +181,13 @@ impl Default for Style {
             text_combine_upright: TextCombineUpright::None,
             font_smooth: FontSmooth::Auto,
             color: Color::BLACK,
-            underline: false,
-            strikethrough: false,
+            text_decoration_line: TextDecorationLine::NONE,
+            text_decoration_color: None,
+            text_decoration_style: TextDecorationStyle::Solid,
+            text_decoration_thickness: TextDecorationThickness::Auto,
+            text_underline_offset: TextUnderlineOffset::Auto,
+            text_underline_position: TextUnderlinePosition::default(),
+            text_decoration_skip_ink: TextDecorationSkipInk::Auto,
         }
     }
 }
@@ -204,8 +221,13 @@ impl Style {
             text_combine_upright,
             font_smooth,
             color,
-            underline,
-            strikethrough
+            text_decoration_line,
+            text_decoration_color,
+            text_decoration_style,
+            text_decoration_thickness,
+            text_underline_offset,
+            text_underline_position,
+            text_decoration_skip_ink
         );
         style
     }
@@ -234,8 +256,14 @@ pub struct Partial {
     pub text_combine_upright: Option<TextCombineUpright>,
     pub font_smooth: Option<FontSmooth>,
     pub color: Option<Color>,
-    pub underline: Option<bool>,
-    pub strikethrough: Option<bool>,
+    pub text_decoration_line: Option<TextDecorationLine>,
+    /// `Some(None)` is the colour of the text, which CSS writes `currentcolor`.
+    pub text_decoration_color: Option<Option<Color>>,
+    pub text_decoration_style: Option<TextDecorationStyle>,
+    pub text_decoration_thickness: Option<TextDecorationThickness>,
+    pub text_underline_offset: Option<TextUnderlineOffset>,
+    pub text_underline_position: Option<TextUnderlinePosition>,
+    pub text_decoration_skip_ink: Option<TextDecorationSkipInk>,
 }
 
 impl Partial {
@@ -699,7 +727,7 @@ mod tests {
                 }),
                 // A span that states something else leaves the colour the paragraph's.
                 span(3..4, Partial {
-                    underline: Some(true),
+                    text_decoration_line: Some(TextDecorationLine::UNDERLINE),
                     ..Partial::default()
                 }),
             ],

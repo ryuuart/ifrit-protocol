@@ -421,7 +421,7 @@ mod tests {
             inline_boxes: vec![InlineBox { width: 8.0, height: 4.0, ..InlineBox::default() }],
             ..paragraph(&format!("a{OBJECT}b"), 30.0)
         };
-        own.style.underline = true;
+        own.style.text_decoration_line = crate::TextDecorationLine::UNDERLINE;
         let layout = set(&own);
         assert_eq!(places(&layout), [0.0, 24.0]);
         assert_eq!(layout.boxes[0].x, 11.0);

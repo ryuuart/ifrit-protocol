@@ -34,7 +34,7 @@ of it. The places a word may be hyphenated are the `hyphenation` crate's.
   not, while decorations stay smooth.
 - A **`Layout`** is the result: `Line`s with their baselines, and how far
   their faces reach above and below them; `Run`s the picture records as
-  glyph runs; the `Decoration`s drawn under and through them; `glyphs()`,
+  glyph runs; the `Decoration`s drawn under, over and through them; `glyphs()`,
   each glyph's position, advance, cluster and word; and `rooms()`, where along
   its line the room of each starts and ends, the spacing and what justifying
   adds after it included. A line's `left`
@@ -42,7 +42,8 @@ of it. The places a word may be hyphenated are the `hyphenation` crate's.
   that hangs off its end is in neither.
 
 `Layout::draw` records the whole layout into a picture under a transform:
-the underlines, the letters over them, and the lines through the letters last.
+the lines under and over the letters, then the letters, and the lines through
+them last.
 `Layout::draw_in` records it in a paint of the caller's own, with the letters
 filled or stroked.
 Each run is in the colour its style gave it, and `Run::colored_by` says
@@ -138,40 +139,67 @@ text longer than it, where SVG stops after one round. The lines are those of
 text set across: a column runs down the page and not along a curve, and
 `sigil.text` refuses one.
 
-## Underlines and lines through
+## Lines under, over and through a text
 
-A `Style` or a span asks for an `underline` or a `strikethrough`, and
+A `Style` or a span asks for lines with `text_decoration_line`, any of
+`underline`, `overline` and `line_through` together, and
 `Layout::decorations` holds what comes of it: one **`Decoration`** for each
 unbroken stretch of a line it is asked for over, with the `rect` it runs over
 from end to end and the `bars` of it that are painted. They are worked out
 once the letters are where they stay, so a style that asks for one, or no
-longer does, shapes nothing again.
+longer does, shapes nothing again. The lines under and over the letters are
+painted before them and those through them after. The names here are those of
+the CSS properties.
 
 A line belongs to what asked for it. Its height, its thickness and its colour
 are those of the paragraph's own style, or of the text the span is in with what
 the span itself states, so it runs level and in one colour under a larger word,
-a coloured one, or a character from another face. The height and the thickness
-are what the face that draws the space there says; a face that gives a line no
-thickness has it an eighteenth of the size thick, that far under the baseline
-or half the ascent over it. A span that asks for a line within a text that has
-one gets another in its own size, drawn over the first, and none more where the
-two would be the same line; a span that says `false` leaves a gap.
+a coloured one, or a character from another face. A span that asks for a line
+within a text that has one gets another in its own size, drawn over the first,
+and none more where the two would be the same line. A span takes off no line of
+the text it is in: one that asks for none has the line run on through it.
+
+The height and the thickness are what the face that draws the space there says;
+a face that gives a line no thickness has it an eighteenth of the size thick,
+that far under the baseline or half the ascent over it. A line over a text
+stands on the ascent of that face. What an author states instead:
+
+- **`text_decoration_thickness`**, a length or a percentage of the size. A line
+  under or over the letters grows away from them, and one through them to both
+  sides. One of no thickness is not drawn.
+- **`text_underline_offset`**, a length or a percentage of the size, from the
+  baseline to the top of an underline.
+- **`text_underline_position`**, `under` the descent of the face, from where an
+  offset then counts, and the `side` of a column.
+- **`text_decoration_style`**: `Double` is two bars half as far apart as they
+  are thick, and never less than one unit; `Dotted` is round dots, one of their
+  own widths apart; `Dashed` starts and ends in a dash; `Wavy` is a wave that
+  goes on where it was after a letter breaks it.
+- **`text_decoration_color`**, which neither a paint given to the text nor
+  `Layout::with_span_colors` takes the place of.
+- **`text_decoration_skip_ink`**: see below.
+
+As CSS has it, the colour, the style and the thickness are of the lines the
+same style or span asks for, and are not taken from the text a span is in. The
+offset, the position and what is skipped are.
 
 A stretch ends where the text is no longer what asked, at a box in the line,
 and at the last letter of the line: white space at either end of a line has no
-line under it, and that within it has. An underline is broken round the ink of
-the letters that reach into it, with as much room left as the line is thick, as
-the CSS `text-decoration-skip-ink` property has it by default. Characters
-that stand upright in a column, such as Han characters and kana, do not break
-one wherever they stand, and nothing breaks a line through.
+line under it, and that within it has. A line under or over the text is broken
+round the ink of the letters that reach into it, with as much room left as the
+line is thick. Characters that stand upright in a column, such as Han
+characters and kana, do not break one wherever they stand, but with
+`TextDecorationSkipInk::All`, and with `None` nothing does. Nothing breaks a
+line through.
 
 Down a column a line is by the square of the type that asked for it, centred
 in the column, and not by a baseline: an underline runs along the outside of
 the square, at its right where the text's `lang` is Japanese or Korean and at
-its left for Chinese and every other, and a line through the text runs down the
-middle. Text that lies on its side from end to end
-(`TextOrientation::Sideways`) has both where a line across does, turned with
-it.
+its left for Chinese and every other, unless a `side` is named, a line over the
+text along the other side, and a line through it down the middle. Text that
+lies on its side from end to end (`TextOrientation::Sideways`) has them where a
+line across does, turned with it, or past what its face reaches where a side is
+named.
 
 ## What a family has no face or no character for
 
@@ -464,12 +492,6 @@ crate's `src/installed.rs`.
   is a layout placed with `Layout::along`.
 - Decorations are drawn with whole lines only: glyphs placed one by one
   carry no underline.
-- An underline is always broken for the letters that reach into it: nothing
-  asks for one that runs through them. Its thickness, its height, its colour,
-  its style and the side of a column it is on cannot be stated either, and
-  there is no line over a text.
-- A span within an underlined text that says `false` takes the line off, where
-  on the web a line runs on through whatever is within what asked for it.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
 - A weight two hundred or less above that of the nearest face is set in that

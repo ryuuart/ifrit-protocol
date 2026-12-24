@@ -1,4 +1,4 @@
-//! The lines drawn under a text and through it.
+//! The lines drawn under a text, over it and through it.
 //!
 //! A line belongs to whatever asked for it, the paragraph's own style or a
 //! span, and not to the glyph runs it passes: its height and thickness come
@@ -15,81 +15,162 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{BezPath, PathSeg, Rect, flatten};
 
 use crate::unicode::{self, Orientation};
-use crate::{Fonts, Layout, Line, Paragraph, Partial, Style, TextOrientation};
+use crate::{Fonts, Layout, Line, Paragraph, Style, TextOrientation};
 
-/// Which line a decoration is. The names are those of the values of the CSS
-/// `text-decoration-line` property.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum DecorationLine {
-    /// Under the letters, and painted before them.
-    Underline,
-    /// Through the letters, and painted over them.
-    LineThrough,
+mod style;
+
+pub use style::TextDecorationStyle;
+
+/// The lines a text asks for, any of them together and none to begin with.
+/// The names are those of the values of the CSS `text-decoration-line`
+/// property.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextDecorationLine {
+    pub underline: bool,
+    pub overline: bool,
+    pub line_through: bool,
 }
 
-impl DecorationLine {
-    /// Whether `style` asks for the line, or for none, or says nothing of it.
-    fn stated(self, style: &Partial) -> Option<bool> {
-        match self {
-            Self::Underline => style.underline,
-            Self::LineThrough => style.strikethrough,
+impl TextDecorationLine {
+    pub const NONE: Self = Self { underline: false, overline: false, line_through: false };
+    pub const UNDERLINE: Self = Self { underline: true, ..Self::NONE };
+    pub const OVERLINE: Self = Self { overline: true, ..Self::NONE };
+    pub const LINE_THROUGH: Self = Self { line_through: true, ..Self::NONE };
+
+    fn has(self, kind: DecorationLine) -> bool {
+        match kind {
+            DecorationLine::Underline => self.underline,
+            DecorationLine::Overline => self.overline,
+            DecorationLine::LineThrough => self.line_through,
         }
     }
 }
 
-/// A line under or through one unbroken stretch of the text on one line of a
-/// layout.
+/// How thick the lines a text asks for are. The names are those of the CSS
+/// `text-decoration-thickness` property.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum TextDecorationThickness {
+    /// As the face has it, which is CSS's `from-font` too, or an eighteenth of
+    /// the size where the face says nothing of it.
+    #[default]
+    Auto,
+    /// This much, in the layout's units.
+    Length(f32),
+    /// This many hundredths of the size of the type.
+    Percentage(f32),
+}
+
+/// How far an underline is moved off the text. The names are those of the CSS
+/// `text-underline-offset` property.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum TextUnderlineOffset {
+    /// Where the face has it.
+    #[default]
+    Auto,
+    /// This far from the baseline, or from below the letters or the side of a
+    /// column where the line is placed there, in the layout's units.
+    Length(f32),
+    /// The same in hundredths of the size of the type.
+    Percentage(f32),
+}
+
+/// Where an underline is put before it is moved. The names are those of the
+/// CSS `text-underline-position` property.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextUnderlinePosition {
+    /// Whether the line is below what the face draws below the baseline, and
+    /// not where the face has it, which is CSS's `from-font` too.
+    pub under: bool,
+    /// The side of a column the line is on. A text set across reads none.
+    pub side: UnderlineSide,
+}
+
+/// The side of a column an underline is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum UnderlineSide {
+    /// The right for Japanese and Korean, and the left for every other.
+    #[default]
+    Auto,
+    Left,
+    Right,
+}
+
+/// Whether a line under or over a text is broken for the letters that reach
+/// into it. The names are those of the CSS `text-decoration-skip-ink`
+/// property.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextDecorationSkipInk {
+    /// For every one but those that stand upright in a column, such as Han
+    /// characters and kana, which fill their squares.
+    #[default]
+    Auto,
+    /// For none.
+    None,
+    /// For every one.
+    All,
+}
+
+/// Which line a decoration is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DecorationLine {
+    /// Under the letters, and painted before them.
+    Underline,
+    /// Over the letters, and painted before them.
+    Overline,
+    /// Through the letters, and painted over them.
+    LineThrough,
+}
+
+/// A line under, over or through one unbroken stretch of the text on one line
+/// of a layout.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {
     /// The line of the layout it is on.
     pub line: usize,
     pub kind: DecorationLine,
-    /// Where it stands from end to end, in the layout's coordinates.
+    /// The room it takes from end to end, in the layout's coordinates: both
+    /// bars of a double line, and a wave from crest to crest.
     pub rect: Rect,
-    /// What of it is painted: all of it in one piece, or for an underline
-    /// that letters reach down through, the pieces between them.
+    /// What of that is painted: all of it in one piece, or where letters reach
+    /// into the line, the pieces between them.
     pub bars: Vec<Rect>,
+    pub style: TextDecorationStyle,
+    /// How thick what is painted is: the bar, each of two, the dots, or the
+    /// stroke of a wave.
+    pub thickness: f32,
     pub color: Color,
+    /// Whether the colour was stated for the line itself, by
+    /// `text_decoration_color`. Neither a paint given to the text nor another
+    /// colour of the span takes its place.
+    pub own_color: bool,
     /// The span that stated the colour the line is in, as
     /// [`Run::colored_by`](crate::Run::colored_by) says it of a run.
     pub colored_by: Option<usize>,
 }
 
-/// How far above the baseline a line's top is, and how thick the line.
+/// Where a line runs along the text, as lengths across it that grow toward
+/// what is under a line of text: down, or to the left in a column. Across, and
+/// in a column of text that lies on its side, which is a line stood on end,
+/// they are from the baseline. In a column whose characters stand in its
+/// middle they are from there.
 #[derive(Clone, Copy)]
 struct Place {
-    offset: f32,
-    thickness: f32,
-}
-
-/// How a line runs down a column whose characters stand in its middle: by the
-/// square of the type that asked for it, not by a baseline.
-#[derive(Clone, Copy)]
-struct Beside {
-    /// The size of that type.
-    em: f32,
-    /// Whether what is under a line of the text is to the right of a column.
-    right: bool,
+    from: f32,
+    to: f32,
+    from_middle: bool,
 }
 
 /// What asked for a line: a range of the text, and the line it is drawn.
 struct Asker {
     kind: DecorationLine,
     range: Range<usize>,
-    /// The parts of the range a later span takes the line off again.
-    without: Vec<Range<usize>>,
     place: Place,
-    /// None across, and in a column of text that lies on its side, which is
-    /// a line stood on end.
-    beside: Option<Beside>,
+    style: TextDecorationStyle,
+    thickness: f32,
+    skip_ink: TextDecorationSkipInk,
     color: Color,
+    own_color: bool,
     colored_by: Option<usize>,
-}
-
-impl Asker {
-    fn holds(&self, byte: usize) -> bool {
-        self.range.contains(&byte) && !self.without.iter().any(|range| range.contains(&byte))
-    }
 }
 
 /// The room one glyph or box takes along its line, across it or down a
@@ -101,79 +182,92 @@ struct Taken {
     byte: Option<usize>,
     /// Whether nothing shows there.
     blank: bool,
-    /// The glyph's run and its place in the run, where an underline is
-    /// broken for its ink.
+    /// The glyph's run and its place in the run.
     inked: Option<(usize, usize)>,
+    /// Whether it stands upright in a column, or would.
+    upright: bool,
 }
 
 impl Paragraph {
     /// Gives `layout`, which is this paragraph's and set where it stays, the
     /// lines its styles ask for.
     pub(crate) fn decorate(&self, layout: &mut Layout, fonts: &mut Fonts) {
-        let asks = |style: &Partial| style.underline == Some(true) || style.strikethrough == Some(true);
-        if !(self.style.underline || self.style.strikethrough || self.spans.iter().any(|span| asks(&span.style))) {
+        let spans = self.spans.iter().filter_map(|span| span.style.text_decoration_line);
+        if spans.chain([self.style.text_decoration_line]).all(|lines| lines == TextDecorationLine::NONE) {
             return;
         }
         let askers = self.askers(fonts);
         let taken = self.taken(layout);
         let mut decorations = Vec::new();
         for (index, (line, taken)) in layout.lines.iter().zip(&taken).enumerate() {
-            let first = decorations.len();
             for asker in askers.iter().filter(|asker| asker.range.start <= line.text.end && line.text.start < asker.range.end) {
+                let first = decorations.len();
                 for (start, end) in stretches(asker, taken) {
-                    let rect = bar(line, layout.vertical, asker, start, end);
-                    let one = Decoration {
+                    decorations.push(Decoration {
                         line: index,
                         kind: asker.kind,
-                        rect,
+                        rect: bar(line, layout.vertical, asker.place, start, end),
                         bars: Vec::new(),
+                        style: asker.style,
+                        thickness: asker.thickness,
                         color: asker.color,
+                        own_color: asker.own_color,
                         colored_by: asker.colored_by,
-                    };
-                    match decorations[first..].iter_mut().find(|other| continues(other, &one, layout.vertical)) {
-                        Some(other) => other.rect = other.rect.union(rect),
-                        None => decorations.push(one),
-                    }
+                    });
                 }
-            }
-            for decoration in &mut decorations[first..] {
-                decoration.bars = match decoration.kind {
-                    DecorationLine::Underline => layout.between_ink(decoration.rect, taken),
-                    DecorationLine::LineThrough => vec![decoration.rect],
-                };
+                for decoration in &mut decorations[first..] {
+                    let skips = decoration.kind != DecorationLine::LineThrough && asker.skip_ink != TextDecorationSkipInk::None;
+                    decoration.bars = if skips {
+                        layout.between_ink(decoration, taken, asker.skip_ink == TextDecorationSkipInk::All)
+                    } else {
+                        vec![decoration.rect]
+                    };
+                }
             }
         }
         layout.decorations = decorations;
     }
 
     /// Whatever asks for a line, the paragraph's own style first and then the
-    /// spans in order, which is the order their lines are painted in.
+    /// spans in order, which is the order their lines are painted in. Two that
+    /// ask for the same line, one within the other or side by side, are one.
     fn askers(&self, fonts: &mut Fonts) -> Vec<Asker> {
-        let length = self.text.len();
-        let kinds =
-            [(DecorationLine::Underline, self.style.underline), (DecorationLine::LineThrough, self.style.strikethrough)];
-        let mut askers = Vec::new();
-        for (kind, whole) in kinds {
-            let ranges = |from: usize, wanted: bool| {
-                self.spans.iter().enumerate().skip(from).filter_map(move |(index, span)| {
-                    let range = self.covered(&span.range)?;
-                    (kind.stated(&span.style) == Some(wanted) && !range.is_empty()).then_some((index, range))
-                })
-            };
-            let own = whole.then_some((None, 0..length));
-            for (span, range) in own.into_iter().chain(ranges(0, true).map(|(index, range)| (Some(index), range))) {
-                let after = span.map_or(0, |index| index + 1);
-                let (style, colored_by) = self.style_of(&range, after);
-                askers.push(Asker {
+        let mut askers: Vec<Asker> = Vec::new();
+        for kind in [DecorationLine::Underline, DecorationLine::Overline, DecorationLine::LineThrough] {
+            let own = self.style.text_decoration_line.has(kind).then_some((None, 0..self.text.len()));
+            let spans = self.spans.iter().enumerate().filter_map(|(index, span)| {
+                let range = self.covered(&span.range)?;
+                let asks = span.style.text_decoration_line.is_some_and(|lines| lines.has(kind));
+                (asks && !range.is_empty()).then_some((Some(index), range))
+            });
+            for (span, range) in own.into_iter().chain(spans) {
+                let (mut style, colored_by) = self.style_of(&range, span.map_or(0, |index| index + 1));
+                if let Some(span) = span.map(|index| &self.spans[index].style) {
+                    // What a line looks like is no business of the text round
+                    // the one that asked for it.
+                    style.text_decoration_color = span.text_decoration_color.flatten();
+                    style.text_decoration_style = span.text_decoration_style.unwrap_or_default();
+                    style.text_decoration_thickness = span.text_decoration_thickness.unwrap_or_default();
+                }
+                let (place, thickness) = self.place(kind, &style, fonts);
+                if !(thickness > 0.0 && thickness.is_finite()) {
+                    continue;
+                }
+                let asker = Asker {
                     kind,
-                    place: place(kind, &style, fonts),
-                    beside: (self.writing_mode.is_vertical() && style.text_orientation != TextOrientation::Sideways)
-                        .then(|| Beside { em: style.size, right: underlines_at_the_right(&style.lang) }),
-                    without: ranges(after, false).map(|(_, without)| without).collect(),
                     range,
-                    color: style.color,
+                    place,
+                    style: style.text_decoration_style,
+                    thickness,
+                    skip_ink: style.text_decoration_skip_ink,
+                    color: style.text_decoration_color.unwrap_or(style.color),
+                    own_color: style.text_decoration_color.is_some(),
                     colored_by,
-                });
+                };
+                match askers.iter_mut().find(|other| other.continued_by(&asker)) {
+                    Some(other) => other.range = other.range.start.min(asker.range.start)..other.range.end.max(asker.range.end),
+                    None => askers.push(asker),
+                }
             }
         }
         askers
@@ -218,18 +312,15 @@ impl Paragraph {
                     end: start.max(end),
                     byte: Some(if ellipsis { byte.saturating_sub(1) } else { *byte }),
                     blank: character.is_some_and(char::is_whitespace),
-                    // A line runs unbroken under the characters that stand
-                    // upright in a column, which fill their squares.
-                    inked: character
-                        .is_none_or(|character| unicode::orientation(character) == Orientation::Sideways)
-                        .then_some((index, place)),
+                    inked: Some((index, place)),
+                    upright: character.is_some_and(|character| unicode::orientation(character) != Orientation::Sideways),
                 });
             }
         }
         for placed in &layout.boxes {
             if let Some(line) = lines.get_mut(placed.line) {
                 let (start, length) = if layout.vertical { (placed.y, placed.height) } else { (placed.x, placed.width) };
-                line.push(Taken { start, end: start + length, byte: None, blank: false, inked: None });
+                line.push(Taken { start, end: start + length, byte: None, blank: false, inked: None, upright: false });
             }
         }
         for line in &mut lines {
@@ -251,7 +342,7 @@ fn stretches(asker: &Asker, taken: &[Taken]) -> Vec<(f32, f32)> {
     let mut stretches: Vec<(f32, f32)> = Vec::new();
     let mut open = false;
     for taken in taken[first..=last].iter().filter(|taken| has_room(taken)) {
-        let holds = taken.byte.is_some_and(|byte| asker.holds(byte));
+        let holds = taken.byte.is_some_and(|byte| asker.range.contains(&byte));
         match stretches.last_mut().filter(|_| open && holds) {
             Some(stretch) => stretch.1 = stretch.1.max(taken.end),
             None if holds => stretches.push((taken.start, taken.end)),
@@ -268,68 +359,134 @@ fn underlines_at_the_right(lang: &str) -> bool {
     Language::parse(lang).is_ok_and(|lang| matches!(lang.language(), "ja" | "ko"))
 }
 
-/// The line `asker` asks for from `start` to `end` along `line`.
-fn bar(line: &Line, vertical: bool, asker: &Asker, start: f32, end: f32) -> Rect {
+/// The room of a line placed at `place`, from `start` to `end` along `line`.
+fn bar(line: &Line, vertical: bool, place: Place, start: f32, end: f32) -> Rect {
     let (start, end, baseline) = (f64::from(start), f64::from(end), f64::from(line.baseline));
-    let (offset, thickness) = (f64::from(asker.place.offset), f64::from(asker.place.thickness));
-    let left = match (asker.beside, asker.kind) {
-        _ if !vertical => return Rect::new(start, baseline - offset, end, baseline - offset + thickness),
-        // What is under a line stood on end is to the left of it.
-        (None, _) => baseline + offset - thickness,
-        (Some(beside), kind) => {
-            let middle = f64::from(line.left) + f64::from(line.width) / 2.0;
-            let half = f64::from(beside.em) / 2.0;
-            match kind {
-                DecorationLine::LineThrough => middle - thickness / 2.0,
-                DecorationLine::Underline if beside.right => middle + half,
-                DecorationLine::Underline => middle - half - thickness,
-            }
+    let (from, to) = (f64::from(place.from), f64::from(place.to));
+    if !vertical {
+        return Rect::new(start, baseline + from, end, baseline + to);
+    }
+    let zero = if place.from_middle { f64::from(line.left) + f64::from(line.width) / 2.0 } else { baseline };
+    Rect::new(zero - to, start, zero - from, end)
+}
+
+impl Asker {
+    /// Whether the line `next` asks for is this one drawn on, or over again.
+    fn continued_by(&self, next: &Asker) -> bool {
+        let looks = |asker: &Asker| {
+            let Place { from, to, from_middle } = asker.place;
+            (asker.kind, from, to, from_middle, asker.style, asker.thickness, asker.skip_ink)
+        };
+        looks(self) == looks(next)
+            && (self.color, self.own_color, self.colored_by) == (next.color, next.own_color, next.colored_by)
+            && next.range.start <= self.range.end
+            && self.range.start <= next.range.end
+    }
+}
+
+/// What a face says of the lines drawn with it, as lengths down from the
+/// baseline to their tops.
+struct Face {
+    ascent: f32,
+    descent: f32,
+    underline: f32,
+    line_through: f32,
+    /// How thick each of the two is.
+    thickness: (f32, f32),
+}
+
+impl Face {
+    /// The face text in `style` is set in: the one that draws its space,
+    /// whichever others draw characters that one lacks. A face that gives a
+    /// line no thickness has said nothing of it, and gets the line a face
+    /// without the tables for one has.
+    fn of(style: &Style, fonts: &mut Fonts) -> Self {
+        let space = Paragraph::new(" ", style.clone());
+        let face = fonts.shaped(&space, |shaped| {
+            shaped.lines(&space).lines().flat_map(|line| line.items()).find_map(|item| match item {
+                PositionedLayoutItem::GlyphRun(run) => Some(*run.run().font_metrics()),
+                PositionedLayoutItem::InlineBox(_) => None,
+            })
+        });
+        let plain = style.size / 18.0;
+        let (ascent, descent) = face.map_or((style.size * 0.8, style.size * 0.2), |face| (face.ascent, face.descent));
+        let stated = |offset: f32, thickness: f32| (thickness > 0.0).then_some((-offset, thickness));
+        let (underline, under) =
+            face.and_then(|face| stated(face.underline_offset, face.underline_size)).unwrap_or((plain, plain));
+        let (line_through, through) = face
+            .and_then(|face| stated(face.strikethrough_offset, face.strikethrough_size))
+            .unwrap_or((-ascent / 2.0, plain));
+        Self { ascent, descent, underline, line_through, thickness: (under, through) }
+    }
+}
+
+impl Paragraph {
+    /// Where a line of text in `style` stands, and how thick it is. A line
+    /// under or over the letters grows away from them as it takes more room,
+    /// and one through them to both sides.
+    fn place(&self, kind: DecorationLine, style: &Style, fonts: &mut Fonts) -> (Place, f32) {
+        let face = Face::of(style, fonts);
+        let through = kind == DecorationLine::LineThrough;
+        let usual = if through { face.thickness.1 } else { face.thickness.0 };
+        let thickness = match style.text_decoration_thickness {
+            TextDecorationThickness::Auto => usual,
+            TextDecorationThickness::Length(length) => length,
+            TextDecorationThickness::Percentage(percentage) => style.size * percentage / 100.0,
+        };
+        let room = style.text_decoration_style.across(f64::from(thickness)) as f32;
+        let vertical = self.writing_mode.is_vertical();
+        // Characters that stand have no baseline, and a line runs by the
+        // square of the type that asked for it.
+        let from_middle = vertical && style.text_orientation != TextOrientation::Sideways;
+        if through {
+            let middle = if from_middle { 0.0 } else { face.line_through + usual / 2.0 };
+            return (Place { from: middle - room / 2.0, to: middle + room / 2.0, from_middle }, thickness);
         }
-    };
-    Rect::new(left, start, left + thickness, end)
-}
-
-/// Whether `next` is more of the line `before` is: at the same height, as
-/// thick, in the same colour of the same span, and with no room between.
-fn continues(before: &Decoration, next: &Decoration, vertical: bool) -> bool {
-    let sides = |rect: Rect| if vertical { (rect.x0, rect.x1, rect.y0, rect.y1) } else { (rect.y0, rect.y1, rect.x0, rect.x1) };
-    let (a, b) = (sides(before.rect), sides(next.rect));
-    (before.kind, before.color, before.colored_by) == (next.kind, next.color, next.colored_by)
-        && (a.0, a.1) == (b.0, b.1)
-        && b.2 <= a.3 + 0.01
-        && a.2 <= b.3 + 0.01
-}
-
-/// Where the face text in `style` is set in has the line stand: the face that
-/// draws its space, whichever others draw characters that one lacks. A face
-/// that gives a line no thickness has said nothing of it, and gets the line a
-/// face without the tables for one has.
-fn place(kind: DecorationLine, style: &Style, fonts: &mut Fonts) -> Place {
-    let space = Paragraph::new(" ", style.clone());
-    let face = fonts.shaped(&space, |shaped| {
-        shaped.lines(&space).lines().flat_map(|line| line.items()).find_map(|item| match item {
-            PositionedLayoutItem::GlyphRun(run) => Some(*run.run().font_metrics()),
-            PositionedLayoutItem::InlineBox(_) => None,
-        })
-    });
-    let plain = style.size / 18.0;
-    let ascent = face.map_or(style.size * 0.8, |face| face.ascent);
-    let (stated, otherwise) = match kind {
-        DecorationLine::Underline => (face.map(|face| (face.underline_offset, face.underline_size)), -plain),
-        DecorationLine::LineThrough => (face.map(|face| (face.strikethrough_offset, face.strikethrough_size)), ascent / 2.0),
-    };
-    let (offset, thickness) = stated.filter(|(_, thickness)| *thickness > 0.0).unwrap_or((otherwise, plain));
-    Place { offset, thickness }
+        let TextUnderlinePosition { under, side } = style.text_underline_position;
+        let at_the_right = vertical
+            && match side {
+                UnderlineSide::Auto => from_middle && underlines_at_the_right(&style.lang),
+                UnderlineSide::Left => false,
+                UnderlineSide::Right => true,
+            };
+        let offset = match style.text_underline_offset {
+            TextUnderlineOffset::Auto => None,
+            TextUnderlineOffset::Length(length) => Some(length),
+            TextUnderlineOffset::Percentage(percentage) => Some(style.size * percentage / 100.0),
+        };
+        // The line over a text is on the side the one under it is not.
+        let beneath = (kind == DecorationLine::Underline) != at_the_right;
+        let edge = if from_middle {
+            style.size / 2.0
+        } else if beneath {
+            face.descent
+        } else {
+            face.ascent
+        };
+        let by_the_face = !from_middle && !under && !(vertical && side != UnderlineSide::Auto);
+        let off = match kind {
+            DecorationLine::Underline if by_the_face => offset.unwrap_or(face.underline),
+            DecorationLine::Underline => edge + offset.unwrap_or(0.0),
+            _ => edge,
+        };
+        let place = if beneath {
+            Place { from: off, to: off + room, from_middle }
+        } else {
+            Place { from: -off - room, to: -off, from_middle }
+        };
+        (place, thickness)
+    }
 }
 
 impl Layout {
-    /// The pieces of `rect`, an underline, that no letter of `taken` on its
-    /// line reaches into, each letter kept clear by as much as the line is
-    /// thick.
-    fn between_ink(&self, rect: Rect, taken: &[Taken]) -> Vec<Rect> {
+    /// The pieces of a line that no letter of `taken` on it reaches into, each
+    /// letter kept clear by as much as the line is thick, `upright` ones in a
+    /// column among them or not.
+    fn between_ink(&self, line: &Decoration, taken: &[Taken], upright: bool) -> Vec<Rect> {
+        let rect = line.rect;
         let (along, across) =
             if self.vertical { ((rect.y0, rect.y1), (rect.x0, rect.x1)) } else { ((rect.x0, rect.x1), (rect.y0, rect.y1)) };
-        let clear = across.1 - across.0;
+        let clear = f64::from(line.thickness);
         // One letter meets the line alike wherever it stands along it.
         let mut met: HashMap<(usize, u32, u32), Option<(f64, f64)>> = HashMap::new();
         let mut inks: Vec<(f64, f64)> = Vec::new();
@@ -338,7 +495,7 @@ impl Layout {
             // A mark at the end of the last letter is on the line with it.
             if start == end { start > along.0 && end <= along.1 } else { end > along.0 && start < along.1 }
         };
-        for (run, index) in taken.iter().filter(on_it).filter_map(|taken| taken.inked) {
+        for (run, index) in taken.iter().filter(on_it).filter(|taken| upright || !taken.upright).filter_map(|taken| taken.inked) {
             let glyph = self.runs[run].glyphs.glyphs[index];
             let (at, off) = if self.vertical { (glyph.y, glyph.x) } else { (glyph.x, glyph.y) };
             let ink = *met.entry((run, glyph.id, off.to_bits())).or_insert_with(|| {
@@ -396,7 +553,9 @@ mod tests {
 
     use super::*;
     use crate::testing::{HAN_THEN_SANS, SANS, fonts};
-    use crate::{Align, LineHeight, Span, TextJustify, WritingMode};
+    use crate::{Align, LineHeight, Partial, Span, TextJustify, WritingMode};
+
+    const BOTH: TextDecorationLine = TextDecorationLine { underline: true, ..TextDecorationLine::LINE_THROUGH };
 
     /// Letters advance 6 and are inked from 1 to 5, the space 3 and a Han
     /// character 10. The faces give a line no thickness, so it is an eighteenth
@@ -406,7 +565,7 @@ mod tests {
             family: HAN_THEN_SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(1.2),
-            underline: true,
+            text_decoration_line: TextDecorationLine::UNDERLINE,
             ..Style::default()
         }
     }
@@ -420,7 +579,7 @@ mod tests {
     }
 
     fn under() -> Partial {
-        Partial { underline: Some(true), ..Partial::default() }
+        Partial { text_decoration_line: Some(TextDecorationLine::UNDERLINE), ..Partial::default() }
     }
 
     fn set(paragraph: &Paragraph) -> Layout {
@@ -450,7 +609,7 @@ mod tests {
     fn a_line_is_one_bar_at_one_height_under_type_of_every_size_and_face() {
         let mixed = Paragraph {
             spans: vec![span(1..2, sized(20.0)), span(2..3, Partial { color: Some(Color::rgb(1.0, 0.0, 0.0)), ..Partial::default() })],
-            ..Paragraph::new("aba中a", Style { strikethrough: true, ..underlined() })
+            ..Paragraph::new("aba中a", Style { text_decoration_line: BOTH, ..underlined() })
         };
         let layout = set(&mixed);
         assert!(layout.runs.len() > 3);
@@ -463,7 +622,7 @@ mod tests {
     #[test]
     fn a_span_has_its_line_in_its_own_size_and_colour() {
         let red = Color::rgb(1.0, 0.0, 0.0);
-        let plain = Style { underline: false, ..underlined() };
+        let plain = Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() };
         let own = Paragraph {
             spans: vec![
                 span(0..5, Partial { color: Some(red), ..sized(18.0) }),
@@ -476,13 +635,13 @@ mod tests {
         assert_eq!(places(&layout), [(0, 10.8, 38.4, 1.0, 1.0)]);
         assert_eq!((layout.decorations[0].color, layout.decorations[0].colored_by), (red, Some(0)));
 
-        // Within an underlined text a span's own line is one more, and a span
-        // that has none leaves a gap.
+        // Within an underlined text a span's own line is one more, and one of
+        // a span that asks for none runs on.
         let nested = |style| Paragraph { spans: vec![span(1..2, style)], ..Paragraph::new("abc", underlined()) };
-        let more = set(&nested(Partial { underline: Some(true), ..sized(18.0) }));
+        let more = set(&nested(Partial { text_decoration_line: Some(TextDecorationLine::UNDERLINE), ..sized(18.0) }));
         assert_eq!(places(&more), [(0, 0.0, 22.8, 0.56, 0.56), (0, 6.0, 16.8, 1.0, 1.0)]);
-        let none = set(&nested(Partial { underline: Some(false), ..Partial::default() }));
-        assert_eq!(places(&none), [(0, 0.0, 6.0, 0.56, 0.56), (0, 12.0, 18.0, 0.56, 0.56)]);
+        let none = set(&nested(Partial { text_decoration_line: Some(TextDecorationLine::NONE), ..Partial::default() }));
+        assert_eq!(places(&none), [(0, 0.0, 18.0, 0.56, 0.56)]);
         // The same line asked for twice is drawn once, and two spans side by
         // side have one between them.
         assert_eq!(places(&set(&nested(under()))), [(0, 0.0, 18.0, 0.56, 0.56)]);
@@ -503,7 +662,7 @@ mod tests {
         // A span that ends in a space within the line has a line under it.
         let within = Paragraph {
             spans: vec![span(0..2, under())],
-            ..Paragraph::new("a b", Style { underline: false, ..underlined() })
+            ..Paragraph::new("a b", Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() })
         };
         assert_eq!(ends(&within), [(0.0, 9.0)]);
     }
@@ -524,7 +683,7 @@ mod tests {
 
     #[test]
     fn an_underline_is_painted_before_the_letters_and_a_line_through_after_them() {
-        let style = Style { strikethrough: true, ..underlined() };
+        let style = Style { text_decoration_line: BOTH, ..underlined() };
         let paragraph = Paragraph { spans: vec![span(1..2, sized(20.0))], ..Paragraph::new("abc", style) };
         let mut picture = Picture::new();
         set(&paragraph).draw(&mut picture, Affine::IDENTITY);
@@ -537,7 +696,7 @@ mod tests {
     fn a_paint_goes_on_all_that_no_span_coloured() {
         let red = Color::rgb(1.0, 0.0, 0.0);
         let green = Paint::Solid(Color::rgb(0.0, 1.0, 0.0));
-        let style = Style { underline: false, ..underlined() };
+        let style = Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() };
         let layout = set(&Paragraph {
             spans: vec![span(0..1, under()), span(1..2, Partial { color: Some(red), ..under() })],
             ..Paragraph::new("ab", style)
@@ -560,8 +719,8 @@ mod tests {
         // The ink of `g` and `p` is from 1 to 5 of the 6 each advances, and
         // the line keeps as far from it as it is thick.
         let clear = 10.0 / 18.0;
-        let bars = |text: &str, strikethrough: bool| -> Vec<(f64, f64)> {
-            let style = Style { strikethrough, underline: !strikethrough, ..underlined() };
+        let bars = |text: &str, line: TextDecorationLine| -> Vec<(f64, f64)> {
+            let style = Style { text_decoration_line: line, ..underlined() };
             let layout = set(&Paragraph::new(text, style));
             assert_eq!(layout.decorations.len(), 1);
             layout.decorations[0].bars.iter().map(|bar| (bar.x0, bar.x1)).collect()
@@ -571,10 +730,10 @@ mod tests {
                 && bars.iter().zip(expected).all(|(bar, other)| near(bar.0, other.0) && near(bar.1, other.1));
             assert!(same, "{bars:?} and not {expected:?}");
         };
-        same(bars("aga", false), &[(0.0, 7.0 - clear), (11.0 + clear, 18.0)]);
-        same(bars("gap", false), &[(0.0, 1.0 - clear), (5.0 + clear, 13.0 - clear), (17.0 + clear, 18.0)]);
-        same(bars("aba", false), &[(0.0, 18.0)]);
-        same(bars("aga", true), &[(0.0, 18.0)]);
+        same(bars("aga", TextDecorationLine::UNDERLINE), &[(0.0, 7.0 - clear), (11.0 + clear, 18.0)]);
+        same(bars("gap", TextDecorationLine::UNDERLINE), &[(0.0, 1.0 - clear), (5.0 + clear, 13.0 - clear), (17.0 + clear, 18.0)]);
+        same(bars("aba", TextDecorationLine::UNDERLINE), &[(0.0, 18.0)]);
+        same(bars("aga", TextDecorationLine::LINE_THROUGH), &[(0.0, 18.0)]);
     }
 
     #[test]
@@ -606,8 +765,8 @@ mod tests {
 
     #[test]
     fn the_language_says_which_side_of_a_column_a_line_is_on() {
-        let across = |lang: &str, strikethrough, text_orientation| {
-            let style = Style { lang: lang.into(), strikethrough, underline: !strikethrough, text_orientation, ..underlined() };
+        let across = |lang: &str, text_decoration_line, text_orientation| {
+            let style = Style { lang: lang.into(), text_decoration_line, text_orientation, ..underlined() };
             let layout = set(&Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new("中あ", style) });
             let middle = f64::from(layout.lines[0].left + layout.lines[0].width / 2.0);
             let rect = layout.decorations[0].rect;
@@ -616,16 +775,16 @@ mod tests {
         let thickness = 10.0 / 18.0;
         let is = |(from, to): (f64, f64), left: f64| near(from, left) && near(to, left + thickness);
         for lang in ["ja", "ko", "ja-JP"] {
-            assert!(is(across(lang, false, TextOrientation::Mixed), 5.0), "{lang}");
-            assert!(is(across(lang, false, TextOrientation::Upright), 5.0), "{lang}");
+            assert!(is(across(lang, TextDecorationLine::UNDERLINE, TextOrientation::Mixed), 5.0), "{lang}");
+            assert!(is(across(lang, TextDecorationLine::UNDERLINE, TextOrientation::Upright), 5.0), "{lang}");
         }
         for lang in ["zh", "zh-Hant", "en", ""] {
-            assert!(is(across(lang, false, TextOrientation::Mixed), -5.0 - thickness), "{lang}");
+            assert!(is(across(lang, TextDecorationLine::UNDERLINE, TextOrientation::Mixed), -5.0 - thickness), "{lang}");
         }
         // A line through the text is in the middle of it either way, and text
         // laid on its side has both where they are across.
-        assert!(is(across("ja", true, TextOrientation::Mixed), -thickness / 2.0));
-        let (from, _) = across("ja", false, TextOrientation::Sideways);
+        assert!(is(across("ja", TextDecorationLine::LINE_THROUGH, TextOrientation::Mixed), -thickness / 2.0));
+        let (from, _) = across("ja", TextDecorationLine::UNDERLINE, TextOrientation::Sideways);
         assert!(from < 0.0 && from > -5.0, "{from}");
     }
 
@@ -652,7 +811,7 @@ mod tests {
                 max_lines: Some(1),
                 ellipsis: Some("...".into()),
                 spans: vec![span(range, under())],
-                ..Paragraph::new("aaaaaaaa bbb", Style { underline: false, ..underlined() })
+                ..Paragraph::new("aaaaaaaa bbb", Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() })
             })
         };
         // Four letters stay and three full stops of four follow them.
@@ -664,10 +823,144 @@ mod tests {
 
     #[test]
     fn a_line_asked_for_shapes_nothing_again_and_moves_no_letter() {
-        let plain = Paragraph::new("agb", Style { family: SANS.into(), underline: false, ..underlined() });
+        let plain = Paragraph::new("agb", Style { family: SANS.into(), text_decoration_line: TextDecorationLine::NONE, ..underlined() });
         let lined = Paragraph { spans: vec![span(1..2, under())], ..plain.clone() };
         let (plain, lined) = (set(&plain), set(&lined));
         assert_eq!((plain.runs.len(), plain.glyphs()), (lined.runs.len(), lined.glyphs()));
         assert!(plain.decorations.is_empty());
+    }
+
+    /// Where the lines of `aga` in `style` run across it, down from the
+    /// baseline. The ascent of the face is 8 and its descent 2.
+    fn across(style: Style) -> Vec<(f64, f64)> {
+        let layout = set(&Paragraph::new("aga", style));
+        let baseline = f64::from(layout.lines[0].baseline);
+        layout.decorations.iter().map(|one| (one.rect.y0 - baseline, one.rect.y1 - baseline)).collect()
+    }
+
+    #[test]
+    fn a_line_grows_away_from_the_letters_and_one_through_them_both_ways() {
+        let all = TextDecorationLine { underline: true, overline: true, line_through: true };
+        let lines = |text_decoration_style, thickness| {
+            across(Style {
+                text_decoration_line: all,
+                text_decoration_style,
+                text_decoration_thickness: thickness,
+                ..underlined()
+            })
+        };
+        let is = |lines: Vec<(f64, f64)>, expected: [(f64, f64); 3]| {
+            let same = lines.iter().zip(expected).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1));
+            assert!(lines.len() == 3 && same, "{lines:?} and not {expected:?}");
+        };
+        let plain = 10.0 / 18.0;
+        let through = -4.0 + plain / 2.0;
+        let auto = TextDecorationThickness::Auto;
+        is(lines(TextDecorationStyle::Solid, auto), [(plain, 2.0 * plain), (-8.0 - plain, -8.0), (-4.0, -4.0 + plain)]);
+        for thickness in [TextDecorationThickness::Length(2.0), TextDecorationThickness::Percentage(20.0)] {
+            is(lines(TextDecorationStyle::Dashed, thickness), [(plain, plain + 2.0), (-10.0, -8.0), (through - 1.0, through + 1.0)]);
+            // Two bars of two with one between them.
+            is(lines(TextDecorationStyle::Double, thickness), [(plain, plain + 5.0), (-13.0, -8.0), (through - 2.5, through + 2.5)]);
+        }
+        assert!(lines(TextDecorationStyle::Solid, TextDecorationThickness::Length(0.0)).is_empty());
+    }
+
+    #[test]
+    fn an_underline_is_moved_from_the_baseline_or_from_below_the_letters() {
+        let top = |text_underline_offset, under| {
+            let text_underline_position = TextUnderlinePosition { under, ..TextUnderlinePosition::default() };
+            across(Style { text_underline_offset, text_underline_position, ..underlined() })[0].0
+        };
+        assert!(near(top(TextUnderlineOffset::Auto, true), 2.0));
+        assert!(near(top(TextUnderlineOffset::Length(3.0), false), 3.0));
+        assert!(near(top(TextUnderlineOffset::Percentage(-10.0), false), -1.0));
+        assert!(near(top(TextUnderlineOffset::Length(3.0), true), 5.0));
+    }
+
+    #[test]
+    fn letters_break_a_line_over_them_too_and_none_where_nothing_is_skipped() {
+        let bars = |line, offset, text_decoration_skip_ink| {
+            let style = Style {
+                text_decoration_line: line,
+                text_underline_offset: TextUnderlineOffset::Length(offset),
+                text_decoration_skip_ink,
+                ..underlined()
+            };
+            set(&Paragraph::new("aga", style)).decorations[0].bars.len()
+        };
+        use TextDecorationSkipInk::{All, Auto, None};
+        assert_eq!([Auto, None, All].map(|skip| bars(TextDecorationLine::UNDERLINE, 1.0, skip)), [2, 1, 2]);
+        // Nothing in the letters reaches over their ascent.
+        assert_eq!([Auto, None, All].map(|skip| bars(TextDecorationLine::OVERLINE, 1.0, skip)), [1, 1, 1]);
+        // A character that stands is skipped only where every one is.
+        let column = |text_decoration_skip_ink| {
+            let style = Style { text_decoration_skip_ink, text_underline_offset: TextUnderlineOffset::Length(-3.0), ..underlined() };
+            set(&Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new("中中", style) }).decorations[0].bars.len()
+        };
+        assert_eq!(column(Auto), 1);
+        assert_ne!(column(All), 1);
+    }
+
+    #[test]
+    fn a_column_has_its_line_on_the_side_that_is_named_and_the_line_over_it_on_the_other() {
+        let sides = |lang: &str, side, text_orientation| -> Vec<f64> {
+            let style = Style {
+                lang: lang.into(),
+                text_orientation,
+                text_decoration_line: TextDecorationLine { overline: true, ..TextDecorationLine::UNDERLINE },
+                text_decoration_thickness: TextDecorationThickness::Length(1.0),
+                text_underline_position: TextUnderlinePosition { under: false, side },
+                ..underlined()
+            };
+            let layout = set(&Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new("中中", style) });
+            let line = &layout.lines[0];
+            let from = match text_orientation {
+                TextOrientation::Sideways => line.baseline,
+                _ => line.left + line.width / 2.0,
+            };
+            layout.decorations.iter().map(|one| one.rect.x0 - f64::from(from)).map(|x| (x * 100.0).round() / 100.0).collect()
+        };
+        use TextOrientation::{Mixed, Sideways};
+        assert_eq!(sides("zh", UnderlineSide::Auto, Mixed), [-6.0, 5.0]);
+        assert_eq!(sides("zh", UnderlineSide::Right, Mixed), [5.0, -6.0]);
+        assert_eq!(sides("ja", UnderlineSide::Auto, Mixed), [5.0, -6.0]);
+        assert_eq!(sides("ja", UnderlineSide::Left, Mixed), [-6.0, 5.0]);
+        // Text on its side has them past what its face reaches.
+        assert_eq!(sides("en", UnderlineSide::Left, Sideways), [-3.0, 8.0]);
+        assert_eq!(sides("en", UnderlineSide::Right, Sideways), [8.0, -3.0]);
+    }
+
+    #[test]
+    fn a_line_in_a_colour_of_its_own_keeps_it_whatever_the_text_is_painted_in() {
+        let (red, blue) = (Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0));
+        let stated = Partial { text_decoration_color: Some(Some(red)), color: Some(blue), ..under() };
+        let paragraph = Paragraph {
+            spans: vec![span(1..2, stated)],
+            ..Paragraph::new("aba", Style { text_decoration_color: Some(blue), ..underlined() })
+        };
+        let layout = set(&paragraph);
+        let colors: Vec<Color> = layout.decorations.iter().map(|one| one.color).collect();
+        assert_eq!(colors, [blue, red]);
+        let recolored = layout.with_span_colors(&[Some(Color::BLACK)]);
+        assert_eq!(recolored.decorations, layout.decorations);
+        let mut picture = Picture::new();
+        layout.draw_in(&mut picture, Affine::IDENTITY, Some(&Paint::Solid(Color::BLACK)), true, None);
+        let transcript = picture.transcript();
+        let fills: Vec<&str> = transcript.lines().filter(|line| line.starts_with("fill")).collect();
+        assert!(fills[0].contains("#0000ff") && fills[1].contains("#ff0000"), "{transcript}");
+        // How a line looks is not taken from the text round what asked for it.
+        let plain = Paragraph {
+            spans: vec![span(1..2, under())],
+            ..Paragraph::new("aba", Style {
+                text_decoration_line: TextDecorationLine::NONE,
+                text_decoration_color: Some(blue),
+                text_decoration_style: TextDecorationStyle::Wavy,
+                ..underlined()
+            })
+        };
+        let [one] = &set(&plain).decorations[..] else {
+            panic!("one line");
+        };
+        assert_eq!((one.color, one.own_color, one.style), (Color::BLACK, false, TextDecorationStyle::Solid));
     }
 }

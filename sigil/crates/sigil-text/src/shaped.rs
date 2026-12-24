@@ -212,9 +212,14 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         text_combine_upright: _,
         font_smooth,
         color,
-        // Lines are drawn under and through text that is set already.
-        underline: _,
-        strikethrough: _,
+        // Lines are drawn under, over and through text that is set already.
+        text_decoration_line: _,
+        text_decoration_color: _,
+        text_decoration_style: _,
+        text_decoration_thickness: _,
+        text_underline_offset: _,
+        text_underline_position: _,
+        text_decoration_skip_ink: _,
     } = style;
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
@@ -248,9 +253,14 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         text_combine_upright: _,
         font_smooth,
         color,
-        // Lines are drawn under and through text that is set already.
-        underline: _,
-        strikethrough: _,
+        // Lines are drawn under, over and through text that is set already.
+        text_decoration_line: _,
+        text_decoration_color: _,
+        text_decoration_style: _,
+        text_decoration_thickness: _,
+        text_underline_offset: _,
+        text_underline_position: _,
+        text_decoration_skip_ink: _,
     } = &span.style;
     (
         (span.range.start, span.range.end),
@@ -784,12 +794,12 @@ mod tests {
             ..base.clone()
         };
         assert_eq!(built(kept, &mut fonts), 7);
-        // A line under the text and one through it shape nothing of the text,
+        // Lines under the text, over it and through it shape nothing of it,
         // and once between them the space of the face that says where they
         // stand.
         let mut lined = base;
-        (lined.style.underline, lined.style.strikethrough) = (true, true);
-        assert_eq!(lined.layout(&mut fonts).decorations.len(), 2);
+        lined.style.text_decoration_line = crate::TextDecorationLine { underline: true, overline: true, line_through: true };
+        assert_eq!(lined.layout(&mut fonts).decorations.len(), 3);
         assert_eq!(fonts.kept.built, 8);
     }
 

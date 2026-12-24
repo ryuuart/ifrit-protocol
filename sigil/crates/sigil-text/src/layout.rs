@@ -93,7 +93,7 @@ pub struct Layout {
     pub height: f32,
     pub lines: Vec<Line>,
     pub runs: Vec<Run>,
-    /// The lines under the text and through it, in the order they are
+    /// The lines under the text, over it and through it, in the order they are
     /// painted within each [`DecorationLine`](crate::DecorationLine): one for
     /// each stretch a style or a span asks for one over, on each line.
     pub decorations: Vec<Decoration>,
@@ -316,17 +316,17 @@ impl Layout {
     }
 
     /// Records the whole layout into `picture` with its top-left corner
-    /// where `transform` puts the origin: what is drawn under the letters,
-    /// the letters, and what is drawn through them.
+    /// where `transform` puts the origin: what is drawn under the letters and
+    /// over them, the letters, and what is drawn through them.
     pub fn draw(&self, picture: &mut Picture, transform: Affine) {
         self.draw_in(picture, transform, None, false, None);
     }
 
     /// [`Layout::draw`] in `paint`, whose coordinates are the layout's own,
     /// where it is given. What a span coloured, a run or a decoration, keeps
-    /// its colour, unless the paint goes `over_spans`. With a `stroke` the
-    /// letters' outlines are stroked instead of filled; decorations are
-    /// filled either way.
+    /// its colour, unless the paint goes `over_spans`, and a decoration with a
+    /// colour of its own keeps that either way. With a `stroke` the letters'
+    /// outlines are stroked instead of filled; decorations are not.
     pub fn draw_in(
         &self,
         picture: &mut Picture,
@@ -338,13 +338,13 @@ impl Layout {
         let paint_of = |colored_by: Option<usize>| paint.filter(|_| over_spans || colored_by.is_none());
         let decorate = |picture: &mut Picture, kind: DecorationLine| {
             for decoration in self.decorations.iter().filter(|decoration| decoration.kind == kind) {
-                let paint = paint_of(decoration.colored_by).cloned().unwrap_or(Paint::Solid(decoration.color));
-                for bar in &decoration.bars {
-                    picture.fill(bar, paint.clone(), transform);
-                }
+                let paint = paint_of(decoration.colored_by).filter(|_| !decoration.own_color);
+                let paint = paint.cloned().unwrap_or(Paint::Solid(decoration.color));
+                decoration.draw(picture, &paint, self.vertical, transform);
             }
         };
         decorate(picture, DecorationLine::Underline);
+        decorate(picture, DecorationLine::Overline);
         for run in &self.runs {
             let mut glyphs = run.glyphs.clone();
             glyphs.transform = transform * glyphs.transform;
@@ -372,7 +372,7 @@ impl Layout {
                 run.glyphs.paint = Paint::Solid(color);
             }
         }
-        for decoration in &mut layout.decorations {
+        for decoration in layout.decorations.iter_mut().filter(|decoration| !decoration.own_color) {
             decoration.color = given(decoration.colored_by).unwrap_or(decoration.color);
         }
         layout
@@ -429,7 +429,7 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Fonts, Paragraph, Partial, Span, Style};
+    use crate::{Fonts, Paragraph, Partial, Span, Style, TextDecorationLine};
 
     /// The instrument face: its letters advance 0.6 em, its space advances
     /// 0.3 em, and it sets `ffi` as one glyph.
@@ -508,7 +508,7 @@ mod tests {
             range,
             style: Partial {
                 color: Some(color),
-                underline: Some(true),
+                text_decoration_line: Some(TextDecorationLine::UNDERLINE),
                 ..Partial::default()
             },
         };
@@ -536,7 +536,7 @@ mod tests {
         let layout = Paragraph::new(
             "ab",
             Style {
-                underline: true,
+                text_decoration_line: TextDecorationLine::UNDERLINE,
                 ..ten()
             },
         )

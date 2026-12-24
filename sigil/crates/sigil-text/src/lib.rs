@@ -44,7 +44,10 @@ mod vertical;
 mod wrap;
 
 pub use along::{Along, Distance, LengthAdjust, Side, TextAnchor};
-pub use decoration::{Decoration, DecorationLine};
+pub use decoration::{
+    Decoration, DecorationLine, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness,
+    TextUnderlineOffset, TextUnderlinePosition, UnderlineSide,
+};
 pub use flow::{Block, Exclusions, Flow, Interval};
 pub use fonts::Fonts;
 pub use frames::Frames;
