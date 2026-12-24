@@ -84,6 +84,18 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
+SHADOW = """
+// The distance to a window that stands forty units in from the edges, with round corners, and falls five lower.
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let size = frame.resolution / frame.pixel_ratio;
+    let corner = abs((uv - 0.5) * size - vec2<f32>(0.0, 5.0)) - 0.5 * size + 47.0;
+    let distance = length(max(corner, vec2<f32>(0.0))) + min(max(corner.x, corner.y), 0.0) - 7.0;
+    let dark = 0.55 * exp(-pow(max(distance, 0.0) / 12.0, 1.6)) * smoothstep(-3.0, 3.0, distance);
+    return vec4<f32>(0.0, 0.0, 0.0, dark);
+}
+"""
+
+
 def white(alpha):
     return with_alpha("white", alpha)
 
@@ -192,13 +204,16 @@ def page():
 
 
 def window():
-    return box(
-        page(), caption(),
-        classes="glass", left=150, top=84, width=600, height=440, padding=(31, 9, 9), border_radius=(6, 6, 0, 0),
-        **window_glass(), box_shadow=Shadow(0, 5, 18, 9.5, color=black(0.55)),
-        stroke=[Stroke(black(0.65), alignment="outside"), Stroke(white(0.55), alignment="inside")],
-        transition="scale 220ms, opacity 180ms", starting_style=dict(scale=0.96, opacity=0),
-    )
+    opening = dict(transition="scale 220ms quad-out, opacity 180ms quad-out",
+                   starting_style=dict(scale=0.96, opacity=0))
+    # The shadow is hollow where the window stands, or the glass would show it, and falls lower than the window.
+    return [
+        image(shader(SHADOW), classes="free", left=110, top=44, width=680, height=520, **opening),
+        box(page(), caption(),
+            classes="glass", left=150, top=84, width=600, height=440, padding=(31, 9, 9), border_radius=(6, 6, 0, 0),
+            **window_glass(), **opening,
+            stroke=[Stroke(black(0.65), alignment="outside"), Stroke(white(0.55), alignment="inside")]),
+    ]
 
 
 # The taskbar.
@@ -228,7 +243,9 @@ def taskbar(glow):
         classes="centred", width=54, height=32, border_radius=3, stroke=white(0.35),
         background=linear_gradient(white(0.26), white(0.08), white(0.16)),
     )
-    light = linear_gradient((white(0.22), 0), (white(0.05), 0.08), (white(0), 0.55), (black(0.18), 1))
+    # A glint low in the bar: the light goes through grey on its way to the dark at the foot.
+    glint = [((1 - share, 1 - share, 1 - share, 0.18 * share), 0.55 + 0.45 * share) for share in (0, 0.25, 0.5, 0.75, 1)]
+    light = linear_gradient((white(0.22), 0), (white(0.05), 0.08), *glint)
     return row(
         start_button(glow), running, box(flex_grow=1),
         box(text("4:20 PM", color=white(0.92)), text("11/8/2006", font_size=10, color=white(0.65)),
