@@ -328,7 +328,10 @@ mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
     use super::{BUDGET, Kinsoku};
-    use crate::over_parley::{Align, Block, Exclusions, Fonts, Layout, LineHeight, Paragraph, Partial, Span, Style, Wrap, WritingMode};
+    use crate::over_parley::{
+        Align, Block, Exclusions, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Span, Style, TextBoxTrim,
+        Wrap, WritingMode,
+    };
 
     /// A face of Latin letters, and one of a Han character and a kana, with
     /// the Latin face the default.
@@ -386,8 +389,11 @@ mod tests {
         kept
     }
 
-    #[test]
-    fn a_kept_text_sets_as_a_text_shaped_afresh() {
+    /// Settings of a few texts, each after one that could leave behind what
+    /// it must not see: justification, an indent, a hanging indent, a table
+    /// of pieces measured under another indent, a flow's line positions, a
+    /// limit, the shortened texts an ellipsis is tried with.
+    fn settings() -> Vec<(Paragraph, Into)> {
         let hyphenated = crate::over_parley::hyphenate(
             "Anfractuous extensive typography considers hyphenation carefully, distributing \
              syllables across consecutive lines.\nA second paragraph follows it here.",
@@ -412,11 +418,7 @@ mod tests {
             change(&mut paragraph);
             paragraph
         };
-        // Each setting follows one that could leave behind what it must
-        // not see: justification, an indent, a hanging indent, a table of
-        // pieces measured under another indent, a flow's line positions,
-        // a limit, the shortened texts an ellipsis is tried with.
-        let settings: Vec<(Paragraph, Into)> = vec![
+        vec![
             (with(&|p| p.align = Align::Justify), Into::Width),
             (base.clone(), Into::Width),
             (with(&|p| p.width = Some(140.0)), Into::Width),
@@ -449,13 +451,70 @@ mod tests {
             (with(&|p| (p.text, p.writing_mode, p.width) = ("中あ中 ab中あ".into(), WritingMode::VerticalRl, Some(25.0))), Into::Width),
             (with(&|p| (p.text, p.width) = ("中あ中 ab中あ".into(), Some(25.0))), Into::Width),
             (with(&|p| p.align = Align::Justify), Into::Width),
-        ];
+        ]
+    }
+
+    #[test]
+    fn a_kept_text_sets_as_a_text_shaped_afresh() {
         let mut kept = fonts();
-        for (index, (paragraph, into)) in settings.iter().enumerate() {
+        for (index, (paragraph, into)) in settings().iter().enumerate() {
             let again = set(paragraph, *into, &mut kept);
             let fresh = set(paragraph, *into, &mut fonts());
             assert!(!fresh.lines.is_empty(), "setting {index} sets nothing");
             assert_eq!(same_faces(again, &fresh), fresh, "setting {index}: {into:?}");
+        }
+    }
+
+    #[test]
+    fn a_text_measures_as_large_as_it_is_set() {
+        let texts = [
+            "Signal steady, and level",
+            "\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd} abc 12",
+            "\u{627}\u{644}\u{633}\u{644}\u{627}\u{645} \u{639}\u{644}\u{64a}\u{643}\u{645}",
+            "\u{4e2d}\u{6587}\u{6392}\u{7248}\u{3002}\u{4e2d}\u{3042}\u{4e2d}",
+            "\u{e2a}\u{e27}\u{e31}\u{e2a}\u{e14}\u{e35}\u{e0a}\u{e32}\u{e27}\u{e42}\u{e25}\u{e01}",
+            "two lines\nand a break at the end \n",
+            "trailing   ",
+            "",
+        ];
+        let aligned = [Align::Start, Align::Center, Align::End, Align::Left, Align::Right].into_iter().flat_map(|align| {
+            texts.map(|text| Paragraph { align, indent: 4.0, ..Paragraph::new(text, style()) })
+        });
+        let mut kept = fonts();
+        let mut unread = 0;
+        for paragraph in settings().into_iter().map(|(paragraph, _)| paragraph).chain(aligned) {
+            for width in [Some(0.0), Some(33.3), Some(90.0), None] {
+                let paragraph = Paragraph { width, ..paragraph.clone() };
+                let measured = paragraph.measure(&mut kept);
+                let set = paragraph.layout(&mut fonts());
+                if let Some((width, height)) = measured {
+                    assert_eq!(
+                        (width.to_bits(), height.to_bits()),
+                        (set.width.to_bits(), set.height.to_bits()),
+                        "{paragraph:?}"
+                    );
+                    unread += 1;
+                }
+            }
+        }
+        // Every one of the plain texts and more is answered with no glyph
+        // read, and what only the setting knows is not answered.
+        assert!(unread >= 5 * texts.len() * 4, "{unread}");
+        let base = Paragraph { width: Some(40.0), ..Paragraph::new("aaa bbb ccc ddd", style()) };
+        assert!(base.measure(&mut kept).is_some());
+        assert!(Paragraph { max_lines: Some(2), ..base.clone() }.measure(&mut kept).is_some());
+        for paragraph in [
+            Paragraph { align: Align::Justify, ..base.clone() },
+            Paragraph { text_align_last: Some(Align::Justify), ..base.clone() },
+            Paragraph { max_lines: Some(1), ..base.clone() },
+            Paragraph { text_box_trim: TextBoxTrim::TrimEnd, ..base.clone() },
+            Paragraph { wrap: Wrap::Pretty, ..base.clone() },
+            Paragraph { hanging_punctuation: HangingPunctuation { last: true, ..HangingPunctuation::default() }, ..base.clone() },
+            Paragraph { paragraph_spacing: 3.0, ..base.clone() },
+            Paragraph { line_margin: (1.0, 0.0), ..base.clone() },
+            Paragraph { writing_mode: WritingMode::VerticalRl, ..base },
+        ] {
+            assert_eq!(paragraph.measure(&mut kept), None, "{paragraph:?}");
         }
     }
 

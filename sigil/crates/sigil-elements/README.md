@@ -16,7 +16,9 @@ understood and tested by itself.
   answers it broken at one extent (how long a line may be: a width, or a
   height for text in columns), setting it only when that extent is not
   among the last sixteen asked for. `measure` answers its size in the
-  room a layout offers.
+  room a layout offers, and keeps the last sixteen sizes apart from the
+  settings: a length layout asks about and nothing is painted at has its
+  lines broken and no glyph read.
 - **`Texts`** holds the text of each leaf that shows one, under the
   number the leaf's content has in `Boxes::set_content`. `compute` lays
   the boxes out, measures those leaves from their texts, and calls the

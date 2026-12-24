@@ -358,6 +358,19 @@ pub struct Paragraph {
     pub writing_mode: WritingMode,
 }
 
+/// What breaks the lines of text set to a width.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Breaking {
+    /// Parley, each line taking all that fits.
+    Parley,
+    /// The choosers of [`Wrap`], over the whole of each paragraph, for lines
+    /// this wide.
+    Chosen(f32),
+    /// The filling of a flow, which alone keeps room between lines and
+    /// paragraphs.
+    Filled,
+}
+
 impl Paragraph {
     pub fn new(text: impl Into<String>, style: Style) -> Self {
         Self {
@@ -371,25 +384,33 @@ impl Paragraph {
     /// however many lines that takes, from the text shaped as `fonts`
     /// keeps it.
     pub(crate) fn set(&self, fonts: &mut Fonts) -> Layout {
-        if let (Some(width), true) = (self.width, self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none()) {
-            return fonts.shaped(self, |shaped| self.layout_chosen(shaped, width));
-        }
-        // Only the filling of a flow keeps room between lines and paragraphs.
-        if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) {
-            let mut column = Block {
-                width: self.width.unwrap_or(f32::MAX),
-                height: None,
-            };
-            let mut layout = self.set_in(fonts, &mut column);
-            if let Some(width) = self.width {
-                layout.width = width;
+        match self.breaking() {
+            Breaking::Chosen(width) => fonts.shaped(self, |shaped| self.layout_chosen(shaped, width)),
+            Breaking::Filled => {
+                let mut column = Block {
+                    width: self.width.unwrap_or(f32::MAX),
+                    height: None,
+                };
+                let mut layout = self.set_in(fonts, &mut column);
+                if let Some(width) = self.width {
+                    layout.width = width;
+                }
+                layout
             }
-            return layout;
+            Breaking::Parley => fonts.shaped(self, |shaped| {
+                shaped.layout.break_all_lines(self.width);
+                self.read(&shaped.layout)
+            }),
         }
-        fonts.shaped(self, |shaped| {
-            shaped.layout.break_all_lines(self.width);
-            self.read(&shaped.layout)
-        })
+    }
+
+    /// What breaks the lines of the text set to its `width`.
+    pub(crate) fn breaking(&self) -> Breaking {
+        match self.width {
+            Some(width) if self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none() => Breaking::Chosen(width),
+            _ if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) => Breaking::Filled,
+            _ => Breaking::Parley,
+        }
     }
 
     /// What `set` came to, once its lines are broken, with those justified

@@ -57,6 +57,10 @@ setting the same text again, at another width, wrapped another way, in
 another flow, with another alignment or indent, with other limits or
 another ellipsis, shapes nothing. Breaking the lines and reading them is
 done on every call to `Paragraph::layout` and `Paragraph::layout_in`.
+`Paragraph::measure` breaks the lines and reads no glyph: it answers the
+width and the height `Paragraph::layout` would, or `None` for text whose
+size is only known once it is set, such as justified text, text in columns
+or text cut short.
 
 - **What is kept** is the text shaped, and for text set with
   `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which

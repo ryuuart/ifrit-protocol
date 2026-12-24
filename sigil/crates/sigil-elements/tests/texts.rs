@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use sigil_elements::{Text, Texts};
 use sigil_layout::{Boxes, Extent};
-use sigil_text::{Fonts, LineHeight, Paragraph, Style, WritingMode};
+use sigil_text::{Align, Fonts, LineHeight, Paragraph, Style, TextBoxTrim, Wrap, WritingMode};
 
 /// The family whose letters advance 0.6 em and whose space advances 0.3 em.
 const SANS: &str = "Sigil Instrument Sans";
@@ -216,6 +216,31 @@ fn each_question_is_answered_by_the_text_set_at_the_length_it_leaves_a_line() {
     let mut together = paragraph("il");
     together.style.letter_spacing = -8.0;
     assert_eq!(Text::new(together).measure((None, None), (most, most), fonts), (0.0, 10.0));
+}
+
+#[test]
+fn a_text_is_as_large_as_it_is_set_whichever_is_asked_first() {
+    let fonts = &mut fonts();
+    let plain = Paragraph { indent: 4.0, ..paragraph("ab cd efg h") };
+    let texts = [
+        plain.clone(),
+        Paragraph { align: Align::Justify, ..plain.clone() },
+        Paragraph { wrap: Wrap::Balance, ..plain.clone() },
+        Paragraph { max_lines: Some(1), ellipsis: Some(".".into()), ..plain.clone() },
+        Paragraph { text_box_trim: TextBoxTrim::TrimBoth, ..plain },
+        columns("中中ab中"),
+    ];
+    for paragraph in texts {
+        let (mut measured, mut set) = (Text::new(paragraph.clone()), Text::new(paragraph));
+        for length in [30.0, 12.5, 200.0, 30.0] {
+            let offered = (Extent::Within(length), Extent::Within(length));
+            let size = measured.measure((None, None), offered, fonts);
+            let fresh = set.set(Some(length), fonts);
+            assert_eq!(size, (fresh.width.ceil(), fresh.height.ceil()), "{:?} {length}", set.paragraph());
+            assert_eq!(set.measure((None, None), offered, fonts), size);
+            assert_eq!(measured.set(Some(length), fonts), fresh);
+        }
+    }
 }
 
 #[test]

@@ -3,33 +3,37 @@ use std::sync::Arc;
 use sigil_layout::Extent;
 use sigil_text::{Fonts, Layout, Paragraph, WritingMode};
 
-/// How many settings of one text are kept: the least and the most it can
+/// How many settings of one text are kept, and how many sizes: the least and the most it can
 /// take, and enough rooms besides for one that moves among a dozen lengths
 /// and back, as an animation that repeats does, to find each set.
 const KEPT: usize = 16;
 
-/// A paragraph, and the settings lately made of it.
+/// A paragraph, and the sizes and the settings lately worked out of it.
 ///
-/// A setting kept is the paragraph's at one extent, which is what names it:
+/// What is kept is the paragraph's at one extent, which is what names it:
 /// how long a line may be, a width, or a height for text that stands in
-/// columns, and none for lines that end only where the text does. The
-/// paragraph never changes, so no setting goes stale; another paragraph is
-/// another `Text`. The settings kept are those asked for most recently, up
-/// to a fixed number, and they go with the text. All of them are set in the
-/// fonts the first was asked for in, so one text is asked for in one
-/// collection of fonts.
+/// columns, and none for lines that end only where the text does. A size
+/// is kept apart from the setting, since most lengths layout asks about are
+/// never painted and their glyphs never read. The paragraph never changes,
+/// so nothing kept goes stale; another paragraph is another `Text`. The
+/// settings kept are those asked for most recently and the sizes those
+/// worked out most recently, each up to a fixed number, and they go with
+/// the text. All of them are set in the fonts the first was asked for in,
+/// so one text is asked for in one collection of fonts.
 #[derive(Debug)]
 pub struct Text {
     paragraph: Paragraph,
     /// The settings kept, the one asked for most recently last.
     settings: Vec<(Option<f32>, Arc<Layout>)>,
+    /// The sizes kept, the one worked out last at the end.
+    sizes: Vec<(Option<f32>, (f32, f32))>,
 }
 
 impl Text {
     /// A text to be set as `paragraph` says, but for its `width`: each
     /// setting is made at the extent asked for.
     pub fn new(paragraph: Paragraph) -> Self {
-        Self { paragraph, settings: Vec::new() }
+        Self { paragraph, settings: Vec::new(), sizes: Vec::new() }
     }
 
     /// The paragraph the text is set from. Its `width` is the extent it
@@ -57,6 +61,28 @@ impl Text {
         layout
     }
 
+    /// How wide and how tall the text is in lines no longer than `extent`:
+    /// what [`Text::set`] would set there, whose glyphs are read only where
+    /// its lines alone do not say.
+    fn size(&mut self, extent: Option<f32>, fonts: &mut Fonts) -> (f32, f32) {
+        if let Some((_, size)) = self.sizes.iter().find(|(length, _)| *length == extent) {
+            return *size;
+        }
+        self.paragraph.width = extent;
+        let size = match self.paragraph.measure(fonts) {
+            Some(size) => size,
+            None => {
+                let set = self.set(extent, fonts);
+                (set.width, set.height)
+            }
+        };
+        if self.sizes.len() >= KEPT {
+            self.sizes.remove(0);
+        }
+        self.sizes.push((extent, size));
+        size
+    }
+
     /// The size of the text in the room a layout offers, asked as
     /// [`sigil_layout::Boxes::compute`] asks it: the lengths already
     /// decided, if any, and the room along each axis.
@@ -74,11 +100,11 @@ impl Text {
         let whole = |length: f32| length.ceil().max(0.0);
         let decided = |length: f32| length.max(0.0);
         if self.is_vertical() {
-            let set = self.set(known_height.or(room(height)), fonts);
-            return (whole(set.width), known_height.map_or_else(|| whole(set.height), decided));
+            let set = self.size(known_height.or(room(height)), fonts);
+            return (whole(set.0), known_height.map_or_else(|| whole(set.1), decided));
         }
-        let set = self.set(known_width.or(room(width)), fonts);
-        (known_width.map_or_else(|| whole(set.width), decided), whole(set.height))
+        let set = self.size(known_width.or(room(width)), fonts);
+        (known_width.map_or_else(|| whole(set.0), decided), whole(set.1))
     }
 
     /// Of a width and a height, the one the lines of the text run along.

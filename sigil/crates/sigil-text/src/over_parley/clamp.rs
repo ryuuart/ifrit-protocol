@@ -1,7 +1,8 @@
 //! Text that is not all set: the lines past a limit left out, and what
 //! stands at the end of the text that remains.
 
-use crate::over_parley::{Flow, Fonts, Layout, Paragraph, Span};
+use crate::over_parley::paragraph::Breaking;
+use crate::over_parley::{Align, Flow, Fonts, Layout, Paragraph, Span, TextBoxTrim};
 
 /// The same flow lent once more, for text that is set more than once.
 fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
@@ -27,6 +28,31 @@ impl Paragraph {
         let mut layout = if self.writing_mode.is_vertical() { self.columns(fonts) } else { self.clamped(fonts, None) };
         self.trim_box(&mut layout, fonts);
         layout
+    }
+
+    /// The width and the height [`Paragraph::layout`] would answer, with no
+    /// glyph read, or `None` where only the layout itself says them.
+    ///
+    /// The lines are broken as they are to be set, so the size is the
+    /// layout's to the bit. What moves a glyph or a line once its lines are
+    /// broken decides the size too, and is not guessed at: text that is
+    /// justified, wrapped by breaks chosen over the whole of it, with marks
+    /// that hang, with room between its lines or paragraphs, cut back to its
+    /// letters, in columns, or of more lines than it may have.
+    pub fn measure(&self, fonts: &mut Fonts) -> Option<(f32, f32)> {
+        let justified = self.align == Align::Justify || self.text_align_last == Some(Align::Justify);
+        if self.breaking() != Breaking::Parley
+            || justified
+            || self.text_box_trim != TextBoxTrim::None
+            || self.writing_mode.is_vertical()
+        {
+            return None;
+        }
+        fonts.shaped(self, |shaped| {
+            let set = &mut shaped.layout;
+            set.break_all_lines(self.width);
+            self.max_lines.is_none_or(|most| set.len() <= most).then(|| (set.width(), set.height()))
+        })
     }
 
     /// Shapes the text and sets it into `flow`, one line in every stretch
