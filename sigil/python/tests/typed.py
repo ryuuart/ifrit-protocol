@@ -15,7 +15,7 @@ from math import sin
 from typing import Any, assert_type
 
 import sigil
-from sigil import Context, Graphics, on_cleanup, sketch, use_time
+from sigil import Context, Frame, Graphics, on_cleanup, sketch, use_frame, use_time
 from sigil.elements import Element, box, canvas, rule, text
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
 
@@ -85,6 +85,35 @@ def page() -> Element:
 
 
 assert_type(page(), Element)
+
+
+@sketch
+def moving() -> Element:
+    level = signal(0.5)
+    dot = box(width=10)
+
+    @use_frame
+    def follow(frame: Frame) -> None:
+        assert_type(frame.time, float)
+        assert_type(frame.delta, float)
+        assert_type(frame.size.width, float)
+        assert_type(frame.pointer.pressed, bool)
+        assert_type(frame.keys.pressed("a"), bool)
+        dot.translate_x = 5 * frame.time
+        dot.width = level
+        dot.repaint()
+        assert_type(dot.bounds, tuple[float, float, float, float])
+        frame.time = 3  # pyright: ignore[reportAttributeAccessIssue]
+        frame.tine  # pyright: ignore[reportAttributeAccessIssue]
+
+    @use_frame(time_step=1 / 240)
+    def step(frame: Frame) -> None:
+        pass
+
+    step(3)  # pyright: ignore[reportArgumentType]
+    use_frame(3)  # pyright: ignore[reportArgumentType]
+    use_frame(time_step="fast")  # pyright: ignore[reportArgumentType]
+    return dot
 
 
 @sigil.sketch(time_step=1 / 30, duration=None, name="named")

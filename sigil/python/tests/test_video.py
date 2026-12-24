@@ -7,8 +7,10 @@ import pytest
 
 from sigil import Image, Session, _native, elements, page, sketch
 from sigil.compositor import shader
+from sigil.elements import box, image
 from sigil.live import Live
 from sigil.session import device
+from sigil.sketch import as_sketch
 from sigil.video import Video, VideoFrame, save
 from sigil.world import World, camera, material, plane, scene
 
@@ -283,6 +285,37 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(clip,
     assert number(live.image.pixel(5, 5)) == 2 and told.asked[-1] == (2, False)
     # A still of the same session is exact again.
     assert seen(live.session, 5 / FPS + 1e-3) == 5 and told.asked[-1] == (5, True)
+
+
+def test_a_page_that_shows_a_video_is_painted_while_that_plays_and_once_for_what_is_said_to_it(clip, needs_device):
+    video = Video(clip)
+    live = Live(sketch=as_sketch(sketch(size=(WIDTH, HEIGHT), fps=30)(lambda: box(image(video)))))
+
+    def painted(moment):
+        live.playback.time = moment
+        live._dirty = True
+        return live.step(0.0) is not None
+
+    def comes_to(moment, index):
+        started = time.monotonic()
+        while number(live.image.pixel(5, 5)) != index:
+            painted(moment)
+            assert time.monotonic() - started < 10.0, "the frame never came"
+            time.sleep(0.005)
+
+    live.playback.playing = False
+    assert painted(0.0)
+    for index in (1, 2, 3):
+        comes_to(index / FPS + 1e-3, index)
+    # Between two frames of the video, what is shown is that of before.
+    assert not painted(3 / FPS + 2e-3) and not painted(3 / FPS + 3e-3)
+    video.pause()
+    assert painted(3 / FPS + 3e-3)
+    assert not painted(6 / FPS) and number(live.image.pixel(5, 5)) == 3
+    video.play()
+    # It goes on from the frame it stood at, from the first that is painted after that is said.
+    assert painted(6 / FPS)
+    comes_to(11 / FPS, 8)
 
 
 def test_a_video_nothing_holds_is_let_go(clip, needs_device):

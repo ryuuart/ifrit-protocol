@@ -1,8 +1,10 @@
 """The calls that make elements: a box, a row and a grid of others, text, a canvas and an image.
 
 Each gathers what it is given into an :class:`~sigil.elements.Element` of
-its own kind. A kind of a sketch's own is made by that class itself, or by
-a function a sketch writes round it.
+its own kind. In the body of a component it answers the
+:class:`~sigil.elements.thing.Thing` that is, which is there from then on
+and is changed by assigning to it. A kind of a sketch's own is made by that
+class itself, or by a function a sketch writes round it.
 """
 
 from __future__ import annotations
@@ -19,22 +21,26 @@ from .element import (
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, _text_options
 from .paint import Step
 from .span import Span
+from .thing import over
 
 __all__ = ["box", "canvas", "column", "grid", "image", "row", "text"]
 
 
 def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children stack downward."""
-    if owners._place is not None:
-        owners._place.making("box")
+    place = owners._place
+    if place is not None:
+        place.making("box")
     if (not declared and paint is None and (classes is None or classes.__class__ is str)
             and (key is None or key.__class__ is str or key.__class__ is int)):
         for child in children:
             if child.__class__ is not _Made:
                 break
         else:
-            return _undeclared(BOX, children, None, _NO_OPTIONS, key, classes)
-    return _described(_new(Element), BOX, children, None, None, declared, paint, key, None, classes)
+            made = _undeclared(BOX, children, None, _NO_OPTIONS, key, classes)
+            return made if place is None else over(made)
+    made = _described(_new(Element), BOX, children, None, None, declared, paint, key, None, classes)
+    return made if place is None else over(made)
 
 
 #: A box whose children stack downward, named for what it does.
@@ -43,16 +49,20 @@ column = box
 
 def row(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children run across."""
-    if owners._place is not None:
-        owners._place.making("row")
-    return _described(_new(Element), ROW, children, None, None, declared, paint, key, None, classes)
+    place = owners._place
+    if place is not None:
+        place.making("row")
+    made = _described(_new(Element), ROW, children, None, None, declared, paint, key, None, classes)
+    return made if place is None else over(made)
 
 
 def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
-    if owners._place is not None:
-        owners._place.making("grid")
-    return _described(_new(Element), GRID, children, None, None, declared, paint, key, None, classes)
+    place = owners._place
+    if place is not None:
+        place.making("grid")
+    made = _described(_new(Element), GRID, children, None, None, declared, paint, key, None, classes)
+    return made if place is None else over(made)
 
 
 def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int | None = None,
@@ -96,8 +106,9 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     is described: the same function, or the same method, is taken to
     answer what it did, and is not asked again.
     """
-    if owners._place is not None:
-        owners._place.making("text")
+    place = owners._place
+    if place is not None:
+        place.making("text")
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (text_wrap == "wrap" and max_lines is None and text_overflow == "clip"
                                     and text_indent == 0.0 and text_indent is not False
@@ -109,9 +120,12 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     if len(parts) == 1 and parts[0].__class__ is str:
         if (not declared and options is _TEXT_AS_UNASKED and (classes is None or classes.__class__ is str)
                 and (key is None or key.__class__ is str or key.__class__ is int)):
-            return _undeclared(TEXT, (), parts[0], options, key, classes)
-        return _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
-    return _spanned(Span(*parts), options, declared, key, classes)
+            made = _undeclared(TEXT, (), parts[0], options, key, classes)
+            return made if place is None else over(made)
+        made = _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
+        return made if place is None else over(made)
+    made = _spanned(Span(*parts), options, declared, key, classes)
+    return made if place is None else over(made)
 
 
 def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None,
@@ -127,12 +141,15 @@ def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Ste
     has changed, or its size or that colour or type has. In one that is a
     class, and in a tree of your own, it is called for every picture.
     """
-    if owners._place is not None:
-        owners._place.making("canvas")
+    place = owners._place
+    if place is not None:
+        place.making("canvas")
     if draw.__class__ in following.LIVE:
-        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes))
+        made = _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes))
+        return made if place is None else over(made)
     CANVAS.check_content(draw)
-    return _described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes)
+    made = _described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes)
+    return made if place is None else over(made)
 
 
 def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
@@ -148,9 +165,12 @@ def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None
     element declares. A file or an array is read with
     :func:`sigil.io.image`, and anything else is refused here.
     """
-    if owners._place is not None:
-        owners._place.making("image")
+    place = owners._place
+    if place is not None:
+        place.making("image")
     if source.__class__ in following.LIVE:
-        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
+        made = _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
+        return made if place is None else over(made)
     IMAGE.check_content(source)
-    return _described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes)
+    made = _described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes)
+    return made if place is None else over(made)

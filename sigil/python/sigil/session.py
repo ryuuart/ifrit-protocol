@@ -441,8 +441,9 @@ class Session:
     def frame(self, time: float | None = None, pixel_ratio: float | None = None) -> ComposedFrame:
         """The frame at a time on the sketch's clock, or at the present time.
 
-        A sketch that is a function is told the time, and shows what its
-        body made as it is then. Of a class, a description ``draw`` returns
+        A sketch that is a function is told the time, has the functions
+        under :func:`~sigil.use_frame` called, and shows what its body made
+        as it is then. Of a class, a description ``draw`` returns
         is rendered into the context's tree and the tree is shown. A sketch
         with no ``draw`` shows that tree while a description stands in it,
         and the canvas otherwise.
@@ -463,7 +464,26 @@ class Session:
         with self._at_work():
             return self._composed(time, live, pixel_ratio)
 
+    def _next(self, time: float, pixel_ratio: float | None, owed: bool) -> ComposedFrame | None:
+        """The frame at a time as :meth:`frame` answers it, or ``None`` where its picture would be the last one again.
+
+        That is known of a sketch that is a function. One that is a class
+        may draw anything, so it has a picture in every frame. With ``owed``
+        there is one whatever it shows.
+        """
+        self.start()
+        with self._at_work():
+            self._turn(time)
+            if not owed and self.sketch._is_function and not self.instance.wants():
+                return None
+            return self._compose(self._live, pixel_ratio)
+
     def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None) -> ComposedFrame:
+        self._turn(time)
+        return self._compose(live, pixel_ratio)
+
+    def _turn(self, time: float | None) -> None:
+        """Moves the clock to a time, with all that the sketch does on the way there."""
         context = self.context
         clock = context.clock
         for _ in clock.steps_to(clock.time if time is None else time):
@@ -474,6 +494,13 @@ class Session:
             finally:
                 context.pointer.settle()
                 context.keys.settle()
+        if self.sketch._is_function:
+            self.instance.turn()
+
+    def _compose(self, live: float | None, pixel_ratio: float | None) -> ComposedFrame:
+        """What the sketch shows at the time its clock stands at, painted."""
+        context = self.context
+        clock = context.clock
         canvas = context.canvas
         canvas._wipe()
         product = self._call("draw")

@@ -75,7 +75,8 @@ class Live:
         self.session: Session | None = None
         self._report = report or (lambda message: print(message, file=sys.stderr))
         self._stamps: dict[str, float] = {}
-        self._dirty = True
+        # Whether a frame is due though the clock did not move, and whether that is to have a picture whatever it shows.
+        self._dirty = self._owed = True
         # What puts the code that last drew back, while a new version has not drawn yet.
         self._undo = None
         # The session that last drew, while another that takes its place has not.
@@ -150,7 +151,7 @@ class Live:
         self.generation += 1
         self.error = None
         self._rejected = False
-        self._dirty = True
+        self._dirty = self._owed = True
 
     def _reload(self, sketch: Sketch) -> None:
         """Gives the running instance a new version's code, keeping its data and its clock."""
@@ -267,7 +268,7 @@ class Live:
 
     def touch(self) -> None:
         """Says something changed that the next frame should show, though the clock did not move."""
-        self._dirty = True
+        self._dirty = self._owed = True
 
     @property
     def namespace(self) -> dict:
@@ -285,15 +286,18 @@ class Live:
         """Moves the clock by ``delta`` seconds of wall time, at most :data:`CATCH_UP`, and draws.
 
         Returns the new frame as it was drawn, or ``None`` when there is
-        nothing new to show: the clock is paused and nothing changed, or
-        drawing failed and the last good frame stands.
+        nothing new to show: the clock is paused and nothing changed, a
+        sketch that is a function had its frame and nothing it shows is
+        another, or drawing failed and the last good frame stands.
         """
         moved = self.playback.tick(min(delta, CATCH_UP))
         if not (moved or self._dirty):
             return None
         self._dirty = False
         try:
-            frame = self.session.frame(self.playback.time, self.pixel_ratio)
+            frame = self.session._next(self.playback.time, self.pixel_ratio, self._owed)
+            if frame is None:
+                return None
             self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
             raise
@@ -304,7 +308,9 @@ class Live:
                 self._undo = None
                 self._rejected = True
                 self._dirty = True
+            self._owed = True
             return None
+        self._owed = False
         self._settle()
         if self.error is not None and not self._rejected and not self.error.startswith("reading"):
             self.error = None
@@ -385,11 +391,11 @@ def _deliver(live: Live, event: dict) -> None:
         if kind == "pointer":
             live.session.pointer(event.get("x", 0.0), event.get("y", 0.0), event.get("pressed"),
                                  event.get("inside", True))
-            live.touch()
+            live._dirty = True
         elif kind == "key":
             name = str(event.get("key", ""))
             live.session.key(name, bool(event.get("pressed", True)))
-            live.touch()
+            live._dirty = True
         elif kind == "command":
             command = event.get("name")
             if command == "restart":

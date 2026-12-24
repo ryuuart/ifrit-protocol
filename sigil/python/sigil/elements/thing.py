@@ -1,0 +1,355 @@
+"""What a call in the body of a component answers: an element that exists, and is changed by assigning to it.
+
+A description says what an element is to be, and another is made to say
+otherwise. The body of a component runs once and describes nothing again:
+``circle = box(...)`` makes a :class:`Thing`, and ``circle.translate_x = 5``
+moves it. What a thing states is held as an element is, so a tree takes
+it as it takes any; the thing holds which one that is now, what was assigned
+since, and where the tree mounted it.
+
+An assignment is noted and sent with every other before the next picture.
+One that says what is said already is none.
+"""
+
+from __future__ import annotations
+
+import warnings
+from difflib import get_close_matches
+from typing import Any
+
+from sigil.signals import owner as owners
+from . import border, covering, element as elements, flowing, following, style, transition, variable
+from .clean import same
+from .element import Element
+from .held import held
+from .initial import initial
+from .kind import TEXT
+from .layout import LAYOUT, BoxLayout, length
+from .placed import Placed
+from .selector import classes as class_names
+from .span import Span
+
+__all__ = ["Thing"]
+
+# What an element holds beside its declarations, which is read of a thing by the same names.
+_READ = frozenset({"kind", "children", "key", "options", "painters"})
+# What is assigned that is no declaration.
+_GIVEN = frozenset({"classes", "stylesheet", "content"})
+# What a thing answers and does not take.
+_ANSWERED = {"bounds": "it is where the layout put it: assign what the layout reads, such as width and left",
+             **dict.fromkeys(("settings", "own", "inherited", "declared"),
+                             "it is all that is stated, to be read: assign each declaration by its name")}
+# The declarations of which another may say something too: the names of several sides, those of each, and those that
+# state several.
+_JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
+           | elements._SEVERAL | transition.READ.keys() | set(border.OUTLINE))
+# What stands where nothing is stated.
+_ABSENT = object()
+
+
+class Thing(Element):
+    """An element made in the body of a component, which is there from then on and is changed by assigning to it.
+
+    Every declaration it can be given is an attribute, and so are
+    ``content``, ``classes`` and ``stylesheet``::
+
+        circle = box(width=40, height=40, border_radius=20, background="#efb87e")
+        circle.translate_x = 120
+        circle.background = "#ffffff"
+
+    Reading one gives what was written, or CSS's initial value where nothing
+    was: an opacity nobody wrote is 1. It never gives what a rule states,
+    what is handed down, what a transition is on its way through or what the
+    layout made of it; where the thing is on the frame is :attr:`bounds`.
+    ``None`` takes a declaration back.
+
+    A signal or a computed assigned is followed from then on. A plain value
+    assigned over one ends that, and says so once.
+
+    A thing stands in one place. Assigning to one that stands nowhere, not
+    yet or no longer, shows nothing until it stands somewhere.
+    """
+
+    __slots__ = ("_element", "_written", "_placed", "_given", "__weakref__")
+
+    #: What it states, as the element a tree mounts, without what was assigned since.
+    _element: Element
+    #: What was assigned since, by name.
+    _written: dict[str, Any]
+    #: Where a tree mounted it, while it is there.
+    _placed: Placed | None
+    #: Whether the body gave it to an element to hold.
+    _given: bool
+
+    def __init__(self, *given: Any, **declared: Any) -> None:
+        # An element made by its class is a thing in a body too.
+        element = object.__new__(Element)
+        Element.__init__(element, *given, **declared)
+        _stand(self, element)
+
+    # -- reading ----------------------------------------------------------------
+
+    def __getattr__(self, name: str) -> Any:
+        # The slots of an element are empty in a thing, so what it states is looked for here.
+        if name in _READ:
+            return getattr(self._element, name)
+        if name[0] == "_":
+            if name in Thing.__slots__ or name[:2] == "__":
+                raise AttributeError(f"'Thing' has no attribute '{name}'")
+            return getattr(self._settled(), name)
+        written = self._written
+        if name in _GIVEN:
+            return written[name] if name in written else getattr(self._element, name)
+        stated = self._stated(name)
+        if stated is not _ABSENT:
+            return stated
+        self._know(name, "read")
+        return initial(self._element.kind, name)
+
+    def _stated(self, name: str) -> Any:
+        """What was last written for a declaration, by itself or in one that states it too, or nothing."""
+        written = self._written
+        if name in written:
+            value = written[name]
+            if value is not None or name not in _JOINED:
+                return _ABSENT if value is None else value
+        element = self._settled() if written and name in _JOINED else self._element
+        declared = element._declared
+        if name in declared:
+            return declared[name]
+        if element._typed is not None and getattr(element._typed, name, None) is not None:
+            return getattr(element._typed, name)
+        if name in elements._SEVERAL:
+            parts = [declared.get(part, _ABSENT) for part in elements._several(name, None)]
+            if all(part is _ABSENT for part in parts):
+                return _ABSENT
+            if parts[0].__class__ is following.Part:
+                return parts[0].value
+            parts = [initial(element.kind, one) if part is _ABSENT else part
+                     for one, part in zip(elements._several(name, None), parts)]
+            return _changes(*parts) if name == "transition" else tuple(parts)
+        for every, sides in covering.SIDES.items():
+            if name in sides and every in declared:
+                return _side(declared[every], sides.index(name), len(sides))
+        return _ABSENT
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        """``(x, y, width, height)`` of the thing on the frame, border included, where the layout puts it now.
+
+        What was assigned before is in it, and a transform moves it no more
+        than it moves the layout. A thing that stands nowhere has
+        none, and asking for them is refused: in the body nothing stands yet,
+        so it is a frame function that asks.
+        """
+        if self._placed is None:
+            raise ValueError(f"'bounds' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
+                             "body has returned what holds it, and while no condition leaves it out, so ask in a "
+                             "function under @use_frame")
+        return self._placed.bounds
+
+    # -- changing ---------------------------------------------------------------
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name[0] == "_":
+            object.__setattr__(self, name, value)
+            return
+        place = owners._place
+        if place is owners.DRAWING or place is owners.COMPUTED:
+            raise RuntimeError(f"'{name}' of {self!r} is assigned {place.where}: assign it in a function under "
+                               "@use_frame, or give it a signal or a computed to follow")
+        if name in _GIVEN:
+            self._note(name, self._give(name, value))
+        elif name in elements._SEVERAL and not following.holds(value):
+            self._know(name, "assigned")
+            for each, part in elements._several(name, value).items():
+                self._note(each, part)
+        else:
+            self._know(name, "assigned")
+            self._note(name, value if value is None else self._taken(name, held(value)))
+        if _altered_in_place(value):
+            self.repaint()
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"'{name}' is not deleted from {self!r}: assign None to it, which takes it back")
+
+    def replace(self, **given: Any) -> Element:
+        raise TypeError(f"replace() makes another element of one that is a value, and {self!r} is a thing, which "
+                        "changes: assign to it, as in thing.width = 5, or call its component again for another")
+
+    def repaint(self) -> None:
+        """Has the thing drawn again in the next picture.
+
+        It is for plain data, which cannot be followed: a drawing that reads
+        a list the sketch changes in place is not run again for it, and this
+        says that the list is another now. A drawing that reads signals needs
+        none. Nothing is drawn at once, and of a thing that stands nowhere it
+        is nothing.
+        """
+        if self._placed is not None:
+            kind = self._element.kind
+            if kind.measured and not kind._sets_out:
+                # What a kind of a sketch's own shows may be of another size too.
+                self._placed.remeasure()
+            else:
+                self._placed.repaint()
+
+    def _know(self, name: str, how: str) -> None:
+        """Refuses a name that a thing of the kind has nothing under."""
+        element, placed = self._element, self._placed
+        kind = element.kind
+        if (name in kind.declares or name in LAYOUT or name in style.INHERITED or name in transition.NAMES
+                or name in elements._SEVERAL or placed is not None and name in placed._tree.layout.settings()):
+            return
+        if name in _ANSWERED:
+            raise AttributeError(f"'{name}' is not {how} of {self!r}: {_ANSWERED[name]}")
+        if name in element.options:
+            if how == "read":
+                raise AttributeError(f"'{name}' was given to {kind.name}(...), and is in options['{name}']")
+            raise AttributeError(f"'{name}' is given to {kind.name}(...) where it is called, and is not assigned "
+                                 "afterwards: it is one of its kind's own settings that are not declarations")
+        if name in style._GIVEN or name in _READ:
+            raise AttributeError(f"'{name}' is given to {kind.name}(...) where it is called, and is not {how} "
+                                 f"afterwards{': ' + style._GIVEN[name] if name in style._GIVEN else ''}")
+        near = get_close_matches(name, [*kind.declares, *LAYOUT, *style.INHERITED, *transition.NAMES, *_GIVEN], 1)
+        raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near[0]}'?" if near else
+                             ": what it takes is what it could be given where it is made"))
+
+    def _taken(self, name: str, value: Any) -> Any:
+        """A value as it is kept, refused where it was written if it cannot be one of ``name``."""
+        if following.holds(value) or variable.holds(value):
+            return value
+        if name in LAYOUT:
+            if name not in flowing.NAMES:
+                layout = None if self._placed is None else self._placed._tree.layout
+                if isinstance(layout, BoxLayout):
+                    layout._checked(self._element, name, value, *self._placed._sizes)
+                else:
+                    length(name, value)
+        elif name in style.READ:
+            style.read(name, value)
+        return value
+
+    def _give(self, name: str, value: Any) -> Any:
+        """What is given beside the declarations, as it is kept."""
+        if name == "classes":
+            if value is None:
+                return frozenset()
+            return tuple(value) if isinstance(value, list) else held(value) if following.holds(value) else class_names(value)
+        if name == "stylesheet":
+            return value
+        element = self._element
+        if element.content is None:
+            raise AttributeError(f"'content' is what a thing shows, and a {element.kind.name} shows nothing of its own: "
+                                 "assign to what is in it")
+        if value is None:
+            raise TypeError(f"'content' is what a {element.kind.name} shows, and None is nothing to show"
+                            + (": write '' for no text" if element.kind is TEXT else ""))
+        if element.kind is TEXT and value.__class__ is not str:
+            value = value if isinstance(value, Span) else Span(value)
+            if not value._follows:
+                value = elements._worded(value)
+        if not elements._is_live(value):
+            element.kind.check_content(value)
+        return value
+
+    def _note(self, name: str, value: Any) -> None:
+        """Notes what was written for one name, where it says otherwise than what is there."""
+        joined = name in _JOINED
+        if joined:
+            # What was assigned before stands beneath it, as one assignment after another does.
+            self._settled()
+        written = self._written
+        if name in _GIVEN:
+            present = written[name] if name in written else getattr(self._element, name)
+            if same(value, present):
+                return
+        else:
+            present = written[name] if name in written else self._element._declared.get(name)
+            if (same(value, present) and (value.__class__ is bool) is (present.__class__ is bool)
+                    and (value is not None or self._element._typed is None)
+                    and (not joined or self._element._declared.keys().isdisjoint(covering.SIDES.get(name, ())))):
+                return
+        live = elements._is_live if name == "content" else following.holds
+        if present is not None and live(present) and not live(value):
+            warnings.warn(f"'{name}' of {self!r} followed a signal, and the plain value assigned here ends that: "
+                          "write the signal itself, or assign a computed, for it to go on", UserWarning, stacklevel=3)
+        written[name] = value
+        if self._placed is not None:
+            self._placed._tree._write(self)
+
+    # -- what a tree takes ------------------------------------------------------
+
+    def _settled(self) -> Element:
+        """What it states with all that was assigned, as the element a tree mounts.
+
+        Where that cannot be, what was assigned is let go of and the rest stands.
+        """
+        written = self._written
+        if written:
+            self._written = {}
+            given = {name: value for name, value in written.items() if name != "content"}
+            self._element = self._element.replace(content=written.get("content"), **given)
+        return self._element
+
+    @property
+    def _whole(self) -> Any:
+        """What stands for it where two elements that hold children are compared: itself, since it is no value."""
+        return self
+
+    def __eq__(self, other: object) -> bool:
+        return self is other
+
+    __hash__ = object.__hash__
+
+    def __repr__(self) -> str:
+        return repr(self._element)
+
+
+def _stand(thing: Thing, element: Element) -> Element:
+    """Has ``thing`` be what ``element`` says, and answers it."""
+    if owners._place is owners.BODY:
+        for child in element.children:
+            if child.__class__ is Thing:
+                if child._given:
+                    raise ValueError(f"{child!r} is given to {element!r}, and stands in another already: a thing "
+                                     "stands in one place, so call its component again for another")
+                child._given = True
+    thing._element, thing._written, thing._placed, thing._given = element, {}, None, False
+    return thing
+
+
+def over(element: Element) -> Element:
+    """The thing an element just made in a body is."""
+    if element.__class__ is Thing:
+        return element
+    return _stand(object.__new__(Thing), element)
+
+
+def _changes(properties: Any, durations: Any, easings: Any, delays: Any, behaviors: Any) -> str:
+    """The five properties of ``transition`` as the text that states them, one change after another."""
+    listed = [part if isinstance(part, tuple) else (part,) for part in (properties, durations, easings, delays, behaviors)]
+    return ", ".join(f"{name} {duration}s {easing} {delay}s {behavior}" for name, duration, easing, delay, behavior in
+                     zip(*([part[index % len(part)] for index in range(len(listed[0]))] for part in listed)))
+
+
+def _side(every: Any, index: int, sides: int) -> Any:
+    """What one side has of a value for all of them, which has one part for all, or as CSS shares them out."""
+    if isinstance(every, str):
+        every = every.split("/") if sides == 2 and "/" in every else every.split()
+        every = tuple(part.strip() for part in every)
+    if not isinstance(every, tuple) or not 1 <= len(every) <= sides:
+        return every
+    # The third side is as the first, and the fourth as the second, where they are not said.
+    while index >= len(every):
+        index = index - 2 if index >= 2 else 0
+    return every[index]
+
+
+def _altered_in_place(value: Any) -> bool:
+    """Whether a value is numbers held in place, such as an array, which may be the very one given before and hold others."""
+    return value.__class__ is bytearray or getattr(value, "ndim", 0) > 0
+
+
+# What an element made by its class in a body is an instance of.
+elements._THING = Thing

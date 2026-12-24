@@ -54,8 +54,8 @@ The pieces, each a module that stands on its own:
     Adapters from files, bytes, arrays and Pillow images.
 ``sigil.kit``
     The house look: a palette, the pieces of a sheet of specimens, a page's frame, a light rig.
-``sigil.sketch``, ``sigil.component``, ``sigil.session``
-    What a sketch is, the one run of a function that is one, and either being run.
+``sigil.sketch``, ``sigil.component``, ``sigil.frame``, ``sigil.session``
+    What a sketch is, the one run of a function that is one, what that does in every frame, and either being run.
 ``sigil.live``, ``sigil.prompt``
     A sketch kept running while its file is edited, and a prompt inside it.
 ``sigil.plates``
@@ -91,6 +91,7 @@ from ._native import (
 from .component import use_time
 from .context import Context
 from .draw import Graphics
+from .frame import Frame, use_frame
 from .geometry import Transform
 from .session import Session, device, has_device
 from .signals.owner import on_cleanup
@@ -99,11 +100,11 @@ from .sketch import Settings, Sketch, as_sketch, declared, sketch
 __version__ = "0.1.0"
 
 __all__ = [
-    "Context", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
+    "Context", "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
     "motion", "on_cleanup", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
-    "solids", "surface", "text", "use_time", "video", "world",
+    "solids", "surface", "text", "use_frame", "use_time", "video", "world",
 ]
 
 

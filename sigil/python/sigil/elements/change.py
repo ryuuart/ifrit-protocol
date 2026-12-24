@@ -77,7 +77,7 @@ class Change:
     """What is still to be done of one change, and with ``returning`` what puts back the elements it touched."""
 
     __slots__ = ("mounted", "gone", "levels", "openings", "watching", "followed", "heard", "named", "awaited", "unfit",
-                 "_noted")
+                 "standing", "_noted")
 
     def __init__(self, returning: bool):
         #: The elements mounted, each after the one it is in.
@@ -99,6 +99,8 @@ class Change:
         self.awaited: list[Signal | Computed] = []
         #: What is on its way out already and cannot be stated as what reaches it has it now, and so goes at once.
         self.unfit: list[Placed] = []
+        #: The elements that something else than before stands in now, each with the thing or with none.
+        self.standing: list[tuple[Placed, Any]] = []
         self._noted: dict[Placed, tuple] | None = {} if returning else None
 
     @property

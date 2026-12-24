@@ -123,6 +123,8 @@ canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
 | --- | --- |
 | the top of the file | once, when it is opened, and once at each save |
 | the body | once, before the first frame, and once at each save |
+| a function under `@use_frame` | before the first picture, and once in every frame |
+| a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
 | the function of a `canvas`, and a text's `move` | before the first picture, then when something it read has changed, or its size has, or the colour or type it starts in; if it shows a maker or a composition, in every picture |
 | a step of `paint=` | in every picture, as in a class |
@@ -131,8 +133,83 @@ canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
 So a drawing that reads nothing is run once and costs nothing while it
 stands, and one that reads `time()` is run in every frame. A drawing follows
 signals, computeds and the time, by calling them, and nothing else: a plain
-list or a name of the file that is altered is not seen. A drawing always
-starts on a clean sheet, and only reads: a signal written in one is refused.
+list or a name of the file that is altered is not seen, until the canvas's
+`repaint()` says so. A drawing always
+starts on a clean sheet, and only reads: a signal written in one is refused,
+and so is an assignment to a thing.
+
+**A call answers the thing itself.** In a body `box(...)` makes something that
+exists from then on, and what is assigned to it is what it shows. What moves is
+written in a function under `@use_frame`, which is called in every frame:
+
+```python
+from math import cos, sin
+
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, text
+
+@sketch(size=(640, 360))
+def orbit():
+    dot = box(position="absolute", left=300, top=160, width=40, height=40, border_radius=20, background="#efb87e")
+    reading = text("0 seconds")
+
+    @use_frame
+    def turn(frame: Frame):
+        dot.translate_x, dot.translate_y = 200 * cos(frame.time), 100 * sin(frame.time)
+        reading.content = f"{int(frame.time)} seconds"
+
+    return box(reading, dot, background="#101820", color="#e6edf3", padding=40)
+```
+
+- **Every declaration is an attribute**, and so are `content`, `classes` and
+  `stylesheet`. A name the thing does not declare, and a value it cannot take,
+  are refused at the line that wrote them. `None` takes a declaration back.
+- **Reading one gives what was written**, or CSS's initial value where nothing
+  was: `dot.opacity` is 1. It is never what a rule states, what is handed
+  down or what a transition is on its way through. Where the layout put the
+  thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
+  all that was assigned before; a thing that stands nowhere has none, and in
+  the body none stands yet.
+- **An assignment is noted, and shown in the next picture** with every other.
+  One made in a function under `@use_frame` is in that very picture. A value
+  equal to the one there is no change. A number array may have been altered
+  where it is, so assigning one always is.
+- **A signal or a computed assigned is followed** from then on. A plain value
+  assigned over one ends that, with one warning.
+- **A thing stands in one place.** Giving it to a second element is refused:
+  call its component again for another. A thing a condition or a list has taken
+  away may still be assigned to; that shows nothing, and is no error.
+- **`dot.repaint()`** has it drawn again in the next picture. It is for plain
+  data, which cannot be followed: a list that a drawing reads and the sketch
+  alters.
+
+**What runs in every frame** is given the frame, a `sigil.Frame`: `frame.time`,
+the seconds on the sketch's clock; `frame.delta`, those since the frame before, 0
+in the first; `frame.size`; `frame.pointer`, with `x`, `y`, `inside` and
+`pressed`; and `frame.keys`, with `held` and `pressed(name)`. It changes what the
+body made and makes nothing: a `box(...)` in it is refused with where to write
+it.
+
+A simulation is stepped apart from the pictures, so that it comes to the same at
+any frame rate. `@use_frame(time_step=1 / 240)` calls its function once for
+every whole step the clock has passed since the body ran, with that for
+`frame.delta` and the step's own time for `frame.time`. A frame goes so:
+
+1. The steps that are due, of whatever lengths, in the order of their times;
+   two at one time in the order they were written. None is due at the start.
+2. The other functions under `@use_frame`, in the order they were written.
+3. What was assigned and written since the last picture is brought up: lists
+   and conditions, live values, transitions, the layout.
+4. The drawings that read something which is another now.
+5. The picture, where anything it shows is another.
+
+**Where nothing changed no picture is made**, though the functions ran: a live
+host goes on showing the last. One is made all the same while something in it goes
+on by itself: a transition or an animation, a video that plays, a shader that
+reads `frame.time` or the picture before, a guest that sends one.
+
+`sketches/collisions_function.py` is discs that bounce off one another, stepped
+so and moved by hand.
 
 **A thing is made in the body.** One made at the top of the file, in a
 computed, in a drawing, or in a cleanup would belong to nothing or be made
@@ -168,7 +245,7 @@ def notes():
 ```
 
 The decorator takes the same settings as over a class but `time_step`, since a
-function has no `update`. `sketches/hello_function.py` is the sketch above to
+function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is the sketch above to
 start from.
 
 ### What a sketch is given
@@ -1028,7 +1105,9 @@ Sigil's own components are a tree of elements laid out in boxes and
 painted by the drawing verbs. An element is a function call and a plain
 value, not changed after it is made: setting anything on one is refused,
 and another is described instead, or a mounted one restated with
-`placed.set`. `box(...)` stacks its children
+`placed.set`. Only in the body of a sketch that is a function is it a thing that
+is changed by assigning to it, as *A sketch that is a function* tells, and equal
+to nothing but itself. `box(...)` stacks its children
 downward, `row(...)` runs them across, `grid(...)` fills tracks,
 `text(...)` is text. Children are
 positional, lists and generators among them are opened in order, a
@@ -4967,6 +5046,12 @@ to be read, in its body or in its first frame ends, its cleanups run, and the
 one before it never stopped. A restart ends the running one first, and its
 clock begins at zero.
 
+Such a sketch has its functions under `@use_frame` called in every frame, and a
+frame in which nothing it shows is another is not drawn: `Live.step` answers
+`None`, and the last picture stands. `Live.touch()` has the next one drawn
+whatever it shows. A sketch that is a class may draw anything, so each of its
+frames is drawn.
+
 `python -m sigil repl [SKETCH]` does the same with a prompt in the
 terminal. Statements run between frames, inside the sketch's own
 namespace, so changing a name the sketch reads, or the running instance,
@@ -5113,6 +5198,21 @@ with what is published on the machine now.
 
 ## Known limits
 
+- A sketch that is a function is painted in every frame, though nothing in it
+  changed, while it shows something that does not say whether it goes on: a
+  step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page
+  with a canvas in it, or a `Graphics` the sketch draws on by itself. What such
+  a picture shows is right, and it is work for nothing where all stands still.
+  Each was meant to be asked as a shader and a video are. A test should assert
+  that `Live.step` answers `None` for the second frame of a body that returns
+  `box(image(world))` of a still scene. Until then draw in a `canvas`, which
+  knows what it read.
+- `use_frame` is refused in a component given to `each` or `when`, since a row
+  is made anew where something it read has changed and does not end. It was meant
+  to be called there, for as long as the row is there. A test should assert that
+  the function of a row runs in every frame until its item is gone, and no more.
+  Until then keep the rows' things in a dictionary, and move them all in one
+  function of the body.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has

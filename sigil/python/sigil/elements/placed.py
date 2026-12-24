@@ -90,7 +90,7 @@ class Placed:
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_node", "_draws", "_drawn_in", "_part", "_past", "_located",
-                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "_row_key", "__weakref__")
+                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "_row_key", "_thing", "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
     #: it in all it holds. One given a signal or a computed stands here with
@@ -206,6 +206,9 @@ class Placed:
         self._held: list | None = None
         # The key of the row of an ``each`` that is this one element.
         self._row_key: Any = None
+        # The thing that stands here, where what is mounted is one: what is
+        # assigned to that is stated here.
+        self._thing: Any = None
 
     @property
     def key(self) -> Any:
@@ -340,8 +343,12 @@ class Placed:
         if self._released:
             _refuse_released("set")
         self._tree._refuse_while_busy("placed.set")
-        described = self.element if self._following is None else self._following.described
-        self._tree._restate(self, described.replace(content=content, **declared))
+        self._tree._restate(self, self._described.replace(content=content, **declared))
+
+    @property
+    def _described(self) -> _Element:
+        """The element as it was described, with the signals it follows in their places."""
+        return self.element if self._following is None else self._following.described
 
     def paint_own(self, graphics: Graphics) -> None:
         """Paints the element's box and what it shows, with the box's top left corner at the origin.

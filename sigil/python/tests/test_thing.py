@@ -1,0 +1,397 @@
+"""What a call in a body answers: how it is changed, what reading it gives, where it stands, and what is refused."""
+
+import random
+import warnings
+
+import pytest
+
+from sigil import Session, sketch
+from sigil.elements import Element, Kind, Shadow, Span, box, canvas, rule, text, var
+from sigil.signals import computed, each, signal, when
+
+RED, WHITE, BLACK = (255, 0, 0, 255), (255, 255, 255, 255), (0, 0, 0, 255)
+
+
+def shown(body):
+    """A session of a sketch whose function is ``body``, whose first frame was drawn."""
+    session = Session(sketch(size=(120, 60), fps=10)(body))
+    session.frame(0.0)
+    return session
+
+
+def held(make, **ground):
+    """What ``make`` answers, in a page that is shown, with its session."""
+    kept = []
+
+    def page():
+        kept.append(make())
+        return box(kept[0], **{"background": "#000000", "align_items": "flex-start", **ground})
+
+    return shown(page), kept[0]
+
+
+def pixels(session, time):
+    return bytes(session.frame(time).render("cpu").rgba8())
+
+
+# -- changing one, and reading it --------------------------------------------------
+
+
+def test_what_is_assigned_to_a_thing_is_in_the_next_picture():
+    session, square = held(lambda: box(width=10, height=10, background="#ff0000"))
+    before = session.frame(0.1).render("cpu")
+    square.translate_x = 40
+    square.background = "#ffffff"
+    after = session.frame(0.2).render("cpu")
+    assert (before.pixel(5, 5), before.pixel(45, 5)) == (RED, BLACK)
+    assert (after.pixel(5, 5), after.pixel(45, 5)) == (BLACK, WHITE)
+
+
+def test_an_assignment_in_the_body_is_in_the_first_picture():
+    def page():
+        square = box(width=10, height=10, background="#ff0000")
+        square.background = "#ffffff"
+        return box(square, background="#000000")
+
+    assert shown(page).frame(0.0).render("cpu").pixel(5, 5) == WHITE
+
+
+def test_reading_gives_what_was_written_or_the_initial_value_of_css_and_never_what_came_of_it():
+    square, session = None, None
+
+    def page():
+        nonlocal square
+        square = box(classes="faint", background="#ff0000", font_size=20, transition="width 1s")
+        return box(square, stylesheet=[rule(".faint", opacity=0.5, width=20, height=20)], color="#ffffff")
+
+    session = shown(page)
+    # Nobody wrote an opacity on it: a rule states one, which is not what was written.
+    assert square.opacity == 1.0 and square.color != "#ffffff"
+    assert (square.translate_x, square.background, square.font_size) == (0.0, "#ff0000", 20)
+    square.width = 20
+    session.frame(0.1)
+    square.width = 60
+    session.frame(0.2)
+    session.frame(0.5)
+    # It is on its way there, and what was written is where it goes.
+    assert square.width == 60 and 20 < square.bounds[2] < 60
+    square.opacity = None
+    assert square.opacity == 1.0
+
+
+@pytest.mark.parametrize("name, value", [
+    ("padding", (1, 2, 3)), ("border", "1px solid red"), ("transition", "opacity 1s"), ("gap", 4), ("z_index", 3),
+    ("background", "#123456"), ("classes", "card"), ("box_shadow", Shadow(0, 0, 4, 0, "#ff0000")), ("margin_left", 5),
+])
+def test_what_is_read_can_be_written_back_and_is_no_change(name, value):
+    session, square = held(lambda: box(width=10, height=10))
+    setattr(square, name, value)
+    before = pixels(session, 0.1)
+    setattr(square, name, getattr(square, name))
+    assert pixels(session, 0.2) == before
+    setattr(square, name, getattr(square, name))
+    assert not session.instance.wants()
+
+
+def test_the_last_of_two_assignments_that_state_one_side_stands():
+    _, square = held(lambda: box(width=10, height=10))
+    square.padding = (1, 2, 3)
+    assert (square.padding_top, square.padding_left, square.padding_bottom) == (1, 2, 3)
+    square.padding_left = 9
+    assert (square.padding_left, square.padding_right) == (9, 2)
+    square.padding = 4
+    assert (square.padding_left, square.padding_right) == (4, 4)
+
+
+def test_the_content_of_a_text_and_of_an_image_is_assigned():
+    session, word = held(lambda: text("a", font_size=20))
+    narrow = word.bounds[2]
+    word.content = "abcdef"
+    assert word.content == "abcdef" and word.bounds[2] > 3 * narrow
+    word.content = Span("a", "b", color="#ff0000")
+    session.frame(0.1)
+    word.content = ""
+    session.frame(0.2)
+    assert word.bounds[2] == 0
+    with pytest.raises(TypeError, match="None is nothing to show: write '' for no text"):
+        word.content = None
+    _, square = held(box)
+    with pytest.raises(AttributeError, match="a box shows nothing of its own: assign to what is in it"):
+        square.content = "a"
+
+
+def test_the_classes_and_the_stylesheet_of_a_thing_are_assigned():
+    session, square = held(lambda: box(width=10, height=10, background="#000000"),
+                           stylesheet=[rule(".hot", outline_color="#ff0000", outline_style="solid", outline_width=2)])
+    assert session.frame(0.1).render("cpu").pixel(11, 5) == BLACK
+    square.classes = ["hot"]
+    assert session.frame(0.2).render("cpu").pixel(11, 5) == RED
+    square.classes = None
+    assert session.frame(0.3).render("cpu").pixel(11, 5) == BLACK
+
+
+def test_the_bounds_are_where_it_is_laid_out_with_all_that_was_assigned_before():
+    _, square = held(lambda: box(width=10, height=20), padding=5)
+    assert square.bounds == (5, 5, 10, 20)
+    square.width, square.margin_top = 30, 4
+    assert square.bounds == (5, 9, 30, 20)
+    # A transform moves what is drawn and nothing that is laid out.
+    square.translate_y = 7
+    assert square.bounds == (5, 9, 30, 20)
+
+
+def test_an_equal_assignment_is_none():
+    session, square = held(lambda: box(width=10, height=10, background="#ff0000"))
+    square.width, square.background, square.opacity = 10, "#ff0000", 0.5
+    session.frame(0.1)
+    square.opacity = 0.5
+    square.width = 10
+    assert not session.instance.wants()
+    square.opacity = 0.25
+    assert session.instance.wants()
+
+
+# -- live values -------------------------------------------------------------------
+
+
+def test_a_live_value_assigned_is_followed_and_a_plain_one_ends_that_with_one_warning():
+    level = signal(10)
+    session, square = held(lambda: box(width=10, height=10))
+    square.width = level
+    assert square.width is level and square.bounds[2] == 10
+    level.set(30)
+    assert square.bounds[2] == 30
+    with pytest.warns(UserWarning, match="'width' of .* followed a signal, and the plain value assigned here ends") as told:
+        square.width = 5
+    assert told[0].filename == __file__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        square.width = 6
+        level.set(50)
+        session.frame(0.1)
+    assert square.bounds[2] == 6
+
+
+def test_a_value_named_by_a_variable_is_assigned_as_it_is_given():
+    session, square = held(lambda: box(width=10, height=10), variables={"ink": "#ff0000"})
+    square.background = var("ink")
+    assert session.frame(0.1).render("cpu").pixel(5, 5) == RED
+
+
+# -- where one stands -----------------------------------------------------------------
+
+
+def test_a_thing_given_to_two_elements_is_refused():
+    def page():
+        mark = text("a")
+        return box(box(mark), box(mark))
+
+    with pytest.raises(ValueError, match="stands in another already.*call its component again for another"):
+        shown(page)
+
+
+def test_a_thing_shown_in_two_places_by_what_comes_later_is_refused():
+    both = signal(False)
+
+    def page():
+        mark = text("a")
+        return box(box(mark), when(both, lambda: mark))
+
+    session = shown(page)
+    both.set(True)
+    with pytest.raises(ValueError, match="is shown in two places: a thing stands in one, so call its component again"):
+        session.frame(0.1)
+
+
+def test_a_thing_may_go_from_one_place_to_another_and_keeps_what_was_assigned():
+    first = signal(True)
+
+    def page():
+        page.mark = mark = box(width=10, height=10, background="#ff0000")
+        return box(box(computed(lambda: mark if first() else None), height=20),
+                   box(computed(lambda: None if first() else mark), height=20), background="#000000")
+
+    session = shown(page)
+    page.mark.width = 30
+    first.set(False)
+    assert session.frame(0.1).render("cpu").pixel(25, 25) == RED
+    assert page.mark.bounds == (0, 20, 30, 10)
+
+
+def test_a_thing_that_is_gone_takes_an_assignment_and_shows_nothing():
+    there = signal(True)
+
+    def page():
+        def mark():
+            page.mark = box(width=10, height=10, background="#ff0000")
+            return page.mark
+        return box(when(there, mark), background="#000000")
+
+    session = shown(page)
+    there.set(False)
+    session.frame(0.1)
+    gone = page.mark
+    gone.background = "#ffffff"
+    gone.repaint()
+    assert not session.instance.wants()
+    assert gone.background == "#ffffff" and session.frame(0.2).render("cpu").pixel(5, 5) == BLACK
+    with pytest.raises(ValueError, match="which stands nowhere on the frame"):
+        gone.bounds
+
+
+def test_the_bounds_are_not_asked_in_the_body():
+    def page():
+        return box(box().bounds)
+
+    with pytest.raises(ValueError, match="once the body has returned what holds it.*under @use_frame"):
+        shown(page)
+
+
+def test_a_list_keeps_the_things_it_goes_on_showing():
+    names = signal(["a", "b", "c"])
+    made = {}
+
+    def page():
+        def one(name):
+            made[name] = box(width=10, height=10)
+            return made[name]
+        return box(each(names, one), flex_direction="row", align_items="flex-start")
+
+    session = shown(page)
+    kept = dict(made)
+    kept["c"].width = 40
+    names.set(["c", "a"])
+    session.frame(0.1)
+    assert made == kept and [kept[name].bounds[0] for name in "ca"] == [0, 40]
+
+
+# -- repainting --------------------------------------------------------------------------
+
+
+def test_repaint_runs_a_drawing_again_that_read_a_plain_list():
+    marks, ran = [], []
+
+    def draw(pen):
+        ran.append(len(marks))
+        for x in marks:
+            pen.no_stroke()
+            pen.fill("#ff0000")
+            pen.rect(x, 0, 4, 10)
+
+    session, sheet = held(lambda: canvas(draw, width=60, height=10))
+    marks.append(20)
+    # Nothing tells of a plain list, so what was drawn stands.
+    assert session.frame(0.1).render("cpu").pixel(22, 5) == BLACK and not session.instance.wants()
+    sheet.repaint()
+    assert session.instance.wants()
+    assert session.frame(0.2).render("cpu").pixel(22, 5) == RED
+    assert ran == [0, 1] and not session.instance.wants()
+
+
+# -- what is refused ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("assign, error, said", [
+    (lambda made: setattr(made, "widht", 3), AttributeError, "a box declares no 'widht': did you mean 'width'"),
+    (lambda made: setattr(made, "opacity", "loud"), Exception, "opacity"),
+    (lambda made: setattr(made, "width", "wide"), ValueError, "width"),
+    (lambda made: setattr(made, "bounds", 1), AttributeError, "assign what the layout reads"),
+    (lambda made: setattr(made, "key", "a"), AttributeError, "where it is called"),
+    (lambda made: made.colour, AttributeError, "did you mean 'color'"),
+    (lambda made: made.height, AttributeError, "bounds, which is"),
+    (lambda made: made.replace(width=3), TypeError, "as in thing.width = 5"),
+    (lambda made: delattr(made, "width"), AttributeError, "assign None to it"),
+], ids=["a name", "a number", "a length", "bounds", "key", "a name read", "height", "replace", "del"])
+def test_what_a_thing_does_not_take_is_refused_at_its_line_with_what_to_write(assign, error, said):
+    session, square = held(lambda: box(width=10))
+    with pytest.raises(error, match=said):
+        assign(square)
+    # It stands as it was.
+    session.frame(0.1)
+    assert square.width == 10 and square.bounds[2] == 10
+
+
+def test_a_thing_is_not_assigned_to_in_a_drawing_or_a_computed():
+    def by_drawing():
+        square = box()
+        return box(square, canvas(lambda pen: setattr(square, "width", 3), height=5))
+
+    def by_computed():
+        square = box()
+        return box(square, text(computed(lambda: setattr(square, "width", 3) or "")))
+
+    for body in (by_drawing, by_computed):
+        with pytest.raises(RuntimeError, match="'width' of .* is assigned inside .*: assign it in a function under "
+                                               "@use_frame, or give it a signal or a computed to follow"):
+            shown(body)
+
+
+def test_elements_of_a_sketch_that_is_a_class_are_values_as_before():
+    class Page:
+        def setup(self):
+            self.mark = box(width=5)
+            return box(self.mark, self.mark)
+
+    made = Session(sketch(size=(20, 20))(Page))
+    made.frame(0.0)
+    mark = made.instance.mark
+    assert mark == box(width=5) and mark.replace(width=6) == box(width=6)
+    with pytest.raises(AttributeError):
+        mark.width = 6
+
+
+# -- what is kept is what a new one would be ---------------------------------------------------
+
+
+def test_a_kept_page_is_the_one_made_anew_and_the_one_played_again_whatever_was_assigned():
+    """Over a random history of assignments, lists and conditions."""
+    offered = {
+        "width": [10, 25, "50%", None], "opacity": [0.2, 0.5, 1.0, None], "background": ["#ff0000", "#00ff00", None],
+        "translate_x": [0, 7, 21], "padding": [0, 3, (1, 5)], "padding_left": [0, 8], "classes": [None, "wide", "wide faint"],
+        "color": ["#ffffff", "#8080ff", None], "font_size": [8, 14, None], "border": ["2px solid blue", None],
+    }
+    chance = random.Random(11)
+    history = [[(chance.randrange(4), name, chance.choice(offered[name]))
+                for name in (chance.choice(list(offered)) for _ in range(chance.randrange(4)))] for _ in range(50)]
+    lists = [chance.sample(range(4), chance.randrange(5)) for _ in range(50)]
+
+    def page_of(things, order):
+        def page():
+            for number in range(4):
+                things.append(box(text(str(number)), width=20, height=12, background="#404040"))
+            return box(each(order, lambda number: things[number]), background="#101820",
+                       stylesheet=[rule(".wide", height=20), rule(".faint", opacity=0.4)])
+        return page
+
+    def played(until):
+        things, order = [], signal([0, 1, 2, 3])
+        session = shown(page_of(things, order))
+        for moment in range(until):
+            for number, name, value in history[moment]:
+                setattr(things[number], name, value)
+            order.set(lists[moment])
+            yield session, things, order, (moment + 1) / 10
+
+    for moment, (session, _, order, time) in enumerate(played(50), start=1):
+        kept = pixels(session, time)
+        if moment % 7:
+            continue
+        # All assigned at once to things that never stood anywhere.
+        things, fresh_order = [], signal(lists[moment - 1])
+        fresh = Session(sketch(size=(120, 60), fps=10)(page_of(things, fresh_order)))
+        fresh.start()
+        for step in history[:moment]:
+            for number, name, value in step:
+                setattr(things[number], name, value)
+        assert pixels(fresh, time) == kept, moment
+    again = [pixels(session, time) for session, _, _, time in played(50)]
+    assert again[-1] == kept
+
+
+def test_a_kind_of_an_authors_own_is_a_thing_too():
+    class Plate(Kind):
+        name = "plate"
+
+    session, plate = held(lambda: Element(Plate(), width=10, height=10, background="#ff0000"))
+    plate.width = 40
+    assert session.frame(0.1).render("cpu").pixel(35, 5) == RED

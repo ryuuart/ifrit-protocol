@@ -60,6 +60,7 @@ from .layout import BoxLayout, Layout
 from .placed import Place, Placed
 from .slots import Stretch
 from .style import INHERITED, ROOT
+from .thing import Thing
 
 __all__ = ["Tree"]
 
@@ -147,6 +148,11 @@ class Tree:
         self._unordered: dict[Placed, list[Placed] | None] = {}
         # The elements asked to be measured anew where that is still to be done.
         self._marked: dict[Placed, None] = {}
+        # The things that were assigned to since each was last stated.
+        self._written: dict[Thing, None] = {}
+        # The things that were given another place than they had, each with
+        # that one, which nothing may stand in once the change is done.
+        self._moved: list[tuple[Thing, Placed]] = []
         # Whether something the layout reads changed since it last arranged:
         # ``True``, or ``_HEARD`` where nothing but a live value may have.
         self._stale: bool | object = True
@@ -230,6 +236,8 @@ class Tree:
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
                                          (ROOT, None, self._rem), 0)[0]
             self._accept(change, self._decided(change))
+            for problem in self._standing_twice():
+                raise problem
             for each, refused in self._refused.items():
                 # Described as it is, so passed over: it is raised again, as a new tree would raise it.
                 self._hear_again(each, refused.said)
@@ -271,9 +279,11 @@ class Tree:
         for refused in self._refused.values():
             refused.close()
         self._heard, self._refused, self._marked, self._unordered = {}, {}, {}, {}
+        self._written, self._moved = {}, []
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._released, placed._part, placed._past = True, None, None
+            self._stood(placed, None)
             self._unfollow(placed, True)
             try:
                 self.layout.released(placed)
@@ -333,8 +343,22 @@ class Tree:
             if opens and element.__class__ in FOLLOWED:
                 result.append(self._opened(parent, placed, element, context, level, returning=returning))
                 continue
+            thing = None
+            if element.__class__ is Thing:
+                thing = element
+                if first or placed._thing is not thing:
+                    element = thing._settled()
+                else:
+                    # What was assigned to it is stated by itself.
+                    element = thing._element
+                    if (not placed._leaving and placed not in self._refused
+                            and _unchanged(placed._context, context)):
+                        result.append(placed)
+                        continue
             if first:
                 placed = Placed(self, element, parent)
+                if thing is not None:
+                    change.standing.append((placed, thing))
                 placed._row_key = row_key
                 if element.__class__ is _Followed:
                     element = self._follow(placed, element)
@@ -347,6 +371,8 @@ class Tree:
                 self.layout.mounted(placed)
                 self._state(placed, None, element, context)
             else:
+                if thing is not placed._thing:
+                    change.standing.append((placed, thing))
                 before = placed.element
                 reached = not _unchanged(placed._context, context)
                 if (not placed._leaving and not reached and not placed._altered and placed not in self._refused
@@ -565,11 +591,16 @@ class Tree:
             # What it follows is no longer the sketch's to keep, so it leaves as it is. Each is to be looked at should
             # it be described again, when it follows what it is given then.
             for each in self._walk(placed):
+                self._stood(each, None)
                 self._unfollow(each)
                 each._altered, each._given = True, None
                 self._keyed.remove(each)
         if gone:
             self._release(gone)
+        for placed, thing in change.standing:
+            self._stood(placed, None)
+        for placed, thing in change.standing:
+            self._stood(placed, thing)
         if change.unfit:
             self._unordered.update(self._parted([placed for placed in change.unfit if not placed._released]))
         dropped = [each for each in change.gone if each.__class__ is Stretch]
@@ -597,6 +628,51 @@ class Tree:
         if change.levels or leaving:
             self._keyed.reordered()
         self._put_in_order(waiting)
+
+    def _stood(self, placed: Placed, thing: Thing | None) -> None:
+        """Has ``thing`` stand in a mounted element, or none, in place of the one that did."""
+        before = placed._thing
+        if before is not None and before._placed is placed:
+            before._placed = None
+            self._written.pop(before, None)
+        placed._thing = thing
+        if thing is not None:
+            if thing._placed is not None:
+                self._moved.append((thing, thing._placed))
+            thing._placed = placed
+            if thing._written:
+                self._write(thing)
+
+    def _standing_twice(self) -> list[ValueError]:
+        """An error for each thing that was given a second place and still stands in the one before."""
+        moved, self._moved = self._moved, []
+        return [ValueError(f"{thing!r} is shown in two places: a thing stands in one, so call its component again for "
+                           "another") for thing, before in moved
+                if thing is before._thing and not before._released and thing._placed is not before]
+
+    def _write(self, thing: Thing) -> None:
+        """Notes that a thing is to be stated with what was assigned to it, before the tree next lays out or paints."""
+        self._written[thing] = None
+        if not self._stale:
+            self._stale = _HEARD
+
+    def _state_written(self) -> list[Exception]:
+        """States each thing that was assigned to, and answers what was refused, where the thing stays as it was."""
+        problems: list[Exception] = []
+        for thing in list(self._written):
+            self._written.pop(thing, None)
+            placed = thing._placed
+            if placed is None:
+                continue
+            before = placed._described
+            try:
+                self._restate(placed, thing._settled())
+            except Exception as problem:
+                if self._root is None or isinstance(problem, (RecursionError, MemoryError)):
+                    raise
+                thing._element = before
+                problems.append(problem)
+        return problems
 
     def _know(self, row: Stretch, key) -> None:
         """Has the elements of a row be known by its key, or by none where ``key`` is ``None``, as each states no other."""
@@ -808,6 +884,8 @@ class Tree:
         busy, self._busy = self._busy, "following"
         problems: list[Exception] = []
         try:
+            if self._written and elements:
+                problems += self._state_written()
             if self._heard:
                 self._try_again()
             said = {each: refused.said for each, refused in self._refused.items()}
@@ -835,6 +913,8 @@ class Tree:
                         if str(problem) not in said.get(each, {}).values():
                             problems.append(problem)
             self._put_in_order()
+            if self._moved:
+                problems += self._standing_twice()
             for placed in list(self._marked) if elements else ():
                 del self._marked[placed]
                 self._remade(placed)
@@ -845,10 +925,14 @@ class Tree:
             if self._unordered:
                 self._put_in_order()
             self._busy = busy
-        if self._stale is _HEARD and not self._heard and not self._marked:
+        if self._stale is _HEARD and not self._told():
             self._stale = False
         if problems:
             raise _note_beside(problems[0], problems[1:])
+
+    def _told(self) -> bool:
+        """Whether something is to be brought up: a signal was told of, a thing assigned to, or an element marked."""
+        return bool(self._heard or self._marked or self._written)
 
     def _nearest_first(self) -> list[Placed | Stretch]:
         """What was told of, each after what it is in, the live children of one element one after the other."""
@@ -1115,7 +1199,7 @@ class Tree:
         if given is not None:
             # What was last given equals what is mounted, so what it held was given to each of those in it.
             for inside, each in zip((inside for inside in held if not inside._leaving), given.children):
-                if inside.__class__ is Placed:
+                if inside.__class__ is Placed and inside._thing is None:
                     inside._given = each
         if not element.children and not held:
             return
@@ -1315,7 +1399,7 @@ class Tree:
         from until then. The time need not move forward evenly.
         """
         self._refuse_while_busy("Tree.update")
-        if self._heard:
+        if self._heard or self._written:
             self._catch_up()
         self._advance(float(time))
 
@@ -1411,6 +1495,7 @@ class Tree:
         self._offsets.discard(placed)
         self._drawing.forget(placed)
         placed._released, placed._leaving, placed._part, placed._past = True, False, None, None
+        self._stood(placed, None)
         self._unfollow(placed, True)
         self.layout.released(placed)
         placed.parent = None
@@ -1438,7 +1523,7 @@ class Tree:
         """
         if not self._stale:
             return
-        if self._heard or self._marked:
+        if self._told():
             if self._busy is None:
                 self._catch_up()
         elif self._stale is _HEARD:
@@ -1452,7 +1537,7 @@ class Tree:
             return
         self._counts.arranged += 1
         # Done while it arranges, so a question asked from inside the layout is not an arrange of its own.
-        self._stale = _HEARD if self._heard or self._marked else False
+        self._stale = _HEARD if self._told() else False
         busy, self._busy = self._busy, "laying out"
         try:
             changed = self.layout.arrange(self._root, self.width, self.height)
@@ -1551,13 +1636,28 @@ class Tree:
         if self._busy == "painting":
             raise ValueError("a tree is shown inside itself, through the makers that show it: "
                              "a maker cannot be its own input")
-        if (self._heard or self._marked) and self._busy is None:
+        if self._busy is None and self._told():
             self._catch_up()
         busy, self._busy = self._busy, "painting"
         try:
             return self._painted_now(painter, live)
         finally:
             self._busy = busy
+
+    def _wants(self, time: float) -> bool:
+        """Whether what is mounted may be painted otherwise at ``time`` than it last was.
+
+        Everything told of is brought up first, and what is changing over
+        time shows what it does then, as it is before a paint.
+        """
+        if self._told():
+            self._catch_up()
+        if self._root is None:
+            return True
+        self._advance(time)
+        self._watch()
+        self.lay_out()
+        return bool(self._moving) or self._drawing.wants(time)
 
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         if self._root is None:

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType, MethodType
-from typing import Any, Iterable, Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping, Sequence
 
 from sigil.signals import Computed, Signal
 from sigil.signals import owner as owners
@@ -91,6 +91,10 @@ class Element:
     list or a dictionary given to it is copied, so editing it afterwards
     changes nothing here; ``content`` is held as it is given, but for a
     list or a dictionary with a signal in it, which is copied too.
+
+    All of this is of an element as a value. One that is made in the body of
+    a component is a :class:`~sigil.elements.thing.Thing`, which exists and
+    is changed by assigning to it.
     """
 
     __slots__ = ("kind", "children", "key", "classes", "stylesheet", "content", "options", "painters",
@@ -105,6 +109,18 @@ class Element:
     content: Any
     options: Mapping[str, Any]
     painters: tuple[Step, ...] | None
+
+    if TYPE_CHECKING:
+        # One made in the body of a component has each of its declarations for an attribute.
+        def __getattr__(self, name: str) -> Any: ...
+        def __setattr__(self, name: str, value: Any) -> None: ...
+        @property
+        def bounds(self) -> tuple[float, float, float, float]: ...
+        def repaint(self) -> None: ...
+
+    def __new__(cls, *given, **declared):
+        place = owners._place
+        return _new(cls if place is None or not place.makes or cls is not Element else _THING)
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Step | Sequence[Step] | None = None,
@@ -442,6 +458,9 @@ def _spread(declared: dict, taking: bool = False) -> dict:
 
 # An element is made empty by this, so that a maker's keywords are gathered in one dict and not in a second.
 _new = object.__new__
+# What an element is made as where the body of a component makes it: the class of things, which the module that has it
+# puts here, since that module stands on this one.
+_THING: type[Element] = Element
 
 # The classes of content that a whole compares as values: what each shows is
 # in the value. What any other shows, such as a maker or a function, is
@@ -750,6 +769,8 @@ def _gather(children, gathered: list, read: bool = False) -> None:
             gathered.append(child)
         elif child is None or child is True or child is False:
             continue
+        elif isinstance(child, Element):
+            gathered.append(child)
         elif isinstance(child, (str, int, float, Span)):
             gathered.append(_undeclared(TEXT, (), child, _TEXT_AS_UNASKED, None, None) if child.__class__ is str
                             else _spanned(Span(child), _TEXT_AS_UNASKED, {}))

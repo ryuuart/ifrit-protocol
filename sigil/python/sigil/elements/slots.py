@@ -180,6 +180,9 @@ def _as_described(each: Placed | Stretch, item) -> bool:
     """Whether nothing was set on what a child is mounted as, nor on anything in it, since the child was described."""
     if each.__class__ is Stretch:
         return all(map(_as_described, (inside for inside in each.held if not inside._leaving), each.items))
+    if each._thing is not None:
+        # What was assigned to a thing is what it says.
+        return item is each._thing
     if each._altered:
         return False
     return item is each.element or item is each._given or (each._following is not None

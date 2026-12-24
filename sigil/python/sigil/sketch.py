@@ -160,7 +160,8 @@ def _check_function(target: Callable, settings: Settings) -> None:
                         "for in its body, as in time = use_time()")
     if settings.time_step is not None:
         raise TypeError(f"time_step is how often update() runs, and {target.__name__}() has none, as the "
-                        "function of a sketch: leave it out")
+                        "function of a sketch: leave it out, and give the step to what is stepped, "
+                        "@use_frame(time_step=1 / 240)")
 
 
 def _check(target: type) -> None:

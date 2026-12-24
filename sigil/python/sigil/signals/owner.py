@@ -66,6 +66,11 @@ COMPUTED = Place("inside the function of a computed, which runs again whenever s
 #: What draws with the pen.
 DRAWING = Place("inside a drawing, which runs again whenever something it read has changed",
                 "call it in the body of the component, and draw here with the pen")
+#: A function that is called in every frame, which changes what the body made and makes nothing.
+FRAME = Place("inside a function under @use_frame, which runs in every frame",
+              "call it in the body of the component, and change what it made here by assigning to it, as in "
+              "circle.translate_x = 5; what is there only while a condition holds is given by when(condition, "
+              "component), and what is there for every item of a list by each(items, component)")
 #: A function given to :func:`on_cleanup`.
 CLEANUP = Place("inside a function given to on_cleanup, which runs as its component ends",
                 "call it in the body of the component")
@@ -140,14 +145,17 @@ class Owner:
 
     ``name`` is the component's, for an error to say, and ``time`` the time
     of the sketch it is part of, as a live value. ``cleanups`` are the
-    functions it gave to :func:`on_cleanup`, as they were given.
+    functions it gave to :func:`on_cleanup`, as they were given, and
+    ``frames`` those it gave to be called in every frame, as
+    :mod:`sigil.frame` keeps them.
     """
 
-    __slots__ = ("name", "time", "cleanups", "_reads", "_writes")
+    __slots__ = ("name", "time", "cleanups", "frames", "_reads", "_writes")
 
     def __init__(self, name: str, time: Any) -> None:
         self.name, self.time = name, time
         self.cleanups: list[Callable[[], object]] = []
+        self.frames: list[Any] = []
         # What the body read itself, by the code and the line that did, and what it wrote, by the code.
         self._reads: dict[tuple[CodeType, int, object], None] = {}
         self._writes: set[tuple[CodeType, object]] = set()
@@ -165,6 +173,7 @@ class Owner:
     def end(self) -> None:
         """Ends the component: runs its cleanups, the last one given first, each whatever the ones before it raised."""
         errors: list[Exception] = []
+        self.frames.clear()
         with At(CLEANUP, self):
             while self.cleanups:
                 try:

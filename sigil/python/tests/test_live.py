@@ -5,11 +5,16 @@ import time
 
 import pytest
 
-from sigil import loader
+from sigil import Image, loader, sketch, use_frame, use_time
+from sigil.compositor import previous, shader, solid, stack
+from sigil.elements import Shadow, Tree, box, canvas, image, linear_gradient, text
 from sigil.host.file import File
 from sigil.live import CATCH_UP, Live, run
+from sigil.masks import mask
 from sigil.prompt import Prompt
 from sigil.session import Session
+from sigil.signals import signal
+from sigil.sketch import as_sketch
 
 DOT = """
     from sigil import sketch
@@ -142,6 +147,108 @@ def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     assert live.step(0.5).image().pixel(5, 5) == (0, 255, 0, 255)
     # The clock ran on through every version, at most a catch-up a frame.
     assert live.playback.time == pytest.approx(CATCH_UP * 4 + 0.1)
+
+
+# -- a picture only where one shows something new ------------------------------------------
+
+STILL_SHADE = "// frame.time is not read\nfn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(params.time); }"
+TIMED_SHADE = "fn shade(uv: vec2<f32>) -> vec4<f32> { let now = frame; return vec4<f32>(fract(now.time)); }"
+
+
+def made(body, frames=5, target="live"):
+    """Whether each of so many frames of a sketch whose function is ``body`` has a picture, played live."""
+    live = Live(sketch=as_sketch(sketch(size=(60, 40), fps=10)(body)), target=target)
+    pictures = [live.step(0.1) is not None for _ in range(frames)]
+    assert live.error is None, live.error
+    return pictures
+
+
+def _square(**declared):
+    return box(width=10, height=10, background="#ff0000", **declared)
+
+
+def _nested():
+    inside = Tree(20, 20)
+    inside.render(text("a"))
+    return box(image(inside))
+
+
+def _masked():
+    red = Image.from_rgba8(2, 2, b"\xff\x00\x00\xff" * 4)
+    fade = linear_gradient("to right", "black", "transparent")
+    return box(image(mask(red, fade)), _square(mask_image=fade, mask_mode="luminance"), width=50)
+
+
+@pytest.mark.parametrize("body", [
+    lambda: box(text("a"), _square(box_shadow=Shadow(1, 1, 2, 0, "#000000")), canvas(lambda pen: pen.circle(5, 5, 3), height=9)),
+    lambda: box(image(shader(STILL_SHADE, time=0.5), height=20)),
+    lambda: box(_square(backdrop_filter="blur(2px)"), _square(filter="invert(1)"), background="#00ff00"),
+    _nested, _masked,
+], ids=["what stands", "a shader that reads no time", "filters", "a tree in a tree", "masks"])
+def test_nothing_is_painted_while_nothing_changes(body):
+    assert made(body) == [True, False, False, False, False]
+
+
+@pytest.mark.parametrize("body", [
+    lambda: box(image(shader(TIMED_SHADE), height=20)),
+    lambda: box(image(stack(solid("#ff0000"), previous().faded(0.1)), height=20)),
+    lambda: box(canvas(lambda pen: pen.image(shader(TIMED_SHADE), 0, 0, 9, 9), height=20)),
+    lambda: _square(rotate=use_time()),
+    lambda: box(paint=[lambda pen, placed: pen.circle(5, 5, 3)], height=9),
+], ids=["a shader that reads the time", "the picture before", "such a shader in a drawing", "the time", "a step of its own"])
+def test_what_goes_on_by_itself_is_painted_with_nothing_written(body):
+    assert made(body) == [True] * 5
+
+
+def test_a_transition_is_painted_until_it_is_over():
+    def page():
+        square = _square(transition="translate_x 250ms linear")
+
+        @use_frame
+        def move(frame):
+            if frame.time > 0.15:
+                square.translate_x = 30
+        return box(square)
+
+    # It sets out in the second frame, and is over by the fifth.
+    assert made(page, frames=8) == [True] * 5 + [False] * 3
+
+
+def test_a_frame_function_is_called_in_every_frame_and_a_picture_made_where_it_wrote_something_else():
+    called = []
+
+    def page():
+        square, count = _square(), signal(0)
+
+        @use_frame
+        def move(frame):
+            called.append(frame.time)
+            square.translate_x = len(called) // 3
+            count.set(len(called) // 3)
+            square.border = "1px solid blue"
+        return box(square, text(count))
+
+    assert made(page, frames=7) == [True, False, True, False, False, True, False]
+    assert len(called) == 7
+
+
+def test_a_picture_is_made_where_one_is_asked_for_and_none_for_a_pointer_that_nothing_follows():
+    live = Live(sketch=as_sketch(sketch(size=(60, 40), fps=10)(lambda: _square())), target="live")
+    assert live.step(0.0) is not None and live.step(0.1) is None
+    live.touch()
+    assert live.step(0.1) is not None
+    live.session.pointer(5, 5, True)
+    live._dirty = True
+    assert live.step(0.0) is None and live.step(0.1) is None
+
+
+def test_a_sketch_that_is_a_class_is_painted_in_every_frame():
+    class Page:
+        def setup(self):
+            return _square()
+
+    live = Live(sketch=as_sketch(sketch(size=(60, 40), fps=10)(Page)), target="live")
+    assert [live.step(0.1) is not None for _ in range(3)] == [True] * 3
 
 
 DESCRIBED = """
@@ -709,7 +816,7 @@ def test_a_cleanup_that_raises_at_a_save_is_reported_and_the_new_version_runs(tm
     live.poll()
     assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
     assert len(reports) == 1 and "ending the version before failed" in reports[0] and "ZeroDivisionError" in reports[0]
-    assert live.step(0.1) is not None and live.error is None
+    assert live.step(0.1) is None and live.error is None
 
 
 def test_a_function_declared_at_the_prompt_takes_over_and_one_that_fails_does_not():
@@ -727,5 +834,6 @@ def test_a_function_declared_at_the_prompt_takes_over_and_one_that_fails_does_no
     assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
     exec(textwrap.dedent(declared.format("1 / 0")), live.namespace)
     assert not live.adopt()
-    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+    live.step(0.1)
+    assert live.image.pixel(5, 5) == (255, 0, 0, 255)
     assert "starting page failed" in live.error and len(reports) == 1
