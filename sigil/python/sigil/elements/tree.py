@@ -133,6 +133,9 @@ class Tree:
         # Whether something the layout reads changed since it last arranged:
         # ``True``, or ``_HEARD`` where nothing but a live value may have.
         self._stale: bool | object = True
+        # Whether the layout answers a statement as this package's own do,
+        # which read nothing of what an element shows.
+        self._wordless = False
         self._counts = Counts()
         # The picture last answered, the size of the surface it was painted
         # at and the parts it shows from textures by name, while the surface
@@ -199,6 +202,7 @@ class Tree:
                 self._lay_out()
         self._busy = "rendering"
         try:
+            self._wordless = getattr(self.layout.stated, "__func__", None) in (Layout.stated, BoxLayout.stated)
             surface = box(description, **self._declared)
             self._rem = self._size
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
@@ -303,6 +307,8 @@ class Tree:
                 elif not placed._altered and _described_as(placed, element, whole or not element.children):
                     result.append(placed)
                     continue
+                elif element.kind is TEXT and self._reworded(placed, before, element):
+                    pass
                 elif before._alike(element):
                     # Nothing it states changed and nothing that reaches it
                     # did, so it is not stated. The equal element is its
@@ -329,6 +335,49 @@ class Tree:
         if self._moving and any(placed._leaving for placed in before_these):
             return self._with_leaving(before_these, result, context)
         return result
+
+    def _reworded(self, placed: Placed, before: Element, element: Element) -> bool:
+        """States an element again of which only the words are others, or answers ``False`` and does nothing.
+
+        Such an element is a plain text, under what reached it before, that
+        shows one string and is described with another. The rules that match
+        it, its type, its paint and its settings are read from neither, so
+        each stays as it is, and what stating it in full would do is done
+        here at once: it shows the string, and is measured and painted anew.
+        Not one that is live, that has been in a transition, that states a
+        sheet, a function or a maker, or that sends its text into a flow or
+        shows one; and none under a layout with a ``stated`` of its own.
+        """
+        words = element.content
+        if (words.__class__ is not str or before.content.__class__ is not str or words == before.content
+                or not self._wordless or placed._changing is not None
+                # What an element is asked, or follows, is named here.
+                or element._asked is not None or before._asked is not None
+                or element.sheet is not None or before.sheet is not None
+                or element.painters is not before.painters
+                or getattr(placed.settings, "flow_into", None) is not None
+                or getattr(placed.settings, "flow_from", None) is not None):
+            return False
+        try:
+            if not ((element.classes is before.classes or element.classes == before.classes)
+                    and (element.options is before.options or element.options == before.options)
+                    and (element._declared is before._declared or element._declared == before._declared)
+                    and (element._typed is before._typed or element._typed == before._typed)):
+                return False
+        except Exception:
+            return False
+        self._counts.stated += 1
+        styled = placed._styled
+        placed.element, placed.shows = element, words
+        if placed.own is before._own:
+            placed.own = element._own
+        placed._styled = element if styled is before else element._stated(
+            styled._settings, styled._own, styled._inherited, styled._unresolved, styled._varies, styled._asked)
+        placed.depends, placed.state = (words, *placed.depends[1:]), {}
+        self.layout.remeasure(placed)
+        self._stale = True
+        clean.unclean(placed)
+        return True
 
     def _with_leaving(self, before: list[Placed], described: list[Placed], context: tuple) -> list[Placed]:
         """The described elements with those leaving among them, each after the sibling it stood after ``before``."""

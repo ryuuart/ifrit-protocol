@@ -5,11 +5,11 @@ import random
 import pytest
 
 from sigil import _native
-from sigil.elements import (PAINT, BoxLayout, Element, Kind, Shadow, Tree, box, canvas, linear, paint, row, rule, text,
-                            transition, var)
+from sigil.elements import BoxLayout, BoxSettings, Element, Kind, Shadow, Tree, box, linear, paint, row, rule, span, text, var
 from sigil.elements.fill import Linear
+from sigil.signals import signal
 
-from conftest import Lamp, pixels
+from conftest import Lamp
 from test_random_trees import Description, Stacked
 
 
@@ -204,6 +204,211 @@ def test_an_element_on_its_way_anywhere_spends_no_recording_on_its_box():
     assert kept == [False, True, *[False] * 7, True, True, True]
 
 
+# -- a text of which only the words are others --------------------------------------------
+
+
+@pytest.fixture
+def reworded(monkeypatch):
+    """The keys of the texts of which only the words were stated, in order."""
+    taken, asked = [], Tree._reworded
+
+    def noted(tree, placed, before, element):
+        answered = asked(tree, placed, before, element)
+        if answered:
+            taken.append(placed.key)
+        return answered
+
+    monkeypatch.setattr(Tree, "_reworded", noted)
+    return taken
+
+
+def in_full(run):
+    """What ``run`` answers where every text is stated in full, whatever of it is another."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Tree, "_reworded", lambda *_: False)
+        return run()
+
+
+def stood(tree):
+    """All that each mounted element holds of its statement, and the work the tree did."""
+    held = [(placed.key, placed.shows, placed.depends, dict(placed.own), dict(placed.inherited), placed.settings,
+             placed._sizes, placed.rules, placed._clean, placed._context[::2], placed.place,
+             [getattr(placed._styled, slot) for slot in Element.__slots__ if slot != "children"])
+            for placed in tree._walk(tree.root)]
+    return held, tree.counts
+
+
+def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(reworded, instrument):
+    sheet = [*SHEET, rule("text", letter_spacing=1), rule(".loud", size=var("loud", 14),
+                                                                                      weight=700, padding="0.5em"),
+             rule(".wide", letter_spacing="0.1em")]
+
+    def described(number):
+        words = f"words {number}"
+        return box(text(words, key="plain"), card(words), text(words, key="loud", classes="loud wide", indent="1em"),
+                   text(words, key="own", fill="#404040", ink="currentcolor", width=50, padding="0.25rem"),
+                   text(words, key="shifted", variables={"loud": 9}, classes="loud", align="end"),
+                   text("steady", key="steady"), variables={"loud": 12})
+
+    def run():
+        tree, held = tree_of(sheet=sheet, family=instrument), []
+        for number in range(5):
+            tree.render(described(number))
+            held.append((stood(tree), shown(tree)))
+        return held
+
+    whole = in_full(run)
+    assert not reworded
+    assert run() == whole
+    assert reworded == ["plain", "words", "loud", "own", "shifted"] * 4
+
+
+def test_what_is_another_beside_the_words_is_stated_too(reworded, instrument):
+    first = dict(classes="card", fill="#202020", align="start")
+    others = (dict(classes="lit"), dict(fill="#ff0000"), dict(align="end"), dict(size=20), dict(width=40),
+              dict(sheet=[rule("text", ink="#ff0000")]), dict(opacity=0.5), dict(paint=lambda graphics, placed: None),
+              dict(text_shadow=Shadow(1, 1, 0)), dict(variables={"a": 1}), dict(fill=None), dict(classes=None),
+              dict(max_lines=1), dict(indent=5), dict(writing_mode="vertical-rl"), dict(move=lambda piece: {"tint": "#ff0000"}),
+              dict(layout=BoxSettings(padding=5)), dict(transition="ink 1s"), dict(flow_into="story"))
+    for other in others:
+        tree = tree_of(text("words", key="text", **first), family=instrument)
+        for number, declared in enumerate(({**first, **other}, first)):
+            tree.render(text(f"other {number}", key="text", **declared))
+            assert shown(tree) == shown(tree_of(text(f"other {number}", key="text", **declared), family=instrument)), other
+    assert not reworded
+
+
+class Tinted:
+    """A fill that equals every other, cannot be hashed and paints its own colour."""
+
+    __hash__ = None
+
+    def __init__(self, color):
+        self.color = color
+
+    def __eq__(self, other):
+        return isinstance(other, Tinted)
+
+    def __call__(self, width, height):
+        return self.color
+
+
+def test_a_text_that_states_more_than_words_do_is_stated_in_full_whatever_it_says(reworded, instrument):
+    live = signal("#ff0000")
+    colors = ("#ff0000", "#00ff00", "#0000ff")
+    for name, declared in (("live", lambda color: dict(fill=live)), ("classes", lambda color: dict(classes=[signal("card")])),
+                           ("a function", lambda color: dict(fill=Tinted(color))),
+                           ("a sheet", lambda color: dict(sheet=[rule("text", ink="#ff0000")])),
+                           ("a transition", lambda color: dict(transition="ink 1s")),
+                           ("a flow", lambda color: dict(flow_into="story")), ("a part", lambda color: dict(flow_from="story")),
+                           ("steps", lambda color: dict(paint=[paint.box, paint.content]))):
+        tree = tree_of(family=instrument)
+        for number, color in enumerate(colors):
+            described = text(f"words {number}", key="text", **declared(color)), text(f"other {number}", flow_into="other")
+            tree.render(described)
+            assert shown(tree) == shown(tree_of(described, family=instrument)), name
+        spanned = [text(span("some ", span(f"words {number}", ink=color)), key="spanned") for number, color in enumerate(colors)]
+        for described in spanned:
+            tree.render(described)
+            assert shown(tree) == shown(tree_of(described, family=instrument))
+        assert not reworded, name
+
+
+def test_what_reaches_a_text_anew_is_stated_with_its_words(reworded, instrument):
+    def described(number, **declared):
+        return box(text(f"words {number}", key="text"), **declared)
+
+    tree = tree_of(described(0), family=instrument)
+    for number, declared in enumerate((dict(ink="#ff0000"), dict(size=16), dict(sheet=[rule("text", weight=700)]),
+                                       dict(variables={"a": 1}), {}), 1):
+        tree.render(described(number, **declared))
+        assert shown(tree) == shown(tree_of(described(number, **declared), family=instrument)), declared
+    assert not reworded
+
+
+def test_a_text_that_was_restated_where_it_is_mounted_shows_what_its_description_states(reworded, instrument):
+    tree = tree_of(text("words", key="text"), family=instrument)
+    tree.find("text").set(ink="#ff0000", content="other")
+    tree.render(text("again", key="text"))
+    assert shown(tree) == shown(tree_of(text("again", key="text"), family=instrument))
+    assert not reworded
+
+
+def test_a_text_in_a_transition_goes_on_with_it_whatever_it_says(instrument, reworded):
+    def run():
+        tree, frames = tree_of(family=instrument), []
+        for number in range(12):
+            tree.render(text(f"words {number}", key="text", size=10 if number < 3 else 20, transition="size 1s linear"))
+            tree.update(number / 8)
+            frames.append(shown(tree))
+        return frames
+
+    assert run() == in_full(run)
+    assert not reworded
+
+
+class Lettered(BoxLayout):
+    """Boxes a text in which is as wide as it has letters, which is read of it as it is stated."""
+
+    def stated(self, placed, before):
+        super().stated(placed, before)
+        if placed.element.content is not None:
+            told.append((placed.element.content, None if before is None else before.content))
+
+
+told = []
+
+
+def test_a_layout_that_reads_what_is_stated_is_told_of_every_text(reworded):
+    del told[:]
+    for layout in (Lettered(), BoxLayout()):
+        layout.stated = getattr(layout, "stated") if type(layout) is Lettered else \
+            lambda placed, before: told.append((placed.element.content, before and before.content))
+        tree = tree_of(text("one"), text("two"), layout=layout)
+        assert ("two", "one") in told
+        del told[:]
+    assert not reworded
+
+
+class Counted(Kind):
+    """A kind outside the package that shows a string as so many bars, and is asked of it as it is stated."""
+
+    name = "counted"
+    measured = True
+
+    def depends(self, placed):
+        return len(placed.shows)
+
+    def measure(self, placed, known_width, known_height, width, height):
+        return (len(placed.shows) * 4.0, 8.0)
+
+    def paint(self, graphics, placed):
+        graphics.fill("#ffffff")
+        for index, letter in enumerate(placed.shows):
+            graphics.rect(index * 4, 0, 3, 8 if letter.isupper() else 4)
+
+
+def test_a_kind_of_an_authors_own_that_shows_a_string_is_stated_in_full(reworded):
+    counted = Counted()
+    words = ("ab", "AB", "ABc", "ABc", "a")
+    tree = tree_of()
+    for word in words:
+        described = row(Element(counted, content=word, key="own"), text("after"))
+        tree.render(described)
+        assert shown(tree) == shown(tree_of(described)), word
+    assert not reworded
+
+
+def test_a_text_that_holds_elements_describes_them_with_its_words(reworded, instrument):
+    def described(number):
+        return Element(text("").kind, (box(key="inside", width=number, height=4, fill="#ff0000"),), key="text",
+                       content=f"words {number}", options=text("").options)
+
+    tree = tree_of(*(described(number) for number in range(3)), family=instrument)
+    assert shown(tree) == shown(tree_of(described(2), family=instrument))
+    assert reworded == ["text", "text"] and tree.find("inside").place.width == 2
+
+
 # -- random trees -------------------------------------------------------------------------
 
 
@@ -262,7 +467,7 @@ class Reworded(Description):
                 self.done.append(action)
 
 
-def test_random_trees_whose_texts_change_paint_what_a_tree_made_afresh_paints(instrument):
+def test_random_trees_whose_texts_change_paint_what_a_tree_made_afresh_paints(instrument, reworded):
     kept = 0
     for layout in (BoxLayout, Stacked):
         for seed in range(12):
@@ -272,5 +477,5 @@ def test_random_trees_whose_texts_change_paint_what_a_tree_made_afresh_paints(in
                 described.step(live)
                 assert shown(live) == shown(described.tree(instrument)), (layout.__name__, seed, number)
                 kept += sum(map(held, live._walk(live.root)))
-    # Runs in which no box was painted from its recording would prove nothing.
-    assert kept > 1000
+    # Runs in which no box was painted from its recording, or every text was stated in full, would prove nothing.
+    assert kept > 1000 and len(reworded) > 1000

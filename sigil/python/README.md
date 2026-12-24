@@ -1548,7 +1548,10 @@ those only at the levels that are a power of two, so what lies deep is
 compared a few times and not once for every element it is in. One equal
 in everything but its children, or written otherwise and read the same,
 is not styled, resolved or told to the layout again, and the tree goes
-on to what it holds. So a
+on to what it holds. A plain text described with another string and
+nothing else changed is measured and painted anew and not styled or
+resolved again, but where the layout has a `stated` of its own, which is
+told of every text. So a
 description equal to the last states nothing again, and a sketch that
 keeps an element it built and hands it over each frame pays not even the
 comparison for that part of the tree: for each part it passes over, the

@@ -253,9 +253,9 @@ def test_a_part_described_again_as_it_is_mounted_is_not_gone_through(monkeypatch
     tree.render(described())
     assert (compared, tree.counts - before) == ([], Counts())
 
-    # Only what holds the text that changed is, down to the text itself: the surface, the box, the row and the card.
+    # Only what holds the text that changed is: the surface, the box, the row and the card. The text says another thing.
     tree.render(described({"b": "Changed"}))
-    assert (compared, tree.counts - before) == ([None, "cards", None, "b", None], Counts(stated=1))
+    assert (compared, tree.counts - before) == ([None, "cards", None, "b"], Counts(stated=1))
     assert tree.find("b").children[0].text.text == "Changed"
 
 
