@@ -49,6 +49,7 @@ FILLET, JOINT = 2.5, 12  # the marble edge of every piece, and the Purbeck left 
 PANEL, PANEL_DEPTH, BORDER_ROUNDEL = 176, 50, 25
 PITCH = (MIDDLE - PANEL / 2 - LANE + BORDER_ROUNDEL) / 3
 ONYX, RING, LOOP = 50, 68, 76  # the roundel in the middle, its lettered ring, and the band's loop round both
+RING_LETTERED = 0.977  # the share of its circle the ring's lettering fills, and the rest is the gap at the top
 ORBIT, SATELLITE, SATELLITE_LOOP = 150, 34, 42
 BAND, TESSERA = 13, 4.5
 GREAT_ROUNDEL = 54
@@ -82,7 +83,8 @@ GREAT = [
     ("porphyry", (shapes.star(8, inner=0.52, waist=0.045, radius=0.82), "giallo", 30), (disc(0.28), "red", 10)),
     ("serpentine", (lozenges(10, 0.34, 0.82), "marble", 45), (disc(0.34), "porphyry", 10)),
     ("porphyry", (shapes.star(6, inner=0.56, waist=0.03, radius=0.82), "serpentine", 20), (disc(0.3, 6), "giallo", 70)),
-    ("serpentine", (lozenges(16, 0.56, 0.86, width=0.7), "giallo", 15), (lozenges(8, 0.18, 0.5, 0.39), "turquoise", 60)),
+    ("serpentine", (lozenges(16, 0.56, 0.86, width=0.7), "giallo", 15),
+     (lozenges(8, 0.18, 0.5, 0.39), "turquoise", 60)),
 ]
 
 STYLESHEET = [
@@ -177,6 +179,7 @@ def field(corners, *courses):
     corners = np.array(corners)
     corner = corners.min(0)
     width, height = np.ptp(corners, 0)
+    bounds = corner + [(0, 0), (width, 0), (0, height), (width, height)]
     region, pen = Path.polygon(corners - corner), Graphics(width, height)
     pen.no_stroke()
     pen.fill(FILLETS)
@@ -185,10 +188,12 @@ def field(corners, *courses):
         pen.fill(MORTAR)
         pen.rect(0, 0, width, height)
         for seed, (piece, across, down, stone, shared, turn) in enumerate(courses):
-            i, j = np.mgrid[-110:220, -110:110].reshape(2, -1)
+            # The steps that reach the field: its corners counted in steps, and two more for the reach of a piece.
+            counted = bounds @ np.linalg.inv([across, down])
+            (first, top), (last, foot) = np.floor(counted.min(0)) - 2, np.ceil(counted.max(0)) + 3
+            i, j = np.mgrid[first:last, top:foot].reshape(2, -1).astype(int)
             laid = ((i - j) % shared == turn) & (motion.random((i, j), seed=int(corner.sum()) + seed) > 0.02)
             places = np.outer(i[laid], across) + np.outer(j[laid], down) - corner
-            places = places[((places > -20) & (places < (width + 20, height + 20))).all(1)]
             pen.fill(stone)
             pen.path(Path.polygons(places[:, None] + np.array(piece)))
     return image(pen, classes="laid", left=corner[0], top=corner[1], width=width, height=height)
@@ -290,6 +295,7 @@ def spine():
 
 def guilloche(line):
     """The band whole: marble, porphyry on it and squares of giallo in that, going out over where it comes back."""
+    # Woven by hand, since `paths.weave` draws every strand whole and the giallo is dashed into squares.
     pen = Graphics(SIDE, SIDE)
     pen.no_fill()
     edge = [(cut("marble", 60, 5), BAND), (cut("porphyry", 20, 4), BAND - 4)]
@@ -330,9 +336,11 @@ def inscriptions():
         yield line, line.along(edge, "50%", text_anchor="middle"), (begins, begins + 1.4 * beat)
     # The ring stops a little short of where its reading begins, at twelve o'clock.
     ring = shapes.sector(start=-pi / 2, stop=1.5 * pi, inner=1, radius=ONYX + 7, x=MIDDLE, y=MIDDLE)
-    words, spacing = WORDS["inscription"]["ring"], "0.12em"
-    size = 8 * 0.95 * ring.length() / layout(words, font_size=8, letter_spacing=spacing, **face).width
-    line = layout(words, font_size=size, letter_spacing=spacing, **face)
+    words, spacing = WORDS["inscription"]["ring"].strip(), 0.12
+    # At a size of one unit, the run from the first letter to the last, without the spacing after it.
+    run = layout(words, font_size=1, letter_spacing=spacing, **face).width - spacing
+    size = RING_LETTERED * ring.length() / run
+    line = layout(words, font_size=size, letter_spacing=spacing * size, **face)
     yield line, line.along(ring), (start + 4 * beat, stop)
 
 
