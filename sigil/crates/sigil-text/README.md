@@ -310,6 +310,11 @@ one word of it stays as wide as it is. A mark stays with its letter, and a
 line read from the right reaches both edges as one read from the left does. A line's `width` takes in what justifying it
 opened.
 
+A style's `letter_spacing` is put after every letter, the last of a line
+too, and is part of the line's width, as in browsers: spaced letters set in
+the middle stand to the left of it by half of one spacing, and set at the
+end stop one spacing short of it.
+
 A `LineHeight` is a multiple of the size, a length or `Normal`, what the
 face asks for. What it leaves over the letters is half above them and half
 below.

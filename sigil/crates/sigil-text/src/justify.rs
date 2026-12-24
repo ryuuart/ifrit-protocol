@@ -313,6 +313,18 @@ mod tests {
     }
 
     #[test]
+    fn letter_spacing_follows_the_last_letter_of_a_line_too() {
+        // Two letters of six, each with four after it, are twenty wide.
+        for (align, first) in [(Align::Start, 0.0), (Align::Center, 10.0), (Align::End, 20.0)] {
+            let mut own = Paragraph { align, text_justify: TextJustify::None, ..paragraph("aa", 40.0) };
+            own.style.letter_spacing = 4.0;
+            let layout = set(&own);
+            assert_eq!(layout.lines[0].width, 20.0, "{align:?}");
+            assert_eq!(places(&layout), [first, first + 10.0], "{align:?}");
+        }
+    }
+
+    #[test]
     fn a_mark_goes_with_its_letter() {
         for family in [crate::testing::SANS, crate::testing::HAN_THEN_SANS] {
             let mut own = Paragraph { text_align_last: Some(Align::Justify), ..paragraph("x\u{301}yx\u{301}y", 80.0) };
