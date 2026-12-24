@@ -103,7 +103,7 @@ def _dots(path: _native.Path, away: float, width: float) -> _native.Path:
     away = away if path.area() > 0.0 else -away
     row = _native.Path()
     for index in range(count):
-        x, y, heading = path.sample(length * index / count)
+        x, y, heading = path.point_at_length(length * index / count)
         row.extend(_native.Path.circle(x + away * math.sin(heading), y - away * math.cos(heading), width / 2.0))
     return row
 

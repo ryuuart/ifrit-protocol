@@ -47,8 +47,8 @@ def radial(across=0, down=0):
     return Gradient.radial(*MIDDLE, RADIUS, EMBER, focus=(MIDDLE[0] + across, MIDDLE[1] + down))
 
 
-def sweep(start=0, end=360):
-    return Gradient.sweep(*MIDDLE, radians(start), radians(end), WHEEL)
+def conic(start=0, end=360):
+    return Gradient.conic(*MIDDLE, radians(start), radians(end), WHEEL)
 
 
 def raster(width=120, height=90):
@@ -85,10 +85,10 @@ class PaintShelf:
             ), note="Read the outer circle as well as the bright centre."),
             row(
                 kit.section("AN ANGULAR WINDOW", kit.comparison(
-                    cell("FULL TURN", "Gradient.sweep(x, y, 0, tau, wheel)", "The colour ramp completes a full turn.",
-                         background=sweep()),
-                    cell("CLAMPED WINDOW", "sweep(x, y, radians(45), radians(315), wheel)",
-                         "Angles outside 45°–315° clamp to the nearest stop.", background=sweep(*WINDOW)),
+                    cell("FULL TURN", "Gradient.conic(x, y, 0, tau, wheel)", "The colour ramp completes a full turn.",
+                         background=conic()),
+                    cell("CLAMPED WINDOW", "conic(x, y, radians(45), radians(315), wheel)",
+                         "Angles outside 45°–315° clamp to the nearest stop.", background=conic(*WINDOW)),
                 ), width=2 * CELL + 18),
                 kit.section("THE SKETCH'S OWN PIXELS", cell(
                     "REPEATED RASTER", "Image.from_rgba8(120, 90, pixels).pattern()",

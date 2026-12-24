@@ -16,11 +16,11 @@ type Pass = (usize, f64, f64, Path, Path);
 #[pyfunction]
 pub(crate) fn combine_paths(py: Python<'_>, operation: &str, paths: Vec<(Path, bool)>) -> PyResult<Path> {
     let operation = match operation {
-        "unite" => Operation::Unite,
+        "union" => Operation::Unite,
         "intersect" => Operation::Intersect,
         "subtract" => Operation::Subtract,
         "exclude" => Operation::Exclude,
-        _ => return Err(PyValueError::new_err(format!("'{operation}' is not unite, intersect, subtract or exclude"))),
+        _ => return Err(PyValueError::new_err(format!("'{operation}' is not union, intersect, subtract or exclude"))),
     };
     let read: Vec<_> = paths.iter().map(|(path, even_odd)| (&path.inner, rule(*even_odd))).collect();
     let inner = py.detach(|| sigil_path::combine(operation, &read)).map_err(refused)?;

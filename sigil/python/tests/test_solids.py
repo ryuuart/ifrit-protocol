@@ -56,8 +56,8 @@ def together(*paths: Path) -> Path:
 
 CLOSED = {
     "disc": shapes.circle(), "star": shapes.star(), "round star": shapes.star(5, corner_radius=0.08),
-    "ring": shapes.sector(inner=0.6), "part of a ring": shapes.sector(stop=1, inner=0.6), "blob": shapes.blob(3),
-    "scooped": shapes.inset(3, 2, corner_radius=0.3, corner_shape="scoop"),
+    "ring": shapes.sector(inner_radius=0.6), "part of a ring": shapes.sector(end=1, inner_radius=0.6),
+    "blob": shapes.blob(3), "scooped": shapes.inset(3, 2, corner_radius=0.3, corner_shape="scoop"),
     "letters": text.layout("Rag 8%", font_size=2).outline(),
 }
 
@@ -219,7 +219,7 @@ def test_a_profile_turned_is_the_solid_it_draws_from_whichever_end():
 
 
 def test_a_part_of_a_turn_runs_from_start_to_stop():
-    quarter = solids.lathe([(2, 0), (2, 1)], start=0, stop="90deg")
+    quarter = solids.lathe([(2, 0), (2, 1)], start=0, end="90deg")
     assert bounds(quarter) == pytest.approx([0, 0, 0, 2, 1, 2], abs=1e-6)
     corners, _, uvs = (lane.reshape(-1, lane.shape[-1]) for lane in triangles(quarter))
     assert uvs[:, 0] == pytest.approx(numpy.arctan2(corners[:, 0], corners[:, 2]) / (math.pi / 2), abs=1e-6)

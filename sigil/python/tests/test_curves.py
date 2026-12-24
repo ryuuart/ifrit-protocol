@@ -54,7 +54,7 @@ def test_a_curve_in_a_plane_is_the_one_shapes_draws():
             made = curves.curve([(x, y, 0) for x, y in flat], tension=tension, closed=closed)
             assert made.length() == pytest.approx(drawn.length(), rel=1e-3), (tension, closed)
             for share in (0.0, 0.13, 0.5, 0.77):
-                x, y, _ = drawn.sample(drawn.length() * share)
+                x, y, _ = drawn.point_at_length(drawn.length() * share)
                 found = curves.on_curve(made, f"{share * 100}%").at
                 assert found == pytest.approx((x, y, 0), abs=0.1), (tension, closed, share)
 
@@ -200,4 +200,5 @@ def test_a_projected_curve_lies_on_what_the_world_shows_of_it(needs_device):
         down, across = numpy.indices(light.shape) + 0.5
         middle = ((across * light).sum() / light.sum(), (down * light).sum() / light.sum())
         path = curves.project(bends, seen, 240, 160)
-        assert min(math.dist(path.sample(path.length() * step / 2000)[:2], middle) for step in range(2001)) < 0.6
+        assert min(math.dist(path.point_at_length(path.length() * step / 2000)[:2], middle)
+                   for step in range(2001)) < 0.6

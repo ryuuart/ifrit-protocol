@@ -161,14 +161,14 @@ impl Path {
         Ok(())
     }
 
-    fn quad_to(&mut self, cx: f64, cy: f64, x: f64, y: f64) -> PyResult<()> {
+    fn quadratic_curve_to(&mut self, cx: f64, cy: f64, x: f64, y: f64) -> PyResult<()> {
         self.started()?;
         finite([("cx", cx), ("cy", cy), ("x", x), ("y", y)])?;
         self.inner.quad_to((cx, cy), (x, y));
         Ok(())
     }
 
-    fn curve_to(&mut self, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64) -> PyResult<()> {
+    fn bezier_curve_to(&mut self, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64) -> PyResult<()> {
         self.started()?;
         finite([("c1x", c1x), ("c1y", c1y), ("c2x", c2x), ("c2y", c2y), ("x", x), ("y", y)])?;
         self.inner.curve_to((c1x, c1y), (c2x, c2y), (x, y));
@@ -269,14 +269,15 @@ impl Path {
     }
 
     /// The point `distance` along the path and the direction the path is
-    /// heading there, as `(x, y, angle)` with the angle in radians. A
-    /// distance before the start or past the end is held at that end. Where
-    /// a segment goes nowhere the heading is that of the nearest that does,
-    /// and 0 on a path that goes nowhere at all.
-    fn sample(&self, distance: f64) -> PyResult<(f64, f64, f64)> {
+    /// heading there, as `(x, y, angle)` with the angle in radians, where
+    /// SVG's `getPointAtLength` answers the point alone. A distance before
+    /// the start or past the end is held at that end. Where a segment goes
+    /// nowhere the heading is that of the nearest that does, and 0 on a path
+    /// that goes nowhere at all.
+    fn point_at_length(&self, distance: f64) -> PyResult<(f64, f64, f64)> {
         sigil_picture::sample(&self.inner, distance)
             .map(|(point, heading)| (point.x, point.y, heading))
-            .ok_or_else(|| PyValueError::new_err("an empty path has no points to sample"))
+            .ok_or_else(|| PyValueError::new_err("an empty path has no points to stand at"))
     }
 
     /// Whether `(x, y)` is in the area the path fills, as a canvas's
@@ -294,8 +295,8 @@ impl Path {
     }
 
     /// The place on the path nearest to `(x, y)`, as `(x, y, distance,
-    /// gap)`: how far along the path it is, as `sample` counts it, and how
-    /// far from the point given.
+    /// gap)`: how far along the path it is, as `point_at_length` counts it,
+    /// and how far from the point given.
     fn nearest(&self, x: f64, y: f64) -> PyResult<(f64, f64, f64, f64)> {
         finite([("x", x), ("y", y)])?;
         let from = Point::new(x, y);

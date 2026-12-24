@@ -39,8 +39,8 @@ TOP, PITCH = 128, 78
 def curve(x: float, y: float, width: float) -> Path:
     line = Path()
     line.move_to(x, y + 8)
-    line.curve_to(x + width * 0.22, y - 44, x + width * 0.34, y - 30, x + width * 0.5, y)
-    line.curve_to(x + width * 0.66, y + 30, x + width * 0.8, y + 36, x + width, y - 12)
+    line.bezier_curve_to(x + width * 0.22, y - 44, x + width * 0.34, y - 30, x + width * 0.5, y)
+    line.bezier_curve_to(x + width * 0.66, y + 30, x + width * 0.8, y + 36, x + width, y - 12)
     return line
 
 
@@ -98,7 +98,7 @@ def crossing(graphics, line):
         x = left + step * (right - left) / 3
         loop = Path()
         loop.move_to(x, middle + 34)
-        loop.curve_to(x + 210, middle - 80, x - 90, middle - 80, x + 116, middle + 34)
+        loop.bezier_curve_to(x + 210, middle - 80, x - 90, middle - 80, x + 116, middle + 34)
         brush.paint(graphics, loop, (brush.marker, brush.watercolor, brush.pastel)[step], color=color)
 
 

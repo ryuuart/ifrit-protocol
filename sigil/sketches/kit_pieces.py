@@ -45,7 +45,7 @@ def readings(level: float, time: float):
     return [
         kit.panel(
             kit.meter(level, "Level", reading),
-            row(kit.gauge(level, reading), kit.gauge(level, reading, start="-180deg", stop="0deg", inner=0.5),
+            row(kit.gauge(level, reading), kit.gauge(level, reading, start="-180deg", end="0deg", inner_radius=0.5),
                 kit.legend([(kit.PALETTE.figure, "level"), (kit.PALETTE.rule, "the rest")]), gap=16, align_items="center"),
             eyebrow="METER, GAUGE, LEGEND"),
         kit.panel(

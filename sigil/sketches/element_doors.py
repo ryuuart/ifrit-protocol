@@ -33,7 +33,7 @@ def plate(*held, **declared):
 def draw_curve() -> Path:
     curve = Path()
     curve.move_to(24, 84)
-    curve.curve_to(80, -20, 150, 160, 238, 34)
+    curve.bezier_curve_to(80, -20, 150, 160, 238, 34)
     return curve
 
 

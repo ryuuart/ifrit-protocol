@@ -225,7 +225,8 @@ def _trace(path: Path, run: Sequence[tuple[float, float]], curve: str) -> None:
         slopes = _slopes(run)
         for (x, y), (x_after, y_after), slope, slope_after in zip(run, run[1:], slopes, slopes[1:]):
             third = (x_after - x) / 3
-            path.curve_to(x + third, y + third * slope, x_after - third, y_after - third * slope_after, x_after, y_after)
+            path.bezier_curve_to(x + third, y + third * slope, x_after - third, y_after - third * slope_after,
+                                 x_after, y_after)
     else:
         turn = {"step-after": 1.0, "step-before": 0.0, "step": 0.5}[curve]
         for (x, y), (x_after, y_after) in zip(run, run[1:]):

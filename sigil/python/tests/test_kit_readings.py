@@ -37,10 +37,10 @@ def test_a_meter_at_another_share_lays_nothing_out_again():
 
 def test_a_gauges_bar_starts_where_its_track_does_and_is_its_share_as_long():
     def lengths(share, **angles):
-        tree = mounted(kit.gauge(share, inner=1.0, **angles))
+        tree = mounted(kit.gauge(share, inner_radius=1.0, **angles))
         return [arc.outline.length() for arc in every(tree.root, "arc")]
 
-    for angles in ({}, {"start": 0, "stop": "90deg"}, {"start": "90deg", "stop": "-90deg"}):
+    for angles in ({}, {"start": 0, "end": "90deg"}, {"start": "90deg", "end": "-90deg"}):
         track, bar = lengths(0.25, **angles)
         assert bar == pytest.approx(track / 4, rel=1e-3)
     assert len(lengths(0)) == 1

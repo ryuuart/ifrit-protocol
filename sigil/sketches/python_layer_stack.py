@@ -63,7 +63,7 @@ def draw_rings() -> Graphics:
     pen.no_fill()
     with pen.state():
         pen.rotate(radians(-130))
-        pen.stroke(Gradient.sweep(0, 0, 0, 2 * pi, [(0, GOLD), (0.5, UMBER), (1, GOLD)]))
+        pen.stroke(Gradient.conic(0, 0, 0, 2 * pi, [(0, GOLD), (0.5, UMBER), (1, GOLD)]))
         pen.stroke_width(10)
         for radius in RADII:
             pen.circle(0, 0, 2 * radius)
@@ -107,7 +107,7 @@ def draw_cut() -> Graphics:
 class PythonLayerStack:
     def setup(self):
         self.rings, self.hatching, self.disc = draw_rings(), draw_hatching(), draw_cut()
-        self.field = placed(draw_field(), Transform.scale(*SQUASH, about=CENTER))
+        self.field = placed(draw_field(), Transform.scale(*SQUASH, origin=CENTER))
         self.slide = self.circling = IDENTITY
 
     def update(self):

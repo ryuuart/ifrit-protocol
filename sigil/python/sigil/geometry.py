@@ -35,15 +35,15 @@ class Transform:
         return Transform._made((1.0, 0.0, 0.0, 1.0, float(x), float(y)))
 
     @staticmethod
-    def scale(x: float, y: float | None = None, about: tuple[float, float] = (0.0, 0.0)) -> "Transform":
+    def scale(x: float, y: float | None = None, origin: tuple[float, float] = (0.0, 0.0)) -> "Transform":
         y = x if y is None else y
-        return Transform._about(Transform((x, 0.0, 0.0, y, 0.0, 0.0)), about)
+        return Transform._about(Transform((x, 0.0, 0.0, y, 0.0, 0.0)), origin)
 
     @staticmethod
-    def rotate(angle: float, about: tuple[float, float] = (0.0, 0.0)) -> "Transform":
+    def rotate(angle: float, origin: tuple[float, float] = (0.0, 0.0)) -> "Transform":
         """A turn by ``angle`` radians, clockwise on a surface whose y runs down."""
         sine, cosine = math.sin(angle), math.cos(angle)
-        return Transform._about(Transform((cosine, sine, -sine, cosine, 0.0, 0.0)), about)
+        return Transform._about(Transform((cosine, sine, -sine, cosine, 0.0, 0.0)), origin)
 
     @staticmethod
     def skew(x: float, y: float = 0.0) -> "Transform":
@@ -51,10 +51,10 @@ class Transform:
         return Transform((1.0, math.tan(y), math.tan(x), 1.0, 0.0, 0.0))
 
     @staticmethod
-    def _about(transform: "Transform", about: tuple[float, float]) -> "Transform":
-        if about == (0.0, 0.0):
+    def _about(transform: "Transform", origin: tuple[float, float]) -> "Transform":
+        if origin == (0.0, 0.0):
             return transform
-        return Transform.translate(*about) @ transform @ Transform.translate(-about[0], -about[1])
+        return Transform.translate(*origin) @ transform @ Transform.translate(-origin[0], -origin[1])
 
     def __matmul__(self, other: "Transform") -> "Transform":
         """``(first @ second)`` applies ``second`` to a point, then ``first``."""

@@ -53,9 +53,9 @@ def traced(x: float, y: float, width: float, height: float, radii=0.0) -> _nativ
         if rounded or not last:
             path.line_to(end_x, end_y)
         if rounded:
-            path.curve_to(end_x + in_x * _QUARTER, end_y + in_y * _QUARTER,
-                          corner_x + out_x * (1.0 - _QUARTER), corner_y + out_y * (1.0 - _QUARTER),
-                          corner_x + out_x, corner_y + out_y)
+            path.bezier_curve_to(end_x + in_x * _QUARTER, end_y + in_y * _QUARTER,
+                                 corner_x + out_x * (1.0 - _QUARTER), corner_y + out_y * (1.0 - _QUARTER),
+                                 corner_x + out_x, corner_y + out_y)
     path.close()
     return path
 

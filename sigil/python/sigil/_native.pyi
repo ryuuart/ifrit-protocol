@@ -524,7 +524,7 @@ class Gradient:
         """
 
     @staticmethod
-    def sweep(x: float, y: float, start: float, end: float, stops: Sequence[_Stop], *,
+    def conic(x: float, y: float, start: float, end: float, stops: Sequence[_Stop], *,
               spread_method: str = "pad") -> Gradient:
         """Colours around a centre from the angle `start` to `end`, in radians
         clockwise from the x axis, as a canvas's conic gradient counts them.
@@ -624,8 +624,8 @@ class Path:
     def to_svg(self) -> str: ...
     def move_to(self, x: float, y: float) -> None: ...
     def line_to(self, x: float, y: float) -> None: ...
-    def quad_to(self, cx: float, cy: float, x: float, y: float) -> None: ...
-    def curve_to(self, c1x: float, c1y: float, c2x: float, c2y: float, x: float, y: float) -> None: ...
+    def quadratic_curve_to(self, cx: float, cy: float, x: float, y: float) -> None: ...
+    def bezier_curve_to(self, c1x: float, c1y: float, c2x: float, c2y: float, x: float, y: float) -> None: ...
     def close(self) -> None: ...
     def bounds(self) -> tuple[float, float, float, float]:
         """The path's bounding box as `(left, top, right, bottom)`."""
@@ -672,12 +672,13 @@ class Path:
         was drawn; a hole counts against the subpath that holds it.
         """
 
-    def sample(self, distance: float) -> tuple[float, float, float]:
+    def point_at_length(self, distance: float) -> tuple[float, float, float]:
         """The point `distance` along the path and the direction the path is
-        heading there, as `(x, y, angle)` with the angle in radians. A
-        distance before the start or past the end is held at that end. Where
-        a segment goes nowhere the heading is that of the nearest that does,
-        and 0 on a path that goes nowhere at all.
+        heading there, as `(x, y, angle)` with the angle in radians, where
+        SVG's `getPointAtLength` answers the point alone. A distance before
+        the start or past the end is held at that end. Where a segment goes
+        nowhere the heading is that of the nearest that does, and 0 on a path
+        that goes nowhere at all.
         """
 
     def contains(self, x: float, y: float, fill_rule: str = "nonzero") -> bool:
@@ -688,8 +689,8 @@ class Path:
 
     def nearest(self, x: float, y: float) -> tuple[float, float, float, float]:
         """The place on the path nearest to `(x, y)`, as `(x, y, distance,
-        gap)`: how far along the path it is, as `sample` counts it, and how
-        far from the point given.
+        gap)`: how far along the path it is, as `point_at_length` counts it,
+        and how far from the point given.
         """
 
     def __eq__(self, other: object, /) -> bool: ...
@@ -715,10 +716,10 @@ class Picture:
                dasharray: Sequence[float] | None = None, dashoffset: float = 0.0,
                paint_transform: _Transform | None = None) -> None: ...
     def image(self, image: Image, transform: _Transform | None = None, opacity: float = 1.0,
-              source: Sequence[float] | None = None, image_rendering: str = "auto") -> None:
+              source_rect: Sequence[float] | None = None, image_rendering: str = "auto") -> None:
         """An image with its top-left corner on the origin, one pixel a unit,
-        or the part of it inside `source`, `(x, y, width, height)` in its
-        pixels, with that rectangle's top-left corner there.
+        or the part of it inside `source_rect`, `(x, y, width, height)` in
+        its pixels, with that rectangle's top-left corner there.
         """
 
     def instances(self, mark: Picture, places: Buffer, transform: _Transform | None = None,

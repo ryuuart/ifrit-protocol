@@ -329,7 +329,7 @@ state is a stack:
   `opacity=` beyond 0 to 1 is read as the nearer end, and a `blur=` that is
   below 0 or not finite is refused
 - pictures and images: `image`, `draw`. `image` draws an `Image` at a
-  place, stretched to a size if one is given. `source=(x, y, width,
+  place, stretched to a size if one is given. `source_rect=(x, y, width,
   height)` draws that part of its pixels, with nothing from beside the
   part at its edges, and `image_rendering="pixelated"` shows each pixel
   as a square where `"auto"` mixes neighbours. It draws a composition of
@@ -407,7 +407,7 @@ the links of a cloth are `graphics.lines(cloth.positions[cloth.links])`.
 `Path.polygons(corners)` many polygons as one: an array of shape `(n,
 corners, 2)`, or a run of polygons that need not have as many corners as one
 another. Many arcs of one sweep are an arc as the mark, each turned to where
-it begins: `graphics.instances(shapes.sector(stop=sweep, inner=1,
+it begins: `graphics.instances(shapes.sector(end=sweep, inner_radius=1,
 radius=40), at, rotate=starts)`.
 
 A gradient and an image go on past their edge as they are told to:
@@ -432,7 +432,7 @@ given in pixels, is `sigil.fills.tile`.
 
 `Gradient.linear` runs between two points, `Gradient.radial(x, y, radius,
 stops)` outward from one, with `focus=(x, y)` the point its first colour
-stands at when that is not the middle, and `Gradient.sweep(x, y, start, end,
+stands at when that is not the middle, and `Gradient.conic(x, y, start, end,
 stops)` round one, clockwise from one angle to another in radians. An end
 a whole turn, `math.tau`, past the start goes all the way round, and one
 before it runs the colours the other way.
@@ -440,14 +440,15 @@ before it runs the colours the other way.
 A `sigil.Path` is built by its makers (`rect`, `circle`, `ellipse`,
 `polygon` and the rest, or `Path.from_svg`) or a verb at a time, and
 every one refuses a number that is not finite by the name of its argument.
-It answers what it is made of: `path.length()` and `path.sample(distance)`,
-the place that far along it and its heading, `path.subpaths()`, each a path
-of its own, `path.is_closed()`, `path.segments()`, SVG's letters with their
-numbers, and `path.points(tolerance)`, the corners of the straight lines
-that stand for its curves. `path.contains(x, y)` says whether a point is in
-the area it fills, by `fill_rule="nonzero"` or `"evenodd"`, and
-`path.nearest(x, y)` answers `(x, y, distance, gap)`: the place on it
-nearest a point, how far along the path that is and how far from the point.
+It answers what it is made of: `path.length()` and
+`path.point_at_length(distance)`, the place that far along it and its
+heading, `path.subpaths()`, each a path of its own, `path.is_closed()`,
+`path.segments()`, SVG's letters with their numbers, and
+`path.points(tolerance)`, the corners of the straight lines that stand for
+its curves. `path.contains(x, y)` says whether a point is in the area it
+fills, by `fill_rule="nonzero"` or `"evenodd"`, and `path.nearest(x, y)`
+answers `(x, y, distance, gap)`: the place on it nearest a point, how far
+along the path that is and how far from the point.
 
 The values every module shares, `sigil.Path`, `sigil.Picture`,
 `sigil.Gradient` and `sigil.Image`, are imported from the package
@@ -2546,7 +2547,8 @@ either end is read as that end:
   `f"{seconds:.2f} s"`.
 - `sigil.kit.meter(share, label, reading)` is a bar over its track and
   `sigil.kit.gauge(share, reading)` a dial, whose track runs from `start`
-  to `stop` round a hole `inner` of its radius. `bar=` fills that one's bar.
+  to `end` round a hole whose `inner_radius` is a share of its own. `bar=`
+  fills that one's bar.
 - `sigil.kit.scrollbar(view=, content=, at=)` is a thumb as long as the
   share the view shows, `at` a share of its way along; `orientation` may
   be `"horizontal"`.
@@ -2563,7 +2565,7 @@ either end is read as that end:
 ```python
 level = 0.5 + 0.4 * math.sin(time)
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
-kit.gauge(level, f"{level:.2f}", start="-180deg", stop="0deg", inner=0.6)
+kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
 kit.timeline([(0, "start"), 0.25, (0.5, "cue"), 0.75, (1, "end")])
 kit.console(log, visible=5, levels={"cue": kit.PALETTE.sky})
 kit.ticker("DOOR OPEN", "REVISION 12", scrolled=40 * time, gap=18)
@@ -3005,7 +3007,7 @@ world.render(scene(star, vase, sun(), facing(3)))
   both faces inside the outline and the depth, taking `bevel_thickness`
   of the depth, round in `bevel_segments` steps or with one a chamfer
 - `sigil.solids.lathe(profile)` turns a path drawn to the right of the
-  axis, or pairs of a radius and a height, round y; `start=` and `stop=`
+  axis, or pairs of a radius and a height, round y; `start=` and `end=`
   turn it part of the way, and a few `segments` give it flat sides
 - `sigil.solids.superellipsoid(radii, exponent)` is a solid between a ball
   and a box, reaching `radii` from its middle along x, y and z: 2 is an
@@ -3411,7 +3413,7 @@ for cell in arrange.cells(20, 20, 360, 260, columns=4, rows=3, gap=10):
   are dealt over
 - `sigil.arrange.ring(x, y, radius, count)` deals them at equal angles,
   clockwise. A radius of `(across, down)` is an ellipse, and `start=` and
-  `stop=` make an arc, with a place at both its ends
+  `end=` make an arc, with a place at both its ends
 - `sigil.arrange.on_path(path, offset_distance)` and
   `sigil.arrange.on_ring(x, y, radius, angle)` answer one place, for a
   thing that travels or a hand on a dial
@@ -3719,14 +3721,14 @@ the origin and 1 until given; what lies inside them is a share of the
 radius; and angles run clockwise from three o'clock, a number of radians
 or CSS's text, `"45deg"`:
 
-- `regular_polygon(sides)`, and `star(points, inner=)`, whose `waist`
+- `regular_polygon(sides)`, and `star(points, inner_radius=)`, whose `waist`
   bows its sides in
-- `sector(start=, stop=, inner=)`: a disc, a slice of one, a ring with an
-  `inner`, and with an `inner` of 1 the arc alone, open, to stroke or to
+- `sector(start=, end=, inner_radius=)`: a disc, a slice of one, a ring with
+  an `inner_radius`, and with one of 1 the arc alone, open, to stroke or to
   run text along
 - `blob(seed)`, the same for the same seed
 - `spiral(turns)`, evenly spaced, or opening by its `growth`
-- `ticks(count)`, lines to stroke, once round or from `start` to `stop`;
+- `ticks(count)`, lines to stroke, once round or from `start` to `end`;
   long ones among them are a second call with fewer, stroked over it
 - `superellipse(curvature)`, the curve of CSS's `superellipse()`: 1 is a
   circle, 2 a squircle, 0 a diamond. An exponent `n` is `math.log2(n)`
@@ -3738,7 +3740,7 @@ or CSS's text, `"45deg"`:
   a shape to fill
 
 `parametric(at)` is the line a function of one number traces, from
-`start=0` to `stop=math.tau`, straight between its `samples` and closed
+`start=0` to `end=math.tau`, straight between its `samples` and closed
 where it ends as it began.
 
 `rounded(shape, distance)` bends every corner of any shape, from that far
@@ -3767,7 +3769,7 @@ PLATE = functools.partial(shapes.inset, corner_radius=14, corner_shape="bevel")
 
 box(text("Armed"), padding=16, background="#203040", border_shape=PLATE)
 box(width=120, height=80, background="#8bd0bd",
-    border_shape=shapes.inscribed(shapes.sector(start=2.4, stop=7, inner=0.8)))
+    border_shape=shapes.inscribed(shapes.sector(start=2.4, end=7, inner_radius=0.8)))
 box(width=96, height=96, background="#8bd0bd",
     border_shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
 ```
@@ -3920,7 +3922,7 @@ and under one another. Each function takes paths and answers a `sigil.Path`:
 from sigil import Graphics, paths, shapes
 
 ring = paths.subtract(shapes.circle(radius=60, x=90, y=90), shapes.circle(radius=44, x=90, y=90))
-badge = paths.unite(ring, shapes.star(5, radius=40, x=90, y=90))
+badge = paths.union(ring, shapes.star(5, radius=40, x=90, y=90))
 halo = paths.offset(badge, 8, linejoin="round")
 
 graphics = Graphics(400, 200)
@@ -3931,7 +3933,7 @@ graphics.fill("#efb87e")
 graphics.path(badge)
 ```
 
-- `sigil.paths.unite(*paths)` is what any of them covers,
+- `sigil.paths.union(*paths)` is what any of them covers,
   `intersect` what all of them do, `subtract(path, *others)` what the first
   covers and no other does, and `exclude` what an odd number covers
 - `sigil.paths.offset(path, distance)` moves the edge of an area outward,

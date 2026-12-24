@@ -199,7 +199,7 @@ class ConicGradient(Laid):
         low, high, stops = _spanned(stops, self.spread_method)
         if low == high:
             return (stops[-1][1], None)
-        return (_native.Gradient.sweep(x, y, low * math.tau, high * math.tau, list(stops),
+        return (_native.Gradient.conic(x, y, low * math.tau, high * math.tau, list(stops),
                                        spread_method=self.spread_method), turned)
 
 

@@ -289,7 +289,7 @@ def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
 
     expected = Graphics(100, 60)
     expected.no_stroke()
-    for left, fill, moved in ((0, "#ff0000", Transform.rotate(math.pi / 2, about=(10, 5))),
+    for left, fill, moved in ((0, "#ff0000", Transform.rotate(math.pi / 2, origin=(10, 5))),
                               (20, "#00ff00", Transform.translate(10, 30)),
                               (40, "#0000ff", Transform.scale(2, 1))):
         with expected.state():

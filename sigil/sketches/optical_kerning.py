@@ -53,7 +53,7 @@ def profile(letter):
     _, top, _, bottom = outline.bounds()
     bands = [[] for _ in range(BANDS)]
     for step in range(int(outline.length() * 20)):
-        x, y = outline.sample(step / 20)[:2]
+        x, y = outline.point_at_length(step / 20)[:2]
         bands[min(BANDS - 1, int(BANDS * (y - top) / (bottom - top)))].append(x)
     return top, bottom - top, setting.width, [(min(band), max(band)) if band else (inf, -inf) for band in bands]
 

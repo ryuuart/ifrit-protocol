@@ -41,7 +41,7 @@ FACE = "'Iowan Old Style', Georgia, 'Times New Roman', serif"
 SPACED = dict(text_length="100%", length_adjust="spacingAndGlyphs")
 
 CIRCLE = shapes.inscribed(shapes.circle(), object_fit="fill")
-ARC = shapes.inscribed(shapes.sector(start="200deg", stop="540deg", inner=1))
+ARC = shapes.inscribed(shapes.sector(start="200deg", end="540deg", inner_radius=1))
 SPIRAL = shapes.inscribed(shapes.spiral(3.2, start=0))
 
 STYLESHEET = [

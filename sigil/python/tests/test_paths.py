@@ -22,9 +22,9 @@ def test_a_place_heads_as_the_nearest_part_of_the_path_that_goes_somewhere():
                                      ("M 0 0 C 0 0, 0 10, 10 10", 0, (0, 0, down)),
                                      ("M 0 0 C 10 0, 10 10, 10 10", 99, (10, 10, down)),
                                      ("M 3 4", 0, (3, 4, 0))):
-        assert Path.from_svg(data).sample(distance) == pytest.approx(expected, abs=1e-6), data
+        assert Path.from_svg(data).point_at_length(distance) == pytest.approx(expected, abs=1e-6), data
     with pytest.raises(ValueError, match="an empty path has no points"):
-        Path().sample(0)
+        Path().point_at_length(0)
 
 
 def test_a_path_gives_its_segments_as_svg_writes_them():
@@ -63,8 +63,8 @@ def test_a_number_that_is_not_finite_is_refused_by_the_name_of_its_argument():
         Path.line: ("x0", "y0", "x1", "y1"),
         Path().move_to: ("x", "y"),
         drawn.line_to: ("x", "y"),
-        drawn.quad_to: ("cx", "cy", "x", "y"),
-        drawn.curve_to: ("c1x", "c1y", "c2x", "c2y", "x", "y"),
+        drawn.quadratic_curve_to: ("cx", "cy", "x", "y"),
+        drawn.bezier_curve_to: ("c1x", "c1y", "c2x", "c2y", "x", "y"),
     }
     for make, names in makers.items():
         for name in names:
@@ -99,7 +99,7 @@ STAR = Path.polygon([(50, 0), (79, 91), (2, 35), (98, 35), (21, 91)])
 
 
 @pytest.mark.parametrize("operation, area", [
-    (paths.unite, 175), (paths.intersect, 25), (paths.subtract, 75), (paths.exclude, 150),
+    (paths.union, 175), (paths.intersect, 25), (paths.subtract, 75), (paths.exclude, 150),
 ])
 def test_an_operation_answers_the_path_round_what_it_keeps(operation, area):
     result = operation(ONE, OTHER)
@@ -111,9 +111,9 @@ def test_an_operation_answers_the_path_round_what_it_keeps(operation, area):
 
 def test_any_number_of_paths_are_taken_at_once():
     row = [Path.rect(index, 0, 1, 1) for index in range(5)]
-    assert len(paths.unite(*row).segments()) == 5
+    assert len(paths.union(*row).segments()) == 5
     assert paths.subtract(Path.rect(0, 0, 5, 1), *row[1:3]).area() == pytest.approx(3)
-    assert paths.unite() == paths.intersect() == paths.exclude() == Path()
+    assert paths.union() == paths.intersect() == paths.exclude() == Path()
     assert paths.subtract(ONE).area() == pytest.approx(100)
     assert paths.intersect(ONE, Path()) == Path()
 
@@ -125,7 +125,7 @@ def test_a_curve_stays_a_curve():
 
 
 def test_each_path_is_read_by_its_own_fill_rule():
-    whole, arms = paths.unite(STAR), paths.unite(STAR, fill_rule="evenodd")
+    whole, arms = paths.union(STAR), paths.union(STAR, fill_rule="evenodd")
     assert len(whole.subpaths()) == 1 and len(arms.subpaths()) == 5
     page = Path.rect(0, 0, 100, 100)
     ruled = paths.intersect(page, STAR, fill_rule=["nonzero", "evenodd"])
@@ -188,7 +188,7 @@ def test_a_knot_goes_over_and_under_itself_in_turn():
     for crossing in found:
         for each in (crossing.over, crossing.under):
             assert each.path == 0
-            assert knot.sample(each.distance)[:2] == pytest.approx(crossing.point, abs=0.05)
+            assert knot.point_at_length(each.distance)[:2] == pytest.approx(crossing.point, abs=0.05)
             assert each.share == pytest.approx(each.distance / knot.length())
             assert 40 < each.patch.length() < 90
 
@@ -302,18 +302,18 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     circle, cutter = Path.circle(23.15, 18.67, 14.16), Path.circle(52.9, 1.8, 34.2)
     for one, other in ((circle, cutter), (cutter, circle), (circle, STAR)):
         cut, shared = paths.subtract(one, other), paths.intersect(one, other)
-        whole = paths.unite(cut, shared)
+        whole = paths.union(cut, shared)
         assert len(whole.subpaths()) == 1 and whole.area() == pytest.approx(abs(one.area()), rel=1e-4)
         assert paths.intersect(cut, other) == Path()
 
 
 @pytest.mark.parametrize("call, words", [
-    (lambda: paths.unite(ONE, fill_rule="odd"), "not a fill rule"),
-    (lambda: paths.unite(ONE, OTHER, fill_rule=["nonzero"]), "one for each of the 2 paths"),
+    (lambda: paths.union(ONE, fill_rule="odd"), "not a fill rule"),
+    (lambda: paths.union(ONE, OTHER, fill_rule=["nonzero"]), "one for each of the 2 paths"),
     (lambda: paths.offset(ONE, math.nan), "distance"),
     (lambda: paths.offset(ONE, 1, linejoin="square"), "not a join"),
     (lambda: paths.offset(ONE, 1, miterlimit=0), "miterlimit"),
-    (lambda: paths.unite(ONE, fill_rule=None), "'None' is not a fill rule"),
+    (lambda: paths.union(ONE, fill_rule=None), "'None' is not a fill rule"),
     (lambda: paths.crossings(ONE, width=0), "width"),
     (lambda: paths.crossings(ONE, OTHER, width=[1, 0]), "width"),
     (lambda: paths.crossings(ONE, OTHER, width=[1, 2, 3]), "one for each of the 2 paths"),
@@ -356,7 +356,7 @@ def test_what_is_not_several_paths_is_refused_by_name():
     strokes = [("red", 1)]
     for name, call in (("strands", lambda: paths.weave(Graphics(9, 9), ONE, strokes)),
                        ("strands", lambda: paths.weave(Graphics(9, 9), [ONE, 3], strokes)),
-                       ("paths", lambda: paths.unite([ONE, OTHER])), ("orders", lambda: paths.pinned(["over"]))):
+                       ("paths", lambda: paths.union([ONE, OTHER])), ("orders", lambda: paths.pinned(["over"]))):
         with pytest.raises(TypeError, match=f"'{name}'"):
             call()
 
@@ -388,7 +388,7 @@ def test_a_path_says_what_is_inside_it_and_where_on_it_is_nearest():
     assert ring.nearest(23, 6) == (20, 6, 26, 3)
     x, y, distance, gap = Path.circle(0, 0, 10).nearest(0, 14)
     assert (x, y, gap) == pytest.approx((0, 10, 4), abs=0.01)
-    assert Path.circle(0, 0, 10).sample(distance)[:2] == pytest.approx((x, y), abs=0.01)
+    assert Path.circle(0, 0, 10).point_at_length(distance)[:2] == pytest.approx((x, y), abs=0.01)
     with pytest.raises(ValueError, match="'inside' is not a fill rule: use nonzero or evenodd"):
         ring.contains(1, 1, "inside")
     with pytest.raises(ValueError, match="an empty path has no place nearest"):

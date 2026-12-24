@@ -192,7 +192,7 @@ def test_shapes_cover_what_they_say():
     pen.vertex(0, 0)
     pen.vertex(20, 0)
     pen.vertex(0, 20)
-    pen.end_shape(close=True)
+    pen.end_shape(closed=True)
     image = render_cpu(pen.finish(), 100, 100)
     covered = {name: image.pixel(*point)[3] for name, point in {
         "inside the quarter": (65, 65), "the opposite quarter": (35, 35),

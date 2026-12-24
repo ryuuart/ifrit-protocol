@@ -53,7 +53,7 @@ def painted(paint) -> Graphics:
 
 def write_line(graphics: Graphics) -> None:
     for place, mark in enumerate((0, 2, 6, 3, 1, 4, 0, 5)):
-        graphics.image(SHEET, 4 + place * 32, 50, 32, 32, source=(mark * 8, 0, 8, 8), image_rendering="pixelated")
+        graphics.image(SHEET, 4 + place * 32, 50, 32, 32, source_rect=(mark * 8, 0, 8, 8), image_rendering="pixelated")
 
 
 def linear(spread_method: str) -> Gradient:
@@ -75,11 +75,11 @@ FIGURES = [
     lambda: painted(SHEET),
     lambda: painted(SHEET.pattern()),
     lambda: painted(SHEET.pattern("reflect")),
-    lambda: painted(Gradient.sweep(132, 66, 0, 0.7, STOPS, spread_method="reflect")),
+    lambda: painted(Gradient.conic(132, 66, 0, 0.7, STOPS, spread_method="reflect")),
 
     lambda: shown(lambda pen: pen.image(SHEET, 0, 50, 264)),
     lambda: shown(lambda pen: pen.image(SHEET, 0, 50, 264, image_rendering="pixelated")),
-    lambda: shown(lambda pen: pen.image(SHEET, 66, 0, 132, source=MARK)),
+    lambda: shown(lambda pen: pen.image(SHEET, 66, 0, 132, source_rect=MARK)),
     lambda: shown(write_line),
 ]
 

@@ -24,7 +24,7 @@ from sigil.shapes import circle, inset, polygon, star
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT, TALL = 268, 168, 264
 
-BODY = star(5, inner=0.44, radius=74, x=118, y=88)
+BODY = star(5, inner_radius=0.44, radius=74, x=118, y=88)
 CUTTER = circle(radius=46, x=162, y=104)
 STEP, BAND, EDGED = 12, 15, 23
 WAVES, SWING = 10, 12
@@ -61,7 +61,7 @@ def joins(pen):
     """The same corners opened three ways."""
     pen.no_stroke()
     for x, join in ((54, "miter"), (145, "round"), (222, "bevel")):
-        shape = star(5, inner=0.5, radius=24, x=x, y=88)
+        shape = star(5, inner_radius=0.5, radius=24, x=x, y=88)
         pen.fill(PALETTE.rose + "70")
         pen.path(paths.offset(shape, 11, linejoin=join, miterlimit=8))
         pen.fill(PALETTE.figure)
@@ -81,7 +81,7 @@ def letters(pen):
     """Square cells made one outline, and that outline grown behind them."""
     cells = [Path.rect(29 + 14 * column, 55 + 14 * line, 14, 14)
              for line, marks in enumerate(CELLS) for column, mark in enumerate(marks) if mark == "#"]
-    word = paths.unite(*cells)
+    word = paths.union(*cells)
     pen.no_stroke()
     pen.fill(PALETTE.sky + "60")
     pen.path(paths.offset(word, 6, linejoin="round"))
@@ -109,8 +109,8 @@ def knot(x: float, y: float, size: float) -> Path:
     made.move_to(*place(0))
     for step in range(count):
         before, here, there, after = (place(step + offset) for offset in (-1, 0, 1, 2))
-        made.curve_to(*(h + (t - b) / 6 for b, h, t in zip(before, here, there)),
-                      *(t - (a - h) / 6 for h, t, a in zip(here, there, after)), *there)
+        made.bezier_curve_to(*(h + (t - b) / 6 for b, h, t in zip(before, here, there)),
+                             *(t - (a - h) / 6 for h, t, a in zip(here, there, after)), *there)
     made.close()
     return made
 
@@ -128,14 +128,14 @@ def plait(outline: Path) -> list[Path]:
 THIRDS = [(134 + 40 * sin(turn * tau / 3), 140 - 40 * cos(turn * tau / 3)) for turn in range(3)]
 
 FIRST = [
-    ("paths.unite(star, circle)", operation(paths.unite(BODY, CUTTER))),
+    ("paths.union(star, circle)", operation(paths.union(BODY, CUTTER))),
     ("paths.intersect(star, circle)", operation(paths.intersect(BODY, CUTTER))),
     ("paths.subtract(star, circle)", operation(paths.subtract(BODY, CUTTER))),
     ("paths.exclude(star, circle)", operation(paths.exclude(BODY, CUTTER))),
     (f"paths.offset(outline, {STEP} * step)", rings),
-    ('join="miter" · "round" · "bevel"', joins),
+    ('linejoin="miter" · "round" · "bevel"', joins),
     ('fill_rule="nonzero" · "evenodd"', ruled),
-    ("paths.offset(paths.unite(*cells), 6)", letters),
+    ("paths.offset(paths.union(*cells), 6)", letters),
 ]
 
 LAST = [

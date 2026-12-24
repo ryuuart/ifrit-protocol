@@ -250,7 +250,7 @@ def test_everything_that_follows_an_outline_follows_the_shape_its_corners_are_cu
 def test_an_element_stands_on_a_path_drawn_from_the_box_it_is_in():
     path = Path()
     path.move_to(10, 10)
-    path.curve_to(30, 0, 40, 60, 60, 50)
+    path.bezier_curve_to(30, 0, 40, 60, 60, 50)
 
     def middle(**declared):
         made = tree(box(box(key="on", width=20, height=10, offset_path=path, **declared),

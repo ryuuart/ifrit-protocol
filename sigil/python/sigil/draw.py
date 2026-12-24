@@ -493,9 +493,9 @@ class Graphics:
         """
         self.path(Path.polygon(points, closed))
 
-    def arc(self, x: float, y: float, width: float, height: float, start: float, stop: float,
+    def arc(self, x: float, y: float, width: float, height: float, start: float, end: float,
             mode: str = "open") -> None:
-        """Part of an ellipse centred on ``(x, y)``, from the angle ``start`` to ``stop``.
+        """Part of an ellipse centred on ``(x, y)``, from the angle ``start`` to ``end``.
 
         ``mode`` says how the two ends meet: ``open`` leaves them apart,
         ``chord`` joins them with a line, ``pie`` joins both to the centre.
@@ -503,7 +503,7 @@ class Graphics:
         if mode not in ("open", "chord", "pie"):
             raise ValueError(f"'{mode}' is not an arc mode: use open, chord or pie")
         radius_x, radius_y = width / 2, height / 2
-        sweep = stop - start
+        sweep = end - start
         if abs(sweep) >= math.tau:
             self.ellipse(x, y, width, height)
             return
@@ -522,7 +522,7 @@ class Graphics:
         for _ in range(pieces):
             after = angle + step
             cos0, sin0, cos1, sin1 = math.cos(angle), math.sin(angle), math.cos(after), math.sin(after)
-            path.curve_to(
+            path.bezier_curve_to(
                 x + radius_x * (cos0 - handle * sin0), y + radius_y * (sin0 + handle * cos0),
                 x + radius_x * (cos1 + handle * sin1), y + radius_y * (sin1 - handle * cos1),
                 x + radius_x * cos1, y + radius_y * sin1,
@@ -536,7 +536,7 @@ class Graphics:
                x1: float, y1: float) -> None:
         path = Path()
         path.move_to(x0, y0)
-        path.curve_to(c0x, c0y, c1x, c1y, x1, y1)
+        path.bezier_curve_to(c0x, c0y, c1x, c1y, x1, y1)
         self.path(path)
 
     def begin_shape(self) -> None:
@@ -553,17 +553,18 @@ class Graphics:
             self._shape_begun = True
 
     def quadratic_vertex(self, cx: float, cy: float, x: float, y: float) -> None:
-        self._open_shape().quad_to(cx, cy, x, y)
+        self._open_shape().quadratic_curve_to(cx, cy, x, y)
 
     def bezier_vertex(self, c0x: float, c0y: float, c1x: float, c1y: float, x: float, y: float) -> None:
-        self._open_shape().curve_to(c0x, c0y, c1x, c1y, x, y)
+        self._open_shape().bezier_curve_to(c0x, c0y, c1x, c1y, x, y)
 
-    def end_shape(self, close: bool = False) -> None:
+    def end_shape(self, closed: bool = False) -> None:
+        """Draws the shape its vertices make, joined back to its first where it is ``closed``."""
         shape = self._open_shape()
         self._shape = None
         if not self._shape_begun:
             return
-        if close:
+        if closed:
             shape.close()
         self.path(shape)
 
@@ -576,12 +577,12 @@ class Graphics:
 
     def image(self, image, x: float = 0.0, y: float = 0.0, width: float | None = None,
               height: float | None = None, opacity: float = 1.0, *,
-              source: tuple[float, float, float, float] | None = None,
+              source_rect: tuple[float, float, float, float] | None = None,
               image_rendering: str = "auto") -> None:
         """Draws an image with its top left corner at ``(x, y)``, stretched to a size if one is given.
 
-        ``source`` is ``(x, y, width, height)`` in the image's pixels, the
-        part of it to draw, which is then what is placed and stretched;
+        ``source_rect`` is ``(x, y, width, height)`` in the image's pixels,
+        the part of it to draw, which is then what is placed and stretched;
         nothing from beside it is mixed in at its edges, and what of it
         lies past the image is left empty. ``image_rendering`` is
         ``"auto"``, which mixes neighbouring pixels where the image is
@@ -599,8 +600,8 @@ class Graphics:
         size, a graphics or a page from its top left corner in its own
         units.
         """
-        if not isinstance(image, Image) and (source is not None or image_rendering != "auto"):
-            raise TypeError(f"image() takes a source and an image_rendering for an Image, not for {_named(image)}")
+        if not isinstance(image, Image) and (source_rect is not None or image_rendering != "auto"):
+            raise TypeError(f"image() takes a source_rect and an image_rendering for an Image, not for {_named(image)}")
         if composition.is_maker(image):
             if width is None or height is None:
                 across, down = extent(image)
@@ -617,12 +618,12 @@ class Graphics:
         if not isinstance(image, Image):
             raise TypeError(f"image() draws an Image, a composition or a maker, not {_named(image)}"
                             + (": draw() draws a Picture" if isinstance(image, Picture) else ""))
-        if source is None:
+        if source_rect is None:
             across, down = image.width, image.height
         else:
-            across, down = source[2:]
+            across, down = source_rect[2:]
             if not (across > 0.0 and down > 0.0):
-                raise ValueError(f"the width and the height of a source are more than 0, not {across} and {down}")
+                raise ValueError(f"the width and the height of a source_rect are more than 0, not {across} and {down}")
         if width is None and height is None:
             width, height = across, down
         elif width is None:
@@ -630,7 +631,7 @@ class Graphics:
         elif height is None:
             height = down * width / across
         placed = self._state.transform @ Transform.translate(x, y) @ Transform.scale(width / across, height / down)
-        self.picture.image(image, coefficients(placed), opacity, source, image_rendering)
+        self.picture.image(image, coefficients(placed), opacity, source_rect, image_rendering)
 
     def draw(self, picture: "Picture | Graphics", x: float = 0.0, y: float = 0.0) -> None:
         """Draws another picture, or what another graphics has drawn so far, with its origin at ``(x, y)``.

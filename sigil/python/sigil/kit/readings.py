@@ -42,20 +42,20 @@ def meter(share: float, label: str | None = None, reading: Any = None, *, bar: A
     ), declared)
 
 
-def gauge(share: float, reading: Any = None, *, start: float | str = "-225deg", stop: float | str = "45deg",
-          inner: float = 5 / 6, bar: Any = None, **declared: Any) -> Element:
+def gauge(share: float, reading: Any = None, *, start: float | str = "-225deg", end: float | str = "45deg",
+          inner_radius: float = 5 / 6, bar: Any = None, **declared: Any) -> Element:
     """A dial: an arc as far round its track as a share of it, with a reading in the middle.
 
-    The track runs from the angle ``start`` to ``stop``, clockwise from the
-    right where ``stop`` is the greater, and ``inner`` is the ring's hole as
-    a share of its radius. ``bar`` is what the arc is filled with, where it
-    is not the stylesheet's.
+    The track runs from the angle ``start`` to ``end``, clockwise from the
+    right where ``end`` is the greater, and ``inner_radius`` is the ring's
+    hole as a share of its radius. ``bar`` is what the arc is filled with,
+    where it is not the stylesheet's.
     """
-    start, stop = read_angle("start", start), read_angle("stop", stop)
+    start, end = read_angle("start", start), read_angle("end", end)
     reached = _share(share)
     return piece("gauge", (
-        box(classes="track arc", border_shape=_band(start, stop, inner)),
-        box(classes="bar arc", border_shape=_band(start, start + (stop - start) * reached, inner), **_filled(bar))
+        box(classes="track arc", border_shape=_band(start, end, inner_radius)),
+        box(classes="bar arc", border_shape=_band(start, start + (end - start) * reached, inner_radius), **_filled(bar))
         if reached > 0 else None,
         text(reading, classes="output") if reading is not None else None,
     ), declared)
@@ -149,6 +149,6 @@ def _filled(paint: Any) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=256)
-def _band(start: float, stop: float, inner: float):
+def _band(start: float, end: float, inner_radius: float):
     """The part of a ring between two angles, as the shape of a box whose middle is the ring's."""
-    return shapes.contain(shapes.sector(start=start, stop=stop, inner=inner), view_box=(-1, -1, 2, 2))
+    return shapes.contain(shapes.sector(start=start, end=end, inner_radius=inner_radius), view_box=(-1, -1, 2, 2))

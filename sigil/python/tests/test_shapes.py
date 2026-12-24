@@ -21,10 +21,10 @@ CLOSED = {
     "star with a waist": shapes.star(waist=0.1),
     "superellipse": shapes.superellipse(),
     "disc": shapes.sector(),
-    "slice": shapes.sector(stop=1),
-    "ring": shapes.sector(inner=0.6),
-    "part of a ring": shapes.sector(stop=1, inner=0.6),
-    "whole circle": shapes.sector(inner=1),
+    "slice": shapes.sector(end=1),
+    "ring": shapes.sector(inner_radius=0.6),
+    "part of a ring": shapes.sector(end=1, inner_radius=0.6),
+    "whole circle": shapes.sector(inner_radius=1),
     "blob": shapes.blob(),
     "arrow": shapes.arrow(),
     "lissajous": shapes.lissajous(),
@@ -32,7 +32,7 @@ CLOSED = {
     "trochoid": shapes.trochoid(),
 }
 
-OPEN = {"arc": shapes.sector(stop=2, inner=1), "spiral": shapes.spiral(), "ticks": shapes.ticks(),
+OPEN = {"arc": shapes.sector(end=2, inner_radius=1), "spiral": shapes.spiral(), "ticks": shapes.ticks(),
         "harmonograph": shapes.harmonograph()}
 
 
@@ -69,7 +69,7 @@ def test_a_corner_takes_away_what_its_shape_says():
     # The squircle passes where the curve of the fourth power crosses its diagonal.
     corner = 20 * (1 - 2 ** -0.25)
     squircle = shapes.inset(40, 40, corner_radius=20, corner_shape="squircle")
-    nearest = min(math.dist(squircle.sample(squircle.length() * step / 4000)[:2], (corner, corner))
+    nearest = min(math.dist(squircle.point_at_length(squircle.length() * step / 4000)[:2], (corner, corner))
                   for step in range(4000))
     assert nearest < 0.03
 
@@ -124,7 +124,7 @@ def test_a_polygons_corner_is_a_circle_of_its_radius():
         shapes.xywh(0, 0, 100, 100, corner_radius=20).area())
     # Every point of a triangle rounded as far as it goes is on its inscribed circle.
     triangle = shapes.regular_polygon(3, radius=100, corner_radius=1000)
-    reaches = [math.hypot(*triangle.sample(triangle.length() * step / 60)[:2]) for step in range(60)]
+    reaches = [math.hypot(*triangle.point_at_length(triangle.length() * step / 60)[:2]) for step in range(60)]
     assert reaches == pytest.approx([50] * 60, rel=0.01)
     # The first point said again at the end is the same polygon.
     assert shapes.polygon(square + square[:1], corner_radius=20).area() == pytest.approx(
@@ -142,8 +142,8 @@ def test_stars_and_polygons_lie_on_their_circle_and_mirror():
     plain = shapes.star(8).area()
     assert shapes.star(8, waist=0.1).area() < plain < shapes.star(8, waist=-0.1).area()
     # A waist is how far the middle of a side is drawn in.
-    bowed = shapes.star(2, inner=1, waist=0.1)
-    x, y, _ = bowed.sample(bowed.length() / 8)
+    bowed = shapes.star(2, inner_radius=1, waist=0.1)
+    x, y, _ = bowed.point_at_length(bowed.length() / 8)
     assert math.hypot(x, y) == pytest.approx(0.5 ** 0.5 - 0.1, abs=1e-3)
 
 
@@ -151,19 +151,19 @@ def test_one_sector_is_a_disc_a_ring_a_slice_and_an_arc():
     quarter = math.pi / 2
     areas = {
         "disc": shapes.sector(radius=10).area(),
-        "ring": shapes.sector(inner=0.6, radius=10).area(),
-        "slice": shapes.sector(stop=quarter, radius=10).area(),
-        "part of a ring": shapes.sector(stop=quarter, inner=0.6, radius=10).area(),
+        "ring": shapes.sector(inner_radius=0.6, radius=10).area(),
+        "slice": shapes.sector(end=quarter, radius=10).area(),
+        "part of a ring": shapes.sector(end=quarter, inner_radius=0.6, radius=10).area(),
     }
     assert areas == pytest.approx({"disc": 100 * math.pi, "ring": 64 * math.pi, "slice": 25 * math.pi,
                                    "part of a ring": 16 * math.pi}, rel=1e-3)
-    assert shapes.sector(stop=quarter, radius=10, x=1, y=2).bounds() == pytest.approx((1, 2, 11, 12))
+    assert shapes.sector(end=quarter, radius=10, x=1, y=2).bounds() == pytest.approx((1, 2, 11, 12))
     # An arc begins at its start and is as long as its angle is wide.
-    arc = shapes.sector(start=quarter, stop=0, inner=1, radius=10)
-    assert arc.sample(0)[:2] == pytest.approx((0, 10), abs=1e-9)
-    assert arc.sample(arc.length())[:2] == pytest.approx((10, 0), abs=1e-9)
+    arc = shapes.sector(start=quarter, end=0, inner_radius=1, radius=10)
+    assert arc.point_at_length(0)[:2] == pytest.approx((0, 10), abs=1e-9)
+    assert arc.point_at_length(arc.length())[:2] == pytest.approx((10, 0), abs=1e-9)
     assert arc.length() == pytest.approx(10 * quarter, rel=1e-3)
-    assert shapes.sector(stop=100, radius=10).area() == pytest.approx(areas["disc"])
+    assert shapes.sector(end=100, radius=10).area() == pytest.approx(areas["disc"])
 
 
 def test_a_blob_is_its_seeds_and_stays_in_its_circle():
@@ -172,7 +172,7 @@ def test_a_blob_is_its_seeds_and_stays_in_its_circle():
     assert round_one.bounds() == pytest.approx((-6, -10, 14, 10), abs=0.05)
     for seed in range(20):
         path = shapes.blob(seed, amplitude=0.4)
-        reaches = [math.hypot(*path.sample(path.length() * step / 80)[:2]) for step in range(80)]
+        reaches = [math.hypot(*path.point_at_length(path.length() * step / 80)[:2]) for step in range(80)]
         assert 0.5 < min(reaches) and max(reaches) < 1.05
 
 
@@ -190,7 +190,7 @@ def test_an_arrow_runs_from_one_point_to_the_other():
 def test_a_spiral_opens_evenly_or_by_its_growth():
     def crossings(path, turns):
         """How far the path is from the centre each time it comes back to its first angle."""
-        steps = [path.sample(path.length() * step / 20000)[:2] for step in range(20001)]
+        steps = [path.point_at_length(path.length() * step / 20000)[:2] for step in range(20001)]
         found = [0.0] if math.hypot(*steps[0]) < 1e-9 else [math.hypot(*steps[0])]
         for (_, _), (x, y), (next_x, _) in zip(steps, steps[1:], steps[2:]):
             if y < 0 and x < 0 <= next_x:
@@ -198,16 +198,17 @@ def test_a_spiral_opens_evenly_or_by_its_growth():
         return found[:turns] + [math.hypot(*steps[-1])]
 
     assert crossings(shapes.spiral(4), 4) == pytest.approx([0, 0.25, 0.5, 0.75, 1], abs=2e-3)
-    assert crossings(shapes.spiral(4, inner=0.2), 4) == pytest.approx([0.2, 0.4, 0.6, 0.8, 1], abs=2e-3)
+    assert crossings(shapes.spiral(4, inner_radius=0.2), 4) == pytest.approx([0.2, 0.4, 0.6, 0.8, 1], abs=2e-3)
     # Begun at one over its growth for each turn, every turn is that many times the last.
-    assert crossings(shapes.spiral(3, growth=2, inner=1 / 8), 3) == pytest.approx([1 / 8, 1 / 4, 1 / 2, 1], abs=2e-3)
+    assert crossings(shapes.spiral(3, growth=2, inner_radius=1 / 8),
+                     3) == pytest.approx([1 / 8, 1 / 4, 1 / 2, 1], abs=2e-3)
     clockwise, other = shapes.spiral(2.25), shapes.spiral(-2.25)
-    assert clockwise.sample(clockwise.length())[0] == pytest.approx(1)
-    assert other.sample(other.length())[0] == pytest.approx(-1)
+    assert clockwise.point_at_length(clockwise.length())[0] == pytest.approx(1)
+    assert other.point_at_length(other.length())[0] == pytest.approx(-1)
 
 
 def test_a_parametric_line_goes_through_what_its_function_answers():
-    line = shapes.parametric(lambda across: (across, across * across), start=-1, stop=1, samples=4)
+    line = shapes.parametric(lambda across: (across, across * across), start=-1, end=1, samples=4)
     assert line.points() == [(-1, 1), (-0.5, 0.25), (0, 0), (0.5, 0.25), (1, 1)] and not line.is_closed()
     # One that comes back to its start is closed there, and says the point once.
     ring = shapes.parametric(lambda angle: (5 + math.cos(angle), math.sin(angle)), samples=100)
@@ -217,10 +218,10 @@ def test_a_parametric_line_goes_through_what_its_function_answers():
         shapes.parametric(lambda across: (across, math.inf))
 
 
-def beside(path, at, stop):
-    """How far a path strays from the points a formula answers from 0 to ``stop``."""
-    points = [at(stop * step / 5000) for step in range(5001)]
-    drawn = [path.sample(path.length() * step / 100)[:2] for step in range(101)]
+def beside(path, at, end):
+    """How far a path strays from the points a formula answers from 0 to ``end``."""
+    points = [at(end * step / 5000) for step in range(5001)]
+    drawn = [path.point_at_length(path.length() * step / 100)[:2] for step in range(101)]
     return max(min(math.dist(point, other) for other in points) for point in drawn)
 
 
@@ -271,10 +272,10 @@ def test_ticks_go_once_round_or_stand_on_both_ends():
 
     ring = ends(shapes.ticks(4, radius=10))
     assert [pytest.approx(end, abs=1e-9) for end in ring] == [(0, -10), (10, 0), (0, 10), (-10, 0)]
-    scale = ends(shapes.ticks(3, start=0, stop=math.pi, radius=10))
+    scale = ends(shapes.ticks(3, start=0, end=math.pi, radius=10))
     assert [pytest.approx(end, abs=1e-9) for end in scale] == [(10, 0), (0, 10), (-10, 0)]
-    assert shapes.ticks(60, inner=0.9, radius=10).length() == pytest.approx(60)
-    assert shapes.ticks(0) == Path() and len(ends(shapes.ticks(1, stop=1))) == 1
+    assert shapes.ticks(60, inner_radius=0.9, radius=10).length() == pytest.approx(60)
+    assert shapes.ticks(0) == Path() and len(ends(shapes.ticks(1, end=1))) == 1
 
 
 def test_what_no_shape_can_be_is_refused_by_name():
@@ -283,7 +284,7 @@ def test_what_no_shape_can_be_is_refused_by_name():
                                                                                     corner_shape="pointy"),
         "'corner_radius' is one value or two to four": lambda: shapes.inset(9, 9, corner_radius=(1, 2, 3, 4, 5)),
         "'sides' is at least 3": lambda: shapes.regular_polygon(2),
-        "'inner' is a share of the radius": lambda: shapes.sector(inner=20),
+        "'inner_radius' is a share of the radius": lambda: shapes.sector(inner_radius=20),
         "a corner_radius or a waist": lambda: shapes.star(waist=0.1, corner_radius=1),
         "'growth' is a number above 0": lambda: shapes.spiral(growth=0),
     }
@@ -303,14 +304,14 @@ def test_an_element_takes_a_shape_and_a_layer_is_cut_to_one():
     assert outline(shapes.star()).bounds() == pytest.approx((0, 0, 200, 100))
     assert outline(partial(shapes.inset, distance=10, corner_radius=8)).bounds() == pytest.approx((10, 10, 190, 90))
     assert outline(shapes.contain(shapes.circle(radius=7))).bounds() == pytest.approx((50, 0, 150, 100))
-    quarter = shapes.sector(stop=math.pi / 2)
+    quarter = shapes.sector(end=math.pi / 2)
     assert outline(shapes.contain(quarter)).bounds() == pytest.approx((50, 0, 150, 100))
     assert outline(shapes.contain(quarter, view_box=(-1, -1, 2, 2))).bounds() == pytest.approx((100, 50, 150, 100))
     # The same path contained again is the same shape.
     assert shapes.contain(shapes.star()) == shapes.contain(shapes.star()) != shapes.contain(shapes.blob())
 
     graphics = sigil.Graphics(40, 40)
-    with graphics.layer(clip=shapes.sector(inner=0.5, radius=20, x=20, y=20)):
+    with graphics.layer(clip=shapes.sector(inner_radius=0.5, radius=20, x=20, y=20)):
         graphics.fill("white")
         graphics.no_stroke()
         graphics.rect(0, 0, 40, 40)
@@ -356,7 +357,7 @@ def test_a_superellipse_is_the_curve_of_its_exponent():
         path = shapes.superellipse(math.log2(exponent), radius=10, x=3, y=4)
         assert path.bounds() == pytest.approx((-7, -6, 13, 14))
         off = [((abs(x - 3) / 10) ** exponent + (abs(y - 4) / 10) ** exponent) ** (1 / exponent)
-               for x, y, _ in (path.sample(path.length() * step / 97) for step in range(97))]
+               for x, y, _ in (path.point_at_length(path.length() * step / 97) for step in range(97))]
         assert off == pytest.approx([1] * 97, abs=2e-3), exponent
     assert shapes.superellipse(0).area() == pytest.approx(2) and shapes.superellipse(math.inf).area() == pytest.approx(4)
     assert shapes.superellipse(-1).area() == pytest.approx(4 - math.pi, abs=1e-2)
@@ -374,7 +375,7 @@ def test_rounded_cuts_the_same_length_from_both_sides_of_every_corner():
     assert shapes.rounded(square, 500).area() == pytest.approx(6000 - 4 * 50 * 30 / 6)
     assert shapes.rounded(square, 0) == square
     # A sharp tip is cut as far along its sides as a blunt corner is along its own.
-    star = shapes.star(5, inner=0.42, radius=48)
+    star = shapes.star(5, inner_radius=0.42, radius=48)
     sharp = shapes.rounded(star, 8)
     tip, side = star.points()[0], star.points()[1]
     x, y = (at + (to - at) * 8 / math.dist(tip, side) for at, to in zip(tip, side))
@@ -393,13 +394,13 @@ def test_rounded_bends_corners_between_curves_and_leaves_smooth_joins_and_ends()
         assert shapes.rounded(smooth, 5).area() == pytest.approx(smooth.area(), rel=1e-9)
         assert len(shapes.rounded(smooth, 5).segments()) == len(smooth.segments())
     # A star with a waist has curved sides, and gives up a little at its points.
-    waisted = shapes.star(8, inner=0.6, waist=0.08, radius=50)
+    waisted = shapes.star(8, inner_radius=0.6, waist=0.08, radius=50)
     rounded = shapes.rounded(waisted, 6)
     assert len(rounded.segments()) == 2 * 16 + 2 and 0.95 * waisted.area() < rounded.area() < waisted.area() + 1
     assert rounded.bounds()[1] > waisted.bounds()[1] + 1
     line = shapes.rounded(Path.polygon([(0, 0), (40, 0), (40, 40)], closed=False), 10)
     assert not line.is_closed() and arrange.nearest(line, 40, 0)[:2] == pytest.approx((37.5, 2.5), abs=1e-3)
-    assert line.sample(0)[:2] == (0, 0) and line.sample(line.length())[:2] == (40, 40)
+    assert line.point_at_length(0)[:2] == (0, 0) and line.point_at_length(line.length())[:2] == (40, 40)
     # Two half circles that meet at points are bent there, even where they are cut to nothing.
     lens = Path.from_svg("M0,0 C10,-20 30,-20 40,0 C30,20 10,20 0,0 Z")
     for distance in (5, 500):

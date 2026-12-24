@@ -186,7 +186,7 @@ def curve(points: Iterable[Point], *, tension: float = 0.0, closed: bool = False
     elif len(run) > 1:
         handles = _through(run, loose, closed)
         for (_, leaves), (enters, _), end in zip(handles, handles[1:], run[1:]):
-            made.curve_to(*leaves, *enters, *end)
+            made.bezier_curve_to(*leaves, *enters, *end)
     if closed:
         made.close()
     return made
@@ -200,18 +200,18 @@ def regular_polygon(sides: int = 6, *, corner_radius: float = 0.0, corner_shape:
     return polygon(_around(sides, (radius,), start, x, y), corner_radius=corner_radius, corner_shape=corner_shape)
 
 
-def star(points: int = 5, *, inner: float = 0.5, waist: float = 0.0, corner_radius: float = 0.0,
+def star(points: int = 5, *, inner_radius: float = 0.5, waist: float = 0.0, corner_radius: float = 0.0,
          corner_shape: CornerShape = "round", start: float | str = UP, radius: float = 1.0, x: float = 0.0,
          y: float = 0.0) -> Path:
-    """A star whose points lie on a circle and whose inner corners lie at ``inner`` of its radius.
+    """A star whose points lie on a circle and whose inner corners lie at ``inner_radius`` of its radius.
 
     ``waist`` bows every side toward the centre by that share of the
     radius, or away from it when negative. A star with a waist keeps its
     corners sharp.
     """
     points, start = read_count("points", points, least=2), read_angle("start", start)
-    numbers(inner=inner, waist=waist, radius=radius, x=x, y=y)
-    corners = _around(points * 2, (radius, radius * inner), start, x, y)
+    numbers(inner_radius=inner_radius, waist=waist, radius=radius, x=x, y=y)
+    corners = _around(points * 2, (radius, radius * inner_radius), start, x, y)
     if waist == 0.0:
         return polygon(corners, corner_radius=corner_radius, corner_shape=corner_shape)
     if _not_below_zero(endless("corner_radius", corner_radius), corner_radius) > 0.0:
@@ -223,8 +223,8 @@ def star(points: int = 5, *, inner: float = 0.5, waist: float = 0.0, corner_radi
         toward = start + (index + 0.5) * math.pi / points
         # A quadratic curve passes half way between its chord and its handle.
         pull = 2.0 * waist * radius
-        made.quad_to((from_x + to_x) / 2 - pull * math.cos(toward), (from_y + to_y) / 2 - pull * math.sin(toward),
-                     to_x, to_y)
+        made.quadratic_curve_to((from_x + to_x) / 2 - pull * math.cos(toward),
+                                (from_y + to_y) / 2 - pull * math.sin(toward), to_x, to_y)
     made.close()
     return made
 
@@ -242,39 +242,39 @@ def superellipse(curvature: float = 2.0, *, radius: float = 1.0, x: float = 0.0,
                 corner_shape=endless("curvature", curvature))
 
 
-def sector(*, start: float | str = 0.0, stop: float | str = math.tau, inner: float = 0.0, radius: float = 1.0,
+def sector(*, start: float | str = 0.0, end: float | str = math.tau, inner_radius: float = 0.0, radius: float = 1.0,
            x: float = 0.0, y: float = 0.0) -> Path:
-    """The part of a ring from the angle ``start`` to ``stop``, the ring's hole ``inner`` of its radius.
+    """The part of a ring from the angle ``start`` to ``end``, its hole's ``inner_radius`` a share of its radius.
 
-    With no ``inner`` it is a slice of a disc, over a full turn it is the
-    whole ring, and with an ``inner`` of 1 it is the arc alone, which is
-    open unless it is a whole circle. A ``stop`` before ``start`` runs
+    With no ``inner_radius`` it is a slice of a disc, over a full turn it is
+    the whole ring, and with an ``inner_radius`` of 1 it is the arc alone,
+    which is open unless it is a whole circle. An ``end`` before ``start`` runs
     anticlockwise, and never is there more than one turn.
     """
-    start, stop = read_angle("start", start), read_angle("stop", stop)
+    start, end = read_angle("start", start), read_angle("end", end)
     numbers(radius=radius, x=x, y=y)
-    if not 0.0 <= inner <= 1.0:
-        raise ValueError(f"'inner' is a share of the radius from 0 to 1, not {inner!r}")
-    sweep = max(-math.tau, min(math.tau, stop - start))
+    if not 0.0 <= inner_radius <= 1.0:
+        raise ValueError(f"'inner_radius' is a share of the radius from 0 to 1, not {inner_radius!r}")
+    sweep = max(-math.tau, min(math.tau, end - start))
     whole = abs(sweep) >= math.tau - 1e-9
-    stop = start + sweep
+    end = start + sweep
     made = Path()
     made.move_to(*_on(start, radius, x, y))
-    _arc(made, start, stop, radius, x, y)
-    if inner == 1.0:
+    _arc(made, start, end, radius, x, y)
+    if inner_radius == 1.0:
         if whole:
             made.close()
         return made
     if whole:
         made.close()
-        if inner > 0.0:
-            made.move_to(*_on(stop, radius * inner, x, y))
-            _arc(made, stop, start, radius * inner, x, y)
+        if inner_radius > 0.0:
+            made.move_to(*_on(end, radius * inner_radius, x, y))
+            _arc(made, end, start, radius * inner_radius, x, y)
             made.close()
         return made
-    made.line_to(*_on(stop, radius * inner, x, y))
-    if inner > 0.0:
-        _arc(made, stop, start, radius * inner, x, y)
+    made.line_to(*_on(end, radius * inner_radius, x, y))
+    if inner_radius > 0.0:
+        _arc(made, end, start, radius * inner_radius, x, y)
     made.close()
     return made
 
@@ -295,8 +295,8 @@ def blob(seed: int | str = 0, *, lobes: int = 8, amplitude: float = 0.2, radius:
     for index in range(lobes):
         before, here, there, after = (points[(index + step) % lobes] for step in (-1, 0, 1, 2))
         # At each point the curve runs parallel to the line between its neighbours.
-        made.curve_to(here[0] + (there[0] - before[0]) / 6, here[1] + (there[1] - before[1]) / 6,
-                      there[0] - (after[0] - here[0]) / 6, there[1] - (after[1] - here[1]) / 6, *there)
+        made.bezier_curve_to(here[0] + (there[0] - before[0]) / 6, here[1] + (there[1] - before[1]) / 6,
+                             there[0] - (after[0] - here[0]) / 6, there[1] - (after[1] - here[1]) / 6, *there)
     made.close()
     return made
 
@@ -324,16 +324,16 @@ def arrow(x0: float = 0.0, y0: float = 0.0, x1: float = 1.0, y1: float = 0.0, *,
                                               (neck, head), (neck, shaft), (0.0, shaft))])
 
 
-def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start: float | str = UP, radius: float = 1.0,
-           x: float = 0.0, y: float = 0.0) -> Path:
-    """An open spiral from ``inner`` of the radius out to all of it, begun at the angle ``start``.
+def spiral(turns: float = 3.0, *, inner_radius: float = 0.0, growth: float = 1.0, start: float | str = UP,
+           radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
+    """An open spiral from ``inner_radius`` of the radius out to all of it, begun at the angle ``start``.
 
     ``growth`` is how many times wider the gap outside each turn is than
     the one inside it: 1 keeps them even, as a record's groove is, and
     more opens as a shell does. Negative ``turns`` run anticlockwise.
     """
     start = read_angle("start", start)
-    numbers(turns=turns, inner=inner, growth=growth, radius=radius, x=x, y=y)
+    numbers(turns=turns, inner_radius=inner_radius, growth=growth, radius=radius, x=x, y=y)
     if growth <= 0.0:
         raise ValueError(f"'growth' is a number above 0, not {growth!r}")
     around, rate = abs(turns), math.log(growth)
@@ -341,9 +341,10 @@ def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start
     def reached(turn: float) -> Point:
         """The radius after ``turn`` turns, and how fast it widens there for each turn."""
         if abs(rate * around) < 1e-9:
-            return radius * (inner + (1.0 - inner) * turn / around), radius * (1.0 - inner) / around
-        scale = radius * (1.0 - inner) / math.expm1(rate * around)
-        return radius * inner + scale * math.expm1(rate * turn), scale * rate * math.exp(rate * turn)
+            return (radius * (inner_radius + (1.0 - inner_radius) * turn / around),
+                    radius * (1.0 - inner_radius) / around)
+        scale = radius * (1.0 - inner_radius) / math.expm1(rate * around)
+        return radius * inner_radius + scale * math.expm1(rate * turn), scale * rate * math.exp(rate * turn)
 
     if around == 0.0:
         return Path()
@@ -358,16 +359,16 @@ def spiral(turns: float = 3.0, *, inner: float = 0.0, growth: float = 1.0, start
     return _followed(at, around, math.ceil(around * PIECES))
 
 
-def parametric(at: Callable[[float], Point], *, start: float = 0.0, stop: float = math.tau,
+def parametric(at: Callable[[float], Point], *, start: float = 0.0, end: float = math.tau,
                samples: int = 720) -> Path:
-    """The line traced by ``at``, which answers the point ``(x, y)`` for a number that goes from ``start`` to ``stop``.
+    """The line traced by ``at``, which answers the point ``(x, y)`` for a number that goes from ``start`` to ``end``.
 
     It is drawn straight between ``samples`` points at equal steps and the
     one it starts from, and is closed when it ends where it began.
     """
-    numbers(start=start, stop=stop)
+    numbers(start=start, end=end)
     samples = read_count("samples", samples, least=1)
-    points = _points(at(start + (stop - start) * index / samples) for index in range(samples + 1))
+    points = _points(at(start + (end - start) * index / samples) for index in range(samples + 1))
     closed = samples > 2 and _meets(points)
     return Path.polygon(points[:-1] if closed else points, closed)
 
@@ -481,21 +482,21 @@ def trochoid(fixed: float = 5.0, rolling: float = 3.0, pen: float | None = None,
     return _followed(at, math.tau * turns, pieces, closed=True)
 
 
-def ticks(count: int = 12, *, inner: float = 0.9, start: float | str = UP, stop: float | str | None = None,
+def ticks(count: int = 12, *, inner_radius: float = 0.9, start: float | str = UP, end: float | str | None = None,
           radius: float = 1.0, x: float = 0.0, y: float = 0.0) -> Path:
-    """``count`` lines to stroke, at equal angles, each from ``inner`` of the radius out to all of it.
+    """``count`` lines to stroke, at equal angles, each from ``inner_radius`` of the radius out to all of it.
 
-    They go once round from ``start`` until a ``stop`` is given; between
+    They go once round from ``start`` until an ``end`` is given; between
     two angles the first and the last line stand on them.
     """
     count, start = read_count("count", count), read_angle("start", start)
-    numbers(inner=inner, radius=radius, x=x, y=y)
-    sweep = math.tau if stop is None else read_angle("stop", stop) - start
+    numbers(inner_radius=inner_radius, radius=radius, x=x, y=y)
+    sweep = math.tau if end is None else read_angle("end", end) - start
     gaps = count if abs(sweep) >= math.tau - 1e-9 else count - 1
     made = Path()
     for index in range(count):
         angle = start + sweep * index / max(1, gaps)
-        made.move_to(*_on(angle, radius * inner, x, y))
+        made.move_to(*_on(angle, radius * inner_radius, x, y))
         made.line_to(*_on(angle, radius, x, y))
     return made
 
@@ -634,22 +635,22 @@ def _points(points: Iterable[Point]) -> list[Point]:
     return points
 
 
-def _followed(at: Moving, stop: float, pieces: int, *, closed: bool = False) -> Path:
-    """The line of a moving point from 0 to ``stop``, as ``pieces`` cubic curves that leave and enter at its pace."""
+def _followed(at: Moving, end: float, pieces: int, *, closed: bool = False) -> Path:
+    """The line of a moving point from 0 to ``end``, as ``pieces`` cubic curves that leave and enter at its pace."""
     if pieces > MOST:
         raise ValueError(f"a line is drawn in no more than {MOST} pieces, and this one takes {pieces}")
     pieces = max(1, pieces)
-    third = stop / pieces / 3
+    third = end / pieces / 3
     begins = here = at(0.0)
     made = Path()
     made.move_to(here[0], here[1])
     for index in range(1, pieces + 1):
-        there = at(stop * index / pieces)
+        there = at(end * index / pieces)
         if closed and index == pieces:
             # The end is the start itself, not a place beside it.
             there = (*begins[:2], *there[2:])
-        made.curve_to(here[0] + here[2] * third, here[1] + here[3] * third, there[0] - there[2] * third,
-                      there[1] - there[3] * third, there[0], there[1])
+        made.bezier_curve_to(here[0] + here[2] * third, here[1] + here[3] * third, there[0] - there[2] * third,
+                             there[1] - there[3] * third, there[0], there[1])
         here = there
     if closed:
         made.close()
@@ -768,17 +769,17 @@ def _handle(turn: float) -> float:
     return 2 / 3 * (1.0 - half * half)
 
 
-def _arc(made: Path, start: float, stop: float, radius: float, x: float, y: float) -> None:
-    """Goes on round a circle from ``start``, where the path is, to ``stop``."""
-    pieces = max(1, math.ceil(abs(stop - start) / (math.pi / 2) - 1e-9))
-    step = (stop - start) / pieces
+def _arc(made: Path, start: float, end: float, radius: float, x: float, y: float) -> None:
+    """Goes on round a circle from ``start``, where the path is, to ``end``."""
+    pieces = max(1, math.ceil(abs(end - start) / (math.pi / 2) - 1e-9))
+    step = (end - start) / pieces
     handle = 4 / 3 * math.tan(step / 4) * radius
     for index in range(pieces):
         before, after = start + index * step, start + (index + 1) * step
         from_x, from_y = _on(before, radius, x, y)
         to_x, to_y = _on(after, radius, x, y)
-        made.curve_to(from_x - handle * math.sin(before), from_y + handle * math.cos(before),
-                      to_x + handle * math.sin(after), to_y - handle * math.cos(after), to_x, to_y)
+        made.bezier_curve_to(from_x - handle * math.sin(before), from_y + handle * math.cos(before),
+                             to_x + handle * math.sin(after), to_y - handle * math.cos(after), to_x, to_y)
 
 
 def corner_shapes(name: str, value: CornerShapes) -> CornerShape | tuple[CornerShape, ...]:
@@ -869,16 +870,16 @@ def _corner(made: Path, before: Point, enters: Point, corner: Point, leaves: Poi
         made.line_to(*leaves)
     elif bend == 1.0:
         handle = _handle(_turn(before, corner, after))
-        made.curve_to(enters[0] + (toward[0] - enters[0]) * handle, enters[1] + (toward[1] - enters[1]) * handle,
-                      leaves[0] + (toward[0] - leaves[0]) * handle, leaves[1] + (toward[1] - leaves[1]) * handle,
-                      *leaves)
+        made.bezier_curve_to(enters[0] + (toward[0] - enters[0]) * handle, enters[1] + (toward[1] - enters[1]) * handle,
+                             leaves[0] + (toward[0] - leaves[0]) * handle, leaves[1] + (toward[1] - leaves[1]) * handle,
+                             *leaves)
     else:
         across_x, across_y = leaves[0] - from_[0], leaves[1] - from_[1]
         up_x, up_y = enters[0] - from_[0], enters[1] - from_[1]
         for curve in _superellipse(bend):
-            made.curve_to(*(value for across, up in curve
-                            for value in (from_[0] + across * across_x + up * up_x,
-                                          from_[1] + across * across_y + up * up_y)))
+            made.bezier_curve_to(*(value for across, up in curve
+                                   for value in (from_[0] + across * across_x + up * up_x,
+                                                 from_[1] + across * across_y + up * up_y)))
 
 
 @lru_cache(maxsize=64)

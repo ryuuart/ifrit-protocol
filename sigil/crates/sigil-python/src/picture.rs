@@ -68,7 +68,7 @@ impl Gradient {
     /// carried on to the x axis.
     #[staticmethod]
     #[pyo3(signature = (x, y, start, end, stops, *, spread_method="pad"))]
-    fn sweep(
+    fn conic(
         x: f64,
         y: f64,
         start: f32,
@@ -488,20 +488,20 @@ impl Picture {
     }
 
     /// An image with its top-left corner on the origin, one pixel a unit,
-    /// or the part of it inside `source`, `(x, y, width, height)` in its
-    /// pixels, with that rectangle's top-left corner there.
-    #[pyo3(signature = (image, transform=None, opacity=1.0, source=None, image_rendering="auto"))]
+    /// or the part of it inside `source_rect`, `(x, y, width, height)` in
+    /// its pixels, with that rectangle's top-left corner there.
+    #[pyo3(signature = (image, transform=None, opacity=1.0, source_rect=None, image_rendering="auto"))]
     fn image(
         &mut self,
         image: &Image,
         transform: Option<[f64; 6]>,
         opacity: f32,
-        source: Option<[f64; 4]>,
+        source_rect: Option<[f64; 4]>,
         image_rendering: &str,
     ) -> PyResult<()> {
-        let source = source
+        let source = source_rect
             .map(|[x, y, width, height]| {
-                finite([("source", x), ("source", y), ("source", width), ("source", height)])?;
+                finite([("source_rect", x), ("source_rect", y), ("source_rect", width), ("source_rect", height)])?;
                 Ok::<_, PyErr>(Rect::new(x, y, x + width, y + height))
             })
             .transpose()?;

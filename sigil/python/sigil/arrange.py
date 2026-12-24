@@ -162,7 +162,7 @@ def nearest(path: Path, x: float, y: float, *, offset_rotate: OffsetRotate = "au
         return _on_path(path, 0.0, follows, turned)
 
     def away(distance: float) -> float:
-        across, down, _ = path.sample(distance)
+        across, down, _ = path.point_at_length(distance)
         return math.hypot(across - x, down - y)
 
     # A path goes no nearer between two places than its distance at them
@@ -207,14 +207,14 @@ def on_ring(x: float, y: float, radius: float | tuple[float, float], angle: floa
 
 
 def ring(x: float, y: float, radius: float | tuple[float, float], count: int, *,
-         start: float | str = -math.pi / 2, stop: float | str | None = None,
+         start: float | str = -math.pi / 2, end: float | str | None = None,
          offset_rotate: OffsetRotate = "auto") -> list[Placement]:
     """``count`` places at equal angles round ``(x, y)``, clockwise from twelve o'clock.
 
     ``radius`` is one length, or ``(across, down)`` for an ellipse.
     ``start`` is the angle the first stands at, zero being three o'clock.
-    They go once round until a ``stop`` is given: between two angles there
-    is a place at both, and a ``stop`` before the ``start`` runs
+    They go once round until an ``end`` is given: between two angles there
+    is a place at both, and an ``end`` before the ``start`` runs
     anticlockwise.
     Under ``auto`` a place faces clockwise along the ring whichever way
     they are dealt, so a drawing stands upright at the top with its feet
@@ -224,7 +224,7 @@ def ring(x: float, y: float, radius: float | tuple[float, float], count: int, *,
     numbers(x=x, y=y)
     across, down = _radii(radius)
     first = read_angle("start", start)
-    extent = math.tau if stop is None else read_angle("stop", stop) - first
+    extent = math.tau if end is None else read_angle("end", end) - first
     follows, turned = turn(offset_rotate)
     return [_on_ring(x, y, across, down, angle, follows, turned)
             for angle in _dealt(first, extent, count, _whole_turns(extent, math.tau))]

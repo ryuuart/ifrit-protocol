@@ -202,7 +202,7 @@ def rules(fat, thin):
                 at = corners[:, corner]
                 apex, far = corners[:, 0] - at, corners[:, 2] - at
                 swept = np.angle(far / apex)  # one angle for all of them, either way round
-                graphics.instances(shapes.sector(stop=abs(swept[0]), inner=1, radius=radius), pairs(at),
+                graphics.instances(shapes.sector(end=abs(swept[0]), inner_radius=1, radius=radius), pairs(at),
                                    rotate=np.angle(apex) + np.minimum(swept, 0))
     return graphics
 

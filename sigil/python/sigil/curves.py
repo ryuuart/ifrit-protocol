@@ -250,7 +250,7 @@ def project(curve: Curve, camera: Camera, width: float, height: float) -> Path:
                                                           stops.tolist()):
         if before != reached:
             made.move_to(*start)
-        made.curve_to(*leave, *enter, *stop)
+        made.bezier_curve_to(*leave, *enter, *stop)
         reached = after
     if curve.closed and len(pieces) == len(grid) - 1 and min(depths) > 0.0:
         made.close()

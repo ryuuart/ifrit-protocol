@@ -73,25 +73,25 @@ def test_a_closed_curve_is_closed_at_every_size():
     for name, path in closed.items():
         length = path.length()
         dealt = arrange.along(path, 8)
-        expected = [path.sample(length * index / 8)[:2] for index in range(8)]
+        expected = [path.point_at_length(length * index / 8)[:2] for index in range(8)]
         assert [place[:2] for place in dealt] == [pytest.approx(point, abs=1e-6) for point in expected], name
         assert arrange.on_path(path, "110%") == pytest.approx(arrange.on_path(path, "10%"), abs=1e-6), name
     # An arc that all but closes is open.
-    assert arrange.on_path(shapes.sector(stop="359deg", inner=1, radius=50), "110%")[:2] == pytest.approx(
+    assert arrange.on_path(shapes.sector(end="359deg", inner_radius=1, radius=50), "110%")[:2] == pytest.approx(
         (50 * math.cos(math.radians(359)), 50 * math.sin(math.radians(359))), abs=1e-2)
 
 
 def test_the_nearest_place_is_the_nearest_of_every_turn_corner_and_subpath():
     letters = Path()
     for column in range(12):
-        letters.extend(shapes.star(6, x=column * 50, radius=20, inner=0.3))
+        letters.extend(shapes.star(6, x=column * 50, radius=20, inner_radius=0.3))
         letters.extend(shapes.circle(x=column * 50, y=-30, radius=1))
     paths = {"spiral": shapes.spiral(15, radius=100), "star": shapes.star(24, radius=100), "many": letters,
              "line": LINE, "circle": shapes.circle(radius=60)}
     for name, path in paths.items():
         left, top, right, bottom = path.bounds()
         length = path.length()
-        places = [path.sample(length * index / 12000)[:2] for index in range(12001)]
+        places = [path.point_at_length(length * index / 12000)[:2] for index in range(12001)]
         for index in range(24):
             point = (left - 9 + (right - left + 18) * (index * 0.618 % 1), top - 9 + (bottom - top + 18) * index / 23)
             found = math.dist(arrange.nearest(path, *point)[:2], point)
@@ -117,12 +117,12 @@ def test_a_ring_runs_clockwise_from_twelve_with_each_place_upright_to_the_centre
 
 
 def test_a_ring_between_two_angles_has_a_place_at_both_and_stands_where_ticks_do():
-    assert points(arrange.ring(0, 0, 10, 3, start=0, stop="180deg")) == [(10, 0), (0, 10), (-10, 0)]
-    backwards = arrange.ring(0, 0, 10, 4, start=0, stop="-1turn")
+    assert points(arrange.ring(0, 0, 10, 3, start=0, end="180deg")) == [(10, 0), (0, 10), (-10, 0)]
+    backwards = arrange.ring(0, 0, 10, 4, start=0, end="-1turn")
     assert points(backwards) == [(10, 0), (0, -10), (-10, 0), (0, 10)]
     assert backwards[0].angle == pytest.approx(math.pi / 2)
     # Each tick is a line out to the ring, so the ends of the lines are the places.
-    for angles in ({}, {"start": 0.3}, {"start": 0.3, "stop": 2}, {"start": 2, "stop": "20deg"}):
+    for angles in ({}, {"start": 0.3}, {"start": 0.3, "end": 2}, {"start": 2, "end": "20deg"}):
         written = re.findall(r"L([-\d.e]+),([-\d.e]+)", shapes.ticks(7, radius=40, **angles).to_svg())
         assert [pytest.approx((float(x), float(y)), abs=1e-6) for x, y in written] == [
             place[:2] for place in arrange.ring(0, 0, 40, 7, **angles)], angles

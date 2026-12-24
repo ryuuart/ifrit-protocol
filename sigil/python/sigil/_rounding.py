@@ -69,7 +69,7 @@ def _round_corners(made: Path, sides: Sequence[Side], closed: bool, distance: fl
     made.move_to(*cut[0][0])
     for index, (whole, side) in enumerate(zip(sides, cut)):
         if not _straight(whole):
-            made.curve_to(*side[1], *side[2], *side[3])
+            made.bezier_curve_to(*side[1], *side[2], *side[3])
         elif math.dist(side[0], side[3]) > 0.0:
             made.line_to(*side[3])
         after = (index + 1) % count
@@ -80,8 +80,8 @@ def _round_corners(made: Path, sides: Sequence[Side], closed: bool, distance: fl
             # Two thirds of the way to the corner, each way along its own side, makes the
             # quadratic curve about the corner where the sides are straight.
             near, far = math.dist(enters, corner) * 2 / 3, math.dist(leaves, corner) * 2 / 3
-            made.curve_to(enters[0] + in_x * near, enters[1] + in_y * near,
-                          leaves[0] - out_x * far, leaves[1] - out_y * far, *leaves)
+            made.bezier_curve_to(enters[0] + in_x * near, enters[1] + in_y * near,
+                                 leaves[0] - out_x * far, leaves[1] - out_y * far, *leaves)
     if closed:
         made.close()
 

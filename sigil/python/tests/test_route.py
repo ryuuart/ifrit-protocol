@@ -55,7 +55,7 @@ def test_tension_pulls_a_curve_to_the_straight_lines_between_its_points():
 def test_a_curve_makes_no_loop_between_points_however_unevenly_they_lie():
     # Two points close together between far ones, where a curve of even pace would turn back on itself.
     curve = shapes.curve([(0, 0), (100, 0), (101, 4), (200, 4)])
-    trail = [curve.sample(curve.length() * step / 500)[:2] for step in range(501)]
+    trail = [curve.point_at_length(curve.length() * step / 500)[:2] for step in range(501)]
 
     def side(start, end, point):
         return (end[0] - start[0]) * (point[1] - start[1]) - (end[1] - start[1]) * (point[0] - start[0])
@@ -220,7 +220,7 @@ def test_a_corner_radius_rounds_a_turn_of_any_angle_by_that_circle():
     # The circle that touches both runs has its centre on the line that halves the corner.
     center = 100 - 12 * math.tan(turn / 2), 12
     length = rounded.length()
-    places = [rounded.sample(length * index / 400)[:2] for index in range(401)]
+    places = [rounded.point_at_length(length * index / 400)[:2] for index in range(401)]
     assert min(math.dist(center, place) for place in places) == pytest.approx(12, abs=2e-2)
     assert max(x for x, _ in places) < 100
 
@@ -229,7 +229,7 @@ def test_two_stops_equally_far_from_a_centre_are_joined_round_it_the_short_way()
     around = route.through([(60, 50), (50, 60), (50, 90), (50, 10)], around=(50, 50))
     length = 10 * math.pi / 2 + 30 + 40 * math.pi
     assert around.length() == pytest.approx(length, abs=5e-2)
-    quarter = around.sample(10 * math.pi / 4)[:2]
+    quarter = around.point_at_length(10 * math.pi / 4)[:2]
     assert quarter == pytest.approx((50 + 10 * math.sqrt(0.5), 50 + 10 * math.sqrt(0.5)), abs=1e-2)
     # Half way round either way is as short, and goes clockwise.
-    assert around.sample(length - 20 * math.pi)[:2] == pytest.approx((10, 50), abs=5e-2)
+    assert around.point_at_length(length - 20 * math.pi)[:2] == pytest.approx((10, 50), abs=5e-2)

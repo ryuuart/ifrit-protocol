@@ -67,7 +67,7 @@ def rounded(inner, reach):
                 [here + (there - here) * min(0.5, reach / dist(corner, beside)) for here, there in zip(corner, beside)]
                 for beside in (corners[index - 1], corners[(index + 1) % len(corners)]))
             (made.line_to if index else made.move_to)(*enters)
-            made.quad_to(*corner, *leaves)
+            made.quadratic_curve_to(*corner, *leaves)
         made.close()
         return made
     return shape
@@ -77,25 +77,26 @@ SHELF = [
     [(lambda: contain(HEART), "an SVG path-d, parsed once; the bounds map onto the box"),
      (lambda: regular_polygon(6, start="-75deg"),
       "regular N-gon inscribed in the box, first vertex up unless rotated"),
-     (lambda: star(5, inner=0.42), "N points, inner radius as a ratio"),
-     (lambda: star(9, inner=0.62, waist=0.14), "a positive waist engraves the arms; a negative one bulges them"),
+     (lambda: star(5, inner_radius=0.42), "N points, inner radius as a ratio"),
+     (lambda: star(9, inner_radius=0.62, waist=0.14), "a positive waist engraves the arms; a negative one bulges them"),
      (lambda: circle(), "the inscribed ellipse — four cubic curves, not a sampled polyline"),
      (lambda: partial(inset, distance=10, corner_radius=inf), "pulled inside the box by a stated number of px")],
 
-    [(lambda: sector(inner=0.55), "its hole runs the other way round, so it fills as a ring"),
+    [(lambda: sector(inner_radius=0.55), "its hole runs the other way round, so it fills as a ring"),
      (lambda: partial(inset, corner_radius=inf, corner_shape=2), "|x|^e + |y|^e = 1 · 4 is the app-icon softness"),
      (lambda: partial(inset, corner_radius=inf, corner_shape=3.58), "large exponents approach the rectangle"),
      (lambda: blob(7, amplitude=0.22, lobes=9), "seeded lobes on a Catmull-Rom loop — chaos you can cache"),
-     (lambda: sector(start="200deg", stop="450deg", inner=1),
+     (lambda: sector(start="200deg", end="450deg", inner_radius=1),
       "OPEN: it begins at its own start, so an arc-length reveal needs no wrap arithmetic"),
-     (lambda: sector(start="200deg", stop="450deg", inner=0.45), "the closed, fillable wedge — the coxcomb's mark")],
+     (lambda: sector(start="200deg", end="450deg", inner_radius=0.45),
+      "the closed, fillable wedge — the coxcomb's mark")],
 
     [(lambda: parallelogram(18), "the top edge shifts by h·tan(skew), staying inside the box"),
      (lambda: arrow(head_width=1, width=0.34, head_length=0.42),
       "along +x: a shaft of the height, a head of the width"),
      (lambda: HEART, "corner to corner: the bounds stretch to fill both edges", True),
      (lambda: contain(HEART), "fitted: the spare width stays outside the silhouette", True),
-     (lambda: rounded(star(5, inner=0.42), 8),
+     (lambda: rounded(star(5, inner_radius=0.42), 8),
       "a shape OVER a shape: the radius is px, so the small copy is rounder in proportion"),
      (lambda: rounded(regular_polygon(3), 12),
       "what a box-corner radius cannot do for a figure with no box corners")],
@@ -125,7 +126,7 @@ def cell(call, note, wide=False):
     return box(kit.well(*shown), text(words, classes="label"), text(note, classes="caption"), width=CELL, min_width=0)
 
 
-@sketch(size=(1120, 1030))
+@sketch(size=(1120, 1056))
 class ShapeTour:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
