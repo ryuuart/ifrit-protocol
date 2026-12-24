@@ -63,16 +63,24 @@ scale, and the `attenuation_distance` in the scene's. At a `thickness` of 0
 the surface is a thin sheet, which bends nothing and takes on no colour but
 the material's own. An unlit surface shows its colour and has none of these.
 
+They part from glTF in three things. The light `diffuse` lets through is of
+the surface's own `color`, where glTF has a colour for it, white unless given.
+An `ior` of 0, by which glTF has a surface mirror everything whichever way it
+is seen, is refused, and so is a `specular_color` with a part over 1.
+
 ## Lights with a size
 
 A point and a spot may have a `radius`, the ball their light comes from. A
 smooth surface mirrors it that large; a matte one is lit as by a point.
 
-`Light::Rect` is a rectangle that lights from one face, the one turned to
-its `target`: what is behind it gets nothing. Its lumens all leave by that
-face, where a point's go out every way, so straight before it, at a distance
-many times its size, it delivers four times what a point of as many lumens
-does. It casts no shadow.
+`Light::Rect` is a rectangle that lights from one face, the one turned to its
+`target`: what is behind it gets nothing. Its `width` lies level, but for one
+that faces straight up or down, whose width lies along x. Its `range` is
+counted from its middle, so one shorter than the rectangle is wide leaves part
+of what stands before it dark. Its lumens all leave by that face, where a
+point's go out every way, so straight before it, at a distance many times its
+size, it delivers four times what a point of as many lumens does. It casts no
+shadow.
 
 ## What surrounds a scene
 
@@ -109,10 +117,13 @@ Among what is refused are:
 - a camera with no depth. Its `near` and `far` are finite and more than 0
   with `near` the less, though with no perspective `near` may be 0 or
   behind the camera
-- an amount or a roughness of a layer that is not from 0 to 1, an `ior`
-  under 1, a `thickness` under 0, an `attenuation_distance` of 0 or less
+- a `roughness`, a `metallic`, an amount or a roughness of a layer, or a part
+  of a colour that is not from 0 to 1, and an `emissive` with a part under 0
+  or without an end
+- an `ior` under 1, a `thickness` under 0, an `attenuation_distance` of 0 or less
   (it may be infinite)
 - a light's `radius` under 0, and a rectangle with no width or height
+- more than ten directional lights, the most the renderer draws
 - an environment whose `brightness` or `rotation` is no number it can have,
   whose texture was given as numbers, or that the device cannot filter,
   which takes compute shaders
@@ -145,7 +156,9 @@ is one of that device's:
 
 The device is shared, so what it objects to while a world renders may be
 another library's doing. The renderer goes on rendering, and the render
-the objection fell in is refused with the device's words.
+the objection fell in is refused with the device's words. A device tells one
+listener of what it objects to, and each world takes that place while it
+renders, so of several worlds on a device the one at fault is refused.
 
 ## How Bevy is driven
 
@@ -171,14 +184,24 @@ the objection fell in is refused with the device's words.
   frame with a bloom is brought into range whole, once the light has spread.
 - The clearcoat, the drawn out shine, what a surface mirrors head on, the
   light scattered through it from behind, a light's `radius` and a
-  rectangle's light are Bevy's own, and are only carried into it. The added
-  part carries what Bevy has not, in the table Bevy keeps its materials in,
-  since bodies of many materials are drawn together only while all of a
-  material is in that table.
-- A surface that asks for a sheen, or for a transmission `factor`, is drawn
-  with this crate's shader, `world/finish.wesl`: Bevy's stages in Bevy's
-  order with one or both added. Every other surface keeps Bevy's shader,
-  unless the scene has a rectangle of light.
+  rectangle's light are Bevy's own. The added part of the material carries
+  what Bevy has not, in the table Bevy keeps its materials in, since bodies of
+  many materials are drawn together only while all of a material is in that
+  table.
+- Every surface that is lit is drawn with this crate's shader,
+  `world/finish.wesl`: Bevy's stages in Bevy's order, with a sheen and with
+  what is seen through a surface added where a material asks for them, and with
+  what Bevy's lighting has wrong put right. An unlit surface keeps Bevy's
+  shader.
+- Bevy lights a surface in one function that cannot be asked for a part of
+  what it does. Where a part is wrong, `world/mirrored.wesl` works it out with
+  the functions Bevy has for each part and exchanges it: what a surface with a
+  drawn out shine mirrors of its surroundings and of a rectangle of light, and
+  what one that mirrors next to nothing was given of a rectangle.
+- At the edge of a body the way it faces, carried between the points of its
+  mesh, runs past what can be seen, and a mirror ball would be edged with
+  specks of what is on its other side. The shader brings it back to the last
+  way that is seen, but for a surface whose normals say that it faces away.
 - The sheen, `world/sheen.wesl`, is a lobe Bevy lacks: Charlie's
   distribution with the shadowing made for it. It is lit by every light,
   with their shadows, and by what surrounds the scene, and the surface under
@@ -193,16 +216,10 @@ the objection fell in is refused with the device's words.
   has no answer for black and changes the colour of what is unlit. Here the
   curve is drawn over the surface's own light, and what is seen through it is
   added after.
-- In a scene with a rectangle of light every lit surface is drawn with
-  `world/finish.wesl`, and every material is made again when the first
-  rectangle comes or the last one goes. Bevy lights a surface from a
-  rectangle in axes laid along it toward the viewer, and divides by zero
-  where the surface is seen exactly head on, which is the whole of a sheet
-  that faces a camera with no perspective. The shader turns the direction it
-  is seen from aside by a hair there; the place is marked `workaround:`.
-- Bevy squares a roughness into the width of a shine, and squares it once
-  more where the shine is drawn out. `world/materials.rs` hands it the root
-  of the roughness there, marked `workaround:`.
+- Bodies that show what is behind them, by a transmission `factor` or by
+  `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
+  of its mesh is, and those as far off as each other in the scene's order
+  (`world/turns.rs`).
 - What keeps a surface from shading itself is counted in texels of the
   shadow map and not in a length, and the maps of a sun reach as deep as the
   scene does, the first as deep as what the camera looks at. So a scene
@@ -220,13 +237,15 @@ the objection fell in is refused with the device's words.
   of a sky and a ground has one texel a face, which lights a surface that
   leans as if it faced less far up or down than it does.
 - A panorama is laid on the six faces of a cube by a pass of this crate, and
-  Bevy filters the cube on the device into what a surface scatters and what
-  it mirrors at each roughness. Bevy filters every frame whatever it is
-  given, so it is given the cube in an entity that is gone once the cube has
-  been filtered. A panorama is filtered again when its texture is given
-  pixels, when the scene names another, and after a render the device
-  objected to. Turning it, changing its brightness, showing or hiding it, and
-  a scene without it in between filter nothing.
+  Bevy filters the cube on the device into what a surface mirrors at each
+  roughness. What a matte surface scatters is worked out by a second pass of
+  this crate, from everything on a small level of the cube, each texel weighed
+  by how far the surface is turned to it. Bevy filters every frame whatever it
+  is given, so it is given the cube in an entity that is gone once the cube
+  has been filtered. A panorama is filtered again when its texture is given
+  pixels, when the scene names another, and after a render the device objected
+  to. Turning it, changing its brightness, showing or hiding it, and a scene
+  without it in between filter nothing.
 - A panorama that is shown is a surface of its own over the whole frame,
   behind everything (`world/sky.rs`), and not Bevy's `Skybox`. The tone
   curve of a frame with no bloom is drawn in the shader of each surface, and
@@ -294,6 +313,13 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   ask.
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.
+- Opaque surfaces that lie in one plane are seen in the order the renderer
+  holds them in, which is not the scene's: one that is painted anew may come
+  to lie over another or under it, and stay there, and a world that has just
+  been made shows it otherwise. A kept world was meant to show what a new one
+  does. A test should assert that of three overlapping sheets in one plane,
+  the middle one painted anew, a world that showed them before and one made
+  for the frame show the same.
 
 ### Surfaces
 
@@ -324,23 +350,21 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   roughness, not for its own lobe, so where a sharp panorama appears in one
   is approximate. A test should assert that a panorama with one small bright
   spot gives the sheen a sun from there gives.
-- Under `anisotropy` the mirrored surroundings and a mirrored rectangle of
-  light are blurred by the root of the roughness, more than it says, and the
-  rectangle is not drawn out. The width a lamp's `radius` adds is weighed in
-  the shine's brightness as in a round one. Each was meant to be drawn out as
-  a sun's shine is. A test should assert that a rectangle too small to be
-  told from a point is mirrored in brushed metal as a lamp there is, and that
-  a strength near 0 mirrors a panorama as none does.
-- With an `anisotropy` and a `surface_texture` the root is taken of the
-  material's `roughness` alone, before the texture is multiplied in, so where
-  the texture is not white a light's shine is narrower than stated and the
-  surroundings are more blurred. The two were meant to multiply. A test
-  should assert that a `roughness` of 1 under a texture of a half shows the
-  shine of a `roughness` of 0.5 with no texture.
-- At a `specular` of 0 a surface still shines at a grazing angle under a
-  rectangle of light, and under no other light. It was meant to mirror
-  nothing. A test should assert that a black sheet with `specular` 0, seen
-  along itself under a rectangle, is black.
+- The lights of a scene, with their shadows, are gone through again for a
+  surface with a sheen, and once more where it has a clear coat as well, so a
+  cloth among many lights costs that much more to shade. The rectangles are
+  gone through twice more for a surface whose shine is drawn out.
+- Under `anisotropy` a mirrored rectangle of light is as rough as the surface
+  and is not drawn out, and the width a lamp's `radius` adds is weighed in the
+  shine's brightness as in a round one. Each was meant to be drawn out as a
+  sun's shine is. A test should assert that a rectangle too small to be told
+  from a point is mirrored in brushed metal as a lamp there is.
+- What a surface mirrors when it is seen along itself falls off with its
+  `specular` only near 0: at a half it is still nearly whole, since Bevy
+  takes all but the faintest surface to mirror everything there. glTF has it
+  follow `specular` all the way. A test should assert that a black sheet with a
+  `specular` of 0.5, seen along itself with a sun low behind it, sends half of
+  what one of 1 does.
 
 ### Glass
 
@@ -372,11 +396,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   frame has one coverage. A test should assert that red glass over a clear
   background, laid over white, is red as it is before a white wall. A frame
   with a coverage for each colour would be needed.
-- A sheen over glass does not dim what is seen through it, as it dims the
-  rest of the surface, so the two together send on more light than they are
-  given. A test should assert that clear glass with a white sheen, before a
-  white wall and under white surroundings as bright, is no brighter than the
-  wall.
+- Glass with `Alpha::Blend` over a see-through background leaves coverage by
+  its `color`'s alpha alone, so a clear pane whose alpha is a half darkens what
+  the frame is laid over by half. It was meant to leave the frame as
+  see-through as an opaque pane does. A test should assert that a pane with a
+  `factor` of 1, a `specular` of 0 and a white of half alpha, blended over a
+  clear background, leaves the frame clear.
 - Rough glass before pure black goes through Bevy's guard against stray
   bright points, which takes the `min` of a colour and of what is no number;
   a device may answer either. It was meant to be black. A test should assert
@@ -389,6 +414,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   should assert that a body between a rectangle and a floor darkens the floor
   under it, with an edge softer the larger the rectangle is.
 - There is no round light but the ball of a `radius`: no disc.
+- A lamp or a spot with a `radius` is mirrored as large as the ball and too
+  dim, the more so the larger it is, by Bevy's rough measure of how a shine
+  spreads under a large light. It was meant to be as bright as a ball that
+  sends out so many lumens. A test should assert that the middle of a lamp
+  mirrored in a smooth metal is within a tenth of its `intensity` over the
+  square of `2 pi radius`.
 - A panorama has eight bits a channel, so nothing in it is brighter than
   white, a sun no more than a wall, and it casts no shadows. A picture of a
   place was meant to light as the place does. A test should assert that a
@@ -397,11 +428,6 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - A side of the cube a panorama is made into has 1024 texels at most, so one
   over 4096 wide loses detail, shown or mirrored. A test should assert that
   lines a texel wide in a panorama of 8192 are told apart where it is shown.
-- A matte body under a finely patterned panorama is faintly mottled, the
-  same in every frame, since Bevy gathers what a surface scatters from
-  samples taken at random. It was meant to be smooth. A test should assert
-  that neighbouring pixels of a matte ball under a finely striped panorama
-  differ by no more than under a plain one of the same mean.
 - A panorama given pixels every frame, one that moves, is filtered whole
   every frame. Whether it need be is for the caller to know.
 - What was made of a panorama stays on the device while scenes have no
@@ -409,17 +435,42 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 ### Defects of the renderer
 
-These two are in Bevy 0.20.1, are worked around here and are to be mended
-there or in a fork of it.
+These are in Bevy 0.20.1, are worked around here under a comment that begins
+`workaround:`, and are to be mended there or in a fork of it. Once one is, what
+is named with it goes, and the test should pass without it.
 
 - `ltc_integrate_quad` in `pbr_lighting.wesl` normalises a direction of no
-  length where a surface is seen exactly head on, and the light of a
-  rectangle is then no number. Any direction along the surface would serve
-  there. Once it is mended, `seen_aside` and the define `RECTANGLES` go, and
-  the tests in `tests/lights.rs` that look at a rectangle's light with no
-  perspective should pass without them.
+  length where a surface is seen exactly head on, which is the whole of a sheet
+  that faces a camera with no perspective, and the light of a rectangle is
+  then no number. Any direction along the surface would serve there.
+  `seen_aside` in `world/finish.wesl` turns the direction it is seen from
+  aside by a hair; the tests are those in `tests/lights.rs` that look at a
+  rectangle's light with no perspective.
+- `rect_light` in `pbr_lighting.wesl` has every surface mirror all of a
+  rectangle that is seen along it, one that mirrors nothing too, where the
+  other lights fall away with it. `beyond_specular` in `world/mirrored.wesl`
+  takes that back; the test is
+  `a_surface_that_mirrors_nothing_is_black_under_a_rectangle_seen_along_it` in
+  `tests/surfaces.rs`.
 - `specular_anisotropy` in `pbr_lighting.wesl` squares a roughness that has
-  been squared already. glTF squares it once. Once it is mended the root in
-  `world/materials.rs` goes, with its undoing in `world/through.wesl`, and
-  `a_shine_hardly_drawn_out_is_the_round_one` in `tests/surfaces.rs` should
-  pass without it.
+  been squared already. glTF squares it once. The root taken in
+  `world/finish.wesl` goes, with the surroundings and the rectangles that are
+  added apart for it; the tests are
+  `a_shine_hardly_drawn_out_is_the_round_one` and
+  `a_shine_hardly_drawn_out_mirrors_the_surroundings_and_a_rectangle_as_none_does`
+  in `tests/surfaces.rs`.
+- `prepare_world_normal` in `pbr_functions.wesl` turns the back of a double
+  sided surface round only where its mesh does not say which way its texture
+  runs, and what a normal map says is turned for the surface and not for its
+  clear coat. `turned_round` in `world/finish.wesl` turns the rest; the test is
+  `the_back_of_a_double_sided_surface_is_lit_as_its_front_is` in
+  `tests/surfaces.rs`.
+- The filter of a panorama gathers what a matte surface scatters from
+  directions taken at random, which blotches a body. The pass in
+  `exchange/scatter.rs` stands in for it; the test is
+  `a_matte_body_is_lit_evenly_by_all_that_it_faces` in
+  `tests/surroundings.rs`.
+- The lists of bodies drawn by how far off they are note where one is only when
+  its mesh or its material is new, and lose their order when one is.
+  `world/turns.rs` tells them each frame; the tests are the first two in
+  `tests/kept.rs`.
