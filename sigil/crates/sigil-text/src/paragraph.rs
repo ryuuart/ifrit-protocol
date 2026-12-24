@@ -639,9 +639,7 @@ impl Paragraph {
                 // Nothing hangs past an edge that is where the text ends.
                 let own = self.hanging_none();
                 let mut layout = own.set_in(hand, fonts, &mut column);
-                if let Some(width) = self.width {
-                    layout.width = width;
-                }
+                layout.width = self.widest(&layout);
                 layout
             }
             Breaking::Parley => hand.shaped(self, fonts, |shaped| {

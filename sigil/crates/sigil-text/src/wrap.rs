@@ -13,7 +13,7 @@ use crate::initial::{Initial, Opening, Sinking, Stood};
 use crate::pieces::{Piece, length, widened};
 use crate::shaped::Shaped;
 use crate::tabs::{Tabbed, Tabs};
-use crate::{HangingEnd, HangingMarks, HangingPunctuation, HyphenateLimitZone, JustificationLimits, Layout, Paragraph, TextIndent};
+use crate::{HangingEnd, HangingMarks, HangingPunctuation, HyphenateLimitZone, JustificationLimits, Layout, Line, Paragraph, TextIndent};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
 /// CSS `text-wrap` property.
@@ -556,7 +556,7 @@ impl Paragraph {
             line.inset = inset;
         }
         layout.initials = stood;
-        layout.width = width;
+        layout.width = self.widest(&layout);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
         layout
     }
@@ -566,15 +566,19 @@ impl Paragraph {
     /// is as wide as the widest.
     pub(crate) fn layout_adjusted(&self, shaped: &mut Shaped, initials: &[Initial]) -> Layout {
         let natural = self.width.is_none().then(|| self.natural_width(shaped, initials));
-        let mut layout = match (natural, self.hangs()) {
+        match (natural, self.hangs()) {
             // Nothing hangs past an edge that is where the text ends.
             (Some(width), true) => self.hanging_none().layout_chosen(shaped, width, initials),
             (Some(width), false) => self.layout_chosen(shaped, width, initials),
             (None, _) => self.layout_chosen(shaped, self.width.unwrap_or(f32::MAX), initials),
-        };
-        layout.width =
-            layout.lines.iter().map(|line| line.inset + line.width + self.indent_at(&line.text).max(0.0)).fold(0.0, f32::max);
-        layout
+        }
+    }
+
+    /// How wide the widest line of `layout` is, how far in it starts included and
+    /// what hangs past an edge not.
+    pub(crate) fn widest(&self, layout: &Layout) -> f32 {
+        let long = |line: &Line| line.inset + line.width - line.hung + self.indent_at(&line.text).max(0.0);
+        layout.lines.iter().map(long).fold(0.0, f32::max)
     }
 
     /// How wide the widest line of the shaped text is where none is broken.
@@ -751,6 +755,26 @@ mod tests {
     }
 
     #[test]
+    fn a_layout_is_as_wide_as_its_widest_line_however_the_breaks_are_chosen() {
+        let first = HangingPunctuation { first: true, ..HangingPunctuation::default() };
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            for (paragraph_spacing, hanging_punctuation) in [(0.0, HangingPunctuation::default()), (4.0, HangingPunctuation::default()), (0.0, first)] {
+                let own = Paragraph { paragraph_spacing, hanging_punctuation, align: Align::End, ..paragraph("aa bb", 200.0, wrap) };
+                let set = own.layout(&mut fonts());
+                assert_eq!((set.width, set.lines[0].left, set.lines[0].width), (27.0, 173.0, 27.0), "{own:?}");
+                // Its indent is of the line, and what hangs past an edge is not.
+                let text_indent = TextIndent { length: 5.0, ..TextIndent::default() };
+                assert_eq!(Paragraph { text_indent, ..own.clone() }.layout(&mut fonts()).width, 32.0, "{own:?}");
+                // Down a column that is how tall it is.
+                let column = Paragraph { writing_mode: crate::WritingMode::VerticalRl, align: Align::Start, ..own };
+                assert_eq!(column.layout(&mut fonts()).height, 27.0);
+            }
+        }
+        let own = Paragraph { hanging_punctuation: first, ..paragraph("\u{201c}aa bb", 200.0, Wrap::Wrap) };
+        assert_eq!(own.layout(&mut fonts()).width, 27.0);
+    }
+
+    #[test]
     fn balance_keeps_the_line_count_and_evens_the_lines() {
         // Words are eighteen wide and a space three. Four fit in a line
         // of eighty-one and the fifth stands alone; balanced, three and
@@ -759,7 +783,7 @@ mod tests {
         assert_eq!(starts(&paragraph(text, 81.0, Wrap::Wrap).layout(&mut fonts())), [0, 16]);
         let balanced = paragraph(text, 81.0, Wrap::Balance).layout(&mut fonts());
         assert_eq!(starts(&balanced), [0, 12]);
-        assert_eq!(balanced.width, 81.0);
+        assert_eq!(balanced.width, 60.0);
     }
 
     #[test]
