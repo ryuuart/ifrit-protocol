@@ -56,7 +56,7 @@ def channel(name, level) -> Element:
     return box(
         Element(DIAL, text(computed(lambda: f"{level():.0%}"), classes="figure"), level=level, classes="dial"),
         text(name, classes="name"),
-        classes=["channel", computed(lambda: "loud" if level() >= LOUD else None)],
+        classes=["channel", {"loud": computed(lambda: level() >= LOUD)}],
     )
 
 
