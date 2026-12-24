@@ -30,6 +30,22 @@ impl Written {
         self.text.push(character);
     }
 
+    /// Writes `character`, which stands for nothing of the author's.
+    pub(crate) fn put(&mut self, character: char) {
+        self.text.push(character);
+    }
+
+    /// The author's text as it is.
+    fn whole(text: &str) -> Self {
+        Self { text: text.to_owned(), kept: vec![(0, 0..text.len())] }
+    }
+
+    /// The characters written so far, each with the byte of the author's text,
+    /// which is `length` long, that it stands for.
+    pub(crate) fn characters(&self, length: usize) -> impl Iterator<Item = (usize, char)> {
+        self.text.char_indices().map(move |(at, character)| (self.authored(at, length), character))
+    }
+
     /// The byte of the author's text that the byte `at` of this one stands
     /// for, where the author's is `length` long.
     fn authored(&self, at: usize, length: usize) -> usize {
@@ -62,7 +78,11 @@ impl Paragraph {
     /// This paragraph as it is set, where that is otherwise than it is
     /// written. What is set so is set as it is written.
     pub(crate) fn rewritten(&self) -> Option<Rewritten> {
-        let written = self.collapsed()?;
+        let mut written = self.collapsed();
+        if self.has_selectors() {
+            written = Some(self.with_selectors(written.unwrap_or_else(|| Written::whole(&self.text))));
+        }
+        let written = written?;
         if written.text == self.text {
             return None;
         }

@@ -16,7 +16,7 @@ use crate::adjust::{Adjustments, Due};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, FontSmooth, FontStyle, FontSynthesis, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
+    Block, FontSmooth, FontStyle, FontSynthesis, FontVariantEmoji, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
     OverflowWrap, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
     TextOrientation, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, inline, unicode,
 };
@@ -133,6 +133,8 @@ pub struct Style {
     /// so text set in them is not raised besides. `features` that set the tags
     /// `subs` and `sups` are heeded over this.
     pub font_variant_position: FontVariantPosition,
+    /// How a character is shown that is both text and an emoji.
+    pub font_variant_emoji: FontVariantEmoji,
     /// The language the text is in, as a BCP 47 tag such as `ja` or
     /// `zh-Hant`, and empty where it is not known. A face draws a character
     /// as the language does where it knows how, a character the family
@@ -195,6 +197,7 @@ impl Default for Style {
             features: String::new(),
             text_spacing_trim: SpacingTrim::Normal,
             font_variant_position: FontVariantPosition::Normal,
+            font_variant_emoji: FontVariantEmoji::Normal,
             lang: String::new(),
             line_break: LineBreak::Auto,
             word_break: WordBreak::Normal,
@@ -242,6 +245,7 @@ impl Style {
             features,
             text_spacing_trim,
             font_variant_position,
+            font_variant_emoji,
             lang,
             line_break,
             word_break,
@@ -284,6 +288,7 @@ pub struct Partial {
     pub features: Option<String>,
     pub text_spacing_trim: Option<SpacingTrim>,
     pub font_variant_position: Option<FontVariantPosition>,
+    pub font_variant_emoji: Option<FontVariantEmoji>,
     pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
     pub word_break: Option<WordBreak>,

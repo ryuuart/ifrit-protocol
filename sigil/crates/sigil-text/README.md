@@ -250,7 +250,10 @@ has the emoji, and otherwise the machine's emoji family does. With U+FE0E,
 which asks for text, a family that has the character only in colour is passed
 over while another has it plain. With neither, the first family named that has
 the character draws it, as in browsers, also a character that is an emoji by
-default. A digit, `#` or `*` with U+FE0F and no keycap is text.
+default. A digit, `#` or `*` with U+FE0F and no keycap is text. A style's
+`font_variant_emoji` says the same of every such character that has no selector:
+`Text`, `Emoji`, or with `Unicode` what each is by default. An emoji written with
+several characters, as a flag or a family is, stays as it is.
 
 ## Outlines
 
