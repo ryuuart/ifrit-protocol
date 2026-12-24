@@ -113,13 +113,20 @@ def answered(hint) -> str:
     return "builtins.str | Any" if str in found else "Any"
 
 
-if __name__ == "__main__":
-    # The package imports what is written here, so a stand-in goes before it and a file that is missing or broken is
-    # written all the same.
+def stand_in() -> None:
+    """Puts an empty module in the place of what is written here, which the package imports.
+
+    A file that is missing or broken is so written all the same. It is called before the package is imported.
+    """
     before = types.ModuleType("sigil.elements._declared")
+    before.Attribute = object
     before.Attributes = type("Attributes", (), {"__slots__": ()})
     for keywords, *_ in KEYWORDS:
         setattr(before, keywords, typing.TypedDict(keywords, {}, total=False))
     sys.modules[before.__name__] = before
+
+
+if __name__ == "__main__":
+    stand_in()
     WRITTEN.write_text(written(), encoding="utf-8")
     print(f"wrote {WRITTEN}")

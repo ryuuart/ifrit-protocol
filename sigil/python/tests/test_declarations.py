@@ -2,6 +2,8 @@
 
 import importlib.util
 import pathlib
+import subprocess
+import sys
 import typing
 
 import pytest
@@ -34,6 +36,13 @@ def words(hint) -> set[str]:
 def test_the_keywords_and_the_attributes_are_what_is_written_out_from_the_table():
     written = pathlib.Path(_declared.__file__).read_text(encoding="utf-8")
     assert written == generator().written(), "run `python python/make_declared.py`, which writes _declared.py anew"
+
+
+def test_what_is_written_out_is_the_same_where_the_file_is_missing():
+    asked = "import make_declared; make_declared.stand_in(); print(make_declared.written(), end='')"
+    ran = subprocess.run([sys.executable, "-c", asked], cwd=SCRIPT.parent, capture_output=True, text=True,
+                         encoding="utf-8")
+    assert ran.stdout == generator().written(), ran.stderr
 
 
 def test_the_table_has_every_declaration_an_element_may_state_and_no_other():
