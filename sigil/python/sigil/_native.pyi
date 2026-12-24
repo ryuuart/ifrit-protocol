@@ -882,7 +882,11 @@ class SyphonReader:
 
 @final
 class Video:
-    """An open video file, whose frames are textures on the graphics device."""
+    """An open video file, whose frames are textures on the graphics device.
+
+    Any thread may ask it anything: what the file is stands from the start,
+    and one that asks for a frame while another waits for one comes after it.
+    """
     def __new__(cls, device: Device, path: str | PathLike[str]) -> Video: ...
     @property
     def width(self) -> int:
