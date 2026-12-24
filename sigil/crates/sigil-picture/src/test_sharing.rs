@@ -8,6 +8,7 @@ use kurbo::{Affine, BezPath, Cap, Circle, Rect, Shape, Stroke};
 use peniko::{BlendMode, Compose, Extend, Fill, ImageQuality, Mix};
 use sigil_core::Color;
 
+use crate::recording::{DEEPEST, Item};
 use crate::test_fonts::{fonts, run};
 use crate::{Filter, Font, Image, Instances, Layer, Op, Paint, Picture, cpu};
 
@@ -432,6 +433,121 @@ fn appending_a_recording_copies_no_operation_however_many_it_holds() {
     assert_eq!(font.data.strong_count(), held);
     drop((frame, around, copy));
     assert_eq!(font.data.strong_count(), held);
+}
+
+/// How many recordings deep the deepest operation stands.
+fn deepest(picture: &Picture) -> usize {
+    let mut reading = picture.read();
+    let mut depth = 0;
+    while reading.next().is_some() {
+        depth = depth.max(reading.outwards().count());
+    }
+    depth
+}
+
+/// Each frame draws the one before it and something over it, as a drawing
+/// that leaves a trail does.
+#[test]
+fn a_picture_that_holds_the_one_before_it_thousands_of_times_over_is_held_no_deeper_than_dozens() {
+    let square = Rect::new(0.0, 0.0, 3.0, 3.0);
+    let step = Affine::translate((0.1, 0.3)) * Affine::rotate(0.01);
+    let (mut last, mut flat) = (Picture::new(), Vec::<Op>::new());
+    for frame in 0..3_000 {
+        let mut next = Picture::new();
+        next.fill(&square, Color::WHITE, Affine::translate((f64::from(frame), 0.0)));
+        next.append(&last, step);
+        flat.push(next.ops().next().unwrap().into_owned());
+        last = next;
+        assert!(frame % 500 != 0 || deepest(&last) <= DEEPEST);
+    }
+    assert!(deepest(&last) <= DEEPEST && last.len() == 3_000);
+    // The last recorded is drawn first, and the first under every step since.
+    let mut copied = Picture::new();
+    for (steps, op) in flat.iter().rev().enumerate() {
+        copied.record(op.at((0..steps).fold(op.transform(), |placed, _| step * placed)));
+    }
+    assert_same(&last, &copied);
+
+    // What a deep one is written out to is shared by everything it is
+    // appended to, and is written anew once it is drawn into.
+    let mut deep = Picture::new();
+    deep.surface("glow", 1.0, 1.0, Affine::IDENTITY, 1.0);
+    for _ in 0..DEEPEST {
+        let mut around = Picture::new();
+        around.append(&deep, step);
+        deep = around;
+    }
+    let page = |deep: &Picture| {
+        let mut page = Picture::new();
+        page.append(deep, step);
+        page
+    };
+    let (before, again) = (page(&deep), page(&deep));
+    let held = |page: &Picture| match page.read().step() {
+        Some(Item::Held(held)) => std::sync::Arc::as_ptr(&held.recording),
+        _ => panic!("a page holds what was appended to it"),
+    };
+    assert_eq!((deepest(&deep), deepest(&before)), (DEEPEST, 1));
+    assert_eq!(held(&before), held(&again));
+    deep.rename_surfaces(&HashMap::from([("glow".to_owned(), "grain".to_owned())]));
+    assert_eq!((before.surfaces(), page(&deep).surfaces()), (vec!["glow".to_owned()], vec!["grain".to_owned()]));
+    let paint = peniko::Gradient::new_linear((0.0, 0.0), (9.0, 0.0)).with_stops([peniko::Color::BLACK, peniko::Color::WHITE]);
+    deep.fill(&square, paint, Affine::IDENTITY);
+    assert_eq!(page(&deep).len(), 2);
+    let plain = page(&deep);
+    deep.lay_paints(0, Affine::translate((3.0, 3.0)));
+    assert!(page(&deep) != plain && page(&deep).ops().last() != plain.ops().last());
+}
+
+/// Whatever is recorded at each level, layers left open among it, a picture
+/// deeper than one is held is what it is written out in place.
+#[test]
+fn a_picture_deeper_than_one_is_held_answers_and_shows_as_one_it_is_copied_into() {
+    let mut maker = Maker {
+        dice: Dice(0x2545_f491_4f6c_dd1d),
+        font: fonts().remove(0).1,
+        image: Image::from_rgba8(1, 1, vec![9, 90, 200, 255]).unwrap(),
+        surfaces: false,
+    };
+    let mut steps = Vec::new();
+    for level in 0..3 * DEEPEST {
+        let turn = Affine::rotate_about(maker.dice.between(-0.2, 0.2), (45.0, 35.0));
+        let moved = Affine::translate((maker.dice.between(-3.0, 3.0), maker.dice.between(-3.0, 3.0)));
+        let mut around = vec![Step::Op(maker.op())];
+        if level % 40 == 7 {
+            around.push(Step::Push(maker.layer()));
+        }
+        around.push(Step::Append(steps, moved * turn));
+        around.push(Step::Op(maker.op()));
+        if level % 80 == 7 {
+            around.push(Step::Pop);
+        }
+        steps = around;
+    }
+    let (held, flat) = (shared(&steps), copied(&steps));
+    assert!(held.len() > 6 * DEEPEST && deepest(&held) <= DEEPEST);
+    assert_same(&held, &flat);
+    let render = |picture: &Picture| cpu::render(picture, WIDTH, HEIGHT, &cpu::Options::default()).unwrap();
+    let drawn = render(&held);
+    assert!(drawn == render(&flat) && drawn.rgba8().iter().any(|channel| *channel != 0));
+}
+
+/// One that holds the one before it twice stands for more operations than
+/// there is room for, and is never written out.
+#[test]
+fn a_picture_that_repeats_what_it_holds_past_any_number_is_not_written_out() {
+    let double = || {
+        let mut picture = Picture::new();
+        picture.fill(&Rect::new(0.0, 0.0, 3.0, 3.0), Color::WHITE, Affine::IDENTITY);
+        for _ in 0..2_000 {
+            let mut twice = Picture::new();
+            twice.append(&picture, Affine::IDENTITY);
+            twice.append(&picture, Affine::translate((0.5, 0.0)));
+            picture = twice;
+        }
+        assert!(picture.len() == usize::MAX && !picture.contents().filtered && picture.ink().whole().is_some());
+    };
+    std::thread::Builder::new().stack_size(512 << 10).spawn(double).unwrap().join().unwrap();
 }
 
 /// Read, compared, drawn and let go on a stack too small for a call inside a

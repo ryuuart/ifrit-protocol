@@ -402,11 +402,12 @@ impl Picture {
     /// appended, so a fragment can never swallow what follows it.
     ///
     /// The other picture's operations are shared and none is copied,
-    /// however many there are. Drawing into it afterwards changes nothing
-    /// here.
+    /// however many there are, but where it holds pictures one in another
+    /// dozens deep: then they are written out, once, and that is shared.
+    /// Drawing into it afterwards changes nothing here.
     pub fn append(&mut self, other: &Picture, transform: Affine) {
         if !other.is_empty() {
-            self.add(Item::Held(Held { recording: Arc::clone(&other.recording), transform }));
+            self.add(Item::Held(Held::new(&other.recording, transform)));
         }
     }
 }

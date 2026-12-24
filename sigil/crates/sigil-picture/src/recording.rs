@@ -2,6 +2,7 @@
 //! another by reference, and how they are read whatever holds them.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use kurbo::{Affine, Rect};
@@ -9,6 +10,17 @@ use kurbo::{Affine, Rect};
 use crate::Op;
 use crate::contents::Contents;
 use crate::ink::{self, Ink, Seen};
+
+/// How many recordings deep one is held at most. An operation is placed by
+/// the transform of every recording it is in, one after another, so a drawing
+/// that holds the one before it, and that the one before, would take the
+/// square of how many there are to read.
+pub(crate) const DEEPEST: usize = 64;
+
+/// How many operations a recording may be written out to however few it
+/// holds. One that holds the same few over and over can stand for more than
+/// there is room for.
+const FEW: usize = 1 << 18;
 
 /// The operations of a picture and what its readers ask of them.
 ///
@@ -33,9 +45,12 @@ pub(crate) struct Recording {
     count: usize,
     /// How many layers its own operations leave open.
     open_layers: usize,
+    /// How many recordings lie one in another below this one.
+    depth: usize,
     ink: OnceLock<Arc<Ink>>,
     bounds: OnceLock<Option<Rect>>,
     contents: OnceLock<Arc<Contents>>,
+    flat: OnceLock<Arc<Recording>>,
 }
 
 /// What a recording lists, in order: an operation, or another recording.
@@ -57,6 +72,13 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    /// `recording` to be drawn under `transform`: itself, or once it is as
+    /// deep as one may be held, the same operations written out.
+    pub(crate) fn new(recording: &Arc<Recording>, transform: Affine) -> Self {
+        let held = if recording.depth < DEEPEST || recording.repeats() { recording } else { recording.flat() };
+        Self { recording: Arc::clone(held), transform }
+    }
+
     /// How many operations it stands for, the pops that close it among them.
     fn count(&self) -> usize {
         self.recording.count.saturating_add(self.recording.open_layers)
@@ -101,23 +123,61 @@ impl Recording {
         match &item {
             Item::Op(Op::Push(_)) => self.open_layers += 1,
             Item::Op(Op::Pop) => self.open_layers = self.open_layers.saturating_sub(1),
+            Item::Held(held) => self.depth = self.depth.max(held.recording.depth.saturating_add(1)),
             _ => {}
         }
         self.items.push(item);
-        (self.ink, self.bounds, self.contents) = Default::default();
+        (self.ink, self.bounds, self.contents, self.flat) = Default::default();
     }
 
     /// The items, to have their surfaces named otherwise. Where they can
     /// leave ink is the same after.
     pub(crate) fn rename(&mut self) -> &mut [Item] {
-        self.contents = OnceLock::new();
+        (self.contents, self.flat) = Default::default();
         &mut self.items
     }
 
     /// The items, to have their paints laid otherwise. What is worked out of
-    /// them does not say how a paint lies, so all of it still holds.
+    /// them does not say how a paint lies, so it still holds, but for the
+    /// same operations written out.
     pub(crate) fn relay(&mut self) -> &mut [Item] {
+        self.flat = OnceLock::new();
         &mut self.items
+    }
+
+    /// The same operations in a recording that holds none, each under the
+    /// transform it is drawn by here, written out once.
+    fn flat(&self) -> &Arc<Recording> {
+        self.flat.get_or_init(|| {
+            let mut flat = Recording::default();
+            flat.items.reserve_exact(self.count);
+            for (op, at) in Reading::of(self) {
+                flat.add(Item::Op(op.at(at)));
+            }
+            Arc::new(flat)
+        })
+    }
+
+    /// Whether the same recordings are held in it so often that written out
+    /// they would come to many times what it holds.
+    fn repeats(&self) -> bool {
+        if self.count <= FEW {
+            return false;
+        }
+        let mut listed = 0;
+        let mut met: HashSet<*const Recording> = HashSet::new();
+        let mut waiting = vec![self];
+        while let Some(recording) = waiting.pop() {
+            listed += recording.items.len();
+            for item in &recording.items {
+                if let Item::Held(held) = item
+                    && met.insert(Arc::as_ptr(&held.recording))
+                {
+                    waiting.push(&held.recording);
+                }
+            }
+        }
+        self.count / 4 > listed
     }
 
     /// Where each item can leave ink, worked out once.
@@ -155,8 +215,8 @@ impl Recording {
     /// Works something out of this recording and of every one it holds that
     /// has it yet to be, a held one before what holds it, so that what is
     /// worked out of one asks no more of those it holds than what they know.
-    /// Recordings hold one another to any depth, so the way down is a list
-    /// and not a call inside a call.
+    /// Recordings that repeat hold one another to any depth, so the way down
+    /// is a list and not a call inside a call.
     fn settle(&self, settled: impl Fn(&Recording) -> bool, work_out: impl Fn(&Recording)) {
         if settled(self) {
             return;

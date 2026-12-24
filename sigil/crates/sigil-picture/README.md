@@ -15,7 +15,13 @@ typeset paragraph, a painted page.
 `append` records another picture inside this one, under a transform, by
 reference: the operations are shared, so appending costs the same whatever
 the other picture holds, and so does letting go of what it was appended to.
-What a picture is does not depend on it. `ops()`, `len()`, `==`,
+Each reading places an operation by the transform of every picture it is
+in, one after another, so pictures are held one in another 64 deep and no
+deeper: a picture that deep is written out, each operation where it stands,
+the first time it is appended, and what it was written out to is shared
+like any other. A drawing that is given the one before it in every frame
+is so copied once in 64 frames.
+What a picture is does not depend on any of this. `ops()`, `len()`, `==`,
 `transcript()` and every pixel are those of the picture with everything it
 holds written out in place, to any depth; two pictures that hold the same
 one in the same place are found equal there without reading it. A picture
@@ -280,6 +286,11 @@ image libraries hand pixels in.
   image does not have. It was evidently meant to be drawn as the sliver it
   is, as it is with an image that reflects or carries its edge on. A test
   should assert that it is drawn, at both precisions.
+- A picture that holds the same ones so often that it stands for more than
+  262,144 operations, and for over four times what it lists, is not written
+  out when it is appended, since that could take more memory than there is.
+  One appended to the next beyond that is held as deep as it is made, and
+  each operation read is placed by every picture it is in.
 - How much a picture hands the device, which chooses the renderer for light
   ones, is added up from every operation until it is too much, those of
   pictures it holds and those off the target too.
