@@ -40,8 +40,9 @@ def light(bearing: float, elevation: float, strength: float):
     evenly; a lamp falls off with distance and leaves a pool on it.
     """
     distance, around, raised = 2.2 * EXTENT, radians(bearing), radians(elevation)
-    return point_light((distance * cos(raised) * sin(around), distance * sin(raised), distance * cos(raised) * cos(around)),
-                intensity=lumens(strength, distance))
+    return point_light((distance * cos(raised) * sin(around), distance * sin(raised),
+                        distance * cos(raised) * cos(around)),
+                       intensity=lumens(strength, distance))
 
 
 LOOP = curves.curve([winding(knot / KNOTS) for knot in range(KNOTS)], closed=True)

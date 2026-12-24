@@ -245,8 +245,8 @@ def label(pen, words):
     path = ORBITS[words["orbit"]].path(words["from"], words["to"])
     pen.fill(words["color"])
     pen.text_on_path(pen.text_layout(words["text"], font_size=words.get("size", 8.5),
-                                   letter_spacing=words.get("spacing", 1.3)),
-                   path, words["at"], text_anchor="middle", side="auto", baseline_shift=words["offset"])
+                                     letter_spacing=words.get("spacing", 1.3)),
+                     path, words["at"], text_anchor="middle", side="auto", baseline_shift=words["offset"])
 
 
 def draw_marks(pen):
@@ -405,7 +405,7 @@ def dial(readings):
     for words, at, side, size, offset in readings["words"]:
         pen.fill("#e8edef" if size > 8 else "#b9c2c6")
         pen.text_on_path(pen.text_layout(words, font_size=size, letter_spacing=1.1),
-                       shapes.circle(radius=0.94 * BEZEL), at, text_anchor="middle", side=side, baseline_shift=offset)
+                         shapes.circle(radius=0.94 * BEZEL), at, text_anchor="middle", side=side, baseline_shift=offset)
     pen.fill("#eaf4f8d9")
     heading = -readings["yaw"] / 4  # the letters turn a quarter as far as the ball
     for letter, bearing in zip("NESW", range(-90, 270, 90)):

@@ -134,7 +134,8 @@ def corners(path):
     what lies between them, and what it takes for a corner is not to be said.
     """
     walked, whole = Path(), path.length()
-    draws = {"M": walked.move_to, "L": walked.line_to, "Q": walked.quadratic_curve_to, "C": walked.bezier_curve_to, "Z": walked.close}
+    draws = {"M": walked.move_to, "L": walked.line_to, "Q": walked.quadratic_curve_to,
+             "C": walked.bezier_curve_to, "Z": walked.close}
     for command, numbers in path.segments():
         draws[command](*numbers)
         if (distance := walked.length()) > whole - HAIR:

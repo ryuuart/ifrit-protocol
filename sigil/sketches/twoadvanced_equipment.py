@@ -515,7 +515,7 @@ def flash_magic(pen):
                     pen.translate(blotches.uniform(10, 45), blotches.uniform(16, 46))
                     pen.rotate(-0.6)
                     pen.fill(veil(blotches.uniform(0.1, 0.45), blotches.choice(("black", "#8a8a8a", "#b0b0b0"))))
-                    pen.ellipse(0, 0, blotches.uniform(3, 11) / 2, blotches.uniform(1, 2.6) / 2)
+                    pen.ellipse(0, 0, blotches.uniform(1.5, 5.5), blotches.uniform(0.5, 1.3))
         drawn(pen, "#00000080", 0.9, "M 45 38 L 34 41 M 44 6 L 36 14 M 31 28 L 20 35")
         drawn(pen, "#a8a8a850", 0.6, "M 45 8 L 30 22 M 40 26 L 24 33 M 33 24 V 44")
     rectangle(pen, "#f0a030", 8, 4, 1.6, 42)

@@ -169,7 +169,7 @@ def draw_interval(pen, x, ratio, name, proportion, sounding):
         pen.fill(DIM)
         pen.text_style(font_size=18, font_style="italic")
         pen.text_on_path(proportion, shapes.sector(start="199deg", end="341deg", inner_radius=1, radius=81, x=x, y=741),
-                       "50%", text_anchor="middle", baseline_shift=2)
+                         "50%", text_anchor="middle", baseline_shift=2)
 
 
 @sketch(size=(2310, 2190), capture_at=0.36, tags=("Studies/Manuscripts", "Typography/Curved", "Motion/Waves"))

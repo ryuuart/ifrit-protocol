@@ -284,7 +284,8 @@ def face(evening):
         at(80, 172, 84, 30, **socket), at(176, 172, 84, 30, **socket),
         (at(x - 8, 179, 16, 16, border_radius=8, background="#b8dcff") for x in (122, 218)),
         at(136, 318, 68, 4, background="#02040c99"),
-        blur=4, opacity=computed(lambda: present() * motion.noise(evening(), 0.68, 1, frequency=2, seed=7, num_octaves=2)),
+        blur=4, opacity=computed(
+            lambda: present() * motion.noise(evening(), 0.68, 1, frequency=2, seed=7, num_octaves=2)),
     )
 
 

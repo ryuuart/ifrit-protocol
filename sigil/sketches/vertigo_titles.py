@@ -189,7 +189,8 @@ def lash(pen, root, lean, curl, weight):
     """A hair that sets out the way it leans, curls off it and thins to its tip."""
     hair = Path()
     hair.move_to(root.x, root.y)
-    hair.quadratic_curve_to(root.x + lean[0] / 2, root.y + lean[1] / 2, root.x + lean[0] + curl[0], root.y + lean[1] + curl[1])
+    hair.quadratic_curve_to(root.x + lean[0] / 2, root.y + lean[1] / 2,
+                            root.x + lean[0] + curl[0], root.y + lean[1] + curl[1])
     pen.path(brush.ribbon(hair, (weight, weight * 0.1)))
 
 

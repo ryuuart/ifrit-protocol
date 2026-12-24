@@ -70,10 +70,10 @@ def disc(graphics):
     """Three rings, and two triangles that meet the outer one at six points."""
     graphics.scale(graphics.width / 168)
     graphics.no_fill()
-    for diameter, color, width in ((155, "#7ee8ff", 3), (118, "#b18cff", 2), (81, "#7ee8ff", 1)):
+    for radius, color, width in ((77.5, "#7ee8ff", 3), (59, "#b18cff", 2), (40.5, "#7ee8ff", 1)):
         graphics.stroke(color)
         graphics.stroke_width(width)
-        graphics.circle(84, 84, diameter / 2)
+        graphics.circle(84, 84, radius)
     graphics.stroke("#7ee8ffb3")
     graphics.stroke_width(1.4)
     corners = [(place.x, place.y) for place in arrange.ring(84, 84, 77, 6, start=0)]

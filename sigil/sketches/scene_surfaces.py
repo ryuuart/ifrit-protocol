@@ -115,8 +115,9 @@ SCREENS = [(levels, (0.30, 0.82, 1.00)), (trace, (1.00, 0.62, 0.24)), (dial, (0.
 def light(bearing: float, elevation: float, strength: float, **options):
     """A lamp that delivers ``strength`` at the middle of the scene from ``bearing`` degrees round it."""
     distance, around, raised = 2.2 * EXTENT, radians(bearing), radians(elevation)
-    return point_light((distance * cos(raised) * sin(around), distance * sin(raised), distance * cos(raised) * cos(around)),
-                intensity=lumens(strength, distance), **options)
+    return point_light((distance * cos(raised) * sin(around), distance * sin(raised),
+                        distance * cos(raised) * cos(around)),
+                       intensity=lumens(strength, distance), **options)
 
 
 def three_lamps(bearing: float, elevation: float, key: float, fill: float, back: float):
@@ -174,8 +175,8 @@ class SceneSurfaces:
         self.strip.render(strip(time))
         self.tape.render(tape(time))
         camera = kit.orbit_camera(time, 1020, 345, period=-40, azimuth="90deg", fov=radians(40))
-        self.room.render(scene(self.bodies, self.lamps, camera, background=(0.025, 0.028, 0.038), ambient_intensity=0.06,
-                               exposure=EXPOSURE, tonemap="reinhard-luminance"))
+        self.room.render(scene(self.bodies, self.lamps, camera, background=(0.025, 0.028, 0.038),
+                               ambient_intensity=0.06, exposure=EXPOSURE, tonemap="reinhard-luminance"))
         self.screens.render(scene(self.displays, camera, background=None))
         self.matte.render(scene(self.silhouettes, camera, background="black"))
         return stack(self.room, mask(self.screens, self.matte, mode="luminance"))

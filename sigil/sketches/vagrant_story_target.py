@@ -214,7 +214,8 @@ def divisions():
 
 
 def figure(skin):
-    return [model(solids.superellipsoid(limb.radii, limb.exponent, width_segments=20, height_segments=14), position=limb.at, material=skin)
+    return [model(solids.superellipsoid(limb.radii, limb.exponent, width_segments=20, height_segments=14),
+                  position=limb.at, material=skin)
             for limb in LIMBS]
 
 

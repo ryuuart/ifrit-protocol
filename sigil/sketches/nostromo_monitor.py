@@ -300,9 +300,9 @@ def fittings() -> Graphics:
 def screw(pen, x, y):
     with pen.state():
         pen.no_stroke()
-        for color, offset, diameter in (("#241b13", 1, 9), ("#82715a", 0, 7), ("#4b3b29", 0, 4)):
+        for color, offset, radius in (("#241b13", 1, 4.5), ("#82715a", 0, 3.5), ("#4b3b29", 0, 2)):
             pen.fill(color)
-            pen.circle(x + offset, y + offset, diameter / 2)
+            pen.circle(x + offset, y + offset, radius)
         pen.stroke("#20190f")
         pen.line(x - 2, y + 1, x + 2, y - 1)
 
@@ -318,11 +318,11 @@ def lit_lamps() -> Graphics:
             continue
         with pen.state():
             pen.translate(*key.lamp)
-            for paint, offset, diameter in (
-                (halo, 0, 72), ("#da8c30", 0, 7), ("#ffde89", -0.6, 4.6), ("#fff4cc", -1, 3.2),
+            for paint, offset, radius in (
+                (halo, 0, 36), ("#da8c30", 0, 3.5), ("#ffde89", -0.6, 2.3), ("#fff4cc", -1, 1.6),
             ):
                 pen.fill(paint)
-                pen.circle(offset, offset, diameter / 2)
+                pen.circle(offset, offset, radius)
     return pen
 
 

@@ -209,9 +209,9 @@ def draw_mount(graphics):
     plane(graphics, tone(0.14), (27, 937), (67, 944), (106, 986), (20, 974))
     plane(graphics, tone(0.70), (28, 935), (65, 941), (72, 948), (31, 940))
     for bolt in range(4):
-        for light, size in ((0.73, 4), (0.04, 1.5)):
+        for light, radius in ((0.73, 2), (0.04, 0.75)):
             graphics.fill(tone(light))
-            graphics.circle(42 + 3 * bolt, 771 + 36 * bolt, size / 2)
+            graphics.circle(42 + 3 * bolt, 771 + 36 * bolt, radius)
 
 
 def draw_house(graphics, index, height):

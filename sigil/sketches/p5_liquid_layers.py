@@ -93,7 +93,8 @@ class LiquidLayers:
             # where discs that overlap are blended one by one. In a screen the order makes no difference.
             for first in range(15):
                 each = slice(first, None, 15)
-                canvas.instances(self.coats[index % 4], discs.position[each], scale=discs.scale[each], blend_mode="screen")
+                canvas.instances(self.coats[index % 4], discs.position[each], scale=discs.scale[each],
+                                 blend_mode="screen")
             brush.paint(canvas, line, HAIRS, color=PIGMENTS[index % 4], size=size, seed=index)
 
         spokes = arrange.ring(*MIDDLE, (168, 130), 14, start=time * 0.12, offset_rotate="auto -90deg")

@@ -82,7 +82,8 @@ ORBITING = [(0, "porphyry", "giallo", "turquoise"), (6, "serpentine", "marble", 
 GREAT = [
     ("porphyry", (shapes.star(8, inner_radius=0.52, waist=0.045, radius=0.82), "giallo", 30), (disc(0.28), "red", 10)),
     ("serpentine", (lozenges(10, 0.34, 0.82), "marble", 45), (disc(0.34), "porphyry", 10)),
-    ("porphyry", (shapes.star(6, inner_radius=0.56, waist=0.03, radius=0.82), "serpentine", 20), (disc(0.3, 6), "giallo", 70)),
+    ("porphyry", (shapes.star(6, inner_radius=0.56, waist=0.03, radius=0.82), "serpentine", 20),
+     (disc(0.3, 6), "giallo", 70)),
     ("serpentine", (lozenges(16, 0.56, 0.86, width=0.7), "giallo", 15),
      (lozenges(8, 0.18, 0.5, 0.39), "turquoise", 60)),
 ]
