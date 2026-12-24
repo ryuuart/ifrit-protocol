@@ -561,7 +561,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                     element._declared = declared = _spread(written)
                     settings, own, inherited = style.declarations(kind, declared, layout)[:3]
             asked = [*(asked or ()), *live(declared)] or None
-            if made is _Following and not plain:
+            if element._varies == variable.FOLLOWS and not plain:
                 # Of these the order says which stands.
                 asked = [*(asked or ()), tuple(declared)]
         if layout is not None:

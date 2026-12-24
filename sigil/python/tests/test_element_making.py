@@ -5,7 +5,7 @@ import random
 import pytest
 
 from sigil import _native, signals
-from sigil.elements import (BoxSettings, Element, Kind, Shadow, box, canvas, column, grid, image, linear, row, rule, span,
+from sigil.elements import (BoxSettings, Element, Kind, Shadow, Tree, box, canvas, column, grid, image, linear, row, rule, span,
                             text, var)
 from sigil.elements import element as making
 from sigil.elements.kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT
@@ -45,13 +45,15 @@ def the_long_way(kind, children, content, options, given):
         return described
 
 
+LIVE = signals.signal("lit")
 NUMBERS = [0, 1, 2, 7.5, 0.0, -0.0, 1.0, True, False, None, "1em", "50%"]
 COLORS = ["#ff0000", "red", "currentcolor", (1, 0, 0), (1.0, 0.0, 0.0), None, var("a", "#00ff00"), 1, True, "no colour"]
 EDGES = ["1px solid #ff0000", "1em dashed", "1px solid no", 1, 1.0, True, 0, 0.0, -0.0, 2.5, None,
          (1, "solid", "#ff0000"), [1, "solid", linear("#000000", "#ffffff")]]
 GIVEN = {
     "key": ["a", 1, 1.0, True, None, (1, "a"), [1]],
-    "classes": ["card", "card raised", "", None, ["card"], {"card"}, frozenset({"card", "raised"}), "1bad", 3],
+    "classes": ["card", "card raised", "", None, ["card"], {"card"}, frozenset({"card", "raised"}), "1bad", 3,
+                LIVE, [LIVE], ["card", LIVE], ["1bad", LIVE]],
     "border": EDGES, "border_top": EDGES, "border_left": EDGES, "column_rule": EDGES,
     "border_width": NUMBERS, "border_top_width": NUMBERS, "border_color": COLORS, "border_left_color": COLORS,
     "transition": ["fill 1s", "opacity 0.5s ease-in 1s, ink 2s", None, "none 1s 1s 1s", "fill 1s cubic-bezier(0.1, 0, 0.5, 1)",
@@ -103,6 +105,22 @@ def test_an_element_made_twice_from_the_same_is_the_one_made_the_long_way_in_eve
                 assert made(lambda: maker(*content, **given)) == whole, (kind.name, content, given, again)
     # Draws that were nearly all refused, or none of which was made the short way, would prove nothing.
     assert refused < 6000 and taken["undeclared"] > 2000 and len(making._READ_AS) > 300
+
+
+def test_an_element_whose_classes_follow_a_signal_is_not_stated_again_when_it_is_described_as_before(monkeypatch):
+    monkeypatch.setattr(making, "_READ_AS", Kept(16))
+
+    def described():
+        return box(box(key="a", classes=[LIVE], transition="opacity 1s", width=10, height=10, fill="#ff0000"))
+
+    first, second = described().children[0], described().children[0]
+    assert first._alike(second) and slots(first) == slots(second)
+    making._READ_AS.clear()
+    tree = Tree(50, 50)
+    tree.render(described())
+    before = tree.counts
+    tree.render(described())
+    assert (tree.counts - before).stated == 0
 
 
 def test_a_set_of_declarations_is_read_once_for_each_way_it_is_written(monkeypatch):
