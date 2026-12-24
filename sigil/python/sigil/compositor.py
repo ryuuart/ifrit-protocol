@@ -24,8 +24,9 @@ read back, when someone asks for its pixels.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Sequence
+import math
+from dataclasses import dataclass, replace
+from typing import Callable, Sequence
 
 from . import _native
 from ._length import number
@@ -533,3 +534,74 @@ def _blends_within(node: Node) -> bool:
     while isinstance(node, Keyed):
         node = node.node
     return isinstance(node, Stack) and any(item.blend != "normal" for item in node.layers)
+
+
+def _drawn_as_shown(composed: Node, surfaces: dict, picture_of: Callable[[str], object], width: float,
+                    height: float) -> tuple[Node, dict]:
+    """A painted composition with what its layers enlarge drawn at the size it is shown at, and the surfaces it reads.
+
+    The device makes a surface at the pixels a unit of the frame and lays
+    it down under its layer's transform, so one enlarged there would show
+    its pixels. A picture is drawn again under the transform instead, as a
+    surface of its own beside ``surfaces``, which is left as it is. So it
+    is in every composition among the surfaces too. ``picture_of`` answers
+    what a name stands for with every part of it a drawing.
+
+    So is a colour that fills the whole, whose edges the device would
+    soften as a layer's. What is no picture has no finer drawing to be
+    made of it, and is enlarged as pixels: an image, a world, and what a
+    blur or a shader made.
+    """
+    drawn: dict[str, object] = {}
+    named: dict[tuple, str] = {}
+
+    def within(node: Node, placed: Transform, room: tuple[float, float]) -> tuple[Node, Transform]:
+        """``node`` laid down under ``placed``: what is laid down for it, and the transform that is left to do it by."""
+        if isinstance(node, Keyed):
+            inner, left = within(node.node, placed, room)
+            return replace(node, node=inner), left
+        if isinstance(node, Stack):
+            # A stack is composed at the size of the whole, so where it is placed is where each of its layers is.
+            layers = []
+            for item in node.layers:
+                inner, left = within(item.node, placed @ item.transform, room)
+                layers.append(replace(item, node=inner, transform=left))
+            return Stack(tuple(layers)), IDENTITY
+        if isinstance(node, Shader):
+            return replace(node, inputs=tuple(within(each, IDENTITY, room)[0] for each in node.inputs)), placed
+        if isinstance(node, Blur):
+            return replace(node, input=within(node.input, IDENTITY, room)[0]), placed
+        source = node.name if isinstance(node, Source) else None
+        if not _enlarges(placed) or not (isinstance(node, Solid) or isinstance(surfaces.get(source), _native.Picture)):
+            return node, placed
+        name = named.get((node, placed, room))
+        if name is None:
+            count = 1
+            while (name := f"{source or 'solid'} enlarged {count}") in surfaces or name in drawn:
+                count += 1
+            named[node, placed, room] = name
+            picture = drawn[name] = _native.Picture()
+            _flatten_into(node, {source: picture_of(source)} if source else {}, *room, picture, placed)
+        return Source(name), IDENTITY
+
+    if not (_places(composed) or any(isinstance(each, Composed) and _places(each.node) for each in surfaces.values())):
+        return composed, surfaces
+    composed = within(composed, IDENTITY, (width, height))[0]
+    for name, surface in surfaces.items():
+        if isinstance(surface, Composed) and _places(surface.node):
+            drawn[name] = replace(surface, node=within(surface.node, IDENTITY, (surface.width, surface.height))[0])
+    return composed, {**surfaces, **drawn}
+
+
+def _places(node: Node) -> bool:
+    """Whether a layer anywhere in a composition has a transform."""
+    return (isinstance(node, Stack) and any(item.transform != IDENTITY for item in node.layers)
+            or any(_places(each) for each in node._inputs_of()))
+
+
+def _enlarges(transform: Transform) -> bool:
+    """Whether what a transform places is longer in some direction than it was."""
+    across, skew, lean, down, _, _ = transform.coefficients
+    squares, area = across * across + skew * skew + lean * lean + down * down, across * down - skew * lean
+    # The square of the most it stretches any direction by, with room for what a turn is rounded to.
+    return (squares + math.sqrt(max(0.0, squares * squares - 4.0 * area * area))) / 2.0 > 1.0 + 1e-6

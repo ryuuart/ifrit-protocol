@@ -185,19 +185,27 @@ class Frame:
         """The surfaces, each that shows parts from textures showing them from their pictures instead."""
         if not self._parts:
             return self.surfaces
-        surfaces = dict(self.surfaces)
-        for name, parts in self._parts.items():
-            surfaces[name] = surfaces[name].with_surfaces({part: sized.picture for part, sized in parts.items()})
-        return surfaces
+        return {**self.surfaces, **{name: self._vector(name) for name in self._parts}}
 
-    def _sources(self, scale: float) -> dict[str, _Source]:
-        """The surfaces as the device takes them: the parts from their textures where they land as painted."""
-        if scale != self._live:
-            return sources(self._vectors(), scale)
-        taken = sources(self.surfaces, scale)
-        for parts in self._parts.values():
-            taken.update(sources(parts, scale))
-        return taken
+    def _vector(self, name: str) -> object:
+        """One surface, showing the parts it has as textures from their pictures instead."""
+        surface, parts = self.surfaces[name], self._parts.get(name)
+        return surface.with_surfaces({part: sized.picture for part, sized in parts.items()}) if parts else surface
+
+    def _for_device(self, scale: float) -> tuple[_native.Node, dict[str, _Source]]:
+        """The composition and the surfaces as the device takes them.
+
+        The parts of a surface are shown from their textures where they
+        land as painted, and from their pictures in what a layer enlarges.
+        """
+        live = scale == self._live
+        composed, surfaces = composition._drawn_as_shown(
+            self.composition, self.surfaces if live else self._vectors(), self._vector, self.width, self.height)
+        taken = sources(surfaces, scale)
+        if live:
+            for parts in self._parts.values():
+                taken.update(sources(parts, scale))
+        return composed._native(), taken
 
     def picture(self) -> _native.Picture:
         """The whole frame as one picture, when it needs no device."""
@@ -270,8 +278,9 @@ class Frame:
         if self._session is not None:
             self._session._live = scale if live and target == "device" else None
         if target == "device" or (target == "auto" and self.needs_device):
-            return Drawn(texture=device().render(self.composition._native(), self._sources(scale),
-                                                 self.width, self.height, scale, self.time, self.stream))
+            composed, surfaces = self._for_device(scale)
+            return Drawn(texture=device().render(composed, surfaces, self.width, self.height, scale, self.time,
+                                                 self.stream))
         return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, scale, None,
                                               target != "fast"))
 
