@@ -1,9 +1,9 @@
 //! Text shaped once and kept, so that setting it again shapes nothing.
 //!
 //! Shaping reads only a paragraph's text, its style, its spans, the
-//! characters kept from a line's edges, the boxes in its lines, its rubies,
-//! which way it reads and whether it is set in columns; those eight name a
-//! shaped text. Everything else a
+//! characters kept from a line's edges, the table of the room between kinds of
+//! characters, the boxes in its lines, its rubies, which way it reads and
+//! whether it is set in columns; those name a shaped text. Everything else a
 //! paragraph says (its width, how it wraps, its flow, its alignment and
 //! indent, its limits) is applied when the shaped text is broken into
 //! lines, which is done again whenever it is set in other lines than last.
@@ -768,10 +768,10 @@ impl fmt::Debug for ShapedParagraph {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use super::{BUDGET, Kinsoku, ShapedParagraph};
+    use super::{BUDGET, Kinsoku, Mojikumi, ShapedParagraph};
     use crate::testing::{self, same_faces};
     use crate::{
-        Align, Block, Exclusions, FontStyle, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Ruby, Span, Style,
+        Align, Block, CharacterClass, Exclusions, FontStyle, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Ruby, Span, Style,
         TextBoxTrim, TextIndent, TextJustify, Wrap, WritingMode,
     };
 
@@ -792,6 +792,11 @@ mod tests {
 
     fn indent(length: f32, hanging: bool) -> TextIndent {
         TextIndent { length, hanging, each_line: true }
+    }
+
+    /// A table of the room between a Han character and a letter after it.
+    fn between(room: f32) -> Mojikumi {
+        Mojikumi::new([(CharacterClass::Ideographs, CharacterClass::Letters, room)])
     }
 
     /// Where a setting puts its lines.
@@ -884,6 +889,9 @@ mod tests {
             (with(&|p| (p.text, p.width) = ("中あ中 ab中あ".into(), Some(25.0))), Into::Width),
             (with(&|p| (p.text, p.width) = ("中a中 1中あ".into(), Some(25.0))), Into::Width),
             (with(&|p| (p.text, p.width, p.style.text_autospace) = ("中a中 1中あ".into(), Some(25.0), crate::TextAutospace::NONE)), Into::Width),
+            (with(&|p| (p.text, p.width, p.mojikumi) = ("中a中 1中あ".into(), Some(25.0), between(0.25))), Into::Width),
+            (with(&|p| (p.text, p.width, p.mojikumi) = ("中a中 1中あ".into(), Some(25.0), between(-0.25))), Into::Width),
+            (with(&|p| (p.text, p.width) = ("中a中 1中あ".into(), Some(25.0))), Into::Width),
             (with(&|p| p.align = Align::Justify), Into::Width),
             (with(&|p| p.ruby = ruby.clone()), Into::Width),
             (base.clone(), Into::Width),
@@ -1015,13 +1023,17 @@ mod tests {
             ..base.clone()
         };
         assert_eq!(built(kept, &mut fonts), 7);
+        // Room between two characters is between them however lines break.
+        for (room, shaped) in [(0.25, 8), (0.5, 9), (0.25, 9)] {
+            assert_eq!(built(Paragraph { mojikumi: between(room), ..base.clone() }, &mut fonts), shaped, "{room}");
+        }
         // Lines under the text, over it and through it shape nothing of it,
         // and once between them the space of the face that says where they
         // stand.
         let mut lined = base;
         lined.style.text_decoration_line = crate::TextDecorationLine { underline: true, overline: true, line_through: true };
         assert_eq!(lined.layout(&mut fonts).decorations.len(), 3);
-        assert_eq!(fonts.kept.built, 8);
+        assert_eq!(fonts.kept.built, 10);
     }
 
     /// A text that weighs a quarter of the budget.

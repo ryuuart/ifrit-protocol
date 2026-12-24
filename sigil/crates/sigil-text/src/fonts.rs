@@ -23,8 +23,9 @@ pub(crate) const LATEST_FIRST: bool = true;
 /// at another width, in another flow or with another alignment, shapes
 /// nothing; only its lines are broken and read again. What names a kept
 /// text is what shaping reads: its text, style and spans, the characters
-/// kept from its lines' edges, the boxes in its lines, and whether it is
-/// set in columns. A text a [`ShapedParagraph`](crate::ShapedParagraph)
+/// kept from its lines' edges, the table of the room between kinds of
+/// characters, the boxes in its lines, its rubies, which way it reads and
+/// whether it is set in columns. A text a [`ShapedParagraph`](crate::ShapedParagraph)
 /// holds is kept; of the rest, those set most recently, up to a budget each
 /// weighs against by its text's length, which is brought back to it as
 /// another text is shaped. All go when a font is registered. Two collections

@@ -88,10 +88,11 @@ text with something set beside it.
   `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which
   are taken with no alignment and no indent so they serve any.
 - **What names it** is exactly what shaping reads: the text, the
-  `Style`, the `Span`s, the characters kept from a line's edges, the boxes
+  `Style`, the `Span`s, the characters kept from a line's edges, the table of
+  the room between kinds of characters, the boxes
   in its lines, its rubies with what each annotation is set in, whether the
   writing mode is vertical, and which way the text reads. Two
-  paragraphs whose eight are equal, numbers by their bits, share what is
+  paragraphs equal in all of these, numbers by their bits, share what is
   kept; any other difference does not reach shaping. A text is found by
   a hash of them and then compared with them in full, so another
   text's shaping is never handed back.
