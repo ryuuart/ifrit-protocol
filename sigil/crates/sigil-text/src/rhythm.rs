@@ -120,6 +120,9 @@ mod tests {
         let layout = paragraph("aa aa aa").layout_in(&mut fonts(), &mut flow);
         near(&tops(&layout), &[0.0, 21.0]);
         assert_eq!(layout.lines[0].text, 0..3);
+        // One with no room is a whole step too.
+        flow.exclude(&Rect::new(0.0, 0.0, 60.0, 30.0).to_path(0.1), 0.0);
+        near(&tops(&paragraph("aa aa aa").layout_in(&mut fonts(), &mut flow)), &[42.0, 63.0]);
         // Room kept between lines is besides.
         let apart = Paragraph { line_margin: (0.0, 4.0), ..paragraph("aaaa aaaa") }.layout(&mut fonts());
         near(&tops(&apart), &[0.0, 25.0]);

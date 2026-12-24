@@ -213,7 +213,8 @@ impl Paragraph {
                         return false;
                     }
                     away = Some(page - top);
-                    top += self.line_margin.0 + height;
+                    // A band with no room is a whole step of a grid as well.
+                    top += self.line_margin.0 + height + self.step_over(height);
                     continue 'bands;
                 }
                 let wanted = needed;
