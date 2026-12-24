@@ -33,6 +33,10 @@ def test_an_environment_is_a_panorama_twice_as_wide_as_high():
         environment(Graphics(40, 40))
     with pytest.raises(TypeError, match="a picture has no size of its own"):
         environment(Picture())
+    with pytest.raises(TypeError, match="not the name 'sky.png': pass a drawing of them, or the image read from"):
+        environment("sky.png")
+    with pytest.raises(TypeError, match="an environment already"):
+        environment(around)
     with pytest.raises(ValueError, match="'brightness' takes candela per square metre, 0 or more"):
         environment(sky, brightness=-1)
     with pytest.raises(ValueError, match="'45' is not an angle for 'rotation'"):

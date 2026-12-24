@@ -54,6 +54,12 @@ def environment(source, *, brightness: float = 1000.0, rotation: float | str = 0
     surroundings about the y axis, anticlockwise seen from above, in
     radians or as CSS text, such as ``"45deg"``.
     """
+    if isinstance(source, str):
+        raise TypeError(f"an environment is a picture of the surroundings, not the name '{source}': "
+                        "pass a drawing of them, or the image read from that file")
+    if isinstance(source, Environment):
+        raise TypeError("this is an environment already, and one is made from its drawing: "
+                        "pass it to scene(environment=...) as it is, or its texture here")
     panorama = texture(source)
     width, height = panorama._size()
     if not 0.99 <= width / (2.0 * height) <= 1.01:
