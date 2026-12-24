@@ -318,6 +318,41 @@ def test_a_video_nothing_holds_is_let_go(clip, needs_device):
     assert held() is None
 
 
+def test_a_live_sketch_started_again_lets_its_videos_go(clip, tmp_path, needs_device):
+    # The tree holds the sketch by the method it calls, and the sketch the tree by its context.
+    source = textwrap.dedent(f"""
+        from sigil import sketch
+        from sigil.elements import box, canvas
+        from sigil.video import Video
+        @sketch(size=(64, 48))
+        class NAME:
+            def setup(self):
+                self.video = Video({str(clip)!r}, loop=True)
+                return box(canvas(self.trail, width=64, height=48))
+            def trail(self, graphics):
+                graphics.image(self.video, 0, 0)
+        """)
+    file = tmp_path / "again.py"
+    file.write_text(source.replace("NAME", "First"))
+    # Nothing but starting again collects what is left.
+    gc.disable()
+    try:
+        live = Live(file)
+        opened = weakref.WeakSet()
+        for start in range(6):
+            opened.add(live.session.instance.video)
+            assert live.step(0.0) is not None and live.error is None
+            assert len(opened) == 1, f"after {start} starts"
+            if start % 2:
+                # One that declares another class is started too.
+                file.write_text(source.replace("NAME", f"Another{start}"))
+                assert live.poll()
+            else:
+                live.restart()
+    finally:
+        gc.enable()
+
+
 def test_a_file_that_is_no_video_is_refused_by_name(tmp_path, needs_device, monkeypatch):
     with pytest.raises(FileNotFoundError, match="the video '.*gone.mp4' cannot be read"):
         Video(tmp_path / "gone.mp4")

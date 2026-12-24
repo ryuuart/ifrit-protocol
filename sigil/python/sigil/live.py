@@ -15,6 +15,7 @@ thread that called it.
 
 from __future__ import annotations
 
+import gc
 import os
 import sys
 import time
@@ -99,6 +100,9 @@ class Live:
             self.session.finish()
         session.start()
         self.session = session
+        # What the sketch before held, such as an open video, goes with it: its context may be in a cycle with it,
+        # and the collector seldom comes by itself while a session runs.
+        gc.collect()
         self._taken()
 
     def _taken(self) -> None:
@@ -109,14 +113,15 @@ class Live:
 
     def _reload(self, sketch: Sketch) -> None:
         """Gives the running instance a new version's code, keeping its data and its clock."""
-        session = self.session
-        undo = reload.patch(session.sketch.namespace, sketch.namespace)
+        undo = reload.patch(self.session.sketch.namespace, sketch.namespace)
         # The declared class is now the running one where the two share a name.
         sketch = _from_namespace(sketch.namespace, sketch.path)
-        if not isinstance(session.instance, sketch.make):
-            # The file now declares a different class: there is nothing to give the new code to.
+        if not isinstance(self.session.instance, sketch.make):
+            # The file now declares a different class: there is nothing to give the new code to. The session is
+            # held by no name here, so that starting the other lets it go.
             self._start(sketch)
             return
+        session = self.session
         previous = session.sketch
         session.take_settings(sketch)
 

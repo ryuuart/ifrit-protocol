@@ -388,7 +388,11 @@ class Session:
                     self._release = None
 
     def restart(self, sketch: Sketch | None = None) -> None:
-        """Finishes the instance and starts a new one, of ``sketch`` if given, on a clock at zero."""
+        """Finishes the instance and starts a new one, of ``sketch`` if given, on a clock at zero.
+
+        What the finished one held, such as an open video, is let go before
+        the new one is set up.
+        """
         self.finish()
         if sketch is not None:
             self.sketch, self.settings = sketch, sketch.settings
@@ -399,6 +403,9 @@ class Session:
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
         self._live = None
+        # A sketch whose tree calls back into it is in a cycle with its context, which only the collector undoes,
+        # and that seldom comes by itself while a session runs.
+        gc.collect()
         self.start()
 
     def take_settings(self, sketch: Sketch) -> None:
