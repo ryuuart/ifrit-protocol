@@ -93,7 +93,7 @@ def specimens(time: float):
 @sketch(size=(1280, 900), capture_at=1.2)
 class PythonKitPieces:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, family=SANS, size=11)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, font_family=SANS, font_size=11)
 
     def draw(self):
         self.tree.render(kit.stage(

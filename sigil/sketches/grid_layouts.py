@@ -35,7 +35,7 @@ HOLD = 2.6
 
 CARDS = 12
 SIZES = (12, 16, 20)
-TYPE = {"family": kit.MONO, "line_height": 1.164}
+TYPE = {"font_family": kit.MONO, "line_height": 1.164}
 PAD = (3, 8)
 WIDTH, INSET = 328, 20
 UNIT = (WIDTH - 2 * INSET) / MEASURE
@@ -44,8 +44,8 @@ PALETTE = kit.PALETTE
 STYLESHEET = [
     kit.STYLESHEET,
     rule(":root", line_height=1.2),
-    rule(".title", weight=400),
-    rule(".subtitle", size=12),
+    rule(".title", font_weight=400),
+    rule(".subtitle", font_size=12),
     rule(".header", margin_bottom=13, padding_bottom=12, border_width=(0, 0, 1, 0), border_color=PALETTE.rule),
     rule(".footer", margin_top=0, padding_top=12, border_width=(1, 0, 0, 0), border_color=PALETTE.rule),
     rule(".content", gap=26),
@@ -54,14 +54,14 @@ STYLESHEET = [
     # The list is filled with the rules' colour, which shows in the gaps between its readings.
     rule(".readings", width=501, margin_top=-5, gap=1, fill=PALETTE.rule),
     rule(".reading", padding=(5, 0), fill=PALETTE.background),
-    rule(".output", family=kit.SANS, letter_spacing=0.5),
+    rule(".output", font_family=kit.SANS, letter_spacing=0.5),
     rule(".card", **TYPE, ink=PALETTE.figure, fill="#2b2e36", padding=PAD),
     rule(".placed", position="absolute", inset=INSET),
 ]
 
 
 def card(index, **declared):
-    return text(f"{index + 1:02} Aa", size=SIZES[index % 3], classes="card", **declared)
+    return text(f"{index + 1:02} Aa", font_size=SIZES[index % 3], classes="card", **declared)
 
 
 def tracks(columns, rows, gap):
@@ -80,7 +80,7 @@ def sheared():
 def on_rules():
     """The rules, and a card let down to each until its letters stand on it."""
     def lowered(index):
-        baseline = PAD[0] + layout("Aa", size=SIZES[index % 3], **TYPE).baseline
+        baseline = PAD[0] + layout("Aa", font_size=SIZES[index % 3], **TYPE).baseline
         return box(card(index, translate_y=PITCH - baseline), height=PITCH, align_items="start")
 
     return [

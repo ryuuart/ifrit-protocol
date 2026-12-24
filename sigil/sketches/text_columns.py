@@ -62,7 +62,7 @@ class TextColumns:
         left, top, width, height = PAGE
 
         canvas.text_font(kit.SANS, 38)
-        canvas.text_style(weight=650, letter_spacing=-0.8, line_height=1.1)
+        canvas.text_style(font_weight=650, letter_spacing=-0.8, line_height=1.1)
         canvas.text_align("left", "top")
         canvas.fill(kit.PALETTE.foreground)
         canvas.text(HEADING, left, 52, width * 0.72, wrap="balance")
@@ -71,7 +71,7 @@ class TextColumns:
         flow = typesetting.Flow.columns(COLUMNS, width, height, GAP).exclude(Path.circle(x, y, radius), 12)
 
         canvas.text_font(kit.SANS, 15)
-        canvas.text_style(weight=400, letter_spacing=0, line_height=1.45)
+        canvas.text_style(font_weight=400, letter_spacing=0, line_height=1.45)
         body = canvas.text_layout(BODY, flow=flow, indent=18, ellipsis=" …")
         with canvas.state():
             canvas.translate(left, top)

@@ -30,20 +30,20 @@ NATURAL = 1.365  # the line the serif asks for, in ems
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui", variations="'opsz' 17"),
+    rule(":root", font_family="system-ui", font_variation_settings="'opsz' 17"),
     rule(".stage", padding=(48, 48, 24)),
     rule(".header", gap=8),
-    rule(".title", variations="'opsz' 20"),
-    rule(".paper", fill=PAPER, ink=INK, padding=10, gap=16, line_height="normal", variations=""),
+    rule(".title", font_variation_settings="'opsz' 20"),
+    rule(".paper", fill=PAPER, ink=INK, padding=10, gap=16, line_height="normal", font_variation_settings=""),
     rule(".rule", height=1, fill=FAINT),
     rule(".figure", gap=9, align_items="flex-start"),
-    rule(".label", family=SANS, size=17, letter_spacing=0.6, ink=MARK),
-    rule(".code", family=SANS, size=12.5, ink=FAINT, width=MEASURE, margin_bottom=4),
-    rule(".body", family=SERIF, size=15, lang="en-US"),
-    rule(".figures", family=MONO, size=13.5),
+    rule(".label", font_family=SANS, font_size=17, letter_spacing=0.6, ink=MARK),
+    rule(".code", font_family=SANS, font_size=12.5, ink=FAINT, width=MEASURE, margin_bottom=4),
+    rule(".body", font_family=SERIF, font_size=15, lang="en-US"),
+    rule(".figures", font_family=MONO, font_size=13.5),
 ]
 # A specimen inside a panel: the call that set it, close over the setting.
-CALL = [rule(".figure", gap=5), rule(".label", size=11, letter_spacing=0, ink=FAINT)]
+CALL = [rule(".figure", gap=5), rule(".label", font_size=11, letter_spacing=0, ink=FAINT)]
 
 
 def specimen(call: str, *body, width: float):
@@ -57,7 +57,7 @@ def leading():
     natural = NATURAL * size
 
     def pitched(call: str, pitch: float, *behind):
-        lines = text(words, classes="body", size=size, line_margin=(pitch - natural, 0))
+        lines = text(words, classes="body", font_size=size, line_margin=(pitch - natural, 0))
         return specimen(call, box(behind, lines, position="relative", width=HALF), width=HALF)
 
     rules = (box(position="absolute", left=0, right=0, top=GRID * line - 1, height=1, fill=RULE)
@@ -87,7 +87,7 @@ def spacing():
 
 def indents():
     closing = "A last-line indent pulls the closing line in, and it is the fit that decides which line that is."
-    last = layout(closing, family=SERIF, size=15, width=MEASURE).lines[-1].start
+    last = layout(closing, font_family=SERIF, font_size=15, width=MEASURE).lines[-1].start
     return kit.figure(
         box(text("A first-line indent moves the opening of the block and nothing else, which is the oldest way "
                  "to mark a paragraph.", indent=22),
@@ -108,8 +108,9 @@ def spent(words: str, width: float, size: float, letters: float, scale: float):
     ``letters`` ems, then the glyphs widen by up to ``scale``; what is left
     after all three goes back to the gaps.
     """
-    setting = layout(words, family=SERIF, size=size, width=width, wrap="pretty")
-    half_space = (layout("n n", family=SERIF, size=size).width - layout("nn", family=SERIF, size=size).width) / 2
+    setting = layout(words, font_family=SERIF, font_size=size, width=width, wrap="pretty")
+    half_space = (layout("n n", font_family=SERIF, font_size=size).width
+                  - layout("nn", font_family=SERIF, font_size=size).width) / 2
     lines = []
     for line in setting.lines:
         shown = words[line.start:line.end].rstrip()
@@ -125,23 +126,23 @@ def spent(words: str, width: float, size: float, letters: float, scale: float):
         lines.append(text(shown, position="absolute", top=line.top, width=2 * width, letter_spacing=letter,
                           word_spacing=gap + (room / gaps / (1 + wider) if gaps else 0),
                           scale_x=1 + wider, transform_origin="left top"))
-    return box(lines, classes="body", size=size, position="relative", height=setting.height)
+    return box(lines, classes="body", font_size=size, position="relative", height=setting.height)
 
 
 def justified():
     passage = hyphenate("Justification spends in three passes, each on what the one before it could not: the word gaps "
                         "first, then the space between the letters, then a horizontal scale on the letters themselves.")
     size, alone = 13, "Alone."
-    opened = (HALF - layout(alone, family=SERIF, size=size).width) / (len(alone) - 1)
+    opened = (HALF - layout(alone, font_family=SERIF, font_size=size).width) / (len(alone) - 1)
 
     return kit.figure(
-        row(specimen("gaps alone", text(passage, classes="body", size=size, width=THIRD, align="justify",
+        row(specimen("gaps alone", text(passage, classes="body", font_size=size, width=THIRD, align="justify",
                                         wrap="pretty"), width=THIRD),
             specimen("+ letter spacing", spent(passage, THIRD, size, letters=0.06, scale=0), width=THIRD),
             specimen("+ glyph scale", spent(passage, THIRD, size, letters=0.06, scale=0.04), width=THIRD), gap=14),
-        row(specimen("one word · align = start", text(alone, classes="body", size=size), width=HALF),
+        row(specimen("one word · align = start", text(alone, classes="body", font_size=size), width=HALF),
             specimen("one word · letter_spacing",
-                     text(alone, classes="body", size=size, letter_spacing=opened, width=2 * HALF), width=HALF),
+                     text(alone, classes="body", font_size=size, letter_spacing=opened, width=2 * HALF), width=HALF),
             gap=18, margin_top=7),
         label="JUSTIFIED",
         code="Word gaps, letter spacing, then glyph scale. Each pass takes only what the previous one cannot fit; "
@@ -151,7 +152,7 @@ def justified():
 def tabbed(line: str, stops):
     """A line whose cells stand on tab stops, each ``(position, align, leader)``."""
     def width(words: str) -> float:
-        return layout(words, family=MONO, size=13.5).width if words else 0
+        return layout(words, font_family=MONO, font_size=13.5).width if words else 0
 
     first, *cells = line.split("\t")
     set_cells, end = [text(first)], width(first)
@@ -178,7 +179,7 @@ def tabs():
 
 def seating():
     words, width, depth = "One passage, one measure; only where its lines sit changes.", 116, 104
-    type_ = dict(family=SERIF, size=12.5)
+    type_ = dict(font_family=SERIF, font_size=12.5)
     lines = [words[line.start:line.end] for line in layout(words, width=width, **type_).lines]
 
     def seated(call: str, *body, **declared):

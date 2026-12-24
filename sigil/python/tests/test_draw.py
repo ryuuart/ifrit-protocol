@@ -89,7 +89,7 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
         pen.text_align("center", "top")
         pen.text_font("Mono", 30)
         pen.text_size(40)
-        pen.text_style(weight=None, italic=True)
+        pen.text_style(font_weight=None, italic=True)
         pen.rotate(1)
 
     pen = Graphics(100, 100)
@@ -97,7 +97,7 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
     pen.stroke([("#ff0000", 9), ("#00ff00", 3)])
     pen.stroke_join("round", 2.0)
     pen.text_font("Inter", 12)
-    pen.text_style(weight=700)
+    pen.text_style(font_weight=700)
     pen.translate(3, 4)
     before = settings(pen)
 
@@ -109,7 +109,7 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
         change_everything(pen)
         with pen.state():
             pen.text_size(8)
-        assert pen._state.type["size"] == 40
+        assert pen._state.type["font_size"] == 40
     assert settings(pen) == before
 
 
@@ -331,7 +331,7 @@ def test_a_list_of_strokes_is_laid_one_over_another_with_the_pens_join_and_cap()
     dotted.point(50, 50)
     assert [render_cpu(dotted.finish(), 100, 100).pixel(x, 50) for x in (43, 50)] == [(0, 0, 0, 255), (255, 0, 0, 255)]
     lettered = cased(beneath, over)
-    lettered.text("H", 20, 60, size=40)
+    lettered.text("H", 20, 60, font_size=40)
     assert len(lettered.finish()) == 2
 
     # The last is the pen's own stroke, and one paint takes the place of them all.
@@ -370,7 +370,7 @@ def test_lines_and_marks_that_cross_are_joined_inside_one_casing():
 
 
 def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
-    layout = text.layout("HT", size=30, family=instrument)
+    layout = text.layout("HT", font_size=30, font_family=instrument)
 
     def drawn(set_stroke, letters):
         graphics = Graphics(150, 120)
@@ -475,7 +475,7 @@ def outlined(pen, setting):
 
 @pytest.mark.parametrize("draw", [
     lambda pen, setting: pen.text(setting, 20, 90),
-    lambda pen, setting: pen.text("HMH", 120, 40, size=30, underline=True),
+    lambda pen, setting: pen.text("HMH", 120, 40, font_size=30, underline=True),
     lambda pen, setting: pen.glyphs(setting, [setting.rest(glyph) for glyph in setting.glyphs], 20, 30),
     lambda pen, setting: pen.text_along(setting, Path.line(10, 60, 230, 90), 12),
     moved_letters, own_paint, outlined,
@@ -484,13 +484,13 @@ def outlined(pen, setting):
     SPECTRUM, Image.from_rgba8(4, 1, bytes([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255])).pattern(),
 ], ids=["gradient", "pattern"])
 def test_a_paint_is_laid_from_the_pens_origin_under_text_as_under_a_shape(instrument, paint, draw):
-    setting = text.layout("HMMH", family=instrument, size=70, weight=700)
+    setting = text.layout("HMMH", font_family=instrument, font_size=70, font_weight=700)
     drawn, whole = (render_cpu(each.finish(), 240, 120) for each in lettered(paint, lambda pen: draw(pen, setting)))
     assert in_the_paint_of(drawn, whole) > 100
 
 
 def test_a_paint_runs_through_text_on_the_device_as_on_the_cpu(needs_device, instrument):
-    setting = text.layout("HMMH", family=instrument, size=70, weight=700)
+    setting = text.layout("HMMH", font_family=instrument, font_size=70, font_weight=700)
     shown = []
     for graphics in lettered(SPECTRUM, lambda pen: moved_letters(pen, setting)):
         painter = Painter()

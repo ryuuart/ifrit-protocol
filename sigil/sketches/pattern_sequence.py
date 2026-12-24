@@ -27,7 +27,7 @@ CHECKER = Image.from_rgba8(8, 8, [channel for y in range(8) for x in range(8)
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="'SF Pro Text', system-ui", line_height="normal"),
+    rule(":root", font_family="'SF Pro Text', system-ui", line_height="normal"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=22),

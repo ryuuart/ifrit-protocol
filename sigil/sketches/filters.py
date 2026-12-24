@@ -29,7 +29,7 @@ def draw_badge() -> Graphics:
     graphics.rect(61, 29, 140, 60, 16)
     graphics.fill("#24505a")
     graphics.text_align("center", "center")
-    graphics.text_style(family=kit.SANS, size=30, weight=700)
+    graphics.text_style(font_family=kit.SANS, font_size=30, font_weight=700)
     graphics.text("SIGIL", WIDTH / 2, HEIGHT / 2)
     return graphics
 
@@ -80,16 +80,16 @@ FILTERS = [
 class Filters:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
 
     def specimen(self, call):
         return box(box(image(call(), width=WIDTH, height=HEIGHT), fill=PALETTE.cell, border_radius=10,
                        align_items="center"),
-                   text(kit.source(call), size=10.5, ink=PALETTE.ash, family=kit.MONO), gap=8, min_width=0)
+                   text(kit.source(call), font_size=10.5, ink=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
     def draw(self):
         self.tree.render([
-            text("Filters", size=18, weight=600),
+            text("Filters", font_size=18, font_weight=600),
             grid([self.specimen(call) for call in FILTERS], grid_template_columns="repeat(5, 1fr)", gap=(16, 20)),
         ])
         return self.tree

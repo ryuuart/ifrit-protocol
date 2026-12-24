@@ -34,8 +34,8 @@ STYLESHEET = [
     rule(":root", line_height=1.2),
     rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=kit.PALETTE.rule),
     rule(".footer", padding_top=12, margin_top=13, border_width=(1, 0, 0, 0), border_color=kit.PALETTE.rule),
-    rule(".title", weight=400),
-    rule(".subtitle", size=12),
+    rule(".title", font_weight=400),
+    rule(".subtitle", font_size=12),
     rule(".comparison", width=1160, gap=40),
     rule(".well", height=HEIGHT, fill=GROUND, border_radius=0),
 ]

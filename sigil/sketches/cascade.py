@@ -33,17 +33,17 @@ SANS = "SF Pro Text, system-ui"
 
 STYLESHEET = [
     kit.stylesheet(plain=True),
-    rule(":root", family=SANS, size=11, line_height=1.18),
+    rule(":root", font_family=SANS, font_size=11, line_height=1.18),
     rule(".header", gap=8),
     rule(".title", line_height="normal", letter_spacing=-0.4),
     rule(".comparison", gap=18),
     rule(".label", ink=kit.PALETTE.foreground),
     rule(".eyebrow", ink=kit.PALETTE.foreground),
-    rule(".output", family=SANS, letter_spacing=0.5),
+    rule(".output", font_family=SANS, letter_spacing=0.5),
 ]
 CARD = [
     rule(".label", letter_spacing=1.3),
-    rule(".number", size=48, letter_spacing=-0.6),
+    rule(".number", font_size=48, letter_spacing=-0.6),
     rule(".panel", fill=PANEL, padding=var("gutter"), border_width=0, border_radius=0),
 ]
 
@@ -54,23 +54,23 @@ def property_row(words, **stated):
 
 
 def relative(size):
-    return box(text("1 em"), size=size, padding="1em", fill=PANEL)
+    return box(text("1 em"), font_size=size, padding="1em", fill=PANEL)
 
 
 def card(ink):
     return kit.well(
         text("FLOW THROUGH A TREE", classes="label"),
         row(text("18.4", classes="number"),
-            box(text("units / second", size=16), text("same inherited ink"), gap=5),
+            box(text("units / second", font_size=16), text("same inherited ink"), gap=5),
             box(flex_grow=1),
             box(width=42, height=42, stroke="currentcolor", stroke_width=1.5),
             box(width=42, height=42, fill="currentcolor"),
             gap=18, align_items="center"),
         text("The base inherits. ", span("This run changes only color. ", ink=TEAL),
-             span("A whole style stands alone.", family="Helvetica", size=12, ink=PALE)),
+             span("A whole style stands alone.", font_family="Helvetica", font_size=12, ink=PALE)),
         row(property_row("Parent accent"), property_row("Nearer override", accent=WARM), gap=22),
-        row(relative(9), relative(17), text("1.5 em of 14 px", size="1.5em"), gap=20, align_items="center"),
-        width=660, height=328, padding=24, gap=18, size=14, ink=ink, transition=FADE, stylesheet=CARD,
+        row(relative(9), relative(17), text("1.5 em of 14 px", font_size="1.5em"), gap=20, align_items="center"),
+        width=660, height=328, padding=24, gap=18, font_size=14, ink=ink, transition=FADE, stylesheet=CARD,
         variables={"accent": TEAL, "gutter": 12})
 
 
@@ -92,8 +92,8 @@ def adoption():
     swatch = box(width=38, height=38, fill=var("figure"))
     return kit.well(
         built_first,
-        row(swatch, text("The figure color is read where it lands.", size=13), gap=14, align_items="center"),
-        height=152, padding=24, gap=22, size=15, ink=TEAL, variables={"figure": WARM})
+        row(swatch, text("The figure color is read where it lands.", font_size=13), gap=14, align_items="center"),
+        height=152, padding=24, gap=22, font_size=15, ink=TEAL, variables={"figure": WARM})
 
 
 def nesting():
@@ -105,7 +105,7 @@ def nesting():
         line("No property set: var() gives its fallback"),
         line("A property set on the row reaches the swatch", accent=TEAL),
         line("The next row sets the same property for itself", accent=WARM),
-        height=152, padding=20, gap=10, size=14, ink=PALE)
+        height=152, padding=20, gap=10, font_size=14, ink=PALE)
 
 
 def scopes(pen):
@@ -145,7 +145,7 @@ class Cascade:
                            caption="A property set above reaches every box under it; one set nearer shadows it."),
             ),
             kit.comparison(
-                kit.figure(canvas(scopes, height=HEIGHT, fill=PANEL, size=14, ink=TEAL),
+                kit.figure(canvas(scopes, height=HEIGHT, fill=PANEL, font_size=14, ink=TEAL),
                            label="DRAW AGAIN", code="canvas(scopes)",
                            caption="Fresh shapes inherit the node's type and ink; the final dot shows the restored "
                                    "scope."),

@@ -138,7 +138,7 @@ def test_a_layout_told_an_element_was_stated_reads_there_all_it_was_stated_with(
         """Every element as tall as its type, as wide as it is opaque and as deep as what it shows is long."""
 
         def stated(self, placed, before):
-            placed.handle = Place(0, 0, 100 * placed.own.get("opacity", 1), placed.inherited["size"],
+            placed.handle = Place(0, 0, 100 * placed.own.get("opacity", 1), placed.inherited["font_size"],
                                   z=len(placed.shows or ""))
 
         def arrange(self, root, width, height):
@@ -150,17 +150,17 @@ def test_a_layout_told_an_element_was_stated_reads_there_all_it_was_stated_with(
     for size, opacity, words in ((20, 0.5, "a"), ("1.5rem", 0.7, "abc"), (30, 1, "")):
         fresh = Tree(100, 100, layout=Told())
         for each in (tree, fresh):
-            each.render(text(words, key="a", size=size, opacity=opacity))
+            each.render(text(words, key="a", font_size=size, opacity=opacity))
             each.lay_out()
         expected = (0, 0, 100 * opacity, 24 if size == "1.5rem" else size)
         assert tree.bounds("a") == fresh.bounds("a") == expected
         assert tree.find("a").place.z == fresh.find("a").place.z == len(words)
     # So it is of what is on its way, at each time the tree is told, and of what a mounted element is set to.
-    tree.render(text("", key="a", size=30, opacity=0, transition="1s linear"))
+    tree.render(text("", key="a", font_size=30, opacity=0, transition="1s linear"))
     for time, wide in ((0.0, 100), (0.5, 50), (1.0, 0)):
         tree.update(time)
         assert tree.bounds("a")[2] == wide
-    tree.find("a").set(size=40)
+    tree.find("a").set(font_size=40)
     tree.update(2.0)
     tree.update(3.0)
     assert tree.bounds("a")[3] == 40
@@ -176,12 +176,12 @@ def test_text_runs_round_the_outline_an_element_has_now_however_it_came_to_it(in
         return [line.left for line in tree.find("text").text.lines]
 
     def fresh(radius):
-        made = Tree(200, 200, family=instrument, size=10, line_height=1.0)
+        made = Tree(200, 200, font_family=instrument, font_size=10, line_height=1.0)
         made.render(described(radius))
         return lines(made)
 
     assert fresh(0) != fresh(20)
-    tree = Tree(200, 200, family=instrument, size=10, line_height=1.0)
+    tree = Tree(200, 200, font_family=instrument, font_size=10, line_height=1.0)
     for radius in (0, 20, "1em", 0):
         tree.render(described(radius))
         assert lines(tree) == fresh(radius)
@@ -232,7 +232,7 @@ def test_text_runs_round_an_outline_that_is_another_by_any_of_what_makes_it(inst
         return [line.left for line in tree.find("text").text.lines]
 
     def made():
-        return Tree(200, 200, family=instrument, size=10, line_height=1.0)
+        return Tree(200, 200, font_family=instrument, font_size=10, line_height=1.0)
 
     kept, found = made(), []
     for value in OUTLINES[which]:
@@ -242,7 +242,7 @@ def test_text_runs_round_an_outline_that_is_another_by_any_of_what_makes_it(inst
 
 
 def test_a_change_of_paint_beside_an_outline_in_ems_that_text_runs_round_arranges_nothing(instrument):
-    tree = Tree(200, 200, family=instrument, size=10)
+    tree = Tree(200, 200, font_family=instrument, font_size=10)
     for fill in ("red", "blue", "green"):
         tree.render(box(box(float="left", width=40, height=40, shape_outside="border-box", border_radius="1em", fill=fill),
                         text("aaa " * 30)))
@@ -359,7 +359,7 @@ def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_
 
 
 def test_a_layout_with_a_setting_every_element_takes_for_itself_is_refused_by_the_tree_naming_both():
-    for name in ("rotate", "fill", "opacity", "size", "ink", "key", "paint", "content", "classes", "stylesheet",
+    for name in ("rotate", "fill", "opacity", "font_size", "ink", "key", "paint", "content", "classes", "stylesheet",
                  "layout",
                  "options", "border", "border_left", "border_color", "outline", "transition", "starting_style"):
         class Fan(Placing):

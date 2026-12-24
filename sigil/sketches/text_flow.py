@@ -58,7 +58,7 @@ class TextFlow:
 
         # The title: one layout, its words arriving in turn as outlines.
         canvas.text_font(kit.SANS, 58)
-        canvas.text_style(weight=650, letter_spacing=-1.2)
+        canvas.text_style(font_weight=650, letter_spacing=-1.2)
         title = canvas.text_layout(TITLE)
         for index, word in enumerate(title.words):
             since = time - motion.stagger(index, "140ms", 0.15)
@@ -89,7 +89,7 @@ class TextFlow:
         disc = Path.circle(x, y, RADIUS)
         flow = typesetting.Flow(width, height).exclude(disc, MARGIN)
         canvas.text_font(kit.SANS, 17)
-        canvas.text_style(weight=400, letter_spacing=0, line_height=1.42)
+        canvas.text_style(font_weight=400, letter_spacing=0, line_height=1.42)
         body = canvas.text_layout(HYPHENATED, flow=flow)
         canvas.fill(kit.PALETTE.ash)
         canvas.text_align("left", "top")
@@ -104,7 +104,7 @@ class TextFlow:
             canvas.path(disc)
             canvas.no_stroke()
             canvas.text_font(kit.SANS, 13)
-            canvas.text_style(weight=600, letter_spacing=1.6, line_height=None)
+            canvas.text_style(font_weight=600, letter_spacing=1.6, line_height=None)
             canvas.fill(kit.PALETTE.cool)
             rim = Path.circle(x, y, RADIUS - 20).transformed(
                 (Transform.translate(x, y) @ Transform.rotate(-tau / 4) @ Transform.translate(-x, -y)).coefficients)

@@ -42,7 +42,7 @@ STYLESHEET = [
     rule(".comparison", gap=24),
     rule(".well", height=290, padding=14, gap=4),
     rule(".track", width=112, fill=FIGURE + "40"),
-    rule(".readout", size=11, letter_spacing=0.5, ink=FIGURE),
+    rule(".readout", font_size=11, letter_spacing=0.5, ink=FIGURE),
 ]
 
 
@@ -75,7 +75,7 @@ class DataSources:
                 ("ONLY COASTAL CITIES", "sqlite3 · WHERE coastal",
                  "The six largest coastal cities selected from the same table.", store.execute(COASTAL).fetchall()),
             ]
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, family="system-ui")
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, font_family="system-ui")
         self.tree.render(kit.stage(
             kit.comparison(
                 kit.figure(kit.well(answer(rows)), label=title, code=source, caption=note)

@@ -89,7 +89,7 @@ USED = [
 
 
 def cell(label: str, shown):
-    return box(shown, text(label, size=10.5, ink=PALETTE.ash, align="center", family=kit.MONO),
+    return box(shown, text(label, font_size=10.5, ink=PALETTE.ash, align="center", font_family=kit.MONO),
                gap=12, padding=(14, 8, 10), min_width=0, align_items="center", fill=PALETTE.cell, border_radius=8)
 
 
@@ -97,11 +97,11 @@ def cell(label: str, shown):
 class StockShapes:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([
-            text("Stock shapes", size=18, weight=600),
+            text("Stock shapes", font_size=18, font_weight=600),
             grid([cell(kit.source(call), drawn(call, stroked=False)) for call in FILLED],
                  [cell(kit.source(call), drawn(call, stroked=True)) for call in STROKED],
                  [cell(label, shown) for label, shown in USED],

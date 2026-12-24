@@ -99,30 +99,34 @@ SPECIMENS = [
     ("inside padding and a border", image(DIAL, width=80, height=64, fit="cover", border_radius=16, padding=6,
                                           border_width=2, border_color=PALETTE.foreground, fill=PALETTE.rule)),
 
-    ("text_shadow", text("Shadow", size=22, weight=700, text_shadow=Shadow(2, 2, color=PALETTE.rose))),
-    ("a blurred text_shadow", text("Glow", size=22, weight=700, text_shadow=Shadow(blur=8, color=PALETTE.sky))),
-    ("two text shadows", text("Echo", size=22, weight=700,
+    ("text_shadow", text("Shadow", font_size=22, font_weight=700, text_shadow=Shadow(2, 2, color=PALETTE.rose))),
+    ("a blurred text_shadow",
+     text("Glow", font_size=22, font_weight=700, text_shadow=Shadow(blur=8, color=PALETTE.sky))),
+    ("two text shadows", text("Echo", font_size=22, font_weight=700,
                               text_shadow=[Shadow(2, 2, color=PALETTE.rose), Shadow(4, 4, color=PALETTE.cool)])),
-    ("text_shadow, inherited", box(text("One"), text("Two"), text_shadow=Shadow(1.5, 1.5, color=PALETTE.rose), size=18)),
-    ("text in a turned box", box(text("Turned", size=16), padding=(4, 10), fill=PALETTE.rule, border_radius=6,
+    ("text_shadow, inherited",
+     box(text("One"), text("Two"), text_shadow=Shadow(1.5, 1.5, color=PALETTE.rose), font_size=18)),
+    ("text in a turned box", box(text("Turned", font_size=16), padding=(4, 10), fill=PALETTE.rule, border_radius=6,
                                  rotate="-12deg")),
     ("a canvas", canvas(disc, width=64, height=44)),
 
-    ("a span's weight and ink", text("Signal ", span("lost", weight=700, ink=PALETTE.rose), size=16)),
-    ("a span in a span", text("on ", span("channel ", span(3, ink=PALETTE.warm), underline=True), size=16)),
-    ("a span's size and family", text("from ", span("A", size=30, family=kit.MONO, italic=True), " to z", size=16)),
+    ("a span's weight and ink", text("Signal ", span("lost", font_weight=700, ink=PALETTE.rose), font_size=16)),
+    ("a span in a span", text("on ", span("channel ", span(3, ink=PALETTE.warm), underline=True), font_size=16)),
+    ("a span's size and family",
+     text("from ", span("A", font_size=30, font_family=kit.MONO, italic=True), " to z", font_size=16)),
     ("spans break as one paragraph", text("One ", span("paragraph", ink=PALETTE.sky), " breaks where ",
-                                          span("the line", weight=700), " ends", size=13, width=110, align="center")),
-    ("a shadow under every span", text("Cast ", span("by all", ink=PALETTE.warm), size=18, weight=700,
+                                          span("the line", font_weight=700), " ends", font_size=13, width=110,
+                                          align="center")),
+    ("a shadow under every span", text("Cast ", span("by all", ink=PALETTE.warm), font_size=18, font_weight=700,
                                        text_shadow=Shadow(2, 2, color=PALETTE.rose))),
     ("writing_mode vertical-rl", text("\u7e26\u66f8\u304d\u306e\u6587\u7ae0\u3001", span("sigil", ink=PALETTE.warm),
-                                      size=14, height=62, writing_mode="vertical-rl", family=CJK)),
+                                      font_size=14, height=62, writing_mode="vertical-rl", font_family=CJK)),
 ]
 
 
 def cell(label: str, shown: Element) -> Element:
     return box(box(shown, flex_grow=1, align_items="center", justify_content="center"),
-               text(label, size=11, ink=PALETTE.ash, align="center"),
+               text(label, font_size=11, ink=PALETTE.ash, align="center"),
                gap=8, padding=10, fill=PALETTE.cell, border_radius=8)
 
 
@@ -130,11 +134,11 @@ def cell(label: str, shown: Element) -> Element:
 class ElementsSpecimen:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([
-            text("What an element is painted with", size=18, weight=600),
+            text("What an element is painted with", font_size=18, font_weight=600),
             grid((cell(label, shown) for label, shown in SPECIMENS),
                  grid_template_columns=f"repeat({COLUMNS}, 1fr)", grid_auto_rows="1fr", gap=10, flex_grow=1),
         ])

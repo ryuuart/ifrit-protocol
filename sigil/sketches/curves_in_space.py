@@ -32,7 +32,7 @@ def tape() -> Graphics:
     drawn.clear(PALETTE.warm)
     drawn.fill(PALETTE.background)
     for start in (0, drawn.width / 2):
-        drawn.text(WORDS, start + 12, 46, size=40, family=kit.SANS)
+        drawn.text(WORDS, start + 12, 46, font_size=40, font_family=kit.SANS)
     return drawn
 
 

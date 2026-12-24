@@ -40,8 +40,8 @@ LEFT, TOP, ACROSS, DOWN = 44, 84, 584, 104
 @sketch(size=(1200, 736), capture_at=0.42)
 class GlyphEffects:
     def setup(self):
-        self.tinted = text.layout("Lit word by word", family=kit.SANS, size=36, weight=600)
-        self.lines = [text.layout(line, family=kit.SANS, size=36, weight=600) for line, _, _ in MOVES]
+        self.tinted = text.layout("Lit word by word", font_family=kit.SANS, font_size=36, font_weight=600)
+        self.lines = [text.layout(line, font_family=kit.SANS, font_size=36, font_weight=600) for line, _, _ in MOVES]
 
     def draw(self):
         canvas = self.context.canvas
@@ -67,7 +67,8 @@ class GlyphEffects:
 
         x, y = self.corner(len(MOVES) + 1)
         canvas.fill(PALETTE.figure)
-        canvas.text(text.layout(glyphs.scramble("ACCESS GRANTED", time, duration=0.2), family=kit.MONO, size=34),
+        canvas.text(text.layout(glyphs.scramble("ACCESS GRANTED", time, duration=0.2), font_family=kit.MONO,
+                                font_size=34),
                     x, y + 34)
         self.label('scramble("ACCESS GRANTED", time, duration=0.2)', x, y)
 

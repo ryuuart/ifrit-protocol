@@ -376,10 +376,10 @@ REACHED = {
     "a rule of an element": (lambda level: box(square(classes="x"), stylesheet=rule(".x", fill=level)), None),
     "a variable": (lambda level: box(square(fill=var("level")), variables={"level": level}), None),
     "a variable past an element with a type of its own": (
-        lambda level: box(box(square(fill=var("level")), size=20), variables={"level": level}), None),
+        lambda level: box(box(square(fill=var("level")), font_size=20), variables={"level": level}), None),
     "a variable past an element with one of its own": (
         lambda level: box(box(square(fill=var("level")), variables={"other": 1}), variables={"level": level}), None),
-    "a variable a rule states": (lambda level: box(box(square(fill=var("level")), size=20), classes="x"),
+    "a variable a rule states": (lambda level: box(box(square(fill=var("level")), font_size=20), classes="x"),
                                  lambda level: dict(stylesheet=rule(".x", variables={"level": level}))),
     "a variable of the surface": (lambda level: square(fill=var("level")), lambda level: dict(variables={"level": level})),
     "a fallback": (lambda level: square(fill=var("level", level)), None),
@@ -429,10 +429,10 @@ def test_a_shape_fitted_to_a_box_that_is_written_anew_is_the_one_before_until_it
 def test_a_function_that_moves_a_text_and_cannot_be_hashed_is_asked_again_at_each_description(instrument):
     levels = [0.2]
     describe = lambda: text("ab", move=Leveled(levels, None, {"tint": "#ff0000"}))
-    kept = Tree(40, 40, family=instrument)
+    kept = Tree(40, 40, font_family=instrument)
     before = kept.picture(describe()).transcript()
     levels.append(0.9)
-    assert kept.picture(describe()).transcript() == Tree(40, 40, family=instrument).picture(
+    assert kept.picture(describe()).transcript() == Tree(40, 40, font_family=instrument).picture(
         describe()).transcript() != before
 
 

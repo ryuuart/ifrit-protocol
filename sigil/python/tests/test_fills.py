@@ -221,7 +221,7 @@ def test_a_fill_paints_shapes_outlines_text_and_elements(needs_device, instrumen
 
     def letters(canvas, paint):
         canvas.fill(paint)
-        canvas.text("MMM", 4, 50, size=48, family=instrument)
+        canvas.text("MMM", 4, 50, font_size=48, font_family=instrument)
 
     def shown(maker):
         return drawn(maker)[..., :3].reshape(-1, 3)

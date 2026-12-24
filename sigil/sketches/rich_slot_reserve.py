@@ -20,7 +20,8 @@ from sigil.text import InlineBox, layout
 
 MEASURE = 288
 INK, CHIP, BAND = "#d9dee6", "#e08757", "#263340"
-TYPE = {"family": "system-ui", "size": 14, "letter_spacing": 0.15}  # Spaced as the interface face asks at this size.
+# Spaced as the interface face asks at this size.
+TYPE = {"font_family": "system-ui", "font_size": 14, "letter_spacing": 0.15}
 
 SLOT = "\ufffc"
 PLACE = f"Place {SLOT} into the line. It moves with the words and keeps its full width when the paragraph wraps."
@@ -33,12 +34,12 @@ ASCENT, DESCENT = LINE.baseline, LINE.height - LINE.baseline
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".header", gap=8),
-    rule(".title", letter_spacing=-0.4, variations="'opsz' 20"),
+    rule(".title", letter_spacing=-0.4, font_variation_settings="'opsz' 20"),
     rule(".content, .section", gap=26),
-    rule(".heading", size=9.5, letter_spacing=1.6),
-    rule(".heading, .code", family="Menlo, monospace"),
+    rule(".heading", font_size=9.5, letter_spacing=1.6),
+    rule(".heading, .code", font_family="Menlo, monospace"),
     rule(".hairline", display="none"),
     rule(".comparison", gap=18),
     rule(".well", padding=20),
@@ -49,7 +50,7 @@ def slotted(width, height, drop):
     """The paragraph with a box in its line, the box's foot ``drop`` below the baseline."""
     above, below = max(ASCENT, height - drop), max(DESCENT, drop)
     # The slot has no height, so that its line opens no further than the others, and the letter spacing ends it.
-    setting = layout(PLACE, width=MEASURE, line_height=(above + below) / TYPE["size"],
+    setting = layout(PLACE, width=MEASURE, line_height=(above + below) / TYPE["font_size"],
                      inline_boxes=[InlineBox(width - TYPE["letter_spacing"], 0)], **TYPE)
     [slot] = setting.inline_boxes
 

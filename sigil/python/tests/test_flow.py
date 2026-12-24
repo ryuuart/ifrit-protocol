@@ -12,7 +12,7 @@ WORDS = "aaa " * 40
 @pytest.fixture
 def tree(instrument):
     # A word and the space after it advance 21, and a line is 10 tall.
-    return Tree(200, 400, family=instrument, size=10, line_height=1.0)
+    return Tree(200, 400, font_family=instrument, font_size=10, line_height=1.0)
 
 
 def starts(tree, key):
@@ -272,7 +272,7 @@ def test_a_column_rule_stands_in_the_middle_of_each_gap_between_columns_that_hol
 
 
 def test_a_rule_states_what_flows_as_an_element_does(instrument):
-    tree = Tree(200, 100, family=instrument, size=10, line_height=1.0,
+    tree = Tree(200, 100, font_family=instrument, font_size=10, line_height=1.0,
                 stylesheet=[rule(".figure", float="left", width=40, height=20),
                             rule(".body", column_rule="2px solid red")])
     tree.render(box(box(classes="figure"), text(WORDS, key="text", classes="body", column_count=2, column_gap=10)))
@@ -306,7 +306,7 @@ def test_a_tree_described_many_times_flows_as_one_described_once(instrument):
                        wrap_flow=chance.choice(["both", "start", "end"]), **shape)
         return box(key=key, float=chance.choice(["left", "right"]), clear=clear, **shape)
 
-    settled = dict(family=instrument, size=10, line_height=1.0)
+    settled = dict(font_family=instrument, font_size=10, line_height=1.0)
     tree = Tree(240, 600, **settled)
     for _ in range(150):
         described = [text("bbb " * chance.randint(1, 60), key="source", flow_into="one"),
@@ -391,7 +391,7 @@ def test_texts_share_a_line_whether_or_not_one_stands_after_a_float_or_a_clear(t
             for gap in (0, 4):
                 other = box(floated(key="elsewhere")) if elsewhere else None
                 tree.render([row(box(held, width=150, display="flex", gap=gap, key="held"),
-                                 text("b", key="big", size=20), align_items="baseline"), other])
+                                 text("b", key="big", font_size=20), align_items="baseline"), other])
                 lines = [tree.bounds(key)[1] + tree.find(key).text.baseline for key in ("small", "big")]
                 assert lines[0] == pytest.approx(lines[1], abs=1.0), (name, gap, elsewhere)
                 found = tree.bounds("small")[1] - tree.bounds("held")[1]
@@ -401,7 +401,7 @@ def test_texts_share_a_line_whether_or_not_one_stands_after_a_float_or_a_clear(t
 def test_an_element_that_no_longer_floats_stands_where_a_new_tree_puts_it(instrument):
     before = [text("a"), text("aaa aaa aaa aaa aaa", key="text", float="left")]
     after = [text("aaa aaa aaa aaa aaa", key="text")]
-    kept, new = (Tree(97.3, 240, family=instrument, size=10, line_height=1.0) for _ in range(2))
+    kept, new = (Tree(97.3, 240, font_family=instrument, font_size=10, line_height=1.0) for _ in range(2))
     kept.render(before)
     assert kept.bounds("text")[1] == 10
     kept.render(after)
@@ -421,7 +421,7 @@ def beside(*children, **declared):
      [grid(text("a"), beside(text("a", key="text"), text("a", float="left")), grid_template_columns="1fr auto")]),
 ])
 def test_text_beside_a_float_settles_where_it_does_in_a_new_tree(instrument, before, after):
-    kept, new = (Tree(320, 240, family=instrument, size=10, line_height=1.0) for _ in range(2))
+    kept, new = (Tree(320, 240, font_family=instrument, font_size=10, line_height=1.0) for _ in range(2))
     kept.render(before)
     kept.lay_out()
     for tree in (kept, new):
@@ -435,7 +435,7 @@ def test_a_region_with_nothing_left_to_show_is_as_wide_as_in_a_new_tree_when_the
         return row(text(flow_from="story", key="first"), text(words, flow_into="story"),
                    text(flow_from="story", key="second"))
 
-    kept, new = (Tree(320, 240, family=instrument, size=10, line_height=1.0) for _ in range(2))
+    kept, new = (Tree(320, 240, font_family=instrument, font_size=10, line_height=1.0) for _ in range(2))
     kept.render(described("a"))
     kept.lay_out()
     for tree in (kept, new):

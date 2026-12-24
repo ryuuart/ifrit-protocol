@@ -156,8 +156,8 @@ def test_a_tree_counts_the_work_it_does():
     assert tree.counts - before == Counts(recorded=3)
 
 
-CARDS = [rule(":root", size="12pt"), rule(".card", padding="0.5em", gap="0.25rem", fill="#203040"),
-         rule(".title", size="1.5em", weight=700)]
+CARDS = [rule(":root", font_size="12pt"), rule(".card", padding="0.5em", gap="0.25rem", fill="#203040"),
+         rule(".title", font_size="1.5em", font_weight=700)]
 
 
 def cards(titles={}, **first):
@@ -285,7 +285,7 @@ def test_whatever_one_thing_an_element_deep_in_a_description_states_otherwise_is
     ]
 
     def made():
-        return Tree(60, 40, family=instrument, size=10, ink="#ffffff", stylesheet=stylesheet)
+        return Tree(60, 40, font_family=instrument, font_size=10, ink="#ffffff", stylesheet=stylesheet)
 
     for number, (first, second) in enumerate(changes):
         tree, afresh = made(), made()
@@ -491,7 +491,8 @@ def test_an_element_whose_kind_is_volatile_is_asked_its_size_in_a_part_that_did_
 
 def test_a_change_in_what_an_element_passes_down_states_what_is_in_it_with_the_new_value():
     def described(size=10, stylesheet=None):
-        return [box(text("a", key="inside", letter_spacing="0.5em"), key="outer", size=size, stylesheet=stylesheet),
+        return [box(text("a", key="inside", letter_spacing="0.5em"), key="outer", font_size=size,
+                    stylesheet=stylesheet),
                 box(text("b", key="beside"), key="sibling")]
 
     tree = Tree(200, 100)
@@ -514,7 +515,7 @@ def test_a_change_in_what_an_element_passes_down_states_what_is_in_it_with_the_n
 def test_setting_an_element_states_it_alone_unless_what_it_passes_down_changed_and_arranges_for_layout_alone():
     for count in (3, 300):
         tree = Tree(1000, 1000, stylesheet=CARDS)
-        tree.render(grid((box(text(f"{index}"), key=index, classes="card", size=12) for index in range(count)),
+        tree.render(grid((box(text(f"{index}"), key=index, classes="card", font_size=12) for index in range(count)),
                          grid_template_columns="repeat(10, 1fr)"))
         tree.lay_out()
         card = tree.find(1)
@@ -961,7 +962,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
             # Not declared at all, so a rule that fills fills it: None would take the rule's fill back.
             del declared["fill"]
         return box(text(knobs["titles"].get(key, f"card {key}"), indent=knobs["indent"] if key == "a" else 0.0),
-                   text("body", size=8), **declared)
+                   text("body", font_size=8), **declared)
 
     def described(knobs):
         cards = (card(knobs, key) for key in knobs["order"])
@@ -972,7 +973,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
                     box(width=16, height=16, paint=echo), gap=4)]
 
     def made(knobs, actions):
-        tree = Tree(*knobs["size"], family=instrument, size=10, fill="#101820", stylesheet=stylesheet)
+        tree = Tree(*knobs["size"], font_family=instrument, font_size=10, fill="#101820", stylesheet=stylesheet)
         tree.render(described(knobs))
         for action in actions:
             action(tree)
@@ -1025,7 +1026,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
         "a set of a fill": acted(lambda tree: tree.find("d").set(fill="#208020")),
         "a set of a width": acted(lambda tree: tree.find("d").set(width=60)),
         "a class toggled": described_anew(lit="c"),
-        "the root's type size": acted(lambda tree: tree.root.set(size=14)),
+        "the root's type size": acted(lambda tree: tree.root.set(font_size=14)),
         "a resize": resized(300, 130),
         "a canvas that draws otherwise": shaded(canvas="#0000ff"),
         "a dash a step sets": shaded(dash=(3, 2)),
@@ -1044,11 +1045,11 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
 
 
 def test_what_is_mounted_is_changed_in_place_with_no_new_description(instrument):
-    tree = Tree(200, 100, family=instrument, size=10, line_height=1.0)
+    tree = Tree(200, 100, font_family=instrument, font_size=10, line_height=1.0)
     tree.render(row(box(text("abc", key="label"), key="a", width=30, height=20), box(key="b", width=30, height=20)))
     a, label = tree.find("a"), tree.find("label")
 
-    a.set(width=50, fill="#ff0000", size=20)
+    a.set(width=50, fill="#ff0000", font_size=20)
     assert tree.find("a") is a and tree.bounds("a") == (0, 0, 50, 20)
     assert tree.bounds("b") == (50, 0, 30, 20)
     # The type an element states reaches the text in it.
@@ -1056,7 +1057,7 @@ def test_what_is_mounted_is_changed_in_place_with_no_new_description(instrument)
     assert [line.width for line in label.text.lines] == [36]
     assert "#ff0000" in tree.paint().transcript()
 
-    label.set(content="abcde", size=10)
+    label.set(content="abcde", font_size=10)
     assert label.text.text == "abcde" and [line.width for line in label.text.lines] == [30]
     assert label.bounds == (0, 0, 50, 10)
     # Taking a declaration back leaves what was changed inside the element as it is.
@@ -1072,10 +1073,12 @@ def test_what_is_mounted_is_changed_in_place_with_no_new_description(instrument)
 
 
 def test_none_says_nothing_so_what_a_rule_or_the_element_round_it_states_shows_through(instrument):
-    ruled = rule(".track", ink="#e6edf3", size=20, letter_spacing="0.1em", fill="#203040", border="2px solid #ff0000",
-                 padding_left=7, width=90, rotate=0.1, variables=dict(accent="#00ff00"), box_shadow=Shadow(0, 2, 4))
+    ruled = rule(".track", ink="#e6edf3", font_size=20, letter_spacing="0.1em", fill="#203040",
+                 border="2px solid #ff0000", padding_left=7, width=90, rotate=0.1, variables=dict(accent="#00ff00"),
+                 box_shadow=Shadow(0, 2, 4))
     # One of each group: type, paint, settings of the layout, and what each kind declares of its own.
-    stated = dict(ink="#ff00ff", size=11, letter_spacing=3, fill=var("accent", "#0000ff"), border="5px dashed #0000ff",
+    stated = dict(ink="#ff00ff", font_size=11, letter_spacing=3, fill=var("accent", "#0000ff"),
+                  border="5px dashed #0000ff",
                   border_top_width=1, padding=1, width=60, rotate=0.4, variables=dict(accent="#ffff00"),
                   box_shadow=Shadow(0, 0, 9), transition="opacity 1s")
     makes = [(partial(text, "one", key="one", classes="track"), rule("text", text_box_trim="trim-both"),
@@ -1083,7 +1086,7 @@ def test_none_says_nothing_so_what_a_rule_or_the_element_round_it_states_shows_t
              (partial(Element, GAUGE, "one", key="one", classes="track"), rule("gauge", level=0.75), dict(level=0.25))]
 
     def shown(stylesheet, element, *restated):
-        tree = Tree(120, 60, family=instrument, ink="#808080", stylesheet=stylesheet)
+        tree = Tree(120, 60, font_family=instrument, ink="#808080", stylesheet=stylesheet)
         tree.render(row(element))
         placed = tree.find("one")
         for again in restated:
@@ -1205,9 +1208,10 @@ def test_a_tree_is_not_described_while_it_paints_or_lays_out():
 
 def test_a_variable_stated_otherwise_reaches_whatever_takes_it_on_a_kept_tree(instrument):
     def described(accent="#ff8000", gutter=4, inner=None, **declared):
-        return box(box(text("ab", ink=var("accent"), size=8), box(width=8, height=8, fill=var("accent", "#808080")),
+        return box(box(text("ab", ink=var("accent"), font_size=8),
+                       box(width=8, height=8, fill=var("accent", "#808080")),
                        padding=var("gutter"), key="held", variables=inner),
-                   variables=dict(accent=accent, gutter=gutter), family=instrument, **declared)
+                   variables=dict(accent=accent, gutter=gutter), font_family=instrument, **declared)
 
     each_shown([described(), described("#0080ff"), described("#0080ff", 9), described("#0080ff", 9, dict(accent="#0f0")),
                 described("#111", 9, dict(accent="#0f0")), described("#111", 9), described(None, None),
@@ -1319,8 +1323,8 @@ def test_matching_costs_a_lookup_and_an_equal_stylesheet_built_anew_each_frame_i
     assert (readings, parsings) == ([0.5], [".faded"])
     monkeypatch.undo()
 
-    many = Stylesheet(rule(f".class{index}", size=index) for index in range(1000))
-    many = Stylesheet(many, rule("text", ink="#ff0000"), rule(":root", size=12))
+    many = Stylesheet(rule(f".class{index}", font_size=index) for index in range(1000))
+    many = Stylesheet(many, rule("text", ink="#ff0000"), rule(":root", font_size=12))
     # An element is looked up by its classes, its kind and whether it is the root, never against every rule.
     assert len(list(many._candidates("text", frozenset({"class5"}), False))) == 2
     assert len(list(many._candidates("box", frozenset(), True))) == 1

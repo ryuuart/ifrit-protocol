@@ -121,7 +121,7 @@ class _State:
         self.dash: tuple[float, ...] | None = None
         self.dash_offset: float = 0.0
         self.transform: Transform = IDENTITY
-        self.type: dict = {"size": 16.0}
+        self.type: dict = {"font_size": 16.0}
         self.align: tuple[str, str] = ("left", "baseline")
         self.even_odd: bool = False
 
@@ -776,16 +776,16 @@ class Graphics:
     def text_font(self, family: str, size: float | None = None) -> None:
         """The family text is set in, as a CSS family list."""
         # The type is replaced, never changed in place, so a saved state keeps the one it had.
-        typed = {**self._state.type, "family": family}
+        typed = {**self._state.type, "font_family": family}
         if size is not None:
-            typed["size"] = float(size)
+            typed["font_size"] = float(size)
         self._state.type = typed
 
     def text_size(self, size: float) -> None:
-        self._state.type = {**self._state.type, "size": float(size)}
+        self._state.type = {**self._state.type, "font_size": float(size)}
 
     def text_style(self, **style) -> None:
-        """Sets any of the text style properties: weight, italic, letter_spacing and the rest."""
+        """Sets any of the text style properties: font_weight, italic, letter_spacing and the rest."""
         typed = dict(self._state.type)
         for name, value in style.items():
             if name not in typesetting.STYLE or name == "color":

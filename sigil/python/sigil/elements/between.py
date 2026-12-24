@@ -57,7 +57,7 @@ _UNSTATED = {
     "offset_distance": (0.0, False), "offset_rotate": (True, 0.0), "filter": (), "backdrop_filter": (),
     "object_position": _CENTRE,
     "fill": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
-    "letter_spacing": 0.0, "word_spacing": 0.0, "weight": 400.0, "stretch": 1.0,
+    "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
     "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",
     "flex_grow": "0", "flex_shrink": "1", "z_index": "0",
@@ -66,9 +66,9 @@ _UNSTATED = {
 _SIDE = re.compile(r"(margin|padding)_(?:top|right|bottom|left)$")
 
 # The least and the most a declaration's number may be.
-_LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "size": 0.0, "line_height": 0.0, "stretch": 0.0,
-          "weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
-_MOST = {"opacity": 1.0, "weight": 1000.0}
+_LEAST = {"opacity": 0.0, "blur": 0.0, "border_radius": 0.0, "font_size": 0.0, "line_height": 0.0, "font_stretch": 0.0,
+          "font_weight": 1.0, "outline_width": 0.0, "stroke_width": 0.0, "stroke_dasharray": 0.0}
+_MOST = {"opacity": 1.0, "font_weight": 1000.0}
 # The settings whose numbers are zero or more.
 _UNSIGNED = re.compile(r"(?:(?:min_|max_|line_)?(?:width|height)|padding.*|border.*_width|.*gap|flex_.*|"
                        r"grid_(?:template|auto)_.*)$")
@@ -124,7 +124,9 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
         counted = _numbers(start, end, 1.0)
         return None if counted is None else lambda amount: math.floor(counted(amount) + 0.5)
     if isinstance(start, str) and isinstance(end, str):
-        return None if name in ("family", "features") or _LINES.match(name) else _text(name, start, end)
+        if name in ("font_family", "font_feature_settings") or _LINES.match(name):
+            return None
+        return _text(name, start, end)
     return _numbers(start, end, _LEAST.get(name, -math.inf), _MOST.get(name, math.inf))
 
 

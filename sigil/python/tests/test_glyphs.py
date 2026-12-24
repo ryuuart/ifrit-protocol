@@ -18,7 +18,7 @@ def near(move: Move, other: Move) -> bool:
 
 
 def test_a_layout_splits_into_pieces_that_leave_white_space_out_and_stand_where_it_has_them(instrument):
-    layout = text.layout("ab cd\nef", size=10, family=instrument)
+    layout = text.layout("ab cd\nef", font_size=10, font_family=instrument)
     for by, held in (("glyphs", ["a", "b", "c", "d", "e", "f"]), ("words", ["ab", "cd", "ef"]),
                      ("lines", ["abcd", "ef"])):
         pieces = glyphs.split(layout, by)
@@ -31,38 +31,38 @@ def test_a_layout_splits_into_pieces_that_leave_white_space_out_and_stand_where_
 
 
 def test_a_layout_is_split_once_and_only_by_what_it_has(instrument):
-    layout = text.layout("ab", size=10, family=instrument)
+    layout = text.layout("ab", font_size=10, font_family=instrument)
     assert glyphs.split(layout, "words") is glyphs.split(layout, "words")
     with pytest.raises(ValueError, match="'letters' is not what a text splits by: use glyphs, words or lines"):
         glyphs.split(layout, "letters")
 
 
 def test_a_word_broken_over_two_lines_is_a_piece_in_each(instrument):
-    layout = text.layout("aaaa\u00adbbbb", size=10, width=35, family=instrument)
+    layout = text.layout("aaaa\u00adbbbb", font_size=10, width=35, font_family=instrument)
     assert len(layout.lines) == 2
     assert [piece.glyphs[0].line for piece in glyphs.split(layout, "words")] == [0, 1]
 
 
 def test_a_piece_knows_its_word_and_its_place_in_it(instrument):
-    layout = text.layout(" ab cde\nx\u0301y", size=10, family=instrument)
+    layout = text.layout(" ab cde\nx\u0301y", font_size=10, font_family=instrument)
     assert [(piece.word, piece.index_in_word) for piece in glyphs.split(layout)] == [
         (0, 0), (0, 1), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1)]
-    words = glyphs.split(text.layout("ab cde f", size=10, family=instrument), "words")
+    words = glyphs.split(text.layout("ab cde f", font_size=10, font_family=instrument), "words")
     assert [(piece.word, piece.index_in_word) for piece in words] == [(0, 0), (1, 0), (2, 0)]
     # A word broken over two lines is one word still, and its letters go on being counted.
-    broken = text.layout("aaaa\u00adbbbb", size=10, width=35, family=instrument)
+    broken = text.layout("aaaa\u00adbbbb", font_size=10, width=35, font_family=instrument)
     letters = glyphs.split(broken)
     assert {piece.word for piece in letters} == {0}
     assert [piece.index_in_word for piece in letters] == list(range(len(letters)))
 
 
 def test_a_letter_and_its_mark_are_one_piece(instrument):
-    layout = text.layout("x\u0301y", size=10, family=instrument)
+    layout = text.layout("x\u0301y", font_size=10, font_family=instrument)
     assert [piece.glyphs[0].cluster for piece in glyphs.split(layout)] == [0, 1]
 
 
 def test_a_column_of_vertical_text_boxes_its_pieces_down_the_column(instrument):
-    layout = text.layout("ab", size=10, height=40, family=instrument, writing_mode="vertical-rl")
+    layout = text.layout("ab", font_size=10, height=40, font_family=instrument, writing_mode="vertical-rl")
     first, second = glyphs.split(layout)
     assert first.box.height == pytest.approx(6.0) and second.box.y == pytest.approx(first.box.y + 6.0)
     assert (first.box.x, first.box.width) == pytest.approx((layout.lines[0].left, layout.lines[0].width))
@@ -70,7 +70,7 @@ def test_a_column_of_vertical_text_boxes_its_pieces_down_the_column(instrument):
 
 def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
     def boxed(content, **style) -> list:
-        layout = text.layout(content, size=20, family="Sigil Instrument Han Sans, Sigil Instrument Sans",
+        layout = text.layout(content, font_size=20, font_family="Sigil Instrument Han Sans, Sigil Instrument Sans",
                              writing_mode="vertical-rl", **style)
         pieces = glyphs.split(layout)
         for piece in pieces:
@@ -89,7 +89,7 @@ def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
 
 
 def test_a_piece_moves_about_its_own_centre_as_css_orders_its_transforms(instrument):
-    piece = glyphs.split(text.layout("ab cd", size=10, family=instrument), "words")[1]
+    piece = glyphs.split(text.layout("ab cd", font_size=10, font_family=instrument), "words")[1]
     middle, glyph = piece.box.center, piece.glyphs[0]
     turned = piece.placed(Move((3, 4), rotate=math.pi / 2, scale=(2, 1)))[0].transform
     # Scaled along x first, then turned a quarter clockwise, then carried.
@@ -100,7 +100,7 @@ def test_a_piece_moves_about_its_own_centre_as_css_orders_its_transforms(instrum
 
 
 def test_a_piece_moves_about_the_point_of_its_box_that_it_is_told(instrument):
-    piece = glyphs.split(text.layout("ab cd", size=10, family=instrument), "words")[1]
+    piece = glyphs.split(text.layout("ab cd", font_size=10, font_family=instrument), "words")[1]
     box, glyph = piece.box, piece.glyphs[0]
     baseline = piece.layout.lines[0].baseline
 
@@ -126,15 +126,16 @@ def test_a_piece_moves_about_the_point_of_its_box_that_it_is_told(instrument):
 
 
 def test_the_baseline_of_a_column_is_a_place_across_it(instrument):
-    piece = glyphs.split(text.layout("ab", size=10, height=40, family=instrument, writing_mode="vertical-rl"))[1]
+    piece = glyphs.split(text.layout("ab", font_size=10, height=40, font_family=instrument,
+                                     writing_mode="vertical-rl"))[1]
     where = piece.placed(Move(scale=0), transform_origin="baseline")[0].transform.apply(0, 0)
     assert where == pytest.approx((piece.layout.lines[0].baseline, piece.box.center.y))
 
 
 def test_the_box_of_every_piece_of_a_column_holds_its_letters(instrument):
     def pieces(content, **style):
-        return glyphs.split(text.layout(content, size=10, writing_mode="vertical-rl",
-                                        family=f"'Sigil Instrument Han Sans', '{instrument}'", **style))
+        return glyphs.split(text.layout(content, font_size=10, writing_mode="vertical-rl",
+                                        font_family=f"'Sigil Instrument Han Sans', '{instrument}'", **style))
 
     justified = dict(height=100, align="justify", text_align_last="justify", text_justify="inter-character")
     box = [text.InlineBox(5, 10)]
@@ -167,7 +168,7 @@ def test_two_moves_add_and_a_part_of_one_is_it_times_a_number():
 
 
 def test_a_move_leans_as_css_composes_its_shears(instrument):
-    piece = glyphs.split(text.layout("a", size=10, family=instrument))[0]
+    piece = glyphs.split(text.layout("a", font_size=10, font_family=instrument))[0]
     middle, glyph = piece.box.center, piece.glyphs[0]
 
     def about(shape: Transform) -> tuple:
@@ -194,13 +195,14 @@ def test_an_angle_of_a_move_may_be_text_and_no_part_of_a_move_is_more_than_opaqu
 
 
 def test_a_ligature_is_one_piece_until_ligatures_are_off(instrument):
-    counts = [len(glyphs.split(text.layout("office", size=10, family=instrument, features=features)))
+    counts = [len(glyphs.split(text.layout("office", font_size=10, font_family=instrument,
+                                           font_feature_settings=features)))
               for features in ("", '"liga" 0')]
     assert counts[0] < counts[1] == 6
 
 
 def test_a_piece_is_drawn_as_the_pen_draws_its_glyphs_and_faded_as_one(instrument):
-    layout = text.layout("ab", size=10, family=instrument)
+    layout = text.layout("ab", font_size=10, font_family=instrument)
     word, = glyphs.split(layout, "words")
 
     def drawn(draw) -> str:
@@ -233,7 +235,7 @@ def alike(one: np.ndarray, other: np.ndarray, most: int = 2) -> bool:
 
 
 def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_with_it(instrument):
-    layout = text.layout("ab", size=30, family=instrument)
+    layout = text.layout("ab", font_size=30, font_family=instrument)
     word, = glyphs.split(layout, "words")
     move = Move((4, 2), rotate=0.2, scale=(1.4, 0.8))
     paint = Gradient.linear(0, 0, 60, 0, [(0, "blue"), (1, "lime")])
@@ -270,7 +272,7 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
 
 
 def test_a_stroke_is_over_the_fill_or_by_its_paint_order_under_it(instrument):
-    layout = text.layout("a", size=30, family=instrument)
+    layout = text.layout("a", font_size=30, font_family=instrument)
     piece, = glyphs.split(layout)
 
     def drawn(**options) -> np.ndarray:
@@ -299,7 +301,7 @@ def test_a_stroke_is_over_the_fill_or_by_its_paint_order_under_it(instrument):
 
 
 def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
-    layout = text.layout("a", size=30, family=instrument)
+    layout = text.layout("a", font_size=30, font_family=instrument)
     piece, = glyphs.split(layout)
     stops, tint = [(0, "#fffbf3"), (0.5, "#80a0ff"), (1, "#d9c8ae80")], "#ff7a59"
     move = Move((3, 1), rotate=0.3, scale=1.2)
@@ -330,14 +332,14 @@ def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
 
 
 def test_a_piece_is_painted_with_a_composition_as_the_pen_paints_with_one(instrument):
-    piece, = glyphs.split(text.layout("a", size=30, family=instrument))
+    piece, = glyphs.split(text.layout("a", font_size=30, font_family=instrument))
     ground, pen = solid("lime"), Graphics(80, 50)
     piece.draw(pen, 5, 3, paint=ground, stroke=(ground, 2))
     assert [shown[1] for shown in pen._shows] == [ground]
 
 
 def test_glyphs_placed_by_hand_are_painted_with_a_composition_each_may_hold(instrument):
-    layout, ground = text.layout("ab", size=30, family=instrument), solid("lime")
+    layout, ground = text.layout("ab", font_size=30, font_family=instrument), solid("lime")
     placed = [layout.rest(glyph)._replace(paint=ground) for glyph in layout.glyphs]
     pen = Graphics(80, 50)
     pen.glyphs(layout, placed, 5, 3)

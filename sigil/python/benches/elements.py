@@ -72,11 +72,11 @@ from sigil.elements import Shadow, Tree, box, paint, row, rule, text
 from sigil.signals import signal
 
 STYLESHEET = [
-    rule(":root", size="10pt", ink="#e6edf3"),
+    rule(":root", font_size="10pt", ink="#e6edf3"),
     rule(".card", width="9rem", padding="0.75em", gap="0.25rem", fill="#203040",
          border_width=1, border_color="#5a6b7d", border_radius=8),
     rule(".raised", box_shadow=Shadow(0, 4, 12, color="#00000066")),
-    rule(".title", size="1.25em", weight=700),
+    rule(".title", font_size="1.25em", font_weight=700),
 ]
 
 
@@ -109,7 +109,7 @@ def lines(rows, columns):
 
 def panels(rows, columns):
     """Rows of panels of small print."""
-    return [row((box(text("signal steady and level " * 13, size=8), key=column, width=148, height=132, padding=6,
+    return [row((box(text("signal steady and level " * 13, font_size=8), key=column, width=148, height=132, padding=6,
                      fill=f"#{40 + (line * columns + column) * 37 % 60:02x}3a50")
                  for column in range(columns)), key=f"row {line}", gap=6)
             for line in range(rows)]

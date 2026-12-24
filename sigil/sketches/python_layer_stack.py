@@ -81,7 +81,7 @@ def draw_field() -> Graphics:
     pen = Graphics(WIDTH, HEIGHT)
     pen.fill(FIELD_INK)
     pen.text_align("center", "center")
-    pen.text(WORDS, *CENTER, family=FIELD_FACE, size=150, weight=900)
+    pen.text(WORDS, *CENTER, font_family=FIELD_FACE, font_size=150, font_weight=900)
     return pen
 
 

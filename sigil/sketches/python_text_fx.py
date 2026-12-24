@@ -43,7 +43,7 @@ def through(time: float, piece: Piece, opens: float, closes: float, each: float,
 
 
 def title(time: float) -> Element:
-    line = typeset.layout("SIGIL DECODES", size=64, family=MONO, letter_spacing=6)
+    line = typeset.layout("SIGIL DECODES", font_size=64, font_family=MONO, letter_spacing=6)
 
     def draw(graphics):
         for piece in glyphs.split(line):
@@ -53,7 +53,7 @@ def title(time: float) -> Element:
             letter = line.text[piece.glyphs[0].character]
             if beat < motion.random(piece.index, 0.35, 0.95, seed="settles"):
                 letter = motion.random_item(int(beat * 16) * piece.count + piece.index, CIPHER)
-            graphics.text(typeset.layout(letter, size=64, family=MONO), piece.box.x, piece.glyphs[0].y)
+            graphics.text(typeset.layout(letter, font_size=64, font_family=MONO), piece.box.x, piece.glyphs[0].y)
     return canvas(draw, width=ceil(line.width), height=ceil(line.height))
 
 
@@ -62,14 +62,14 @@ def flash(time: float) -> Element:
         opacity, lift, glow = FLARE(through(time, piece, 0.1, 0.75, 0.08, 0.9))
         return dict(move=Move((0, lift), opacity=opacity),
                     paint=color.blend(PHOSPHOR, color.with_alpha(FLASH, glow), "screen"))
-    return text("PHOSPHOR", move=shown, size=72, family=MONO, letter_spacing=4)
+    return text("PHOSPHOR", move=shown, font_size=72, font_family=MONO, letter_spacing=4)
 
 
 def sung(time: float) -> Element:
     def lit(piece: Piece) -> dict:
         amount = motion.smoothstep(0, 1, through(time, piece, 0.05, 0.8, 0.35, 0.5))
         return dict(paint=color.mix(PALE, SUNG, amount, "srgb"))
-    return text("every word catches its colour", move=lit, by="words", size=30)
+    return text("every word catches its colour", move=lit, by="words", font_size=30)
 
 
 def sequence(time: float) -> Element:
@@ -78,16 +78,16 @@ def sequence(time: float) -> Element:
         wide, high, accent = SQUASH(beat)
         return dict(move=glyphs.enter(0, beat, Move((0, 36)), duration=0.5) + Move(scale=(wide, high)),
                     paint=color.blend(INK, color.with_alpha(ACCENT, accent), "multiply"), transform_origin="baseline")
-    return text("FIRST, THEN", move=dropped, size=52, family=MONO)
+    return text("FIRST, THEN", move=dropped, font_size=52, font_family=MONO)
 
 
 def wave(time: float) -> Element:
-    return text("the wave keeps rolling", size=40, move=lambda piece: glyphs.wave(
+    return text("the wave keeps rolling", font_size=40, move=lambda piece: glyphs.wave(
         piece.index, time, Move((0, 0.14 * 40)), each=0.45 / tau * 1.6, period=1.6))
 
 
 def panel(caption: str, content: Element) -> Element:
-    return box(text(caption, size=12, letter_spacing=2, ink=QUIET, family=MONO), content,
+    return box(text(caption, font_size=12, letter_spacing=2, ink=QUIET, font_family=MONO), content,
                justify_content="center", flex_grow=1, gap=14, padding=(22, 26), border_radius=10, fill=PANEL)
 
 
@@ -99,7 +99,7 @@ class TextEffects:
     def draw(self):
         time = self.context.clock.time
         self.tree.render([
-            text("Text effects", size=20, ink=QUIET, family=MONO),
+            text("Text effects", font_size=20, ink=QUIET, font_family=MONO),
             box(height=1, fill=RULE),
             row(
                 box(panel("SCRAMBLE · HOLD", title(time)),

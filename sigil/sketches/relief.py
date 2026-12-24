@@ -26,7 +26,7 @@ def draw_title(graphics: Graphics) -> None:
     graphics.no_stroke()
     graphics.fill(kit.PALETTE.warm)
     graphics.path(shapes.star(radius=54, x=92, y=124))
-    graphics.text("Relief", 172, 150, size=86, family=kit.SANS, weight=800)
+    graphics.text("Relief", 172, 150, font_size=86, font_family=kit.SANS, font_weight=800)
 
 
 @sketch(size=(1080, 760))

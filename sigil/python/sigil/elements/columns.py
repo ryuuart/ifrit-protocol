@@ -61,7 +61,7 @@ def of(placed, width: float) -> Columns | None:
         return None
     stated = settings.column_gap or (settings.gap or "normal").split()[-1]
     gap = (float(stated[:-2]) if stated.endswith("px") else float(stated[:-1]) / 100.0 * width if stated.endswith("%")
-           else placed.inherited["size"])
+           else placed.inherited["font_size"])
     if wide is not None:
         fit = max(1, math.floor((width + gap) / (wide + gap)))
         count = fit if count is None else min(count, fit)

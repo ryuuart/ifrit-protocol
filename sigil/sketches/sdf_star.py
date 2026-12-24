@@ -72,11 +72,11 @@ RESERVED = (
 STYLESHEET = [
     kit.STYLESHEET,
     rule(":root", line_height=1.2),
-    rule(".title", weight=400),
-    rule(".subtitle", size=12),
+    rule(".title", font_weight=400),
+    rule(".subtitle", font_size=12),
     rule(".content", gap=24),
     rule(".footer", margin_top=26),
-    rule(".heading", size=11.5, weight=400, family=kit.MONO, letter_spacing=1.4),
+    rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
     rule(".well", border_radius=0),
 ]
 

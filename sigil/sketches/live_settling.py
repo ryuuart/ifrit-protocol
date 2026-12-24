@@ -29,21 +29,21 @@ BUDGET = 4000
 
 PASSAGE = ("A measure that animates is one input of a run of layouts rather than a question somebody asked once, "
            "and the block that knows so keeps the break decisions it has already made.")
-TYPE = {"family": "'Iowan Old Style', Georgia, 'Times New Roman', serif", "size": 11.5}
+TYPE = {"font_family": "'Iowan Old Style', Georgia, 'Times New Roman', serif", "font_size": 11.5}
 INK = "rgb(84% 85% 88%)"
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".title", letter_spacing=-0.4),
     rule(".header", gap=8),
     rule(".content", gap=24),
-    rule(".heading, .code", family="Menlo, monospace"),
+    rule(".heading, .code", font_family="Menlo, monospace"),
     rule(".hairline", display="none"),
     rule(".comparison", gap=16),
     rule(".well", padding=6),
     rule(".reading", display="grid", grid_template_columns="92px auto", justify_content="start"),
-    rule(".output", family="system-ui", letter_spacing=0.5),
+    rule(".output", font_family="system-ui", letter_spacing=0.5),
 ]
 
 # Where each word starts and ends when the passage is one long line.

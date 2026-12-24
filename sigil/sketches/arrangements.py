@@ -72,6 +72,6 @@ class Arrangements:
                 for place in call():
                     arrow(canvas, place)
                 canvas.fill(LOOK.foreground)
-                canvas.text(note, 0, HEIGHT + 24, size=14)
+                canvas.text(note, 0, HEIGHT + 24, font_size=14)
                 canvas.fill(LOOK.figure)
-                canvas.text(kit.source(call), 0, HEIGHT + 44, width=WIDTH, size=11, family=kit.MONO)
+                canvas.text(kit.source(call), 0, HEIGHT + 44, width=WIDTH, font_size=11, font_family=kit.MONO)

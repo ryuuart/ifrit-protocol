@@ -126,7 +126,7 @@ class Stage:
         self.layout = layout
         self.fill, self.words, self.faded = signal("#406080"), signal("signal steady"), signal(0.5)
         self.inner, self.asides = Tree(60, 40, fill="#202020"), []
-        self.tree = Tree(WIDTH, HEIGHT, layout=layout(), family=family, size=10, fill="#101820")
+        self.tree = Tree(WIDTH, HEIGHT, layout=layout(), font_family=family, font_size=10, fill="#101820")
 
     def let_go(self):
         """Has the trees keep nothing of what they painted, everything mounted in them standing as it does."""

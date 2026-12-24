@@ -221,18 +221,18 @@ STYLESHEET = [
     rule(":root", line_height=1.2),
     rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=kit.PALETTE.rule),
     rule(".footer", padding_top=12, margin_top=13, border_width=(1, 0, 0, 0), border_color=kit.PALETTE.rule),
-    rule(".title", weight=400),
-    rule(".subtitle", size=12),
+    rule(".title", font_weight=400),
+    rule(".subtitle", font_size=12),
     rule(".comparison", gap=18),
     rule(".well", border_radius=0, align_items="start", justify_content="start"),
-    rule(".heading", size=11.5, weight=400, family=kit.MONO, letter_spacing=1.4),
-    rule(".eyebrow", size=9.5, family=kit.MONO, letter_spacing=1.6),
+    rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
+    rule(".eyebrow", font_size=9.5, font_family=kit.MONO, letter_spacing=1.6),
 ]
 
 
 def inked(ink, **setting):
     """Text whose ink is laid from its first cap top to its last baseline, across its widest line."""
-    face = {name: setting[name] for name in ("family", "size", "weight") if name in setting}
+    face = {name: setting[name] for name in ("font_family", "font_size", "font_weight") if name in setting}
     _, high, _, low = layout("H", **face).outline().bounds()
     setting = layout(**setting)
     left = min(line.left for line in setting.lines)
@@ -249,13 +249,13 @@ def inked(ink, **setting):
 
 
 def wordmark(ink, size):
-    return inked(ink, text="SIGIL", family=GROTESQUE, weight=800, size=size, letter_spacing=size * 0.025)
+    return inked(ink, text="SIGIL", font_family=GROTESQUE, font_weight=800, font_size=size, letter_spacing=size * 0.025)
 
 
 def body(words, size, width):
     """How running text is set: a book face, justified with hyphens."""
-    return dict(text=hyphenate(words), family=BOOK, size=size, width=width, line_height=1.32, indent=1.6 * size,
-                align="justify", wrap="pretty")
+    return dict(text=hyphenate(words), font_family=BOOK, font_size=size, width=width, line_height=1.32,
+                indent=1.6 * size, align="justify", wrap="pretty")
 
 
 def eyebrow(words):
@@ -267,7 +267,7 @@ def page_proof(ink):
     long_run = body(LONG_RUN, 9, 453)
     return kit.well(
         eyebrow("01 · A WORD / 52 PX"),
-        inked(ink, text="PAGE", family=BOOK, size=52),
+        inked(ink, text="PAGE", font_family=BOOK, font_size=52),
         eyebrow("02 · A COMPLETE PARAGRAPH / 13 PX"),
         inked(ink, **body(PARAGRAPH, 13, 453)),
         eyebrow("03 · THE TOP OF A LONG RUN / 9 PX"),

@@ -28,7 +28,7 @@ HEART = Path.from_svg("M50 88 C 18 62 4 44 4 28 C 4 12 16 4 28 4 C 38 4 46 10 50
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".stage", padding="22px 30px 24px"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),

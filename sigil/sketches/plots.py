@@ -75,7 +75,7 @@ class Plots:
                 kit.figure(kit.well(trials(), padding=20, align_items="stretch"),
                            label="A scatter along a logarithmic axis", code="x=scales.log((1, 10_000))"),
             ),
-            title="Plots", size=11,
+            title="Plots", font_size=11,
         )
 
     def draw(self):

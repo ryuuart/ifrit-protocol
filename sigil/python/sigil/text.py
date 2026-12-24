@@ -326,29 +326,29 @@ def _style(properties: dict, around: float | None = None) -> dict:
     """A style's properties as the extension reads them, every length in units.
 
     ``around`` is the size of the type a span is in, which an em in its
-    ``size`` is times, and ``None`` for text's own style. An em in its
+    ``font_size`` is times, and ``None`` for text's own style. An em in its
     other lengths is times its own size.
     """
     for name in properties:
         if name not in STYLE:
             raise ValueError(f"'{name}' is not a text style property: use one of {', '.join(STYLE)}")
     style = {name: value for name, value in properties.items() if value is not None}
-    if isinstance(style.get("size"), str):
-        style["size"] = _units("size", style["size"], around)
+    if isinstance(style.get("font_size"), str):
+        style["font_size"] = _units("font_size", style["font_size"], around)
     for name in ("letter_spacing", "word_spacing"):
         if isinstance(style.get(name), str):
-            style[name] = _units(name, style[name], style.get("size", _SIZE if around is None else around))
+            style[name] = _units(name, style[name], style.get("font_size", _SIZE if around is None else around))
     height = style.get("line_height")
     if isinstance(height, str) and height != "normal":
         # Text with no unit might mean a multiple or a length.
         if not height.strip()[-1:].isalpha():
             raise ValueError(f"'line_height' takes a multiple of the size, a number such as 1.2, a length as text, such as "
                              f"'22px' or '1.2em', or 'normal', not {height!r}")
-        size = style.get("size", _SIZE if around is None else around)
+        size = style.get("font_size", _SIZE if around is None else around)
         style["line_height"] = f"{_units('line_height', height, size)!r}px"
     if (margin := style.get("line_margin")) is not None:
         before, after = margin if isinstance(margin, (tuple, list)) else (margin, margin)
-        size = style.get("size", _SIZE if around is None else around)
+        size = style.get("font_size", _SIZE if around is None else around)
         style["line_margin"] = (_units("line_margin", before, size), _units("line_margin", after, size))
     return style
 
@@ -380,7 +380,7 @@ class _Paragraph:
                  text_align_last: str = "auto", text_justify: str = "auto", text_box_trim: str = "none",
                  text_box_edge: str = "auto", **style):
         style = _style(style)
-        size = style.get("size", _SIZE)
+        size = style.get("font_size", _SIZE)
         spans = [(start, end, _style(dict(span), size)) for start, end, span in (spans or [])]
         try:
             self._native = _native.Paragraph(text, style, spans, align, wrap, _units("indent", indent, size),
@@ -452,9 +452,9 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     line but the first takes the indent instead, which is what a bullet
     hangs into. ``paragraph_spacing`` is the room left between one
     paragraph and the next. Both, and ``letter_spacing``, ``word_spacing``
-    and ``size``, are numbers of units or text such as ``"12pt"``; an em
-    is times the size of the text, and in a span's ``size`` times the size
-    of the text it is in.
+    and ``font_size``, are numbers of units or text such as ``"12pt"``; an em
+    is times the size of the text, and in a span's ``font_size`` times the
+    size of the text it is in.
 
     ``inline_boxes`` are room in the lines for what the author draws
     there, one :class:`InlineBox` for each ``"\\ufffc"`` of the text, in
@@ -485,16 +485,16 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, a
     page, as linked columns do, also has a ``page_top(top)`` that
     returns where the band just asked for stands.
 
-    ``features`` and ``variations`` are CSS's ``font-feature-settings``
-    and ``font-variation-settings`` text, such as ``'"liga" 0, "tnum"'``
-    and ``'"wght" 650'``, and a list that cannot be read whole is refused.
+    ``font_feature_settings`` and ``font_variation_settings`` are CSS's
+    ``font-feature-settings`` and ``font-variation-settings`` text, such as
+    ``'"liga" 0, "tnum"'`` and ``'"wght" 650'``, and a list that cannot be read whole is refused.
 
     ``font_optical_sizing`` is CSS's property of that name. With
     ``"auto"``, which it is when it is not stated, a face drawn for
     several sizes is set in the drawing for the size of the type, a
-    span's for the size of the span; ``variations`` that set the axis
-    ``"opsz"`` choose the drawing instead. ``"none"`` leaves the face at
-    the optical size it has by itself.
+    span's for the size of the span; ``font_variation_settings`` that set
+    the axis ``"opsz"`` choose the drawing instead. ``"none"`` leaves the
+    face at the optical size it has by itself.
 
     ``font_kerning`` is how the room between two letters is adjusted:
     ``"auto"`` and ``"normal"`` by the face's own table of pairs,

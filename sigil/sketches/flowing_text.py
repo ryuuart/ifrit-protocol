@@ -16,7 +16,7 @@ STORY = (
 )
 
 RULES = (
-    rule(".body", size=12, line_height=1.45, ink=PALETTE.ash),
+    rule(".body", font_size=12, line_height=1.45, ink=PALETTE.ash),
     rule(".stone", fill=PALETTE.warm, border_radius="999px"),
     rule(".frame", fill=PALETTE.cell, padding=10),
     rule(".held", width="100%"),

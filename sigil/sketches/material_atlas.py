@@ -60,7 +60,7 @@ ASEPRITE = """{
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".comparison", gap=18),

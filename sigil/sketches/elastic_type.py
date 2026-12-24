@@ -35,8 +35,8 @@ LANE_WIDTH = (WIDTH - 2 * MARGIN - 2 * LANE_GAP) / 3
 
 PAPER, LIFT, INK, LABEL, FAINT, REST = "#101014", "#191922", "#f6f2e9", "#848b99", "#2e3440", "#4a5262"
 WARM, COOL = "#ff7a59", "#5ac8f5"
-SPECIMEN = dict(family="Avenir Next, Futura, Helvetica Neue, sans-serif", weight=700)
-WORD = dict(size=60, letter_spacing=3, **SPECIMEN)
+SPECIMEN = dict(font_family="Avenir Next, Futura, Helvetica Neue, sans-serif", font_weight=700)
+WORD = dict(font_size=60, letter_spacing=3, **SPECIMEN)
 FACE = Gradient.linear(0, 0, 0, typeset.layout("x", **WORD).height, [(0, "#fffbf3"), (0.55, "#f3eadb"), (1, "#d9c8ae")])
 SLAB = "#4a2c26"
 
@@ -90,8 +90,8 @@ def effect(word: str, name: str, says: str, table: Callable, time: float) -> Ele
     count = len(word)
     wide, tall, lean, *shade = table(time)
     return box(
-        text(span(name, family="SF Mono, Menlo, monospace", letter_spacing=0, ink=INK), says,
-             size="0.75em", letter_spacing=2.4),
+        text(span(name, font_family="SF Mono, Menlo, monospace", letter_spacing=0, ink=INK), says,
+             font_size="0.75em", letter_spacing=2.4),
         row(relief(word, [table(time - motion.stagger(index, EACH)) for index in range(count)]),
             relief(word, [(1, 1, 0, *shade)] * count, scale_x=wide, scale_y=tall,
                    skew_x=f"{lean}deg", skew_y=f"{lean}deg"),
@@ -133,10 +133,10 @@ def chart(lane: Lane) -> list[Element]:
              dots([(at, lane.value(at)) for at in stops], radius=2.6, fill=lane.color),
              axis("x", at=low, ticks=stops[1:-1], tick_format=lambda at: f"{at * 100:g}%", tick_size=0,
                   tick_padding=5, line=False, ink=LABEL),
-             x=(0, 1), y=lane.domain, position="absolute", inset=0, size=9, letter_spacing=0.3),
+             x=(0, 1), y=lane.domain, position="absolute", inset=0, font_size=9, letter_spacing=0.3),
         # A number is knocked out of the hairline it names.
         *(text(reading, position="absolute", right=6, top=LANE_HEIGHT * (high - value) / (high - low),
-               translate_y="-50%", padding=(0, 4), fill=PAPER, size=9.5, letter_spacing=0.4)
+               translate_y="-50%", padding=(0, 4), fill=PAPER, font_size=9.5, letter_spacing=0.4)
           for value, reading in lane.readings.items()),
     ]
 
@@ -150,24 +150,25 @@ def panel(lane: Lane, drawn: list[Element], time: float) -> Element:
                     dots([(at, lane.value(at))], radius=4.5, fill=PAPER, stroke=lane.color),
                     x=(0, 1), y=lane.domain, position="absolute", inset=0)
     return box(box(box(drawn, position="relative", height=LANE_HEIGHT, stroke=FAINT), playhead, position="relative"),
-               text(lane.title, size=11, letter_spacing=0.8, margin_top=21), width=LANE_WIDTH)
+               text(lane.title, font_size=11, letter_spacing=0.8, margin_top=21), width=LANE_WIDTH)
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=0.52)
 class ElasticType:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, padding=(40, MARGIN), gap=18, fill=GROUND, ink=LABEL, size=11.5, weight=500,
-                         letter_spacing=0.2, family=".SF NS, SF Pro Text, Helvetica Neue, system-ui")
+        self.tree = Tree(WIDTH, HEIGHT, padding=(40, MARGIN), gap=18, fill=GROUND, ink=LABEL, font_size=11.5,
+                         font_weight=500,
+                         letter_spacing=0.2, font_family=".SF NS, SF Pro Text, Helvetica Neue, system-ui")
 
     def draw(self):
         time = self.context.clock.time % LOOP
         self.tree.render([
-            box(text("Elastic type", size=28, letter_spacing=0.4, ink=INK, **SPECIMEN),
-                text("Animate.css · rubberBand, then jello", size=12, letter_spacing=0.3), gap=5),
+            box(text("Elastic type", font_size=28, letter_spacing=0.4, ink=INK, **SPECIMEN),
+                text("Animate.css · rubberBand, then jello", font_size=12, letter_spacing=0.3), gap=5),
             box(height=1, fill=FAINT),
             row(text(f"Per letter · each glyph on its own beat, {EACH * 1000:.0f} ms apart", width=COLUMN),
                 text("One body · the class on the element, as a browser runs it", width=COLUMN),
-                gap=GAP, size=13, ink=INK),
+                gap=GAP, font_size=13, ink=INK),
             effect("RUBBERBAND", "rubberBand", " · SEVEN STOPS ON TWO SCALE AXES", RUBBER, time),
             effect("JELLO", "jello", " · ANSWERS THE FIRST SQUASH · A HALVING SHEAR ON BOTH AXES", SHEAR,
                    time - ANSWER),
@@ -175,6 +176,6 @@ class ElasticType:
             row((panel(lane, drawn, time) for lane, drawn in zip(LANES, CHARTS)), gap=LANE_GAP),
             text("The keyline is each word at rest. A letter warms as a table pulls it wide and cools as it pulls it "
                  "tall, in the colours its traces are drawn in; every segment is crossed with CSS ease.",
-                 size="0.875em"),
+                 font_size="0.875em"),
         ])
         return self.tree

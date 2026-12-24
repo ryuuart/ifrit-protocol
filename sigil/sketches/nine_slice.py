@@ -30,14 +30,14 @@ LETTERING, GUIDE = (0.169, 0.110, 0.043), (0.86, 0.88, 0.94)
 RULE = kit.PALETTE.rule
 STYLESHEET = [
     kit.STYLESHEET,
-    rule(":root", line_height=1.18, size=11),
+    rule(":root", line_height=1.18, font_size=11),
     rule(".stage", padding="34px 40px 22px"),
     rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=RULE),
-    rule(".title", weight=400, line_height=1.2),
-    rule(".subtitle", size=12),
+    rule(".title", font_weight=400, line_height=1.2),
+    rule(".subtitle", font_size=12),
     rule(".footer", padding_top=12, margin_top=13, border_width=(1, 0, 0, 0), border_color=RULE),
     rule(".section", gap=28),
-    rule(".heading", size=11.5, weight=400, family=kit.MONO, letter_spacing=1.4),
+    rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
     rule(".comparison", gap=28),
     rule(".well", border_radius=0),
     rule(".readout", letter_spacing=0.5, ink=kit.PALETTE.figure),
@@ -112,7 +112,7 @@ def draw_guides(graphics, placed):
 
 def panel(words, *behind, width=WIDTH, height=HEIGHT, **declared):
     """A line of type in the middle of a frame."""
-    return box(*behind, text(words, size=17, ink=LETTERING), width=width, height=height, align_self="center",
+    return box(*behind, text(words, font_size=17, ink=LETTERING), width=width, height=height, align_self="center",
                align_items="center", justify_content="center", position="relative", **declared)
 
 

@@ -20,7 +20,7 @@ def test_the_package_and_its_kit_do_without_the_plot_until_it_is_asked_for():
 def fields(*layers, width=400, height=200, **stated):
     """The field a plot gives its layers, painted in a tree."""
     seen = []
-    tree = Tree(width, height, size=10)
+    tree = Tree(width, height, font_size=10)
     tree.render(plot(*layers, lambda graphics, field: seen.append(field), flex_grow=1, **stated))
     tree.paint()
     return seen[-1]
@@ -74,7 +74,7 @@ def test_a_plot_shrinks_with_the_box_it_fills():
     seen = []
 
     def field(width, height, **stated):
-        tree = Tree(400, 400, size=10)
+        tree = Tree(400, 400, font_size=10)
         tree.render(box(plot(line([0, 1]), lambda graphics, field: seen.append(field), **stated),
                         width=width, height=height, padding=10, align_self="start"))
         tree.paint()
@@ -177,7 +177,7 @@ def test_a_smooth_line_between_two_places_stays_between_their_heights():
 def test_a_plot_made_again_from_the_same_data_is_equal_and_is_not_painted_again():
     def made():
         return plot(axis("x"), axis("y", grid=True), area([1, 2]), line(abs, stroke="#ff0000"), bars({0: 3}),
-                    dots([1, 2], radius=lambda value: value), rules(y=1), label("here", 1, 1, size=20), x=(0, 1))
+                    dots([1, 2], radius=lambda value: value), rules(y=1), label("here", 1, 1, font_size=20), x=(0, 1))
 
     assert made() == made()
     assert made() != plot(line([1, 2]))
@@ -215,7 +215,7 @@ def test_what_is_no_layer_is_refused_and_lists_of_them_are_opened():
 
 def test_clip_cuts_the_data_to_the_field_and_not_the_axes():
     def pixel(x, y, **stated):
-        tree = Tree(100, 100, size=8)
+        tree = Tree(100, 100, font_size=8)
         tree.render(plot(line([(0, 5), (1, 5)], stroke="#ff0000", stroke_width=6), axis("y", room=20), y=(0, 4),
                          padding=(40, 0, 0, 0), width=100, height=100, **stated))
         image = render_cpu(tree.paint(), 100, 100)
@@ -229,7 +229,7 @@ def test_dots_take_a_symbol_and_every_layer_draws_on_a_graphics_with_no_tree():
     graphics = Graphics(200, 100)
     paint(graphics, axis("x"), axis("y"), dots([1, 2, 3], symbol=shapes.star(5), radius=6),
           area(abs, base=lambda x: -x, curve="step"), line([1, None, 2], curve="step-after"),
-          label("words", 1, 2, weight=700), within=(10, 10, 180, 80))
+          label("words", 1, 2, font_weight=700), within=(10, 10, 180, 80))
     left, top, right, bottom = graphics.finish().ink_bounds()
     # What a picture answers of its ink is a little more than the ink.
     assert 0 <= left < 40 and 170 < right < 210 and 0 <= top < 40 and 70 < bottom < 110

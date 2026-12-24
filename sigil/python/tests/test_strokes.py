@@ -19,7 +19,7 @@ def shown(*elements, size=60, padding=10, **stated):
 
 
 def placed(**declared):
-    tree = Tree(60, 60, size=10)
+    tree = Tree(60, 60, font_size=10)
     tree.render(box(key="a", width=40, height=40, **declared))
     tree.lay_out()
     return tree.find("a")
@@ -240,10 +240,10 @@ def test_dashes_stand_where_they_do_whatever_part_of_the_line_is_drawn():
 
 
 def test_several_strokes_lie_the_first_on_top_and_take_what_they_leave_unsaid_from_the_element():
-    at = shown(box(width=40, height=40, stroke=[Stroke("#ff0000", 2), "#0000ff"], stroke_width="0.6em", size=20))
+    at = shown(box(width=40, height=40, stroke=[Stroke("#ff0000", 2), "#0000ff"], stroke_width="0.6em", font_size=20))
     assert at((10, 30), (13, 30), (6, 30), (18, 30)) == [RED, BLUE, BLUE, BLACK]
     # A stroke's own lengths may be times the size of the element's type.
-    at = shown(box(width=40, height=40, stroke=Stroke("#ff0000", "1em", alignment="inside"), size=5))
+    at = shown(box(width=40, height=40, stroke=Stroke("#ff0000", "1em", alignment="inside"), font_size=5))
     assert at((13, 30), (16, 30)) == [RED, BLACK]
     # Its paint may be laid against the box, or be the element's ink.
     at = shown(box(width=40, height=40, stroke=linear("to right", "#ff0000", "#0000ff"), stroke_width=8,

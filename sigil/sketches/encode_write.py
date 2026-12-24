@@ -25,7 +25,7 @@ PAPER, PUPIL = (0.98, 0.97, 0.94), (0.05, 0.05, 0.08)
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", size=11, line_height=1.18),
+    rule(":root", font_size=11, line_height=1.18),
     rule(".stage", padding="34px 40px 24px"),
     rule(".header.ruled", padding_bottom=13, margin_bottom=12, gap=7),
     rule(".footer.ruled", padding_top=12),
@@ -79,7 +79,7 @@ class EncodeWrite:
             wrote = file.write_bytes(data) == len(data)
             read = decode(file)
 
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, family="SF Pro Text, system-ui")
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, font_family="SF Pro Text, system-ui")
         self.tree.render(kit.stage(
             kit.comparison(
                 shown(source, "SOURCE", f"{SIDE} × {SIDE} · RGBA8",

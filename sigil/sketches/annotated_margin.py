@@ -33,11 +33,12 @@ BEATS = "A marker placed from a beat agrees with the letters by construction."
 WORDS = [word.span() for word in re.finditer(r"\S+", PASSAGE)][:6]
 
 SIZE, SMALLER, LEADING = 19, 17, 1.55  # The passage's lines stand this many times the face's own height apart.
-NATURAL = typesetting.layout("x", family=SERIF, size=1).height  # The face's own line height, as a share of its size.
+# The face's own line height, as a share of its size.
+NATURAL = typesetting.layout("x", font_family=SERIF, font_size=1).height
 
 STYLESHEET = [
-    rule(":root", family=SERIF, size=SIZE, ink=INK, fill=PAPER),
-    rule(".note", family=GROTESQUE, size=10, ink=FAINT),
+    rule(":root", font_family=SERIF, font_size=SIZE, ink=INK, fill=PAPER),
+    rule(".note", font_family=GROTESQUE, font_size=10, ink=FAINT),
     rule(".heading", letter_spacing=1.8),
     rule(".range", letter_spacing=0.4),
 ]
@@ -89,21 +90,21 @@ class AnnotatedMargin:
         time = self.context.clock.time - START
         self.tree.render([
             at(52, 44, box(
-                text("Beside the text", classes="note", size=26, ink=INK),
+                text("Beside the text", classes="note", font_size=26, ink=INK),
                 text("Notes follow the words and lines they describe, without changing the passage's layout.",
-                     classes="note", size=12, width=570),
+                     classes="note", font_size=12, width=570),
                 gap=6)),
             # A line is opened half over the type and half under it: set lower by the half under, all of it is over.
             at(LEFT, TOP + (LEADING - 1) / 2 * NATURAL * SIZE,
                text(PASSAGE, width=MEASURE, line_height=LEADING * NATURAL, paint=[paint.content, annotate])),
             at(LEFT, HEIGHT - 255, text("FOLLOWING THE ENTRANCE", classes="note heading", ink=HOT)),
             at(LEFT, HEIGHT - 210, text(
-                BEATS, size=SMALLER, width=MEASURE, by="words", paint=[paint.content, meter(time)],
+                BEATS, font_size=SMALLER, width=MEASURE, by="words", paint=[paint.content, meter(time)],
                 move=lambda word: glyphs.enter(word.index, time, glyphs.Move((0, 14)), each=EACH, duration=LASTS))),
             at(788, TOP, box(
                 text("WORD RANGES", classes="note heading", ink=MARK),
                 text("Each marker follows its word. The range counts characters from the start of the passage.",
-                     classes="note", size=11),
+                     classes="note", font_size=11),
                 box((row(text(index, classes="note range", ink=MARK, width=18),
                          text(f"{start}–{end}", classes="note range", ink=INK), gap=14)
                      for index, (start, end) in enumerate(WORDS, 1)), gap=7),

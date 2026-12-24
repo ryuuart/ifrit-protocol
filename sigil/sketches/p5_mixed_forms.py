@@ -19,7 +19,7 @@ from sigil.elements import Tree, box, canvas, text
 
 COUNT = 24
 DRIFT = 0.35
-TYPE = {"family": "Helvetica, sans-serif", "size": 26, "letter_spacing": 1.5}
+TYPE = {"font_family": "Helvetica, sans-serif", "font_size": 26, "letter_spacing": 1.5}
 
 GROUND = "rgb(12 14 24)"
 # Lit from above and to the left of each ball's middle.
@@ -68,8 +68,8 @@ class P5MixedForms:
         self.tree.render([
             canvas(self.loop, position="absolute", inset=0),
             box(text("a card the tree keeps"),
-                text(f"frame {self.context.clock.frame + 1}", size=12),
+                text(f"frame {self.context.clock.frame + 1}", font_size=12),
                 position="absolute", left=210, top=360, width=300, height=80, padding=14, gap=4,
-                border_radius=12, fill=(0.16, 0.20, 0.34, 0.92), size=15),
+                border_radius=12, fill=(0.16, 0.20, 0.34, 0.92), font_size=15),
         ])
         return stack(solid(GROUND), previous().faded(40 / 255, GROUND), self.tree)

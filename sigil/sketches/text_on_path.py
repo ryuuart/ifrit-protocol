@@ -46,7 +46,7 @@ SPIRAL = shapes.inscribed(shapes.spiral(3.2, start=0))
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=26),
@@ -61,10 +61,10 @@ def run(graphics, words, path, *, size=LABEL, fitted=False, ladder=True, **along
     them the larger the type. However far apart the letters are brought,
     each stays as wide as it is set.
     """
-    setting = layout(words, family=FACE, size=size)
+    setting = layout(words, font_family=FACE, font_size=size)
     if fitted:
         size *= path.length() / setting.width
-        setting = layout(words, family=FACE, size=size)
+        setting = layout(words, font_family=FACE, font_size=size)
     steps = motion.clamp(round(size * 16), 64, 2048)
     middles = {(glyph.run, glyph.index): glyph.advance / 2 for glyph in setting.glyphs}
     placed = []

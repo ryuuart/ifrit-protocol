@@ -114,7 +114,7 @@ def lines(tree, *keys):
 
 
 def test_baseline_alignment_stands_texts_on_one_line():
-    small, large = dict(key="small", size=12), dict(key="large", size=40)
+    small, large = dict(key="small", font_size=12), dict(key="large", font_size=40)
     table = {
         "in a row": row(text("a", **small), text("a", **large), align_items="baseline"),
         "each for itself": row(text("a", align_self="baseline", **small), text("a", align_self="baseline", **large)),
@@ -125,7 +125,7 @@ def test_baseline_alignment_stands_texts_on_one_line():
         "inside other boxes": row(box(row(box(text("a", **small), padding=6)), box(height=30)),
                                   text("a", **large), align_items="baseline"),
         "broken over lines": row(text("a a a a a", width=20, **small), text("a", **large), align_items="baseline"),
-        "with a larger span first": row(text(Span("a", size=30), " a", **small), text("a", **large),
+        "with a larger span first": row(text(Span("a", font_size=30), " a", **small), text("a", **large),
                                         align_items="baseline"),
         "whatever a rule says boxes do": row(text("a", justify_content="end", gap=9, flex_direction="row", **small),
                                              text("a", **large), align_items="baseline"),
@@ -156,7 +156,8 @@ def test_a_text_lined_up_by_its_baseline_is_the_size_and_the_lines_it_is_otherwi
 
 def test_what_has_no_baseline_stands_on_its_bottom_edge():
     tree = Tree(200, 200)
-    tree.render(row(box(key="block", width=10, height=50), text("a", key="words", size=20), align_items="baseline"))
+    tree.render(row(box(key="block", width=10, height=50), text("a", key="words", font_size=20),
+                    align_items="baseline"))
     assert lines(tree, "words")[0] == pytest.approx(50, abs=0.5)
 
 
@@ -181,8 +182,8 @@ def test_a_kind_says_where_its_content_stands():
 
 def test_baseline_alignment_is_taken_up_and_given_back_as_the_description_changes():
     def described(alignment, large=40, words="a", writing_mode="horizontal-tb"):
-        return row(box(text(words, key="small", size=12, writing_mode=writing_mode)), text("a", key="large", size=large),
-                   align_items=alignment)
+        return row(box(text(words, key="small", font_size=12, writing_mode=writing_mode)),
+                   text("a", key="large", font_size=large), align_items=alignment)
 
     tree = Tree(400, 300)
     for step in (("start",), ("baseline",), ("baseline", 60), ("baseline", 60, "b b b"), ("center", 60), ("baseline", 20),
@@ -199,8 +200,8 @@ def test_baseline_alignment_is_taken_up_and_given_back_as_the_description_change
 def test_a_text_lined_up_by_its_baseline_keeps_it_when_its_display_changes():
     def described(display=None, size=40, words="big"):
         stated = {} if display is None else {"display": display}
-        return row(text("small", key="small", size=10), text(words, key="big", size=size, **stated), align_items="baseline",
-                   key="row")
+        return row(text("small", key="small", font_size=10), text(words, key="big", font_size=size, **stated),
+                   align_items="baseline", key="row")
 
     def itself(words, display):
         return text(words, key="big", display=display, align_items="baseline")
@@ -208,10 +209,10 @@ def test_a_text_lined_up_by_its_baseline_keeps_it_when_its_display_changes():
     for steps in ([described(), described("none"), described(), described(size=20)],
                   [described("block"), described("block", 20), described("grid", 20, "one\ntwo"), described("grid", 20)],
                   *([itself("one\ntwo\nthree", display), itself("one", display)] for display in ("grid", "flex", "block"))):
-        tree = Tree(300, 200, size=10)
+        tree = Tree(300, 200, font_size=10)
         for step in steps:
             tree.render(step)
-            fresh = Tree(300, 200, size=10)
+            fresh = Tree(300, 200, font_size=10)
             fresh.render(step)
             keys = [key for key in ("small", "big", "row") if fresh.find(key) is not None]
             assert bounds(tree, *keys) == bounds(fresh, *keys)
@@ -221,20 +222,23 @@ def test_the_lengths_a_text_is_set_by_are_written_as_any_length_is():
     words = "One two\nthree four"
     written = dict(indent="1.5em", paragraph_spacing="6pt", letter_spacing="0.1em", word_spacing="2px")
     plain = dict(indent=30, paragraph_spacing=8, letter_spacing=2, word_spacing=2)
-    alone, expected = typesetting.layout(words, size=20, **written), typesetting.layout(words, size=20, **plain)
+    alone = typesetting.layout(words, font_size=20, **written)
+    expected = typesetting.layout(words, font_size=20, **plain)
     assert (alone.lines, alone.width, alone.height) == (expected.lines, expected.width, expected.height)
-    sized = typesetting.layout("One two", size="15pt", spans=[(0, 3, {"size": "2em", "letter_spacing": "0.1em"})])
-    assert sized.width == typesetting.layout("One two", size=20, spans=[(0, 3, {"size": 40, "letter_spacing": 4})]).width
+    sized = typesetting.layout("One two", font_size="15pt",
+                               spans=[(0, 3, {"font_size": "2em", "letter_spacing": "0.1em"})])
+    assert sized.width == typesetting.layout("One two", font_size=20,
+                                             spans=[(0, 3, {"font_size": 40, "letter_spacing": 4})]).width
     with pytest.raises(ValueError, match="'2rem' is not a length for 'indent': a rem is times the size of a tree's root"):
         typesetting.layout("a", indent="2rem")
 
-    tree = Tree(300, 200, size=10)
-    tree.render(box(text(words, key="words", size=20, **written), text("a", key="rem", indent="2rem")))
+    tree = Tree(300, 200, font_size=10)
+    tree.render(box(text(words, key="words", font_size=20, **written), text("a", key="rem", indent="2rem")))
     assert tree.find("words").text.lines == expected.lines
     assert tree.find("rem").text.lines[0].left == 20
     # An em follows the size of the type the text comes to inherit, with nothing stated of the text itself.
     for size in (20, 30):
-        tree.render(box(text("a", key="words", indent="1em"), size=size))
+        tree.render(box(text("a", key="words", indent="1em"), font_size=size))
         assert tree.find("words").text.lines[0].left == size
     for wrong in ("far", "-1em"):
         with pytest.raises(ValueError, match="'paragraph_spacing' takes a number of units from zero, such as 8, or text"):
@@ -449,7 +453,8 @@ def every_room(declared, words=WORDS):
 
 SET = [{}, {"wrap": "balance"}, {"wrap": "pretty", "align": "justify"}, {"align": "end"}, {"align": "center", "indent": 7.5},
        {"indent": 9, "hanging": True, "paragraph_spacing": 4.5}, {"max_lines": 2}, {"max_lines": 2, "ellipsis": "."},
-       {"writing_mode": "vertical-rl"}, {"writing_mode": "vertical-lr", "height": 40.5}, {"size": 13.7, "line_height": 1.13},
+       {"writing_mode": "vertical-rl"}, {"writing_mode": "vertical-lr", "height": 40.5},
+       {"font_size": 13.7, "line_height": 1.13},
        {"letter_spacing": -8}, {"width": 45.5}, {"display": "none"}, {"column_count": 2, "column_gap": 6}]
 
 
@@ -462,8 +467,9 @@ def seen(tree):
 
 def test_a_text_the_boxes_measure_is_as_large_and_painted_as_the_kind_would_have_it(monkeypatch):
     described = [every_room(declared, words) for declared in SET
-                 for words in (WORDS, span("signal ", span("wide", size="1.6em", ink="#ff0000"), " and strong"), "")]
-    page = dict(family=HAN, size=10, line_height=1.0)
+                 for words in (WORDS, span("signal ", span("wide", font_size="1.6em", ink="#ff0000"), " and strong"),
+                               "")]
+    page = dict(font_family=HAN, font_size=10, line_height=1.0)
     kept, by_boxes = Tree(300, 200, **page), []
     for each in described:
         fresh = Tree(300, 200, **page)
@@ -491,12 +497,12 @@ def test_a_frame_that_changes_texts_asks_python_for_the_size_of_none_of_them(ins
         def measure(self, placed, known_width, known_height, width, height):
             asked.append(self.name)
             # What a kind sets while it is measured is set in the fonts the texts beside it are.
-            return (typesetting.layout("abc", family=instrument, size=10).width, 5)
+            return (typesetting.layout("abc", font_family=instrument, font_size=10).width, 5)
 
     asked, kind = [], Meter()
     measure = type(TEXT).measure
     monkeypatch.setattr(type(TEXT), "measure", lambda *given: (asked.append("text"), measure(*given))[1])
-    tree = Tree(300, 200, family=instrument, size=10, line_height=1.0, align_items="start")
+    tree = Tree(300, 200, font_family=instrument, font_size=10, line_height=1.0, align_items="start")
     for frame in range(3):
         asked.clear()
         tree.render([box(text(f"card {'a' * frame}{index}", key=index), width=50.5) for index in range(20)]
@@ -513,7 +519,7 @@ def test_a_text_goes_between_the_boxes_and_the_kind_as_what_it_is_set_in_changes
     def described(floats=False, lined=False, flows=False, columns=None, width=45.5):
         return [box(*([box(float="left", width=20, height=10)] if floats else []),
                     text(words, key="t", column_count=columns), display="block", width=width),
-                row(text("ab cd", key="lined", width=width), text("ef", key="tall", size=20),
+                row(text("ab cd", key="lined", width=width), text("ef", key="tall", font_size=20),
                     align_items="baseline" if lined else "start"),
                 text(words, key="source", width=width, flow_into="story" if flows else None),
                 text(key="region", width=width, flow_from="story" if flows else None)]
@@ -523,11 +529,11 @@ def test_a_text_goes_between_the_boxes_and_the_kind_as_what_it_is_set_in_changes
         keys = ("t", "lined", "tall", "region")
         return bounds(tree, *keys), [tree.find(key).text.lines for key in keys], picture
 
-    kept = Tree(300, 300, family=instrument, size=10, line_height=1.0)
+    kept = Tree(300, 300, font_family=instrument, font_size=10, line_height=1.0)
     for change in ({}, {"floats": True}, {}, {"lined": True}, {"lined": True, "width": 30.5}, {"width": 30.5}, {},
                    {"flows": True}, {}, {"columns": 2}, {"columns": 2, "lined": True}, {}):
         kept.render(described(**change))
-        fresh = Tree(300, 300, family=instrument, size=10, line_height=1.0)
+        fresh = Tree(300, 300, font_family=instrument, font_size=10, line_height=1.0)
         fresh.render(described(**change))
         assert stands(kept) == stands(fresh), change
 
@@ -547,7 +553,7 @@ def test_a_layout_that_raised_measures_every_text_anew(instrument):
 
     kind = Failing()
     described = lambda key, words: [text(words, key="before"), Element(kind, key=key), text(words, key="after")]
-    tree = Tree(300, 200, family=instrument, size=10, line_height=1.0, align_items="start")
+    tree = Tree(300, 200, font_family=instrument, font_size=10, line_height=1.0, align_items="start")
     tree.render(described("good", "ab"))
     tree.paint()
     tree.render(described("bad", "ab cd"))
@@ -555,7 +561,7 @@ def test_a_layout_that_raised_measures_every_text_anew(instrument):
         tree.lay_out()
     tree.render(described("good", "ab cd"))
     assert bounds(tree, "before", "after") == [(0, 0, 27, 10), (0, 15, 27, 10)]
-    fresh = Tree(300, 200, family=instrument, size=10, line_height=1.0, align_items="start")
+    fresh = Tree(300, 200, font_family=instrument, font_size=10, line_height=1.0, align_items="start")
     fresh.render(described("good", "ab cd"))
     assert tree.paint().transcript() == fresh.paint().transcript()
 
@@ -564,7 +570,7 @@ def test_the_boxes_keep_no_text_of_an_element_let_go(instrument):
     import gc
     import weakref
 
-    tree = Tree(300, 200, family=instrument, size=10)
+    tree = Tree(300, 200, font_family=instrument, font_size=10)
     tree.render([text("ab", key="kept"), text("cd", key="gone")])
     tree.paint()
     gone = weakref.ref(tree.find("gone"))
@@ -576,7 +582,7 @@ def test_the_boxes_keep_no_text_of_an_element_let_go(instrument):
 
 def left_showing(instrument, described, keys, size=(320, 120)):
     """Where the elements of some keys stand and what the tree paints, after each description in turn."""
-    tree = Tree(*size, family=instrument, size=10, line_height=1.0, ink="#ffffff")
+    tree = Tree(*size, font_family=instrument, font_size=10, line_height=1.0, ink="#ffffff")
     for description in described:
         tree.render(description)
         tree.lay_out()
@@ -585,7 +591,8 @@ def left_showing(instrument, described, keys, size=(320, 120)):
 
 def test_a_reading_lined_up_by_its_baseline_stands_as_in_a_new_tree_when_what_is_over_it_changes(instrument):
     def panel(status):
-        reading = row(text("12", size=24), box(text("km per hour", key="unit"), padding=2), align_items="baseline", gap=4)
+        reading = row(text("12", font_size=24), box(text("km per hour", key="unit"), padding=2), align_items="baseline",
+                      gap=4)
         return row(box(text(status), reading, padding=6), box(text("main"), flex_grow=1), gap=6)
 
     kept = left_showing(instrument, [panel("signal one"), panel("signal two")], ["unit"])
@@ -596,7 +603,7 @@ def test_a_reading_lined_up_by_its_baseline_stands_as_in_a_new_tree_when_what_is
 @pytest.mark.parametrize("display", ["flex", "grid", "block"])
 def test_a_text_paints_the_lines_its_box_was_measured_for_in_a_parent_of_any_kind(instrument, display):
     # Four letters and a space come to 27.27, which 27.4 has room for and the 27 the box is rounded to has not.
-    tree = Tree(320, 240, family=instrument, size=10.1, line_height=1.0)
+    tree = Tree(320, 240, font_family=instrument, font_size=10.1, line_height=1.0)
     tree.render(box(text("aa aa", key="text"), display=display, width=27.4))
     placed = tree.find("text")
     assert tree.bounds("text")[2:] == (27, 11) and len(placed.text.lines) == 1
@@ -654,12 +661,12 @@ def test_a_text_out_of_the_flow_goes_as_what_it_was_in_is_hidden():
 def test_an_em_in_a_layout_setting_is_times_the_size_come_to_when_a_change_of_size_is_taken_back(whose):
     def described(size):
         own, around = (size, None) if whose == "its own" else (None, size)
-        return box(box(box(width=8, height=8), key="held", size=own, padding="0.5em", width="6em", transition=0.3),
-                   size=around)
+        return box(box(box(width=8, height=8), key="held", font_size=own, padding="0.5em", width="6em", transition=0.3),
+                   font_size=around)
 
     # The size is taken back at the frame after, while what is shown is still what was shown before.
     for sizes in ([20, 10], [10, 20, 10], [10, 20, 20, 10]):
-        tree = Tree(200, 100, size=10)
+        tree = Tree(200, 100, font_size=10)
         for number in range(60):
             tree.render(described(sizes[min(number, len(sizes) - 1)]))
             tree.update(number / 60)
@@ -682,8 +689,8 @@ def test_a_layout_asked_for_while_a_text_is_set_says_what_was_raised_in_it_or_th
             self.children = children
 
         def band(self, *given, **named):
-            Tree(100, 100, size=10, family=instrument).measure(box(*self.children))
+            Tree(100, 100, font_size=10, font_family=instrument).measure(box(*self.children))
 
     for children, raised in (((Element(Refusing()), text("x")), KeyError), ((text("x"),), RuntimeError)):
         with pytest.raises(raised, match="the sketch's own" if raised is KeyError else "the fonts are setting another"):
-            typesetting.layout("abc def", flow=Around(*children), size=10, family=instrument)
+            typesetting.layout("abc def", flow=Around(*children), font_size=10, font_family=instrument)

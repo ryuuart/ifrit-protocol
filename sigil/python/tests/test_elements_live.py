@@ -46,7 +46,8 @@ def same_as(tree, description, **declared):
 
 @pytest.mark.parametrize("name, values", [
     ("fill", ("#ff0000", "#00ff00", "currentcolor")), ("opacity", (0.25, 1, 0.5)), ("rotate", (0, "90deg", 1)),
-    ("ink", ("#ff0000", "#0000ff")), ("size", (8, "2em", 12)), ("width", (10, "50%", 30)), ("padding", (0, (2, 4), [1, 2])),
+    ("ink", ("#ff0000", "#0000ff")), ("font_size", (8, "2em", 12)), ("width", (10, "50%", 30)),
+    ("padding", (0, (2, 4), [1, 2])),
     ("border", ((1, "solid", "#ff0000"), "2px dashed blue", None)), ("border_width", (1, (1, 2, 3, 4))),
     ("variables", ({"accent": "#ff0000"}, {"accent": "#00ff00"})), ("translate_x", (3, "1em")),
     ("box_shadow", (Shadow(2, 2, color="#ff0000"), None)), ("overflow", ("hidden", "visible")),
@@ -57,11 +58,11 @@ def test_a_declaration_shows_the_present_value_of_the_signal_it_is_given(instrum
                    **{"key": "card", "fill": "#202020", "height": 16, "border_style": "solid", name: value})
 
     value = signal(values[0])
-    tree = shown(described(value), family=instrument)
-    assert same_as(tree, described(values[0]), family=instrument)
+    tree = shown(described(value), font_family=instrument)
+    assert same_as(tree, described(values[0]), font_family=instrument)
     for each in (*values[1:], values[0]):
         value.set(each)
-        assert same_as(tree, described(each), family=instrument), each
+        assert same_as(tree, described(each), font_family=instrument), each
 
 
 def test_classes_are_followed_whole_or_one_among_them():
@@ -130,21 +131,22 @@ def test_a_list_a_kind_shows_with_nothing_live_in_it_is_the_very_list_it_was_giv
 
 def test_a_text_shows_a_signal_as_all_it_says_a_part_of_it_or_a_part_of_a_span():
     count = signal(1)
-    tree = shown(box(text(count, key="all"), text("of ", count, " and ", span(count, weight=700), key="part"),
+    tree = shown(box(text(count, key="all"), text("of ", count, " and ", span(count, font_weight=700), key="part"),
                      text(span("tinted", ink=computed(lambda: "red" if count() else "blue")), key="ink")))
-    assert (tree.find("all").shows, tree.find("part").shows) == ("1", span("of ", "1", " and ", span("1", weight=700)))
+    assert (tree.find("all").shows, tree.find("part").shows) == \
+        ("1", span("of ", "1", " and ", span("1", font_weight=700)))
     count.set(None)
     tree.lay_out()
     assert (tree.find("all").shows, tree.find("part").shows) == ("", "of  and ")
     assert tree.find("ink").shows == span(span("tinted", ink="blue"))
-    count.set(span("bold", weight=700))
+    count.set(span("bold", font_weight=700))
     tree.lay_out()
-    assert tree.find("all").shows == span(span("bold", weight=700))
+    assert tree.find("all").shows == span(span("bold", font_weight=700))
 
 
 def test_a_text_is_as_large_as_what_its_signal_says_now(instrument):
     word = signal("ab")
-    tree = shown(row(text(word, key="word", size=10)), family=instrument)
+    tree = shown(row(text(word, key="word", font_size=10)), font_family=instrument)
     assert tree.bounds("word")[2] == pytest.approx(12)
     word.set("abcd")
     assert tree.bounds("word")[2] == pytest.approx(24)
@@ -503,7 +505,7 @@ def test_an_element_on_its_way_out_leaves_as_it_was_and_follows_again_when_it_co
 def test_what_a_tree_measures_it_does_not_follow(instrument):
     word, runs = signal("ab"), []
     label = computed(lambda: runs.append(1) or word())
-    tree = Tree(100, 20, family=instrument, size=10)
+    tree = Tree(100, 20, font_family=instrument, font_size=10)
     assert tree.measure(text(label))[0] == pytest.approx(12)
     word.set("abc")
     assert tree.measure(text(label))[0] == pytest.approx(18)
@@ -516,7 +518,7 @@ def test_what_a_tree_measures_it_does_not_follow(instrument):
 
 @pytest.mark.parametrize("name, good, bad, kind", [
     ("fill", "#ff0000", "nonsense", ValueError), ("opacity", 1, "x", TypeError), ("width", 10, "nonsense", ValueError),
-    ("size", 10, "x", ValueError), ("classes", "a", 3, TypeError), ("content", "a", object(), TypeError),
+    ("font_size", 10, "x", ValueError), ("classes", "a", 3, TypeError), ("content", "a", object(), TypeError),
     ("border", "1px solid red", "1px nonsense", ValueError), ("variables", {}, 4, TypeError),
 ])
 def test_a_value_an_element_cannot_take_is_refused_when_it_is_stated_and_leaves_what_there_was(name, good, bad, kind):
@@ -897,7 +899,7 @@ class Live(Description):
     def node(self, depth):
         found = super().node(depth)
         if found.kind == "text" and self.random.random() < 0.4:
-            found.shows = self.random.choice([self.word, span("so ", self.word, "!", size="1.2em")])
+            found.shows = self.random.choice([self.word, span("so ", self.word, "!", font_size="1.2em")])
         return found
 
     def given(self, value):
@@ -915,7 +917,7 @@ class Live(Description):
         declared, shows = node.declared, node.shows
         node.declared = Given(self, declared)
         if self.present:
-            node.shows = (span("so ", self.word.peek(), "!", size="1.2em")
+            node.shows = (span("so ", self.word.peek(), "!", font_size="1.2em")
                           if isinstance(shows, type(span())) and self.word in shows.parts else self.given(shows))
         try:
             return super().element(node)

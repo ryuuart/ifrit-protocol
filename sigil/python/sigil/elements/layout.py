@@ -73,7 +73,7 @@ class Layout:
     #: a layout that takes no settings. One the class works out for itself,
     #: with ``init=False``, is no setting. A field cannot have a name every
     #: element takes for itself, for its painting (``rotate``), its text
-    #: (``size``) or what it is given (``key``).
+    #: (``font_size``) or what it is given (``key``).
     Settings: ClassVar[type | None] = None
 
     @classmethod
@@ -95,7 +95,7 @@ class Layout:
                 found[field.name] = field.default_factory()
         return found
 
-    def read(self, element: Element, em: float = ROOT["size"], rem: float = ROOT["size"]) -> Any:
+    def read(self, element: Element, em: float = ROOT["font_size"], rem: float = ROOT["font_size"]) -> Any:
         """An element's settings as this layout's :attr:`Settings`, or a refusal naming what it does not take.
 
         The settings a kind starts its elements from are taken where the
@@ -460,7 +460,7 @@ class BoxLayout(Layout):
         # The CSS text tried and taken, by setting.
         self._accepted = Kept(_KEPT)
 
-    def read(self, element: Element, em: float = ROOT["size"], rem: float = ROOT["size"]) -> BoxSettings:
+    def read(self, element: Element, em: float = ROOT["font_size"], rem: float = ROOT["font_size"]) -> BoxSettings:
         """An element's settings as :attr:`Settings`, each the CSS text Taffy takes, every length in px.
 
         A pt is 96/72 px, an em ``em`` px and a rem ``rem`` px, in what the

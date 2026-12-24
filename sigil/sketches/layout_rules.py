@@ -6,10 +6,11 @@ from sigil.elements import Tree, box, grid, row, rule, text
 PALETTE = kit.PALETTE
 
 RULES = (
-    rule(".ground", width="100%", height=170, border_width=1, border_color=PALETTE.rule, padding=12, size=11, ink=PALETTE.ash),
+    rule(".ground", width="100%", height=170, border_width=1, border_color=PALETTE.rule, padding=12, font_size=11,
+         ink=PALETTE.ash),
     rule(".inner", width=170, height=100, padding=12, fill=PALETTE.rule),
-    rule(".loose", position="absolute", padding=(5, 9), fill=PALETTE.warm, ink=PALETTE.background, size=11),
-    rule(".cell", height=30, overflow="hidden", fill=PALETTE.rule, ink=PALETTE.figure, padding=(7, 8), size=11),
+    rule(".loose", position="absolute", padding=(5, 9), fill=PALETTE.warm, ink=PALETTE.background, font_size=11),
+    rule(".cell", height=30, overflow="hidden", fill=PALETTE.rule, ink=PALETTE.figure, padding=(7, 8), font_size=11),
     rule(".line", width="100%", gap=16, border_width="0 0 1px", border_color=PALETTE.rule, padding="0 0 10px"),
 )
 
@@ -22,7 +23,7 @@ def held(outer: str, inner: str, **loose):
 
 
 def words(alignment: str):
-    return row(text("Forty", size=40), text("Twenty", size=20), text("Eleven over\ntwo lines", size=11),
+    return row(text("Forty", font_size=40), text("Twenty", font_size=20), text("Eleven over\ntwo lines", font_size=11),
                classes="line", align_items=alignment)
 
 

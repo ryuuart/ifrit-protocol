@@ -29,8 +29,8 @@ PASSAGE = (
 )
 
 PAPER, INK, TINT = "#f6f4ef", "#1d1b19", "rgb(199 77 51 / 8%)"
-TYPE = dict(family="'Iowan Old Style', Palatino, Georgia, 'Times New Roman', serif", size=14, letter_spacing=0.2,
-            line_height=1.365)
+TYPE = dict(font_family="'Iowan Old Style', Palatino, Georgia, 'Times New Roman', serif", font_size=14,
+            letter_spacing=0.2, line_height=1.365)
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,

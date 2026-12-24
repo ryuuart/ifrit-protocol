@@ -575,7 +575,7 @@ def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: s
 
     ``horizontal`` and ``vertical`` are the point of the words that stands
     there, as ``Graphics.text_align`` takes them, ``offset`` moves them by
-    units, and ``type`` is any of the text style, such as ``size=14``,
+    units, and ``type`` is any of the text style, such as ``font_size=14``,
     where the words are not set in the plot's own. ``fill`` is a ground
     behind the words, which hides what is drawn there before them, and
     ``padding`` the room it has round them; it is the padded box whose

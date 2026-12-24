@@ -22,22 +22,23 @@ DARK = "#253b40"
 
 STYLESHEET = [
     kit.STYLESHEET,
-    rule(":root", size=11, line_height="normal"),
+    rule(":root", font_size=11, line_height="normal"),
     rule(".stage", padding=(42, 48, 32)),
     rule(".header", margin_bottom=32),
-    rule(".title", weight=400, line_height="normal"),
-    rule(".subtitle", size=12),
+    rule(".title", font_weight=400, line_height="normal"),
+    rule(".subtitle", font_size=12),
     rule(".footer", margin_top=32),
     rule(".card", flex_grow=1, height=150, padding=24, gap=10, border_radius=18, ink=DARK),
     rule(".eyebrow", ink="currentcolor"),
     rule(".figure", gap=12),
-    rule(".label", size=20, letter_spacing=0),
+    rule(".label", font_size=20, letter_spacing=0),
     rule(".well", height=174, border_radius=18, gap=8),
 ]
 
 
 def card(step, title, note, colour, **declared):
-    return box(text(step, classes="eyebrow"), text(title, size=28), text(note), classes="card", fill=colour, **declared)
+    return box(text(step, classes="eyebrow"), text(title, font_size=28), text(note), classes="card", fill=colour,
+               **declared)
 
 
 def wave(time):
@@ -69,7 +70,7 @@ class Hello:
             row(
                 kit.figure(kit.well(wave(time), fill=DARK), label="A line with a little life.",
                            caption="Draw every frame with the pen.", flex_grow=1),
-                kit.figure(kit.well(text(25 * int(time), size=64), text("and counting", classes="eyebrow")),
+                kit.figure(kit.well(text(25 * int(time), font_size=64), text("and counting", classes="eyebrow")),
                            label="A value that changes.", caption="Update only when data changes.", width=240),
                 gap=24),
             title="Hello, Sigil.",

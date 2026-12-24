@@ -22,7 +22,7 @@ class Letters:
         canvas.clear(kit.PALETTE.background)
         time = self.context.clock.time
         canvas.text_font(kit.SANS, 44)
-        canvas.text_style(weight=600, letter_spacing=-0.5)
+        canvas.text_style(font_weight=600, letter_spacing=-0.5)
         line = canvas.text_layout(LINE)
         left = (canvas.width - line.width) / 2
         top = (canvas.height - line.height) / 2

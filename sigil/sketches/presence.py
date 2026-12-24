@@ -18,7 +18,7 @@ SHUT = dict(opacity=0, height=0, margin_bottom=0)
 RULES = (
     rule(".list", height=190, width="90%", position="relative"),
     rule(".item", height=38, margin_bottom=10, padding=(0, 12), align_items="center", overflow="hidden",
-         fill=PALETTE.rule, ink=PALETTE.figure, size=13, border_radius=4),
+         fill=PALETTE.rule, ink=PALETTE.figure, font_size=13, border_radius=4),
     rule(".enters", transition="600ms cubic-out", starting_style=AWAY),
     rule(".shuts", transition="1s ease-in-out", starting_style=SHUT, ending_style=SHUT),
     rule(".lifts", transition="1s ease-in-out", starting_style=AWAY, ending_style={**AWAY, "position": "absolute"}),

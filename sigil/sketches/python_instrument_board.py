@@ -28,8 +28,8 @@ STYLESHEET = [
     rule(".content", gap=24),
     rule(".well", border_radius=6),
     rule(".track", height=4, fill=kit.PALETTE.cell),
-    rule(".heading, .code", family="Menlo"),
-    rule(".readout", size=46, letter_spacing=0.5, ink=kit.PALETTE.figure),
+    rule(".heading, .code", font_family="Menlo"),
+    rule(".readout", font_size=46, letter_spacing=0.5, ink=kit.PALETTE.figure),
 ]
 
 
@@ -75,7 +75,7 @@ def envelope(time: float):
 @sketch(size=(1100, 680), capture_at=2.4)
 class PythonInstrumentBoard:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, family="system-ui", size=11)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, font_family="system-ui", font_size=11)
 
     def draw(self):
         time = self.context.clock.time

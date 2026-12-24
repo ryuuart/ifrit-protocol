@@ -3,9 +3,9 @@
 A :class:`Rule` is a selector and the declarations an element takes, as
 the same flat keywords::
 
-    rule(".title", size=32, weight=700)
+    rule(".title", font_size=32, font_weight=700)
     rule("text.title", ink="#ff5a4e")
-    rule(":root", family="Inter", size="16pt")
+    rule(":root", font_family="Inter", font_size="16pt")
 
 A :class:`Stylesheet` is rules in order. One is given to a tree, or to any
 element, and applies to that element and everything in it; ``:root`` is
@@ -209,7 +209,7 @@ def _flattened(given: Iterable) -> Iterator[Rule]:
         elif isinstance(each, Iterable) and not isinstance(each, (str, bytes)):
             yield from _flattened(each)
         else:
-            raise TypeError(f"a stylesheet holds rules and stylesheets, such as rule('.title', size=32), not {each!r}")
+            raise TypeError(f"a stylesheet holds rules and stylesheets, such as rule('.title', font_size=32), not {each!r}")
 
 
 class Matched:

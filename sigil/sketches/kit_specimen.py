@@ -100,7 +100,7 @@ def baseline() -> Element:
     for words, size, color in verse:
         # Each line is set where the one before leaves it, then moved down
         # until its baseline is on the next line of the rhythm.
-        measured = typesetting.layout(words, family=kit.SANS, size=size)
+        measured = typesetting.layout(words, font_family=kit.SANS, font_size=size)
         dropped = rhythm * ceil((flow + measured.baseline) / rhythm - 1e-4) - measured.baseline
         lines.append(text(words, left=left, top=top + dropped, font_size=size, line_height="normal", color=color))
         flow = dropped + measured.height + gap

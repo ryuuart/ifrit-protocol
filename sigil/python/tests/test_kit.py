@@ -183,7 +183,7 @@ def test_a_close_stylesheet_differs_from_a_roomy_one_in_the_size_of_its_title_an
     roomy = {each.selector: each.declared for each in kit.STYLESHEET}
     assert {name for name in roomy if close[name] != roomy[name]} == {
         ".stage", ".title", ".subtitle", ".header.ruled", ".footer.ruled"}
-    assert close[".title"]["size"] < roomy[".title"]["size"]
+    assert close[".title"]["font_size"] < roomy[".title"]["font_size"]
     assert kit.page_stylesheet(spacious=False) != kit.PAGE_STYLESHEET
 
 

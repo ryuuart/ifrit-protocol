@@ -25,7 +25,7 @@ TINT = (0.10, 0.64, 0.96)
 
 STYLESHEET = [
     kit.stylesheet(spacious=False, plain=True),
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".card", height=204, padding=18, border_radius=12),
 ]
 

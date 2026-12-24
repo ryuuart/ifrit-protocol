@@ -66,18 +66,18 @@ def moving(seconds: float) -> list:
 
 def figure(call):
     return box(grid(call(), padding=(18, 40), height=116, fill=PALETTE.cell),
-               text(kit.source(call), size=8.5, ink=PALETTE.ash, family=kit.MONO), gap=7, min_width=0)
+               text(kit.source(call), font_size=8.5, ink=PALETTE.ash, font_family=kit.MONO), gap=7, min_width=0)
 
 
 @sketch(size=(1240, 1090), capture_at=2.6)
 class Strokes:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([
-            text("Borders, outlines and strokes", size=18, weight=600),
+            text("Borders, outlines and strokes", font_size=18, font_weight=600),
             grid([figure(call) for call in (*STILL, *moving(self.context.clock.time))],
                  grid_template_columns="repeat(5, 1fr)", gap=(16, 20)),
         ])

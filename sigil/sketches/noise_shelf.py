@@ -31,7 +31,7 @@ OFFSET, PRIME, WORD = 1469598103934665603, 1099511628211, 2**64 - 1
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=30),
@@ -136,7 +136,7 @@ class NoiseShelf:
                     "One draw per lattice cell; neighbouring samples share a value."), width=WIDTH),
                 kit.section("A KEY IS A DIFFERENT OUTPUT", kit.well(
                     [row(text(call, width=280), text(f"{key:016x}"), gap=28) for call, key in KEYS.items()],
-                    padding=(22, 24), gap=16, ink=kit.PALETTE.figure, size=11, letter_spacing=0.5,
+                    padding=(22, 24), gap=16, ink=kit.PALETTE.figure, font_size=11, letter_spacing=0.5,
                 ), note="The fold addresses a cache; it is read as a word, rather than plotted as a field.", width=760),
                 gap=20, align_items="start",
             ),

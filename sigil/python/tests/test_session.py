@@ -124,9 +124,9 @@ def shows(size=(60, 40), **methods):
 
 
 def test_a_description_draw_returns_is_shown_as_a_tree_of_the_sketchs_own_would_show_it(instrument):
-    stylesheet = [rule(":root", padding=6, gap=2), rule(".note", size=12, ink=var("accent"))]
+    stylesheet = [rule(":root", padding=6, gap=2), rule(".note", font_size=12, ink=var("accent"))]
     given = {"nothing": {}, "a fill": dict(fill="#102030"), "a fill laid against the frame": dict(fill=linear("red", "blue")),
-             "ink and type": dict(ink="#ff8000", family=instrument, size=14),
+             "ink and type": dict(ink="#ff8000", font_family=instrument, font_size=14),
              "a stylesheet": dict(stylesheet=stylesheet),
              "variables": dict(stylesheet=stylesheet, variables=dict(accent="#00ff00")),
              "a border": dict(border="2px solid lime")}
@@ -136,7 +136,7 @@ def test_a_description_draw_returns_is_shown_as_a_tree_of_the_sketchs_own_would_
 
     def own(declared):
         def setup(self):
-            self.tree = Tree(*self.context.size, **{"family": instrument, **declared})
+            self.tree = Tree(*self.context.size, **{"font_family": instrument, **declared})
 
         def draw(self):
             self.tree.render(held(self))
@@ -144,7 +144,7 @@ def test_a_description_draw_returns_is_shown_as_a_tree_of_the_sketchs_own_would_
         return shows(setup=setup, draw=draw)
 
     for name, declared in given.items():
-        short = shows(draw=lambda self: box(*held(self), **{"family": instrument, **declared}))
+        short = shows(draw=lambda self: box(*held(self), **{"font_family": instrument, **declared}))
         frame, expected = short.frame(0.0), own(declared).frame(0.0)
         assert str(frame.composition) == str(expected.composition) == "source tree"
         assert frame.render("cpu") == expected.render("cpu"), name

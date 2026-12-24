@@ -19,7 +19,7 @@ BLENDS = ("multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "
 
 
 def stylesheet(family):
-    return [rule(":root", family=family, size=12, ink="#e6edf3"),
+    return [rule(":root", font_family=family, font_size=12, ink="#e6edf3"),
             rule(".card", width=60, height=48, padding=4, fill="#2d4a66", border_width=1,
                  border_color="#8fb0d0", border_radius=6)]
 
@@ -78,7 +78,8 @@ def scenes(family):
                     box(width=14, height=10, shape=Path.circle(0, 0, 1), fill="#40c080",
                         box_shadow=Shadow(1, 2, 2 * blur, color="#000000c0"))]
             return [box(width=10, height=10, fill=ink(number)),
-                    box(*held, text("steady " * 6, size=5), key="blurred", width=70, height=56, padding=4, fill="#2d4a66cc",
+                    box(*held, text("steady " * 6, font_size=5), key="blurred", width=70, height=56, padding=4,
+                        fill="#2d4a66cc",
                         margin_left=60, margin_top=30, box_shadow=Shadow(0, 2, 2 * blur, color="#00000080"),
                         translate_x=moved(number))]
         return described
@@ -197,7 +198,8 @@ def test_letters_of_whole_pixels_are_the_same_shown_from_a_texture_as_painted(ne
     @sketch(size=(WIDTH, HEIGHT))
     class Shown:
         def setup(self):
-            self.tree, self.number = Tree(WIDTH, HEIGHT, family=instrument, size=10, fill="#101820", ink="#ffffff"), 0
+            self.tree, self.number = Tree(WIDTH, HEIGHT, font_family=instrument, font_size=10, fill="#101820",
+                                          ink="#ffffff"), 0
 
         def draw(self):
             self.number += 1
@@ -216,8 +218,8 @@ def test_letters_of_whole_pixels_are_the_same_shown_from_a_texture_as_painted(ne
 
 def soft(family, words, size, deviation, left, top, colour, **declared):
     """An element blurred by ``deviation`` units that holds two texts, each of which is a part."""
-    return [box(text(words, size=size, ink=colour), text("beneath", size=20, ink="#ff8800"), key="soft",
-                position="absolute", left=left, top=top, blur=deviation, family=family, **declared)]
+    return [box(text(words, font_size=size, ink=colour), text("beneath", font_size=20, ink="#ff8800"), key="soft",
+                position="absolute", left=left, top=top, blur=deviation, font_family=family, **declared)]
 
 
 def cut(*parts):
@@ -308,7 +310,7 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
     # Three parts are kept beside the card that changes: the two cards
     # beside it and the second row. The cases change the card beside it,
     # what holds them, or the rest.
-    held = box(text("thirty letters " * 6, size=5), key="g", classes="card")
+    held = box(text("thirty letters " * 6, font_size=5), key="g", classes="card")
     cases = [
         ("on whole pixels", beside(), {}, 3),
         ("placed between pixels", beside(translate_x=0.5), {}, 2),

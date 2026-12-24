@@ -10,7 +10,7 @@ is rendered into the tree the sketch is lent, and the tree keeps what did
 not change. ::
 
     box(
-        text("Signal", size=24),
+        text("Signal", font_size=24),
         row((text(channel.label, key=channel.id) for channel in channels), gap=8),
         padding=24, gap=12, fill="#101820", ink="#e6edf3",
     )
@@ -47,7 +47,7 @@ elements its selector matches (a kind name, ``*``, classes and
 ``:root``), and a stylesheet given to a tree or to any element applies to it
 and everything in it. ::
 
-    Tree(480, 180, stylesheet=[rule(":root", family="Inter", size="16pt"), rule(".title", size=32)])
+    Tree(480, 180, stylesheet=[rule(":root", font_family="Inter", font_size="16pt"), rule(".title", font_size=32)])
     text("Signal", classes="title")
 
 A value many declarations share is a variable, CSS's custom property: an

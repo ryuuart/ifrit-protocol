@@ -57,7 +57,7 @@ def arrowhead(graphics, place) -> None:
 
 def panel(caption: str, *shown, **declared):
     return box(box(*shown, position="relative", height=150, **declared),
-               text(caption, size=10.5, ink=PALETTE.ash, family=kit.MONO),
+               text(caption, font_size=10.5, ink=PALETTE.ash, font_family=kit.MONO),
                gap=12, padding=(8, 12, 14), min_width=0, fill=PALETTE.cell, border_radius=8)
 
 
@@ -111,7 +111,7 @@ def marked(graphics):
 class Wires:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
 
     def wired(self, index: int, options: dict):
         """A panel of two boxes, painted with the wire between them."""
@@ -130,7 +130,7 @@ class Wires:
 
     def draw(self):
         self.tree.render([
-            text("Wires between boxes and through stops, and curves through points", size=18, weight=600),
+            text("Wires between boxes and through stops, and curves through points", font_size=18, font_weight=600),
             grid([self.wired(index, options) for index, options in enumerate(WIRES)],
                  grid_template_columns="repeat(4, 1fr)", gap=10),
             grid([panel(said("through", "stops", options), canvas(threaded(stops, options), height=150))

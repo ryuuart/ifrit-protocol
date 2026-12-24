@@ -67,7 +67,7 @@ class Tree:
     described elements: its ``fill``, the ``ink`` and type everything is
     set in unless it says otherwise, and whatever settings the layout
     takes, such as a box layout's ``padding``. Its size is the tree's,
-    and the ``size`` of its type is what a length in rems is times.
+    and the ``font_size`` of its type is what a length in rems is times.
     ``stylesheet`` among them is a :class:`~sigil.elements.Stylesheet`, or
     rules and stylesheets, that applies to everything described; ``:root``
     in it is the surface, whose own declarations are these, so they win over
@@ -580,7 +580,7 @@ class Tree:
         try:
             self._state(placed, before, element, context, styling, resolution, settings)
             if placed.parent is None:
-                self._rem = placed.inherited["size"]
+                self._rem = placed.inherited["font_size"]
             self._state_inside(placed)
         except BaseException:
             # A rule of the element's new stylesheet may be refused by an
@@ -669,7 +669,7 @@ class Tree:
         """
         if not element._unresolved:
             typed = _typed(inherited, element._inherited)
-            size = typed["size"]
+            size = typed["font_size"]
             return (typed, element._own, element.content, size, size if placed.parent is None else self._rem)
         return _resolved(element, inherited, None if placed.parent is None else self._rem)
 
@@ -697,8 +697,8 @@ class Tree:
         if placed._changing is not None or not transitions.NAMES.isdisjoint(own):
             typed, own, settings = self._changed(placed, before, element, styled, matched, inherited, sizes,
                                                  Values(typed, own, settings))
-            if typed["size"] != sizes[0]:
-                sizes = (typed["size"], sizes[1])
+            if typed["font_size"] != sizes[0]:
+                sizes = (typed["font_size"], sizes[1])
                 content = spans.resolved(styled.content, *sizes)
         placed.settings = settings
         placed._sizes = sizes
@@ -716,7 +716,7 @@ class Tree:
         previous, changing = placed._styled, placed._changing
         # What an em and a rem were times when the settings kept were read: on the way to another
         # size, those kept are read at the one it is going to.
-        read_at = placed._sizes if changing is None else (changing.target.inherited["size"], placed._sizes[1])
+        read_at = placed._sizes if changing is None else (changing.target.inherited["font_size"], placed._sizes[1])
         if (previous is None or previous.kind is not element.kind
                 or not clean.same(previous._settings, styled._settings)
                 or (previous._asked is not styled._asked and not _asks_as(previous, styled))
@@ -792,11 +792,12 @@ class Tree:
 
     def _at_size(self, shown: Values, target: Values, styled: Element) -> Values:
         """What an element shows, with the ems it states times the size its type has come to on the way to ``target``'s."""
-        size = shown.inherited["size"]
-        if size == target.inherited["size"] or not (styled._unresolved or self._sized(styled)):
+        size = shown.inherited["font_size"]
+        if size == target.inherited["font_size"] or not (styled._unresolved or self._sized(styled)):
             return shown
         # What it comes to under the type in force has every one it states but those times its size.
-        stated = style.resolved({name: value for name, value in styled._inherited.items() if name not in ("size", "ink")},
+        stated = style.resolved({name: value for name, value in styled._inherited.items()
+                                 if name not in ("font_size", "ink")},
                                 size, self._rem)
         resized = Values({**target.inherited, **stated}, style.resolved(styled._own, size, self._rem),
                          self.layout.read(styled, size, self._rem))
@@ -835,9 +836,9 @@ class Tree:
         held = (placed.own, placed.inherited, placed.shows, placed.settings, placed._styled)
         typed, own, placed.settings = self._at_size(changing.at(now), changing.target, placed._styled)
         content = placed.shows
-        if placed._styled._unresolved and typed["size"] != placed._sizes[0]:
-            content = spans.resolved(placed._styled.content, typed["size"], self._rem)
-        placed._sizes = (typed["size"], placed._sizes[1])
+        if placed._styled._unresolved and typed["font_size"] != placed._sizes[0]:
+            content = spans.resolved(placed._styled.content, typed["font_size"], self._rem)
+        placed._sizes = (typed["font_size"], placed._sizes[1])
         self._take(placed, placed.element, typed, own, content, held)
         if placed.inherited is not held[1]:
             self._following = True
@@ -1300,9 +1301,9 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
     where every em and rem but those of the layout settings becomes units.
     ``inherited`` is the type of the element it is in, already in units,
     and ``rem`` the size of the tree's root, or ``None`` for the root
-    itself. Type comes first: ``size`` in ems is times the size of the
+    itself. Type comes first: ``font_size`` in ems is times the size of the
     element it is in, and in rems times the root's, which for the root's
-    own ``size`` is ``ROOT``'s. Every other em is times the element's own
+    own ``font_size`` is ``ROOT``'s. Every other em is times the element's own
     size, so a ``letter_spacing``, a ``word_spacing`` or a ``text_shadow``
     in ems becomes units here and is inherited as units. The element's own
     paint and the spans of what it shows follow. The layout settings are
@@ -1313,10 +1314,10 @@ def _resolved(element: Element, inherited: dict, rem: float | None) -> tuple:
     element's own type and of the root's.
     """
     stated = element._inherited
-    around = inherited["size"]
-    if "size" in stated:
-        size = lengths.resolved(stated["size"], around, ROOT["size"] if rem is None else rem)
-        stated = {**stated, "size": size}
+    around = inherited["font_size"]
+    if "font_size" in stated:
+        size = lengths.resolved(stated["font_size"], around, ROOT["font_size"] if rem is None else rem)
+        stated = {**stated, "font_size": size}
     else:
         size = around
     if rem is None:

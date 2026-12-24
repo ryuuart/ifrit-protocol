@@ -57,10 +57,11 @@ impl Fonts {
 
 /// The properties a text style holds, in the order a refusal lists them.
 const STYLE: [&str; 25] = [
-    "family", "size", "weight", "italic", "stretch", "line_height", "letter_spacing", "word_spacing",
-    "variations", "font_optical_sizing", "font_kerning", "features", "text_spacing_trim", "lang", "line_break",
-    "text_orientation", "text_combine_upright", "font_smooth", "color", "underline", "strikethrough",
-    "no_line_start", "no_line_end", "hanging_punctuation", "line_margin",
+    "font_family", "font_size", "font_weight", "italic", "font_stretch", "line_height", "letter_spacing",
+    "word_spacing", "font_variation_settings", "font_optical_sizing", "font_kerning",
+    "font_feature_settings", "text_spacing_trim", "lang", "line_break", "text_orientation",
+    "text_combine_upright", "font_smooth", "color", "underline", "strikethrough", "no_line_start",
+    "no_line_end", "hanging_punctuation", "line_margin",
 ];
 
 /// Where a box stands against its line, each by its CSS name.
@@ -281,15 +282,15 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
     for (key, value) in style.iter() {
         let key: String = key.extract()?;
         match key.as_str() {
-            "family" => partial.family = Some(value.extract()?),
-            "size" => partial.size = Some(value.extract()?),
-            "weight" => partial.weight = Some(value.extract()?),
+            "font_family" => partial.family = Some(value.extract()?),
+            "font_size" => partial.size = Some(value.extract()?),
+            "font_weight" => partial.weight = Some(value.extract()?),
             "italic" => partial.italic = Some(value.extract()?),
-            "stretch" => partial.stretch = Some(value.extract()?),
+            "font_stretch" => partial.stretch = Some(value.extract()?),
             "line_height" => partial.line_height = Some(line_height(&value)?),
             "letter_spacing" => partial.letter_spacing = Some(value.extract()?),
             "word_spacing" => partial.word_spacing = Some(value.extract()?),
-            "variations" => partial.variations = Some(value.extract()?),
+            "font_variation_settings" => partial.variations = Some(value.extract()?),
             "font_optical_sizing" => {
                 let name: String = value.extract()?;
                 partial.font_optical_sizing = Some(named(&OPTICAL_SIZINGS, &name, "a way to size a face optically")?);
@@ -298,7 +299,7 @@ fn read_style(style: &Bound<'_, PyDict>, mut whole: Option<&mut Whole>) -> PyRes
                 let name: String = value.extract()?;
                 partial.font_kerning = Some(named(&KERNINGS, &name, "a way to kern text")?);
             }
-            "features" => partial.features = Some(value.extract()?),
+            "font_feature_settings" => partial.features = Some(value.extract()?),
             "text_spacing_trim" => {
                 let name: String = value.extract()?;
                 partial.text_spacing_trim = Some(named(&SPACING_TRIMS, &name, "a way to trim full-width marks")?);

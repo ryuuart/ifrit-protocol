@@ -12,8 +12,8 @@ from conftest import each_shown, pixels
 def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_span_in_it_alike(instrument):
     def inks(**stated):
         """How much of the picture is of the ink and of the outline, on a tree kept and on a new one."""
-        [shown] = each_shown([box(text("O", span("O", ink="#ff0000"), size=40), **stated)], 80, 60, family=instrument,
-                             ink="#ff0000", fill="#000000")
+        [shown] = each_shown([box(text("O", span("O", ink="#ff0000"), font_size=40), **stated)], 80, 60,
+                             font_family=instrument, ink="#ff0000", fill="#000000")
         channels = numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(-1, 4).astype(int)
         return channels[:, 0].sum() // 255, channels[:, 2].sum() // 255
 
@@ -23,7 +23,7 @@ def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_sp
     # However it is written it is the same line, its ems times the type and its colour the ink where it states none.
     for written in ("#0000ff 4px", (4, "#0000ff"), ("#0000ff", "4px"), "0.25em #0000ff", (4, (0, 0, 1)),
                     Stroke("#0000ff", 4), "4px blue", (var("wide"), "#0000ff")):
-        assert inks(text_stroke=written, size=16, variables={"wide": 4}) == over, written
+        assert inks(text_stroke=written, font_size=16, variables={"wide": 4}) == over, written
     assert inks(text_stroke=4)[1] == 0 and inks(text_stroke=4)[0] > plain[0]
     assert inks(text_stroke="none") == inks(text_stroke="0 blue") == plain
     assert inks(text_stroke="4px blue", paint_order="stroke fill") == under
@@ -31,8 +31,9 @@ def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_sp
 
     # A shadow is of the letters with their outline.
     def cast(**stated):
-        [shown] = each_shown([text("O", size=40, ink="#ff0000", text_shadow=Shadow(40, 0, color="#0000ff"), **stated)],
-                             90, 60, family=instrument, fill="#000000")
+        [shown] = each_shown([text("O", font_size=40, ink="#ff0000", text_shadow=Shadow(40, 0, color="#0000ff"),
+                                   **stated)],
+                             90, 60, font_family=instrument, fill="#000000")
         return numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(60, 90, 4)[:, 42:]
 
     assert cast()[..., 2].sum() < cast(text_stroke="4px #00ff00")[..., 2].sum()
@@ -47,7 +48,7 @@ def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_sp
 
 
 def test_a_text_stroke_takes_time_to_change_as_what_it_is_made_of_does(instrument):
-    tree = Tree(60, 60, family=instrument, size=40)
+    tree = Tree(60, 60, font_family=instrument, font_size=40)
     for stroke in ("2px #000000", "6px #ff0000"):
         tree.render(text("O", key="a", text_stroke=stroke, transition="text_stroke 1s linear"))
         tree.update(0.0)
@@ -57,11 +58,11 @@ def test_a_text_stroke_takes_time_to_change_as_what_it_is_made_of_does(instrumen
 
 
 def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid_out_as_it_stands_still(instrument):
-    declared = dict(family=instrument, ink="#ffffff")
+    declared = dict(font_family=instrument, ink="#ffffff")
     words = ("abc de ", span("fg", ink="#ff0000"))
 
     def lettered(**stated):
-        return box(text(*words, key="text", size=20, padding=3, width=60, **stated), text("after", key="after"))
+        return box(text(*words, key="text", font_size=20, padding=3, width=60, **stated), text("after", key="after"))
 
     # Pieces that stay are painted as the text is, its shadows and its outline with them.
     dressed = dict(text_stroke="2px #0000ff", text_shadow=[Shadow(2, 3, 2, color="#00ff00"), Shadow(1, 1)])
@@ -132,7 +133,7 @@ def test_what_moves_the_pieces_of_a_text_is_refused_by_name_where_it_is_none(ins
                                (dict(moved=1), "a text's 'move' answers what a piece's draw takes, .* 'moved' is not one"),
                                (dict(move=(1, 2)), "what a text's 'move' answers has a sigil.glyphs.Move under 'move'"),
                                (dict(paint_order="under"), "'paint_order' takes")):
-        tree = Tree(20, 20, family=instrument)
+        tree = Tree(20, 20, font_family=instrument)
         tree.render(text("a", move=lambda piece: answered))
         with pytest.raises((TypeError, ValueError), match=f"^{sentence}"):
             tree.paint()

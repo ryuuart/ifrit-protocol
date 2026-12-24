@@ -27,21 +27,21 @@ from sigil.elements import Tree, box, canvas, row, rule, text
 from sigil.text import layout
 
 HEADLINE = "WAVY. To AVA"
-TYPE = dict(family="'Helvetica Neue', Helvetica, Arial, sans-serif", size=40)
+TYPE = dict(font_family="'Helvetica Neue', Helvetica, Arial, sans-serif", font_size=40)
 PAIRS = ("AV", "VA", "To", "Y.", "WA", "av")
 
 BANDS = 16  # the slices down a letter its edges are measured in
-FURTHEST = 0.2 * TYPE["size"]  # no pair moves by more than this
+FURTHEST = 0.2 * TYPE["font_size"]  # no pair moves by more than this
 WARM, COOL = "rgb(242 112 82 / 80%)", "rgb(102 194 250 / 80%)"
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(".figure", gap=4),
     rule(".label", ink=kit.PALETTE.foreground),
-    rule(".code", family=kit.SANS),
+    rule(".code", font_family=kit.SANS),
     rule(".well", margin_top=6),
     rule(".eyebrow", ink=kit.PALETTE.foreground),
-    rule(".output", family=kit.SANS, letter_spacing=0.5),
+    rule(".output", font_family=kit.SANS, letter_spacing=0.5),
 ]
 
 
@@ -74,7 +74,7 @@ def distance(left, right):
 
 def set_line(words, optical):
     """A line's layout, where each of its glyphs goes, and how wide it comes to."""
-    setting = layout(words, features='"kern" 0' if optical else None, **TYPE)
+    setting = layout(words, font_feature_settings='"kern" 0' if optical else None, **TYPE)
     placed, shift = [], 0.0
     for glyph, following in zip(setting.glyphs, words[1:] + " "):
         placed.append(setting.rest(glyph._replace(x=glyph.x + shift)))
@@ -107,7 +107,8 @@ def differences():
         kit.well(
             box(rows[1:], gap=8),
             box(text("WHOLE LINE", classes="eyebrow"),
-                text(f"{difference(HEADLINE):+.2f}", classes="output", family=kit.MONO, size=42, letter_spacing=0),
+                text(f"{difference(HEADLINE):+.2f}", classes="output", font_family=kit.MONO, font_size=42,
+                     letter_spacing=0),
                 text("px in total advance", classes="caption"), gap=4),
             text("The reference is the face's own even pair. Each difference accumulates along the line.",
                  classes="caption"),

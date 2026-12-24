@@ -27,12 +27,12 @@ PALETTE = kit.PALETTE
 STYLESHEET = [
     kit.STYLESHEET,
     rule(":root", line_height=1.2),
-    rule(".title", weight=400),
-    rule(".subtitle", size=12),
+    rule(".title", font_weight=400),
+    rule(".subtitle", font_size=12),
     rule(".header", margin_bottom=13, padding_bottom=12, border_bottom_width=1, border_color=PALETTE.rule),
     rule(".footer", margin_top=0, padding_top=12, border_top_width=1, border_color=PALETTE.rule),
     rule(".content", gap=22),
-    rule(".heading", size=11.5, weight=400, family=kit.MONO, letter_spacing=1.4),
+    rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
     rule(".comparison", gap=18),
     rule(".well", border_radius=0),
 ]

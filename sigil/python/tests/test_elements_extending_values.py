@@ -76,18 +76,18 @@ def test_a_name_a_kind_declares_moves_as_its_own_though_a_layout_setting_is_call
 
 
 def test_a_name_a_kind_declares_moves_as_its_own_though_the_type_has_one_called_so():
-    placed = shown_between(of_kind("size"), dict(size=1.0), dict(size=2.0), size=30)
-    assert (placed.own["size"], placed.inherited["size"]) == (1.5, 30.0)
+    placed = shown_between(of_kind("font_size"), dict(font_size=1.0), dict(font_size=2.0), font_size=30)
+    assert (placed.own["font_size"], placed.inherited["font_size"]) == (1.5, 30.0)
     # Taken back, it is not the type's that it goes to, and the type's own change is not its.
     tree = Tree(100, 40)
-    kind = of_kind("size")
-    for own, around in ((dict(size=2.0), 10.0), (dict(size=2.0), 20.0), ({}, 20.0)):
-        tree.render(box(Element(kind, key="a", transition="1s linear", **own), size=around))
+    kind = of_kind("font_size")
+    for own, around in ((dict(font_size=2.0), 10.0), (dict(font_size=2.0), 20.0), ({}, 20.0)):
+        tree.render(box(Element(kind, key="a", transition="1s linear", **own), font_size=around))
         tree.update(0.0)
         tree.update(0.5)
         placed = tree.find("a")
-        assert placed.own.get("size") == own.get("size")
-    assert "size" not in tree.find("a").own
+        assert placed.own.get("font_size") == own.get("font_size")
+    assert "font_size" not in tree.find("a").own
 
 
 @pytest.mark.parametrize("start, end", [
@@ -213,7 +213,7 @@ def test_a_kind_that_shares_its_name_with_text_is_laid_out_as_any_other():
     def laid_out(name):
         kind = of_kind()
         kind.name = name
-        tree = Tree(100, 60, size=10)
+        tree = Tree(100, 60, font_size=10)
         for width in (20, 30):
             tree.render(box(box(float="left", width=width, height=40), Element(kind, key="own", gap=width),
                             text("words", key="words")))

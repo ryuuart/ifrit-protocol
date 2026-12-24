@@ -13,29 +13,30 @@ from sigil.painter import Painter, sources
 def test_positions_count_characters_whatever_their_bytes(instrument):
     # The second character is two bytes long; the space and the letter
     # after it are still the third and fourth.
-    layout = text.layout("a\u00e9 b", size=10, family=instrument)
+    layout = text.layout("a\u00e9 b", font_size=10, font_family=instrument)
     assert [glyph.character for glyph in layout.glyphs] == [0, 1, 2, 3]
     assert [round(glyph.advance, 3) for glyph in layout.glyphs[2:]] == [3.0, 6.0]
     assert layout.lines[0].start == 0 and layout.lines[0].end == 4
 
 
 def test_a_width_breaks_lines_and_spans_restyle_ranges(instrument):
-    broken = text.layout("aaaa bbbb cccc", size=10, width=60, family=instrument)
+    broken = text.layout("aaaa bbbb cccc", font_size=10, width=60, font_family=instrument)
     assert [(line.start, line.end) for line in broken.lines] == [(0, 10), (10, 14)]
-    spanned = text.layout("ab", size=10, spans=[(1, 2, {"size": 20})], family=instrument)
+    spanned = text.layout("ab", font_size=10, spans=[(1, 2, {"font_size": 20})], font_family=instrument)
     assert [round(glyph.advance, 3) for glyph in spanned.glyphs] == [6.0, 12.0]
 
 
 def test_a_style_property_that_does_not_exist_is_refused(instrument):
-    with pytest.raises(ValueError, match="'colour' is not a text style property: use one of family, size, weight"):
-        text.layout("a", colour="#fff", family=instrument)
+    with pytest.raises(ValueError, match="'colour' is not a text style property: use one of font_family, font_size, font_weight"):
+        text.layout("a", colour="#fff", font_family=instrument)
 
 
 def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_every_one(instrument):
     assert text.STYLE == tuple(sigil._native.Paragraph.STYLE)
-    stated = {"family": instrument, "size": 12, "weight": 700, "italic": True, "stretch": 1.0, "line_height": 1.5,
-              "letter_spacing": 1, "word_spacing": 2, "variations": '"wght" 650', "font_optical_sizing": "none",
-              "font_kerning": "optical", "features": '"liga" 0',
+    stated = {"font_family": instrument, "font_size": 12, "font_weight": 700, "italic": True, "font_stretch": 1.0,
+              "line_height": 1.5,
+              "letter_spacing": 1, "word_spacing": 2, "font_variation_settings": '"wght" 650',
+              "font_optical_sizing": "none", "font_kerning": "optical", "font_feature_settings": '"liga" 0',
               "text_spacing_trim": "space-all", "lang": "ja", "line_break": "loose",
               "text_orientation": "upright", "text_combine_upright": "digits 2", "font_smooth": "never",
               "color": "#ff0000", "underline": True, "strikethrough": True,
@@ -52,25 +53,27 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
 
 
 def test_settings_that_cannot_be_read_whole_are_refused_and_normal_is_none(instrument):
-    for name, written in (("features", "liga"), ("features", '"liga" 0, "tnum" maybe'), ("variations", '"wght"')):
-        with pytest.raises(ValueError, match=f"'{written}' is not a list of {name[:-1]} settings"):
-            text.layout("ab", family=instrument, **{name: written})
-    plain = text.layout("ffi", size=10, family=instrument)
-    assert len(text.layout("ffi", size=10, family=instrument, features="normal", variations=" ").glyphs) == 1
+    for name, written in (("font_feature_settings", "liga"), ("font_feature_settings", '"liga" 0, "tnum" maybe'),
+                          ("font_variation_settings", '"wght"')):
+        with pytest.raises(ValueError, match=f"'{written}' is not a list of {name.split('_')[1]} settings"):
+            text.layout("ab", font_family=instrument, **{name: written})
+    plain = text.layout("ffi", font_size=10, font_family=instrument)
+    assert len(text.layout("ffi", font_size=10, font_family=instrument, font_feature_settings="normal",
+                           font_variation_settings=" ").glyphs) == 1
     assert len(plain.glyphs) == 1
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the interface face with an optical size axis is macOS's")
 def test_the_optical_size_follows_the_size_of_the_type_unless_the_author_says(instrument):
     def width(size, **style):
-        return text.layout("words set small", size=size, family="system-ui", **style).width
+        return text.layout("words set small", font_size=size, font_family="system-ui", **style).width
 
     # The face's smallest drawing is for 17 and its own is for 28.
-    assert width(12) == width(12, variations='"opsz" 17') > width(12, font_optical_sizing="none")
-    assert width(12, variations='"opsz" 28') == width(12, font_optical_sizing="none")
+    assert width(12) == width(12, font_variation_settings='"opsz" 17') > width(12, font_optical_sizing="none")
+    assert width(12, font_variation_settings='"opsz" 28') == width(12, font_optical_sizing="none")
     # A span is set in the drawing for its own size.
-    spanned = text.layout("ab", size=12, family="system-ui", spans=[(1, 2, {"size": 40})])
-    alone = text.layout("b", size=40, family="system-ui", variations='"opsz" 40')
+    spanned = text.layout("ab", font_size=12, font_family="system-ui", spans=[(1, 2, {"font_size": 40})])
+    alone = text.layout("b", font_size=40, font_family="system-ui", font_variation_settings='"opsz" 40')
     assert spanned.glyphs[1].advance == alone.glyphs[0].advance
     with pytest.raises(ValueError, match="'on' is not a way to size a face optically: use auto or none"):
         width(12, font_optical_sizing="on")
@@ -87,8 +90,8 @@ def test_a_glyph_is_drawn_where_the_layout_put_it(instrument):
 
     han = f"'Sigil Instrument Han Sans', '{instrument}'"
     # Latin in a column lies on its side, which a glyph drawn alone keeps.
-    for layout in (text.layout("ab", size=10, family=instrument),
-                   text.layout("\u4e2dab", size=10, height=30, family=han, writing_mode="vertical-rl")):
+    for layout in (text.layout("ab", font_size=10, font_family=instrument),
+                   text.layout("\u4e2dab", font_size=10, height=30, font_family=han, writing_mode="vertical-rl")):
         whole, single = _pen(30, 40), _pen(30, 40)
         whole.text(layout, 5, 7)
         for glyph in layout.glyphs:
@@ -97,7 +100,7 @@ def test_a_glyph_is_drawn_where_the_layout_put_it(instrument):
 
 
 def test_every_glyph_knows_its_cluster_and_its_word(instrument):
-    layout = text.layout("ab  ffi c", size=10, family=instrument)
+    layout = text.layout("ab  ffi c", font_size=10, font_family=instrument)
     assert [glyph.word for glyph in layout.glyphs] == [0, 0, 0, 0, 1, 1, 2]
     # The ligature is one glyph of one cluster; white space counts with
     # the word before it.
@@ -108,7 +111,7 @@ def test_every_glyph_knows_its_cluster_and_its_word(instrument):
 def test_placed_at_rest_glyphs_draw_what_the_layout_draws(instrument):
     from sigil import render_cpu
 
-    layout = text.layout("ab c", size=10, family=instrument)
+    layout = text.layout("ab c", font_size=10, font_family=instrument)
     whole, placed = _pen(40, 30), _pen(40, 30)
     whole.text(layout, 5, 7)
     placed.glyphs(layout, [layout.rest(glyph) for glyph in layout.glyphs], 5, 7)
@@ -123,7 +126,7 @@ def test_a_span_keeps_the_colour_it_states_and_the_fill_paints_the_rest(instrume
         return [next(word for word in line.split() if word.startswith("#"))
                 for line in pen.finish().transcript().splitlines() if "glyphs" in line or "fill rect" in line]
 
-    layout = text.layout("abc", size=10, family=instrument, color="#00ff00",
+    layout = text.layout("abc", font_size=10, font_family=instrument, color="#00ff00",
                          spans=[(1, 2, {"color": "#ff0000", "underline": True})])
     whole = _pen(40, 12)
     whole.fill("#0000ff")
@@ -148,7 +151,7 @@ def test_a_span_keeps_the_colour_it_states_and_the_fill_paints_the_rest(instrume
 def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(instrument):
     from sigil import render_cpu
 
-    layout = text.layout("ab", size=20, family=instrument)
+    layout = text.layout("ab", font_size=20, font_family=instrument)
     drawn, outlined = _pen(40, 40), Picture()
     drawn.fill("#000")
     drawn.text(layout, 4, 4)
@@ -165,12 +168,12 @@ def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(instrument):
 def test_text_runs_on_both_sides_of_a_shape_cut_out_of_a_flow(instrument):
     # Words of three letters are eighteen wide and a space is three.
     flow = text.Flow(64).exclude(sigil.Path.rect(22, 0, 20, 10))
-    layout = text.layout("aaa bbb ccc ddd eee fff ggg", size=10, line_height=1, flow=flow, family=instrument)
+    layout = text.layout("aaa bbb ccc ddd eee fff ggg", font_size=10, line_height=1, flow=flow, font_family=instrument)
     assert [(line.left, line.top, line.start) for line in layout.lines] == [
         (0, 0, 0), (42, 0, 4), (0, 10, 8), (0, 20, 20)]
     assert layout.overflow is None
 
-    short = text.layout("aaa bbb ccc", size=10, line_height=1, flow=text.Flow(20, 20), family=instrument)
+    short = text.layout("aaa bbb ccc", font_size=10, line_height=1, flow=text.Flow(20, 20), font_family=instrument)
     assert len(short.lines) == 2 and short.overflow == 8
 
 
@@ -183,7 +186,8 @@ def test_a_flow_can_be_anything_that_answers_for_a_band(instrument):
         def band(self, top, height):
             return [(top, 50 - top)] if top < 30 else None
 
-    layout = text.layout("aaa bbb ccc ddd eee fff", size=10, line_height=1, flow=Staircase(), family=instrument)
+    layout = text.layout("aaa bbb ccc ddd eee fff", font_size=10, line_height=1, flow=Staircase(),
+                         font_family=instrument)
     assert [(line.left, line.start) for line in layout.lines] == [(0, 0), (10, 8), (20, 16)]
     assert layout.overflow == 20
 
@@ -194,11 +198,11 @@ def test_a_flow_can_be_anything_that_answers_for_a_band(instrument):
             raise KeyError("no such band")
 
     with pytest.raises(KeyError, match="no such band"):
-        text.layout("aaa", size=10, flow=Broken(), family=instrument)
+        text.layout("aaa", font_size=10, flow=Broken(), font_family=instrument)
 
 
 def test_text_along_a_path_is_turned_to_it_and_stops_at_its_end(instrument):
-    layout = text.layout("abc", size=10, family=instrument)
+    layout = text.layout("abc", font_size=10, font_family=instrument)
     level = sigil.Path.line(100, 50, 200, 50)
     assert [tuple(round(value) for value in place.transform.coefficients[4:])
             for place in layout.along(level)] == [(100, 50), (106, 50), (112, 50)]
@@ -212,7 +216,7 @@ def test_a_word_broken_at_a_line_end_shows_a_hyphen(instrument):
     broken = text.hyphenate("hyphenation")
     assert broken.split("\u00ad") == ["hy", "phen", "a", "tion"]
     # Letters advance six and the hyphen four.
-    layout = text.layout(broken, size=10, width=50, family=instrument)
+    layout = text.layout(broken, font_size=10, width=50, font_family=instrument)
     assert [(line.start, line.end, line.width) for line in layout.lines] == [(0, 10, 46), (10, 14, 24)]
     # The hyphen is the glyph of the soft hyphen it stands for, last on its
     # line, so every character still has one glyph.
@@ -225,7 +229,8 @@ def test_a_word_broken_at_a_line_end_shows_a_hyphen(instrument):
 def test_line_break_says_how_strictly_the_rules_of_breaking_are_kept():
     # Two characters fit in a line, and the small kana is the third.
     def starts(**style):
-        layout = text.layout("\u4e2d\u4e2d\u3041\u4e2d", size=10, width=20, family="Sigil Instrument Han Sans", **style)
+        layout = text.layout("\u4e2d\u4e2d\u3041\u4e2d", font_size=10, width=20,
+                             font_family="Sigil Instrument Han Sans", **style)
         return [line.start for line in layout.lines]
 
     assert starts() == starts(line_break="strict") == [0, 1, 3]
@@ -239,8 +244,8 @@ def test_line_break_says_how_strictly_the_rules_of_breaking_are_kept():
 def test_the_language_of_a_text_chooses_the_rules_its_lines_break_by():
     # Two characters fit in a line, and the wave dash is the third.
     def starts(**style):
-        layout = text.layout("\u4e2d\u4e2d\u301c\u4e2d", size=10, width=20, family="Sigil Instrument Han Sans",
-                             line_break="normal", **style)
+        layout = text.layout("\u4e2d\u4e2d\u301c\u4e2d", font_size=10, width=20,
+                             font_family="Sigil Instrument Han Sans", line_break="normal", **style)
         return [line.start for line in layout.lines]
 
     assert starts() == starts(lang="en") == [0, 1, 3]
@@ -252,7 +257,8 @@ def test_the_language_of_a_text_chooses_the_rules_its_lines_break_by():
 def test_a_house_keeps_characters_from_the_start_and_the_end_of_a_line(instrument):
     # Words are eighteen wide and a space three; two fit in a line.
     def starts(**style):
-        return [line.start for line in text.layout("aaa bbb ccc", size=10, width=40, family=instrument, **style).lines]
+        return [line.start for line in text.layout("aaa bbb ccc", font_size=10, width=40, font_family=instrument,
+                                                   **style).lines]
 
     assert starts() == [0, 8]
     assert starts(no_line_start="xc") == [0, 4]
@@ -262,7 +268,7 @@ def test_a_house_keeps_characters_from_the_start_and_the_end_of_a_line(instrumen
 def test_marks_hang_past_the_edges_of_the_lines(instrument):
     # Letters are six wide, a space three and a stop or a bracket four.
     def lines(content, width, **style):
-        layout = text.layout(content, size=10, width=width, family=instrument, **style)
+        layout = text.layout(content, font_size=10, width=width, font_family=instrument, **style)
         return [(line.start, line.left, line.width) for line in layout.lines]
 
     assert lines("aaa bbb. ccc", 40) == [(0, 0, 18), (4, 0, 22), (9, 0, 18)]
@@ -271,8 +277,8 @@ def test_marks_hang_past_the_edges_of_the_lines(instrument):
     assert lines("aaa.", 40, align="end", hanging_punctuation="force-end") == [(0, 22, 22)]
     assert lines("(aaa)", 40, align="end", hanging_punctuation="first last") == [(0, 18, 26)]
     assert lines("(aaa)", 40, hanging_punctuation="first last") == [(0, -4, 26)]
-    column = text.layout("aaa.", size=10, height=18, align="end", hanging_punctuation="allow-end",
-                         writing_mode="vertical-rl", family=instrument)
+    column = text.layout("aaa.", font_size=10, height=18, align="end", hanging_punctuation="allow-end",
+                         writing_mode="vertical-rl", font_family=instrument)
     assert [(line.top, line.bottom) for line in column.lines] == [(0, 22)]
     with pytest.raises(ValueError, match="'end' does not say which marks hang: use none, or any of first, last"):
         lines("a", 40, hanging_punctuation="end")
@@ -281,7 +287,7 @@ def test_marks_hang_past_the_edges_of_the_lines(instrument):
 def test_letters_are_kerned_by_their_outlines_where_the_author_asks():
     # Letters advance sixty; between the diagonals of A and V is 0.34 of an em and between two n 0.16.
     def places(content, **style):
-        layout = text.layout(content, size=100, family="Sigil Instrument Optical", **style)
+        layout = text.layout(content, font_size=100, font_family="Sigil Instrument Optical", **style)
         return [round(glyph.x, 1) for glyph in layout.glyphs]
 
     assert places("AVnn") == places("AVnn", font_kerning="none") == [0, 60, 120, 180]
@@ -295,7 +301,7 @@ def test_letters_are_kerned_by_their_outlines_where_the_author_asks():
 @pytest.mark.skipif(sys.platform != "darwin", reason="no instrument face has the feature halt; Hiragino is a mac's")
 def test_two_full_width_marks_that_meet_take_a_character_and_a_half():
     def wide(content, **style):
-        return text.layout(content, size=20, family="Hiragino Mincho ProN", **style).width
+        return text.layout(content, font_size=20, font_family="Hiragino Mincho ProN", **style).width
 
     assert wide("\u4e2d\u300d\u300c\u4e2d") == 70
     assert wide("\u4e2d\u300d\u300c\u4e2d", text_spacing_trim="space-all") == 80
@@ -310,7 +316,7 @@ def test_the_ways_to_trim_full_width_marks_are_named():
 def test_a_box_stands_in_the_line_where_the_text_keeps_its_place(instrument):
     # Letters are six wide and a space three, on lines ten tall.
     def set_with(content, *boxes, **style):
-        return text.layout(content, size=10, line_height=1, family=instrument, inline_boxes=boxes, **style)
+        return text.layout(content, font_size=10, line_height=1, font_family=instrument, inline_boxes=boxes, **style)
 
     layout = set_with("a\ufffcb", text.InlineBox(20, 5))
     assert [glyph.x for glyph in layout.glyphs] == [0, 26]
@@ -327,16 +333,16 @@ def test_a_box_stands_in_the_line_where_the_text_keeps_its_place(instrument):
 
 def test_in_a_column_a_box_stands_on_the_middle_the_characters_do(instrument):
     han = f"'Sigil Instrument Han Sans', '{instrument}'"
-    layout = text.layout("\u4e2d\ufffc\u4e2d", size=10, line_height=2, height=60, writing_mode="vertical-rl", family=han,
-                         inline_boxes=[text.InlineBox(10, 10)])
+    layout = text.layout("\u4e2d\ufffc\u4e2d", font_size=10, line_height=2, height=60, writing_mode="vertical-rl",
+                         font_family=han, inline_boxes=[text.InlineBox(10, 10)])
     (box,), character = layout.inline_boxes, layout.glyphs[0]
     assert box.x + box.width / 2 == character.x + character.advance / 2 == layout.width / 2
 
 
 def _column(content, instrument, **style):
     """Text in a column twenty thick, whose Han characters are ten and whose Latin letters are six."""
-    return text.layout(content, size=10, line_height=2, writing_mode="vertical-rl",
-                       family=f"'Sigil Instrument Han Sans', '{instrument}'", **style)
+    return text.layout(content, font_size=10, line_height=2, writing_mode="vertical-rl",
+                       font_family=f"'Sigil Instrument Han Sans', '{instrument}'", **style)
 
 
 def test_a_number_is_set_across_a_column_in_the_room_of_one_character(instrument):
@@ -356,12 +362,14 @@ def test_letters_stand_upright_in_a_column_and_characters_lie_where_the_style_sa
     upright = _column("ab", instrument, text_orientation="upright")
     assert [round(glyph.x, 3) for glyph in upright.glyphs] == [7, 7]
     assert round(upright.glyphs[1].y - upright.glyphs[0].y, 3) == 10
-    across = text.layout("\u4e2db", size=10, line_height=2, family=f"'Sigil Instrument Han Sans', '{instrument}'")
+    across = text.layout("\u4e2db", font_size=10, line_height=2,
+                         font_family=f"'Sigil Instrument Han Sans', '{instrument}'")
     sideways = _column("\u4e2db", instrument, text_orientation="sideways")
     assert [glyph.y for glyph in sideways.glyphs] == [glyph.x for glyph in across.glyphs]
     # Lines that run across read neither.
-    assert text.layout("a12", size=10, family=instrument, text_orientation="upright",
-                       text_combine_upright="all").glyphs == text.layout("a12", size=10, family=instrument).glyphs
+    assert text.layout("a12", font_size=10, font_family=instrument, text_orientation="upright",
+                       text_combine_upright="all").glyphs == text.layout("a12", font_size=10,
+                                                                         font_family=instrument).glyphs
 
 
 def test_a_way_to_stand_in_a_column_css_does_not_name_is_refused():
@@ -374,12 +382,12 @@ def test_a_way_to_stand_in_a_column_css_does_not_name_is_refused():
 def test_a_line_says_where_its_faces_reach_whatever_its_height(instrument):
     def reach(content, **style):
         return [(round(line.ascent, 3), round(line.descent, 3))
-                for line in text.layout(content, size=10, family=instrument, **style).lines]
+                for line in text.layout(content, font_size=10, font_family=instrument, **style).lines]
 
     assert reach("a") == reach("a", line_height=3) == reach("a", line_height=0.5) == [(8, 2)]
     # The largest type on a line reaches farthest, and an empty line has the text's own.
-    assert reach("ab\n\nc", spans=[(1, 2, {"size": 20})]) == [(16, 4), (8, 2), (8, 2)]
-    line = text.layout("a", size=10, family=instrument, line_height=3).lines[0]
+    assert reach("ab\n\nc", spans=[(1, 2, {"font_size": 20})]) == [(16, 4), (8, 2), (8, 2)]
+    line = text.layout("a", font_size=10, font_family=instrument, line_height=3).lines[0]
     assert line.baseline - line.ascent - line.top == line.bottom - line.baseline - line.descent == 10
     assert reach("a\ufffc", inline_boxes=[text.InlineBox(5, 60)]) == [(8, 2)]
 
@@ -392,13 +400,13 @@ def _feet(layout, path, start=0.0, **options):
 
 def test_a_line_height_is_a_number_a_length_or_what_the_face_asks(instrument):
     def height(line_height, **style):
-        return round(text.layout("a", size=10, family=instrument, line_height=line_height, **style).height, 3)
+        return round(text.layout("a", font_size=10, font_family=instrument, line_height=line_height, **style).height, 3)
 
     assert [height(value) for value in (1.5, "18px", "12pt", "2em")] == [15, 18, 16, 20]
-    assert height("normal") == height(None) == round(text.layout("a", size=10, family=instrument).height, 3)
+    assert height("normal") == height(None) == round(text.layout("a", font_size=10, font_family=instrument).height, 3)
     # An em is worked out once, for the text that states it, and a number for each span's own size. The larger
     # letters stand six lower in twenty than the text's own would, so the line that holds both is taller by that.
-    spans = [(0, 1, {"size": 30})]
+    spans = [(0, 1, {"font_size": 30})]
     assert (height("2em", spans=spans), height(2, spans=spans)) == (26, 60)
     assert height(1, spans=[(0, 1, {"line_height": "40px"})]) == 40
     for wrong, refusal in (("tall", "'tall' is not a length for 'line_height'"), (-1, "a finite number of 0 or more, not -1"),
@@ -412,7 +420,7 @@ def test_a_line_height_is_a_number_a_length_or_what_the_face_asks(instrument):
 
 def test_the_last_line_is_aligned_apart_and_a_word_alone_reaches_both_edges(instrument):
     def places(words, **options):
-        layout = text.layout(words, size=10, width=30, family=instrument, **options)
+        layout = text.layout(words, font_size=10, width=30, font_family=instrument, **options)
         return [round(glyph.x, 3) for glyph in layout.glyphs]
 
     assert places("abc", align="justify") == places("abc", align="justify", text_align_last="justify") == [0, 6, 12]
@@ -430,7 +438,7 @@ def test_the_last_line_is_aligned_apart_and_a_word_alone_reaches_both_edges(inst
 
 def test_a_box_is_trimmed_to_the_letters_in_it(instrument):
     def seated(**options):
-        return text.layout("H\nH", size=10, family=instrument, line_height=3, **options)
+        return text.layout("H\nH", font_size=10, font_family=instrument, line_height=3, **options)
 
     plain, letters = seated(), seated(text_box_trim="trim-both", text_box_edge="cap alphabetic")
     top, bottom = letters.outline().bounds()[1], letters.outline().bounds()[3]
@@ -450,14 +458,15 @@ def test_a_box_is_trimmed_to_the_letters_in_it(instrument):
 @pytest.mark.skipif(sys.platform != "darwin", reason="the face that states no height for its capitals is macOS's")
 def test_a_face_that_does_not_say_how_tall_its_capitals_are_is_measured():
     for letter, edge in (("H", "cap alphabetic"), ("x", "ex alphabetic")):
-        layout = text.layout(letter, family="Iowan Old Style", size=100, text_box_trim="trim-both", text_box_edge=edge)
+        layout = text.layout(letter, font_family="Iowan Old Style", font_size=100, text_box_trim="trim-both",
+                             text_box_edge=edge)
         assert layout.outline().bounds()[1] == pytest.approx(0, abs=0.01)
         assert 40 < layout.height < 75
 
 
 def test_text_stands_anywhere_along_a_path_by_the_part_of_it_named_and_off_it(instrument):
     # Two letters are twelve long, on a level path of a hundred.
-    layout, level = text.layout("ab", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)
+    layout, level = text.layout("ab", font_size=10, font_family=instrument), sigil.Path.line(0, 0, 100, 0)
     assert _feet(layout, level) == _feet(layout, level, "0%", side="auto") == [(0, 0), (6, 0)]
     assert _feet(layout, level, "50%", text_anchor="middle") == [(44, 0), (50, 0)]
     assert _feet(layout, level, "100%", text_anchor="end", offset="3px") == [(88, -3), (94, -3)]
@@ -470,7 +479,7 @@ def test_text_stands_anywhere_along_a_path_by_the_part_of_it_named_and_off_it(in
 
 
 def test_text_is_brought_to_a_length_of_its_path_by_its_spacing_or_with_its_letters(instrument):
-    layout, level = text.layout("abc", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)
+    layout, level = text.layout("abc", font_size=10, font_family=instrument), sigil.Path.line(0, 0, 100, 0)
     assert _feet(layout, level, text_length="100%") == [(0, 0), (47, 0), (94, 0)]
     assert _feet(layout, level, text_length=36, length_adjust="spacingAndGlyphs") == [(0, 0), (12, 0), (24, 0)]
     widened = coefficients(layout.along(level, text_length=36, length_adjust="spacingAndGlyphs")[0].transform)
@@ -478,13 +487,13 @@ def test_text_is_brought_to_a_length_of_its_path_by_its_spacing_or_with_its_lett
 
 
 def test_text_in_columns_runs_along_no_path(instrument):
-    column = text.layout("abc", size=10, family=instrument, writing_mode="vertical-rl")
+    column = text.layout("abc", font_size=10, font_family=instrument, writing_mode="vertical-rl")
     with pytest.raises(ValueError, match="text set in columns does not run along a path: .* writing_mode='horizontal-tb'"):
         column.along(Path.line(0, 0, 100, 0))
 
 
 def test_what_is_said_by_a_word_is_refused_by_name_where_it_is_none(instrument):
-    line = text.layout("abc", size=10, family=instrument)
+    line = text.layout("abc", font_size=10, font_family=instrument)
     for name in ("text_orientation", "text_combine_upright", "font_smooth", "font_kerning", "align", "text_align_last",
                  "text_justify", "text_box_trim", "text_box_edge"):
         with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
@@ -505,14 +514,14 @@ def test_white_space_alone_is_one_word():
 
 
 def test_a_glyph_on_a_path_is_turned_as_an_offset_rotate_says(instrument):
-    layout, down = text.layout("a", size=10, family=instrument), sigil.Path.line(0, 0, 0, 50)
+    layout, down = text.layout("a", font_size=10, font_family=instrument), sigil.Path.line(0, 0, 0, 50)
     heading = [[round(value, 4) + 0.0 for value in coefficients(layout.along(down, offset_rotate=turn)[0].transform)[:2]]
                for turn in ("auto", "auto -90deg", 0, "reverse")]
     assert heading == [[0, 1], [1, 0], [1, 0], [0, -1]]
 
 
 def test_a_part_of_a_text_refuses_a_path_whatever_words_a_layout_takes_for_one(instrument):
-    whole = text.layout("aa\nbb", size=10, family=instrument)
+    whole = text.layout("aa\nbb", font_size=10, font_family=instrument)
     part, path = text._Part(whole, 0, whole.lines[1].top), Path.line(0, 0, 100, 0)
     words = {"text_anchor": "middle", "side": "right", "offset": 2, "text_length": "100%",
              "length_adjust": "spacingAndGlyphs", "offset_rotate": "reverse"}
@@ -543,7 +552,7 @@ def _lettered(instrument, draw):
 
 def _ways_to_draw(instrument):
     ring = sigil.Path.circle(45, 20, 22)
-    never = text.layout("ab", size=40, family=instrument, font_smooth="never")
+    never = text.layout("ab", font_size=40, font_family=instrument, font_smooth="never")
     return [lambda pen: pen.text("ab", 10.3, 40.4, font_smooth="never"),
             lambda pen: (pen.text_style(font_smooth="never"), pen.text("ab", 10.3, 40.4)),
             lambda pen: pen.glyphs(never, [never.rest(glyph) for glyph in never.glyphs], 10.3, 2.4),
@@ -562,7 +571,7 @@ def test_letters_that_are_not_smoothed_are_whole_pixels_however_they_are_drawn(i
 
 
 def test_a_span_alone_is_not_smoothed_and_keeps_the_colour_of_another(instrument):
-    layout = text.layout("aaaa", size=20, family=instrument,
+    layout = text.layout("aaaa", font_size=20, font_family=instrument,
                          spans=[(0, 3, {"color": "#ff0000"}), (2, 4, {"font_smooth": "never"})])
     pen = sigil.Graphics(90, 60)
     pen.fill("#0000ff")
@@ -581,7 +590,7 @@ def test_letters_that_are_not_smoothed_are_whole_pixels_on_the_device(needs_devi
 
 
 def test_a_place_on_a_path_that_is_none_is_refused_by_name(instrument):
-    layout, level = text.layout("ab", size=10, family=instrument), sigil.Path.line(0, 0, 100, 0)
+    layout, level = text.layout("ab", font_size=10, font_family=instrument), sigil.Path.line(0, 0, 100, 0)
     for options, refusal in (
         ({"text_anchor": "center"}, "'center' is not a part of the text to stand at the start: use start, middle or"),
         ({"side": "top"}, "'top' is not a side of the path: use left, right or auto"),
@@ -609,7 +618,7 @@ def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():
 
 def test_room_is_kept_before_and_after_the_lines(instrument):
     def lines(**style):
-        layout = text.layout("aaa bbb ccc", size=10, line_height=1, width=40, family=instrument, **style)
+        layout = text.layout("aaa bbb ccc", font_size=10, line_height=1, width=40, font_family=instrument, **style)
         return [(line.top, line.bottom) for line in layout.lines], layout.height
 
     assert lines() == ([(0, 10), (10, 20)], 20)
@@ -623,29 +632,31 @@ def test_room_is_kept_before_and_after_the_lines(instrument):
 def test_wrap_chooses_breaks_over_the_whole_paragraph(instrument):
     # Words are eighteen wide and a space three; four fit in eighty-one.
     def starts(content, wrap):
-        return [line.start for line in text.layout(content, size=10, width=81, wrap=wrap, family=instrument).lines]
+        return [line.start for line in text.layout(content, font_size=10, width=81, wrap=wrap,
+                                                   font_family=instrument).lines]
 
     assert starts("aaa bbb ccc ddd eee", "wrap") == [0, 16]
     assert starts("aaa bbb ccc ddd eee", "balance") == [0, 12]
     assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "wrap") == [0, 16, 32]
     assert starts("aaa bbb ccc ddd eee fff ggg hhh iii", "pretty") == [0, 16, 28]
     with pytest.raises(ValueError, match="'even' is not a way to wrap text"):
-        text.layout("a", wrap="even", family=instrument)
+        text.layout("a", wrap="even", font_family=instrument)
 
 
 def test_text_is_indented_clamped_and_ended_with_an_ellipsis(instrument):
     # Words are eighteen wide, a space three and a full stop four.
-    indented = text.layout("aaa bbb ccc\nddd eee fff", size=10, width=40, indent=7, family=instrument)
+    indented = text.layout("aaa bbb ccc\nddd eee fff", font_size=10, width=40, indent=7, font_family=instrument)
     assert [line.left for line in indented.lines] == [7, 0, 7, 0]
-    apart = text.layout("aaa bbb ccc\nddd", size=10, line_height=1, width=40, paragraph_spacing=5, family=instrument)
+    apart = text.layout("aaa bbb ccc\nddd", font_size=10, line_height=1, width=40, paragraph_spacing=5,
+                        font_family=instrument)
     assert [line.top for line in apart.lines] == [0, 10, 25]
-    hung = text.layout("aaa bbb ccc", size=10, width=40, indent=7, hanging=True, family=instrument)
+    hung = text.layout("aaa bbb ccc", font_size=10, width=40, indent=7, hanging=True, font_family=instrument)
     assert [line.left for line in hung.lines] == [0, 7]
 
     words = "aaa bbb ccc ddd eee fff"
-    clamped = text.layout(words, size=10, width=40, max_lines=2, family=instrument)
+    clamped = text.layout(words, font_size=10, width=40, max_lines=2, font_family=instrument)
     assert (len(clamped.lines), clamped.overflow) == (2, 16)
-    ended = text.layout(words, size=10, width=40, max_lines=2, ellipsis="...", family=instrument)
+    ended = text.layout(words, font_size=10, width=40, max_lines=2, ellipsis="...", font_family=instrument)
     assert (len(ended.lines), ended.overflow) == (2, 13)
     assert [glyph.character for glyph in ended.glyphs[-3:]] == [13, 13, 13]
 
@@ -655,7 +666,7 @@ def test_text_runs_from_one_column_into_the_next(instrument):
     # line and two lines to a column.
     words = "aaa bbb ccc ddd eee fff ggg hhh iii"
     columns = text.Flow.columns(2, 90, 20, gap=10)
-    layout = text.layout(words, size=10, line_height=1, flow=columns, family=instrument)
+    layout = text.layout(words, font_size=10, line_height=1, flow=columns, font_family=instrument)
     assert [(line.left, line.top) for line in layout.lines] == [(0, 0), (0, 10), (50, 0), (50, 10)]
     assert layout.overflow == 32
 
@@ -663,7 +674,7 @@ def test_text_runs_from_one_column_into_the_next(instrument):
     # frames it reaches.
     frames = text.Flow.frames([(text.Flow(40, 10), 5, 100), (text.Flow(40), 60, 30)]).exclude(
         sigil.Path.rect(60, 30, 40, 10))
-    layout = text.layout("aaa bbb ccc ddd", size=10, line_height=1, flow=frames, family=instrument)
+    layout = text.layout("aaa bbb ccc ddd", font_size=10, line_height=1, flow=frames, font_family=instrument)
     assert [(line.left, line.top) for line in layout.lines] == [(5, 100), (60, 40)]
     with pytest.raises(ValueError, match="a frame is one column"):
         text.Flow.frames([(columns, 0, 0)])
@@ -673,7 +684,7 @@ def test_vertical_text_stands_in_columns_from_the_right(instrument):
     han = f"'Sigil Instrument Han Sans', '{instrument}'"
     # A Han character and a kana advance a whole em; two fit in a column
     # of twenty-five.
-    layout = text.layout("\u4e2d\u3042\u4e2d\u3042ab", size=10, line_height=2, height=25, family=han,
+    layout = text.layout("\u4e2d\u3042\u4e2d\u3042ab", font_size=10, line_height=2, height=25, font_family=han,
                          writing_mode="vertical-rl")
     assert layout.vertical and (layout.width, layout.height) == (60, 20)
     assert [(line.left, line.top, line.bottom) for line in layout.lines] == [(40, 0, 20), (20, 0, 20), (0, 0, 12)]
@@ -685,6 +696,6 @@ def test_vertical_text_stands_in_columns_from_the_right(instrument):
     assert a.x == b.x == layout.lines[2].baseline and b.y - a.y == 6
 
     with pytest.raises(ValueError, match="give height, not width"):
-        text.layout("a", width=10, writing_mode="vertical-rl", family=instrument)
+        text.layout("a", width=10, writing_mode="vertical-rl", font_family=instrument)
     with pytest.raises(ValueError, match="'sideways' is not a writing mode"):
-        text.layout("a", writing_mode="sideways", family=instrument)
+        text.layout("a", writing_mode="sideways", font_family=instrument)

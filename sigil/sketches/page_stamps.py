@@ -73,7 +73,7 @@ class PageStamps:
         canvas.no_stroke()
         canvas.fill(kit.PALETTE.foreground)
         canvas.text_font(kit.SANS, 22)
-        canvas.text_style(weight=600, letter_spacing=-0.2)
+        canvas.text_style(font_weight=600, letter_spacing=-0.2)
         canvas.text("Pages placed by a drawing", 28, 34)
 
         for index, picture in enumerate(self.cards):
@@ -84,7 +84,7 @@ class PageStamps:
 
         canvas.fill(kit.PALETTE.ash)
         canvas.text_font(kit.SANS, 11)
-        canvas.text_style(weight=400, letter_spacing=0)
+        canvas.text_style(font_weight=400, letter_spacing=0)
         canvas.text("The same bridge inside a custom brush tip", 28, 242)
 
         (x0, y0), (x1, y1) = STROKE

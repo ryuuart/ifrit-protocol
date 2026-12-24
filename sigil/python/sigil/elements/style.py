@@ -131,7 +131,7 @@ def refuse_options(names, options: frozenset, where: str) -> None:
                         f"it says how that one text is set or drawn")
 
 #: What a tree is set in where no element says otherwise.
-ROOT = {"ink": "#000000", "align": "start", "size": 16.0, "variables": variable.NONE}
+ROOT = {"ink": "#000000", "align": "start", "font_size": 16.0, "variables": variable.NONE}
 
 
 def _radii(name: str, value) -> float | str | tuple:
@@ -228,11 +228,11 @@ def _text(name: str, value) -> str:
     whole is refused.
     """
     if not isinstance(value, str):
-        what = "the name of a font family, such as 'Inter'" if name == "family" else (
-            "CSS's settings as text, such as '\"wght\" 650'" if name == "variations"
+        what = "the name of a font family, such as 'Inter'" if name == "font_family" else (
+            "CSS's settings as text, such as '\"wght\" 650'" if name == "font_variation_settings"
             else "CSS's settings as text, such as '\"tnum\", \"liga\" 0'")
         raise TypeError(f"'{name}' takes {what}, not {value!r}")
-    if name != "family":
+    if name != "font_family":
         try:
             _native.Paragraph("", {name: value})
         except ValueError as problem:
@@ -381,15 +381,15 @@ READ = {
     "offset_path": travel.path,
     "offset_distance": positions.distance,
     "offset_rotate": transform.turn,
-    "size": _size,
+    "font_size": _size,
     "letter_spacing": lengths.read,
     "word_spacing": lengths.read,
     "line_height": _line_height,
-    "weight": _weight,
-    "stretch": _stretch,
-    "family": _text,
-    "variations": _text,
-    "features": _text,
+    "font_weight": _weight,
+    "font_stretch": _stretch,
+    "font_family": _text,
+    "font_variation_settings": _text,
+    "font_feature_settings": _text,
     **dict.fromkeys(_WORDED, _worded),
     "line_margin": _line_margin,
     "italic": _truth,
@@ -405,7 +405,7 @@ READ = {
 # The declarations whose values may hold an em or a rem once read, and the
 # ones among them that hold values with lengths of their own, each with
 # what those lengths are called.
-_RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "size",
+_RELATIVE = frozenset({"border_radius", "blur", "translate_x", "translate_y", "transform_origin", "font_size",
                        "letter_spacing", "word_spacing", "line_height", "line_margin", "box_shadow", "text_shadow", "outline_width", "outline_offset",
                        "mask_size", "offset_distance", "object_position",
                        "stroke", "stroke_width", "stroke_dasharray", "stroke_dashoffset", "stroke_corners", "text_stroke"})

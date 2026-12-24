@@ -30,8 +30,8 @@ def swatch(accent: str):
 def card(title: str, detail: str, accent: str, entered: float) -> Element:
     return box(
         canvas(swatch(accent), width=28, height=28),
-        text(title, size=26, weight=600),
-        text(detail, size=14, ink="#dce6e9", line_height=1.4),
+        text(title, font_size=26, font_weight=600),
+        text(detail, font_size=14, ink="#dce6e9", line_height=1.4),
         key=title, gap=14, padding=24, height=172, flex_grow=1, flex_basis=0,
         border_radius=16, fill=accent, ink="#ffffff", opacity=entered,
     )
@@ -41,17 +41,17 @@ def card(title: str, detail: str, accent: str, entered: float) -> Element:
 class HelloElements:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=(36, 44), gap=10,
-                                 fill=kit.PALETTE.background, ink=kit.PALETTE.foreground, family=kit.SANS)
+                                 fill=kit.PALETTE.background, ink=kit.PALETTE.foreground, font_family=kit.SANS)
 
     def draw(self):
         time = self.context.clock.time
         entered = [motion.tween(time, 0.0, 1.0, "600ms", index * 0.1, "ease-out") for index in range(len(CARDS))]
         self.tree.render([
-            text(TITLE, size=30, weight=600, letter_spacing=-0.4),
+            text(TITLE, font_size=30, font_weight=600, letter_spacing=-0.4),
             text("One description. Layout is boxes, paint is the drawing verbs, motion is Python.",
-                 size=13, ink=kit.PALETTE.ash),
+                 font_size=13, ink=kit.PALETTE.ash),
             row((card(*data, amount) for data, amount in zip(CARDS, entered)), gap=18, margin_top=18),
-            text("Edit TITLE, CARDS or card(), then save.", size=11, ink=kit.PALETTE.ash, margin_top="auto"),
+            text("Edit TITLE, CARDS or card(), then save.", font_size=11, ink=kit.PALETTE.ash, margin_top="auto"),
         ])
         # Layout has put every card in its place. Each rises into it: moved
         # here, after layout and before paint, so no sibling shifts.

@@ -28,8 +28,8 @@ LENS = radial("black", "white", size="closest-side")
 STYLESHEET = [
     kit.STYLESHEET,
     rule(".stage", padding=(40, 40, 24)),
-    rule(".title", weight=400),
-    rule(".heading", size=11.5, weight=400, family=kit.MONO, letter_spacing=1.4),
+    rule(".title", font_weight=400),
+    rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
 ]
 
 #: ``input0`` is the picture, ``input1`` and ``input2`` the picture under half the blur and all of it, and ``input3``

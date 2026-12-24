@@ -26,8 +26,8 @@ STYLESHEET = [
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=30),
     rule(".comparison", gap=18),
-    rule(".code", size=10.5),
-    rule(".display", family="'Avenir Next', 'Helvetica Neue', 'Arial Black', sans-serif", weight=800,
+    rule(".code", font_size=10.5),
+    rule(".display", font_family="'Avenir Next', 'Helvetica Neue', 'Arial Black', sans-serif", font_weight=800,
          letter_spacing="0.02em", line_height=1.366),
 ]
 
@@ -75,11 +75,11 @@ def each(unit):
 
 
 def words(step):
-    return row((text(word, classes="display", size=42, paint=step) for word in ("ONE", "TWO", "SIX")), gap=14)
+    return row((text(word, classes="display", font_size=42, paint=step) for word in ("ONE", "TWO", "SIX")), gap=14)
 
 
 def passage(step):
-    return text(PASSAGE, classes="display", size=26, paint=step)
+    return text(PASSAGE, classes="display", font_size=26, paint=step)
 
 
 def cards(step):

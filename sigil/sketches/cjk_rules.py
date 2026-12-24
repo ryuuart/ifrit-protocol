@@ -22,7 +22,7 @@ STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(".header", gap=9),
     rule(".well", padding=20),
-    rule(".japanese", family=FACE, size=SIZE, ink=INK, line_height=1.5),
+    rule(".japanese", font_family=FACE, font_size=SIZE, ink=INK, line_height=1.5),
 ]
 
 
@@ -41,7 +41,7 @@ def paired(before, after, depth: float):
 
 
 def tracking(spacing: float):
-    return kit.well(text("文字の間に流れる白い空間", classes="japanese", size=26, line_height=1,
+    return kit.well(text("文字の間に流れる白い空間", classes="japanese", font_size=26, line_height=1,
                          letter_spacing=f"{spacing}em"), height=104)
 
 

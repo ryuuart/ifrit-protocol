@@ -37,8 +37,8 @@ def furthest(one, other) -> int:
 
 
 def test_what_a_layer_enlarges_is_as_sharp_on_the_device_as_in_a_still(needs_device, instrument):
-    tree = Tree(50, 25, fill="white", ink="black", family=instrument)
-    tree.render(text("Rag", size=15))
+    tree = Tree(50, 25, fill="white", ink="black", font_family=instrument)
+    tree.render(text("Rag", font_size=15))
     larger, twice = Transform.scale(4), Transform.scale(2)
     ways = {
         "a layer": lambda: stack(layer(tree, transform=larger)),
@@ -57,8 +57,8 @@ def test_what_a_layer_enlarges_is_as_sharp_on_the_device_as_in_a_still(needs_dev
 
 
 def test_what_a_layer_enlarges_is_sharp_in_a_composition_a_drawing_shows_and_one_a_shader_reads(needs_device, instrument):
-    tree = Tree(50, 25, fill="white", ink="black", family=instrument)
-    tree.render(text("Rag", size=15))
+    tree = Tree(50, 25, fill="white", ink="black", font_family=instrument)
+    tree.render(text("Rag", font_size=15))
     enlarged = stack(layer(tree, transform=Transform.scale(4)))
     still = shown(lambda _: enlarged).frame(0).render("cpu")
 
@@ -71,7 +71,7 @@ def test_what_a_layer_enlarges_is_sharp_in_a_composition_a_drawing_shows_and_one
 
 def test_an_enlarged_tree_shown_live_follows_its_description_and_draws_what_a_fresh_one_does(needs_device, instrument):
     def described(step):
-        return [box(text("Rag", size=9), key=str(index), width=12, height=20,
+        return [box(text("Rag", font_size=9), key=str(index), width=12, height=20,
                     fill="#ffd0d0" if index == step else "#ffffff") for index in range(4)]
 
     def picture(tree, step):
@@ -79,7 +79,7 @@ def test_an_enlarged_tree_shown_live_follows_its_description_and_draws_what_a_fr
         return stack(layer(tree, transform=Transform.scale(4 if step < 4 else 3)))
 
     def made():
-        return Tree(50, 25, ink="black", family=instrument, flex_direction="row")
+        return Tree(50, 25, ink="black", font_family=instrument, flex_direction="row")
 
     kept, steps = made(), [0, 0, 0, 1, 1, 2, 4, 4]
     current = {}
@@ -146,7 +146,8 @@ def leaning(*held, **declared):
 
 
 def test_a_box_layout_extended_with_a_setting_takes_it_as_written_beside_those_of_a_box():
-    tree = leaning(box(key="a", width="2em", height=10, padding="1pt", lean=7, size=10), box(key="b", width=5, height=5))
+    tree = leaning(box(key="a", width="2em", height=10, padding="1pt", lean=7, font_size=10),
+                   box(key="b", width=5, height=5))
     assert (tree.bounds("a"), tree.bounds("b")) == ((7, 0, 20, 10), (0, 10, 5, 5))
     stated = tree.find("a").settings
     assert isinstance(stated, Leaning.Settings) and (stated.lean, stated.width) == (7, "20px")
@@ -195,7 +196,7 @@ def test_a_box_layout_extended_by_settings_that_give_a_box_a_value_starts_every_
             Settings = make_dataclass("Settings", [(name, object, value) for name, value in starting.items()],
                                       bases=(BoxSettings,), frozen=True)
 
-        return Tree(100, 100, layout=Starting(), size=size, align_items="start")
+        return Tree(100, 100, layout=Starting(), font_size=size, align_items="start")
 
     def stood(tree, **stated):
         tree.render([box(box(key="a", width=10, height=10), box(key="b", width=10, height=10), key="held", **stated)])
@@ -211,7 +212,7 @@ def test_a_box_layout_extended_by_settings_that_give_a_box_a_value_starts_every_
     # A length in ems is times the size of the type each element has now.
     ems = tree(gap="1em")
     for size in (16, 20, 10):
-        assert stood(ems, size=size) == stood(tree(gap="1em"), size=size) == (0, 10 + size, 10, 10)
+        assert stood(ems, font_size=size) == stood(tree(gap="1em"), font_size=size) == (0, 10 + size, 10, 10)
     # One a box does not take is refused as one an element states, where the tree is made.
     with pytest.raises(ValueError, match="'gap' takes lengths of zero or more, not -1"):
         tree(gap=-1)

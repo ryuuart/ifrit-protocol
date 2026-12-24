@@ -26,11 +26,11 @@ MINCHO = "'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', 'Noto Serif CJK JP'"
 SHELL, INDIGO, VERMILION = "#ebe7de", "#7a96ad", "#d84b37"
 
 PASSAGE = (span("縦組み", ink=VERMILION), "の文章は、上から下へ、右から左へと流れる。平成31年12月、組版の器",
-           span("sigil.text", size="0.86em", ink=INDIGO), "は縦書きに対応した。字は立ち、欧文は寝る。"
+           span("sigil.text", font_size="0.86em", ink=INDIGO), "は縦書きに対応した。字は立ち、欧文は寝る。"
            "数字は縦中横に組み、二桁のまま読ませる。行は列となり、列は右から左へ積まれてゆく。")
 
 # How wide a number of two digits is, in ems: it is set in the room of one character, and let out to this.
-ACROSS = max(1, layout("00", family=MINCHO, lang="ja", size=1).width)
+ACROSS = max(1, layout("00", font_family=MINCHO, lang="ja", font_size=1).width)
 
 
 def let_out(piece):
@@ -40,12 +40,12 @@ def let_out(piece):
 
 def vertical(*words, size: float, **declared):
     """Text in columns from the right, every two-digit number in it standing upright across its column."""
-    return text(*words, family=MINCHO, lang="ja", size=size, writing_mode="vertical-rl",
+    return text(*words, font_family=MINCHO, lang="ja", font_size=size, writing_mode="vertical-rl",
                 text_combine_upright="digits 2", move=let_out, **declared)
 
 
 def label(words: str, size: float, ink=SHELL, tracking: float = 0, **declared):
-    return text(words, size=size, ink=ink, letter_spacing=tracking, **declared)
+    return text(words, font_size=size, ink=ink, letter_spacing=tracking, **declared)
 
 
 def specimen(name: str, body):
@@ -59,7 +59,7 @@ def short(*words, size: float = 28, ink=SHELL):
 @sketch(size=(WIDTH, HEIGHT), capture_at=2.4)
 class Tategaki:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, family="Helvetica", ink=SHELL, fill=linear("#161412", "#0e0d0c"))
+        self.tree = Tree(WIDTH, HEIGHT, font_family="Helvetica", ink=SHELL, fill=linear("#161412", "#0e0d0c"))
 
     def draw(self):
         since = self.context.clock.time - START
@@ -75,7 +75,7 @@ class Tategaki:
         self.tree.render(box(
             vertical(*PASSAGE, size=SIZE, paint=settling, position="absolute", top=92, right=56, height=DEPTH),
             column(
-                label("縦組み", 46, family=MINCHO, lang="ja"),
+                label("縦組み", 46, font_family=MINCHO, lang="ja"),
                 box(width=120, height=1, fill=INDIGO),
                 label("VERTICAL-RL", 15, INDIGO, 4),
                 label("UTR#50 orientation, 'vert' forms,\ntate-chu-yoko digits, rotated Latin", 14, tracking=0.5,

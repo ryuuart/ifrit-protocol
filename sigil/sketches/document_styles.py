@@ -17,9 +17,9 @@ from sigil.elements import Tree, box, row, rule, span, text
 # The frame round the two columns, in the wide cut of the interface face that small sizes are read in.
 FRAME = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui", variations="'opsz' 17"),
+    rule(":root", font_family="system-ui", font_variation_settings="'opsz' 17"),
     rule(".header", gap=8),
-    rule(".title", letter_spacing=-0.4, variations="'opsz' 20"),
+    rule(".title", letter_spacing=-0.4, font_variation_settings="'opsz' 20"),
 ]
 
 
@@ -28,7 +28,7 @@ def leaded(natural: float) -> dict:
     return {"line_height": 1.4 * natural, "translate_y": f"{0.2 * natural}em"}
 
 
-MONO = {"family": "Menlo, Consolas, monospace", "size": 10, **leaded(1.164)}
+MONO = {"font_family": "Menlo, Consolas, monospace", "font_size": 10, **leaded(1.164)}
 
 
 def article():
@@ -56,14 +56,14 @@ def article():
 def voice(family: str, natural: float, title: float, ink: str, muted: str, accent: str):
     """The stylesheet of one voice: its face, the line it asks for in ems, the size of its title and its three inks."""
     return [
-        rule(".article", family=family, size=17, ink=ink),
+        rule(".article", font_family=family, font_size=17, ink=ink),
         rule("text", **leaded(natural)),
         rule(".article, .quote", gap=12),
-        rule(".h1", size=title, ink=accent),
-        rule(".h2", size=22),
-        rule(".lead", size=19, ink=muted),
+        rule(".h1", font_size=title, ink=accent),
+        rule(".h2", font_size=22),
+        rule(".lead", font_size=19, ink=muted),
         rule(".eyebrow", **MONO, letter_spacing=1.1, ink=accent),
-        rule(".caption", size=13, ink=muted),
+        rule(".caption", font_size=13, ink=muted),
         rule(".footer", **MONO, ink=muted, margin_top=0),
         rule(".rule", border_top="1px solid", opacity=0.25),
         rule(".quote", padding=(0, "1em"), ink=accent),

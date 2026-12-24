@@ -32,9 +32,9 @@ WHEEL = [(0, (0.94, 0.34, 0.32)), (0.25, (0.94, 0.82, 0.32)), (0.5, (0.36, 0.86,
 # The title is in the interface face's cut for 20 units, which is wider than the one for the title's own size.
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
-    rule(":root", family="system-ui"),
+    rule(":root", font_family="system-ui"),
     rule(".header", gap=8),
-    rule(".title", letter_spacing=-0.4, variations="'opsz' 20"),
+    rule(".title", letter_spacing=-0.4, font_variation_settings="'opsz' 20"),
     rule(".content", gap=26),
     rule(".comparison", gap=18),
     rule(".figure", gap=7),

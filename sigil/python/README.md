@@ -24,7 +24,7 @@ class Hello:
     def draw(self):
         time = self.context.clock.time
         return box(
-            text("Signal", size=32),
+            text("Signal", font_size=32),
             text(f"{time:.1f} seconds"),
             box(width=280 + 200 * sin(time), height=12, fill="#efb87e"),
             fill="#101820", ink="#e6edf3", padding=40, gap=16,
@@ -101,10 +101,10 @@ time as the frame is painted, so a `transition` runs on the sketch's clock.
 
 **The outermost element is the ground of the frame.** It fills the frame,
 unless it says how large it is, and what is so of everything is stated on
-it: `fill` is the background, `ink` and the type (`family`, `size` and the
-rest) are what text is set in unless it says otherwise, `stylesheet` is the
-stylesheet, whose `:root` is that element, and `variables` are the values
-its declarations take by name.
+it: `fill` is the background, `ink` and the type (`font_family`, `font_size`
+and the rest) are what text is set in unless it says otherwise, `stylesheet`
+is the stylesheet, whose `:root` is that element, and `variables` are the
+values its declarations take by name.
 
 ```python
 from sigil import sketch
@@ -112,7 +112,7 @@ from sigil.elements import box, rule, text, var
 
 STYLESHEET = [
     rule(":root", fill="#101820", ink="#e6edf3", padding=40, gap=12, variables=dict(accent="#61d9cc")),
-    rule(".title", size=32),
+    rule(".title", font_size=32),
     rule(".card", padding=12, border=(1, "solid", var("accent")), transition="opacity 300ms"),
 ]
 
@@ -140,7 +140,7 @@ from sigil.elements import box, text
 @sketch(size=(640, 360))
 class Counting:
     def setup(self):
-        return box(text("Steps", size=32), text("0", key="count"), fill="#101820", ink="#e6edf3", padding=40)
+        return box(text("Steps", font_size=32), text("0", key="count"), fill="#101820", ink="#e6edf3", padding=40)
 
     def update(self):
         self.context.tree.find("count").set(content=str(round(self.context.clock.time / self.context.clock.step)))
@@ -193,7 +193,7 @@ edited description of `setup`'s is shown after a restart.
 shows the tree among other things: `return stack(self.camera,
 self.context.tree)`. It is given one element, as `draw` returns one.
 Two things are the tree's own and not the outermost element's: a rem is
-times 16 there, whatever `size` the element states, and `tree.measure`
+times 16 there, whatever `font_size` the element states, and `tree.measure`
 measures in the type and the stylesheets the tree was made with, which are
 none. A sketch that needs either otherwise holds a tree of its own.
 
@@ -452,12 +452,12 @@ itself, not from the module that uses them.
 `sigil.text.layout(text, width=..., align=..., spans=..., **style)` sets
 text and returns a `Layout`: its `width`, `height`, `lines`, and
 `glyphs`, each with a position, so text can be set once and drawn glyph
-by glyph (`sketches/letters.py`). Style keywords are `family`, `size`,
-`weight`, `italic`, `stretch`, `line_height`, `letter_spacing`,
-`word_spacing`, `variations`, `features`, `color`, `underline`,
-`strikethrough`, `font_smooth`, and those of columns, of the language and of
-the punctuation, below.
-`spans` restyle ranges of characters, each
+by glyph (`sketches/letters.py`). Style keywords are `font_family`,
+`font_size`, `font_weight`, `italic`, `font_stretch`, `line_height`,
+`letter_spacing`, `word_spacing`, `font_variation_settings`,
+`font_feature_settings`, `color`, `underline`, `strikethrough`,
+`font_smooth`, and those of columns, of the language and of the punctuation,
+below. `spans` restyle ranges of characters, each
 `(start, end, style)`, a later one over an earlier. A `color` a span
 states is the colour its range is drawn in whatever the fill; the
 `color` of the whole text is what it is drawn in where there is no fill
@@ -561,7 +561,7 @@ A layout keeps what setting found, for an author to use:
   starts the first line of every paragraph in from the edge, and with
   `hanging=True` every other line instead. `paragraph_spacing=` is the
   room between one paragraph and the next. Both, and `letter_spacing`,
-  `word_spacing` and `size`, are units or text such as `"12pt"` or
+  `word_spacing` and `font_size`, are units or text such as `"12pt"` or
   `"1.5em"`, an em being the size of the text.
 - **Clamping.** `max_lines=` is the most lines that are set;
   `layout.overflow` is then the character the unset text starts at.
@@ -572,7 +572,8 @@ A layout keeps what setting found, for an author to use:
 - **The cut for the size.** A face drawn for several sizes is set in the
   drawing for the size of the type, a span's for the size of the span.
   `font_optical_sizing="none"` leaves it as the face has it by itself, and
-  `variations` that state the axis `"opsz"` choose the drawing instead.
+  `font_variation_settings` that state the axis `"opsz"` choose the drawing
+  instead.
 - **The room between letters.** `font_kerning` is `"auto"` or `"normal"`
   for the face's own table of pairs, `"none"` for no kerning, and
   `"optical"` for the letters' outlines, which stands every pair in a word
@@ -596,8 +597,9 @@ A layout keeps what setting found, for an author to use:
   or quote, `"last"` a closing one, `"allow-end"` a stop or comma with no
   room for it and `"force-end"` any that ends a line. `text_spacing_trim`,
   `"normal"` unless told `"space-all"`, takes the blank half from a
-  full-width bracket or stop that meets another. `features='"palt"'` sets
-  full-width characters to their own widths in a face that has the feature.
+  full-width bracket or stop that meets another.
+  `font_feature_settings='"palt"'` sets full-width characters to their own
+  widths in a face that has the feature.
 - **Room about the lines.** `line_margin=(before, after)`, or one length
   for both, is kept clear before every line and after every line that
   another follows, for readings, notes or marks a sketch draws there.
@@ -620,10 +622,10 @@ lines.
 
 `sketches/text_flow.py` uses most of these.
 
-`family` names a font installed on this machine, in a graphics, a layout or a
-page's CSS alike. `sigil.text.families()` lists the families the machine
-has and `sigil.text.installed(name)` asks about one. A sketch never loads
-a font file: a machine that must show a sketch's type has its fonts
+`font_family` names a font installed on this machine, in a graphics, a
+layout or a page's CSS alike. `sigil.text.families()` lists the families the
+machine has and `sigil.text.installed(name)` asks about one. A sketch never
+loads a font file: a machine that must show a sketch's type has its fonts
 installed.
 
 ## The glyphs of a text: `sigil.glyphs`
@@ -632,7 +634,7 @@ installed.
 from sigil import Graphics, glyphs, text
 
 canvas, time = Graphics(640, 120), 0.4
-line = text.layout("Each letter rises", size=48, weight=600)
+line = text.layout("Each letter rises", font_size=48, font_weight=600)
 for piece in glyphs.split(line):
     piece.draw(canvas, 20, 30, glyphs.enter(piece.index, time))
 ```
@@ -640,11 +642,11 @@ for piece in glyphs.split(line):
 `split(layout, by)` parts a layout into its `"glyphs"`, `"words"` or
 `"lines"`, once however often it is asked, so set the text in `setup` and
 split it in `draw`. A letter with its marks is one piece, and so is a
-ligature, unless the text is set with `features='"liga" 0'`; white space
-is in none and takes no index. A `Piece` has its `glyphs`, the `box` they
-take in the layout, its `index` and the `count` of all of them, and of a
-letter the `word` it is in, counted from the start of the text, and its
-`index_in_word`.
+ligature, unless the text is set with `font_feature_settings='"liga" 0'`;
+white space is in none and takes no index. A `Piece` has its `glyphs`, the
+`box` they take in the layout, its `index` and the `count` of all of them,
+and of a letter the `word` it is in, counted from the start of the text, and
+its `index_in_word`.
 `piece.draw(graphics, x, y, move, paint=)` draws it in the pen's fill or
 a paint of its own, `(x, y)` being the layout's top left corner. `tint=` is
 a colour it is multiplied by, so a gradient or an emoji takes one.
@@ -859,9 +861,9 @@ so `condition and child` is a child or nothing; `0` and `""` are text. A
 dict, a set and bytes are refused: the first two hold no children in an
 order, and bytes are not text. Two elements are equal when they hold
 equal children and state the same, each declaration as it is read:
-`box(size=12) == box(size="9pt")`, and `box(fill=None) == box()`, since
-`None` for a declaration says nothing, so a component hands on what it was
-given or was not. A component is any function from data to an element:
+`box(font_size=12) == box(font_size="9pt")`, and `box(fill=None) == box()`,
+since `None` for a declaration says nothing, so a component hands on what it
+was given or was not. A component is any function from data to an element:
 
 ```python
 from sigil.elements import Tree, box, row, text
@@ -870,7 +872,7 @@ def channel(label):
     return row(text(label), key=label, padding=12, fill="#203040")
 
 tree = Tree(480, 180, padding=24, gap=12, fill="#101820", ink="#e6edf3")
-tree.render([text("Signal", size=24), box((channel(label) for label in ("Red", "Green")), gap=8)])
+tree.render([text("Signal", font_size=24), box((channel(label) for label in ("Red", "Green")), gap=8)])
 ```
 
 Keyword arguments are declarations, of three groups:
@@ -933,8 +935,8 @@ Keyword arguments are declarations, of three groups:
   `text_stroke`, `paint_order` and `text_shadow`, how its letters are
   painted; `align`, `text_align_last`, `text_justify` and `text_box_edge`,
   how its lines stand; and the style properties of `sigil.text.layout`
-  (`family`, `size`, `weight`, `line_height`, `lang`, `font_kerning`,
-  `font_smooth`, `text_orientation`, `text_combine_upright`,
+  (`font_family`, `font_size`, `font_weight`, `line_height`, `lang`,
+  `font_kerning`, `font_smooth`, `text_orientation`, `text_combine_upright`,
   `hanging_punctuation`, `line_margin` and the others), any of which may
   stand on a box for the texts in it. An element that states none has the
   value of the element it is in. So is `image_rendering`, how the pixels of
@@ -952,15 +954,15 @@ A length is a number of the surface's units, which are CSS's px, or text
 that names its unit: `"12px"`; `"12pt"`, a point being 96/72 of a unit;
 `"1.5em"`, times the size of the element's own type; `"0.75rem"`, times
 the size of the tree's root, the surface, which is 16 unless
-`Tree(size=...)` or a rule that matches the surface says otherwise. In `size` itself an em is times the size of the element it is
-in, and in the root's own `size` an em and a rem are times 16. Every
-declaration that takes a length takes these: the box layout's settings,
-several in one text or a tuple (`padding="0.5rem 1.5rem"`,
-`padding=("0.5rem", 24)`) and inside grid tracks (`"repeat(2, 10em)"`,
-`"minmax(4rem, 1fr)"`), and the settings a kind starts its elements
-from; `size`, `letter_spacing` and `word_spacing`, on an element or a
-span; `line_margin`; `border_radius`; an outline's, a stroke's and a
-`text_stroke`'s lengths;
+`Tree(font_size=...)` or a rule that matches the surface says otherwise. In
+`font_size` itself an em is times the size of the element it is in, and in
+the root's own `font_size` an em and a rem are times 16. Every declaration
+that takes a length takes these: the box layout's settings, several in one
+text or a tuple (`padding="0.5rem 1.5rem"`, `padding=("0.5rem", 24)`) and
+inside grid tracks (`"repeat(2, 10em)"`, `"minmax(4rem, 1fr)"`), and the
+settings a kind starts its elements from; `font_size`, `letter_spacing` and
+`word_spacing`, on an element or a span; `line_margin`; `border_radius`; an
+outline's, a stroke's and a `text_stroke`'s lengths;
 `blur`; `translate_x`, `translate_y` and `transform_origin`; and the lengths
 of a `Shadow`. A layout of a sketch's own is given its settings as written.
 A percentage is taken in CSS's box properties, in `translate_x`,
@@ -969,10 +971,10 @@ and nowhere else. `line_height` is a multiple of the size, a number, a
 length as text, such as `"22px"` or `"1.5em"`, or `"normal"`, as tall as the
 face asks and what text has unasked. A `letter_spacing`, `word_spacing`,
 `line_margin` or `text_shadow` in ems is times the size of the element that
-states it, and what is in that element inherits it in units. A span's `size`
-in ems is times the size of the text or span it is in. When the size an em
-or a rem is times changes, by a new description or by `placed.set`, every
-length worked out from it changes too.
+states it, and what is in that element inherits it in units. A span's
+`font_size` in ems is times the size of the text or span it is in. When the
+size an em or a rem is times changes, by a new description or by
+`placed.set`, every length worked out from it changes too.
 
 A number is anything Python counts as one (a `numbers.Number`), numpy's
 and a `Fraction` among them, but not a truth value, `True`, `False` or
@@ -980,9 +982,9 @@ numpy's, in every declaration that takes one. Every number has a range:
 it is finite and no further from zero than 2^24, however large an integer is written,
 past which single precision no longer holds every whole number; and as
 CSS has them, sizes, `padding`,
-border widths, gaps, flex factors, grid tracks, `size`, `blur`, radii,
-`line_height` and `stretch` are zero or more, `aspect_ratio` is above
-zero, and `weight` is from 1 to 1000. `letter_spacing`, `word_spacing`,
+border widths, gaps, flex factors, grid tracks, `font_size`, `blur`, radii,
+`line_height` and `font_stretch` are zero or more, `aspect_ratio` is above
+zero, and `font_weight` is from 1 to 1000. `letter_spacing`, `word_spacing`,
 `margin` and the transform's numbers take either sign. A number out of
 its range is refused with the declaration's name, where it is written,
 or for a layout setting when the tree is rendered. A size a kind
@@ -995,19 +997,20 @@ that is when its layout is known: the refusal names the layout, the kind
 of element, and every name that would have been taken. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
-size="big")` is refused by `text`. So is a `fill`, `border_color` or
+font_size="big")` is refused by `text`. So is a `fill`, `border_color` or
 `ink` that is not a colour or a paint (`fill="#ff000"`), a fill laid
 against the box given as a `border_color` or an `ink`, which are not
 laid against a box, a `blend` no layer has (`blend="overly"`), a
-`family`, `variations` or `features` that is not text, `variations` or
-`features` that are not a list of settings as CSS writes them, read whole
-(`features="liga"`), an `italic`, `underline` or `strikethrough` that is
-not `True` or `False`, an `align` that is not `start`, `center`, `end`,
-`left`, `right` or `justify`, and an image's `fit` that is not one of
-its four. A layout setting is the layout's to read, so one it cannot
-take is refused when the tree is rendered. `key` names an element among
-its siblings, and is any value a dict can hold as a key; another is
-refused where it is written.
+`font_family`, `font_variation_settings` or `font_feature_settings` that is
+not text, `font_variation_settings` or `font_feature_settings` that are not
+a list of settings as CSS writes them, read whole
+(`font_feature_settings="liga"`), an `italic`, `underline` or
+`strikethrough` that is not `True` or `False`, an `align` that is not
+`start`, `center`, `end`, `left`, `right` or `justify`, and an image's `fit`
+that is not one of its four. A layout setting is the layout's to read, so
+one it cannot take is refused when the tree is rendered. `key` names an
+element among its siblings, and is any value a dict can hold as a key;
+another is refused where it is written.
 
 A layout says what it takes. `BoxLayout.settings()` lists the names, and
 `BoxLayout.Settings` is a class with a field for each, so the same
@@ -1041,13 +1044,13 @@ stylesheet applies to the element it is given to and everything in it:
 from sigil.elements import Tree, box, row, rule, text
 
 tree = Tree(480, 180, fill="#101820", stylesheet=[
-    rule(":root", family="Inter", size="16pt", ink="#e6edf3"),
-    rule(".title", size=32),
+    rule(":root", font_family="Inter", font_size="16pt", ink="#e6edf3"),
+    rule(".title", font_size=32),
     rule("text.title", ink="#ff5a4e"),
     rule(".lit", fill="#203040"),
 ])
 tree.render(box(text("Signal", classes="title"),
-                row(text("A"), text("B", size=10), classes="lit", padding=8,
+                row(text("A"), text("B", font_size=10), classes="lit", padding=8,
                     stylesheet=[rule("text", ink="#58a6ff")])))
 ```
 
@@ -1078,11 +1081,11 @@ kind; `*` weighs nothing; a comma list weighs the alternative that
 matched), then the rule of the stylesheet given nearer the element, then the
 later rule. Type a rule states is inherited as type written on the
 element is, an em or a rem in a rule is resolved as if written on the
-element, and a `size` any rule of the tree's stylesheet states for the surface
-(a `:root`, a `box` or a `*` rule alike) is what a rem is times.
+element, and a `font_size` any rule of the tree's stylesheet states for the
+surface (a `:root`, a `box` or a `*` rule alike) is what a rem is times.
 
 What an element reads when it is written, a rule reads when it is
-written: a `size`, a spacing, an `opacity`, a colour, a `blend`, a
+written: a `font_size`, a spacing, an `opacity`, a colour, a `blend`, a
 shadow, a transform, a `shape` or any type that is wrong is refused by
 `rule`, naming the selector. A layout setting is the layout's to read,
 so one a rule states is refused when the tree is rendered, by the
@@ -1414,7 +1417,7 @@ where it stands. `placed.transform` is what they come to, as a
 `sigil.geometry.Transform`.
 
 A text shows strings and spans, in the order they read:
-`text("Signal ", span("lost", weight=700, ink="#ff5a4e"))`. A
+`text("Signal ", span("lost", font_weight=700, ink="#ff5a4e"))`. A
 `sigil.elements.span(*parts, **style)` states the type and ink of its
 stretch: `ink`, a colour, and any style property of `sigil.text.layout` but
 `no_line_start`, `no_line_end`, `hanging_punctuation` and `line_margin`,
@@ -1444,7 +1447,7 @@ from sigil.elements import text
 from sigil.glyphs import Move, enter
 
 def title(time):
-    return text("Each letter rises", size=48, text_stroke="2px #101820", paint_order="stroke",
+    return text("Each letter rises", font_size=48, text_stroke="2px #101820", paint_order="stroke",
                 move=lambda piece: enter(piece.index, time, Move((0, 24)), total="400ms", count=piece.count))
 ```
 
@@ -1945,7 +1948,7 @@ to bring them to units, as the box layout does, and one that does not
 is given its settings as written. A field with `init=False` is worked out
 by the class and is no setting. A setting cannot have a name every
 element takes for itself: a declaration of its paint, its type or how
-they change (`rotate`, `size`, `transition`), one that states several,
+they change (`rotate`, `font_size`, `transition`), one that states several,
 such as `border`, or what it is given beside them (`key`, `content`,
 `classes`). A tree refuses a layout that has one when it is made. A name
 only one kind declares, such as an image's `fit`, or that `text(...)`
@@ -2258,7 +2261,7 @@ no longer stated changes to what the declaration for every side gives it.
   in Oklab where either is written in `oklch()`, `lab()` or another of the
   wider functions. A value that is not stated is mixed as what it then is,
   so `opacity=0` moves to and from nothing stated. A gradient and a colour,
-  a `blend`, a `family`, a length and `"auto"`, or a percentage and a
+  a `blend`, a `font_family`, a length and `"auto"`, or a percentage and a
   length neither of which is zero, have nothing between them and change at
   once, or half way with `transition="1s allow-discrete"`. A name a kind of
   the sketch's own declares moves too, as the kind's even where a layout
@@ -2269,7 +2272,7 @@ no longer stated changes to what the declaration for every side gives it.
 - **A change of mind** starts from where the value is. One turned back to
   where it came from takes as long to return as it had taken.
 - **What is inherited** moves in what holds it: an element that states an
-  `ink` or a `size` passes down the values between, and what is in it
+  `ink` or a `font_size` passes down the values between, and what is in it
   follows, whatever transition of its own it states.
 - **Entering.** `starting_style` is a dictionary of declarations, CSS's
   `@starting-style`: what the element changes from on the frame it is
@@ -2332,8 +2335,8 @@ assert tree.find("reading").shows == "Level 90%"
 **Where one may go:**
 
 - for any declaration: a layout setting (`width`, `padding`), the paint
-  (`fill`, `opacity`, `rotate`), the type and ink (`size`, `ink`), and a name
-  that a kind of the sketch's own declares;
+  (`fill`, `opacity`, `rotate`), the type and ink (`font_size`, `ink`), and
+  a name that a kind of the sketch's own declares;
 - inside a list, a tuple or a dictionary of one: `border=(1, "solid",
   colour)`, `padding=(gap, 0)`, `variables={"accent": colour}`;
 - for `classes`, or among the names in a list of them, where one that is
@@ -2539,7 +2542,7 @@ from sigil.plot import area, axis, bars, dots, line, plot, rules
 
 trials = [{"dose": 2, "response": 11}, {"dose": 90, "response": 24}, {"dose": 4000, "response": 61}]
 
-tree = Tree(900, 260, padding=20, gap=20, fill="#0e1013", ink="#ede9e0", size=11)
+tree = Tree(900, 260, padding=20, gap=20, fill="#0e1013", ink="#ede9e0", font_size=11)
 tree.render([
     plot(axis("x"), axis("y", grid=True), area([3, 5, 4, 7]), line([3, 5, 4, 7]), flex_grow=1),
     plot(axis("x"), axis("y"), bars({"Staghorn": 45, "Holly": 41}, corner_radius=2), flex_grow=1),
@@ -4072,7 +4075,7 @@ from sigil.world import World, facing, scene, sheet
 
 title = Graphics(480, 240)
 title.fill("#efb87e")
-title.text("Relief", 90, 150, size=100, weight=800)
+title.text("Relief", 90, 150, font_size=100, font_weight=800)
 
 # What is drawn is metal, and smoother than what it is drawn on.
 plated = replace(relief(title, background="#6f6a5e"), metallic=1, metallic_texture=amount(title),
@@ -4185,7 +4188,7 @@ from sigil import Graphics, fills, masks
 from sigil.elements import linear
 
 graphics, word, leaf = Graphics(400, 300), Graphics(300, 100), Graphics(24, 24)
-word.text("MASK", 10, 80, size=90)
+word.text("MASK", 10, 80, font_size=90)
 leaf.circle(12, 12, 16)
 
 leaves = Graphics(300, 100)

@@ -58,7 +58,7 @@ CLOSED = {
     "disc": shapes.circle(), "star": shapes.star(), "round star": shapes.star(5, corner_radius=0.08),
     "ring": shapes.sector(inner=0.6), "part of a ring": shapes.sector(stop=1, inner=0.6), "blob": shapes.blob(3),
     "scooped": shapes.inset(3, 2, corner_radius=0.3, corner_shape="scoop"),
-    "letters": text.layout("Rag 8%", size=2).outline(),
+    "letters": text.layout("Rag 8%", font_size=2).outline(),
 }
 
 

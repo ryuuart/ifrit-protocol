@@ -40,7 +40,7 @@ def draw_picture() -> Graphics:
 def draw_word() -> Graphics:
     canvas = Graphics(WIDTH, HEIGHT)
     canvas.text_font(kit.SANS, 84)
-    canvas.text_style(weight=800)
+    canvas.text_style(font_weight=800)
     canvas.text_align("center", "center")
     canvas.text("MASK", WIDTH / 2, HEIGHT / 2)
     return canvas
@@ -105,18 +105,18 @@ def figure(call):
     """What a call answers, over the call, on a ground that shows where it is clear."""
     shown = image(call(), width=WIDTH, height=HEIGHT, fit="contain")
     return box(box(shown, height=HEIGHT, fill=PALETTE.cell, overflow="hidden"),
-               text(kit.source(call), size=9.5, ink=PALETTE.ash, family=kit.MONO), gap=8, min_width=0)
+               text(kit.source(call), font_size=9.5, ink=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
 
 @sketch(size=(1160, 712))
 class MasksAndTiles:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([
-            text("Masks and tiles", size=18, weight=600),
+            text("Masks and tiles", font_size=18, font_weight=600),
             grid([figure(call) for call in FIGURES], grid_template_columns="repeat(4, 1fr)", gap=(16, 20)),
         ])
         return self.tree

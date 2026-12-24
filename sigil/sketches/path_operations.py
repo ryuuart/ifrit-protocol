@@ -151,7 +151,7 @@ LAST = [
 
 def cell(label: str, draw, width: float, height: float):
     return box(canvas(draw, width=width, height=height),
-               text(label, size=11, ink=PALETTE.ash, family=kit.MONO, align="center"),
+               text(label, font_size=11, ink=PALETTE.ash, font_family=kit.MONO, align="center"),
                padding=(0, 0, 12), align_items="center", fill=PALETTE.cell, border_radius=8)
 
 
@@ -159,9 +159,9 @@ def cell(label: str, draw, width: float, height: float):
 class PathOperations:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=24, gap=14, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
         self.tree.render([
-            text("Paths out of paths", size=18, weight=600),
+            text("Paths out of paths", font_size=18, font_weight=600),
             grid([cell(label, draw, WIDTH, HEIGHT) for label, draw in FIRST],
                  grid_template_columns="repeat(4, 1fr)", gap=12),
             grid([cell(label, draw, WIDTH, TALL) for label, draw in LAST],

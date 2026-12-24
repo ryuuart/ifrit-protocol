@@ -98,14 +98,14 @@ def course(contact: int, edge: int, glaze: tuple[str, str, str], turn: float):
         box(flex_grow=1, border_radius=3, stroke=INK, stroke_width=2.5, paint=[
             girih(edge, radians(contact), radians(turn), star, strap),
             paint.shadow(Shadow(0, 0, 2, color="#ffffff42", inset=True)), paint.fill(GLAZE)]),
-        text(f"θ = {contact}° · {name} · a={edge}" + (" · rotated" if turn else ""), size=12, letter_spacing=0.3),
+        text(f"θ = {contact}° · {name} · a={edge}" + (" · rotated" if turn else ""), font_size=12, letter_spacing=0.3),
         flex_grow=1, gap=8)
 
 
 def wall(laying: int):
     return [
-        box(text("ZELLIJE", size=34, letter_spacing=3),
-            text("Three glazed wall courses · contact angles of 30°, 45° and 60°", size=13, ink=FADED,
+        box(text("ZELLIJE", font_size=34, letter_spacing=3),
+            text("Three glazed wall courses · contact angles of 30°, 45° and 60°", font_size=13, ink=FADED,
                  letter_spacing=0.2), gap=5),
         row([course(contact, *laid) for contact, laid in zip(CONTACT, courses(laying))], flex_grow=1, gap=22),
     ]
@@ -116,7 +116,7 @@ class Zellige:
     def setup(self):
         grit = fills.dots(GRIT, spacing=96 / sqrt(60), radius=(0.4, 1.1), jitter=1)
         self.tree = Tree(*self.context.size, padding=(44, 50), gap=14, fill=[grit, PLASTER], ink=INK,
-                         family="Helvetica, sans-serif")
+                         font_family="Helvetica, sans-serif")
         self.laying = None
 
     def draw(self):

@@ -25,7 +25,7 @@ STRIPES = f"repeating-linear-gradient(45deg, {PALETTE.rule} 0 6px, {PALETTE.cell
 
 def plate(*held, **declared):
     """The plate every figure starts from: a word on a warm ground, over whatever is declared."""
-    return box(*(held or (text("Signal", size=26, weight=700),)),
+    return box(*(held or (text("Signal", font_size=26, font_weight=700),)),
                **{"width": 150, "height": 72, "fill": PALETTE.warm, "ink": PALETTE.background, "padding": (16, 24),
                   **declared})
 
@@ -95,18 +95,18 @@ def figure(call):
     """What a call answers on a striped ground, over the call."""
     return box(box(call(), height=HEIGHT, fill=STRIPES, position="relative", overflow="hidden",
                    align_items="center", justify_content="center"),
-               text(kit.source(call), size=9.5, ink=PALETTE.ash, family=kit.MONO), gap=8, min_width=0)
+               text(kit.source(call), font_size=9.5, ink=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
 
 @sketch(size=(1160, 736))
 class ElementDoors:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
-                         family=kit.SANS)
+                         font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([
-            text("Filters, masks, corners and paths as declarations", size=18, weight=600),
+            text("Filters, masks, corners and paths as declarations", font_size=18, font_weight=600),
             grid([figure(call) for call in FIGURES], grid_template_columns="repeat(4, 1fr)", gap=(16, 20)),
         ])
         return self.tree

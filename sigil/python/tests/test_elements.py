@@ -154,7 +154,7 @@ def test_two_elements_are_equal_only_where_they_paint_alike_under_any_sheet():
         tree.render(element)
         return tree.paint()
 
-    alike = [(box(width=20), box(layout=BoxLayout.Settings(width=20))), (box(size=12), box(size="9pt")),
+    alike = [(box(width=20), box(layout=BoxLayout.Settings(width=20))), (box(font_size=12), box(font_size="9pt")),
              (box(box(fill="#0000ff")), box(box(fill="#0000ff"))),
              # A name given None says nothing, so a rule's stands under it.
              (box(fill=None), box()), (box(width=None), box()), (box(box(fill=None)), box(box()))]
@@ -669,7 +669,7 @@ def test_stops_outside_zero_and_one_stand_where_they_are_written_as_css_lays_the
 
 
 def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration():
-    tree = Tree(100, 100, size=10)
+    tree = Tree(100, 100, font_size=10)
     sides = {f"border_{side}_{what}": value for side in ("top", "right", "bottom", "left")
              for what, value in (("color", "#0f0"), ("style", "double"))}
     every = dict(fill=[linear("#f00", "#00f"), "currentcolor"], fill_blend="screen, normal", border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
@@ -744,7 +744,7 @@ def test_siblings_are_painted_and_hit_in_the_order_of_their_z_index():
 
 
 def test_what_layout_leaves_out_or_a_box_cuts_off_is_neither_painted_nor_hit(instrument):
-    tree = Tree(60, 20, family=instrument, size=10)
+    tree = Tree(60, 20, font_family=instrument, font_size=10)
     tree.render(row(box(text("abc"), key="gone", width=20, height=20, fill="#ff0000", display="none"),
                     box(key="shown", width=20, height=20, fill="#00ff00")))
     assert tree.bounds("shown") == (0, 0, 20, 20) and tree.hit(5, 5) is tree.find("shown")
@@ -951,7 +951,7 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
                 self.fan(child)
 
     fan = Fan((10, 5))
-    tree = Tree(100, 50, layout=fan, family=instrument, size=10, line_height=1.0)
+    tree = Tree(100, 50, layout=fan, font_family=instrument, font_size=10, line_height=1.0)
     tree.render([box(text("abc", key="label"), key="a", width=20, height=20, fill="#ff0000"),
                      box(key="b", width=20, height=20)])
     assert tree.bounds("a") == (0, 0, 20, 20)
@@ -975,9 +975,9 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
     class Sized(Layout):
         @dataclass(frozen=True)
         class Settings:
-            size: float = 0.0
+            font_size: float = 0.0
 
-    with pytest.raises(TypeError, match="Sized names a setting size, which every element already declares"):
+    with pytest.raises(TypeError, match="Sized names a setting font_size, which every element already declares"):
         Tree(100, 50, layout=Sized())
 
     # The nearer of two that overlap is painted last and is the one a point hits.
@@ -1121,13 +1121,13 @@ def test_what_an_author_draws_of_an_element_starts_in_its_ink_and_type_whether_a
             "layer": lambda: box(paint=paint.layer(drawn), **size),
             "text": lambda: text("", paint=[paint.box, drawn], **size),
             "kind": lambda: Element(kind, **size), "kind's step": lambda: Element(kind, paint=paint.content, **size)}
-    kept = Tree(80, 60, family=instrument)
+    kept = Tree(80, 60, font_family=instrument)
     for ink, size_of_type in (("#2040ff", 18), ("#e0a020", 9)):
         shown = {}
         for name, way in ways.items():
-            afresh = Tree(80, 60, family=instrument)
+            afresh = Tree(80, 60, font_family=instrument)
             for tree in (kept, afresh):
-                tree.render(box(way(), ink=ink, size=size_of_type))
+                tree.render(box(way(), ink=ink, font_size=size_of_type))
             shown[name] = bytes(pixels(kept).rgba8())
             assert shown[name] == bytes(pixels(afresh).rgba8()), name
         assert len(set(shown.values())) == 1, [name for name in shown if shown[name] != shown["canvas"]]
@@ -1191,18 +1191,20 @@ def test_a_bevel_lights_the_edge_of_an_outline_toward_the_light_and_shades_the_o
 def test_a_length_is_a_number_of_units_or_text_that_names_px_pt_em_or_rem():
     # An element of size 10 in a root of size 20: an em is 10, a rem 20, and a point 96/72 of a unit.
     widths = {30: 30, "30px": 30, "30pt": 40, "1.5em": 15, "0.75rem": 15, " 2e1px ": 20}
-    tree = Tree(200, 100, size=20, align_items="start")
-    tree.render([box(key=str(given), width=given, height=1, size=10) for given in widths])
+    tree = Tree(200, 100, font_size=20, align_items="start")
+    tree.render([box(key=str(given), width=given, height=1, font_size=10) for given in widths])
     assert {given: tree.bounds(str(given))[2] for given in widths} == widths
 
     # A number is any that Python reads as one: numpy's, or a fraction.
     for number in (numpy.int64(12), numpy.float32(12), Fraction(12)):
-        tree = Tree(200, 100, size=number, align_items="start")
-        tree.render(text(span("a", size=number, word_spacing=number), key="a", size=number, letter_spacing=number,
+        tree = Tree(200, 100, font_size=number, align_items="start")
+        tree.render(text(span("a", font_size=number, word_spacing=number), key="a", font_size=number,
+                         letter_spacing=number,
                          word_spacing=number, line_height=numpy.float32(1), border_radius=number, blur=number,
                          translate_x=number, box_shadow=Shadow(number, number)))
         placed = tree.find("a")
-        assert (placed.inherited["size"], placed.own["border_radius"], placed.own["translate_x"]) == (12, 12, (12, False))
+        assert (placed.inherited["font_size"], placed.own["border_radius"], placed.own["translate_x"]) == \
+            (12, 12, (12, False))
 
     # A tree that states no size has a root of 16.
     tree = Tree(200, 100, align_items="start")
@@ -1212,25 +1214,26 @@ def test_a_length_is_a_number_of_units_or_text_that_names_px_pt_em_or_rem():
 
 def test_in_size_an_em_is_times_the_size_it_is_in_and_in_the_roots_own_size_times_16(instrument):
     sizes = {"2em": 20, "2rem": 32, 15: 15, "15pt": 20}
-    tree = Tree(300, 100, family=instrument, line_height=1.0, align_items="start")
-    tree.render(box((text("abcde", key=str(given), size=given) for given in sizes), size=10, align_items="start"))
-    assert {given: tree.find(str(given)).inherited["size"] for given in sizes} == sizes
+    tree = Tree(300, 100, font_family=instrument, line_height=1.0, align_items="start")
+    tree.render(box((text("abcde", key=str(given), font_size=given) for given in sizes), font_size=10,
+                    align_items="start"))
+    assert {given: tree.find(str(given)).inherited["font_size"] for given in sizes} == sizes
     # Text is measured in the size it resolved to: five letters of 0.6 em, a line of one em.
     assert [tree.bounds(str(given))[2:] for given in sizes] == [(3 * size, size) for size in sizes.values()]
 
     roots = {"1.5em": 24, "1.5rem": 24, "12pt": 16}
     for given, size in roots.items():
-        tree = Tree(100, 100, size=given, padding="1rem")
+        tree = Tree(100, 100, font_size=given, padding="1rem")
         tree.render(box(key="a", width="1rem", height="1em"))
-        assert (tree.root.inherited["size"], tree.bounds("a")) == (size, (size, size, size, size))
+        assert (tree.root.inherited["font_size"], tree.bounds("a")) == (size, (size, size, size, size))
 
 
 def test_every_declaration_that_takes_a_length_takes_them():
     # An element of size 10 in a root of size 20: an em is 10, a rem 20, and six points are 8.
-    tree = Tree(400, 200, size=20)
+    tree = Tree(400, 200, font_size=20)
 
     def placed(**declared):
-        tree.render(box(key="it", **{"size": 10, **declared}))
+        tree.render(box(key="it", **{"font_size": 10, **declared}))
         return tree.find("it")
 
     settings = {
@@ -1256,8 +1259,8 @@ def test_every_declaration_that_takes_a_length_takes_them():
     assert {(name, value): placed(**{name: value}).own[name] for name, value in own} == own
 
     inherited = {
-        # In ``size`` itself an em is times the size the element is in, the root's.
-        ("size", "1.5em"): 30.0,
+        # In ``font_size`` itself an em is times the size the element is in, the root's.
+        ("font_size", "1.5em"): 30.0,
         ("letter_spacing", "6pt"): 8.0,
         ("word_spacing", "0.5rem"): 10.0,
         ("text_shadow", Shadow("1em", "0.1rem")): (Shadow(10, 2),),
@@ -1266,9 +1269,9 @@ def test_every_declaration_that_takes_a_length_takes_them():
 
     # On a span in a text of size 10, whose own size an em of its spacing is times.
     spanned = {
-        ("size", "1.5em"): 15.0,
-        ("size", "1rem"): 20.0,
-        ("size", "12pt"): 16.0,
+        ("font_size", "1.5em"): 15.0,
+        ("font_size", "1rem"): 20.0,
+        ("font_size", "12pt"): 16.0,
         ("letter_spacing", "0.5em"): 5.0,
         ("letter_spacing", "6pt"): 8.0,
         ("word_spacing", "1em"): 10.0,
@@ -1277,7 +1280,7 @@ def test_every_declaration_that_takes_a_length_takes_them():
     }
 
     def shows(name, value):
-        tree.render(text("a", span("b", **{name: value}), key="it", size=10))
+        tree.render(text("a", span("b", **{name: value}), key="it", font_size=10))
         return tree.find("it").shows.parts[1].style[name]
 
     assert {(name, value): shows(name, value) for name, value in spanned} == spanned
@@ -1287,7 +1290,7 @@ def test_every_declaration_that_takes_a_length_takes_them():
         name = "started"
         layout = {"width": "2em", "height": "6pt", "padding": "0.5rem 1em"}
 
-    tree.render(Element(Started(), key="it", size=10))
+    tree.render(Element(Started(), key="it", font_size=10))
     started = tree.find("it").settings
     assert (started.width, started.height, started.padding) == ("20px", "8px", "10px 10px")
 
@@ -1300,12 +1303,12 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
     assert (laid.stops[0][0], laid.at) == (0.2, ((0.25, True), (0.75, True)))
 
     refused = {
-        lambda: box(size="50%"): "'50%' is not a length for 'size'",
+        lambda: box(font_size="50%"): "'50%' is not a length for 'font_size'",
         lambda: box(letter_spacing="10%"): "'10%' is not a length for 'letter_spacing'",
         lambda: box(word_spacing="10%"): "'10%' is not a length for 'word_spacing'",
         lambda: box(border_radius="50%"): "'border_radius' takes a length",
         lambda: box(blur="5%"): "'5%' is not a length for 'blur'",
-        lambda: span("a", size="50%"): "'50%' is not a length for 'size'",
+        lambda: span("a", font_size="50%"): "'50%' is not a length for 'font_size'",
         lambda: Shadow("10%"): "a shadow's x is a length",
     }
     for call, sentence in refused.items():
@@ -1314,11 +1317,11 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
 
 
 def test_when_the_size_an_em_or_rem_is_times_changes_every_length_from_it_changes(instrument):
-    tree = Tree(300, 100, family=instrument, line_height=1.0, align_items="start")
+    tree = Tree(300, 100, font_family=instrument, line_height=1.0, align_items="start")
 
     def described(size):
         return box(box(key="inner", width="2em", height="1rem", border_radius="0.5em"),
-                   text("ab", key="label", size="1.5em"), key="outer", size=size, align_items="start")
+                   text("ab", key="label", font_size="1.5em"), key="outer", font_size=size, align_items="start")
 
     def lengths():
         inner, label = tree.find("inner"), tree.find("label")
@@ -1331,10 +1334,10 @@ def test_when_the_size_an_em_or_rem_is_times_changes_every_length_from_it_change
     tree.render(described(20))
     assert tree.find("inner") is inner and lengths() == ((40, 16), 10.0, (36, 30))
     # By stating the size anew on what is mounted.
-    tree.find("outer").set(size=40)
+    tree.find("outer").set(font_size=40)
     assert lengths() == ((80, 16), 20.0, (72, 60))
     # By stating the root's size anew, which a rem is times; a new description restates the root as the tree has it.
-    tree.root.set(size=32)
+    tree.root.set(font_size=32)
     assert lengths() == ((80, 32), 20.0, (72, 60))
     tree.render(described(40))
     assert lengths() == ((80, 16), 20.0, (72, 60))
@@ -1342,14 +1345,14 @@ def test_when_the_size_an_em_or_rem_is_times_changes_every_length_from_it_change
 
 def test_a_paint_or_type_declaration_a_span_or_a_shadow_given_what_is_not_a_length_is_refused_where_written():
     refused = {
-        lambda: text("a", size="big"): "'big' is not a length for 'size'",
+        lambda: text("a", font_size="big"): "'big' is not a length for 'font_size'",
         lambda: box(letter_spacing=True): "'letter_spacing' takes a length",
         lambda: box(word_spacing="1ex"): "'1ex' is not a length for 'word_spacing'",
         lambda: box(blur="soft"): "'soft' is not a length for 'blur'",
         lambda: box(translate_y="2vh"): "'2vh' is not a length for 'translate_y'",
-        lambda: span("a", size="big"): "'big' is not a length for 'size'",
+        lambda: span("a", font_size="big"): "'big' is not a length for 'font_size'",
         lambda: Shadow(blur="soft"): "a shadow's blur is a length",
-        lambda: Tree(100, 100, size="big"): "'big' is not a length for 'size'",
+        lambda: Tree(100, 100, font_size="big"): "'big' is not a length for 'font_size'",
         # Where no type is, an em or a rem has nothing to be times.
         lambda: radial("#000000", "#ffffff", at=("1em", "50%")): "'1em' is not a length for 'at'",
         lambda: paint.shadow(Shadow("1em")): "a shadow a step paints is in units",
@@ -1379,13 +1382,13 @@ def test_every_number_an_element_declares_out_of_its_range_is_refused_when_writt
     nan, inf = math.nan, math.inf
     refused = [
         # Type: a size is zero or more, a weight from 1 to 1000, a width of the face and a line height zero or more.
-        (lambda: text("a", size=-16), "size"), (lambda: text("a", size=nan), "size"),
-        (lambda: text("a", size="1e400em"), "size"), (lambda: Tree(100, 100, size="-1em"), "size"),
+        (lambda: text("a", font_size=-16), "font_size"), (lambda: text("a", font_size=nan), "font_size"),
+        (lambda: text("a", font_size="1e400em"), "font_size"), (lambda: Tree(100, 100, font_size="-1em"), "font_size"),
         (lambda: text("a", letter_spacing=nan), "letter_spacing"), (lambda: text("a", word_spacing=inf), "word_spacing"),
         (lambda: text("a", line_height=-1), "line_height"), (lambda: text("a", line_height=nan), "line_height"),
-        (lambda: text("a", weight=0), "weight"), (lambda: text("a", weight=nan), "weight"),
-        (lambda: text("a", weight=1001), "weight"), (lambda: text("a", stretch=-1), "stretch"),
-        (lambda: span("a", size=-1), "size"), (lambda: span("a", weight=2000), "weight"),
+        (lambda: text("a", font_weight=0), "font_weight"), (lambda: text("a", font_weight=nan), "font_weight"),
+        (lambda: text("a", font_weight=1001), "font_weight"), (lambda: text("a", font_stretch=-1), "font_stretch"),
+        (lambda: span("a", font_size=-1), "font_size"), (lambda: span("a", font_weight=2000), "font_weight"),
         # Layout: padding, borders, gaps and sizes are zero or more, an aspect ratio above zero, and every length
         # within what layout's single precision holds.
         (lambda: box(padding=-10), "padding"), (lambda: box(padding="-10px"), "padding"),
@@ -1407,7 +1410,7 @@ def test_every_number_an_element_declares_out_of_its_range_is_refused_when_writt
         (lambda: linear(("#f00", nan), "#00f"), "a stop"), (lambda: linear(nan, "#f00", "#00f"), "linear"),
         (lambda: sweep("#f00", "#00f", start=inf), "start"),
         (lambda: box(classes="a", stylesheet=[rule(".a", padding=-1)]), "padding"),
-        (lambda: rule(".a", size=-1), "size"),
+        (lambda: rule(".a", font_size=-1), "font_size"),
     ]
     for make, name in refused:
         # Refused when written or when rendered, never later: laying out and painting see only numbers in range.
@@ -1418,8 +1421,8 @@ def test_every_number_an_element_declares_out_of_its_range_is_refused_when_writt
     beyond = "takes numbers no further than 16777216 from zero"
     signed = ("z_index", "rotate", "translate_x", "letter_spacing")
     for far in (10 ** 400, -10 ** 400, Fraction(10 ** 400)):
-        for name in signed if far < 0 else ("width", "padding", "size", "opacity", "border_radius", "blur",
-                                            "weight") + signed:
+        for name in signed if far < 0 else ("width", "padding", "font_size", "opacity", "border_radius", "blur",
+                                            "font_weight") + signed:
             with pytest.raises(ValueError, match=f"'{name}' {beyond}"):
                 Tree(100, 100).render(box(**{name: far}))
             with pytest.raises(ValueError, match=f"'{name}' {beyond}"):
@@ -1443,10 +1446,11 @@ def test_every_number_declaration_takes_what_python_reads_as_a_number_but_a_trut
     from decimal import Decimal
 
     declared = {"width": 12, "padding": 12, "flex_grow": 12, "z_index": 12, "rotate": 12, "scale": 12, "opacity": 1,
-                "size": 12, "blur": 12, "line_height": 12, "weight": 500, "stretch": 2, "letter_spacing": 12}
+                "font_size": 12, "blur": 12, "line_height": 12, "font_weight": 500, "font_stretch": 2,
+                "letter_spacing": 12}
     read = {"width": "12px", "padding": "12px", "flex_grow": "12", "z_index": "12", "rotate": 12.0, "scale": 12.0,
-            "opacity": 1.0, "size": 12.0, "blur": 12.0, "line_height": 12.0, "weight": 500.0, "stretch": 2.0,
-            "letter_spacing": 12.0}
+            "opacity": 1.0, "font_size": 12.0, "blur": 12.0, "line_height": 12.0, "font_weight": 500.0,
+            "font_stretch": 2.0, "letter_spacing": 12.0}
 
     def placed(**given):
         tree = Tree(100, 100)
@@ -1549,8 +1553,8 @@ def test_a_layout_of_a_sketchs_own_is_given_its_settings_as_written():
         def arrange(self, root, width, height):
             root.place = Place(0, 0, width, height)
 
-    tree = Tree(100, 100, layout=Strip(), size=10)
-    tree.render(box(key="a", reach="2em", caption="set in 12pt type, 2em wide", size=20))
+    tree = Tree(100, 100, layout=Strip(), font_size=10)
+    tree.render(box(key="a", reach="2em", caption="set in 12pt type, 2em wide", font_size=20))
     assert vars(tree.find("a").settings) == {"reach": "2em", "caption": "set in 12pt type, 2em wide"}
     # It is told the sizes an em and a rem there are times: the element's own type and the root's.
     assert sizes[-1] == (20, 10)
@@ -1583,8 +1587,8 @@ def test_the_surface_is_the_trees_width_by_height_at_its_corner_whatever_it_or_a
 
 
 def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_length_in_units():
-    tree = Tree(200, 100, size=20)
-    tree.render([box(key="relative", width="1rem", height=10, size=10, translate_x="1em", fill="#ff0000"),
+    tree = Tree(200, 100, font_size=20)
+    tree.render([box(key="relative", width="1rem", height=10, font_size=10, translate_x="1em", fill="#ff0000"),
                  box(key="plain", width=20, height=10, translate_x=10, fill="#ff0000")])
     relative, plain = tree.find("relative"), tree.find("plain")
     # The element is the description as it was written.
@@ -1597,11 +1601,12 @@ def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_len
 
     # What is painted is the same whichever way a length was written.
     def painted(**declared):
-        return Tree(100, 100, size=20).picture(box(**declared)).transcript()
+        return Tree(100, 100, font_size=20).picture(box(**declared)).transcript()
 
-    assert painted(width="2.5rem", height="30pt", size=10, fill="#ffffff", border_radius="1em", blur="0.1rem",
+    assert painted(width="2.5rem", height="30pt", font_size=10, fill="#ffffff", border_radius="1em", blur="0.1rem",
                    box_shadow=Shadow("0.5em", "6pt", "1em")) == \
-        painted(width=50, height=40, size=10, fill="#ffffff", border_radius=10, blur=2, box_shadow=Shadow(5, 8, 10))
+        painted(width=50, height=40, font_size=10, fill="#ffffff", border_radius=10, blur=2,
+                box_shadow=Shadow(5, 8, 10))
 
 
 def test_every_element_takes_classes_in_one_text_or_a_list_and_two_that_differ_only_in_classes_are_not_equal():
@@ -1631,18 +1636,18 @@ def test_every_element_takes_classes_in_one_text_or_a_list_and_two_that_differ_o
 
 def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itself():
     wrong = {
-        "family": (123, "'family' takes the name of a font family"),
+        "font_family": (123, "'font_family' takes the name of a font family"),
         "italic": ("yes", "'italic' takes True or False, not 'yes'"),
         "underline": (1, "'underline' takes True or False, not 1"),
         "strikethrough": ("no", "'strikethrough' takes True or False"),
-        "variations": (3, "'variations' takes CSS's settings as text"),
-        "features": (["tnum"], "'features' takes CSS's settings as text"),
+        "font_variation_settings": (3, "'font_variation_settings' takes CSS's settings as text"),
+        "font_feature_settings": (["tnum"], "'font_feature_settings' takes CSS's settings as text"),
         "align": ("middle", "'align' takes one of start, center, end, left, right, justify, not 'middle'"),
-        "weight": ("heavy", "'weight' takes a weight"),
+        "font_weight": ("heavy", "'font_weight' takes a weight"),
         "ink": ("nope", "'ink' takes a colour"),
-        "size": ("big", "'big' is not a length for 'size'"),
+        "font_size": ("big", "'big' is not a length for 'font_size'"),
         "line_height": ("tall", "'line_height' takes a multiple of the size, a number such as 1.2, a length as text"),
-        "stretch": ("wide", "'stretch' takes a multiple"),
+        "font_stretch": ("wide", "'font_stretch' takes a multiple"),
         "letter_spacing": ("wide", "'wide' is not a length for 'letter_spacing'"),
         "word_spacing": ("wide", "'wide' is not a length for 'word_spacing'"),
         "text_shadow": ("soft", "'text_shadow' takes a Shadow"),
@@ -1751,7 +1756,8 @@ def test_what_is_read_where_it_is_written_is_read_once_while_each_frame_asks_for
 
 
 def test_a_declaration_written_again_reads_as_it_did_and_a_number_never_as_another_that_equals_it(monkeypatch):
-    written = {"size": ["1.25em", "12pt", 16], "weight": [700], "fill": ["#ff0000", "linear-gradient(red, blue)"],
+    written = {"font_size": ["1.25em", "12pt", 16], "font_weight": [700],
+               "fill": ["#ff0000", "linear-gradient(red, blue)"],
                "border_color": ["red blue", "currentcolor"], "rotate": ["45deg", 1], "line_height": ["normal", 2],
                "translate_x": ["50%", "1em", 4], "opacity": [1, 0], "blend": ["multiply"], "mask_image": ["none"]}
     pairs = [(name, value) for name, values in written.items() for value in values]
@@ -1772,8 +1778,8 @@ def test_a_declaration_written_again_reads_as_it_did_and_a_number_never_as_anoth
         assert box(opacity=1).own == {"opacity": 1.0}
         with pytest.raises(TypeError, match="^'opacity' takes a number, not True$"):
             box(opacity=True)
-        with pytest.raises(ValueError, match="^'bogus' is not a length for 'size'"):
-            text("a", size="bogus")
+        with pytest.raises(ValueError, match="^'bogus' is not a length for 'font_size'"):
+            text("a", font_size="bogus")
     # Text made anew for every element does not grow what is kept without end.
     kept = style._READINGS["letter_spacing"]
     for index in range(kept.bound + 10):
@@ -1978,16 +1984,16 @@ def test_a_maker_takes_by_name_what_it_does_not_give_an_element_itself_and_refus
 
 
 def test_a_rule_is_a_selector_and_the_declarations_an_element_takes_and_does_not_change():
-    title = rule(".title", size="12pt", ink="#ff0000", padding=8)
+    title = rule(".title", font_size="12pt", ink="#ff0000", padding=8)
     assert isinstance(title, Rule) and title.selector == ".title"
     # Read as an element reads them.
-    assert dict(title.declared) == {"size": 16.0, "ink": "#ff0000", "padding": 8}
-    assert title == rule(".title", size=16, ink="#ff0000", padding=8) != rule(".title", size=17)
-    assert Rule(".title", size=16) == rule(".title", size=16)
+    assert dict(title.declared) == {"font_size": 16.0, "ink": "#ff0000", "padding": 8}
+    assert title == rule(".title", font_size=16, ink="#ff0000", padding=8) != rule(".title", font_size=17)
+    assert Rule(".title", font_size=16) == rule(".title", font_size=16)
     with pytest.raises(AttributeError, match="a rule is a value"):
         title.selector = ".other"
     with pytest.raises(TypeError):
-        title.declared["size"] = 3
+        title.declared["font_size"] = 3
     for own in ("key", "paint", "classes", "stylesheet", "layout", "content"):
         with pytest.raises(TypeError, match=f"in the rule '.title': '{own}' is given to an element itself"):
             rule(".title", **{own: 1})
@@ -2047,9 +2053,9 @@ def test_a_selector_is_kinds_star_classes_and_root_and_any_other_form_is_refused
     }
     assert {selector: matched(selector) for selector in matches} == matches
     # The root of a tree's stylesheet is the surface, whose own declarations are the tree's keywords.
-    tree = Tree(100, 100, size=10, stylesheet=[rule(":root", size=20, ink="#ff0000")])
+    tree = Tree(100, 100, font_size=10, stylesheet=[rule(":root", font_size=20, ink="#ff0000")])
     tree.render(text("t", key="t"))
-    assert (tree.root.inherited["size"], tree.find("t").inherited["ink"]) == (10, "#ff0000")
+    assert (tree.root.inherited["font_size"], tree.find("t").inherited["ink"]) == (10, "#ff0000")
 
     refused = {
         ".a .b": "a combinator in '.a .b'",
@@ -2071,20 +2077,20 @@ def test_a_selector_is_kinds_star_classes_and_root_and_any_other_form_is_refused
     }
     for selector, sentence in refused.items():
         with pytest.raises(ValueError, match=f"the selector '.*' has {re.escape(sentence)}") as refusal:
-            rule(selector, size=10)
+            rule(selector, font_size=10)
         assert str(refusal.value).count("which") == 1, selector
         assert "which is not matched: " in str(refusal.value) or "none of the forms" in sentence, selector
 
 
 def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_what_its_kind_starts_from():
     tree = Tree(100, 100,
-                stylesheet=[rule(".t", size=32, fill="#ff0000", padding=4), rule("row", flex_direction="column"),
+                stylesheet=[rule(".t", font_size=32, fill="#ff0000", padding=4), rule("row", flex_direction="column"),
                                  rule("image", fit="cover")])
-    tree.render([text("a", key="own", classes="t", size=10, padding=2), text("a", key="ruled", classes="t"),
-                 text("a", key="unsaid", classes="t", fill=None, padding=None, size=None),
+    tree.render([text("a", key="own", classes="t", font_size=10, padding=2), text("a", key="ruled", classes="t"),
+                 text("a", key="unsaid", classes="t", fill=None, padding=None, font_size=None),
                  row(key="row"), image(Graphics(2, 2), key="image")])
     found = {key: tree.find(key) for key in ("own", "ruled", "unsaid", "row", "image")}
-    assert {key: (placed.inherited["size"], placed.own.get("fill"), placed.settings.padding)
+    assert {key: (placed.inherited["font_size"], placed.own.get("fill"), placed.settings.padding)
             for key, placed in found.items() if key in ("own", "ruled", "unsaid")} == {
         "own": (10, "#ff0000", "2px"), "ruled": (32, "#ff0000", "4px"), "unsaid": (32, "#ff0000", "4px")}
     # The kind starts a row running across; a rule beats that, and is sorted by the kind as its own keywords are.
@@ -2093,7 +2099,7 @@ def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_w
 
 
 def test_a_rule_that_states_a_normal_line_height_takes_the_place_of_the_one_the_text_is_in(instrument):
-    tree = Tree(100, 100, family=instrument, line_height=3, stylesheet=[rule(".face", line_height="normal")])
+    tree = Tree(100, 100, font_family=instrument, line_height=3, stylesheet=[rule(".face", line_height="normal")])
     tree.render([text("a", key="ruled", classes="face"), text("a", key="own", line_height="normal"), text("a", key="in")])
     ruled, own, within = (tree.bounds(key)[3] for key in ("ruled", "own", "in"))
     assert ruled == own < within
@@ -2140,7 +2146,7 @@ def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_i
     assert [picture.pixel(5, 5) for picture in shown] == [red, blue, green, red, blue]
 
     # It stands over the ink a rule states, and a rule that says it over a weaker one's.
-    label = rule(".label", ink="#00ff00", size=20)
+    label = rule(".label", ink="#00ff00", font_size=20)
     tree = Tree(100, 100, ink="#ff0000", stylesheet=[label, rule("text.label", ink="currentcolor")])
     tree.render(box(text("a", key="ruled", classes="label"), box(key="own", classes="label", ink="currentcolor"),
                     box(box(key="far", ink="currentcolor"), classes="label")))
@@ -2150,8 +2156,8 @@ def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_i
 
     # On its way from one size to another, and from one colour to the ink, it is what the ink is.
     def moving(size, fill):
-        return box(box(key="it", ink="currentcolor", size=size, letter_spacing="1em", width=10, height=10, fill=fill,
-                       transition="1s linear"), ink="#ff0000")
+        return box(box(key="it", ink="currentcolor", font_size=size, letter_spacing="1em", width=10, height=10,
+                       fill=fill, transition="1s linear"), ink="#ff0000")
 
     tree = Tree(40, 20)
     for now, description in ((0.0, moving(10, "#0000ff")), (1.0, moving(20, "currentcolor")), (1.5, None)):
@@ -2159,7 +2165,7 @@ def test_currentcolor_is_the_ink_in_force_as_a_fill_and_that_of_the_element_it_i
             tree.render(description)
         tree.update(now)
     placed = tree.find("it")
-    assert (placed.ink, placed.inherited["size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
+    assert (placed.ink, placed.inherited["font_size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
     assert placed.own["fill"] == pytest.approx((0.5, 0, 0.5, 1))
 
 
@@ -2217,10 +2223,11 @@ def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
 
     # Wherever a value is written, of every group, and in a list; read where it is taken, so an em is times the type there.
     placed = found(box(key="it", padding=(var("gutter"), 8), fill=[var("accent"), "#000"], ink=var("accent"),
-                       border=(2, "solid", var("accent")), box_shadow=var("lift"), size=var("size"), height=10,
+                       border=(2, "solid", var("accent")), box_shadow=var("lift"), font_size=var("size"), height=10,
                        border_radius=var("gutter")),
-                   size=10, variables=dict(warm, gutter="1em", size="2em", lift=[Shadow(0, 1, 2)]))
-    assert placed.padding == (20, 8, 20, 8) and placed.inherited["size"] == 20 and placed.own["border_radius"] == 20
+                   font_size=10, variables=dict(warm, gutter="1em", size="2em", lift=[Shadow(0, 1, 2)]))
+    assert placed.padding == (20, 8, 20, 8)
+    assert placed.inherited["font_size"] == 20 and placed.own["border_radius"] == 20
     assert (placed.own["fill"], placed.ink, placed.own["border_color"], placed.own["box_shadow"]) == (
         ("#ff8000", "#000"), "#ff8000", "#ff8000", (Shadow(0, 1, 2),))
     # Not drawn, a side has no width, though what says so is a variable.
@@ -2294,18 +2301,19 @@ def test_among_matching_rules_the_more_specific_wins_then_the_nearer_stylesheet_
 
 
 def test_type_a_rule_states_is_inherited_and_its_ems_and_rems_resolve_as_if_written_on_the_element():
-    tree = Tree(200, 100, stylesheet=[rule(":root", size="12pt"), rule(".big", size=30), rule(".double", size="2em"),
-                                 rule(".pad", padding="1em", width="1rem", letter_spacing="0.5em")])
-    tree.render(box(text("a", key="inherits"), box(text("a", key="double", classes="double"), size=10),
-                    box(key="pad", classes="pad", size=20), classes="big"))
-    assert tree.root.inherited["size"] == 16.0
-    assert tree.find("inherits").inherited["size"] == 30
-    assert tree.find("double").inherited["size"] == 20
+    tree = Tree(200, 100, stylesheet=[rule(":root", font_size="12pt"), rule(".big", font_size=30),
+                                      rule(".double", font_size="2em"),
+                                      rule(".pad", padding="1em", width="1rem", letter_spacing="0.5em")])
+    tree.render(box(text("a", key="inherits"), box(text("a", key="double", classes="double"), font_size=10),
+                    box(key="pad", classes="pad", font_size=20), classes="big"))
+    assert tree.root.inherited["font_size"] == 16.0
+    assert tree.find("inherits").inherited["font_size"] == 30
+    assert tree.find("double").inherited["font_size"] == 20
     pad = tree.find("pad")
     assert (pad.settings.padding, pad.settings.width, pad.inherited["letter_spacing"]) == ("20px", "16px", 10.0)
     # A rem is times the size a ':root' rule of the tree's stylesheet states, unless the tree's own keywords do.
-    for declared, rem in {(): 16.0, (("size", 8),): 8.0}.items():
-        tree = Tree(100, 100, stylesheet=[rule(":root", size="12pt")], **dict(declared))
+    for declared, rem in {(): 16.0, (("font_size", 8),): 8.0}.items():
+        tree = Tree(100, 100, stylesheet=[rule(":root", font_size="12pt")], **dict(declared))
         tree.render(box(key="b", width="1rem"))
         assert tree.find("b").settings.width == f"{rem:g}px"
 
@@ -2318,7 +2326,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
         lambda: rule(".x", fill=5): "in the rule '.x': 'fill' takes a colour",
         lambda: rule(".x", border_color=(1, 0)): "in the rule '.x': 'border_color' takes a colour",
         lambda: rule(".x", ink="nope"): "in the rule '.x': 'ink' takes a colour",
-        lambda: rule(".x", size="big"): "in the rule '.x': 'big' is not a length for 'size'",
+        lambda: rule(".x", font_size="big"): "in the rule '.x': 'big' is not a length for 'font_size'",
         lambda: rule(".x", box_shadow="soft"): "in the rule '.x': ",
         lambda: rule(".x", rotate="far"): "in the rule '.x': ",
         lambda: rule(".x", shape=3): "in the rule '.x': ",
@@ -2401,12 +2409,13 @@ def test_a_fill_border_colour_or_ink_taken_where_written_is_painted_and_any_othe
 
 
 def test_placed_rules_are_the_rules_that_matched_weakest_first_and_the_placed_element_holds_what_was_written():
-    kind, title, both = rule("text", ink="#000001"), rule(".title", size=32, padding=4), rule("text.title", fill="#ff0000")
-    tree = Tree(100, 100, stylesheet=[both, title, kind, rule(".other", size=1)])
+    kind, title = rule("text", ink="#000001"), rule(".title", font_size=32, padding=4)
+    both = rule("text.title", fill="#ff0000")
+    tree = Tree(100, 100, stylesheet=[both, title, kind, rule(".other", font_size=1)])
     tree.render(text("a", key="t", classes="title"))
     placed = tree.find("t")
     assert placed.rules == (kind, title, both)
-    assert (placed.own, placed.inherited["size"], placed.inherited["ink"], placed.settings.padding) == \
+    assert (placed.own, placed.inherited["font_size"], placed.inherited["ink"], placed.settings.padding) == \
         ({"fill": "#ff0000"}, 32, "#000001", "4px")
     assert (placed.element.own, placed.element.inherited, placed.element.settings) == ({}, {}, {})
     tree.render(text("a", key="t"))
@@ -2414,8 +2423,8 @@ def test_placed_rules_are_the_rules_that_matched_weakest_first_and_the_placed_el
 
 
 def test_an_element_is_measured_as_a_box_of_its_width_would_hold_it_before_it_is_described(instrument):
-    tree = Tree(200, 100, padding=30, gap=9, align_items="center", family=instrument, size=20,
-                stylesheet=[rule(".small", size=10), rule("box", padding=5), rule("*", margin=0)])
+    tree = Tree(200, 100, padding=30, gap=9, align_items="center", font_family=instrument, font_size=20,
+                stylesheet=[rule(".small", font_size=10), rule("box", padding=5), rule("*", margin=0)])
     tree.render(box(key="mounted"))
     mounted, before = tree.find("mounted"), tree.counts
     words = "aaaa " * 9
@@ -2425,11 +2434,11 @@ def test_an_element_is_measured_as_a_box_of_its_width_would_hold_it_before_it_is
         "a share": (box(width="50%", height=8), 100), "grown": (box(flex_grow=1), 40),
         "out of the flow": (box(position="absolute", width=20, height=30), None)}
     for name, (element, width) in measured.items():
-        placed = Tree(200, 100, family=instrument, size=20, stylesheet=tree._declared["stylesheet"])
+        placed = Tree(200, 100, font_family=instrument, font_size=20, stylesheet=tree._declared["stylesheet"])
         placed.render(box(element.restated(), position="absolute", padding=0, width=width))
         assert tree.measure(element, width) == placed.root.children[0].children[0].bounds[2:], name
         # Measured again after others, it is as large.
-        assert tree.measure(element, width) == Tree(200, 100, family=instrument, size=20,
+        assert tree.measure(element, width) == Tree(200, 100, font_family=instrument, font_size=20,
                                                     stylesheet=tree._declared["stylesheet"]).measure(element,
                                                                                                      width), name
     assert tree.measure(text("aaaa")) == (48, tree.measure("aaaa")[1])
@@ -2459,7 +2468,7 @@ def test_the_box_layout_rounds_every_edge():
 
 
 def test_a_rem_is_times_the_size_any_rule_states_for_the_surface():
-    for stylesheet in ([rule(":root", size=20)], [rule("box", size=20)], [rule("*", size=20)], []):
+    for stylesheet in ([rule(":root", font_size=20)], [rule("box", font_size=20)], [rule("*", font_size=20)], []):
         tree = Tree(200, 100, stylesheet=stylesheet)
         tree.render(box(width="2rem", height=10))
         tree.lay_out()
@@ -2475,12 +2484,14 @@ def test_a_canvas_starts_in_the_type_and_ink_of_its_element_and_follows_them(ins
         set_in.append(graphics.text_layout("Hamburg").width)
 
     def described(ink, size):
-        return box(canvas(draw, width=10, height=10), ink=ink, size=size, family=instrument, letter_spacing="0.1em")
+        return box(canvas(draw, width=10, height=10), ink=ink, font_size=size, font_family=instrument,
+                   letter_spacing="0.1em")
 
     warm, cool = each_shown([described("#ff0000", 10), described("#0000ff", 20)])
     assert (warm.pixel(5, 5), cool.pixel(5, 5)) == ((255, 0, 0, 255), (0, 0, 255, 255))
     for size, width in zip((10, 20), sorted(set(set_in))):
-        assert width == typesetting.layout("Hamburg", family=instrument, size=size, letter_spacing=size / 10).width
+        assert width == typesetting.layout("Hamburg", font_family=instrument, font_size=size,
+                                           letter_spacing=size / 10).width
 
 
 def test_an_element_copied_is_itself_as_any_value_that_does_not_change_is():

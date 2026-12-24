@@ -40,7 +40,7 @@ FLARE = motion.keyframes([(0, (0, 1, 1, 1)), (0.6 * SWITCH, (-4, 1, 1, 1)), (SWI
                           (CATCH, (0, 1, 1, 1))], "quad-out")
 
 WIDTH, HEIGHT = 928, 318  # the screen
-LYRIC = {"family": "Avenir Next, Futura, Helvetica Neue, sans-serif", "weight": 600, "letter_spacing": 2}
+LYRIC = {"font_family": "Avenir Next, Futura, Helvetica Neue, sans-serif", "font_weight": 600, "letter_spacing": 2}
 
 # The tube over the picture: scanlines three units apart, grain in how much light each point gives up, dark corners.
 TUBE = """
@@ -54,12 +54,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 STYLESHEET = [
-    rule(":root", family=LYRIC["family"], weight=600, letter_spacing=0.2, ink=LABEL, size=11.5),
-    rule(".heading", size=24),
+    rule(":root", font_family=LYRIC["font_family"], font_weight=600, letter_spacing=0.2, ink=LABEL, font_size=11.5),
+    rule(".heading", font_size=24),
     rule(".caption", letter_spacing=0.3),
-    rule(".song", family="Bodoni 72, Didot, Baskerville, serif", italic=True, weight=400, size=21, letter_spacing=0,
-         ink=LIT),
-    rule(".credit", family="Bodoni 72 Smallcaps, Bodoni 72, Didot, serif", weight=400, size=14, letter_spacing=0.9),
+    rule(".song", font_family="Bodoni 72, Didot, Baskerville, serif", italic=True, font_weight=400, font_size=21,
+         letter_spacing=0, ink=LIT),
+    rule(".credit", font_family="Bodoni 72 Smallcaps, Bodoni 72, Didot, serif", font_weight=400, font_size=14,
+         letter_spacing=0.9),
 ]
 
 
@@ -74,8 +75,8 @@ class KaraokeWipe:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=(34, 46), gap=20, stylesheet=STYLESHEET,
                          fill=Gradient.linear(0, 0, 0, 520, [(0.35, ROOM), (1, FLOOR)]))
-        self.line = typeset.layout(" ".join(word for word, _ in SUNG), size=46, **LYRIC)
-        self.next = typeset.layout(NEXT, size=46 * 0.78, **LYRIC)
+        self.line = typeset.layout(" ".join(word for word, _ in SUNG), font_size=46, **LYRIC)
+        self.next = typeset.layout(NEXT, font_size=46 * 0.78, **LYRIC)
         self.letters = glyphs.split(self.line)
         self.words = glyphs.split(self.line, "words")
         self.opens = [motion.stagger(letter.index_in_word, EACH, SUNG[letter.word][1] / 1000)

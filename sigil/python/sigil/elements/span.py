@@ -4,14 +4,14 @@ A text element shows a string, or strings and spans in the order they
 read. A :class:`Span` states the type and ink of its stretch; what it
 does not state is the text element's, or that of the span it is in::
 
-    text("Signal ", span("lost", weight=700, ink="#ff5a4e"), " on channel ", span(3, underline=True))
+    text("Signal ", span("lost", font_weight=700, ink="#ff5a4e"), " on channel ", span(3, underline=True))
 
 The text is still one paragraph: it breaks into lines, aligns and is
 measured as a whole, and a span changes only how its own characters are
 set and painted.
 
-A span's ``size``, ``letter_spacing``, ``word_spacing`` and
-``line_height`` take lengths, read as an element's are. Its ``size`` in
+A span's ``font_size``, ``letter_spacing``, ``word_spacing`` and
+``line_height`` take lengths, read as an element's are. Its ``font_size`` in
 ems is times the size of what it is in, the text or the span round it;
 the others in ems are times its own size; a rem is times the size of the
 tree's root. :func:`resolved`
@@ -40,7 +40,7 @@ _WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "line
 STATES = frozenset({"ink"} | (set(STYLE) - _WHOLE - {"color"}))
 
 # What a span states that may be an em or a rem once read.
-_LENGTHS = ("size", "letter_spacing", "word_spacing", "line_height")
+_LENGTHS = ("font_size", "letter_spacing", "word_spacing", "line_height")
 
 
 class Span:
@@ -203,7 +203,7 @@ def resolved(content, size: float, rem: float):
     """What a text element shows, with every em and rem its spans state in units.
 
     ``size`` is the text element's own size and ``rem`` the root's. A
-    span's ``size`` in ems is times the size of what it is in, and its
+    span's ``font_size`` in ems is times the size of what it is in, and its
     spacing and its ``line_height`` in ems times its own size. Content with no em or rem in it is
     answered as it is.
     """
@@ -212,8 +212,8 @@ def resolved(content, size: float, rem: float):
 
     def within(part: Span, around: float) -> Span:
         style = part.style
-        own = lengths.resolved(style["size"], around, rem) if "size" in style else around
-        style = {name: own if name == "size" else in_units(name, value, own, rem) if name in _LENGTHS else value
+        own = lengths.resolved(style["font_size"], around, rem) if "font_size" in style else around
+        style = {name: own if name == "font_size" else in_units(name, value, own, rem) if name in _LENGTHS else value
                  for name, value in style.items()}
         return Span(*(within(piece, own) if isinstance(piece, Span) else piece for piece in part.parts), **style)
 

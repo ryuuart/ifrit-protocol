@@ -51,9 +51,9 @@ def test_each_kind_of_value_is_mixed_and_what_has_nothing_between_changes_at_onc
         "blend": ("normal", "multiply", "multiply"),
         "opacity": (None, 0, 0.5),
         # Of the type in force and of the layout's settings.
-        "weight": (400, 800, 600.0),
+        "font_weight": (400, 800, 600.0),
         "letter_spacing": (None, 2, 1.0),
-        "size": (10, "30px", 20.0),
+        "font_size": (10, "30px", 20.0),
         "width": (10, "30px", "20px"),
         "height": ("auto", 30, "30px"),
         "padding": (8, "16px 8px", "12px 8px 12px 8px"),
@@ -134,19 +134,19 @@ def test_a_moving_width_moves_what_stands_beside_it_and_moving_type_reaches_what
     tree = Tree(200, 100)
     for size, at in ((10, 1.0), (30, 1.0), (30, 1.5)):
         # What is inside states a transition of its own, and follows the type it is in.
-        shown(tree, box(text("a", key="a", transition="all 5s"), size=size, transition="size 1s linear"), at)
-    assert tree.find("a").inherited["size"] == 20.0
+        shown(tree, box(text("a", key="a", transition="all 5s"), font_size=size, transition="font_size 1s linear"), at)
+    assert tree.find("a").inherited["font_size"] == 20.0
 
 
 def test_a_length_in_ems_is_times_the_size_its_type_has_come_to():
     tree = Tree(200, 100)
     for size, at in ((10, 0.0), (20, 0.0), (20, 0.5), (20, 1.0)):
-        shown(tree, text("a ", span("b", size="2em"), key="a", size=size, width="4em", letter_spacing="0.1em",
-                         border_radius="1em", transition="size 1s linear"), at)
+        shown(tree, text("a ", span("b", font_size="2em"), key="a", font_size=size, width="4em", letter_spacing="0.1em",
+                         border_radius="1em", transition="font_size 1s linear"), at)
         placed, now = tree.find("a"), 10 + 10 * at if size == 20 else 10
-        assert (placed.inherited["size"], placed.inherited["letter_spacing"], placed.own["border_radius"],
+        assert (placed.inherited["font_size"], placed.inherited["letter_spacing"], placed.own["border_radius"],
                 placed.settings.width) == (now, now / 10, now, f"{4 * now:g}px")
-        assert placed.shows == Span("a ", span("b", size=2 * now))
+        assert placed.shows == Span("a ", span("b", font_size=2 * now))
 
 
 def test_an_element_enters_from_its_starting_style_whether_it_or_a_rule_states_it():
@@ -345,7 +345,7 @@ def test_a_sketch_shows_its_transitions_on_its_own_clock():
 def _described(chance, depth=0):
     """A description drawn by chance, whose elements change, enter, leave and turn back."""
     values = {"opacity": (0, 0.5, 1), "width": (10, 40, "50%"), "height": (8, 20), "translate_x": (0, 10, "50%"),
-              "fill": ("#ff0000", "transparent", None), "size": (8, "2em"), "ink": ("#ffffff", "#00ff00"),
+              "fill": ("#ff0000", "transparent", None), "font_size": (8, "2em"), "ink": ("#ffffff", "#00ff00"),
               "padding": (0, "4px 8px"), "z_index": (0, 3), "margin_top": (2, "1em"), "rotate": (0, "90deg"),
               "position": (None, "relative", "absolute"), "border_width": (0, 2)}
 
@@ -394,7 +394,7 @@ def test_a_value_on_its_way_is_painted_at_every_moment_of_the_way():
     """Its first frame and its last among them, and those where an easing carries it past either end."""
     changes = {
         "border_radius": [(0, (12, 2)), (None, ("8px", "8px", 0, 0))],
-        "aspect_ratio": [(0.5, 4), (1, 2.5)], "width": [(2, 40)], "padding": [(0, 10)], "size": [(4, 20)],
+        "aspect_ratio": [(0.5, 4), (1, 2.5)], "width": [(2, 40)], "padding": [(0, 10)], "font_size": [(4, 20)],
         "line_height": [(0.2, 2)], "flex_grow": [(0, 1)], "gap": [(0, 5)], "blur": [(0, 3)],
     }
     for name, pairs in changes.items():
