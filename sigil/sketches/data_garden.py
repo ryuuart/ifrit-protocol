@@ -77,7 +77,7 @@ RANK, BAND = band(len(RANKING), (12, 361), 0.42)
 def scatter(graphics: Graphics) -> None:
     """Light against final height, each specimen a bubble whose area is the water it was given."""
     graphics.clear(GROUND)
-    graphics.text_font(kit.MONO, 10)
+    graphics.text_style(kit.MONO, 10)
     graphics.stroke_width(1)
     for tick in ticks(0, 80, 20):
         y = HEIGHT(tick)
@@ -106,14 +106,14 @@ def scatter(graphics: Graphics) -> None:
         graphics.circle(x, y, 3)
     graphics.fill(INK)
     graphics.text_align("left", "middle")
-    graphics.text_size(11)
+    graphics.text_style(font_size=11)
     graphics.text("FINAL HEIGHT / cm", 52, 11)
 
 
 def bars(graphics: Graphics) -> None:
     """The specimens from tallest to shortest, each a bar along a shared track."""
     graphics.clear(GROUND)
-    graphics.text_font(kit.MONO, 10)
+    graphics.text_style(kit.MONO, 10)
     graphics.no_stroke()
     for index, sample in enumerate(RANKING):
         y = RANK(index)

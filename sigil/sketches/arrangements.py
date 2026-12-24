@@ -55,7 +55,7 @@ class Arrangements:
     def draw(self):
         canvas = self.context.canvas
         canvas.clear(LOOK.background)
-        canvas.text_font(kit.SANS, 24)
+        canvas.text_style(kit.SANS, 24)
         canvas.stroke(LOOK.rule)
         canvas.fill(LOOK.foreground)
         canvas.text("Where a run of things goes", 40, 52)

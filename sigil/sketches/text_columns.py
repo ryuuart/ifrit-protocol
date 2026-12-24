@@ -61,8 +61,7 @@ class TextColumns:
         time = self.context.clock.time
         left, top, width, height = PAGE
 
-        canvas.text_font(kit.SANS, 38)
-        canvas.text_style(font_weight=650, letter_spacing=-0.8, line_height=1.1)
+        canvas.text_style(kit.SANS, 38, font_weight=650, letter_spacing=-0.8, line_height=1.1)
         canvas.text_align("left", "top")
         canvas.fill(kit.PALETTE.foreground)
         canvas.text(HEADING, left, 52, width * 0.72, text_wrap="balance")
@@ -70,8 +69,7 @@ class TextColumns:
         x, y, radius = ring(time)
         flow = typesetting.Flow.columns(COLUMNS, width, height, GAP).exclude(Path.circle(x, y, radius), 12)
 
-        canvas.text_font(kit.SANS, 15)
-        canvas.text_style(font_weight=400, letter_spacing=0, line_height=1.45)
+        canvas.text_style(kit.SANS, 15, font_weight=400, letter_spacing=0, line_height=1.45)
         body = canvas.text_layout(BODY, flow=flow, text_indent=18, text_overflow=" …")
         with canvas.state():
             canvas.translate(left, top)

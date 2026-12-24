@@ -87,17 +87,14 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
         pen.stroke_dasharray([2, 1], 1)
         pen.fill_rule("evenodd")
         pen.text_align("center", "top")
-        pen.text_font("Mono", 30)
-        pen.text_size(40)
-        pen.text_style(font_weight=None, font_style="italic")
+        pen.text_style("Mono", 40, font_weight=None, font_style="italic")
         pen.rotate(1)
 
     pen = Graphics(100, 100)
     pen.fill("#123456")
     pen.stroke([("#ff0000", 9), ("#00ff00", 3)])
     pen.stroke_linejoin("round", 2.0)
-    pen.text_font("Inter", 12)
-    pen.text_style(font_weight=700)
+    pen.text_style("Inter", 12, font_weight=700)
     pen.translate(3, 4)
     before = settings(pen)
 
@@ -108,7 +105,7 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
     with pen.state():
         change_everything(pen)
         with pen.state():
-            pen.text_size(8)
+            pen.text_style(font_size=8)
         assert pen._state.type["font_size"] == 40
     assert settings(pen) == before
 
@@ -255,11 +252,19 @@ def test_an_outline_no_rasteriser_can_draw_is_refused_where_it_is_written():
             pen.rect(5, 5, 50, 30)
 
 
+def test_a_text_style_keeps_what_it_is_not_given_and_takes_back_what_is_given_as_none():
+    pen = Graphics(100, 100)
+    pen.text_style("Mono", 30, font_weight=700)
+    pen.text_style(font_size=12)
+    assert pen._state.type == {"font_family": "Mono", "font_size": 12, "font_weight": 700}
+    pen.text_style(font_family=None, font_weight=None)
+    assert pen._state.type == {"font_size": 12}
+
+
 def test_text_is_placed_by_its_alignment(instrument):
     def left_edge(text_align, text_baseline="alphabetic"):
         pen = Graphics(200, 100)
-        pen.text_font(instrument)
-        pen.text_size(10)
+        pen.text_style(instrument, 10)
         pen.text_align(text_align, text_baseline)
         layout = pen.text("abcd", 100, 50)
         line = pen.finish().transcript().splitlines()[0]
@@ -286,8 +291,7 @@ def test_text_is_placed_by_its_alignment(instrument):
 def test_a_layout_already_set_is_drawn_as_it_was_set(instrument):
     def drawn(content, **options):
         pen = Graphics(200, 100)
-        pen.text_font(instrument)
-        pen.text_size(10)
+        pen.text_style(instrument, 10)
         pen.text_align("center", "top")
         pen.text(content(pen), 100, 50, **options)
         return pen.finish().transcript()
@@ -486,7 +490,7 @@ def outlined(pen, setting):
     lambda pen, setting: pen.text(setting, 20, 90),
     lambda pen, setting: pen.text("HMH", 120, 40, font_size=30, text_decoration="underline"),
     lambda pen, setting: pen.glyphs(setting, [setting.rest(glyph) for glyph in setting.glyphs], 20, 30),
-    lambda pen, setting: pen.text_along(setting, Path.line(10, 60, 230, 90), 12),
+    lambda pen, setting: pen.text_on_path(setting, Path.line(10, 60, 230, 90), 12),
     moved_letters, own_paint, outlined,
 ], ids=["text", "a line under it", "placed glyphs", "along a path", "moved letters", "a paint of their own", "outlined"])
 @pytest.mark.parametrize("paint", [
@@ -508,17 +512,17 @@ def test_a_paint_runs_through_text_on_the_device_as_on_the_cpu(needs_device, ins
     assert in_the_paint_of(*shown) > 100
 
 
-def test_text_along_a_path_takes_every_word_the_layout_takes_for_it(monkeypatch):
+def test_text_on_a_path_takes_every_word_the_layout_takes_for_it(monkeypatch):
     asked = []
 
-    def along(self, path, start=0.0, *, side="left"):
-        asked.append((path, start, side))
+    def on_path(self, path, start_offset=0.0, *, side="left"):
+        asked.append((path, start_offset, side))
         return []
 
-    monkeypatch.setattr(text.TextLayout, "along", along)
+    monkeypatch.setattr(text.TextLayout, "on_path", on_path)
     pen, path = Graphics(100, 100), Path.line(0, 50, 100, 50)
-    assert pen.text_along("ab", path, "50%", side="right") == []
-    pen.text_along("ab", path)
+    assert pen.text_on_path("ab", path, "50%", side="right") == []
+    pen.text_on_path("ab", path)
     assert asked == [(path, "50%", "right"), (path, 0.0, "left")]
     with pytest.raises(TypeError, match="sideways"):
-        pen.text_along("ab", path, sideways=True)
+        pen.text_on_path("ab", path, sideways=True)

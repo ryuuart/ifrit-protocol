@@ -171,8 +171,7 @@ def fine_type(graphics: Graphics, x: float, y: float, width: float, height: floa
     """Fine luminous type: a line of small monospaced figures in a cool light ink."""
     graphics.no_stroke()
     graphics.fill(LUMINOUS_INK)
-    graphics.text_font(kit.MONO, FINE_SIZE)
-    graphics.text_style(letter_spacing=FINE_TRACKING)
+    graphics.text_style(kit.MONO, FINE_SIZE, letter_spacing=FINE_TRACKING)
     graphics.text_align("center", "middle")
     graphics.text(FINE_WORDS, x + width / 2 + FINE_TRACKING / 2, y + height / 2)
 
@@ -183,8 +182,7 @@ def broad_surface(graphics: Graphics, x: float, y: float, width: float, height: 
     graphics.fill(LAMP)
     graphics.rect(x + width / 2 - 66, y + height / 2 - 22, 132, 44, 22)
     graphics.fill(LAMP_LETTERING)
-    graphics.text_font(kit.SANS, 20)
-    graphics.text_style(letter_spacing=6)
+    graphics.text_style(kit.SANS, 20, letter_spacing=6)
     graphics.text_align("center", "middle")
     graphics.text("OPEN", x + width / 2 + 3, y + height / 2)
 

@@ -49,9 +49,9 @@ class Signals:
         canvas = self.context.canvas
         canvas.clear(kit.PALETTE.background)
         canvas.fill(kit.PALETTE.foreground)
-        canvas.text_font(kit.SANS, 26)
+        canvas.text_style(kit.SANS, 26)
         canvas.text("Easings and signals", LEFT, 56)
-        canvas.text_font(kit.MONO, 10)
+        canvas.text_style(kit.MONO, 10)
 
         cells = [(name, [motion.ease(name)]) for name in CSS]
         cells += [(f"{name}-in, {name}-out", [motion.ease(f"{name}-in"), motion.ease(f"{name}-out")])

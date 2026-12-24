@@ -264,7 +264,7 @@ def test_a_composition_paints_a_shape_an_outline_and_text(needs_device):
     lettered = Graphics(40, 20)
     lettered.no_stroke()
     lettered.fill(halves)
-    lettered.text_font("Inter", 12)
+    lettered.text_style("Inter", 12)
     lettered.text("M", 2, 14)
     lettered.fill(square("#ff0000"))
     lettered.rect(0, 0, 40, 20)

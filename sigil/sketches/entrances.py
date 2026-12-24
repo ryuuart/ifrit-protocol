@@ -46,8 +46,7 @@ def label(content: str, size: float = 12, ink: str = QUIET) -> Element:
 
 def title(graphics, t: float) -> None:
     """The title set once, each letter rising into place a beat after the one before."""
-    graphics.text_font(kit.SANS, 44)
-    graphics.text_style(letter_spacing=8)
+    graphics.text_style(kit.SANS, 44, letter_spacing=8)
     line = graphics.text_layout("ARRIVALS")
     for index, glyph in enumerate(line.glyphs):
         local = (t - motion.stagger(index, "30ms")) / 0.45

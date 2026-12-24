@@ -202,13 +202,13 @@ def test_a_flow_can_be_anything_that_answers_for_a_band(instrument):
         text.layout("aaa", font_size=10, flow=Broken(), font_family=instrument)
 
 
-def test_text_along_a_path_is_turned_to_it_and_stops_at_its_end(instrument):
+def test_text_on_a_path_is_turned_to_it_and_stops_at_its_end(instrument):
     layout = text.layout("abc", font_size=10, font_family=instrument)
     level = sigil.Path.line(100, 50, 200, 50)
     assert [tuple(round(value) for value in place.transform.coefficients[4:])
-            for place in layout.along(level)] == [(100, 50), (106, 50), (112, 50)]
+            for place in layout.on_path(level)] == [(100, 50), (106, 50), (112, 50)]
     down = sigil.Path.line(0, 0, 0, 13)
-    turned = layout.along(down)
+    turned = layout.on_path(down)
     assert len(turned) == 2
     assert [round(value, 6) for value in turned[0].transform.coefficients[:4]] == [0, 1, -1, 0]
 
@@ -396,7 +396,7 @@ def test_a_line_says_where_its_faces_reach_whatever_its_height(instrument):
 def _feet(layout, path, start=0.0, **options):
     """Where the origin of each glyph goes along a path, to a tenth of a unit."""
     return [(round(x, 1) + 0.0, round(y, 1) + 0.0)
-            for *_, x, y in (coefficients(placed.transform) for placed in layout.along(path, start, **options))]
+            for *_, x, y in (coefficients(placed.transform) for placed in layout.on_path(path, start, **options))]
 
 
 def test_a_line_height_is_a_number_a_length_or_what_the_face_asks(instrument):
@@ -471,7 +471,7 @@ def test_text_stands_anywhere_along_a_path_by_the_part_of_it_named_and_off_it(in
     layout, level = text.layout("ab", font_size=10, font_family=instrument), sigil.Path.line(0, 0, 100, 0)
     assert _feet(layout, level) == _feet(layout, level, "0%", side="auto") == [(0, 0), (6, 0)]
     assert _feet(layout, level, "50%", text_anchor="middle") == [(44, 0), (50, 0)]
-    assert _feet(layout, level, "100%", text_anchor="end", offset="3px") == [(88, -3), (94, -3)]
+    assert _feet(layout, level, "100%", text_anchor="end", baseline_shift="3px") == [(88, -3), (94, -3)]
     # On the right it runs back from the path's end.
     assert _feet(layout, level, 10, side="right") == [(90, 0), (84, 0)]
     # A path that heads back has its text turned over where it stands.
@@ -484,14 +484,14 @@ def test_text_is_brought_to_a_length_of_its_path_by_its_spacing_or_with_its_lett
     layout, level = text.layout("abc", font_size=10, font_family=instrument), sigil.Path.line(0, 0, 100, 0)
     assert _feet(layout, level, text_length="100%") == [(0, 0), (47, 0), (94, 0)]
     assert _feet(layout, level, text_length=36, length_adjust="spacingAndGlyphs") == [(0, 0), (12, 0), (24, 0)]
-    widened = coefficients(layout.along(level, text_length=36, length_adjust="spacingAndGlyphs")[0].transform)
+    widened = coefficients(layout.on_path(level, text_length=36, length_adjust="spacingAndGlyphs")[0].transform)
     assert (round(widened[0], 4), widened[3]) == (2, 1)
 
 
 def test_text_in_columns_runs_along_no_path(instrument):
     column = text.layout("abc", font_size=10, font_family=instrument, writing_mode="vertical-rl")
     with pytest.raises(ValueError, match="text set in columns does not run along a path: .* writing_mode='horizontal-tb'"):
-        column.along(Path.line(0, 0, 100, 0))
+        column.on_path(Path.line(0, 0, 100, 0))
 
 
 def test_what_is_said_by_a_word_is_refused_by_name_where_it_is_none(instrument):
@@ -506,7 +506,7 @@ def test_what_is_said_by_a_word_is_refused_by_name_where_it_is_none(instrument):
             text.layout("abc", spans=[(0, 1, {name: 3})])
     for name in ("text_anchor", "side", "length_adjust"):
         with pytest.raises(TypeError, match=f"'{name}' takes a word as text, such as '.*', not 3"):
-            line.along(Path.line(0, 0, 100, 0), **{name: 3})
+            line.on_path(Path.line(0, 0, 100, 0), **{name: 3})
 
 
 def test_white_space_alone_is_one_word():
@@ -518,7 +518,8 @@ def test_white_space_alone_is_one_word():
 
 def test_a_glyph_on_a_path_is_turned_as_an_offset_rotate_says(instrument):
     layout, down = text.layout("a", font_size=10, font_family=instrument), sigil.Path.line(0, 0, 0, 50)
-    heading = [[round(value, 4) + 0.0 for value in coefficients(layout.along(down, offset_rotate=turn)[0].transform)[:2]]
+    heading = [[round(value, 4) + 0.0
+                for value in coefficients(layout.on_path(down, offset_rotate=turn)[0].transform)[:2]]
                for turn in ("auto", "auto -90deg", 0, "reverse")]
     assert heading == [[0, 1], [1, 0], [1, 0], [0, -1]]
 
@@ -526,16 +527,16 @@ def test_a_glyph_on_a_path_is_turned_as_an_offset_rotate_says(instrument):
 def test_a_part_of_a_text_refuses_a_path_whatever_words_a_layout_takes_for_one(instrument):
     whole = text.layout("aa\nbb", font_size=10, font_family=instrument)
     part, path = text._Part(whole, 0, whole.lines[1].top), Path.line(0, 0, 100, 0)
-    words = {"text_anchor": "middle", "side": "right", "offset": 2, "text_length": "100%",
+    words = {"text_anchor": "middle", "side": "right", "baseline_shift": 2, "text_length": "100%",
              "length_adjust": "spacingAndGlyphs", "offset_rotate": "reverse"}
-    assert whole.along(path, "50%", **words)
+    assert whole.on_path(path, "50%", **words)
     with pytest.raises(ValueError, match="a part of a text continued through several elements is not run along a path"):
-        part.along(path, "50%", **words)
-    taken = [inspect.signature(kind.along).parameters for kind in (text.TextLayout, text._Part)]
+        part.on_path(path, "50%", **words)
+    taken = [inspect.signature(kind.on_path).parameters for kind in (text.TextLayout, text._Part)]
     assert taken[0] == taken[1]
     for layout in (whole, part):
         with pytest.raises(TypeError, match="'anchor'"):
-            layout.along(path, anchor="middle")
+            layout.on_path(path, anchor="middle")
 
 
 def _in_part(image) -> int:
@@ -548,7 +549,7 @@ def _lettered(instrument, draw):
     graphics.no_stroke()
     graphics.rotate(0.2)
     graphics.fill("#ff0000")
-    graphics.text_font(instrument, 40)
+    graphics.text_style(instrument, 40)
     draw(graphics)
     return graphics
 
@@ -559,7 +560,7 @@ def _ways_to_draw(instrument):
     return [lambda pen: pen.text("ab", 10.3, 40.4, font_smooth="never"),
             lambda pen: (pen.text_style(font_smooth="never"), pen.text("ab", 10.3, 40.4)),
             lambda pen: pen.glyphs(never, [never.rest(glyph) for glyph in never.glyphs], 10.3, 2.4),
-            lambda pen: pen.text_along(never, ring)]
+            lambda pen: pen.text_on_path(never, ring)]
 
 
 def test_letters_that_are_not_smoothed_are_whole_pixels_however_they_are_drawn(instrument):
@@ -598,13 +599,13 @@ def test_a_place_on_a_path_that_is_none_is_refused_by_name(instrument):
         ({"text_anchor": "center"}, "'center' is not a part of the text to stand at the start: use start, middle or"),
         ({"side": "top"}, "'top' is not a side of the path: use left, right or auto"),
         ({"length_adjust": "glyphs"}, "'glyphs' is not a way to bring text to a length: use spacing or spacingAndG"),
-        ({"start": "half"}, "'half' is not a length for 'start'"),
-        ({"offset": "1em"}, "'offset'"),
+        ({"start_offset": "half"}, "'half' is not a length for 'start_offset'"),
+        ({"baseline_shift": "1em"}, "'baseline_shift'"),
         ({"text_length": -1}, "'text_length' takes a length of zero or more, not -1"),
         ({"offset_rotate": "sideways"}, "offset_rotate"),
     ):
         with pytest.raises(ValueError, match=refusal):
-            layout.along(level, **options)
+            layout.on_path(level, **options)
 
 
 def test_an_inline_box_with_no_place_or_no_way_to_stand_is_refused():

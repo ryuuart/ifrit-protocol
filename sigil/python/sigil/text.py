@@ -225,11 +225,12 @@ class TextLayout:
             return self._native.outline()
         return self._native.outline(glyph.run, glyph.index)
 
-    def along(self, path: Path, start: float | str = 0.0, *,
-              text_anchor: Literal["start", "middle", "end"] = "start", side: Literal["left", "right", "auto"] = "left",
-              offset: float | str = 0.0, text_length: float | str | None = None,
-              length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
-              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[PlacedGlyph]:
+    def on_path(self, path: Path, start_offset: float | str = 0.0, *,
+                text_anchor: Literal["start", "middle", "end"] = "start",
+                side: Literal["left", "right", "auto"] = "left",
+                baseline_shift: float | str = 0.0, text_length: float | str | None = None,
+                length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
+                offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[PlacedGlyph]:
         """Where every glyph goes when the lines run along a path, the first subpath of it.
 
         The first line's baseline lies on the path and later lines run
@@ -238,18 +239,18 @@ class TextLayout:
         and a closed path is gone round again, where SVG stops after one
         round. Text set in columns runs along no path.
 
-        ``start`` is how far along the path the text stands, a length or a
-        share of the path such as ``"75%"``, and ``text_anchor`` which part
-        of the text stands there, by SVG's names: its ``"start"``, its
-        ``"middle"`` or its ``"end"``. ``offset`` is how far off the path
-        the baseline is, the way the letters rise, and below 0 the other
+        ``start_offset`` is how far along the path the text stands, a length
+        or a share of the path such as ``"75%"``, and ``text_anchor`` which
+        part of the text stands there, by SVG's names: its ``"start"``, its
+        ``"middle"`` or its ``"end"``. ``baseline_shift`` is how far off the
+        path the baseline is, the way the letters rise, and below 0 the other
         way.
 
         ``side`` is SVG's: ``"left"`` of one who travels the path, which on
         a ring drawn clockwise is outside it, or ``"right"``, where the text
-        runs the other way and ``start`` is measured from the path's end.
-        With ``"auto"`` it is the left, but text most of whose glyphs would
-        be upside down there is turned over where it stands.
+        runs the other way and ``start_offset`` is measured from the path's
+        end. With ``"auto"`` it is the left, but text most of whose glyphs
+        would be upside down there is turned over where it stands.
 
         ``text_length`` is the length each line is brought to, a length or a
         share of the path: ``"100%"`` runs from end to end of it. SVG's
@@ -267,9 +268,10 @@ class TextLayout:
         length = None if text_length is None else positions.distance("text_length", text_length, relative=False)
         if length is not None and length[0] < 0.0:
             raise ValueError(f"'text_length' takes a length of zero or more, not {text_length!r}")
-        placed = self._native.along(path, positions.distance("start", start, relative=False), text_anchor, side,
-                                    lengths.read("offset", offset, relative=False), length, length_adjust,
-                                    travel.turn(offset_rotate))
+        placed = self._native.on_path(path, positions.distance("start_offset", start_offset, relative=False),
+                                      text_anchor, side,
+                                      lengths.read("baseline_shift", baseline_shift, relative=False), length,
+                                      length_adjust, travel.turn(offset_rotate))
         return [PlacedGlyph(run, index, Transform(transform)) for run, index, transform in placed]
 
     def _draw_placed(self, picture, placed: Iterable[PlacedGlyph],
@@ -724,11 +726,12 @@ class _Part(TextLayout):
                 continue
         return path
 
-    def along(self, path: Path, start: float | str = 0.0, *,
-              text_anchor: Literal["start", "middle", "end"] = "start", side: Literal["left", "right", "auto"] = "left",
-              offset: float | str = 0.0, text_length: float | str | None = None,
-              length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
-              offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[PlacedGlyph]:
+    def on_path(self, path: Path, start_offset: float | str = 0.0, *,
+                text_anchor: Literal["start", "middle", "end"] = "start",
+                side: Literal["left", "right", "auto"] = "left",
+                baseline_shift: float | str = 0.0, text_length: float | str | None = None,
+                length_adjust: Literal["spacing", "spacingAndGlyphs"] = "spacing",
+                offset_rotate: Literal["auto", "reverse"] | str | float = "auto") -> list[PlacedGlyph]:
         """Refused: what these lines hold is a part of a setting, and a path takes the whole of one."""
         raise ValueError("a part of a text continued through several elements is not run along a path: set the text "
                          "itself with sigil.text.layout")

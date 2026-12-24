@@ -174,9 +174,9 @@ class Brushes:
         graphics.clear(GROUND)
         graphics.no_stroke()
         graphics.fill(INK)
-        graphics.text_font(kit.SANS, 26)
+        graphics.text_style(kit.SANS, 26)
         graphics.text("One curve, ten brushes", 48, 62)
-        graphics.text_size(13)
+        graphics.text_style(font_size=13)
         for row, (name, color) in enumerate(STOCK.items()):
             y = TOP + row * PITCH
             graphics.fill(QUIET)

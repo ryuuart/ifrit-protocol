@@ -38,7 +38,7 @@ class GuestPicture:
         canvas.clear(GROUND)
         canvas.no_stroke()
         canvas.fill(INK)
-        canvas.text_size(16)
+        canvas.text_style(font_size=16)
         if not self.guest.publishing:
             wanted = " ".join(part for part in (PUBLICATION, APPLICATION and f"from {APPLICATION}") if part)
             canvas.text(f"waiting for {wanted or 'a publication'}", MARGIN, MARGIN + 16)

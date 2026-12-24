@@ -35,8 +35,7 @@ class TextVertical:
         canvas = self.context.canvas
         canvas.clear(kit.PALETTE.background)
         time = self.context.clock.time
-        canvas.text_font(FACE, 27)
-        canvas.text_style(line_height=1.75)
+        canvas.text_style(FACE, 27, line_height=1.75)
         layout = canvas.text_layout(TEXT, writing_mode="vertical-rl", height=COLUMN)
         right, top = WIDTH - 88, (HEIGHT - COLUMN) / 2
 

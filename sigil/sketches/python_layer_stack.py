@@ -125,7 +125,7 @@ class PythonLayerStack:
         }
 
         panel = self.context.canvas
-        panel.text_font("Menlo", 13)
+        panel.text_style("Menlo", 13)
         panel.fill(PANEL_QUIET)
         panel.text("LAYERS, TOP FIRST", 48, 620)
         for row, (name, shown) in enumerate(reversed(layers.items())):

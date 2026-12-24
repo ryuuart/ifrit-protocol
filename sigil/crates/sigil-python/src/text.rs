@@ -925,19 +925,19 @@ impl TextLayout {
     }
 
     /// Where each glyph goes when the lines run along `path`, each
-    /// `(run, index, transform)`. `start` and `text_length` are `(amount,
-    /// share)`, an amount of units or, when `share`, of the path's own
+    /// `(run, index, transform)`. `start_offset` and `text_length` are
+    /// `(amount, share)`, an amount of units or, when `share`, of the path's own
     /// length; `offset_rotate` is `(follows, radians)`.
-    #[pyo3(signature = (path, start=(0.0, false), text_anchor="start", side="left", offset=0.0, text_length=None,
-                        length_adjust="spacing", offset_rotate=(true, 0.0)))]
+    #[pyo3(signature = (path, start_offset=(0.0, false), text_anchor="start", side="left", baseline_shift=0.0,
+                        text_length=None, length_adjust="spacing", offset_rotate=(true, 0.0)))]
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-    fn along(
+    fn on_path(
         &self,
         path: &Path,
-        start: (f64, bool),
+        start_offset: (f64, bool),
         text_anchor: &str,
         side: &str,
-        offset: f64,
+        baseline_shift: f64,
         text_length: Option<(f64, bool)>,
         length_adjust: &str,
         offset_rotate: (bool, f64),
@@ -945,10 +945,10 @@ impl TextLayout {
         let distance = |(amount, share)| if share { Distance::Share(amount) } else { Distance::Units(amount) };
         let adjust = named(&LENGTH_ADJUSTS, length_adjust, "a way to bring text to a length")?;
         let along = Along {
-            start: distance(start),
+            start: distance(start_offset),
             anchor: named(&TEXT_ANCHORS, text_anchor, "a part of the text to stand at the start")?,
             side: named(&SIDES, side, "a side of the path")?,
-            offset,
+            offset: baseline_shift,
             length: text_length.map(|length| (distance(length), adjust)),
             follows: offset_rotate.0,
             turned: offset_rotate.1,

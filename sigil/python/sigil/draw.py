@@ -17,7 +17,7 @@ from __future__ import annotations
 import itertools
 import math
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Iterable, Iterator, Literal, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Literal, Sequence
 
 from . import _instances as many
 from . import compositor as composition
@@ -42,6 +42,9 @@ _unpainted = itertools.count(1)
 # read again. Let go whole once it holds this much.
 _COLORS = 4096
 _colors: set[str] = set()
+
+# What a text style is that a call does not state, where None takes one back.
+_UNSAID: Any = object()
 
 
 def _usable(verb: str, paint):
@@ -776,21 +779,19 @@ class Graphics:
 
     # -- type ----------------------------------------------------------
 
-    def text_font(self, family: str, size: float | None = None) -> None:
-        """The family text is set in, as a CSS family list."""
+    def text_style(self, font_family: str | None = _UNSAID, font_size: float | str | None = _UNSAID, **style) -> None:
+        """Sets what text is drawn in: any of the text style properties, and no more than are given.
+
+        ``font_family`` is a CSS family list and ``font_size`` how large
+        the letters are; ``font_weight``, ``font_style``,
+        ``letter_spacing`` and the rest are given by name. ``None`` takes
+        one back to what text is set in where nothing says.
+        """
         # The type is replaced, never changed in place, so a saved state keeps the one it had.
-        typed = {**self._state.type, "font_family": family}
-        if size is not None:
-            typed["font_size"] = float(size)
-        self._state.type = typed
-
-    def text_size(self, size: float) -> None:
-        self._state.type = {**self._state.type, "font_size": float(size)}
-
-    def text_style(self, **style) -> None:
-        """Sets any of the text style properties: font_weight, font_style, letter_spacing and the rest."""
         typed = dict(self._state.type)
-        for name, value in style.items():
+        for name, value in {"font_family": font_family, "font_size": font_size, **style}.items():
+            if value is _UNSAID:
+                continue
             if name not in typesetting.STYLE or name == "color":
                 raise ValueError(f"'{name}' is not a text style a graphics keeps: the fill is the text's colour")
             if value is None:
@@ -901,20 +902,20 @@ class Graphics:
                             self._paint_of(self._state.fill))
         self.picture.lay_paints(first, coefficients(self._state.transform))
 
-    def text_along(self, text, path: Path, start: float | str = 0.0, **options) -> list:
-        """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
+    def text_on_path(self, text, path: Path, start_offset: float | str = 0.0, **options) -> list:
+        """Draws text on a path, starting ``start_offset`` along it, and returns where each glyph went.
 
         ``text`` is a string, set in the current type, or a layout
-        already set. The baseline lies on the path. ``start`` is a length
-        or a share of the path such as ``"50%"``, and ``options`` are the
-        words of :meth:`sigil.text.TextLayout.along`: ``text_anchor``, which
-        part of the text stands there; ``side`` of the path and ``offset``
-        from it; ``text_length`` the text is brought to and
+        already set. The baseline lies on the path. ``start_offset`` is a
+        length or a share of the path such as ``"50%"``, and ``options`` are
+        the words of :meth:`sigil.text.TextLayout.on_path`: ``text_anchor``,
+        which part of the text stands there; ``side`` of the path and
+        ``baseline_shift`` off it; ``text_length`` the text is brought to and
         ``length_adjust``, what gives way for it; and ``offset_rotate``,
         how each letter is turned.
         """
         layout = text if isinstance(text, typesetting.TextLayout) else self.text_layout(text)
-        placed = layout.along(path, start, **options)
+        placed = layout.on_path(path, start_offset, **options)
         self.glyphs(layout, placed)
         return placed
 

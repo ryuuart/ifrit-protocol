@@ -21,18 +21,16 @@ class Hello:
         canvas.clear(kit.PALETTE.background)
         canvas.no_stroke()
         canvas.fill(kit.PALETTE.foreground)
-        canvas.text_font(kit.SANS, 30)
-        canvas.text_style(font_weight=600, letter_spacing=-0.4)
+        canvas.text_style(kit.SANS, 30, font_weight=600, letter_spacing=-0.4)
         canvas.text("Hello, Python.", 40, 82)
 
         canvas.fill(kit.PALETTE.ash)
-        canvas.text_font(kit.SANS, 13)
-        canvas.text_style(font_weight=400, letter_spacing=0)
+        canvas.text_style(kit.SANS, 13, font_weight=400, letter_spacing=0)
         canvas.text("A little code. Something moving.", 42, 114)
 
         canvas.fill(COLOR)
         canvas.circle(canvas.width / 2 + 140 * sin(self.context.clock.time * SPEED), 245, 76)
 
         canvas.fill(kit.PALETTE.ash)
-        canvas.text_size(11)
+        canvas.text_style(font_size=11)
         canvas.text("Edit COLOR or SPEED, then save.", 42, 380)

@@ -337,10 +337,12 @@ state is a stack:
   composition is made at. A maker is drawn as the composition that shows
   it, at the maker's own size when none is given. `draw` draws a
   `Picture`, or another graphics with whatever compositions it shows
-- text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
-  `text_layout`, `glyph` to place one glyph of a layout, `glyphs` to
-  place many, and `text_along` to run text along a path. `text` draws a
-  string, set there and then, or a layout already set, so text that does
+- text: `text_style`, `text_align`, `text`, `text_layout`, `glyph` to
+  place one glyph of a layout, `glyphs` to place many, and
+  `text_on_path` to run text along a path. `text_style(font_family,
+  font_size)` sets what text is drawn in, with `font_weight=`,
+  `letter_spacing=` and the rest by name. `text` draws a string,
+  set there and then, or a layout already set, so text that does
   not change is set once and drawn every frame; `text_align(text_align,
   text_baseline)` is which point of a string is put at the place given,
   `"left"`, `"center"` or `"right"` across and `"alphabetic"`, `"top"`,
@@ -349,7 +351,7 @@ state is a stack:
   is. The fill paints the text, but for a span of a layout that states a
   colour, which keeps it. With `no_fill` a `text` is drawn in outline, with
   every stroke of the pen, its cap, join and dash. `glyphs` and
-  `text_along` are always filled, in the layout's own colour where the pen
+  `text_on_path` are always filled, in the layout's own colour where the pen
   has no fill. These verbs are the one way to draw text
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
@@ -486,22 +488,22 @@ A layout keeps what setting found, for an author to use:
   that puts it somewhere. `layout.rest(glyph)` is where the layout has
   it, and `graphics.glyphs(layout, placed)` draws any list of them, so
   letters move without the text being set again.
-- **Along a path.** `layout.along(path, start)` is the placement that
-  runs the lines along a curve, and `graphics.text_along(text, path,
-  start)` draws it. Both take SVG's and CSS's words: `text_anchor`,
+- **Along a path.** `layout.on_path(path, start_offset)` is the placement that
+  runs the lines along a curve, and `graphics.text_on_path(text, path,
+  start_offset)` draws it. Both take SVG's and CSS's words: `text_anchor`,
   `"start"`, `"middle"` or `"end"`, is the part of the text that stands at
-  `start`; `side` is `"left"`, `"right"`, which runs the other way from the
-  path's end, or `"auto"`, whichever side does not read upside down;
-  `offset` is how far off the path the baseline is; `text_length` is the
-  length each line is brought to, by the room between letters or, with
+  `start_offset`; `side` is `"left"`, `"right"`, which runs the other way
+  from the path's end, or `"auto"`, whichever side does not read upside down;
+  `baseline_shift` is how far off the path the baseline is; `text_length` is
+  the length each line is brought to, by the room between letters or, with
   `length_adjust="spacingAndGlyphs"`, by widening the letters too; and
   `offset_rotate` turns each letter as an element on a path is turned:
   `"auto"`, `"reverse"`, an angle that holds whatever the path does, or
-  `"auto"` with an angle. `start` and `text_length` are lengths or shares of
-  the path, such as `"50%"` (`sketches/text_on_path.py`). The letters start
-  there however the layout is aligned or indented. The path is the first
-  subpath of what is given, a closed one is gone round again by text longer
-  than it, and text set in columns is refused.
+  `"auto"` with an angle. `start_offset` and `text_length` are lengths or
+  shares of the path, such as `"50%"` (`sketches/text_on_path.py`). The
+  letters start there however the layout is aligned or indented. The path is
+  the first subpath of what is given, a closed one is gone round again by
+  text longer than it, and text set in columns is refused.
 - **Outlines.** `layout.outline()` is every glyph as one `Path`, and
   `layout.outline(glyph)` one glyph about its own origin: something to
   stroke on little by little, to clip by, or to flow other text round.
@@ -4562,12 +4564,13 @@ with what is published on the machine now.
   `border="none"` and one of `border_top=(2, "none", "red")` mount under
   such a layout and paint no border. Until then write `border_style="none"`,
   which is taken.
-- `graphics.glyphs` and `graphics.text_along` fill their letters and pass over
-  the pen's stroke, so with `no_fill` they are in the layout's own colour. They
-  were meant to be drawn in outline then, as `text` is. A test should assert
-  that under `no_fill` and a stroke, `glyphs(layout, [layout.rest(glyph) for
-  glyph in layout.glyphs])` shows what `text(layout, 0, 0)` does. Until then
-  outline a letter with the `stroke=` of a `sigil.glyphs.Piece`.
+- `graphics.glyphs` and `graphics.text_on_path` fill their letters and pass
+  over the pen's stroke, so with `no_fill` they are in the layout's own
+  colour. They were meant to be drawn in outline then, as `text` is. A test
+  should assert that under `no_fill` and a stroke,
+  `glyphs(layout, [layout.rest(glyph) for glyph in layout.glyphs])` shows
+  what `text(layout, 0, 0)` does. Until then outline a letter with the
+  `stroke=` of a `sigil.glyphs.Piece`.
 - `brush.fill` leaves small notches bare along the outline with a broad flat
   tip, whose strokes end square to the tip and not to the outline:
   `brush.fill(graphics, Path.rect(20, 20, 360, 360), brush.nib, size=30)`
