@@ -295,6 +295,26 @@ mod tests {
         assert_eq!(glyphs(Kerning::Optical), glyphs(Kerning::None));
     }
 
+    /// The family named here is one a Mac has: no instrument face states pairs
+    /// for a column.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn characters_that_stand_in_a_column_are_kerned_where_that_is_asked_for() {
+        let mut fonts = fonts();
+        let mut long = |font_kerning, features: &str| {
+            let mut own = paragraph("」「ト、ノ", font_kerning);
+            own.writing_mode = crate::WritingMode::VerticalRl;
+            own.style.family = "Hiragino Mincho ProN".into();
+            own.style.text_spacing_trim = crate::SpacingTrim::SpaceAll;
+            own.style.features = features.into();
+            own.layout(&mut fonts).height
+        };
+        let kerned = long(Kerning::Auto, "\"vkrn\"");
+        assert!(kerned < long(Kerning::Auto, "") - 1.0);
+        near(&[long(Kerning::Normal, ""), long(Kerning::None, "")], &[kerned, long(Kerning::Auto, "")]);
+        near(&[long(Kerning::Normal, "\"vkrn\" 0")], &[long(Kerning::Auto, "")]);
+    }
+
     #[test]
     fn a_span_is_kerned_by_itself() {
         let mut some = paragraph("AVAV", Kerning::Auto);

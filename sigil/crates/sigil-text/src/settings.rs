@@ -15,6 +15,7 @@ use parley::{FontFeature, FontFeatures, FontVariation, FontVariations, StyleProp
 
 use crate::adjust::Kern;
 use crate::paragraph::Ink;
+use crate::variants::Variants;
 use crate::{FontVariantPosition, Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
 
 /// The axis of a face that is drawn for the size it is set at.
@@ -45,6 +46,7 @@ struct Stated<'a> {
     features: &'a str,
     kerning: Kerning,
     position: FontVariantPosition,
+    variants: Variants,
     spacing_trim: SpacingTrim,
     lang: &'a str,
 }
@@ -58,6 +60,12 @@ impl<'a> Stated<'a> {
             features: &style.features,
             kerning: style.font_kerning,
             position: style.font_variant_position,
+            variants: Variants {
+                caps: style.font_variant_caps,
+                numeric: style.font_variant_numeric,
+                ligatures: style.font_variant_ligatures,
+                east_asian: style.font_variant_east_asian,
+            },
             spacing_trim: style.text_spacing_trim,
             lang: &style.lang,
         }
@@ -71,6 +79,10 @@ impl<'a> Stated<'a> {
             || partial.features.is_some()
             || partial.font_kerning.is_some()
             || partial.font_variant_position.is_some()
+            || partial.font_variant_caps.is_some()
+            || partial.font_variant_numeric.is_some()
+            || partial.font_variant_ligatures.is_some()
+            || partial.font_variant_east_asian.is_some()
             || partial.text_spacing_trim.is_some()
             || partial.lang.is_some()
     }
@@ -82,6 +94,10 @@ impl<'a> Stated<'a> {
         self.features = partial.features.as_deref().unwrap_or(self.features);
         self.kerning = partial.font_kerning.unwrap_or(self.kerning);
         self.position = partial.font_variant_position.unwrap_or(self.position);
+        self.variants.caps = partial.font_variant_caps.unwrap_or(self.variants.caps);
+        self.variants.numeric = partial.font_variant_numeric.unwrap_or(self.variants.numeric);
+        self.variants.ligatures = partial.font_variant_ligatures.unwrap_or(self.variants.ligatures);
+        self.variants.east_asian = partial.font_variant_east_asian.unwrap_or(self.variants.east_asian);
         self.spacing_trim = partial.text_spacing_trim.unwrap_or(self.spacing_trim);
         self.lang = partial.lang.as_deref().unwrap_or(self.lang);
     }
@@ -103,7 +119,8 @@ impl<'a> Stated<'a> {
     fn features(&self) -> Vec<FontFeature> {
         let off = |tag: &Tag| FontFeature::new(*tag, 0);
         let mut settings: Vec<FontFeature> = match self.kerning {
-            Kerning::Auto | Kerning::Normal => Vec::new(),
+            Kerning::Auto => Vec::new(),
+            Kerning::Normal => KERNING.iter().map(|tag| FontFeature::new(*tag, 1)).collect(),
             Kerning::None => KERNING.iter().map(off).collect(),
             Kerning::Optical => KERNING.iter().chain(&OPTIONAL_LIGATURES).map(off).collect(),
         };
@@ -112,6 +129,7 @@ impl<'a> Stated<'a> {
             FontVariantPosition::Sub => Some(FontFeature::new(INDEX, 1)),
             FontVariantPosition::Super => Some(FontFeature::new(EXPONENT, 1)),
         });
+        settings.extend(self.variants.features());
         settings.extend(FontFeature::parse_css_list(self.features).map_while(Result::ok));
         settings
     }

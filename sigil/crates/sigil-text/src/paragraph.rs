@@ -16,8 +16,8 @@ use crate::adjust::{Adjustments, Due};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantEmoji, FontVariantPosition, Fonts,
-    HangingPunctuation, InlineBox, Layout, OverflowWrap, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
+    Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OverflowWrap, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
     TextTransform, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
@@ -41,10 +41,11 @@ pub enum OpticalSizing {
 /// `None` are the values of the CSS `font-kerning` property.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Kerning {
-    /// By the face's own table of pairs.
+    /// By the face's own table of pairs, but for characters that stand in a
+    /// column.
     #[default]
     Auto,
-    /// By the face's own table of pairs.
+    /// By the face's own tables of pairs, across and down a column.
     Normal,
     /// Not at all: every letter keeps its own advance.
     None,
@@ -136,6 +137,12 @@ pub struct Style {
     /// so text set in them is not raised besides. `features` that set the tags
     /// `subs` and `sups` are heeded over this.
     pub font_variant_position: FontVariantPosition,
+    /// The forms of its face the text is set in, for those the face has.
+    /// `features` that set the same tags are heeded over all four.
+    pub font_variant_caps: FontVariantCaps,
+    pub font_variant_numeric: FontVariantNumeric,
+    pub font_variant_ligatures: FontVariantLigatures,
+    pub font_variant_east_asian: FontVariantEastAsian,
     /// How a character is shown that is both text and an emoji.
     pub font_variant_emoji: FontVariantEmoji,
     /// What letters the text is set in: its own, capitals or small ones, and
@@ -204,6 +211,10 @@ impl Default for Style {
             features: String::new(),
             text_spacing_trim: SpacingTrim::Normal,
             font_variant_position: FontVariantPosition::Normal,
+            font_variant_caps: FontVariantCaps::default(),
+            font_variant_numeric: FontVariantNumeric::default(),
+            font_variant_ligatures: FontVariantLigatures::default(),
+            font_variant_east_asian: FontVariantEastAsian::default(),
             font_variant_emoji: FontVariantEmoji::Normal,
             text_transform: TextTransform::NONE,
             lang: String::new(),
@@ -253,6 +264,10 @@ impl Style {
             features,
             text_spacing_trim,
             font_variant_position,
+            font_variant_caps,
+            font_variant_numeric,
+            font_variant_ligatures,
+            font_variant_east_asian,
             font_variant_emoji,
             text_transform,
             lang,
@@ -297,6 +312,10 @@ pub struct Partial {
     pub features: Option<String>,
     pub text_spacing_trim: Option<SpacingTrim>,
     pub font_variant_position: Option<FontVariantPosition>,
+    pub font_variant_caps: Option<FontVariantCaps>,
+    pub font_variant_numeric: Option<FontVariantNumeric>,
+    pub font_variant_ligatures: Option<FontVariantLigatures>,
+    pub font_variant_east_asian: Option<FontVariantEastAsian>,
     pub font_variant_emoji: Option<FontVariantEmoji>,
     pub text_transform: Option<TextTransform>,
     pub lang: Option<String>,

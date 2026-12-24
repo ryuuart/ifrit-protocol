@@ -49,6 +49,7 @@ mod trim;
 mod tabs;
 mod unicode;
 mod units;
+mod variants;
 mod vertical;
 mod whitespace;
 mod wrap;
@@ -81,6 +82,10 @@ pub use spacing::SpacingTrim;
 pub use standing::{TextCombineUpright, TextOrientation};
 pub use transform::{TextCase, TextTransform};
 pub use trim::{OverEdge, TextBoxEdge, TextBoxTrim, UnderEdge};
+pub use variants::{
+    EastAsianForm, EastAsianWidth, FontVariantCaps, FontVariantEastAsian, FontVariantLigatures, FontVariantNumeric,
+    NumericFigure, NumericFraction, NumericSpacing,
+};
 pub use vertical::WritingMode;
 pub use synthesis::{FontStyle, FontSynthesis};
 pub use tabs::TabSize;

@@ -208,6 +208,10 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         features,
         text_spacing_trim,
         font_variant_position,
+        font_variant_caps,
+        font_variant_numeric,
+        font_variant_ligatures,
+        font_variant_east_asian,
         // Both are written into the text that is shaped.
         font_variant_emoji: _,
         text_transform: _,
@@ -238,6 +242,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
         (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, exact_tab_size(*tab_size)),
+        (*font_variant_caps, *font_variant_numeric, *font_variant_ligatures, *font_variant_east_asian),
         (*font_variant_position, lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
     )
 }
@@ -260,6 +265,10 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         features,
         text_spacing_trim,
         font_variant_position,
+        font_variant_caps,
+        font_variant_numeric,
+        font_variant_ligatures,
+        font_variant_east_asian,
         // Both are written into the text that is shaped.
         font_variant_emoji: _,
         text_transform: _,
@@ -293,6 +302,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
         (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, tab_size.map(exact_tab_size)),
+        (*font_variant_caps, *font_variant_numeric, *font_variant_ligatures, *font_variant_east_asian),
         (color.map(exact_color), *font_variant_position, vertical_align.map(exact_vertical_align)),
     )
 }

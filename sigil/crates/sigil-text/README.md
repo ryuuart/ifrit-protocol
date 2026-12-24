@@ -38,7 +38,8 @@ of it, and what a letter's capital is. The places a word may be hyphenated are t
   also says the `lang` its text is in, how strictly lines break
   (`line_break`), whether a face made for several sizes is set in the one
   for the text's (`font_optical_sizing`), how letters are kerned
-  (`font_kerning`), whether full-width marks that meet give up the blank
+  (`font_kerning`), which of its face's forms it is set in (`font_variant_caps`
+  and the like), whether full-width marks that meet give up the blank
   between them (`text_spacing_trim`), and whether the edges of letters are
   smoothed (`font_smooth`): never smoothed, a pixel is a letter's or it is
   not, while decorations stay smooth.
@@ -287,6 +288,23 @@ a word is transformed as one wherever a span within it ends, and what a layout
 says is said of the text as written: where `ß` is set as `SS` both glyphs are of
 its one byte and of one cluster. White space collapses before it, and an
 ellipsis is set as it is given.
+
+## The forms a face has
+
+Four fields of a style name forms a face has besides its plain ones, by the
+CSS properties they are called after, and each value sets the features its
+documentation names. `font_variant_caps` is small capitals and their like;
+`font_variant_numeric` which figures are set, how wide, and what becomes of a
+fraction; `font_variant_ligatures` which letters are joined, where what is left
+`None` is as the face has it; `font_variant_east_asian` which form of a Han
+character is set and how wide. A field a span states is stated whole, as the
+CSS property is. A face without a feature is set as it is, and `features`, which
+an author writes tag by tag, is heeded over all of them and over
+`font_kerning`. Letters given `letter_spacing` lose their common ligatures
+unless `common` is `Some(true)`.
+
+`Kerning::Normal` has characters that stand in a column kerned as well, by the
+face's own table for a column, which `Auto` leaves out.
 
 ## Outlines
 
@@ -636,8 +654,8 @@ crate's `src/installed.rs`.
 - A face with no forms for an index or an exponent is not given any made from
   its other glyphs by `font_variant_position`, as browsers do: a span is raised
   and made small instead.
-- Small capitals are those of the face, asked for as its feature `smcp`, and a
-  face with none sets the letters as they are: none are made up from its
+- Small capitals are those of the face, by `font_variant_caps`, and a face with
+  none sets the letters as they are: none are made up from its
   capitals, so `FontSynthesis` has no word for them, where the CSS property has
   `small-caps`.
 - A span placed against the face or the line (`VerticalAlign::TextTop`,
