@@ -474,7 +474,7 @@ impl Paragraph {
             if let Some(before) = own.line.checked_sub(1) {
                 layout.lines[before].text.end = initial.range.start;
             }
-            layout.insert_initial(own.line, set.runs, &self.text, &initial.range);
+            layout.insert_initial(own.line, set.runs, &self.text);
             layout.decorations.extend(set.decorations);
         }
         // A text that is not set from an initial on is not from its first byte.

@@ -325,6 +325,47 @@ mod tests {
     }
 
     #[test]
+    fn its_clusters_and_words_are_those_of_the_text_as_written_however_it_is_set() {
+        use crate::{Align, InitialLetter, TextJustify};
+        // Two capitals of one letter, a space that is left out, and one of two
+        // characters that part no word.
+        let mut own = Paragraph { width: Some(70.0), ..paragraph("aße  中\n中 ßa", "", TextTransform::UPPERCASE) };
+        own.style.family = crate::testing::HAN_THEN_SANS.into();
+        own.style.white_space_collapse = WhiteSpaceCollapse::Collapse;
+        let units = |layout: &Layout| -> Vec<(usize, usize, usize)> {
+            layout.glyphs().iter().map(|glyph| (glyph.text, glyph.cluster, glyph.word)).collect()
+        };
+        let mut fonts = fonts();
+        let plain = own.layout(&mut fonts);
+        assert_eq!((plain.clusters(), plain.words()), (9, 4));
+        assert_eq!(units(&plain)[..5], [(0, 0, 0), (1, 1, 0), (1, 1, 0), (3, 2, 0), (4, 3, 0)]);
+        // Both are asked for as a line is justified between its letters.
+        let opened = Paragraph {
+            align: Align::Justify,
+            text_align_last: Some(Align::Justify),
+            text_justify: TextJustify::InterCharacter,
+            ..own.clone()
+        };
+        let opened = opened.layout(&mut fonts);
+        assert_eq!((units(&opened), opened.clusters(), opened.words()), (units(&plain), 9, 4));
+        assert!(opened.width > plain.width);
+        // And as lines are left out, of which they are counted still.
+        let short = Paragraph { width: Some(30.0), max_lines: Some(1), ..own.clone() }.layout(&mut fonts);
+        assert_eq!((units(&short)[..4].to_vec(), short.clusters(), short.words()), (units(&plain)[..4].to_vec(), 9, 4));
+        // The ellipsis is of the word it ends, each of its stops one more.
+        let ended = Paragraph { width: Some(40.0), max_lines: Some(1), ellipsis: Some("...".into()), ..own.clone() }.layout(&mut fonts);
+        assert_eq!(units(&ended), [(0, 0, 0), (1, 1, 0), (1, 1, 0), (3, 2, 0), (4, 3, 0), (4, 4, 0), (4, 5, 0)]);
+        assert_eq!((ended.clusters(), ended.words()), (6, 1));
+        // An initial is of the text with all the rest.
+        let initial = Span { range: 0..1, style: Partial { initial_letter: Some(InitialLetter::new(2.0)), ..Partial::default() } };
+        for max_lines in [None, Some(1)] {
+            let layout = Paragraph { spans: vec![initial.clone()], max_lines, ..own.clone() }.layout(&mut fonts);
+            assert_eq!(units(&layout)[..4], units(&plain)[..4], "{max_lines:?}");
+            assert_eq!((layout.clusters(), layout.words()), (9, 4), "{max_lines:?}");
+        }
+    }
+
+    #[test]
     fn a_span_lands_on_its_letters_and_may_have_others_of_its_own() {
         let big = |range| Span { range, style: Partial { size: Some(20.0), ..Partial::default() } };
         let sizes = |own: &Paragraph| -> Vec<(f32, Vec<usize>)> {

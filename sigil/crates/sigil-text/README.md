@@ -389,8 +389,9 @@ and a colon, as in browsers.
 The text stays as its author wrote it. A span is over the bytes it was given,
 a word is transformed as one wherever a span within it ends, and what a layout
 says is said of the text as written: where `ß` is set as `SS` both glyphs are of
-its one byte and of one cluster. White space collapses before it, and an
-ellipsis is set as it is given.
+its one byte and of one cluster. They are two letters to be set, as in browsers,
+so spacing goes after each and a line justified between its letters opens between
+them. White space collapses before it, and an ellipsis is set as it is given.
 
 ## The forms a face has
 

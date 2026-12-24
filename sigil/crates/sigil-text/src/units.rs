@@ -6,8 +6,6 @@
 
 use std::sync::OnceLock;
 
-use std::ops::Range;
-
 use crate::{Layout, Run};
 
 /// For every byte of `text`, and one past the last, the number of the word
@@ -55,7 +53,9 @@ pub(crate) struct Units {
 pub(crate) struct Numbered {
     pub(crate) clusters: Vec<usize>,
     pub(crate) words: Vec<usize>,
-    pub(crate) cluster_count: usize,
+    /// The byte each cluster starts at, in order. Those of an ellipsis, which is
+    /// no part of the text, start past its end.
+    pub(crate) starts: Vec<usize>,
     pub(crate) word_count: usize,
 }
 
@@ -63,6 +63,11 @@ impl Units {
     /// Those of a layout whose glyphs say which byte of `text` they are of.
     pub(crate) fn of(text: &str) -> Self {
         Self { text: text.into(), numbered: OnceLock::new() }
+    }
+
+    /// Those of a layout whose glyphs are `numbered` in the order it has them.
+    pub(crate) fn numbered(text: &str, numbered: Numbered) -> Self {
+        Self { text: text.into(), numbered: numbered.into() }
     }
 
     /// What [`Layout::numbered`] answered, where it has been asked.
@@ -83,7 +88,7 @@ impl Numbered {
             words: bytes().map(|byte| word_at.get(byte).copied().unwrap_or_default()).collect(),
             // White space alone is of the first word, which it is all there is of.
             word_count: words.max(usize::from(!starts.is_empty())),
-            cluster_count: starts.len(),
+            starts,
         }
     }
 }
@@ -95,33 +100,32 @@ impl Layout {
         self.units.numbered.get_or_init(|| Numbered::read(&self.runs, &self.units.text))
     }
 
-    /// Puts the `runs` of an initial at the head of `line`, which has the bytes
-    /// in `range` of `text` that the clusters and words numbered so far have
-    /// been numbered without.
-    pub(crate) fn insert_initial(&mut self, line: usize, runs: Vec<Run>, text: &str, range: &Range<usize>) {
+    /// Puts the `runs` of an initial at the head of `line`, whose glyphs are of
+    /// `text` but none among the clusters numbered so far.
+    pub(crate) fn insert_initial(&mut self, line: usize, runs: Vec<Run>, text: &str) {
         let at = self.runs.partition_point(|run| run.line < line);
-        if self.units.asked().is_some() {
+        if let Some(numbered) = self.units.numbered.get_mut() {
             let first = self.runs[..at].iter().map(|run| run.text.len()).sum::<usize>();
             let own = Numbered::read(&runs, text);
-            let after: Vec<usize> = self.runs[at..].iter().flat_map(|run| &run.text).copied().collect();
-            let unset = self.overflow;
-            let numbered = self.units.numbered.get_mut().expect("the layout has been numbered");
-            // It is part of the word that goes on after it, if one does.
-            let opens = text[range.end..].chars().next().is_none_or(char::is_whitespace);
-            let (word_at, _) = words(text);
-            for (word, byte) in numbered.words[first..].iter_mut().zip(after) {
-                *word = if unset.is_some_and(|unset| byte >= unset) { *word + usize::from(opens) } else { word_at[byte] };
-            }
             let before = numbered.clusters[..first].iter().max().map_or(0, |last| last + 1);
             for cluster in &mut numbered.clusters[first..] {
-                *cluster += own.cluster_count;
+                *cluster += own.starts.len();
             }
             numbered.clusters.splice(first..first, own.clusters.iter().map(|cluster| before + cluster));
             numbered.words.splice(first..first, own.words);
-            numbered.cluster_count += own.cluster_count;
-            numbered.word_count += usize::from(opens);
+            numbered.starts.splice(before..before, own.starts);
         }
         self.runs.splice(at..at, runs);
+    }
+
+    /// Numbers the glyphs as those of the text that is set, which past the byte
+    /// `end` is an ellipsis and no part of the paragraph's, `length` long.
+    pub(crate) fn number_with_ellipsis(&mut self, end: usize, length: usize) {
+        self.numbered();
+        if let Some(numbered) = self.units.numbered.get_mut() {
+            let first = numbered.starts.partition_point(|start| *start < end);
+            numbered.starts[first..].iter_mut().for_each(|start| *start += length - end);
+        }
     }
 
     /// Leaves out the runs from line `most` on, whose glyphs are the last.

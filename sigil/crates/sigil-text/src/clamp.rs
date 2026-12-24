@@ -335,8 +335,7 @@ impl Paragraph {
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
             && widest.is_none_or(|widest| layout.lines.iter().all(|line| shortened.has_room(line, widest)));
-        // The glyphs are numbered as those of the text that is set.
-        layout.numbered();
+        layout.number_with_ellipsis(end, self.text.len());
         // Every position is one of the text as it was given: the
         // ellipsis stands at the byte the text was cut at.
         for run in &mut layout.runs {

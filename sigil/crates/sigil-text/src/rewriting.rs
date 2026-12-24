@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use crate::units::Units;
+use crate::units::{Numbered, Units, words};
 use crate::{Layout, Paragraph, Span};
 
 /// Text put together from an author's, stretch by stretch.
@@ -199,6 +199,10 @@ impl Rewritten {
     /// `layout`, which is of the text as it is set, said of the author's.
     pub(crate) fn authored(&self, mut layout: Layout) -> Layout {
         let own = |at: usize| self.written.authored(at, self.text.len());
+        layout.units = match layout.units.asked() {
+            None => Units::of(&self.text),
+            Some(numbered) => Units::numbered(&self.text, self.numbered(numbered, layout.overflow)),
+        };
         for line in &mut layout.lines {
             // What is left out before the first character that is set is of
             // the line that starts with it.
@@ -215,9 +219,44 @@ impl Rewritten {
             }
         }
         layout.overflow = layout.overflow.map(own);
-        if layout.units.asked().is_none() {
-            layout.units = Units::of(&self.text);
-        }
         layout
+    }
+
+    /// What `numbered` says of the glyphs of the text as it is set, which ends
+    /// at the byte `cut` where it has an ellipsis, said of the author's.
+    fn numbered(&self, numbered: &Numbered, cut: Option<usize>) -> Numbered {
+        let own = |at: usize| self.written.authored(at, self.text.len());
+        let ellipsis = numbered.starts.partition_point(|start| *start < self.written.text.len());
+        // 1. The clusters that stand for one of the author's are one.
+        let mut starts: Vec<usize> = Vec::with_capacity(numbered.starts.len());
+        let clusters: Vec<usize> = numbered
+            .starts
+            .iter()
+            .enumerate()
+            .map(|(index, start)| {
+                let start = own(*start);
+                if index >= ellipsis || starts.last() != Some(&start) {
+                    starts.push(start);
+                }
+                starts.len() - 1
+            })
+            .collect();
+        // 2. The words are the author's, and the first of an ellipsis goes on
+        //    the last that is set.
+        let (word_at, words) = words(&self.text);
+        let last = cut.map_or(0, |cut| word_at[own(cut.saturating_sub(1))]);
+        let glyphs = || numbered.clusters.iter().zip(&numbered.words);
+        let first = glyphs().filter(|(cluster, _)| **cluster >= ellipsis).map(|(_, word)| *word).min();
+        Numbered {
+            clusters: numbered.clusters.iter().map(|cluster| clusters[*cluster]).collect(),
+            words: glyphs()
+                .map(|(cluster, word)| match first {
+                    Some(first) if *cluster >= ellipsis => last + word - first,
+                    _ => word_at[starts[clusters[*cluster]]],
+                })
+                .collect(),
+            word_count: first.map_or(words.max(usize::from(!starts.is_empty())), |first| last + numbered.word_count - first),
+            starts,
+        }
     }
 }

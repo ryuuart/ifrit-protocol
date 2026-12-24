@@ -339,7 +339,7 @@ impl Layout {
 
     /// How many clusters the glyphs belong to between them.
     pub fn clusters(&self) -> usize {
-        self.numbered().cluster_count
+        self.numbered().starts.len()
     }
 
     /// How many words the paragraph's text holds.
