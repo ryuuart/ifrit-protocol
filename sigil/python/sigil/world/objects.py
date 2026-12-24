@@ -7,13 +7,17 @@ import math
 import struct
 import zlib
 from dataclasses import dataclass, replace
-from typing import Callable, Sequence
+from typing import TYPE_CHECKING, Callable, Iterable, Sequence
 
 from sigil import _instances as many
 from sigil import _native
 from sigil._numpy import numpy as np
+from sigil.color import Color
 from .materials import Material, _is_drawing
 from .values import Quaternion, Vector, _after, _numbers, _rotation, _turned, _vector
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike, NDArray
 
 __all__ = [
     "Instances", "Mesh", "Object", "bent", "box", "cylinder", "dodecahedron", "group", "instances", "lathe",
@@ -128,7 +132,8 @@ class Object:
     #: Where the body is drawn within the object's own placement, when it is drawn at many places.
     instances: "Instances | None" = None
 
-    def placed(self, *, at=None, rotate=None, scale=None, key: str | None = None) -> "Object":
+    def placed(self, *, at: Sequence[float] | None = None, rotate: Sequence[float] | None = None,
+               scale: float | Sequence[float] | None = None, key: str | None = None) -> "Object":
         """This object somewhere else: what is given replaces where it was, how it was turned and its size."""
         if scale is not None:
             scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
@@ -173,7 +178,8 @@ def shape(mesh: Mesh, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence
                   None if key is None else str(key))
 
 
-def group(*things, at=(0.0, 0.0, 0.0), rotate=None, scale: float = 1.0, key: str | None = None) -> list[Object]:
+def group(*things: Object | Iterable | None, at: Sequence[float] = (0.0, 0.0, 0.0),
+          rotate: Sequence[float] | None = None, scale: float = 1.0, key: str | None = None) -> list[Object]:
     """Objects moved as one body: each keeps its own place within the group, and the group is placed.
 
     The group is scaled, then turned about its own origin, then moved
@@ -210,7 +216,7 @@ class Instances:
 
     __slots__ = ("_places", "_colors", "_native")
 
-    def __init__(self, places, colors):
+    def __init__(self, places: "NDArray", colors: "NDArray | None"):
         self._places, self._colors = places, colors
         self._native = _native.Instances(places, colors)
 
@@ -223,7 +229,8 @@ class Instances:
         return f"at {len(self)} places{colored} {zlib.crc32(held):08x}"
 
 
-def instances(body: Object | Mesh, at, *, rotate=(0.0, 0.0, 0.0), scale=1.0, color=None,
+def instances(body: Object | Mesh, at: "ArrayLike", *, rotate: "ArrayLike" = (0.0, 0.0, 0.0),
+              scale: "ArrayLike" = 1.0, color: "ArrayLike | Sequence[Color] | None" = None,
               key: str | None = None) -> Object:
     """One body at many places, given as arrays, as one object of the scene.
 

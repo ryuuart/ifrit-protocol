@@ -9,6 +9,8 @@ from sigil import _angle as angles
 from sigil import _native
 from sigil import compositor as composition
 from sigil._checked import endless, number
+from sigil._drawn import Drawing
+from sigil.color import Color
 from .values import Vector, _brightness, _color, _hex, _linear, _numbers, _read_color
 
 __all__ = ["Material", "NORMALS", "Texture", "material", "texture"]
@@ -65,7 +67,7 @@ def _extent(node: composition.Node) -> tuple[float, float]:
     return (max((width for width, _ in sizes), default=0.0), max((height for _, height in sizes), default=0.0))
 
 
-def texture(source, width: float | None = None, height: float | None = None, *,
+def texture(source: Texture | Drawing, width: float | None = None, height: float | None = None, *,
             density: float = 1.0) -> Texture:
     """What a material wears: a maker, a composition, an image, or a picture and its size.
 
@@ -283,15 +285,17 @@ class Material:
         return ", ".join(notes)
 
 
-def material(color="white", *, texture=None, emissive=None, emissive_strength: float = 1.0,
-             emissive_texture=None, metallic: float | None = None, roughness: float | None = None,
-             roughness_texture=None, metallic_texture=None, relief=None, relief_depth: float = 1.0,
-             relief_shoulder: float = 0.0, normal_texture=None, unlit: bool = False, double_sided: bool = False,
-             alpha: str | float = "opaque", specular: float = 1.0, specular_color="white", ior: float = 1.5,
+def material(color: Color = "white", *, texture: Texture | Drawing | None = None, emissive: Color | None = None,
+             emissive_strength: float = 1.0, emissive_texture: Texture | Drawing | None = None,
+             metallic: float | None = None, roughness: float | None = None,
+             roughness_texture: Texture | Drawing | None = None, metallic_texture: Texture | Drawing | None = None,
+             relief: Texture | Drawing | None = None, relief_depth: float = 1.0, relief_shoulder: float = 0.0,
+             normal_texture: Texture | Drawing | None = None, unlit: bool = False, double_sided: bool = False,
+             alpha: str | float = "opaque", specular: float = 1.0, specular_color: Color = "white", ior: float = 1.5,
              clearcoat: float = 0.0, clearcoat_roughness: float = 0.0, transmission: float = 0.0,
              diffuse_transmission: float = 0.0, thickness: float = 0.0, attenuation_distance: float = math.inf,
-             attenuation_color="white", anisotropy: float = 0.0, anisotropy_rotation: float | str = 0.0,
-             sheen_color="black", sheen_roughness: float = 1.0) -> Material:
+             attenuation_color: Color = "white", anisotropy: float = 0.0, anisotropy_rotation: float | str = 0.0,
+             sheen_color: Color = "black", sheen_roughness: float = 1.0) -> Material:
     """A material; every texture and ``relief`` take what :func:`texture` takes.
 
     ``relief`` is a drawing of heights and ``normal_texture`` one of the

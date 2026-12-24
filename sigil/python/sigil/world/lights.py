@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Sequence
 
 from sigil import _angle as angles
 from sigil._checked import endless, number
+from sigil.color import Color
 from .values import Vector, _brightness, _color, _hex, _numbers, _read_color, _vector
 
 __all__ = ["Lamp", "RectLight", "Spot", "Sun", "lamp", "lumens", "rect_light", "spot", "sun"]
@@ -145,15 +147,16 @@ class RectLight:
                 f"toward {_numbers(self.target)} {_hex(self.color)} {self.intensity:g} lumens" + _reach(self.range))
 
 
-def sun(direction=(-1.0, -1.0, -1.0), *, color="white", illuminance: float = 10_000.0,
-        shadows: bool = False) -> Sun:
+def sun(direction: Sequence[float] = (-1.0, -1.0, -1.0), *, color: Color = "white",
+        illuminance: float = 10_000.0, shadows: bool = False) -> Sun:
     """Sunlight travelling along ``direction``."""
     return Sun(_vector(direction, "a sun's direction"), _read_color(color),
                _brightness("illuminance", illuminance, "lux"), shadows)
 
 
-def lamp(position=(0.0, 2.0, 2.0), *, color="white", intensity: float = 1_000_000.0,
-         range: float | None = None, radius: float = 0.0, shadows: bool = False) -> Lamp:
+def lamp(position: Sequence[float] = (0.0, 2.0, 2.0), *, color: Color = "white",
+         intensity: float = 1_000_000.0, range: float | None = None, radius: float = 0.0,
+         shadows: bool = False) -> Lamp:
     """A lamp at ``position``, whose light falls off with the square of the distance.
 
     With a ``range`` it is brought smoothly to nothing that far off. With
@@ -199,8 +202,8 @@ def lumens(illuminance: float, distance: float, *, width: float | None = None, h
     return illuminance * width * height / filled
 
 
-def spot(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, color="white",
-         intensity: float = 1_000_000.0, range: float | None = None,
+def spot(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
+         color: Color = "white", intensity: float = 1_000_000.0, range: float | None = None,
          inner_cone_angle: float | str | None = None, outer_cone_angle: float | str = math.radians(30.0),
          radius: float = 0.0, shadows: bool = False) -> Spot:
     """A spotlight at ``position`` aimed at ``target``; ``range`` and ``radius`` are as a lamp's.
@@ -223,8 +226,9 @@ def spot(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, color="white",
                 _brightness("intensity", intensity, "lumens"), _range(range), inner, outer, shadows, _radius(radius))
 
 
-def rect_light(position=(0.0, 3.0, 3.0), target=(0.0, 0.0, 0.0), *, width: float = 1.0, height: float = 1.0,
-               color="white", intensity: float = 1_000_000.0, range: float | None = None) -> RectLight:
+def rect_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
+               width: float = 1.0, height: float = 1.0, color: Color = "white",
+               intensity: float = 1_000_000.0, range: float | None = None) -> RectLight:
     """Light from one face of a rectangle at ``position``, turned toward ``target``: a window, a soft box, a tube.
 
     It wraps round what it lights, and a smooth surface mirrors it as a

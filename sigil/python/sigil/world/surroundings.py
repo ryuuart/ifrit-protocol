@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from sigil import _angle as angles
 from sigil._checked import number
+from sigil._drawn import Drawing
 from .materials import Texture, texture
 
 __all__ = ["Environment", "environment"]
@@ -35,7 +36,7 @@ class Environment:
                 + ("" if self.rotation == 0.0 else f" turned {math.degrees(self.rotation):.6g}deg"))
 
 
-def environment(source, *, brightness: float = 1000.0, rotation: float | str = 0.0) -> Environment:
+def environment(source: Texture | Drawing, *, brightness: float = 1000.0, rotation: float | str = 0.0) -> Environment:
     """The surroundings of a scene, as ``scene(..., environment=...)`` takes them.
 
     ``source`` is a panorama, given as whatever :func:`texture` takes: a

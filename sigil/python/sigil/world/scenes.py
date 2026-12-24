@@ -5,11 +5,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from functools import cached_property
+from typing import Iterable
 
 from sigil import _native
 from sigil import compositor as composition
 from sigil._bound import bind
 from sigil._device import device
+from sigil._drawn import Drawing
+from sigil.color import Color
 from sigil.painter import Painter, Staged, sources
 from .lights import Lamp, RectLight, Spot, Sun
 from .materials import _SURFACE_MAP, NORMALS, Material, Texture, _is_drawing, _is_maker
@@ -240,8 +243,10 @@ def _seen(background, around: Environment | None):
     return around
 
 
-def scene(*things, camera: Camera | None = None, background=None, ambient: float | None = None,
-          ambient_color="white", ambient_ground=None, environment=None, exposure: float = 1.0,
+def scene(*things: Object | Sun | Lamp | Spot | RectLight | Camera | Iterable | None, camera: Camera | None = None,
+          background: Color | Environment | Texture | Drawing | None = None, ambient: float | None = None,
+          ambient_color: Color = "white", ambient_ground: Color | None = None,
+          environment: Environment | Texture | Drawing | None = None, exposure: float = 1.0,
           bloom: float | None = None, tonemap: str = "tony") -> Scene:
     """A scene of objects and lights, in any order; lists of them are taken apart and ``None`` is skipped.
 
