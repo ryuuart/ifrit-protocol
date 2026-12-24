@@ -84,6 +84,8 @@ pub(crate) struct Timeline {
     round: Option<Run>,
     /// The frame given last, for a caller that does not wait.
     shown: Option<Frame>,
+    /// Whether what was given last stood in for a frame still to be read.
+    pub(crate) behind: bool,
     runs: u64,
     /// Why nothing will be read any more, once the thread has stopped of
     /// itself.
@@ -100,6 +102,7 @@ impl Timeline {
             run: Run::new(0, f64::NEG_INFINITY),
             round: None,
             shown: None,
+            behind: false,
             runs: 0,
             stopped: None,
         }
@@ -151,7 +154,9 @@ impl Timeline {
     /// asked for, and where none has, the one given last.
     pub(crate) fn latest(&mut self) -> Result<Option<Frame>, Error> {
         let time = self.wanted + self.rounding;
-        let found = match self.exact() {
+        let exact = self.exact();
+        self.behind = exact.is_none();
+        let found = match exact {
             Some(found) => Some(found?),
             None if time < self.run.from => None,
             None => self.run.frames.iter().rfind(|frame| frame.time <= time).cloned(),

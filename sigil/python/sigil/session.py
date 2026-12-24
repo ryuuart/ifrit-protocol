@@ -106,14 +106,18 @@ class Drawn:
     before. Drawn without a device it is its pixels, and has no texture.
     """
 
-    __slots__ = ("texture", "_image")
+    __slots__ = ("texture", "_image", "_behind")
 
-    def __init__(self, *, texture: _native.Texture | None = None, image: _native.Image | None = None):
+    def __init__(self, *, texture: _native.Texture | None = None, image: _native.Image | None = None,
+                 behind: bool = False):
         if (texture is None) == (image is None):
             raise ValueError("a drawn frame is a texture on the device or an image, one of the two")
         #: The frame on the graphics device, or ``None`` when it was drawn without one.
         self.texture = texture
         self._image = image
+        # Whether something in it stands in for a picture still on its way, as a video's frame shown live may, so
+        # that the same moment drawn again would differ.
+        self._behind = behind
 
     @property
     def width(self) -> int:
@@ -282,8 +286,9 @@ class Frame:
             self._session._live = pixel_ratio if live and target == "device" else None
         if target == "device" or (target == "auto" and self.needs_device):
             composed, surfaces = self._for_device(pixel_ratio)
-            return Drawn(texture=device().render(composed, surfaces, self.width, self.height, pixel_ratio, self.time,
-                                                 self.stream))
+            texture = device().render(composed, surfaces, self.width, self.height, pixel_ratio, self.time, self.stream)
+            return Drawn(texture=texture, behind=any(isinstance(shown, Deferred) and shown.behind
+                                                     for shown in self.surfaces.values()))
         return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, pixel_ratio, None,
                                               target != "fast"))
 

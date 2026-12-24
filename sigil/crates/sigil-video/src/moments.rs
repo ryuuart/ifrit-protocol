@@ -34,6 +34,8 @@ const RETENTION: u64 = 120;
 pub struct Moments {
     readings: Vec<Reading>,
     looping: bool,
+    /// Whether what was given last stood in for a frame still to come.
+    behind: bool,
     /// The number the caller gave the present turn, and how many turns
     /// there have been.
     turn: Option<u64>,
@@ -58,6 +60,7 @@ impl Moments {
                 turn: 0,
             }],
             looping: false,
+            behind: false,
             turn: None,
             turns: 0,
         })
@@ -80,6 +83,7 @@ impl Moments {
     /// The frame at `time` exactly, waiting until it has been decoded.
     pub fn frame(&mut self, turn: u64, time: f64) -> Result<Frame, Error> {
         let at = self.reading(turn, time)?.unwrap_or_else(|nearest| nearest);
+        self.behind = false;
         self.asked(at, time).frame(time)
     }
 
@@ -89,8 +93,16 @@ impl Moments {
     /// shows, and there is none before any has been decoded.
     pub fn try_frame(&mut self, turn: u64, time: f64) -> Result<Option<Frame>, Error> {
         let given = match self.reading(turn, time)? {
-            Ok(at) => self.asked(at, time).try_frame(time)?,
-            Err(_) => None,
+            Ok(at) => {
+                let video = self.asked(at, time);
+                let given = video.try_frame(time)?;
+                self.behind = video.is_behind();
+                given
+            }
+            Err(_) => {
+                self.behind = false;
+                None
+            }
         };
         if given.is_some() {
             return Ok(given);
@@ -102,6 +114,13 @@ impl Moments {
             }
         }
         Ok(None)
+    }
+
+    /// Whether what was given last stood in for a frame that is on its way,
+    /// as [`Video::is_behind`] says. What is given for a time past the most
+    /// there are videos for does not: nothing reads toward that time.
+    pub fn is_behind(&self) -> bool {
+        self.behind
     }
 
     fn asked(&mut self, at: usize, time: f64) -> &mut Video {
@@ -211,11 +230,23 @@ mod tests {
             assert_eq!(Pixels::read(&gpu, &frame.texture).number(), number);
         }
         assert_eq!(moments.readings.len(), MOST);
-        for number in (0..60).step_by(5) {
-            assert!(moments.try_frame(2, clip.time(number)).unwrap().is_some());
+        // Of these those that are read toward come, and then nothing more is
+        // said to be on its way, though some show another's frame.
+        let began = std::time::Instant::now();
+        for turn in 2.. {
+            let mut behind = false;
+            for number in (0..60).step_by(5) {
+                assert!(moments.try_frame(turn, clip.time(number)).unwrap().is_some());
+                behind |= moments.is_behind();
+            }
+            if !behind {
+                break;
+            }
+            assert!(began.elapsed().as_secs() < 20, "the times never came");
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        for turn in 3..=3 + RETENTION {
-            moments.frame(turn, 1.0).unwrap();
+        for turn in 0..=RETENTION {
+            moments.frame(1_000_000 + turn, 1.0).unwrap();
         }
         assert_eq!(moments.readings.len(), 1);
     }

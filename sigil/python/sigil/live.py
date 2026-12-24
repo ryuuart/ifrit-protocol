@@ -216,7 +216,9 @@ class Live:
 
         Returns the new frame as it was drawn, or ``None`` when there is
         nothing new to show: the clock is paused and nothing changed, or
-        drawing failed and the last good frame stands.
+        drawing failed and the last good frame stands. A frame in which
+        something stands in for a picture still on its way, as a video's
+        that was just sought does, is drawn again until that has come.
         """
         moved = self.playback.tick(min(delta, CATCH_UP))
         if not (moved or self._dirty):
@@ -236,6 +238,8 @@ class Live:
                 self._dirty = True
             return None
         self._undo = None
+        if self.drawn._behind:
+            self._dirty = True
         if self.error is not None and not self._rejected and not self.error.startswith("reading"):
             self.error = None
         return self.drawn

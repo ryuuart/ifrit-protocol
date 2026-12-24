@@ -191,9 +191,9 @@ class Video:
         at = self._playback.current_time(self._shown) if time is None else self._playback.within(time)
         turn, wait = self._turn, not painter.live
 
-        def texture() -> _native.Texture | _native.Image:
-            found = self._native.frame(turn, at, wait)
-            return _NOTHING if found is None else found
+        def texture() -> tuple[_native.Texture | _native.Image, bool]:
+            found, behind = self._native.frame(turn, at, wait)
+            return _NOTHING if found is None else found, behind
 
         return Deferred(self.width, self.height, texture)
 

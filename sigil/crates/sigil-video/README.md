@@ -162,6 +162,8 @@ opened for that time alone would give.
 
 `try_frame` answers from what is kept. After a seek it goes on answering
 the frame it last gave until one that leads to the new time is ready.
+`is_behind` tells whether what it last gave stood in so for a frame still to
+come, for a caller whose clock stands still and who would not ask again.
 Before the first frame has been decoded it answers none, so a caller that
 wants a picture from the first moment asks `frame` once.
 

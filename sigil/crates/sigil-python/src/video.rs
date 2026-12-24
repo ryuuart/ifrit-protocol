@@ -95,28 +95,31 @@ impl Video {
     /// The frame at `time`, in seconds on the file's timeline. Told to
     /// `wait` it is that frame exactly. Otherwise nothing is waited for:
     /// it is the newest decoded toward that time, or `None` before any has
-    /// been. Times asked for under one `turn` are shown together, and each
+    /// been, and beside it whether it stands in so for one still on its
+    /// way. Times asked for under one `turn` are shown together, and each
     /// goes forward undisturbed by the others.
-    fn frame(&mut self, py: Python<'_>, turn: u64, time: f64, wait: bool) -> PyResult<Option<Py<Texture>>> {
+    fn frame(&mut self, py: Python<'_>, turn: u64, time: f64, wait: bool) -> PyResult<(Option<Py<Texture>>, bool)> {
         let moments = &mut self.moments;
         let found = if wait {
             py.detach(|| moments.frame(turn, time)).map(Some)
         } else {
             moments.try_frame(turn, time)
         };
-        let Some(frame) = found.map_err(raised)? else {
-            return Ok(None);
+        let found = found.map_err(raised)?;
+        let behind = moments.is_behind();
+        let Some(frame) = found else {
+            return Ok((None, behind));
         };
         self.given.retain(|(given, _)| given.abs_diff(turn) <= 1);
         for (given, texture) in &mut self.given {
             if *texture.borrow(py).on_device().1 == frame.texture {
                 *given = turn;
-                return Ok(Some(texture.clone_ref(py)));
+                return Ok((Some(texture.clone_ref(py)), behind));
             }
         }
         let texture = Py::new(py, Texture::holding(&self.gpu, frame.texture))?;
         self.given.push((turn, texture.clone_ref(py)));
-        Ok(Some(texture))
+        Ok((Some(texture), behind))
     }
 
     fn __repr__(&self) -> String {

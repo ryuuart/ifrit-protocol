@@ -411,7 +411,7 @@ class Staged:
         return self.world._stage(self.lowered, self.wears, pixel_ratio * self.world.scale)
 
 
-@dataclass(frozen=True, eq=False)
+@dataclass(eq=False)
 class Deferred:
     """A picture on the graphics device that is asked for when the frame showing it is drawn, and not when it is painted.
 
@@ -423,8 +423,11 @@ class Deferred:
     #: Its size in pixels.
     width: int
     height: int
-    #: Brings it: the texture, or an image where there is nothing to show yet.
-    texture: Callable[[], _native.Texture | _native.Image]
+    #: Brings it: the texture, or an image where there is nothing to show yet, and whether what is brought stands
+    #: in for a picture still on its way.
+    texture: Callable[[], tuple[_native.Texture | _native.Image, bool]]
+    #: Whether what was brought last stood in for one still on its way.
+    behind: bool = False
 
 
 # What a maker may make: a drawing, pixels, a texture there already or to be brought, a world's scene or a
@@ -451,5 +454,5 @@ def sources(surfaces: dict[str, object], pixel_ratio: float) -> dict[str, _Sourc
         elif isinstance(surface, Sized):
             taken[name] = (surface.picture, surface.width, surface.height)
         elif isinstance(surface, Deferred):
-            taken[name] = surface.texture()
+            taken[name], surface.behind = surface.texture()
     return taken

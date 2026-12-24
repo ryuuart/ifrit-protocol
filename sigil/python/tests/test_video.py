@@ -238,9 +238,19 @@ def test_whatever_shows_a_maker_shows_a_video_without_its_pixels_leaving_the_dev
 
 def test_the_same_frame_is_the_same_texture(clip, needs_device):
     video = Video(clip)
-    first, again, next_ = (video._native.frame(turn, at, True) for turn, at in ((1, 0.0), (2, 0.01), (3, 0.04)))
+    first, again, next_ = (video._native.frame(turn, at, True)[0] for turn, at in ((1, 0.0), (2, 0.01), (3, 0.04)))
     assert first is again and next_ is not first
     assert isinstance(first, _native.Texture) and number(next_.image().pixel(0, 0)) == 1
+
+
+def comes_to(live, index):
+    """Has a paused window told once of a change show frame ``index`` in the end, and then draw no more."""
+    live.touch()
+    started = time.monotonic()
+    while live.step(0.0) is not None:
+        assert time.monotonic() - started < 10.0, "the frame sought never came"
+        time.sleep(0.005)
+    assert number(live.image.pixel(5, 5)) == index
 
 
 def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(clip, tmp_path, needs_device):
@@ -265,24 +275,15 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(clip,
     live.playback.playing = False
     for index in (8, 2):
         live.playback.time = index / FPS + 1e-4
-        started = time.monotonic()
-        while True:
-            live.touch()
-            live.step(0.0)
-            if number(live.image.pixel(5, 5)) == index:
-                break
-            assert time.monotonic() - started < 10.0, "the frame sought never came"
-            time.sleep(0.005)
+        comes_to(live, index)
     assert not any(wait for _, wait in told.asked[1:])
     # The file saved again, the sketch goes on with the video it opened.
-    file.write_text(source + "\n# edited\n")
+    file.write_text(source.replace("image(self.video,", f"image(self.video.frame({11 / FPS + 1e-4}),"))
     assert live.poll()
-    live.touch()
-    live.step(0.0)
-    assert live.session.instance.video is video and live.error is None
-    assert number(live.image.pixel(5, 5)) == 2 and told.asked[-1] == (2, False)
+    comes_to(live, 11)
+    assert live.session.instance.video is video and live.error is None and told.asked[-1] == (11, False)
     # A still of the same session is exact again.
-    assert seen(live.session, 5 / FPS + 1e-3) == 5 and told.asked[-1] == (5, True)
+    assert seen(live.session, 0.4) == 11 and told.asked[-1] == (11, True)
 
 
 def test_a_video_nothing_holds_is_let_go(clip, needs_device):

@@ -250,6 +250,14 @@ impl Video {
         self.want(time)?.latest()
     }
 
+    /// Whether what [`Video::try_frame`] last gave stood in for the frame
+    /// at its time, which is still being decoded, so that a caller whose
+    /// clock stands still has to ask once more. The frames
+    /// [`Video::frame`] gives never do.
+    pub fn is_behind(&self) -> bool {
+        self.shared.timeline().behind
+    }
+
     fn want(&self, time: f64) -> Result<MutexGuard<'_, Timeline>, Error> {
         let time = finite("a time in a video", time)?;
         let mut timeline = self.shared.timeline();

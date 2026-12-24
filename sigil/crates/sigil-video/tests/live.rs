@@ -43,6 +43,8 @@ fn a_seek_is_not_waited_for() {
         let asked = Instant::now();
         let frame = video.try_frame(clip.time(118)).unwrap().expect("a frame has been shown");
         longest = longest.max(asked.elapsed());
+        // It is known at the call itself whether another is to come.
+        assert_eq!(video.is_behind(), (frame.time - clip.time(118)).abs() > 1e-3);
         if calls == 0 {
             assert_eq!(frame, first, "the frame that was there stands until another is ready");
         }

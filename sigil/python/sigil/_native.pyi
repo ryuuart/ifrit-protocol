@@ -905,11 +905,12 @@ class Video:
     def set_looping(self, looping: bool) -> None:
         """Whether the start of the file is read ahead when its end is near."""
 
-    def frame(self, turn: int, time: float, wait: bool) -> Texture | None:
+    def frame(self, turn: int, time: float, wait: bool) -> tuple[Texture | None, bool]:
         """The frame at `time`, in seconds on the file's timeline. Told to
         `wait` it is that frame exactly. Otherwise nothing is waited for:
         it is the newest decoded toward that time, or `None` before any has
-        been. Times asked for under one `turn` are shown together, and each
+        been, and beside it whether it stands in so for one still on its
+        way. Times asked for under one `turn` are shown together, and each
         goes forward undisturbed by the others.
         """
 

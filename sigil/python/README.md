@@ -3332,7 +3332,8 @@ plate, `run_to` and `Session.frame` wait until it has been decoded, and
 only the frames that are drawn are. **Live, nothing waits**: `watch`,
 `open` and `repl` wait for the first frame a session shows, and after it
 show the newest one decoded, which is the frame of the present time unless
-the decoder is behind.
+the decoder is behind. While the clock is paused the frame of its time is
+shown as soon as it has been decoded.
 
 The frames stay on the graphics device from the decoder to the frame they
 are shown in, so a video needs one, and a frame that shows one is not
