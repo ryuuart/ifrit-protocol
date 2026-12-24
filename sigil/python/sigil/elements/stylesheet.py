@@ -1,4 +1,4 @@
-"""Sheets: rules that state declarations for every element their selectors match.
+"""Stylesheets: rules that state declarations for every element their selectors match.
 
 A :class:`Rule` is a selector and the declarations an element takes, as
 the same flat keywords::
@@ -7,14 +7,14 @@ the same flat keywords::
     rule("text.title", ink="#ff5a4e")
     rule(":root", family="Inter", size="16pt")
 
-A :class:`Sheet` is rules in order. One is given to a tree, or to any
+A :class:`Stylesheet` is rules in order. One is given to a tree, or to any
 element, and applies to that element and everything in it; ``:root`` is
 the element it was given to.
 
 A matching rule is as if its declarations were written on the element,
 beneath the element's own keywords: sorted by the element's kind as the
 element's are, and read by the same readers. Among matching rules the
-more specific wins, then the rule of the sheet given nearer the element,
+more specific wins, then the rule of the stylesheet given nearer the element,
 then the later rule. ``None`` takes a name back from the rules weaker
 than the one that states it; on the element it says nothing, and what the
 rules state shows. What an element reads when it is written, a rule
@@ -26,10 +26,10 @@ rule, saying what it is. So is how a text is broken, by a rule that names
 ``text``; one that names no kind may match an element that declares such a
 name, and is refused where it matches a text.
 
-Matching costs a lookup, never a scan: a sheet is indexed once by the
+Matching costs a lookup, never a scan: a stylesheet is indexed once by the
 classes, kinds and ``:root`` its selectors name, and what an element's
-kind, classes and rootness match is kept while the same sheets are in
-force, up to a bound. A sheet built anew but equal to the one in force is
+kind, classes and rootness match is kept while the same stylesheets are in
+force, up to a bound. A stylesheet built anew but equal to the one in force is
 not indexed again.
 """
 
@@ -46,7 +46,7 @@ from .kept import Kept
 from .selector import Compound, parsed
 from .variable import UNSET, holds
 
-__all__ = ["Matched", "Rule", "Scope", "Sheet", "rule", "within"]
+__all__ = ["Matched", "Rule", "Scope", "Stylesheet", "rule", "within"]
 
 class Rule:
     """A selector and the declarations it states for every element it matches.
@@ -114,12 +114,12 @@ def rule(selector: str, /, **declared) -> Rule:
     return Rule(selector, **declared)
 
 
-class Sheet:
+class Stylesheet:
     """Rules in order, read as one list however they were given.
 
-    ``Sheet(*rules)`` takes rules, sheets and lists of either, flattened in
-    the order given. A sheet is a value: two holding equal rules in the
-    same order are equal, and neither changes.
+    ``Stylesheet(*rules)`` takes rules, stylesheets and lists of either,
+    flattened in the order given. A stylesheet is a value: two holding equal
+    rules in the same order are equal, and neither changes.
     """
 
     __slots__ = ("rules", "_index", "_changeable")
@@ -131,20 +131,20 @@ class Sheet:
         object.__setattr__(self, "_changeable", tuple(each for each in self.rules if each._changeable))
 
     @classmethod
-    def of(cls, given) -> "Sheet | None":
-        """What ``sheet=`` was given, as a sheet: a sheet, a rule, or an iterable of rules and sheets."""
-        if given is None or isinstance(given, Sheet):
+    def of(cls, given) -> "Stylesheet | None":
+        """What ``stylesheet=`` was given, as one: a stylesheet, a rule, or an iterable of rules and stylesheets."""
+        if given is None or isinstance(given, Stylesheet):
             return given
         return cls(given)
 
     def __setattr__(self, name, value):
-        raise AttributeError("a sheet is a value and does not change: make another")
+        raise AttributeError("a stylesheet is a value and does not change: make another")
 
     def __delattr__(self, name):
-        raise AttributeError("a sheet is a value and does not change: make another")
+        raise AttributeError("a stylesheet is a value and does not change: make another")
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, Sheet) and (self is other or self.rules == other.rules)
+        return isinstance(other, Stylesheet) and (self is other or self.rules == other.rules)
 
     __hash__ = None
 
@@ -155,7 +155,7 @@ class Sheet:
         return len(self.rules)
 
     def __repr__(self) -> str:
-        return f"Sheet({', '.join(repr(each) for each in self.rules)})"
+        return f"Stylesheet({', '.join(repr(each) for each in self.rules)})"
 
     def _live(self) -> list:
         """What tells apart, now, the makers and functions its rules state that may answer otherwise than equal ones."""
@@ -204,12 +204,12 @@ def _flattened(given: Iterable) -> Iterator[Rule]:
     for each in given:
         if isinstance(each, Rule):
             yield each
-        elif isinstance(each, Sheet):
+        elif isinstance(each, Stylesheet):
             yield from each.rules
         elif isinstance(each, Iterable) and not isinstance(each, (str, bytes)):
             yield from _flattened(each)
         else:
-            raise TypeError(f"a sheet holds rules and sheets, such as rule('.title', size=32), not {each!r}")
+            raise TypeError(f"a stylesheet holds rules and stylesheets, such as rule('.title', size=32), not {each!r}")
 
 
 class Matched:
@@ -278,7 +278,7 @@ class Matched:
                 yield where, decided
 
 
-#: What an element is matched by where no sheet is in force.
+#: What an element is matched by where no stylesheet is in force.
 UNMATCHED = Matched((), None)
 
 # How many kinds of element, each carrying its classes, a scope keeps
@@ -288,27 +288,28 @@ _KEPT = 1024
 
 
 class Scope:
-    """The sheets in force at an element: the one given to ``holder``, within those in force where it is.
+    """The stylesheets in force at an element: the one given to ``holder``, within those in force where it is.
 
-    ``depth`` counts the sheets outside this one, so a sheet given nearer
-    an element is deeper. What each kind of element, carrying each set of
-    classes, as the holder or not, matches here is kept for as long as
+    ``depth`` counts the stylesheets outside this one, so a stylesheet given
+    nearer an element is deeper. What each kind of element, carrying each
+    set of classes, as the holder or not, matches here is kept for as long as
     the scope is in force, up to a bound. ``asked`` tells apart the makers
-    and functions the sheet's rules state, as they were when it came into force.
+    and functions the stylesheet's rules state, as they were when it came
+    into force.
     """
 
-    __slots__ = ("outer", "sheet", "holder", "depth", "asked", "_matched")
+    __slots__ = ("outer", "stylesheet", "holder", "depth", "asked", "_matched")
 
-    def __init__(self, outer: "Scope | None", sheet: Sheet, holder):
+    def __init__(self, outer: "Scope | None", stylesheet: Stylesheet, holder):
         self.outer = outer
-        self.sheet = sheet
+        self.stylesheet = stylesheet
         self.holder = holder
         self.depth = 0 if outer is None else outer.depth + 1
-        self.asked = sheet._live() if sheet._changeable else None
+        self.asked = stylesheet._live() if stylesheet._changeable else None
         self._matched = Kept(_KEPT)
 
     def matched(self, kind, classes: frozenset[str], root: bool) -> Matched:
-        """What an element of ``kind`` carrying ``classes`` matches; ``root`` if it is the holder of this scope's sheet."""
+        """What an element of ``kind`` carrying ``classes`` matches; ``root`` if it is the holder of this scope."""
         key = (kind, classes, root)
         found = self._matched[key]
         if found is None:
@@ -322,7 +323,7 @@ class Scope:
         scope = self
         while scope is not None:
             here = root and scope is self
-            for order, each, compound in scope.sheet._candidates(kind, classes, here):
+            for order, each, compound in scope.stylesheet._candidates(kind, classes, here):
                 if compound.matches(kind, classes, here):
                     place = (scope.depth, order)
                     if place not in weighed or weighed[place][0] < compound.weight:
@@ -332,18 +333,19 @@ class Scope:
         return tuple(each for _, (_, each) in ordered)
 
 
-def within(outer: Scope | None, sheet: Sheet, holder, previous: Scope | None) -> Scope:
-    """The scope ``sheet`` given to ``holder`` makes inside ``outer``, kept from ``previous`` where nothing changed.
+def within(outer: Scope | None, stylesheet: Stylesheet, holder, previous: Scope | None) -> Scope:
+    """The scope ``stylesheet`` given to ``holder`` makes inside ``outer``, kept from ``previous`` where nothing changed.
 
     ``previous`` is what was in force at the holder before. When it is the
-    holder's own and its sheet is the same or equal, it is kept, with
-    what it matched if ``outer`` is the same too, so a sheet built anew
-    each frame is not indexed again. A sheet with a rule whose function may
-    answer otherwise than it did is another, though the two are equal.
+    holder's own and its stylesheet is the same or equal, it is kept, with
+    what it matched if ``outer`` is the same too, so a stylesheet built anew
+    each frame is not indexed again. A stylesheet with a rule whose function
+    may answer otherwise than it did is another, though the two are equal.
     """
-    if (previous is None or previous.holder is not holder or not (previous.sheet is sheet or previous.sheet == sheet)
-            or sheet._changeable and not same(previous.asked, sheet._live())):
-        return Scope(outer, sheet, holder)
+    if (previous is None or previous.holder is not holder or not (
+            previous.stylesheet is stylesheet or previous.stylesheet == stylesheet)
+            or stylesheet._changeable and not same(previous.asked, stylesheet._live())):
+        return Scope(outer, stylesheet, holder)
     if previous.outer is outer:
         return previous
-    return Scope(outer, previous.sheet, holder)
+    return Scope(outer, previous.stylesheet, holder)

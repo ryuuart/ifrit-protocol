@@ -34,7 +34,7 @@ from sigil.reconcile import pair
 from . import clean
 from . import outline as outlines
 from . import paint as painting
-from . import stylesheet as sheets
+from . import stylesheet as stylesheets
 from . import span as spans
 from . import style
 from . import textures
@@ -68,9 +68,10 @@ class Tree:
     set in unless it says otherwise, and whatever settings the layout
     takes, such as a box layout's ``padding``. Its size is the tree's,
     and the ``size`` of its type is what a length in rems is times.
-    ``sheet`` among them is a :class:`~sigil.elements.Sheet`, or rules
-    and sheets, that applies to everything described; ``:root`` in it is
-    the surface, whose own declarations are these, so they win over it.
+    ``stylesheet`` among them is a :class:`~sigil.elements.Stylesheet`, or
+    rules and stylesheets, that applies to everything described; ``:root``
+    in it is the surface, whose own declarations are these, so they win over
+    it.
     """
 
     def __init__(self, width: float, height: float, *, layout: Layout | None = None, **declared):
@@ -90,13 +91,13 @@ class Tree:
             name, value = next((name, value) for name, value in declared.items() if holds(value))
             raise TypeError(f"'{name}' is stated of a tree's surface, which stays as it was made, not {value!r}: give "
                             f"the signal to the outermost element described")
-        matched = (sheets.UNMATCHED if surface.sheet is None
-                   else sheets.Scope(None, surface.sheet, None).matched(surface.kind, surface.classes, True))
+        matched = (stylesheets.UNMATCHED if surface.stylesheet is None
+                   else stylesheets.Scope(None, surface.stylesheet, None).matched(surface.kind, surface.classes, True))
         styled = matched.styled(surface)._bound(ROOT["variables"])
         *_, self._size, _ = _resolved(styled, ROOT, None)
         _read(self.layout, surface, styled, matched, (self._size, self._size))
-        # The sheet as read, so every description is given the same one.
-        self._declared = declared if surface.sheet is None else {**declared, "sheet": surface.sheet}
+        # The stylesheet as read, so every description is given the same one.
+        self._declared = declared if surface.stylesheet is None else {**declared, "stylesheet": surface.stylesheet}
         # The size of the root's type: what a rem is times. The root is
         # described with the same declarations every time, so a render
         # starts from this, and only restating the root changes it.
@@ -175,7 +176,7 @@ class Tree:
         """Makes what is mounted match a description, changing only what differs.
 
         An element equal to the one mounted where it falls, under the same
-        type, ink, sheets and rem as before, is passed over with
+        type, ink, stylesheets and rem as before, is passed over with
         everything in it, and one equal in all but what it holds is not
         stated again. Every offset set since the last render is set back.
 
@@ -253,8 +254,8 @@ class Tree:
         """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
 
         ``context`` is what it passes down: the type and ink in force in
-        ``parent``, the sheets in force there, and the size a rem is times.
-        Only what changed is stated. Each child is brought up to its
+        ``parent``, the stylesheets in force there, and the size a rem is
+        times. Only what changed is stated. Each child is brought up to its
         description here and what it holds by :meth:`_describe_children`,
         two calls a level, so that a tree is described as deep as the
         interpreter's recursion allows. ``level`` is how many elements the
@@ -344,8 +345,9 @@ class Tree:
         each stays as it is, and what stating it in full would do is done
         here at once: it shows the string, and is measured and painted anew.
         Not one that is live, that has been in a transition, that states a
-        sheet, a function or a maker, or that sends its text into a flow or
-        shows one; and none under a layout with a ``stated`` of its own.
+        stylesheet, a function or a maker, or that sends its text into a
+        flow or shows one; and none under a layout with a ``stated`` of its
+        own.
         """
         if self._wordless is None:
             self._wordless = getattr(self.layout.stated, "__func__", None) in (Layout.stated, BoxLayout.stated)
@@ -354,7 +356,7 @@ class Tree:
                 or not self._wordless or placed._changing is not None
                 # What an element is asked, or follows, is named here.
                 or element._asked is not None or before._asked is not None
-                or element.sheet is not None or before.sheet is not None
+                or element.stylesheet is not None or before.stylesheet is not None
                 or element.painters is not before.painters
                 or getattr(placed.settings, "flow_into", None) is not None
                 or getattr(placed.settings, "flow_from", None) is not None):
@@ -566,7 +568,7 @@ class Tree:
 
         What is in it is not described again, so a change made to one of
         them earlier stands; each is stated again only where the type,
-        ink, sheets or rem that reach it changed.
+        ink, stylesheets or rem that reach it changed.
         """
         context = self._context_of(placed.parent)
         # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
@@ -581,9 +583,9 @@ class Tree:
                 self._rem = placed.inherited["size"]
             self._state_inside(placed)
         except BaseException:
-            # A rule of the element's new sheet may be refused by an element
-            # in it, found only when that one is stated: the element and
-            # everything in it are stated back as they were, so a refusal
+            # A rule of the element's new stylesheet may be refused by an
+            # element in it, found only when that one is stated: the element
+            # and everything in it are stated back as they were, so a refusal
             # leaves them all as they were.
             placed.element, self._rem = before, rem
             self._state(placed, element, before, context)
@@ -628,25 +630,25 @@ class Tree:
             self._by_key, self._stale = None, True
 
     def _styling(self, placed: Placed, element: Element) -> tuple:
-        """The sheets in force at an element, the rules that match it, and it as they and it state it, every variable bound.
+        """The stylesheets in force at an element, the rules that match it, and it as they and it state it, every variable bound.
 
-        Where no sheet is in force the element is answered as it is. What
+        Where no stylesheet is in force the element is answered as it is. What
         the element matched when it was last stated it matches again while
-        the sheets in force, its kind, its classes and whether it holds a
-        sheet are the same, so it is not looked up again.
+        the stylesheets in force, its kind, its classes and whether it holds a
+        stylesheet are the same, so it is not looked up again.
         """
         outer = None if placed.parent is None else placed.parent._scope
-        if element.sheet is None:
+        if element.stylesheet is None:
             if outer is None:
-                return None, sheets.UNMATCHED, self._ending(placed, element)
+                return None, stylesheets.UNMATCHED, self._ending(placed, element)
             scope = outer
         else:
-            scope = sheets.within(outer, element.sheet, placed, placed._scope)
+            scope = stylesheets.within(outer, element.stylesheet, placed, placed._scope)
         matched, styled = placed._matched, placed._styled
         if not (matched is not None and placed._scope is scope and styled.kind is element.kind
-                and (styled.sheet is None) is (element.sheet is None)
+                and (styled.stylesheet is None) is (element.stylesheet is None)
                 and (styled.classes is element.classes or styled.classes == element.classes)):
-            matched = scope.matched(element.kind, element.classes, element.sheet is not None)
+            matched = scope.matched(element.kind, element.classes, element.stylesheet is not None)
         return scope, matched, self._ending(placed, matched.styled(element))
 
     def _ending(self, placed: Placed, styled: Element) -> Element:
@@ -704,7 +706,7 @@ class Tree:
         placed._context = context
         self._take(placed, before, typed, own, content, held)
 
-    def _settings(self, placed: Placed, element: Element, styled: Element, matched: sheets.Matched, sizes: tuple):
+    def _settings(self, placed: Placed, element: Element, styled: Element, matched: stylesheets.Matched, sizes: tuple):
         """An element's settings as the layout reads them: those it was last read as where nothing in them is another.
 
         They are as they were while the settings stated, the kind and the
@@ -753,7 +755,7 @@ class Tree:
     # -- what changes over time ----------------------------------------------------
 
     def _changed(self, placed: Placed, before: Element | None, element: Element, styled: Element,
-                 matched: sheets.Matched, inherited: dict, sizes: tuple, target: Values) -> Values:
+                 matched: stylesheets.Matched, inherited: dict, sizes: tuple, target: Values) -> Values:
         """What an element that states ``target``, and how it changes, shows until the tree is next told the time."""
         plan = self._checked(target.own, element.kind)
         self._pins = self._pins or styled._own.get("ending_style", {}).get("position") in ("absolute", "fixed")
@@ -1104,8 +1106,8 @@ class Tree:
     def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
         """``(width, height)`` of the box an element would have on this surface, before it is described there.
 
-        It is laid out by itself, in the type, ink and sheets the tree was
-        made with, as the only child of a box ``width`` wide, or with none
+        It is laid out by itself, in the type, ink and stylesheets the tree
+        was made with, as the only child of a box ``width`` wide, or with none
         of one as wide as the element wants and no wider than the
         surface. What it changes to over time, it is measured as having
         come to. Nothing mounted is touched. Only a tree laid out in boxes
@@ -1120,7 +1122,7 @@ class Tree:
         alone.resize(self.width, self.height)
         # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
         # with everything a rule for every box may state taken back.
-        alone.render(box(element, sheet=_BARE, position="absolute", left=0, top=0, width=width))
+        alone.render(box(element, stylesheet=_BARE, position="absolute", left=0, top=0, width=width))
         # With no time told, what changes is what it changes to.
         alone._advance(None)
         measured = alone._root.children[0].children
@@ -1198,7 +1200,7 @@ class Tree:
 
 
 # Every setting of the box layout, taken back for the box that holds it from the rules in force there.
-_BARE = sheets.Sheet(sheets.rule(":root", **dict.fromkeys(BoxLayout.settings())))
+_BARE = stylesheets.Stylesheet(stylesheets.rule(":root", **dict.fromkeys(BoxLayout.settings())))
 
 # What stands for a tree whose layout is to be asked again only if what an element follows turns out to have changed.
 _HEARD = object()
@@ -1269,7 +1271,7 @@ def _refuse_no_place(layout: Layout, placed: Placed) -> None:
                 f"numbers, such as Place(x, y, width, height)")
 
 
-def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Matched, sizes: tuple):
+def _read(layout: Layout, element: Element, styled: Element, matched: stylesheets.Matched, sizes: tuple):
     """An element's settings as ``layout`` reads them, with a refusal of what a rule states naming the rule.
 
     ``styled`` is ``element`` as the rules that match it and its own
@@ -1340,7 +1342,7 @@ def _typed(inherited: dict, stated: dict) -> dict:
 def _unchanged(before: tuple | None, context: tuple) -> bool:
     """Whether what reaches an element is what reached it when it was last stated.
 
-    The type and the sheets are the same objects, which a stated element
+    The type and the stylesheets are the same objects, which a stated element
     keeps while they are equal, and the rem is equal.
     """
     return before is not None and before[0] is context[0] and before[1] is context[1] and before[2] == context[2]

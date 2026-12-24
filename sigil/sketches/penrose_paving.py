@@ -79,7 +79,7 @@ FINE = dict(bed_length=260, bed_depth=0.45, grain_scale=0.30, grain_contrast=0.2
 SPLIT = dict(bed_length=90, bed_depth=0.3, grain_scale=0.45, grain_contrast=0.26, stretch=2.2,
              flecks=0.12, fleck_cell=6.0, fleck_alpha=0.25)
 
-SHEET = [
+STYLESHEET = [
     rule(":root", family="Optima, 'Gill Sans', 'Avenir Next'", weight=500, ink="#ede6d6"),
     rule(".cartouche", position="absolute", left=56, top=1010, width=760, height=150, padding=23, gap=10,
          fill="#15171ae6", border=(1, "solid", "#8c857780"), box_shadow=Shadow(0, 6, 22, color="#0000008c")),
@@ -239,7 +239,7 @@ class PenrosePaving:
         self.evening = paving(*generations[-1], EVENING)
         self.rules = rules(*generations[-1])
         self.tallies = [tally(cuts, *laid) for cuts, laid in enumerate(generations)]
-        self.lettering = Tree(WIDTH, HEIGHT, sheet=SHEET)
+        self.lettering = Tree(WIDTH, HEIGHT, stylesheet=STYLESHEET)
 
     def draw(self):
         now = self.context.clock.time % LOOP

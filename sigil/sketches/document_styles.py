@@ -1,7 +1,7 @@
-"""One article in two voices: a sheet of its own restyles each column, and the words are written once.
+"""One article in two voices: a stylesheet of its own restyles each column, and the words are written once.
 
 article() names the parts of the text by class and says nothing of how
-they look. Each well is given the sheet of one voice, a book face on warm
+they look. Each well is given the stylesheet of one voice, a book face on warm
 paper or an interface face on cool paper, and every part in it is set by
 that. One phrase states its own ink and one note its own class, and both
 keep them in either voice.
@@ -16,7 +16,7 @@ from sigil.elements import Tree, box, row, rule, span, text
 
 # The frame round the two columns, in the wide cut of the interface face that small sizes are read in.
 FRAME = [
-    kit.PLAIN_SHEET,
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui", variations="'opsz' 17"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4, variations="'opsz' 20"),
@@ -54,7 +54,7 @@ def article():
 
 
 def voice(family: str, natural: float, title: float, ink: str, muted: str, accent: str):
-    """The sheet of one voice: its face, the line it asks for in ems, the size of its title and its three inks."""
+    """The stylesheet of one voice: its face, the line it asks for in ems, the size of its title and its three inks."""
     return [
         rule(".article", family=family, size=17, ink=ink),
         rule("text", **leaded(natural)),
@@ -78,14 +78,15 @@ EDITORIAL = voice("'Iowan Old Style', Georgia, serif", 1.365, 32, "#352f29", "#7
 TECHNICAL = voice("'Helvetica Neue', Arial, sans-serif", 1.193, 30, "#22333c", "#647984", "#246579")
 
 
-def column(label: str, setting: str, paper: str, sheet: list):
-    return kit.figure(kit.well(article(), height=768, padding=28, fill=paper, sheet=sheet), label=label, code=setting)
+def column(label: str, setting: str, paper: str, stylesheet: list):
+    return kit.figure(kit.well(article(), height=768, padding=28, fill=paper, stylesheet=stylesheet), label=label,
+                      code=setting)
 
 
 @sketch(size=(1100, 1010), capture_at=0.05)
 class DocumentStyles:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=FRAME)
+        self.tree = Tree(*self.context.size, stylesheet=FRAME)
 
     def draw(self):
         self.tree.render(kit.stage(

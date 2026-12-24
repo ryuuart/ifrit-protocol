@@ -29,8 +29,8 @@ RATE = 30
 GAP = 1.5  # the air between two circles, and between a circle and the wall
 PIGMENTS = [(0.90, 0.83, 0.68), (0.80, 0.42, 0.30), (0.36, 0.58, 0.62), (0.62, 0.66, 0.42), (0.56, 0.44, 0.62)]
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".comparison", gap=40),
@@ -86,7 +86,7 @@ class Packing:
 @sketch(size=(1240, 640), capture_at=5.0, step=1 / RATE)
 class PackingSheet:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.boxed = Packing(shapes.xywh(INSET, INSET, WIDTH - 2 * INSET, HEIGHT - 2 * INSET), seed=1)
         self.starred = Packing(
             shapes.star(5, inner=0.48, x=WIDTH / 2, y=HEIGHT / 2, radius=HEIGHT / 2 - INSET), seed=2)

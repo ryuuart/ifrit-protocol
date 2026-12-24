@@ -28,8 +28,8 @@ AZURE = (0.93, 0.89, 0.78), (0.13, 0.23, 0.52), (0.82, 0.62, 0.20)
 LETTERING, GUIDE = (0.169, 0.110, 0.043), (0.86, 0.88, 0.94)
 
 RULE = kit.PALETTE.rule
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.18, size=11),
     rule(".stage", padding="34px 40px 22px"),
     rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=RULE),
@@ -128,7 +128,7 @@ oak, crimson, azure = draw_frame(OAK, 192), draw_frame(CRIMSON, 192), draw_frame
 @sketch(size=(1100, 830), capture_at=6.0)
 class NineSlice:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         stretch = 0.5 + 0.5 * sin(self.context.clock.time * 1.4)

@@ -1,4 +1,4 @@
-"""The rules that style the kit's pieces, as one sheet: roomy or close, in the house's look or a plain one.
+"""The rules that style the kit's pieces, as one stylesheet: roomy or close, in the house's look or a plain one.
 
 Every class a piece carries is styled here and nowhere else, so what a
 piece looks like is one rule, and a rule after these restyles it.
@@ -6,16 +6,16 @@ piece looks like is one rule, and a rule after these restyles it.
 
 from __future__ import annotations
 
-from sigil.elements import Sheet, rule
+from sigil.elements import Stylesheet, rule
 from .look import MONO, PALETTE, SANS, Palette, measures
 
-__all__ = ["PLAIN_SHEET", "SHEET", "sheet"]
+__all__ = ["PLAIN_STYLESHEET", "STYLESHEET", "stylesheet"]
 
 # The lesser register of a heading, for one inside a well or on a plain sheet.
 _MINOR = {"size": 11.5, "weight": 400, "family": MONO, "letter_spacing": 1.4}
 
 
-def sheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool = False) -> Sheet:
+def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool = False) -> Stylesheet:
     """The rules that style every piece in a palette, given to the tree or the element the pieces stand in.
 
     ``spacious=False`` is a smaller title and closer margins, for a
@@ -25,7 +25,7 @@ def sheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool = Fa
     """
     title, lead, margin, air = measures(spacious)
     edge = {"border_color": palette.rule}
-    rules = Sheet(
+    rules = Stylesheet(
         rule(":root", fill=palette.ground, ink=palette.ink, family=SANS, size=14, line_height=1.4),
 
         rule(".stage", width="100%", height="100%", padding=margin),
@@ -93,7 +93,7 @@ def sheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool = Fa
     )
     if not plain:
         return rules
-    return Sheet(
+    return Stylesheet(
         *rules,
         rule(":root", line_height=1.2),
         rule(".header", gap=6),
@@ -105,8 +105,8 @@ def sheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool = Fa
     )
 
 
-#: The pieces' sheet at its roomier size, for a tree's ``sheet``.
-SHEET = sheet()
+#: The pieces' stylesheet at its roomier size, for a tree's ``stylesheet``.
+STYLESHEET = stylesheet()
 
 #: The plain look at its roomier size: square wells, a small monospaced heading, a title of regular weight.
-PLAIN_SHEET = sheet(plain=True)
+PLAIN_STYLESHEET = stylesheet(plain=True)

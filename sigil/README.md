@@ -425,7 +425,7 @@ listed here.
   and seek in process, which is the more capable kind; `ffmpeg-sidecar`
   drives an FFmpeg program, links nothing and restarts to seek.
 - Whether Sigil's own components, which take style as Python values and
-  as rules and sheets written in Python, also take style-sheet text that
+  as rules and stylesheets written in Python, also take stylesheet text that
   a Rust parser reads.
 
 ## The sketches
@@ -461,7 +461,7 @@ a page or a world holds it and returns it.
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
 | `shapes.py` | an element's shape and the steps that paint it: a path stretched over the box, a function of its size, one step handed another shape, a step of the sketch's own |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
-| `document.py` | one document tree in two voices it inherits from a style sheet |
+| `document.py` | one document tree in two voices it inherits from a stylesheet |
 | `kit_specimen.py` | six arrangements worked out in Python on one specimen sheet |
 | `data_garden.py` | a table read with `csv`, ranked and plotted on canvases inside a page |
 | `entrances.py` | staggered entrances on tweens, and a cursor a CSS transition carries |
@@ -514,7 +514,7 @@ a page or a world holds it and returns it.
 | `shadow_play.py` | bodies on a floor under a spot and a lamp, casting shadows |
 | `paint_boxes.py` | which box a paint is stretched over: an element, its subtree, each glyph, the canvas |
 | `text_wrap.py` | one passage set by four ways of wrapping and four of justifying |
-| `document_styles.py` | one article in two voices, each from a sheet of its own |
+| `document_styles.py` | one article in two voices, each from a stylesheet of its own |
 | `presence.py` | elements that enter, leave and change by transitions |
 | `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
 | `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |

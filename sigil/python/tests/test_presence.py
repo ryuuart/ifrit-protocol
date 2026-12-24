@@ -150,11 +150,11 @@ def test_a_length_in_ems_is_times_the_size_its_type_has_come_to():
 
 
 def test_an_element_enters_from_its_starting_style_whether_it_or_a_rule_states_it():
-    sheet = [rule(".card", transition="1s linear", starting_style=dict(opacity=0, translate_y=20)),
+    stylesheet = [rule(".card", transition="1s linear", starting_style=dict(opacity=0, translate_y=20)),
              rule(".low", starting_style=dict(translate_y=40))]
     for card in (box(key="a", classes="card low", opacity=0.8),
                  box(key="a", opacity=0.8, transition="1s linear", starting_style=dict(opacity=0, translate_y=40))):
-        tree = Tree(100, 100, sheet=sheet)
+        tree = Tree(100, 100, stylesheet=stylesheet)
         shown(tree, None, 0.0)
         shown(tree, card, 1.0)
         assert (own(tree, "opacity"), own(tree, "translate_y")) == (0.0, (40.0, False))
@@ -167,7 +167,7 @@ def test_an_element_enters_from_its_starting_style_whether_it_or_a_rule_states_i
 
 
 def test_a_declaration_taken_back_in_a_starting_or_an_ending_style_is_not_stated_at_that_moment():
-    tree = Tree(100, 100, ink="#ffffff", sheet=[rule(".card", padding=8, opacity=0.5)])
+    tree = Tree(100, 100, ink="#ffffff", stylesheet=[rule(".card", padding=8, opacity=0.5)])
     card = box(key="a", classes="card", width=40, height=40, ink="#000000", padding_left=12, transition="1s linear",
                starting_style=dict(opacity=None, padding=None, ink=None),
                ending_style=dict(opacity=None, padding_left=None))

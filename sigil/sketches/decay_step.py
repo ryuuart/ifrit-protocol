@@ -51,7 +51,7 @@ def reading(label, code, caption, *curves, divisions=1, ceiling=1, height=150):
 @sketch(size=(1100, 770), capture_at=0.05, tags=("Motion/Clocks",))
 class DecayStep:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.PLAIN_SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.PLAIN_STYLESHEET)
         self.sheet = kit.stage(
             kit.comparison(
                 reading("HOLD THE TIME", "motion.hold(t, frequency=4) / 3",

@@ -34,8 +34,8 @@ BANDS = [
 DIM, FRAME = "#8c99b3", "#3d475c"
 RULE = kit.PALETTE.rule
 
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.2),
     rule(".stage", padding="40px 40px 24px"),
     rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=RULE),
@@ -96,7 +96,7 @@ def panel(drawing, width: float = PANEL, height: float = PANEL):
 @sketch(size=(1100, 1180))
 class MatteLuma:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         self.tree.render(kit.stage(

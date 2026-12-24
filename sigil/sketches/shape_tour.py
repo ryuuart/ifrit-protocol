@@ -26,8 +26,8 @@ BODY, LINE = (0.90, 0.55, 0.37), (0.56, 0.76, 0.88)
 HEART = Path.from_svg("M50 88 C 18 62 4 44 4 28 C 4 12 16 4 28 4 C 38 4 46 10 50 18 "
                       "C 54 10 62 4 72 4 C 84 4 96 12 96 28 C 96 44 82 62 50 88 Z")
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui"),
     rule(".stage", padding="22px 30px 24px"),
     rule(".header", gap=8),
@@ -128,7 +128,7 @@ def cell(call, note, wide=False):
 @sketch(size=(1120, 1030))
 class ShapeTour:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.shelf = [row([cell(*each) for each in cells], gap=12, align_items="flex-start") for cells in SHELF]
 
     def draw(self):

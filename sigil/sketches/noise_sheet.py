@@ -29,8 +29,8 @@ MAP = fills.turbulence("black", "white", type="fractalNoise", base_frequency=0.0
 GROUND, NOISE, CHANCE = "#0a0b0f", kit.PALETTE.figure, "#5a8ce6"
 NEAR, FAR = kit.PALETTE.figure, "#5a5046"
 
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.2),
     rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=kit.PALETTE.rule),
     rule(".footer", padding_top=12, margin_top=13, border_width=(1, 0, 0, 0), border_color=kit.PALETTE.rule),
@@ -55,7 +55,7 @@ def walk():
 @sketch(size=(1240, 600), capture_at=6)
 class NoiseSheet:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.walk = list(walk())
 
     def draw_curve(self, graphics):

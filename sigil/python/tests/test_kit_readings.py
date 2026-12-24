@@ -7,7 +7,7 @@ from sigil.elements import Element, Tree, box, rule
 
 
 def mounted(*pieces: Element, width: float = 200, height: float = 200) -> Tree:
-    tree = Tree(width, height, sheet=kit.SHEET)
+    tree = Tree(width, height, stylesheet=kit.STYLESHEET)
     tree.render(pieces)
     tree.lay_out()
     return tree
@@ -94,7 +94,7 @@ def painted(tree: Tree) -> list[int]:
 
 def test_a_ticker_repeats_what_it_holds_across_its_window_and_comes_round_after_its_own_width_and_gap():
     def edges(scrolled, count=1, **options):
-        tree = Tree(100, 10, fill="#000000", sheet=kit.SHEET)
+        tree = Tree(100, 10, fill="#000000", stylesheet=kit.STYLESHEET)
         tree.render(kit.ticker(*[box(width=20, height=10, fill="#ffffff")] * count, scrolled=scrolled, **options))
         return painted(tree)
 
@@ -121,7 +121,7 @@ def test_pieces_given_equal_values_are_equal_so_a_tree_states_nothing_again():
 
 
 def test_a_rule_restyles_a_part_of_a_piece_and_a_keyword_one_bar():
-    tree = Tree(200, 200, sheet=[kit.SHEET, rule(".bar", fill="#00ff00"), rule(".track", height=3)])
+    tree = Tree(200, 200, stylesheet=[kit.STYLESHEET, rule(".bar", fill="#00ff00"), rule(".track", height=3)])
     tree.render([kit.meter(0.5), kit.meter(0.5, bar="#ff0000")])
     tree.lay_out()
     assert [bar.own["fill"] for bar in every(tree.root, "bar")] == ["#00ff00", "#ff0000"]

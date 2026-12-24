@@ -366,7 +366,7 @@ class Page:
         return cls(width, height, markup=markup)
 
     def stylesheet(self, css: str) -> None:
-        """Adds a style sheet; adding the same text again changes nothing."""
+        """Adds a stylesheet; adding the same text again changes nothing."""
         if css not in self._sheets:
             self._sheets[css] = self._native.add_stylesheet(css)
 

@@ -1,4 +1,4 @@
-"""The look on a page: its style sheet as CSS, and the frame of title, subtitle, content and footer."""
+"""The look on a page: its stylesheet as CSS, and the frame of title, subtitle, content and footer."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ p {{ margin: 0; }}
 """
 
 
-#: The look's style sheet at its roomier size, for a page's ``stylesheet``.
+#: The look's stylesheet at its roomier size, for a page's ``stylesheet``.
 PAGE_STYLESHEET = page_stylesheet()
 
 

@@ -319,14 +319,14 @@ def test_every_side_stated_by_a_stronger_level_takes_the_place_of_one_side_of_a_
     every, ones, described = OVERLAPPING[family]
     one, plain = ones[3], "a" if family == "inset" else "held"
 
-    def left(sheet=None, *restated, **stated):
-        tree = Tree(120, 80, sheet=sheet)
+    def left(stylesheet=None, *restated, **stated):
+        tree = Tree(120, 80, stylesheet=stylesheet)
         tree.render(described(**stated))
         for again in restated:
             tree.find(plain).set(**again)
         return tree.bounds("a")[0]
 
-    for name, sheet, restated, stated, stands in [
+    for name, stylesheet, restated, stated, stands in [
         ("the element's over a rule's", [rule(".it", **{one: 9})], (), {every: 4}, 4),
         ("a stronger rule's over a weaker's", [rule(".base", **{one: 9}), rule(".it", **{every: 4})], (), {}, 4),
         ("one side's of the element over a rule's", [rule(".it", **{every: 4})], (), {one: 9}, 9),
@@ -340,12 +340,12 @@ def test_every_side_stated_by_a_stronger_level_takes_the_place_of_one_side_of_a_
         ("a restatement of every side and one", None, ({every: 4, one: 9},), {one: 3}, 9),
         ("a restatement taken back from over a rule's", [rule(".it", **{one: 9})], ({every: 4}, {every: None}), {}, 9),
     ]:
-        assert left(sheet, *restated, classes="base it", **stated) == stands, name
+        assert left(stylesheet, *restated, classes="base it", **stated) == stands, name
 
 
 def test_every_gap_and_overflow_and_line_of_a_stronger_level_takes_the_place_of_a_weaker_ones_part():
-    def described(sheet, **stated):
-        tree = Tree(120, 80, sheet=sheet)
+    def described(stylesheet, **stated):
+        tree = Tree(120, 80, stylesheet=stylesheet)
         tree.render(grid(cell("a"), cell("b"), key="held", classes="it", width=40, height=20,
                          grid_template_columns="8px 8px", justify_content="start", **stated))
         return tree

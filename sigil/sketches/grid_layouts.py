@@ -41,8 +41,8 @@ WIDTH, INSET = 328, 20
 UNIT = (WIDTH - 2 * INSET) / MEASURE
 
 PALETTE = kit.PALETTE
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.2),
     rule(".title", weight=400),
     rule(".subtitle", size=12),
@@ -97,7 +97,7 @@ def specimen(label, code, placed, caption):
 @sketch(size=(1460, 780), capture_at=0.05)
 class GridLayouts:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         columns, width = PROGRAMME[(OPENING + int(self.context.clock.time / HOLD)) % len(PROGRAMME)]

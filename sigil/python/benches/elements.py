@@ -71,7 +71,7 @@ from sigil import Frame, Session, compositor
 from sigil.elements import Shadow, Tree, box, paint, row, rule, text
 from sigil.signals import signal
 
-SHEET = [
+STYLESHEET = [
     rule(":root", size="10pt", ink="#e6edf3"),
     rule(".card", width="9rem", padding="0.75em", gap="0.25rem", fill="#203040",
          border_width=1, border_color="#5a6b7d", border_radius=8),
@@ -258,7 +258,7 @@ WIDTH, HEIGHT = 1280, 720
 
 
 def scene_tree(scene, rows, columns):
-    tree = Tree(WIDTH, HEIGHT, padding=16, gap=8, fill="#101820", sheet=SHEET)
+    tree = Tree(WIDTH, HEIGHT, padding=16, gap=8, fill="#101820", stylesheet=STYLESHEET)
     tree.render(scene(rows, columns))
     return tree
 

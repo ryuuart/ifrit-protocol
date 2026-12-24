@@ -51,7 +51,7 @@ def lit(*things):
 @sketch(size=(1200, 560), capture_at=2.0)
 class CurvesInSpace:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.plates, self.type, self.line = (World(WIDTH, HEIGHT, scale=2) for _ in range(3))
         cool, rose = material(PALETTE.cool, roughness=0.4), material(PALETTE.rose)
         self.tube = shape(curves.tube(LOOP, 0.05), material=cool)

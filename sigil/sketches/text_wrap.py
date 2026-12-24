@@ -32,8 +32,8 @@ PAPER, INK, TINT = "#f6f4ef", "#1d1b19", "rgb(199 77 51 / 8%)"
 TYPE = dict(family="'Iowan Old Style', Palatino, Georgia, 'Times New Roman', serif", size=14, letter_spacing=0.2,
             line_height=1.365)
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".stage", padding=(44, 48, 28)),
     rule(".content", gap=44),
     rule(".comparison", grid_auto_columns=MEASURE + 20),
@@ -75,7 +75,7 @@ def specimens(heading, longhand, **settings):
 @sketch(size=(1040, 720))
 class TextWrap:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             specimens("TEXT-WRAP", "text-wrap", auto=passage(), stable=passage(), pretty=passage("pretty"),
                       balance=passage("balance")),

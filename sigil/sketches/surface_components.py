@@ -23,8 +23,8 @@ SLATE = (0.10, 0.13, 0.18)
 RAMP = linear("to bottom right", (0.28, 0.10, 0.38), (0.07, 0.28, 0.35))
 TINT = (0.10, 0.64, 0.96)
 
-SHEET = [
-    kit.sheet(spacious=False, plain=True),
+STYLESHEET = [
+    kit.stylesheet(spacious=False, plain=True),
     rule(":root", family="system-ui"),
     rule(".card", height=204, padding=18, border_radius=12),
 ]
@@ -72,7 +72,7 @@ def centred(content):
 @sketch(size=(1020, 620), capture_at=2.5)
 class SurfaceComponents:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         time = self.context.clock.time

@@ -104,7 +104,7 @@ class Flight:
 @sketch(size=(1240, 620), capture_at=6.0)
 class Flocking:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.flights = [Flight(weights, color) for _, weights, color, _ in BALANCES]
 
     def update(self):

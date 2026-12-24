@@ -313,7 +313,7 @@ def test_a_settings_object_states_the_fields_that_are_not_what_they_are_when_uns
         layout = {"turn": 3.0}
 
     turned = Turned()
-    tree = Tree(100, 100, layout=Ring(), sheet=[rule(".x", turn=1.0, steps=[1, 2])])
+    tree = Tree(100, 100, layout=Ring(), stylesheet=[rule(".x", turn=1.0, steps=[1, 2])])
     for stated in (dict(span=10), dict(turn=2.0), dict(steps=[4]), dict(data=numpy.array([1, 2])), dict()):
         for make in (box, lambda **given: Element(turned, **given)):
             for classes in (None, "x"):
@@ -334,7 +334,7 @@ def test_a_settings_object_states_the_fields_that_are_not_what_they_are_when_uns
         class Settings:
             mark: str
 
-    tree = Tree(100, 100, layout=Marked(), mark="surface", sheet=[rule(".x", mark="rule")])
+    tree = Tree(100, 100, layout=Marked(), mark="surface", stylesheet=[rule(".x", mark="rule")])
     tree.render(box(key="a", classes="x", layout=Marked.Settings("object")))
     assert tree.find("a").settings.mark == "object"
 
@@ -349,7 +349,7 @@ def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_
             def __post_init__(self):
                 object.__setattr__(self, "twice", 2 * self.turn)
 
-    tree = Tree(100, 100, layout=Ring(), sheet=[rule(".x", turn=4.0)])
+    tree = Tree(100, 100, layout=Ring(), stylesheet=[rule(".x", turn=4.0)])
     tree.render([box(key="a", turn=3.0), box(key="b", layout=Ring.Settings(turn=3.0)),
                  box(key="c", layout=Ring.Settings(turn=3.0), turn=5.0), box(key="d", layout=Ring.Settings(), classes="x")])
     assert [tree.find(key).settings.twice for key in "abcd"] == [6, 6, 10, 8]
@@ -359,7 +359,8 @@ def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_
 
 
 def test_a_layout_with_a_setting_every_element_takes_for_itself_is_refused_by_the_tree_naming_both():
-    for name in ("rotate", "fill", "opacity", "size", "ink", "key", "paint", "content", "classes", "sheet", "layout",
+    for name in ("rotate", "fill", "opacity", "size", "ink", "key", "paint", "content", "classes", "stylesheet",
+                 "layout",
                  "options", "border", "border_left", "border_color", "outline", "transition", "starting_style"):
         class Fan(Placing):
             Settings = make_dataclass("Settings", [(name, object, None), ("span", float, 1.0)], frozen=True)
@@ -398,7 +399,7 @@ def test_a_rule_and_a_starting_style_take_the_names_a_kind_declares_that_a_text_
 
     legend = Legend()
     for selector in ("legend", ".x", "*", "legend.x, box"):
-        tree = Tree(100, 40, sheet=[rule(selector, **dict.fromkeys(names, 3))], layout=Taking())
+        tree = Tree(100, 40, stylesheet=[rule(selector, **dict.fromkeys(names, 3))], layout=Taking())
         tree.render(Element(legend, key="a", classes="x", by="rows"))
         assert tree.find("a").own == {**dict.fromkeys(names, 3), "by": "rows"}
     tree = Tree(100, 40)
@@ -431,26 +432,26 @@ def test_what_text_is_told_by_its_maker_is_refused_of_a_rule_and_a_starting_styl
         tree = Tree(100, 40)
         named = f"^in the rule '{re.escape(selector)}': "
         with pytest.raises(TypeError, match=named + given):
-            tree.render(text("a", classes="x", sheet=[rule(selector, max_lines=3)]))
+            tree.render(text("a", classes="x", stylesheet=[rule(selector, max_lines=3)]))
         with pytest.raises(TypeError, match=f"{named}'max_lines' is not something a box declares"):
-            tree.render(box(classes="x", sheet=[rule(selector, max_lines=3)]))
+            tree.render(box(classes="x", stylesheet=[rule(selector, max_lines=3)]))
         tree.render(text("a", key="a", classes="x"))
         assert tree.bounds("a") is not None
         with pytest.raises(TypeError, match=named + given):
-            tree.find("a").set(sheet=[rule(selector, max_lines=3)])
+            tree.find("a").set(stylesheet=[rule(selector, max_lines=3)])
         assert tree.find("a").rules == ()
         # So is what the rule has the text start from and end as, saying which.
         for moment in ("starting_style", "ending_style"):
             described = rule(selector, transition="1s", **{moment: dict(max_lines=3)})
             with pytest.raises(TypeError, match=f"{named}'{moment}': {given}"):
-                tree.render(text("a", classes="x", sheet=[described]))
+                tree.render(text("a", classes="x", stylesheet=[described]))
             with pytest.raises(TypeError, match=f"{named}'{moment}': 'max_lines' is not something a box declares"):
-                tree.render(box(classes="x", sheet=[described]))
+                tree.render(box(classes="x", stylesheet=[described]))
             # A stronger rule that states the name itself is the one refused, and what it takes back is not.
             with pytest.raises(ValueError, match=f"^in the rule 'box.x': '{moment}': on a box .*'width' .*-2"):
-                tree.render(box(classes="x", sheet=[rule(".x", **{moment: dict(width=-1)}),
+                tree.render(box(classes="x", stylesheet=[rule(".x", **{moment: dict(width=-1)}),
                                                     rule("box.x", **{moment: dict(width=-2)})]))
-            tree.render(box(key="a", classes="x", sheet=[described, rule("box.x", **{moment: None})]))
+            tree.render(box(key="a", classes="x", stylesheet=[described, rule("box.x", **{moment: None})]))
             assert tree.bounds("a") is not None
 
 

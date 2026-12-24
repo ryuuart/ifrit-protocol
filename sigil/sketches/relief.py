@@ -39,7 +39,7 @@ class Relief:
         self.metal = dict(metallic=1, metallic_texture=amount(title),
                           roughness=1, roughness_texture=amount(title, outside=0.9, inside=0.4))
         self.worlds = [World(WIDTH, HEIGHT) for _ in range(4)]
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
 
     def draw(self):
         title, metal = self.title, self.metal

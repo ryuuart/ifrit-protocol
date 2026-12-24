@@ -24,8 +24,8 @@ CHAMFER = 14
 BEND = 0.26
 
 PALETTE = kit.PALETTE
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.2),
     rule(".title", weight=400),
     rule(".subtitle", size=12),
@@ -85,7 +85,7 @@ def specimen(label, code, caption, line):
 @sketch(size=(1100, 900))
 class RoutersStraight:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         self.tree.render(kit.stage(

@@ -55,7 +55,7 @@ def test_a_border_states_every_side_or_one_and_what_is_stated_last_decides():
 
 def test_a_stronger_value_for_every_side_takes_the_place_of_a_weaker_one_for_one_side():
     def ruled(*rules, **declared):
-        tree = Tree(60, 60, sheet=list(rules))
+        tree = Tree(60, 60, stylesheet=list(rules))
         tree.render(box(key="a", classes="x", width=40, height=40, **declared))
         tree.lay_out()
         found = tree.find("a")
@@ -258,10 +258,11 @@ def test_several_strokes_lie_the_first_on_top_and_take_what_they_leave_unsaid_fr
 
 
 def test_strokes_are_stated_in_rules_and_beneath_what_the_element_says():
-    sheet = [rule(".drawn", stroke="#ff0000", stroke_width=6, stroke_alignment="inside"), rule(".half", stroke_end=0.5)]
-    at = shown(box(classes="drawn half", width=40, height=40), sheet=sheet)
+    stylesheet = [rule(".drawn", stroke="#ff0000", stroke_width=6, stroke_alignment="inside"),
+                  rule(".half", stroke_end=0.5)]
+    at = shown(box(classes="drawn half", width=40, height=40), stylesheet=stylesheet)
     assert at((30, 13), (13, 30)) == [RED, BLACK]
-    at = shown(box(classes="drawn half", width=40, height=40, stroke="#00ff00", stroke_end=1), sheet=sheet)
+    at = shown(box(classes="drawn half", width=40, height=40, stroke="#00ff00", stroke_end=1), stylesheet=stylesheet)
     assert at((30, 13), (13, 30)) == [GREEN, GREEN]
 
 

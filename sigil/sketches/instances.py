@@ -36,7 +36,7 @@ def shaded(amount: np.ndarray) -> np.ndarray:
 @sketch(size=(1200, 700), capture_at=2.0)
 class Instances:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         across, down = np.meshgrid((np.arange(COLUMNS) + 0.5) / COLUMNS, (np.arange(ROWS) + 0.5) / ROWS)
         self.places = np.column_stack([across.ravel() * WIDTH, down.ravel() * HEIGHT])
 

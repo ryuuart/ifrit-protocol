@@ -216,8 +216,8 @@ differs, and what each one does to a column of body type is what this proof is f
 BOOK = "'Hoefler Text', Baskerville, serif"
 GROTESQUE = "'Avenir Next', 'Helvetica Neue', 'Arial Black', sans-serif"
 
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.2),
     rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=kit.PALETTE.rule),
     rule(".footer", padding_top=12, margin_top=13, border_width=(1, 0, 0, 0), border_color=kit.PALETTE.rule),
@@ -288,7 +288,7 @@ class TextPaints:
         sunset, mesh = ramp(SUNSET), field(MESH)
         proofs = [kit.figure(ink_proof(call()), label=title, code=kit.source(call), caption=note)
                   for title, call, note in INKS]
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.comparison(
                 kit.figure(kit.well(

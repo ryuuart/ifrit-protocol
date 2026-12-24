@@ -25,8 +25,8 @@ SLATE, STRAW = (41, 48, 61, 255), (204, 184, 117, 255)
 CHECKER = Image.from_rgba8(8, 8, [channel for y in range(8) for x in range(8)
                                   for channel in (SLATE if x // 4 == y // 4 else STRAW)])
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="'SF Pro Text', system-ui", line_height="normal"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
@@ -50,7 +50,7 @@ def swatch(label, code, caption, *content, **declared):
 @sketch(size=(1200, 810))
 class PatternSequence:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         self.tree.render(kit.stage(

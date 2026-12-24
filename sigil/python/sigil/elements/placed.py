@@ -15,7 +15,7 @@ from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, Transform
 from . import clean
 from . import outline as outlines
-from . import stylesheet as sheets
+from . import stylesheet as stylesheets
 from . import transform as transforming
 from .changing import Changing
 from .following import Following
@@ -61,7 +61,7 @@ class _Element(Protocol):
     @property
     def classes(self) -> frozenset[str]: ...
     @property
-    def sheet(self) -> sheets.Sheet | None: ...
+    def stylesheet(self) -> stylesheets.Stylesheet | None: ...
     @property
     def content(self) -> Any: ...
     @property
@@ -113,9 +113,9 @@ class Placed:
     #: its spans state in units. It is ``element.content`` itself when
     #: no span in it states an em or a rem.
     shows: Any
-    #: The rules of the sheets in force that match the element, weakest
+    #: The rules of the stylesheets in force that match the element, weakest
     #: first: where what it was not given itself came from.
-    rules: tuple[sheets.Rule, ...]
+    rules: tuple[stylesheets.Rule, ...]
     #: What the element's kind last said its content's size depends on.
     depends: Any
     #: The kind's own workings for this element, emptied when
@@ -160,14 +160,14 @@ class Placed:
         # The sizes of the element's own type and of the root's when the
         # layout last read its settings: what an em and a rem were times.
         self._sizes: tuple[float, float] | None = None
-        # The sheets in force here, what the element matched in them, and
+        # The stylesheets in force here, what the element matched in them, and
         # the element as the rules that match it state it, when the tree
         # last stated it.
-        self._scope: sheets.Scope | None = None
-        self._matched: sheets.Matched | None = None
+        self._scope: stylesheets.Scope | None = None
+        self._matched: stylesheets.Matched | None = None
         self._styled: _Element | None = None
         # What the element it is in passed down when it was last stated:
-        # the type and ink in force there, the sheets in force there, and
+        # the type and ink in force there, the stylesheets in force there, and
         # the size a rem was times. ``None`` until it is first stated.
         self._context: tuple | None = None
         # Whether an element in it was stated anew by ``set`` since it was

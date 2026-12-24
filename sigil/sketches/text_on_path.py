@@ -44,8 +44,8 @@ CIRCLE = shapes.inscribed(shapes.circle(), object_fit="fill")
 ARC = shapes.inscribed(shapes.sector(start="200deg", stop="540deg", inner=1))
 SPIRAL = shapes.inscribed(shapes.spiral(3.2, start=0))
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
@@ -130,7 +130,7 @@ def compared():
 @sketch(size=(1100, 1560), capture_at=0.05, tags=("Typography/Lettering",))
 class TextOnPath:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         begins, under, whole = "BEGINS HERE AND RUNS ON", "UNDER THE RING", "ROUND THE WHOLE RING · "
         parted, snapped, exact = compared()
         self.tree.render(kit.stage(

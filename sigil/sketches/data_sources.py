@@ -37,8 +37,8 @@ BY_COUNTRY = "SELECT country, SUM(population) AS total FROM cities GROUP BY coun
 COASTAL = "SELECT city, population FROM cities WHERE coastal = 'true' ORDER BY population DESC LIMIT 6"
 
 FIGURE = kit.PALETTE.figure
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".comparison", gap=24),
     rule(".well", height=290, padding=14, gap=4),
     rule(".track", width=112, fill=FIGURE + "40"),
@@ -75,7 +75,7 @@ class DataSources:
                 ("ONLY COASTAL CITIES", "sqlite3 · WHERE coastal",
                  "The six largest coastal cities selected from the same table.", store.execute(COASTAL).fetchall()),
             ]
-        self.tree = Tree(*self.context.size, sheet=SHEET, family="system-ui")
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, family="system-ui")
         self.tree.render(kit.stage(
             kit.comparison(
                 kit.figure(kit.well(answer(rows)), label=title, code=source, caption=note)

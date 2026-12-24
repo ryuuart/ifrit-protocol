@@ -106,7 +106,7 @@ _GIVEN = {
     "layout": "it is the layout's settings as one object, and each of them is stated by its own name, "
               "such as width=120",
     "classes": "they are the names a selector matches the element by",
-    "sheet": "it is the rules that apply to the element and everything in it",
+    "stylesheet": "it is the rules that apply to the element and everything in it",
 }
 
 #: The names an element of any kind takes for itself, so that nothing it

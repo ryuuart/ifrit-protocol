@@ -152,7 +152,7 @@ def test_a_box_layout_extended_with_a_setting_takes_it_as_written_beside_those_o
     assert isinstance(stated, Leaning.Settings) and (stated.lean, stated.width) == (7, "20px")
     # A rule states it as it states any setting, and the element itself over the rule.
     ruled = leaning(box(key="a", width=5, height=5, classes="leans"),
-                    box(key="b", width=5, height=5, classes="leans", lean=1), sheet=[rule(".leans", lean=9)])
+                    box(key="b", width=5, height=5, classes="leans", lean=1), stylesheet=[rule(".leans", lean=9)])
     assert (ruled.bounds("a")[0], ruled.bounds("b")[0]) == (9, 1)
     with pytest.raises(TypeError, match="'slant' is not something a box declares under Leaning. Leaning takes .*lean"):
         tree.render(box(slant=2))

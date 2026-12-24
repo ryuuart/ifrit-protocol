@@ -25,8 +25,8 @@ BREATHS = 0.18
 DEPTH = linear("white", ("black", 0.42), "white")
 LENS = radial("black", "white", size="closest-side")
 
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(".stage", padding=(40, 40, 24)),
     rule(".title", weight=400),
     rule(".heading", size=11.5, weight=400, family=kit.MONO, letter_spacing=1.4),
@@ -87,7 +87,7 @@ FALLOFFS = [
 @sketch(size=(1100, 960), capture_at=2.78)
 class BlurFalloff:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         rack = motion.sine(self.context.clock.time, 0, DEVIATION, frequency=BREATHS, phase=-0.25)

@@ -68,7 +68,7 @@ def lit() -> list:
 @sketch(size=(1200, 600), capture_at=2.0)
 class AreaLights:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.room = Page(*PANORAMA)
         self.room.render(room())
         self.shown = [(World(264, 300), height, things, light, label, kit.source(light), caption)

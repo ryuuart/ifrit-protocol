@@ -33,8 +33,8 @@ LOG = [
     "replaying the recording",
 ]
 SANS = "system-ui"
-SHEET = [
-    kit.sheet(spacious=False, plain=True),
+STYLESHEET = [
+    kit.stylesheet(spacious=False, plain=True),
     rule(".well", width=368, height=196, padding=12),
     rule(".track", fill=COLORS.cell),
 ]
@@ -93,7 +93,7 @@ def specimens(time: float):
 @sketch(size=(1280, 900), capture_at=1.2)
 class PythonKitPieces:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET, family=SANS, size=11)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, family=SANS, size=11)
 
     def draw(self):
         self.tree.render(kit.stage(

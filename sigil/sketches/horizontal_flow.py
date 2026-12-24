@@ -24,7 +24,7 @@ CINNABAR, GOLD = "#ab291c", "#c78c29"
 SANS = "'Avenir Next', 'Helvetica Neue', 'DejaVu Sans', sans-serif"
 BOOK = "'Iowan Old Style', Georgia, 'Times New Roman', serif"
 
-SHEET = (
+STYLESHEET = (
     rule(".title", family=SANS, size=24, letter_spacing=3.2, position="absolute", left=42, top=34),
     rule(".subtitle", family=SANS, size=13, letter_spacing=0.5, ink=QUIET, position="absolute", left=43, top=76),
     rule(".panel", fill=PANEL, width=476, height=438, padding=22, position="absolute", top=126),
@@ -61,7 +61,7 @@ def panel(left, label, note, passage, ornament):
 @sketch(size=(1080, 620))
 class HorizontalFlow:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET, fill=PAPER, ink=INK, family=BOOK, size=15)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, fill=PAPER, ink=INK, family=BOOK, size=15)
         self.tree.render(box(
             text("HORIZONTAL TEXT FLOW", classes="title"),
             text("one exclusion rule · a shape in the measure · an ornament at the opening", classes="subtitle"),

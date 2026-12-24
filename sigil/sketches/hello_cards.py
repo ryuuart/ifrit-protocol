@@ -20,8 +20,8 @@ CARDS = [
 SPEED = 1.6
 DARK = "#253b40"
 
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", size=11, line_height="normal"),
     rule(".stage", padding=(42, 48, 32)),
     rule(".header", margin_bottom=32),
@@ -59,7 +59,7 @@ def wave(time):
 @sketch(size=(1000, 700), capture_at=1.0)
 class Hello:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         time = self.context.clock.time

@@ -28,8 +28,8 @@ SANS = "'Helvetica Neue', Inter, Helvetica, Arial, sans-serif"
 MONO = "'SF Mono', Menlo, 'Courier New', monospace"
 NATURAL = 1.365  # the line the serif asks for, in ems
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui", variations="'opsz' 17"),
     rule(".stage", padding=(48, 48, 24)),
     rule(".header", gap=8),
@@ -47,7 +47,7 @@ CALL = [rule(".figure", gap=5), rule(".label", size=11, letter_spacing=0, ink=FA
 
 
 def specimen(call: str, *body, width: float):
-    return kit.figure(body, label=call, width=width, sheet=CALL)
+    return kit.figure(body, label=call, width=width, stylesheet=CALL)
 
 
 def leading():
@@ -219,7 +219,7 @@ def paper(first, *panels):
 @sketch(size=(1060, 1370), capture_at=0.4)
 class ParagraphSheet:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             row(paper(leading(), spacing(), indents()),
                 paper(justified(), tabs(), seating(), columns()), gap=40, align_items="flex-start"),

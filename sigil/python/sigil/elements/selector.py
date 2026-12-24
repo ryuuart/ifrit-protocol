@@ -3,7 +3,7 @@
 A selector is CSS's, cut to what an element alone answers: a comma list
 of compounds, each an optional kind name (``text``, ``box``, ``row``, a
 kind of a sketch's own by its ``name``) or ``*``, any number of
-``.name``, and optionally ``:root``, which is the element a sheet was
+``.name``, and optionally ``:root``, which is the element a stylesheet was
 given to. ``text.title``, ``.card.lit`` and ``.title, :root`` are
 selectors. Every other form (a combinator, another pseudo-class, an id,
 an attribute) is not matched, and is refused when the rule is written,
@@ -59,7 +59,7 @@ class Compound(NamedTuple):
     weight: tuple[int, int]
 
     def matches(self, kind: str, classes: frozenset[str], root: bool) -> bool:
-        """Whether an element of the kind called ``kind``, carrying ``classes``, is matched; ``root`` if a sheet's root."""
+        """Whether an element of the kind called ``kind``, carrying ``classes``, is matched; ``root`` if a stylesheet's root."""
         return ((self.kind is None or self.kind == kind) and self.classes <= classes
                 and (root or not self.root))
 

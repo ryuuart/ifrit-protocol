@@ -29,7 +29,7 @@ def words(alignment: str):
 @sketch(size=(1200, 590))
 class LayoutRules:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=[kit.SHEET, *RULES], fill=PALETTE.ground)
+        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], fill=PALETTE.ground)
 
     def draw(self):
         self.tree.render(kit.stage(

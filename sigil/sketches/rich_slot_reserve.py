@@ -31,8 +31,8 @@ RESERVE = ("The same words occupy the same measure. Reserve room before a line f
 LINE = layout("x", **TYPE)
 ASCENT, DESCENT = LINE.baseline, LINE.height - LINE.baseline
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4, variations="'opsz' 20"),
@@ -85,7 +85,7 @@ def band_case(title, before=0, after=0):
 @sketch(size=(1100, 800), capture_at=0.05)
 class RichSlotReserve:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.section("01 · AN OBJECT IN THE LINE", kit.comparison(
                 object_case("ON THE BASELINE", "The box's bottom sits on the text baseline.", 34, 16, 0),

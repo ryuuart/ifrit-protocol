@@ -87,7 +87,7 @@ def sheet():
 @sketch(size=(1100, 840))
 class BorderWeave:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.PLAIN_SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.PLAIN_STYLESHEET)
         self.tree.render(sheet())
 
     def draw(self):

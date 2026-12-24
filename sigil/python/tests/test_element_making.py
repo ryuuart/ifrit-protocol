@@ -71,7 +71,8 @@ GIVEN = {
     "transition_delay": ["1s", 1, True, None], "fill": [*COLORS, linear("#000000", "#ffffff"), max],
     "box_shadow": [Shadow(1, 1, 2), None, (Shadow(1, 1, 2), Shadow(2, 2, 0))], "opacity": NUMBERS, "size": NUMBERS,
     "ink": COLORS, "letter_spacing": NUMBERS, "padding": NUMBERS, "width": [*NUMBERS, WIDE], "gap": NUMBERS, "stray": NUMBERS,
-    "variables": [{"a": 1}, {}, None], "paint": [None, max, [max, min], 3], "sheet": [None, [rule("box", fill="#ff0000")]],
+    "variables": [{"a": 1}, {}, None], "paint": [None, max, [max, min], 3],
+    "stylesheet": [None, [rule("box", fill="#ff0000")]],
     "layout": [None, BoxSettings(padding=3), BoxSettings(border_top_width=2)], "content": [None, "a"], "children": [None],
 }
 CHILDREN = [(), (box(),), (text("a"), box(key=1)), ("a", 1), (None, box(), False), ([box(), "a"],), ({"a"},),

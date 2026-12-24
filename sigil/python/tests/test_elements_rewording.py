@@ -30,7 +30,7 @@ def boxes(monkeypatch):
     return drawn
 
 
-SHEET = [rule(".card", padding=6, gap=2, fill="#203040", border_width=1, border_color="#5a6b7d", border_radius=8),
+STYLESHEET = [rule(".card", padding=6, gap=2, fill="#203040", border_width=1, border_color="#5a6b7d", border_radius=8),
          rule(".raised", box_shadow=Shadow(0, 4, 12, color="#00000066")), rule(".lit", fill="#804020")]
 
 
@@ -39,7 +39,7 @@ def card(words, **declared):
 
 
 def tree_of(*described, **declared):
-    tree = Tree(160, 100, **{"sheet": SHEET, "size": 10, "ink": "#e0e0e0", **declared})
+    tree = Tree(160, 100, **{"stylesheet": STYLESHEET, "size": 10, "ink": "#e0e0e0", **declared})
     for description in described:
         tree.render(description)
         tree.paint()
@@ -141,10 +141,10 @@ def test_a_box_whose_layout_gives_its_border_in_a_list_is_drawn_with_what_the_li
     def described(number):
         return box(box(text(f"words {number}"), key="card", border_color="#ff0000", fill="#203040"))
 
-    tree = tree_of(*map(described, range(4)), layout=Edged(), sheet=None)
+    tree = tree_of(*map(described, range(4)), layout=Edged(), stylesheet=None)
     widths[:] = [6.0] * 4
     tree.render(described(5))
-    assert shown(tree) == shown(tree_of(described(5), layout=Edged(), sheet=None))
+    assert shown(tree) == shown(tree_of(described(5), layout=Edged(), stylesheet=None))
 
 
 @pytest.mark.parametrize("declared", ({"fill": Lamp("#ff0000")}, {"ink": Lamp("#ff0000"), "border_color": "currentcolor"}))
@@ -279,7 +279,7 @@ def stood(tree):
 
 
 def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(reworded, instrument):
-    sheet = [*SHEET, rule("text", letter_spacing=1), rule(".loud", size=var("loud", 14),
+    stylesheet = [*STYLESHEET, rule("text", letter_spacing=1), rule(".loud", size=var("loud", 14),
                                                                                       weight=700, padding="0.5em"),
              rule(".wide", letter_spacing="0.1em")]
 
@@ -291,7 +291,7 @@ def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(
                    text("steady", key="steady"), variables={"loud": 12})
 
     def run():
-        tree, held = tree_of(sheet=sheet, family=instrument), []
+        tree, held = tree_of(stylesheet=stylesheet, family=instrument), []
         for number in range(5):
             tree.render(described(number))
             held.append((stood(tree), shown(tree)))
@@ -306,7 +306,8 @@ def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(
 def test_what_is_another_beside_the_words_is_stated_too(reworded, instrument):
     first = dict(classes="card", fill="#202020", align="start")
     others = (dict(classes="lit"), dict(fill="#ff0000"), dict(align="end"), dict(size=20), dict(width=40),
-              dict(sheet=[rule("text", ink="#ff0000")]), dict(opacity=0.5), dict(paint=lambda graphics, placed: None),
+              dict(stylesheet=[rule("text", ink="#ff0000")]), dict(opacity=0.5),
+              dict(paint=lambda graphics, placed: None),
               dict(text_shadow=Shadow(1, 1, 0)), dict(variables={"a": 1}), dict(fill=None), dict(classes=None),
               dict(max_lines=1), dict(indent=5), dict(writing_mode="vertical-rl"), dict(move=lambda piece: {"tint": "#ff0000"}),
               dict(layout=BoxSettings(padding=5)), dict(transition="ink 1s"), dict(flow_into="story"))
@@ -338,7 +339,7 @@ def test_a_text_that_states_more_than_words_do_is_stated_in_full_whatever_it_say
     colors = ("#ff0000", "#00ff00", "#0000ff")
     for name, declared in (("live", lambda color: dict(fill=live)), ("classes", lambda color: dict(classes=[signal("card")])),
                            ("a function", lambda color: dict(fill=Tinted(color))),
-                           ("a sheet", lambda color: dict(sheet=[rule("text", ink="#ff0000")])),
+                           ("a stylesheet", lambda color: dict(stylesheet=[rule("text", ink="#ff0000")])),
                            ("a transition", lambda color: dict(transition="ink 1s")),
                            ("a flow", lambda color: dict(flow_into="story")), ("a part", lambda color: dict(flow_from="story")),
                            ("steps", lambda color: dict(paint=[paint.box, paint.content]))):
@@ -359,7 +360,7 @@ def test_what_reaches_a_text_anew_is_stated_with_its_words(reworded, instrument)
         return box(text(f"words {number}", key="text"), **declared)
 
     tree = tree_of(described(0), family=instrument)
-    for number, declared in enumerate((dict(ink="#ff0000"), dict(size=16), dict(sheet=[rule("text", weight=700)]),
+    for number, declared in enumerate((dict(ink="#ff0000"), dict(size=16), dict(stylesheet=[rule("text", weight=700)]),
                                        dict(variables={"a": 1}), {}), 1):
         tree.render(described(number, **declared))
         assert shown(tree) == shown(tree_of(described(number, **declared), family=instrument)), declared

@@ -69,8 +69,8 @@ RESERVED = (
     f"shadow {room(shadow=(0, 9, 12)):.0f} px\n"
     f"A 120 px interior with the wide glow needs a {120 + 2 * room(glow=22.4):.0f} px box."
 )
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.2),
     rule(".title", weight=400),
     rule(".subtitle", size=12),
@@ -91,7 +91,7 @@ def row_of(cases):
 @sketch(size=(1100, 1000))
 class SdfStar:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         self.tree.render(kit.stage(

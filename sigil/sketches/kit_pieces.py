@@ -4,11 +4,11 @@ One star stands in three wells, its corners sharp, rounded and bevelled.
 Each figure names its setting over the well and lists what was measured
 of the path under it. Below, three panels show one level as bars and
 dials, as places along a scale, and as lines. The colours, sizes and
-distances are all the kit's sheet's; the level swings and the strip runs.
+distances are all the kit's stylesheet's; the level swings and the strip runs.
 
 EDIT THESE FIRST
   STARS — the three stars, each a name, its settings and a caption.
-  SHEET — kit.SHEET or kit.PLAIN_SHEET, the look of all of it.
+  STYLESHEET — kit.STYLESHEET or kit.PLAIN_STYLESHEET, the look of all of it.
 """
 
 from sigil import kit, motion, shapes, sketch
@@ -19,7 +19,7 @@ STARS = [
     ("Rounded", {"corner_radius": 0.12}, "One radius on all ten corners."),
     ("Bevelled", {"corner_radius": 0.12, "corner_shape": "bevel"}, "The same radius, cut straight across."),
 ]
-SHEET = kit.SHEET
+STYLESHEET = kit.STYLESHEET
 
 
 def specimen(label: str, settings: dict, caption: str):
@@ -61,7 +61,7 @@ def readings(level: float, time: float):
 @sketch(size=(960, 820), capture_at=1.0)
 class KitPieces:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         time = self.context.clock.time

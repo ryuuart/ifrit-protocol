@@ -29,8 +29,8 @@ INDEX = DOWN * (WIDTH // BLOCK) + ACROSS
 GAMMA = 0x9E3779B97F4A7C15
 OFFSET, PRIME, WORD = 1469598103934665603, 1099511628211, 2**64 - 1
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
@@ -118,7 +118,7 @@ def field(values, label, code, caption):
 @sketch(size=(1100, 880), capture_at=0.05, tags=("Patterns/Noise",))
 class NoiseShelf:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.sheet = kit.stage(
             kit.section("COUNTER AND STATE", kit.comparison(
                 field(counter(INDEX), "HASH / COUNTER", "counter(index)",

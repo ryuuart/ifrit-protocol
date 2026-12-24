@@ -22,8 +22,8 @@ from sigil.motion import stagger, tween
 CADENCE = 2
 ENVELOPE = [0.26 + 0.52 * sin(index * 0.15 + 0.3) ** 2 + 0.13 * sin(index * 0.8) ** 2 for index in range(48)]
 MINT, AMBER, SKY = "#8bd0bd", "#edbb83", "#92b4e4"
-SHEET = [
-    kit.sheet(plain=True),
+STYLESHEET = [
+    kit.stylesheet(plain=True),
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=24),
     rule(".well", border_radius=6),
@@ -75,7 +75,7 @@ def envelope(time: float):
 @sketch(size=(1100, 680), capture_at=2.4)
 class PythonInstrumentBoard:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET, family="system-ui", size=11)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET, family="system-ui", size=11)
 
     def draw(self):
         time = self.context.clock.time

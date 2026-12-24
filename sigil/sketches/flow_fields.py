@@ -43,8 +43,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 PALETTE = kit.PALETTE
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(":root", line_height=1.2),
     rule(".title", weight=400),
     rule(".subtitle", size=12),
@@ -170,7 +170,7 @@ class Deposit:
 @sketch(size=(1240, 1060), capture_at=5.2)
 class FlowFields:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         grid = np.stack(np.meshgrid(np.arange(7, WIDTH, 14), np.arange(7, HEIGHT, 14)), axis=-1).reshape(-1, 2)
         self.grid = samples(grid, 14, 1, "white")
         index = np.arange(SAMPLES)

@@ -18,8 +18,8 @@ FACE = "'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif"
 INK = "#e0e3eb"
 SIZE = 22
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".header", gap=9),
     rule(".well", padding=20),
     rule(".japanese", family=FACE, size=SIZE, ink=INK, line_height=1.5),
@@ -82,7 +82,7 @@ def page():
 @sketch(size=(1100, 810), capture_at=0.05)
 class CjkRules:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(page())
 
     def draw(self):

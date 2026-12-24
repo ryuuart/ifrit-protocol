@@ -20,8 +20,8 @@ PASSAGE = "EMBER GLASS\nSALT WATER"
 SIZE = 1100, 990
 
 PALETTE = kit.Palette(ground="#121216", cell="#1b1c20", ink="#e6e6eb", ash="#a6abb8", rule="#333640")
-SHEET = [
-    kit.sheet(PALETTE, plain=True),
+STYLESHEET = [
+    kit.stylesheet(PALETTE, plain=True),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=30),
@@ -101,7 +101,7 @@ def specimens(height, *cases):
 @sketch(size=SIZE)
 class PaintBoxes:
     def setup(self):
-        self.tree = Tree(*SIZE, sheet=SHEET)
+        self.tree = Tree(*SIZE, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.section("INK OVER A BOX", specimens(
                 120,

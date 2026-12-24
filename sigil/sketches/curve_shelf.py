@@ -23,8 +23,8 @@ from sigil.shapes import inscribed, spiral
 WEIGHT = 1.5
 
 PALETTE = kit.PALETTE
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".header", gap=8),
     rule(".content", gap=24),
     rule(".figure", gap=7),
@@ -68,7 +68,7 @@ def cell(label, code, caption, curve, inset=12):
 @sketch(size=(1100, 1150), capture_at=0.05, tags=("Geometry/Paths",))
 class CurveShelf:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.sheet = kit.stage(
             kit.section("01  COUPLE OSCILLATORS", kit.comparison(
                 cell("SUM TWO ORBITS", "rect(0.62, t) + rect(0.34, 7 * t)",

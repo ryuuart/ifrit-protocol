@@ -30,7 +30,7 @@ INSET = replace(kit.PALETTE, ink="#e9efda", figure="#dab26a", rule="#84a493", ce
 
 # A well is the surface a specimen is shown on. A board is a well whose
 # children each stand where their own left and top put them.
-SHEET = f"""
+STYLESHEET = f"""
 .well {{ position: relative; width: {WIDTH}px; height: {HEIGHT}px; overflow: hidden; border-radius: 6px; }}
 .board > * {{ position: absolute; }}
 .centred {{ display: flex; align-items: center; justify-content: center; }}
@@ -173,7 +173,7 @@ def sheet(t: float) -> Element:
 @sketch(size=(1200, 760), capture_at=1.1)
 class KitSpecimen:
     def setup(self):
-        self.page = Page(*self.context.size, stylesheet=kit.PAGE_STYLESHEET + SHEET)
+        self.page = Page(*self.context.size, stylesheet=kit.PAGE_STYLESHEET + STYLESHEET)
 
     def draw(self):
         self.page.render(sheet(self.context.clock.time))

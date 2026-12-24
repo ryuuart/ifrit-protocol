@@ -28,8 +28,8 @@ GOLDEN_ANGLE = 137.508
 SEED = kit.PALETTE.figure
 GROUND = "#0a0b0f"
 
-SHEET = [
-    kit.SHEET,
+STYLESHEET = [
+    kit.STYLESHEET,
     rule(".header", margin_bottom=12.5),
     rule(".content", padding=(12.5, 0), border_width=(1, 0), border_color=kit.PALETTE.rule),
     rule(".footer", margin_top=12.5),
@@ -87,7 +87,7 @@ def square_spiral(graphics) -> None:
 @sketch(size=(1240, 680), tags=("Drawing/Generative", "Patterns/Ornament"))
 class Fibonacci:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         self.tree.render(kit.stage(

@@ -10,7 +10,7 @@ one that keeps its pixels.
 EDIT THESE FIRST
   WARM, COOL — the card's ink before the change and after it.
   SWITCH_AT, FADE — when the ink changes, and how it gets there.
-  SHEET — the type each class of text is set in.
+  STYLESHEET — the type each class of text is set in.
 """
 
 from math import cos, sin
@@ -31,8 +31,8 @@ FADE = "900ms quad-out"
 WIDTH, HEIGHT = 501, 178
 SANS = "SF Pro Text, system-ui"
 
-SHEET = [
-    kit.sheet(plain=True),
+STYLESHEET = [
+    kit.stylesheet(plain=True),
     rule(":root", family=SANS, size=11, line_height=1.18),
     rule(".header", gap=8),
     rule(".title", line_height="normal", letter_spacing=-0.4),
@@ -70,7 +70,7 @@ def card(ink):
              span("A whole style stands alone.", family="Helvetica", size=12, ink=PALE)),
         row(property_row("Parent accent"), property_row("Nearer override", accent=WARM), gap=22),
         row(relative(9), relative(17), text("1.5 em of 14 px", size="1.5em"), gap=20, align_items="center"),
-        width=660, height=328, padding=24, gap=18, size=14, ink=ink, transition=FADE, sheet=CARD,
+        width=660, height=328, padding=24, gap=18, size=14, ink=ink, transition=FADE, stylesheet=CARD,
         variables={"accent": TEAL, "gutter": 12})
 
 
@@ -123,7 +123,7 @@ def scopes(pen):
 @sketch(size=(1100, 1150), capture_at=0.70)
 class Cascade:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.dot = Graphics(WIDTH, HEIGHT)
 
     def trail(self):

@@ -65,16 +65,16 @@ def test_a_declaration_shows_the_present_value_of_the_signal_it_is_given(instrum
 
 
 def test_classes_are_followed_whole_or_one_among_them():
-    lit, sheet = signal(None), [rule(".lit", fill="#ff0000"), rule(".wide", width=20)]
+    lit, stylesheet = signal(None), [rule(".lit", fill="#ff0000"), rule(".wide", width=20)]
     whole = computed(lambda: ["lit", "wide"] if lit() else None)
     tree = shown(box(box(key="whole", height=5, classes=whole), box(key="one", height=5, classes=["wide", lit]),
-                     box(key="set", height=5, classes={"wide", lit}), sheet=sheet))
+                     box(key="set", height=5, classes={"wide", lit}), stylesheet=stylesheet))
     assert (tree.find("whole").element.classes, tree.bounds("whole")[2]) == (frozenset(), 40)
     assert tree.find("one").element.classes == tree.find("set").element.classes == {"wide"}
     lit.set("lit")
     assert tree.bounds("whole") == (0, 0, 20, 5)
     assert all(tree.find(key).element.classes == {"lit", "wide"} for key in ("whole", "one", "set"))
-    assert same_as(tree, box(*(box(height=5, classes="lit wide") for _ in range(3)), sheet=sheet))
+    assert same_as(tree, box(*(box(height=5, classes="lit wide") for _ in range(3)), stylesheet=stylesheet))
 
 
 def test_a_value_of_a_kinds_own_is_plain_wherever_the_kind_reads_it():
@@ -177,7 +177,8 @@ def test_a_rule_takes_a_live_value_through_a_variable():
     accent = signal("#ff0000")
 
     def described(accent):
-        return box(box(height=10, classes="lit"), variables={"accent": accent}, sheet=[rule(".lit", fill=var("accent"))])
+        return box(box(height=10, classes="lit"), variables={"accent": accent},
+                   stylesheet=[rule(".lit", fill=var("accent"))])
 
     tree = shown(described(accent))
     accent.set("#00ff00")
@@ -281,15 +282,16 @@ def test_a_tree_told_the_time_first_states_what_changed():
 
 
 def test_a_rules_transition_plays_for_a_live_value_as_for_one_set():
-    lit, sheet = signal(False), [rule(".card", opacity=1, height=10, fill="#ff0000", transition="opacity 1s linear"),
+    lit, stylesheet = signal(False), [rule(".card", opacity=1, height=10, fill="#ff0000",
+                                           transition="opacity 1s linear"),
                                  rule(".lit", opacity=0)]
-    live = shown(box(classes=["card", computed(lambda: "lit" if lit() else None)], sheet=sheet))
-    tree = shown(box(classes="card", key="card", sheet=sheet))
+    live = shown(box(classes=["card", computed(lambda: "lit" if lit() else None)], stylesheet=stylesheet))
+    tree = shown(box(classes="card", key="card", stylesheet=stylesheet))
     for each in (live, tree):
         each.update(0)
         each.paint()
     lit.set(True)
-    tree.render(box(classes="card lit", key="card", sheet=sheet))
+    tree.render(box(classes="card lit", key="card", stylesheet=stylesheet))
     for now in (2, 2.25, 2.5, 3, 4):
         live.update(now)
         tree.update(now)
@@ -886,7 +888,8 @@ class Live(Description):
             return [*values, *found]
 
         self.SETTINGS = {layout: {name: with_live(name, values) for name, values in self.SETTINGS[layout].items()}}
-        self.PAINT = {name: values if name == "sheet" else with_live(name, values) for name, values in self.PAINT.items()}
+        self.PAINT = {name: values if name == "stylesheet" else with_live(name, values) for name,
+                      values in self.PAINT.items()}
         self.word = signal("steady")
         self.signals[self.word] = ["steady", "a longer word", 7, None, span("spanned", ink="#00ff00")]
         super().__init__(seed, layout)

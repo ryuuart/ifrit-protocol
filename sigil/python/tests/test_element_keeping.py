@@ -9,9 +9,9 @@ import numpy
 import pytest
 
 from sigil import Graphics
-from sigil.elements import (BoxLayout, Counts, Tree, Element, Kind, Layout, Place, Shadow, Sheet, box, canvas, grid,
-                            image, paint, row, rule, span, text, var)
-from sigil.elements import selector, style, stylesheet as sheets
+from sigil.elements import (BoxLayout, Counts, Tree, Element, Kind, Layout, Place, Shadow, Stylesheet, box, canvas,
+                            grid, image, paint, row, rule, span, text, var)
+from sigil.elements import selector, style, stylesheet as stylesheets
 
 from conftest import GAUGE, Lamp, each_shown, pixels
 
@@ -168,7 +168,7 @@ def cards(titles={}, **first):
 
 
 def test_a_description_equal_to_the_last_states_nothing_again_and_arranges_nothing():
-    tree = Tree(400, 200, sheet=CARDS)
+    tree = Tree(400, 200, stylesheet=CARDS)
     tree.render(cards())
     tree.lay_out()
     placed = [tree.find(name) for name in "abc"]
@@ -182,7 +182,7 @@ def test_a_description_equal_to_the_last_states_nothing_again_and_arranges_nothi
 
 
 def test_of_a_description_that_changes_one_element_only_that_element_is_stated():
-    tree = Tree(400, 200, sheet=CARDS)
+    tree = Tree(400, 200, stylesheet=CARDS)
     tree.render(cards())
     tree.lay_out()
 
@@ -207,7 +207,7 @@ def test_the_very_element_mounted_given_again_is_passed_over_with_everything_in_
     alike = Element._alike
     monkeypatch.setattr(Element, "_alike", lambda one, other: compared.append(other) or alike(one, other))
     held = box(text("Card", classes="title"), text("body"), key="held", classes="card")
-    tree = Tree(400, 200, sheet=CARDS)
+    tree = Tree(400, 200, stylesheet=CARDS)
     tree.render([held, text("one", key="other")])
 
     # Another part of the description changed; the held element and what it holds are not looked into.
@@ -247,7 +247,7 @@ def test_a_part_described_again_as_it_is_mounted_is_not_gone_through(monkeypatch
     def described(titles={}):
         return [box(cards(titles), key="cards"), box(cards(), key="others")]
 
-    tree = Tree(400, 400, sheet=CARDS)
+    tree = Tree(400, 400, stylesheet=CARDS)
     tree.render(described())
     before = tree.counts
     tree.render(described())
@@ -264,7 +264,7 @@ def test_whatever_one_thing_an_element_deep_in_a_description_states_otherwise_is
         graphics.clear("#00ff00")
 
     draw, other = (lambda graphics: graphics.clear("#ff0000")), (lambda graphics: graphics.clear("#0000ff"))
-    sheet = [rule(".lit", fill="#ffff00")]
+    stylesheet = [rule(".lit", fill="#ffff00")]
     changes = [
         (lambda: box(width=20, height=8, fill="#ff0000"), lambda: box(width=20, height=8, fill="#0000ff")),
         (lambda: box("a"), lambda: row("a")),
@@ -277,14 +277,15 @@ def test_whatever_one_thing_an_element_deep_in_a_description_states_otherwise_is
         (lambda: canvas(draw, height=8), lambda: canvas(other, height=8)),
         (lambda: box(height=8), lambda: box(height=8, paint=step)),
         (lambda: box(height=8), lambda: box(height=8, classes="lit")),
-        (lambda: box(height=8, classes="lit"), lambda: box(height=8, classes="lit", sheet=[rule(".lit", fill="#00f")])),
+        (lambda: box(height=8, classes="lit"),
+         lambda: box(height=8, classes="lit", stylesheet=[rule(".lit", fill="#00f")])),
         (lambda: box(height=8, classes="lit"), lambda: box(height=8, classes="lit", fill=None)),
         (lambda: box(fill="#ff0000", layout=BoxLayout.Settings(height=4)),
          lambda: box(fill="#ff0000", layout=BoxLayout.Settings(height=8))),
     ]
 
     def made():
-        return Tree(60, 40, family=instrument, size=10, ink="#ffffff", sheet=sheet)
+        return Tree(60, 40, family=instrument, size=10, ink="#ffffff", stylesheet=stylesheet)
 
     for number, (first, second) in enumerate(changes):
         tree, afresh = made(), made()
@@ -304,7 +305,7 @@ def test_a_value_that_cannot_be_compared_differs_and_leaves_what_is_beside_it_as
     arrays = (lambda: Element(GAUGE, key="odd", level=numpy.arange(3)), lambda: Element(GAUGE, key="odd", content=numpy.arange(3)),
               lambda: Element(GAUGE, key="odd", level=Level(None)))
     for number, odd in enumerate(arrays):
-        tree = Tree(400, 200, sheet=CARDS)
+        tree = Tree(400, 200, stylesheet=CARDS)
         tree.render(box(odd(), cards()))
         for _ in range(2):
             before = tree.counts
@@ -391,7 +392,7 @@ def test_a_paint_step_or_a_declared_maker_or_function_equal_to_the_one_before_ta
     # the very dict it declares.
     for makes, name, given in ways:
         for beside in ({}, dict(classes="lit"), dict(border_radius="0em"), dict(transition="opacity 1s")):
-            tree, made = Tree(20, 20, sheet=[rule(".lit", opacity=1.0)]), [makes("#ff0000"), makes("#ff0000")]
+            tree, made = Tree(20, 20, stylesheet=[rule(".lit", opacity=1.0)]), [makes("#ff0000"), makes("#ff0000")]
             for one in made:
                 tree.render(box(box(key="held", **{name: given(one)}, **beside)))
             placed = tree.find("held")
@@ -489,8 +490,8 @@ def test_an_element_whose_kind_is_volatile_is_asked_its_size_in_a_part_that_did_
 
 
 def test_a_change_in_what_an_element_passes_down_states_what_is_in_it_with_the_new_value():
-    def described(size=10, sheet=None):
-        return [box(text("a", key="inside", letter_spacing="0.5em"), key="outer", size=size, sheet=sheet),
+    def described(size=10, stylesheet=None):
+        return [box(text("a", key="inside", letter_spacing="0.5em"), key="outer", size=size, stylesheet=stylesheet),
                 box(text("b", key="beside"), key="sibling")]
 
     tree = Tree(200, 100)
@@ -503,16 +504,16 @@ def test_a_change_in_what_an_element_passes_down_states_what_is_in_it_with_the_n
     assert tree.counts - before == Counts(stated=2)
     assert tree.find("inside").inherited["letter_spacing"] == 10
 
-    # Its sheet: what is in it is matched by the new rules.
+    # Its stylesheet: what is in it is matched by the new rules.
     before = tree.counts
-    tree.render(described(size=20, sheet=[rule("text", ink="#ff0000")]))
+    tree.render(described(size=20, stylesheet=[rule("text", ink="#ff0000")]))
     assert tree.counts - before == Counts(stated=2)
     assert (tree.find("inside").ink, tree.find("beside").ink) == ("#ff0000", "#000000")
 
 
 def test_setting_an_element_states_it_alone_unless_what_it_passes_down_changed_and_arranges_for_layout_alone():
     for count in (3, 300):
-        tree = Tree(1000, 1000, sheet=CARDS)
+        tree = Tree(1000, 1000, stylesheet=CARDS)
         tree.render(grid((box(text(f"{index}"), key=index, classes="card", size=12) for index in range(count)),
                          grid_template_columns="repeat(10, 1fr)"))
         tree.lay_out()
@@ -683,7 +684,7 @@ def test_a_layout_that_does_not_say_what_it_placed_otherwise_paints_what_it_plac
 
 
 def test_a_tree_nothing_changed_in_answers_the_picture_it_answered_before_and_records_nothing():
-    tree = Tree(400, 200, sheet=CARDS)
+    tree = Tree(400, 200, stylesheet=CARDS)
     tree.render(cards())
     painted = tree.paint()
 
@@ -697,7 +698,7 @@ def test_a_tree_nothing_changed_in_answers_the_picture_it_answered_before_and_re
 
 
 def test_after_a_change_what_changed_is_recorded_and_the_rest_is_painted_from_what_was_kept():
-    tree = Tree(400, 200, sheet=CARDS)
+    tree = Tree(400, 200, stylesheet=CARDS)
     tree.render(cards())
     tree.paint()
 
@@ -755,7 +756,7 @@ def test_a_small_part_that_filters_what_is_beneath_it_filters_all_of_it_from_the
 
 
 def test_an_element_faded_turned_or_moved_is_not_recorded_again_nor_what_holds_it():
-    tree = Tree(400, 200, sheet=CARDS)
+    tree = Tree(400, 200, stylesheet=CARDS)
     tree.render(cards())
     first = tree.find("a")
     tree.paint()
@@ -943,7 +944,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
         framed = next(child for child in placed.parent.children if child.key == "framed")
         paint.subtree(graphics, framed, framed.bounds[:2])
 
-    sheet = [rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", ink="#e0e0e0")]
+    stylesheet = [rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", ink="#e0e0e0")]
     knobs = {"titles": {}, "fills": {}, "order": "abc", "lifted": None, "hidden": None, "overflow": None,
              "faded": None, "turned": None, "lit": "a", "indent": 0.0, "stepped": False, "size": (260, 120)}
     magenta = paint.fill("#ff00ff")
@@ -971,7 +972,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
                     box(width=16, height=16, paint=echo), gap=4)]
 
     def made(knobs, actions):
-        tree = Tree(*knobs["size"], family=instrument, size=10, fill="#101820", sheet=sheet)
+        tree = Tree(*knobs["size"], family=instrument, size=10, fill="#101820", stylesheet=stylesheet)
         tree.render(described(knobs))
         for action in actions:
             action(tree)
@@ -1081,8 +1082,8 @@ def test_none_says_nothing_so_what_a_rule_or_the_element_round_it_states_shows_t
               dict(text_box_trim="none")),
              (partial(Element, GAUGE, "one", key="one", classes="track"), rule("gauge", level=0.75), dict(level=0.25))]
 
-    def shown(sheet, element, *restated):
-        tree = Tree(120, 60, family=instrument, ink="#808080", sheet=sheet)
+    def shown(stylesheet, element, *restated):
+        tree = Tree(120, 60, family=instrument, ink="#808080", stylesheet=stylesheet)
         tree.render(row(element))
         placed = tree.find("one")
         for again in restated:
@@ -1090,15 +1091,15 @@ def test_none_says_nothing_so_what_a_rule_or_the_element_round_it_states_shows_t
         return pixels(tree), placed.bounds, placed.own, placed.inherited, placed.settings
 
     for make, of_kind, own in makes:
-        for sheet in (None, [ruled, of_kind]):
-            without = shown(sheet, make())
+        for stylesheet in (None, [ruled, of_kind]):
+            without = shown(stylesheet, make())
             for name, value in {**stated, **own}.items():
-                assert make(**{name: None}) == make() and shown(sheet, make(**{name: None})) == without, name
-                described = shown(sheet, make(**{name: value}))
-                assert described == shown(sheet, make(), {name: value}) != without or name == "transition", name
+                assert make(**{name: None}) == make() and shown(stylesheet, make(**{name: None})) == without, name
+                described = shown(stylesheet, make(**{name: value}))
+                assert described == shown(stylesheet, make(), {name: value}) != without or name == "transition", name
                 # Taken back, whether it was described or set, the element is what it is described as without it.
-                assert shown(sheet, make(**{name: value}), {name: None}) == without, name
-                assert shown(sheet, make(), {name: value}, {name: None}) == without, name
+                assert shown(stylesheet, make(**{name: value}), {name: None}) == without, name
+                assert shown(stylesheet, make(), {name: value}, {name: None}) == without, name
 
     # Of an object of the layout's settings it takes back the field, and every side's where it is of them all.
     held = box(key="one", layout=BoxLayout.Settings(width=70, padding_left=3))
@@ -1210,7 +1211,7 @@ def test_a_variable_stated_otherwise_reaches_whatever_takes_it_on_a_kept_tree(in
 
     each_shown([described(), described("#0080ff"), described("#0080ff", 9), described("#0080ff", 9, dict(accent="#0f0")),
                 described("#111", 9, dict(accent="#0f0")), described("#111", 9), described(None, None),
-                described(classes="card"), described()], sheet=[rule(".card", fill=var("accent"))])
+                described(classes="card"), described()], stylesheet=[rule(".card", fill=var("accent"))])
 
     tree = Tree(40, 20)
     tree.render(described())
@@ -1240,11 +1241,11 @@ def test_a_variable_stated_otherwise_reaches_whatever_takes_it_on_a_kept_tree(in
                     pytest.approx((0.5, 0, 0, 1))]
 
 
-def test_classes_or_a_sheet_stated_anew_restyle_what_they_reach_and_leave_nothing_of_a_rule_that_no_longer_matches():
-    sheet = [rule(".lit", fill="#ff0000", padding=10, opacity=0.5), rule(".wide", width=80)]
+def test_classes_or_a_stylesheet_stated_anew_restyle_what_they_reach_and_leave_nothing_of_a_rule_that_no_longer_matches():
+    stylesheet = [rule(".lit", fill="#ff0000", padding=10, opacity=0.5), rule(".wide", width=80)]
 
     def described(classes=None, inner=None):
-        return box(box(box(key="leaf", height=10), key="card", classes=classes, sheet=inner), key="outer")
+        return box(box(box(key="leaf", height=10), key="card", classes=classes, stylesheet=inner), key="outer")
 
     def painted(tree):
         return (tree.paint().transcript(), tree.bounds("card"), tree.bounds("leaf"))
@@ -1256,7 +1257,7 @@ def test_classes_or_a_sheet_stated_anew_restyle_what_they_reach_and_leave_nothin
 
     lit = plain(fill="#ff0000", padding=10, opacity=0.5)
     bare = plain()
-    tree = Tree(100, 100, sheet=sheet)
+    tree = Tree(100, 100, stylesheet=stylesheet)
     changes = [
         (lambda: tree.render(described()), bare),
         (lambda: tree.find("card").set(classes="lit"), lit),
@@ -1265,34 +1266,35 @@ def test_classes_or_a_sheet_stated_anew_restyle_what_they_reach_and_leave_nothin
         (lambda: tree.render(described("wide")), plain(width=80)),
         (lambda: tree.render(described()), bare),
         (lambda: tree.render(described(inner=[rule(":root", fill="#00ff00")])), plain(fill="#00ff00")),
-        (lambda: tree.find("card").set(sheet=[rule("box", padding=4)]), plain(padding=4)),
-        (lambda: tree.find("card").set(sheet=None), bare),
-        (lambda: tree.find("outer").set(sheet=[rule("box", padding=2)]), None),
+        (lambda: tree.find("card").set(stylesheet=[rule("box", padding=4)]), plain(padding=4)),
+        (lambda: tree.find("card").set(stylesheet=None), bare),
+        (lambda: tree.find("outer").set(stylesheet=[rule("box", padding=2)]), None),
     ]
     for step, (change, expected) in enumerate(changes):
         change()
         if expected is not None:
             assert painted(tree) == expected, step
-    # A sheet stated anew on an element reaches everything in it.
+    # A stylesheet stated anew on an element reaches everything in it.
     assert [tree.find(key).settings.padding for key in ("outer", "card", "leaf")] == ["2px", "2px", "2px"]
 
-    # A sheet stated anew that an element inside refuses leaves the element and all it holds as they were.
+    # A stylesheet stated anew that an element inside refuses leaves the element and all it holds as they were.
     tree = Tree(200, 200)
     tree.render(box(box(key="first", height=10), box(key="second", height=10, classes="leaf"), key="holder"))
     before = {key: (tree.find(key).element, tree.find(key).own, tree.find(key).settings, tree.find(key).rules,
                     tree.bounds(key)) for key in ("holder", "first", "second")}
     with pytest.raises(ValueError, match="in the rule '.leaf': .*'bogus' is not a value of 'width'"):
-        tree.find("holder").set(sheet=[rule("box", fill="#ff0000", padding=7), rule(".leaf", width="bogus")])
+        tree.find("holder").set(stylesheet=[rule("box", fill="#ff0000", padding=7), rule(".leaf", width="bogus")])
     assert {key: (tree.find(key).element, tree.find(key).own, tree.find(key).settings, tree.find(key).rules,
                   tree.bounds(key)) for key in ("holder", "first", "second")} == before
 
 
 def test_what_an_element_matched_is_kept_with_it_so_restating_it_looks_nothing_up_however_many_classes(monkeypatch):
     built = []
-    making = sheets.Matched.__init__
-    monkeypatch.setattr(sheets.Matched, "__init__", lambda matched, *given: built.append(1) or making(matched, *given))
-    tree = Tree(100, 100, sheet=[rule(".item", padding=1)])
-    count = sheets._KEPT + 100
+    making = stylesheets.Matched.__init__
+    monkeypatch.setattr(stylesheets.Matched, "__init__", lambda matched,
+                        *given: built.append(1) or making(matched, *given))
+    tree = Tree(100, 100, stylesheet=[rule(".item", padding=1)])
+    count = stylesheets._KEPT + 100
 
     def described(opacity):
         return box([box(key=index, opacity=opacity, classes=f"item own{index}") for index in range(count)])
@@ -1303,54 +1305,54 @@ def test_what_an_element_matched_is_kept_with_it_so_restating_it_looks_nothing_u
     assert (len(built) - before, tree.counts.stated - stated) == (0, count)
 
 
-def test_matching_costs_a_lookup_and_an_equal_sheet_built_anew_each_frame_is_not_indexed_again(monkeypatch):
+def test_matching_costs_a_lookup_and_an_equal_stylesheet_built_anew_each_frame_is_not_indexed_again(monkeypatch):
     # A rule is parsed and read once, when it is written, and never again however often it matches.
     readings, parsings = [], []
-    reader, parser = style.READ["opacity"], sheets.parsed
+    reader, parser = style.READ["opacity"], stylesheets.parsed
     monkeypatch.setitem(style.READ, "opacity", lambda name, value: readings.append(value) or reader(name, value))
-    monkeypatch.setattr(sheets, "parsed", lambda selector: parsings.append(selector) or parser(selector))
+    monkeypatch.setattr(stylesheets, "parsed", lambda selector: parsings.append(selector) or parser(selector))
     faded = rule(".faded", opacity=0.5)
-    tree = Tree(100, 100, sheet=[faded])
+    tree = Tree(100, 100, stylesheet=[faded])
     for frame in range(3):
         tree.render([box(classes="faded"), text("a", classes="faded")])
         tree.paint()
     assert (readings, parsings) == ([0.5], [".faded"])
     monkeypatch.undo()
 
-    many = Sheet(rule(f".class{index}", size=index) for index in range(1000))
-    many = Sheet(many, rule("text", ink="#ff0000"), rule(":root", size=12))
+    many = Stylesheet(rule(f".class{index}", size=index) for index in range(1000))
+    many = Stylesheet(many, rule("text", ink="#ff0000"), rule(":root", size=12))
     # An element is looked up by its classes, its kind and whether it is the root, never against every rule.
     assert len(list(many._candidates("text", frozenset({"class5"}), False))) == 2
     assert len(list(many._candidates("box", frozenset(), True))) == 1
 
     def described():
         return box([text("a", classes="class5"), text("b", classes="class5")], key="holder",
-                   sheet=[rule(".class5", ink="#000005")])
+                   stylesheet=[rule(".class5", ink="#000005")])
 
-    tree = Tree(100, 100, sheet=many)
+    tree = Tree(100, 100, stylesheet=many)
     tree.render(described())
     holder = tree.find("holder")
-    scope, first = holder._scope, holder.element.sheet
+    scope, first = holder._scope, holder.element.stylesheet
     # The holder, and the two texts, which are one kind with the same classes.
     assert len(scope._matched) == 2 and first._index is not None
-    # The same scope, with what it matched, and the sheet built anew is never indexed, whether or not the holder
-    # is stated anew with it.
+    # The same scope, with what it matched, and the stylesheet built anew is
+    # never indexed, whether or not the holder is stated anew with it.
     for again, stated in ((described(), 0), (described().restated(fill="#ffffff"), 1)):
         before = tree.counts
         tree.render(again)
-        assert ((tree.counts - before).stated, holder._scope is scope, again.sheet._index) == (stated, True, None)
+        assert ((tree.counts - before).stated, holder._scope is scope, again.stylesheet._index) == (stated, True, None)
     assert [child.inherited["ink"] for child in holder.children] == ["#000005", "#000005"]
-    # Where no sheet is in force an element is styled by its own keywords, not a copy of them.
+    # Where no stylesheet is in force an element is styled by its own keywords, not a copy of them.
     tree = Tree(100, 100)
     tree.render(box(key="b", fill="#ff0000"))
     placed = tree.find("b")
     assert (placed._scope, placed.rules, placed.own is placed.element._own) == (None, (), True)
 
     # What a scope keeps is bounded: classes made new each frame let the earliest go.
-    tree = Tree(100, 100, sheet=[rule(".lit", fill="#ff0000")])
-    for frame in range(sheets._KEPT + 50):
+    tree = Tree(100, 100, stylesheet=[rule(".lit", fill="#ff0000")])
+    for frame in range(stylesheets._KEPT + 50):
         tree.render(box(key="b", classes=["lit", f"step{frame}"]))
-    assert len(tree.root._scope._matched) <= sheets._KEPT and tree.find("b").own == {"fill": "#ff0000"}
+    assert len(tree.root._scope._matched) <= stylesheets._KEPT and tree.find("b").own == {"fill": "#ff0000"}
 
 
 def test_a_tree_let_go_on_another_thread_is_let_go_on_its_own(monkeypatch):

@@ -19,7 +19,7 @@ from sigil.signals import computed, signal
 CHANNELS = {"Low": "7s", "Middle": "3.1s", "High": "2.6s"}
 LOUD = 0.75
 
-SHEET = [
+STYLESHEET = [
     rule(":root", fill=kit.PALETTE.ground, ink=kit.PALETTE.ink, family=kit.SANS, padding=(36, 44), gap=26),
     rule(".channel", flex_grow=1, flex_basis=0, padding=24, gap=16, border_radius=16, fill=kit.PALETTE.cell,
          align_items="center", variables=dict(lit=kit.PALETTE.cool), transition="fill 200ms"),
@@ -68,7 +68,7 @@ class LiveValues:
             text("Described once", size=30, weight=600, letter_spacing=-0.4),
             row((channel(name, level) for name, level in self.levels.items()), gap=18),
             text(loudest, " is the loudest.", classes="name"),
-            sheet=SHEET,
+            stylesheet=STYLESHEET,
         )
 
     def update(self):

@@ -30,8 +30,8 @@ WHEEL = [(0, (0.94, 0.34, 0.32)), (0.25, (0.94, 0.82, 0.32)), (0.5, (0.36, 0.86,
          (1, (0.94, 0.34, 0.32))]
 
 # The title is in the interface face's cut for 20 units, which is wider than the one for the title's own size.
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4, variations="'opsz' 20"),
@@ -73,7 +73,7 @@ def cell(label, code, caption, *content, **ground):
 @sketch(size=(1100, 900), capture_at=0.05, tags=("Materials/Color",))
 class PaintShelf:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.sheet = kit.stage(
             kit.section("MOVE THE FOCUS, KEEP THE EDGE", kit.comparison(
                 cell("RADIAL REFERENCE", "Gradient.radial(x, y, 92, ember)",

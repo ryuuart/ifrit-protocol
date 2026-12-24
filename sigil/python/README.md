@@ -102,15 +102,15 @@ time as the frame is painted, so a `transition` runs on the sketch's clock.
 **The outermost element is the ground of the frame.** It fills the frame,
 unless it says how large it is, and what is so of everything is stated on
 it: `fill` is the background, `ink` and the type (`family`, `size` and the
-rest) are what text is set in unless it says otherwise, `sheet` is the
-style sheet, whose `:root` is that element, and `variables` are the values
+rest) are what text is set in unless it says otherwise, `stylesheet` is the
+stylesheet, whose `:root` is that element, and `variables` are the values
 its declarations take by name.
 
 ```python
 from sigil import sketch
 from sigil.elements import box, rule, text, var
 
-SHEET = [
+STYLESHEET = [
     rule(":root", fill="#101820", ink="#e6edf3", padding=40, gap=12, variables=dict(accent="#61d9cc")),
     rule(".title", size=32),
     rule(".card", padding=12, border=(1, "solid", var("accent")), transition="opacity 300ms"),
@@ -125,7 +125,7 @@ class Channels:
             text("Channels", classes="title"),
             (box(text(name), key=name, classes="card", opacity=1 if under and under.key == name else 0.5)
              for name in ("Red", "Green", "Blue")),
-            sheet=SHEET,
+            stylesheet=STYLESHEET,
         )
 ```
 
@@ -194,8 +194,8 @@ shows the tree among other things: `return stack(self.camera,
 self.context.tree)`. It is given one element, as `draw` returns one.
 Two things are the tree's own and not the outermost element's: a rem is
 times 16 there, whatever `size` the element states, and `tree.measure`
-measures in the type and the sheets the tree was made with, which are none.
-A sketch that needs either otherwise holds a tree of its own.
+measures in the type and the stylesheets the tree was made with, which are
+none. A sketch that needs either otherwise holds a tree of its own.
 
 ### What else `draw` shows
 
@@ -1032,15 +1032,15 @@ of the element, so two that differ only in classes are not equal.
 `sigil.elements.rule(selector, **declared)` makes a
 `sigil.elements.Rule`, CSS selector text and the same declarations an
 element takes, as the same keywords; a rule is a value and does not
-change. A `sigil.elements.Sheet` is rules in order. `Tree(..., sheet=...)`
-and any element's `sheet=` take a sheet, or rules and sheets in a list,
-flattened in order, and a sheet applies to the element it is given to
-and everything in it:
+change. A `sigil.elements.Stylesheet` is rules in order.
+`Tree(..., stylesheet=...)` and any element's `stylesheet=` take a
+stylesheet, or rules and stylesheets in a list, flattened in order, and a
+stylesheet applies to the element it is given to and everything in it:
 
 ```python
 from sigil.elements import Tree, box, row, rule, text
 
-tree = Tree(480, 180, fill="#101820", sheet=[
+tree = Tree(480, 180, fill="#101820", stylesheet=[
     rule(":root", family="Inter", size="16pt", ink="#e6edf3"),
     rule(".title", size=32),
     rule("text.title", ink="#ff5a4e"),
@@ -1048,13 +1048,13 @@ tree = Tree(480, 180, fill="#101820", sheet=[
 ])
 tree.render(box(text("Signal", classes="title"),
                 row(text("A"), text("B", size=10), classes="lit", padding=8,
-                    sheet=[rule("text", ink="#58a6ff")])))
+                    stylesheet=[rule("text", ink="#58a6ff")])))
 ```
 
 A selector is a comma list of compounds, and a compound is a kind's name
 (`text`, `box`, `row`, `grid`, `image`, `canvas`, or a sketch's own kind
 by its `name`) or `*`, any number of `.name`, and `:root`. `:root` is
-the element the sheet was given to; for a tree's sheet that is the
+the element the stylesheet was given to; for a tree's stylesheet that is the
 surface, whose own declarations are the tree's keywords. Any other form
 (a combinator such as a space or `>`, another pseudo-class, an id, an
 attribute) is not matched, and is refused when the rule is written,
@@ -1075,10 +1075,10 @@ and `padding=None` in a stronger rule takes that back too. So do `margin`, `inse
 so does what `placed.set` states over what stood. Among matching rules the
 more specific wins (its classes and `:root` counted first, then its
 kind; `*` weighs nothing; a comma list weighs the alternative that
-matched), then the rule of the sheet given nearer the element, then the
+matched), then the rule of the stylesheet given nearer the element, then the
 later rule. Type a rule states is inherited as type written on the
 element is, an em or a rem in a rule is resolved as if written on the
-element, and a `size` any rule of the tree's sheet states for the surface
+element, and a `size` any rule of the tree's stylesheet states for the surface
 (a `:root`, a `box` or a `*` rule alike) is what a rem is times.
 
 What an element reads when it is written, a rule reads when it is
@@ -1088,7 +1088,7 @@ shadow, a transform, a `shape` or any type that is wrong is refused by
 so one a rule states is refused when the tree is rendered, by the
 layout, naming the selector. What an
 element is given beside its declarations (`key`, `paint`, `content`,
-`options`, `layout`, `classes`, `sheet` and its children) is refused by
+`options`, `layout`, `classes`, `stylesheet` and its children) is refused by
 `rule`, saying what it is. The arguments of `text(...)` that say how it is
 broken, such as `max_lines`, are refused of a text alone: by `rule` where
 the selector names `text`, by `text(...)` in a `starting_style` or an
@@ -1099,17 +1099,17 @@ rules state them for it as they do any other.
 `placed.rules` are the rules that matched a placed element, weakest
 first, so a sketch can show where a value came from; its `own`,
 `settings` and `inherited` hold what they and the element came to, and
-its `element` is what was written. Classes or a sheet stated anew, by `placed.set` or a new description,
-restyle what they reach, and nothing of a rule that no longer matches
-remains.
+its `element` is what was written. Classes or a stylesheet stated anew, by
+`placed.set` or a new description, restyle what they reach, and nothing of a
+rule that no longer matches remains.
 
 Matching costs a lookup, not a scan. A rule is read once, when it is
 written, and a selector's text parsed once however many rules are
 written with it, as a text of class names is checked once however many
-elements carry it; each is kept up to a bound. A sheet is indexed
+elements carry it; each is kept up to a bound. A stylesheet is indexed
 once, by the classes, kinds and `:root` its selectors name. What an
 element's kind, classes and rootness match is kept while the same
-sheets are in force, up to a bound, so classes made from data each
+stylesheets are in force, up to a bound, so classes made from data each
 frame do not grow it without end. Past a bound, what has not been asked
 for longest is let go: whatever a frame asks for again is kept as long
 as it is less than half the bound, which is 16384 texts of each sort
@@ -1117,13 +1117,14 @@ and 1024 sets of classes. The same holds of the text and the whole
 numbers an element or a span states its paint and its type by, each read
 where it is written and kept under the name of its declaration, and of
 the CSS text the box layout tries before it gives it to a box. What is
-refused is not kept, and is refused again wherever it is written. A sheet built anew each frame
-but equal to the last is not indexed again. What a mounted element
-matched is kept with it too, while the sheets in force, its kind, its
-classes and whether it holds a sheet are the same, so stating it again
-looks nothing up however many sets of classes the tree holds. An
-element where no sheet is in force is styled by its own keywords alone.
-Selectors that name where an element stands among others are not matched.
+refused is not kept, and is refused again wherever it is written. A
+stylesheet built anew each frame but equal to the last is not indexed again.
+What a mounted element matched is kept with it too, while the stylesheets in
+force, its kind, its classes and whether it holds a stylesheet are the same,
+so stating it again looks nothing up however many sets of classes the tree
+holds. An element where no stylesheet is in force is styled by its own
+keywords alone. Selectors that name where an element stands among others are
+not matched.
 
 `variables` are CSS's custom properties: values an element or a rule names
 for whatever is in it, taken by `sigil.elements.var(name, fallback)`
@@ -1133,7 +1134,7 @@ dictionary:
 ```python
 from sigil.elements import Tree, box, row, rule, text, var
 
-tree = Tree(480, 180, variables=dict(accent="#61d9cc", gutter=12), sheet=[
+tree = Tree(480, 180, variables=dict(accent="#61d9cc", gutter=12), stylesheet=[
     rule(".warm", variables=dict(accent="#efb87e")),       # what is in it takes the nearer one
     rule(".card", fill="#203040", padding=(var("gutter"), 24), border=(1, "solid", var("accent"))),
 ])
@@ -1542,7 +1543,7 @@ Siblings of one kind given an equal key are matched among themselves in
 order, as children without keys are; keys are equal as a dict's are, so
 `1`, `1.0` and `True` are one key. An
 element equal to the one mounted in its place, in everything it holds
-too, under the same type, ink, sheets and rem as before, is passed over
+too, under the same type, ink, stylesheets and rem as before, is passed over
 with everything in it: the two are compared as they were written, in one
 step however much they hold. Where they differ the tree goes on to each
 element in them, comparing it so in turn in the first levels and below
@@ -1751,7 +1752,7 @@ so a sketch can stand between any two:
   cuts it off.
 - `tree.measure(element, width=None)` answers the `(width, height)` an
   element would have on the tree's surface before it is described there,
-  in the type, ink and sheets the tree was made with: in a box `width`
+  in the type, ink and stylesheets the tree was made with: in a box `width`
   wide, or as wide as it wants. It touches nothing mounted, and is for a
   tree laid out in boxes.
 - `placed.offset = (dx, dy)` paints an element and what is in it away
@@ -1764,11 +1765,11 @@ so a sketch can stand between any two:
   is in states shows again; `padding=None` takes back each side's too.
   `content=` replaces a text's string, and is refused of an element that
   shows nothing of its own, such as a box, whose children are described.
-  `classes=` and `sheet=` replace the
+  `classes=` and `stylesheet=` replace the
   element's. What only a description gives (`key`, `paint`, `options`,
   `layout`, the children, and the arguments of `text(...)` that say how
   it is broken) is refused, saying what it is. What the element holds is stated again only where what it
-  passes down changed (its type and ink, its sheets, or, for the
+  passes down changed (its type and ink, its stylesheets, or, for the
   surface, the size a rem is times), and nothing else in the tree is
   visited. The next description brings the element back to what it
   says.
@@ -2201,7 +2202,7 @@ shows an image's pixels as squares where it is drawn larger. As in CSS it is
 inherited, so a box states it for every image in it. An image element that shows anything else and states it
 itself is refused.
 
-This is not a page: its sheets are Python values whose selectors name
+This is not a page: its stylesheets are Python values whose selectors name
 the element alone, there is no HTML, and the page engine is not needed.
 Text is a leaf: a span in it holds text and spans, never an element. An
 image a box is filled with is laid at its own size from the box's top
@@ -2210,7 +2211,7 @@ declaration strokes an element with a brush or in a width that varies: a
 step in its `paint` list draws `placed.outline` with `sigil.brush`.
 
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
-type scale and style sheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
+type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame,
 `sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
 say where the key stands, and `sigil.kit.turntable(time, radius, height)`
@@ -2227,7 +2228,7 @@ the clock of the frames it is painted in.
 from sigil.elements import Tree, box, rule, text
 
 AWAY = dict(opacity=0, translate_y=12)
-tree = Tree(480, 200, sheet=[
+tree = Tree(480, 200, stylesheet=[
     rule(".card", transition="300ms ease-out", starting_style=AWAY, ending_style=AWAY),
 ])
 tree.render([box(text(name), key=name, classes="card") for name in ("intake", "review")])
@@ -2385,20 +2386,20 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
 - *Children.* A signal is not a child, and `box(items)` for a signal of a
   list is refused. A list that grows is described again, with each child
   keyed, and its children may follow signals.
-- *What is said once*: a `key`, a `sheet`, a rule's own declarations, which
-  steps `paint=` lists, the options of a text (`wrap`, `move`), the fields of a
-  `layout=` object, the stops of a gradient and the parts of a `Stroke` or a
-  `Shadow`, and what a `Tree` is made with. A computed that answers the whole
-  gradient or shadow is followed: `fill=computed(lambda: linear(low(),
-  "#000000"))`.
+- *What is said once*: a `key`, a `stylesheet`, a rule's own declarations,
+  which steps `paint=` lists, the options of a text (`wrap`, `move`), the
+  fields of a `layout=` object, the stops of a gradient and the parts of a
+  `Stroke` or a `Shadow`, and what a `Tree` is made with. A computed that
+  answers the whole gradient or shadow is followed:
+  `fill=computed(lambda: linear(low(), "#000000"))`.
 
 ### The house's pieces: `sigil.kit`
 
 A sheet of specimens is made of pieces, each a function that answers an
-element, and `sigil.kit.SHEET` is the sheet of rules that styles them
-all. The tree is given the sheet, or in a sketch the outermost element is
-(`return kit.stage(..., sheet=kit.SHEET)`), and with it the look's ground,
-ink and type:
+element, and `sigil.kit.STYLESHEET` is the stylesheet that styles them
+all. The tree is given the stylesheet, or in a sketch the outermost element is
+(`return kit.stage(..., stylesheet=kit.STYLESHEET)`), and with it the look's
+ground, ink and type:
 
 ```python
 from sigil import kit, shapes
@@ -2410,7 +2411,7 @@ def star(**corners):
         graphics.path(shapes.contain(shapes.star(**corners))(graphics.width, graphics.height))
     return draw
 
-tree = Tree(900, 480, sheet=kit.SHEET)
+tree = Tree(900, 480, stylesheet=kit.STYLESHEET)
 tree.render(kit.stage(
     kit.section("One star, two corners", kit.comparison(
         kit.figure(kit.well(star(), height=200), label="Sharp", caption="The star as it is made."),
@@ -2465,7 +2466,7 @@ either end is read as that end:
   and a lesser one at each bare share, `sigil.kit.legend(entries)` a list
   of `(colour, name)` or `(colour, name, note)`, and
   `sigil.kit.console(rows, visible=)` the last rows of a list, each text or
-  `(text, level)`: the sheet colours `warn` and `fail`, and `levels=` any
+  `(text, level)`: the stylesheet colours `warn` and `fail`, and `levels=` any
   other.
 - `sigil.kit.ticker(*content, scrolled=, gap=)` is a row that runs past a
   window with no seam. `scrolled` is how many units it has run to the
@@ -2506,16 +2507,16 @@ restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:
 
 ```python
-sheet = [kit.SHEET, rule(".well", border_radius=0), rule(".hairline", display="none")]
+stylesheet = [kit.STYLESHEET, rule(".well", border_radius=0), rule(".hairline", display="none")]
 kit.well(draw, height=200, padding=24)
 kit.comparison(figures, grid_auto_flow="row", grid_template_columns="1fr 1fr")    # two to a row
 ```
 
-`sigil.kit.PLAIN_SHEET` is a plainer look, given in the place of `SHEET`:
-wells with square corners that hold their content at the top left, a small
-monospaced heading and a title of regular weight.
-`sigil.kit.sheet(palette, spacious=False, plain=True)` is either in another
-`sigil.kit.Palette`, or with a smaller title and closer margins, and
+`sigil.kit.PLAIN_STYLESHEET` is a plainer look, given in the place of
+`STYLESHEET`: wells with square corners that hold their content at the top
+left, a small monospaced heading and a title of regular weight.
+`sigil.kit.stylesheet(palette, spacious=False, plain=True)` is either in
+another `sigil.kit.Palette`, or with a smaller title and closer margins, and
 `sigil.kit.page_stylesheet(palette, spacious=False)` the same as CSS. A page
 that `sigil.kit.page` frames carries the same classes, `.stage`,
 `.title`, `.subtitle`, `.content` and `.footer`, and its CSS styles a

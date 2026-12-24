@@ -65,7 +65,7 @@ def trials():
 @sketch(size=(1080, 810))
 class Plots:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.sheet = kit.stage(
             kit.figure(kit.well(settling(), padding=20, align_items="stretch"), label="A line over its area",
                        code="x=scales.time((0, 120)), y=(0, 1.2)"),

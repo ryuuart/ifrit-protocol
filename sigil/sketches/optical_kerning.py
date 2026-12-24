@@ -34,8 +34,8 @@ BANDS = 16  # the slices down a letter its edges are measured in
 FURTHEST = 0.2 * TYPE["size"]  # no pair moves by more than this
 WARM, COOL = "rgb(242 112 82 / 80%)", "rgb(102 194 250 / 80%)"
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".figure", gap=4),
     rule(".label", ink=kit.PALETTE.ink),
     rule(".code", family=kit.SANS),
@@ -118,7 +118,7 @@ def differences():
 @sketch(size=(1100, 620))
 class OpticalKerning:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         figure = kit.PALETTE.figure
         self.tree.render(kit.stage(
             row(box(specimen("FONT TABLE", "optical=False", (figure, False)),

@@ -32,8 +32,8 @@ PASSAGE = ("A measure that animates is one input of a run of layouts rather than
 TYPE = {"family": "'Iowan Old Style', Georgia, 'Times New Roman', serif", "size": 11.5}
 INK = "rgb(84% 85% 88%)"
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui"),
     rule(".title", letter_spacing=-0.4),
     rule(".header", gap=8),
@@ -93,7 +93,7 @@ class LiveSettling:
             case("WIDE / STATIC", WIDE, None, "The measure moves, but no setting is kept."),
             case("WIDE / ONE CANDIDATE", WIDE, 1, "A budget too small for optimization."),
         )
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.comparison(passages),
             kit.section("MEASURED / AFTER THE RETURN SWEEP", kit.comparison(reports)),

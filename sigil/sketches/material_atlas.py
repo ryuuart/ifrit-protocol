@@ -58,8 +58,8 @@ ASEPRITE = """{
   }
 }"""
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(":root", family="system-ui"),
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
@@ -104,7 +104,7 @@ class MaterialAtlas:
         walk = partial(Spritesheet(sheet, TEXTURE_PACKER).frame, "walk")
         shut = partial(Spritesheet(sheet, ASEPRITE).frame, "shut")
 
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.section("01  CUT BY POSITION", kit.comparison(
                 cell("THE SOURCE SHEET", "the sheet, whole", "Eight wedges progress by 45° in a four-by-two sheet.",

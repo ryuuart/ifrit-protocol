@@ -68,8 +68,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=26),
@@ -93,7 +93,7 @@ def example(label, code, caption, **changed):
 @sketch(size=(1100, 810), scale=2)
 class FrameInputs:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
 
     def draw(self):
         self.tree.render(kit.stage(

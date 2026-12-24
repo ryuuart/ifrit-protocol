@@ -33,7 +33,7 @@ BIRD = Path.polygon([(7, 0), (-5, 3.5), (-5, -3.5)])
 @sketch(size=(1200, 700), capture_at=6.0)
 class Flock:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.birds = physics.Points()
         self.birds.emit(physics.Emitter(at=((0, WIDTH), (0, HEIGHT)), speed=120, life=math.inf), 240)
         self.drops = physics.Points()

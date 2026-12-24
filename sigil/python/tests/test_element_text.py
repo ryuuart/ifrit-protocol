@@ -443,10 +443,10 @@ def test_a_tree_whose_text_is_set_by_another_rule_of_its_lines_shows_what_a_new_
     for name, values in settings.items():
         kept, seen = Tree(200, 900, family=instrument, size=10), []
         for value in values:
-            sheet = [rule(".ruled", **{name: value})]
+            stylesheet = [rule(".ruled", **{name: value})]
             seen.append([])
             for tree in (kept, Tree(200, 900, family=instrument, size=10)):
-                tree.render(box(*described(**{name: value}), sheet=sheet))
+                tree.render(box(*described(**{name: value}), stylesheet=stylesheet))
                 seen[-1].append(shown(tree))
             assert seen[-1][0] == seen[-1][1], (name, value)
         # A face with no optical sizes and no forms for a language is set alike either way.
@@ -478,7 +478,7 @@ def test_how_the_lines_of_a_text_are_set_is_stated_by_it_by_a_rule_or_by_what_it
         return [box(text("aa bb aa bb aa bb", key="inherits", **trim), width=60, **stated),
                 box(text("aa bb aa bb aa bb", key="states", **trim, **stated), width=60),
                 box(text("aa bb aa bb aa bb", key="ruled", classes="ruled"), width=60,
-                    sheet=[rule(".ruled", **trim, **stated)])]
+                    stylesheet=[rule(".ruled", **trim, **stated)])]
 
     declared = dict(family=instrument, size=10, line_height=2.0)
     kept, seen = Tree(200, 400, **declared), []

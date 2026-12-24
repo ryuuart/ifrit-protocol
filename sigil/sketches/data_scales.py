@@ -74,8 +74,9 @@ class DataScales:
     def setup(self):
         curves = [(title, remark, along, line(scale, stroke=COLORS.figure, stroke_width=2.5, samples=256))
                   for title, remark, along, scale in CONTINUOUS]
-        self.tree = Tree(*self.context.size, sheet=[
-            kit.sheet(spacious=False, plain=True), rule(".header", margin_bottom=18), rule(".footer", margin_top=18)])
+        self.tree = Tree(*self.context.size, stylesheet=[
+            kit.stylesheet(spacious=False, plain=True), rule(".header", margin_bottom=18),
+            rule(".footer", margin_top=18)])
         self.sheet = kit.stage(
             kit.comparison(
                 (mapping(*each) for each in [*curves, *CATEGORIES]),

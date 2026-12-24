@@ -1,4 +1,4 @@
-"""The kit's pieces: what each says, how the one sheet styles them and how a rule or a keyword restyles one."""
+"""The kit's pieces: what each says, how the one stylesheet styles them and how a rule or a keyword restyles one."""
 
 import re
 from pathlib import Path
@@ -10,8 +10,8 @@ from sigil.elements import Element, Tree, box, rule
 
 
 def mounted(piece: Element, *rules, width: float = 660, height: float = 400) -> Tree:
-    """A tree holding one piece under the kit's sheet and any rules after it, laid out."""
-    tree = Tree(width, height, sheet=[kit.SHEET, *rules])
+    """A tree holding one piece under the kit's stylesheet and any rules after it, laid out."""
+    tree = Tree(width, height, stylesheet=[kit.STYLESHEET, *rules])
     tree.render(piece)
     tree.lay_out()
     return tree
@@ -60,7 +60,7 @@ def test_each_piece_says_what_it_was_given_in_order_and_nothing_for_what_it_was_
     assert [words(mounted(piece).root) for piece, _ in cases] == [said for _, said in cases]
 
 
-def test_every_class_a_piece_carries_is_styled_by_the_sheet_and_every_rule_styles_one():
+def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_styles_one():
     whole = kit.stage(
         kit.section("Heading", kit.comparison(
             kit.figure(kit.well("body"), kit.output({"Count": 3}), label="Label", code="code=1", caption="Caption"),
@@ -76,7 +76,7 @@ def test_every_class_a_piece_carries_is_styled_by_the_sheet_and_every_rule_style
         return [frozenset(element.classes)] + [names for child in element.children for names in carried(child)]
 
     sets = carried(whole)
-    named = [frozenset(each.selector.split(".")[1:]) for each in kit.SHEET if each.selector != ":root"]
+    named = [frozenset(each.selector.split(".")[1:]) for each in kit.STYLESHEET if each.selector != ":root"]
     assert set().union(*sets) == set().union(*named)
     assert [names for names in named if not any(names <= carrying for carrying in sets)] == []
 
@@ -98,7 +98,7 @@ def test_a_comparison_gives_every_figure_one_width_however_wide_what_it_holds_as
 
 def test_a_well_centres_an_element_and_gives_a_function_all_the_room_inside_its_padding():
     sizes = []
-    tree = Tree(300, 200, sheet=kit.SHEET)
+    tree = Tree(300, 200, stylesheet=kit.STYLESHEET)
     tree.render(kit.well(box(width=100, height=40), height=200))
     tree.lay_out()
     assert tree.root.children[0].children[0].bounds == (100, 80, 100, 40)
@@ -139,8 +139,8 @@ def test_a_thumbnail_is_the_shown_width_in_layout_and_paints_the_whole_of_what_i
     assert (tree.hit(159, 89).element.key, tree.bounds("held")[2:]) == ("held", (320, 180))
 
 
-def test_the_plain_sheet_squares_a_well_holds_its_content_at_the_top_left_and_makes_every_heading_the_lesser_one():
-    tree = Tree(300, 400, sheet=kit.PLAIN_SHEET)
+def test_the_plain_stylesheet_squares_a_well_holds_its_content_at_the_top_left_and_makes_every_heading_the_lesser_one():
+    tree = Tree(300, 400, stylesheet=kit.PLAIN_STYLESHEET)
     tree.render([kit.section("One"), kit.section("Two", minor=True), kit.well(box(key="held", height=10), height=60)])
     tree.lay_out()
     first, second = every(tree.root, "heading")
@@ -155,31 +155,32 @@ def test_a_later_rule_restyles_every_piece_of_a_class_and_a_keyword_or_a_class_o
     assert [each.own["fill"] for each in every(tree.root, "well")] == ["#00ff00", "#ff0000", "#0000ff"]
 
 
-def test_a_sheet_in_another_palette_changes_the_colours_and_no_distance():
+def test_a_stylesheet_in_another_palette_changes_the_colours_and_no_distance():
     paper = kit.Palette(ground="#f1ead9", cell="#ffffff", ink="#1d1b19")
-    tree = Tree(300, 200, sheet=kit.sheet(paper))
+    tree = Tree(300, 200, stylesheet=kit.stylesheet(paper))
     tree.render(kit.well(height=100))
     well, = every(tree.root, "well")
     assert (tree.root.own["fill"], well.own["fill"]) == (paper.ground, paper.cell)
 
-    def distances(sheet):
-        return [{name: value for name, value in each.declared.items() if name not in ("fill", "ink")} for each in sheet]
+    def distances(stylesheet):
+        return [{name: value for name,
+                 value in each.declared.items() if name not in ("fill", "ink")} for each in stylesheet]
 
-    assert distances(kit.sheet(paper)) == distances(kit.SHEET)
+    assert distances(kit.stylesheet(paper)) == distances(kit.STYLESHEET)
 
 
 def test_a_page_and_a_tree_name_the_same_parts_by_the_same_classes():
-    """What one style sheet calls a part the other does too, so what is learnt of one is known of both."""
+    """What one stylesheet calls a part the other does too, so what is learnt of one is known of both."""
     on_a_page = set(re.findall(r"\.([a-z]+)", re.sub(r"\{.*?\}", "", kit.PAGE_STYLESHEET, flags=re.DOTALL)))
-    assert on_a_page <= {each.selector.lstrip(".") for each in kit.SHEET}
+    assert on_a_page <= {each.selector.lstrip(".") for each in kit.STYLESHEET}
     frame = kit.page("body", title="Title", subtitle="Subtitle", footer="Footer")
     carried = {each.attributes["class"] for each in (frame, *frame.children)}
     assert carried == {"stage", "title", "subtitle", "content", "footer"}
 
 
-def test_a_close_sheet_differs_from_a_roomy_one_in_the_size_of_its_title_and_its_margins():
-    close = {each.selector: each.declared for each in kit.sheet(spacious=False)}
-    roomy = {each.selector: each.declared for each in kit.SHEET}
+def test_a_close_stylesheet_differs_from_a_roomy_one_in_the_size_of_its_title_and_its_margins():
+    close = {each.selector: each.declared for each in kit.stylesheet(spacious=False)}
+    roomy = {each.selector: each.declared for each in kit.STYLESHEET}
     assert {name for name in roomy if close[name] != roomy[name]} == {
         ".stage", ".title", ".subtitle", ".header.ruled", ".footer.ruled"}
     assert close[".title"]["size"] < roomy[".title"]["size"]

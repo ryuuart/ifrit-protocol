@@ -35,7 +35,7 @@ WORDS = [word.span() for word in re.finditer(r"\S+", PASSAGE)][:6]
 SIZE, SMALLER, LEADING = 19, 17, 1.55  # The passage's lines stand this many times the face's own height apart.
 NATURAL = typesetting.layout("x", family=SERIF, size=1).height  # The face's own line height, as a share of its size.
 
-SHEET = [
+STYLESHEET = [
     rule(":root", family=SERIF, size=SIZE, ink=INK, fill=PAPER),
     rule(".note", family=GROTESQUE, size=10, ink=FAINT),
     rule(".heading", letter_spacing=1.8),
@@ -83,7 +83,7 @@ def at(left, top, element):
 @sketch(size=(WIDTH, HEIGHT), capture_at=1.0)
 class AnnotatedMargin:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, sheet=SHEET)
+        self.tree = Tree(WIDTH, HEIGHT, stylesheet=STYLESHEET)
 
     def draw(self):
         time = self.context.clock.time - START

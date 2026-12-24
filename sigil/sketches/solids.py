@@ -54,7 +54,7 @@ def solids(folder: str):
 @sketch(size=(1200, 520), capture_at=2.0)
 class Solids:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         # Each solid is made once; a frame only turns it.
         with tempfile.TemporaryDirectory() as folder:
             self.shown = [

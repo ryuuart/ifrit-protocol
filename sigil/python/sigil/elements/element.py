@@ -22,7 +22,7 @@ from .kept import Kept
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .paint import Step
 from .selector import _CLASSES, _NONE as _NO_CLASSES, classes as class_names
-from .stylesheet import Sheet
+from .stylesheet import Stylesheet
 from .span import _UNORDERED, Span, _unordered, flat
 
 __all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
@@ -57,9 +57,9 @@ class Element:
 
     ``classes`` are the names a rule's selector matches the element by:
     names in one text separated by spaces, or an iterable of names.
-    ``sheet`` is a :class:`~sigil.elements.Sheet`, or rules and sheets in
-    order, that applies to this element and everything in it. A rule
-    that matches states its declarations beneath the element's own.
+    ``stylesheet`` is a :class:`~sigil.elements.Stylesheet`, or rules and
+    stylesheets in order, that applies to this element and everything in it.
+    A rule that matches states its declarations beneath the element's own.
 
     ``None`` for a declaration says nothing, as if it had not been
     written, so what a rule or the element it is in states shows.
@@ -85,21 +85,21 @@ class Element:
     list or a dictionary with a signal in it, which is copied too.
     """
 
-    __slots__ = ("kind", "children", "key", "classes", "sheet", "content", "options", "painters",
+    __slots__ = ("kind", "children", "key", "classes", "stylesheet", "content", "options", "painters",
                  "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole")
 
     kind: Kind
     children: tuple[Element, ...]
     key: Any
     classes: frozenset[str]
-    sheet: Sheet | None
+    stylesheet: Stylesheet | None
     content: Any
     options: Mapping[str, Any]
     painters: tuple[Step, ...] | None
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Step | Sequence[Step] | None = None,
-                 content=None, options: dict | None = None, layout=None, classes=None, sheet=None, **declared):
+                 content=None, options: dict | None = None, layout=None, classes=None, stylesheet=None, **declared):
         follows = content is not None and _is_live(content)
         if follows:
             content = held(content)
@@ -107,7 +107,7 @@ class Element:
             kind.check_content(content)
         # Children given as one value, a list or a string among them, are that one child.
         _described(self, kind, children if children.__class__ is tuple else (children,), content, options, declared,
-                   paint, key, layout, classes, sheet)
+                   paint, key, layout, classes, stylesheet)
         if follows:
             _following(self)
 
@@ -143,12 +143,12 @@ class Element:
         ``None`` takes each back too. ``content`` replaces what the
         element shows, and is refused of one that shows nothing: one
         described with none, of a kind that paints nothing of its own, such
-        as a box. ``classes`` and ``sheet`` replace the element's, ``None``
-        taking them away. The children, the key and the rest stay, and are
-        refused here: each is given where the element is described.
+        as a box. ``classes`` and ``stylesheet`` replace the element's,
+        ``None`` taking them away. The children, the key and the rest stay,
+        and are refused here: each is given where the element is described.
         """
         for name in declared:
-            if name in style._GIVEN and name not in ("classes", "sheet"):
+            if name in style._GIVEN and name not in ("classes", "stylesheet"):
                 raise TypeError(f"'{name}' is given to an element where it is described, not set: "
                                 f"{style._GIVEN[name]}")
             if name in self.options:
@@ -162,7 +162,7 @@ class Element:
             if not _is_live(content):
                 self.kind.check_content(content)
         classes = declared.pop("classes", self.classes)
-        sheet = declared.pop("sheet", self.sheet)
+        stylesheet = declared.pop("stylesheet", self.stylesheet)
         if _SEVERAL.isdisjoint(declared) or not any(map(following.holds, declared.values())):
             declared = transition.expanded(border.expanded(declared))
         else:
@@ -176,7 +176,7 @@ class Element:
         follows = shows is not None and _is_live(shows)
         restated = _described(_new(Element), self.kind, self.children, held(shows) if follows else shows, self.options,
                               {**covering.without(self._declared, declared), **declared}, self.painters, self.key,
-                              layout, classes, sheet)
+                              layout, classes, stylesheet)
         if follows:
             _following(restated)
         # The very options, unchanged, so they are known unchanged without a comparison.
@@ -192,7 +192,7 @@ class Element:
         # Every slot is named, not gone through: this is done for each element a rule matches, whenever it is stated.
         stated = _new(Element)
         stated.kind, stated.children, stated.key = self.kind, self.children, self.key
-        stated.classes, stated.sheet, stated.painters = self.classes, self.sheet, self.painters
+        stated.classes, stated.stylesheet, stated.painters = self.classes, self.stylesheet, self.painters
         stated.content, stated.options = self.content, self.options
         stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._declared, stated._typed, stated._whole = self._declared, self._typed, self._whole
@@ -254,7 +254,7 @@ class Element:
                 and (self.key is other.key or self.key == other.key)
                 and (self.painters is other.painters or self.painters == other.painters)
                 and (self.classes is other.classes or self.classes == other.classes)
-                and (self.sheet is other.sheet or self.sheet == other.sheet)
+                and (self.stylesheet is other.stylesheet or self.stylesheet == other.stylesheet)
                 and (self.content is other.content or self.content == other.content)
                 and (self.options is other.options or self.options == other.options)
                 and ((self._declared == other._declared and self._typed == other._typed)
@@ -265,7 +265,7 @@ class Element:
             return False
 
     def __eq__(self, other) -> bool:
-        """Whether ``other`` states what this element does, and holds equal children: the two paint alike under any sheet."""
+        """Whether ``other`` states what this element does, and holds equal children: the two paint alike under any stylesheet."""
         if self is other:
             return True
         return (isinstance(other, Element) and len(self.children) == len(other.children)
@@ -335,7 +335,7 @@ class _Following(_Made):
             self.kind.check_content(content)
         present = _described(_new(Element), self.kind, self.children, content, self.options,
                              {name: following.bound(value, values) for name, value in self._declared.items()},
-                             self.painters, self.key, self._typed, _named(self.classes, values), self.sheet)
+                             self.painters, self.key, self._typed, _named(self.classes, values), self.stylesheet)
         object.__setattr__(present, "_whole", self._whole)
         object.__setattr__(present, "_asked", [*(present._asked or ()), self._asked])
         return present
@@ -492,12 +492,12 @@ def _together(some: dict, others: dict) -> dict:
 
 
 def _described(element: Element, kind: Kind, children: tuple | None, content, options, declared: dict,
-               paint=None, key=None, layout=None, classes=None, sheet=None) -> Element:
+               paint=None, key=None, layout=None, classes=None, stylesheet=None) -> Element:
     """Fills in ``element``, made and still empty, from what it was given, and answers it as it stays.
 
     ``children`` is what was given, not yet opened. ``declared`` is the
     dict the keywords were gathered in for this one element, and becomes
-    the element's; a maker leaves a layout, a sheet and steps of paint in
+    the element's; a maker leaves a layout, a stylesheet and steps of paint in
     it, which are no declarations, to be taken out here. A maker gives
     ``None`` for ``children``, ``content`` and ``options`` where it says
     nothing of them, and its keywords may then name them.
@@ -507,8 +507,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     if declared:
         if "layout" in declared:
             layout = declared.pop("layout")
-        if "sheet" in declared:
-            sheet = declared.pop("sheet")
+        if "stylesheet" in declared:
+            stylesheet = declared.pop("stylesheet")
         if "paint" in declared:
             paint = declared.pop("paint")
         plain = _ASIDE.isdisjoint(declared)
@@ -518,7 +518,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         given = {name: value for name, value in (("content", content), ("options", options)) if value is not None}
         # Said twice, by the maker and by a keyword, a name is refused as Python refuses it of any call.
         return Element(kind, *(() if children is None else (children,)), key=key, paint=paint, layout=layout,
-                       classes=classes, sheet=sheet, **given, **declared)
+                       classes=classes, stylesheet=stylesheet, **given, **declared)
     element.kind = kind
     # Children that are all elements are held in the tuple they were given in.
     if children:
@@ -554,12 +554,12 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
             element.classes, made = classes, _Following
     # What tells apart the makers and functions the element is given.
     asked = None
-    # The sheet given to the element, or ``None``.
-    if sheet is not None:
-        sheet = Sheet.of(sheet)
-        if sheet._changeable:
-            asked = sheet._live()
-    element.sheet = sheet
+    # The stylesheet given to the element, or ``None``.
+    if stylesheet is not None:
+        stylesheet = Stylesheet.of(stylesheet)
+        if stylesheet._changeable:
+            asked = stylesheet._live()
+    element.stylesheet = stylesheet
     # The steps that paint the element, or ``None`` for the usual ones.
     element.painters = None if paint is None else _steps(paint)
     element.content = content
@@ -642,7 +642,7 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # into. What is told apart by ``id`` is held by the element for as long
     # as the whole is.
     element._whole = (kind, key, content if content.__class__ in _COMPARED else id(content), element.classes,
-                      element.sheet, element.options, element._declared, asked, layout,
+                      element.stylesheet, element.options, element._declared, asked, layout,
                       element.painters and [told(step) for step in element.painters],
                       [child._whole for child in children] if children else None)
     # Made: from here on it refuses to change.
@@ -660,7 +660,7 @@ def _undeclared(kind: Kind, children: tuple, content: str | None, options, key, 
     element.kind, element.children, element.content, element.options = kind, children, content, options
     element.key = key
     element.classes = named = _NO_CLASSES if classes is None else _CLASSES[classes] or class_names(classes)
-    element.sheet = element.painters = element._typed = element._asked = None
+    element.stylesheet = element.painters = element._typed = element._asked = None
     element._declared = element._settings = element._own = element._inherited = style.NOTHING
     element._unresolved, element._varies = False, 0
     element._whole = (kind, key, content, named, None, options, style.NOTHING, None, None, None,

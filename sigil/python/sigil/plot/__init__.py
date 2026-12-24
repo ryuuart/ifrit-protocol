@@ -22,7 +22,7 @@ running across it and y up. A scale left out is made from the data: what
 the layers hold, rounded outward to a tick, or a band for each name.
 
 A plot is drawn in the ink and the type of the element it stands in, so a
-plot under a style sheet is dressed by it: it carries the class
+plot under a stylesheet is dressed by it: it carries the class
 ``plot``. The words along its axes are inside its box, which leaves the
 data the room they do not take. With no size stated and none asked of it,
 a plot is 300 by 150, as a picture with no size of its own is on a page.

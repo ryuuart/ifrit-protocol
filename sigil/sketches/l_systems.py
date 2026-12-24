@@ -23,8 +23,8 @@ WIDTH, HEIGHT = 560, 460  # each panel's size
 GROUND = "rgb(10 11 15)"
 SHADES = 6  # how many shades the tree has, from its trunk to its last twigs
 
-SHEET = [
-    kit.PLAIN_SHEET,
+STYLESHEET = [
+    kit.PLAIN_STYLESHEET,
     rule(".title", letter_spacing=-0.4),
     rule(".header", gap=8),
     rule(".comparison", gap=40),
@@ -45,7 +45,7 @@ TREE = rewrite("F", {"F": "FF+[+F-F-F]-[-F+F+F]"}, 4)
 @sketch(size=(1240, 720), capture_at=7.48)
 class LSystems:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.walk = arrange.turtle(CURVE, "90deg")
         self.steps = arrange.contain(self.walk.lines, 0, 0, WIDTH, HEIGHT, padding=30)
         self.leaves = arrange.contain(self.walk.places, 0, 0, WIDTH, HEIGHT, padding=30, of=self.walk.lines)

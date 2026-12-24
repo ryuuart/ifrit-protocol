@@ -1,7 +1,7 @@
 """The pieces that show values: a list, a meter, a gauge, a scrollbar, a timeline, a legend and a console.
 
 Each takes what it shows as its first argument, a share of a whole being a
-number from 0 to 1, and reads its looks from the sheet by class. A
+number from 0 to 1, and reads its looks from the stylesheet by class. A
 measured value is ``.output`` wherever it stands, in a line that is
 ``.reading``. A ``.meter`` and a ``.gauge`` are a ``.track`` and the
 ``.bar`` over it, which in a gauge are each an ``.arc``; a ``.scrollbar``
@@ -32,7 +32,7 @@ def output(readings: Mapping[str, Any], **declared: Any) -> Element:
 def meter(share: float, label: str | None = None, reading: Any = None, *, bar: Any = None, **declared: Any) -> Element:
     """A bar as long as a share of its track, with a name over its left end and a reading over its right.
 
-    ``bar`` is what the bar is filled with, where it is not the sheet's.
+    ``bar`` is what the bar is filled with, where it is not the stylesheet's.
     """
     # The bar keeps its size and is slid in from the left, so a share that
     # changes moves it by less than a unit and lays nothing out again.
@@ -49,7 +49,7 @@ def gauge(share: float, reading: Any = None, *, start: float | str = "-225deg", 
     The track runs from the angle ``start`` to ``stop``, clockwise from the
     right where ``stop`` is the greater, and ``inner`` is the ring's hole as
     a share of its radius. ``bar`` is what the arc is filled with, where it
-    is not the sheet's.
+    is not the stylesheet's.
     """
     start, stop = read_angle("start", start), read_angle("stop", stop)
     reached = _share(share)
@@ -109,8 +109,8 @@ def console(rows: Iterable[str | tuple[str, str]], *, visible: int | None = None
     """Lines in one voice, the last ``visible`` of those given, each in the colour of its level.
 
     A row is its text, or ``(text, level)`` with the level a name. The
-    sheet colours ``warn`` and ``fail``; ``levels`` gives colours to those
-    or to names of the sketch's own.
+    stylesheet colours ``warn`` and ``fail``; ``levels`` gives colours to
+    those or to names of the sketch's own.
     """
     if visible is not None and visible < 0:
         raise ValueError(f"'visible' is a number of rows, not {visible!r}")
@@ -118,9 +118,9 @@ def console(rows: Iterable[str | tuple[str, str]], *, visible: int | None = None
     if visible is not None:
         shown = shown[max(0, len(shown) - visible):]
     if levels:
-        given = declared.pop("sheet", None)
+        given = declared.pop("stylesheet", None)
         colors = [rule(f".{name}", ink=color) for name, color in levels.items()]
-        declared["sheet"] = colors if given is None else [*colors, given]
+        declared["stylesheet"] = colors if given is None else [*colors, given]
     return piece("console", tuple(
         text(each) if isinstance(each, str) else text(each[0], classes=each[1] or None) for each in shown
     ), declared)
@@ -144,7 +144,7 @@ def _share(value: float) -> float:
 
 
 def _filled(paint: Any) -> dict[str, Any]:
-    """A fill to state, or nothing where the sheet's is wanted."""
+    """A fill to state, or nothing where the stylesheet's is wanted."""
     return {} if paint is None else {"fill": paint}
 
 

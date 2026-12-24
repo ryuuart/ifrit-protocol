@@ -75,7 +75,7 @@ def layers() -> list:
 @sketch(size=(1200, 1040), capture_at=2.0)
 class SurfaceLayers:
     def setup(self):
-        self.tree = Tree(*self.context.size, sheet=kit.SHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         # The room and the wall are pages, painted once and worn by every world.
         self.room, self.wall = Page(*PANORAMA), Page(*WALL)
         self.room.render(room())

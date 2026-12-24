@@ -1,4 +1,4 @@
-"""One document tree set twice, in two editorial voices it inherits from a style sheet.
+"""One document tree set twice, in two editorial voices it inherits from a stylesheet.
 
 passage() describes an article by what its parts are: an eyebrow, a
 heading, a lead, a section, a list, a quotation, a footer. It names no

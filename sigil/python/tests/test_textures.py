@@ -18,7 +18,7 @@ BLENDS = ("multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "
           "destination-atop", "xor")
 
 
-def sheet(family):
+def stylesheet(family):
     return [rule(":root", family=family, size=12, ink="#e6edf3"),
             rule(".card", width=60, height=48, padding=4, fill="#2d4a66", border_width=1,
                  border_color="#8fb0d0", border_radius=6)]
@@ -41,7 +41,7 @@ def cards(first=None, beside=None, second=None, last=None):
 
 
 def tree(family, fill="#101820"):
-    return Tree(WIDTH, HEIGHT, padding=4, gap=4, fill=fill, sheet=sheet(family))
+    return Tree(WIDTH, HEIGHT, padding=4, gap=4, fill=fill, stylesheet=stylesheet(family))
 
 
 def scenes(family):
@@ -377,7 +377,7 @@ def shown_each_paint(tree, described, paints):
 
 def test_the_parts_that_become_textures_in_one_paint_are_few_beside_what_the_paint_draws(instrument):
     def made(size, described, paints=13):
-        return shown_each_paint(Tree(size, size, gap=8, sheet=sheet(instrument)), described, paints)
+        return shown_each_paint(Tree(size, size, gap=8, stylesheet=stylesheet(instrument)), described, paints)
 
     def boxes(number, count, width, height, word="signal"):
         return [card("a", fill=ink(number)),
@@ -570,7 +570,7 @@ def test_a_frame_painted_live_is_drawn_from_vectors_wherever_it_is_not_drawn_as_
     class Changing:
         def setup(self):
             # An odd number of units in, so what lands on whole pixels at one does not at one and a half.
-            self.tree, self.number = Tree(WIDTH, HEIGHT, padding=5, gap=4, sheet=sheet(instrument)), 0
+            self.tree, self.number = Tree(WIDTH, HEIGHT, padding=5, gap=4, stylesheet=stylesheet(instrument)), 0
 
         def draw(self):
             self.number += 1

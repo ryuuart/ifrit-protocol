@@ -43,7 +43,7 @@ class Context:
         It is made the first time it is asked for and is the same one from
         then on. The one element it is given fills the frame unless it
         says how large it is, and states what is so of everything: the
-        fill, the ink and the type, the sheet, the variables.
+        fill, the ink and the type, the stylesheet, the variables.
         """
         if self._tree is None:
             self._tree = Tree(*self.size, **_ONE_CELL)

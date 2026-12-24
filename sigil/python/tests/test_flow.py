@@ -273,7 +273,8 @@ def test_a_column_rule_stands_in_the_middle_of_each_gap_between_columns_that_hol
 
 def test_a_rule_states_what_flows_as_an_element_does(instrument):
     tree = Tree(200, 100, family=instrument, size=10, line_height=1.0,
-                sheet=[rule(".figure", float="left", width=40, height=20), rule(".body", column_rule="2px solid red")])
+                stylesheet=[rule(".figure", float="left", width=40, height=20),
+                            rule(".body", column_rule="2px solid red")])
     tree.render(box(box(classes="figure"), text(WORDS, key="text", classes="body", column_count=2, column_gap=10)))
     assert starts(tree, "text")[0] == (40, 0)
     assert "#ff0000" in tree.paint().transcript()

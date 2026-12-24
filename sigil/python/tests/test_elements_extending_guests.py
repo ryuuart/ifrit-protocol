@@ -341,7 +341,7 @@ def test_a_declared_function_that_cannot_be_hashed_is_asked_again_at_each_descri
         return [shown.pixel(x, y) for x, y in ((20, 20), (2, 2))]
 
     def fresh():
-        return Tree(40, 40, sheet=rule(".dim", opacity=0.9))
+        return Tree(40, 40, stylesheet=rule(".dim", opacity=0.9))
 
     kept = fresh()
     before = drawn(kept)
@@ -372,15 +372,15 @@ def square(**declared):
 
 # Each is what is described, and what the tree is made with, given the function.
 REACHED = {
-    "a rule of the tree": (lambda level: square(classes="x"), lambda level: dict(sheet=rule(".x", fill=level))),
-    "a rule of an element": (lambda level: box(square(classes="x"), sheet=rule(".x", fill=level)), None),
+    "a rule of the tree": (lambda level: square(classes="x"), lambda level: dict(stylesheet=rule(".x", fill=level))),
+    "a rule of an element": (lambda level: box(square(classes="x"), stylesheet=rule(".x", fill=level)), None),
     "a variable": (lambda level: box(square(fill=var("level")), variables={"level": level}), None),
     "a variable past an element with a type of its own": (
         lambda level: box(box(square(fill=var("level")), size=20), variables={"level": level}), None),
     "a variable past an element with one of its own": (
         lambda level: box(box(square(fill=var("level")), variables={"other": 1}), variables={"level": level}), None),
     "a variable a rule states": (lambda level: box(box(square(fill=var("level")), size=20), classes="x"),
-                                 lambda level: dict(sheet=rule(".x", variables={"level": level}))),
+                                 lambda level: dict(stylesheet=rule(".x", variables={"level": level}))),
     "a variable of the surface": (lambda level: square(fill=var("level")), lambda level: dict(variables={"level": level})),
     "a fallback": (lambda level: square(fill=var("level", level)), None),
     "a dictionary": (lambda level: Element(DOT, width=40, height=40, look={"fill": level}), None),
@@ -413,7 +413,7 @@ def test_a_function_that_cannot_be_hashed_is_asked_again_whatever_it_reaches_the
 
 def test_a_shape_fitted_to_a_box_that_is_written_anew_is_the_one_before_until_its_path_is_changed():
     def described(make, path):
-        return box(square(fill="blue", shape=make(path)), sheet=rule(".x", shape=make(path)))
+        return box(square(fill="blue", shape=make(path)), stylesheet=rule(".x", shape=make(path)))
 
     for make in (contain, inscribed, lambda path: contain(path, view_box=(0, 0, 10, 10))):
         path = Path.polygon([(0, 0), (10, 0), (10, 10)])

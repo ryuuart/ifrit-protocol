@@ -16,7 +16,7 @@ not change. ::
     )
 
 Three steps make a frame, with plain values between them. *Style*: each
-element's declarations are resolved, the rules of the sheets in force
+element's declarations are resolved, the rules of the stylesheets in force
 that match it beneath its own keywords, and the type and ink neither
 states coming from the element it is in. *Layout*: the boxes are laid
 out as flex containers, grids and blocks, and every element is given a
@@ -41,13 +41,13 @@ length in the surface's units, and text naming its unit as CSS does:
 element's: an element keeps them as written, each layout states the
 settings it takes, and another layout takes others.
 
-A :class:`Sheet` of rules styles elements the way a style sheet does: an
+A :class:`Stylesheet` of rules styles elements the way a stylesheet does: an
 element carries ``classes``, a :func:`rule` states declarations for the
 elements its selector matches (a kind name, ``*``, classes and
-``:root``), and a sheet given to a tree or to any element applies to it
+``:root``), and a stylesheet given to a tree or to any element applies to it
 and everything in it. ::
 
-    Tree(480, 180, sheet=[rule(":root", family="Inter", size="16pt"), rule(".title", size=32)])
+    Tree(480, 180, stylesheet=[rule(":root", family="Inter", size="16pt"), rule(".title", size=32)])
     text("Signal", classes="title")
 
 A value many declarations share is a variable, CSS's custom property: an
@@ -77,7 +77,7 @@ from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout
 from .placed import Place, Placed
 from .shadow import Shadow
-from .stylesheet import Rule, Sheet, rule
+from .stylesheet import Rule, Stylesheet, rule
 from .span import Span, span
 from .stroke import Stroke
 from .style import INHERITED, PAINT
@@ -85,6 +85,6 @@ from .variable import var
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Counts", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place",
-    "Placed", "Rule", "Shadow", "Sheet", "Span", "Stroke", "box", "canvas", "column", "each", "grid", "image",
+    "Placed", "Rule", "Shadow", "Span", "Stroke", "Stylesheet", "box", "canvas", "column", "each", "grid", "image",
     "linear", "paint", "radial", "row", "rule", "span", "sweep", "text", "var",
 ]

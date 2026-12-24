@@ -1,7 +1,7 @@
 """The pieces a sheet of specimens is framed by: a stage, its sections and figures, a well, a panel, a title card.
 
 A piece is a function from what it says to an element, and states no
-colour, size or distance: it carries a class, and the kit's sheet holds
+colour, size or distance: it carries a class, and the kit's stylesheet holds
 the rules for those classes. A sketch's ``draw`` returns ::
 
     kit.stage(
@@ -9,7 +9,7 @@ the rules for those classes. A sketch's ``draw`` returns ::
             kit.figure(kit.well(square, height=160), label="Plain", code="corner_radius=0"),
             kit.figure(kit.well(rounded, height=160), label="Rounded", code="corner_radius=22"),
         )),
-        title="Corner shapes", sheet=kit.SHEET,
+        title="Corner shapes", stylesheet=kit.STYLESHEET,
     )
 
 A piece's class is its own name, and each line it sets carries the name
@@ -26,7 +26,7 @@ hairline is ruled along is ``.ruled`` beside its own class. A rule after the
 kit's restyles a piece everywhere, and a keyword on one call restyles that
 one::
 
-    kit.stage(content, sheet=[kit.SHEET, rule(".well", border_radius=0), rule(".hairline", display="none")])
+    kit.stage(content, stylesheet=[kit.STYLESHEET, rule(".well", border_radius=0), rule(".hairline", display="none")])
     kit.well(square, height=160, padding=20)
 """
 
@@ -87,7 +87,7 @@ def well(*content: Any, place: str | None = None, **declared: Any) -> Element:
     ``place`` says where elements stand: ``"start"``, ``"center"``,
     ``"end"`` or ``"stretch"``, one word for both directions or two, down
     and then across, as CSS ``place-items`` reads them. Unsaid, it is the
-    sheet's to say.
+    stylesheet's to say.
     """
     if place is not None:
         declared = {**_placed(place), **declared}

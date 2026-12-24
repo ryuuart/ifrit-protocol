@@ -53,7 +53,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-SHEET = [
+STYLESHEET = [
     rule(":root", family=LYRIC["family"], weight=600, letter_spacing=0.2, ink=LABEL, size=11.5),
     rule(".heading", size=24),
     rule(".caption", letter_spacing=0.3),
@@ -72,7 +72,7 @@ def weight(landed, speed):
 @sketch(size=(1020, 520), capture_at=LEAD_IN + LINE * 0.48, duration=LEAD_IN + LINE + HOLD)
 class KaraokeWipe:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=(34, 46), gap=20, sheet=SHEET,
+        self.tree = Tree(*self.context.size, padding=(34, 46), gap=20, stylesheet=STYLESHEET,
                          fill=Gradient.linear(0, 0, 0, 520, [(0.35, ROOM), (1, FLOOR)]))
         self.line = typeset.layout(" ".join(word for word, _ in SUNG), size=46, **LYRIC)
         self.next = typeset.layout(NEXT, size=46 * 0.78, **LYRIC)
