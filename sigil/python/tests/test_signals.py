@@ -706,7 +706,7 @@ def interrupted(number, act):
 
     def step(frame, event, argument):
         nonlocal left
-        if frame.f_code.co_filename != signals.__file__ or frame.f_code.co_name == "__del__":
+        if frame.f_code.co_filename != signals.values.__file__ or frame.f_code.co_name == "__del__":
             return None
         if event in ("call", "line"):
             left -= 1
