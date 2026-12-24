@@ -190,7 +190,7 @@ impl Layout {
             .lines
             .iter()
             .zip(columns.iter().zip(&opened))
-            .map(|(line, ((left, baseline, _), opened))| crate::Line {
+            .map(|(line, ((left, baseline, middle), opened))| crate::Line {
                 text: line.text.clone(),
                 baseline: *baseline,
                 top: line.left,
@@ -199,6 +199,7 @@ impl Layout {
                 width: line.bottom - line.top + 2.0 * opened,
                 ascent: line.ascent,
                 descent: line.descent,
+                middle: *middle,
                 hung: line.hung,
             })
             .collect::<Vec<_>>();

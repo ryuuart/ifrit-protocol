@@ -171,6 +171,7 @@ impl Layout {
         for line in &mut self.lines {
             line.baseline += if self.vertical { across } else { down };
             line.left += across;
+            line.middle += across;
             line.top += down;
             line.bottom += down;
         }
@@ -247,5 +248,27 @@ mod tests {
             assert_eq!(TextBoxEdge::parse(text), None, "{text:?}");
         }
         assert_eq!(TextBoxEdge::parse("auto"), TextBoxEdge::parse("text text"));
+    }
+
+    #[test]
+    fn a_column_cut_back_has_its_lines_where_its_characters_are() {
+        use crate::{TextDecorationLine, WritingMode};
+        // An underline runs along the square of the type, which is as far from
+        // its characters whatever room is cut off beside them.
+        let style = Style {
+            family: crate::testing::HAN_THEN_SANS.into(),
+            size: 10.0,
+            line_height: LineHeight::Multiple(3.0),
+            text_decoration_line: TextDecorationLine::UNDERLINE,
+            ..Style::default()
+        };
+        let own = |text_box_trim| {
+            let own = Paragraph { text_box_trim, writing_mode: WritingMode::VerticalRl, ..Paragraph::new("\u{4e2d}", style.clone()) };
+            let layout = own.layout(&mut crate::testing::fonts());
+            layout.decorations[0].rect.x0 - f64::from(layout.glyphs()[0].x)
+        };
+        for trim in [TextBoxTrim::TrimStart, TextBoxTrim::TrimEnd, TextBoxTrim::TrimBoth] {
+            assert!((own(trim) - own(TextBoxTrim::None)).abs() < 0.01, "{trim:?}");
+        }
     }
 }

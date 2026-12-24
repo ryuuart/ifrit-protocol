@@ -620,7 +620,7 @@ impl Room<'_> {
             // character where wider, with the face's reach above and below
             // the baseline centred down the room.
             let narrowed = if cell.stands == Stands::Combined { (cell.em / own.width).min(1.0) } else { 1.0 };
-            let middle = line.left + line.width / 2.0 + raise;
+            let middle = line.middle + raise;
             let baseline = top + (cell.em + own.ascent - own.descent) / 2.0;
             for glyph in &mut stood.glyphs.glyphs {
                 glyph.x = middle + narrowed * (glyph.x - own.left - own.width / 2.0);

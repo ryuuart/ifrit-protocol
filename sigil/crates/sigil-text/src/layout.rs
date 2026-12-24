@@ -34,6 +34,9 @@ pub struct Line {
     /// left of it. A line with no glyphs has those of the text's own face.
     pub ascent: f32,
     pub descent: f32,
+    /// How far across a column the middle is that its upright characters stand
+    /// in, wherever the edges of its box are.
+    pub(crate) middle: f32,
     /// How much of `width` hangs past the edges the line was set between.
     pub(crate) hung: f32,
 }
@@ -154,6 +157,7 @@ impl Layout {
                 width: metrics.advance - metrics.hanging_advance,
                 ascent: own.0,
                 descent: own.1,
+                middle: 0.0,
                 hung: 0.0,
             });
             let mut reach: Option<(f32, f32)> = None;

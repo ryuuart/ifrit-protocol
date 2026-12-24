@@ -369,7 +369,7 @@ fn bar(line: &Line, vertical: bool, place: Place, start: f32, end: f32) -> Rect 
     if !vertical {
         return Rect::new(start, baseline + from, end, baseline + to);
     }
-    let zero = if place.from_middle { f64::from(line.left) + f64::from(line.width) / 2.0 } else { baseline };
+    let zero = if place.from_middle { f64::from(line.middle) } else { baseline };
     Rect::new(zero - to, start, zero - from, end)
 }
 
