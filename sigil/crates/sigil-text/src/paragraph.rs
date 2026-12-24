@@ -18,7 +18,7 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, HyphenateCharacter, HyphenateLimitChars, InitialLetter, InitialLetterWrap, InlineBox, Layout,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, HyphenateCharacter, HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, InlineBox, Layout,
     OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextAutospace, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
@@ -555,6 +555,12 @@ pub struct Paragraph {
     /// The marks that stand past the edges of the lines, or of the stretches of
     /// a flow. Text whose lines have no edge to be set to hangs none.
     pub hanging_punctuation: HangingPunctuation,
+    /// The most lines one after another that end where a word breaks, and `None`
+    /// for any number. A word that is all there is on its line breaks still.
+    pub hyphenate_limit_lines: Option<usize>,
+    /// How much of a line may be left empty before a word is broken to fill it,
+    /// measured as the line is before it is justified.
+    pub hyphenate_limit_zone: HyphenateLimitZone,
     /// Which lines start in from the edge, and by how much.
     pub text_indent: TextIndent,
     /// How far in the last line of every paragraph of the text starts besides.
@@ -633,7 +639,7 @@ impl Paragraph {
     /// What breaks the lines of the text set to its `width`.
     pub(crate) fn breaking(&self) -> Breaking {
         match self.width {
-            Some(width) if self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none() => Breaking::Chosen(width),
+            Some(width) if self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none() || self.limits_hyphenated_lines() => Breaking::Chosen(width),
             _ if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) => Breaking::Filled,
             _ => Breaking::Parley,
         }

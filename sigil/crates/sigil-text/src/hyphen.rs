@@ -79,6 +79,32 @@ impl HyphenateLimitChars {
     }
 }
 
+/// How much of a line may be left empty before a word is broken to fill it. The
+/// name is that of the CSS `hyphenate-limit-zone` property.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HyphenateLimitZone {
+    /// This much, in the layout's units.
+    Length(f32),
+    /// This many hundredths of the length of the line.
+    Percentage(f32),
+}
+
+impl HyphenateLimitZone {
+    /// It in a line so `long`.
+    pub(crate) fn of(self, long: f32) -> f32 {
+        match self {
+            Self::Length(length) => length,
+            Self::Percentage(percentage) => long * percentage / 100.0,
+        }
+    }
+}
+
+impl Default for HyphenateLimitZone {
+    fn default() -> Self {
+        Self::Length(0.0)
+    }
+}
+
 /// The hyphens a line may end in, the one a face is asked for first ahead.
 const HYPHENS: [char; 2] = ['\u{2010}', '-'];
 
@@ -98,6 +124,12 @@ pub(crate) struct Hyphen {
 }
 
 impl Paragraph {
+    /// Whether a line that ends where a word breaks may have to end sooner for
+    /// what is said of its lines.
+    pub(crate) fn limits_hyphenated_lines(&self) -> bool {
+        (self.hyphenate_limit_lines.is_some() || self.hyphenate_limit_zone.of(1.0) > 0.0) && self.text.contains(SOFT_HYPHEN)
+    }
+
     /// Whether some of its words may not break wherever they have a soft hyphen.
     pub(crate) fn limits_hyphens(&self) -> bool {
         let limits = |stated: HyphenateLimitChars| stated != HyphenateLimitChars::default();

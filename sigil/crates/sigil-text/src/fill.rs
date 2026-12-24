@@ -35,7 +35,11 @@ impl Paragraph {
         let mut round = Round { initials: &initials, ..Round::default() };
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
             let mut dues = Vec::new();
-            let plain = self.last_line_indent == 0.0 && self.hanging_punctuation.is_none() && besides.is_empty() && initials.is_empty();
+            let plain = self.last_line_indent == 0.0
+                && self.hanging_punctuation.is_none()
+                && !self.limits_hyphenated_lines()
+                && besides.is_empty()
+                && initials.is_empty();
             if plain && !shaped.is_adjusted(Some(flow.width())) {
                 let set = shaped.unbroken(self);
                 let room = self.fill(set, None, &besides, (&mut dues, &mut kept), &mut round, flow);

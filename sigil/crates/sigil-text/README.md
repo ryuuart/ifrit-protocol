@@ -476,6 +476,13 @@ name of the CSS property. `None` for any of the three, which is CSS's `auto`,
 limits nothing. It holds for every soft hyphen of the text, whoever put it there;
 a browser breaks a word its author hyphenated whatever its limits are.
 
+`Paragraph::hyphenate_limit_lines` is the most lines one after another that end
+where a word breaks, and `Paragraph::hyphenate_limit_zone` how much of a line may
+be left empty rather than break a word to fill it, a length or a percentage of the
+line, again by the names in CSS. A line that may not end where a word breaks ends
+before that word, however the breaks are chosen and in a flow as well. A word that
+is all there is on its line breaks still, for no line would hold it.
+
 `hyphenate(text, language)` returns the text with a soft hyphen at every
 place the language's rules let a word break. The language is a tag such
 as `en-us`, `en-gb`, `de-1996` or `fr`; the rules for each ship inside
