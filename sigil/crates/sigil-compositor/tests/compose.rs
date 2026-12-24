@@ -895,3 +895,34 @@ fn a_small_surface_that_keeps_changing_takes_no_more_room_on_its_page() {
     assert_eq!(asked.borrow().len(), 20);
     assert_eq!(pages.len(), 1);
 }
+
+#[test]
+fn a_texture_that_holds_blue_first_is_read_as_red_first() {
+    let Some(bench) = Bench::new(1, 1) else { return };
+    let texture = bench.gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("blue first"),
+        size: wgpu::Extent3d {
+            width: 2,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Bgra8Unorm,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    // An opaque orange, and the same half seen, its colour multiplied by its alpha.
+    bench.gpu.queue.write_texture(
+        texture.as_image_copy(),
+        &[0, 128, 255, 255, 0, 64, 128, 128],
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(8),
+            rows_per_image: None,
+        },
+        texture.size(),
+    );
+    assert_eq!(bench.gpu.read(&texture).unwrap(), [255, 128, 0, 255, 255, 128, 0, 128]);
+}
