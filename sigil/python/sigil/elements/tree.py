@@ -322,10 +322,11 @@ class Tree:
         self.width = float(width)
         self.height = float(height)
         self.layout = BoxLayout() if layout is None else layout
-        taken = sorted(INHERITED & self.layout.settings().keys())
+        taken = sorted(style.TAKEN & self.layout.settings().keys())
         if taken:
             raise TypeError(f"{type(self.layout).__name__} names a setting {', '.join(taken)}, which every element "
-                            f"already declares for the type and ink of its text: the setting needs another name")
+                            f"already declares for its painting or its text or is given itself, so nothing stated by "
+                            f"that name would reach the layout: the setting needs another name")
         # Refused here, where they were written, if the layout does not take them.
         surface = box(**declared)
         matched = (sheets.UNMATCHED if surface.sheet is None

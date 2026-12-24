@@ -1,7 +1,7 @@
 """Layouts of a sketch's own: what a tree tells one, what it takes from one, and what it refuses of one."""
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, make_dataclass
 
 import numpy
 import pytest
@@ -279,3 +279,35 @@ def test_a_settings_object_states_the_fields_that_are_not_what_they_are_when_uns
     tree = Tree(100, 100, layout=Marked(), mark="surface", sheet=[rule(".x", mark="rule")])
     tree.render(box(key="a", classes="x", layout=Marked.Settings("object")))
     assert tree.find("a").settings.mark == "object"
+
+
+def test_a_layout_with_a_setting_every_element_takes_for_itself_is_refused_by_the_tree_naming_both():
+    for name in ("rotate", "fill", "opacity", "size", "ink", "key", "paint", "content", "classes", "sheet", "layout",
+                 "options", "border", "border_left", "border_color", "outline", "transition", "starting_style"):
+        class Fan(Placing):
+            Settings = make_dataclass("Settings", [(name, object, None), ("span", float, 1.0)], frozen=True)
+
+        with pytest.raises(TypeError, match=f"^Fan names a setting {name}, which every element already declares"):
+            Tree(100, 100, layout=Fan())
+
+
+def test_a_layout_of_a_sketchs_own_may_have_any_setting_that_not_every_element_takes_for_itself():
+    class Fan(Placing):
+        @dataclass(frozen=True)
+        class Settings:
+            border_width: object = 0.0
+            border_left_width: object = None
+            overflow: str | None = None
+            indent: float = 0.0
+            fit: str = ""
+
+    tree = Tree(100, 100, layout=Fan())
+    tree.render(box(key="a", border_width=2, border_left_width=3, overflow="hidden", indent=4, fit="tight"))
+    assert tree.find("a").settings == Fan.Settings(2, 3, "hidden", 4, "tight")
+
+    # One a kind has for its own is the kind's by keyword, and the layout's in its settings object.
+    class Fitted(Kind):
+        declares = PAINT | {"fit"}
+
+    tree.render(Element(Fitted(), key="a", fit="cover", layout=Fan.Settings(fit="tight")))
+    assert tree.find("a").own["fit"] == "cover" and tree.find("a").settings.fit == "tight"

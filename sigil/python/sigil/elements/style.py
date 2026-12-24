@@ -62,7 +62,7 @@ from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TYPE", "bound", "declarations", "in_units", "overlaid",
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TAKEN", "TYPE", "bound", "declarations", "in_units", "overlaid",
            "read", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
@@ -108,6 +108,13 @@ _GIVEN = {
     "classes": "they are the names a selector matches the element by",
     "sheet": "it is the rules that apply to the element and everything in it",
 }
+
+#: The names an element of any kind takes for itself, so that nothing it
+#: states by one reaches its layout: its paint and its type, how they
+#: change, what states several of them at once, and what it is given
+#: beside its declarations.
+TAKEN = (PAINT | INHERITED | transition.NAMES | {"transition"} | _GIVEN.keys()
+         | (border.JOINED - {f"border_{side}_width" for side in border.SIDES}))
 
 # What text(...) takes beside its parts and its declarations: how the text
 # is broken into lines and set, which no rule states.
