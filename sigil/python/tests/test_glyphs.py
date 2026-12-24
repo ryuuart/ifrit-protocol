@@ -75,9 +75,9 @@ def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
         pieces = glyphs.split(layout)
         for piece in pieces:
             for glyph in piece.glyphs:
-                _, top, _, bottom = layout.outline(glyph).bounds()
+                _, top, _, height = layout.outline(glyph).bounds()
                 foot = piece.bounds.y + piece.bounds.height
-                assert piece.bounds.y <= glyph.y + top and glyph.y + bottom <= foot, content
+                assert piece.bounds.y <= glyph.y + top and glyph.y + top + height <= foot, content
         return [(round(piece.bounds.y, 3), round(piece.bounds.height, 3)) for piece in pieces]
 
     # Upright characters are a whole size each, and the letters on their side between them as long as they are.
@@ -147,9 +147,9 @@ def test_the_box_of_every_piece_of_a_column_holds_its_letters(instrument):
                            ("\u4e2d\ufffca\u4e2d", dict(inline_boxes=box, **justified))):
         for piece in pieces(content, **style):
             for glyph in piece.glyphs:
-                _, top, _, bottom = piece.layout.outline(glyph).bounds()
+                _, top, _, height = piece.layout.outline(glyph).bounds()
                 foot = piece.bounds.y + piece.bounds.height
-                assert piece.bounds.y <= glyph.y + top and glyph.y + bottom <= foot, (content, style)
+                assert piece.bounds.y <= glyph.y + top and glyph.y + top + height <= foot, (content, style)
 
 
 def test_a_turn_or_a_lean_that_is_no_angle_is_refused_by_name():

@@ -294,7 +294,7 @@ class Flows:
         place = text.place
         area = Area(kept[1], across - left - place.border[3] - place.padding[3],
                     down - top - place.border[0] - place.padding[0])
-        x0, y0, x1, y1 = area.bounds
+        x0, y0, x1, y1 = area.edges
         width, height = inner(text)
         if x0 < width and x1 > 0.0 and y1 > 0.0 and y0 < height:
             found.setdefault(text, []).append(area)

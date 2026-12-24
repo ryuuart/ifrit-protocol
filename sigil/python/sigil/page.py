@@ -119,7 +119,7 @@ class Ref:
         """``(x, y, width, height)`` of the element's border box on the page, once laid out."""
         if self._node is None:
             return None
-        return _box(self._page.bounds(self._node))
+        return self._page.bounds(self._node)
 
     def style(self, property: str) -> str:
         """What a CSS property resolved to on the element, as CSS text."""
@@ -302,14 +302,6 @@ class _Mounted:
         self.node = node
         self.source = source
         self.children: list[_Mounted] = []
-
-
-def _box(edges) -> tuple[float, float, float, float] | None:
-    """Left, top, right and bottom edges as ``(x, y, width, height)``."""
-    if edges is None:
-        return None
-    left, top, right, bottom = edges
-    return (left, top, right - left, bottom - top)
 
 
 def _identity(source) -> tuple[bool, object]:
@@ -518,7 +510,7 @@ class Page:
         # What a maker the page shows is painted by: the frame at work, or with none one at the page's own time.
         painter = Painter.current(self._time)
         for mounted in self._canvases(self._mounted):
-            bounds = _box(self._native.bounds(mounted.node))
+            bounds = self._native.bounds(mounted.node)
             if bounds is None or bounds[2] <= 0 or bounds[3] <= 0:
                 continue
             graphics = Graphics(bounds[2], bounds[3])
@@ -568,7 +560,7 @@ class Page:
         """``(x, y, width, height)`` of the first element a CSS selector matches."""
         self._lay_out()
         node = self._native.query(selector)
-        return None if node is None else _box(self._native.bounds(node))
+        return None if node is None else self._native.bounds(node)
 
     def style(self, selector: str, property: str) -> str | None:
         """What a property resolved to on the first element a selector matches."""

@@ -62,9 +62,9 @@ def corner_shape(name: str, value) -> str | float | tuple:
 
 def fitted(path: _native.Path, width: float, height: float) -> _native.Path:
     """``path`` stretched until its own bounds lie on a box ``width`` by ``height`` whose corner is the origin."""
-    left, top, right, bottom = path.bounds()
-    across = width / (right - left) if right > left else 1.0
-    down = height / (bottom - top) if bottom > top else 1.0
+    left, top, wide, high = path.bounds()
+    across = width / wide if wide > 0.0 else 1.0
+    down = height / high if high > 0.0 else 1.0
     return path.transformed([across, 0.0, 0.0, down, -left * across, -top * down])
 
 

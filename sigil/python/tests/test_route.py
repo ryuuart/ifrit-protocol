@@ -147,7 +147,8 @@ def test_a_straight_wire_and_an_arc_run_from_middle_to_middle_and_show_between_t
     level = (0, 0, 40, 40), (200, 0, 40, 40)
     up, down = (route.wire(*level, kind="arc", bend=bend).bounds() for bend in (0.2, -0.2))
     # Bowed clockwise from left to right is bowed upwards, by its share of the length.
-    assert up[1] == pytest.approx(20 - 0.2 * 200, abs=0.01) and down[3] == pytest.approx(20 + 0.2 * 200, abs=0.01)
+    assert up[1] == pytest.approx(20 - 0.2 * 200,
+                                  abs=0.01) and sum(down[1::2]) == pytest.approx(20 + 0.2 * 200, abs=0.01)
     for end, (x, y, width, height) in zip(ends(route.wire(*level, kind="arc")), level):
         assert max(abs(end.x - x - width / 2) / width, abs(end.y - y - height / 2) / height) == pytest.approx(0.5)
     assert route.wire(*level, kind="arc", bend=0).length() == route.wire(*level, kind="straight").length() == 160

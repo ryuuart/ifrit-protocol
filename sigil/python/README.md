@@ -448,7 +448,8 @@ A `sigil.Path` is built by its makers (`rect`, `circle`, `ellipse`,
 every one refuses a number that is not finite by the name of its argument.
 It answers what it is made of: `path.length()` and
 `path.point_at_length(distance)`, the place that far along it and its
-heading, `path.subpaths()`, each a path of its own, `path.is_closed()`,
+heading, `path.bounds()`, the `(x, y, width, height)` of the box round it,
+`path.subpaths()`, each a path of its own, `path.is_closed()`,
 `path.segments()`, SVG's letters with their numbers, and
 `path.points(tolerance)`, the corners of the straight lines that stand for
 its curves. `path.contains(x, y)` says whether a point is in the area it

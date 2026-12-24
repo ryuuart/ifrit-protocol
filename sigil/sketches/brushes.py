@@ -92,10 +92,10 @@ def unfinished(graphics, line):
 
 
 def crossing(graphics, line):
-    left, top, right, bottom = line.bounds()
-    middle = (top + bottom) / 2
+    left, top, width, height = line.bounds()
+    middle = top + height / 2
     for step, color in enumerate(("#e08a1e", "#2d6fa8", "#c23b2c")):
-        x = left + step * (right - left) / 3
+        x = left + step * width / 3
         loop = Path()
         loop.move_to(x, middle + 34)
         loop.bezier_curve_to(x + 210, middle - 80, x - 90, middle - 80, x + 116, middle + 34)
@@ -139,8 +139,8 @@ def aside(graphics, line):
 
 
 def petals(line):
-    left, top, right, bottom = line.bounds()
-    return [shapes.blob(seed, radius=42, x=left + 62 + seed * 142, y=(top + bottom) / 2) for seed in range(3)]
+    left, top, _, height = line.bounds()
+    return [shapes.blob(seed, radius=42, x=left + 62 + seed * 142, y=top + height / 2) for seed in range(3)]
 
 
 def hatched(graphics, line):
@@ -157,8 +157,8 @@ def flooded(graphics, line):
 
 
 def banded(graphics, line):
-    left, _, right, _ = line.bounds()
-    graphics.fill(Gradient.linear(left, 0, right, 0, [((0.76, 0.23, 0.17, 1), 0), ((0.88, 0.54, 0.12, 1), 0.5),
+    left, _, width, _ = line.bounds()
+    graphics.fill(Gradient.linear(left, 0, left + width, 0, [((0.76, 0.23, 0.17, 1), 0), ((0.88, 0.54, 0.12, 1), 0.5),
                                                       ((0.18, 0.44, 0.66, 1), 1)]))
     graphics.path(brush.ribbon(line, (0, 40, 14, 34, 0)))
 

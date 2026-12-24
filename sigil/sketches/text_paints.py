@@ -233,11 +233,11 @@ STYLESHEET = [
 def inked(ink, **setting):
     """Text whose ink is laid from its first cap top to its last baseline, across its widest line."""
     face = {name: setting[name] for name in ("font_family", "font_size", "font_weight") if name in setting}
-    _, high, _, low = layout("H", **face).outline().bounds()
+    *_, height = layout("H", **face).outline().bounds()
     setting = layout(**setting)
     left = min(line.left for line in setting.lines)
     right = max(line.left + line.width for line in setting.lines)
-    top, bottom = setting.lines[0].baseline - (low - high), setting.lines[-1].baseline
+    top, bottom = setting.lines[0].baseline - height, setting.lines[-1].baseline
     paint = ink(left, top, right - left, bottom - top)
 
     def draw(graphics):

@@ -186,14 +186,14 @@ def cast_path(graphics: Graphics, shadows, path: _native.Path) -> None:
     Each is the outline moved and blurred, confined to what lies outside
     the outline where it stands.
     """
-    left, top, right, bottom = path.bounds()
+    left, top, width, height = path.bounds()
     against = hole(path)
     for shadow in reversed(shadows):
         if shadow.inset:
             continue
         _unspread(shadow)
         reach = 3.0 * shadow.std_deviation + abs(shadow.x) + abs(shadow.y) + 1.0
-        outside = _native.Path.rect(left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach)
+        outside = _native.Path.rect(left - reach, top - reach, width + 2 * reach, height + 2 * reach)
         outside.extend(against)
         with graphics.state(), graphics.layer(clip=outside):
             graphics.no_stroke()
@@ -209,14 +209,14 @@ def cast_inset_path(graphics: Graphics, shadows, path: _native.Path) -> None:
     Each is everything but the outline moved, blurred, and confined to the
     outline where it stands.
     """
-    left, top, right, bottom = path.bounds()
+    left, top, width, height = path.bounds()
     against = hole(path)
     for shadow in reversed(shadows):
         if not shadow.inset:
             continue
         _unspread(shadow)
         reach = 3.0 * shadow.std_deviation + abs(shadow.x) + abs(shadow.y) + 1.0
-        frame = _native.Path.rect(left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach)
+        frame = _native.Path.rect(left - reach, top - reach, width + 2 * reach, height + 2 * reach)
         frame.extend(against.transformed([1.0, 0.0, 0.0, 1.0, shadow.x, shadow.y]))
         with graphics.state(), graphics.layer(clip=path):
             graphics.no_stroke()

@@ -698,15 +698,16 @@ impl Picture {
         self.inner.append(&other.inner, affine(transform));
     }
 
-    /// A rectangle `(left, top, right, bottom)` in the picture's units
-    /// outside which drawing it changes no pixel, at any scale, or `None`
-    /// when it changes none. It may be larger than the ink, never smaller;
-    /// a side is infinite where the picture can change pixels without
-    /// bound. Worked out once, and kept until the picture changes.
+    /// A rectangle `(x, y, width, height)` in the picture's units outside
+    /// which drawing it changes no pixel, at any scale, or `None` when it
+    /// changes none. It may be larger than the ink, never smaller. Where the
+    /// picture can change pixels without bound the width and the height are
+    /// infinite, and all of that way is within it whatever `x` and `y` are.
+    /// Worked out once, and kept until the picture changes.
     fn ink_bounds(&self) -> Option<(f64, f64, f64, f64)> {
         self.inner
             .ink_bounds()
-            .map(|bounds| (bounds.x0, bounds.y0, bounds.x1, bounds.y1))
+            .map(|bounds| (bounds.x0, bounds.y0, bounds.width(), bounds.height()))
     }
 
     /// What the picture drawn alone into a texture is, at `scale` pixels a

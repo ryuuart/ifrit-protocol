@@ -235,12 +235,12 @@ def test_a_hatching_is_lines_a_brush_paints_inside_a_region():
 
 
 def test_a_ribbon_is_a_path_as_wide_as_the_hand_says():
-    assert brush.ribbon(LINE, 20).bounds() == (40, 40, 160, 60)
-    assert brush.ribbon(LINE, 20, width_by=Drive("pressure"), pressure=0.5).bounds() == (40, 45, 160, 55)
+    assert brush.ribbon(LINE, 20).bounds() == (40, 40, 120, 20)
+    assert brush.ribbon(LINE, 20, width_by=Drive("pressure"), pressure=0.5).bounds() == (40, 45, 120, 10)
     leaf = brush.ribbon(LINE, (0, 20, 0))
     assert leaf.contains(100, 41) and not leaf.contains(45, 45) and leaf.contains(41, 50)
     assert brush.ribbon(LINE, (0, 20, 0), at=(0, 5, 120)).contains(45, 41)
-    assert brush.ribbon(LINE, 20, end=0.5).bounds() == (40, 40, 100, 60)
+    assert brush.ribbon(LINE, 20, end=0.5).bounds() == (40, 40, 60, 20)
     with pytest.raises(ValueError, match="'width_by' reads neither"):
         brush.ribbon(LINE, 20, width_by=Drive("random"))
     with pytest.raises(TypeError, match="'width_by' is a Drive"):

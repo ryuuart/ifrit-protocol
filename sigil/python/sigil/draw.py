@@ -657,7 +657,8 @@ class Graphics:
             return
         self.scale(width / across, height / down)
         ink = picture.ink_bounds()
-        within = ink is None or (ink[0] >= 0.0 and ink[1] >= 0.0 and ink[2] <= across and ink[3] <= down)
+        within = ink is None or (ink[0] >= 0.0 and ink[1] >= 0.0 and ink[0] + ink[2] <= across
+                                 and ink[1] + ink[3] <= down)
         # One a texture of it could stand for reads nothing of what is beneath it.
         if within and picture.alone(1.0) is not None:
             self.draw(picture)

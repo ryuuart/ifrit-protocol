@@ -159,15 +159,15 @@ _SHAPES = {"circle": _circle, "ellipse": _ellipse, "inset": _inset, "polygon": _
 class Standoff:
     """An area text keeps clear of, from the top left corner of the element's border box.
 
-    ``bounds`` is ``(left, top, right, bottom)``. ``path`` is the shape
+    ``edges`` is ``(left, top, right, bottom)``. ``path`` is the shape
     where the area is no rectangle, and ``margin`` how much more is kept
     clear round it. Two are the same area only when they are one object.
     """
 
-    __slots__ = ("bounds", "path", "margin")
+    __slots__ = ("edges", "path", "margin")
 
-    def __init__(self, bounds: tuple[float, float, float, float], path=None, margin: float = 0.0):
-        self.bounds, self.path, self.margin = bounds, path, margin
+    def __init__(self, edges: tuple[float, float, float, float], path=None, margin: float = 0.0):
+        self.edges, self.path, self.margin = edges, path, margin
 
 
 _MARGINS = ("margin_top", "margin_right", "margin_bottom", "margin_left")
@@ -226,8 +226,8 @@ def _made(placed, side: str, around: tuple, stated, margin: float) -> Standoff:
                          FAR if side in ("right", "both") else room[2], room[3]))
     path = _shape(placed, stated, room)
     if side == "none":
-        x0, y0, x1, y1 = path.bounds()
-        return Standoff((x0 - margin, y0 - margin, x1 + margin, y1 + margin), path, margin)
+        x, y, wide, high = path.bounds()
+        return Standoff((x - margin, y - margin, x + wide + margin, y + high + margin), path, margin)
     return _closed(path, margin, side, room)
 
 
@@ -265,9 +265,9 @@ _OPEN = 4.0
 
 def _closed(path: _native.Path, margin: float, side: str, room: tuple) -> Standoff:
     """A shape with all of one side of it closed too, kept inside ``room``, the element's box with its margins."""
-    x0, y0, x1, y1 = path.bounds()
-    top, bottom = max(room[1], y0 - margin), min(room[3], y1 + margin)
-    left, wide = x0 - margin - _OPEN, x1 - x0 + 2.0 * (margin + _OPEN)
+    x, y, wide, high = path.bounds()
+    top, bottom = max(room[1], y - margin), min(room[3], y + high + margin)
+    left, wide = x - margin - _OPEN, wide + 2.0 * (margin + _OPEN)
     if bottom <= top:
         return Standoff((0.0, top, 0.0, top))
     flow = _native.Flow(wide)
@@ -286,5 +286,5 @@ def _closed(path: _native.Path, margin: float, side: str, room: tuple) -> Stando
             reach = max(reach, x) if side == "left" else min(reach, x)
         edge += [(x, top + y), (x, top + y + deep)]
         y += deep
-    bounds = (away, top, reach, bottom) if side == "left" else (reach, top, away, bottom)
-    return Standoff(bounds, _native.Path.polygon([(away, top), *edge, (away, bottom)]))
+    edges = (away, top, reach, bottom) if side == "left" else (reach, top, away, bottom)
+    return Standoff(edges, _native.Path.polygon([(away, top), *edge, (away, bottom)]))

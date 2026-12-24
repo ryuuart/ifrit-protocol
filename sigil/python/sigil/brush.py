@@ -284,10 +284,9 @@ def fill(graphics: Graphics, region: Path, brush: Brush, *, color: Color | None 
     if not 0.0 <= number("edge", edge) <= 1.0:
         raise ValueError(f"'edge' is from 0 to 1, not {edge}")
     along = read_angle("angle", angle)
-    across = region.transformed((math.cos(along), -math.sin(along), math.sin(along), math.cos(along), 0, 0)).bounds()
+    *_, high = region.transformed((math.cos(along), -math.sin(along), math.sin(along), math.cos(along), 0, 0)).bounds()
     # As many as leave no gap, evenly from one side of the region to the other. Two spacings
     # that are alike stand from the region's own edge, and so move with it.
-    high = across[3] - across[1]
     apart = high / max(1, math.ceil(high / (_breadth(brush, along) * _OVERLAP))) or brush.size
     strokes = hatch(region, (apart, apart), angle=along, jitter=_LEAN, seed=seed, fill_rule=fill_rule)
     _lay_on(graphics, brush, dabs(strokes, brush, seed=seed, pressure=1.0), colored, clip=region, fill_rule=fill_rule)
@@ -310,8 +309,8 @@ def _breadth(brush: Brush, along: float) -> float:
         shape = Path.rect(-tip.width / longer / 2, -tip.height / longer / 2, tip.width / longer, tip.height / longer)
     turned = read_angle("rotate", brush.rotate) - (0.0 if brush.follow else along)
     sine, cosine = math.sin(turned), math.cos(turned)
-    _, top, _, bottom = shape.transformed((cosine, sine, -sine * brush.roundness, cosine * brush.roundness, 0, 0)).bounds()
-    return brush.size * max(brush.dab * (bottom - top), _THINNEST)
+    *_, high = shape.transformed((cosine, sine, -sine * brush.roundness, cosine * brush.roundness, 0, 0)).bounds()
+    return brush.size * max(brush.dab * high, _THINNEST)
 
 
 #: How far each end of a stroke of a fill leans, as a share of how far one is from the next.
@@ -451,12 +450,12 @@ def _soft(hardness: float) -> Graphics:
 
 def _centred(tip: Path) -> Path:
     """A path moved so its middle is the origin and scaled so its longer side is one unit."""
-    left, top, right, bottom = tip.bounds()
-    longer = max(right - left, bottom - top)
+    left, top, width, height = tip.bounds()
+    longer = max(width, height)
     if not longer > 0.0:
         raise ValueError("the 'tip' of a brush is a path that covers something")
     scale = 1 / longer
-    return tip.transformed((scale, 0, 0, scale, -scale * (left + right) / 2, -scale * (top + bottom) / 2))
+    return tip.transformed((scale, 0, 0, scale, -scale * (left + width / 2), -scale * (top + height / 2)))
 
 
 def _drives(name: str, value: object) -> tuple[Drive, ...]:

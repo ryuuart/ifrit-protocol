@@ -32,9 +32,13 @@ def test_a_picture_answers_where_it_can_leave_ink_as_it_is_added_to():
     pen.fill("#ff0000")
     pen.rect(10, 20, 30, 40)
     picture = pen.finish()
-    assert picture.ink_bounds() == (10, 20, 40, 60)
+    assert picture.ink_bounds() == (10, 20, 30, 40)
     picture.append(picture.copy(), [1, 0, 0, 1, 100, 0])
-    assert picture.ink_bounds() == (10, 20, 140, 60)
+    assert picture.ink_bounds() == (10, 20, 130, 40)
+    # A layer kept only where it covers what is beneath it wipes the rest, however far that goes.
+    with pen.layer(blend_mode="source-in"):
+        pen.rect(10, 20, 30, 40)
+    assert pen.finish().ink_bounds()[2:] == (math.inf, math.inf)
 
 
 def test_clear_wipes_the_surface_and_its_placement_but_not_its_paint():

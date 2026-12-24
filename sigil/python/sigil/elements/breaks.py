@@ -50,7 +50,7 @@ class Frame(NamedTuple):
         """The frame as a flow, with what each area takes of it cut out."""
         flow = Flow(self.width, None if self.height is None else self.height + SLACK)
         for area in self.areas:
-            left, top, right, bottom = area.bounds
+            left, top, right, bottom = area.edges
             if (right <= self.x or left >= self.x + self.width or bottom <= 0.0
                     or self.height is not None and top >= self.height):
                 continue

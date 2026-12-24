@@ -160,8 +160,8 @@ def test_an_outline_is_a_path_that_fills_where_the_glyphs_do(instrument):
     report = sigil.compare_images(render_cpu(drawn.finish(), 40, 40), render_cpu(outlined, 40, 40))
     assert report["content"]["max"] <= 8 and report["clear"]["max"] == 0
 
-    left, top, right, bottom = layout.outline(layout.glyphs[1]).bounds()
-    assert 0 <= left < right <= 12 and top < 0 <= bottom + 0.01
+    left, top, width, height = layout.outline(layout.glyphs[1]).bounds()
+    assert 0 <= left < left + width <= 12 and top < 0 <= top + height + 0.01
     with pytest.raises(ValueError, match="by its run and index, or of the whole layout"):
         layout._native.outline(0)
 
@@ -443,8 +443,8 @@ def test_a_box_is_trimmed_to_the_letters_in_it(instrument):
         return text.layout("H\nH", font_size=10, font_family=instrument, line_height=3, **options)
 
     plain, letters = seated(), seated(text_box_trim="trim-both", text_box_edge="cap alphabetic")
-    top, bottom = letters.outline().bounds()[1], letters.outline().bounds()[3]
-    assert (round(top, 3), round(bottom - letters.height, 3)) == (0, 0)
+    _, top, _, height = letters.outline().bounds()
+    assert (round(top, 3), round(height - letters.height, 3)) == (0, 0)
     assert letters.lines[1].baseline - letters.lines[0].baseline == 30
     line = plain.lines[0]
     assert seated(text_box_trim="trim-start").height == plain.height - (line.baseline - line.ascent)

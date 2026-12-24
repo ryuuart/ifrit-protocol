@@ -147,8 +147,8 @@ def test_a_result_fills_the_same_by_either_rule():
 
 
 def test_an_offset_moves_the_edge_out_and_in():
-    assert paths.offset(ONE, 2).bounds() == pytest.approx((-2, -2, 12, 12))
-    assert paths.offset(ONE, -2).bounds() == pytest.approx((2, 2, 8, 8))
+    assert paths.offset(ONE, 2).bounds() == pytest.approx((-2, -2, 14, 14))
+    assert paths.offset(ONE, -2).bounds() == pytest.approx((2, 2, 6, 6))
     assert paths.offset(ONE, 2, linejoin="round").area() == pytest.approx(180 + 4 * math.pi, rel=1e-3)
     assert paths.offset(ONE, 2, miterlimit=1).area() == pytest.approx(paths.offset(ONE, 2, linejoin="bevel").area())
     assert paths.offset(ONE, -6) == Path()
@@ -172,7 +172,7 @@ def test_a_line_is_moved_sideways_by_a_distance_a_run_or_a_function_of_the_way_a
 
 def test_a_path_moved_sideways_is_cut_off_inside_a_corner_and_goes_round_it_outside():
     inner, outer = paths.displace(Path.rect(0, 0, 10, 10), -2), paths.displace(Path.rect(0, 0, 10, 10), 2)
-    assert inner.is_closed() and inner.bounds() == pytest.approx((2, 2, 8, 8)) and len(inner.points()) == 4
+    assert inner.is_closed() and inner.bounds() == pytest.approx((2, 2, 6, 6)) and len(inner.points()) == 4
     assert outer.area() == pytest.approx(180 + 4 * math.pi, rel=1e-3)
 
 
@@ -202,9 +202,9 @@ def test_two_paths_say_which_is_over_and_where():
     assert (crossing.first, crossing.second) == (crossing.over, crossing.under)
     assert (crossing.over.share, crossing.under.share) == (pytest.approx(0.4), pytest.approx(0.5))
     # The stretch runs past the area it is drawn inside, which is a little wider than the line.
-    left, _, right, _ = crossing.over.patch.bounds()
-    begins, _, ends, _ = crossing.under.area.bounds()
-    assert left < begins < 35 and right > ends > 45
+    left, _, long, _ = crossing.over.patch.bounds()
+    begins, _, wide, _ = crossing.under.area.bounds()
+    assert left < begins < 35 and left + long > begins + wide > 45
 
 
 def test_a_rule_says_what_the_lower_strand_does_at_each_crossing():

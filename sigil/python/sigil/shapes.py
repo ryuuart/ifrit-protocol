@@ -526,8 +526,7 @@ def contain(path: Path, *, view_box: tuple[float, float, float, float] | None = 
 
 def _contained(width: float, height: float, path: Path, view_box: tuple[float, float, float, float] | None) -> Path:
     if view_box is None:
-        left, top, right, bottom = path.bounds()
-        view_box = left, top, right - left, bottom - top
+        view_box = path.bounds()
     return _fitted(path, view_box, (0.0, 0.0, width, height), "contain")
 
 

@@ -179,7 +179,7 @@ def test_a_curve_is_projected_where_a_camera_sees_it():
     # From straight in front, a unit at the target is a hundredth of a picture that shows a hundred of them.
     line = curves.curve([(-10, 0, 0), (10, 20, 0)])
     for seen in (fit_camera(100), camera((0, 0, 50), orthographic=100)):
-        assert curves.project(line, seen, 400, 200).bounds() == pytest.approx((180, 60, 220, 100), abs=1e-3)
+        assert curves.project(line, seen, 400, 200).bounds() == pytest.approx((180, 60, 40, 40), abs=1e-3)
     # What passes the camera is left out on both sides of it, and what is all behind it wholly.
     assert curves.project(line, camera((0, 0, -5), (0, 0, -9)), 400, 200).to_svg() == ""
     through = curves.curve([(1, 0, -9), (1, 0, 9), (-1, 0, 9), (-1, 0, -9)], tension=1)

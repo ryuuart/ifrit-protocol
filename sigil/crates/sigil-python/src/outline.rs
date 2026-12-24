@@ -181,10 +181,10 @@ impl Path {
         Ok(())
     }
 
-    /// The path's bounding box as `(left, top, right, bottom)`.
+    /// The path's bounding box as `(x, y, width, height)`.
     fn bounds(&self) -> (f64, f64, f64, f64) {
         let bounds = self.inner.bounding_box();
-        (bounds.x0, bounds.y0, bounds.x1, bounds.y1)
+        (bounds.x0, bounds.y0, bounds.width(), bounds.height())
     }
 
     fn transformed(&self, transform: [f64; 6]) -> PyResult<Self> {

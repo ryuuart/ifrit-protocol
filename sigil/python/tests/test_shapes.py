@@ -46,16 +46,16 @@ def test_a_closed_shape_is_closed_and_a_line_is_open():
 
 
 def test_the_basic_shapes_lie_where_css_puts_them():
-    assert shapes.circle(radius=5, x=10, y=20).bounds() == pytest.approx((5, 15, 15, 25))
-    assert shapes.ellipse(radius_x=5, radius_y=2, x=10, y=20).bounds() == pytest.approx((5, 18, 15, 22))
-    assert shapes.xywh(10, 20, 30, 40).bounds() == (10, 20, 40, 60)
+    assert shapes.circle(radius=5, x=10, y=20).bounds() == pytest.approx((5, 15, 10, 10))
+    assert shapes.ellipse(radius_x=5, radius_y=2, x=10, y=20).bounds() == pytest.approx((5, 18, 10, 4))
+    assert shapes.xywh(10, 20, 30, 40).bounds() == (10, 20, 30, 40)
     assert shapes.rect(top=20, right=40, bottom=60, left=10) == shapes.xywh(10, 20, 30, 40)
-    assert shapes.inset(100, 80, 10).bounds() == (10, 10, 90, 70)
-    assert shapes.inset(100, 80, (10, 20)).bounds() == (20, 10, 80, 70)
-    assert shapes.inset(100, 80, (1, 2, 3)).bounds() == (2, 1, 98, 77)
-    assert shapes.inset(100, 80, (1, 2, 3, 4)).bounds() == (4, 1, 98, 77)
+    assert shapes.inset(100, 80, 10).bounds() == (10, 10, 80, 60)
+    assert shapes.inset(100, 80, (10, 20)).bounds() == (20, 10, 60, 60)
+    assert shapes.inset(100, 80, (1, 2, 3)).bounds() == (2, 1, 96, 76)
+    assert shapes.inset(100, 80, (1, 2, 3, 4)).bounds() == (4, 1, 94, 76)
     # Distances that pass each other meet where their shares say.
-    assert shapes.inset(100, 80, (0, 150, 0, 50)).bounds() == pytest.approx((25, 0, 25, 80))
+    assert shapes.inset(100, 80, (0, 150, 0, 50)).bounds() == pytest.approx((25, 0, 0, 80))
     assert Path.from_svg("M 0 0 L 4 0 L 4 3 Z") == shapes.polygon([(0, 0), (4, 0), (4, 3)])
 
 
@@ -132,12 +132,12 @@ def test_a_polygons_corner_is_a_circle_of_its_radius():
 
 
 def test_stars_and_polygons_lie_on_their_circle_and_mirror():
-    assert shapes.regular_polygon(4, radius=10, x=5, y=5).bounds() == pytest.approx((-5, -5, 15, 15))
+    assert shapes.regular_polygon(4, radius=10, x=5, y=5).bounds() == pytest.approx((-5, -5, 20, 20))
     assert shapes.regular_polygon(4, start=math.pi / 4).bounds() == pytest.approx([side * 0.5 ** 0.5
-                                                                                  for side in (-1, -1, 1, 1)])
+                                                                                  for side in (-1, -1, 2, 2)])
     for path in (shapes.star(), shapes.star(waist=0.2), shapes.star(corner_radius=0.05), shapes.regular_polygon(5)):
-        left, top, right, _ = path.bounds()
-        assert left == pytest.approx(-right) and top >= -1 - 1e-9
+        left, top, width, _ = path.bounds()
+        assert left == pytest.approx(-width / 2) and top >= -1 - 1e-9
     assert shapes.star().bounds()[1] == pytest.approx(-1)
     plain = shapes.star(8).area()
     assert shapes.star(8, waist=0.1).area() < plain < shapes.star(8, waist=-0.1).area()
@@ -157,7 +157,7 @@ def test_one_sector_is_a_disc_a_ring_a_slice_and_an_arc():
     }
     assert areas == pytest.approx({"disc": 100 * math.pi, "ring": 64 * math.pi, "slice": 25 * math.pi,
                                    "part of a ring": 16 * math.pi}, rel=1e-3)
-    assert shapes.sector(end=quarter, radius=10, x=1, y=2).bounds() == pytest.approx((1, 2, 11, 12))
+    assert shapes.sector(end=quarter, radius=10, x=1, y=2).bounds() == pytest.approx((1, 2, 10, 10))
     # An arc begins at its start and is as long as its angle is wide.
     arc = shapes.sector(start=quarter, end=0, inner_radius=1, radius=10)
     assert arc.point_at_length(0)[:2] == pytest.approx((0, 10), abs=1e-9)
@@ -169,7 +169,7 @@ def test_one_sector_is_a_disc_a_ring_a_slice_and_an_arc():
 def test_a_blob_is_its_seeds_and_stays_in_its_circle():
     assert shapes.blob(3) == shapes.blob(3) != shapes.blob(4)
     round_one = shapes.blob(3, amplitude=0, lobes=12, radius=10, x=4)
-    assert round_one.bounds() == pytest.approx((-6, -10, 14, 10), abs=0.05)
+    assert round_one.bounds() == pytest.approx((-6, -10, 20, 20), abs=0.05)
     for seed in range(20):
         path = shapes.blob(seed, amplitude=0.4)
         reaches = [math.hypot(*path.point_at_length(path.length() * step / 80)[:2]) for step in range(80)]
@@ -177,13 +177,12 @@ def test_a_blob_is_its_seeds_and_stays_in_its_circle():
 
 
 def test_an_arrow_runs_from_one_point_to_the_other():
-    assert shapes.arrow(0, 0, 100, 0, width=10).bounds() == pytest.approx((0, -15, 100, 15))
+    assert shapes.arrow(0, 0, 100, 0, width=10).bounds() == pytest.approx((0, -15, 100, 30))
     assert shapes.arrow(0, 0, 100, 0, width=10, head_width=20, head_length=30).area() == pytest.approx(
         70 * 10 + 20 * 30 / 2)
-    left, top, right, bottom = shapes.arrow(5, 5, 5, 105, width=10).bounds()
-    assert (left, top, right, bottom) == pytest.approx((-10, 5, 20, 105))
+    assert shapes.arrow(5, 5, 5, 105, width=10).bounds() == pytest.approx((-10, 5, 30, 100))
     # A short one is all head, and one of no length is nothing.
-    assert shapes.arrow(0, 0, 4, 0, width=10).bounds() == pytest.approx((0, -15, 4, 15))
+    assert shapes.arrow(0, 0, 4, 0, width=10).bounds() == pytest.approx((0, -15, 4, 30))
     assert shapes.arrow(3, 3, 3, 3) == Path()
 
 
@@ -256,9 +255,9 @@ def test_a_named_curve_is_drawn_once_over_until_it_closes():
     # On its rim the pen draws an astroid, six times its radius long, with four sharp cusps.
     astroid = shapes.trochoid(4, 1, inside=True)
     assert astroid.length() == pytest.approx(6, rel=1e-2)
-    assert astroid.bounds() == pytest.approx((-1, -1, 1, 1), abs=1e-9)
+    assert astroid.bounds() == pytest.approx((-1, -1, 2, 2), abs=1e-9)
     placed = shapes.trochoid(4, 1, inside=True, radius=10, x=5, y=6)
-    assert placed.bounds() == pytest.approx((-5, -4, 15, 16), abs=1e-6)
+    assert placed.bounds() == pytest.approx((-5, -4, 20, 20), abs=1e-6)
     for call in (lambda: shapes.rose(math.pi), lambda: shapes.trochoid(math.pi, 1),
                  lambda: shapes.trochoid(3, 5, inside=True), lambda: shapes.harmonograph(turns=-1)):
         with pytest.raises(ValueError):
@@ -302,11 +301,11 @@ def test_an_element_takes_a_shape_and_a_layer_is_cut_to_one():
     # A path is stretched over the box, an inset is written for it, and a
     # contained path keeps its proportions.
     assert outline(shapes.star()).bounds() == pytest.approx((0, 0, 200, 100))
-    assert outline(partial(shapes.inset, distance=10, corner_radius=8)).bounds() == pytest.approx((10, 10, 190, 90))
-    assert outline(shapes.contain(shapes.circle(radius=7))).bounds() == pytest.approx((50, 0, 150, 100))
+    assert outline(partial(shapes.inset, distance=10, corner_radius=8)).bounds() == pytest.approx((10, 10, 180, 80))
+    assert outline(shapes.contain(shapes.circle(radius=7))).bounds() == pytest.approx((50, 0, 100, 100))
     quarter = shapes.sector(end=math.pi / 2)
-    assert outline(shapes.contain(quarter)).bounds() == pytest.approx((50, 0, 150, 100))
-    assert outline(shapes.contain(quarter, view_box=(-1, -1, 2, 2))).bounds() == pytest.approx((100, 50, 150, 100))
+    assert outline(shapes.contain(quarter)).bounds() == pytest.approx((50, 0, 100, 100))
+    assert outline(shapes.contain(quarter, view_box=(-1, -1, 2, 2))).bounds() == pytest.approx((100, 50, 50, 50))
     # The same path contained again is the same shape.
     assert shapes.contain(shapes.star()) == shapes.contain(shapes.star()) != shapes.contain(shapes.blob())
 
@@ -321,17 +320,17 @@ def test_an_element_takes_a_shape_and_a_layer_is_cut_to_one():
 
 def test_an_inscribed_shape_is_laid_by_the_circle_it_is_written_about():
     star = shapes.star(5)
-    left, top, right, bottom = star.bounds()
+    left, _, width, height = star.bounds()
     laid = shapes.inscribed(star)
-    assert laid(200, 100).bounds() == pytest.approx((100 + left * 50, 0, 100 + right * 50, 50 + bottom * 50))
+    assert laid(200, 100).bounds() == pytest.approx((100 + left * 50, 0, width * 50, height * 50))
     assert shapes.inscribed(star, object_fit="fill")(200, 100).bounds() == pytest.approx(
-        (100 + left * 100, 0, 100 + right * 100, 50 + bottom * 50))
+        (100 + left * 100, 0, width * 100, height * 50))
     assert shapes.inscribed(star, object_fit="cover")(200, 100).bounds() == pytest.approx(
-        (100 + left * 100, -50, 100 + right * 100, 50 + bottom * 100))
+        (100 + left * 100, -50, width * 100, height * 100))
     # Stood in by units, whatever the size of the box.
     circle = shapes.inscribed(shapes.circle(), distance=10)
-    assert circle(96, 96).bounds() == pytest.approx((10, 10, 86, 86))
-    assert circle(44, 44).bounds() == pytest.approx((10, 10, 34, 34))
+    assert circle(96, 96).bounds() == pytest.approx((10, 10, 76, 76))
+    assert circle(44, 44).bounds() == pytest.approx((10, 10, 24, 24))
     assert circle == shapes.inscribed(shapes.circle(), distance=10) != shapes.inscribed(shapes.circle())
     with pytest.raises(ValueError, match="'object_fit' takes contain, cover or fill"):
         shapes.inscribed(star, object_fit="none")
@@ -355,7 +354,7 @@ def test_a_parallelogram_leans_by_one_angle_inside_any_box():
 def test_a_superellipse_is_the_curve_of_its_exponent():
     for exponent in (1.5, 2, 4, 12):
         path = shapes.superellipse(math.log2(exponent), radius=10, x=3, y=4)
-        assert path.bounds() == pytest.approx((-7, -6, 13, 14))
+        assert path.bounds() == pytest.approx((-7, -6, 20, 20))
         off = [((abs(x - 3) / 10) ** exponent + (abs(y - 4) / 10) ** exponent) ** (1 / exponent)
                for x, y, _ in (path.point_at_length(path.length() * step / 97) for step in range(97))]
         assert off == pytest.approx([1] * 97, abs=2e-3), exponent
@@ -404,8 +403,8 @@ def test_rounded_bends_corners_between_curves_and_leaves_smooth_joins_and_ends()
     # Two half circles that meet at points are bent there, even where they are cut to nothing.
     lens = Path.from_svg("M0,0 C10,-20 30,-20 40,0 C30,20 10,20 0,0 Z")
     for distance in (5, 500):
-        left, top, right, bottom = shapes.rounded(lens, distance).bounds()
-        assert (left + right, top + bottom) == pytest.approx((40, 0), abs=1e-6) and left > 0.5
+        left, top, width, height = shapes.rounded(lens, distance).bounds()
+        assert (left + width / 2, top + height / 2) == pytest.approx((20, 0), abs=1e-6) and left > 0.5
     # Every subpath is rounded, a hole as its rim is.
     frame = Path.rect(0, 0, 60, 60)
     frame.extend(Path.rect(20, 20, 20, 20).reversed())

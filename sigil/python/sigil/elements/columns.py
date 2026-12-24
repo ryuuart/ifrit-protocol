@@ -40,8 +40,8 @@ class Area(NamedTuple):
     y: float
 
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        left, top, right, bottom = self.standoff.bounds
+    def edges(self) -> tuple[float, float, float, float]:
+        left, top, right, bottom = self.standoff.edges
         return (left + self.x, top + self.y, right + self.x, bottom + self.y)
 
 

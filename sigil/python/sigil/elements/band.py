@@ -77,8 +77,8 @@ def middle(width: float, height: float, radii, near: float, far: float) -> tuple
 
 def outside(path: _native.Path, reach: float) -> _native.Path:
     """Everything within ``reach`` of ``path``'s bounds that is not inside it."""
-    left, top, right, bottom = path.bounds()
-    around = _native.Path.rect(left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach)
+    left, top, width, height = path.bounds()
+    around = _native.Path.rect(left - reach, top - reach, width + 2 * reach, height + 2 * reach)
     around.extend(hole(path))
     return around
 

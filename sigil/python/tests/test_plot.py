@@ -168,8 +168,7 @@ def test_a_smooth_line_between_two_places_stays_between_their_heights():
             seen.append(path.bounds())
 
     paint(Pen(100, 100), line([0, 0, 1, 1, 0.2], curve="monotone-x"), x=(0, 4), y=(0, 1))
-    left, top, right, bottom = seen[0]
-    assert (left, right) == (0, 100) and top == pytest.approx(0, abs=1e-3) and bottom == pytest.approx(100, abs=1e-3)
+    assert seen[0] == pytest.approx((0, 0, 100, 100), abs=1e-3)
     with pytest.raises(ValueError, match="'cubic' is not a curve"):
         line([1, 2], curve="cubic")
 
@@ -230,9 +229,9 @@ def test_dots_take_a_symbol_and_every_layer_draws_on_a_graphics_with_no_tree():
     paint(graphics, axis("x"), axis("y"), dots([1, 2, 3], symbol=shapes.star(5), radius=6),
           area(abs, base=lambda x: -x, curve="step"), line([1, None, 2], curve="step-after"),
           label("words", 1, 2, font_weight=700), within=(10, 10, 180, 80))
-    left, top, right, bottom = graphics.finish().ink_bounds()
+    left, top, width, height = graphics.finish().ink_bounds()
     # What a picture answers of its ink is a little more than the ink.
-    assert 0 <= left < 40 and 170 < right < 210 and 0 <= top < 40 and 70 < bottom < 110
+    assert 0 <= left < 40 and 170 < left + width < 210 and 0 <= top < 40 and 70 < top + height < 110
 
 
 def test_a_datum_that_is_no_finite_number_leaves_a_gap_and_does_not_stretch_the_plot():

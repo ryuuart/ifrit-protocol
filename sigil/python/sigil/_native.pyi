@@ -489,7 +489,7 @@ class Page:
 
     def is_animating(self) -> bool: ...
     def bounds(self, node: int) -> tuple[float, float, float, float] | None:
-        """An element's border box as `(left, top, right, bottom)`."""
+        """An element's border box as `(x, y, width, height)`."""
 
     def style(self, node: int, property: str) -> str:
         """The value a property resolved to on an element, as CSS text."""
@@ -628,7 +628,7 @@ class Path:
     def bezier_curve_to(self, c1x: float, c1y: float, c2x: float, c2y: float, x: float, y: float) -> None: ...
     def close(self) -> None: ...
     def bounds(self) -> tuple[float, float, float, float]:
-        """The path's bounding box as `(left, top, right, bottom)`."""
+        """The path's bounding box as `(x, y, width, height)`."""
 
     def transformed(self, transform: _Transform) -> Path: ...
     def reversed(self) -> Path:
@@ -784,11 +784,12 @@ class Picture:
         """Records another picture inside this one, under `transform`."""
 
     def ink_bounds(self) -> tuple[float, float, float, float] | None:
-        """A rectangle `(left, top, right, bottom)` in the picture's units
+        """A rectangle `(x, y, width, height)` in the picture's units
         outside which drawing it changes no pixel, at any scale, or `None`
-        when it changes none. It may be larger than the ink, never smaller;
-        a side is infinite where the picture can change pixels without
-        bound. Worked out once, and kept until the picture changes.
+        when it changes none. It may be larger than the ink, never smaller.
+        Where the picture can change pixels without bound the width and the
+        height are infinite, and all of that way is within it whatever `x`
+        and `y` are. Worked out once, and kept until the picture changes.
         """
 
     def alone(self, scale: float) -> tuple[int, int, int, int, int, float] | None:

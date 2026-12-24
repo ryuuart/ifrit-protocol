@@ -168,9 +168,9 @@ def nearest(path: Path, x: float, y: float, *, offset_rotate: OffsetRotate = "au
     # A path goes no nearer between two places than its distance at them
     # less the way between, so the parts that cannot hold the nearest are
     # let go and the rest halved, until a part is short beside the path.
-    left, top, right, bottom = path.bounds()
+    _, _, width, height = path.bounds()
     pieces = 128 * max(1, len(path.subpaths()))
-    step, short = length / pieces, math.hypot(right - left, bottom - top) / 512
+    step, short = length / pieces, math.hypot(width, height) / 512
     ends = [away(step * index) for index in range(pieces + 1)]
     parts = [(step * index, near, far) for index, (near, far) in enumerate(zip(ends, ends[1:]))]
     while True:

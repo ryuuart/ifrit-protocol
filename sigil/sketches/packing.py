@@ -60,9 +60,9 @@ class Packing:
                    for other in self.circles if other is not itself)
 
     def step(self):
-        left, top, right, bottom = self.wall.bounds()
+        left, top, width, height = self.wall.bounds()
         for _ in range(BIRTHS):
-            centre = self.chance.uniform(left, right), self.chance.uniform(top, bottom)
+            centre = self.chance.uniform(left, left + width), self.chance.uniform(top, top + height)
             room = self.wall.nearest(*centre)[3] - GAP
             if self.wall.contains(*centre) and room > 2 and not self.touches(centre, 1):
                 self.circles.append(Circle(centre, room, self.chance.choice(PIGMENTS)))

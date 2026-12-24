@@ -89,11 +89,11 @@ def test_the_nearest_place_is_the_nearest_of_every_turn_corner_and_subpath():
     paths = {"spiral": shapes.spiral(15, radius=100), "star": shapes.star(24, radius=100), "many": letters,
              "line": LINE, "circle": shapes.circle(radius=60)}
     for name, path in paths.items():
-        left, top, right, bottom = path.bounds()
+        left, top, width, height = path.bounds()
         length = path.length()
         places = [path.point_at_length(length * index / 12000)[:2] for index in range(12001)]
         for index in range(24):
-            point = (left - 9 + (right - left + 18) * (index * 0.618 % 1), top - 9 + (bottom - top + 18) * index / 23)
+            point = (left - 9 + (width + 18) * (index * 0.618 % 1), top - 9 + (height + 18) * index / 23)
             found = math.dist(arrange.nearest(path, *point)[:2], point)
             assert found <= min(math.dist(place, point) for place in places) + 1e-4, (name, point)
 

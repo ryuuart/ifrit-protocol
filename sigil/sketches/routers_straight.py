@@ -46,8 +46,8 @@ def bent():
 
 def threaded():
     """Through two stops, each a gap in from the middle of its box."""
-    left, top, right, bottom = route.wire(SOURCE, TARGET, kind="straight", gap=GAP).bounds()
-    return route.through([(left, top), (right, bottom)], kind="octilinear", corner_radius=8)
+    left, top, width, height = route.wire(SOURCE, TARGET, kind="straight", gap=GAP).bounds()
+    return route.through([(left, top), (left + width, top + height)], kind="octilinear", corner_radius=8)
 
 
 CROSSINGS = [

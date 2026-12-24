@@ -378,7 +378,7 @@ class Showing:
         if not (whole(right) and whole(below)):
             return False
         if not part.apart:
-            left, top, end, foot = part.bounds
+            left, top, end, foot = part.edges
             across = min(right + end, self.across) - max(right + left, 0.0)
             down = min(below + foot, self.down) - max(below + top, 0.0)
             if (across <= 0.0 or down <= 0.0

@@ -117,11 +117,11 @@ impl Page {
         self.inner.is_animating()
     }
 
-    /// An element's border box as `(left, top, right, bottom)`.
+    /// An element's border box as `(x, y, width, height)`.
     fn bounds(&self, node: u64) -> Option<(f64, f64, f64, f64)> {
         self.inner
             .bounds(Node::from_id(node))
-            .map(|bounds| (bounds.x0, bounds.y0, bounds.x1, bounds.y1))
+            .map(|bounds| (bounds.x0, bounds.y0, bounds.width(), bounds.height()))
     }
 
     /// The value a property resolved to on an element, as CSS text.
