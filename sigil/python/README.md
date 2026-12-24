@@ -2595,7 +2595,8 @@ one for every row of a list.
 **A value it cannot take**, a function that raises, and anything in what comes
 that is refused, however deep, change nothing: the tree goes on showing the
 children it had, each still the same mounted element, and the next change is
-read as any other. The error comes out of what asked and names the element and
+read as any other, one of a signal that only what was refused follows among
+them. The error comes out of what asked and names the element and
 the signal. A generator is refused, since it would run after the computed has
 finished and what it reads would not be followed: answer a list. A function
 that is not a computed is refused too: `box(lambda: ...)` is

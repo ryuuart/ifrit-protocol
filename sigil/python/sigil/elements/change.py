@@ -57,7 +57,7 @@ class Returned(NamedTuple):
 class Change:
     """What is still to be done of one change, and with ``returning`` what puts back the elements it touched."""
 
-    __slots__ = ("mounted", "gone", "levels", "openings", "watching", "followed", "heard", "named", "_noted")
+    __slots__ = ("mounted", "gone", "levels", "openings", "watching", "followed", "heard", "named", "awaited", "_noted")
 
     def __init__(self, returning: bool):
         #: The elements mounted, each after the one it is in.
@@ -75,6 +75,8 @@ class Change:
         self.heard: list[tuple[Placed | Stretch, dict]] = []
         #: The error that already says which live child it is of.
         self.named: BaseException | None = None
+        #: The signals that what was refused follows, and nothing that is mounted.
+        self.awaited: list[Signal | Computed] = []
         self._noted: dict[Placed, tuple] | None = {} if returning else None
 
     @property

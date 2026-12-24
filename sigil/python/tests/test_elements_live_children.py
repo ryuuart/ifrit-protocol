@@ -8,7 +8,7 @@ import pytest
 
 from sigil import _native
 from sigil.elements import BoxLayout, Kind, Element, Tree, box, row, rule, text
-from sigil.signals import computed, signal
+from sigil.signals import computed, signal, when
 
 from conftest import pixels
 from test_random_trees import HEIGHT, WIDTH, Description, Node, Stacked
@@ -418,6 +418,48 @@ def test_a_computed_that_raises_is_named_with_the_element_it_stands_in_and_leave
     assert tree.bounds("card")[3] == 10 and pixels(tree) == before
     count.set(2)
     assert tree.bounds("card")[3] == 5
+
+
+@pytest.mark.parametrize("came", [
+    lambda count: computed(lambda: bar("new", 10 / count())),
+    lambda count: box(computed(lambda: [computed(lambda: bar("new", 10 / count()))])),
+    lambda count: bar("new", computed(lambda: 10 / count())),
+    lambda count: bar("new", computed(lambda: 10 if count() else "nonsense")),
+    lambda count: box(bar(), when(count, lambda: None), bar("new", computed(lambda: 10 / count()))),
+])
+def test_what_came_and_was_refused_is_tried_again_when_what_it_follows_changes(came):
+    is_open, count = signal(False), signal(0)
+    tree = shown(box(bar("old"), computed(lambda: is_open() and came(count)), key="page"))
+    is_open.set(True)
+    with pytest.raises((RuntimeError, ValueError), match="ZeroDivisionError|'nonsense'"):
+        tree.paint()
+    # It is not tried again while nothing changes.
+    tree.paint()
+    assert tree.find("new") is None and tree.bounds("old")[3] == 10
+    is_open.set(False)
+    tree.paint()
+    count.set(1)
+    assert did(tree, lambda: None).paired == 0 and tree.find("new") is None
+    count.set(0)
+    is_open.set(True)
+    with pytest.raises((RuntimeError, ValueError)):
+        tree.paint()
+    count.set(1)
+    assert tree.bounds("new")[3] == 10
+    assert did(tree, lambda: count.set(2)).paired <= 2
+
+
+def test_a_live_child_that_goes_awaits_nothing():
+    is_open, count, runs = signal(True), signal(0), []
+    inside = signal(None)
+    tree = shown(box(computed(lambda: box(inside) if is_open() else None)))
+    inside.set(computed(lambda: runs.append(1) or bar(height=10 / count())))
+    with pytest.raises(RuntimeError):
+        tree.paint()
+    is_open.set(False)
+    tree.paint()
+    count.set(1)
+    assert did(tree, lambda: None).paired == 0 and runs == [1]
 
 
 def test_a_refusal_as_a_live_child_is_first_mounted_leaves_the_tree_to_be_described_again():

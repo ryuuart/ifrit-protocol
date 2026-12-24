@@ -431,6 +431,8 @@ class Tree:
         except (RecursionError, MemoryError):
             raise
         except Exception as problem:
+            if watcher is not stretch.watcher:
+                change.awaited.append(source)
             if problem is not change.named:
                 # An error that comes from further in says already which live child it is of.
                 change.named = refusal(_standing_in(owner, source), problem)
@@ -536,6 +538,7 @@ class Tree:
         for stretch, source, watcher, value, items in change.openings:
             if stretch.watcher is not None and stretch.watcher is not watcher:
                 stretch.watcher.close()
+            slots.shut(stretch)
             stretch.source, stretch.watcher, stretch.value, stretch.items = source, watcher, value, items
             stretch._leaving = False
         for placed in leaving:
@@ -678,7 +681,11 @@ class Tree:
         if heard:
             self._change.heard.append((placed, heard))
         if follows:
-            following = Following(element, before, partial(self._hear, placed), heard)
+            try:
+                following = Following(element, before, partial(self._hear, placed), heard)
+            except Exception:
+                self._change.awaited += element._followed()
+                raise
         if before is not None or follows:
             placed._following = following
             self._change.followed.append((before, following))
@@ -701,6 +708,7 @@ class Tree:
                 self._shut(stretch)
 
     def _shut(self, stretch: Stretch) -> None:
+        slots.shut(stretch)
         if stretch.watcher is not None:
             stretch.watcher.close()
             stretch.watcher = None
@@ -765,12 +773,17 @@ class Tree:
             self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
             decided = self._decided(change)
         except BaseException as problem:
+            if change.mounted and change.mounted[-1]._following is not None:
+                # It is the one that was being stated, where one that is new was refused.
+                change.awaited += change.mounted[-1]._following.values
             self._put_back(change, problem)
             # What only cut the change short says nothing of the value, which is still to be read.
             cut = not isinstance(problem, Exception) or isinstance(problem, (RecursionError, MemoryError))
             for follows, heard in change.heard:
                 if self._root is not None and (cut or follows is not stretch):
                     self._hear_again(follows, heard)
+            if not cut and self._root is not None:
+                self._await(stretch, change)
             if cut or problem is change.named:
                 raise
             raise refusal(_standing_in(owner, stretch.source), problem) from problem
@@ -781,6 +794,18 @@ class Tree:
         except BaseException as error:
             self._let_go(error)
             raise
+
+    def _await(self, stretch: Stretch, change: Change) -> None:
+        """Has a stretch whose change was refused be read again too when a signal changes that the refused part follows.
+
+        Nothing mounted follows those, so nobody else would tell of it.
+        """
+        slots.shut(stretch)
+        for source in dict.fromkeys(change.awaited):
+            watcher = Watcher(source, partial(self._hear, stretch, stretch.source))
+            stretch.awaited.append(watcher)
+            with suppress(Exception):
+                watcher.read()
 
     def _remade(self, placed: Placed) -> None:
         """Has a marked element's content measured anew, and it painted anew."""
