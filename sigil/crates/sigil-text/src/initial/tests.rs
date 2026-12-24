@@ -195,6 +195,30 @@ fn a_flow_goes_round_an_initial_and_a_shape() {
 }
 
 #[test]
+fn what_a_line_of_a_flow_is_opened_for_stands_clear_of_an_initial() {
+    let ruby = |at: usize| crate::Ruby { range: at..at + 3, text: "nnn".into(), style: Partial::default() };
+    let mut marked = paragraph(WORDS, "3", &[0]);
+    marked.style.text_emphasis_style = TextEmphasisStyle::parse("dot").unwrap();
+    let read = Paragraph { ruby: vec![ruby(4), ruby(8), ruby(12)], ..paragraph(WORDS, "3", &[0]) };
+    for own in [marked, read] {
+        for writing_mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl, WritingMode::VerticalLr] {
+            for (line_margin, line_height_step) in [((0.0, 0.0), 0.0), ((2.0, 3.0), 0.0), ((0.0, 0.0), 8.0)] {
+                let own = Paragraph { writing_mode, line_margin, line_height_step, ..own.clone() };
+                let layout = own.layout_in(&mut fonts(), &mut Block { width: 50.0, height: None });
+                let letter = ink(&layout, 0);
+                assert!(layout.annotations.len() > 2);
+                for annotation in &layout.annotations {
+                    let met = letter.intersect(annotation.rect);
+                    assert!(met.width() <= 0.01 || met.height() <= 0.01, "{letter:?} meets {:?}: {own:?}", annotation.rect);
+                }
+                let starts = layout.lines.iter().map(|line| if layout.vertical { line.top } else { line.left });
+                assert!(near(starts.last().unwrap(), 0.0), "{writing_mode:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_word_with_no_room_beside_an_initial_is_set_all_the_same() {
     let own = paragraph("Haaaaaaaaaaaa bb", "3", &[0]);
     let mut block = Block { width: 80.0, height: None };

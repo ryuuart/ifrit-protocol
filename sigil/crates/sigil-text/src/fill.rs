@@ -126,6 +126,9 @@ impl Paragraph {
             // So is how much is added for them to be whole steps of a grid,
             // which is as much as for the band before as a rule.
             let mut open = (self.step_over(pitch) / 2.0, self.step_over(pitch) / 2.0);
+            // The most they were opened by over them. A line that is shortened for
+            // what stands there stays so, though what is left on it needs less.
+            let mut opened_over = 0.0_f32;
             loop {
                 let Some(stretches) = flow.band(top, before + open.0 + height + open.1) else {
                     breaker.finish();
@@ -137,6 +140,7 @@ impl Paragraph {
                 let mut lines = 0;
                 let mut ended = false;
                 let line_top = top + before + open.0;
+                opened_over = opened_over.max(open.0);
                 let page_top = flow.page_top(top) + before + open.0;
                 for stretch in stretches {
                     if done(&breaker, &pieces) {
@@ -149,7 +153,7 @@ impl Paragraph {
                             edge = if from_the_right { stretch.start + whole } else { stretch.start };
                             cut(stretch, edge, round.initials[own].insets[0], from_the_right)
                         }
-                        None if own.is_none() => round.cut(stretch, (line_top, page_top), from_the_right),
+                        None if own.is_none() => round.cut(stretch, (line_top, page_top), opened_over, from_the_right),
                         None => stretch,
                     };
                     let length = stretch.length.min(widest);
@@ -271,8 +275,8 @@ impl Round<'_> {
     }
 
     /// What an initial leaves of `stretch` to a line whose top is so far down
-    /// the flow and the page.
-    fn cut(&self, stretch: Interval, (top, page): (f32, f32), from_the_right: bool) -> Interval {
+    /// the flow and the page, and which is `opened` by so much over that.
+    fn cut(&self, stretch: Interval, (top, page): (f32, f32), opened: f32, from_the_right: bool) -> Interval {
         let Some(sunk) = self.beside else {
             return stretch;
         };
@@ -280,7 +284,11 @@ impl Round<'_> {
         let down = top - sunk.top;
         // It is beside no line of another column.
         let elsewhere = (page - sunk.page - down).abs() > 0.01;
-        if elsewhere || down > initial.depth() - initial.pitch * 0.05 {
+        // What a line under it is opened for may be beside it still, down to the
+        // foot of the line it stands on.
+        let least = initial.pitch * 0.05;
+        let clear = down > initial.depth() - least && down - opened > initial.depth() - initial.between - least;
+        if elsewhere || clear {
             return stretch;
         }
         let line = (down / initial.pitch).round() as usize;

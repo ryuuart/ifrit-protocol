@@ -112,6 +112,8 @@ pub(crate) struct Initial {
     pub over: f32,
     /// How far it is from one baseline to the next.
     pub pitch: f32,
+    /// How much of that is kept between two lines.
+    pub between: f32,
     /// From the first line to the one it stands on.
     down: f32,
     /// How far its letters reach, and those of the lines beside it.
@@ -376,6 +378,7 @@ impl Paragraph {
             insets: Vec::new(),
             over: ((letter.size - letter.stands_on()) * pitch).max(0.0),
             pitch,
+            between: pitch - crate::raising::line_height(&self.style, &mut fonts.context, &mut fonts.scratch),
             down,
             reach: (turned(own_reach), turned(beside)),
             centered,
