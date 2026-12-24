@@ -754,20 +754,20 @@ mod tests {
     fn a_line_over_some_letters_that_are_drawn_as_one_runs_along_their_share_of_the_glyph() {
         // Three letters in one glyph fifteen wide, after one of six.
         let plain = Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() };
-        let ends = |spans: &[Range<usize>], text: &str, style: Style| -> Vec<(f64, f64)> {
-            let spans = spans.iter().map(|range| span(range.clone(), under())).collect();
+        let ends = |spans: &[(usize, usize)], text: &str, style: Style| -> Vec<(f64, f64)> {
+            let spans = spans.iter().map(|(start, end)| span(*start..*end, under())).collect();
             places(&set(&Paragraph { spans, ..Paragraph::new(text, style) })).iter().map(|(_, from, to, ..)| (*from, *to)).collect()
         };
-        assert_eq!(ends(&[1..2], "affia", plain.clone()), [(6.0, 11.0)]);
-        assert_eq!(ends(&[2..4], "affia", plain.clone()), [(11.0, 21.0)]);
-        assert_eq!(ends(&[2..5], "affia", plain.clone()), [(11.0, 27.0)]);
-        assert_eq!(ends(&[1..2, 2..4], "affia", plain.clone()), [(6.0, 21.0)]);
-        assert_eq!(ends(&[0..3], "ffi", Style { horizontal_scale: 0.5, ..plain.clone() }), [(0.0, 7.5)]);
-        assert_eq!(ends(&[1..3], "ffi", Style { horizontal_scale: 0.5, ..plain.clone() }), [(2.5, 7.5)]);
+        assert_eq!(ends(&[(1, 2)], "affia", plain.clone()), [(6.0, 11.0)]);
+        assert_eq!(ends(&[(2, 4)], "affia", plain.clone()), [(11.0, 21.0)]);
+        assert_eq!(ends(&[(2, 5)], "affia", plain.clone()), [(11.0, 27.0)]);
+        assert_eq!(ends(&[(1, 2), (2, 4)], "affia", plain.clone()), [(6.0, 21.0)]);
+        assert_eq!(ends(&[(0, 3)], "ffi", Style { horizontal_scale: 0.5, ..plain.clone() }), [(0.0, 7.5)]);
+        assert_eq!(ends(&[(1, 3)], "ffi", Style { horizontal_scale: 0.5, ..plain.clone() }), [(2.5, 7.5)]);
         // Room after the glyph is after the last of the letters.
         let room = Style { text_autospace: TextAutospace::NORMAL, ..plain };
-        assert_eq!(ends(&[0..2], "ffi中", room.clone()), [(0.0, 10.0)]);
-        assert_eq!(ends(&[2..6], "ffi中", room), [(10.0, 26.25)]);
+        assert_eq!(ends(&[(0, 2)], "ffi中", room.clone()), [(0.0, 10.0)]);
+        assert_eq!(ends(&[(2, 6)], "ffi中", room), [(10.0, 26.25)]);
     }
 
     /// Geeza Pro draws the two letters as one glyph, the first at its right.
