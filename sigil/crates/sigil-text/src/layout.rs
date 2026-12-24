@@ -248,10 +248,11 @@ impl Layout {
                     );
                 }
 
+                // A letter's top is at the lesser y, and leans to the right.
                 let slant = run
                     .synthesis()
                     .skew()
-                    .map(|degrees| Affine::skew(f64::from(degrees).to_radians().tan(), 0.0));
+                    .map(|degrees| Affine::skew(-f64::from(degrees).to_radians().tan(), 0.0));
                 layout.runs.push(Run {
                     line: line_index,
                     glyphs: GlyphRun {

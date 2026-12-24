@@ -134,6 +134,12 @@ text longer than it, where SVG stops after one round. The lines are those of
 text set across: a column runs down the page and not along a curve, and
 `sigil.text` refuses one.
 
+## A slant a family has no face for
+
+An italic asked of a family that has neither an italic face nor an axis for
+one is its upright face slanted, the top of every letter fourteen degrees to
+the right of its foot. `Layout::outline` gives the letters as they are drawn.
+
 ## Outlines
 
 `Layout::glyph_outline` is one glyph as a path about its own origin, and
