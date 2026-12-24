@@ -432,6 +432,9 @@ class TextLayout:
 # The size text is set in when none is stated.
 _SIZE = 16.0
 
+# How large the type of what is set beside a base is, as a share of the size of the base, when it states none.
+_RUBY_SIZE = _native.Paragraph.RUBY_SIZE
+
 # What says by a word how text is set, each with one of its words.
 _WORDS = {
     "text_align": "start", "text_wrap": "balance", "writing_mode": "vertical-rl", "text_align_last": "auto",
@@ -530,8 +533,8 @@ _WHITE_SPACE = {"white_space_collapse": "collapse", "text_wrap_mode": "wrap"}
 # The words that state both, and those that state one of the two.
 _SPACES = {"normal": ("collapse", "wrap"), "pre": ("preserve", "nowrap"), "pre-wrap": ("preserve", "wrap"),
            "pre-line": ("preserve-breaks", "wrap")}
-_COLLAPSES = ("collapse", "preserve", "preserve-breaks", "break-spaces")
-_WRAP_MODES = ("wrap", "nowrap")
+_COLLAPSES = tuple(_native.Paragraph.WHITE_SPACE_COLLAPSES)
+_WRAP_MODES = tuple(_native.Paragraph.TEXT_WRAP_MODES)
 
 
 @lru_cache(maxsize=64)
@@ -706,7 +709,7 @@ def _rubies(ruby: Iterable[tuple], spans: Sequence[tuple[int, int, dict]], size:
         start, end, written = parts[:3]
         base = next((span["font_size"] for first, last, span in reversed(spans)
                      if first <= start and end <= last and "font_size" in span), size)
-        read.append((start, end, written, _style(dict(parts[3]) if len(parts) == 4 else {}, base, base / 2.0)))
+        read.append((start, end, written, _style(dict(parts[3]) if len(parts) == 4 else {}, base, base * _RUBY_SIZE)))
     return read
 
 

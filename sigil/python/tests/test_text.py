@@ -7,6 +7,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, Path, Picture, text
+from sigil.elements import between
 from sigil.geometry import coefficients
 from sigil.painter import Painter, sources
 
@@ -41,6 +42,26 @@ def test_a_span_and_a_ruby_are_over_characters_the_text_has_and_another_range_is
     for at in (0, 3):
         layout = text.layout("a\u00e9b", spans=[(at, at, {"font_size": 20})], ruby=[(at, at, "x")], font_family=instrument)
         assert layout.width == plain.width and not layout.annotations
+
+
+def test_what_a_transition_and_an_em_take_for_unstated_is_what_a_text_that_states_nothing_is_set_by():
+    def places(**style):
+        layout = text.layout("a\tb 中c", font_size=20, ruby=[(0, 1, "wide")], text_autospace="normal", **style)
+        return [glyph.x for glyph in layout.glyphs], layout.annotations
+
+    unstated = sigil._native.Paragraph.UNSTATED
+    assert set(unstated) >= {"font_weight", "font_stretch", "tab_size", "text_autospace_size"}
+    for name, value in unstated.items():
+        assert between._UNSTATED[name] == value
+        assert places(**{name: value}) == places()
+        assert places(**{name: value + 40}) != places() or name in ("font_weight", "font_stretch")
+    # An em and a font_size left out come to the same annotation.
+    def beside(**style):
+        return text.layout("ab", font_size=20, ruby=[(0, 1, "wide", style)]).annotations
+
+    size = f"{sigil._native.Paragraph.RUBY_SIZE}em"
+    assert beside() == beside(font_size=size) != beside(font_size="0.7em")
+    assert beside(letter_spacing="1em") == beside(font_size=size, letter_spacing="1em")
 
 
 def test_a_style_property_that_does_not_exist_is_refused(instrument):

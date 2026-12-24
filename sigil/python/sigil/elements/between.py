@@ -33,6 +33,7 @@ import math
 import re
 from typing import Callable
 
+from sigil import _native
 from sigil import color as colors
 from sigil import filters
 from sigil import _length as lengths
@@ -58,9 +59,8 @@ _UNSTATED = {
     "offset_distance": (0.0, False), "offset_rotate": (True, 0.0), "filter": (), "backdrop_filter": (),
     "object_position": _CENTRE,
     "background": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
-    "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0, "font_style": "normal",
-    "horizontal_scale": 1.0, "text_decoration_color": CURRENT, "text_emphasis_color": CURRENT,
-    "tab_size": 8.0, "hyphenate_limit_zone": 0.0, "text_autospace_size": 0.125,
+    **_native.Paragraph.UNSTATED, "font_style": "normal",
+    "text_decoration_color": CURRENT, "text_emphasis_color": CURRENT, "hyphenate_limit_zone": 0.0,
     "text_indent": 0.0, "last_line_indent": 0.0, "line_height_step": 0.0,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
     "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",

@@ -1,6 +1,8 @@
 //! The style of a text and of a span of it, read from the dictionary Python
 //! hands over.
 
+use std::collections::BTreeMap;
+
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedStr;
@@ -10,7 +12,7 @@ use sigil_text::{
     CharacterClass, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
     FontVariantLigatures, FontVariantNumeric, FontVariantPosition, HangingMarks, HangingPunctuation, HyphenateCharacter,
     HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, JustificationLimits, Kerning,
-    LineBreak, LineHeight, Mojikumi, OpticalSizing, OverflowWrap, Partial, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim,
+    LineBreak, LineHeight, Mojikumi, OpticalSizing, OverflowWrap, Partial, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, Style,
     TabAlign, TabSize, TabStop, TextAutospace, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextOrientation, TextTransform,
     TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak,
@@ -42,7 +44,7 @@ pub(super) const SPAN_STYLE: [&str; 2] = ["vertical_align", "initial_letter"];
 /// The properties the annotation of a ruby does not hold beside those of
 /// [`SPAN_STYLE`] and of the lines of a whole text: nothing stands beside it,
 /// and it is one line whatever white space is in it.
-const BESIDE: [&str; 6] = [
+pub(super) const BESIDE: [&str; 6] = [
     "text_emphasis_style", "text_emphasis_color", "text_emphasis_position", "initial_letter_wrap",
     "white_space_collapse", "text_wrap_mode",
 ];
@@ -153,10 +155,10 @@ const OVERFLOW_WRAPS: [(&str, OverflowWrap); 3] = [
 ];
 
 /// Whether lines break to fit their room, each by its CSS name.
-const TEXT_WRAP_MODES: [(&str, TextWrapMode); 2] = [("wrap", TextWrapMode::Wrap), ("nowrap", TextWrapMode::Nowrap)];
+pub(super) const TEXT_WRAP_MODES: [(&str, TextWrapMode); 2] = [("wrap", TextWrapMode::Wrap), ("nowrap", TextWrapMode::Nowrap)];
 
 /// What is left of the white space a text is written with, each by its CSS name.
-const WHITE_SPACE_COLLAPSES: [(&str, WhiteSpaceCollapse); 4] = [
+pub(super) const WHITE_SPACE_COLLAPSES: [(&str, WhiteSpaceCollapse); 4] = [
     ("collapse", WhiteSpaceCollapse::Collapse),
     ("preserve", WhiteSpaceCollapse::Preserve),
     ("preserve-breaks", WhiteSpaceCollapse::PreserveBreaks),
@@ -175,6 +177,23 @@ const TEXT_ORIENTATIONS: [(&str, TextOrientation); 3] = [
 
 /// Whether the edges of letters are smoothed, each by its CSS name.
 const FONT_SMOOTHS: [(&str, FontSmooth); 2] = [("auto", FontSmooth::Auto), ("never", FontSmooth::Never)];
+
+/// The numbers a style has that states none of them, by the names Python gives them.
+pub(super) fn unstated() -> BTreeMap<&'static str, f32> {
+    let style = Style::default();
+    let mut numbers = BTreeMap::from([
+        ("font_weight", style.weight),
+        ("font_stretch", style.stretch),
+        ("horizontal_scale", style.horizontal_scale),
+        ("letter_spacing", style.letter_spacing),
+        ("word_spacing", style.word_spacing),
+        ("text_autospace_size", style.text_autospace_size),
+    ]);
+    if let TabSize::Spaces(spaces) = style.tab_size {
+        numbers.insert("tab_size", spaces);
+    }
+    numbers
+}
 
 /// The value `name` stands for in `table`, or a refusal saying what
 /// `table` holds, the last joined by "or".
@@ -216,7 +235,7 @@ pub(super) struct Whole {
 }
 
 /// The names of what a [`Whole`] holds.
-const WHOLE: [&str; 14] = [
+pub(super) const WHOLE: [&str; 14] = [
     "no_line_start", "no_line_end", "hanging_punctuation", "hanging_marks", "mojikumi", "line_margin", "hyphenate_limit_lines", "hyphenate_limit_zone",
     "direction", "text_indent", "last_line_indent", "tab_stops", "line_height_step", "justification_limits",
 ];

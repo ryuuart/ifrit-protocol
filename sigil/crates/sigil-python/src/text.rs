@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,7 +21,10 @@ use crate::picture::{Picture, paint, stroke};
 
 mod style;
 
-use style::{DECORATION_STYLES, Of, SPAN_STYLE, STYLE, Whole, named, read_style, vertical_align};
+use style::{
+    BESIDE, DECORATION_STYLES, Of, SPAN_STYLE, STYLE, TEXT_WRAP_MODES, WHITE_SPACE_COLLAPSES, WHOLE, Whole, named, read_style, unstated,
+    vertical_align,
+};
 
 /// The fonts installed on this machine and those registered here. They set
 /// one text at a time.
@@ -488,6 +492,34 @@ impl Paragraph {
         STYLE.to_vec()
     }
 
+    /// Which of those are of a whole text and its lines, so that a span states none of them.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn WHOLE_STYLE() -> Vec<&'static str> {
+        WHOLE.to_vec()
+    }
+
+    /// Which of those a span states and the annotation of a ruby does not.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn UNANNOTATED_STYLE() -> Vec<&'static str> {
+        BESIDE.to_vec()
+    }
+
+    /// The numbers of the type, but its size, each as it is where no style states it.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn UNSTATED() -> BTreeMap<&'static str, f32> {
+        unstated()
+    }
+
+    /// How large the type of an annotation is that states no size, as a ratio of that of its base.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn RUBY_SIZE() -> f32 {
+        Ruby::SIZE
+    }
+
     /// What a span's style holds beside those, by the names Python gives them.
     #[classattr]
     #[allow(non_snake_case)]
@@ -500,6 +532,20 @@ impl Paragraph {
     #[allow(non_snake_case)]
     fn TEXT_DECORATION_STYLES() -> Vec<&'static str> {
         DECORATION_STYLES.iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The names of what is left of the white space a text is written with.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn WHITE_SPACE_COLLAPSES() -> Vec<&'static str> {
+        WHITE_SPACE_COLLAPSES.iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The names of whether lines break to fit their room.
+    #[classattr]
+    #[allow(non_snake_case)]
+    fn TEXT_WRAP_MODES() -> Vec<&'static str> {
+        TEXT_WRAP_MODES.iter().map(|(name, _)| *name).collect()
     }
 
     /// The names of the ways lines are aligned.

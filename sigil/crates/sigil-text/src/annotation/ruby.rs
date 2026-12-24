@@ -34,13 +34,19 @@ pub struct Ruby {
     pub range: Range<usize>,
     /// The annotation, which is one line whatever white space it holds.
     pub text: String,
-    /// What the annotation is set in besides what its base is, in type half
-    /// the size of the base's unless this states the `size`. With a
+    /// What the annotation is set in besides what its base is, in type
+    /// [`Ruby::SIZE`] times the size of the base's unless this states the `size`. With a
     /// `line_height` it has that much room, and stands in the middle of it.
     /// The lines under, over and through the base are not the annotation's, which
     /// has those this states. `vertical_align` has no say, and nothing stands
     /// beside an annotation: no emphasis marks.
     pub style: Partial,
+}
+
+impl Ruby {
+    /// How large the type of an annotation is that states no size, as a ratio
+    /// of that of its base.
+    pub const SIZE: f32 = 0.5;
 }
 
 /// Which side of its base an annotation is on. The names are those of the CSS
@@ -293,7 +299,7 @@ impl Paragraph {
             let (base, _) = self.style_of(&range, self.spans.len());
             let ruby = &self.ruby[index];
             let mut style = base.clone();
-            style.size = base.size / 2.0;
+            style.size = base.size * Ruby::SIZE;
             style.text_decoration_line = TextDecorationLine::NONE;
             style.text_combine_upright = TextCombineUpright::None;
             let mut style = style.with(&ruby.style);

@@ -32,7 +32,8 @@ from typing import Iterable, Iterator
 
 from sigil import color as colors
 from sigil import _length as lengths
-from sigil.text import _SHORTHANDS, SPAN_STYLE, STYLE
+from sigil import _native
+from sigil.text import _RUBY_SIZE, _SHORTHANDS, SPAN_STYLE, STYLE
 from . import following, shorthand
 from .style import in_units, read
 from .variable import Var
@@ -40,9 +41,7 @@ from .variable import Var
 __all__ = ["STATES", "Ruby", "Span", "bound", "flat", "holds_ruby", "resolved", "ruby", "sources", "span", "unresolved"]
 
 # What is of the lines of a whole text, which no stretch of it states.
-_WHOLE = frozenset({"no_line_start", "no_line_end", "hanging_punctuation", "hanging_marks", "mojikumi", "line_margin", "hyphenate_limit_lines",
-                    "hyphenate_limit_zone", "direction", "text_indent", "last_line_indent", "tab_stops",
-                    "line_height_step", "justification_limits"})
+_WHOLE = frozenset(_native.Paragraph.WHOLE_STYLE)
 
 #: What a span may state: every text style property, the colour its stretch
 #: is painted in among them, but those of the lines of a whole text, and how
@@ -51,8 +50,8 @@ STATES = (frozenset(STYLE) - _WHOLE) | frozenset(SPAN_STYLE)
 
 # What the annotation of a ruby does not state, which is one line by itself:
 # how it stands in a line, what is beside it, and where it is broken.
-_BESIDE = frozenset({*SPAN_STYLE, "initial_letter_wrap", "text_emphasis", "text_emphasis_style", "text_emphasis_color",
-                     "text_emphasis_position", "white_space", "white_space_collapse", "text_wrap_mode"})
+_BESIDE = frozenset({*SPAN_STYLE, *_native.Paragraph.UNANNOTATED_STYLE})
+_BESIDE |= {name for name, (states, _) in _SHORTHANDS.items() if _BESIDE.issuperset(states)}
 
 # What a span states that may be an em or a rem once read.
 _LENGTHS = ("font_size", "letter_spacing", "word_spacing", "line_height", "text_decoration_thickness",
@@ -309,7 +308,7 @@ def resolved(content, size: float, rem: float):
         if part.__class__ is not Ruby:
             return Span(*parts, **style)
         base = _size(parts, own)
-        annotation = within(part.annotation, base, base / 2.0)
+        annotation = within(part.annotation, base, base * _RUBY_SIZE)
         return Ruby(parts, annotation.parts, **annotation.style)
 
     return within(content, size, size)

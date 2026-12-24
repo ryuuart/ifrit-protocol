@@ -1075,8 +1075,14 @@ class Paragraph:
     their lines, by CSS's names.
     """
     STYLE: ClassVar[list[str]]
+    WHOLE_STYLE: ClassVar[list[str]]
+    UNANNOTATED_STYLE: ClassVar[list[str]]
+    UNSTATED: ClassVar[dict[str, float]]
+    RUBY_SIZE: ClassVar[float]
     SPAN_STYLE: ClassVar[list[str]]
     TEXT_DECORATION_STYLES: ClassVar[list[str]]
+    WHITE_SPACE_COLLAPSES: ClassVar[list[str]]
+    TEXT_WRAP_MODES: ClassVar[list[str]]
     TEXT_ALIGNS: ClassVar[list[str]]
     TEXT_WRAPS: ClassVar[list[str]]
     WRITING_MODES: ClassVar[list[str]]
