@@ -18,7 +18,7 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, HyphenateCharacter, HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, InlineBox, Layout,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, HyphenateCharacter, HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, InlineBox, JustificationLimits, Layout,
     OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextAutospace, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
@@ -535,6 +535,13 @@ pub struct Paragraph {
     pub text_align_last: Option<Align>,
     /// Where a justified line is opened to reach both edges.
     pub text_justify: TextJustify,
+    /// How far a justified line may go with its spaces, with the room between
+    /// its letters and with their width, and `None` for one that is opened as far
+    /// as it takes wherever `text_justify` says and never drawn together. Each is
+    /// tried in that order. What is left of the room once all three are at their
+    /// limits goes where `text_justify` says, and a line with no such place is
+    /// left as it is.
+    pub justification_limits: Option<JustificationLimits>,
     /// Which ends are cut back to the letters, by [`Paragraph::layout`].
     /// Text set into a flow is not.
     pub text_box_trim: TextBoxTrim,
@@ -643,7 +650,7 @@ impl Paragraph {
     /// What breaks the lines of the text set to its `width`.
     pub(crate) fn breaking(&self) -> Breaking {
         match self.width {
-            Some(width) if self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none() || self.limits_hyphenated_lines() => Breaking::Chosen(width),
+            Some(width) if self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none() || self.limits_hyphenated_lines() || self.bounds().is_some() => Breaking::Chosen(width),
             _ if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) => Breaking::Filled,
             _ => Breaking::Parley,
         }

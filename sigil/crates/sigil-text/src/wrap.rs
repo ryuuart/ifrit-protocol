@@ -10,12 +10,14 @@ use std::ops::Range;
 use parley::BreakReason;
 
 use crate::adjust::{Adjustments, Due, Half};
+use crate::bounds::{Gives, is_letter};
 use crate::initial::{Initial, Opening, Sinking, Stood};
+use crate::justify::is_separator;
 use crate::narrowing::Widened;
 use crate::paragraph::Ink;
 use crate::shaped::Shaped;
 use crate::tabs::{Tabbed, Tabs};
-use crate::{HangingEnd, HangingPunctuation, HyphenateLimitZone, Layout, Paragraph, TextIndent, hanging, hyphen};
+use crate::{HangingEnd, HangingPunctuation, HyphenateLimitZone, JustificationLimits, Layout, Paragraph, TextIndent, hanging, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
 /// CSS `text-wrap` property.
@@ -78,6 +80,11 @@ pub(crate) struct Piece {
     within: bool,
     /// Whether a line must end after it.
     last: bool,
+    /// What of it gives where a line that holds it is justified: its spaces are
+    /// what is between it and the next. And the size of its last letter, where
+    /// nothing is between that and the next.
+    gives: Gives,
+    joint: f32,
 }
 
 /// Every piece of the shaped text, measured as it is inside a line and as
@@ -95,8 +102,11 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
     set.break_all_lines(None);
     let mut clusters: Vec<(usize, f32)> = Vec::new();
     let mut scaled: Vec<(usize, f32)> = Vec::new();
+    let mut sizes: Vec<(usize, f32, bool)> = Vec::new();
     for line in set.lines() {
         for run in line.runs() {
+            let (size, upright) = (run.font_size(), run.is_upright());
+            sizes.extend(run.clusters().map(|cluster| (cluster.text_range().start, size, upright)));
             clusters.extend(run.clusters().map(|cluster| (cluster.text_range().start, cluster.advance())));
         }
         if adjustments.is_scaled() {
@@ -104,12 +114,32 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
         }
     }
     clusters.sort_by_key(|(start, _)| *start);
+    sizes.sort_by_key(|(start, ..)| *start);
     for ((_, advance), (_, by)) in clusters.iter_mut().zip(&scaled) {
         *advance += by;
     }
     let joined_wider = |bytes: &Range<usize>| -> f32 {
         let from = scaled.partition_point(|(start, _)| *start < bytes.start);
         scaled[from..].iter().take_while(|(start, _)| *start < bytes.end).map(|(_, by)| by).sum()
+    };
+    // What of a stretch gives, and the size of the last letter in it.
+    let widths = clusters.clone();
+    let gives = |bytes: Range<usize>| -> (Gives, f32) {
+        let (mut gives, mut before) = (Gives::default(), 0.0);
+        let from = widths.partition_point(|(start, _)| *start < bytes.start);
+        for ((start, advance), (_, size, upright)) in widths[from..].iter().zip(&sizes[from..]) {
+            let Some(character) = text[*start..].chars().next().filter(|_| *start < bytes.end) else {
+                break;
+            };
+            if *advance <= 0.0 {
+                continue;
+            }
+            gives.spaces += if is_separator(character) { *advance } else { 0.0 };
+            gives.glyphs += if !upright && is_letter(character) { *advance } else { 0.0 };
+            gives.letters += if is_letter(character) { before } else { 0.0 };
+            before = if is_letter(character) { *size } else { 0.0 };
+        }
+        (gives, before)
     };
     // The room of a pair is with the first of the two, so it counts where the
     // other is on the line as well.
@@ -166,6 +196,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 let own = clusters.filter(|cluster| cluster.text_range().start == hyphen.at);
                 hyphen.width - own.map(|cluster| cluster.advance()).sum::<f32>() - widened.at(hyphen.at)
             });
+            let (gives, joint) = gives(range.clone());
             // 3. Take the joined widths from the first setting by the
             //    piece's bytes, and the ending width from this one.
             Piece {
@@ -191,6 +222,8 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                 broken: !last && piece.ends_with(hyphen::SOFT_HYPHEN),
                 within: line.break_reason() == BreakReason::Emergency,
                 last,
+                gives,
+                joint,
             }
         })
         .collect()
@@ -232,6 +265,9 @@ struct Edges<'a> {
     /// much may be left empty rather than break one.
     broken_lines: usize,
     zone: f32,
+    /// How far a line may be drawn together to hold more than it has room for,
+    /// and whether the last of the paragraph may and those before it.
+    drawn: Option<(JustificationLimits, bool, bool)>,
 }
 
 impl Edges<'_> {
@@ -271,6 +307,27 @@ impl Edges<'_> {
         let along = self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by);
         let ends = (last.marks_end, last.ahead + f64::from(last.ending));
         self.tabs.on_line(first.start_byte..last.end, ends, first.ahead, along)
+    }
+
+    /// How much more than its room that line may hold, for being drawn together.
+    fn drawn(self, pieces: &[Piece], from: usize, to: usize) -> f32 {
+        let Some((limits, last, others)) = self.drawn else {
+            return 0.0;
+        };
+        if !(if to == pieces.len() { last } else { others }) {
+            return 0.0;
+        }
+        let mut gives = Gives::default();
+        for piece in &pieces[from..to] {
+            gives.spaces += piece.gives.spaces;
+            gives.letters += piece.gives.letters;
+            gives.glyphs += piece.gives.glyphs;
+        }
+        gives.letters += pieces[from..to - 1].iter().map(|piece| piece.joint).sum::<f32>();
+        // The spaces after the last of its pieces hang.
+        let hanging = pieces[to - 1];
+        gives.spaces -= if hanging.marks_end < hanging.end { hanging.gives.spaces.min(hanging.space) } else { 0.0 };
+        gives.least(limits)
     }
 
     /// Whether that line may end where it does, with so many `broken` lines
@@ -355,6 +412,14 @@ fn fitted(pieces: &[Piece], from: usize, width: f32, edges: Edges<'_>, broken: u
     while to < pieces.len() && edges.taken(pieces, from, to + 1, width) <= width + 0.01 {
         to += 1;
     }
+    // One more is drawn in where the line is nearer its own width with it than
+    // without.
+    if edges.drawn.is_some() && to < pieces.len() && !pieces[to].within {
+        let (short, over) = (width - edges.taken(pieces, from, to, width), edges.taken(pieces, from, to + 1, width) - width);
+        if over < short && over <= edges.drawn(pieces, from, to + 1) {
+            to += 1;
+        }
+    }
     // A word is broken where no line has room for it, and goes to a line of
     // its own first.
     if pieces.get(to - 1).is_some_and(|piece| piece.within)
@@ -438,7 +503,7 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
         for start in (0..to).rev() {
             let line = &pieces[start..to];
             let room = width - edges.taken(pieces, start, to, width);
-            if room < -0.01 && line.len() > 1 {
+            if room < -0.01 && line.len() > 1 && -room > edges.drawn(pieces, start, to) {
                 break;
             }
             let before = place(lines, run, start);
@@ -465,7 +530,7 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
                 let alone = line[..line.len() - 1].iter().all(|piece| piece.within);
                 if alone && start > 0 { width * width } else { 0.0 }
             } else {
-                room.max(0.0).powi(2) + if breaks { em * em } else { 0.0 }
+                if edges.drawn.is_some() { room } else { room.max(0.0) }.powi(2) + if breaks { em * em } else { 0.0 }
             };
             let run = if breaks { (run + 1).min(runs) } else { 0 };
             let (cost, after) = (best[before] + cost, place((lines + 1).min(beside), run, to));
@@ -550,6 +615,7 @@ impl<'a> Pieces<'a> {
             tabs: adjustments.tabs(paragraph),
             broken_lines: paragraph.hyphenate_limit_lines.unwrap_or(usize::MAX),
             zone: 0.0,
+            drawn: paragraph.drawn_together(),
         };
         Self { pieces, adjustments, edges, zone: paragraph.hyphenate_limit_zone, broken: 0, paragraph: 0, next: 0, before: 0, right_to_left }
     }
@@ -584,9 +650,11 @@ impl<'a> Pieces<'a> {
             self.paragraph = self.next;
         }
         let due = edges.due(paragraph, from, to, width);
+        let taken = edges.taken(paragraph, from, to, width);
         Some(Taken {
             characters: line.iter().map(|piece| piece.characters).sum(),
-            width: edges.taken(paragraph, from, to, width),
+            // One that is drawn together takes no more than it has.
+            width: if taken - width <= edges.drawn(paragraph, from, to) { taken.min(width) } else { taken },
             given: given(line, &text, self.adjustments) + due.width(),
             text,
             due,
@@ -632,6 +700,7 @@ impl Paragraph {
                 tabs: adjustments.tabs(self),
                 broken_lines: self.hyphenate_limit_lines.unwrap_or(usize::MAX),
                 zone: self.hyphenate_limit_zone.of(width),
+                drawn: self.drawn_together(),
             };
             before += paragraph.len();
             let lines = match self.wrap {

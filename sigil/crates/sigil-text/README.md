@@ -694,6 +694,23 @@ one word of it stays as wide as it is. A mark stays with its letter, and a
 line read from the right reaches both edges as one read from the left does. A line's `width` takes in what justifying it
 opened.
 
+`Paragraph::justification_limits` has a justified line spend its room as a
+typesetter does, within `JustificationLimits`: on its spaces first, each from
+`word_spacing.0` of its width to `word_spacing.1`, then between its letters, from
+`letter_spacing.0` of the size of the type to `letter_spacing.1`, and then on the
+width of its letters, from `horizontal_scale.0` of it to `horizontal_scale.1`.
+CSS has no words for these. No letter spacing is put beside a space, whose limit
+is therefore the most there is between two words, nor in a script whose letters
+join. A line may then be too long as well as too short, so one takes the word that
+all but fits where that leaves it nearer its own width than going without, and
+`Wrap::Pretty` counts what a line is over as it does what it is short.
+
+What of the room none of the three may take goes where `text_justify` says, so the
+line reaches both edges though its spaces are wider than the limit. A line that has
+no such place, as one of a single word has none between its words, keeps the
+width it has, its letters as they were. Text with no limits is opened where
+`text_justify` says alone and is never drawn together.
+
 A style's `letter_spacing` is put after every letter, the last of a line
 too, and is part of the line's width, as in browsers: spaced letters set in
 the middle stand to the left of it by half of one spacing, and set at the
@@ -840,8 +857,9 @@ crate's `src/installed.rs`.
   it.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
-- Justifying opens the gaps between words or those between characters, and
-  not some of each within bounds. It narrows no gap and changes no glyph.
+- A line of a text with stops of its own holds no more for the
+  `justification_limits` it has than for its own width, and neither does one of
+  text whose `wrap` is `Balance`, though what fills it is spent within them.
 - Where a span lays Han characters or kana on their side in a column
   (`TextOrientation::Sideways`), a justified column opens none of the places
   between two of them.

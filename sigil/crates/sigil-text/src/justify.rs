@@ -6,11 +6,14 @@
 //! afterwards, evenly between those of its clusters and boxes that may part.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use parley::BreakReason;
 
+use crate::bounds::{Gives, is_letter};
+use crate::narrowing::drawn_at;
 use crate::paragraph::Ink;
-use crate::{Align, Layout, Paragraph, Run, unicode};
+use crate::{Align, JustificationLimits, Layout, OBJECT, Paragraph, Run, unicode};
 
 /// Where a justified line is opened to reach both edges. The names are
 /// those of the CSS `text-justify` property.
@@ -47,22 +50,51 @@ impl TextJustify {
 
 /// Whether a character is a space that parts words, which is what widens
 /// where a line is opened between them.
-fn is_separator(character: char) -> bool {
+pub(crate) fn is_separator(character: char) -> bool {
     matches!(character, ' ' | '\u{a0}')
 }
 
 /// One thing on a line that room opens beside.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Unit {
+enum Place {
     Cluster(usize),
     Box(usize),
+}
+
+/// It with where it stands and what of it gives.
+#[derive(Clone, Copy)]
+struct Unit {
+    at: f32,
+    place: Place,
+    /// The first character of a cluster.
+    character: Option<char>,
+    advance: f32,
+    /// The size of its type.
+    size: f32,
+    /// Whether its letters stand in a column, whose width is across it.
+    upright: bool,
+}
+
+impl Unit {
+    fn is_space(&self) -> bool {
+        self.character.is_some_and(is_separator)
+    }
+
+    fn is_letter(&self) -> bool {
+        self.character.is_some_and(is_letter)
+    }
+
+    /// Whether it is as much wider as the letters of its line are.
+    fn widens(&self) -> bool {
+        !self.upright && self.character.is_some_and(|character| !unicode::is_white_space(character) && character != OBJECT)
+    }
 }
 
 impl Paragraph {
     /// Whether the lines this text justifies are opened here, where Parley
     /// has nothing to open them between or would open them at the wrong places.
     pub(crate) fn opens_characters(&self) -> bool {
-        (self.align == Align::Justify || self.text_align_last == Some(Align::Justify))
+        self.bounds().is_some() || (self.align == Align::Justify || self.text_align_last == Some(Align::Justify))
             && match self.text_justify {
                 TextJustify::Auto | TextJustify::InterWord if self.keeps_stops() => true,
                 TextJustify::Auto => self.text.chars().any(unicode::is_ideographic),
@@ -72,7 +104,7 @@ impl Paragraph {
     }
 
     /// Whether what stands at a tab's stop is to stay there.
-    fn keeps_stops(&self) -> bool {
+    pub(crate) fn keeps_stops(&self) -> bool {
         !self.tab_stops.is_empty() && self.text.contains('\t')
     }
 
@@ -84,9 +116,10 @@ impl Paragraph {
             let metrics = line.metrics();
             let room = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent + given[index]
                 - layout.lines[index].width;
-            if room > 0.0 && room.is_finite() {
+            let bounds = self.bounds();
+            if room.is_finite() && (room > 0.0 || room < 0.0 && bounds.is_some()) {
                 let character = |byte: usize| self.text.get(byte..).and_then(|rest| rest.chars().next());
-                layout.open_line(index, room, (set.is_rtl(), self.keeps_stops()), self.text_justify, character);
+                layout.open_line(index, room, (set.is_rtl(), self.keeps_stops()), (self.text_justify, bounds), character);
             }
         }
     }
@@ -130,18 +163,59 @@ fn opens_between_words(text: &str, line: &parley::Line<'_, Ink>) -> bool {
     before_the_last.any(is_separator)
 }
 
+/// How `room` is shared out between the `units` of a line, of which those
+/// `within` may be parted from the one before: the room after each, and how much
+/// wider every letter is as a ratio of its width. None where they cannot take it.
+fn shared(units: &[Unit], room: f32, within: Range<usize>, (justify, bounds): (TextJustify, Option<JustificationLimits>)) -> Option<(Vec<f32>, f32)> {
+    let mut after = vec![0.0; units.len()];
+    let mut left = room;
+    let mut wider = 0.0;
+    // 1. Within its bounds, the spaces first, then the letters.
+    if let Some(bounds) = bounds {
+        let open = within.start.saturating_sub(1)..within.end.min(units.len());
+        let parted = |index: &usize| within.contains(&(index + 1)) && units[*index].is_letter() && units[index + 1].is_letter();
+        let mut gives = Gives::default();
+        for index in open.clone() {
+            gives.spaces += if units[index].is_space() { units[index].advance } else { 0.0 };
+            gives.letters += if parted(&index) { units[index].size } else { 0.0 };
+            gives.glyphs += if units[index].widens() { units[index].advance } else { 0.0 };
+        }
+        let spent = gives.spend(room, bounds);
+        for index in open {
+            after[index] += if units[index].is_space() { units[index].advance * spent.spaces } else { 0.0 };
+            after[index] += if parted(&index) { units[index].size * spent.letters } else { 0.0 };
+        }
+        (left, wider) = (spent.left, spent.glyphs);
+        if left < -0.01 {
+            return None;
+        }
+    }
+    // 2. The rest evenly, wherever the line opens.
+    if left > if bounds.is_some() { 0.01 } else { 0.0 } {
+        let opens = |index: &usize| justify.opens_between(units[index - 1].character, units[*index].character);
+        let gaps: Vec<usize> = within.filter(opens).collect();
+        let gap = left / gaps.len() as f32;
+        gaps.first()?;
+        for index in gaps {
+            after[index - 1] += gap;
+        }
+    }
+    Some((after, wider))
+}
+
 impl Layout {
     /// Shares `room` out between the characters and boxes of a line, wherever
-    /// `justify` opens it between two of them, which in a line of one is
-    /// nowhere. A line set to the right grows leftward, and one that keeps its
-    /// stops opens past the last of its tabs alone. `character` is the one at a
-    /// byte of the text.
+    /// `justify` opens it between two of them and its bounds have it, which in
+    /// a line of one is nowhere, or takes as much where it is less than zero.
+    /// A line set to the right grows leftward, and one that keeps its stops opens
+    /// past the last of its tabs alone. `character` is the one at a byte of the
+    /// text.
     fn open_line(
         &mut self,
         line: usize,
         room: f32,
         (from_the_right, keeps_stops): (bool, bool),
-        justify: TextJustify,
+        justify: (TextJustify, Option<JustificationLimits>),
         character: impl Fn(usize) -> Option<char>,
     ) {
         self.numbered();
@@ -154,7 +228,7 @@ impl Layout {
         let clusters = &numbered.clusters[glyphs(&self.runs[..first])..];
         let mut from = 0;
         let (left, right) = (self.lines[line].left, self.lines[line].left + self.lines[line].width);
-        let mut units: Vec<(f32, Unit, Option<char>)> = Vec::new();
+        let mut units: Vec<Unit> = Vec::new();
         for run in self.runs[first..].iter().take_while(|run| run.line == line) {
             let clusters = &clusters[from..from + run.text.len()];
             from += run.text.len();
@@ -162,38 +236,60 @@ impl Layout {
                 // White space past the end of the line is not among them,
                 // and neither is what takes no room.
                 if *advance > 0.0 && *start >= left - 0.01 && *start < right - 0.01 {
-                    units.push((*start, Unit::Cluster(*cluster), character(*byte)));
+                    units.push(Unit {
+                        at: *start,
+                        place: Place::Cluster(*cluster),
+                        character: character(*byte),
+                        advance: *advance,
+                        size: run.glyphs.size,
+                        upright: run.upright.is_some(),
+                    });
                 }
             }
         }
         let boxes = self.boxes.iter().filter(|placed| placed.line == line);
-        units.extend(boxes.map(|placed| (placed.x, Unit::Box(placed.index), None)));
-        units.sort_by(|before, after| before.0.total_cmp(&after.0));
-        units.dedup_by_key(|(_, unit, _)| *unit);
-        // How many of the places that open are before each, and in all.
-        let mut opened = Vec::with_capacity(units.len());
-        let mut gaps = 0_usize;
-        let is_tab = |(.., character): &(f32, Unit, Option<char>)| keeps_stops && *character == Some('\t');
+        units.extend(boxes.map(|placed| Unit {
+            at: placed.x,
+            place: Place::Box(placed.index),
+            character: None,
+            advance: placed.width,
+            size: 0.0,
+            upright: false,
+        }));
+        units.sort_by(|before, after| before.at.total_cmp(&after.at));
+        units.dedup_by(|next, unit| {
+            let same = next.place == unit.place;
+            unit.advance += if same { next.advance } else { 0.0 };
+            same
+        });
+        let is_tab = |unit: &Unit| keeps_stops && unit.character == Some('\t');
         let past_the_tabs = if from_the_right {
             1..units.iter().position(is_tab).unwrap_or(units.len())
         } else {
             units.iter().rposition(is_tab).map_or(1, |tab| tab + 2)..units.len()
         };
-        for (index, (_, _, character)) in units.iter().enumerate() {
-            gaps += usize::from(past_the_tabs.contains(&index) && justify.opens_between(units[index - 1].2, *character));
-            opened.push(gaps);
-        }
-        if gaps == 0 {
+        let past_the_tabs = past_the_tabs.start..past_the_tabs.end.max(past_the_tabs.start);
+        let Some((after, wider)) = shared(&units, room, past_the_tabs.clone(), justify) else {
             return;
+        };
+        let widens = |place: usize| place + 1 >= past_the_tabs.start && place < past_the_tabs.end && units[place].widens();
+        // How far each moves: by all that is given to those before it.
+        let mut moves = Vec::with_capacity(units.len());
+        let mut moved = if from_the_right { -room } else { 0.0 };
+        let start = moved;
+        for (place, unit) in units.iter().enumerate() {
+            moves.push(moved);
+            moved += after[place] + if widens(place) { unit.advance * wider } else { 0.0 };
         }
-        let gap = room / gaps as f32;
-        let start = if from_the_right { -room } else { 0.0 };
-        let places: HashMap<Unit, usize> = units.iter().enumerate().map(|(place, (_, unit, _))| (*unit, place)).collect();
-        // How far what stands at `x` and is no unit itself moves: as the unit
-        // it is in or after does.
-        let moved = |x: f32| {
-            let before = units.partition_point(|(from, ..)| *from <= x + 0.001).saturating_sub(1);
-            start + gap * opened[before] as f32
+        let places: HashMap<Place, usize> = units.iter().enumerate().map(|(place, unit)| (unit.place, place)).collect();
+        // What stands at `x` and is no unit itself moves as the unit it is in
+        // does, or past all of the one it is after.
+        let with = |x: f32| {
+            let place = units.partition_point(|unit| unit.at <= x + 0.001).saturating_sub(1);
+            units.get(place).map_or(start, |unit| {
+                let past = widens(place) && x > unit.at + unit.advance - 0.01;
+                moves[place] + if past { unit.advance * wider } else { 0.0 }
+            })
         };
         from = 0;
         for run in self.runs[first..].iter_mut().take_while(|run| run.line == line) {
@@ -203,24 +299,29 @@ impl Layout {
             for index in 0..starts.len() {
                 // A mark goes with its letter, whichever side of the letter
                 // its face has it start from.
-                let place = places.get(&Unit::Cluster(clusters[index])).copied();
-                let by = place.map_or_else(|| moved(starts[index]), |place| start + gap * opened[place] as f32);
+                let own = places.get(&Place::Cluster(clusters[index])).copied();
+                let by = own.map_or_else(|| with(starts[index]), |own| moves[own]);
+                let (at, wider) = own.filter(|own| widens(*own)).map_or((0.0, 0.0), |own| (units[own].at, wider));
                 // As letter spacing does, the room counts with the last
                 // glyph that advances of the character it follows.
                 let closes = (index + 1..starts.len())
                     .take_while(|next| clusters[*next] == clusters[index])
                     .all(|next| run.advances[next] <= 0.0);
-                let widens = place.is_some_and(|place| opened.get(place + 1).is_some_and(|next| *next > opened[place]));
-                if closes && run.advances[index] > 0.0 && widens {
-                    run.advances[index] += gap;
+                run.advances[index] *= 1.0 + wider;
+                if closes && run.advances[index] > 0.0 {
+                    run.advances[index] += own.map_or(0.0, |own| after[own]);
                 }
-                run.glyphs.glyphs[index].x += by;
-                starts[index] += by;
+                let glyph = &mut run.glyphs.glyphs[index].x;
+                *glyph += by + (*glyph - at) * wider;
+                starts[index] += by + (starts[index] - at) * wider;
             }
             run.starts = Some(starts);
+            if wider != 0.0 && run.upright.is_none() {
+                run.glyphs.glyph_transform = drawn_at(1.0 + wider, run.glyphs.glyph_transform.take());
+            }
         }
         for placed in self.boxes.iter_mut().filter(|placed| placed.line == line) {
-            placed.x += moved(placed.x);
+            placed.x += with(placed.x);
         }
         let line = &mut self.lines[line];
         line.left += start;
@@ -232,7 +333,7 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{InlineBox, LineHeight, OBJECT, Style, WritingMode};
+    use crate::{InlineBox, LineHeight, Style, WritingMode};
 
     /// Letters are six wide and a space three.
     fn paragraph(text: &str, width: f32) -> Paragraph {

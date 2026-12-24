@@ -14,6 +14,7 @@ mod along;
 mod annotation;
 mod autospace;
 mod band;
+mod bounds;
 mod breaking;
 mod clamp;
 mod decoration;
@@ -64,6 +65,7 @@ pub use annotation::Annotation;
 pub use annotation::emphasis::{EmphasisMark, TextEmphasisPosition, TextEmphasisStyle};
 pub use annotation::ruby::{Ruby, RubyAlign, RubyOverhang, RubyPosition};
 pub use autospace::TextAutospace;
+pub use bounds::JustificationLimits;
 pub use breaking::{OverflowWrap, TextWrapMode, WordBreak};
 pub use decoration::{
     Decoration, DecorationLine, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness,

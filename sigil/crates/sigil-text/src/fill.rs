@@ -38,6 +38,7 @@ impl Paragraph {
             let plain = self.last_line_indent == 0.0
                 && self.hanging_punctuation.is_none()
                 && !self.limits_hyphenated_lines()
+                && self.bounds().is_none()
                 && besides.is_empty()
                 && initials.is_empty();
             if plain && !shaped.is_adjusted(Some(flow.width())) {
