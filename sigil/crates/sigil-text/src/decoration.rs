@@ -14,6 +14,7 @@ use parley::{Language, PositionedLayoutItem};
 use sigil_core::Color;
 use sigil_picture::kurbo::{BezPath, PathSeg, Rect, flatten};
 
+use crate::raising::Edge;
 use crate::unicode::{self, Orientation};
 use crate::{Fonts, Layout, Line, Paragraph, Style, TextOrientation};
 
@@ -160,11 +161,19 @@ pub(crate) struct Place {
     from_middle: bool,
 }
 
+impl Place {
+    fn raised(self, by: f32) -> Self {
+        Self { from: self.from - by, to: self.to - by, ..self }
+    }
+}
+
 /// What asked for a line: a range of the text, and the line it is drawn.
 struct Asker {
     kind: DecorationLine,
     range: Range<usize>,
     place: Place,
+    /// The edge of each line that what asked for it stands at, where it does.
+    edge: Option<Edge>,
     style: TextDecorationStyle,
     thickness: f32,
     skip_ink: TextDecorationSkipInk,
@@ -202,11 +211,12 @@ impl Paragraph {
         for (index, (line, taken)) in layout.lines.iter().zip(&taken).enumerate() {
             for asker in askers.iter().filter(|asker| asker.range.start <= line.text.end && line.text.start < asker.range.end) {
                 let first = decorations.len();
+                let place = asker.place.raised(asker.edge.map_or(0.0, |edge| edge.raise_on(line)));
                 for (start, end) in stretches(asker, taken) {
                     decorations.push(Decoration {
                         line: index,
                         kind: asker.kind,
-                        rect: bar(line, layout.vertical, asker.place, start, end),
+                        rect: bar(line, layout.vertical, place, start, end),
                         bars: Vec::new(),
                         style: asker.style,
                         thickness: asker.thickness,
@@ -249,17 +259,17 @@ impl Paragraph {
                     style.text_decoration_style = span.text_decoration_style.unwrap_or_default();
                     style.text_decoration_thickness = span.text_decoration_thickness.unwrap_or_default();
                 }
-                let (mut place, thickness) = self.place(kind, &style, fonts);
+                let (place, thickness) = self.place(kind, &style, fonts);
                 // A line goes up with the text that asked for it.
                 let raise = self.raise_of(&range, span.map_or(0, |index| index + 1), &mut fonts.context, &mut fonts.scratch);
-                (place.from, place.to) = (place.from - raise.by, place.to - raise.by);
                 if !(thickness > 0.0 && thickness.is_finite()) {
                     continue;
                 }
                 let asker = Asker {
                     kind,
                     range,
-                    place,
+                    place: place.raised(raise.by),
+                    edge: raise.edge,
                     style: style.text_decoration_style,
                     thickness,
                     skip_ink: style.text_decoration_skip_ink,
@@ -378,7 +388,7 @@ impl Asker {
     fn continued_by(&self, next: &Asker) -> bool {
         let looks = |asker: &Asker| {
             let Place { from, to, from_middle } = asker.place;
-            (asker.kind, from, to, from_middle, asker.style, asker.thickness, asker.skip_ink)
+            (asker.kind, from, to, from_middle, asker.edge, asker.style, asker.thickness, asker.skip_ink)
         };
         looks(self) == looks(next)
             && (self.color, self.own_color, self.colored_by) == (next.color, next.own_color, next.colored_by)

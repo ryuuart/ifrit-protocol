@@ -9,11 +9,11 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use parley::{BaselineShift, FontContext, LayoutContext, StyleProperty};
+use parley::{FontContext, LayoutContext, SpanMetrics, StyleProperty};
 
 use crate::paragraph::Ink;
 use crate::settings::stretches;
-use crate::{InlineBox, LineHeight, OBJECT, Paragraph, Style, VerticalAlign};
+use crate::{InlineBox, Line, LineHeight, OBJECT, Paragraph, Style, VerticalAlign};
 
 /// Which glyphs a text is set in where its face has forms drawn for an index
 /// or an exponent. The names are those of the CSS `font-variant-position`
@@ -34,19 +34,39 @@ pub enum FontVariantPosition {
 pub(crate) struct Raise {
     /// Above the baseline, or below it when negative.
     pub(crate) by: f32,
-    /// What it is raised from where that is not the baseline.
-    from: Option<VerticalAlign>,
+    /// The edge of its line it stands at, where that and not the baseline says
+    /// where it is.
+    pub(crate) edge: Option<Edge>,
     /// The size of its type.
     size: f32,
 }
 
+/// An edge of the box of a line that a stretch of its text stands at, and how
+/// far the stretch's own box reaches from its baseline to there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Edge {
+    Top(f32),
+    Bottom(f32),
+}
+
+impl Edge {
+    /// How far above the baseline of `line` that of what stands there is.
+    pub(crate) fn raise_on(self, line: &Line) -> f32 {
+        match self {
+            Self::Top(over) => line.reach.0 - over,
+            Self::Bottom(under) => under - line.reach.1,
+        }
+    }
+}
+
 impl Raise {
     fn property<'a>(self) -> StyleProperty<'a, Ink> {
-        let mut align = parley::VerticalAlign::from(self.from.unwrap_or(VerticalAlign::Raised(0.0)));
-        if let BaselineShift::Length(length) = &mut align.shift {
-            *length += self.by;
-        }
-        StyleProperty::VerticalAlign(align)
+        let align = match self.edge {
+            None => VerticalAlign::Raised(self.by),
+            Some(Edge::Top(_)) => VerticalAlign::Top,
+            Some(Edge::Bottom(_)) => VerticalAlign::Bottom,
+        };
+        StyleProperty::VerticalAlign(align.into())
     }
 
     /// How far to one side of the middle of a column its characters reach.
@@ -100,7 +120,7 @@ impl Paragraph {
         let whole = |range: &Range<usize>| self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end);
         let raised = found.into_iter().filter(|(range, ())| whole(range)).filter_map(|(range, ())| {
             let raise = self.raise_of(&range, self.spans.len(), context, scratch);
-            (raise.by != 0.0 || raise.from.is_some()).then_some((range, raise))
+            (raise.by != 0.0 || raise.edge.is_some()).then_some((range, raise))
         });
         Raises(raised.collect())
     }
@@ -130,11 +150,44 @@ impl Paragraph {
                 }
                 Some(VerticalAlign::Sub) => raise.by += sub(round),
                 Some(VerticalAlign::Super) => raise.by += super_(round),
-                Some(other) => raise = Raise { by: 0.0, from: Some(other), size: 0.0 },
+                // A column whose characters stand in its middle has none of
+                // what these go by.
+                Some(_) if self.stands() => raise = Raise::default(),
+                Some(VerticalAlign::Top) => raise = Raise { edge: Some(Edge::Top(0.0)), ..Raise::default() },
+                Some(VerticalAlign::Bottom) => raise = Raise { edge: Some(Edge::Bottom(0.0)), ..Raise::default() },
+                Some(align) => {
+                    let (.., over, under) = reach(&style, context, scratch);
+                    raise = Raise { by: self.against_the_face(align, (over, under), context, scratch), ..Raise::default() };
+                }
             }
+        }
+        // What stands at an edge does by the box of its own type.
+        if let Some(edge) = &mut raise.edge {
+            let (.., over, under) = reach(&style, context, scratch);
+            *edge = if matches!(edge, Edge::Top(_)) { Edge::Top(over) } else { Edge::Bottom(under) };
         }
         raise.size = style.size;
         raise
+    }
+
+    /// How far above the baseline of the text that of what is placed by `align`
+    /// against its face is, where that reaches `over` its own and `under` it.
+    fn against_the_face(
+        &self,
+        align: VerticalAlign,
+        (over, under): (f32, f32),
+        context: &mut FontContext,
+        scratch: &mut LayoutContext<Ink>,
+    ) -> f32 {
+        let (Some(face), ..) = reach(&self.style, context, scratch) else {
+            return 0.0;
+        };
+        match align {
+            VerticalAlign::TextTop => face.ascent - over,
+            VerticalAlign::TextBottom => under - face.descent,
+            VerticalAlign::Middle => (face.x_height - over + under) / 2.0,
+            _ => 0.0,
+        }
     }
 
     /// The paragraph's boxes, each that stands by the baseline standing a
@@ -181,6 +234,18 @@ fn sub(size: f32) -> f32 {
 /// How far an exponent is raised in text of this size.
 fn super_(size: f32) -> f32 {
     size / 3.0
+}
+
+/// The face text in `style` is in, and how far the box of a line of it reaches
+/// over its baseline and under it.
+fn reach(style: &Style, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> (Option<SpanMetrics>, f32, f32) {
+    let mut set = Paragraph::new(" ", style.clone()).shape_spaced(context, scratch, true);
+    set.break_all_lines(None);
+    let (over, under) = set.lines().next().map_or((0.0, 0.0), |line| {
+        let metrics = line.metrics();
+        (metrics.baseline - metrics.block_min_coord, metrics.block_max_coord - metrics.baseline)
+    });
+    (set.root_span_metrics(), over, under)
 }
 
 /// The height of a line of text in `style`.
@@ -337,6 +402,47 @@ mod tests {
         let layout = column.layout(&mut fonts());
         let middle = f64::from(layout.lines[0].left + layout.lines[0].width / 2.0);
         assert!((layout.decorations[0].rect.x1 - middle + 5.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_line_goes_with_a_span_that_stands_against_the_face_or_the_line() {
+        let lines = TextDecorationLine { underline: true, overline: true, line_through: true };
+        // How far each line starts from the baseline of the glyph at `at`.
+        let from = |own: &Paragraph, at: usize| -> Vec<f64> {
+            let layout = own.layout(&mut fonts());
+            let glyph = layout.glyphs()[at];
+            let across = |one: &crate::Decoration| if layout.vertical { one.rect.x0 - f64::from(glyph.x) } else { one.rect.y0 - f64::from(glyph.y) };
+            layout.decorations.iter().map(|one| (across(one) * 100.0).round() / 100.0).collect()
+        };
+        let mut alone = paragraph("b", Vec::new());
+        (alone.style.size, alone.style.text_decoration_line) = (12.0, lines);
+        for writing_mode in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
+            let set = |mut own: Paragraph| {
+                own.style.text_orientation = TextOrientation::Sideways;
+                Paragraph { writing_mode, ..own }
+            };
+            let expected = from(&set(alone.clone()), 0);
+            for align in [VerticalAlign::TextTop, VerticalAlign::TextBottom, VerticalAlign::Middle, VerticalAlign::Top, VerticalAlign::Bottom] {
+                let small = Partial { size: Some(12.0), ..raised(align) };
+                let asks = Partial { text_decoration_line: Some(lines), ..small.clone() };
+                let own = set(paragraph("abc", vec![(1..2, asks)]));
+                assert_eq!(from(&own, 1), expected, "{align:?} {writing_mode:?}");
+                let stepped = Paragraph { line_height_step: 50.0, ..own };
+                assert_eq!(from(&stepped, 1), expected, "{align:?} {writing_mode:?}");
+                let round = |spans| {
+                    let mut own = paragraph("abc", spans);
+                    own.style.text_decoration_line = lines;
+                    set(own)
+                };
+                assert_eq!(from(&round(vec![(1..2, small)]), 0), from(&round(Vec::new()), 0), "{align:?} {writing_mode:?}");
+            }
+        }
+        // Smaller type within the span is raised as far as the span is.
+        let asks = Partial { text_decoration_line: Some(lines), ..raised(VerticalAlign::TextTop) };
+        let own = paragraph("abc", vec![(1..3, Partial { size: Some(20.0), ..asks }), (2..3, Partial { size: Some(10.0), ..Partial::default() })]);
+        let layout = own.layout(&mut fonts());
+        assert_eq!(heights(&layout), [0.0, 8.0, 8.0]);
+        assert_eq!(layout.decorations.len(), 3);
     }
 
     #[test]

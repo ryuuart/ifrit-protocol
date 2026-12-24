@@ -202,6 +202,7 @@ impl Layout {
                 ascent: line.ascent,
                 descent: line.descent,
                 middle: *middle,
+                reach: line.reach,
                 kept: line.kept,
                 hung: line.hung,
                 inset: line.inset,

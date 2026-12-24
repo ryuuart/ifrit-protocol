@@ -961,6 +961,11 @@ crate's `src/installed.rs`.
 - A span placed against the face or the line (`VerticalAlign::TextTop`,
   `Middle`, `Top` and their like) stands as if it were not in a column whose
   characters stand in its middle.
+- Where a span at the `Top` or the `Bottom` of its line holds one in type of
+  another size, each stands at that edge by itself, where in CSS the inner one is
+  on the baseline of the one round it: a layout of Parley's knows of no span
+  within another where its styles are given by range. A test should assert that
+  the glyphs of both have one baseline.
 - A registered font is not let go of before its `Fonts` are, and what it
   states of its weight, its width and its style is what it is found by: nothing
   hands it others, as the descriptors of `@font-face` do.

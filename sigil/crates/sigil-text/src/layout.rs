@@ -40,6 +40,9 @@ pub struct Line {
     /// How far across a column the middle is that its upright characters stand
     /// in, wherever the edges of its box are.
     pub(crate) middle: f32,
+    /// How far the box it was set in reaches over its baseline and under it,
+    /// whatever its box has been given or lost since.
+    pub(crate) reach: (f32, f32),
     /// The room kept clear before the line's box and after it for what stands
     /// beside the line, where it is set into a flow, until the box takes it in.
     pub(crate) kept: (f32, f32),
@@ -182,6 +185,7 @@ impl Layout {
                 ascent: own.0,
                 descent: own.1,
                 middle: 0.0,
+                reach: (metrics.baseline - metrics.block_min_coord, metrics.block_max_coord - metrics.baseline),
                 kept: (0.0, 0.0),
                 hung: 0.0,
                 inset: 0.0,
