@@ -1,7 +1,7 @@
 """A page of market trades and weather, fed by two ordinary Python libraries with nothing between them and it.
 
-The newest trades of bitcoin against the dollar run past along the top. Under
-them stand the price with a line of the last trades, a tape of the newest, the
+The newest trades of bitcoin against the dollar stand along the top, each new
+one pushing the oldest out. Under them stand the price with a line of the last trades, a tape of the newest, the
 weather in Chicago, and what each source says of itself.
 
 `websockets` is pushed every trade by Binance's public stream and `httpx` asks
@@ -11,7 +11,7 @@ straight to the page, on the sketch's own thread. Neither server wants a key.
 
 As it stands the sketch opens no connection. It replays sixteen seconds of
 both, recorded one arrival to a line in the folder beside it, so its still is
-the same picture every time.
+the same picture every time; `record.py` in that folder records them again.
 
 EDIT THESE FIRST
   LIVE — True listens to the servers, once `httpx` and `websockets` are
@@ -42,7 +42,6 @@ RECORDINGS = Path(__file__).with_suffix("")
 ROWS = 16
 HISTORY = 240
 NEWEST = 12  # trades in the strip along the top
-STRIP_SPEED = 40  # units a second
 RATE_WINDOW = 5  # seconds of trades the rate is counted over
 
 INK, QUIET, GROUND = "#e9edf2", "#8c97a6", "#2a313b"
@@ -57,7 +56,9 @@ STYLESHEET = [
     rule(".panel", gap=7),
     rule(".titles", gap=4),
     rule(".output", font_family="system-ui", letter_spacing=0.5),
+    # The kit has no chip, so the state of a source is an eyebrow on a ground of its own.
     rule(".chip", padding=(2, 6), border_radius=2, background=GROUND),
+    rule(".track", background="transparent"),
     rule(".tape", display="grid", grid_template_columns="148px 76px 94px 164px", row_gap=4),
 ]
 
@@ -108,18 +109,17 @@ def mono(words, font_size=13, color=QUIET, **declared):
     return text(words, classes="mono", font_size=font_size, color=color, **declared)
 
 
-def strip(trades, time):
-    """The newest trades, running past."""
-    newest = [mono(f"{trade.side} {trade.price:,.2f} × {trade.size:.5f}", color=SIDES[trade.side])
+def strip(trades):
+    """The newest trades side by side, the oldest of them first, and as many as there is room for."""
+    newest = [mono(f"{trade.side} {trade.price:,.2f} × {trade.size:.5f}", color=SIDES[trade.side], flex_shrink=0)
               for trade in trades[-NEWEST:]]
-    return kit.ticker(*newest or [mono("waiting for the first trade")], scrolled=STRIP_SPEED * time, gap=28,
-                      width=1184, height=22)
+    return row(newest or mono("waiting for the first trade"), gap=28, width=1184, height=22, overflow="hidden")
 
 
 def chart(trades):
     """The newest price over the line it came by, ruled across at the first."""
     if len(trades) < 2:
-        return box(mono("the line draws from the second trade"), height=220)
+        return box(mono("the sparkline draws from the second trade"), height=220)
     prices = [trade.price for trade in trades]
     low, high, change = min(prices), max(prices), prices[-1] - prices[0]
     margin = max(0.15 * (high - low), 0.5)
@@ -129,8 +129,10 @@ def chart(trades):
             gap=16, align_items="flex-end"),
         plot(rules(y=prices[0], stroke=kit.PALETTE.rule),
              line(prices, stroke=kit.PALETTE.figure, stroke_width=2),
-             axis("y", at=0, anchor="right", ticks=4, tick_format="g", tick_padding=3, line=False,
-                  color=kit.PALETTE.ash, stroke=kit.PALETTE.ash),
+             # The ticks reach out of the field and their numbers stand inside it, which takes an axis for each.
+             axis("y", at=0, ticks=4, tick_format=lambda price: "", line=False, stroke=kit.PALETTE.ash),
+             axis("y", at=0, anchor="right", ticks=4, tick_format="g", tick_size=0, tick_padding=8, line=False,
+                  color=kit.PALETTE.ash),
              x=(0, len(prices) - 1), y=(low - margin, high + margin), height=170, padding=10, letter_spacing=0.5),
         gap=8,
     )
@@ -192,6 +194,8 @@ class PythonMarketTape:
         self.forecast = Source("httpx", FORECAST)
         self.recordings, self.tasks = [], []
         if LIVE:
+            # Nothing turns an event loop for a sketch, so it has one of its own: made here, turned in update and
+            # closed in finish.
             self.loop = asyncio.new_event_loop()
             self.tasks = [self.loop.create_task(task) for task in (self.listen(), self.poll())]
         else:
@@ -250,7 +254,7 @@ class PythonMarketTape:
         per_second = rate(trades)
         return kit.stage(
             box(
-                strip(trades, self.context.clock.time),
+                strip(trades),
                 row(
                     box(chart(trades), box(tape(trades), classes="tape"), gap=18, width=780),
                     box(
@@ -268,7 +272,7 @@ class PythonMarketTape:
             subtitle="BTC/USDT through websockets, Chicago's weather through httpx, "
                      "one event loop on the sketch thread",
             footer="asyncio · websockets.connect · httpx.AsyncClient · "
-                   "a still replays tape.jsonl and weather.jsonl",
+                   "a capture replays tape.jsonl and weather.jsonl",
             ruled=True, stylesheet=STYLESHEET,
         )
 
