@@ -105,6 +105,27 @@ pub(crate) fn is_punctuation(character: char) -> bool {
     GeneralCategoryGroup::Punctuation.contains(CodePointMapData::<GeneralCategory>::new().get(character))
 }
 
+/// Whether a mark of emphasis is set beside a character: beside none that is
+/// blank or a control, and beside no punctuation but the marks that stand for a
+/// word, such as an ampersand or a per cent sign.
+pub(crate) fn is_emphasized(character: char) -> bool {
+    use GeneralCategory as Category;
+    match CodePointMapData::<GeneralCategory>::new().get(character) {
+        Category::Unassigned | Category::Control | Category::Format => false,
+        own if GeneralCategoryGroup::Separator.contains(own) => false,
+        own if GeneralCategoryGroup::Punctuation.contains(own) => matches!(
+            character,
+            '#' | '%' | '&' | '@' | '\u{A7}' | '\u{B6}'
+                | '\u{609}' | '\u{60A}' | '\u{66A}'
+                | '\u{2030}' | '\u{2031}' | '\u{204A}' | '\u{204B}' | '\u{2053}'
+                | '\u{303D}'
+                | '\u{FE5F}' | '\u{FE60}' | '\u{FE6A}' | '\u{FE6B}'
+                | '\u{FF03}' | '\u{FF05}' | '\u{FF06}' | '\u{FF20}'
+        ),
+        _ => true,
+    }
+}
+
 /// Whether a character shows nothing and takes no room where a face has no
 /// glyph for it, as a joiner does.
 pub(crate) fn is_ignorable(character: char) -> bool {

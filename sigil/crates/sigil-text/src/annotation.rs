@@ -1,9 +1,9 @@
-//! What is set small beside a text: the annotation of a ruby, over its base or
-//! under it, and at the right of a column or at its left.
+//! What is set small beside a text, over it or under it, and at the right of a
+//! column or at its left: the annotation of a ruby, and the marks of emphasis.
 //!
 //! What stands beside a text is a text of its own, and no part of the line it
-//! is beside. Along the line it goes by the room its base came to have, once
-//! the line is broken, aligned and justified. Across the line it stands on the
+//! is beside. Along the line it goes by the room its base came to have, or by
+//! where each character stands, once the line is broken, aligned and justified. Across the line it stands on the
 //! square of the type it is beside, and the line is opened for it where the
 //! height of the line has no room.
 
@@ -11,10 +11,11 @@ use std::ops::Range;
 
 use sigil_core::Color;
 use sigil_picture::Paint;
-use sigil_picture::kurbo::Rect;
+use sigil_picture::kurbo::{Rect, Vec2};
 
-use crate::{Decoration, Fonts, Layout, LineHeight, OBJECT, Paragraph, Run, Style, WritingMode};
+use crate::{Decoration, Fonts, Layout, Line, LineHeight, OBJECT, Paragraph, Run, Style, WritingMode};
 
+pub(crate) mod emphasis;
 pub(crate) mod ruby;
 
 use ruby::Base;
@@ -103,9 +104,13 @@ pub(crate) fn square(ascent: f32, descent: f32, size: f32) -> (f32, f32) {
 }
 
 impl Paragraph {
-    /// All that stands beside the lines of `layout`, or of this text set in
-    /// lines of which `bases` say what each ruby stands on.
-    pub(crate) fn besides(&self, bases: &[Base], fonts: &mut Fonts) -> Vec<Beside> {
+    /// Whether anything stands beside the lines of this text.
+    pub(crate) fn is_annotated(&self) -> bool {
+        !self.ruby.is_empty() || self.is_emphasized()
+    }
+
+    /// Where the rubies that stand on `bases` do.
+    fn beside_bases(&self, bases: &[Base], fonts: &mut Fonts) -> Vec<Beside> {
         let mut besides: Vec<Beside> = Vec::with_capacity(bases.len());
         for base in bases {
             let beside = self.beside(base, &besides, fonts);
@@ -114,19 +119,28 @@ impl Paragraph {
         besides
     }
 
+    /// All that stands beside the lines of this text, whose rubies stand on
+    /// `bases`. Where this is the text a column is broken from, a box in it may
+    /// be a character that is marked.
+    pub(crate) fn besides(&self, bases: &[Base], boxes_are_marked: bool, fonts: &mut Fonts) -> Vec<Beside> {
+        let mut besides = self.beside_bases(bases, fonts);
+        let emphases = self.emphases(&besides, boxes_are_marked, fonts);
+        besides.extend(emphases.into_iter().map(|emphasis| emphasis.beside));
+        besides
+    }
+
     /// Opens the lines of `layout` that are too low for what stands beside
     /// them, and moves those after each out of its way. Lines set into a
     /// flow were given that room as they were set.
     pub(crate) fn open_lines(&self, layout: &mut Layout, fonts: &mut Fonts) {
-        if layout.vertical != self.writing_mode.is_vertical() {
+        if !self.is_annotated() || layout.vertical != self.writing_mode.is_vertical() {
             return;
         }
         let kept = layout.lines.iter().any(|line| line.kept != (0.0, 0.0));
-        let besides = if kept { Vec::new() } else { self.besides(&layout.bases, fonts) };
+        let besides = if kept { Vec::new() } else { self.besides(&layout.bases, false, fonts) };
         if besides.is_empty() && !kept {
             return;
         }
-        let stands = self.stands();
         // What is over a column is at its right, which is where the next one
         // is where they stack from the left.
         let from_the_left = self.writing_mode == WritingMode::VerticalLr;
@@ -137,7 +151,7 @@ impl Paragraph {
                 if kept {
                     return if from_the_left { (line.kept.1, line.kept.0) } else { line.kept };
                 }
-                let zero = if stands { line.middle } else { line.baseline };
+                let zero = self.zero(line);
                 let reach =
                     if layout.vertical { (line.left + line.width - zero, zero - line.left) } else { (zero - line.top, line.bottom - zero) };
                 opened(&besides, &line.text, reach)
@@ -192,17 +206,75 @@ impl Paragraph {
     /// Sets what stands beside the lines of `layout`, which are where they
     /// stay.
     pub(crate) fn annotate(&self, layout: &mut Layout, fonts: &mut Fonts) {
-        if layout.bases.is_empty() || layout.vertical != self.writing_mode.is_vertical() {
+        if !self.is_annotated() || layout.vertical != self.writing_mode.is_vertical() {
             return;
         }
         let bases = std::mem::take(&mut layout.bases);
-        let besides = self.besides(&bases, fonts);
+        let besides = self.beside_bases(&bases, fonts);
         let starts = layout.starts(&self.text);
         for (base, beside) in bases.iter().zip(&besides) {
             layout.annotations.extend(self.reading_beside(base, beside, layout, &starts, fonts));
         }
+        for emphasis in self.emphases(&besides, false, fonts) {
+            layout.annotations.extend(self.marks_beside(&emphasis, layout, &bases));
+        }
         layout.bases = bases;
         layout.annotations.sort_by_key(|annotation| (annotation.line, annotation.text.start));
+    }
+
+    /// Moves `set`, the text of `annotation` in its line `own`, to where it is
+    /// `beside` a line of this text, and `along` that line. It stands in the
+    /// middle of its room there, on the square of the type it is beside.
+    fn stand_beside(
+        &self,
+        set: &mut Layout,
+        (annotation, own): (&Paragraph, &Line),
+        beside: &Beside,
+        line: &Line,
+        along: f32,
+    ) {
+        let (above, below) = square(own.ascent, own.descent, annotation.style.size);
+        let middle = beside.near + beside.thick / 2.0;
+        let height = above + below;
+        let up = match (beside.over, annotation.stands()) {
+            (true, true) => middle,
+            (false, true) => -middle,
+            (true, false) => middle - height / 2.0 + below,
+            (false, false) => -(middle - height / 2.0 + above),
+        };
+        let own_zero = if annotation.stands() { own.middle } else { own.baseline };
+        let zero = self.zero(line);
+        let (across, down) = if set.vertical { (zero + up - own_zero, along) } else { (along, zero - up - own_zero) };
+        for run in &mut set.runs {
+            run.starts = Some(run.starts().iter().map(|start| start + along).collect());
+            for glyph in &mut run.glyphs.glyphs {
+                glyph.x += across;
+                glyph.y += down;
+            }
+        }
+        let shift = Vec2::new(across.into(), down.into());
+        for decoration in &mut set.decorations {
+            decoration.rect = decoration.rect + shift;
+            decoration.bars.iter_mut().for_each(|bar| *bar = *bar + shift);
+        }
+    }
+
+    /// The room of what is `beside` a line and takes `along` of it.
+    fn room_beside(&self, beside: &Beside, line: &Line, along: Range<f32>) -> Rect {
+        let far = beside.near + beside.thick;
+        let (low, high) = if beside.over { (beside.near, far) } else { (-far, -beside.near) };
+        let (start, end) = (f64::from(along.start), f64::from(along.end));
+        let (zero, low, high) = (f64::from(self.zero(line)), f64::from(low), f64::from(high));
+        if self.writing_mode.is_vertical() {
+            Rect::new(zero + low, start, zero + high, end)
+        } else {
+            Rect::new(start, zero - high, end, zero - low)
+        }
+    }
+
+    /// What everything beside a line is measured from across it.
+    fn zero(&self, line: &Line) -> f32 {
+        if self.stands() { line.middle } else { line.baseline }
     }
 
     /// How much of the line a height that is stated for `style` leaves over or

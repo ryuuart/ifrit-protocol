@@ -82,7 +82,7 @@ they are when the same ones are asked for next. `ShapedParagraph::measure`
 breaks the lines and reads no glyph: it answers the width and the height
 `ShapedParagraph::layout` would, or `None` for text whose size is only known
 once it is set, such as justified text, text in columns, text cut short or
-text with a ruby.
+text with something set beside it.
 
 - **What is kept** is the text shaped, and for text set with
   `Wrap::Balance` or `Wrap::Pretty` the measures of its pieces, which
@@ -299,6 +299,39 @@ that is set, with its line, the bytes of the base, its glyph runs and the room i
 They are drawn with the layout and are in `Layout::outline`, but are not among its
 `runs` nor its `glyphs()`. One takes the colour the base's span states, and is
 painted with it, unless it states a colour itself.
+
+## Emphasis marks
+
+Text is stressed in Chinese and Japanese by a small mark beside each
+character. A `Style` or a span asks for them, by the names of the CSS
+properties:
+
+- **`text_emphasis_style`** is the mark: `Mark` for one of those CSS names (a dot, a
+  circle, a double circle, a triangle, a sesame), filled or `open`, or `Text` for the
+  first character of an author's own. One with no mark stated is a circle
+  beside a line across and a sesame beside a column.
+- **`text_emphasis_color`** is a colour of their own, which nothing the text is
+  painted or recoloured in takes the place of. With none they are in the text's.
+- **`text_emphasis_position`** is `under` a line across instead of over it, and at
+  the `left` of a column instead of at its right.
+
+`TextEmphasisStyle::parse` and `TextEmphasisPosition::parse` read them as CSS
+writes them.
+
+A mark is set in half the size of the text, in its face or whichever has the
+mark, and stands on the square of its type, with its middle at the middle of the character:
+that of the letter as the face has it, whatever spacing comes after. White space,
+punctuation and controls have none, but the marks that are read as words do,
+such as `&`, `%`, `#` and `@`. Several letters a face draws as one have a mark
+each, a letter with its accents has one, and so has what is set across a column
+in the room of one character. Marks beside a column stand upright, also those of
+letters that lie on their side. A character with a ruby on the same side has
+none, where browsers set one past the other.
+
+Marks open a line that is too low for them as a ruby does. They shape nothing
+of the text again, and are in `Layout::annotations`, one `Annotation` for each
+stretch of a line that is in one style, whose runs say of each mark the byte of its
+character.
 
 ## What a family has no face or no character for
 
@@ -536,7 +569,7 @@ the text the caller gave.
 
 `Paragraph::line_margin` is room kept clear before every line and after
 every line that another follows, for what an author sets there. It is no
-part of a line's box, and is besides what a line is opened by for a ruby.
+part of a line's box, and is besides what a line is opened by for a ruby or for marks.
 
 ## Which way a text reads
 
@@ -715,8 +748,8 @@ crate's `src/installed.rs`.
   is a layout placed with `Layout::along`.
 - Decorations are drawn with whole lines only: glyphs placed one by one
   carry no underline.
-- An annotation is drawn with its whole layout only: glyphs placed one by one,
-  or along a curve, have none.
+- Annotations and marks are drawn with their whole layout only: glyphs placed
+  one by one, or along a curve, have none.
 - Two pairs side by side are aligned each by itself. The CSS `ruby-merge`,
   which sets the annotations of a word as one where they do not fit one by
   one, is not read, nor is the `inter-character` of `ruby-position`, which

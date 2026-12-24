@@ -51,7 +51,7 @@ impl Paragraph {
             || justified
             || self.text_box_trim != TextBoxTrim::None
             || self.writing_mode.is_vertical()
-            || !self.ruby.is_empty()
+            || self.is_annotated()
         {
             return None;
         }

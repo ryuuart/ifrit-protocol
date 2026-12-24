@@ -11,8 +11,6 @@
 
 use std::ops::Range;
 
-use icu_properties::CodePointSetData;
-use icu_properties::props::DefaultIgnorableCodePoint;
 use sigil_picture::kurbo::Affine;
 
 use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, WordBreak};
@@ -565,7 +563,7 @@ fn is_unseen(character: char) -> bool {
     unicode::is_white_space(character)
         || character.is_control()
         || character == OBJECT
-        || CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(character)
+        || unicode::is_ignorable(character)
 }
 
 /// Takes the glyphs of joiners out of a run. They have no advance, which

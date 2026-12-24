@@ -38,7 +38,7 @@ impl WritingMode {
 }
 
 /// What a face says about the glyphs of one run.
-struct Face<'a> {
+pub(crate) struct RunFace<'a> {
     font: Option<FontRef<'a>>,
     size: f32,
     /// How wide its glyphs are drawn, as a ratio of what it has.
@@ -46,12 +46,12 @@ struct Face<'a> {
     coords: Vec<NormalizedCoord>,
 }
 
-impl<'a> Face<'a> {
-    fn of(run: &'a Run) -> Self {
+impl<'a> RunFace<'a> {
+    pub(crate) fn of(run: &'a Run) -> Self {
         Self {
             font: FontRef::from_index(run.glyphs.font.data.as_ref(), run.glyphs.font.index).ok(),
             size: run.glyphs.size,
-            scale: run.glyphs.glyph_transform.as_ref().map_or(1.0, |drawn| drawn.as_coeffs()[0] as f32),
+            scale: run.glyphs.glyph_transform.as_ref().map_or(1.0, |drawn| drawn.as_coeffs()[0].hypot(drawn.as_coeffs()[1]) as f32),
             coords: run.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect(),
         }
     }
@@ -65,12 +65,15 @@ impl<'a> Face<'a> {
         if orientation != VerticalOrientation::TransformedRotated {
             return None;
         }
-        let font = self.font.as_ref()?;
-        let plain = font.charmap().map(character)?;
-        if plain.to_u32() != glyph {
-            return None;
-        }
-        font.glyph_metrics(Size::new(self.size), LocationRef::new(&self.coords)).advance_width(plain).map(|across| across * self.scale)
+        let plain = self.font.as_ref()?.charmap().map(character)?;
+        if plain.to_u32() == glyph { self.advance(glyph) } else { None }
+    }
+
+    /// How far a glyph advances across by the face alone, with no spacing and no
+    /// kerning, as wide as it is drawn.
+    pub(crate) fn advance(&self, glyph: u32) -> Option<f32> {
+        let metrics = self.font.as_ref()?.glyph_metrics(Size::new(self.size), LocationRef::new(&self.coords));
+        metrics.advance_width(glyph.into()).map(|across| across * self.scale)
     }
 }
 
@@ -118,7 +121,7 @@ impl Layout {
                 continue;
             };
             let across_baseline = self.lines[run.line].baseline;
-            let face = Face::of(run);
+            let face = RunFace::of(run);
             // How far across a glyph advances when it lies on its side in
             // a run that stands, and `None` for one that stands.
             let lying: Vec<Option<f32>> = run

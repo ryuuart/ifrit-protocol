@@ -105,8 +105,9 @@ pub struct Layout {
     /// painted within each [`DecorationLine`](crate::DecorationLine): one for
     /// each stretch a style or a span asks for one over, on each line.
     pub decorations: Vec<Decoration>,
-    /// What is set small beside the lines, in the order of the text: the
-    /// annotation of each ruby whose base is set. None of its glyphs is among
+    /// What is set small beside the lines, line by line in the order of the
+    /// text: the annotation of each ruby whose base is set, and the emphasis
+    /// marks of each stretch of a line that has them. None of its glyphs is among
     /// those of `runs`, nor in [`Layout::glyphs`].
     pub annotations: Vec<Annotation>,
     /// Where the paragraph's boxes stand, for those in lines that are set.

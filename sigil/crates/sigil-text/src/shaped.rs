@@ -257,6 +257,9 @@ pub(crate) fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         ruby_position: _,
         ruby_align: _,
         ruby_overhang: _,
+        text_emphasis_style: _,
+        text_emphasis_color: _,
+        text_emphasis_position: _,
     } = style;
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), exact_font_style(*font_style), *font_synthesis, stretch.to_bits()),
@@ -342,6 +345,9 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         ruby_position: _,
         ruby_align: _,
         ruby_overhang: _,
+        text_emphasis_style: _,
+        text_emphasis_color: _,
+        text_emphasis_position: _,
         vertical_align,
     } = &span.style;
     (

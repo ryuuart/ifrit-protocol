@@ -389,9 +389,9 @@ impl Asker {
 
 /// What a face says of the lines drawn with it, as lengths down from the
 /// baseline to their tops.
-struct Face {
-    ascent: f32,
-    descent: f32,
+pub(crate) struct Face {
+    pub ascent: f32,
+    pub descent: f32,
     underline: f32,
     line_through: f32,
     /// How thick each of the two is.
@@ -403,7 +403,7 @@ impl Face {
     /// whichever others draw characters that one lacks. A face that gives a
     /// line no thickness has said nothing of it, and gets the line a face
     /// without the tables for one has.
-    fn of(style: &Style, fonts: &mut Fonts) -> Self {
+    pub fn of(style: &Style, fonts: &mut Fonts) -> Self {
         let space = Paragraph::new(" ", style.clone());
         let face = fonts.shaped(&space, |shaped| {
             shaped.lines(&space).lines().flat_map(|line| line.items()).find_map(|item| match item {

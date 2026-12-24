@@ -18,10 +18,10 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OverflowWrap, Ruby, RubyAlign, RubyOverhang,
-    RubyPosition, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout,
+    OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
-    TextDecorationThickness, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
+    TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
     TextTransform, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
     unicode,
 };
@@ -205,6 +205,12 @@ pub struct Style {
     pub ruby_align: RubyAlign,
     /// Whether an annotation wider than its base stands over what is beside it.
     pub ruby_overhang: RubyOverhang,
+    /// The mark set small beside each character.
+    pub text_emphasis_style: TextEmphasisStyle,
+    /// The colour of the marks, or `None` for that of the text.
+    pub text_emphasis_color: Option<Color>,
+    /// Which side of the text they are on.
+    pub text_emphasis_position: TextEmphasisPosition,
 }
 
 impl Default for Style {
@@ -253,6 +259,9 @@ impl Default for Style {
             ruby_position: RubyPosition::Alternate,
             ruby_align: RubyAlign::SpaceAround,
             ruby_overhang: RubyOverhang::Auto,
+            text_emphasis_style: TextEmphasisStyle::None,
+            text_emphasis_color: None,
+            text_emphasis_position: TextEmphasisPosition::default(),
         }
     }
 }
@@ -309,7 +318,10 @@ impl Style {
             text_decoration_skip_ink,
             ruby_position,
             ruby_align,
-            ruby_overhang
+            ruby_overhang,
+            text_emphasis_style,
+            text_emphasis_color,
+            text_emphasis_position
         );
         style
     }
@@ -363,6 +375,10 @@ pub struct Partial {
     pub ruby_position: Option<RubyPosition>,
     pub ruby_align: Option<RubyAlign>,
     pub ruby_overhang: Option<RubyOverhang>,
+    pub text_emphasis_style: Option<TextEmphasisStyle>,
+    /// `Some(None)` is the colour of the text.
+    pub text_emphasis_color: Option<Option<Color>>,
+    pub text_emphasis_position: Option<TextEmphasisPosition>,
     /// Where the span stands against the text it is in, which is a span's own
     /// to say and no part of a [`Style`]. One within another is raised by both.
     pub vertical_align: Option<VerticalAlign>,
@@ -514,7 +530,7 @@ pub struct Paragraph {
     pub last_line_indent: f32,
     /// The room kept clear before every line, and after every line that
     /// another follows, besides what the line takes and what is opened for a
-    /// [`Ruby`]: for notes or marks an author sets there. It is no part of a line's box.
+    /// [`Ruby`] or for emphasis marks: for notes an author sets there. It is no part of a line's box.
     pub line_margin: (f32, f32),
     /// The room left between one paragraph of the text and the next,
     /// besides what their lines take.

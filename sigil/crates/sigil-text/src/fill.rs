@@ -28,7 +28,7 @@ impl Paragraph {
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
     pub(crate) fn set_in(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let bases = if self.ruby.is_empty() { Vec::new() } else { hand.shaped(self, fonts, |shaped| shaped.bases().to_vec()) };
-        let besides = self.besides(&bases, fonts);
+        let besides = self.besides(&bases, self.writing_mode.is_vertical(), fonts);
         let mut kept = Vec::new();
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
             let mut dues = Vec::new();

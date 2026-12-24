@@ -8,11 +8,12 @@
 
 use std::ops::Range;
 
-use icu_properties::props::{DefaultIgnorableCodePoint, Script};
-use icu_properties::{CodePointMapData, CodePointSetData};
+use icu_properties::props::Script;
+use icu_properties::CodePointMapData;
 use parley::PositionedLayoutItem;
 use sigil_picture::kurbo::Affine;
 
+use crate::unicode::is_ignorable;
 use crate::Paragraph;
 use crate::paragraph::Ink;
 
@@ -116,7 +117,7 @@ impl Widened {
 /// nothing of its own, nor after one that ends a line.
 fn is_spaced(character: char) -> bool {
     !matches!(character, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
-        && !CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(character)
+        && !is_ignorable(character)
 }
 
 /// Whether the bytes in `run`, which are of one script, are of one whose

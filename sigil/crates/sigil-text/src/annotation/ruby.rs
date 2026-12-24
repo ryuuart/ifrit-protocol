@@ -11,16 +11,14 @@ use std::hash::Hash;
 use std::ops::Range;
 use std::sync::Arc;
 
-use sigil_picture::kurbo::Rect;
-
 use super::{Annotation, Beside, Start, square};
 use crate::adjust::{Adjustments, Opening};
 use crate::narrowing::Widened;
 use crate::paragraph::Ink;
 use crate::shaped::{SHARE, exact_look, exact_style};
 use crate::{
-    Align, Fonts, Layout, OBJECT, Paragraph, Partial, TextCombineUpright, TextDecorationLine, TextJustify,
-    WhiteSpaceCollapse, unicode,
+    Align, Fonts, Layout, OBJECT, Paragraph, Partial, TextCombineUpright, TextDecorationLine, TextEmphasisStyle,
+    TextJustify,    WhiteSpaceCollapse, unicode,
 };
 
 /// One pair of a ruby, as HTML writes `<ruby>` round a base and an `<rt>`: some
@@ -39,8 +37,9 @@ pub struct Ruby {
     /// What the annotation is set in besides what its base is, in type half
     /// the size of the base's unless this states the `size`. With a
     /// `line_height` it has that much room, and stands in the middle of it.
-    /// The lines through and round the base are not of the annotation, which has those
-    /// this states. `vertical_align` has no say.
+    /// The lines under, over and through the base are not the annotation's, which
+    /// has those this states. `vertical_align` has no say, and nothing stands
+    /// beside an annotation: no emphasis marks.
     pub style: Partial,
 }
 
@@ -168,7 +167,7 @@ pub(crate) struct Base {
     /// The bytes of what is at its left end and at its right, or in a column at
     /// its top and at its foot, and how far its room starts and ends from where
     /// the room of each starts.
-    left: (usize, f32),
+    pub left: (usize, f32),
     right: (usize, f32),
     /// Whether it reads from the right.
     right_to_left: bool,
@@ -176,6 +175,9 @@ pub(crate) struct Base {
     /// and how large that is.
     square: (f32, f32),
     size: f32,
+    /// How far into its room what is at the left end stands, where that is not
+    /// a box.
+    pub lead: f32,
     /// The annotation and what it is set as.
     annotation: Arc<(Paragraph, Layout)>,
     align: RubyAlign,
@@ -266,6 +268,7 @@ impl Paragraph {
             style.text_combine_upright = TextCombineUpright::None;
             let mut style = style.with(&ruby.style);
             style.white_space_collapse = WhiteSpaceCollapse::Collapse;
+            style.text_emphasis_style = TextEmphasisStyle::None;
             Reading {
                 index,
                 range,
@@ -377,6 +380,7 @@ impl Paragraph {
                 right_to_left,
                 square: reach.unwrap_or_else(|| square(0.0, 0.0, reading.size)),
                 size: reading.size,
+                lead: 0.0,
                 annotation: Arc::new((reading.annotation.clone(), annotation)),
                 align: reading.align,
             });
@@ -385,7 +389,8 @@ impl Paragraph {
             // A box starts after the room at its left, and a character's own
             // room takes that in.
             let start = |unit: &Unit| if unit.object.is_some() { 0.0 } else { unit.left };
-            base.left.1 = start(&units[leftmost]) - left;
+            base.lead = start(&units[leftmost]);
+            base.left.1 = base.lead - left;
             base.right.1 = start(&units[rightmost]) + units[rightmost].advance + right;
         }
         // 5. Two pairs that end at one place stand over what is beside it by the
@@ -490,54 +495,29 @@ impl Paragraph {
         let line = &layout.lines[left.line];
         let (from, to) = (left.at + base.left.1, right.at + base.right.1);
         // 1. Its own line, opened in the room its base has.
-        let (annotation, set) = (&base.annotation.0, &base.annotation.1);
-        let mut set = set.clone();
-        let own = set.lines.first()?.clone();
+        let (annotation, whole) = (&base.annotation.0, &base.annotation.1);
+        let mut set = whole.clone();
+        let own = whole.lines.first()?;
         let long = if set.vertical { own.bottom - own.top } else { own.width };
         let long = set.opened_to(to - from - long, long, base.align, base.right_to_left, annotation);
         annotation.decorate(&mut set, fonts);
-        // 2. How far it moves: along the line to where that starts, and across
-        //    it onto the square of the type it is beside.
-        let along = from + long.0 - if set.vertical { own.top } else { own.left };
-        let (above, below) = square(own.ascent, own.descent, annotation.style.size);
-        let middle = beside.near + beside.thick / 2.0;
-        let height = above + below;
-        let up = match (beside.over, annotation.stands()) {
-            (true, true) => middle,
-            (false, true) => -middle,
-            (true, false) => middle - height / 2.0 + below,
-            (false, false) => -(middle - height / 2.0 + above),
-        };
-        let zero = if self.stands() { line.middle } else { line.baseline };
-        let own_zero = if annotation.stands() { own.middle } else { own.baseline };
-        let (across, down) = if layout.vertical { (zero + up - own_zero, along) } else { (along, zero - up - own_zero) };
-        // 3. What it says is said of the text it is beside.
+        // 2. That line on the square of the type it is beside.
         let own_color = self.ruby[base.index].style.color.is_some();
         let colored_by = self.style_of(&base.range, self.spans.len()).1.filter(|_| !own_color);
-        let mut runs = std::mem::take(&mut set.runs);
+        let from = from + long.0 - if set.vertical { own.top } else { own.left };
+        self.stand_beside(&mut set, (annotation, own), beside, line, from);
+        let (mut runs, mut decorations) = (set.runs, set.decorations);
         for run in &mut runs {
-            let moved = if layout.vertical { down } else { across };
-            run.starts = Some(run.starts().iter().map(|start| start + moved).collect());
-            for glyph in &mut run.glyphs.glyphs {
-                glyph.x += across;
-                glyph.y += down;
-            }
             run.line = left.line;
             run.text.fill(base.range.start);
             run.colored_by = colored_by;
         }
-        let mut decorations = std::mem::take(&mut set.decorations);
-        let shift = sigil_picture::kurbo::Vec2::new(across.into(), down.into());
         for decoration in &mut decorations {
             decoration.line = left.line;
-            decoration.rect = decoration.rect + shift;
-            decoration.bars.iter_mut().for_each(|bar| *bar = *bar + shift);
             decoration.colored_by = colored_by;
         }
-        let (near, far) = if beside.over { (beside.near, beside.near + beside.thick) } else { (-beside.near - beside.thick, -beside.near) };
-        let (start, end) = (f64::from(from + long.0), f64::from(from + long.0 + long.1));
-        let (zero, near, far) = (f64::from(zero), f64::from(near), f64::from(far));
-        let rect = if layout.vertical { Rect::new(zero + near, start, zero + far, end) } else { Rect::new(start, zero - far, end, zero - near) };
+        let start = from + if layout.vertical { own.top } else { own.left };
+        let rect = self.room_beside(beside, line, start..start + long.1);
         Some(Annotation { line: left.line, text: base.range.clone(), rect, runs, decorations, own_color })
     }
 }
