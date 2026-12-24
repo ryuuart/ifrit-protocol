@@ -88,4 +88,4 @@ class Document:
             subtitle="Python components carry meaning. A style sheet sets the reading voice.",
             footer="Edit voice() to restyle a subtree; edit passage() to change both documents.",
         ))
-        return stack(solid(kit.PALETTE.ground), self.page)
+        return stack(solid(kit.PALETTE.background), self.page)

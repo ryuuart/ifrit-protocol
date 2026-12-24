@@ -18,7 +18,7 @@ def page_stylesheet(palette: Palette = PALETTE, *, spacious: bool = True) -> str
     """
     title, lead, margin, _ = measures(spacious)
     return f"""
-body {{ color: {palette.ink}; font-family: {SANS}; font-size: 14px; line-height: 1.4; }}
+body {{ color: {palette.foreground}; font-family: {SANS}; font-size: 14px; line-height: 1.4; }}
 .stage {{ display: flex; flex-direction: column; width: 100%; height: 100%;
           padding: {margin}; }}
 .stage > .title {{ margin: 0; font-size: {title}px; font-weight: 600; letter-spacing: -0.4px; line-height: 1.15; }}

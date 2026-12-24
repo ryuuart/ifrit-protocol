@@ -16,7 +16,7 @@ from sigil import Path, kit, sketch
 from sigil.elements import Stroke, Tree, box, grid, linear, text
 
 PALETTE = kit.PALETTE
-WARM, COOL, ROSE, SKY, INK = PALETTE.warm, PALETTE.cool, PALETTE.rose, PALETTE.sky, PALETTE.ink
+WARM, COOL, ROSE, SKY, INK = PALETTE.warm, PALETTE.cool, PALETTE.rose, PALETTE.sky, PALETTE.foreground
 STAR = Path.polygon([(50, 0), (61, 35), (98, 35), (68, 57), (79, 91), (50, 70), (21, 91), (32, 57), (2, 35), (39, 35)])
 
 STILL = [
@@ -72,7 +72,7 @@ def figure(call):
 @sketch(size=(1240, 1090), capture_at=2.6)
 class Strokes:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def draw(self):

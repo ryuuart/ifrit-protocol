@@ -278,4 +278,4 @@ class BloomSpecimen:
                 drawn.clear()
                 subject(drawn, *window)
                 cells.append(drawn if configuration is None else bloom(drawn, window, **configuration))
-        return stack(solid(kit.PALETTE.ground), self.sheet, cells)
+        return stack(solid(kit.PALETTE.background), self.sheet, cells)

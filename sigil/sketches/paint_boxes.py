@@ -19,7 +19,7 @@ RAMP = ("#f54a3d", "#fac230", "#2973ed")
 PASSAGE = "EMBER GLASS\nSALT WATER"
 SIZE = 1100, 990
 
-PALETTE = kit.Palette(ground="#121216", cell="#1b1c20", ink="#e6e6eb", ash="#a6abb8", rule="#333640")
+PALETTE = kit.Palette(background="#121216", cell="#1b1c20", foreground="#e6e6eb", ash="#a6abb8", rule="#333640")
 STYLESHEET = [
     kit.stylesheet(PALETTE, plain=True),
     rule(".header", gap=8),

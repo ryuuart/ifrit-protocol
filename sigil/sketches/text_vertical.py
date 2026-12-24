@@ -33,7 +33,7 @@ TEXT = (
 class TextVertical:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
+        canvas.clear(kit.PALETTE.background)
         time = self.context.clock.time
         canvas.text_font(FACE, 27)
         canvas.text_style(line_height=1.75)
@@ -58,5 +58,5 @@ class TextVertical:
             placed.append(typesetting.Placed(
                 rest.run, rest.index,
                 Transform.translate(0, -14 * (1 - eased)) @ rest.transform,
-                color.with_alpha(kit.PALETTE.ink, eased)))
+                color.with_alpha(kit.PALETTE.foreground, eased)))
         canvas.glyphs(layout, placed, right - layout.width, top)

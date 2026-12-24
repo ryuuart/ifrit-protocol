@@ -46,7 +46,7 @@ from sigil import kit, sketch
 class Swing:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
+        canvas.clear(kit.PALETTE.background)
         canvas.no_stroke()
         canvas.fill("#efb87e")
         canvas.circle(320 + 200 * sin(self.context.clock.time), 180, 60)

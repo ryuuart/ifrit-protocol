@@ -26,7 +26,8 @@ STRIPES = f"repeating-linear-gradient(45deg, {PALETTE.rule} 0 6px, {PALETTE.cell
 def plate(*held, **declared):
     """The plate every figure starts from: a word on a warm ground, over whatever is declared."""
     return box(*(held or (text("Signal", size=26, weight=700),)),
-               **{"width": 150, "height": 72, "fill": PALETTE.warm, "ink": PALETTE.ground, "padding": (16, 24), **declared})
+               **{"width": 150, "height": 72, "fill": PALETTE.warm, "ink": PALETTE.background, "padding": (16, 24),
+                  **declared})
 
 
 def draw_curve() -> Path:
@@ -50,7 +51,8 @@ def draw_marks() -> sigil.Image:
 # What the declarations are written with.
 curve, marks, glow = draw_curve(), draw_marks(), functools.partial(filters.glow, radius=14, color=PALETTE.warm)
 fade, light = linear("to right", "black", "transparent"), linear("to right", "black", "white")
-edge = dict(border_radius=22, border_width=5, border_color=PALETTE.ink, box_shadow=Shadow(6, 6, 0, color=PALETTE.cool))
+edge = dict(border_radius=22, border_width=5, border_color=PALETTE.foreground,
+            box_shadow=Shadow(6, 6, 0, color=PALETTE.cool))
 
 
 def along(**declared):
@@ -70,7 +72,7 @@ FIGURES = [
     lambda: plate(filter="blur(3px)"),
     lambda: plate(filter="hue-rotate(150deg) saturate(1.4)"),
     lambda: plate(filter=glow),
-    lambda: plate(fill="#ffffff22", ink=PALETTE.ink, backdrop_filter="blur(5px) brightness(1.6)"),
+    lambda: plate(fill="#ffffff22", ink=PALETTE.foreground, backdrop_filter="blur(5px) brightness(1.6)"),
 
     lambda: plate(mask_image=fade),
     lambda: plate(mask_image=light, mask_mode="luminance"),
@@ -99,7 +101,7 @@ def figure(call):
 @sketch(size=(1160, 736))
 class ElementDoors:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def draw(self):

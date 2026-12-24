@@ -30,7 +30,7 @@ def stone(**declared):
 @sketch(size=(1200, 720), capture_at=1.0)
 class FlowingText:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], fill=PALETTE.ground)
+        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], fill=PALETTE.background)
 
     def draw(self):
         across = 20 + 100 * (1 + sin(self.context.clock.time * tau / 8))

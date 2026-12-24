@@ -34,7 +34,7 @@ Royal fern,88,68,95,C
 """
 ROOMS = {"A": "#6c9981", "B": "#c59e68", "C": "#ab7868"}
 MEASURES = ("light", "height", "water")
-GROUND, INK, ASH, RULE = kit.PALETTE.ground, kit.PALETTE.ink, kit.PALETTE.ash, kit.PALETTE.rule
+GROUND, INK, ASH, RULE = kit.PALETTE.background, kit.PALETTE.foreground, kit.PALETTE.ash, kit.PALETTE.rule
 
 
 def read(table: str) -> list[dict]:

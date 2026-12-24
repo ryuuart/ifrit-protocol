@@ -93,7 +93,7 @@ def figure(call):
 @sketch(size=(1172, 610))
 class Repeats:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
         self.figures = [figure(call) for call in FIGURES]
 

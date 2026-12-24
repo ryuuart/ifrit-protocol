@@ -20,13 +20,13 @@ CHANNELS = {"Low": "7s", "Middle": "3.1s", "High": "2.6s"}
 LOUD = 0.75
 
 STYLESHEET = [
-    rule(":root", fill=kit.PALETTE.ground, ink=kit.PALETTE.ink, family=kit.SANS, padding=(36, 44), gap=26),
+    rule(":root", fill=kit.PALETTE.background, ink=kit.PALETTE.foreground, family=kit.SANS, padding=(36, 44), gap=26),
     rule(".channel", flex_grow=1, flex_basis=0, padding=24, gap=16, border_radius=16, fill=kit.PALETTE.cell,
          align_items="center", variables=dict(lit=kit.PALETTE.cool), transition="fill 200ms"),
     rule(".channel.loud", fill="#3a2a20", variables=dict(lit=kit.PALETTE.warm)),
     rule(".dial", width=150, height=150, align_items="center", justify_content="center", ink=var("lit")),
     rule(".name", size=13, ink=kit.PALETTE.ash),
-    rule(".figure", size=30, weight=600, ink=kit.PALETTE.ink),
+    rule(".figure", size=30, weight=600, ink=kit.PALETTE.foreground),
 ]
 
 

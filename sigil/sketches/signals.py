@@ -47,8 +47,8 @@ SAMPLES = 510
 class Signals:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
-        canvas.fill(kit.PALETTE.ink)
+        canvas.clear(kit.PALETTE.background)
+        canvas.fill(kit.PALETTE.foreground)
         canvas.text_font(kit.SANS, 26)
         canvas.text("Easings and signals", LEFT, 56)
         canvas.text_font(kit.MONO, 10)

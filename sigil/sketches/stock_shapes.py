@@ -96,7 +96,7 @@ def cell(label: str, shown):
 @sketch(size=(1200, 1072))
 class StockShapes:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def draw(self):

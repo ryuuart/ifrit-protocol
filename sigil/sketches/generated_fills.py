@@ -16,7 +16,7 @@ from sigil.fills import checker, distance, dots, grain, rays, rings, stripes, tu
 PALETTE = kit.PALETTE
 
 # What the calls are written with: the palette's names, and a star in the middle of a swatch.
-cell, ink, rule, figure = PALETTE.cell, PALETTE.ink, PALETTE.rule, PALETTE.figure
+cell, ink, rule, figure = PALETTE.cell, PALETTE.foreground, PALETTE.rule, PALETTE.figure
 warm, cool, rose, sky = PALETTE.warm, PALETTE.cool, PALETTE.rose, PALETTE.sky
 clear = "transparent"
 star = shapes.star(radius=34, x=131, y=60)
@@ -67,7 +67,7 @@ def stroked(graphics):
 @sketch(size=(1160, 900))
 class GeneratedFills:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def draw(self):

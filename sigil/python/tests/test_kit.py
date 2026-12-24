@@ -156,11 +156,11 @@ def test_a_later_rule_restyles_every_piece_of_a_class_and_a_keyword_or_a_class_o
 
 
 def test_a_stylesheet_in_another_palette_changes_the_colours_and_no_distance():
-    paper = kit.Palette(ground="#f1ead9", cell="#ffffff", ink="#1d1b19")
+    paper = kit.Palette(background="#f1ead9", cell="#ffffff", foreground="#1d1b19")
     tree = Tree(300, 200, stylesheet=kit.stylesheet(paper))
     tree.render(kit.well(height=100))
     well, = every(tree.root, "well")
-    assert (tree.root.own["fill"], well.own["fill"]) == (paper.ground, paper.cell)
+    assert (tree.root.own["fill"], well.own["fill"]) == (paper.background, paper.cell)
 
     def distances(stylesheet):
         return [{name: value for name,

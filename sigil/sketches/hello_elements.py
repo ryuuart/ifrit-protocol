@@ -41,7 +41,7 @@ def card(title: str, detail: str, accent: str, entered: float) -> Element:
 class HelloElements:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=(36, 44), gap=10,
-                                 fill=kit.PALETTE.ground, ink=kit.PALETTE.ink, family=kit.SANS)
+                                 fill=kit.PALETTE.background, ink=kit.PALETTE.foreground, family=kit.SANS)
 
     def draw(self):
         time = self.context.clock.time

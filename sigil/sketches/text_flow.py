@@ -51,7 +51,7 @@ def drift(time: float) -> tuple[float, float]:
 class TextFlow:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
+        canvas.clear(kit.PALETTE.background)
         time = self.context.clock.time
         left, top, width, height = COLUMN
         x, y = drift(time)
@@ -82,7 +82,7 @@ class TextFlow:
                     canvas.path(outline)
                     canvas.dash(None)
                     canvas.no_stroke()
-                    canvas.fill(color.with_alpha(kit.PALETTE.ink, motion.clamp((since - 0.45) / 0.5)))
+                    canvas.fill(color.with_alpha(kit.PALETTE.foreground, motion.clamp((since - 0.45) / 0.5)))
                     canvas.path(outline)
 
         # The body: set into the column with the disc cut out of it.

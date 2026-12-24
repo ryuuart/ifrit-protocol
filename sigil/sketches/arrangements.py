@@ -54,10 +54,10 @@ PANELS = [
 class Arrangements:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(LOOK.ground)
+        canvas.clear(LOOK.background)
         canvas.text_font(kit.SANS, 24)
         canvas.stroke(LOOK.rule)
-        canvas.fill(LOOK.ink)
+        canvas.fill(LOOK.foreground)
         canvas.text("Where a run of things goes", 40, 52)
         panels = cells(40, 84, 1060, 680, columns=3, rows=2, gap=20)
         for panel, (note, guide, call) in zip(panels, PANELS):
@@ -71,7 +71,7 @@ class Arrangements:
                 canvas.fill(LOOK.warm)
                 for place in call():
                     arrow(canvas, place)
-                canvas.fill(LOOK.ink)
+                canvas.fill(LOOK.foreground)
                 canvas.text(note, 0, HEIGHT + 24, size=14)
                 canvas.fill(LOOK.figure)
                 canvas.text(kit.source(call), 0, HEIGHT + 44, width=WIDTH, size=11, family=kit.MONO)

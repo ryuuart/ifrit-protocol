@@ -12,9 +12,9 @@ __all__ = ["MONO", "PALETTE", "SANS", "Measures", "Palette", "measures"]
 class Palette:
     """The colours of the look, as CSS text."""
 
-    ground: str = "#0e1013"
+    background: str = "#0e1013"
     cell: str = "#171a1f"
-    ink: str = "#ede9e0"
+    foreground: str = "#ede9e0"
     ash: str = "#a6adba"
     rule: str = "#333b47"
     figure: str = "#e6d4ad"

@@ -70,7 +70,7 @@ class Flock:
         graphics.stroke(PALETTE.sky)
         graphics.lines(self.cloth.positions[self.cloth.links])
         graphics.no_stroke()
-        graphics.fill(PALETTE.ink)
+        graphics.fill(PALETTE.foreground)
         graphics.instances(Path.circle(0, 0, 3.5), self.cloth.positions[self.cloth.pinned])
 
     def draw(self):

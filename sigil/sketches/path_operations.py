@@ -158,7 +158,7 @@ def cell(label: str, draw, width: float, height: float):
 @sketch(size=(1180, 800))
 class PathOperations:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=14, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=24, gap=14, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
         self.tree.render([
             text("Paths out of paths", size=18, weight=600),

@@ -35,7 +35,7 @@ def item(name: str, how: str, **declared):
 @sketch(size=(1200, 700), capture_at=3.5)
 class Presence:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], fill=PALETTE.ground)
+        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], fill=PALETTE.background)
 
     def draw(self):
         turn = int(self.context.clock.time / TURN) % 2

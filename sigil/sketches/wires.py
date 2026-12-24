@@ -78,7 +78,7 @@ def threaded(stops, options):
         pen(graphics, PALETTE.warm)
         graphics.path(route.through(stops, **options))
         graphics.stroke(PALETTE.cell)
-        graphics.fill(PALETTE.ink)
+        graphics.fill(PALETTE.foreground)
         for x, y in stops:
             graphics.circle(x, y, 10)
 
@@ -91,7 +91,7 @@ def curved(**options):
         pen(graphics, PALETTE.cool)
         graphics.path(shapes.curve(POINTS, **options))
         graphics.no_stroke()
-        graphics.fill(PALETTE.ink)
+        graphics.fill(PALETTE.foreground)
         for x, y in POINTS:
             graphics.circle(x, y, 7)
 
@@ -110,7 +110,7 @@ def marked(graphics):
 @sketch(size=(1200, 922))
 class Wires:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def wired(self, index: int, options: dict):

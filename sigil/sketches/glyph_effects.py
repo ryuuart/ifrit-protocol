@@ -45,9 +45,9 @@ class GlyphEffects:
 
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(PALETTE.ground)
+        canvas.clear(PALETTE.background)
         time = self.context.clock.time % AGAIN
-        canvas.fill(PALETTE.ink)
+        canvas.fill(PALETTE.foreground)
         canvas.text_font(kit.SANS, 18)
         canvas.text("Glyph effects", LEFT, 48)
 

@@ -57,14 +57,14 @@ def ring(time: float) -> tuple[float, float, float]:
 class TextColumns:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
+        canvas.clear(kit.PALETTE.background)
         time = self.context.clock.time
         left, top, width, height = PAGE
 
         canvas.text_font(kit.SANS, 38)
         canvas.text_style(weight=650, letter_spacing=-0.8, line_height=1.1)
         canvas.text_align("left", "top")
-        canvas.fill(kit.PALETTE.ink)
+        canvas.fill(kit.PALETTE.foreground)
         canvas.text(HEADING, left, 52, width * 0.72, wrap="balance")
 
         x, y, radius = ring(time)

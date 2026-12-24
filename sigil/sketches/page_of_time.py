@@ -42,4 +42,4 @@ class PageOfTime:
 
     def draw(self):
         self.page.render(tree(self.context.clock.time))
-        return stack(solid(kit.PALETTE.ground), self.page)
+        return stack(solid(kit.PALETTE.background), self.page)

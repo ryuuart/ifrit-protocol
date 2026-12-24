@@ -26,7 +26,7 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
     title, lead, margin, air = measures(spacious)
     edge = {"border_color": palette.rule}
     rules = Stylesheet(
-        rule(":root", fill=palette.ground, ink=palette.ink, family=SANS, size=14, line_height=1.4),
+        rule(":root", fill=palette.background, ink=palette.foreground, family=SANS, size=14, line_height=1.4),
 
         rule(".stage", width="100%", height="100%", padding=margin),
         rule(".header", margin_bottom=26, gap=8),

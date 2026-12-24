@@ -30,7 +30,7 @@ def tape() -> Graphics:
     """The words twice over, on a drawing as long for its height as the ribbon that wears it."""
     drawn = Graphics(64 * HUNG.length() / 0.42, 64)
     drawn.clear(PALETTE.warm)
-    drawn.fill(PALETTE.ground)
+    drawn.fill(PALETTE.background)
     for start in (0, drawn.width / 2):
         drawn.text(WORDS, start + 12, 46, size=40, family=kit.SANS)
     return drawn

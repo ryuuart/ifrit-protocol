@@ -18,9 +18,9 @@ SPEED = 1.2
 class Hello:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
+        canvas.clear(kit.PALETTE.background)
         canvas.no_stroke()
-        canvas.fill(kit.PALETTE.ink)
+        canvas.fill(kit.PALETTE.foreground)
         canvas.text_font(kit.SANS, 30)
         canvas.text_style(weight=600, letter_spacing=-0.4)
         canvas.text("Hello, Python.", 40, 82)

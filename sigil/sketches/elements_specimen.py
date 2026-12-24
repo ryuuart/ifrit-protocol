@@ -37,7 +37,7 @@ def dial() -> Graphics:
     surface.no_stroke()
     surface.fill(PALETTE.warm)
     surface.circle(30, 30, 44)
-    surface.fill(PALETTE.ink)
+    surface.fill(PALETTE.foreground)
     surface.rect(70, 10, 40, 40)
     return surface
 
@@ -52,9 +52,9 @@ DIAL = dial()
 
 SPECIMENS = [
     ("fill", tile()),
-    ("border_width 3", tile(border_width=3, border_color=PALETTE.ink)),
+    ("border_width 3", tile(border_width=3, border_color=PALETTE.foreground)),
     ("border_radius 14", tile(border_radius=14)),
-    ("border_radius (22, 0)", tile(border_radius=(22, 0), border_width=2, border_color=PALETTE.ink)),
+    ("border_radius (22, 0)", tile(border_radius=(22, 0), border_width=2, border_color=PALETTE.foreground)),
     ("border_width (0, 0, 4, 0)", tile(border_width=(0, 0, 4, 0), border_color=PALETTE.warm)),
     ("opacity 0.4", tile(opacity=0.4)),
 
@@ -70,7 +70,7 @@ SPECIMENS = [
     ("linear to top right, any shape", row(tile(width=30, fill=linear("to top right", PALETTE.rose, PALETTE.cool)),
                                            tile(height=22, fill=linear("to top right", PALETTE.rose, PALETTE.cool)),
                                            gap=6, align_items="center")),
-    ("radial", tile(fill=radial(PALETTE.ink, PALETTE.sky, PALETTE.ground), border_radius=10)),
+    ("radial", tile(fill=radial(PALETTE.foreground, PALETTE.sky, PALETTE.background), border_radius=10)),
     ("radial circle at left top", tile(fill=radial(PALETTE.warm, PALETTE.rule, at="left top", shape="circle",
                                                    size="farthest-side"))),
     ("sweep from 90deg", tile(width=44, border_radius=22,
@@ -97,7 +97,7 @@ SPECIMENS = [
     ("fit none", image(DIAL, width=64, height=64, fit="none")),
     ("cut to round corners", image(DIAL, width=64, height=64, fit="cover", border_radius=32)),
     ("inside padding and a border", image(DIAL, width=80, height=64, fit="cover", border_radius=16, padding=6,
-                                          border_width=2, border_color=PALETTE.ink, fill=PALETTE.rule)),
+                                          border_width=2, border_color=PALETTE.foreground, fill=PALETTE.rule)),
 
     ("text_shadow", text("Shadow", size=22, weight=700, text_shadow=Shadow(2, 2, color=PALETTE.rose))),
     ("a blurred text_shadow", text("Glow", size=22, weight=700, text_shadow=Shadow(blur=8, color=PALETTE.sky))),
@@ -129,7 +129,7 @@ def cell(label: str, shown: Element) -> Element:
 @sketch(size=(1200, 1020))
 class ElementsSpecimen:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def draw(self):

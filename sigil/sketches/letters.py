@@ -19,7 +19,7 @@ EACH = "45ms"
 class Letters:
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
+        canvas.clear(kit.PALETTE.background)
         time = self.context.clock.time
         canvas.text_font(kit.SANS, 44)
         canvas.text_style(weight=600, letter_spacing=-0.5)
@@ -30,6 +30,6 @@ class Letters:
             since = time - motion.stagger(glyph.character, EACH, 0.1)
             drop = motion.spring(since, -60.0, 0.0, stiffness=260, damping=14)
             shown = motion.clamp(since / 0.15)
-            tint = color.mix(kit.PALETTE.warm, kit.PALETTE.ink, motion.clamp(since / 0.6))
+            tint = color.mix(kit.PALETTE.warm, kit.PALETTE.foreground, motion.clamp(since / 0.6))
             canvas.glyph(line, glyph, left, top + drop, Transform.rotate(drop * 0.004),
                          paint=color.with_alpha(tint, shown))

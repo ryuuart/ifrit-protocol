@@ -31,7 +31,7 @@ PRESSURE = (0.72, 1.05, 0.54)
 
 def card(label: str, accent: str) -> Element:
     return column(
-        text("PAGE", font_size=11, letter_spacing=0.5, color=kit.PALETTE.ink),
+        text("PAGE", font_size=11, letter_spacing=0.5, color=kit.PALETTE.foreground),
         h2(label, font_size=22),
         text("Layout + type + paint", font_size=11),
         gap=8, padding=18, width=CARD[0], height=CARD[1], border_radius=12,
@@ -44,7 +44,7 @@ def mark() -> Element:
         text("Aa", font_size=18),
         text("01", font_size=10),
         gap=4, padding=6, width=MARK[0], height=MARK[1], border_radius=6, line_height=1.2,
-        letter_spacing=0.5, background=kit.PALETTE.figure, color=kit.PALETTE.ground,
+        letter_spacing=0.5, background=kit.PALETTE.figure, color=kit.PALETTE.background,
     )
 
 
@@ -69,9 +69,9 @@ class PageStamps:
 
     def draw(self) -> None:
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
+        canvas.clear(kit.PALETTE.background)
         canvas.no_stroke()
-        canvas.fill(kit.PALETTE.ink)
+        canvas.fill(kit.PALETTE.foreground)
         canvas.text_font(kit.SANS, 22)
         canvas.text_style(weight=600, letter_spacing=-0.2)
         canvas.text("Pages placed by a drawing", 28, 34)

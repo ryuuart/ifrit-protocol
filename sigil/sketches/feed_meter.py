@@ -44,8 +44,8 @@ class FeedMeter:
 
     def draw(self):
         canvas = self.context.canvas
-        canvas.clear(kit.PALETTE.ground)
-        canvas.fill(kit.PALETTE.ink)
+        canvas.clear(kit.PALETTE.background)
+        canvas.fill(kit.PALETTE.foreground)
         canvas.text_font(kit.SANS, 22)
         canvas.text("Messages from outside", LEFT, 52)
         canvas.fill(kit.PALETTE.ash)

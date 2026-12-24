@@ -37,7 +37,7 @@ def draw_badge() -> Graphics:
 # What the calls are written with.
 badge = draw_badge()
 ripple = turbulence(type="fractalNoise", base_frequency=0.04, num_octaves=2)
-ink, sky, rose, cool = PALETTE.ink, PALETTE.sky, PALETTE.rose, PALETTE.cool
+ink, sky, rose, cool = PALETTE.foreground, PALETTE.sky, PALETTE.rose, PALETTE.cool
 SWAPPED = [0, 0, 1, 0, 0,
            0, 1, 0, 0, 0,
            1, 0, 0, 0, 0,
@@ -79,7 +79,7 @@ FILTERS = [
 @sketch(size=(1500, 860))
 class Filters:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def specimen(self, call):

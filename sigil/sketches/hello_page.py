@@ -42,4 +42,4 @@ class HelloPage:
             subtitle="One description. Layout, type and paint are CSS; motion is Python.",
             footer="Edit TITLE, CARDS or card(), then save.",
         ))
-        return stack(solid(kit.PALETTE.ground), self.page)
+        return stack(solid(kit.PALETTE.background), self.page)

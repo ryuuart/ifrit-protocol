@@ -28,7 +28,7 @@ def draw_picture() -> Graphics:
     canvas.no_stroke()
     canvas.fill(Gradient.linear(0, 0, 0, HEIGHT, [(0, PALETTE.cool), (1, PALETTE.warm)]))
     canvas.rect(0, 0, WIDTH, HEIGHT)
-    canvas.fill(PALETTE.ink)
+    canvas.fill(PALETTE.foreground)
     canvas.circle(178, 58, 44)
     canvas.fill(PALETTE.rose)
     canvas.ellipse(60, 134, 260, 110)
@@ -111,7 +111,7 @@ def figure(call):
 @sketch(size=(1160, 712))
 class MasksAndTiles:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.ground, ink=PALETTE.ink,
+        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, ink=PALETTE.foreground,
                          family=kit.SANS)
 
     def draw(self):

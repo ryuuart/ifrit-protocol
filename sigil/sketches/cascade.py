@@ -37,8 +37,8 @@ STYLESHEET = [
     rule(".header", gap=8),
     rule(".title", line_height="normal", letter_spacing=-0.4),
     rule(".comparison", gap=18),
-    rule(".label", ink=kit.PALETTE.ink),
-    rule(".eyebrow", ink=kit.PALETTE.ink),
+    rule(".label", ink=kit.PALETTE.foreground),
+    rule(".eyebrow", ink=kit.PALETTE.foreground),
     rule(".output", family=SANS, letter_spacing=0.5),
 ]
 CARD = [

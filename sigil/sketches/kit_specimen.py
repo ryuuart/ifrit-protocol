@@ -26,7 +26,7 @@ WIDTH, HEIGHT = 352, 214
 TEAL, RUST, GOLD = "#356c69", "#bd704c", "#bd994f"
 PAPER = "#e8e3d7"
 CURVE = Path.from_svg("M 26 160 C 94 -13, 226 231, 328 51")
-INSET = replace(kit.PALETTE, ink="#e9efda", figure="#dab26a", rule="#84a493", cell="#254a48")
+INSET = replace(kit.PALETTE, foreground="#e9efda", figure="#dab26a", rule="#84a493", cell="#254a48")
 
 # A well is the surface a specimen is shown on. A board is a well whose
 # children each stand where their own left and top put them.
@@ -134,7 +134,7 @@ def captured_palette(words: str, look: kit.Palette) -> Element:
     return div(
         column(swatches, text(words, font_size=11, color="var(--ink)"), gap=18),
         class_="well centred", background="var(--cell)",
-        style={"--ink": look.ink, "--figure": look.figure, "--rule": look.rule, "--cell": look.cell},
+        style={"--ink": look.foreground, "--figure": look.figure, "--rule": look.rule, "--cell": look.cell},
     )
 
 
@@ -177,4 +177,4 @@ class KitSpecimen:
 
     def draw(self):
         self.page.render(sheet(self.context.clock.time))
-        return stack(solid(kit.PALETTE.ground), self.page)
+        return stack(solid(kit.PALETTE.background), self.page)
