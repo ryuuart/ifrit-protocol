@@ -4,7 +4,7 @@ mod common;
 
 use common::{Opened, SIZE, object};
 use sigil_core::Color;
-use sigil_world::{Alpha, Ambient, Instances, Material, Mesh, Object, Place, Scene, Transmission};
+use sigil_world::{Alpha, Ambient, Instances, Material, Mesh, Object, Place, Scene, Texel, Transmission, World};
 
 /// The two kinds of surface that are drawn one after another, the farthest
 /// first: one the frame is seen through, and one laid over it.
@@ -91,5 +91,28 @@ fn bodies_as_far_off_as_each_other_are_drawn_in_the_scenes_order() {
             lit(row(red)[1..].to_vec()),
         ];
         assert_eq!(differing(&opened, &scenes), [], "kind {kind}");
+    }
+}
+
+fn paint(world: &mut World, color: [u8; 4]) {
+    world.set_texture("paint", 1, 1, color.to_vec(), Texel::Color).unwrap();
+}
+
+#[test]
+fn a_texture_forgotten_and_given_again_is_what_every_body_wears() {
+    let Some(opened) = Opened::new() else { return };
+    let worn = Material { texture: Some("paint".to_owned()), ..common::unlit(Color::WHITE) };
+    let sheet = || object("sheet", Mesh::Rectangle { width: 9.0, height: 9.0 }, worn.clone());
+    let white = Instances::new(vec![HERE], Some(vec![Color::WHITE])).unwrap();
+    for body in [sheet(), Object { instances: Some(white), ..sheet() }] {
+        let scene = lit(vec![body]);
+        let mut world = opened.world(SIZE, SIZE).unwrap();
+        paint(&mut world, [255, 0, 0, 255]);
+        let _ = world.render(&scene).unwrap();
+        world.retain_textures(|_| false);
+        for color in [[0, 255, 0, 255], [0, 0, 255, 255]] {
+            paint(&mut world, color);
+            assert_eq!(common::pixel(&world.render(&scene).unwrap(), SIZE / 2, SIZE / 2), color);
+        }
     }
 }

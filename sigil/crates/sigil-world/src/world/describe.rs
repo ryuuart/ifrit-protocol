@@ -165,8 +165,10 @@ impl World {
             self.lit = scene.lights.clone();
         }
 
+        let anew = std::mem::take(&mut self.anew);
         let mut kept = HashMap::with_capacity(scene.objects.len());
         for object in &scene.objects {
+            let reworn = relit || object.material.textures().any(|name| anew.contains(name));
             let transform = Transform {
                 translation: Vec3::from(object.translation),
                 rotation: Quat::from_array(object.rotation).normalize(),
@@ -190,7 +192,7 @@ impl World {
                         let mesh = build_mesh(&object.mesh, &object.material);
                         let _ = world.resource_mut::<Assets<Mesh>>().insert(placed.mesh.id(), mesh);
                     }
-                    if relit || placed.described.material != object.material {
+                    if reworn || placed.described.material != object.material {
                         let material = build_material(&object.material, &self.textures, rectangles);
                         let _ = world
                             .resource_mut::<Assets<Finish>>()
@@ -241,7 +243,7 @@ impl World {
                     textures: &self.textures,
                     rectangles,
                 };
-                if relit || placed.described.material != object.material {
+                if reworn || placed.described.material != object.material {
                     bodies.repaint(world, &body);
                 }
                 if placed.described.instances.as_ref() != Some(instances) {

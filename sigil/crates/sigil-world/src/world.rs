@@ -1,6 +1,6 @@
 //! Scenes rendered by Bevy with no window, one frame a call.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
@@ -75,6 +75,9 @@ pub struct World {
     textures: HashMap<String, Worn>,
     /// What each texture is to be filled with when the world next renders.
     waiting: HashMap<String, Pixels>,
+    /// The names that have come to stand for a texture made since the last
+    /// scene was shown: what already wears one is to be shown the new one.
+    anew: HashSet<String>,
     objects: HashMap<String, Placed>,
     lights: Vec<Entity>,
     lit: Vec<Light>,
@@ -189,6 +192,7 @@ impl World {
             surroundings,
             textures: HashMap::new(),
             waiting: HashMap::new(),
+            anew: HashSet::new(),
             objects: HashMap::new(),
             lights: Vec::new(),
             lit: Vec::new(),

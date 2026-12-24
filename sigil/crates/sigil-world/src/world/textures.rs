@@ -126,6 +126,7 @@ impl World {
                 }
             }
             None => {
+                let _ = self.anew.insert(name.to_owned());
                 let handle = world.resource_mut::<Assets<Image>>().add(image);
                 let _ = self.textures.insert(
                     name.to_owned(),
