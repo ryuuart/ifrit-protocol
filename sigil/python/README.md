@@ -2132,7 +2132,8 @@ world.render(scene(
 ```
 
 What the variant is given is read and checked as `material()` does it, and
-the rest stays as it was.
+the rest stays as it was. The type of one is `sigil.world.Material`, for a
+function of a sketch's own that answers a material.
 
 **A texture is where the rest of a sketch comes in.** `texture=` takes
 a maker (a graphics, a page, another world), painted at its own size

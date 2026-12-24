@@ -14,8 +14,7 @@ from math import cos, radians, sin
 
 from sigil import kit, sketch
 from sigil.solids import superellipsoid
-from sigil.world import World, lamp, lumens, material, scene, shape, spot, sun
-from sigil.world.materials import Material
+from sigil.world import Material, World, lamp, lumens, material, scene, shape, spot, sun
 
 FLOOR, RING = -0.96, 2.6
 LUX = 998  # Under this much a white matte surface shows one part in pi of white.
