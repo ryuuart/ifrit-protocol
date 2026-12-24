@@ -138,7 +138,11 @@ A layout says where every glyph rests. `Layout::rest` gives that as a
 **`Placed`**, a glyph and the transform that puts its origin on the
 baseline somewhere, and `Layout::draw_placed` records any list of them,
 each in its own paint when it names one. Moving letters is changing
-those transforms and drawing again; the text is not set again.
+those transforms and drawing again; the text is not set again. A `Placed` may
+also be drawn elsewhere on the axes of a variable face, by its `variations`,
+so that a weight or a grade runs through a line letter by letter. That is ink
+alone: no advance follows it, so an axis that widens a letter widens it in the
+room it had, and `Layout::glyph_outline` is of the letter as it was set.
 
 `Layout::along` is the placement that runs the layout's lines along a
 curve: the first baseline on the curve itself, later lines beside it,

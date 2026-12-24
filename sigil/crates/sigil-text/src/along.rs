@@ -232,6 +232,7 @@ impl Layout {
                             f64::from(glyph.y) - baseline,
                         )),
                     paint: None,
+                    variations: Vec::new(),
                 })
             })
             .collect()

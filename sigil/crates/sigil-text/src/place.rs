@@ -6,7 +6,8 @@
 
 use sigil_core::{Error, Result};
 use sigil_picture::kurbo::Affine;
-use sigil_picture::{Glyph, Paint, Picture};
+use sigil_picture::{Glyph, GlyphRun, Paint, Picture};
+use skrifa::{FontRef, MetadataProvider, Tag};
 
 use crate::Layout;
 
@@ -20,6 +21,12 @@ pub struct Placed {
     pub transform: Affine,
     /// The paint to draw it in; `None` keeps the layout's own.
     pub paint: Option<Paint>,
+    /// Where on an axis of its face the glyph is drawn, each by the axis's
+    /// four-letter tag and its value; the axes not named, and all where none
+    /// is, stay where the layout has them. It changes the ink alone: the glyph
+    /// and those after it are where they were, however wide the face would set
+    /// them there. An axis the face lacks is passed over.
+    pub variations: Vec<([u8; 4], f32)>,
 }
 
 impl Layout {
@@ -32,6 +39,7 @@ impl Layout {
             index,
             transform: Affine::translate((f64::from(glyph.x), f64::from(glyph.y))),
             paint: None,
+            variations: Vec::new(),
         })
     }
 
@@ -58,9 +66,28 @@ impl Layout {
             if let Some(paint) = &place.paint {
                 single.paint = paint.clone();
             }
+            if !place.variations.is_empty() {
+                vary(&mut single, &place.variations);
+            }
             picture.glyphs(single);
         }
         Ok(())
+    }
+}
+
+/// Moves `run` along the axes of its face that `variations` name.
+fn vary(run: &mut GlyphRun, variations: &[([u8; 4], f32)]) {
+    let Ok(font) = FontRef::from_index(run.font.data.as_ref(), run.font.index) else {
+        return;
+    };
+    let axes = font.axes();
+    let stated: Vec<(Tag, f32)> = variations.iter().map(|(tag, value)| (Tag::new(tag), *value)).collect();
+    let location = axes.location(&stated);
+    run.coords.resize(axes.len(), 0);
+    for ((axis, own), stands) in axes.iter().zip(&mut run.coords).zip(location.coords()) {
+        if stated.iter().any(|(tag, _)| *tag == axis.tag()) {
+            *own = stands.to_bits();
+        }
     }
 }
 
@@ -103,8 +130,45 @@ mod tests {
             index: 9,
             transform: Affine::IDENTITY,
             paint: None,
+            variations: Vec::new(),
         };
         let refused = layout.draw_placed(&mut Picture::new(), &[missing], Affine::IDENTITY);
         assert_eq!(refused.unwrap_err().to_string(), "run 0 has no glyph 9");
+    }
+
+    #[test]
+    fn a_glyph_is_drawn_elsewhere_on_an_axis_and_nothing_else_moves() {
+        // The face has three axes, and its grade thickens a letter whose
+        // advance stays.
+        let style = Style {
+            family: "Sigil Instrument Variable".into(),
+            size: 100.0,
+            weight: 650.0,
+            ..Style::default()
+        };
+        let layout = Paragraph::new("HHH", style).layout(&mut crate::testing::fonts());
+        let at = |variations: &[([u8; 4], f32)]| Placed { variations: variations.to_vec(), ..layout.rest(0, 1).unwrap() };
+        // The columns that have any ink.
+        let drawn = |middle: Placed| {
+            let mut picture = Picture::new();
+            let placed = [layout.rest(0, 0).unwrap(), middle, layout.rest(0, 2).unwrap()];
+            layout.draw_placed(&mut picture, &placed, Affine::IDENTITY).unwrap();
+            let width = layout.width.into();
+            let image = sigil_picture::cpu::render(&picture, width, 120.0, &sigil_picture::cpu::Options::default()).unwrap();
+            let inked = |x: u32| (0..image.height()).any(|y| image.pixel(x, y)[3] > 127);
+            (0..image.width()).filter(|x| inked(*x)).collect::<Vec<u32>>()
+        };
+        let plain = drawn(at(&[]));
+        let (thin, thick) = (drawn(at(&[(*b"GRAD", -100.0)])), drawn(at(&[(*b"GRAD", 150.0)])));
+        assert!(thin.len() < plain.len() && plain.len() < thick.len(), "{} {} {}", thin.len(), plain.len(), thick.len());
+        // Every other letter is as it was: the first ends at sixty and the last
+        // starts at a hundred and fifty.
+        let others = |inked: &[u32]| inked.iter().copied().filter(|x| !(60..150).contains(x)).collect::<Vec<_>>();
+        assert_eq!((others(&thin), others(&thick)), (others(&plain), others(&plain)));
+        // The weight stays where the text has it, and an axis there is none
+        // of changes nothing.
+        assert_eq!(drawn(at(&[(*b"GRAD", 0.0)])), plain);
+        assert_eq!(drawn(at(&[(*b"NONE", 1.0)])), plain);
+        assert_eq!(drawn(at(&[(*b"wght", 650.0)])), plain);
     }
 }
