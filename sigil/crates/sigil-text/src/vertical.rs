@@ -207,19 +207,27 @@ mod tests {
         crate::testing::fonts()
     }
 
-    fn set(text: &str, mode: WritingMode) -> Layout {
-        let style = Style {
+    fn style() -> Style {
+        Style {
             family: crate::testing::HAN_THEN_SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(2.0),
             ..Style::default()
-        };
+        }
+    }
+
+    fn set(text: &str, mode: WritingMode) -> Layout {
         Paragraph {
             width: Some(25.0),
             writing_mode: mode,
-            ..Paragraph::new(text, style)
+            ..Paragraph::new(text, style())
         }
         .layout(&mut fonts())
+    }
+
+    /// `text` in one column.
+    fn set_wide(text: &str, mode: WritingMode) -> Layout {
+        Paragraph { writing_mode: mode, ..Paragraph::new(text, style()) }.layout(&mut fonts())
     }
 
     #[test]
@@ -261,5 +269,54 @@ mod tests {
         let lying = set("b", WritingMode::VerticalRl).outline().bounding_box();
         assert!((upright.width() - lying.height()).abs() < 0.01);
         assert!((upright.height() - lying.width()).abs() < 0.01);
+    }
+
+    #[test]
+    fn characters_that_stand_and_are_read_from_the_right_come_last_first() {
+        for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
+            // Each letter before or after the two emoji has the text read
+            // from the right.
+            for (text, first, second, letter) in
+                [("\u{1F642}\u{1F642}\u{0629}", 0, 4, 8), ("\u{05DD}\u{1F642}\u{1F642}", 2, 6, 0)]
+            {
+                let layout = set_wide(text, mode);
+                let glyphs = layout.glyphs();
+                assert_eq!(glyphs.len(), 3, "{text:?}");
+                let at = |byte: usize| *glyphs.iter().find(|glyph| glyph.text == byte).expect("a glyph of the character");
+                let (first, second, letter) = (at(first), at(second), at(letter));
+                assert_eq!(first.x, second.x);
+                assert!((first.y - second.y - 10.0).abs() < 0.01, "{text:?}: {} and {}", first.y, second.y);
+                // What is read later stands higher, the letter too.
+                assert_eq!(letter.y < second.y, letter.text > second.text, "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_character_that_stands_is_set_when_it_is_read_from_the_right() {
+        let texts = [
+            "©©\u{0629}",
+            "©©\u{05DD}",
+            "\u{05D0}±±\u{05DD}",
+            "\u{0629}①②",
+            "\u{0629}©\u{FE0F}",
+            "\u{0629}\u{2764}\u{FE0F}\u{2764}\u{FE0F}",
+            "\u{202E}中中",
+        ];
+        for text in texts {
+            for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
+                let layout = set_wide(text, mode);
+                let mut set: Vec<usize> = layout.glyphs().iter().map(|glyph| glyph.text).collect();
+                set.sort_unstable();
+                set.dedup();
+                let visible = |c: char| !matches!(c, '\u{FE0F}' | '\u{202E}');
+                let characters: Vec<usize> =
+                    text.char_indices().filter(|&(_, c)| visible(c)).map(|(byte, _)| byte).collect();
+                assert!(characters.iter().all(|byte| set.contains(byte)), "{text:?}: {set:?}");
+                // Broken after every character, it is set too.
+                let broken = Paragraph { width: Some(1.0), writing_mode: mode, ..Paragraph::new(text, style()) };
+                assert!(!broken.layout(&mut fonts()).lines.is_empty());
+            }
+        }
     }
 }

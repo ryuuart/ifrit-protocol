@@ -173,7 +173,7 @@ middle. Text that lies on its side from end to end
 (`TextOrientation::Sideways`) has both where a line across does, turned with
 it.
 
-## What a family has no face for
+## What a family has no face or no character for
 
 An italic asked of a family that has neither an italic face nor an axis for
 one is its upright face slanted, the top of every letter fourteen degrees to
@@ -185,6 +185,19 @@ less, by a thirty-second in type of thirty-six or more, and by a share
 between the two in type between. The letters advance as they did, so bold
 text so made breaks where the regular does. `Layout::outline` gives the
 letters as they are drawn, slanted and emboldened.
+
+A character that the named families lack is drawn in the family the machine
+falls back to for its script, and on macOS, where that one lacks it too, in the
+one the machine draws that very character in, as it does a heart or a check
+mark. The letters beside it stay in the family that is named.
+
+An emoji presentation selector (U+FE0F) after a character asks for the emoji: a
+named family draws it only if it has the character in colour or says that it
+has the emoji, and otherwise the machine's emoji family does. With U+FE0E,
+which asks for text, a family that has the character only in colour is passed
+over while another has it plain. With neither, the first family named that has
+the character draws it, as in browsers, also a character that is an emoji by
+default. A digit, `#` or `*` with U+FE0F and no keycap is text.
 
 ## Outlines
 
@@ -429,32 +442,14 @@ crate's `src/installed.rs`.
   between two of them.
 - A line of a script whose letters join is opened between its words alone:
   none of its joins is drawn longer.
-- Vertical text panics where characters that stand upright are read from
-  the right and are shaped as more than one cluster: two emoji beside a
-  right-to-left letter, two signs such as `©©` or `±±` there, a single `©`
-  with an emoji presentation selector (U+FE0F), two Han characters after a
-  right-to-left override. Python sees a `PanicException`. The fork of Parley
-  this workspace pins shapes such a run from top to bottom, which gives its
-  glyphs in the order they are read, and then walks them backwards as it does
-  a run shaped from right to left, in `push_glyph_buffer` of its
-  `shape/shaped_text.rs`. It was meant to be laid out. A test should assert
-  that `text.layout("\U0001F642\U0001F642\u0629", writing_mode="vertical-lr")`
-  answers a layout with its three glyphs, the two emoji one em apart down the
-  column and the second above the first, and so with `\u05dd` before the two.
-- A character with an emoji presentation selector (U+FE0F) is drawn in a named
-  family that has the character, though as a plain glyph: a heart asked for in
-  colour is Menlo's black one in Menlo. The fork of Parley asks the emoji
-  family after the named ones, in `select_font` of its `shape/mod.rs`, where
-  browsers use an emoji face for such a character. With no selector the named
-  family is right to win. A test should assert that `\u2764\uFE0F` in Menlo is
-  drawn in the machine's emoji family, that `\u2764` alone and `\u26A1` are
-  drawn in Menlo, and that a family of colour emoji named first is kept.
-- On macOS a sign that no named family has can be drawn as the face's box for
-  a missing glyph where another installed face has it: `\u2764`, `\u2600` or
-  `\u2708` in `sans-serif`, and an emoji with the selector for plain text
-  (U+FE0E). The fork of Parley asks the machine for one fallback family for a
-  script and not for the character. A test should assert that no glyph of
-  `\u2764` in `sans-serif` is glyph 0.
+- On macOS a character that only PingFang has, such as the strokes of Han
+  characters (U+31C0 to U+31E3), is drawn as the face's box for a missing
+  glyph: the search for fonts does not find that family, whose outlines are of
+  a kind that cannot be drawn here. A test should assert that no glyph of
+  `\u31C0` in `sans-serif` is glyph 0.
+- Only on macOS is the machine asked for a face by the character. Elsewhere a
+  character that neither the named families nor the one for its script have is
+  drawn as a missing glyph, whatever else is installed.
 - There are no tab stops: a tab is as wide as its face has it.
 - The last line of a paragraph has no indent of its own.
 - Marks hang past the edges of text set to a width, and none past those of

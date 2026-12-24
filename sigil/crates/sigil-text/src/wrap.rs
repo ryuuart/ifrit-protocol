@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use parley::{BreakLines, BreakReason};
+use parley::BreakReason;
 
 use crate::adjust::{Adjustments, EdgeMarks, Half};
 use crate::paragraph::Ink;
@@ -338,25 +338,6 @@ fn given(pieces: &[Piece], text: &Range<usize>, adjustments: &Adjustments) -> f3
     adjustments.kerned_within(text) + pieces.last().map_or(0.0, |last| last.hyphen)
 }
 
-/// Breaks the line that holds the next `characters` and is aligned in `room`.
-/// `ends_text` where no character is left after them.
-pub(crate) fn break_line(breaker: &mut BreakLines<'_, Ink>, characters: u32, room: f32, ends_text: bool) -> Option<()> {
-    breaker.state_mut().set_line_max_advance(room);
-    if characters > 0 && !ends_text {
-        return breaker.break_next_with_length(characters);
-    }
-    // A text that ends in a line break has an empty line after it, which
-    // Parley makes only where it finds the end of the line before by itself.
-    // It is let run on to there, however wide it is.
-    let layout_room = breaker.state().layout_max_advance();
-    breaker.state_mut().set_layout_max_advance(f32::INFINITY);
-    breaker.state_mut().set_line_max_advance(f32::MAX);
-    let broken = breaker.break_next();
-    breaker.set_prior_line_width(room);
-    breaker.state_mut().set_layout_max_advance(layout_room);
-    broken.map(|_| ())
-}
-
 /// The pieces of a text shaped, handed out a line at a time to whoever finds
 /// out how wide each line may be only as it gets there.
 #[derive(Clone, Copy)]
@@ -381,8 +362,6 @@ pub(crate) struct Taken {
     pub marks: EdgeMarks,
     /// Whether it ends its paragraph.
     pub last: bool,
-    /// Whether no character is left after it.
-    pub ends_text: bool,
 }
 
 impl<'a> Pieces<'a> {
@@ -420,7 +399,6 @@ impl<'a> Pieces<'a> {
             given: given(line, &text, self.adjustments) + marks.width(),
             marks,
             last: to == count,
-            ends_text: self.pieces.last().is_some_and(|piece| piece.end == text.end),
         })
     }
 }
@@ -471,7 +449,8 @@ impl Paragraph {
                 state.set_line_y(top);
                 hung.push(start + end);
                 let characters = line.iter().map(|piece| piece.characters).sum::<u32>();
-                if break_line(&mut breaker, characters, room, text.end == self.text.len()).is_none() {
+                breaker.state_mut().set_line_max_advance(room);
+                if breaker.break_next_with_length(characters).is_none() {
                     break;
                 }
                 let below = breaker.state().line_y() + f64::from(self.line_margin.1);

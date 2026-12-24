@@ -81,4 +81,60 @@ mod tests {
         fn sendable<T: Send>() {}
         sendable::<Fonts>();
     }
+
+    /// The family each run of `text` set in `family` is drawn in, no glyph
+    /// of it being the one for a missing character.
+    #[cfg(target_os = "macos")]
+    fn drawn_in(family: &str, text: &str) -> Vec<String> {
+        use skrifa::string::StringId;
+        use skrifa::{FontRef, MetadataProvider};
+
+        use crate::{Paragraph, Style};
+
+        let style = Style { family: family.into(), ..Style::default() };
+        let layout = Paragraph::new(text, style).layout(&mut Fonts::new());
+        let drawn = |run: &crate::Run| {
+            assert!(run.glyphs.glyphs.iter().all(|glyph| glyph.id != 0), "{text:?} in {family}");
+            let font = &run.glyphs.font;
+            let font = FontRef::from_index(font.data.as_ref(), font.index).expect("a font");
+            font.localized_strings(StringId::FAMILY_NAME).english_or_first().expect("a name").chars().collect()
+        };
+        layout.runs.iter().map(drawn).collect()
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_emoji_is_drawn_where_its_selector_asks_for_one() {
+        const EMOJI: &str = "Apple Color Emoji";
+        for text in ["\u{2764}\u{FE0F}", "\u{26A1}\u{FE0F}", "©\u{FE0F}", "1\u{FE0F}\u{20E3}"] {
+            for family in ["Menlo", "Arial Unicode MS", "sans-serif"] {
+                assert_eq!(drawn_in(family, text), [EMOJI], "{text:?} in {family}");
+            }
+        }
+        // With none a family that has the character draws it, and so it does
+        // where the selector asks for text or follows a mere digit.
+        for text in ["\u{2764}", "\u{26A1}", "\u{2764}\u{FE0E}", "\u{26A1}\u{FE0E}", "1\u{FE0F}"] {
+            assert_eq!(drawn_in("Menlo", text), ["Menlo"], "{text:?}");
+        }
+        // A family of colour emoji that is named first is kept, but for the
+        // character asked for as text.
+        assert_eq!(drawn_in("'Apple Color Emoji', Menlo", "\u{2764}\u{FE0F}"), [EMOJI]);
+        assert_eq!(drawn_in("'Apple Color Emoji', Menlo", "\u{2764}"), [EMOJI]);
+        assert_eq!(drawn_in("'Apple Color Emoji', Menlo", "\u{2764}\u{FE0E}"), ["Menlo"]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_sign_no_named_family_has_is_drawn_in_one_that_has_it() {
+        for family in ["sans-serif", "serif", crate::testing::SANS] {
+            for text in ["\u{2764}", "\u{2600}", "\u{2708}", "\u{2713}", "\u{2764}\u{FE0E}", "\u{301C}"] {
+                assert_ne!(drawn_in(family, text), ["Apple Color Emoji"], "{text:?} in {family}");
+            }
+            // No face has this one as text.
+            assert_eq!(drawn_in(family, "\u{1F600}\u{FE0E}"), ["Apple Color Emoji"]);
+        }
+        // The letters beside it stay in the family that is named.
+        let drawn = drawn_in("Helvetica", "a\u{2764}b");
+        assert_eq!([&drawn[0], &drawn[2]], ["Helvetica", "Helvetica"]);
+    }
 }

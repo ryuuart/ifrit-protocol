@@ -6,7 +6,7 @@ use crate::adjust::EdgeMarks;
 use crate::paragraph::Ink;
 use crate::shaped::Hand;
 use crate::wrap::Pieces;
-use crate::{Flow, Fonts, Layout, LineHeight, Paragraph, wrap};
+use crate::{Flow, Fonts, Layout, LineHeight, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -189,7 +189,8 @@ fn break_line(breaker: &mut BreakLines<'_, Ink>) -> Option<Broken> {
 fn break_piece_line(breaker: &mut BreakLines<'_, Ink>, pieces: &mut Pieces<'_>, length: f32) -> Option<Broken> {
     let line = pieces.line(length)?;
     let top = breaker.state().line_y();
-    wrap::break_line(breaker, line.characters, length - line.given, line.ends_text)?;
+    breaker.state_mut().set_line_max_advance(length - line.given);
+    breaker.break_next_with_length(line.characters)?;
     Some(Broken { width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last, marks: line.marks })
 }
 
