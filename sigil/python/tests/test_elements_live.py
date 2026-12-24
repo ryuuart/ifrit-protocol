@@ -310,6 +310,23 @@ def test_another_value_described_takes_the_place_of_a_live_one():
     assert tree.find("card").own["fill"] == "#ffffff"
 
 
+@pytest.mark.parametrize("take", [
+    lambda tree, value: tree.render(box(key="card", height=10, fill=value)),
+    lambda tree, value: tree.find("card").set(fill=value),
+])
+@pytest.mark.parametrize("value", ["#0000ff", None])
+def test_a_plain_value_takes_the_place_of_a_live_one_written_since_the_last_paint(take, value):
+    fill = signal("#ff0000")
+    tree = shown(box(key="card", height=10, fill=fill))
+    tree.paint()
+    fill.set("#00ff00")
+    take(tree, value)
+    assert same_as(tree, box(height=10, fill=value)) and tree.bounds("card") == (0, 0, 40, 10)
+    tree.update(1)
+    fill.set("#ffffff")
+    assert same_as(tree, box(height=10, fill=value))
+
+
 def test_set_gives_an_element_a_live_value_and_takes_one_back():
     fill, width = signal("#ff0000"), signal(10)
     tree = shown(box(key="card", height=10, fill=fill))

@@ -226,7 +226,7 @@ class Tree:
             placed._clean, placed._released = False, True
             placed._kept = placed._part = placed._past = None
             if placed._following is not None:
-                self._follow_no_more(placed)
+                self._follows_now(placed, None)
             try:
                 self.layout.released(placed)
             except BaseException as problem:
@@ -358,7 +358,7 @@ class Tree:
         # it be described again, when it follows what it is given then.
         for each in self._walk(placed):
             if each._following is not None:
-                self._follow_no_more(each)
+                self._follows_now(each, None)
             each._altered, each._given = True, None
         return True
 
@@ -382,15 +382,16 @@ class Tree:
             if still is not None:
                 return still
         following = Following(element, before, partial(self._hear, placed)) if element.__class__ is _Followed else None
-        placed._following = following
-        if before is not None:
-            before.close(following)
+        self._follows_now(placed, following)
         return element if following is None else following.present
 
-    def _follow_no_more(self, placed: Placed) -> None:
-        placed._following.close()
-        placed._following = None
-        self._heard.pop(placed, None)
+    def _follows_now(self, placed: Placed, following: Following | None) -> None:
+        """Has a mounted element follow what ``following`` does and nothing else, not even what it was told of before."""
+        before, placed._following = placed._following, following
+        if before is not None:
+            before.close(following)
+            if following is None:
+                self._heard.pop(placed, None)
 
     def _catch_up(self) -> None:
         """States again, once, each element told that something it follows may have changed, as it is now.
@@ -464,9 +465,7 @@ class Tree:
             if following is not None:
                 following.close(before)
             raise
-        placed._following = following
-        if before is not None:
-            before.close(following)
+        self._follows_now(placed, following)
         # What is mounted in the elements it is in is no longer what their descriptions say.
         placed._given = None
         above = placed.parent
@@ -794,7 +793,7 @@ class Tree:
         placed._clean, placed._released, placed._leaving = False, True, False
         placed._kept = placed._part = placed._past = None
         if placed._following is not None:
-            self._follow_no_more(placed)
+            self._follows_now(placed, None)
         self.layout.released(placed)
         placed.parent = None
 
