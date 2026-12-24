@@ -21,8 +21,10 @@ every rule. What an element reads when it is written, a rule
 reads when it is written, so a wrong one is refused there, naming the
 selector; a value an element reads only when painted, such as an image's
 ``fit``, is refused when painted, as the element's is. What an element
-is given beside its declarations, such as its ``key`` or how a text is
-broken, is refused by a rule, saying what it is.
+is given beside its declarations, such as its ``key``, is refused by a
+rule, saying what it is. So is how a text is broken, by a rule that names
+``text``; one that names no kind may match an element that declares such a
+name, and is refused where it matches a text.
 
 Matching costs a lookup, never a scan: a sheet is indexed once by the
 classes, kinds and ``:root`` its selectors name, and what an element's
@@ -67,15 +69,16 @@ class Rule:
             if name in style._GIVEN:
                 raise TypeError(f"in the rule '{selector}': '{name}' is given to an element itself, "
                                 f"not a declaration a rule states: {style._GIVEN[name]}")
-            if name in style._TEXT_OPTIONS:
-                raise TypeError(f"in the rule '{selector}': '{name}' is given to text(...) itself, "
-                                f"not a declaration a rule states: it says how that one text is set or drawn")
             if value is None:
                 continue
             try:
                 read[name] = style.read(name, held(value))
             except (TypeError, ValueError) as problem:
                 raise type(problem)(f"in the rule '{selector}': {problem}") from None
+        for compound in compounds:
+            if compound.kind is not None:
+                for stated in (declared, read.get("starting_style", ()), read.get("ending_style", ())):
+                    style.refuse_options(compound.kind, stated, f"in the rule '{selector}'")
         object.__setattr__(self, "selector", selector)
         object.__setattr__(self, "declared", MappingProxyType(read))
         object.__setattr__(self, "_taken", frozenset(name for name, value in declared.items() if value is None))

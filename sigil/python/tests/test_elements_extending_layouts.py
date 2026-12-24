@@ -1,6 +1,7 @@
 """Layouts of a sketch's own: what a tree tells one, what it takes from one, and what it refuses of one."""
 
 import math
+import re
 from dataclasses import dataclass, field, make_dataclass
 
 import numpy
@@ -296,14 +297,13 @@ def test_a_layout_of_a_sketchs_own_may_have_any_setting_that_not_every_element_t
         @dataclass(frozen=True)
         class Settings:
             border_width: object = 0.0
-            border_left_width: object = None
             overflow: str | None = None
             indent: float = 0.0
             fit: str = ""
 
     tree = Tree(100, 100, layout=Fan())
-    tree.render(box(key="a", border_width=2, border_left_width=3, overflow="hidden", indent=4, fit="tight"))
-    assert tree.find("a").settings == Fan.Settings(2, 3, "hidden", 4, "tight")
+    tree.render(box(key="a", border_width=2, overflow="hidden", indent=4, fit="tight"))
+    assert tree.find("a").settings == Fan.Settings(2, "hidden", 4, "tight")
 
     # One a kind has for its own is the kind's by keyword, and the layout's in its settings object.
     class Fitted(Kind):
@@ -311,3 +311,55 @@ def test_a_layout_of_a_sketchs_own_may_have_any_setting_that_not_every_element_t
 
     tree.render(Element(Fitted(), key="a", fit="cover", layout=Fan.Settings(fit="tight")))
     assert tree.find("a").own["fit"] == "cover" and tree.find("a").settings.fit == "tight"
+
+
+def test_a_rule_and_a_starting_style_take_the_names_a_kind_declares_that_a_text_is_told_by():
+    names = {"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing", "move", "by"}
+
+    class Legend(Kind):
+        name = "legend"
+        declares = PAINT | names
+
+    legend = Legend()
+    for selector in ("legend", ".x", "*", "legend.x, box"):
+        tree = Tree(100, 40, sheet=[rule(selector, **dict.fromkeys(names, 3))], layout=Taking())
+        tree.render(Element(legend, key="a", classes="x", by="rows"))
+        assert tree.find("a").own == {**dict.fromkeys(names, 3), "by": "rows"}
+    tree = Tree(100, 40)
+    away = dict(indent=0, by=None)
+    tree.render(Element(legend, key="a", indent=4, by="rows", transition="1s linear", starting_style=away, ending_style=away))
+    for time, indent in ((0, 0), (0.5, 2), (1, 4)):
+        tree.update(time)
+        assert tree.find("a").own["indent"] == indent
+
+
+class Taking(Placing):
+    """A layout whose elements may state how they are wrapped, so the surface may be told too."""
+
+    Settings = make_dataclass("Settings", [(name, object, None) for name in (
+        "wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing", "move", "by")], frozen=True)
+
+
+def test_what_text_is_told_by_its_maker_is_refused_of_a_rule_and_a_starting_style_that_state_it_for_a_text():
+    given = r"'max_lines' is given to text\(\.\.\.\) itself, not a declaration"
+    # Where the text is named, as it is written.
+    for selector in ("text", "text.x", ".y, text"):
+        for declared in (dict(max_lines=3), dict(max_lines=None), dict(starting_style=dict(max_lines=3))):
+            with pytest.raises(TypeError, match=f"^in the rule '{selector}': {given}"):
+                rule(selector, **declared)
+    for moment in ("starting_style", "ending_style"):
+        with pytest.raises(TypeError, match=f"^'{moment}': {given}"):
+            text("a", **{moment: dict(max_lines=3)})
+    # Where only the element a rule matches says that it is one, as it is rendered, and by a box as any unknown name.
+    for selector in (".x", "*", ".x, legend"):
+        tree = Tree(100, 40)
+        named = f"^in the rule '{re.escape(selector)}': "
+        with pytest.raises(TypeError, match=named + given):
+            tree.render(text("a", classes="x", sheet=[rule(selector, max_lines=3)]))
+        with pytest.raises(TypeError, match=f"{named}'max_lines' is not something a box declares"):
+            tree.render(box(classes="x", sheet=[rule(selector, max_lines=3)]))
+        tree.render(text("a", key="a", classes="x"))
+        assert tree.bounds("a") is not None
+        with pytest.raises(TypeError, match=named + given):
+            tree.find("a").set(sheet=[rule(selector, max_lines=3)])
+        assert tree.find("a").rules == ()

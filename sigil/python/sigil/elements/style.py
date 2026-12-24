@@ -63,7 +63,7 @@ from .kept import Kept
 from .transform import TRANSFORM
 
 __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TAKEN", "TYPE", "bound", "declarations", "in_units", "overlaid",
-           "read", "resolved"]
+           "read", "refuse_options", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
 #: with and how its fills blend, its border's colours and styles, how its corners are rounded or cut, the
@@ -116,10 +116,21 @@ _GIVEN = {
 TAKEN = (PAINT | INHERITED | transition.NAMES | {"transition"} | _GIVEN.keys()
          | (border.JOINED - {f"border_{side}_width" for side in border.SIDES}))
 
-# What text(...) takes beside its parts and its declarations: how the text
-# is broken into lines and set, which no rule states.
+#: What text(...) takes beside its parts and its declarations: how the text
+#: is broken into lines and set, which nothing states of a text but the call
+#: that makes it. To an element of another kind they are names like any
+#: other, for the kind to declare or the layout to take.
 _TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing",
                            "move", "by"})
+
+
+def refuse_options(kind: str, names, where: str) -> None:
+    """Refuses, of what is stated for an element of the kind called ``kind``, what text(...) alone is given."""
+    if kind == "text":
+        for name in sorted(names):
+            if name in _TEXT_OPTIONS:
+                raise TypeError(f"{where}: '{name}' is given to text(...) itself, not a declaration a rule states: "
+                                f"it says how that one text is set or drawn")
 
 #: What a tree is set in where no element says otherwise.
 ROOT = {"ink": "#000000", "align": "start", "size": 16.0, "variables": variable.NONE}
@@ -418,7 +429,7 @@ def _laid_over(name: str, value) -> MappingProxyType:
         # An element may leave otherwise than it changes while it is there.
         stated_now = transition.expanded(stated_now)
     for each, stated in stated_now.items():
-        if (each in _GIVEN or each in _TEXT_OPTIONS or each in ("transition", "variables", *_MOMENTS)
+        if (each in _GIVEN or each in ("transition", "variables", *_MOMENTS)
                 or name == "starting_style" and each in transition.NAMES):
             raise TypeError(f"'{name}' takes declarations that can change, and '{each}' is not one")
         given[each] = variable.UNSET if stated is None else read(each, held(stated))
@@ -541,7 +552,10 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             if name in settings:
                 del settings[name]
             continue
-        if name in declares or name in transition.NAMES:
+        declaring = name in declares
+        if declaring or name in transition.NAMES:
+            if reading and not declaring and name in _MOMENTS and isinstance(value, Mapping):
+                refuse_options(kind.name, value.keys() - declares, f"'{name}'")
             if own is NOTHING:
                 own = {}
             declared = own

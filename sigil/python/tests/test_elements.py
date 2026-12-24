@@ -1693,9 +1693,9 @@ def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_
     for name in text.__kwdefaults__:
         with pytest.raises(TypeError, match=rf"^'{name}' is given to text\(\.\.\.\) where it is described, not set"):
             tree.find("text").set(**{name: 1})
-        with pytest.raises(TypeError, match=rf"^in the rule '.x': '{name}' is given to text\(\.\.\.\) itself, "
+        with pytest.raises(TypeError, match=rf"^in the rule 'text.x': '{name}' is given to text\(\.\.\.\) itself, "
                                             rf"not a declaration a rule states: it says how that one text is set or drawn"):
-            rule(".x", **{name: 1})
+            rule("text.x", **{name: 1})
     assert {placed: placed.element for placed in written} == written
 
 

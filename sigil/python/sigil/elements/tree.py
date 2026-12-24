@@ -1246,6 +1246,8 @@ def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Mat
         return layout.read(styled, *sizes)
     except (TypeError, ValueError):
         for rule, decided in matched.deciding(element):
+            style.refuse_options(element.kind.name, decided.keys() - layout.settings().keys(),
+                                 f"in the rule '{rule.selector}'")
             try:
                 layout.read(element._stated(decided, {}, {}, False), *sizes)
             except (TypeError, ValueError) as refused:
