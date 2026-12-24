@@ -64,11 +64,12 @@ mod tests {
 
     #[test]
     fn a_first_line_out_from_the_others_holds_what_it_has_room_for_however_the_breaks_are_chosen() {
+        let fonts = &mut fonts();
         for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
-            let starts = |text: &str, width: f32, text_indent: TextIndent| {
+            let mut starts = |text: &str, width: f32, text_indent: TextIndent| {
                 let mut own = Paragraph { width: Some(width), wrap, ..paragraph(text, text_indent) };
                 own.style.overflow_wrap = OverflowWrap::BreakWord;
-                lefts(&own.layout(&mut fonts())).into_iter().map(|(_, start)| start).collect::<Vec<_>>()
+                lefts(&own.layout(fonts)).into_iter().map(|(_, start)| start).collect::<Vec<_>>()
             };
             let hanging = |length| TextIndent { length, hanging: true, each_line: false };
             assert_eq!(starts("abcdefgh", 30.0, hanging(14.0)), [0, 5, 7], "{wrap:?}");

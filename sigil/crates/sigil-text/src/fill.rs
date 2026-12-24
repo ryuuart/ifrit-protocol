@@ -347,8 +347,9 @@ impl Paragraph {
         let state = breaker.state_mut();
         let top = state.line_y();
         let last_indent = if line.last { self.last_line_indent } else { 0.0 };
-        // The line is set between edges as far out as its marks hang.
-        let (before, after) = line.due.hung;
+        // The line is set between edges as far out as its marks and the white
+        // space at its end hang.
+        let (before, after) = (line.due.hung.0, line.due.hung.1 + line.due.over);
         state.set_line_x(if pieces.right_to_left { start - after } else { start + last_indent - before });
         state.set_line_max_advance(length + before + after - line.given - last_indent);
         breaker.break_next_with_length(line.characters)?;

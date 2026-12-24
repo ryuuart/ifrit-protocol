@@ -694,6 +694,10 @@ impl Paragraph {
         } else if self.text_justify != TextJustify::None {
             self.widen_opened(set, &given, &mut layout);
         }
+        for (line, due) in layout.lines.iter_mut().zip(dues) {
+            line.width -= due.over;
+            line.left += if set.is_rtl() { due.over } else { 0.0 };
+        }
         layout
     }
 

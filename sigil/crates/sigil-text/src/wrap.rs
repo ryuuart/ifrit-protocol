@@ -169,6 +169,7 @@ impl Edges<'_> {
         let end = pieces[to - 1].end_mark.map(|mark| (mark.at, if mark.halved { mark.by - up } else { -up }));
         Due {
             hung: self.hung(pieces, from, to, width),
+            over: (self.taken(pieces, from, to, width) + pieces[to - 1].trailing - width).clamp(0.0, pieces[to - 1].trailing),
             start: pieces[from].start.map(|mark| (mark.at, mark.by)),
             end: end.filter(|(_, by)| *by != 0.0),
             tabs: self.tabs_of(pieces, from, to).collect(),
@@ -472,7 +473,7 @@ impl<'a> Pieces<'a> {
             self.paragraph = self.next;
         }
         let due = edges.due(paragraph, from, to, width);
-        let taken = edges.taken(paragraph, from, to, width);
+        let taken = edges.taken(paragraph, from, to, width) + line.last()?.trailing - due.over;
         Some(Taken {
             characters: line.iter().map(|piece| piece.characters).sum(),
             // One that is drawn together takes no more than it has.
@@ -539,11 +540,11 @@ impl Paragraph {
                 let text = from_byte..line.last().map_or(from_byte, |piece| piece.end);
                 from_byte = text.end;
                 let state = breaker.state_mut();
-                // A line is aligned between edges as far out as its marks
-                // hang, so what is between the text's own is its letters. What
+                // A line is aligned between edges as far out as its marks and
+                // the white space at its end hang, so what is between the text's own is its letters. What
                 // it is given afterwards is room it is aligned without.
                 let due = edges.due(paragraph, from, to, width);
-                let (start, end) = due.hung;
+                let (start, end) = (due.hung.0, due.hung.1 + due.over);
                 let last_indent = if to == paragraph.len() { self.last_line_indent } else { 0.0 };
                 state.set_line_x(if right_to_left { -end } else { inset + last_indent - start });
                 let room = width + start + end - last_indent - given(line, &text, adjustments) - due.width();
@@ -768,34 +769,36 @@ mod tests {
 
     #[test]
     fn a_layout_is_as_wide_as_its_widest_line_however_the_breaks_are_chosen() {
+        let fonts = &mut fonts();
         let first = HangingPunctuation { first: true, ..HangingPunctuation::default() };
         for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
             for (paragraph_spacing, hanging_punctuation) in [(0.0, HangingPunctuation::default()), (4.0, HangingPunctuation::default()), (0.0, first)] {
                 let own = Paragraph { paragraph_spacing, hanging_punctuation, align: Align::End, ..paragraph("aa bb", 200.0, wrap) };
-                let set = own.layout(&mut fonts());
+                let set = own.layout(fonts);
                 assert_eq!((set.width, set.lines[0].left, set.lines[0].width), (27.0, 173.0, 27.0), "{own:?}");
                 // Its indent is of the line, and what hangs past an edge is not.
                 let text_indent = TextIndent { length: 5.0, ..TextIndent::default() };
-                assert_eq!(Paragraph { text_indent, ..own.clone() }.layout(&mut fonts()).width, 32.0, "{own:?}");
+                assert_eq!(Paragraph { text_indent, ..own.clone() }.layout(fonts).width, 32.0, "{own:?}");
                 // Down a column that is how tall it is.
                 let column = Paragraph { writing_mode: crate::WritingMode::VerticalRl, align: Align::Start, ..own };
-                assert_eq!(column.layout(&mut fonts()).height, 27.0);
+                assert_eq!(column.layout(fonts).height, 27.0);
             }
         }
         let own = Paragraph { hanging_punctuation: first, ..paragraph("\u{201c}aa bb", 200.0, Wrap::Wrap) };
-        assert_eq!(own.layout(&mut fonts()).width, 27.0);
+        assert_eq!(own.layout(fonts).width, 27.0);
     }
 
     #[test]
     fn a_word_stays_on_the_line_it_fits_though_its_hyphen_would_not() {
+        let fonts = &mut fonts();
         for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
             for overflow_wrap in [OverflowWrap::Normal, OverflowWrap::BreakWord] {
-                let set = |text: &str, width: f32| {
+                let mut set = |text: &str, width: f32| {
                     let mut own = paragraph(text, width, wrap);
                     own.style.hyphenate_character = HyphenateCharacter::Text("----".into());
                     own.style.overflow_wrap = overflow_wrap;
-                    let flowed = own.layout_in(&mut fonts(), &mut Block { width, height: None });
-                    (starts(&own.layout(&mut fonts())), starts(&flowed))
+                    let flowed = own.layout_in(fonts, &mut Block { width, height: None });
+                    (starts(&own.layout(fonts)), starts(&flowed))
                 };
                 // The word is thirty-nine wide with what is before it, and its
                 // first part with a hyphen forty-nine.
@@ -805,6 +808,40 @@ mod tests {
                 // One that does not fit either way goes on the next.
                 assert_eq!(set("ab cde\u{ad}f", 38.0), (vec![0, 3], vec![0, 3]), "{wrap:?} {overflow_wrap:?}");
             }
+        }
+    }
+
+    #[test]
+    fn white_space_that_ends_a_paragraph_hangs_as_far_as_it_has_no_room() {
+        let fonts = &mut fonts();
+        let first = HangingPunctuation { first: true, ..HangingPunctuation::default() };
+        let texts = ["aa bb ", "aa bb  \ncc dd ", "\u{5d0}\u{5d0} \u{5d1}\u{5d1}  \n\u{5d2} \u{5d3}\u{5d3} ", "aa \u{3000}"];
+        for (text, align) in texts.into_iter().flat_map(|text| [Align::Start, Align::End, Align::Center].map(|align| (text, align))) {
+            for width in [Some(1.0), Some(13.0), Some(14.0), Some(28.0), Some(29.0), Some(60.0), None] {
+                let plain = Paragraph { width, align, ..paragraph(text, 0.0, Wrap::Wrap) };
+                let places = |own: Layout| own.lines.iter().map(|line| (line.text.start, line.left, line.width)).collect::<Vec<_>>();
+                let expected = plain.layout(fonts);
+                let changes: [&dyn Fn(&mut Paragraph); 4] = [
+                    &|own| own.hanging_punctuation = first,
+                    &|own| own.paragraph_spacing = 4.0,
+                    &|own| own.wrap = Wrap::Balance,
+                    &|own| own.wrap = Wrap::Pretty,
+                ];
+                for (index, change) in changes.into_iter().enumerate() {
+                    let mut own = plain.clone();
+                    change(&mut own);
+                    let set = own.layout(fonts);
+                    assert_eq!(set.width, expected.width, "{index} {plain:?}");
+                    assert_eq!(places(set), places(expected.clone()), "{index} {plain:?}");
+                    if let Some(width) = width {
+                        let flowed = own.layout_in(fonts, &mut Block { width, height: None });
+                        assert_eq!(places(flowed), places(expected.clone()), "{index} {plain:?}");
+                    }
+                }
+            }
+        }
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            assert_eq!(crate::ShapedParagraph::new(paragraph("aa bb ", 0.0, wrap)).least_size(fonts).0, 12.0, "{wrap:?}");
         }
     }
 

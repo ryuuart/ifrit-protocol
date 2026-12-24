@@ -98,7 +98,7 @@ impl Paragraph {
 mod tests {
     use super::*;
     use crate::testing::{HAN, SANS, fonts};
-    use crate::{Align, Block, Kerning, Kinsoku, LineBreak, Partial, ShapedParagraph, Span, Style, TextIndent, Wrap, WritingMode};
+    use crate::{Align, Block, Fonts, Kerning, Kinsoku, LineBreak, Partial, ShapedParagraph, Span, Style, TextIndent, Wrap, WritingMode};
 
     /// Letters are six wide, a space three and a Han character ten.
     fn paragraph(text: &str, width: f32, style: Style) -> Paragraph {
@@ -139,14 +139,15 @@ mod tests {
 
     #[test]
     fn a_word_no_line_holds_is_broken_first_where_it_says_it_may_be() {
+        let fonts = &mut fonts();
         for overflow_wrap in [OverflowWrap::Normal, OverflowWrap::BreakWord, OverflowWrap::Anywhere] {
             for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
-                let starts = |text: &str, width| {
+                let mut starts = |text: &str, width| {
                     let own = Paragraph { wrap, ..paragraph(text, width, Style { overflow_wrap, ..Style::default() }) };
-                    let layout = own.layout(&mut fonts());
+                    let layout = own.layout(fonts);
                     // The table of the pieces is the same for a flow.
                     let mut block = Block { width, height: None };
-                    let flowed = own.layout_in(&mut fonts(), &mut block);
+                    let flowed = own.layout_in(fonts, &mut block);
                     assert_eq!(flowed.lines.len(), layout.lines.len(), "{text:?} {overflow_wrap:?} {wrap:?}");
                     layout.lines.iter().map(|line| (line.text.start, line.width)).collect::<Vec<_>>()
                 };
@@ -201,16 +202,17 @@ mod tests {
 
     #[test]
     fn a_text_cut_short_is_as_narrow_as_all_of_it() {
+        let fonts = &mut fonts();
         for (max_lines, text) in [(1, "aaa bbbbbbbb"), (1, "aaa bbbbbbbb c"), (2, "aaa bb bbbbbbbb")] {
             for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
                 let own = paragraph(text, 0.0, Style::default());
                 let own = Paragraph { wrap, max_lines: Some(max_lines), ellipsis: Some(".".into()), ..own };
-                let least = |own: &Paragraph| ShapedParagraph::new(own.clone()).least_size(&mut fonts());
-                assert_eq!(least(&own).0, 48.0, "{text:?} {wrap:?}");
+                let least = |own: &Paragraph, fonts: &mut Fonts| ShapedParagraph::new(own.clone()).least_size(fonts);
+                assert_eq!(least(&own, fonts).0, 48.0, "{text:?} {wrap:?}");
                 // As tall as the lines it has.
-                let set = Paragraph { width: Some(48.0), ..own.clone() }.layout(&mut fonts());
-                assert_eq!(least(&own).1, set.height, "{text:?} {wrap:?}");
-                assert_eq!(least(&Paragraph { writing_mode: WritingMode::VerticalRl, ..own }).1, 48.0, "{text:?} {wrap:?}");
+                let set = Paragraph { width: Some(48.0), ..own.clone() }.layout(fonts);
+                assert_eq!(least(&own, fonts).1, set.height, "{text:?} {wrap:?}");
+                assert_eq!(least(&Paragraph { writing_mode: WritingMode::VerticalRl, ..own }, fonts).1, 48.0, "{text:?} {wrap:?}");
             }
         }
     }

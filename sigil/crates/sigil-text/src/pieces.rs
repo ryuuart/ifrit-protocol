@@ -30,6 +30,9 @@ pub(crate) struct Piece {
     /// How wide the white space after its marks is: room a line takes
     /// only when another piece follows on it.
     pub(crate) space: f32,
+    /// How much of the white space that ends its paragraph is part of the line
+    /// where there is room for it.
+    pub(crate) trailing: f32,
     /// How wide it is with the white space after its marks when it starts a line
     /// that another piece follows on, how wide its marks are when it ends one
     /// that another is before it on, and how wide when it is a line alone. Where
@@ -153,6 +156,10 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, paragraph: &Paragraph, adjus
     set.break_all_lines(None);
     let scaled = adjustments.is_scaled();
     let inside = Advances::of(set.lines(), text, scaled);
+    // How much of the white space at the end of each paragraph hangs though
+    // there is room for it.
+    let always: Vec<f32> = set.lines().map(|line| line.metrics().hanging_advance).collect();
+    let mut always = always.into_iter().peekable();
     let mut sizes: Vec<(usize, f32, bool)> = Vec::new();
     for line in set.lines() {
         for run in line.runs() {
@@ -241,6 +248,10 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, paragraph: &Paragraph, adjus
             };
             let (marks, space) = (joined(range.start..marks_end), joined(marks_end..range.end));
             let widened = inside.within(&range).widened;
+            let trailing = match always.next_if(|_| last) {
+                Some(always) if hanging > always => hanging - always + inside.within(&(marks_end..range.end)).widened,
+                _ => 0.0,
+            };
             let broken = !last && piece.ends_with(hyphen::SOFT_HYPHEN);
             let final_mark = if broken {
                 let own = || line.runs().flat_map(|run| run.clusters().filter(|cluster| cluster.text_range().start == end_start).map(|cluster| cluster.advance()).collect::<Vec<_>>());
@@ -259,6 +270,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, paragraph: &Paragraph, adjus
                 characters: piece.chars().count() as u32,
                 marks,
                 space,
+                trailing,
                 starting: Edge { width: marks + space, widened },
                 ending: alone,
                 alone,
