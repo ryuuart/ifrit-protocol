@@ -203,15 +203,27 @@ fn whole_word_before(pieces: &[Piece], from: usize, to: usize) -> Option<usize> 
     (least(pieces, from)..to).rev().find(|end| !pieces[end - 1].broken && !pieces[end - 1].within)
 }
 
+/// One past the last piece that fits in `width` on the line that starts with the
+/// one at `from` and holds those before `to` at the least. A hyphen that has no
+/// room where a word may break keeps off the line nothing of the word that has.
+fn filled(pieces: &[Piece], from: usize, to: usize, width: f32, edges: Edges<'_>) -> usize {
+    let mut filled = to;
+    for end in to + 1..=pieces.len() {
+        if edges.taken(pieces, from, end, width) <= width + 0.01 {
+            filled = end;
+        } else if !pieces[end - 1].broken {
+            break;
+        }
+    }
+    filled
+}
+
 /// One past the last piece of the line that starts with the one at `from`
 /// and takes all that fits in `width`, one piece at the least, after so many
 /// `broken` lines.
 fn fitted(pieces: &[Piece], from: usize, width: f32, edges: Edges<'_>, broken: usize) -> usize {
     let least = least(pieces, from);
-    let mut to = least;
-    while to < pieces.len() && edges.taken(pieces, from, to + 1, width) <= width + 0.01 {
-        to += 1;
-    }
+    let mut to = filled(pieces, from, least, width, edges);
     // One more is drawn in where the line is nearer its own width with it than
     // without.
     if edges.drawn.is_some() && to < pieces.len() && !pieces[to].within {
@@ -327,7 +339,7 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
             // part of that word, and as much of it as fits.
             if pieces[to - 1].within
                 && (pieces[least - 1..to].iter().any(|piece| !piece.within)
-                    || edges.taken(pieces, start, to + 1, width) <= width + 0.01)
+                    || filled(pieces, start, to, width, edges) > to)
             {
                 continue;
             }
@@ -604,7 +616,7 @@ impl Paragraph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Align, Fonts, LineHeight, Style};
+    use crate::{Align, Block, Fonts, HyphenateCharacter, LineHeight, OverflowWrap, Style};
 
     /// One face whose letters advance 0.6 em, whose space 0.3 em and whose
     /// hyphen 0.4 em.
@@ -772,6 +784,28 @@ mod tests {
         }
         let own = Paragraph { hanging_punctuation: first, ..paragraph("\u{201c}aa bb", 200.0, Wrap::Wrap) };
         assert_eq!(own.layout(&mut fonts()).width, 27.0);
+    }
+
+    #[test]
+    fn a_word_stays_on_the_line_it_fits_though_its_hyphen_would_not() {
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            for overflow_wrap in [OverflowWrap::Normal, OverflowWrap::BreakWord] {
+                let set = |text: &str, width: f32| {
+                    let mut own = paragraph(text, width, wrap);
+                    own.style.hyphenate_character = HyphenateCharacter::Text("----".into());
+                    own.style.overflow_wrap = overflow_wrap;
+                    let flowed = own.layout_in(&mut fonts(), &mut Block { width, height: None });
+                    (starts(&own.layout(&mut fonts())), starts(&flowed))
+                };
+                // The word is thirty-nine wide with what is before it, and its
+                // first part with a hyphen forty-nine.
+                let (lines, flowed) = set("ab cde\u{ad}f gh ij", 39.0);
+                assert_eq!((lines, flowed), (vec![0, 10], vec![0, 10]), "{wrap:?} {overflow_wrap:?}");
+                assert_eq!(set("cde\u{ad}f\u{ad}g", 30.0), (vec![0], vec![0]), "{wrap:?} {overflow_wrap:?}");
+                // One that does not fit either way goes on the next.
+                assert_eq!(set("ab cde\u{ad}f", 38.0), (vec![0, 3], vec![0, 3]), "{wrap:?} {overflow_wrap:?}");
+            }
+        }
     }
 
     #[test]
