@@ -158,6 +158,15 @@ def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
     assert strongest(shown(kept, mirror, environment=environment(halves, rotation="180deg")).pixel(32, 32)) == "b"
 
 
+def test_an_environment_is_turned_anticlockwise_seen_from_above(needs_device):
+    # Green behind the camera, red to its left, blue to its right and black straight ahead.
+    around = panorama("#00ff00", "#ff0000", "#ff0000", "#000000", "#000000", "#0000ff", "#0000ff", "#00ff00")
+    kept, mirror = World(SIZE, SIZE), sphere(0.9, metallic=1.0, roughness=0.0)
+    for turned, seen in (("0deg", "g"), ("90deg", "r"), ("-90deg", "b")):
+        ball = shown(kept, mirror, environment=environment(around, rotation=turned))
+        assert strongest(ball.pixel(32, 32)) == seen, turned
+
+
 def test_an_environment_given_as_the_background_is_seen_behind_everything(needs_device):
     kept = World(SIZE, SIZE)
     halves = panorama("#ff0000", "#0000ff", "#0000ff", "#ff0000")
