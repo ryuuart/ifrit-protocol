@@ -15,7 +15,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// alone, so that a seek has everything before it to decode.
 fn heavy() -> Clip {
     let mut clip = Clip::new(120, 1, 30);
-    (clip.width, clip.height, clip.apart) = (1920, 1080, 1000);
+    (clip.width, clip.height, clip.apart) = (1920, 1080, Some(1000));
     clip
 }
 

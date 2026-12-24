@@ -1,15 +1,25 @@
 use std::fmt;
 use std::path::PathBuf;
 
-/// Why a video could not be opened or a frame of it not be given.
+use crate::coding::Container;
+
+/// Why a video could not be opened, a frame of it not be given, or one not
+/// be written.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Error {
     /// There is no file at the path, or it cannot be read at all.
     NotFound { path: PathBuf, reason: String },
-    /// The file is in a format, or holds pictures in a coding, that the
-    /// system's reader does not decode. Another reader might.
+    /// The file is in a format, or holds pictures in a coding, that no
+    /// reader here decodes.
     UnknownFormat { path: PathBuf, reason: String },
+    /// The file is one for the programs of FFmpeg to read or write, and
+    /// `program`, which is one of them, could not be started.
+    MissingProgram {
+        path: PathBuf,
+        program: &'static str,
+        reason: String,
+    },
     /// The file is in a format the reader knows and is not whole, or is
     /// not what its name says.
     Damaged { path: PathBuf, reason: String },
@@ -18,10 +28,30 @@ pub enum Error {
     /// The file was opened, and the pictures for this time, in seconds on
     /// the file's timeline, could not be decoded.
     Decode { path: PathBuf, time: f64, reason: String },
-    /// The graphics device cannot take the decoded frames.
+    /// The graphics device cannot take the decoded frames, or not hand over
+    /// those to be written.
     Device { reason: String },
     /// A time or a rate that is no finite number.
     NotFinite { what: &'static str, value: f64 },
+    /// A video is to be written to a file whose name says none of the kinds
+    /// that are written.
+    UnknownExtension { path: PathBuf },
+    /// What is asked for cannot be written in a file of this kind: its
+    /// coding, its size or its frame rate.
+    Unfit { path: PathBuf, reason: String },
+    /// No file can be written at the path.
+    NotWritable { path: PathBuf, reason: String },
+    /// A frame that was given is not one of the video being written, whose
+    /// frames are `width` by `height` pixels.
+    WrongFrame {
+        path: PathBuf,
+        width: u32,
+        height: u32,
+        reason: String,
+    },
+    /// The video could not be coded or its file not be closed. There is no
+    /// file of it.
+    Encode { path: PathBuf, reason: String },
 }
 
 impl fmt::Display for Error {
@@ -32,9 +62,14 @@ impl fmt::Display for Error {
             }
             Self::UnknownFormat { path, reason } => write!(
                 formatter,
-                "the video '{}' is in a format the system's own reader does not decode, as WebM and Matroska \
-                 files are: {reason}. The ffmpeg program reads such files; converted by it to an mp4 or mov \
-                 file, the video opens here",
+                "the video '{}' is in a format, or its pictures are in a coding, that is not decoded here: {reason}",
+                path.display()
+            ),
+            Self::MissingProgram { path, program, reason } => write!(
+                formatter,
+                "the video '{}' is in a format that the program {program} is used for, as WebM, Matroska \
+                 and GIF files are, and {program} could not be started: {reason}. It is one of FFmpeg's programs, looked for on PATH: \
+                 install them with 'brew install ffmpeg' on a Mac, or with the package 'ffmpeg' of a Linux system",
                 path.display()
             ),
             Self::Damaged { path, reason } => write!(
@@ -51,9 +86,32 @@ impl fmt::Display for Error {
                 path.display()
             ),
             Self::Device { reason } => {
-                write!(formatter, "the graphics device cannot show a video's frames: {reason}")
+                write!(formatter, "the graphics device cannot be used for a video's frames: {reason}")
             }
             Self::NotFinite { what, value } => write!(formatter, "{what} is a finite number, not {value}"),
+            Self::UnknownExtension { path } => {
+                let known: Vec<_> = Container::KNOWN.iter().map(|(extension, _)| format!(".{extension}")).collect();
+                write!(
+                    formatter,
+                    "the name '{}' does not say what kind of video to write: it ends in one of {}",
+                    path.display(),
+                    known.join(", ")
+                )
+            }
+            Self::Unfit { path, reason } => {
+                write!(formatter, "the video '{}' cannot be written as asked: {reason}", path.display())
+            }
+            Self::NotWritable { path, reason } => {
+                write!(formatter, "no video can be written at '{}': {reason}", path.display())
+            }
+            Self::WrongFrame { path, width, height, reason } => write!(
+                formatter,
+                "a frame given to the video '{}', whose frames are {width} by {height} pixels, was refused: {reason}",
+                path.display()
+            ),
+            Self::Encode { path, reason } => {
+                write!(formatter, "the video '{}' could not be written: {reason}", path.display())
+            }
         }
     }
 }

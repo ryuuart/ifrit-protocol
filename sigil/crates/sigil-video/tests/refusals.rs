@@ -37,17 +37,6 @@ fn a_sound_file_is_refused_for_want_of_a_picture() {
     assert!(matches!(problem, Error::NoPicture { .. }), "{problem:?}");
 }
 
-/// A Matroska header, which is also WebM's. The refusal says who reads it.
-#[test]
-fn a_format_the_system_does_not_know_is_refused_as_one_ffmpeg_reads() {
-    let Some(gpu) = device("a_format_the_system_does_not_know_is_refused_as_one_ffmpeg_reads") else { return };
-    let file = File::new("clip.webm");
-    std::fs::write(file.path(), b"\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\xf7\x81\x01\x42\xf2\x81\x04webm").unwrap();
-    let problem = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap_err();
-    assert!(matches!(problem, Error::UnknownFormat { .. }), "{problem:?}");
-    assert!(problem.to_string().contains("ffmpeg"), "{problem}");
-}
-
 /// Cut short, a file whose header comes last cannot be opened; one whose
 /// header comes first opens, gives the frames that are there and refuses
 /// the others.
@@ -55,13 +44,14 @@ fn a_format_the_system_does_not_know_is_refused_as_one_ffmpeg_reads() {
 fn a_file_cut_short_gives_what_is_there_and_refuses_the_rest() {
     let Some(gpu) = device("a_file_cut_short_gives_what_is_there_and_refuses_the_rest") else { return };
     let mut clip = Clip::new(90, 1, 30);
+    clip.header_last = true;
     let whole = std::fs::read(clip.write("whole").path()).unwrap();
     let file = File::new("short.mp4");
     std::fs::write(file.path(), &whole[..whole.len() / 2]).unwrap();
     let problem = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap_err();
     assert!(matches!(problem, Error::Damaged { .. }), "{problem:?}");
 
-    clip.header_first = true;
+    clip.header_last = false;
     let whole = std::fs::read(clip.write("whole").path()).unwrap();
     std::fs::write(file.path(), &whole[..whole.len() * 9 / 10]).unwrap();
     let mut video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();

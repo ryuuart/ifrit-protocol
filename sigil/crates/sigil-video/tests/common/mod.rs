@@ -1,26 +1,26 @@
-//! Clips the tests write for themselves with the system's own writer, and
-//! what is read back off a frame of one.
+//! Clips the tests write for themselves and what is read back off a frame
+//! of one.
+//!
+//! A clip that a `Writer` makes is written by one. Those that ask for more
+//! than it does, such as frames of uneven length or turned on their side,
+//! and those in codings it does not write, have writers of their own here.
 //!
 //! Each frame of a clip carries its number as eight blocks along its upper
 //! half, white for a one and black for a nought, and a colour in each
 //! eighth of its lower half.
-#![allow(unsafe_code, dead_code)]
+#![allow(dead_code)]
+
+#[cfg(target_os = "macos")]
+mod apple;
+mod ffmpeg;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use block2::RcBlock;
-use objc2::{AnyThread, Message};
-use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::AnyObject;
-use objc2_av_foundation::*;
-use objc2_core_foundation::{CFRetained, CGAffineTransform};
-use objc2_core_media::CMTime;
-use objc2_core_video::*;
-use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
 use sigil_compositor::Gpu;
+use sigil_video::{Settings, Writer};
 
 /// The colours along the lower half of a frame, red, green, blue.
 pub const COLORS: [[u8; 3]; 8] = [
@@ -47,6 +47,20 @@ pub fn device(test: &str) -> Option<Gpu> {
     }
 }
 
+/// As [`device`], for a test that also needs FFmpeg's programs and what
+/// they write VP8 and VP9 with.
+pub fn device_and_ffmpeg(test: &str) -> Option<Gpu> {
+    let lacking = |program: &str, needed: &str| match Command::new(program).arg("-encoders").output() {
+        Err(problem) => Some(format!("{program} could not be started: {problem}")),
+        Ok(told) => (!String::from_utf8_lossy(&told.stdout).contains(needed)).then(|| format!("{program} has no {needed}")),
+    };
+    if let Some(reason) = lacking("ffmpeg", "libvpx-vp9").or_else(|| lacking("ffprobe", "")) {
+        let _ = writeln!(std::io::stderr(), "skipped: {test}: {reason}");
+        return None;
+    }
+    device(test)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Coding {
     H264,
@@ -54,6 +68,12 @@ pub enum Coding {
     ProRes4444,
     /// Keeps alpha.
     HevcWithAlpha,
+    /// This and the ones after it are written by ffmpeg, as WebM, which
+    /// tells time in thousandths of a second.
+    Vp8,
+    Vp8WithAlpha,
+    Vp9,
+    Vp9WithAlpha,
 }
 
 /// What clip to write.
@@ -67,8 +87,9 @@ pub struct Clip {
     pub coding: Coding,
     pub width: usize,
     pub height: usize,
-    /// How the file says its frames are turned.
-    pub transform: CGAffineTransform,
+    /// How the file says its frames are turned: an affine transform's a, b,
+    /// c, d, tx and ty.
+    pub transform: [f64; 6],
     /// The shape of a pixel, across to down.
     pub pixel: (i32, i32),
     /// The part of a frame that is meant to be seen, in its middle.
@@ -78,11 +99,12 @@ pub struct Clip {
     pub wide: bool,
     /// Whether it has a sound track.
     pub sound: bool,
-    /// How many frames there may be between two that stand alone.
-    pub apart: i32,
-    /// Whether what is needed to open the file is written before the
+    /// How many frames there may be between two that stand alone, where it
+    /// matters.
+    pub apart: Option<i32>,
+    /// Whether what is needed to open the file is written after the
     /// frames.
-    pub header_first: bool,
+    pub header_last: bool,
 }
 
 impl Clip {
@@ -95,20 +117,13 @@ impl Clip {
             coding: Coding::H264,
             width: 128,
             height: 96,
-            transform: CGAffineTransform {
-                a: 1.0,
-                b: 0.0,
-                c: 0.0,
-                d: 1.0,
-                tx: 0.0,
-                ty: 0.0,
-            },
+            transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
             pixel: (1, 1),
             seen: None,
             wide: false,
             sound: false,
-            apart: 45,
-            header_first: false,
+            apart: None,
+            header_last: false,
         }
     }
 
@@ -121,177 +136,73 @@ impl Clip {
         self.times[frame] as f64 / f64::from(self.clock)
     }
 
-    /// Whether the file is an mp4, which keeps no alpha and takes sound
-    /// only once it has been coded.
-    fn is_mp4(&self) -> bool {
-        self.coding == Coding::H264 && !self.sound
+    /// How long each frame is, in ticks, where all are of one length.
+    fn step(&self) -> Option<i64> {
+        let step = self.times.get(1)? - self.times[0];
+        self.times.windows(2).all(|pair| pair[1] - pair[0] == step).then_some(step)
+    }
+
+    /// Whether nothing is asked of the file that a `Writer` does not do.
+    fn is_plain(&self) -> bool {
+        self.step().is_some_and(|step| step > 0)
+            && (self.transform, self.pixel, self.seen) == ([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], (1, 1), None)
+            && !(self.wide || self.sound || self.header_last || self.apart.is_some())
+    }
+
+    fn keeps_alpha(&self) -> bool {
+        !matches!(self.coding, Coding::H264 | Coding::Vp8 | Coding::Vp9)
     }
 
     /// Writes the clip and answers its file, which is removed when it is
     /// let go.
     pub fn write(&self, name: &str) -> File {
-        let extension = if self.is_mp4() { "mp4" } else { "mov" };
-        let file = File::new(&format!("{name}.{extension}"));
-        autoreleasepool(|_| self.encode(file.path()));
+        if matches!(self.coding, Coding::Vp8 | Coding::Vp8WithAlpha | Coding::Vp9 | Coding::Vp9WithAlpha) {
+            let file = File::new(&format!("{name}.webm"));
+            self.convert(file.path());
+            return file;
+        }
+        // An mp4 keeps no alpha and takes sound only once it has been coded.
+        let is_mp4 = self.coding == Coding::H264 && !self.sound;
+        let file = File::new(&format!("{name}.{}", if is_mp4 { "mp4" } else { "mov" }));
+        if !self.is_plain() {
+            #[cfg(target_os = "macos")]
+            self.encode(file.path());
+            return file;
+        }
+        let rate = (self.clock as u32, self.step().unwrap() as u32);
+        let mut settings = Settings::new(self.width as u32, self.height as u32, rate);
+        settings.coding = Some(match self.coding {
+            Coding::ProRes4444 => sigil_video::Coding::ProRes4444,
+            Coding::HevcWithAlpha => sigil_video::Coding::Hevc,
+            _ => sigil_video::Coding::H264,
+        });
+        let mut writer = Writer::create(file.path(), &settings).unwrap();
+        let mut pixels = vec![0; self.width * self.height * 4];
+        for frame in 0..self.frames() {
+            self.paint(frame, &mut pixels);
+            writer.write_pixels(&pixels).unwrap();
+        }
+        writer.finish().unwrap();
         file
     }
 
-    fn encode(&self, path: &Path) {
-        let url = NSURL::from_file_path(path).unwrap();
-        // SAFETY: the writer is given the settings its documentation names,
-        // is used on this thread only, and each buffer is written to while
-        // it is locked, inside its own rows.
-        unsafe {
-            let kind = if self.is_mp4() { AVFileTypeMPEG4 } else { AVFileTypeQuickTimeMovie };
-            let writer = AVAssetWriter::assetWriterWithURL_fileType_error(&url, kind.unwrap()).unwrap();
-            writer.setShouldOptimizeForNetworkUse(self.header_first);
-            let input = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(
-                AVMediaTypeVideo.unwrap(),
-                Some(&self.settings()),
-            );
-            input.setTransform(self.transform);
-            input.setMediaTimeScale(self.clock);
-            let format: Retained<AnyObject> = NSNumber::new_u32(kCVPixelFormatType_32BGRA).into();
-            let attributes = NSDictionary::from_retained_objects(
-                &[&*NSString::from_str(&kCVPixelBufferPixelFormatTypeKey.to_string())],
-                &[format],
-            );
-            let adaptor = AVAssetWriterInputPixelBufferAdaptor::initWithAssetWriterInput_sourcePixelBufferAttributes(
-                AVAssetWriterInputPixelBufferAdaptor::alloc(),
-                &input,
-                Some(&attributes),
-            );
-            writer.addInput(&input);
-            let tone = self.sound.then(|| {
-                let input = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(AVMediaTypeAudio.unwrap(), None);
-                writer.addInput(&input);
-                input
-            });
-            assert!(writer.startWriting(), "the writer did not start: {:?}", writer.error());
-            writer.startSessionAtSourceTime(CMTime::new(0, self.clock));
-            let pool = adaptor.pixelBufferPool().expect("a writer that has started has a pool");
-            for frame in 0..self.frames() {
-                while !input.isReadyForMoreMediaData() {
-                    std::thread::sleep(Duration::from_micros(200));
-                }
-                let mut buffer: *mut CVPixelBuffer = std::ptr::null_mut();
-                assert_eq!(CVPixelBufferPool::create_pixel_buffer(None, &pool, (&mut buffer).into()), 0);
-                let buffer = CFRetained::from_raw(std::ptr::NonNull::new(buffer).unwrap());
-                self.draw(&buffer, frame);
-                assert!(
-                    adaptor.appendPixelBuffer_withPresentationTime(&buffer, CMTime::new(self.times[frame], self.clock)),
-                    "frame {frame} was not taken: {:?}",
-                    writer.error()
-                );
+    /// Draws a frame's number and colours as rows of red, green, blue and
+    /// alpha, the colour not multiplied by it. A clip that keeps alpha is
+    /// half see-through on its left.
+    pub fn paint(&self, frame: usize, rows: &mut [u8]) {
+        for (y, row) in rows.chunks_exact_mut(self.width * 4).enumerate() {
+            for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let block = x * 8 / self.width;
+                let [red, green, blue] = if y >= self.height / 2 {
+                    COLORS[block]
+                } else if frame >> (7 - block) & 1 == 1 {
+                    [255; 3]
+                } else {
+                    [0; 3]
+                };
+                let alpha = if self.keeps_alpha() && x < self.width / 2 { 128 } else { 255 };
+                *pixel = [red, green, blue, alpha];
             }
-            input.markAsFinished();
-            if let Some(input) = tone {
-                copy_sound(&input);
-            }
-            writer.endSessionAtSourceTime(CMTime::new(*self.times.last().unwrap(), self.clock));
-            let (done, finished) = mpsc::channel();
-            writer.finishWritingWithCompletionHandler(&RcBlock::new(move || done.send(()).unwrap()));
-            finished.recv().unwrap();
-            assert_eq!(writer.status(), AVAssetWriterStatus::Completed, "{:?}", writer.error());
-        }
-    }
-
-    unsafe fn settings(&self) -> Retained<NSDictionary<NSString, AnyObject>> {
-        let number = |value: i32| -> Retained<AnyObject> { NSNumber::new_i32(value).into() };
-        // SAFETY: constants of the framework's.
-        unsafe {
-            let coding = match self.coding {
-                Coding::H264 => AVVideoCodecTypeH264,
-                Coding::ProRes4444 => AVVideoCodecTypeAppleProRes4444,
-                Coding::HevcWithAlpha => AVVideoCodecTypeHEVCWithAlpha,
-            };
-            let color = NSDictionary::from_slices(
-                &[AVVideoColorPrimariesKey.unwrap(), AVVideoTransferFunctionKey.unwrap(), AVVideoYCbCrMatrixKey.unwrap()],
-                &[
-                    if self.wide { AVVideoColorPrimaries_P3_D65 } else { AVVideoColorPrimaries_ITU_R_709_2 }.unwrap(),
-                    AVVideoTransferFunction_ITU_R_709_2.unwrap(),
-                    AVVideoYCbCrMatrix_ITU_R_709_2.unwrap(),
-                ],
-            );
-            let mut keys = vec![
-                AVVideoCodecKey.unwrap(),
-                AVVideoWidthKey.unwrap(),
-                AVVideoHeightKey.unwrap(),
-                AVVideoColorPropertiesKey.unwrap(),
-            ];
-            let mut values: Vec<Retained<AnyObject>> = vec![
-                coding.unwrap().retain().into(),
-                number(self.width as i32),
-                number(self.height as i32),
-                color.into(),
-            ];
-            if self.coding == Coding::H264 {
-                let apart = NSDictionary::from_retained_objects(
-                    &[AVVideoMaxKeyFrameIntervalKey.unwrap()],
-                    &[number(self.apart)],
-                );
-                keys.push(AVVideoCompressionPropertiesKey.unwrap());
-                values.push(apart.into());
-            }
-            if self.pixel != (1, 1) {
-                let shape = NSDictionary::from_retained_objects(
-                    &[
-                        AVVideoPixelAspectRatioHorizontalSpacingKey.unwrap(),
-                        AVVideoPixelAspectRatioVerticalSpacingKey.unwrap(),
-                    ],
-                    &[number(self.pixel.0), number(self.pixel.1)],
-                );
-                keys.push(AVVideoPixelAspectRatioKey.unwrap());
-                values.push(shape.into());
-            }
-            if let Some((width, height)) = self.seen {
-                let seen = NSDictionary::from_retained_objects(
-                    &[
-                        AVVideoCleanApertureWidthKey.unwrap(),
-                        AVVideoCleanApertureHeightKey.unwrap(),
-                        AVVideoCleanApertureHorizontalOffsetKey.unwrap(),
-                        AVVideoCleanApertureVerticalOffsetKey.unwrap(),
-                    ],
-                    &[number(width), number(height), number(0), number(0)],
-                );
-                keys.push(AVVideoCleanApertureKey.unwrap());
-                values.push(seen.into());
-            }
-            NSDictionary::from_retained_objects(&keys, &values)
-        }
-    }
-
-    /// Draws a frame's number and colours. A clip that keeps alpha is half
-    /// see-through on its left.
-    unsafe fn draw(&self, buffer: &CVPixelBuffer, frame: usize) {
-        let row = CVPixelBufferGetBytesPerRow(buffer);
-        // SAFETY: the buffer is locked for as long as its rows are borrowed,
-        // and holds as many rows as it is high.
-        unsafe {
-            assert_eq!(CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(0)), 0);
-            let start = CVPixelBufferGetBaseAddress(buffer).cast::<u8>();
-            let rows = std::slice::from_raw_parts_mut(start, row * self.height);
-            for (y, row) in rows.chunks_exact_mut(row).enumerate() {
-                for (x, pixel) in row[..self.width * 4].as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    let block = x * 8 / self.width;
-                    let color = if y >= self.height / 2 {
-                        COLORS[block]
-                    } else if frame >> (7 - block) & 1 == 1 {
-                        [255; 3]
-                    } else {
-                        [0; 3]
-                    };
-                    let alpha: u8 = if self.coding != Coding::H264 && x < self.width / 2 { 128 } else { 255 };
-                    // The one coding is documented to be given colour that
-                    // is multiplied by its alpha, and the other not.
-                    let part = |channel: u8| match self.coding {
-                        Coding::HevcWithAlpha => (u32::from(channel) * u32::from(alpha) / 255) as u8,
-                        _ => channel,
-                    };
-                    *pixel = [part(color[2]), part(color[1]), part(color[0]), alpha];
-                }
-            }
-            CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(0));
         }
     }
 }
@@ -311,30 +222,6 @@ pub fn silence(name: &str) -> File {
     file
 }
 
-/// Copies a sound file's samples into a writer's sound track.
-#[allow(deprecated)]
-unsafe fn copy_sound(input: &AVAssetWriterInput) {
-    let file = silence("tone.wav");
-    let url = NSURL::from_file_path(file.path()).unwrap();
-    // SAFETY: the reader is this function's own and each sample is handed
-    // on once.
-    unsafe {
-        let asset = AVURLAsset::URLAssetWithURL_options(&url, None);
-        let track = asset.tracksWithMediaType(AVMediaTypeAudio.unwrap()).firstObject().unwrap();
-        let reader = AVAssetReader::assetReaderWithAsset_error(&asset).unwrap();
-        let output = AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(&track, None);
-        reader.addOutput(&output);
-        assert!(reader.startReading());
-        while let Some(sample) = output.copyNextSampleBuffer() {
-            while !input.isReadyForMoreMediaData() {
-                std::thread::sleep(Duration::from_micros(200));
-            }
-            assert!(input.appendSampleBuffer(&sample));
-        }
-        input.markAsFinished();
-    }
-}
-
 /// A file of a test's own, in a folder of its own, both removed when it is
 /// let go.
 #[derive(Debug)]
@@ -345,7 +232,9 @@ pub struct File {
 
 impl File {
     pub fn new(name: &str) -> Self {
-        let folder = std::env::temp_dir().join(format!("sigil-video-{}-{name}", std::process::id()));
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("sigil-video-{}-{number}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join(name);

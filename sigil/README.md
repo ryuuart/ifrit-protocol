@@ -26,7 +26,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            ├─ sigil-compositor  a frame's surfaces made and combined on one device
            ├─ sigil-world       a lit 3D scene rendered into a texture
            ├─ sigil-syphon      frames shared with other programs as textures, out and in (macOS)
-           ├─ sigil-video       a video file's frames as textures, found by their time (macOS)
+           ├─ sigil-video       a video file's frames as textures, found by their time, and frames written as a file
            └─ sigil-core        colour, time, errors, reporting
 ```
 
@@ -288,7 +288,9 @@ element between where layout put it and where it is painted.
 **Assets that end on the GPU load in Rust; text and data load in
 Python.** Images and the like are decoded and uploaded natively, through
 the host's asset loading, and video is read through a Rust crate,
-`sigil-video`, which leaves each frame on the device it was decoded on.
+`sigil-video`, which leaves each frame on the device it was decoded on,
+and uploads those of files that only the program ffmpeg opens. It writes
+video in the same two ways.
 Text, tables, arrays and network data come in through Python libraries
 and cross as bytes and numbers.
 
@@ -340,10 +342,10 @@ Objective-C and reaches the Metal objects under wgpu's. `sigil-page`
 allows it in the modules that cross into the page engine (its loader,
 the safe wrapper over the engine's table, and the functions the engine
 calls back), where each `unsafe` block names the interface rule it
-relies on. `sigil-video` allows it in its module `apple`, which reads a
-file through AVFoundation and lays a wgpu texture over what was decoded,
-and in the tests that write clips with the same framework. The page
-engine itself is outside the workspace.
+relies on. `sigil-video` allows it in its module `apple`, which reads and
+writes files through AVFoundation and lays wgpu textures over the
+surfaces its coders use, and in the tests that write clips with the same
+framework. The page engine itself is outside the workspace.
 
 ## What does not follow the rules yet
 
@@ -361,8 +363,8 @@ listed here.
 - `sigil-world` runs Bevy headless as one library among others, each
   world a Bevy app of its own on the shared device. With Bevy as the
   host, the world is a plugin in the host's app.
-- `sigil.io` decodes images in Python. `sigil-video` reads video and no
-  word of Python's reaches it, and nothing writes video.
+- `sigil.io` decodes images in Python. `sigil-video` reads and writes
+  video, and no word of Python's reaches it.
 - The window host, `hosts/window`, reads a sketch's frames as textures
   only on a Mac with Syphon, and is sent pixels everywhere else; nothing
   in it is a control over a sketch.
@@ -601,4 +603,4 @@ and drops their machinery:
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
 - Audio and capture devices are not adapted yet, and a video's frames are
-  not yet given to a sketch.
+  not yet given to a sketch nor a sketch's written to one.

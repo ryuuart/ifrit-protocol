@@ -1,5 +1,5 @@
 //! A video file's frames on the graphics device: the frame for a time, as
-//! a texture.
+//! a texture, and frames written out as a video file.
 //!
 //! A [`Video`] is an open file. It says what the file is ([`Info`]) and
 //! answers the frame for a time on the file's own timeline as a [`Frame`],
@@ -13,23 +13,45 @@
 //! stands at a moment of the caller's clock. It knows no file and no
 //! device.
 //!
+//! A [`Writer`] makes a file of frames handed to it one after another, as
+//! textures or as bytes: an mp4, a mov, a WebM or an animated GIF, as its
+//! name says, sized, timed and coded as its [`Settings`] ask.
+//!
 //! On a Mac the frames are decoded by AVFoundation into surfaces the
 //! graphics device reads where they lie, so no pixel crosses the
-//! processor. On any other system every file is refused with
-//! [`Error::UnknownFormat`].
+//! processor. A file it does not know, such as WebM, and any file on
+//! another system, is decoded by the program `ffmpeg`, whose pictures are
+//! uploaded; where that is not installed the file is refused with
+//! [`Error::MissingProgram`]. Writing is divided in the same way.
+
+// The tests' own helper, which the tests of the interface share, calls the
+// crate by its name.
+#[cfg(all(test, target_os = "macos"))]
+extern crate self as sigil_video;
 
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod apple;
-#[cfg(target_os = "macos")]
+mod closing;
+mod coding;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../tests/common/mod.rs"]
+mod common;
 mod conform;
+mod deliver;
+mod encoder;
 mod error;
+mod ffmpeg;
 mod playback;
 mod reader;
 mod timeline;
+mod unfinished;
 mod video;
+mod writer;
 
+pub use coding::Coding;
 pub use error::Error;
 pub use playback::Playback;
 pub use video::{Frame, Info, Video};
 pub use wgpu;
+pub use writer::{Settings, Writer, Written};

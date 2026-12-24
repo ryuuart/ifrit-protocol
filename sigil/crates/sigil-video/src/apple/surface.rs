@@ -10,7 +10,9 @@ use objc2_metal::{MTLDevice, MTLPixelFormat, MTLTexture, MTLTextureDescriptor, M
 use wgpu::hal::api::Metal;
 
 use crate::Error;
-use crate::conform::{Conform, Difference, FORMAT};
+use crate::conform::{Conform, Difference, FORMAT, fits};
+
+const NOT_METAL: &str = "it is not driven through Metal, by which it and the system's own coders share them";
 
 /// A decoded picture as the framework hands it out.
 pub(super) struct Picture {
@@ -32,10 +34,11 @@ impl Picture {
     }
 }
 
-/// Holds a decoder's buffer until the texture over it is let go: while it
-/// is held, the decoder's pool does not hand its surface out for another
-/// picture.
-struct Held(CFRetained<CVPixelBuffer>);
+/// Holds a buffer until whatever reads or draws its surface is done with
+/// it: while it is held, the pool it is from does not hand the surface out
+/// for another picture.
+#[derive(Debug)]
+pub(super) struct Held(pub(super) CFRetained<CVPixelBuffer>);
 
 impl Held {
     fn let_go(self) {
@@ -43,10 +46,11 @@ impl Held {
     }
 }
 
-// SAFETY: the buffer is never read through this, only let go, and a
-// CoreFoundation object may be let go on any thread.
+// SAFETY: a CoreFoundation object may be let go on any thread, and a
+// buffer is handed from the one that filled it to the one that codes it
+// and used by one at a time.
 unsafe impl Send for Held {}
-// SAFETY: as above; there is nothing to reach through a reference.
+// SAFETY: as above; what is reached through a reference is only read.
 unsafe impl Sync for Held {}
 
 /// Makes a frame's texture of a decoded picture.
@@ -73,7 +77,7 @@ impl Surfaces {
         // SAFETY: the Metal device is only looked for.
         if unsafe { device.as_hal::<Metal>() }.is_none() {
             return Err(Error::Device {
-                reason: "it is not driven through Metal, which is how the system's decoder hands them over".to_owned(),
+                reason: NOT_METAL.to_owned(),
             });
         }
         let surfaces = Self {
@@ -83,13 +87,8 @@ impl Surfaces {
             transform,
             conform: None,
         };
-        let ((width, height), limit) = (surfaces.size(), device.limits().max_texture_dimension_2d);
-        let longest = width.max(height).max(natural.width.max(natural.height) as u32);
-        if longest > limit {
-            return Err(Error::Device {
-                reason: format!("they are {width} by {height} pixels, and a texture is at most {limit} on a side"),
-            });
-        }
+        fits(device, surfaces.size())?;
+        fits(device, (natural.width as u32, natural.height as u32))?;
         Ok(surfaces)
     }
 
@@ -116,12 +115,12 @@ impl Surfaces {
     /// The frame `picture` stands for: its own surface where that is
     /// already the frame, and otherwise what the pass makes of it.
     pub(super) fn texture(&mut self, picture: &Picture) -> Result<wgpu::Texture, Error> {
-        let texture = self.over(&picture.buffer)?;
+        let texture = over(&self.device, &picture.buffer, Use::Read)?;
         let Some(difference) = self.difference(&picture.buffer) else {
             return Ok(texture);
         };
-        let conform = self.conform.get_or_insert_with(|| Conform::new(&self.device));
-        Ok(conform.frame(&self.device, &self.queue, &texture, difference))
+        let conform = self.conform.get_or_insert_with(|| Conform::new(&self.device, None));
+        Ok(conform.frame(&self.device, &self.queue, &[texture], difference))
     }
 
     /// How the picture in `buffer` differs from its frame, if it does.
@@ -165,68 +164,90 @@ impl Surfaces {
             straight,
         })
     }
+}
 
-    /// A texture over the surface a decoder left a picture on, which is
-    /// held until the texture is let go and the device is done with it.
-    fn over(&self, buffer: &CFRetained<CVPixelBuffer>) -> Result<wgpu::Texture, Error> {
-        let refused = |reason: &str| Error::Device { reason: reason.to_owned() };
-        let surface = CVPixelBufferGetIOSurface(Some(buffer))
-            .ok_or_else(|| refused("the decoder left one where the device cannot read it"))?;
-        let (width, height) = (CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer));
-        // SAFETY: a new description of a plain 2D texture.
-        let descriptor = unsafe {
-            MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
-                MTLPixelFormat::BGRA8Unorm,
-                width,
-                height,
-                false,
-            )
-        };
-        descriptor.setUsage(MTLTextureUsage::ShaderRead | MTLTextureUsage::PixelFormatView);
-        // SAFETY: the Metal device is only borrowed for the call.
-        let metal = unsafe { self.device.as_hal::<Metal>() }.ok_or_else(|| refused("it is no longer driven through Metal"))?;
-        let raw: Option<Retained<ProtocolObject<dyn MTLTexture>>> =
-            metal.raw_device().newTextureWithDescriptor_iosurface_plane(&descriptor, &surface, 0);
-        let raw = raw.ok_or_else(|| refused("it made no texture over a decoded picture"))?;
-        drop(metal);
-        let held = Held(buffer.clone());
-        let size = wgpu::Extent3d {
-            width: width as u32,
-            height: height as u32,
-            depth_or_array_layers: 1,
-        };
-        // SAFETY: the texture was just made on this device's Metal device;
-        // it is a plain 2D texture of one level in the format and size
-        // described; and the decoder has filled it, so it is initialised.
-        // Nothing writes to it while the callback holds its buffer.
-        Ok(unsafe {
-            let texture = wgpu::hal::metal::Device::texture_from_raw(
-                raw,
-                FORMAT,
-                MTLTextureType::Type2D,
-                1,
-                1,
-                wgpu::hal::CopyExtent {
-                    width: size.width,
-                    height: size.height,
-                    depth: 1,
-                },
-                Some(Box::new(move || held.let_go())),
-            );
-            self.device.create_texture_from_hal::<Metal>(
-                texture,
-                &wgpu::TextureDescriptor {
-                    label: Some("video frame"),
-                    size,
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: FORMAT,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
-                    view_formats: &[FORMAT.add_srgb_suffix()],
-                },
-                wgpu::TextureUses::RESOURCE,
-            )
-        })
-    }
+/// What the device does with a buffer's surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Use {
+    /// It reads the picture a decoder left there.
+    Read,
+    /// It draws a picture there, over all of it.
+    Draw,
+}
+
+/// A texture over the surface of a buffer, which is held until the texture
+/// is let go and the device is done with it.
+pub(super) fn over(device: &wgpu::Device, buffer: &CFRetained<CVPixelBuffer>, used: Use) -> Result<wgpu::Texture, Error> {
+    let refused = |reason: &str| Error::Device { reason: reason.to_owned() };
+    let surface = CVPixelBufferGetIOSurface(Some(buffer))
+        .ok_or_else(|| refused("a picture lies where the device cannot reach it"))?;
+    let (width, height) = (CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer));
+    // SAFETY: a new description of a plain 2D texture.
+    let descriptor = unsafe {
+        MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
+            MTLPixelFormat::BGRA8Unorm,
+            width,
+            height,
+            false,
+        )
+    };
+    let (metal_usage, usage, state) = match used {
+        Use::Read => (
+            MTLTextureUsage::ShaderRead,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            wgpu::TextureUses::RESOURCE,
+        ),
+        Use::Draw => (
+            MTLTextureUsage::RenderTarget,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+            wgpu::TextureUses::COLOR_TARGET,
+        ),
+    };
+    descriptor.setUsage(metal_usage | MTLTextureUsage::PixelFormatView);
+    // SAFETY: the Metal device is only borrowed for the call.
+    let metal = unsafe { device.as_hal::<Metal>() }.ok_or_else(|| refused(NOT_METAL))?;
+    let raw: Option<Retained<ProtocolObject<dyn MTLTexture>>> =
+        metal.raw_device().newTextureWithDescriptor_iosurface_plane(&descriptor, &surface, 0);
+    let raw = raw.ok_or_else(|| refused("it made no texture over a picture"))?;
+    drop(metal);
+    let held = Held(buffer.clone());
+    let size = wgpu::Extent3d {
+        width: width as u32,
+        height: height as u32,
+        depth_or_array_layers: 1,
+    };
+    // SAFETY: the texture was just made on this device's Metal device; it is
+    // a plain 2D texture of one level in the format and size described; and
+    // a decoder has filled it, or a pass that covers it does before anything
+    // reads it. The callback holds its buffer, and while that is held no
+    // other picture is put there.
+    Ok(unsafe {
+        let texture = wgpu::hal::metal::Device::texture_from_raw(
+            raw,
+            FORMAT,
+            MTLTextureType::Type2D,
+            1,
+            1,
+            wgpu::hal::CopyExtent {
+                width: size.width,
+                height: size.height,
+                depth: 1,
+            },
+            Some(Box::new(move || held.let_go())),
+        );
+        device.create_texture_from_hal::<Metal>(
+            texture,
+            &wgpu::TextureDescriptor {
+                label: Some("video frame"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FORMAT,
+                usage,
+                view_formats: &[FORMAT.add_srgb_suffix()],
+            },
+            state,
+        )
+    })
 }
