@@ -322,8 +322,9 @@ def _own_box(graphics: Graphics, placed: Placed) -> None:
     that is another at every painting costs no recording, and none is made
     where the step may draw otherwise with all of those the same: for a
     fill or a shape that is a function, a maker or of an author's own
-    class, a box that showed a composition, a kind that says it is
-    volatile, or an element whose declarations are changing over time. An
+    class, a place whose border a layout gave as anything but a tuple, a
+    box that showed a composition, a kind that says it is volatile, or an
+    element whose declarations are changing over time. An
     element with steps of its own is not painted here. The element keeps
     one at most, until its box is painted from anything else, a repaint of
     it is asked for, or the tree lets it go.
@@ -361,7 +362,8 @@ def _settled(placed: Placed) -> bool:
     """Whether a box painted again from the same declarations and place is known to be drawn the same."""
     if placed._changing is not None and placed._changing.under_way or placed.element.kind.volatile(placed):
         return False
-    if all(_says_the_same(value) for name, value in placed.own.items() if name in _READ):
+    if placed.place.border.__class__ is tuple and all(
+            _says_the_same(value) for name, value in placed.own.items() if name in _READ):
         return True
     placed._box = (*placed._box[:3], _UNKEPT, None)
     return False

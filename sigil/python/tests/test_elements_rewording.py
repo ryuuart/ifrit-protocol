@@ -1,12 +1,14 @@
 """Texts changing inside decorated elements: what a tree keeps of the elements round them is what one made afresh paints."""
 
 import random
+from dataclasses import dataclass
 
 import pytest
 
 from sigil import _native
-from sigil.elements import BoxLayout, BoxSettings, Element, Kind, Shadow, Tree, box, linear, paint, row, rule, span, text, var
-from sigil.elements.fill import Linear
+from sigil.elements import (BoxLayout, BoxSettings, Element, Kind, Layout, Place, Shadow, Tree, box, linear, paint, row, rule,
+                            span, text, var)
+from sigil.elements.fill import Linear, Radial, Sweep
 from sigil.signals import signal
 
 from conftest import Lamp
@@ -104,6 +106,45 @@ def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every
         description = box(card("words 5", **declared))
         tree.render(description)
         assert shown(tree) == shown(tree_of(description, family=instrument)), name
+
+
+@pytest.mark.parametrize("make", (lambda stops, at: Linear(0.0, stops), lambda stops, at: Sweep(stops, 0.0, at),
+                                  lambda stops, at: Radial(stops, at, "circle", "farthest-side")))
+def test_a_fill_made_from_a_list_that_is_edited_later_stays_as_it_was_made(make):
+    red, at = [1.0, 0.0, 0.0], [[0.5, True], [0.5, True]]
+    stops = [[0.0, red], (1.0, "#00ff00")]
+    fill, as_made = make(stops, at), make(((0.0, (1.0, 0.0, 0.0)), (1.0, "#00ff00")), ((0.5, True), (0.5, True)))
+    tree = tree_of(*(box(card(f"words {number}", fill=fill)) for number in range(4)))
+    red[2], stops[1], at[0][0] = 1.0, (1.0, "#0000ff"), 0.0
+    assert fill == as_made and hash(fill) == hash(as_made)
+    tree.render(box(card("words 5", fill=fill)))
+    assert shown(tree) == shown(tree_of(box(card("words 5", fill=fill)))) == shown(tree_of(box(card("words 5", fill=as_made))))
+
+
+def test_a_box_whose_layout_gives_its_border_in_a_list_is_drawn_with_what_the_list_holds_now():
+    widths = [2.0, 2.0, 2.0, 2.0]
+
+    class Edged(Layout):
+        """Every element one inside another, with a border that is one list throughout."""
+
+        @dataclass(frozen=True)
+        class Settings:
+            pass
+
+        def arrange(self, root, width, height):
+            waiting = [root]
+            while waiting:
+                placed = waiting.pop()
+                placed.place = Place(5, 5, 60, 60, border=widths if placed.key == "card" else (0, 0, 0, 0))
+                waiting += placed.children
+
+    def described(number):
+        return box(box(text(f"words {number}"), key="card", border_color="#ff0000", fill="#203040"))
+
+    tree = tree_of(*map(described, range(4)), layout=Edged(), sheet=None)
+    widths[:] = [6.0] * 4
+    tree.render(described(5))
+    assert shown(tree) == shown(tree_of(described(5), layout=Edged(), sheet=None))
 
 
 def held(placed):

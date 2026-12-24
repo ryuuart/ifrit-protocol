@@ -52,6 +52,7 @@ from sigil import _position as positions
 from sigil._laid import Laid
 from sigil._stops import Stops, _along, _from_zero, _inked, _once_round, _spanned, _stops
 from sigil.geometry import Transform
+from .held import held
 
 __all__ = ["Linear", "Radial", "Sweep", "css", "linear", "listed", "radial", "sweep"]
 
@@ -90,6 +91,14 @@ def _toward(value) -> float | str | None:
     return None
 
 
+def _hold(fill) -> None:
+    """Has a fill just made hold its stops, and the point it is laid round, in tuples: a list stays the sketch's to edit."""
+    object.__setattr__(fill, "stops", tuple([(place, colour if isinstance(colour, str) else tuple(colour))
+                                             for place, colour in fill.stops]))
+    if not isinstance(fill, Linear):
+        object.__setattr__(fill, "at", held(fill.at))
+
+
 @dataclass(frozen=True)
 class Linear(Laid):
     """Colours along a line through the box's centre, reaching the corners at its two ends."""
@@ -99,6 +108,8 @@ class Linear(Laid):
     toward: float | str
     stops: Stops
     spread_method: str = "pad"
+
+    __post_init__ = _hold
 
     def lay(self, width, height, ink=None):
         stops = _inked(self.stops, ink)
@@ -128,6 +139,8 @@ class Radial(Laid):
     shape: str
     size: str
     spread_method: str = "pad"
+
+    __post_init__ = _hold
 
     def lay(self, width, height, ink=None):
         stops = _inked(self.stops, ink)
@@ -171,6 +184,8 @@ class Sweep(Laid):
     start: float
     at: tuple
     spread_method: str = "pad"
+
+    __post_init__ = _hold
 
     def lay(self, width, height, ink=None):
         stops = _inked(self.stops, ink)
