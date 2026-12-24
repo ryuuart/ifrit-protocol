@@ -632,6 +632,23 @@ class Graphics:
             picture = self._adopt(picture)
         self.picture.append(self._apart(picture), coefficients(self._state.transform @ Transform.translate(x, y)))
 
+    def _stretch(self, picture: Picture, natural: tuple[float, float], width: float, height: float) -> None:
+        """Draws the picture of a maker ``natural`` in size over ``width`` by ``height``, the pen moved and scaled to it.
+
+        A maker's surface ends at its size, so nothing it drew past that
+        shows; one that drew nothing there is drawn with no layer round it.
+        """
+        across, down = natural
+        if across <= 0.0 or down <= 0.0:
+            return
+        self.scale(width / across, height / down)
+        ink = picture.ink_bounds()
+        if ink is None or (ink[0] >= 0.0 and ink[1] >= 0.0 and ink[2] <= across and ink[3] <= down):
+            self.draw(picture)
+        else:
+            with self.layer(clip=Path.rect(0.0, 0.0, across, down)):
+                self.draw(picture)
+
     def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
                   stroke=None, opacity=None, tint=None, blend: str = "normal", stroke_scaling: bool = True) -> None:
         """Draws one mark at many places, given as arrays, as one operation.

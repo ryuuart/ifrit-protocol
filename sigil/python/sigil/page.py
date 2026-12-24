@@ -258,8 +258,7 @@ class _Showing:
         if not isinstance(shown, _native.Picture):
             graphics.image(shown, 0, 0, graphics.width, graphics.height)
         else:
-            graphics.scale(graphics.width / source.width, graphics.height / source.height)
-            graphics.draw(shown)
+            graphics._stretch(shown, (source.width, source.height), graphics.width, graphics.height)
 
 
 def html(markup: str, tag: str = "div", **properties) -> Element:

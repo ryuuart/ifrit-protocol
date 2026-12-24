@@ -319,8 +319,7 @@ def _lay_mask(graphics: Graphics, placed, by, width: float, height: float,
         across, down = _sized(placed.own.get("mask_size", "auto"), natural, width, height)
         if isinstance(made, _native.Picture):
             with graphics.state():
-                graphics.scale(across / natural[0], down / natural[1])
-                graphics.draw(made)
+                graphics._stretch(made, natural, across, down)
         else:
             graphics.image(made, 0.0, 0.0, across, down)
         return

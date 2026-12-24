@@ -658,11 +658,8 @@ class _Image(Kind):
             # What a maker the device makes, stretched over its place.
             graphics.image(made, x, y, width, height)
             return
-        natural_width, natural_height = natural
         graphics.translate(x, y)
-        if natural_width > 0 and natural_height > 0:
-            graphics.scale(width / natural_width, height / natural_height)
-        graphics.draw(made)
+        graphics._stretch(made, natural, width, height)
 
 
 TEXT = _Text()
