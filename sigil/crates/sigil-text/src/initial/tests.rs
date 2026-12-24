@@ -213,8 +213,8 @@ fn what_a_line_of_a_flow_is_opened_for_stands_clear_of_an_initial() {
                     let met = letter.intersect(annotation.rect);
                     assert!(met.width() <= 0.01 || met.height() <= 0.01, "{letter:?} meets {:?}: {own:?}", annotation.rect);
                 }
-                let starts = layout.lines.iter().map(|line| if layout.vertical { line.top } else { line.left });
-                assert!(near(starts.last().unwrap(), 0.0), "{writing_mode:?}");
+                let last = layout.lines.last().unwrap();
+                assert!(near(if layout.vertical { last.top } else { last.left }, 0.0), "{writing_mode:?}");
             }
         }
     }
@@ -433,7 +433,8 @@ fn a_ruby_whose_base_holds_an_initial_is_not_set() {
     }
     // One beside it is.
     let own = Paragraph { ruby: vec![ruby(0..6), ruby(3..6)], ..plain };
-    assert_eq!(own.layout(&mut fonts()).annotations.iter().map(|own| own.text.clone()).collect::<Vec<_>>(), [3..6]);
+    let layout = own.layout(&mut fonts());
+    assert_eq!((layout.annotations.len(), &layout.annotations[0].text), (1, &(3..6)));
 }
 
 #[test]
