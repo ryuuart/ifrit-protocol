@@ -569,7 +569,7 @@ class Tree:
             return False
         placed._leaving = True
         if ending.get("position") in ("absolute", "fixed"):
-            placed._pinned = _pinned(placed, ending)
+            placed._pinned = _pinned(placed, ending, self.layout.settings())
         self._state(placed, placed.element, placed.element, placed._context)
         self._by_key = None
         return placed._changing is not None and placed._changing.under_way
@@ -1179,8 +1179,13 @@ _INSIDE = {
 }
 
 
-def _pinned(placed: Placed, ending) -> dict:
-    """The settings that keep an element an ``ending_style`` takes out of the flow where it stands, as large as it is."""
+def _pinned(placed: Placed, ending, taken) -> dict:
+    """The settings that keep an element an ``ending_style`` takes out of the flow where it stands, as large as it is.
+
+    They are those of the box layout that are among ``taken``, the names
+    of the settings its own layout takes. Where a layout with other words
+    puts an element on its way out is that layout's to say.
+    """
     within = placed.parent
     if ending["position"] == "fixed":
         while within.parent is not None:
@@ -1192,7 +1197,7 @@ def _pinned(placed: Placed, ending) -> dict:
     stands = {"left": left - left_edge, "top": top - top_edge, "width": placed.place.width,
               "height": placed.place.height, "box_sizing": "border-box",
               **{f"margin_{side}": 0.0 for side in SIDES}}
-    return {name: value for name, value in stands.items() if name not in ending}
+    return {name: value for name, value in stands.items() if name not in ending and name in taken}
 
 
 def _reshaped(placed: Placed, own: dict) -> bool:

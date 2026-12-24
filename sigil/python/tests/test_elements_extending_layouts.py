@@ -190,3 +190,52 @@ def test_text_runs_round_the_outline_an_element_has_now_however_it_came_to_it(in
     for time in (0.0, 0.5, 1.0):
         tree.update(time)
         assert lines(tree) == fresh(20 * (1 - time))
+
+
+@pytest.mark.parametrize("states_where", [False, True])
+def test_an_element_leaves_out_of_the_flow_under_a_layout_that_has_a_position_and_not_the_box_layouts_other_words(states_where):
+    @dataclass(frozen=True)
+    class Bare:
+        span: float = 40.0
+        position: str | None = None
+
+    @dataclass(frozen=True)
+    class Stating(Bare):
+        left: float | None = None
+        width: float | None = None
+
+    class Shelf(Layout):
+        """Each element beside the one before it; one out of the flow where it says, or where it was, passed over by the rest."""
+
+        Settings = Stating if states_where else Bare
+
+        def arrange(self, root, width, height):
+            root.place, across = Place(0, 0, width, height), 0
+            for child in root.children:
+                stated = child.settings
+                if stated.position == "absolute":
+                    assert child.leaving
+                    if states_where:
+                        child.place = Place(stated.left, 0, stated.width, 10)
+                    continue
+                child.place = Place(across, 0, stated.span, 10)
+                across += stated.span
+
+    def described(keys):
+        return [box(key=key, fill="#ff0000", transition="1s linear", ending_style=dict(position="absolute", opacity=0))
+                for key in keys]
+
+    tree = Tree(200, 200, layout=Shelf())
+    tree.render(described("abc"))
+    tree.update(0)
+    leaving = tree.find("b")
+    tree.render(described("ac"))
+    for time in (0, 0.5):
+        tree.update(time)
+        assert leaving.leaving and leaving.bounds == (40, 0, 40, 10) and leaving.own.get("opacity", 1) == 1 - time
+        assert [tree.bounds(key)[0] for key in "ac"] == [0, 40] and len(tree) == 4
+    tree.update(1)
+    assert len(tree) == 3 and leaving.parent is None
+    fresh = Tree(200, 200, layout=Shelf())
+    fresh.render(described("ac"))
+    assert painted(tree) == painted(fresh)
