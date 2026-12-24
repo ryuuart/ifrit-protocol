@@ -117,20 +117,20 @@ impl Shaped {
         &mut self.layout
     }
 
-    /// The shaped text, the table of its pieces, measured now if it has not
-    /// been yet, and what its lines are given.
+    /// The text of `paragraph` shaped, the table of its pieces, measured now if
+    /// it has not been yet, and what its lines are given.
     ///
     /// The table is measured with no alignment and no indent set, so it is
     /// the same whatever the paragraph that asks says of either: the line
     /// choosers add the indent themselves. Neither need be set on the layout
     /// afterwards, so the caller sets them before breaking lines.
-    pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Ink>, &[Piece], &Adjustments) {
+    pub(crate) fn measured(&mut self, paragraph: &Paragraph) -> (&mut parley::Layout<Ink>, &[Piece], &Adjustments) {
         let Self { layout, adjustments, broken, pieces: table } = self;
         *broken = None;
         let table = table.get_or_insert_with(|| {
             layout.set_alignment(Alignment::Start, AlignmentOptions::default());
             layout.set_text_indent(0.0, IndentOptions::default());
-            pieces(layout, text, adjustments)
+            pieces(layout, paragraph, adjustments)
         });
         (layout, table, adjustments)
     }

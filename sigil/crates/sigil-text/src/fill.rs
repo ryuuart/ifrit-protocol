@@ -51,7 +51,7 @@ impl Paragraph {
                 layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
                 return (room, layout);
             }
-            let (set, pieces, adjustments) = shaped.measured(&self.text);
+            let (set, pieces, adjustments) = shaped.measured(self);
             self.arrange(set);
             let pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
             let room = self.fill(set, Some(pieces), (&besides, &raises), (&mut dues, &mut kept), &mut round, flow);

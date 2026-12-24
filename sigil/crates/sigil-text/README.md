@@ -537,7 +537,8 @@ of the CSS properties:
   `KeepAll` within no word, of Han characters, kana and Hangul as well.
 - **`overflow_wrap`**: a word that no line has room for stands past the edge,
   and with `BreakWord` or `Anywhere` is broken, on a line of its own first and
-  where that is full. Each part of it but the last fills its line, under every
+  where that is full, or before that at a soft hyphen or a space with no width.
+  Each other part of it but the last fills its line, under every
   way of wrapping. The two differ in how narrow the text can be made: only with
   `Anywhere` is that the width of a character.
 - **`text_wrap_mode`**: with `Nowrap` a line breaks only where the text says.

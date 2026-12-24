@@ -732,15 +732,8 @@ impl Paragraph {
     /// The text shaped, with its letter spacing where it is `spaced`.
     pub(crate) fn shape_spaced(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>, spaced: bool) -> parley::Layout<Ink> {
         let kinsoku = self.kinsoku.clone();
-        // Parley lets a line break beside any object unless told otherwise,
-        // where a character that joins stands too.
-        let kept_together = move |between: parley::LineBreakContext| {
-            let joined = between.before == JOINER
-                || between.after == JOINER
-                || (between.before == OBJECT && unicode::joins_a_box(between.after))
-                || (between.after == OBJECT && unicode::joins_a_box(between.before));
-            (joined || kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
-        };
+        let kept_together =
+            move |between: parley::LineBreakContext| kept_together(&kinsoku, between.before, between.after).then_some(false);
         let raises = self.raises(context, scratch);
         let boxes = self.raised_boxes(&raises, context, scratch);
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
@@ -811,6 +804,17 @@ impl Paragraph {
 
 /// What is reported of a span whose bytes are not those of whole characters.
 pub(crate) const SPLITS_A_CHARACTER: &str = "a span that starts or ends inside a character is not applied";
+
+/// Whether no line breaks between two characters that Unicode has it break
+/// between. Parley lets one break beside any object unless told otherwise, where
+/// a character that joins stands too.
+pub(crate) fn kept_together(kinsoku: &Kinsoku, before: char, after: char) -> bool {
+    let joined = before == JOINER
+        || after == JOINER
+        || (before == OBJECT && unicode::joins_a_box(after))
+        || (after == OBJECT && unicode::joins_a_box(before));
+    joined || kinsoku.forbids_start(after) || kinsoku.forbids_end(before)
+}
 
 /// Pushes every property of `style` but the settings
 /// [`Paragraph::push_settings`] works out.

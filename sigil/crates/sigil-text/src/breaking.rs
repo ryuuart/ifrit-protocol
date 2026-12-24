@@ -98,7 +98,7 @@ impl Paragraph {
 mod tests {
     use super::*;
     use crate::testing::{HAN, SANS, fonts};
-    use crate::{Align, Block, Kerning, LineBreak, Partial, ShapedParagraph, Span, Style, TextIndent, Wrap, WritingMode};
+    use crate::{Align, Block, Kerning, Kinsoku, LineBreak, Partial, ShapedParagraph, Span, Style, TextIndent, Wrap, WritingMode};
 
     /// Letters are six wide, a space three and a Han character ten.
     fn paragraph(text: &str, width: f32, style: Style) -> Paragraph {
@@ -135,6 +135,41 @@ mod tests {
             }
         }
         assert_eq!(lines(&paragraph("ab abcdefg", 30.0, Style::default())), ["ab ", "abcdefg"]);
+    }
+
+    #[test]
+    fn a_word_no_line_holds_is_broken_first_where_it_says_it_may_be() {
+        for overflow_wrap in [OverflowWrap::Normal, OverflowWrap::BreakWord, OverflowWrap::Anywhere] {
+            for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+                let starts = |text: &str, width| {
+                    let own = Paragraph { wrap, ..paragraph(text, width, Style { overflow_wrap, ..Style::default() }) };
+                    let layout = own.layout(&mut fonts());
+                    // The table of the pieces is the same for a flow.
+                    let mut block = Block { width, height: None };
+                    let flowed = own.layout_in(&mut fonts(), &mut block);
+                    assert_eq!(flowed.lines.len(), layout.lines.len(), "{text:?} {overflow_wrap:?} {wrap:?}");
+                    layout.lines.iter().map(|line| (line.text.start, line.width)).collect::<Vec<_>>()
+                };
+                // At a soft hyphen, and at a space with no width.
+                assert_eq!(starts("ab\u{ad}cd\u{ad}ef", 25.0), [(0, 16.0), (4, 24.0)], "{overflow_wrap:?} {wrap:?}");
+                assert_eq!(starts("abc\u{200b}def", 31.0), [(0, 18.0), (6, 18.0)], "{overflow_wrap:?} {wrap:?}");
+                // One that ends the text, or stands before a space or the end
+                // of a paragraph, is no line and breaks no word.
+                assert_eq!(starts("abc\u{ad}", 18.0), [(0, 18.0)], "{overflow_wrap:?} {wrap:?}");
+                assert_eq!(starts("abc\u{ad} de\u{ad}\nf", 18.0), [(0, 18.0), (6, 12.0), (11, 6.0)], "{overflow_wrap:?} {wrap:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_word_is_not_broken_at_a_soft_hyphen_before_a_mark_that_starts_no_line() {
+        for (kinsoku, text) in [(Kinsoku::default(), "abc\u{ad}.def"), (Kinsoku::new(['x'], []), "abc\u{ad}xdef")] {
+            for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+                let style = Style { overflow_wrap: OverflowWrap::BreakWord, ..Style::default() };
+                let own = Paragraph { wrap, kinsoku: kinsoku.clone(), ..paragraph(text, 30.0, style) };
+                assert_eq!(lines(&own), [&text[..7], &text[7..]], "{wrap:?}");
+            }
+        }
     }
 
     #[test]

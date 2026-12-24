@@ -10,8 +10,8 @@ use crate::bounds::{Gives, is_letter};
 use crate::hanging::Outermost;
 use crate::justify::is_separator;
 use crate::narrowing::Widened;
-use crate::paragraph::Ink;
-use crate::{hanging, hyphen};
+use crate::paragraph::{Ink, kept_together};
+use crate::{Paragraph, hanging, hyphen, unicode};
 
 /// The text between two places a line may break.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -115,10 +115,19 @@ impl Advances {
 }
 
 impl Piece {
+    /// Whether it is no wider than nothing inside a line, so that a line does not
+    /// end after it alone.
+    pub(crate) fn is_weightless(&self) -> bool {
+        !self.last && self.marks + self.space == 0.0
+    }
+
     /// Whether it is another width where it starts a line than `inside` one, by
     /// how its clusters advance on a line of its own. What only its end is given
     /// or loses there is with its last, or with the letter before its hyphen.
     fn starts_otherwise(&self, inside: &Advances, alone: &Advances) -> bool {
+        if self.is_weightless() {
+            return false;
+        }
         let (inside, alone) = (inside.clusters(&(self.start_byte..self.end)), alone.clusters(&(self.start_byte..self.end)));
         let end = if self.broken { 2 } else { 1 };
         let own = alone.len().saturating_sub(end).max(1);
@@ -136,7 +145,8 @@ impl Piece {
 /// text with one that starts a line otherwise than it stands inside one, twice
 /// more, beside the piece after it and the one before. All count what the
 /// `adjustments` give a line that holds it.
-pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mut Adjustments) -> Vec<Piece> {
+pub(crate) fn pieces(set: &mut parley::Layout<Ink>, paragraph: &Paragraph, adjustments: &mut Adjustments) -> Vec<Piece> {
+    let text = paragraph.text.as_str();
     // 1. Set the text with no breaks chosen, so every piece is shaped
     //    joined to its neighbours, and note each cluster's first byte and
     //    advance.
@@ -199,14 +209,12 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
 
     // 2. Break the text at every place a line may break, so every piece is
     //    a line of its own, ended as Parley ends a line there.
-    set.break_all_lines(Some(0.0));
+    let parts = parts(set, paragraph, &inside);
     let mut pieces: Vec<Piece> = set
         .lines()
-        .map(|line| {
-            let range = line.text_range();
-            let metrics = line.metrics();
+        .zip(parts)
+        .map(|(line, Part { range, within, last, hanging })| {
             let piece = text.get(range.clone()).unwrap_or_default();
-            let last = matches!(line.break_reason(), BreakReason::None | BreakReason::Explicit);
             let marks = piece.trim_end();
             let marks_end = range.start + marks.len();
             let edge = |character: Option<char>, start: usize, hangs: fn(char) -> bool| match character {
@@ -228,7 +236,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
             });
             let (gives, joint) = gives(range.clone());
             let alone = Edge {
-                width: metrics.advance - metrics.hanging_advance + widened.set + adjustments.given_within(&range) + hyphen + back,
+                width: line.metrics().advance - hanging + widened.set + adjustments.given_within(&range) + hyphen + back,
                 widened: widened.set,
             };
             let (marks, space) = (joined(range.start..marks_end), joined(marks_end..range.end));
@@ -267,7 +275,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
                     width: first.map_or(0.0, |first| joined(range.start..range.start + first.len_utf8())),
                 },
                 final_mark,
-                within: line.break_reason() == BreakReason::Emergency,
+                within,
                 last,
                 gives,
                 joint,
@@ -286,6 +294,77 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
         }
     }
     pieces
+}
+
+/// What a piece is before it is measured: the bytes it holds, whether it ends
+/// within a word broken for want of room, whether a line must end after it, and
+/// how far the white space at its end hangs.
+struct Part {
+    range: Range<usize>,
+    within: bool,
+    last: bool,
+    hanging: f32,
+}
+
+/// Breaks the text into lines of a piece each, at every place a line may break.
+///
+/// Where a word is broken for want of room Parley ends such a line before the
+/// characters of no width that follow, such as a soft hyphen or a space with no
+/// width, and has no break after them on the line they start. They are a piece of
+/// their own where Unicode has a line break after them, so that a line may end
+/// there or, where a hyphen has no room, before them.
+fn parts(set: &mut parley::Layout<Ink>, paragraph: &Paragraph, inside: &Advances) -> Vec<Part> {
+    let text = paragraph.text.as_str();
+    set.break_all_lines(Some(0.0));
+    let mut parts: Vec<Part> = Vec::new();
+    let mut moved = false;
+    let mut breaks = None;
+    for line in set.lines() {
+        let mut part = Part {
+            range: line.text_range(),
+            within: line.break_reason() == BreakReason::Emergency,
+            last: matches!(line.break_reason(), BreakReason::None | BreakReason::Explicit),
+            hanging: line.metrics().hanging_advance,
+        };
+        if let Some(before) = parts.last_mut().filter(|before| before.within) {
+            let own = inside.clusters(&part.range);
+            let is_white = |at: usize| text[at..].starts_with(char::is_whitespace);
+            let start = own.iter().find(|(at, advance, _)| *advance != 0.0 || is_white(*at)).map_or(part.range.end, |(at, ..)| *at);
+            if start > part.range.start {
+                if text[start..part.range.end].trim_start().is_empty() {
+                    moved = true;
+                    before.range.end = part.range.end;
+                    (before.within, before.last, before.hanging) = (part.within, part.last, part.hanging);
+                    continue;
+                }
+                let breaks = breaks.get_or_insert_with(|| unicode::line_breaks(text).collect::<Vec<_>>());
+                let beside = text[..start].chars().next_back().zip(text[start..].chars().next());
+                if breaks.binary_search(&start).is_ok()
+                    && beside.is_some_and(|(before, after)| !kept_together(&paragraph.kinsoku, before, after))
+                {
+                    moved = true;
+                    let range = std::mem::replace(&mut part.range.start, start)..start;
+                    parts.push(Part { range, within: false, last: false, hanging: 0.0 });
+                }
+            }
+        }
+        parts.push(part);
+    }
+    if moved {
+        break_after(set, parts.iter().map(|part| text[part.range.clone()].chars().count() as u32));
+    }
+    parts
+}
+
+/// Breaks the text into lines that hold so many characters each.
+fn break_after(set: &mut parley::Layout<Ink>, characters: impl Iterator<Item = u32>) {
+    let mut breaker = set.break_lines();
+    breaker.state_mut().set_layout_max_advance(f32::MAX);
+    breaker.state_mut().set_line_max_advance(f32::MAX);
+    for characters in characters {
+        breaker.break_next_with_length(characters);
+    }
+    breaker.finish();
 }
 
 /// Measures how wide pieces are at the edges of a line that holds several, by
@@ -313,13 +392,7 @@ fn measure_in_twos(
             most = if piece.last { 2 - before } else { 2 };
         }
     }
-    let mut breaker = set.break_lines();
-    breaker.state_mut().set_layout_max_advance(f32::MAX);
-    breaker.state_mut().set_line_max_advance(f32::MAX);
-    for line in &lines {
-        breaker.break_next_with_length(pieces[line.clone()].iter().map(|piece| piece.characters).sum());
-    }
-    breaker.finish();
+    break_after(set, lines.iter().map(|line| pieces[line.clone()].iter().map(|piece| piece.characters).sum()));
     // 2. What each at an edge is given or loses there.
     let twos = Advances::of(set.lines(), text, scaled);
     for line in lines.iter().filter(|line| line.len() > 1) {

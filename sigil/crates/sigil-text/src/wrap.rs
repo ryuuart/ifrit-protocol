@@ -191,17 +191,24 @@ fn greedy(pieces: &[Piece], width: f32, edges: Edges<'_>) -> Vec<usize> {
     lines
 }
 
+/// One past the last piece that a line that starts with the one at `from` holds
+/// at the least: the first that is any width.
+fn least(pieces: &[Piece], from: usize) -> usize {
+    from + 1 + pieces[from..pieces.len() - 1].iter().take_while(|piece| piece.is_weightless()).count()
+}
+
 /// One past the last piece before `to`, of a line that starts with the one at
 /// `from`, that ends with a word and not where one breaks.
 fn whole_word_before(pieces: &[Piece], from: usize, to: usize) -> Option<usize> {
-    (from + 1..to).rev().find(|end| !pieces[end - 1].broken && !pieces[end - 1].within)
+    (least(pieces, from)..to).rev().find(|end| !pieces[end - 1].broken && !pieces[end - 1].within)
 }
 
 /// One past the last piece of the line that starts with the one at `from`
 /// and takes all that fits in `width`, one piece at the least, after so many
 /// `broken` lines.
 fn fitted(pieces: &[Piece], from: usize, width: f32, edges: Edges<'_>, broken: usize) -> usize {
-    let mut to = from + 1;
+    let least = least(pieces, from);
+    let mut to = least;
     while to < pieces.len() && edges.taken(pieces, from, to + 1, width) <= width + 0.01 {
         to += 1;
     }
@@ -216,7 +223,7 @@ fn fitted(pieces: &[Piece], from: usize, width: f32, edges: Edges<'_>, broken: u
     // A word is broken where no line has room for it, and goes to a line of
     // its own first.
     if pieces.get(to - 1).is_some_and(|piece| piece.within)
-        && let Some(whole) = (from + 1..to).rev().find(|end| !pieces[end - 1].within)
+        && let Some(whole) = (least..to).rev().find(|end| !pieces[end - 1].within)
     {
         return whole;
     }
@@ -299,9 +306,13 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
         let mut starts = to;
         while let Some(start) = starts.checked_sub(1) {
             starts = start;
+            let least = least(pieces, start);
+            if to < least {
+                continue;
+            }
             let line = &pieces[start..to];
             let room = width - edges.taken(pieces, start, to, width);
-            if room < -0.01 && line.len() > 1 && -room > edges.drawn(pieces, start, to) {
+            if room < -0.01 && to > least && -room > edges.drawn(pieces, start, to) {
                 if start == 0 || !first_is_out {
                     break;
                 }
@@ -315,7 +326,7 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
             // A line ends within a word only where it holds nothing but
             // part of that word, and as much of it as fits.
             if pieces[to - 1].within
-                && (line.iter().any(|piece| !piece.within)
+                && (pieces[least - 1..to].iter().any(|piece| !piece.within)
                     || edges.taken(pieces, start, to + 1, width) <= width + 0.01)
             {
                 continue;
@@ -467,7 +478,7 @@ impl Paragraph {
     /// each paragraph whole, as [`Paragraph::wrap`] asks, round the `initials`
     /// they start with.
     pub(crate) fn layout_chosen(&self, shaped: &mut Shaped, width: f32, initials: &[Initial]) -> Layout {
-        let (set, pieces, adjustments) = shaped.measured(&self.text);
+        let (set, pieces, adjustments) = shaped.measured(self);
         self.arrange(set);
         let right_to_left = set.is_rtl();
         let mut breaker = set.break_lines();
@@ -572,7 +583,7 @@ impl Paragraph {
         if initials.is_empty() && self.last_line_indent == 0.0 && !shaped.is_adjusted(None) {
             return f32::MAX;
         }
-        let (set, pieces, adjustments) = shaped.measured(&self.text);
+        let (set, pieces, adjustments) = shaped.measured(self);
         let own = self.hanging_none();
         let mut pieces = Pieces::new(pieces, &own, adjustments, set.is_rtl());
         // Each paragraph is a line.
@@ -647,7 +658,7 @@ mod tests {
                 for width in [30.0, 45.0, 61.0, 83.0, 120.0] {
                     let own = paragraph(text, width, wrap);
                     let (table, layout) = fonts().shaped(&own, |shaped| {
-                        let table = shaped.measured(&own.text).1.to_vec();
+                        let table = shaped.measured(&own).1.to_vec();
                         (table, own.layout_chosen(shaped, width, &[]))
                     });
                     // Each line is the pieces whose bytes it holds.
