@@ -12,7 +12,7 @@ from typing import Callable, Sequence
 from sigil import _instances as many
 from sigil import _native
 from sigil._numpy import numpy as np
-from .materials import Material, _as_material
+from .materials import Material, material as _as_material
 from .values import Quaternion, Vector, _after, _numbers, _rotation, _turned, _vector
 
 __all__ = [

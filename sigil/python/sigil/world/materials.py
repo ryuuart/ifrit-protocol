@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 from sigil import _angle as angles
 from sigil import _native
@@ -98,13 +98,20 @@ def texture(source, width: float | None = None, height: float | None = None, *,
     raise TypeError(f"a texture is a maker, a composition, an image or a picture, not {source!r}")
 
 
-# The builders under names their own arguments do not hide.
-_as_texture = texture
-
-
 @dataclass(frozen=True, eq=False)
 class Material:
-    """What a surface is made of."""
+    """What a surface is made of, as :func:`material` makes one.
+
+    Each field takes what the argument of its name takes, and is read and
+    checked however the material is made. A variant is made as one of any
+    dataclass is, with :func:`dataclasses.replace`::
+
+        dull = replace(made, roughness=0.9)
+
+    What is not named there stays as it was, the number beside a drawing
+    among it: a surface that was no metal is given ``metallic=1`` beside its
+    ``metallic_texture``, so that the drawing's white stands for metal.
+    """
 
     #: The surface's colour, multiplied with ``texture`` where there is one.
     color: object = "white"
@@ -178,6 +185,16 @@ class Material:
     sheen_color: object = "black"
     #: How widely that shine spreads from the edge of what is seen.
     sheen_roughness: float = 1.0
+
+    def __post_init__(self):
+        given = self.__dict__
+        for name, left, read in _FIELDS:
+            value = given[name]
+            # A material is made for every object of a frame, and most of its fields are left as they are.
+            if value is not left:
+                object.__setattr__(self, name, read(name, value))
+        if self.relief is not None and self.normal_texture is not None:
+            raise ValueError("a surface is shaped by its relief or by its normal_texture: give one of the two")
 
     def _layers(self) -> dict:
         """What the surface is beyond its colour and its shine, as the renderer reads it; nothing of what it is not."""
@@ -308,34 +325,20 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
     - ``specular``, ``specular_color`` and ``ior`` are how strongly and in
       what colour a surface that is not metal mirrors what it faces head on.
     """
-    if isinstance(alpha, str):
-        if alpha not in ("opaque", "blend"):
-            raise ValueError(f"'{alpha}' is not how a material uses alpha: use opaque, blend, "
-                             "or a threshold from 0 to 1")
-    else:
-        alpha = float(alpha)
-    if relief is not None and normal_texture is not None:
-        raise ValueError("a surface is shaped by its relief or by its normal_texture: give one of the two")
-    worn = lambda source: None if source is None else _as_texture(source)  # noqa: E731
     if metallic is None:
         metallic = 0.0 if metallic_texture is None else 1.0
     if roughness is None:
         roughness = 0.5 if roughness_texture is None else 1.0
-    return Material(_read_color(color), worn(texture), None if emissive is None else _read_color(emissive),
-                    _brightness("emissive_strength", emissive_strength, "times its colour"), worn(emissive_texture),
-                    _share("metallic", metallic), _share("roughness", roughness), worn(roughness_texture), worn(metallic_texture),
-                    worn(relief), float(relief_depth), float(relief_shoulder), worn(normal_texture),
-                    bool(unlit), bool(double_sided), alpha,
-                    **_layers_given(
-                        specular=specular, specular_color=specular_color, ior=ior, clearcoat=clearcoat,
-                        clearcoat_roughness=clearcoat_roughness, transmission=transmission,
-                        diffuse_transmission=diffuse_transmission, thickness=thickness,
-                        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color,
-                        anisotropy=anisotropy, anisotropy_rotation=anisotropy_rotation, sheen_color=sheen_color,
-                        sheen_roughness=sheen_roughness))
-
-
-_as_material = material
+    return Material(
+        color=color, texture=texture, emissive=emissive, emissive_strength=emissive_strength,
+        emissive_texture=emissive_texture, metallic=metallic, roughness=roughness,
+        roughness_texture=roughness_texture, metallic_texture=metallic_texture, relief=relief,
+        relief_depth=relief_depth, relief_shoulder=relief_shoulder, normal_texture=normal_texture, unlit=unlit,
+        double_sided=double_sided, alpha=alpha, specular=specular, specular_color=specular_color, ior=ior,
+        clearcoat=clearcoat, clearcoat_roughness=clearcoat_roughness, transmission=transmission,
+        diffuse_transmission=diffuse_transmission, thickness=thickness, attenuation_distance=attenuation_distance,
+        attenuation_color=attenuation_color, anisotropy=anisotropy, anisotropy_rotation=anisotropy_rotation,
+        sheen_color=sheen_color, sheen_roughness=sheen_roughness)
 
 
 def _share(name: str, amount: float) -> float:
@@ -350,22 +353,40 @@ def _attenuation(name: str, distance: float) -> float:
     return distance
 
 
-#: How each setting past a surface's colour and shine is read, by its name.
-_LAYERS = {
-    **dict.fromkeys(("specular", "clearcoat", "clearcoat_roughness", "transmission", "diffuse_transmission",
-                     "anisotropy", "sheen_roughness"), _share),
-    **dict.fromkeys(("specular_color", "attenuation_color", "sheen_color"), lambda _, color: _read_color(color)),
+def _alpha(name: str, alpha: str | float) -> str | float:
+    if not isinstance(alpha, str):
+        return float(alpha)
+    if alpha not in ("opaque", "blend"):
+        raise ValueError(f"'{alpha}' is not how a material uses alpha: use opaque, blend, "
+                         "or a threshold from 0 to 1")
+    return alpha
+
+
+def _worn(name: str, source) -> Texture | None:
+    return None if source is None else texture(source)
+
+
+#: How each field of a material is read, by its name.
+_READ = {
+    **dict.fromkeys(("color", "specular_color", "attenuation_color", "sheen_color"),
+                    lambda _, color: _read_color(color)),
+    "emissive": lambda _, color: None if color is None else _read_color(color),
+    "emissive_strength": lambda name, times: _brightness(name, times, "times its colour"),
+    **dict.fromkeys(("texture", "emissive_texture", "roughness_texture", "metallic_texture", "relief",
+                     "normal_texture"), _worn),
+    **dict.fromkeys(("metallic", "roughness", "specular", "clearcoat", "clearcoat_roughness", "transmission",
+                     "diffuse_transmission", "anisotropy", "sheen_roughness"), _share),
+    **dict.fromkeys(("relief_depth", "relief_shoulder"), lambda _, units: float(units)),
+    **dict.fromkeys(("unlit", "double_sided"), lambda _, said: bool(said)),
+    "alpha": _alpha,
     "ior": lambda name, ior: number(name, ior, "an index of refraction, 1 or more", least=1.0),
     "thickness": lambda name, units: number(name, units, "a number of units, 0 or more", least=0.0),
     "attenuation_distance": _attenuation,
     "anisotropy_rotation": angles.read,
 }
 
-
-def _layers_given(**given) -> dict:
-    """The settings of a material that are not left as they are unless given, each as it is read."""
-    left = material.__kwdefaults__
-    return {name: _LAYERS[name](name, value) for name, value in given.items() if value is not left[name]}
+#: Each field of a material with what it is when it is left as it is, and how it is read when it is not.
+_FIELDS = tuple((field.name, field.default, _READ[field.name]) for field in fields(Material))
 
 
 def _tint(color) -> Vector:

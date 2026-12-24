@@ -1,9 +1,11 @@
 """What a surface is made of past its colour and its shine: layers over it, light through it, and how it mirrors."""
 
 import math
+from dataclasses import fields, replace
 
 import pytest
 
+from sigil import Graphics
 from sigil.painter import Painter
 from sigil.world import World, camera, lamp, lumens, material, scene, shape, sheet, sphere, sun
 from sigil.world.materials import Material
@@ -46,6 +48,53 @@ def test_a_materials_numbers_are_refused_by_name_where_they_describe_nothing():
 
 def test_a_material_made_of_nothing_given_is_the_plain_one():
     assert vars(material()) == vars(Material())
+
+
+#: Something given for each field of a material, as an author writes it.
+GIVEN = {
+    "color": "#b3262b", "texture": Graphics(20, 10), "emissive": "red", "emissive_strength": 3,
+    "emissive_texture": Graphics(20, 10), "metallic": 1, "roughness": 0, "roughness_texture": Graphics(20, 10),
+    "metallic_texture": Graphics(20, 10), "relief": Graphics(20, 10), "relief_depth": 4, "relief_shoulder": 2,
+    "normal_texture": Graphics(20, 10), "unlit": 1, "double_sided": 1, "alpha": 1, "specular": 0,
+    "specular_color": (1, 0, 0), "ior": 2, "clearcoat": 1, "clearcoat_roughness": 1, "transmission": 1,
+    "diffuse_transmission": 1, "thickness": 2, "attenuation_distance": 3, "attenuation_color": "red",
+    "anisotropy": 1, "anisotropy_rotation": "45deg", "sheen_color": "red", "sheen_roughness": 0,
+}
+
+
+def told(made):
+    """Every field of a material with the type it is held as, a drawing by what tells it from another."""
+    held = {name: value._identity() if hasattr(value, "_identity") else value for name, value in vars(made).items()}
+    return {name: (type(value), value) for name, value in held.items()}
+
+
+def test_a_variant_of_a_material_is_the_one_material_would_make():
+    assert set(GIVEN) == {field.name for field in fields(Material)}
+    for name, value in GIVEN.items():
+        # The number beside a drawing is the one the material had, where material() takes one left out as 1.
+        beside = {name.removesuffix("_texture"): 1} if name in ("metallic_texture", "roughness_texture") else {}
+        made = material(**{name: value}, **beside)
+        assert told(made) != told(material())
+        assert told(replace(material(), **{name: value}, **beside)) == told(made)
+        assert told(Material(**{name: value}, **beside)) == told(made)
+    drawing = GIVEN["metallic_texture"]
+    assert replace(material(), metallic_texture=drawing).metallic == 0.0
+    assert replace(material(roughness=0.3), roughness_texture=drawing).roughness == 0.3
+
+
+def test_a_material_is_refused_in_the_same_words_however_it_is_made():
+    drawing = Graphics(20, 10)
+    for refused in (
+        dict(color="no colour"), dict(sheen_color=5), dict(texture="title"), dict(relief=3), dict(roughness=1.1),
+        dict(metallic="much"), dict(emissive_strength=-1), dict(ior=0.9), dict(thickness=-1), dict(alpha="cut"),
+        dict(attenuation_distance=0), dict(anisotropy_rotation="90"), dict(relief=drawing, normal_texture=drawing),
+    ):
+        said = []
+        for make in (material, Material, lambda **given: replace(material(), **given)):
+            with pytest.raises((TypeError, ValueError)) as caught:
+                make(**refused)
+            said.append((caught.type, str(caught.value)))
+        assert said[0] == said[1] == said[2]
 
 
 def test_a_material_changed_keeps_the_rest_of_what_it_is():
