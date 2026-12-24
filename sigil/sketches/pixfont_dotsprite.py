@@ -7,14 +7,23 @@ copy under it. The lower row counts upward in letters kept as such masks,
 set close and set wide, and stamps one soft-edged dot in three colours and
 small along a line.
 
+The letters are drawn by Pillow, which follows the instructions a face
+carries for few pixels: they move its stems and bowls onto whole pixels,
+so that a stroke is one pixel wide all along. ``font_smooth="never"``
+leaves the outlines where they lie, and the same strokes come out one
+pixel wide here and two there.
+
 EDIT THESE FIRST
   SIZES — how tall the word is drawn into pixels. The smaller, the fewer pixels are left for the hole of its "e".
   LIT   — the colour the masks are shown in.
   TINTS — the colours the white dot is stamped in.
 """
 
-from sigil import Graphics, Image, io, kit, render_cpu, sketch
-from sigil import text as typesetting
+import math
+
+from PIL import Image, ImageDraw, ImageFont
+
+from sigil import Graphics, io, kit, render_cpu, sketch
 from sigil.elements import canvas, row, rule, text
 from sigil.signals import computed, signal
 
@@ -22,7 +31,8 @@ SIZES = 9, 12, 16
 LIT = 0.62, 0.98, 0.72
 SHADE = tuple(channel / 4 for channel in LIT)
 TINTS = [(1, 1, 1), LIT, (1, 0.55, 0.35)]
-LETTERS = dict(font_family="'Helvetica Neue', Helvetica, Arial, sans-serif", font_size=16)
+CODE_FACES = "SFMono-Regular.otf", "Menlo.ttc", "DejaVuSansMono.ttf"
+TEXT_FACES = "HelveticaNeue.ttc", "Helvetica.ttc", "Arial.ttf", "DejaVuSans.ttf"
 
 # The title is in the interface face's cut for 20 units, which is wider than the one for the title's own size.
 STYLESHEET = [
@@ -40,37 +50,48 @@ STYLESHEET = [
 ]
 
 
-def drawn(words: str, font_size: int, font_family: str = kit.MONO) -> Image:
-    """The words in white, 4 pixels from the left and standing on row ``font_size``, each pixel theirs or not."""
-    graphics = Graphics(len(words) * font_size + 8, 1.5 * font_size)
-    graphics.fill("white")
-    graphics.text_style(font_family=font_family, font_size=font_size, font_smooth="never")
-    graphics.text(words, 4, font_size)
-    return render_cpu(graphics.finish(), graphics.width, graphics.height)
+def first_face(names, size):
+    """The first of the faces this machine has, at a size in pixels."""
+    for name in names:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size)
 
 
-def cropped(image: Image) -> Image:
-    """The part of an image that shows."""
-    pixels = io.to_array(image)
-    down, across = pixels[..., 3].nonzero()
-    return io.image(pixels[down.min():down.max() + 1, across.min():across.max() + 1])
+def advance(words, face):
+    """How far the words reach, read at a large size, since a face rounds its advances at a small one."""
+    return face.font_variant(size=1000).getlength(words) * face.size / 1000
 
 
-def mask(image: Image, x: float = 0) -> Graphics:
-    """An image as a mark whose pixels are squares at any size, its left edge ``x`` from the mark's place."""
-    mark = Graphics(image.width, image.height)
-    mark.image(image, x, image_rendering="pixelated")
+def drawn(words, face):
+    """The words in white, standing on row ``face.size``, each pixel theirs or not and each letter from a whole one on."""
+    picture = Image.new("RGBA", (len(words) * face.size, 2 * face.size))
+    pen = ImageDraw.Draw(picture)
+    pen.fontmode = "1"
+    for index, letter in enumerate(words):
+        # A letter that would begin an eighth of a pixel short of the next pixel begins on it.
+        x = int(advance(words[:index], face) + 1 / 8)
+        pen.text((x, face.size), letter, fill="white", font=face, anchor="ls")
+    return picture
+
+
+def mask(picture):
+    """A picture as a mark whose pixels stay square, where ``instances`` would blend those of an image it enlarged."""
+    mark = Graphics(picture.width, picture.height)
+    mark.image(io.image(picture), image_rendering="pixelated")
     return mark
 
 
-def shown(mark: Graphics, scale: int, *under):
+def shown(mark, scale, *under):
     """A mask so many times as large, over a darker copy of it at each place given."""
     places, tints = [*under, (0, 0)], [SHADE] * len(under) + [LIT]
     return canvas(lambda graphics: graphics.instances(mark, places, scale=scale, tint=tints),
                   width=mark.width * scale, height=mark.height * scale)
 
 
-def disc(pixels: int) -> Image:
+def disc(pixels):
     """A white disc with a soft edge, two pixels clear of the image's own."""
     graphics = Graphics(pixels, pixels)
     graphics.no_stroke()
@@ -79,7 +100,7 @@ def disc(pixels: int) -> Image:
     return render_cpu(graphics.finish(), pixels, pixels)
 
 
-def stamped(dot: Image):
+def stamped(dot):
     """The dot large in every tint, over a line of it small."""
     def draw(graphics):
         graphics.instances(dot, [(45 + 98 * index, 55) for index in range(3)], scale=90 / dot.width, tint=TINTS)
@@ -96,15 +117,17 @@ class PixfontDotsprite:
     def setup(self):
         self.count = signal(1100.0)
         # A letter is drawn into pixels once, and advances by whole pixels so that it always stands on them.
-        self.letters = {letter: (mask(drawn(letter, **LETTERS), -4), round(typesetting.layout(letter, **LETTERS).width))
-                        for letter in "0123456789px"}
-        small, middle, large = (mask(cropped(drawn("3.eg", size))) for size in SIZES)
+        face = first_face(TEXT_FACES, 16)
+        self.letters = {letter: mask(drawn(letter, face)) for letter in "0123456789px"}
+        self.advances = {letter: math.ceil(advance(letter, face)) for letter in self.letters}
+        words = [drawn("3.eg", first_face(CODE_FACES, size)) for size in SIZES]
+        small, middle, large = (mask(word.crop(word.getbbox())) for word in words)
 
         return kit.stage(
             kit.section("01  FROM OUTLINE TO MASK", kit.comparison(
                 example("CHOOSE THE BAKE SIZE", "9 / 12 / 16 px · shown at 2×",
-                        "one run, three bake sizes, one present scale · at the smallest the counters hold "
-                        "a pixel or two and barely open",
+                        "one run, three bake sizes, one present scale · at the smallest the hole of "
+                        "the e is two pixels and all but closed",
                         (row(text(str(size), classes="size"), shown(mark, 2), gap=10, align_items="center")
                          for size, mark in zip(SIZES, (small, middle, large)))),
                 example("KEEP THE PIXELS SHARP", 'image_rendering="pixelated" · scale 1 and 3',
@@ -129,7 +152,7 @@ class PixfontDotsprite:
             title="Bake once. Place on the pixel grid.",
             subtitle="A binary glyph mask, an integer enlargement and two ways to reuse a baked image.",
             footer="Aliased shaping already produces binary coverage. Font size chooses the pixels; "
-                   "threshold cannot recover a closed counter.",
+                   "threshold cannot give a counter its pixels back.",
             ruled=True, stylesheet=STYLESHEET,
         )
 
@@ -140,9 +163,8 @@ class PixfontDotsprite:
             for y, tracking in ((-1, 1), (25, 5)):
                 x = 0
                 for letter in words:
-                    mark, advance = self.letters[letter]
-                    graphics.instances(mark, [(x, y)], tint=[LIT])
-                    x += advance + tracking
+                    graphics.instances(self.letters[letter], [(x, y)], tint=[LIT])
+                    x += self.advances[letter] + tracking
         return draw
 
     def update(self):
