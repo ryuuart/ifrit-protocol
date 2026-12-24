@@ -356,3 +356,11 @@ each other, over files both open, and ffmpeg writes what the system does.
   name tells is not known, and nor is a file that says which others to read,
   as a playlist does.
 - Only the first picture track is read.
+- The frame rate read back from a file just written is, rarely and only on a
+  machine busy with other work, not the rate it was written at:
+  `every_frame_is_in_the_file_once_at_its_own_time` in `tests/writing.rs`
+  asserts that the two agree within a thousandth, and that assertion does not
+  always hold. It is meant to hold always, since what a file says of its rate
+  does not depend on what else runs. The cause is not known. Where the
+  assertion fails the test should say which kind of file it was and which
+  reader answered, and keep the file.
