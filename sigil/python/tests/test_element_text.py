@@ -775,3 +775,29 @@ def test_how_a_texts_lines_are_set_passes_between_two_lengths_and_jumps_between_
         tree.paint()
         found = tree.find("t").inherited[name]
         assert found == (text("a", **{name: end})._inherited[name] if between is None else between), name
+
+
+def test_a_text_leans_little_by_little_from_upright_and_from_an_oblique_that_states_no_angle(instrument):
+    def halfway(start, end):
+        tree = Tree(60, 40, font_family=instrument, font_size=20, color="#ffffff")
+        for stated, now in ((start, 0.0), (end, 1.0)):
+            tree.render(text("ab", key="t", transition="1s linear", **({} if stated is None else {"font_style": stated})))
+            tree.update(now)
+            pixels(tree)
+        first = pixels(tree)
+        tree.update(1.5)
+        return first, tree.find("t").inherited.get("font_style"), pixels(tree)
+
+    def leaning(font_style):
+        tree = Tree(60, 40, font_family=instrument, font_size=20, color="#ffffff")
+        tree.render(text("ab", key="t", font_style=font_style))
+        return pixels(tree)
+
+    for start, end, between in (("normal", "oblique 20deg", 10), (None, "oblique -20deg", -10), ("oblique 20deg", "normal", 10),
+                                ("oblique 20deg", None, 10), ("oblique", "oblique 20deg", 17), ("oblique", "normal", 7)):
+        first, style, shown = halfway(start, end)
+        assert style == f"oblique {between}deg" and first == leaning(start or "normal"), (start, end)
+        assert shown == leaning(style) != leaning(end or "normal")
+    # An italic is another face, with nothing between it and an upright one.
+    for start, end in (("normal", "italic"), ("italic", "oblique 20deg")):
+        assert halfway(start, end)[1] == end

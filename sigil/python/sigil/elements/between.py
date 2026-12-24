@@ -15,7 +15,8 @@ Filters are mixed where the two lists run the same functions in the same
 order, the shorter filled up with functions that change nothing.
 
 A value an element does not state is mixed as the one it then has: an
-``opacity`` as 1, a ``background`` as transparent. An easing may carry a value
+``opacity`` as 1, a ``background`` as transparent. Upright letters are
+mixed as an oblique of no angle. An easing may carry a value
 past either end, and one with a range is held in it. A count, such as
 ``column_count``, passes through whole numbers.
 
@@ -57,7 +58,7 @@ _UNSTATED = {
     "offset_distance": (0.0, False), "offset_rotate": (True, 0.0), "filter": (), "backdrop_filter": (),
     "object_position": _CENTRE,
     "background": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
-    "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0,
+    "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0, "font_style": "normal",
     "horizontal_scale": 1.0, "text_decoration_color": CURRENT, "text_emphasis_color": CURRENT,
     "tab_size": 8.0, "hyphenate_limit_zone": 0.0, "text_autospace_size": 0.125,
     "text_indent": 0.0, "last_line_indent": 0.0, "line_height_step": 0.0,
@@ -83,6 +84,8 @@ _COUNTS = {"column_count": 1.0, "orphans": 1.0, "widows": 1.0, "hyphenate_limit_
 # The settings whose text says no lengths, so that there is nothing between two of them though both have numbers in them.
 _SAID = frozenset({"font_family", "font_feature_settings", "hyphenate_character", "hyphenate_limit_chars",
                    "text_combine_upright", "text_emphasis_style", "no_line_start", "no_line_end"})
+# A ``font_style`` that states no angle, each as the one that leans its letters as far.
+_LEANS = {"normal": "oblique 0deg", "oblique": "oblique 14deg"}
 # How many times less than both its ends an ``aspect_ratio`` on its way may come to.
 _NARROWEST = 100.0
 # The settings that take one part for every side, or two, three or four.
@@ -331,6 +334,8 @@ def _text(name: str, start: str, end: str) -> Mixing | None:
     """Between two pieces of CSS text that differ only in their numbers."""
     if name in _SIDED:
         start, end = _four_sides(start), _four_sides(end)
+    if name == "font_style":
+        start, end = (_LEANS.get(value.strip(), value) for value in (start, end))
     one, other = _NUMBER.findall(start), _NUMBER.findall(end)
     if not one or len(one) != len(other) or _NUMBER.sub("\0", start) != _NUMBER.sub("\0", end):
         return None

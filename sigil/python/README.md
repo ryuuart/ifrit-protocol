@@ -2651,9 +2651,10 @@ no longer stated changes to what the declaration for every side gives it.
   Colours are mixed with each channel multiplied by its alpha, in sRGB, or
   in Oklab where either is written in `oklch()`, `lab()` or another of the
   wider functions. A value that is not stated is mixed as what it then is,
-  so `opacity=0` moves to and from nothing stated. A gradient and a colour,
-  a `mix_blend_mode`, a `font_family`, a length and `"auto"`, or a
-  percentage and a length neither of which is zero, have nothing between
+  so `opacity=0` moves to and from nothing stated, and a `font_style` of
+  `"normal"` as an oblique of `0deg`. A gradient and a colour,
+  a `mix_blend_mode`, a `font_family`, an italic and an oblique, a length and
+  `"auto"`, or a percentage and a length neither of which is zero, have nothing between
   them and change at once, or half way with
   `transition="1s allow-discrete"`. A name a kind of the sketch's own
   declares moves too, as the kind's even where a layout setting is called
