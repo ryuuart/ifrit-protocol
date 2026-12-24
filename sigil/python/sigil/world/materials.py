@@ -9,7 +9,7 @@ from sigil import _angle as angles
 from sigil import _native
 from sigil import compositor as composition
 from sigil._checked import endless, number
-from .values import Vector, _color, _hex, _linear, _numbers
+from .values import Vector, _brightness, _color, _hex, _linear, _numbers, _read_color
 
 __all__ = ["Material", "NORMALS", "Texture", "material", "texture"]
 
@@ -184,21 +184,21 @@ class Material:
         layers: dict = {}
         if self.specular != 1.0:
             layers["specular"] = self.specular
-        if _tint(self.specular_color) != (1.0, 1.0, 1.0):
+        if self.specular_color is not Material.specular_color and _tint(self.specular_color) != (1.0, 1.0, 1.0):
             layers["specular_color"] = _color(self.specular_color)
         if self.ior != 1.5:
             layers["ior"] = self.ior
-        if self.clearcoat > 0.0:
+        if self.clearcoat != 0.0:
             layers["clearcoat"] = {"factor": self.clearcoat, "roughness": self.clearcoat_roughness}
-        if self.transmission > 0.0 or self.diffuse_transmission > 0.0:
+        if self.transmission != 0.0 or self.diffuse_transmission != 0.0:
             layers["transmission"] = {
                 "factor": self.transmission, "diffuse": self.diffuse_transmission, "thickness": self.thickness,
                 "attenuation_distance": self.attenuation_distance,
                 "attenuation_color": _color(self.attenuation_color),
             }
-        if self.anisotropy > 0.0:
+        if self.anisotropy != 0.0:
             layers["anisotropy"] = {"strength": self.anisotropy, "rotation": self.anisotropy_rotation}
-        if _tint(self.sheen_color) != (0.0, 0.0, 0.0):
+        if self.sheen_color is not Material.sheen_color and _tint(self.sheen_color) != (0.0, 0.0, 0.0):
             layers["sheen"] = {"color": _color(self.sheen_color), "roughness": self.sheen_roughness}
         return layers
 
@@ -295,14 +295,16 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
       the mesh, which bends it by the ``ior``; white light has become
       ``attenuation_color`` after ``attenuation_distance`` of the body, so a
       body with no thickness colours nothing. ``diffuse_transmission`` lets the light
-      on its back out at its front with nothing seen through it, as paper does.
+      on its back out at its front in the surface's colour, with nothing seen
+      through it, as paper does.
     - ``anisotropy`` draws the shine out along one direction, as on brushed
       metal: the way the texture runs across the surface, turned
       anticlockwise by ``anisotropy_rotation``, in radians or as CSS text
       such as ``"45deg"``. The texture of a :func:`~sigil.world.sphere`
       runs round the point that faces the viewer.
     - ``sheen_color`` is the soft shine of fibres seen along the surface, as
-      on velvet, spread as widely as ``sheen_roughness`` says.
+      on velvet, spread as widely as ``sheen_roughness`` says, which is 1
+      unless given, where glTF has 0.
     - ``specular``, ``specular_color`` and ``ior`` are how strongly and in
       what colour a surface that is not metal mirrors what it faces head on.
     """
@@ -312,7 +314,6 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
                              "or a threshold from 0 to 1")
     else:
         alpha = float(alpha)
-    _color(color)
     if relief is not None and normal_texture is not None:
         raise ValueError("a surface is shaped by its relief or by its normal_texture: give one of the two")
     worn = lambda source: None if source is None else _as_texture(source)  # noqa: E731
@@ -320,21 +321,18 @@ def material(color="white", *, texture=None, emissive=None, emissive_strength: f
         metallic = 0.0 if metallic_texture is None else 1.0
     if roughness is None:
         roughness = 0.5 if roughness_texture is None else 1.0
-    return Material(color, worn(texture), emissive, float(emissive_strength), worn(emissive_texture),
-                    float(metallic), float(roughness), worn(roughness_texture), worn(metallic_texture),
+    return Material(_read_color(color), worn(texture), None if emissive is None else _read_color(emissive),
+                    _brightness("emissive_strength", emissive_strength, "times its colour"), worn(emissive_texture),
+                    _share("metallic", metallic), _share("roughness", roughness), worn(roughness_texture), worn(metallic_texture),
                     worn(relief), float(relief_depth), float(relief_shoulder), worn(normal_texture),
                     bool(unlit), bool(double_sided), alpha,
-                    specular=_share("specular", specular), specular_color=_read(specular_color),
-                    ior=number("ior", ior, "an index of refraction, 1 or more", least=1.0),
-                    clearcoat=_share("clearcoat", clearcoat),
-                    clearcoat_roughness=_share("clearcoat_roughness", clearcoat_roughness),
-                    transmission=_share("transmission", transmission),
-                    diffuse_transmission=_share("diffuse_transmission", diffuse_transmission),
-                    thickness=number("thickness", thickness, "a number of units, 0 or more", least=0.0),
-                    attenuation_distance=_attenuation(attenuation_distance),
-                    attenuation_color=_read(attenuation_color), anisotropy=_share("anisotropy", anisotropy),
-                    anisotropy_rotation=angles.read("anisotropy_rotation", anisotropy_rotation),
-                    sheen_color=_read(sheen_color), sheen_roughness=_share("sheen_roughness", sheen_roughness))
+                    **_layers_given(
+                        specular=specular, specular_color=specular_color, ior=ior, clearcoat=clearcoat,
+                        clearcoat_roughness=clearcoat_roughness, transmission=transmission,
+                        diffuse_transmission=diffuse_transmission, thickness=thickness,
+                        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color,
+                        anisotropy=anisotropy, anisotropy_rotation=anisotropy_rotation, sheen_color=sheen_color,
+                        sheen_roughness=sheen_roughness))
 
 
 _as_material = material
@@ -344,18 +342,30 @@ def _share(name: str, amount: float) -> float:
     return number(name, amount, "a number from 0 to 1", least=0.0, most=1.0)
 
 
-def _attenuation(distance: float) -> float:
-    distance = endless("attenuation_distance", distance)
+def _attenuation(name: str, distance: float) -> float:
+    distance = endless(name, distance)
     if not distance > 0.0:
         raise ValueError("a material's attenuation_distance is more than 0 units, or math.inf for a body that "
                          f"colours nothing, not {distance!r}")
     return distance
 
 
-def _read(color):
-    """A colour as it was given, once it is known to be one."""
-    _color(color)
-    return color
+#: How each setting past a surface's colour and shine is read, by its name.
+_LAYERS = {
+    **dict.fromkeys(("specular", "clearcoat", "clearcoat_roughness", "transmission", "diffuse_transmission",
+                     "anisotropy", "sheen_roughness"), _share),
+    **dict.fromkeys(("specular_color", "attenuation_color", "sheen_color"), lambda _, color: _read_color(color)),
+    "ior": lambda name, ior: number(name, ior, "an index of refraction, 1 or more", least=1.0),
+    "thickness": lambda name, units: number(name, units, "a number of units, 0 or more", least=0.0),
+    "attenuation_distance": _attenuation,
+    "anisotropy_rotation": angles.read,
+}
+
+
+def _layers_given(**given) -> dict:
+    """The settings of a material that are not left as they are unless given, each as it is read."""
+    left = material.__kwdefaults__
+    return {name: _LAYERS[name](name, value) for name, value in given.items() if value is not left[name]}
 
 
 def _tint(color) -> Vector:

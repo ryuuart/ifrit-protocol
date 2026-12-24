@@ -6,10 +6,11 @@ import pytest
 
 from sigil.painter import Painter
 from sigil.world import World, camera, lamp, lumens, material, scene, shape, sheet, sphere, sun
+from sigil.world.materials import Material
 
 #: Each amount of a material that is from 0 to 1.
 SHARES = ("clearcoat", "clearcoat_roughness", "transmission", "diffuse_transmission", "anisotropy", "sheen_roughness",
-          "specular")
+          "specular", "roughness", "metallic")
 
 
 def crossed(**look):
@@ -30,12 +31,21 @@ def test_a_materials_numbers_are_refused_by_name_where_they_describe_nothing():
     for refused in (0, -1, -math.inf, math.nan):
         with pytest.raises(ValueError, match="attenuation_distance"):
             material(attenuation_distance=refused)
-    for name in ("attenuation_color", "sheen_color", "specular_color"):
+    for name in ("color", "emissive", "attenuation_color", "sheen_color", "specular_color"):
         with pytest.raises(ValueError):
             material(**{name: "no colour"})
+        with pytest.raises(TypeError, match="a colour is CSS text, or three or four numbers"):
+            material(**{name: 5})
+    for refused in (-1, math.nan, math.inf):
+        with pytest.raises(ValueError, match="'emissive_strength' takes a finite number"):
+            material(emissive="white", emissive_strength=refused)
     assert material(anisotropy_rotation="90deg").anisotropy_rotation == pytest.approx(math.pi / 2)
     with pytest.raises(ValueError, match="'90' is not an angle for 'anisotropy_rotation'"):
         material(anisotropy_rotation="90")
+
+
+def test_a_material_made_of_nothing_given_is_the_plain_one():
+    assert vars(material()) == vars(Material())
 
 
 def test_a_material_changed_keeps_the_rest_of_what_it_is():
@@ -111,6 +121,16 @@ def test_a_clear_layer_shines_over_a_rough_surface(needs_device):
     bare = shown(kept, sphere(0.9, color="black", roughness=1.0), FRONT)
     coated = shown(kept, sphere(0.9, color="black", roughness=1.0, clearcoat=1, clearcoat_roughness=0.2), FRONT)
     assert coated.pixel(32, 32)[0] > bare.pixel(32, 32)[0] + 60
+    # In light dim enough that no shine is cut off at white.
+    dim = lamp((0, 0, 4), intensity=lumens(0.08 * WHITE, 3))
+
+    def shine(x, **coat):
+        return shown(kept, sphere(0.9, color="black", roughness=1.0, **coat), dim).pixel(x, 32)[0]
+
+    whole = shine(32, clearcoat=1, clearcoat_roughness=0.2)
+    assert shine(32) + 20 < shine(32, clearcoat=0.5, clearcoat_roughness=0.2) < whole - 20
+    # A rougher layer spreads its shine wider, and it is dimmer in the middle.
+    assert shine(32, clearcoat=1, clearcoat_roughness=0.6) < whole - 20
     # Taken off again, nothing of it is left.
     assert shown(kept, sphere(0.9, color="black", roughness=1.0, clearcoat=0), FRONT).rgba8() == bare.rgba8()
 
@@ -137,6 +157,11 @@ def test_what_is_behind_is_seen_through_a_surface_that_lets_light_through(needs_
     body = dict(transmission=1, thickness=2, attenuation_color="#ff0000", attenuation_distance=1)
     red, green, blue, _ = shown(kept, behind, sheet(1, 1, **body, **glass)).pixel(32, 32)
     assert red > 200 and green < 40 and blue < 40
+    # What comes through as much of the body as is stated has the colour that is stated.
+    white = sheet(9, 9, at=(0, 0, -1), color="white", unlit=True)
+    body = dict(transmission=1, ior=1.0, thickness=2, attenuation_color="#60c0ff", attenuation_distance=2)
+    red, green, blue, _ = shown(kept, white, sheet(1, 1, **body, **glass)).pixel(32, 32)
+    assert (red, green, blue) == pytest.approx((0x60, 0xC0, 0xFF), abs=4)
 
 
 def test_light_on_the_back_of_a_leaf_comes_out_at_its_front(needs_device):
@@ -157,6 +182,8 @@ def test_a_shine_is_drawn_out_the_way_it_is_told(needs_device):
     assert across == pytest.approx(up, abs=4)
     across, up, *_ = away(anisotropy=0.7)
     assert across > up + 40
+    # Drawn out less, it is spread less thin.
+    assert away(anisotropy=0.35)[0] > across + 20
     across, up, *_ = away(anisotropy=0.7, anisotropy_rotation="90deg")
     assert up > across + 40
     # Anticlockwise from the way the texture runs, which is to the right.
@@ -172,3 +199,6 @@ def test_velvet_shines_along_its_edge(needs_device):
     gained = [velvet.pixel(x, 32)[2] - bare.pixel(x, 32)[2] for x in (32, 32 + 24)]
     assert gained[1] > gained[0] + 10
     assert velvet.pixel(56, 32)[0] <= bare.pixel(56, 32)[0]
+    # The rougher the fibres, the further in from the edge they shine.
+    rougher = shown(kept, sphere(0.9, sheen_color="#0000ff", sheen_roughness=1.0, **ball), lit)
+    assert rougher.pixel(32, 32)[2] > velvet.pixel(32, 32)[2] + 10
