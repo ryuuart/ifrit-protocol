@@ -613,8 +613,8 @@ pub(crate) enum Breaking {
     /// The choosers of [`Wrap`], over the whole of each paragraph, for lines
     /// this wide.
     Chosen(f32),
-    /// The filling of a flow, which alone keeps room between lines and
-    /// paragraphs.
+    /// The filling of a flow, which keeps room between lines and paragraphs as
+    /// the choosers do and Parley does not.
     Filled,
 }
 
@@ -656,8 +656,10 @@ impl Paragraph {
     pub(crate) fn breaking(&self) -> Breaking {
         match self.width {
             Some(width) if self.wrap != Wrap::Wrap || self.hangs() || self.limits_hyphenated_lines() || self.bounds().is_some() => Breaking::Chosen(width),
-            _ if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) => Breaking::Filled,
-            _ => Breaking::Parley,
+            _ if self.paragraph_spacing == 0.0 && self.line_margin == (0.0, 0.0) => Breaking::Parley,
+            // A flow has no stretch for a line where there is no width.
+            Some(width) if width <= 0.0 => Breaking::Chosen(width),
+            _ => Breaking::Filled,
         }
     }
 

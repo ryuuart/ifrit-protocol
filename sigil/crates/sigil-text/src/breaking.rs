@@ -220,6 +220,17 @@ mod tests {
     }
 
     #[test]
+    fn a_text_with_room_between_its_lines_is_set_where_there_is_no_width() {
+        let fonts = &mut fonts();
+        let plain = paragraph("ab abcd", 0.0, Style::default());
+        let lines = plain.layout(fonts).lines.len();
+        for own in [Paragraph { paragraph_spacing: 4.0, ..plain.clone() }, Paragraph { line_margin: (1.0, 1.0), ..plain }] {
+            assert_eq!(own.layout(fonts).lines.len(), lines);
+            assert_eq!(ShapedParagraph::new(own).least_size(fonts).0, 24.0);
+        }
+    }
+
+    #[test]
     fn a_text_cut_short_is_as_narrow_as_all_of_it() {
         let fonts = &mut fonts();
         for (max_lines, text) in [(1, "aaa bbbbbbbb"), (1, "aaa bbbbbbbb c"), (2, "aaa bb bbbbbbbb")] {
