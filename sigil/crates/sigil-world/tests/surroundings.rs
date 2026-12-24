@@ -39,6 +39,9 @@ fn six_ways() -> Vec<u8> {
     })
 }
 
+/// What gives a world new pixels for its panorama.
+type Giving = Box<dyn Fn(&mut World)>;
+
 fn give(world: &mut World, name: &str, rgba: Vec<u8>) {
     world.set_texture(name, WIDE, WIDE / 2, rgba, Texel::Color).unwrap();
 }
@@ -230,7 +233,7 @@ fn an_environment_is_right_in_the_first_frame_and_in_the_one_its_pixels_change_i
     // Pixels set again on the name are seen in that frame, of the same size
     // and of another, as bytes and as a texture of the device.
     let (width, height) = (512, 256);
-    let mut panoramas: Vec<Box<dyn Fn(&mut World)>> = Vec::new();
+    let mut panoramas: Vec<Giving> = Vec::new();
     panoramas.push(Box::new(|world| give(world, "place", panorama(|_, y| if y < WIDE / 4 { GREEN } else { RED }))));
     panoramas.push(Box::new(move |world| {
         world.set_texture("place", width, height, [90, 160, 250, 255].repeat((width * height) as usize), Texel::Color).unwrap();
