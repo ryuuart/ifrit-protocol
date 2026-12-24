@@ -342,6 +342,94 @@ def test_an_element_described_again_takes_what_it_was_told_of_before_what_it_hol
     assert (tree.bounds("c")[3], tree.bounds("new")[3]) == (50, 50)
 
 
+def told_by_a_variable(mode):
+    """A variable that is a height and then a colour, and what takes it as the one and then as the other."""
+    taken = computed(lambda: bar("b", 5, background=var("x")) if mode() else bar("a", var("x"), **ENDING))
+    return box(taken, key="page", variables={"x": computed(lambda: "#ff0000" if mode() else 10)})
+
+
+def told_by_a_rule(mode):
+    """A rule that only a text takes no part of, there as what is of its class becomes a box or a text."""
+    return box(computed(lambda: text("words", key="a", classes="c") if mode() else bar("a", classes="c")), key="page",
+               stylesheet=computed(lambda: rule(".c", column_count=2) if mode() else None))
+
+
+def told_by_its_own_values(mode):
+    """A kept element that takes the variable for another of its own declarations."""
+    return box(box(bar("a", computed(lambda: 5 if mode() else var("x")),
+                       background=computed(lambda: var("x") if mode() else "#0000ff"))),
+               key="page", variables={"x": computed(lambda: "#ff0000" if mode() else 10)})
+
+
+@pytest.mark.parametrize("asked", [lambda tree: tree.paint(), lambda tree: tree.find("a"), lambda tree: tree.update(0)])
+@pytest.mark.parametrize("described", [told_by_a_variable, told_by_a_rule, told_by_its_own_values])
+def test_what_an_element_passes_down_and_what_takes_it_change_together(described, asked, instrument):
+    mode = signal(0)
+    tree = shown(described(mode), font_family=instrument)
+    tree.update(0)
+    for now in (1, 0, 1):
+        mode.set(now)
+        asked(tree)
+        tree.update(5 * now)
+        tree.update(5 * now + 2)
+        assert pixels(tree) == pixels(shown(described(mode), font_family=instrument))
+
+
+def test_an_element_is_set_to_what_only_the_children_that_are_about_to_come_can_take():
+    is_open = signal(False)
+    tree = shown(box(computed(lambda: bar("a", 5, background=var("x")) if is_open() else bar("a", var("x"))),
+                     key="page", variables={"x": 10}))
+    page = tree.find("page")
+    is_open.set(True)
+    page.set(variables={"x": "#ff0000"})
+    assert tree.find("a").own["background"] == "#ff0000" and tree.bounds("a")[3] == 5
+    with pytest.raises(TypeError, match="'background' takes a colour"):
+        page.set(variables={"x": 10})
+    assert tree.find("a").own["background"] == "#ff0000"
+
+
+def test_a_change_that_takes_an_element_and_what_it_holds_together_awaits_all_that_was_refused_in_it():
+    mode, fill = signal(0), signal("nonsense")
+
+    def described():
+        return box(computed(lambda: [bar("a", 5, background=var("x")), bar("b", 5, background=fill)] if mode()
+                            else bar("a", var("x"))),
+                   key="page", variables={"x": computed(lambda: "#ff0000" if mode() else 10)})
+
+    tree = shown(described())
+    before = pixels(tree)
+    mode.set(1)
+    with pytest.raises((TypeError, ValueError)):
+        tree.paint()
+    assert pixels(tree) == before
+    fill.set("#00ff00")
+    assert pixels(tree) == pixels(shown(described()))
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_what_is_on_its_way_out_does_not_keep_what_is_described_from_showing(live):
+    x, is_open = signal(10), signal(True)
+
+    def described():
+        child = box(bar("in", var("x")), key="leaving", **ENDING)
+        return box(when(is_open, lambda: child) if live else child if is_open() else None, bar("b"), key="page",
+                   variables={"x": x})
+
+    tree = shown(described())
+    tree.update(0)
+    is_open.set(False)
+    if not live:
+        tree.render(described())
+    tree.update(1)
+    leaving = tree.find("page").children[0]
+    x.set(20)
+    tree.update(1.5)
+    assert leaving.leaving and leaving.own["opacity"] == 0.5
+    x.set("#ff0000")
+    tree.update(1.75)
+    assert keys(tree, "page") == ["b"] and len(tree) == 3 and pixels(tree) == pixels(shown(described()))
+
+
 def test_what_a_live_child_brings_is_under_the_present_values_around_it_however_the_tree_is_asked():
     size, is_open = signal(10), signal(False)
     tree = shown(box(box(when(is_open, lambda: bar("new", var("size"), transition="height 1s linear"))),

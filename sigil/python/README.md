@@ -2653,6 +2653,11 @@ list that is the very one it held at its start or its end, is not looked
 into. An empty one keeps its place, so what comes stands between the same
 siblings.
 
+An element and what it holds are brought up together where they need it: a
+signal may turn a variable of the page from a number into a colour, or a rule,
+along with the child that takes it. What is on its way out and cannot take
+that goes at once.
+
 **Which element is which.** Within one live child, elements are matched as in
 any list: by `key`, or in order by kind. One with a `key` that comes back while
 it is leaving is the same element and turns back, and one without is another. No element is ever matched
