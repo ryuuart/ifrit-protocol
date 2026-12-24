@@ -861,7 +861,7 @@ class Tree:
     def _measured(self, placed: Placed, mounted: bool) -> None:
         """Asks a measured element's kind what its content's size depends on, and has it measured anew if that changed."""
         depends = placed.element.kind.depends(placed)
-        if mounted or depends != placed.depends:
+        if mounted or not (depends is placed.depends or clean.same(depends, placed.depends)):
             placed.depends, placed.state = depends, {}
             self.layout.remeasure(placed)
             self._stale = True

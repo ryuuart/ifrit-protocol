@@ -3,9 +3,10 @@
 import math
 from dataclasses import dataclass
 
+import numpy
 import pytest
 
-from sigil.elements import Layout, Place, Tree, box
+from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box
 
 
 class Placing(Layout):
@@ -88,3 +89,27 @@ def test_what_an_arrange_placed_before_it_raised_stands_there_once_it_has_arrang
     fresh = Tree(60, 60, layout=Placing(layout.places))
     fresh.render([box(key="a", fill="#00ff00")])
     assert painted(tree) == painted(fresh)
+
+
+def test_a_content_whose_size_depends_on_what_cannot_be_compared_is_measured_anew_whenever_it_is_stated():
+    class Plot(Kind):
+        name = "plot"
+        measured = True
+        declares = PAINT | {"data", "apart"}
+
+        def depends(self, placed):
+            return (placed.own["data"],) if placed.own.get("apart") else placed.own["data"]
+
+        def measure(self, placed, known_width, known_height, width, height):
+            data = placed.depends[0] if placed.own.get("apart") else placed.depends
+            return (float(data.max()), 10.0)
+
+    plot = Plot()
+    for apart in (False, True):
+        tree = Tree(100, 40, align_items="flex-start")
+        for data in ([1, 2], [3, 4], [3, 4], [5, 6, 7]):
+            described = Element(plot, data=numpy.array(data), apart=apart, key="a")
+            fresh = Tree(100, 40, align_items="flex-start")
+            for each in (tree, fresh):
+                each.render(described)
+            assert tree.bounds("a") == fresh.bounds("a") == (0, 0, max(data), 10)
