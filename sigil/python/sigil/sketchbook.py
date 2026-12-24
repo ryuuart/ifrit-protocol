@@ -157,11 +157,12 @@ def save(script, name: str | None = None, *, replace: bool = False) -> str:
     """Keeps a copy of a sketch file, and of what it imports from beside itself, and gives the copy's file.
 
     ``script`` is a file, a folder holding a file of its own name, or a
-    declared sketch class or :class:`sigil.Sketch` whose module is a file.
+    declared sketch, a function or a class, or its :class:`sigil.Sketch`, whose
+    module is a file.
     """
     if isinstance(script, Sketch) and script.path:
         script = script.path
-    elif isinstance(script, Sketch) or inspect.isclass(script):
+    elif isinstance(script, Sketch) or inspect.isclass(script) or inspect.isfunction(script):
         made = script.make if isinstance(script, Sketch) else script
         script = inspect.getsourcefile(made) if getattr(made, "__module__", None) in sys.modules else None
         if not script or not os.path.isfile(script):

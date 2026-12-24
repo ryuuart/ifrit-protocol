@@ -189,3 +189,14 @@ def test_a_watch_started_by_another_program_stops_when_its_input_ends(book):
     assert watch.poll() is None
     watch.stdin.close()
     assert watch.wait(timeout=20) == 0
+
+
+def test_a_sketch_that_is_a_function_is_kept_from_what_declares_it(book, tmp_path, monkeypatch):
+    (tmp_path / "page_of_mine.py").write_text(
+        "from sigil import sketch\nfrom sigil.elements import box\n@sketch(size=(8, 8))\ndef page():\n"
+        "    return box(background='#ff0000')\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    import page_of_mine
+
+    assert sketchbook.save(page_of_mine.page) == sketchbook.path("page_of_mine")
+    assert sigil.render("page_of_mine").pixel(5, 5) == (255, 0, 0, 255)
