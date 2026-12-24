@@ -29,7 +29,7 @@ import os
 from collections.abc import Mapping, Set
 from typing import Callable, Iterable, Iterator
 
-from . import _native
+from . import _files, _native
 from ._bound import bind
 from .color import css as color_text
 from .compositor import is_maker
@@ -377,10 +377,15 @@ class Page:
 
     @classmethod
     def from_html(cls, markup: str | os.PathLike, width: float, height: float) -> "Page":
-        """A page from HTML markup, or from the HTML file at a path."""
-        if not isinstance(markup, str) or (not markup.lstrip().startswith("<") and os.path.exists(markup)):
-            with open(markup, encoding="utf-8") as file:
-                markup = file.read()
+        """A page from HTML markup, or from the HTML file at a path, a relative one looked for beside the sketch's file first."""
+        if not isinstance(markup, str) or not markup.lstrip().startswith("<"):
+            try:
+                path = _files.find(markup)
+            except FileNotFoundError:
+                path = markup
+            if not isinstance(markup, str) or os.path.exists(path):
+                with open(path, encoding="utf-8") as file:
+                    markup = file.read()
         return cls(width, height, markup=markup)
 
     def stylesheet(self, css: str) -> None:

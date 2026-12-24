@@ -2583,9 +2583,11 @@ CSS has it, so an image of 40 by 20 alone in a `box` 120 wide is 120 by 60,
 and in a `row` 100 tall is 200 by 100. `align_self="flex-start"` on the
 image, or `align_items="flex-start"` on the box, leaves it 40 by 20. It
 shows a composition too, which has no size and so takes the room the
-element declares, and is made at that room's size. Anything else is refused
-where it is written: a file or an array is read with `sigil.io.image`, and a
-`Picture`, which has no size of its own, is shown by giving the graphics,
+element declares, and is made at that room's size. A picture file is given by
+its path, `image("harbour.jpeg")`, which starts from the sketch's own file; see
+*Data in and out*. Anything else is refused
+where it is written: an array is read with `sigil.io.image`, as is a file that a
+signal is to hold, and a `Picture`, which has no size of its own, is shown by giving the graphics,
 the tree or the page that drew it, or drawn in a `canvas`.
 Where the room an image has is not its source's shape, `object_fit` says what
 becomes of it, by CSS's names: `"fill"` stretches it
@@ -3632,7 +3634,9 @@ world.render(scene(star, vase, directional_light(), fit_camera(3)))
   `.gltf`), `.obj`, `.stl` or `.ply` as one, a glTF's where its scene
   places them, and none of their materials or movement. `size=3` centres
   it and makes it three units long. Compressed and sparse data are
-  refused by name
+  refused by name. The path starts from the sketch's own file, and the file
+  is read once for all that ask for it alike, as a picture's is; a `.gltf`,
+  which may name others, is read at every call
 
 A path's y runs down and a scene's up, so a solid stands the way its path
 looks, about the same origin: draw it round (0, 0) and it turns about its
@@ -5256,6 +5260,16 @@ format may also be named as a web page's canvas names it, `"image/png"`,
 `"image/jpeg"` or `"image/webp"`. A quality is from 0, the smallest, to 1;
 WebP at 1 keeps every pixel, the colour under a transparent one too, and
 JPEG holds no alpha, so what shows through is black.
+
+**A relative path starts from the sketch's own file.** `sigil.io.image("photo/harbour.jpeg")`
+is looked for in the folder the sketch's file is in, wherever the sketch was
+started from, and where there is none, from the working folder. The same holds
+for `sigil.elements.image`, `sigil.solids.read`, `sigil.video.Video` and
+`sigil.page.Page.from_html`, at the top of the file and in all that the sketch
+runs. Python's own `open` knows nothing of it. A file is read in the call that
+asks for it, once however many do, a save of the sketch in between included, and
+again by a call made after it has changed on disk. The pictures and the meshes
+asked for last are kept so, up to 256 MB of pixels and half a million points.
 
 A drawing is turned into an image by
 `sigil.render_cpu(graphics.finish(), width, height, pixel_ratio)`, whose

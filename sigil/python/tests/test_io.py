@@ -1,8 +1,10 @@
+import os
 from io import BytesIO
 
 import pytest
 
-from sigil import Graphics, Image, io, render_cpu
+from sigil import Graphics, Image, _files, io, loader, render_cpu
+from sigil.session import Session
 
 
 def test_images_cross_to_and_from_arrays_pillow_and_files(tmp_path):
@@ -183,3 +185,80 @@ def test_a_format_is_named_as_a_canvas_names_it_too():
         assert io.encode(source, f"image/{name}") == io.encode(source, f"IMAGE/{name.upper()}") == expected
     with pytest.raises(ValueError, match="'image/heic2' is not a format"):
         io.encode(source, "image/heic2")
+
+
+# -- files ---------------------------------------------------------------------
+
+
+def dyed(path, *pixel, written=0):
+    """Writes a picture of one colour, as if at a time of its own."""
+    io.save(Image.from_rgba8(2, 2, bytes([*pixel, 255]) * 4), path)
+    os.utime(path, (1_000_000 + written, 1_000_000 + written))
+    return path
+
+
+def test_twenty_images_of_one_file_read_it_once_and_again_when_it_has_changed(tmp_path, monkeypatch):
+    reads, read = [], io._bytes
+    monkeypatch.setattr(io, "_bytes", lambda path: reads.append(path) or read(path))
+    path = dyed(tmp_path / "dot.png", 255, 0, 0)
+    monkeypatch.chdir(tmp_path)
+    pictures = [io.image(named) for named in (path, str(path), "dot.png", "./dot.png") for _ in range(5)]
+    assert len(reads) == 1 and all(picture is pictures[0] for picture in pictures)
+    dyed(path, 0, 0, 255, written=5)
+    assert [io.image(path).pixel(0, 0) for _ in range(3)] == [(0, 0, 255, 255)] * 3 and len(reads) == 2
+    # One that cannot be read is not taken for one that was.
+    path.write_bytes(b"no picture")
+    for _ in range(2):
+        with pytest.raises(Exception, match="cannot identify|Pillow"):
+            io.image(path)
+    path.unlink()
+    with pytest.raises(FileNotFoundError):
+        io.image(path)
+
+
+def test_what_is_kept_of_files_is_what_was_asked_for_last_up_to_a_weight(tmp_path):
+    kept, reads = _files.Kept(10, len), []
+
+    def get(name, how=None):
+        path = tmp_path / name
+        return kept.get(str(path), lambda: reads.append(name) or path.read_bytes(), how)
+
+    for name, size in (("a", 4), ("b", 4), ("c", 4), ("huge", 50)):
+        (tmp_path / name).write_bytes(b"x" * size)
+    get("a"), get("b"), get("a"), get("c")
+    assert reads == ["a", "b", "c"]
+    # The one asked for longest ago made room.
+    get("a"), get("c"), get("b")
+    assert reads == ["a", "b", "c", "b"]
+    # Read in another way is another; and the last is kept whatever it weighs.
+    get("b", how="aloud"), get("huge"), get("huge")
+    assert reads == ["a", "b", "c", "b", "b", "huge"]
+
+
+@pytest.mark.parametrize("declared", ["""
+def shown():
+    return box(image("photo/dot.png", width=20, height=20))
+""", """
+class Shown:
+    def draw(self):
+        return box(image("photo/dot.png", width=20, height=20))
+"""], ids=["function", "class"])
+def test_a_relative_path_starts_from_the_sketchs_own_file_and_then_from_the_working_folder(tmp_path, monkeypatch, declared):
+    for folder in ("sketch/photo", "work/photo"):
+        (tmp_path / folder).mkdir(parents=True)
+    dyed(tmp_path / "sketch/photo/dot.png", 255, 0, 0)
+    dyed(tmp_path / "work/photo/dot.png", 0, 0, 255)
+    monkeypatch.chdir(tmp_path / "work")
+    source = "from sigil import io, sketch\nfrom sigil.elements import box, image\nTOP = io.image('photo/dot.png')\n@sketch(size=(20, 20))"
+    path = tmp_path / "sketch/shown.py"
+    path.write_text(source + declared)
+    read = loader.load(path)
+    assert read.namespace["TOP"].pixel(0, 0) == (255, 0, 0, 255)
+    assert Session(read).render().pixel(5, 5) == (255, 0, 0, 255)
+    # No sketch runs here, so the path is as it is anywhere in Python.
+    assert io.image("photo/dot.png").pixel(0, 0) == (0, 0, 255, 255)
+    (tmp_path / "sketch/photo/dot.png").unlink()
+    assert Session(loader.load(path)).render().pixel(5, 5) == (0, 0, 255, 255)
+    (tmp_path / "work/photo/dot.png").unlink()
+    with pytest.raises(FileNotFoundError, match="No such file beside the sketch, in .*sketch, nor in the working folder: 'photo/dot.png'"):
+        Session(loader.load(path)).render()

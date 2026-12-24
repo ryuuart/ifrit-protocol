@@ -9,10 +9,12 @@ class itself, or by a function a sketch writes round it.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Hashable, Iterable, Mapping
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias, Unpack
 
+from sigil import io
 from sigil.draw import Graphics
 from sigil.glyphs import Move, Piece
 from sigil.signals import Readable
@@ -178,12 +180,19 @@ def image(source: Any, *, key: Hashable | object = None, classes: Classes | obje
     keeps the source's shape. ``align_self="flex-start"`` on it, or
     ``align_items="flex-start"`` on the box, leaves it at the source's
     size. A composition has no size, and is made at that of the room the
-    element declares. A file or an array is read with
-    :func:`sigil.io.image`, and anything else is refused here.
+    element declares.
+
+    A picture file is given by its path, a relative one from the sketch's
+    own file: ``image("harbour.jpeg")``. It is read here, once however many
+    show it, and again by a call made after it has changed on disk. An array
+    is read with :func:`sigil.io.image`, and so is a file that a signal is
+    to hold; anything else is refused here.
     """
     place = owners._place
     if place is not None:
         place.making("image")
+    if isinstance(source, (str, os.PathLike)):
+        source = io.image(source)
     if source.__class__ in following.LIVE:
         made = _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
         return made if place is None else over(made)

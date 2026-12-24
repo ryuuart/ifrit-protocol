@@ -622,8 +622,8 @@ class _Image(Kind):
             raise TypeError("image() is not given a Picture, which has no size of its own to be shown at: give it the "
                             "graphics, the tree or the page that drew it, or draw it in "
                             "canvas(lambda graphics: graphics.draw(picture))")
-        raise TypeError(f"image() shows an Image, a maker or a composition, not {source!r}: a file or an array is read "
-                        f"with sigil.io.image")
+        raise TypeError(f"image() shows a picture file, an Image, a maker or a composition, not {source!r}: name "
+                        "a file where image(...) is called, and elsewhere read it, as an array is, with sigil.io.image")
 
     def check_content(self, content: Any) -> None:
         self.natural(content)

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sigil.signals import owner as owners
-from . import _native
+from . import _files, _native
 from . import compositor as composition
 from ._device import device, forget, has_device
 from .clock import Clock
@@ -370,7 +370,7 @@ class Session:
             _fewer_collections.hold()
             self._release = weakref.finalize(self, _fewer_collections.release)
         try:
-            with self._at_work():
+            with self._at_work(), _files.Within(self.sketch.path):
                 self._set_out()
         except BaseException as error:
             if self.sketch._is_function:
@@ -381,7 +381,7 @@ class Session:
             raise
 
     def _at_work(self) -> owners.At:
-        """What is open while the sketch's code may run: it says whose it is, a function's or that of none."""
+        """What is open while the sketch's code may run, beside its folder: it says whose it is, a function's or that of none."""
         return self.instance.at_work() if self.sketch._is_function else owners.At(None, None)
 
     def _set_out(self) -> None:
@@ -399,7 +399,7 @@ class Session:
         """Runs ``finish`` and lets the instance go."""
         if self.instance is not None:
             try:
-                with self._at_work():
+                with self._at_work(), _files.Within(self.sketch.path):
                     self._call("finish")
             finally:
                 self.instance = self._set_up = None
@@ -461,7 +461,7 @@ class Session:
     def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None) -> ComposedFrame:
         """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``."""
         self.start()
-        with self._at_work():
+        with self._at_work(), _files.Within(self.sketch.path):
             return self._composed(time, live, pixel_ratio)
 
     def _next(self, time: float, pixel_ratio: float | None, owed: bool) -> ComposedFrame | None:
@@ -472,7 +472,7 @@ class Session:
         there is one whatever it shows.
         """
         self.start()
-        with self._at_work():
+        with self._at_work(), _files.Within(self.sketch.path):
             self._turn(time)
             composed = None
             if owed or not self.sketch._is_function or self.instance.wants():

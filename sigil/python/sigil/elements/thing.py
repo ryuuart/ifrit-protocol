@@ -13,17 +13,19 @@ One that says what is said already is none.
 
 from __future__ import annotations
 
+import os
 import warnings
 from difflib import get_close_matches
 from typing import Any
 
+from sigil import io
 from sigil.signals import owner as owners
 from . import border, covering, element as elements, flowing, following, style, transition, variable
 from .clean import same
 from .element import Element
 from .held import held
 from .initial import initial
-from .kind import TEXT
+from .kind import IMAGE, TEXT
 from .layout import LAYOUT, BoxLayout, length
 from .placed import Placed
 from .selector import classes as class_names
@@ -249,6 +251,8 @@ class Thing(Element):
             value = value if isinstance(value, Span) else Span(value)
             if not value._follows:
                 value = elements._worded(value)
+        if element.kind is IMAGE and isinstance(value, (str, os.PathLike)):
+            value = io.image(value)
         if not elements._is_live(value):
             element.kind.check_content(value)
         return value

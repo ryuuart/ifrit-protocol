@@ -14,6 +14,7 @@ import sys
 import types
 
 from sigil.signals import owner as owners
+from . import _files
 from . import sketch as declaring
 from .sketch import Sketch
 
@@ -61,7 +62,7 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
         sys.path.insert(0, directory)
     top = owners.TopOfFile()
     try:
-        with owners.At(top, None):
+        with owners.At(top, None), _files.Within(path):
             exec(code, module.__dict__)
     finally:
         if added and directory in sys.path:

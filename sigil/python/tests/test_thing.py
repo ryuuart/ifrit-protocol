@@ -5,8 +5,8 @@ import warnings
 
 import pytest
 
-from sigil import Session, sketch
-from sigil.elements import Element, Kind, Shadow, Span, box, canvas, rule, text, var
+from sigil import Graphics, Image, Session, io, sketch
+from sigil.elements import Element, Kind, Shadow, Span, box, canvas, image, rule, text, var
 from sigil.signals import computed, each, signal, when
 
 RED, WHITE, BLACK = (255, 0, 0, 255), (255, 255, 255, 255), (0, 0, 0, 255)
@@ -103,7 +103,7 @@ def test_the_last_of_two_assignments_that_state_one_side_stands():
     assert (square.padding_left, square.padding_right) == (4, 4)
 
 
-def test_the_content_of_a_text_and_of_an_image_is_assigned():
+def test_the_content_of_a_text_and_of_an_image_is_assigned(tmp_path):
     session, word = held(lambda: text("a", font_size=20))
     narrow = word.bounds[2]
     word.content = "abcdef"
@@ -115,6 +115,11 @@ def test_the_content_of_a_text_and_of_an_image_is_assigned():
     assert word.bounds[2] == 0
     with pytest.raises(TypeError, match="None is nothing to show: write '' for no text"):
         word.content = None
+    session, shown = held(lambda: image(Graphics(3, 3)))
+    file = tmp_path / "six.png"
+    io.save(Image.from_rgba8(6, 4, bytes(96)), file)
+    shown.content = str(file)
+    assert shown.content.width == 6 and shown.bounds[2:] == (6, 4)
     _, square = held(box)
     with pytest.raises(AttributeError, match="a box shows nothing of its own: assign to what is in it"):
         square.content = "a"

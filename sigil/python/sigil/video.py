@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Protocol
 
-from . import _native
+from . import _files, _native
 from ._bound import bind
 from ._checked import number
 from ._device import device
@@ -63,7 +63,8 @@ class Video:
     takes hold in the next frame that shows the video, and it goes on from
     where it stands there.
 
-    The file is opened here, once, and refused here where there is none
+    A relative path is looked for beside the sketch's own file first, and
+    then from the working folder. The file is opened here, once, and refused here where there is none
     (``FileNotFoundError``) or it is no video that can be read
     (``ValueError``), and it is closed when nothing holds the video. A
     machine with no graphics device raises ``RuntimeError``.
@@ -72,7 +73,7 @@ class Video:
     def __init__(self, path: str | os.PathLike[str], *, loop: bool = False, playback_rate: float = 1.0,
                  current_time: float = 0.0, paused: bool = False):
         #: The file.
-        self.path = os.fspath(path)
+        self.path = _files.find(path)
         self._native = _native.Video(device(), self.path)
         bind(self, self._native)
         self._playback = _native.Playback(self._native.duration)
