@@ -84,8 +84,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let covered = across.y * down.y;
     if (covered <= 0.0) { return vec4<f32>(0.0); }
     // A tile that ends inside a pixel of its own ends at the last whole one.
-    let texels = clamp(floor(params.extent * frame.pixel_ratio + 0.01), vec2(1.0),
-                       vec2<f32>(textureDimensions(input0)));
+    let texels = clamp(floor(params.extent * frame.pixel_ratio + 0.01), vec2(1.0), vec2f(textureDimensions(input0)));
     let at = vec2<f32>(across.x, down.x) / size * texels;
     // Where many of the tile's pixels fall in one of these, it is read often enough to be their mean.
     let step = texels / size / frame.pixel_ratio;
