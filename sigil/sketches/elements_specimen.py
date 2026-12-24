@@ -16,8 +16,8 @@ EDIT THESE FIRST
 from math import pi
 
 from sigil import Graphics, kit, sketch
-from sigil.elements import (Element, Shadow, Tree, box, canvas, grid, image, linear, radial, row, span, sweep,
-                            text)
+from sigil.elements import (Element, Shadow, Tree, box, canvas, conic_gradient, grid, image, linear_gradient,
+                            radial_gradient, row, span, text)
 
 PALETTE = kit.PALETTE
 SOFT = Shadow(0, 6, 16, color="#000000cc")
@@ -66,18 +66,19 @@ SPECIMENS = [
      tile(background="#9fb6e855", border_radius=8, box_shadow=Shadow(6, 6, 6, color=PALETTE.warm))),
     ("round and into uneven corners", tile(border_radius=(20, 0), box_shadow=[SOFT, Shadow(blur=8, color="#ffffffaa", inset=True)])),
 
-    ("linear", tile(background=linear(PALETTE.warm, PALETTE.sky))),
-    ("linear 135deg, a stop at 0.6", tile(background=linear("135deg", (PALETTE.warm, 0.6), PALETTE.sky))),
+    ("linear", tile(background=linear_gradient(PALETTE.warm, PALETTE.sky))),
+    ("linear 135deg, a stop at 0.6", tile(background=linear_gradient("135deg", (PALETTE.warm, 0.6), PALETTE.sky))),
     ("linear to top right, any shape",
-     row(tile(width=30, background=linear("to top right", PALETTE.rose, PALETTE.cool)),
+     row(tile(width=30, background=linear_gradient("to top right", PALETTE.rose, PALETTE.cool)),
                                            tile(height=22,
-                                                background=linear("to top right", PALETTE.rose, PALETTE.cool)),
+                                                background=linear_gradient("to top right", PALETTE.rose, PALETTE.cool)),
                                            gap=6, align_items="center")),
-    ("radial", tile(background=radial(PALETTE.foreground, PALETTE.sky, PALETTE.background), border_radius=10)),
-    ("radial circle at left top", tile(background=radial(PALETTE.warm, PALETTE.rule, at="left top", shape="circle",
-                                                   size="farthest-side"))),
+    ("radial", tile(background=radial_gradient(PALETTE.foreground, PALETTE.sky, PALETTE.background), border_radius=10)),
+    ("radial circle at left top", tile(background=radial_gradient(PALETTE.warm, PALETTE.rule, at="left top",
+                                                                  shape="circle", size="farthest-side"))),
     ("sweep from 90deg", tile(width=44, border_radius=22,
-                              background=sweep(PALETTE.rose, PALETTE.warm, PALETTE.sky, PALETTE.rose, start="90deg"))),
+                              background=conic_gradient(PALETTE.rose, PALETTE.warm, PALETTE.sky, PALETTE.rose,
+                                                        start="90deg"))),
 
     ("rotate 20deg", tile(rotate="20deg")),
     ("scale 0.6", tile(scale=0.6)),
@@ -98,11 +99,11 @@ SPECIMENS = [
      row(tile(width=20), tile(display="none"), tile(width=20, background=PALETTE.warm), gap=4)),
 
     ("an image fills", image(DIAL, width=64, height=64)),
-    ("fit contain", image(DIAL, width=64, height=64, fit="contain", background=PALETTE.rule)),
-    ("fit cover", image(DIAL, width=64, height=64, fit="cover")),
-    ("fit none", image(DIAL, width=64, height=64, fit="none")),
-    ("cut to round corners", image(DIAL, width=64, height=64, fit="cover", border_radius=32)),
-    ("inside padding and a border", image(DIAL, width=80, height=64, fit="cover", border_radius=16, padding=6,
+    ("fit contain", image(DIAL, width=64, height=64, object_fit="contain", background=PALETTE.rule)),
+    ("fit cover", image(DIAL, width=64, height=64, object_fit="cover")),
+    ("fit none", image(DIAL, width=64, height=64, object_fit="none")),
+    ("cut to round corners", image(DIAL, width=64, height=64, object_fit="cover", border_radius=32)),
+    ("inside padding and a border", image(DIAL, width=80, height=64, object_fit="cover", border_radius=16, padding=6,
                                           border_width=2, border_color=PALETTE.foreground, background=PALETTE.rule)),
 
     ("text_shadow", text("Shadow", font_size=22, font_weight=700, text_shadow=Shadow(2, 2, color=PALETTE.rose))),

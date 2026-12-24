@@ -650,8 +650,8 @@ class BoxLayout(Layout):
         deepened, self._deepened = self._deepened, set()
         for placed in deepened:
             depth = _depth(placed)
-            if placed.place.z != depth:
-                placed.place = placed.place._replace(z=depth)
+            if placed.place.z_index != depth:
+                placed.place = placed.place._replace(z_index=depth)
                 changed.append(placed)
         return changed
 

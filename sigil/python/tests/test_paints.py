@@ -6,7 +6,7 @@ import re
 import pytest
 
 from sigil import Gradient, Graphics, Image, Path, render_cpu
-from sigil.elements import linear
+from sigil.elements import linear_gradient
 
 RED, GREEN, BLUE, WHITE = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (255, 255, 255, 255)
 
@@ -81,7 +81,7 @@ def test_a_source_draws_a_part_of_an_image_with_nothing_from_beside_it():
 def test_a_paint_that_cannot_be_used_is_refused_where_it_is_given():
     pen = Graphics(10, 10)
     for verb, give in (("fill", pen.fill), ("stroke", pen.stroke)):
-        for unusable in (linear("white", "black"), 7, Path.circle(0, 0, 1), {"color": "red"}):
+        for unusable in (linear_gradient("white", "black"), 7, Path.circle(0, 0, 1), {"color": "red"}):
             with pytest.raises(TypeError, match=re.escape(f"{verb}() takes a colour, ") + ".*" + re.escape(f"not {unusable!r}")):
                 give(unusable)
         with pytest.raises(ValueError, match="blurple"):
@@ -114,7 +114,7 @@ def test_what_lies_past_an_edge_is_said_in_the_same_words_by_a_gradient_a_patter
     stops = [(0, "black"), (1, "white")]
     for word in ("repeat", "reflect"):
         Gradient.linear(0, 0, 1, 0, stops, spread_method=word)
-        linear("90deg", "black", "white", spread_method=word)
+        linear_gradient("90deg", "black", "white", spread_method=word)
         strip().pattern(word)
         fills.tile(strip(), repeat=word)
 

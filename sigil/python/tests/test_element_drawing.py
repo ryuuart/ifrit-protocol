@@ -12,7 +12,7 @@ import pytest
 
 from sigil import _native
 from sigil.draw import Graphics
-from sigil.elements import Element, Kind, Tree, box, clean, image, linear, paint, row, sweep, text
+from sigil.elements import Element, Kind, Tree, box, clean, conic_gradient, image, linear_gradient, paint, row, text
 from sigil.elements.drawing import Drawing
 from sigil.painter import Painter
 from sigil.session import Frame
@@ -113,7 +113,7 @@ def over_a_line(graphics, placed):
 STEPS = [[paint.box, paint.content, paint.children], twice, not_at_all, faded, dashed, the_first_alone, one_by_one,
          [paint.fill("#406080"), over_a_line], [paint.children, paint.box], []]
 EFFECTS = {"filter": ["blur(2px)", "drop-shadow(2px 2px 2px #00000080)", "hue-rotate(40deg)"],
-           "backdrop_filter": ["invert(1)", "blur(2px)"], "mask_image": [linear("#000000", "#00000000")]}
+           "backdrop_filter": ["invert(1)", "blur(2px)"], "mask_image": [linear_gradient("#000000", "#00000000")]}
 
 
 # -- a run of changes ------------------------------------------------------------------------
@@ -567,7 +567,7 @@ def test_what_filters_what_is_beneath_it_finds_that_in_a_kind_that_paints_what_i
 
 def test_what_stands_on_a_turned_box_drawn_with_a_sweep_is_the_same_kept_and_new():
     def described(fill):
-        return box(box(width=20, height=20, background=sweep("#ff0000", "#0000ff")),
+        return box(box(width=20, height=20, background=conic_gradient("#ff0000", "#0000ff")),
                    box(width=9, height=9, background=fill), rotate="30deg", width=40, height=40)
 
     tree, afresh = Tree(60, 60), Tree(60, 60)
@@ -630,7 +630,8 @@ def test_a_part_that_is_not_marked_is_painted_as_it_was_kept(monkeypatch, part):
     name, before, after = DRAWN[part]
 
     def described(value):
-        shown = image(PICTURE, key="a", width=30, height=20, fit="contain", **{name: value}) if part == "CONTENT" else \
+        shown = image(PICTURE, key="a", width=30, height=20, object_fit="contain",
+                      **{name: value}) if part == "CONTENT" else \
             box(box(width=40, height=40, background="#ffffff"), key="a", width=20, height=20, overflow="hidden",
                 outline_width=2, outline_style="solid", **{name: value})
         return shown

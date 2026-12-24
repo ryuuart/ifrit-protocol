@@ -17,7 +17,7 @@ EDIT THESE FIRST
 
 from sigil import Gradient, Graphics, kit, sketch
 from sigil.compositor import shader
-from sigil.elements import Tree, box, grid, image, linear, paint, rule, text
+from sigil.elements import Tree, box, grid, image, linear_gradient, paint, rule, text
 from sigil.fills import checker, stripes
 from sigil.masks import mask
 
@@ -56,7 +56,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def draw_content(width: float, height: float) -> Tree:
     """A ramp of three colours, corner to corner, under a word."""
     tree = Tree(width, height, align_items="center", justify_content="center", font_family=kit.SANS,
-                background=linear("to bottom right", (1, 0.85, 0.2), (0.95, 0.32, 0.42), (0.35, 0.4, 0.98)))
+                background=linear_gradient("to bottom right", (1, 0.85, 0.2), (0.95, 0.32, 0.42), (0.35, 0.4, 0.98)))
     tree.render(text("MATTE", font_size=30, color=(1, 1, 1, 0.92)))
     return tree
 

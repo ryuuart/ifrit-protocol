@@ -5,7 +5,7 @@ import math
 import pytest
 
 from sigil import Graphics, color, compositor, render_cpu, world
-from sigil.elements import Shadow, box, linear, span, text
+from sigil.elements import Shadow, box, linear_gradient, span, text
 
 CLAY = (230, 212, 173)
 
@@ -24,7 +24,7 @@ def test_a_colour_written_from_0_to_255_is_refused_by_name_wherever_a_colour_is_
         (lambda: box(border_color=CLAY), "'border_color'"),
         (lambda: text("a", color=CLAY), "'color'"),
         (lambda: span("a", color=CLAY), "a span's 'color'"),
-        (lambda: linear(CLAY, "red"), "a stop"),
+        (lambda: linear_gradient(CLAY, "red"), "a stop"),
         (lambda: Shadow(0, 1, 2, color=CLAY), "a shadow's color"),
         (lambda: compositor.solid(CLAY), "a colour"),
         (lambda: world.material(CLAY), "a colour"),

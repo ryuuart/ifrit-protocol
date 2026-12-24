@@ -20,7 +20,7 @@ than the one that states it; on the element it says nothing, and what the
 rules state shows. What an element reads when it is written, a rule
 reads when it is written, so a wrong one is refused there, naming the
 selector; a value an element reads only when painted, such as an image's
-``fit``, is refused when painted, as the element's is. What an element
+``object_fit``, is refused when painted, as the element's is. What an element
 is given beside its declarations, such as its ``key``, is refused by a
 rule, saying what it is. So is how a text is broken, by a rule that names
 ``text``; one that names no kind may match an element that declares such a

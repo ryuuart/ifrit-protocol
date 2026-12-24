@@ -6,8 +6,8 @@ from collections.abc import Mapping
 import pytest
 
 from sigil import _native, signals
-from sigil.elements import (BoxSettings, Element, Kind, Shadow, Tree, box, canvas, column, grid, image, linear, row, rule, span,
-                            text, var)
+from sigil.elements import (BoxSettings, Element, Kind, Shadow, Tree, box, canvas, column, grid, image,
+                            linear_gradient, row, rule, span, text, var)
 from sigil.elements import element as making
 from sigil.elements.kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT
 from sigil.elements.kept import Kept
@@ -59,7 +59,7 @@ WIDE = signals.signal(3)
 NUMBERS = [0, 1, 2, 7.5, 0.0, -0.0, 1.0, True, False, None, "1em", "50%"]
 COLORS = ["#ff0000", "red", "currentcolor", (1, 0, 0), (1.0, 0.0, 0.0), None, var("a", "#00ff00"), 1, True, "no colour"]
 EDGES = ["1px solid #ff0000", "1em dashed", "1px solid no", 1, 1.0, True, 0, 0.0, -0.0, 2.5, None,
-         (1, "solid", "#ff0000"), [1, "solid", linear("#000000", "#ffffff")]]
+         (1, "solid", "#ff0000"), [1, "solid", linear_gradient("#000000", "#ffffff")]]
 GIVEN = {
     "key": ["a", 1, 1.0, True, None, (1, "a"), [1]],
     "classes": ["card", "card raised", "", None, ["card"], {"card"}, frozenset({"card", "raised"}), "1bad", 3,
@@ -69,7 +69,7 @@ GIVEN = {
     "transition": ["background 1s", "opacity 0.5s ease-in 1s, color 2s", None, "none 1s 1s 1s",
                    "background 1s cubic-bezier(0.1, 0, 0.5, 1)", ("background 1s", "font_size 2s"),
                    ["background 1s", "font_size 2s"]],
-    "transition_delay": ["1s", 1, True, None], "background": [*COLORS, linear("#000000", "#ffffff"), max],
+    "transition_delay": ["1s", 1, True, None], "background": [*COLORS, linear_gradient("#000000", "#ffffff"), max],
     "box_shadow": [Shadow(1, 1, 2), None, (Shadow(1, 1, 2), Shadow(2, 2, 0))], "opacity": NUMBERS, "font_size": NUMBERS,
     "color": COLORS, "letter_spacing": NUMBERS, "padding": NUMBERS, "width": [*NUMBERS, WIDE], "gap": NUMBERS,
     "stray": NUMBERS, "variables": [{"a": 1}, {}, None], "paint": [None, max, [max, min], 3],

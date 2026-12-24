@@ -4,7 +4,7 @@ import numpy
 import pytest
 
 from sigil import Gradient, glyphs
-from sigil.elements import Tree, Shadow, Stroke, box, linear, rule, span, text, var
+from sigil.elements import Tree, Shadow, Stroke, box, linear_gradient, rule, span, text, var
 
 from conftest import each_shown, pixels
 
@@ -41,8 +41,9 @@ def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_sp
     assert cast(text_stroke="4px #00ff00")[..., 1].sum() == 0
 
     for wrong, sentence in (((1, 2), "takes a width and a colour"), ("1px 2px red", "takes a width and a colour"),
-                            ("-1px red", "takes a width of zero or more"), (linear("red", "blue"), "takes a width"),
-                            (Stroke(linear("red", "blue"), 1), "not laid against a box"),
+                            ("-1px red", "takes a width of zero or more"),
+                            (linear_gradient("red", "blue"), "takes a width"),
+                            (Stroke(linear_gradient("red", "blue"), 1), "not laid against a box"),
                             (Stroke("red", 1, start=0.5), "takes no 'start'")):
         with pytest.raises((TypeError, ValueError), match=f"^'text_stroke'.*{sentence}"):
             text("a", text_stroke=wrong)

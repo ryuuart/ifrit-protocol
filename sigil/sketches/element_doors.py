@@ -16,7 +16,7 @@ import functools
 
 import sigil
 from sigil import Graphics, Path, filters, kit, sketch
-from sigil.elements import Shadow, Tree, box, canvas, grid, image, linear, text
+from sigil.elements import Shadow, Tree, box, canvas, grid, image, linear_gradient, text
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 262, 116
@@ -50,7 +50,7 @@ def draw_marks() -> sigil.Image:
 
 # What the declarations are written with.
 curve, marks, glow = draw_curve(), draw_marks(), functools.partial(filters.glow, radius=14, color=PALETTE.warm)
-fade, light = linear("to right", "black", "transparent"), linear("to right", "black", "white")
+fade, light = linear_gradient("to right", "black", "transparent"), linear_gradient("to right", "black", "white")
 edge = dict(border_radius=22, border_width=5, border_color=PALETTE.foreground,
             box_shadow=Shadow(6, 6, 0, color=PALETTE.cool))
 
@@ -76,7 +76,7 @@ FIGURES = [
 
     lambda: plate(mask_image=fade),
     lambda: plate(mask_image=light, mask_mode="luminance"),
-    lambda: plate(background=linear("45deg", PALETTE.warm, (PALETTE.rose, "18px"), spread_method="reflect")),
+    lambda: plate(background=linear_gradient("45deg", PALETTE.warm, (PALETTE.rose, "18px"), spread_method="reflect")),
     lambda: plate(background=f"repeating-radial-gradient(circle, {PALETTE.warm} 0 5px, {PALETTE.rose} 5px 10px)"),
 
     lambda: plate(corner_shape="squircle", **edge),
@@ -86,8 +86,8 @@ FIGURES = [
 
     lambda: along(),
     lambda: along(offset_rotate="0deg"),
-    lambda: image(marks, width=150, height=72, fit="contain", object_position="left"),
-    lambda: image(marks, width=150, height=72, fit="cover", image_rendering="pixelated"),
+    lambda: image(marks, width=150, height=72, object_fit="contain", object_position="left"),
+    lambda: image(marks, width=150, height=72, object_fit="cover", image_rendering="pixelated"),
 ]
 
 
@@ -98,7 +98,7 @@ def figure(call):
                text(kit.source(call), font_size=9.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
 
-@sketch(size=(1160, 736))
+@sketch(size=(1160, 748))
 class ElementDoors:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=24, gap=16, background=PALETTE.background,

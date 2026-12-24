@@ -258,8 +258,8 @@ class Showing:
         children = [child for child in placed.children if _painted(child) and not _affected(child)]
         if not children:
             return
-        if any(child.place.z for child in children):
-            children.sort(key=lambda child: child.place.z)
+        if any(child.place.z_index for child in children):
+            children.sort(key=lambda child: child.place.z_index)
         for child, (drawn, _) in zip(children, self.engine.changes([child._node for child in children])):
             laid = _laid(child, corner, blended, blurred)
             if child._drawn_in != drawn:

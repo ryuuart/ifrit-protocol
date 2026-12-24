@@ -4,7 +4,7 @@ import pytest
 import sigil
 from sigil import Graphics
 from sigil.compositor import shader, solid, stack
-from sigil.elements import Tree, box, image, linear
+from sigil.elements import Tree, box, image, linear_gradient
 from sigil.masks import mask
 from sigil.painter import Painter
 from sigil.session import Frame
@@ -69,10 +69,10 @@ def test_the_device_and_the_reference_mask_alike(needs_device):
 
 
 def test_a_gradient_is_a_mask_laid_over_the_whole_of_the_drawing():
-    alphas = drawn(mask(RED, linear("to right", "black", "transparent")), "cpu")[5, :, 3]
+    alphas = drawn(mask(RED, linear_gradient("to right", "black", "transparent")), "cpu")[5, :, 3]
     assert (numpy.diff(alphas) < 0).all() and alphas[0] > 245 and alphas[-1] < 10
     # Two stops at one place are an edge that wipes across it.
-    wiped = drawn(mask(RED, linear("to right", ("black", 0.25), ("transparent", 0.25))), "cpu")[5, :, 3]
+    wiped = drawn(mask(RED, linear_gradient("to right", ("black", 0.25), ("transparent", 0.25))), "cpu")[5, :, 3]
     assert (wiped[:9] == 255).all() and (wiped[11:] == 0).all()
 
 
@@ -118,7 +118,7 @@ def test_a_mask_made_afresh_every_frame_is_the_same_surface(needs_device):
         def draw(self):
             place = 0.2 + self.context.clock.time
             return stack(mask(RED, LIGHT, mode="luminance"),
-                         mask(RED, linear("to right", ("black", place), ("transparent", place))))
+                         mask(RED, linear_gradient("to right", ("black", place), ("transparent", place))))
 
     session = sigil.Session(Wiping, start=True)
     named = [sorted(session.run_to(time).surfaces) for time in (0.1, 0.2, 0.3)]
@@ -132,7 +132,8 @@ def test_what_cannot_be_masked_is_refused_by_name():
         (lambda: mask(fill, fill), ValueError, "neither the drawing nor its mask has a size"),
         (lambda: mask(RED, COVER, size=(0, 4)), ValueError, "has a size, and 0 by 4 is none"),
         (lambda: mask(RED, "word"), TypeError, "or a gradient, not 'word'"),
-        (lambda: mask(linear("red", "blue"), RED), TypeError, "a mask is made of drawings, images and compositions, not"),
+        (lambda: mask(linear_gradient("red", "blue"), RED), TypeError,
+         "a mask is made of drawings, images and compositions, not"),
     ]
     for made, kind, words in cases:
         with pytest.raises(kind, match=words):

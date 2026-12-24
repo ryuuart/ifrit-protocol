@@ -17,10 +17,10 @@ from math import sin
 
 from sigil import Path, kit, sketch
 from sigil.color import mix, with_alpha
-from sigil.elements import Shadow, Tree, box, grid, linear, paint, radial, rule, text
+from sigil.elements import Shadow, Tree, box, grid, linear_gradient, paint, radial_gradient, rule, text
 
 SLATE = (0.10, 0.13, 0.18)
-RAMP = linear("to bottom right", (0.28, 0.10, 0.38), (0.07, 0.28, 0.35))
+RAMP = linear_gradient("to bottom right", (0.28, 0.10, 0.38), (0.07, 0.28, 0.35))
 TINT = (0.10, 0.64, 0.96)
 
 STYLESHEET = [
@@ -41,12 +41,12 @@ def remark(words):
 def gel(height):
     """A pill of gel: light from under it, a recess and a lit edge, and a highlight across its upper half."""
     tint = partial(mix, TINT, space="srgb")
-    body = linear((tint("black", 0.82), 0), (tint("black", 0.52), 0.18), (tint("black", 0.22), 0.49), (TINT, 0.68),
-                  (tint((0.78, 0.96, 1), 0.52), 0.88), (tint("black", 0.60), 1))
-    glow = linear(("#ffffff00", 0.55), (with_alpha(tint("white", 0.86), 0.64), 0.865),
-                  (with_alpha(tint("white", 0.25), 0.154), 1))
-    vignette = radial("transparent", ("transparent", 0.37), ((0.015, 0.035, 0.08, 0.34), 0.67))
-    highlight = linear(((1, 1, 1, 0.9), 0.045), ("#ffffff00", 0.445))
+    body = linear_gradient((tint("black", 0.82), 0), (tint("black", 0.52), 0.18), (tint("black", 0.22), 0.49),
+                           (TINT, 0.68), (tint((0.78, 0.96, 1), 0.52), 0.88), (tint("black", 0.60), 1))
+    glow = linear_gradient(("#ffffff00", 0.55), (with_alpha(tint("white", 0.86), 0.64), 0.865),
+                           (with_alpha(tint("white", 0.25), 0.154), 1))
+    vignette = radial_gradient("transparent", ("transparent", 0.37), ((0.015, 0.035, 0.08, 0.34), 0.67))
+    highlight = linear_gradient(((1, 1, 1, 0.9), 0.045), ("#ffffff00", 0.445))
 
     def lens(across, down):
         return Path.rounded_rect(0.028 * across, 0.045 * down, 0.944 * across, 0.435 * down, 0.2175 * down)

@@ -1187,8 +1187,8 @@ class Tree:
             held = True
         if held:
             children = placed.children
-            if any(child.place.z for child in children):
-                children = sorted(children, key=lambda child: child.place.z)
+            if any(child.place.z_index for child in children):
+                children = sorted(children, key=lambda child: child.place.z_index)
             for child in reversed(children):
                 found = self._hit(child, x, y)
                 if found is not None:

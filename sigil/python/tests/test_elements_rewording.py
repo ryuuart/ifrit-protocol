@@ -6,9 +6,9 @@ from dataclasses import dataclass
 import pytest
 
 from sigil import _native
-from sigil.elements import (BoxLayout, BoxSettings, Element, Kind, Layout, Place, Shadow, Tree, box, linear, paint, row, rule,
-                            span, text, var)
-from sigil.elements.fill import Linear, Radial, Sweep
+from sigil.elements import (BoxLayout, BoxSettings, Element, Kind, Layout, Place, Shadow, Tree, box,
+                            linear_gradient, paint, row, rule, span, text, var)
+from sigil.elements.fill import ConicGradient, LinearGradient, RadialGradient
 from sigil.signals import signal
 
 from conftest import Lamp
@@ -73,7 +73,8 @@ def test_a_box_is_drawn_no_more_while_only_what_is_in_it_changes_and_again_once_
 
 def test_a_color_from_the_element_round_it_repaints_a_box_that_takes_it():
     def described(number, ink):
-        return box(card(f"words {number}", background=linear("currentcolor", "#00000000"), border_color="currentcolor"),
+        return box(card(f"words {number}", background=linear_gradient("currentcolor", "#00000000"),
+                        border_color="currentcolor"),
                    color=ink)
 
     tree = tree_of(*(described(number, "#ff0000") for number in range(4)))
@@ -85,7 +86,7 @@ def test_a_color_from_the_element_round_it_repaints_a_box_that_takes_it():
 def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every_painting(instrument):
     shade = ["#ff0000"]
 
-    class Shaded(Linear):
+    class Shaded(LinearGradient):
         def lay(self, width, height, ink=None):
             return (shade[0], None)
 
@@ -111,8 +112,9 @@ def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every
         assert shown(tree) == shown(tree_of(description, font_family=instrument)), name
 
 
-@pytest.mark.parametrize("make", (lambda stops, at: Linear(0.0, stops), lambda stops, at: Sweep(stops, 0.0, at),
-                                  lambda stops, at: Radial(stops, at, "circle", "farthest-side")))
+@pytest.mark.parametrize("make",
+                         (lambda stops, at: LinearGradient(0.0, stops), lambda stops, at: ConicGradient(stops, 0.0, at),
+                                  lambda stops, at: RadialGradient(stops, at, "circle", "farthest-side")))
 def test_a_fill_made_from_a_list_that_is_edited_later_stays_as_it_was_made(make):
     red, at = [1.0, 0.0, 0.0], [[0.5, True], [0.5, True]]
     stops = [[0.0, red], (1.0, "#00ff00")]

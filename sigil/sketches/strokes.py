@@ -13,7 +13,7 @@ EDIT THESE FIRST
 """
 
 from sigil import Path, kit, sketch
-from sigil.elements import Stroke, Tree, box, grid, linear, text
+from sigil.elements import Stroke, Tree, box, grid, linear_gradient, text
 
 PALETTE = kit.PALETTE
 WARM, COOL, ROSE, SKY, INK = PALETTE.warm, PALETTE.cool, PALETTE.rose, PALETTE.sky, PALETTE.foreground
@@ -35,7 +35,7 @@ STILL = [
     lambda: box(stroke=WARM, stroke_width=8, stroke_alignment="inside", border_radius=10),
     lambda: box(stroke=WARM, stroke_width=8, border_radius=10),
     lambda: box(stroke=WARM, stroke_width=8, stroke_alignment="outside", border_radius=10),
-    lambda: box(stroke=linear("to right", WARM, COOL), stroke_width=8, stroke_linejoin="round"),
+    lambda: box(stroke=linear_gradient("to right", WARM, COOL), stroke_width=8, stroke_linejoin="round"),
     lambda: box(border=(1, "solid", SKY), stroke=WARM, stroke_corners=10, stroke_width=4, border_radius=10),
 
     lambda: box(stroke=COOL, stroke_width=5, stroke_dasharray=(10, 6)),

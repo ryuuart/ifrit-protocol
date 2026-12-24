@@ -645,7 +645,7 @@ def test_a_box_layout_answers_the_elements_a_change_placed_otherwise_and_no_othe
     # A z_index alone is a different place too.
     tree.find("b").set(z_index=1)
     tree.lay_out()
-    assert [placed.key for placed in layout.answered] == ["b"] and tree.find("b").place.z == 1
+    assert [placed.key for placed in layout.answered] == ["b"] and tree.find("b").place.z_index == 1
 
     afresh = Tree(200, 100)
     afresh.render(described(first=15, lifted=1))

@@ -18,7 +18,7 @@ from math import radians
 from typing import Callable, NamedTuple
 
 from sigil import Gradient, color, fills, glyphs, motion, sketch, text as typeset
-from sigil.elements import Element, Tree, box, linear, radial, row, span, text
+from sigil.elements import Element, Tree, box, linear_gradient, radial_gradient, row, span, text
 from sigil.plot import axis, dots, line, plot, rules
 
 # When, then how wide, how tall and how many degrees leant both ways.
@@ -41,12 +41,12 @@ FACE = Gradient.linear(0, 0, 0, typeset.layout("x", **WORD).height, [(0, "#fffbf
 SLAB = "#4a2c26"
 
 GROUND = [
-    radial(("#00000000", 0.5), "#00000080"),
+    radial_gradient(("#00000000", 0.5), "#00000080"),
     Gradient.radial(WIDTH / 2, 250, 560, [(0, (1, 0.86, 0.68, 0.075)), (1, (1, 0.86, 0.68, 0))]),
-    linear(("#00000000", 0.15), (LIFT, 0.5), ("#00000000", 0.95)),
+    linear_gradient(("#00000000", 0.15), (LIFT, 0.5), ("#00000000", 0.95)),
     fills.grain(PAPER, amount=0.0175),
 ]
-FLOOR = radial("#000000cc", ("#0000004d", 0.55), "#00000000", size="closest-side")
+FLOOR = radial_gradient("#000000cc", ("#0000004d", 0.55), "#00000000", size="closest-side")
 
 
 def tint(wide: float, tall: float, lean: float) -> tuple[float, ...]:

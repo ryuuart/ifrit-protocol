@@ -6,18 +6,21 @@ from dataclasses import dataclass, field
 import numpy
 
 from sigil import _native, glyphs, sketch
-from sigil.elements import (BoxLayout, Layout, Place, Shadow, Tree, box, canvas, image, linear, radial, row, rule,
-                            span, text, var)
+from sigil.elements import (BoxLayout, Layout, Place, Shadow, Tree, box, canvas, image, linear_gradient,
+                            radial_gradient, row, rule, span, text, var)
 from sigil.painter import Painter
 from sigil.session import Frame, Session
 
 WIDTH, HEIGHT = 320, 240
 
 IMAGE = _native.Image.from_rgba8(4, 4, bytes(index * 37 % 256 for index in range(64)))
-FILLS = ["#203040", "#80202099", "#2080201a", "#c0c0f033", "#ffcc0080", linear("#ff0000", "#0000ff80"),
-         radial("#ffffff33", "#000000"), "currentcolor", [linear("#ff000080", "#0000ff00"), "#40a060"],
-         ["#ffffff20", "currentcolor", radial("#ffffff", "#00000000")], var("accent"), var("accent", "#808080"),
-         [linear("#00000080", "#ffffff00"), var("accent", "currentcolor")], linear("currentcolor", "#00000000")]
+FILLS = ["#203040", "#80202099", "#2080201a", "#c0c0f033", "#ffcc0080", linear_gradient("#ff0000", "#0000ff80"),
+         radial_gradient("#ffffff33", "#000000"), "currentcolor",
+         [linear_gradient("#ff000080", "#0000ff00"), "#40a060"],
+         ["#ffffff20", "currentcolor", radial_gradient("#ffffff", "#00000000")], var("accent"),
+         var("accent", "#808080"),
+         [linear_gradient("#00000080", "#ffffff00"), var("accent", "currentcolor")],
+         linear_gradient("currentcolor", "#00000000")]
 INKS = ["#e0e0e0", "#10101080", "#ff8800", "currentcolor", var("accent"), var("word", "#ff00ff")]
 VARIABLES = [{"accent": "#40c0a0"}, {"accent": "#c04080", "gutter": 6}, {"accent": None, "gutter": "0.5em"},
              {"accent": var("word", "#2060c0"), "word": "#f0e060"}, {"word": var("accent"), "faded": 0.6}, {}]
@@ -51,7 +54,7 @@ class Stacked(Layout):
         for index, child in enumerate(placed.children):
             settings = child.settings
             child.place = Place(4 * index, top, placed.place.width * 0.75, settings.tall, padding=(1, 1, 1, 1),
-                                z=settings.z_index or 0.0)
+                                z_index=settings.z_index or 0.0)
             top += settings.tall * 0.8
             self._inside(child)
 

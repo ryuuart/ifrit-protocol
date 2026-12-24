@@ -12,9 +12,9 @@ import pytest
 
 from sigil import Gradient, Graphics, Path, _native, io
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
-                            Stylesheet, Stroke, box, canvas, each, grid, image, linear, paint, radial, row, rule, span,
-                            sweep, text, var)
-from sigil.elements.fill import Linear
+                            Stylesheet, Stroke, box, canvas, conic_gradient, each, grid, image, linear_gradient, paint,
+                            radial_gradient, row, rule, span, text, var)
+from sigil.elements.fill import LinearGradient
 from sigil.filters import drop_shadow, glow
 from sigil.elements.span import STATES as SPAN_STATES
 from sigil.elements import ink, selector, style
@@ -193,10 +193,10 @@ def test_a_filter_read_from_text_refuses_to_be_written_into_as_every_element_wit
 
 
 def test_a_place_is_a_tuple_with_names():
-    place = Place(1, 2, 30, 40, z=1)
+    place = Place(1, 2, 30, 40, z_index=1)
     assert place == (1, 2, 30, 40, (0, 0, 0, 0), (0, 0, 0, 0), 1)
-    assert (place.x, place.y, place.width, place.height, place.z) == (1, 2, 30, 40, 1)
-    assert place._replace(z=0) == Place(1, 2, 30, 40) and Place() == (0, 0, 0, 0, (0, 0, 0, 0), (0, 0, 0, 0), 0)
+    assert (place.x, place.y, place.width, place.height, place.z_index) == (1, 2, 30, 40, 1)
+    assert place._replace(z_index=0) == Place(1, 2, 30, 40) and Place() == (0, 0, 0, 0, (0, 0, 0, 0), (0, 0, 0, 0), 0)
 
 
 def test_a_chain_of_elements_as_deep_as_a_sketch_nests_them_is_rendered_laid_out_and_painted():
@@ -545,63 +545,65 @@ def test_a_fill_is_laid_against_the_box_it_fills():
         (("#f00", 0.2), "#0f0", ("#00f", "80%"), "#fff"): ((0.2, "#f00"), (0.5, "#0f0"), (0.8, "#00f"), (1.0, "#fff")),
         (("#f00", 0.6), ("#0f0", 0.3), "#00f"): ((0.6, "#f00"), (0.6, "#0f0"), (1.0, "#00f")),
     }
-    assert {given: linear(*given).stops for given in stops} == stops
+    assert {given: linear_gradient(*given).stops for given in stops} == stops
     # A fill is a value: the same words are the same fill.
-    assert linear("90deg", "#f00", "#00f") == linear("to right", "#f00", "#00f") == Linear(math.pi / 2, stops=(
-        (0.0, "#f00"), (1.0, "#00f")))
-    assert box(background=linear("#f00", "#00f")) == box(background=linear("to bottom", "#f00", "#00f"))
+    assert linear_gradient("90deg", "#f00", "#00f") == linear_gradient("to right", "#f00", "#00f") == LinearGradient(
+        math.pi / 2, stops=((0.0, "#f00"), (1.0, "#00f")))
+    assert box(background=linear_gradient("#f00",
+                                          "#00f")) == box(background=linear_gradient("to bottom", "#f00", "#00f"))
 
     ends = ((0, 20), (50, 20), (99, 20))
-    assert near(colours(linear("to right", "#ff0000", "#0000ff"), ends), [red, half, blue])
-    assert near(colours(linear("#ff0000", "#0000ff"), ((50, 0), (50, 20), (50, 39))), [red, half, blue])
+    assert near(colours(linear_gradient("to right", "#ff0000", "#0000ff"), ends), [red, half, blue])
+    assert near(colours(linear_gradient("#ff0000", "#0000ff"), ((50, 0), (50, 20), (50, 39))), [red, half, blue])
     # Toward a corner the first and last colours reach the corners and the half way colour the other two,
     # whatever shape layout gave the box.
-    corner = linear("to bottom right", "#ff0000", "#0000ff")
+    corner = linear_gradient("to bottom right", "#ff0000", "#0000ff")
     assert near(colours(corner, ((0, 0), (99, 39), (99, 0), (0, 39))), [red, blue, half, half])
     assert near(colours(corner, ((0, 0), (39, 99), (39, 0), (0, 99)), width=40, height=100), [red, blue, half, half])
     # A stop's place holds its colour up to there.
-    assert near(colours(linear("to right", ("#ff0000", 0.5), "#0000ff"), ((25, 20), (48, 20))), [red, red])
+    assert near(colours(linear_gradient("to right", ("#ff0000", 0.5), "#0000ff"), ((25, 20), (48, 20))), [red, red])
 
     # An ellipse takes the box's proportions and a circle does not.
     centre_and_sides = ((50, 20), (99, 20), (50, 39), (75, 20), (50, 30))
-    assert near(colours(radial("#ff0000", "#0000ff", size="farthest-side"), centre_and_sides),
+    assert near(colours(radial_gradient("#ff0000", "#0000ff", size="farthest-side"), centre_and_sides),
                 [red, blue, blue, half, half])
-    assert near(colours(radial("#ff0000", "#0000ff", shape="circle", size="closest-side"),
+    assert near(colours(radial_gradient("#ff0000", "#0000ff", shape="circle", size="closest-side"),
                         ((50, 20), (70, 20), (50, 39), (60, 20))), [red, blue, blue, half])
-    assert near(colours(radial("#ff0000", "#0000ff", at="left top", shape="circle", size="farthest-side"),
+    assert near(colours(radial_gradient("#ff0000", "#0000ff", at="left top", shape="circle", size="farthest-side"),
                         ((0, 0), (99, 0), (50, 0))), [red, blue, half])
 
     # Round the centre, clockwise from straight up, or from where it is told to start.
     green, white = (0, 255, 0), (255, 255, 255)
     wheel = ("#ff0000", ("#00ff00", 0.25), ("#0000ff", 0.5), ("#ffffff", 0.75), "#ffffff")
-    assert near(colours(sweep(*wheel), ((51, 1), (98, 20), (50, 38), (2, 20))), [red, green, blue, white], within=24)
-    assert near(colours(sweep(*wheel, start="90deg"), ((98, 21), (50, 38), (2, 20), (50, 1))),
+    assert near(colours(conic_gradient(*wheel), ((51, 1), (98, 20), (50, 38), (2, 20))),
+                [red, green, blue, white], within=24)
+    assert near(colours(conic_gradient(*wheel, start="90deg"), ((98, 21), (50, 38), (2, 20), (50, 1))),
                 [red, green, blue, white], within=24)
 
     # The seam beneath: a function of the box's size that answers a paint.
     def across(width, height):
         return Gradient.linear(0, 0, width, 0, [(0, "#ff0000"), (1, "#0000ff")])
 
-    assert colours(across, ends) == colours(linear("to right", "#ff0000", "#0000ff"), ends)
+    assert colours(across, ends) == colours(linear_gradient("to right", "#ff0000", "#0000ff"), ends)
     # A fill laid against the box keeps to the box's rounded corners.
-    assert colours(radial("#ff0000", "#0000ff"), ((1, 1),), border_radius=12) == [(0, 0, 0)]
+    assert colours(radial_gradient("#ff0000", "#0000ff"), ((1, 1),), border_radius=12) == [(0, 0, 0)]
 
     with pytest.raises(ValueError, match="a gradient needs at least two stops"):
-        linear("to right", "#ff0000")
+        linear_gradient("to right", "#ff0000")
     with pytest.raises(ValueError, match="'to middle' is not a direction"):
-        linear("to middle", "#ff0000", "#0000ff")
+        linear_gradient("to middle", "#ff0000", "#0000ff")
     with pytest.raises(TypeError, match="a stop is a colour, or \\(colour, place\\), not 3"):
-        linear("#ff0000", 3)
+        linear_gradient("#ff0000", 3)
     with pytest.raises(ValueError, match="'30em' is not where a stop stands"):
-        linear(("#ff0000", "30em"), "#0000ff")
+        linear_gradient(("#ff0000", "30em"), "#0000ff")
     with pytest.raises(ValueError, match="'huge' is not how far a radial fill reaches"):
-        radial("#ff0000", "#0000ff", size="huge")
+        radial_gradient("#ff0000", "#0000ff", size="huge")
     with pytest.raises(ValueError, match="'square' is not a shape of a radial fill"):
-        radial("#ff0000", "#0000ff", shape="square")
+        radial_gradient("#ff0000", "#0000ff", shape="square")
 
 
 def test_several_fills_lie_the_first_on_top_each_blended_with_those_beneath_it():
-    red, half = "#ff0000", linear("to right", "#00ff00", ("#00ff00", 0.5), ("transparent", 0.5), "transparent")
+    red, half = "#ff0000", linear_gradient("to right", "#00ff00", ("#00ff00", 0.5), ("transparent", 0.5), "transparent")
 
     def both(**declared):
         """The colours of the two halves of a box over a blue ground."""
@@ -641,13 +643,14 @@ def test_several_fills_lie_the_first_on_top_each_blended_with_those_beneath_it()
     # As many colours as before are mixed each with its own; any other list takes the place of the one before.
     tree = Tree(40, 20)
     for now, fill, shown in ((0.0, [red, "#00ff00"], None), (1.0, ["#0000ff", "#00ff00"], None),
-                             (1.5, None, ((0.5, 0, 0.5, 1), (0, 1, 0, 1))), (9.0, [half] * 4, None), (9.5, None, (Linear,) * 4)):
+                             (1.5, None, ((0.5, 0, 0.5, 1), (0, 1, 0, 1))), (9.0, [half] * 4, None),
+                             (9.5, None, (LinearGradient,) * 4)):
         if fill is not None:
             tree.render(box(key="it", width=40, height=20, background=fill, transition="1s linear"))
         tree.update(now)
         if shown is not None:
             painted = tree.find("it").own["background"]
-            assert (tuple(map(type, painted)) if shown[0] is Linear else painted) == shown
+            assert (tuple(map(type, painted)) if shown[0] is LinearGradient else painted) == shown
     tree.render(box(key="it", width=40, height=20, background=red, transition="1s linear"))
     tree.update(10.0)
     assert tree.find("it").own["background"] == red
@@ -667,20 +670,21 @@ def test_stops_outside_zero_and_one_stand_where_they_are_written_as_css_lays_the
     # Red at -0.5 and blue at 1.5: the box shows the middle half of the colours between them.
     quarter, three_quarters, half = (191, 0, 64), (64, 0, 191), (128, 0, 128)
     beyond = (("#ff0000", -0.5), ("#0000ff", 1.5))
-    assert near(colours(linear("to right", *beyond), ((0, 30), (99, 30))), [quarter, three_quarters])
+    assert near(colours(linear_gradient("to right", *beyond), ((0, 30), (99, 30))), [quarter, three_quarters])
     # A radial fill runs from its centre, where the colour is that at zero, to beyond its edge.
     circle = dict(shape="circle", size="closest-side")
-    assert near(colours(radial(("#ff0000", -1), ("#0000ff", 1), **circle), ((50, 30),)), [half])
-    assert near(colours(radial("#ff0000", ("#0000ff", 2), **circle), ((50, 30), (80, 30))), [(255, 0, 0), half])
+    assert near(colours(radial_gradient(("#ff0000", -1), ("#0000ff", 1), **circle), ((50, 30),)), [half])
+    assert near(colours(radial_gradient("#ff0000", ("#0000ff", 2), **circle), ((50, 30), (80, 30))),
+                [(255, 0, 0), half])
     # Round the centre, the turn shows the stretch from zero to one.
-    assert near(colours(sweep(*beyond), ((51, 1),)), [quarter], within=6)
+    assert near(colours(conic_gradient(*beyond), ((51, 1),)), [quarter], within=6)
 
 
 def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration():
     tree = Tree(100, 100, font_size=10)
     sides = {f"border_{side}_{what}": value for side in ("top", "right", "bottom", "left")
              for what, value in (("color", "#0f0"), ("style", "double"))}
-    every = dict(background=[linear("#f00", "#00f"), "currentcolor"], background_blend_mode="screen, normal",
+    every = dict(background=[linear_gradient("#f00", "#00f"), "currentcolor"], background_blend_mode="screen, normal",
                  border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
                  border_color=("#0f0", (1, 0, 0), "currentcolor"), border_style="solid dashed", **sides,
                  outline_color="currentcolor", outline_style="dotted", outline_width="0.1em", outline_offset="-1em",
@@ -691,7 +695,7 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  border_shape=ROUND, opacity=0.5, mix_blend_mode="multiply", blur="0.2em", translate_x="50%",
                  translate_y="1em", rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],
-                 mask_image=linear("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"),
+                 mask_image=linear_gradient("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"),
                  corner_shape="bevel round", offset_path='path("M0 0 L50 0")', offset_distance="50%",
                  offset_rotate="reverse 45deg")
     assert every.keys() == PAINT
@@ -746,7 +750,8 @@ def test_siblings_are_painted_and_hit_in_the_order_of_their_z_index():
     assert pixels(tree).pixel(15, 10) == (255, 0, 0, 255) and tree.hit(15, 10) is tree.find("a")
     # It moves nothing, and it is the layout's depth for the element.
     assert tree.bounds("b") == (10, 0, 20, 20)
-    assert (tree.find("a").place.z, tree.find("a").settings.z_index, tree.find("b").place.z) == (1.0, "1", 0.0)
+    assert (tree.find("a").place.z_index, tree.find("a").settings.z_index,
+            tree.find("b").place.z_index) == (1.0, "1", 0.0)
 
     with pytest.raises(ValueError, match="on a box under BoxLayout: 'top' is not a value of 'z-index'"):
         tree.render(box(z_index="top"))
@@ -834,20 +839,21 @@ def test_an_image_is_fitted_to_the_room_its_element_has():
     dial = Graphics(40, 20)
     dial.clear("#336699")
     tree = Tree(60, 60)
-    tree.render(image(dial, key="shown", width=60, height=60, fit="contain"))
+    tree.render(image(dial, key="shown", width=60, height=60, object_fit="contain"))
     image_ = pixels(tree)
     # All of the source shows, as large as fits, with the room left over above and below it.
     assert tree.bounds("shown") == (0, 0, 60, 60)
     assert [image_.pixel(30, y)[3] for y in (5, 20, 40, 55)] == [0, 255, 255, 0]
 
     # A source that runs over its room is cut to it, and to its rounded corners.
-    tree.render(image(dial, width=60, height=60, fit="cover", padding=10, border_radius=30))
+    tree.render(image(dial, width=60, height=60, object_fit="cover", padding=10, border_radius=30))
     image_ = pixels(tree)
     assert [image_.pixel(x, y)[3] for x, y in ((30, 30), (30, 5), (12, 12), (5, 30))] == [255, 0, 0, 0]
 
-    with pytest.raises(ValueError, match="'fit' takes the way an image fits its box, one of fill, contain, cover, "
+    with pytest.raises(ValueError,
+                       match="'object_fit' takes the way an image fits its box, one of fill, contain, cover, "
                                          "none, not 'stretch'"):
-        image(dial, width=60, height=60, fit="stretch")
+        image(dial, width=60, height=60, object_fit="stretch")
 
 
 def test_a_tree_is_a_maker_a_session_shows():
@@ -956,7 +962,7 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
                 kind = child.element.kind
                 size = kind.measure(child, None, None, float("inf"), float("inf")) if kind.measured else (
                     child.settings.width, child.settings.height)
-                child.place = Place(index * self.step[0], index * self.step[1], *size, z=child.settings.lift)
+                child.place = Place(index * self.step[0], index * self.step[1], *size, z_index=child.settings.lift)
                 self.fan(child)
 
     fan = Fan((10, 5))
@@ -1311,7 +1317,7 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
     tree = Tree(200, 100)
     tree.render(box(key="a", width="50%", height=10, translate_x="50%", transform_origin=("0%", "100%")))
     assert tree.bounds("a") == (0, 0, 100, 10) and tree.find("a").transform == Transform.translate(50, 0)
-    laid = radial(("#000000", "20%"), "#ffffff", at=("25%", "75%"))
+    laid = radial_gradient(("#000000", "20%"), "#ffffff", at=("25%", "75%"))
     assert (laid.stops[0][0], laid.at) == (0.2, ((0.25, True), (0.75, True)))
 
     refused = {
@@ -1366,7 +1372,7 @@ def test_a_paint_or_type_declaration_a_span_or_a_shadow_given_what_is_not_a_leng
         lambda: Shadow(blur="soft"): "a shadow's blur is a length",
         lambda: Tree(100, 100, font_size="big"): "'big' is not a length for 'font_size'",
         # Where no type is, an em or a rem has nothing to be times.
-        lambda: radial("#000000", "#ffffff", at=("1em", "50%")): "'1em' is not a length for 'at'",
+        lambda: radial_gradient("#000000", "#ffffff", at=("1em", "50%")): "'1em' is not a length for 'at'",
         lambda: paint.shadow(Shadow("1em")): "a shadow a step paints is in units",
     }
     for call, sentence in refused.items():
@@ -1419,8 +1425,9 @@ def test_every_number_an_element_declares_out_of_its_range_is_refused_when_writt
         (lambda: box(border_radius=inf), "border_radius"), (lambda: box(border_radius=(1, nan)), "border_radius"),
         (lambda: box(transform_origin=(nan, 0)), "transform_origin"),
         (lambda: Shadow(nan, 0, 2), "x"), (lambda: Shadow(0, 0, 2, inf), "spread"),
-        (lambda: linear(("#f00", nan), "#00f"), "a stop"), (lambda: linear(nan, "#f00", "#00f"), "linear"),
-        (lambda: sweep("#f00", "#00f", start=inf), "start"),
+        (lambda: linear_gradient(("#f00", nan), "#00f"), "a stop"), (lambda: linear_gradient(nan, "#f00", "#00f"),
+                                                                   "linear_gradient"),
+        (lambda: conic_gradient("#f00", "#00f", start=inf), "start"),
         (lambda: box(classes="a", stylesheet=[rule(".a", padding=-1)]), "padding"),
         (lambda: rule(".a", font_size=-1), "font_size"),
     ]
@@ -1446,7 +1453,7 @@ def test_every_number_an_element_declares_out_of_its_range_is_refused_when_writt
         with pytest.raises(ValueError, match=f"'x' {beyond}"):
             Shadow(far)
         with pytest.raises(ValueError, match=f"'a stop' {beyond}"):
-            linear(("#f00", far), "#00f")
+            linear_gradient(("#f00", far), "#00f")
 
     # What CSS clamps is clamped: an opacity is read from 0 to 1.
     tree = Tree(100, 100)
@@ -1479,7 +1486,8 @@ def test_every_number_declaration_takes_what_python_reads_as_a_number_but_a_trut
             with pytest.raises(TypeError, match=f"'{name}' takes"):
                 Tree(100, 100).render(box(**{name: truth}))
     # A stop's place and a direction are numbers too.
-    assert linear(numpy.float32(0.5), ("#f00", Fraction(1, 4)), "#00f") == linear(0.5, ("#f00", 0.25), "#00f")
+    assert linear_gradient(numpy.float32(0.5), ("#f00", Fraction(1, 4)),
+                           "#00f") == linear_gradient(0.5, ("#f00", 0.25), "#00f")
 
     # A setting written as numpy's number and then otherwise is read again each time, as Python's is.
     tree = Tree(100, 100)
@@ -2101,7 +2109,7 @@ def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_w
     tree = Tree(100, 100,
                 stylesheet=[rule(".t", font_size=32, background="#ff0000", padding=4),
                             rule("row", flex_direction="column"),
-                                 rule("image", fit="cover")])
+                                 rule("image", object_fit="cover")])
     tree.render([text("a", key="own", classes="t", font_size=10, padding=2), text("a", key="ruled", classes="t"),
                  text("a", key="unsaid", classes="t", background=None, padding=None, font_size=None),
                  row(key="row"), image(Graphics(2, 2), key="image")])
@@ -2111,7 +2119,7 @@ def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_w
         "own": (10, "#ff0000", "2px"), "ruled": (32, "#ff0000", "4px"), "unsaid": (32, "#ff0000", "4px")}
     # The kind starts a row running across; a rule beats that, and is sorted by the kind as its own keywords are.
     assert found["row"].settings.flex_direction == "column"
-    assert found["image"].own == {"fit": "cover"}
+    assert found["image"].own == {"object_fit": "cover"}
 
 
 def test_a_rule_that_states_a_normal_line_height_takes_the_place_of_the_one_the_text_is_in(instrument):
@@ -2196,17 +2204,20 @@ def test_a_stop_of_a_gradient_may_be_the_elements_color_wherever_that_is_a_colou
         return box(width=10, height=10, color=ink, **declared)
 
     same = [f"{kind}-gradient(currentcolor, currentColor)" for kind in ("linear", "radial", "conic")]
-    same += [make("currentcolor", ("currentcolor", 1)) for make in (linear, radial, sweep)]
-    same += [radial(("currentcolor", -0.5), "currentcolor"), linear("currentcolor", ("#00ff00", "4px"))]
+    same += [make("currentcolor", ("currentcolor", 1)) for make in (linear_gradient, radial_gradient, conic_gradient)]
+    same += [radial_gradient(("currentcolor", -0.5), "currentcolor"),
+             linear_gradient("currentcolor", ("#00ff00", "4px"))]
     shown = each_shown([described("#00ff00", background=fill) for fill in same]
                        + [described((0, 1, 0), stroke=fill, stroke_width=20) for fill in same])
     assert [picture.pixel(5, 5) for picture in shown] == [lime] * (2 * len(same))
-    clear = each_shown([described("#00ff00", background="lime", mask_image=linear("currentcolor", "currentcolor")),
-                        described("#00ff0000", background="lime", mask_image=linear("currentcolor", "currentcolor"))])
+    clear = each_shown([described("#00ff00", background="lime",
+                                  mask_image=linear_gradient("currentcolor", "currentcolor")),
+                        described("#00ff0000", background="lime",
+                                  mask_image=linear_gradient("currentcolor", "currentcolor"))])
     assert [picture.pixel(5, 5) for picture in clear] == [lime, (0, 0, 0, 0)]
 
     # Kept from one frame to the next, it follows the element's colour.
-    fading = linear("currentcolor", "#0000ff")
+    fading = linear_gradient("currentcolor", "#0000ff")
     kept = Tree(10, 10)
     for ink in ("#ff0000", "#00ff00", "#00ff0080", "#ff0000"):
         assert kept.picture(described(ink, background=fading)).transcript() == \
@@ -2364,7 +2375,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
         (rule(".x", padd=3), box(classes="x"), "in the rule '.x': 'padd' is not something a box declares"),
         (rule(".x", padding="1ex"), box(classes="x"),
          "in the rule '.x': on a box under BoxLayout: '1ex' is not a value of 'padding'"),
-        (rule("*", fit="cover"), box(), "in the rule '\\*': 'fit' is not something a box declares"),
+        (rule("*", object_fit="cover"), box(), "in the rule '\\*': 'object_fit' is not something a box declares"),
         # The element's own setting is refused as it is without rules.
         (rule(".x", padding=2), box(classes="x", padd=1), "^'padd' is not something a box declares"),
     ]
@@ -2390,10 +2401,10 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
 
     # How an image fits its box is refused where it is written, as every other declaration is.
     picture = _native.Image.from_rgba8(1, 1, bytes(4))
-    with pytest.raises(ValueError, match="in the rule '.x': 'fit' takes the way an image fits its box"):
-        rule(".x", fit="squash")
-    with pytest.raises(ValueError, match="^'fit' takes the way an image fits its box"):
-        image(picture, fit="squash")
+    with pytest.raises(ValueError, match="in the rule '.x': 'object_fit' takes the way an image fits its box"):
+        rule(".x", object_fit="squash")
+    with pytest.raises(ValueError, match="^'object_fit' takes the way an image fits its box"):
+        image(picture, object_fit="squash")
 
 
 def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_other_is_refused_there_naming_it():
@@ -2404,7 +2415,7 @@ def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_oth
     # painted by all three; a fill laid against the box is the background's alone.
     colours = ["#ff0000", (1, 0, 0), [1, 0, 0], (1.0, 0.0, 0.0, 0.5), [numpy.float32(1), Fraction(0), 0, 1]]
     paints = colours + [("feed", 40, 40), ["feed", 40.0, 40.0], gradient, picture, maker]
-    taken = {"background": paints + [linear("#f00", "#00f"), lambda width, height: "#ff0000"],
+    taken = {"background": paints + [linear_gradient("#f00", "#00f"), lambda width, height: "#ff0000"],
              "border_color": paints, "color": paints}
     for name, values in taken.items():
         for value in values:
@@ -2417,8 +2428,8 @@ def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_oth
 
     # Anything else is refused where it is written, on an element, in a rule and through set, naming it.
     refused = {"background": [(1, 2), ("feed", "x", 40), [1, "a", 0], (True, 0, 0), object(), 5],
-               "border_color": [linear("#f00", "#00f"), lambda width, height: "#ff0000", (1, 2), object()],
-               "color": [radial("#f00", "#00f"), lambda width, height: "#ff0000", ("feed", 40, -1), object()]}
+               "border_color": [linear_gradient("#f00", "#00f"), lambda width, height: "#ff0000", (1, 2), object()],
+               "color": [radial_gradient("#f00", "#00f"), lambda width, height: "#ff0000", ("feed", 40, -1), object()]}
     for name, values in refused.items():
         for value in values:
             with pytest.raises((TypeError, ValueError), match=f"^'{name}' takes "):

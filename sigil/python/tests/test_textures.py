@@ -5,7 +5,7 @@ import pytest
 
 from sigil import Path, sketch
 from sigil.compositor import layer, shader, stack
-from sigil.elements import Shadow, Tree, box, image, linear, row, rule, text
+from sigil.elements import Shadow, Tree, box, image, linear_gradient, row, rule, text
 from sigil.painter import Names, Painter
 from sigil.session import Frame, Session
 
@@ -136,7 +136,7 @@ def scenes(family):
         found[f"{blend} around a part"] = (
             lambda number, blend=blend: [*cards(first={"background": ink(number)}),
                                          box(card("g", background="#c0804080", color="#f8f0e0", mix_blend_mode=blend),
-                                             padding=4, background=linear("#000000", "#303030"))], False)
+                                             padding=4, background=linear_gradient("#000000", "#303030"))], False)
     return found
 
 

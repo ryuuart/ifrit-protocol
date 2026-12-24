@@ -398,7 +398,7 @@ READ = {
     "underline": _truth,
     "strikethrough": _truth,
     "align": _align,
-    "fit": _fit,
+    "object_fit": _fit,
     "object_position": positions.origin,
     "image_rendering": _rendering,
     "variables": variable.stated,

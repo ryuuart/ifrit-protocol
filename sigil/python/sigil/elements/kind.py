@@ -576,7 +576,7 @@ class _Canvas(Kind):
 class _Image(Kind):
     """An image, or what a maker makes, fitted to the element's content.
 
-    ``fit`` says how, when the room is not the source's shape: ``fill``
+    ``object_fit`` says how, when the room is not the source's shape: ``fill``
     stretches the source over the room, and is what an image does
     unasked; ``contain`` shows all of it, as large as fits; ``cover``
     fills the room with it, cut where it runs over; ``none`` shows it at
@@ -593,7 +593,7 @@ class _Image(Kind):
     name = "image"
     measured = True
     _sets_out = True
-    declares = PAINT | {"fit", "object_position"}
+    declares = PAINT | {"object_fit", "object_position"}
 
     @staticmethod
     def natural(source) -> tuple[float, float]:
@@ -672,7 +672,7 @@ class _Image(Kind):
         if not isinstance(made, _native.Image):
             self._only_images(placed, source)
         natural, own = placed.depends, placed.own
-        x, y, width, height = self.fitted(own.get("fit", "fill"), natural, room,
+        x, y, width, height = self.fitted(own.get("object_fit", "fill"), natural, room,
                                           *([own["object_position"]] if "object_position" in own else ()))
         # The source is cut to the room only where it would show outside
         # it: where it runs over, or where the room is not a plain rectangle.

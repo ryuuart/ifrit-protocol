@@ -49,8 +49,8 @@ _LINED = frozenset({"stroke", "outline_color", "outline_style"})
 
 # The classes of values that say the same whenever they are asked, with a tuple of them. A path is among them since
 # an element holds a copy of its own. A function is not, nor a maker, nor a fill of an author's own class.
-_SETTLED = frozenset({str, int, float, bool, type(None), shadows.Shadow, laid.Linear, laid.Radial, laid.Sweep,
-                      _native.Gradient, _native.Image, _native.Pattern, _native.Path})
+_SETTLED = frozenset({str, int, float, bool, type(None), shadows.Shadow, laid.LinearGradient, laid.RadialGradient,
+                      laid.ConicGradient, _native.Gradient, _native.Image, _native.Pattern, _native.Path})
 
 # The kinds that never say they are volatile, and so are not asked.
 _STEADY = frozenset({type(_CONTAINER), type(TEXT)})
@@ -688,11 +688,11 @@ def _placing(placed) -> tuple:
     transform = (1.0, 0.0, 0.0, 1.0, place.x + across, place.y + down)
     hidden = not painting.shown(placed)
     if not own:
-        return (placed._node, transform, place.z, 1.0, "normal", 0.0, hidden)
+        return (placed._node, transform, place.z_index, 1.0, "normal", 0.0, hidden)
     moved = transforming.matrix(own, place.width, place.height, place.x, place.y)
     if moved is not None:
         transform = (Transform(transform) @ moved).coefficients
-    return (placed._node, transform, place.z, own.get("opacity", 1.0), own.get("mix_blend_mode", "normal"),
+    return (placed._node, transform, place.z_index, own.get("opacity", 1.0), own.get("mix_blend_mode", "normal"),
             own.get("blur", 0.0), hidden)
 
 

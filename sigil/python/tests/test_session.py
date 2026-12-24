@@ -8,7 +8,7 @@ import pytest
 import sigil
 from sigil import Graphics, Session, page, sketch
 from sigil.compositor import layer, previous, shader, solid, stack
-from sigil.elements import Tree, box, linear, row, rule, text, var
+from sigil.elements import Tree, box, linear_gradient, row, rule, text, var
 from sigil.session import _FewerCollections
 
 
@@ -126,7 +126,7 @@ def shows(size=(60, 40), **methods):
 def test_a_description_draw_returns_is_shown_as_a_tree_of_the_sketchs_own_would_show_it(instrument):
     stylesheet = [rule(":root", padding=6, gap=2), rule(".note", font_size=12, color=var("accent"))]
     given = {"nothing": {}, "a fill": dict(background="#102030"),
-             "a fill laid against the frame": dict(background=linear("red", "blue")),
+             "a fill laid against the frame": dict(background=linear_gradient("red", "blue")),
              "colour and type": dict(color="#ff8000", font_family=instrument, font_size=14),
              "a stylesheet": dict(stylesheet=stylesheet),
              "variables": dict(stylesheet=stylesheet, variables=dict(accent="#00ff00")),

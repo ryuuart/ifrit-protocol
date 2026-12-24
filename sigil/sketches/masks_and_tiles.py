@@ -14,7 +14,7 @@ EDIT THESE FIRST
 
 import sigil
 from sigil import Gradient, Graphics, Path, kit, shapes, sketch
-from sigil.elements import Tree, box, grid, image, linear, text
+from sigil.elements import Tree, box, grid, image, linear_gradient, text
 from sigil.fills import frame, region, tile
 from sigil.masks import mask
 
@@ -82,7 +82,7 @@ FIGURES = [
     lambda: picture,
     lambda: mask(picture, word),
     lambda: mask(picture, word, invert=True),
-    lambda: mask(picture, linear("black", "white"), mode="luminance"),
+    lambda: mask(picture, linear_gradient("black", "white"), mode="luminance"),
 
     lambda: tile(leaf),
     lambda: tile(leaf, repeat="repeat-x"),
@@ -97,13 +97,13 @@ FIGURES = [
     lambda: sheet,
     lambda: frame(sheet, 2, columns=4),
     lambda: tile(region(sheet, 48, 0, 48, 48), size=24),
-    lambda: mask(picture, linear("to right", ("black", 0.4), ("transparent", 0.7))),
+    lambda: mask(picture, linear_gradient("to right", ("black", 0.4), ("transparent", 0.7))),
 ]
 
 
 def figure(call):
     """What a call answers, over the call, on a ground that shows where it is clear."""
-    shown = image(call(), width=WIDTH, height=HEIGHT, fit="contain")
+    shown = image(call(), width=WIDTH, height=HEIGHT, object_fit="contain")
     return box(box(shown, height=HEIGHT, background=PALETTE.cell, overflow="hidden"),
                text(kit.source(call), font_size=9.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 

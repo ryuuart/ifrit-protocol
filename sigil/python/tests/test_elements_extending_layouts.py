@@ -48,7 +48,8 @@ def test_an_arrange_that_answers_what_is_no_placed_element_is_refused_naming_the
 
 @pytest.mark.parametrize("place, error", [
     ((0, 0, 5, 5), TypeError), (None, TypeError), (Place("1", 0, 5, 5), TypeError), (Place(0, 0, 5, 5, padding=2), TypeError),
-    (Place(math.nan, 0, 5, 5), ValueError), (Place(0, 0, math.inf, 5), ValueError), (Place(0, 0, 5, 5, z=math.nan), ValueError),
+    (Place(math.nan, 0, 5, 5), ValueError), (Place(0, 0, math.inf, 5), ValueError),
+    (Place(0, 0, 5, 5, z_index=math.nan), ValueError),
     (Place(0, 0, 5, 5, border=(1, 1)), ValueError), (Place(0, 0, 5, 5, padding=(0, 0, math.nan, 0)), ValueError)])
 @pytest.mark.parametrize("answers", [None, lambda root: root.children])
 def test_a_place_that_is_not_one_of_finite_numbers_is_refused_naming_the_layout_and_the_element(place, error, answers):
@@ -139,7 +140,7 @@ def test_a_layout_told_an_element_was_stated_reads_there_all_it_was_stated_with(
 
         def stated(self, placed, before):
             placed.handle = Place(0, 0, 100 * placed.own.get("opacity", 1), placed.inherited["font_size"],
-                                  z=len(placed.shows or ""))
+                                  z_index=len(placed.shows or ""))
 
         def arrange(self, root, width, height):
             root.place = Place(0, 0, width, height)
@@ -154,7 +155,7 @@ def test_a_layout_told_an_element_was_stated_reads_there_all_it_was_stated_with(
             each.lay_out()
         expected = (0, 0, 100 * opacity, 24 if size == "1.5rem" else size)
         assert tree.bounds("a") == fresh.bounds("a") == expected
-        assert tree.find("a").place.z == fresh.find("a").place.z == len(words)
+        assert tree.find("a").place.z_index == fresh.find("a").place.z_index == len(words)
     # So it is of what is on its way, at each time the tree is told, and of what a mounted element is set to.
     tree.render(text("", key="a", font_size=30, opacity=0, transition="1s linear"))
     for time, wide in ((0.0, 100), (0.5, 50), (1.0, 0)):

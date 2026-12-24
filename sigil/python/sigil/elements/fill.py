@@ -5,11 +5,11 @@ surface's units, measured from the box's top left corner. A fill made here
 is laid against the box itself: it is worked out when the box is painted,
 from the size layout gave it, the way CSS lays a gradient::
 
-    box(background=linear("#ff5a4e", "#5ad1ff"))                    # down the box
-    box(background=linear("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
-    box(background=linear("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
-    box(background=radial("#ffffff", "#101820"))                    # out from the centre to the corners
-    box(background=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
+    box(background=linear_gradient("#ff5a4e", "#5ad1ff"))                    # down the box
+    box(background=linear_gradient("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
+    box(background=linear_gradient("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
+    box(background=radial_gradient("#ffffff", "#101820"))                    # out from the centre to the corners
+    box(background=conic_gradient("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
 
 A stop is a colour, ``"currentcolor"`` being the colour of the element, or
 ``(colour, place)`` with the place a number, 0 where the colours start and
@@ -18,15 +18,15 @@ between the ones beside them, the first at 0 and the last at 1. A place before 0
 written, as in CSS: the box shows the colours from 0 to 1 of a gradient
 that runs on beyond them, and a radial fill shows its colours past 1
 where the box reaches past its edge. A place may be a length too, such as
-``"12px"``, that far along the line, or for :func:`sweep` an angle.
+``"12px"``, that far along the line, or for :func:`conic_gradient` an angle.
 
 ``spread_method`` says what lies before the first stop and past the last,
 in SVG's words: ``"pad"`` carries their colours on, ``"repeat"`` begins
 the stops again, as CSS's repeating gradients do, and ``"reflect"`` runs
 them back and forth::
 
-    box(background=linear("45deg", "#ff5a4e", ("#ff5a4e", "8px"), ("#101820", "8px"), ("#101820", "16px"),
-                    spread_method="repeat"))
+    box(background=linear_gradient("45deg", "#ff5a4e", ("#ff5a4e", "8px"), ("#101820", "8px"), ("#101820", "16px"),
+                               spread_method="repeat"))
 
 :func:`css` reads the same fills from CSS's own text, such as
 ``"repeating-linear-gradient(45deg, red 0 8px, navy 8px 16px)"``, and a
@@ -54,7 +54,8 @@ from sigil._stops import Stops, _along, _from_zero, _inked, _once_round, _spanne
 from sigil.geometry import Transform
 from .held import held
 
-__all__ = ["Linear", "Radial", "Sweep", "css", "linear", "listed", "radial", "sweep"]
+__all__ = ["ConicGradient", "LinearGradient", "RadialGradient", "conic_gradient", "css", "linear_gradient", "listed",
+           "radial_gradient"]
 
 #: What lies past a gradient's first and last stops.
 SPREADS = ("pad", "repeat", "reflect")
@@ -77,7 +78,7 @@ def _toward(value) -> float | str | None:
     if isinstance(value, bool):
         return None
     if not isinstance(value, str):
-        return lengths.number("linear", value, "an angle") if hasattr(value, "__float__") else None
+        return lengths.number("linear_gradient", value, "an angle") if hasattr(value, "__float__") else None
     text = value.strip()
     if text.startswith("to "):
         sides = text[3:].split()
@@ -87,7 +88,7 @@ def _toward(value) -> float | str | None:
             return _CORNERS[frozenset(sides)]
         raise ValueError(f"'{value}' is not a direction: write 'to' and a side or a corner, such as 'to top right'")
     if angles._is_angle(text):
-        return angles.read("linear", text)
+        return angles.read("linear_gradient", text)
     return None
 
 
@@ -95,12 +96,12 @@ def _hold(fill) -> None:
     """Has a fill just made hold its stops, and the point it is laid round, in tuples: a list stays the sketch's to edit."""
     object.__setattr__(fill, "stops", tuple([(place, colour if isinstance(colour, str) else tuple(colour))
                                              for place, colour in fill.stops]))
-    if not isinstance(fill, Linear):
+    if not isinstance(fill, LinearGradient):
         object.__setattr__(fill, "at", held(fill.at))
 
 
 @dataclass(frozen=True)
-class Linear(Laid):
+class LinearGradient(Laid):
     """Colours along a line through the box's centre, reaching the corners at its two ends."""
 
     #: The way the line runs: an angle clockwise from straight up, or the
@@ -131,7 +132,7 @@ class Linear(Laid):
 
 
 @dataclass(frozen=True)
-class Radial(Laid):
+class RadialGradient(Laid):
     """Colours outward from a point in the box."""
 
     stops: Stops
@@ -177,7 +178,7 @@ class Radial(Laid):
 
 
 @dataclass(frozen=True)
-class Sweep(Laid):
+class ConicGradient(Laid):
     """Colours round a point in the box, clockwise from an angle that is straight up at zero."""
 
     stops: Stops
@@ -194,7 +195,7 @@ class Sweep(Laid):
         # a whole turn, so the colours are laid from there and the paint is
         # turned to where they start.
         turned = Transform.translate(x, y) @ Transform.rotate(self.start - math.pi / 2) @ Transform.translate(-x, -y)
-        # The turn shows the colours from 0 to 1 of a sweep that runs on past them to the first and last stops.
+        # The turn shows the colours from 0 to 1 of a gradient that runs on past them to the first and last stops.
         low, high, stops = _spanned(stops, self.spread_method)
         if low == high:
             return (stops[-1][1], None)
@@ -202,7 +203,7 @@ class Sweep(Laid):
                                        spread_method=self.spread_method), turned)
 
 
-def linear(*parts, spread_method: str = "pad") -> Linear:
+def linear_gradient(*parts, spread_method: str = "pad") -> LinearGradient:
     """Colours along a line through the box, as CSS's ``linear-gradient`` lays them.
 
     The first part may say which way the line runs: an angle clockwise
@@ -216,8 +217,8 @@ def linear(*parts, spread_method: str = "pad") -> Linear:
     spread_method = _spread(spread_method)
     toward = _toward(parts[0]) if parts else None
     if toward is None:
-        return Linear(math.pi, _stops(parts, inked=True), spread_method)
-    return Linear(toward, _stops(parts[1:], inked=True), spread_method)
+        return LinearGradient(math.pi, _stops(parts, inked=True), spread_method)
+    return LinearGradient(toward, _stops(parts[1:], inked=True), spread_method)
 
 
 def _spread(value: str) -> str:
@@ -226,8 +227,8 @@ def _spread(value: str) -> str:
     return value
 
 
-def radial(*stops, at="center", shape: str = "ellipse", size: str = "farthest-corner",
-           spread_method: str = "pad") -> Radial:
+def radial_gradient(*stops, at="center", shape: str = "ellipse", size: str = "farthest-corner",
+                    spread_method: str = "pad") -> RadialGradient:
     """Colours outward from a point, as CSS's ``radial-gradient`` lays them.
 
     ``at`` is the point, written as ``transform_origin`` is: two parts,
@@ -235,24 +236,26 @@ def radial(*stops, at="center", shape: str = "ellipse", size: str = "farthest-co
     proportions, or ``"circle"``. ``size`` says where the last colour is
     reached: the ``closest-side`` or ``farthest-side`` of the box, or its
     ``closest-corner`` or ``farthest-corner``. ``spread_method`` is as
-    :func:`linear` takes it.
+    :func:`linear_gradient` takes it.
     """
     if shape not in SHAPES:
         raise ValueError(f"'{shape}' is not a shape of a radial fill: use {' or '.join(SHAPES)}")
     if size not in SIZES:
         raise ValueError(f"'{size}' is not how far a radial fill reaches: use {', '.join(SIZES)}")
-    return Radial(_stops(stops, inked=True), _point(at), shape, size, _spread(spread_method))
+    return RadialGradient(_stops(stops, inked=True), _point(at), shape, size, _spread(spread_method))
 
 
-def sweep(*stops, start=0.0, at="center", spread_method: str = "pad") -> Sweep:
+def conic_gradient(*stops, start=0.0, at="center", spread_method: str = "pad") -> ConicGradient:
     """Colours round a point, as CSS's ``conic-gradient`` lays them.
 
     ``start`` is the angle the first colour stands at, clockwise from
     straight up, written as a turn is; ``at`` is the point, written as
     ``transform_origin`` is. A stop's place may be an angle from there,
-    such as ``"90deg"``. ``spread_method`` is as :func:`linear` takes it.
+    such as ``"90deg"``. ``spread_method`` is as :func:`linear_gradient`
+    takes it.
     """
-    return Sweep(_stops(stops, turning=True, inked=True), angles.read("start", start), _point(at), _spread(spread_method))
+    return ConicGradient(_stops(stops, turning=True, inked=True), angles.read("start", start), _point(at),
+                         _spread(spread_method))
 
 
 def _point(value) -> tuple:
@@ -286,11 +289,11 @@ def css(text: str) -> Laid | None:
         if kind == "linear":
             head = " ".join(parts[0])
             toward = [head] if parts[0][0] == "to" or angles._is_angle(head) else ["0rad"] if head == "0" else []
-            return linear(*toward, *_listed(parts[len(toward):]), spread_method=spread_method)
+            return linear_gradient(*toward, *_listed(parts[len(toward):]), spread_method=spread_method)
         head = parts[0] if _heads(parts[0], kind) else []
         stops = _listed(parts[1:] if head else parts)
         named = _named(head, kind)
-        return (radial if kind == "radial" else sweep)(*stops, **named, spread_method=spread_method)
+        return (radial_gradient if kind == "radial" else conic_gradient)(*stops, **named, spread_method=spread_method)
     except (TypeError, ValueError) as problem:
         raise ValueError(f"'{text}' is not a gradient a box is filled with: {problem}") from None
 
@@ -306,7 +309,7 @@ def _heads(words: list[str], kind: str) -> bool:
 
 
 def _named(words: list[str], kind: str) -> dict:
-    """What the first part of a radial or a conic gradient states, by the names :func:`radial` and :func:`sweep` use."""
+    """What the first part of a radial or a conic gradient states, by the names those functions take it."""
     named: dict = {}
     index = 0
     while index < len(words):

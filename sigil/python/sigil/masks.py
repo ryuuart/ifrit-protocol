@@ -5,7 +5,7 @@ wherever a drawing goes: the pen's ``image`` and ``fill``, an ``image``
 element, a layer of a ``stack``, a world, another mask::
 
     canvas.image(mask(photograph, word), 20, 20)
-    canvas.image(mask(photograph, linear("to right", "black", "transparent")), 20, 20)
+    canvas.image(mask(photograph, linear_gradient("to right", "black", "transparent")), 20, 20)
 
 What lets a drawing through is what CSS's ``mask-mode`` says of the mask:
 how opaque it is, or how light. A mask is anything that has edges, soft or

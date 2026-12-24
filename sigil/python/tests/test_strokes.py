@@ -3,7 +3,7 @@
 import pytest
 
 from sigil import Path, _native
-from sigil.elements import Stroke, Tree, box, linear, paint, rule
+from sigil.elements import Stroke, Tree, box, linear_gradient, paint, rule
 
 BLACK, WHITE = (0, 0, 0, 255), (255, 255, 255, 255)
 RED, GREEN, BLUE, YELLOW = (255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (255, 255, 0, 255)
@@ -247,7 +247,7 @@ def test_several_strokes_lie_the_first_on_top_and_take_what_they_leave_unsaid_fr
     at = shown(box(width=40, height=40, stroke=Stroke("#ff0000", "1em", alignment="inside"), font_size=5))
     assert at((13, 30), (16, 30)) == [RED, BLACK]
     # Its paint may be laid against the box, or be the element's colour.
-    at = shown(box(width=40, height=40, stroke=linear("to right", "#ff0000", "#0000ff"), stroke_width=8,
+    at = shown(box(width=40, height=40, stroke=linear_gradient("to right", "#ff0000", "#0000ff"), stroke_width=8,
                    stroke_alignment="inside"))
     (left, right), (red, blue) = at((11, 30), (48, 30)), (0, 2)
     assert left[red] > 240 and right[blue] > 240

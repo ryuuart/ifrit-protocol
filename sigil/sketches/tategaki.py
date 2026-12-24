@@ -15,7 +15,7 @@ EDIT THESE FIRST
 from dataclasses import replace
 
 from sigil import glyphs, sketch
-from sigil.elements import Tree, box, column, linear, row, span, text
+from sigil.elements import Tree, box, column, linear_gradient, row, span, text
 from sigil.text import layout
 
 WIDTH, HEIGHT = 900, 640
@@ -59,7 +59,8 @@ def short(*words, size: float = 28, ink=SHELL):
 @sketch(size=(WIDTH, HEIGHT), capture_at=2.4)
 class Tategaki:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, font_family="Helvetica", color=SHELL, background=linear("#161412", "#0e0d0c"))
+        self.tree = Tree(WIDTH, HEIGHT, font_family="Helvetica", color=SHELL,
+                         background=linear_gradient("#161412", "#0e0d0c"))
 
     def draw(self):
         since = self.context.clock.time - START

@@ -128,7 +128,8 @@ SPILLING = [spilling_graphics, spilling_tree, spilling_page]
 
 @pytest.mark.parametrize("made", SPILLING)
 @pytest.mark.parametrize("stated", [
-    {}, {"overflow": "hidden"}, {"border_radius": 1}, {"fit": "contain"}, {"fit": "none"}, {"fit": "cover"}], ids=str)
+    {}, {"overflow": "hidden"}, {"border_radius": 1}, {"object_fit": "contain"}, {"object_fit": "none"},
+    {"object_fit": "cover"}], ids=str)
 def test_a_guest_that_draws_past_its_own_size_is_cut_there(made, stated):
     tree = Tree(100, 80, background="white")
     # Twice the guest's height, so that shown whole or at its own size it leaves room above it and below.
@@ -136,7 +137,7 @@ def test_a_guest_that_draws_past_its_own_size_is_cut_there(made, stated):
     shown = render_cpu(tree.paint(), 100, 80)
     assert shown.pixel(40, 40) == RED
     assert [shown.pixel(*place) for place in ((40, 15), (40, 65), (15, 40), (65, 40))] == [WHITE] * 4
-    whole = stated.get("fit") not in ("contain", "none")
+    whole = stated.get("object_fit") not in ("contain", "none")
     assert shown.pixel(40, 25) == shown.pixel(40, 55) == (RED if whole else WHITE)
 
 

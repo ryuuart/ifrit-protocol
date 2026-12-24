@@ -1007,11 +1007,11 @@ laid against a box, a `mix_blend_mode` no layer has
 `font_feature_settings` that are not a list of settings as CSS writes them,
 read whole (`font_feature_settings="liga"`), an `italic`, `underline` or
 `strikethrough` that is not `True` or `False`, an `align` that is not
-`start`, `center`, `end`, `left`, `right` or `justify`, and an image's `fit`
-that is not one of its four. A layout setting is the layout's to read, so
-one it cannot take is refused when the tree is rendered. `key` names an
-element among its siblings, and is any value a dict can hold as a key;
-another is refused where it is written.
+`start`, `center`, `end`, `left`, `right` or `justify`, and an image's
+`object_fit` that is not one of its four. A layout setting is the layout's
+to read, so one it cannot take is refused when the tree is rendered. `key`
+names an element among its siblings, and is any value a dict can hold as a
+key; another is refused where it is written.
 
 A layout says what it takes. `BoxLayout.settings()` lists the names, and
 `BoxLayout.Settings` is a class with a field for each, so the same
@@ -1240,17 +1240,17 @@ that side, so the round cap of a dash there is half of a larger one.
 
 A colour, a `sigil.Gradient` or an image fills a box in the surface's
 units from the box's top left corner, whatever size layout gives the box.
-`sigil.elements.linear`, `sigil.elements.radial` and
-`sigil.elements.sweep` are fills laid against the box itself, worked out
+`sigil.elements.linear_gradient`, `radial_gradient` and
+`conic_gradient` are fills laid against the box itself, worked out
 when it is painted, as CSS lays `linear-gradient`, `radial-gradient` and
 `conic-gradient`:
 
 ```python
-box(background=linear("#ff5a4e", "#5ad1ff"))                    # down the box
-box(background=linear("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
-box(background=linear("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
-box(background=radial("#ffffff", "#101820", at="left top", shape="circle", size="farthest-side"))
-box(background=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e", start="90deg"))
+box(background=linear_gradient("#ff5a4e", "#5ad1ff"))                    # down the box
+box(background=linear_gradient("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
+box(background=linear_gradient("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
+box(background=radial_gradient("#ffffff", "#101820", at="left top", shape="circle", size="farthest-side"))
+box(background=conic_gradient("#ff5a4e", "#5ad1ff", "#ff5a4e", start="90deg"))
 ```
 
 A stop is a colour, or `(colour, place)` with the place a number, 0
@@ -1258,25 +1258,25 @@ where the colours start and 1 where they end, or a percentage; stops
 given no place are spread evenly between the ones beside them. A stop
 before 0 or past 1 stands where it is written, as in CSS: the box shows
 the part from 0 to 1 of colours that run on beyond it, so
-`linear("to right", ("red", -0.5), ("blue", 1.5))` starts a quarter of
-the way to blue. Colours are mixed in sRGB with each multiplied by its
-alpha. `linear` may start with the way its line runs: an angle
+`linear_gradient("to right", ("red", -0.5), ("blue", 1.5))` starts a quarter
+of the way to blue. Colours are mixed in sRGB with each multiplied by its
+alpha. `linear_gradient` may start with the way its line runs: an angle
 clockwise from straight up, in radians or CSS's text, or `"to"` and a
 side or a corner; unsaid, the colours run down the box, and the line is
 as long as it takes for the first and last colours to reach the corners.
-`radial` spreads from `at`, a point written as `transform_origin` is
+`radial_gradient` spreads from `at`, a point written as `transform_origin` is
 but with no em or rem, since a fill has no type, as
 an `"ellipse"` of the box's proportions or a `"circle"`, out to the
 `closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`.
-`sweep` turns round `at` from `start`. A place may be a length too, such
-as `"12px"`, and on a `sweep` an angle. `spread_method` is what lies
-before the first stop and past the last: `"pad"`, their colours carried
-on, `"repeat"`, the stops again, or `"reflect"`, back and forth. CSS's own
-text states the same fills, repeating ones among them:
+`conic_gradient` turns round `at` from `start`. A place may be a length too,
+such as `"12px"`, and on a `conic_gradient` an angle. `spread_method` is
+what lies before the first stop and past the last: `"pad"`, their colours
+carried on, `"repeat"`, the stops again, or `"reflect"`, back and forth.
+CSS's own text states the same fills, repeating ones among them:
 
 ```python
 box(background="repeating-linear-gradient(45deg, #ff5a4e 0 8px, #101820 8px 16px)")
-box(background=linear("45deg", "#ff5a4e", ("#101820", "16px"), spread_method="repeat"))
+box(background=linear_gradient("45deg", "#ff5a4e", ("#101820", "16px"), spread_method="repeat"))
 ```
 
 A background may be several fills, a list with the first on top, or CSS text
@@ -1287,7 +1287,7 @@ one another and never with what is beneath the element, which
 `mix_blend_mode` is for.
 
 ```python
-box(background=[linear("to right", "#ffffff66", "transparent"), "#8a3b2e"], background_blend_mode="overlay")
+box(background=[linear_gradient("to right", "#ffffff66", "transparent"), "#8a3b2e"], background_blend_mode="overlay")
 ```
 
 `background="currentcolor"` is the `color` in force where the element
@@ -1296,9 +1296,9 @@ a rule's colour back. A span's `color` and the colour of a `Shadow` are
 colours, and refuse the word. A stop of a gradient laid against the box
 takes it, in a `background`, a `stroke` and a `mask_image`, and follows that
 `color` from frame to frame:
-`background=linear("currentcolor", "transparent")`. It is refused where the
-`color` is itself a gradient or an image, and where a gradient is laid over
-no element, as by `sigil.masks.mask`.
+`background=linear_gradient("currentcolor", "transparent")`. It is refused
+where the `color` is itself a gradient or an image, and where a gradient is
+laid over no element, as by `sigil.masks.mask`.
 
 Beneath them is one seam: `background`
 takes any function of the box's width and height that returns what a
@@ -1366,7 +1366,7 @@ shown.
 box(text("Signal"), filter="blur(4px) saturate(1.4)")
 box(text("Signal"), filter=functools.partial(filters.glow, radius=12, color="gold"))
 box(position="absolute", inset="0 0 auto", height=48, background="#ffffff44", backdrop_filter="blur(12px)")
-box(text("Signal"), mask_image=linear("to right", "black", "transparent"))
+box(text("Signal"), mask_image=linear_gradient("to right", "black", "transparent"))
 ```
 
 `mask_image` shows the element only where a gradient, an image or a
@@ -1874,11 +1874,11 @@ Taffy. A layout is told what is mounted, restated, reordered and let go
 (`mounted`, `stated`, `ordered`, `remeasure`, `released`), and
 `arrange(root, width, height)` gives every placed element its `place`, a
 `sigil.elements.Place`: a rectangle from the corner of the box it is in,
-with its padding and border, and a depth `z`. Of two elements in the same
-box the one with the greater `z` is painted over the other and is the one
-`hit` finds; a layout that places in the plane leaves it zero. A `Place`
-is a named tuple, so two compare field by field and
-`place._replace(z=1)` is another with one field changed.
+with its padding and border, and a depth `z_index`. Of two elements in the
+same box the one with the greater `z_index` is painted over the other and is
+the one `hit` finds; a layout that places in the plane leaves it zero. A
+`Place` is a named tuple, so two compare field by field and
+`place._replace(z_index=1)` is another with one field changed.
 
 `arrange` may answer the placed elements it gave a different place, in
 any order: every one whose place changed must be among them, and one
@@ -1954,7 +1954,7 @@ element takes for itself: a declaration of its paint, its type or how
 they change (`rotate`, `font_size`, `transition`), one that states several,
 such as `border`, or what it is given beside them (`key`, `content`,
 `classes`). A tree refuses a layout that has one when it is made. A name
-only one kind declares, such as an image's `fit`, or that `text(...)`
+only one kind declares, such as an image's `object_fit`, or that `text(...)`
 takes as an argument, such as `indent`, is that kind's when written as a
 keyword, and the layout's in its settings object.
 
@@ -1991,7 +1991,7 @@ class Ring(Layout):
             span = child.settings.span
             child.place = Place(width / 2 + 100 * math.cos(angle) - span / 2,
                                 height / 2 + 100 * math.sin(angle) - span / 2,
-                                span, span, z=child.settings.lift)
+                                span, span, z_index=child.settings.lift)
             self.cover(child)
 
     def cover(self, placed):
@@ -2194,8 +2194,8 @@ element declares, and is made at that room's size. Anything else is refused
 where it is written: a file or an array is read with `sigil.io.image`, and a
 `Picture`, which has no size of its own, is shown by giving the graphics,
 the tree or the page that drew it, or drawn in a `canvas`.
-Where the room an image has is not its source's shape, `fit` says what
-becomes of it, by the names of CSS `object-fit`: `"fill"` stretches it
+Where the room an image has is not its source's shape, `object_fit` says what
+becomes of it, by CSS's names: `"fill"` stretches it
 over the room, which is what an image does unasked; `"contain"` shows all
 of it as large as fits; `"cover"` fills the room and is cut where it runs
 over; `"none"` keeps its own size. The last three centre it, unless
@@ -2401,7 +2401,7 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
   fields of a `layout=` object, the stops of a gradient and the parts of a
   `Stroke` or a `Shadow`, and what a `Tree` is made with. A computed that
   answers the whole gradient or shadow is followed:
-  `background=computed(lambda: linear(low(), "#000000"))`.
+  `background=computed(lambda: linear_gradient(low(), "#000000"))`.
 
 ### The house's pieces: `sigil.kit`
 
@@ -4194,7 +4194,7 @@ rectangle of an image as an image:
 
 ```python
 from sigil import Graphics, fills, masks
-from sigil.elements import linear
+from sigil.elements import linear_gradient
 
 graphics, word, leaf = Graphics(400, 300), Graphics(300, 100), Graphics(24, 24)
 word.text("MASK", 10, 80, font_size=90)
@@ -4203,7 +4203,7 @@ leaf.circle(12, 12, 16)
 leaves = Graphics(300, 100)
 leaves.image(fills.tile(leaf, repeat="round"), 0, 0, 300, 100)
 graphics.image(masks.mask(leaves, word), 20, 20)
-graphics.image(masks.mask(leaves, linear("to right", "black", "transparent")), 20, 150)
+graphics.image(masks.mask(leaves, linear_gradient("to right", "black", "transparent")), 20, 150)
 ```
 
 - `mode="alpha"`, unsaid, shows the drawing as far as the mask is opaque,

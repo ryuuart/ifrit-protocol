@@ -13,7 +13,7 @@ EDIT THESE FIRST
 """
 
 from sigil import Gradient, glyphs, kit, sketch
-from sigil.elements import Tree, box, linear, paint, row, rule, text
+from sigil.elements import Tree, box, linear_gradient, paint, row, rule, text
 
 RAMP = ("#f54a3d", "#fac230", "#2973ed")
 PASSAGE = "EMBER GLASS\nSALT WATER"
@@ -120,7 +120,7 @@ class PaintBoxes:
                 130,
                 ("FILL · CANVAS BOX", cards, lambda: over(surface),
                  "Three cards, one paint: windows cut in a single gradient."),
-                ("MATERIAL · EACH NODE", pair, lambda: paint.fill(linear("to right", *RAMP)),
+                ("MATERIAL · EACH NODE", pair, lambda: paint.fill(linear_gradient("to right", *RAMP)),
                  "Each node repeats the whole ramp in its own box."),
                 ("MATERIAL · THE ROOT", pair, lambda: over(surface),
                  "Both nodes sample one field anchored to the page."),

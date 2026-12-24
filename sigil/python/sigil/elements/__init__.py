@@ -72,7 +72,7 @@ from . import paint
 from .tree import Tree
 from .counts import Counts
 from .element import Element, box, canvas, column, each, grid, image, row, text
-from .fill import linear, radial, sweep
+from .fill import conic_gradient, linear_gradient, radial_gradient
 from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout
 from .placed import Place, Placed
@@ -85,6 +85,6 @@ from .variable import var
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Counts", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place",
-    "Placed", "Rule", "Shadow", "Span", "Stroke", "Stylesheet", "box", "canvas", "column", "each", "grid", "image",
-    "linear", "paint", "radial", "row", "rule", "span", "sweep", "text", "var",
+    "Placed", "Rule", "Shadow", "Span", "Stroke", "Stylesheet", "box", "canvas", "column", "conic_gradient", "each",
+    "grid", "image", "linear_gradient", "paint", "radial_gradient", "row", "rule", "span", "text", "var",
 ]

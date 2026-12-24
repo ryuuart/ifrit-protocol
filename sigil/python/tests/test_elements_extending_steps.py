@@ -10,7 +10,7 @@ import pytest
 from conftest import pixels
 from sigil import Frame, Session, sketch
 from sigil.compositor import layer, shader, solid, stack
-from sigil.elements import BoxLayout, BoxSettings, Tree, box, linear, paint, rule, text
+from sigil.elements import BoxLayout, BoxSettings, Tree, box, linear_gradient, paint, rule, text
 from sigil.geometry import Transform
 
 PASSED_ON = "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv); }"
@@ -255,7 +255,8 @@ def test_a_step_reads_its_lengths_and_its_opacity_as_a_declaration_does():
 
 @pytest.mark.parametrize("step, named", [
     (lambda: paint.border("#ff000", 3), "'border_color' takes a colour or a paint, not '#ff000'"),
-    (lambda: paint.border(linear("red", "blue"), 3), "'border_color' takes a colour or a paint, not Linear"),
+    (lambda: paint.border(linear_gradient("red", "blue"), 3),
+     "'border_color' takes a colour or a paint, not LinearGradient"),
     (lambda: paint.border("red", "wide"), "'wide' is not a length for 'border_width'"),
     (lambda: paint.border("red", -1), "'border_width' takes a width of zero or more"),
     (lambda: paint.border("red", True), "'border_width' takes a length"),

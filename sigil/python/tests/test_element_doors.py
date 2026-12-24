@@ -8,7 +8,7 @@ import pytest
 import sigil
 from sigil import Graphics, Path, arrange, filters
 from sigil.compositor import solid
-from sigil.elements import Shadow, Tree, box, image, linear, row, rule, sweep, text
+from sigil.elements import Shadow, Tree, box, conic_gradient, image, linear_gradient, row, rule, text
 from sigil.elements.between import mixing
 from sigil.painter import Painter
 from sigil.session import Frame, Session
@@ -90,8 +90,8 @@ def test_a_mask_shows_an_element_where_it_is_opaque_or_light(needs_device):
     dots.fill("#ffffff")
     dots.rect(0, 0, 10, 20)
     tile = sigil.render_cpu(dots.finish(), 20, 20)
-    half = linear("to right", "black", ("black", 0.5), ("transparent", 0.5), "transparent")
-    light = linear("to right", "white", ("white", 0.5), ("black", 0.5), "black")
+    half = linear_gradient("to right", "black", ("black", 0.5), ("transparent", 0.5), "transparent")
+    light = linear_gradient("to right", "white", ("white", 0.5), ("black", 0.5), "black")
     #: Which of the four quarters across the element show.
     found = {
         "a gradient": (dict(mask_image=half), "1100"),
@@ -108,15 +108,16 @@ def test_a_mask_shows_an_element_where_it_is_opaque_or_light(needs_device):
         colours = [tuple(shown[25, 25 + 10 * index]) for index in range(4)]
         assert colours == [(255, 0, 0, 255) if each == "1" else (0, 0, 255, 255) for each in quarters], name
     # It is cut to the box, as CSS clips a mask to it, so a shadow outside goes.
-    shaded = badge(box_shadow=Shadow(0, 0, 10), mask_image=linear("black", "black"))
+    shaded = badge(box_shadow=Shadow(0, 0, 10), mask_image=linear_gradient("black", "black"))
     assert alike(pixels(tree(shaded)), pixels(tree(badge())), 1)
     assert not framed(tree(badge(mask_image=half))).needs_device
 
 
 def test_effects_are_stated_by_a_rule_and_refused_by_name():
-    stylesheet = [rule(".soft", filter="blur(3px)", mask_image=linear("black", "transparent"))]
+    stylesheet = [rule(".soft", filter="blur(3px)", mask_image=linear_gradient("black", "transparent"))]
     ruled = tree(badge(classes="soft"), stylesheet=stylesheet)
-    assert alike(pixels(ruled), pixels(tree(badge(filter="blur(3px)", mask_image=linear("black", "transparent")))), 0)
+    assert alike(pixels(ruled),
+                 pixels(tree(badge(filter="blur(3px)", mask_image=linear_gradient("black", "transparent")))), 0)
     for declared, message in ((dict(filter="blurry(3px)"), "blurry"), (dict(filter=3), "'filter' takes CSS's filter"),
                               (dict(mask_image=3), "'mask_image' takes"), (dict(mask_mode="alpha2"), "'mask_mode'"),
                               (dict(mask_size="wide 3px 4px"), "'mask_size'")):
@@ -150,7 +151,7 @@ def described(number):
                 background="#c08040", color="#ffffff", border_radius=6, box_shadow=Shadow(0, 1, 4)) for name in "ab"]
     return [box(width=10, height=10, background=ink), row(*card, gap=4),
             row(box(*card[:1], key="blurred", filter="blur(1.5px)"), box(*card[:1], key="grey", filter="grayscale(1)"),
-                box(*card[:1], key="masked", mask_image=linear("black", "transparent")), gap=4),
+                box(*card[:1], key="masked", mask_image=linear_gradient("black", "transparent")), gap=4),
             box(position="absolute", left=10, top=20, width=60, height=30, key="glass",
                 backdrop_filter="blur(3px) brightness(1.2)", border_radius=8, background="#ffffff22")]
 
@@ -186,8 +187,8 @@ def test_a_gradient_repeats_and_reflects_past_its_first_and_last_stops():
         shown = pixels(tree(box(width=SIZE, height=SIZE, background=fill)))
         return [tuple(shown[y, x]) for x, y in places]
 
-    stripes = linear("to right", ("#f00", "4px"), ("#f00", "8px"), ("#00f", "8px"), ("#00f", "12px"),
-                     spread_method="repeat")
+    stripes = linear_gradient("to right", ("#f00", "4px"), ("#f00", "8px"), ("#00f", "8px"), ("#00f", "12px"),
+                              spread_method="repeat")
     assert across(stripes, (1, 5), (5, 5), (9, 5), (14, 5), (18, 5)) == [blue, red, blue, red, blue]
     assert stripes == box(background="repeating-linear-gradient(to right, #f00 4px 8px, #00f 8px 12px)").own["background"]
     rings = across("repeating-radial-gradient(circle at left top, #f00 4px 8px, #00f 8px 12px)",
@@ -195,8 +196,9 @@ def test_a_gradient_repeats_and_reflects_past_its_first_and_last_stops():
     assert rings == [blue, red, blue, red, blue]
     turns = "repeating-conic-gradient(from 0deg, #f00 0deg 45deg, #00f 45deg 90deg)"
     assert across(turns, (50, 5), (75, 30), (75, 50), (50, 75), (5, 30)) == [red, blue, red, blue, red]
-    assert box(background="conic-gradient(red, blue)").own["background"] == sweep("red", "blue")
-    back = across(linear("to right", ("#f00", 0), ("#00f", 0.25), spread_method="reflect"), (0, 0), (20, 0), (39, 0))
+    assert box(background="conic-gradient(red, blue)").own["background"] == conic_gradient("red", "blue")
+    back = across(linear_gradient("to right", ("#f00", 0), ("#00f", 0.25), spread_method="reflect"), (0, 0),
+                  (20, 0), (39, 0))
     assert [max(abs(a - b) for a, b in zip(one, other)) < 12 for one, other in zip(back, (red, blue, red))] == [True] * 3
     for wrong, message in (("linear-gradient(red)", "at least two stops"), ("radial-gradient(9 at x, red, blue)", "9")):
         with pytest.raises(ValueError, match=message):
@@ -297,11 +299,12 @@ def test_an_image_stands_where_it_is_told_in_its_room_and_shows_its_pixels_as_th
         return [tuple(shown[down, x]) for x in (5, 38, 42, 75)]
 
     split = [red, red, blue, blue]
-    assert across(40) == split and across(40, fit="contain") == split
-    assert across(5, fit="contain") == [clear] * 4 and across(5, fit="contain", object_position="top") == split
-    assert across(75, fit="contain", object_position="50% 100%") == split
-    assert across(45, fit="contain", object_position=(0, 40)) == split
-    assert across(5, fit="cover", object_position="left") == [red] * 4
+    assert across(40) == split and across(40, object_fit="contain") == split
+    assert across(5, object_fit="contain") == [clear] * 4 and across(5, object_fit="contain",
+                                                                     object_position="top") == split
+    assert across(75, object_fit="contain", object_position="50% 100%") == split
+    assert across(45, object_fit="contain", object_position=(0, 40)) == split
+    assert across(5, object_fit="cover", object_position="left") == [red] * 4
     smooth = pixels(tree(image(source, width=80, height=80)))
     assert tuple(smooth[40, 40]) not in (red, blue)
     for wrong in (dict(image_rendering="sharp"), dict(object_position="middle"), dict(object_position="1px 2px 3px")):
@@ -330,7 +333,7 @@ def test_what_lies_between_two_filters_and_two_places_on_a_path_is_worked_out():
 
 
 def test_a_filter_and_a_mask_that_change_nothing_are_as_sharp_as_no_filter_at_any_scale(needs_device):
-    nothing = {"a filter": dict(filter="saturate(1)"), "a mask": dict(mask_image=linear("white", "white"),
+    nothing = {"a filter": dict(filter="saturate(1)"), "a mask": dict(mask_image=linear_gradient("white", "white"),
                                                                     mask_mode="luminance")}
     placed = {
         "as it stands": lambda **declared: badge(text("Sig"), **declared),
@@ -366,7 +369,7 @@ def test_a_still_is_painted_for_the_scale_it_is_drawn_at(needs_device):
 
     plain = drawn()
     assert alike(drawn(filter="saturate(1)"), plain) and alike(
-        drawn(mask_image=linear("white", "white"), mask_mode="luminance"), plain)
+        drawn(mask_image=linear_gradient("white", "white"), mask_mode="luminance"), plain)
 
 
 def test_a_backdrop_filter_filters_in_the_first_frame_that_shows_it(needs_device):
@@ -393,7 +396,7 @@ def test_a_filter_covers_the_same_room_in_a_trees_first_drawing_as_in_every_late
 
 @pytest.mark.parametrize("hidden, shown", ((dict(left=2 * SIZE), dict(left=5)), (dict(scale=0), dict(scale=1))))
 @pytest.mark.parametrize("effect", (dict(filter="invert(1)"), dict(backdrop_filter="invert(1)"),
-                                    dict(mask_image=linear("#fff", "#000"), mask_mode="luminance")))
+                                    dict(mask_image=linear_gradient("#fff", "#000"), mask_mode="luminance")))
 def test_an_effect_that_showed_nothing_where_it_stood_shows_where_what_holds_it_is_moved(needs_device, effect, hidden,
                                                                                          shown):
     def described(placed):

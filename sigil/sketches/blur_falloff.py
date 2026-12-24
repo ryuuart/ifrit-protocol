@@ -14,7 +14,7 @@ EDIT THESE FIRST
 
 from sigil import Graphics, Transform, fills, kit, motion, sketch
 from sigil.compositor import layer, shader, stack
-from sigil.elements import Tree, box, image, linear, radial, row, rule, text
+from sigil.elements import Tree, box, image, linear_gradient, radial_gradient, row, rule, text
 from sigil.filters import blur
 
 SIDE = 240
@@ -22,8 +22,8 @@ DEVIATION = 14
 ROOM = 3 * DEVIATION  # what a blur spreads past the picture's edge
 BREATHS = 0.18
 
-DEPTH = linear("white", ("black", 0.42), "white")
-LENS = radial("black", "white", size="closest-side")
+DEPTH = linear_gradient("white", ("black", 0.42), "white")
+LENS = radial_gradient("black", "white", size="closest-side")
 
 STYLESHEET = [
     kit.STYLESHEET,
@@ -99,7 +99,7 @@ class BlurFalloff:
                     text("The stripes reveal lost detail. Every output uses this same picture and a maximum sigma of "
                          "14 pixels. The narrow map above each result shows where that blur is applied.",
                          classes="caption"),
-                    box(height=42, background=linear("to right", "black", "white")),
+                    box(height=42, background=linear_gradient("to right", "black", "white")),
                     row((text(words, classes="caption", width=320)
                          for words in ("BLACK  ·  sigma 0", "WHITE  ·  sigma 14")), gap=20),
                     note="Dark means sharp; light means blurred.", width=660, gap=18,

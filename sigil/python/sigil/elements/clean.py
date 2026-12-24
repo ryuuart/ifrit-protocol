@@ -40,7 +40,7 @@ REACHED = {
     **dict.fromkeys(outlines.DECLARED, EVERY),
     **dict.fromkeys(stroke.NAMES | border.OUTLINE, _PARTS.OVER),
     **dict.fromkeys(effect.EFFECTS, _PARTS.EFFECT),
-    **dict.fromkeys(("fit", "object_position"), _PARTS.CONTENT),
+    **dict.fromkeys(("object_fit", "object_position"), _PARTS.CONTENT),
     # How the others change says nothing of what they are now.
     **dict.fromkeys(PLACED | transition.NAMES, 0),
 }
