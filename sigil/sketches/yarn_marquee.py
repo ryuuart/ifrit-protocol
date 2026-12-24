@@ -8,25 +8,30 @@ lets it everywhere. Ticks across the band show which way it stands, and the
 strips under the pictures set sixteen of them side by side at one length,
 each with a dot at its positive end. Nothing moves.
 
+The loop is gone round in even steps of its winding, which are long where it
+sweeps and short where it turns, and the banner is laid a step at a time: its
+words stretch and crowd with them.
+
 EDIT THESE FIRST
   WRAPS, TURNS — how often the loop climbs and goes round; with no common factor it never retraces itself.
   WIDTH — how wide the banner is, in the scene's units.
   PHRASES — what the banner says, over and over.
-  TICKS — how far apart the ticks stand along the loop.
+  STEPS, TICK_EVERY — steps round the loop, and how many of them from one tick to the next.
 """
 
-from math import cos, radians, sin, tau
+from itertools import accumulate
+from math import cos, dist, radians, sin, tau
 
 from sigil import Graphics, curves, kit, sketch
 from sigil.elements import Tree, box, canvas, image, rule, text
-from sigil.world import World, camera, material, scene, shape
+from sigil.world import Mesh, World, camera, material, scene, shape
 
 WRAPS, TURNS = 3, 2
 SHELL = 320, 150, 250
 WIDTH = 132
 PHRASES = "FOLLOW", "THE LINE", "STAY", "UPRIGHT"
 SECTORS = 16
-TICKS = "2.74%"
+STEPS, TICK_EVERY = 219, 6
 STATIONS = 16
 
 PANEL, PICTURE, STRIP = 550, 380, 88
@@ -52,14 +57,35 @@ def wound(share):
     return wide * cos(latitude) * cos(azimuth), tall * sin(latitude), deep * cos(latitude) * sin(azimuth)
 
 
-# Open, though it ends where it starts: a closed curve would turn its frames a little more, for the ends to meet.
-LOOP = [wound(step / 360) for step in range(361)]
-ROLLING, HUNG = curves.curve(LOOP), curves.curve(LOOP, upright=True)
+LOOP = [wound(step / STEPS) for step in range(STEPS)]
+ROLLING, HUNG = curves.curve(LOOP, closed=True), curves.curve(LOOP, closed=True, upright=True)
+
+
+def steps(curve):
+    """The places on a curve that the steps of the winding are at, further apart where it sweeps."""
+    travelled = [0, *accumulate(map(dist, LOOP, LOOP[1:] + LOOP[:1]))]
+    return [curves.on_curve(curve, curve.length() * far / travelled[-1]) for far in travelled[:-1]]
+
+
+def stations(curve):
+    """Where the banner is read: as far from one to the next all the way where it rolls, at the steps where it hangs."""
+    return steps(curve) if curve.upright else curves.along(curve, STEPS)
 
 
 def across(curve, place):
     """The way from one edge of the banner to the other: to the side of the loop, or down where it hangs."""
     return [-part for part in place.up] if curve.upright else place.side
+
+
+def edges(place, way, reach):
+    """The two ends of a line through a place, ``reach`` to each side of it along ``way``."""
+    return [[at + side * reach * part for at, part in zip(place.at, way)] for side in (-1, 1)]
+
+
+def cloth(curve):
+    """The band the banner is on. A ribbon would lay it evenly by distance; a grid lays each step as much of it."""
+    rings = [edges(place, across(curve, place), WIDTH / 2) for place in steps(curve)]
+    return Mesh.grid(list(zip(*rings, rings[0])))
 
 
 def banner():
@@ -82,9 +108,8 @@ def banner():
 
 
 def seen(place, way, reach):
-    """Where the camera sees the two ends of a line through a place, ``reach`` to each side of it along ``way``."""
-    ends = ([at + side * reach * part for at, part in zip(place.at, way)] for side in (-1, 1))
-    return curves.project(curves.curve(ends), EYE, PANEL, PICTURE)
+    """A line through a place, ``reach`` to each side of it along ``way``, as the camera sees it."""
+    return curves.project(curves.curve(edges(place, way, reach)), EYE, PANEL, PICTURE)
 
 
 def ticks(curve):
@@ -92,7 +117,7 @@ def ticks(curve):
         graphics.stroke(TICK)
         graphics.stroke_weight(1.6)
         graphics.no_fill()
-        for place in curves.along(curve, spacing=TICKS):
+        for place in stations(curve)[::TICK_EVERY]:
             graphics.path(seen(place, across(curve, place), WIDTH / 2))
     return draw
 
@@ -105,7 +130,9 @@ def strip(curve):
         graphics.line(20, middle, graphics.width - 20, middle)
         graphics.stroke(TICK)
         graphics.fill(TICK)
-        for index, place in enumerate(curves.along(curve, STATIONS + 1)[:-1]):
+        places = stations(curve)
+        for index in range(STATIONS):
+            place = places[round(index * STEPS / STATIONS)]
             x = 28 + index * (graphics.width - 56) / (STATIONS - 1)
             _, _, angle = seen(place, across(curve, place), 1).sample(0)
             right, down = 18 * cos(angle), 18 * sin(angle)
@@ -119,10 +146,10 @@ def strip(curve):
 @sketch(size=(1200, 820), capture_at=0.05)
 class YarnMarquee:
     def setup(self):
-        cloth = material(texture=banner(), unlit=True, double_sided=True, alpha="blend")
+        lettered = material(texture=banner(), unlit=True, double_sided=True, alpha="blend")
         self.rolling, self.hung = World(PANEL, PICTURE), World(PANEL, PICTURE)
-        self.rolling.render(scene(shape(curves.ribbon(ROLLING, WIDTH, roll="-90deg"), material=cloth), EYE))
-        self.hung.render(scene(shape(curves.ribbon(HUNG, WIDTH), material=cloth), EYE))
+        self.rolling.render(scene(shape(cloth(ROLLING), material=lettered), EYE))
+        self.hung.render(scene(shape(cloth(HUNG), material=lettered), EYE))
 
     def draw(self):
         return kit.stage(
@@ -140,9 +167,9 @@ class YarnMarquee:
                 f"READING THE RAIL · {STATIONS} equally spaced stations",
                 kit.comparison(
                     kit.figure(kit.well(strip(ROLLING), height=STRIP), label="Transported orientation",
-                               caption="curves.curve(LOOP)"),
+                               caption="curves.curve(LOOP, closed=True)"),
                     kit.figure(kit.well(strip(HUNG), height=STRIP), label="Hung orientation",
-                               caption="curves.curve(LOOP, upright=True)"),
+                               caption="curves.curve(LOOP, closed=True, upright=True)"),
                 ),
             ),
             title="Keeping a moving banner upright",
