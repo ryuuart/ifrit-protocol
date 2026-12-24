@@ -90,7 +90,7 @@ class Placed:
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_node", "_draws", "_drawn_in", "_part", "_past", "_located",
-                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "__weakref__")
+                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "_row_key", "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
     #: it in all it holds. One given a signal or a computed stands here with
@@ -204,10 +204,14 @@ class Placed:
         # elements and the stretches of :mod:`~sigil.elements.slots`, whose
         # elements ``children`` are. Else ``None``.
         self._held: list | None = None
+        # The key of the row of an ``each`` that is this one element.
+        self._row_key: Any = None
 
     @property
     def key(self) -> Any:
-        return self.element.key
+        """The key the element states, or with none that of the row of an ``each`` that it alone is; else ``None``."""
+        stated = self.element.key
+        return self._row_key if stated is None else stated
 
     @property
     def leaving(self) -> bool:

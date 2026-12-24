@@ -71,7 +71,7 @@ HTML here. A document styled by CSS is a :class:`sigil.page.Page`.
 from . import paint
 from .tree import Tree
 from .counts import Counts
-from .element import Element, box, canvas, column, each, grid, image, row, text
+from .element import Element, box, canvas, column, grid, image, row, text
 from .fill import conic_gradient, linear_gradient, radial_gradient
 from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout
@@ -85,6 +85,6 @@ from .variable import var
 
 __all__ = [
     "BoxLayout", "BoxSettings", "Counts", "Tree", "Element", "INHERITED", "Kind", "LAYOUT", "Layout", "PAINT", "Place",
-    "Placed", "Rule", "Shadow", "Span", "Stroke", "Stylesheet", "box", "canvas", "column", "conic_gradient", "each",
-    "grid", "image", "linear_gradient", "paint", "radial_gradient", "row", "rule", "span", "text", "var",
+    "Placed", "Rule", "Shadow", "Span", "Stroke", "Stylesheet", "box", "canvas", "column", "conic_gradient", "grid",
+    "image", "linear_gradient", "paint", "radial_gradient", "row", "rule", "span", "text", "var",
 ]

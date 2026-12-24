@@ -192,8 +192,10 @@ class Levels:
         self.right.set(motion.sine(time, 0, 1, period="2s"))
 ```
 
-What is there or not is no value, so a sketch whose elements come and go
-describes them again, from `draw` or with `self.context.tree.render`.
+A list whose rows come and go is written with `each`, and what is there only
+while a condition holds with `when`, as *A list and a condition* below tells. A
+sketch may as well describe everything again, from `draw` or with
+`self.context.tree.render`.
 
 A sketch with no `draw` shows `self.context.tree` whenever a description
 stands in it, by whichever way it came there, and the canvas otherwise.
@@ -844,8 +846,13 @@ assert label() == "level 6"           # runs it once more, and not again until l
   so of several writes in a row the last is what it sees.
 - **A value equal to the one before is no change**, and nothing that
   depends on it runs. Nor does anything where a computed comes to what it
-  was. A list altered in place and written again is the same list: write
-  another.
+  was.
+- **A list is replaced, never altered.** One altered in place is the same list,
+  so nothing that read it is told: write another,
+  `names.set([*names(), "Hat"])`. `set` refuses the very list, dictionary, set or
+  bytearray it holds when that has another length than as it was written,
+  since it was altered then; an alteration that keeps the length is not found.
+  Writing the same one again unaltered is no change.
 - **What a computed depends on is what it read the last time it ran**, so a
   branch not taken is not depended on. `level.peek()` reads without
   depending.
@@ -870,6 +877,11 @@ it is written. A class with more to it holds a signal or a computed, and
 gives that one: `box(width=dial.level)`.
 
 Signals belong to the thread that runs the sketch.
+
+`each(items, component)` and `when(condition, component)` of the same module
+answer computeds too: of what a function answers for every item of a list, and
+of what one answers while a condition holds. *A list and a condition* below
+tells of them.
 
 Elements take both where a value goes, as *An element that follows a signal*
 tells. Whatever else keeps something worked out from a value (a meter that
@@ -2561,7 +2573,7 @@ siblings.
 
 **Which element is which.** Within one live child, elements are matched as in
 any list: by `key`, or in order by kind. One with a `key` that comes back while
-it is leaving is the same element and turns back. No element is ever matched
+it is leaving is the same element and turns back, and one without is another. No element is ever matched
 with one of another live child, whatever its key, so to move an element between
 two lists have one computed answer both. A live child is itself the same one
 wherever the very same signal or computed is given again; those written inline,
@@ -2577,8 +2589,8 @@ one is read again.
 and is gone with it.
 
 **Several may be nested.** The list a computed answers may hold further signals
-and computeds. Give each row of a long list one of its own, and a change to one
-row reads that row alone.
+and computeds, each of which is read alone when it changes. `each` below makes
+one for every row of a list.
 
 **A value it cannot take**, a function that raises, and anything in what comes
 that is refused, however deep, change nothing: the tree goes on showing the
@@ -2588,6 +2600,91 @@ the signal. A generator is refused, since it would run after the computed has
 finished and what it reads would not be followed: answer a list. A function
 that is not a computed is refused too: `box(lambda: ...)` is
 `box(computed(lambda: ...))`.
+
+### A list and a condition
+
+`each(items, component)` is a row for every item of a list, and
+`when(condition, component)` is there while a condition holds. A *component* is a
+function from data to whatever a child may be. Both answer a computed, so they
+stand wherever a child does:
+
+```python
+from sigil.elements import Tree, box, row, rule, text
+from sigil.signals import computed, each, signal, when
+
+AWAY = dict(opacity=0, height=0)
+STYLESHEET = [rule(".track", height=40, transition="300ms ease-out", starting_style=AWAY, ending_style=AWAY)]
+
+tracks = signal(["Drums", "Bass"])
+tree = Tree(480, 180, color="#e6edf3")
+tree.render(box(
+    each(tracks, lambda name: text(name, classes="track")),
+    when(computed(lambda: not tracks()), lambda: text("No tracks")),
+    stylesheet=STYLESHEET,
+))
+drums = tree.find("Drums")
+tracks.set(["Bass", "Keys", "Drums"])
+assert tree.find("Drums") is drums and tree.find("Keys")
+```
+
+**The items.** `items` is a signal or a computed that holds a list, a tuple, a
+range or a dictionary's keys, values or items, whose changes are followed, or such
+a collection itself. The component is handed the item as it is. An iterator is
+refused, since it can be read only once, and so is a set, which has no order.
+
+**A key names a row.** It is the item itself, or `key(item)`:
+`each(cards, card, key=lambda card: card["name"])`. What cannot be hashed is
+refused without a `key=`, and so are two rows of one key.
+
+- An item whose key is new runs the component once. Another order moves the
+  elements and runs nothing, and neither does an item equal to the one before. A
+  row whose key is gone goes.
+- An item that is another under the same key runs its component again, and so
+  does a change of a signal the component read. The row is the same one: its
+  element stays mounted and its `transition` plays.
+- A row that comes back while it is leaving turns back.
+- An element that is alone in its row and states no `key` is known by the row's:
+  `tree.find("Drums")` above, and its `placed.key`. Where a component answers
+  several, each has only the key it states.
+
+**What changes in every frame** is best not an item, whose component would run in
+every frame too. Values are listed by position, each read in a computed, so that
+two equal ones are two rows and none leaves as they move:
+
+```python
+from sigil.elements import Tree, box, row
+from sigil.signals import computed, each, signal
+
+levels = signal([0.2, 0.9, 0.9])
+
+def bar(index):
+    return box(width=20, height=computed(lambda: 200 * levels()[index]), background="#58a6ff")
+
+tree = Tree(480, 240)
+tree.render(row(each(range(3), bar), gap=4, align_items="flex-end"))
+levels.set([0.5, 0.5, 0.1])
+assert tree.find(1).bounds[3] == 100
+```
+
+Things that move are objects that hold signals, and are the items themselves:
+`each(discs, lambda disc: box(translate_x=disc.x))`.
+
+**A condition** is a signal or a computed, of which only the truth is asked. A
+level that goes from 4 to 5 runs nothing, where
+`computed(lambda: panel() if level() else None)` would make the panel anew. What
+the component answers comes and goes with its stylesheet, and turns back when it
+comes back while it is leaving. For one of two, or a component the value chooses,
+write the computed: `computed(lambda: day() if is_day() else night())`.
+
+**What is refused**, two rows of one key or a component that raises or answers
+what is no child, changes nothing of the list, and the error names the list and
+the key. Given to either, a function that is not a computed is refused,
+`each(lambda: ..., card)`, and so is an element where the component goes, which
+is given without calling it.
+
+**In a `draw`,** which describes everything in every frame, write
+`[card(item) for item in items]`. An `each` called there is a new one in each
+frame and makes every row anew, which shows the same and costs more.
 
 ### The house's pieces: `sigil.kit`
 

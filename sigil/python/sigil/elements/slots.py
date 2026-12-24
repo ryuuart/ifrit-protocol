@@ -6,7 +6,9 @@ the place the live child has among the others. So the children of such an
 element fall into stretches: a :class:`Stretch` is one live child with the
 elements mounted for it, and may hold further ones, since a list a computed
 answers may hold live children of its own. When the value changes only its
-stretch is read and paired; its neighbours are not looked at.
+stretch is read and paired; its neighbours are not looked at. The lists of
+:func:`~sigil.signals.each` and the conditions of :func:`~sigil.signals.when`
+are such children, and so is each of their rows, which is told by its key.
 
 What an element or a stretch holds at one level is a list of placed elements
 and stretches in order, those on their way out among them. :func:`flat`
@@ -24,7 +26,7 @@ from sigil.signals import Computed, Signal, Watcher
 from .following import FOLLOWED
 from .placed import Placed
 
-__all__ = ["Stretch", "alike", "flat", "leaving", "paired", "stretches", "without", "woven"]
+__all__ = ["Stretch", "alike", "flat", "is_row", "leaving", "paired", "row_key", "stretches", "without", "woven"]
 
 _numbers = count()
 
@@ -148,13 +150,18 @@ def _as_described(each: Placed | Stretch, item) -> bool:
                                                            and item is each._following.described)
 
 
-def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Callable) -> tuple[list, list]:
+def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Callable,
+           returning: bool = False) -> tuple[list, list]:
     """What each of ``new`` was among ``old``, and what of ``old`` has left, as :func:`sigil.reconcile.pair` answers them.
 
     Elements are matched by that rule. A live child is the stretch of the
-    very same signal or computed; the others are matched in order, since one
-    written inline is a new object each time its element is described. A
-    stretch that is leaving is only ever its own source's again.
+    very same signal or computed. The others are matched in order, since one
+    written inline is a new object each time its element is described: an
+    ``each`` with an ``each``, a ``when`` with a ``when``, a row of theirs
+    with the row of the same key, and any other with any other. A stretch
+    that is leaving is only ever its own source's again, but for a row,
+    which is known by its key, and all that a row holds which was leaving
+    and is ``returning``.
     """
     mounted = [each for each in old if each.__class__ is Stretch]
     described = [place for place, each in enumerate(new) if each.__class__ in FOLLOWED]
@@ -167,11 +174,15 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
     for place in described:
         if waiting.get(new[place]):
             was[place] = waiting[new[place]].pop()
-    claimed = {each for each in was if each is not None}
-    others = iter([stretch for stretch in mounted if stretch not in claimed and not stretch._leaving])
-    for place in described:
-        if was[place] is None:
-            was[place] = next(others, None)
+    if any(was[place] is None for place in described):
+        claimed = {each for each in was if each is not None}
+        others: dict = {}
+        for stretch in reversed(mounted):
+            if stretch not in claimed and (returning or not stretch._leaving or is_row(stretch.source)):
+                others.setdefault(_alike(stretch.source), []).append(stretch)
+        for place in described:
+            if was[place] is None and others.get(_alike(new[place])):
+                was[place] = others[_alike(new[place])].pop()
     elements = [place for place, each in enumerate(new) if each.__class__ not in FOLLOWED]
     found, _ = pair([each for each in old if each.__class__ is not Stretch], [new[place] for place in elements],
                     mounted_as, described_as)
@@ -179,3 +190,20 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
         was[place] = placed
     claimed = {each for each in was if each is not None}
     return was, [each for each in old if each not in claimed]
+
+
+def is_row(source: Signal | Computed) -> bool:
+    """Whether a live child is what a component of an ``each`` or a ``when`` answered."""
+    return source._made is not None and source._made.row is not None
+
+
+def row_key(source: Signal | Computed, items: tuple):
+    """The key of the row of an ``each`` that is one element alone, by which that is known; else ``None``."""
+    if len(items) == 1 and is_row(source) and items[0].__class__ not in FOLLOWED:
+        return source._made.row[0]
+    return None
+
+
+def _alike(source: Signal | Computed):
+    """What a live child has in common with those it may be matched with though it is another."""
+    return None if source._made is None else source._made.alike

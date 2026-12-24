@@ -272,7 +272,8 @@ class Tree:
             raise RuntimeError(f"'{called}' is called from inside {_INSIDE[self._busy]}: a tree is described "
                                f"between its renders, lay-outs and paints, never inside one")
 
-    def _reconcile(self, parent: Placed | None, old: list, new, context: tuple, level: int, opens: bool = False) -> list:
+    def _reconcile(self, parent: Placed | None, old: list, new, context: tuple, level: int, opens: bool = False,
+                   row_key=None, returning: bool = False) -> list:
         """Pairs a list of described children with what is mounted, under what ``parent`` passes down.
 
         ``context`` is what it passes down: the type and colour in force in
@@ -282,7 +283,8 @@ class Tree:
         two calls a level, so that a tree is described as deep as the
         interpreter's recursion allows. ``level`` is how many elements the
         children are in. ``opens`` says that some of either may be live, each
-        of which :meth:`_opened` brings up to its value.
+        of which :meth:`_opened` brings up to its value. ``row_key`` is what
+        the one element described is known by where it states no key.
 
         Answered is what each child described is now. What else is to be
         done, letting go of what is no longer described among it, is noted
@@ -292,10 +294,10 @@ class Tree:
         An element no longer described that states an ``ending_style``
         stays among its siblings until it has changed to it. One with a
         key that is described again before then is the same element, and
-        turns back from where it is; one without is not looked for.
+        turns back from where it is; one without is looked for only with
+        ``returning``, where the whole row it is in was on its way out.
         """
         change = self._change
-        returning = change.returning
         # Comparing an element with all it holds goes through what is in it,
         # and where it differs each of those is compared in turn. Below the
         # first levels only those at a level that is a power of two are
@@ -305,18 +307,20 @@ class Tree:
         if self._moving and any(placed._leaving for placed in old):
             old = ([placed for placed in old if not placed._leaving]
                    + [placed for placed in old if placed._leaving
-                      and (placed.__class__ is Stretch or placed.key is not None)])
-        was, left = (slots.paired if opens else pair)(old, new, lambda placed: _identity(placed.element), _identity)
+                      and (returning or placed.__class__ is Stretch or placed.key is not None)])
+        known_as = (old, new, lambda placed: _identity(placed.element), _identity)
+        was, left = slots.paired(*known_as, returning) if opens else pair(*known_as)
         if left:
             change.gone += [placed for placed in left if not placed._leaving]
         result = []
         for element, placed in zip(new, was):
             first = placed is None
             if opens and element.__class__ in FOLLOWED:
-                result.append(self._opened(parent, placed, element, context, level))
+                result.append(self._opened(parent, placed, element, context, level, returning=returning))
                 continue
             if first:
                 placed = Placed(self, element, parent)
+                placed._row_key = row_key
                 if element.__class__ is _Followed:
                     element = self._follow(placed, element)
                     placed.element, placed.own, placed.shows = element, element._own, element.content
@@ -334,7 +338,7 @@ class Tree:
                         and _described_as(placed, element, whole or not element.children)):
                     result.append(placed)
                     continue
-                if returning:
+                if change.returning:
                     self._note(placed)
                 if placed._leaving:
                     if element.__class__ is _Followed:
@@ -377,7 +381,7 @@ class Tree:
         return result
 
     def _opened(self, owner: Placed, stretch: Stretch | None, source, context: tuple, level: int,
-                trimming: bool = False) -> Stretch:
+                trimming: bool = False, returning: bool = False) -> Stretch:
         """Brings the children of ``owner`` that a live child stands for up to its value, and answers their stretch.
 
         ``stretch`` is what the live child was, or ``None`` for one that is
@@ -386,12 +390,15 @@ class Tree:
         what the value holds only what lies between the items that are the
         very ones held at its start and its end is paired. What was set on
         an element of the stretch lasts until it is read again, as what is
-        set on any lasts until it is described again.
+        set on any lasts until it is described again. A row that was on its
+        way out turns back with all it held then, and with ``returning`` so
+        does any live child that was, which is in such a row.
         """
         change = self._change
         first = stretch is None
         if first:
             stretch = Stretch(owner)
+        returning = stretch._leaving and (returning or slots.is_row(source))
         watcher, value, heard = stretch.watcher, stretch.value, self._heard.pop(stretch, None)
         if heard is not None:
             change.heard.append((stretch, heard))
@@ -415,12 +422,12 @@ class Tree:
                 between = standing[start:last] + [each for each in held if each._leaving]
                 coming = items[start:len(items) - end]
                 self._counts.paired += max(len(between), len(coming))
-                result = [*standing[:start], *self._reconcile(owner, between, coming, context, level, True),
-                          *standing[last:]]
+                paired = self._reconcile(owner, between, coming, context, level, True, slots.row_key(source, items))
+                result = [*standing[:start], *paired, *standing[last:]]
             else:
                 if not first:
                     self._counts.paired += max(len(held), len(items))
-                result = self._reconcile(owner, held, items, context, level, True)
+                result = self._reconcile(owner, held, items, context, level, True, slots.row_key(source, items), returning)
         except (RecursionError, MemoryError):
             raise
         except Exception as problem:
@@ -559,9 +566,20 @@ class Tree:
                 if any(each.__class__ is Stretch for each in held):
                     holder._held, children = held, None
             self._unordered[owner] = children
+        for stretch, source, *_, items in change.openings:
+            if slots.is_row(source):
+                self._know(stretch, slots.row_key(source, items))
         if change.levels or leaving:
             self._keyed.reordered()
         self._put_in_order(waiting)
+
+    def _know(self, row: Stretch, key) -> None:
+        """Has the elements of a row be known by its key, or by none where ``key`` is ``None``, as each states no other."""
+        for placed in row.held:
+            if placed.__class__ is Placed and not placed._leaving and placed._row_key is not key:
+                self._keyed.remove(placed)
+                placed._row_key = key
+                self._keyed.add(placed)
 
     def _put_in_order(self, waiting: Placed | None = None) -> None:
         """Has each element that holds others now, or in another order, hold them, and tells whatever keeps an order."""
@@ -1506,9 +1524,9 @@ _BARE = stylesheets.Stylesheet(stylesheets.rule(":root", **dict.fromkeys(BoxLayo
 # What stands for a tree whose layout is to be asked again only if what an element follows turns out to have changed.
 _HEARD = object()
 
-# What a live child came to may be a long list.
+# What a live child came to may be a long list. A row says its key and its list.
 _brief = Repr()
-_brief.maxother = 80
+_brief.maxother = 160
 
 # What a tree is in the middle of, and from where a call made there comes.
 _INSIDE = {

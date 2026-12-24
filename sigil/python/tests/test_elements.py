@@ -12,7 +12,7 @@ import pytest
 
 from sigil import Gradient, Graphics, Path, _native, io
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
-                            Stylesheet, Stroke, box, canvas, conic_gradient, each, grid, image, linear_gradient, paint,
+                            Stylesheet, Stroke, box, canvas, conic_gradient, grid, image, linear_gradient, paint,
                             radial_gradient, row, rule, span, text, var)
 from sigil.elements.fill import LinearGradient
 from sigil.filters import drop_shadow, glow
@@ -106,7 +106,7 @@ def test_elements_are_values_and_children_are_flattened():
     def channel(name):
         return row(text(name), key=name, gap=4)
 
-    described = box("heading", [channel("a"), None], each(["b"], channel), padding=8)
+    described = box("heading", [channel("a"), None], [channel(name) for name in ["b"]], padding=8)
     assert [child.kind.name for child in described.children] == ["text", "row", "row"]
     assert described.children[0].content == "heading"
     assert described == box("heading", channel("a"), channel("b"), padding=8)

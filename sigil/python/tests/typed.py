@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection
 from math import sin
-from typing import assert_type
+from typing import Any, assert_type
 
 import sigil
 from sigil import Context, sketch
 from sigil.elements import Element, box, text
-from sigil.signals import Computed, Readable, Signal, Watcher, computed, signal
+from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
 
 
 # A sketch
@@ -117,6 +117,27 @@ raising(loudness)
 # A child that is followed, as it is and among others in what one answers
 assert_type(box(computed(lambda: text("Open") if count() else None), names), Element)
 assert_type(computed(lambda: [text(name, key=name) for name in names()]), Computed[list[Element]])
+
+# A list and a condition, whose components are handed items of the type the collection holds
+
+
+def track(name: str) -> Element:
+    return text(name)
+
+
+assert_type(each(names, track), Computed[list[Computed[Any]]])
+assert_type(when(louder, lambda: text("Loud")), Computed[Computed[Any] | None])
+box(each(names, lambda name: text(name.upper())), each({"Red": 1}.items(), lambda item: text(item[0].upper(), item[1] + 1)))
+each(computed(lambda: range(3)), lambda index: box(width=index * 2), key=lambda index: index + 1)
+each(names, lambda name: text(name.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each(count, track)  # pyright: ignore[reportArgumentType]
+each(range(3), track)  # pyright: ignore[reportArgumentType]
+each(lambda: ["Red"], track)  # pyright: ignore[reportArgumentType]
+each((name for name in names()), track)  # pyright: ignore[reportArgumentType]
+each(names, text("Red"))  # pyright: ignore[reportArgumentType]
+when(lambda: True, lambda: text("Loud"))  # pyright: ignore[reportArgumentType]
+when(True, lambda: text("Loud"))  # pyright: ignore[reportArgumentType]
+when(louder, text("Loud"))  # pyright: ignore[reportArgumentType]
 
 meter("A function", lambda: 0.5)  # pyright: ignore[reportArgumentType]
 meter("A number", 0.5)  # pyright: ignore[reportArgumentType]

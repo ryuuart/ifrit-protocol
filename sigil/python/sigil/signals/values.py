@@ -19,7 +19,10 @@ not belong together.
 A value equal to the one before is no change. Equal is the same object, or
 an ``==`` that answers ``True`` itself: where it raises, or answers
 something else as an array does, the value counts as changed. An object
-altered in place and written again is the same object, and so no change.
+altered in place and written again is the same object, and so no change:
+what is held is replaced and never altered. A list, a dictionary, a set or a
+bytearray written again with another length than it had is refused, since it
+was altered; where its length is as it was nothing tells that it was.
 
 Both are a :class:`Readable`, which is what an annotation says of whatever
 takes either: ``level: Readable[float]``. Neither is true or false itself,
@@ -72,6 +75,11 @@ _OVERTAKEN = 3
 # source ever has it, so the reader's function runs again when next asked.
 _NO_VERSION = -1
 
+# What can be altered in place and has a length, and how another is written with one more in it.
+_ALTERABLE = {list: "[*items(), item]", dict: "{**items(), name: item}", set: "{*items(), item}",
+              bytearray: "items() + more"}
+_ALTERED = tuple(_ALTERABLE)
+
 _brief = Repr()
 _brief.maxother = 80
 
@@ -111,6 +119,11 @@ def _same(before: object, after: object) -> bool:
         return getattr(answer, "shape", None) == () and answer.item() is True
     except Exception:
         return False
+
+
+def _length(value: object) -> int | None:
+    """How many there are in a value that can be altered in place, ``None`` for any other."""
+    return len(value) if isinstance(value, _ALTERED) else None
 
 
 def _mark(changed: _Source, every: bool = False) -> list[ref[_Reader]]:
@@ -293,13 +306,16 @@ class Signal(Readable[Value]):
     method. A class with more to it holds a signal.
     """
 
-    __slots__ = ("_value", "_version", "_readers", "__weakref__")
+    __slots__ = ("_value", "_length", "_version", "_readers", "__weakref__")
 
-    # Stands beside a computed's own, so that either is asked alike.
+    # These stand beside a computed's own, so that either is asked alike.
     _state: ClassVar[int] = _CURRENT
+    _made: ClassVar[None] = None
 
     def __init__(self, value: Value) -> None:
         self._value = value
+        # The length it had as it was written, which another one later says it was altered by.
+        self._length = _length(value)
         # Counts the changes, so that a reader can tell whether what it
         # read is still what is here.
         self._version = 1
@@ -322,7 +338,9 @@ class Signal(Readable[Value]):
     def set(self, value: Value) -> None:
         """Writes the value. One equal to the present value is no change, and is not taken.
 
-        Raises :class:`RuntimeError` inside the function of a computed,
+        Raises :class:`ValueError` where it is the very list, dictionary, set
+        or bytearray held here and has another length than when it was
+        written, and :class:`RuntimeError` inside the function of a computed,
         which only reads.
         """
         if _reads is not None:
@@ -334,18 +352,28 @@ class Signal(Readable[Value]):
             )
         # Held to the end, since letting a value go may run code of its own.
         before = self._value
-        if _same(before, value):
+        if self._length is not None and _length(before) != self._length:
+            # Whoever read it was told nothing, so what else is written now is a change, one equal to it too.
+            if value is before:
+                kind, another = next((kind, another) for kind, another in _ALTERABLE.items() if isinstance(value, kind))
+                raise ValueError(
+                    f"Signal({_brief.repr(value)}) is handed back the {kind.__name__} it holds, which was altered in "
+                    f"place since it was written, and nothing that reads the signal can tell: hand set() another, "
+                    f"such as {another} where the signal is named items"
+                )
+        elif _same(before, value):
             return
+        length = _length(value)
         try:
             self._version += 1
-            self._value = value
+            self._value, self._length = value, length
             if self._readers:
                 _tell(_mark(self))
         except BaseException:
             # Interrupted, or raised by a watcher. What is left is done, and
             # nothing is where all were told.
             self._version += 1
-            self._value = value
+            self._value, self._length = value, length
             _tell(_mark(self, every=True))
             raise
 
@@ -388,7 +416,7 @@ class Computed(Readable[Answer]):
 
     __slots__ = (
         "_function", "_value", "_error", "_raising", "_state", "_version",
-        "_sources", "_readers", "_reference", "__weakref__",
+        "_sources", "_readers", "_reference", "_made", "__weakref__",
     )
 
     def __init__(self, function: Callable[[], Answer]) -> None:
@@ -397,6 +425,8 @@ class Computed(Readable[Answer]):
                 f"a computed takes a function of no arguments, not {_brief.repr(function)}"
             )
         self._function = function
+        # What says which of ``each`` and ``when`` made it and for which row, where one of them did.
+        self._made: Any = None
         self._value: Any = None
         self._error: Exception | None = None
         # What ran the function when it raised, kept waiting with the error.
@@ -581,6 +611,8 @@ class Computed(Readable[Answer]):
         return self
 
     def __repr__(self) -> str:
+        if self._made is not None:
+            return repr(self._made)
         name = getattr(self._function, "__name__", None) or _brief.repr(self._function)
         if self._state >= _RUNNING:
             stands = "being worked out"

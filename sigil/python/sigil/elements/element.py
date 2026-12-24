@@ -26,7 +26,7 @@ from .selector import _CLASSES, _NONE as _NO_CLASSES, classes as class_names
 from .stylesheet import Stylesheet
 from .span import _UNORDERED, Span, _unordered, flat
 
-__all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
+__all__ = ["Element", "box", "canvas", "column", "grid", "image", "row", "text"]
 
 # The options of an element whose kind is given none, shared by all of them.
 _NO_OPTIONS = MappingProxyType({})
@@ -713,7 +713,7 @@ def _gather(children, gathered: list, read: bool = False) -> None:
     """Adds children as given to ``gathered``: lists and generators opened, ``None``, ``True`` and ``False`` dropped,
     text made a text. With ``read`` they are the value of a live child, where a generator would run too late."""
     for child in children:
-        if child.__class__ is _Made:
+        if child.__class__ is _Made or child.__class__ in following.FOLLOWED or child.__class__ is _Following:
             gathered.append(child)
         elif child is None or child is True or child is False:
             continue
@@ -721,8 +721,6 @@ def _gather(children, gathered: list, read: bool = False) -> None:
             gathered.append(text(child))
         elif isinstance(child, _UNORDERED):
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: {_unordered(child)}")
-        elif child.__class__ is _Following or child.__class__ in following.FOLLOWED:
-            gathered.append(child)
         elif isinstance(child, Iterable):
             if read and isinstance(child, Iterator):
                 raise TypeError(f"a signal or a computed that is a child answers an element, text or a list of them, "
@@ -865,8 +863,3 @@ def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None
         return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
     IMAGE.check_content(source)
     return _described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes)
-
-
-def each(items: Iterable, component: Callable) -> list[Element]:
-    """``component(item)`` for every item: a list of children from a list of data."""
-    return [component(item) for item in items]

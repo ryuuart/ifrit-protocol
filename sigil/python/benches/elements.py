@@ -30,7 +30,12 @@ and ``a child out`` write the signal that a computed among the page's rows
 reads, which mounts one box after them or lets it go; ``one row by its own
 signal`` the signal of one record of the list, each a computed of its own;
 and ``a list cleared`` empties the signal of a list that holds every record.
-What these three need put back is put back and painted before each frame,
+``a row in``, ``a row out`` and ``a row changed`` write the signal of a list
+shown by ``each``, of marks beside the cards or of the records, with one item
+more in its middle, one less, or another in place of one; ``each in a draw``
+describes the cards in every frame as ``described again`` does, each row and
+each card by an ``each`` made anew.
+What these need put back is put back and painted before each frame,
 outside of what is timed and counted. The card whose
 width changes does not shrink, so its row has it at the width it states.
 After a few frames of warm-up, every stage of a frame is timed apart:
@@ -76,7 +81,7 @@ import time
 import sigil
 from sigil import Frame, Session, compositor
 from sigil.elements import Shadow, Tree, box, paint, row, rule, text
-from sigil.signals import computed, signal
+from sigil.signals import computed, each, signal
 
 STYLESHEET = [
     rule(":root", font_size="10pt", color="#e6edf3"),
@@ -237,6 +242,31 @@ def a_list_cleared(rows):
     return described_once([listed], lambda number: listed.set(()), lambda: listed.set(full))
 
 
+def a_row(around, component, count):
+    """The cases in which one of ``count`` items of a list comes, goes or is another, its rows among ``around(...)``."""
+    items = [(line, 0) for line in range(count)]
+    middle = count // 2
+
+    def case(change, before=items):
+        shown = signal(before)
+        return described_once(around(each(shown, component, key=lambda item: item[0])), lambda number: shown.set(change(number)),
+                              lambda: shown.set(before))
+    less = [*items[:middle], *items[middle + 1:]]
+    return {"a row in": case(lambda number: items, less), "a row out": case(lambda number: less),
+            "a row changed": case(lambda number: [*items[:middle], (middle, 1 + number % 199), *items[middle + 1:]])}
+
+
+def mark(item):
+    line, number = item
+    return box(height=2, width=20 + line, background=ink(number))
+
+
+def cards_by_each(rows, columns):
+    """The rows of cards, each row and each card a row of an ``each``."""
+    return [each(range(rows), lambda line: row(each(range(columns), lambda column: card(column, f"{line}.{column}")),
+                                               key=f"row {line}", gap=8))]
+
+
 def cases(scene, rows, columns):
     """Each case of a scene by name: the very description rendered every frame, or a function of the frame's number and
     the first card mounted.
@@ -254,7 +284,8 @@ def cases(scene, rows, columns):
                    if scene is boxes else {})}
 
     if scene is records:
-        return {"one row by its own signal": a_row_of_its_own(rows), "a list cleared": a_list_cleared(rows)}
+        return {"one row by its own signal": a_row_of_its_own(rows), "a list cleared": a_list_cleared(rows),
+                **a_row(lambda listed: [listed], lambda item: record(*item), rows)}
     if scene is labels:
         return {"every text": lambda number, first: labels(rows, columns, lambda line, column: f"{line}.{column} {number}"),
                 "texts that come back": lambda number, first: labels(
@@ -268,6 +299,7 @@ def cases(scene, rows, columns):
     remembered = functools.lru_cache(maxsize=rows * columns)(card)
     return {
         "described again": lambda number, first: cards(rows, columns),
+        "each in a draw": lambda number, first: cards_by_each(rows, columns),
         "same elements": cards(rows, columns),
         **{name: [box(cards(rows, columns), paint=step, flex_direction="column", gap=8)]
            for name, step in (("one by one", one_by_one), ("under a stroke", under_a_stroke))},
@@ -283,6 +315,7 @@ def cases(scene, rows, columns):
         "a live text": live_text(),
         "a child in": a_child(scene, rows, columns, True),
         "a child out": a_child(scene, rows, columns, False),
+        **a_row(lambda listed: [*cards(rows, columns), box(listed, key="marks")], mark, rows),
         "an offset": lambda number, first: setattr(first, "offset", (1 + number % 5, 0.0)),
         "each in turn": lambda number, first: in_turn(first, number % (rows * columns)).set(background=ink(number)),
     }
