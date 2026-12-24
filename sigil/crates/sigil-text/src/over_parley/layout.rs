@@ -10,7 +10,8 @@ use sigil_picture::kurbo::{Affine, Rect};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
 use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{FontSmooth, PlacedBox, hyphen, units};
+use crate::over_parley::units::Units;
+use crate::over_parley::{FontSmooth, PlacedBox, hyphen};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,10 +69,6 @@ pub struct Run {
     pub glyphs: GlyphRun,
     /// For each glyph, the byte of text its cluster starts at.
     pub text: Vec<usize>,
-    /// For each glyph, which cluster of the paragraph it belongs to.
-    pub clusters: Vec<usize>,
-    /// For each glyph, which word of the paragraph it belongs to.
-    pub words: Vec<usize>,
     pub advances: Vec<f32>,
     /// For each glyph, how far along its line the room it advances over
     /// starts: across the line, or down the column. The glyph itself may
@@ -92,7 +89,7 @@ pub struct Run {
 }
 
 /// Text after setting: lines, and on them runs of positioned glyphs.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct Layout {
     /// The width of the widest line, trailing spaces excluded.
     pub width: f32,
@@ -101,10 +98,6 @@ pub struct Layout {
     pub runs: Vec<Run>,
     /// Where the paragraph's boxes stand, for those in lines that are set.
     pub boxes: Vec<PlacedBox>,
-    /// How many clusters the glyphs belong to between them.
-    pub clusters: usize,
-    /// How many words the paragraph's text holds.
-    pub words: usize,
     /// The byte of the paragraph's text from which it is not set, for
     /// want of room in its flow or of lines. `None` when all of it is.
     pub overflow: Option<usize>,
@@ -114,6 +107,20 @@ pub struct Layout {
     /// `baseline` the x of the line that glyphs lying on their side
     /// stand on.
     pub vertical: bool,
+    /// Which cluster and which word each glyph belongs to.
+    pub(crate) units: Units,
+}
+
+/// Two layouts are equal where all they say is, whether or not anybody has
+/// asked either which cluster and which word each glyph belongs to.
+impl PartialEq for Layout {
+    fn eq(&self, other: &Self) -> bool {
+        // Every field is named, so one added is not forgotten.
+        let Self { width, height, lines, runs, boxes, overflow, vertical, units: _ } = self;
+        (width, height, overflow, vertical) == (&other.width, &other.height, &other.overflow, &other.vertical)
+            && (lines, boxes, runs) == (&other.lines, &other.boxes, &other.runs)
+            && self.numbered() == other.numbered()
+    }
 }
 
 impl Layout {
@@ -121,9 +128,13 @@ impl Layout {
         let mut layout = Layout {
             width: set.width(),
             height: set.height(),
+            units: Units::of(text),
             ..Layout::default()
         };
         let own = set.root_span_metrics().map_or((0.0, 0.0), |face| (face.ascent, face.descent));
+        // The glyphs of the run being read, so that its lists are made once
+        // it is known how many there are.
+        let mut raws: Vec<parley::Glyph> = Vec::new();
         for (line_index, line) in set.lines().enumerate() {
             let metrics = line.metrics();
             let first_run = layout.runs.len();
@@ -162,36 +173,30 @@ impl Layout {
                 let (ascent, descent) = reach.unwrap_or((face.ascent, face.descent));
                 reach = Some((ascent.max(face.ascent), descent.max(face.descent)));
                 let style = glyph_run.style();
-                let mut glyphs = Vec::new();
-                let mut advances = Vec::new();
+                raws.clear();
+                raws.extend(glyph_run.glyphs());
+                let mut glyphs = Vec::with_capacity(raws.len());
+                let mut advances = Vec::with_capacity(raws.len());
                 // An upright run keeps where each glyph starts along the
                 // line apart from the glyph's offset from that point,
                 // which only means something once the line is a column.
-                let mut upright = run.is_upright().then(Vec::new);
+                let mut upright = run.is_upright().then(|| Vec::with_capacity(raws.len()));
                 let mut stands_off = false;
-                for (glyph, raw) in glyph_run.positioned_glyphs().zip(glyph_run.glyphs()) {
+                let mut along = glyph_run.offset();
+                for raw in &raws {
+                    let (mut x, mut y) = (raw.x + along, raw.y + glyph_run.baseline());
                     match &mut upright {
                         Some(offsets) => {
-                            glyphs.push(sigil_picture::Glyph {
-                                id: glyph.id,
-                                x: glyph.x - raw.x,
-                                y: glyph.y - raw.y,
-                            });
+                            (x, y) = (x - raw.x, y - raw.y);
                             offsets.push((raw.x, raw.y));
                         }
-                        None => {
-                            glyphs.push(sigil_picture::Glyph {
-                                id: glyph.id,
-                                x: glyph.x,
-                                y: glyph.y,
-                            });
-                            stands_off |= raw.x != 0.0;
-                        }
+                        None => stands_off |= raw.x != 0.0,
                     }
-                    advances.push(glyph.advance);
+                    glyphs.push(sigil_picture::Glyph { id: raw.id, x, y });
+                    advances.push(raw.advance);
+                    along += raw.advance;
                 }
-                let starts = stands_off
-                    .then(|| glyphs.iter().zip(glyph_run.glyphs()).map(|(glyph, raw)| glyph.x - raw.x).collect());
+                let starts = stands_off.then(|| glyphs.iter().zip(&raws).map(|(glyph, raw)| glyph.x - raw.x).collect());
 
                 let mut skip = match walked {
                     Some((index, taken)) if index == run.index() => taken,
@@ -262,8 +267,6 @@ impl Layout {
                         antialias: style.brush.smooth == FontSmooth::Auto,
                     },
                     text,
-                    clusters: Vec::new(),
-                    words: Vec::new(),
                     advances,
                     starts,
                     decorations,
@@ -289,23 +292,35 @@ impl Layout {
                 join_line_end(&mut layout.runs, first_run, end - hyphen::SOFT_HYPHEN.len_utf8());
             }
         }
-        units::number(&mut layout, text);
         layout
+    }
+
+    /// How many clusters the glyphs belong to between them.
+    pub fn clusters(&self) -> usize {
+        self.numbered().cluster_count
+    }
+
+    /// How many words the paragraph's text holds.
+    pub fn words(&self) -> usize {
+        self.numbered().word_count
     }
 
     /// Every glyph in reading order of the lines, as an author addresses
     /// one.
     pub fn glyphs(&self) -> Vec<Glyph> {
-        let mut glyphs = Vec::new();
+        let numbered = self.numbered();
+        let mut units = numbered.clusters.iter().zip(&numbered.words);
+        let mut glyphs = Vec::with_capacity(numbered.clusters.len());
         for (run_index, run) in self.runs.iter().enumerate() {
             for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
+                let (cluster, word) = units.next().map_or((0, 0), |(cluster, word)| (*cluster, *word));
                 glyphs.push(Glyph {
                     run: run_index,
                     index,
                     line: run.line,
                     text: run.text[index],
-                    cluster: run.clusters[index],
-                    word: run.words[index],
+                    cluster,
+                    word,
                     x: glyph.x,
                     y: glyph.y,
                     advance: run.advances[index],
@@ -468,7 +483,7 @@ mod tests {
         // word before it.
         assert_eq!(clusters, [0, 1, 2, 3, 4, 5, 6]);
         assert_eq!(words, [0, 0, 0, 0, 1, 1, 2]);
-        assert_eq!((layout.clusters, layout.words), (7, 3));
+        assert_eq!((layout.clusters(), layout.words()), (7, 3));
     }
 
     #[test]

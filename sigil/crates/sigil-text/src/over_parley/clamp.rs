@@ -105,7 +105,7 @@ impl Paragraph {
         else {
             if let Some(most) = self.max_lines {
                 whole.lines.truncate(most);
-                whole.runs.retain(|run| run.line < most);
+                whole.drop_runs_from(most);
                 whole.drop_boxes_from(most);
                 whole.height = whole.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
             }
@@ -225,6 +225,8 @@ impl Paragraph {
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
             && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width - line.hung <= widest + 0.01));
+        // The glyphs are numbered as those of the text that is set.
+        layout.numbered();
         // Every position is one of the text as it was given: the
         // ellipsis stands at the byte the text was cut at.
         for run in &mut layout.runs {

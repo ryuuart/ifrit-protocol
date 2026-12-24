@@ -749,13 +749,13 @@ impl TextLayout {
     /// How many clusters the glyphs belong to between them.
     #[getter]
     fn clusters(&self) -> usize {
-        self.inner.clusters
+        self.inner.clusters()
     }
 
     /// How many words the text holds.
     #[getter]
     fn words(&self) -> usize {
-        self.inner.words
+        self.inner.words()
     }
 
     /// The character at which the flow ran out of room, or `None` when all

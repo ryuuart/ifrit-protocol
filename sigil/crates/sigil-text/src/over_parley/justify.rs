@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use parley::BreakReason;
 
 use crate::over_parley::paragraph::Ink;
-use crate::over_parley::{Align, Layout, Paragraph};
+use crate::over_parley::{Align, Layout, Paragraph, Run};
 
 /// Where a justified line is opened to reach both edges. The names are
 /// those of the CSS `text-justify` property.
@@ -89,10 +89,21 @@ impl Layout {
     /// a line of one has nowhere to put. A line set to the right grows
     /// leftward.
     fn open_line(&mut self, line: usize, room: f32, from_the_right: bool) {
+        self.numbered();
+        let Some(numbered) = self.units.asked() else {
+            return;
+        };
+        // The clusters of the line's glyphs, one run after another.
+        let glyphs = |runs: &[Run]| runs.iter().map(|run| run.text.len()).sum::<usize>();
+        let first = self.runs.partition_point(|run| run.line < line);
+        let clusters = &numbered.clusters[glyphs(&self.runs[..first])..];
+        let mut from = 0;
         let (left, right) = (self.lines[line].left, self.lines[line].left + self.lines[line].width);
         let mut units: Vec<(f32, Unit)> = Vec::new();
-        for run in self.runs.iter().filter(|run| run.line == line) {
-            for ((start, advance), cluster) in run.starts().iter().zip(&run.advances).zip(&run.clusters) {
+        for run in self.runs[first..].iter().take_while(|run| run.line == line) {
+            let clusters = &clusters[from..from + run.text.len()];
+            from += run.text.len();
+            for ((start, advance), cluster) in run.starts().iter().zip(&run.advances).zip(clusters) {
                 // White space past the end of the line is not among them,
                 // and neither is what takes no room.
                 if *advance > 0.0 && *start >= left - 0.01 && *start < right - 0.01 {
@@ -115,7 +126,10 @@ impl Layout {
             let before = units.partition_point(|(from, _)| *from <= x + 0.001).saturating_sub(1);
             start + gap * before as f32
         };
-        for run in self.runs.iter_mut().filter(|run| run.line == line) {
+        from = 0;
+        for run in self.runs[first..].iter_mut().take_while(|run| run.line == line) {
+            let clusters = &clusters[from..from + run.text.len()];
+            from += run.text.len();
             let mut starts = run.starts().into_owned();
             let end = starts.iter().zip(&run.advances).map(|(start, advance)| start + advance);
             let end = end.fold(f32::MIN, f32::max);
@@ -127,12 +141,12 @@ impl Layout {
             for index in 0..starts.len() {
                 // A mark goes with its letter, whichever side of the letter
                 // its face has it start from.
-                let place = places.get(&Unit::Cluster(run.clusters[index])).copied();
+                let place = places.get(&Unit::Cluster(clusters[index])).copied();
                 let by = place.map_or_else(|| moved(starts[index]), |place| start + gap * place as f32);
                 // As letter spacing does, the room counts with the last
                 // glyph that advances of the character it follows.
                 let closes = (index + 1..starts.len())
-                    .take_while(|next| run.clusters[*next] == run.clusters[index])
+                    .take_while(|next| clusters[*next] == clusters[index])
                     .all(|next| run.advances[next] <= 0.0);
                 if closes && run.advances[index] > 0.0 && place.is_some_and(|place| place < gaps) {
                     run.advances[index] += gap;

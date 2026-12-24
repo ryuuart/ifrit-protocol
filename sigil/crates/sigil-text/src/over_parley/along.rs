@@ -259,18 +259,20 @@ impl Layout {
                 _ => (1.0, 0.0),
             })
             .collect();
+        let mut numbers = self.numbered().clusters.iter();
         let mut set = Vec::new();
         for (run_index, run) in self.runs.iter().enumerate() {
             let left = self.lines.get(run.line).map_or(0.0, |line| f64::from(line.left));
             let (factor, room) = brought.get(run.line).copied().unwrap_or((1.0, 0.0));
             for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
                 let middle = f64::from(glyph.x) + f64::from(run.advances[index]) / 2.0;
+                let cluster = numbers.next().copied().unwrap_or_default();
                 // How many clusters of its line are before its own.
                 let before = if room == 0.0 {
                     0
                 } else {
                     let clusters = &clusters[run.line];
-                    match clusters.binary_search_by_key(&run.clusters[index], |(cluster, _)| *cluster) {
+                    match clusters.binary_search_by_key(&cluster, |(cluster, _)| *cluster) {
                         Ok(at) => clusters[at].1,
                         Err(_) => clusters.len() - 1,
                     }

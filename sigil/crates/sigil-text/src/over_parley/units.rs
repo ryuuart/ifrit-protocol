@@ -4,7 +4,9 @@
 //! a word keeps its number however the lines break and whichever way its
 //! script reads.
 
-use crate::over_parley::Layout;
+use std::sync::OnceLock;
+
+use crate::over_parley::{Layout, Run};
 
 /// For every byte of `text`, and one past the last, the number of the word
 /// it lies in, and how many words there are.
@@ -32,28 +34,76 @@ pub(crate) fn words(text: &str) -> (Vec<usize>, usize) {
     (at, count)
 }
 
-/// Fills in every run's cluster and word numbers from the bytes its glyphs
-/// came from.
-pub(crate) fn number(layout: &mut Layout, text: &str) {
-    let mut starts: Vec<usize> = layout.runs.iter().flat_map(|run| run.text.iter().copied()).collect();
-    starts.sort_unstable();
-    starts.dedup();
-    let (word_at, words) = words(text);
-    for run in &mut layout.runs {
-        run.clusters = run
-            .text
-            .iter()
-            .map(|byte| starts.binary_search(byte).unwrap_or_default())
-            .collect();
-        run.words = run
-            .text
-            .iter()
-            .map(|byte| word_at.get(*byte).copied().unwrap_or_default())
-            .collect();
+/// The clusters and the words of a layout, numbered the first time someone
+/// asks for them: most layouts are painted, and nobody asks.
+///
+/// They follow from the text and from the byte each glyph came from, so
+/// whoever takes glyphs out of a layout, or says otherwise what a byte of it
+/// is, asks for them first where they are to stay as they were. What is
+/// numbered stays so for as long as the layout lives.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Units {
+    text: Box<str>,
+    numbered: OnceLock<Numbered>,
+}
+
+/// Which cluster and which word each glyph belongs to, in the order
+/// [`Layout::glyphs`] has them, and how many of each there are.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Numbered {
+    pub(crate) clusters: Vec<usize>,
+    pub(crate) words: Vec<usize>,
+    pub(crate) cluster_count: usize,
+    pub(crate) word_count: usize,
+}
+
+impl Units {
+    /// Those of a layout whose glyphs say which byte of `text` they are of.
+    pub(crate) fn of(text: &str) -> Self {
+        Self { text: text.into(), numbered: OnceLock::new() }
     }
-    layout.clusters = starts.len();
-    // White space alone is of the first word, which it is all there is of.
-    layout.words = words.max(usize::from(!starts.is_empty()));
+
+    /// What [`Layout::numbered`] answered, where it has been asked.
+    pub(crate) fn asked(&self) -> Option<&Numbered> {
+        self.numbered.get()
+    }
+}
+
+impl Numbered {
+    fn read(runs: &[Run], text: &str) -> Self {
+        let bytes = || runs.iter().flat_map(|run| run.text.iter().copied());
+        let mut starts: Vec<usize> = bytes().collect();
+        starts.sort_unstable();
+        starts.dedup();
+        let (word_at, words) = words(text);
+        Self {
+            clusters: bytes().map(|byte| starts.binary_search(&byte).unwrap_or_default()).collect(),
+            words: bytes().map(|byte| word_at.get(byte).copied().unwrap_or_default()).collect(),
+            // White space alone is of the first word, which it is all there is of.
+            word_count: words.max(usize::from(!starts.is_empty())),
+            cluster_count: starts.len(),
+        }
+    }
+}
+
+impl Layout {
+    /// The clusters and the words of the layout, numbered now if they have
+    /// not been.
+    pub(crate) fn numbered(&self) -> &Numbered {
+        self.units.numbered.get_or_init(|| Numbered::read(&self.runs, &self.units.text))
+    }
+
+    /// Leaves out the runs from line `most` on, whose glyphs are the last.
+    /// The clusters and words that stay are numbered as they were among all.
+    pub(crate) fn drop_runs_from(&mut self, most: usize) {
+        self.numbered();
+        self.runs.retain(|run| run.line < most);
+        let left = self.runs.iter().map(|run| run.text.len()).sum();
+        if let Some(numbered) = self.units.numbered.get_mut() {
+            numbered.clusters.truncate(left);
+            numbered.words.truncate(left);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -65,8 +115,70 @@ mod tests {
         use crate::over_parley::{Paragraph, testing};
         for (text, count) in [("", 0), (" ", 1), ("\t", 1), (" \n ", 1), (" a", 1)] {
             let layout = Paragraph::new(text, crate::over_parley::Style::default()).layout(&mut testing::fonts());
-            assert_eq!(layout.words, count, "{text:?}");
+            assert_eq!(layout.words(), count, "{text:?}");
             assert!(layout.glyphs().iter().all(|glyph| glyph.word < count), "{text:?}");
+        }
+    }
+
+    /// What `layout` answers is the cluster and the word each byte is of in
+    /// `text`, whoever asks and whenever.
+    #[test]
+    fn units_asked_for_late_are_those_numbered_at_once() {
+        use crate::over_parley::{
+            Align, Block, Flow, Paragraph, Partial, Span, Style, TextBoxTrim, TextCombineUpright, TextJustify, Wrap, WritingMode,
+            testing,
+        };
+        let style = || Style { family: testing::HAN_THEN_SANS.into(), size: 10.0, ..Style::default() };
+        let base = Paragraph { width: Some(40.0), ..Paragraph::new("ab ffi cd\n\u{4e2d}\u{3042} 12 e\u{301}f gh", style()) };
+        let combined = Span {
+            range: 17..19,
+            style: Partial { text_combine_upright: Some(TextCombineUpright::All), ..Partial::default() },
+        };
+        let own = [
+            base.clone(),
+            Paragraph { max_lines: Some(2), ..base.clone() },
+            Paragraph { max_lines: Some(2), ellipsis: Some("..".into()), ..base.clone() },
+            Paragraph { text_box_trim: TextBoxTrim::TrimBoth, ..base.clone() },
+            Paragraph { wrap: Wrap::Pretty, ..base.clone() },
+            Paragraph { align: Align::Justify, text_justify: TextJustify::InterCharacter, ..base.clone() },
+            Paragraph { writing_mode: WritingMode::VerticalRl, ..base.clone() },
+            Paragraph { writing_mode: WritingMode::VerticalRl, max_lines: Some(2), ..base.clone() },
+            Paragraph { writing_mode: WritingMode::VerticalRl, spans: vec![combined], ..base.clone() },
+        ];
+        let mut fonts = testing::fonts();
+        for paragraph in own {
+            // The bytes of the whole text's glyphs, which the clusters are
+            // numbered over whether or not all of them are set. With an
+            // ellipsis it is the text it ends that is numbered.
+            let whole = Paragraph { max_lines: None, ellipsis: None, ..paragraph.clone() }.layout(&mut fonts);
+            let mut starts: Vec<usize> = whole.runs.iter().flat_map(|run| run.text.clone()).collect();
+            starts.sort_unstable();
+            starts.dedup();
+            let (word_at, count) = words(&paragraph.text);
+            let check = |layout: &Layout| {
+                let glyphs = layout.glyphs();
+                assert!(!glyphs.is_empty());
+                assert_eq!(glyphs.len(), layout.runs.iter().map(|run| run.glyphs.glyphs.len()).sum::<usize>());
+                let cut = layout.overflow.filter(|_| paragraph.ellipsis.is_some());
+                for glyph in &glyphs {
+                    assert_eq!(glyph.text, layout.runs[glyph.run].text[glyph.index]);
+                    if cut.is_none_or(|cut| glyph.text < cut) {
+                        assert_eq!(starts[glyph.cluster], glyph.text, "{paragraph:?}");
+                        assert_eq!(glyph.word, word_at[glyph.text], "{paragraph:?}");
+                    }
+                }
+                if cut.is_none() {
+                    assert_eq!((layout.clusters(), layout.words()), (starts.len(), count), "{paragraph:?}");
+                }
+            };
+            let layout = paragraph.layout(&mut fonts);
+            // Of a copy recoloured before anybody asks, as of the layout.
+            check(&layout.with_span_colors(&[]));
+            check(&layout);
+            if !layout.vertical && paragraph.max_lines.is_none() {
+                let flow: &mut dyn Flow = &mut Block { width: 60.0, height: None };
+                check(&paragraph.layout_in(&mut fonts, flow));
+            }
         }
     }
 

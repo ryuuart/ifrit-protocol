@@ -108,8 +108,9 @@ The numbers come from the text and not from where glyphs landed: a word
 keeps its number however the lines break and whichever way its script
 reads. A word is a stretch of text with no white space in it, and white
 space counts with the word before it. White space alone is one word.
-`Layout::clusters` and
-`Layout::words` are how many there are.
+`Layout::clusters()` and
+`Layout::words()` are how many there are. They are numbered the first time
+one is asked for, and a layout that is only painted never numbers them.
 
 ## Glyphs placed by the caller
 

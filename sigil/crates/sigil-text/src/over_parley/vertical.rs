@@ -123,8 +123,6 @@ impl Layout {
                     line: run.line,
                     glyphs: run.glyphs.clone(),
                     text: run.text[from..to].to_vec(),
-                    clusters: run.clusters[from..to].to_vec(),
-                    words: run.words[from..to].to_vec(),
                     advances: run.advances[from..to].to_vec(),
                     starts: Some(starts[from..to].to_vec()),
                     decorations: Vec::new(),
@@ -202,10 +200,10 @@ impl Layout {
             lines,
             runs,
             boxes,
-            clusters: self.clusters,
-            words: self.words,
             overflow: self.overflow,
             vertical: true,
+            // The glyphs are the same ones in the same order.
+            units: self.units,
         }
     }
 }

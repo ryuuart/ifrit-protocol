@@ -15,8 +15,9 @@ use icu_properties::CodePointSetData;
 use icu_properties::props::DefaultIgnorableCodePoint;
 use sigil_picture::kurbo::{Affine, Rect};
 
-use crate::over_parley::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, units};
+use crate::over_parley::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span};
 use crate::over_parley::shaped::Hand;
+use crate::over_parley::units::Units;
 use crate::unicode::{self, Orientation};
 
 /// How the characters of a column stand. The names are those of the CSS
@@ -375,7 +376,7 @@ impl Paragraph {
         }
         layout.boxes = boxes;
         layout.runs.sort_by_key(|run| (run.line, run.text.iter().copied().min()));
-        units::number(&mut layout, &self.text);
+        layout.units = Units::of(&self.text);
         layout
     }
 
@@ -560,8 +561,6 @@ fn leave_joiners_out(run: &mut Run, parts: &Parts) {
     run.starts = Some(starts);
     keep(&mut run.glyphs.glyphs, &shown);
     keep(&mut run.text, &shown);
-    keep(&mut run.clusters, &shown);
-    keep(&mut run.words, &shown);
     keep(&mut run.advances, &shown);
 }
 
@@ -661,7 +660,7 @@ mod tests {
         assert_eq!((layout.width, layout.height), (20.0, 30.0));
         let glyphs = layout.glyphs();
         assert_eq!(glyphs.iter().map(|glyph| glyph.text).collect::<Vec<_>>(), [0, 3, 3, 5]);
-        assert_eq!((layout.clusters, layout.words), (3, 1));
+        assert_eq!((layout.clusters(), layout.words()), (3, 1));
         // Side by side, on one baseline in the room of one character.
         assert!(glyphs[1].x < 10.0 && glyphs[2].x > 9.0, "{glyphs:?}");
         assert_eq!(glyphs[1].y, glyphs[2].y);
@@ -713,7 +712,7 @@ mod tests {
         assert_eq!(layout.lines.iter().map(|line| line.text.clone()).collect::<Vec<_>>(), [0..4, 4..7]);
         let glyphs: Vec<_> = layout.glyphs().into_iter().filter(|glyph| glyph.line == 1).collect();
         assert_eq!(glyphs.len(), 3);
-        assert_eq!(layout.words, 2);
+        assert_eq!(layout.words(), 2);
         assert!(near(glyphs[1].y - glyphs[0].y, 10.0) && near(glyphs[2].y - glyphs[1].y, 10.0));
         assert!(glyphs.iter().all(|glyph| near(glyph.x, 7.0)));
         assert!(layout.runs.iter().filter(|run| run.line == 1).all(|run| run.glyphs.glyph_transform.is_none()));
