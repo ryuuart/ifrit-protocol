@@ -57,11 +57,11 @@ def relative(size):
     return box(text("1 em"), font_size=size, padding="1em", background=PANEL)
 
 
-def card(ink):
+def card(color):
     return kit.well(
         text("FLOW THROUGH A TREE", classes="label"),
         row(text("18.4", classes="number"),
-            box(text("units / second", font_size=16), text("same inherited ink"), gap=5),
+            box(text("units / second", font_size=16), text("same inherited color"), gap=5),
             box(flex_grow=1),
             box(width=42, height=42, stroke="currentcolor", stroke_width=1.5),
             box(width=42, height=42, background="currentcolor"),
@@ -70,12 +70,12 @@ def card(ink):
              span("A whole style stands alone.", font_family="Helvetica", font_size=12, color=PALE)),
         row(property_row("Parent accent"), property_row("Nearer override", accent=WARM), gap=22),
         row(relative(9), relative(17), text("1.5 em of 14 px", font_size="1.5em"), gap=20, align_items="center"),
-        width=660, height=328, padding=24, gap=18, font_size=14, color=ink, transition=FADE, stylesheet=CARD,
+        width=660, height=328, padding=24, gap=18, font_size=14, color=color, transition=FADE, stylesheet=CARD,
         variables={"accent": TEAL, "gutter": 12})
 
 
 def reading():
-    values = {"Base type": "14 px", "Number class": "48 px", "Parent ink": "warm → cool", "Transition": "900 ms",
+    values = {"Base type": "14 px", "Number class": "48 px", "Parent color": "warm → cool", "Transition": "900 ms",
               "Gutter property": "12 px", "Relative type": "21 px"}
     lines = [part for name, value in values.items()
              for part in (box(height=1, background=kit.PALETTE.rule), kit.output({name: value}))]
@@ -112,7 +112,7 @@ def scopes(pen):
     """Draws in the colour and the type of the element it stands in, but for one state of its own."""
     pen.no_stroke()
     pen.circle(48, 48, 38)
-    pen.text("The node supplies ink and type", 84, 53)
+    pen.text("The node supplies color and type", 84, 53)
     with pen.state():
         pen.fill(WARM)
         pen.circle(48, 120, 38)
@@ -138,8 +138,8 @@ class Cascade:
         self.tree.render(kit.stage(
             row(card(WARM if self.context.clock.time < SWITCH_AT else COOL), reading(), gap=28),
             kit.comparison(
-                kit.figure(adoption(), label="THE TREE CARRIES THE INK", code="Build first, adopt later",
-                           caption="The words take their new parent's ink, and the swatch the figure color its new "
+                kit.figure(adoption(), label="THE TREE CARRIES THE COLOR", code="Build first, adopt later",
+                           caption="The words take their new parent's color, and the swatch the figure color its new "
                                    "parent sets."),
                 kit.figure(nesting(), label="THE NEAREST PROPERTY WINS", code='var("accent", UNBOUND)',
                            caption="A property set above reaches every box under it; one set nearer shadows it."),
@@ -147,7 +147,7 @@ class Cascade:
             kit.comparison(
                 kit.figure(canvas(scopes, height=HEIGHT, background=PANEL, font_size=14, color=TEAL),
                            label="DRAW AGAIN", code="canvas(scopes)",
-                           caption="Fresh shapes inherit the node's type and ink; the final dot shows the restored "
+                           caption="Fresh shapes inherit the node's type and color; the final dot shows the restored "
                                    "scope."),
                 kit.figure(image(self.trail(), height=HEIGHT), label="KEEP THE PIXELS",
                            code="image(stack(previous(), ...))",
@@ -156,7 +156,7 @@ class Cascade:
             ),
             title="What flows through a composition",
             subtitle="One card, one parent voice · local declarations change only the fields they name",
-            footer="Type, ink, classes and properties resolve through the mounted tree, wherever the code that built "
+            footer="Type, color, classes and properties resolve through the mounted tree, wherever the code that built "
                    "a node ran.",
             ruled=True,
         ))

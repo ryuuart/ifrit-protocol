@@ -56,7 +56,7 @@ class Presence:
             ),
             kit.comparison(
                 kit.figure(box(box(width=260 if turn else 80, classes=bar), width="100%", height=48),
-                           label="Changes", code='transition="width 1s, fill 1s"',
+                           label="Changes", code='transition="width 1s, background 1s"',
                            caption="A length and a colour, each through the values between."),
                 kit.figure(box(box(width=260 if turn else 80, classes=bar, transition_timing_function="steps(4)"),
                                width="100%", height=48),
