@@ -305,14 +305,12 @@ impl Whole {
     }
 }
 
-/// The number `name` was given, or a refusal of one that is not finite or is below `least`.
+/// The number `name` was given, or a refusal of what is no number, is not finite or is below `least`.
 fn finite(name: &str, value: &Bound<'_, PyAny>, least: f32) -> PyResult<f32> {
-    let number: f32 = value.extract()?;
-    if number.is_finite() && number >= least {
-        return Ok(number);
-    }
     let of = if least.is_finite() { format!(" of {least} or more") } else { String::new() };
-    Err(PyValueError::new_err(format!("'{name}' takes a finite number{of}, not {}", value.str()?)))
+    let refusal = || format!("'{name}' takes a finite number{of}, not {value}");
+    let number: f32 = value.extract().map_err(|_| PyTypeError::new_err(refusal()))?;
+    if number.is_finite() && number >= least { Ok(number) } else { Err(PyValueError::new_err(refusal())) }
 }
 
 /// The places a tab goes on to, each where it is, what of the text stands there and what fills the gap.
@@ -524,16 +522,7 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<
                 )?);
             }
             "font_stretch" => partial.stretch = Some(value.extract()?),
-            "horizontal_scale" => {
-                let scale: f32 = value.extract()?;
-                if !(scale >= 0.0 && scale.is_finite()) {
-                    return Err(PyValueError::new_err(format!(
-                        "'horizontal_scale' takes a finite number of 0 or more, not {}",
-                        value.str()?
-                    )));
-                }
-                partial.horizontal_scale = Some(scale);
-            }
+            "horizontal_scale" => partial.horizontal_scale = Some(finite("horizontal_scale", &value, 0.0)?),
             "line_height" => partial.line_height = Some(line_height(&value)?),
             "letter_spacing" => partial.letter_spacing = Some(value.extract()?),
             "word_spacing" => partial.word_spacing = Some(value.extract()?),

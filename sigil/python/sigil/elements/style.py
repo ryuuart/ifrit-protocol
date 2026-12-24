@@ -222,26 +222,6 @@ def _line_height(name: str, value) -> float | str:
     return height if isinstance(height, str) else f"{height!r}px"
 
 
-def _weight(name: str, value) -> float:
-    """How heavy a face is asked for: from 1 to 1000, 400 regular, as CSS weighs one."""
-    return lengths.number(name, value, "a weight from 1 to 1000, such as 400 or 700", least=1.0, most=1000.0)
-
-
-def _stretch(name: str, value) -> float:
-    """How wide a face is asked for: a multiple of its normal width, zero or more."""
-    return lengths.number(name, value, "a multiple of the face's normal width, such as 1.25", least=0.0)
-
-
-def _horizontal_scale(name: str, value) -> float:
-    """How much wider the letters are set than the face has them: a number of times, zero or more."""
-    return lengths.number(name, value, "a multiple of the width the letters have, such as 0.9", least=0.0)
-
-
-def _autospace_size(name: str, value) -> float:
-    """The room between a Han character and a letter beside it: a share of the width of the first, zero or more."""
-    return lengths.number(name, value, "a share of the width of a Han character, a number such as 0.25", least=0.0)
-
-
 def _text(name: str, value) -> str:
     """Text the type is set by as written: a family's name, or CSS's variation or feature settings.
 
@@ -525,10 +505,7 @@ READ = {
     "letter_spacing": lengths.read,
     "word_spacing": lengths.read,
     "line_height": _line_height,
-    "font_weight": _weight,
-    "font_stretch": _stretch,
-    "horizontal_scale": _horizontal_scale,
-    "text_autospace_size": _autospace_size,
+    **dict.fromkeys(typesetting._NUMBERS, typesetting._number),
     "text_decoration_color": _line_color,
     "text_emphasis_color": _line_color,
     **dict.fromkeys(_WORDED_LENGTHS, _reach),

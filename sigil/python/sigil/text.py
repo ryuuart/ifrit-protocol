@@ -588,6 +588,21 @@ def _slanted(value):
     return value
 
 
+# What a number of a style that is no length is, each with the least and the most it may be.
+_NUMBERS = {
+    "font_weight": ("a weight from 1 to 1000, such as 400 or 700", 1.0, 1000.0),
+    "font_stretch": ("a multiple of the face's normal width, a number such as 1.25", 0.0, None),
+    "horizontal_scale": ("a multiple of the width the letters have, a number such as 0.9", 0.0, None),
+    "text_autospace_size": ("a share of the width of a Han character, a number such as 0.25", 0.0, None),
+}
+
+
+def _number(name: str, value) -> float:
+    """A number the type is set by that is no length, or a refusal that says what ``name`` takes."""
+    takes, least, most = _NUMBERS[name]
+    return lengths.number(name, value, takes, least=least, most=most)
+
+
 def _reach(name: str, value, size: float):
     """A length in units, an em of it times ``size``, or a percentage or a word as it is written."""
     if isinstance(value, str):
@@ -620,9 +635,9 @@ def _style(properties: dict, around: float | None = None, unstated: float | None
             style[name] = _reach(name, style[name], size)
     if "font_style" in style:
         style["font_style"] = _slanted(style["font_style"])
-    for name, what in (("font_stretch", "the face's normal width"), ("horizontal_scale", "the width the letters have")):
-        if isinstance(style.get(name), str):
-            raise TypeError(f"'{name}' takes a multiple of {what}, a number such as 1.25, not {style[name]!r}")
+    for name in _NUMBERS:
+        if name in style:
+            style[name] = _number(name, style[name])
     height = style.get("line_height")
     if isinstance(height, str) and height != "normal":
         # Text with no unit might mean a multiple or a length.

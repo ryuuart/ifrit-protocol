@@ -1667,7 +1667,7 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "font_variant_east_asian": ("jis", "'font_variant_east_asian' takes which forms of Han characters are set: 'jis'"),
         "font_variant_emoji": ("sign", "'font_variant_emoji' takes whether a sign that is an emoji too is drawn as one"),
         "text_transform": ("upper", "'text_transform' takes which letters the text is set in instead of those it is"),
-        "horizontal_scale": ("90%", "'horizontal_scale' takes a multiple of the width the letters have, such as 0.9"),
+        "horizontal_scale": ("90%", "'horizontal_scale' takes a multiple of the width the letters have, a number such as"),
         "text_decoration_line": ("blink", "'text_decoration_line' takes which lines are drawn with the letters: 'blink' is"),
         "text_decoration_style": ("wave", "'text_decoration_style' takes how the lines with the letters are drawn: 'wave'"),
         "text_decoration_color": ("nope", "'text_decoration_color' takes a colour, or 'currentcolor', not 'nope'"),

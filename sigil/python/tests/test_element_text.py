@@ -801,3 +801,22 @@ def test_a_text_leans_little_by_little_from_upright_and_from_an_oblique_that_sta
     # An italic is another face, with nothing between it and an upright one.
     for start, end in (("normal", "italic"), ("italic", "oblique 20deg")):
         assert halfway(start, end)[1] == end
+
+
+def test_a_number_the_type_is_set_by_is_refused_alike_for_a_text_a_span_an_element_and_a_span_of_one():
+    takes = {"font_weight": "a weight from 1 to 1000, such as 400 or 700",
+             "font_stretch": "a multiple of the face's normal width, a number such as 1.25",
+             "horizontal_scale": "a multiple of the width the letters have, a number such as 0.9",
+             "text_autospace_size": "a share of the width of a Han character, a number such as 0.25"}
+    for name, what in takes.items():
+        for value, error, sentence in (("25%", TypeError, f"'{name}' takes {what}, not '25%'"),
+                                       (True, TypeError, f"'{name}' takes {what}, not True"),
+                                       (-1, ValueError, f"'{name}' takes {what}, and -1 is below "),
+                                       (math.nan, ValueError, f"'{name}' takes a finite number, not nan")):
+            for write in (lambda: typesetting.layout("a", **{name: value}), lambda: text("a", **{name: value}),
+                          lambda: typesetting.layout("a", spans=[(0, 1, {name: value})]), lambda: span("a", **{name: value})):
+                with pytest.raises(error, match="^" + re.escape(sentence)):
+                    write()
+    for name in ("last_line_indent", "line_height_step"):
+        with pytest.raises(TypeError, match=f"^'{name}' takes a finite number.*, not \\[1\\]"):
+            typesetting.layout("a", **{name: [1]})

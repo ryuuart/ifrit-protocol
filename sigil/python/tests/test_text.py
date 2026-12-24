@@ -1150,7 +1150,7 @@ def test_a_horizontal_scale_widens_the_letters_and_what_they_advance(instrument)
     assert (plain.width, wide.width) == (12, 18)
     assert wide.outline().bounds()[2] == pytest.approx(plain.outline().bounds()[2] * 1.5)
     assert wide.height == plain.height
-    with pytest.raises(ValueError, match="'horizontal_scale' takes a finite number of 0 or more, not -1"):
+    with pytest.raises(ValueError, match="'horizontal_scale' takes a multiple of the width .*, and -1 is below 0"):
         text.layout("ab", horizontal_scale=-1)
 
 
