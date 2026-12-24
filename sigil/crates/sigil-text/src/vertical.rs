@@ -14,7 +14,8 @@ use sigil_picture::kurbo::Affine;
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::{Layout, Paragraph, Run};
+use crate::raising::{Raise, Raises};
+use crate::{Fonts, Layout, Paragraph, Run};
 
 /// Which way lines run and stack. The names are those of the CSS
 /// `writing-mode` property.
@@ -74,20 +75,37 @@ impl Layout {
     /// The layout of `paragraph` stood on end: its lines as columns that
     /// stack from the right, or from the left where its mode is
     /// [`WritingMode::VerticalLr`].
-    pub(crate) fn upend(self, paragraph: &Paragraph) -> Layout {
+    pub(crate) fn upend(self, paragraph: &Paragraph, fonts: &mut Fonts) -> Layout {
         let text = paragraph.text.as_str();
-        let across = self.height;
+        // What is raised in a column that characters stand in the middle of,
+        // and how much wider each has to be on both sides for it.
+        let (context, scratch) = (&mut fonts.context, &mut fonts.scratch);
+        let raises = if paragraph.stands() { paragraph.raises(context, scratch) } else { Raises::default() };
+        let boxes = paragraph.raised_boxes(&raises, context, scratch);
+        let opened: Vec<f32> = self
+            .lines
+            .iter()
+            .map(|line| {
+                let reach = raises.within(&line.text).map(Raise::reach).fold(0.0, f32::max);
+                (reach - (line.bottom - line.top) / 2.0).max(0.0)
+            })
+            .collect();
+        let across = self.height + 2.0 * opened.iter().sum::<f32>();
+        let mut before = 0.0;
         let quarter = Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]);
         // Where a line's left edge and its baseline go across the page.
         let columns: Vec<(f32, f32, f32)> = self
             .lines
             .iter()
-            .map(|line| {
+            .zip(&opened)
+            .map(|(line, opened)| {
+                let (top, bottom) = (line.top + before, line.bottom + before + 2.0 * opened);
+                before += 2.0 * opened;
                 let left = match paragraph.writing_mode {
-                    WritingMode::VerticalLr => line.top,
-                    _ => across - line.bottom,
+                    WritingMode::VerticalLr => top,
+                    _ => across - bottom,
                 };
-                (left, left + line.bottom - line.baseline, left + (line.bottom - line.top) / 2.0)
+                (left, left + opened + line.bottom - line.baseline, left + (bottom - top) / 2.0)
             })
             .collect();
 
@@ -130,6 +148,7 @@ impl Layout {
                 part.glyphs.glyphs = (from..to)
                     .map(|index| {
                         let glyph = &run.glyphs.glyphs[index];
+                        let raise = raises.at(run.text[index]);
                         let (x, y) = match (&run.upright, lying[index]) {
                             // Where the face puts it, from the column's
                             // middle and the point the glyph starts at.
@@ -139,7 +158,7 @@ impl Layout {
                             (Some(_), Some(across)) => (baseline, glyph.x + (run.advances[index] - across) / 2.0),
                             (None, _) => (baseline - (glyph.y - across_baseline), glyph.x),
                         };
-                        sigil_picture::Glyph { id: glyph.id, x, y }
+                        sigil_picture::Glyph { id: glyph.id, x: x + raise, y }
                     })
                     .collect();
                 if !upright {
@@ -158,22 +177,23 @@ impl Layout {
             .iter()
             .filter_map(|placed| {
                 let (left, _, middle) = *columns.get(placed.line)?;
-                let align = paragraph.inline_boxes.get(placed.index)?.vertical_align;
+                let align = boxes.get(placed.index)?.vertical_align;
                 let middle = paragraph.stands().then_some(middle);
-                Some(placed.upend(align, left, middle, self.lines[placed.line].bottom))
+                let line = placed.line;
+                Some(placed.upend(align, left + opened[line], middle, self.lines[line].bottom))
             })
             .collect();
         let lines = self
             .lines
             .iter()
-            .zip(&columns)
-            .map(|(line, (left, baseline, _))| crate::Line {
+            .zip(columns.iter().zip(&opened))
+            .map(|(line, ((left, baseline, _), opened))| crate::Line {
                 text: line.text.clone(),
                 baseline: *baseline,
                 top: line.left,
                 bottom: line.left + line.width,
                 left: *left,
-                width: line.bottom - line.top,
+                width: line.bottom - line.top + 2.0 * opened,
                 ascent: line.ascent,
                 descent: line.descent,
                 hung: line.hung,

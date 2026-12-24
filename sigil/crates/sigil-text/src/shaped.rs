@@ -25,7 +25,7 @@ use crate::Kinsoku;
 use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
 use crate::wrap::{Piece, pieces};
-use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify};
+use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify, VerticalAlign};
 
 /// How much the texts that lie idle in one [`Fonts`] may weigh together, in
 /// the units a kept text is weighed in. A behavioural constant: it bounds
@@ -204,6 +204,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         font_kerning,
         features,
         text_spacing_trim,
+        font_variant_position,
         lang,
         line_break,
         text_orientation,
@@ -225,7 +226,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
-        (lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
+        (*font_variant_position, lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
     )
 }
 
@@ -245,6 +246,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         font_kerning,
         features,
         text_spacing_trim,
+        font_variant_position,
         lang,
         line_break,
         text_orientation,
@@ -261,6 +263,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         text_underline_offset: _,
         text_underline_position: _,
         text_decoration_skip_ink: _,
+        vertical_align,
     } = &span.style;
     (
         (span.range.start, span.range.end),
@@ -268,7 +271,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
-        color.map(exact_color),
+        (color.map(exact_color), *font_variant_position, vertical_align.map(exact_vertical_align)),
     )
 }
 
@@ -277,6 +280,20 @@ fn exact_line_height(height: LineHeight) -> (u8, u32) {
         LineHeight::Normal => (0, 0),
         LineHeight::Multiple(multiple) => (1, multiple.to_bits()),
         LineHeight::Length(length) => (2, length.to_bits()),
+    }
+}
+
+fn exact_vertical_align(align: VerticalAlign) -> (u8, u32) {
+    match align {
+        VerticalAlign::Raised(distance) => (0, distance.to_bits()),
+        VerticalAlign::Percentage(percentage) => (1, percentage.to_bits()),
+        VerticalAlign::Sub => (2, 0),
+        VerticalAlign::Super => (3, 0),
+        VerticalAlign::TextTop => (4, 0),
+        VerticalAlign::TextBottom => (5, 0),
+        VerticalAlign::Middle => (6, 0),
+        VerticalAlign::Top => (7, 0),
+        VerticalAlign::Bottom => (8, 0),
     }
 }
 

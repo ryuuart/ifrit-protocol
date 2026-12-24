@@ -171,8 +171,10 @@ impl Layout {
                 };
                 let run = glyph_run.run();
                 let face = run.font_metrics();
-                let (ascent, descent) = reach.unwrap_or((face.ascent, face.descent));
-                reach = Some((ascent.max(face.ascent), descent.max(face.descent)));
+                let raised = metrics.baseline - glyph_run.baseline();
+                let (above, below) = (face.ascent + raised, face.descent - raised);
+                let (ascent, descent) = reach.unwrap_or((above, below));
+                reach = Some((ascent.max(above), descent.max(below)));
                 let style = glyph_run.style();
                 raws.clear();
                 raws.extend(glyph_run.glyphs());

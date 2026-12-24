@@ -19,14 +19,17 @@ pub struct InlineBox {
     pub vertical_align: VerticalAlign,
 }
 
-/// Where a box stands against the line it is in. The names are those of the
-/// CSS `vertical-align` property. In a column "up" is to the right, and the
+/// Where a box or a span stands against the line it is in. The names are those
+/// of the CSS `vertical-align` property. A span stands with its own baseline
+/// where a box does with its foot. In a column "up" is to the right, and the
 /// baseline a box is raised from is the column's middle, which its own
 /// middle stands on, unless the whole text lies on its side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum VerticalAlign {
     /// Its foot this far above the baseline, or below it when negative.
     Raised(f32),
+    /// The same in hundredths of the height of its line.
+    Percentage(f32),
     /// Its foot where that of a subscript is.
     Sub,
     /// Its foot where that of a superscript is.
@@ -53,6 +56,9 @@ impl From<VerticalAlign> for parley::VerticalAlign {
     fn from(align: VerticalAlign) -> Self {
         match align {
             VerticalAlign::Raised(distance) => Self::length(distance),
+            // How high a line is depends on the text round it, by which it
+            // is a distance before it is handed on.
+            VerticalAlign::Percentage(_) => Self::BASELINE,
             VerticalAlign::Sub => Self::SUB,
             VerticalAlign::Super => Self::SUPER,
             VerticalAlign::TextTop => Self::TEXT_TOP,
@@ -107,12 +113,12 @@ impl PlacedBox {
 }
 
 impl Paragraph {
-    /// The paragraph's boxes as the shaper takes them, each at the next
+    /// `boxes`, the paragraph's, as the shaper takes them, each at the next
     /// [`OBJECT`] of the text. A box with none left to stand at, as of text
     /// cut short, is left out.
-    pub(crate) fn objects(&self) -> impl Iterator<Item = parley::InlineBox> + '_ {
+    pub(crate) fn objects<'a>(&'a self, boxes: &'a [InlineBox]) -> impl Iterator<Item = parley::InlineBox> + 'a {
         let standing = self.writing_mode != WritingMode::HorizontalTb;
-        self.text.match_indices(OBJECT).zip(&self.inline_boxes).enumerate().map(move |(id, ((index, _), object))| {
+        self.text.match_indices(OBJECT).zip(boxes).enumerate().map(move |(id, ((index, _), object))| {
             let (width, height) =
                 if standing { (object.height, object.width) } else { (object.width, object.height) };
             parley::InlineBox {

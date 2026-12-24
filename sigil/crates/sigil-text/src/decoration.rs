@@ -249,7 +249,10 @@ impl Paragraph {
                     style.text_decoration_style = span.text_decoration_style.unwrap_or_default();
                     style.text_decoration_thickness = span.text_decoration_thickness.unwrap_or_default();
                 }
-                let (place, thickness) = self.place(kind, &style, fonts);
+                let (mut place, thickness) = self.place(kind, &style, fonts);
+                // A line goes up with the text that asked for it.
+                let raise = self.raise_of(&range, span.map_or(0, |index| index + 1), &mut fonts.context, &mut fonts.scratch);
+                (place.from, place.to) = (place.from - raise.by, place.to - raise.by);
                 if !(thickness > 0.0 && thickness.is_finite()) {
                     continue;
                 }
@@ -275,7 +278,7 @@ impl Paragraph {
 
     /// The bytes a span over `range` is applied to: none where it starts or
     /// ends inside a character.
-    fn covered(&self, range: &Range<usize>) -> Option<Range<usize>> {
+    pub(crate) fn covered(&self, range: &Range<usize>) -> Option<Range<usize>> {
         let start = range.start.min(self.text.len());
         let end = range.end.clamp(start, self.text.len());
         (self.text.is_char_boundary(start) && self.text.is_char_boundary(end)).then_some(start..end)

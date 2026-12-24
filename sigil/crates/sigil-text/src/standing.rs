@@ -16,6 +16,7 @@ use icu_properties::props::DefaultIgnorableCodePoint;
 use sigil_picture::kurbo::Affine;
 
 use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span};
+use crate::raising::Raises;
 use crate::shaped::Hand;
 use crate::units::Units;
 use crate::unicode::{self, Orientation};
@@ -323,7 +324,7 @@ impl Paragraph {
     pub(crate) fn columns(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
         let cells = self.cells();
         if cells.is_empty() {
-            return self.clamped(hand, fonts, None).upend(self);
+            return self.clamped(hand, fonts, None).upend(self, fonts);
         }
         let across = self.across(&cells).set(&mut Hand::default(), fonts);
         // 1. The cells' rooms down the column, in a text that has an object
@@ -334,7 +335,7 @@ impl Paragraph {
             .map(|(cell, line)| if cell.stands == Stands::Lying { line.width } else { cell.em })
             .collect();
         let (standing, parts, objects) = self.with_objects(&cells, &rooms);
-        let mut layout = standing.clamped(&mut Hand::default(), fonts, None).upend(&standing);
+        let mut layout = standing.clamped(&mut Hand::default(), fonts, None).upend(&standing, fonts);
         // 2. What it says of its text is said of the author's.
         for line in &mut layout.lines {
             line.text = parts.authored(line.text.start)..parts.authored(line.text.end);
@@ -347,7 +348,9 @@ impl Paragraph {
             }
         }
         layout.runs.retain(|run| !run.text.is_empty());
-        // 3. The cells' glyphs in the rooms the lines gave them.
+        // 3. The cells' glyphs in the rooms the lines gave them, raised as
+        //    the text they are of is.
+        let raises = if self.stands() { self.raises(&mut fonts.context, &mut fonts.scratch) } else { Raises::default() };
         let mut own_runs: Vec<Vec<&Run>> = vec![Vec::new(); cells.len()];
         for run in &across.runs {
             if let Some(runs) = own_runs.get_mut(run.line) {
@@ -374,7 +377,7 @@ impl Paragraph {
                     line.ascent = line.ascent.max(own.ascent);
                     line.descent = line.descent.max(own.descent);
                     let end = next(placed.line, placed.y).unwrap_or(line.bottom);
-                    let room = Room { cell, own, line, placed, end };
+                    let room = Room { cell, own, line, placed, end, raise: raises.at(cell.range.start) };
                     layout.runs.extend(own_runs[*index].iter().map(|run| room.stood(run)));
                 }
                 Some(Object::Box(index)) if *index < self.inline_boxes.len() => {
@@ -420,7 +423,7 @@ impl Paragraph {
                 let start = from(span.range.start);
                 Span {
                     range: start..to(span.range.end).max(start),
-                    style: Partial { letter_spacing: None, ..span.style.clone() },
+                    style: Partial { letter_spacing: None, vertical_align: None, ..span.style.clone() },
                 }
             })
             .collect();
@@ -584,12 +587,14 @@ struct Room<'a> {
     /// Where the room ends down the column, what spacing and justifying
     /// leave after the cell included.
     end: f32,
+    /// How far to the right its text is raised.
+    raise: f32,
 }
 
 impl Room<'_> {
     /// A run of the cell in its place in the column.
     fn stood(&self, run: &Run) -> Run {
-        let Self { cell, own, line, placed, end } = self;
+        let Self { cell, own, line, placed, end, raise } = self;
         let mut stood = run.clone();
         stood.line = placed.line;
         stood.text = vec![cell.range.start; run.text.len()];
@@ -597,7 +602,7 @@ impl Room<'_> {
         let turn = if cell.stands == Stands::Lying {
             // As the letters of a line stood on end.
             for glyph in &mut stood.glyphs.glyphs {
-                (glyph.x, glyph.y) = (line.baseline - (glyph.y - own.baseline), top + glyph.x - own.left);
+                (glyph.x, glyph.y) = (line.baseline + raise - (glyph.y - own.baseline), top + glyph.x - own.left);
             }
             stood.starts = Some(run.starts().iter().map(|start| start + (top - own.left)).collect());
             if let Some(last) = stood.advances.last_mut() {
@@ -609,7 +614,7 @@ impl Room<'_> {
             // character where wider, with the face's reach above and below
             // the baseline centred down the room.
             let narrowed = if cell.stands == Stands::Combined { (cell.em / own.width).min(1.0) } else { 1.0 };
-            let middle = line.left + line.width / 2.0;
+            let middle = line.left + line.width / 2.0 + raise;
             let baseline = top + (cell.em + own.ascent - own.descent) / 2.0;
             for glyph in &mut stood.glyphs.glyphs {
                 glyph.x = middle + narrowed * (glyph.x - own.left - own.width / 2.0);

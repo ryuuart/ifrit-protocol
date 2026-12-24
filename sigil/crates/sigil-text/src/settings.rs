@@ -15,7 +15,7 @@ use parley::{FontFeature, FontFeatures, FontVariation, FontVariations, StyleProp
 
 use crate::adjust::Kern;
 use crate::paragraph::Ink;
-use crate::{Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
+use crate::{FontVariantPosition, Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
 
 /// The axis of a face that is drawn for the size it is set at.
 const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
@@ -32,6 +32,10 @@ const HALF_HEIGHT: Tag = Tag::new(b"vhal");
 /// letters given room of their own are set without.
 const OPTIONAL_LIGATURES: [Tag; 2] = [Tag::new(b"liga"), Tag::new(b"clig")];
 
+/// The features that draw a character as an index or an exponent is drawn.
+const INDEX: Tag = Tag::new(b"subs");
+const EXPONENT: Tag = Tag::new(b"sups");
+
 /// What of a style its settings are worked out from.
 #[derive(Clone, Copy, PartialEq)]
 struct Stated<'a> {
@@ -40,6 +44,7 @@ struct Stated<'a> {
     optical_sizing: OpticalSizing,
     features: &'a str,
     kerning: Kerning,
+    position: FontVariantPosition,
     spacing_trim: SpacingTrim,
     lang: &'a str,
 }
@@ -52,6 +57,7 @@ impl<'a> Stated<'a> {
             optical_sizing: style.font_optical_sizing,
             features: &style.features,
             kerning: style.font_kerning,
+            position: style.font_variant_position,
             spacing_trim: style.text_spacing_trim,
             lang: &style.lang,
         }
@@ -64,6 +70,7 @@ impl<'a> Stated<'a> {
             || partial.font_optical_sizing.is_some()
             || partial.features.is_some()
             || partial.font_kerning.is_some()
+            || partial.font_variant_position.is_some()
             || partial.text_spacing_trim.is_some()
             || partial.lang.is_some()
     }
@@ -74,6 +81,7 @@ impl<'a> Stated<'a> {
         self.optical_sizing = partial.font_optical_sizing.unwrap_or(self.optical_sizing);
         self.features = partial.features.as_deref().unwrap_or(self.features);
         self.kerning = partial.font_kerning.unwrap_or(self.kerning);
+        self.position = partial.font_variant_position.unwrap_or(self.position);
         self.spacing_trim = partial.text_spacing_trim.unwrap_or(self.spacing_trim);
         self.lang = partial.lang.as_deref().unwrap_or(self.lang);
     }
@@ -90,7 +98,7 @@ impl<'a> Stated<'a> {
         settings
     }
 
-    /// The features the kerning asks for, and after them the ones written,
+    /// The features the rest of the style asks for, and after them the ones written,
     /// since of two settings of one feature the later is heeded.
     fn features(&self) -> Vec<FontFeature> {
         let off = |tag: &Tag| FontFeature::new(*tag, 0);
@@ -99,6 +107,11 @@ impl<'a> Stated<'a> {
             Kerning::None => KERNING.iter().map(off).collect(),
             Kerning::Optical => KERNING.iter().chain(&OPTIONAL_LIGATURES).map(off).collect(),
         };
+        settings.extend(match self.position {
+            FontVariantPosition::Normal => None,
+            FontVariantPosition::Sub => Some(FontFeature::new(INDEX, 1)),
+            FontVariantPosition::Super => Some(FontFeature::new(EXPONENT, 1)),
+        });
         settings.extend(FontFeature::parse_css_list(self.features).map_while(Result::ok));
         settings
     }

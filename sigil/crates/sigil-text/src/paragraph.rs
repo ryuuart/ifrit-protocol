@@ -16,9 +16,9 @@ use crate::adjust::{Adjustments, EdgeMarks};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TextBoxEdge, TextBoxTrim,
+    Block, FontSmooth, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
-    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, Wrap, WritingMode, inline, unicode,
+    TextOrientation, TextUnderlineOffset, TextUnderlinePosition, VerticalAlign, Wrap, WritingMode, inline, unicode,
 };
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -125,6 +125,11 @@ pub struct Style {
     /// halves where they meet. It needs a face with the feature `halt`, or
     /// `vhal` in columns; `features` that set it are heeded over this.
     pub text_spacing_trim: SpacingTrim,
+    /// Whether the text is set in the forms its face has for an index or an
+    /// exponent, which it may not have. They are drawn as high as they stand,
+    /// so text set in them is not raised besides. `features` that set the tags
+    /// `subs` and `sups` are heeded over this.
+    pub font_variant_position: FontVariantPosition,
     /// The language the text is in, as a BCP 47 tag such as `ja` or
     /// `zh-Hant`, and empty where it is not known. A face draws a character
     /// as the language does where it knows how, a character the family
@@ -175,6 +180,7 @@ impl Default for Style {
             font_kerning: Kerning::Auto,
             features: String::new(),
             text_spacing_trim: SpacingTrim::Normal,
+            font_variant_position: FontVariantPosition::Normal,
             lang: String::new(),
             line_break: LineBreak::Auto,
             text_orientation: TextOrientation::Mixed,
@@ -215,6 +221,7 @@ impl Style {
             font_kerning,
             features,
             text_spacing_trim,
+            font_variant_position,
             lang,
             line_break,
             text_orientation,
@@ -250,6 +257,7 @@ pub struct Partial {
     pub font_kerning: Option<Kerning>,
     pub features: Option<String>,
     pub text_spacing_trim: Option<SpacingTrim>,
+    pub font_variant_position: Option<FontVariantPosition>,
     pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
     pub text_orientation: Option<TextOrientation>,
@@ -264,6 +272,9 @@ pub struct Partial {
     pub text_underline_offset: Option<TextUnderlineOffset>,
     pub text_underline_position: Option<TextUnderlinePosition>,
     pub text_decoration_skip_ink: Option<TextDecorationSkipInk>,
+    /// Where the span stands against the text it is in, which is a span's own
+    /// to say and no part of a [`Style`]. One within another is raised by both.
+    pub vertical_align: Option<VerticalAlign>,
 }
 
 impl Partial {
@@ -498,7 +509,8 @@ impl Paragraph {
         let hyphens = self.hyphens(&mut set, context, scratch);
         let halves = self.halves(&mut set, context, scratch);
         if self.stands() {
-            inline::center_in_column(&mut set, &self.inline_boxes);
+            let raises = self.raises(context, scratch);
+            inline::center_in_column(&mut set, &self.raised_boxes(&raises, context, scratch));
         }
         (set, Adjustments::new(kerns, hyphens, halves))
     }
@@ -515,6 +527,8 @@ impl Paragraph {
                 || (between.after == OBJECT && unicode::joins_a_box(between.before));
             (joined || kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
         };
+        let raises = self.raises(context, scratch);
+        let boxes = self.raised_boxes(&raises, context, scratch);
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
         if !self.kinsoku.is_empty() || self.text.contains([JOINER, OBJECT]) {
             builder.set_line_break_override(Some(&kept_together));
@@ -543,7 +557,11 @@ impl Paragraph {
         if !spaced {
             builder.push(StyleProperty::LetterSpacing(0.0), 0..self.text.len());
         }
-        for object in self.objects() {
+        // What stands in the middle of a column is raised once it is one.
+        if !self.stands() {
+            raises.push(|property, range| builder.push(property, range));
+        }
+        for object in self.objects(&boxes) {
             builder.push_inline_box(object);
         }
         builder.build(&self.text)

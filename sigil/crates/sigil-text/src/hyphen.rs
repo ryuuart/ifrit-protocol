@@ -111,7 +111,12 @@ impl Paragraph {
             // one that coloured it.
             let spans = self.spans.iter().zip(over).map(|(span, over)| Span {
                 range: 0..if *over { text.len() } else { 0 },
-                style: Partial { letter_spacing: None, ..span.style.clone() },
+                // In a column it is raised with the text before it.
+                style: Partial {
+                    letter_spacing: None,
+                    vertical_align: span.style.vertical_align.filter(|_| !self.stands()),
+                    ..span.style.clone()
+                },
             });
             let own = Paragraph {
                 spans: spans.collect(),

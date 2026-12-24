@@ -139,6 +139,27 @@ text longer than it, where SVG stops after one round. The lines are those of
 text set across: a column runs down the page and not along a curve, and
 `sigil.text` refuses one.
 
+## Text raised and sunk
+
+`Partial::vertical_align` stands a span above or below the text it is in, by
+the names of the CSS property: `Sub` and `Super`, a fifth of the size of the
+text round it down and a third of it up, `Raised` by a length, and `Percentage`
+of the height of the span's own line. The size of its letters is the span's to
+state besides. A span within a raised one is raised from there, and so is a box
+in one. A line opens for what is raised out of it. The other names place a span
+by the face or by the line, and take the place of what raises the text round
+it. It is a span's own to say, so a `Style` has none.
+
+A line that a raised span asks for under, over or through its text is raised
+with it, and one that the text round it asked for runs on where it was.
+
+In a column up is to the right. Where characters stand in the middle of the
+column, what is raised is moved off that middle, and the column opens on both
+sides alike for it.
+
+`font_variant_position` sets text in the forms its face has for an index or an
+exponent, which are drawn in their place and size and are not raised besides.
+
 ## Lines under, over and through a text
 
 A `Style` or a span asks for lines with `text_decoration_line`, any of
@@ -499,6 +520,12 @@ crate's `src/installed.rs`.
   browsers embolden it. The font library decides, in `Synthesis`. A test
   should assert that the ink of an `H` at 600 in such a family is wider than
   at 400.
+- A face with no forms for an index or an exponent is not given any made from
+  its other glyphs by `font_variant_position`, as browsers do: a span is raised
+  and made small instead.
+- A span placed against the face or the line (`VerticalAlign::TextTop`,
+  `Middle`, `Top` and their like) stands as if it were not in a column whose
+  characters stand in its middle.
 - A font is found only when it is installed on the machine; nothing
   registers a font file from elsewhere.
 - On macOS a character no named family has can be drawn in another face
