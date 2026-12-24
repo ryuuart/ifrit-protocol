@@ -12,7 +12,7 @@ from typing import Callable, Sequence
 from sigil import _instances as many
 from sigil import _native
 from sigil._numpy import numpy as np
-from .materials import Material, material as _as_material
+from .materials import Material, _is_drawing
 from .values import Quaternion, Vector, _after, _numbers, _rotation, _turned, _vector
 
 __all__ = [
@@ -151,31 +151,24 @@ class Object:
         return f"object {key}: {self.mesh.describe()} {' '.join(placed)}\n  {self.material.describe()}"
 
 
-def shape(mesh: Mesh, *, at=(0.0, 0.0, 0.0), rotate=None, scale=1.0, key: str | None = None,
-          material: Material | None = None, **look) -> Object:
+def shape(mesh: Mesh, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+          scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """An object of any mesh.
 
     ``rotate`` is three turns about x, y and z, or a quaternion as
-    :func:`turn` makes one; ``scale`` is one number or one an axis. What
-    it is made of is a :class:`Material`, or the arguments of
-    :func:`material` given here directly, or both: an argument then stands
-    in place of what the material says.
+    :func:`turn` makes one; ``scale`` is one number or one an axis.
+    ``material`` is what it is made of, as :func:`material` makes one, and
+    the plain material where it is left out.
     """
     if not isinstance(mesh, Mesh):
         raise TypeError(f"an object's shape is a Mesh, not {mesh!r}")
     if material is None:
-        made = _as_material(**look)
-    elif look:
-        kept = _look(material)
-        for amount in ("metallic", "roughness"):
-            # The number beside a drawing is what its white stands for, not the one the drawing takes the place of.
-            if look.get(f"{amount}_texture") is not None and getattr(material, f"{amount}_texture") is None:
-                del kept[amount]
-        made = _as_material(**{**kept, **look})
-    else:
-        made = material
+        material = Material()
+    elif not isinstance(material, Material):
+        part = "texture" if _is_drawing(material) else "color"
+        raise TypeError(f"'material' takes a Material, not {material!r}: give material=material({part}=...)")
     scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
-    return Object(mesh, made, _vector(at, "where an object is"),
+    return Object(mesh, material, _vector(at, "where an object is"),
                   (0.0, 0.0, 0.0, 1.0) if rotate is None else _rotation(rotate), scale,
                   None if key is None else str(key))
 
@@ -269,36 +262,46 @@ def instances(body: Object | Mesh, at, *, rotate=(0.0, 0.0, 0.0), scale=1.0, col
     return replace(body, instances=Instances(rows, colors), key=body.key if key is None else str(key))
 
 
-def _look(made: Material) -> dict:
-    return {name: getattr(made, name) for name in Material.__dataclass_fields__}
-
-
-def sheet(width: float, height: float, **placed) -> Object:
+def sheet(width: float, height: float, *, at: Sequence[float] = (0.0, 0.0, 0.0),
+          rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+          material: Material | None = None) -> Object:
     """A flat sheet facing the viewer, textured edge to edge with the texture's top up."""
-    return shape(Mesh("rectangle", (float(width), float(height))), **placed)
+    return shape(Mesh("rectangle", (float(width), float(height))),
+                 at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def box(width: float, height: float, depth: float, **placed) -> Object:
+def box(width: float, height: float, depth: float, *, at: Sequence[float] = (0.0, 0.0, 0.0),
+        rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+        material: Material | None = None) -> Object:
     """A box."""
-    return shape(Mesh("box", (float(width), float(height), float(depth))), **placed)
+    return shape(Mesh("box", (float(width), float(height), float(depth))),
+                 at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def sphere(radius: float, **placed) -> Object:
+def sphere(radius: float, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+           scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """A ball."""
-    return shape(Mesh("sphere", (float(radius),)), **placed)
+    return shape(Mesh("sphere", (float(radius),)), at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def cylinder(radius: float, height: float, **placed) -> Object:
+def cylinder(radius: float, height: float, *, at: Sequence[float] = (0.0, 0.0, 0.0),
+             rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+             material: Material | None = None) -> Object:
     """A cylinder standing along y."""
-    return shape(Mesh("cylinder", (float(radius), float(height))), **placed)
+    return shape(Mesh("cylinder", (float(radius), float(height))),
+                 at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def torus(radius: float, tube: float, **placed) -> Object:
+def torus(radius: float, tube: float, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+          scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """A ring lying flat, ``radius`` from its centre to the middle of a tube ``tube`` thick."""
-    return shape(Mesh("torus", (float(tube), float(radius))), **placed)
+    return shape(Mesh("torus", (float(tube), float(radius))),
+                 at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def bent(width: float, height: float, angle: float, *, columns: int = 48, **placed) -> Object:
+def bent(width: float, height: float, angle: float, *, columns: int = 48, at: Sequence[float] = (0.0, 0.0, 0.0),
+         rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+         material: Material | None = None) -> Object:
     """A sheet rolled about a vertical axis through ``angle``, as wide along its curve as a flat one.
 
     A positive angle carries its edges away from the viewer, as a page
@@ -306,7 +309,7 @@ def bent(width: float, height: float, angle: float, *, columns: int = 48, **plac
     a screen that surrounds.
     """
     if abs(angle) < 1e-6:
-        return sheet(width, height, **placed)
+        return sheet(width, height, at=at, rotate=rotate, scale=scale, key=key, material=material)
     radius = width / angle
     top, bottom = height / 2.0, -height / 2.0
     points: list[list[Vector]] = [[], []]
@@ -319,11 +322,12 @@ def bent(width: float, height: float, angle: float, *, columns: int = 48, **plac
         points[1].append((x, bottom, z))
         normals[0].append(normal)
         normals[1].append(normal)
-    return shape(Mesh.grid(points, normals), **placed)
+    return shape(Mesh.grid(points, normals), at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def relief(width: float, height: float, depth: Callable[[float, float], float], *, columns: int = 32,
-           rows: int = 32, **placed) -> Object:
+def relief(width: float, height: float, depth: Callable[[float, float], float], *, columns: int = 32, rows: int = 32,
+           at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+           scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
     """A sheet whose points are pushed toward the viewer by ``depth(u, v)``.
 
     ``u`` runs from 0 at the left to 1 at the right and ``v`` from 0 at
@@ -346,7 +350,7 @@ def relief(width: float, height: float, depth: Callable[[float, float], float], 
             length = math.sqrt(x * x + y * y + z * z) or 1.0
             line.append((x / length, y / length, z / length))
         normals.append(line)
-    return shape(Mesh.grid(points, normals), **placed)
+    return shape(Mesh.grid(points, normals), at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
 def _unit(x: float, y: float, z: float, otherwise: Vector = (0.0, 0.0, 1.0)) -> Vector:
@@ -358,7 +362,9 @@ def _cross(a: Vector, b: Vector) -> Vector:
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
-def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, **placed) -> Object:
+def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, at: Sequence[float] = (0.0, 0.0, 0.0),
+          rotate: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+          material: Material | None = None) -> Object:
     """A shape turned on a lathe: ``profile`` is radius and height pairs from foot to lip, swept about y.
 
     The outside is the side away from the axis as the profile climbs.
@@ -384,11 +390,14 @@ def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, **placed) -
             corner = index * (segments + 1) + segment
             above = corner + segments + 1
             indices += [corner, above, corner + 1, above, above + 1, corner + 1]
-    return shape(Mesh.triangles(positions, indices, normals, uvs), **placed)
+    return shape(Mesh.triangles(positions, indices, normals, uvs),
+                 at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
 def parametric(point: Callable[[float, float], Sequence[float]], *, columns: int = 64, rows: int = 24,
-               **placed) -> Object:
+               at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+               scale: float | Sequence[float] = 1.0, key: str | None = None,
+               material: Material | None = None) -> Object:
     """A surface through ``point(u, v)`` for u and v from 0 to 1, textured edge to edge.
 
     Its front is the side from which u runs to the right while v runs
@@ -420,10 +429,13 @@ def parametric(point: Callable[[float, float], Sequence[float]], *, columns: int
             facing_line.append(faces or (0.0, 0.0, 1.0))
         points.append(line)
         normals.append(facing_line)
-    return shape(Mesh.grid(points, normals), **placed)
+    return shape(Mesh.grid(points, normals), at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def polyhedron(points: Sequence[Sequence[float]], faces: Sequence[Sequence[int]], **placed) -> Object:
+def polyhedron(points: Sequence[Sequence[float]], faces: Sequence[Sequence[int]], *,
+               at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+               scale: float | Sequence[float] = 1.0, key: str | None = None,
+               material: Material | None = None) -> Object:
     """A solid with flat faces; each face lists its corners anticlockwise seen from outside."""
     points = [_vector(point, "a corner") for point in points]
     positions, normals, uvs, indices = [], [], [], []
@@ -441,10 +453,13 @@ def polyhedron(points: Sequence[Sequence[float]], faces: Sequence[Sequence[int]]
             uvs.append((0.5 + 0.5 * math.cos(swept), 0.5 - 0.5 * math.sin(swept)))
         for fan in range(1, len(corners) - 1):
             indices += [first, first + fan, first + fan + 1]
-    return shape(Mesh.triangles(positions, indices, normals, uvs), **placed)
+    return shape(Mesh.triangles(positions, indices, normals, uvs),
+                 at=at, rotate=rotate, scale=scale, key=key, material=material)
 
 
-def dodecahedron(radius: float, **placed) -> Object:
+def dodecahedron(radius: float, *, at: Sequence[float] = (0.0, 0.0, 0.0), rotate: Sequence[float] | None = None,
+                 scale: float | Sequence[float] = 1.0, key: str | None = None,
+                 material: Material | None = None) -> Object:
     """The regular solid of twelve pentagons, its corners ``radius`` from its centre."""
     golden = (1.0 + math.sqrt(5.0)) / 2.0
     small = 1.0 / golden
@@ -473,4 +488,4 @@ def dodecahedron(radius: float, **placed) -> Object:
             return math.atan2(sum(a * b for a, b in zip(offset, upward)), sum(a * b for a, b in zip(offset, across)))
 
         faces.append(sorted(reaching, key=around))
-    return polyhedron(corners, faces, **placed)
+    return polyhedron(corners, faces, at=at, rotate=rotate, scale=scale, key=key, material=material)

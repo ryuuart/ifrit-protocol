@@ -5,7 +5,7 @@ from dataclasses import fields, replace
 
 import pytest
 
-from sigil import Graphics
+from sigil import Graphics, world
 from sigil.painter import Painter
 from sigil.world import World, camera, lamp, lumens, material, scene, sheet, sphere, sun
 from sigil.world.materials import Material
@@ -103,6 +103,39 @@ def test_a_material_changed_keeps_the_rest_of_what_it_is():
     assert (denser.transmission, denser.thickness, denser.ior) == (0.9, 2.0, 1.6)
     assert (denser.anisotropy_rotation, denser.sheen_color) == (math.pi / 4, "red")
     assert glass.ior == 1.4
+
+
+#: Every shape with a word of its own, each made with as little as it is told.
+SHAPES = {
+    "sheet": (1, 1), "box": (1, 1, 1), "sphere": (1,), "cylinder": (1, 1), "torus": (1, 0.2), "bent": (1, 1, 1),
+    "relief": (1, 1, lambda u, v: 0.0), "lathe": ([(1, 0), (1, 1)],), "parametric": (lambda u, v: (u, -v, 0.0),),
+    "polyhedron": ([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)]), "dodecahedron": (1,),
+    "shape": (world.Mesh("sphere", (1.0,)),),
+}
+
+
+def test_every_shape_is_placed_alike_and_is_made_of_the_one_material_it_is_given():
+    steel = material("#888888", metallic=1)
+    for name, own in SHAPES.items():
+        make = getattr(world, name)
+        made = make(*own, at=(1, 2, 3), rotate=(0, 0, 1, 0), scale=2, key="it", material=steel)
+        assert made.material is steel, name
+        assert (made.at, made.rotation, made.scale, made.key) == (
+            (1.0, 2.0, 3.0), (0.0, 0.0, 1.0, 0.0), (2.0, 2.0, 2.0), "it"), name
+        assert vars(make(*own).material) == vars(Material()), name
+
+
+def test_a_shape_is_given_a_material_and_none_of_what_one_is_made_of():
+    for name, own in SHAPES.items():
+        make = getattr(world, name)
+        for loose in (dict(color="red"), dict(roughness=0.3), dict(texture=Graphics(4, 4))):
+            with pytest.raises(TypeError, match=f"unexpected keyword argument '{next(iter(loose))}'"):
+                make(*own, **loose)
+        drawing = Graphics(4, 4)
+        for given, part in (("red", "color"), ((1, 0, 0), "color"), (dict(color="red"), "color"),
+                            (drawing, "texture"), (world.texture(drawing), "texture")):
+            with pytest.raises(TypeError, match=rf"'material' takes a Material, not .*: give material=material\({part}="):
+                make(*own, material=given)
 
 
 def test_a_material_tells_what_it_has_and_nothing_of_what_it_has_not():

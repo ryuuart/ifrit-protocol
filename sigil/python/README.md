@@ -2064,11 +2064,11 @@ from sigil.world import World, facing, material, scene, sheet, sphere, sun
   quaternion. It is one object, moved whole by `placed` and `group`, and
   the renderer draws its bodies together. A `color` for each stands in
   place of the material's
-- what it is made of, on every shape: `material=` takes one value, as
-  `sigil.world.material` makes it, and a shape given none is white, half
-  rough and no metal. A material is told its `color`, first and without its
-  name, `texture`, `emissive`, `emissive_strength`, `emissive_texture`,
-  `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
+- what it is made of, on every shape: `material=` takes a material and
+  nothing else, and a shape given none is white, half rough and no metal.
+  `sigil.world.material` makes one from a colour and whichever of these it
+  is told by name: `texture`, `emissive`, `emissive_strength`,
+  `emissive_texture`, `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
   `relief`, `relief_depth`, `relief_shoulder`, `normal_texture`, `unlit`,
   `double_sided`, `alpha`, and the layers below: `clearcoat`,
   `clearcoat_roughness`, `transmission`, `diffuse_transmission`,
