@@ -96,6 +96,9 @@ drawn.
 
 - `backdrop-filter` is not drawn.
 - A CSS mask is not drawn; what it would mask is drawn whole.
+- A bold in a family with no bold face is drawn in the regular one: the
+  engine asks for no emboldening, though its font matching says where one is
+  wanted, and `sigil-picture` can draw it.
 - Of CSS filters, `blur()` and `drop-shadow()` are applied.
 - A paint only one renderer can supply (a registered texture, a custom
   paint or a pattern) is not drawn.

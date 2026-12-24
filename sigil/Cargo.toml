@@ -33,6 +33,8 @@ linesweeper = "0.5.0"
 vello_common = "0.5.0"
 vello_cpu = { version = "0.5.0", features = ["f32_pipeline"] }
 vello_gpu = "0.5.0"
+# The glyph renderer inside both, named for the settings a run is emboldened by.
+glifo = { version = "0.6.0", default-features = false, features = ["std"] }
 # The scalar route is what the CPU executor's reference precision runs on,
 # so that compared pixels do not depend on a machine's vector instructions.
 fearless_simd = { version = "1.3.0", features = ["force_support_fallback"] }

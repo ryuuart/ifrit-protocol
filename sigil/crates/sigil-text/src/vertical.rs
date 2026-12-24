@@ -145,9 +145,9 @@ impl Layout {
                     })
                     .collect();
                 if !upright {
-                    part.glyphs.glyph_transform = Some(match run.glyphs.glyph_transform {
-                        Some(slant) => quarter * slant,
-                        None => quarter,
+                    part.glyphs.glyph_transform = Some(match &run.glyphs.glyph_transform {
+                        Some(slant) => Box::new(quarter * **slant),
+                        None => quarter.into(),
                     });
                 }
                 if first {

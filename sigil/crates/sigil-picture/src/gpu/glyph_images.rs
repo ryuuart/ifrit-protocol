@@ -89,7 +89,7 @@ impl GlyphImages {
 /// transforms around each glyph's origin. A transform that is an even scale
 /// becomes part of the size; any other leaves the size the run's own.
 fn on_target(run: &GlyphRun, transform: Affine) -> (f32, Affine) {
-    let whole = transform * run.glyph_transform.unwrap_or(Affine::IDENTITY);
+    let whole = transform * run.glyph_transform.as_deref().copied().unwrap_or(Affine::IDENTITY);
     match enlarged(whole) {
         Some(scale) => (run.size * scale as f32, Affine::translate(whole.translation())),
         None => (run.size, whole),

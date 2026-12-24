@@ -45,7 +45,10 @@ leaves open is closed at its end.
 The paint of a fill, a stroke or a glyph run is laid in the coordinates its
 `paint_transform` states, and `Picture::lay_paints` lays the paints of many
 operations in those of one place, whatever transform each is drawn under, so
-that one gradient runs through every letter of a text. A glyph run also says
+that one gradient runs through every letter of a text. A glyph run may
+`embolden` its glyphs, each filled as far outside its outline as the run
+says on every side, corners kept: `GlyphRun::emboldened` is the outline of
+one so, the one both executors draw. A glyph run also says
 whether it is `antialias`ed. One that is not is made of whole pixels of the
 target, each that a letter covers by half or by a little less, so that an
 edge which halves its pixels paints them wherever on a target it stands; a
@@ -105,7 +108,8 @@ the ink and may be larger:
   square cap carries it;
 - a glyph run answers its font's outlines at its size: the box the font
   states around its default instance, or each glyph's outline read at
-  the run's position on the font's axes; a glyph the font keeps pictures
+  the run's position on the font's axes, grown where the run is emboldened
+  by as far as a corner may go; a glyph the font keeps pictures
   of reaches as far as the largest of them, and one painted in layers as
   far as the box the font confines them to;
 - a blurred rectangle grows by as far as its blur is painted, and is cut

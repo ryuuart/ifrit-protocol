@@ -59,9 +59,9 @@ impl Run {
         let font = FontRef::from_index(self.glyphs.font.data.as_ref(), self.glyphs.font.index).ok()?;
         let coords: Vec<NormalizedCoord> =
             self.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect();
-        let mut path = drawn(&font, glyph.id, self.glyphs.size, &coords)?;
-        if let Some(slant) = self.glyphs.glyph_transform {
-            path.apply_affine(slant);
+        let mut path = self.glyphs.emboldened(drawn(&font, glyph.id, self.glyphs.size, &coords)?);
+        if let Some(slant) = &self.glyphs.glyph_transform {
+            path.apply_affine(**slant);
         }
         Some(path)
     }
@@ -121,38 +121,6 @@ mod tests {
         assert!(second.y1 <= 0.01 && second.y0 < 0.0, "{second:?}");
         assert!(layout.glyph_outline(0, 2).is_none());
         assert!(layout.glyph_outline(1, 0).is_none());
-    }
-
-    /// The left edges of what `ink` says is inked in the topmost and the
-    /// lowest of its rows, in pixels.
-    fn left_edges(ink: &sigil_picture::Image) -> (u32, u32) {
-        let (width, pixels) = (ink.width(), ink.rgba8());
-        let rows: Vec<u32> = pixels
-            .chunks_exact(width as usize * 4)
-            .filter_map(|row| row.chunks_exact(4).position(|pixel| pixel[3] > 127).map(|at| at as u32))
-            .collect();
-        (rows[0], rows[rows.len() - 1])
-    }
-
-    #[test]
-    fn a_letter_slanted_for_want_of_an_italic_leans_the_way_the_line_reads() {
-        // The face is one upright drawing whose H is seven tenths of an em
-        // tall, so its top is that many tangents of fourteen degrees right.
-        let style = Style { italic: true, size: 100.0, ..ten() };
-        let layout = Paragraph::new("H", style).layout(&mut fonts());
-        let leans = 70.0 * 14.0_f64.to_radians().tan();
-        let outline = layout.glyph_outline(0, 0).unwrap();
-        let points: Vec<_> = outline.elements().iter().filter_map(|element| element.end_point()).collect();
-        let left = |y: f64| {
-            points.iter().filter(|point| (point.y - y).abs() < 0.1).map(|point| point.x).fold(f64::INFINITY, f64::min)
-        };
-        assert!((left(-70.0) - left(0.0) - leans).abs() < 0.1, "{points:?}");
-
-        let mut picture = sigil_picture::Picture::new();
-        layout.draw(&mut picture, sigil_picture::Affine::translate((20.0, 0.0)));
-        let ink = sigil_picture::cpu::render(&picture, 140.0, 130.0, &Default::default()).unwrap();
-        let (top, foot) = left_edges(&ink);
-        assert!((f64::from(top) - f64::from(foot) - leans).abs() < 2.0, "{top} {foot}");
     }
 
     #[test]

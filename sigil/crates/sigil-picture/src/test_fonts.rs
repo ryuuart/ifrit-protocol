@@ -212,7 +212,8 @@ pub(crate) fn run(font: &Font, size: f32, transform: Affine, glyph_transform: Op
         paint: Paint::Solid(Color::parse("#8bd0bd").unwrap()),
         paint_transform: None,
         transform,
-        glyph_transform,
+        glyph_transform: glyph_transform.map(Box::new),
+        embolden: 0.0,
         stroke: None,
         antialias: true,
     }

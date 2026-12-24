@@ -813,6 +813,7 @@ mod tests {
             paint_transform: None,
             transform: Affine::IDENTITY,
             glyph_transform: None,
+            embolden: 0.0,
             stroke: None,
             antialias: true,
         };

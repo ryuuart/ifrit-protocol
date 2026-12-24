@@ -465,7 +465,7 @@ fn glyphs(run: &GlyphRun, shown: Range<usize>, placed: Affine, repainted: Repain
         // glyphs' size they enlarge a stroke's width by it and leave its
         // dashes as they were.
         if !stroke.dash_pattern.is_empty()
-            && let Some(scale) = enlarged(placed * run.glyph_transform.unwrap_or(Affine::IDENTITY))
+            && let Some(scale) = enlarged(placed * run.glyph_transform.as_deref().copied().unwrap_or(Affine::IDENTITY))
         {
             stroke.dash_offset *= scale;
             stroke.dash_pattern.iter_mut().for_each(|length| *length *= scale);
@@ -674,8 +674,11 @@ macro_rules! impl_target {
                     .font_size(run.size)
                     .hint(false)
                     .normalized_coords(&run.coords);
-                if let Some(transform) = run.glyph_transform {
-                    builder = builder.glyph_transform(transform);
+                if run.embolden != 0.0 {
+                    builder = builder.font_embolden(run.expansion());
+                }
+                if let Some(transform) = &run.glyph_transform {
+                    builder = builder.glyph_transform(**transform);
                 }
                 let drawn = match run.stroke {
                     Some(_) => builder.stroke_glyphs(glyphs),

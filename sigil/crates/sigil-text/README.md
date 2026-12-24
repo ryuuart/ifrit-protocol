@@ -134,11 +134,18 @@ text longer than it, where SVG stops after one round. The lines are those of
 text set across: a column runs down the page and not along a curve, and
 `sigil.text` refuses one.
 
-## A slant a family has no face for
+## What a family has no face for
 
 An italic asked of a family that has neither an italic face nor an axis for
 one is its upright face slanted, the top of every letter fourteen degrees to
-the right of its foot. `Layout::outline` gives the letters as they are drawn.
+the right of its foot. A weight more than two hundred above that of the
+family's nearest face, in a family with no axis for weight, is that face
+emboldened: every letter is filled past its outline on each side, so that its
+stems are thicker by a twenty-fourth of the size in type of nine units or
+less, by a thirty-second in type of thirty-six or more, and by a share
+between the two in type between. The letters advance as they did, so bold
+text so made breaks where the regular does. `Layout::outline` gives the
+letters as they are drawn, slanted and emboldened.
 
 ## Outlines
 
@@ -391,6 +398,11 @@ crate's `src/installed.rs`.
   carry no underline.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
+- A weight two hundred or less above that of the nearest face is set in that
+  face as it is, so 600 in a family that ends at 400 is not emboldened, where
+  browsers embolden it. The font library decides, in `Synthesis`. A test
+  should assert that the ink of an `H` at 600 in such a family is wider than
+  at 400.
 - A font is found only when it is installed on the machine; nothing
   registers a font file from elsewhere.
 - On macOS a character no named family has can be drawn in another face

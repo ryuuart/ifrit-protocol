@@ -15,6 +15,7 @@ use skrifa::raw::types::{F2Dot14, Tag};
 use skrifa::{GlyphId, MetadataProvider};
 
 use crate::GlyphRun;
+use crate::op::EMBOLDENED_CORNER;
 use crate::reach::{EVERYWHERE, stroke_reach, union};
 use crate::strikes::Strikes;
 
@@ -109,7 +110,7 @@ fn in_ems(bounds: BoundingBox, units_per_em: f64) -> Rect {
 }
 
 /// Where a run of glyphs can ink: each glyph's outline box at the run's
-/// size, slanted by its glyph transform about its origin, placed at the
+/// size, emboldened, slanted by its glyph transform about its origin, placed at the
 /// glyph, grown by a stroke, under the run's transform. At its default
 /// instance a font's own box holds every glyph; elsewhere on its axes each
 /// glyph's outline is read at the run's position on them. A glyph drawn
@@ -125,6 +126,7 @@ pub(crate) fn glyphs_reach(run: &GlyphRun, transform: Affine) -> Option<Rect> {
         paint_transform: _,
         transform: _,
         glyph_transform,
+        embolden,
         stroke,
         antialias: _,
     } = run;
@@ -137,14 +139,16 @@ pub(crate) fn glyphs_reach(run: &GlyphRun, transform: Affine) -> Option<Rect> {
         return Some(EVERYWHERE);
     };
     let size = f64::from(*size);
+    let bolder = f64::from(*embolden) * EMBOLDENED_CORNER;
     let stroked = stroke.as_ref().map_or(0.0, stroke_reach);
     // The outline at the run's size, around the glyph's origin. A stroke
     // is grown both before and after the slant, since either may come
-    // first.
+    // first; the glyph is emboldened before both.
     let placed = |outline: Rect| {
         let outline = Rect::new(outline.x0 * size, outline.y0 * size, outline.x1 * size, outline.y1 * size)
-            .inflate(stroked, stroked);
+            .inflate(bolder + stroked, bolder + stroked);
         glyph_transform
+            .as_ref()
             .map_or(outline, |slant| slant.transform_rect_bbox(outline))
             .inflate(stroked, stroked)
     };

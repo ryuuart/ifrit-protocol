@@ -11,7 +11,7 @@ use sigil_picture::{GlyphRun, Paint, Picture};
 
 use crate::paragraph::Ink;
 use crate::units::Units;
-use crate::{FontSmooth, PlacedBox, hyphen};
+use crate::{FontSmooth, PlacedBox, hyphen, synthesis};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -248,11 +248,6 @@ impl Layout {
                     );
                 }
 
-                // A letter's top is at the lesser y, and leans to the right.
-                let slant = run
-                    .synthesis()
-                    .skew()
-                    .map(|degrees| Affine::skew(-f64::from(degrees).to_radians().tan(), 0.0));
                 layout.runs.push(Run {
                     line: line_index,
                     glyphs: GlyphRun {
@@ -263,7 +258,8 @@ impl Layout {
                         paint: Paint::Solid(style.brush.color),
                         paint_transform: None,
                         transform: Affine::IDENTITY,
-                        glyph_transform: slant,
+                        glyph_transform: synthesis::slant(run),
+                        embolden: synthesis::embolden(run),
                         stroke: None,
                         antialias: style.brush.smooth == FontSmooth::Auto,
                     },
@@ -387,8 +383,8 @@ impl Run {
 }
 
 /// Joins the last run of a line, which holds the soft hyphen at byte
-/// `soft`, to the run before it, when both are in one face, size, paint and
-/// slant, lie across, and the second starts where the first ends, its
+/// `soft`, to the run before it, when both are in one face, size, paint, slant
+/// and boldness, lie across, and the second starts where the first ends, its
 /// decorations included. `first` is the line's first run.
 fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
     let [.., before, end] = &runs[first..] else {
@@ -400,8 +396,8 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
         && before.colored_by == end.colored_by
         && before.upright.is_none()
         && end.upright.is_none()
-        && (&a.font, a.size, &a.coords, &a.paint, a.transform, a.glyph_transform, &a.stroke, a.antialias)
-            == (&b.font, b.size, &b.coords, &b.paint, b.transform, b.glyph_transform, &b.stroke, b.antialias)
+        && (&a.font, a.size, &a.coords, &a.paint, a.transform) == (&b.font, b.size, &b.coords, &b.paint, b.transform)
+        && (&a.glyph_transform, a.embolden, &a.stroke, a.antialias) == (&b.glyph_transform, b.embolden, &b.stroke, b.antialias)
         && match (a.glyphs.last().zip(before.advances.last()), b.glyphs.first()) {
             (Some((last, advance)), Some(next)) => adjoining(last.x + advance, next.x) && last.y == next.y,
             _ => false,

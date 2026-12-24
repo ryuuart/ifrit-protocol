@@ -143,8 +143,14 @@ pub struct GlyphRun {
     pub paint_transform: Option<Box<Affine>>,
     pub transform: Affine,
     /// Applied to each glyph's outline about its own origin before it is
-    /// placed, which is how a face with no italic is slanted.
-    pub glyph_transform: Option<Affine>,
+    /// placed, which is how a face with no italic is slanted. Boxed as
+    /// `paint_transform` is.
+    pub glyph_transform: Option<Box<Affine>>,
+    /// How far outside its outline each glyph is filled on every side, in
+    /// the run's units and not less than 0, which is how a face with no bold
+    /// is emboldened. It is done before `glyph_transform`. A glyph that is a
+    /// picture or painted in layers is drawn as it is.
+    pub embolden: f32,
     /// With a stroke the outlines are stroked; without one they are filled.
     pub stroke: Option<Stroke>,
     /// Whether a pixel an outline covers in part is painted in part. When
@@ -153,6 +159,32 @@ pub struct GlyphRun {
     /// glyph that is a picture is drawn as it is.
     pub antialias: bool,
 }
+
+impl GlyphRun {
+    /// `outline`, one of the run's glyphs at the run's size, as far outside
+    /// itself as the run's `embolden` says: the outline the executors draw.
+    pub fn emboldened(&self, outline: BezPath) -> BezPath {
+        if self.embolden == 0.0 {
+            return outline;
+        }
+        let grown = self.expansion();
+        kurbo::expand_path(&outline, grown.amount, grown.join, grown.miter_limit, grown.tolerance)
+    }
+
+    /// How the glyph renderer is told to embolden the run. Corners stay
+    /// corners, and what the renderer may round off is a thousandth of the
+    /// run's size, so a run is the same shape at every scale.
+    pub(crate) fn expansion(&self) -> glifo::FontEmbolden {
+        let amount = f64::from(self.embolden);
+        glifo::FontEmbolden::new(kurbo::Diagonal2::new(amount, amount))
+            .with_miter_limit(EMBOLDENED_CORNER)
+            .with_tolerance(f64::from(self.size) / 1000.0)
+    }
+}
+
+/// How many times as far as a side the corner of an emboldened outline may
+/// stand from where it was. A sharper one is cut off.
+pub(crate) const EMBOLDENED_CORNER: f64 = 4.0;
 
 /// One drawing operation. Every operation carries the transform from its own
 /// coordinates to the surface, so an operation means the same thing wherever
@@ -330,10 +362,10 @@ impl Op {
                 Op::Stroke { shape: other_shape, stroke: other_stroke, paint: other_paint, paint_transform: other_laid, transform: _ },
             ) => (shape, stroke, paint, paint_transform) == (other_shape, other_stroke, other_paint, other_laid),
             (Op::Glyphs(run), Op::Glyphs(other)) => {
-                let GlyphRun { font, size, coords, glyphs, paint, paint_transform, transform: _, glyph_transform, stroke, antialias } = run;
+                let GlyphRun { font, size, coords, glyphs, paint, paint_transform, transform: _, glyph_transform, embolden, stroke, antialias } = run;
                 (font, size, coords, glyphs) == (&other.font, &other.size, &other.coords, &other.glyphs)
                     && (paint, paint_transform, glyph_transform) == (&other.paint, &other.paint_transform, &other.glyph_transform)
-                    && (stroke, antialias) == (&other.stroke, &other.antialias)
+                    && (embolden, stroke, antialias) == (&other.embolden, &other.stroke, &other.antialias)
             }
             (
                 Op::BlurredRect { rect, radius, sigma, color, within, inverted, transform: _ },
@@ -391,7 +423,7 @@ mod tests {
     #[test]
     fn an_operation_is_no_larger_than_its_largest_was() {
         assert!(
-            std::mem::size_of::<Op>() <= 432,
+            std::mem::size_of::<Op>() <= 392,
             "an operation takes {} bytes (a run of glyphs {}): box the field that few operations carry instead of widening every operation",
             std::mem::size_of::<Op>(),
             std::mem::size_of::<GlyphRun>(),

@@ -32,6 +32,7 @@ mod shaped;
 mod smoothing;
 mod spacing;
 mod standing;
+mod synthesis;
 #[cfg(test)]
 mod testing;
 mod trim;

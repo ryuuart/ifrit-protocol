@@ -4000,6 +4000,7 @@ name = "sigil-picture"
 version = "0.1.0"
 dependencies = [
  "fearless_simd",
+ "glifo",
  "kurbo",
  "peniko",
  "png",

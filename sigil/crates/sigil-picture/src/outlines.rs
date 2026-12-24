@@ -231,15 +231,18 @@ fn dashes_along(length: f64, stroke: &Stroke) -> Result<()> {
 /// Whether a run of glyphs is of a size that can be drawn under `placed`.
 /// Its outlines are not handed over one by one, so none can be cut.
 pub(crate) fn glyphs_drawable(run: &crate::GlyphRun, placed: Affine) -> bool {
-    let whole = placed * run.glyph_transform.unwrap_or(Affine::IDENTITY);
+    let whole = placed * run.glyph_transform.as_deref().copied().unwrap_or(Affine::IDENTITY);
     let scale = |transform: Affine| transform.as_coeffs()[..4].iter().fold(1.0_f64, |largest, each| largest.max(each.abs()));
     let size = f64::from(run.size).abs();
     let width = run.stroke.as_ref().map_or(0.0, |stroke| stroke.width.abs());
     let scale = scale(whole).max(scale(placed));
     // No glyph's outline is longer than some hundred times its em.
     let length = 100.0 * size;
+    let bolder = f64::from(run.embolden).abs();
     whole.is_finite()
         && size.max(width) * scale <= LARGEST_GLYPH
+        // Asked so that what is not a number is not drawn.
+        && bolder * scale <= LARGEST_GLYPH
         && run.stroke.as_ref().is_none_or(|stroke| {
             dashes_along(length, stroke).is_ok() && dashes(length, stroke) * corners(stroke, scale) <= LINES
         })

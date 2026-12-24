@@ -611,7 +611,7 @@ impl Room<'_> {
             Affine::scale_non_uniform(f64::from(narrowed), 1.0)
         };
         if turn != Affine::IDENTITY {
-            stood.glyphs.glyph_transform = Some(run.glyphs.glyph_transform.map_or(turn, |slant| turn * slant));
+            stood.glyphs.glyph_transform = Some(run.glyphs.glyph_transform.as_ref().map_or(turn, |slant| turn * **slant).into());
         }
         // A bar under a line lies to the left of a column, the room long.
         for (bar, _) in &mut stood.decorations {
@@ -692,7 +692,7 @@ mod tests {
         // and centred in the column.
         let glyphs = layout.glyphs();
         assert!(near(glyphs[1].x, 5.0) && near(glyphs[2].x, 10.0), "{glyphs:?}");
-        let narrowed = layout.runs[1].glyphs.glyph_transform.unwrap().as_coeffs();
+        let narrowed = layout.runs[1].glyphs.glyph_transform.as_ref().unwrap().as_coeffs();
         assert!((narrowed[0] - 10.0 / 12.0).abs() < 1e-6 && narrowed[3] == 1.0);
     }
 

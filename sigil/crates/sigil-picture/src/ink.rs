@@ -312,6 +312,9 @@ pub(crate) mod tests {
     /// A `slnt` axis whose far end shears every letter.
     const OBLIQUE: &[u8] = include_bytes!("../../../assets/fonts/Oblique.ttf");
 
+    /// An `A` and a `V`, whose corners are sharp.
+    const OPTICAL: &[u8] = include_bytes!("../../../assets/fonts/Optical.ttf");
+
     /// The surface the specimens are drawn on, in units, and the scales
     /// they are drawn at: whole, finer, and one whose pixels fall between
     /// units.
@@ -355,6 +358,7 @@ pub(crate) mod tests {
             paint_transform: None,
             transform: Affine::IDENTITY,
             glyph_transform: None,
+            embolden: 0.0,
             stroke: None,
             antialias: true,
         }
@@ -431,7 +435,7 @@ pub(crate) mod tests {
         });
         row("glyph runs slanted, stroked and turned", &|picture| {
             let mut slanted = run(&sans, 24.0, &[], "Slant", 10.0, 40.0);
-            slanted.glyph_transform = Some(Affine::skew(-0.35, 0.0));
+            slanted.glyph_transform = Some(Affine::skew(-0.35, 0.0).into());
             picture.glyphs(slanted);
             let mut stroked = run(&sans, 30.0, &[], "Edge", 20.0, 80.0);
             stroked.stroke = Some(Stroke::new(2.5).with_miter_limit(8.0));
@@ -440,6 +444,22 @@ pub(crate) mod tests {
             let mut skewed_run = run(&sans, 15.0, &[], "skew", 0.0, 0.0);
             skewed_run.transform = skewed * Affine::translate((10.0, 100.0));
             picture.glyphs(skewed_run);
+        });
+        row("glyph runs emboldened, slanted, stroked and turned", &|picture| {
+            let bolder = |text: &str, x, y| {
+                let mut run = run(&sans, 24.0, &[], text, x, y);
+                run.embolden = 2.0;
+                run
+            };
+            picture.glyphs(bolder("Bold", 10.0, 30.0));
+            let mut slanted = bolder("Slant", 10.0, 70.0);
+            slanted.glyph_transform = Some(Affine::skew(-0.35, 0.0).into());
+            slanted.stroke = Some(Stroke::new(1.5).with_miter_limit(8.0));
+            picture.glyphs(slanted);
+            let mut angled = run(&font(OPTICAL), 40.0, &[], "AV", 50.0, 90.0);
+            angled.embolden = 3.0;
+            angled.transform = turned;
+            picture.glyphs(angled);
         });
         row("glyph runs at the far ends of a font's axes", &|picture| {
             let variable = font(VARIABLE);
