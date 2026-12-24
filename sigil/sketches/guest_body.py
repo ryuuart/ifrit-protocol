@@ -22,7 +22,7 @@ from sigil import sketch
 from sigil.elements import Tree, text
 from sigil.guest import Guest
 from sigil.kit import MONO, PALETTE
-from sigil.world import World, camera, group, material, scene, sheet, sun
+from sigil.world import World, camera, directional_light, group, material, plane, scene
 
 PUBLICATION = "Guest"
 APPLICATION = ""
@@ -32,11 +32,11 @@ TURN = 14
 
 STEEL = material((0.60, 0.63, 0.67), metallic=0.9, roughness=0.34, double_sided=True)
 ROOM = [
-    sheet(1100, 620, at=(0, 40, -240), material=material((0.055, 0.066, 0.094), roughness=0.85)),
-    sheet(1100, 520, at=(0, -108, -40), rotate=(radians(-90), 0, 0),
+    plane(1100, 620, position=(0, 40, -240), material=material((0.055, 0.066, 0.094), roughness=0.85)),
+    plane(1100, 520, position=(0, -108, -40), rotation=(radians(-90), 0, 0),
           material=material((0.07, 0.078, 0.10), roughness=0.6)),
-    sun((-0.45, -0.55, -0.7), color=(0.98, 0.97, 0.94), illuminance=3.4),
-    sun((0.7, -0.2, 0.4), color=(0.42, 0.55, 0.78), illuminance=0.9),
+    directional_light((-0.45, -0.55, -0.7), color=(0.98, 0.97, 0.94), intensity=3.4),
+    directional_light((0.7, -0.2, 0.4), color=(0.42, 0.55, 0.78), intensity=0.9),
     camera((0, 54, 400), (0, 6, 0), fov=radians(40)),
 ]
 
@@ -65,11 +65,11 @@ class GuestBody:
         picture = self.guest if self.guest.publishing else self.card
         body = group(
             # The bezel stands a little behind the screen, so that neither shows through the other.
-            sheet(width + 2 * BEZEL, height + 2 * BEZEL, at=(0, 0, -1.5), material=STEEL),
-            sheet(width, height, material=material(texture=picture, unlit=True)),
-            at=(0, 6, 0), rotate=(0, tau * self.context.clock.time / TURN, 0),
+            plane(width + 2 * BEZEL, height + 2 * BEZEL, position=(0, 0, -1.5), material=STEEL),
+            plane(width, height, material=material(color_texture=picture, unlit=True)),
+            position=(0, 6, 0), rotation=(0, tau * self.context.clock.time / TURN, 0),
         )
         # At an exposure of 998 a light of strength 1 shows a white wall that faces it at one part in pi of white.
-        self.world.render(scene(ROOM, body, background=(0.016, 0.02, 0.031), ambient=0.05, exposure=998,
+        self.world.render(scene(ROOM, body, background=(0.016, 0.02, 0.031), ambient_intensity=0.05, exposure=998,
                                 tonemap="reinhard-luminance"))
         return self.world

@@ -23,7 +23,7 @@ import numpy as np
 from sigil import curves, sketch, solids
 from sigil.color import mix
 from sigil.compositor import previous, shader
-from sigil.world import World, camera, instances, material, scene, shape, sheet, sun
+from sigil.world import World, camera, directional_light, instances, material, model, plane, scene
 
 KEPT = 0.88
 HOT = dict(gain=(1.90, 1.63, 1.25), lift=(0.060, 0.052, 0.040))
@@ -43,7 +43,7 @@ LOOP = curves.curve([
 ], closed=True)
 
 FLAKES, SPAN, SPREAD = 600, 0.22, 7
-FLAKE = sheet(8.9, 8.9, material=material(roughness=1, specular=0))
+FLAKE = plane(8.9, 8.9, material=material(roughness=1, specular=0))
 TAIL, HEAD = "color(srgb-linear 1 0.562 0.129)", "color(srgb-linear 1 0.302 0.054)"
 LAP = 1 / 0.42  # Seconds round the loop.
 
@@ -51,21 +51,21 @@ LAP = 1 / 0.42  # Seconds round the loop.
 DULL = dict(roughness=1, specular=0, sheen_color="#808080", sheen_roughness=0.6)
 STONE = material("color(srgb-linear 0.34 0.37 0.46)", **DULL)
 GROUND = material("color(srgb-linear 0.09 0.10 0.13)", **DULL)
-POST = solids.superellipsoid((8, 40, 8), 6, columns=10, rows=6)
+POST = solids.superellipsoid((8, 40, 8), 6, width_segments=10, height_segments=6)
 SET = [
-    sheet(760, 760, at=(0, -120, 0), rotate=(radians(-90), 0, 0), material=GROUND),
-    [shape(POST, at=around(190, -84, index / 16), rotate=(0, tau * index / 16, 0), material=STONE)
+    plane(760, 760, position=(0, -120, 0), rotation=(radians(-90), 0, 0), material=GROUND),
+    [model(POST, position=around(190, -84, index / 16), rotation=(0, tau * index / 16, 0), material=STONE)
      for index in range(16)],
 ]
 
 EYE = (0, 250, 560)
 VIEW = [
     camera(EYE, (0, -30, 0), fov=radians(42)),
-    sun((-0.4, -0.85, -0.35), color="color(srgb-linear 0.95 0.96 1)", illuminance=2.83),
+    directional_light((-0.4, -0.85, -0.35), color="color(srgb-linear 0.95 0.96 1)", intensity=2.83),
 ]
 SEEN = dict(
     exposure=998,  # Lights are then stated near 1: one of pi shows a white matte surface that faces it at 1.
-    ambient=0.15, ambient_color="color(srgb-linear 0.8 0.8 1)", tonemap="reinhard-luminance",
+    ambient_intensity=0.15, ambient_color="color(srgb-linear 0.8 0.8 1)", tonemap="reinhard-luminance",
 )
 
 # A world hands on its picture encoded for a screen. This takes the encoding off and keeps the numbers, so that
@@ -117,7 +117,7 @@ class GlowTrail:
         # A flake faces along its own z: these turns about x and about y point that at the eye.
         x, y, z = (np.array(EYE) - at).T
         facing = np.column_stack([-np.arctan2(y, np.hypot(x, z)), np.arctan2(x, z), np.zeros(FLAKES)])
-        return instances(FLAKE, at, rotate=facing, scale=self.sizes, color=self.colors)
+        return instances(FLAKE, at, rotation=facing, scale=self.sizes, color=self.colors)
 
     def draw(self):
         self.beads.render(scene(self.comet(self.context.clock.time), VIEW, **SEEN))

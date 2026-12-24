@@ -27,7 +27,9 @@ import numpy as np
 from sigil import Graphics, io, motion, render_cpu, shapes, sketch, solids, text
 from sigil.compositor import stack
 from sigil.elements import box, image, rule
-from sigil.world import World, camera, group, lamp, lumens, material, scene, shape, sheet, sun, torus
+from sigil.world import (
+    World, camera, directional_light, group, lumens, material, model, plane, point_light, scene, torus,
+)
 
 RISK = 34
 SELECTED = 2
@@ -184,18 +186,18 @@ def overlay():
 # ring round the limb and the directions the attack covers.
 WIRE = 0.95  # half the thickness of a wire
 FAINT, FAINTER, EQUATOR, LIT = (
-    material(color, unlit=True, alpha="blend")
+    material(color, unlit=True, alpha_mode="blend")
     for color in ("rgb(87 87 87 / 34%)", "rgb(77 77 77 / 30%)", "rgb(127 158 158 / 62%)", "rgb(127 216 232 / 92%)"))
 
 
 def ring(radius, wire, **placed):
     """A hoop of wire lying flat, turned on a lathe because at this size the corners of a torus() would show."""
-    return shape(solids.lathe(shapes.circle(radius=WIRE, x=radius, y=0), segments=96), material=wire, **placed)
+    return model(solids.lathe(shapes.circle(radius=WIRE, x=radius, y=0), segments=96), material=wire, **placed)
 
 
 def sphere_of_reach():
     """Eight hoops through the poles and five level ones, about the middle of the sphere."""
-    upright = [group(ring(RADIUS, FAINT, rotate=(radians(90), 0, 0)), rotate=(0, radians(22.5 * index), 0))
+    upright = [group(ring(RADIUS, FAINT, rotate=(radians(90), 0, 0)), rotation=(0, radians(22.5 * index), 0))
                for index in range(8)]
     level = [ring(RADIUS * cos(radians(latitude)), EQUATOR if latitude == 0 else FAINTER,
                   at=(0, RADIUS * sin(radians(latitude)), 0)) for latitude in (-52, -26, 0, 26, 52)]
@@ -207,25 +209,25 @@ def divisions():
     for index in range(32):
         angle = radians(11.25 * index)
         length, wire = (34, LIT) if index < WEDGE else (15, FAINT)
-        yield group(sheet(4, length, rotate=(radians(-90), 0, 0), material=wire),
-                    at=(RADIUS * cos(angle), 6, -RADIUS * sin(angle)), rotate=(0, -angle, 0))
+        yield group(plane(4, length, rotation=(radians(-90), 0, 0), material=wire),
+                    position=(RADIUS * cos(angle), 6, -RADIUS * sin(angle)), rotation=(0, -angle, 0))
 
 
 def figure(skin):
-    return [shape(solids.superellipsoid(limb.radii, limb.exponent, columns=20, rows=14), at=limb.at, material=skin)
+    return [model(solids.superellipsoid(limb.radii, limb.exponent, width_segments=20, height_segments=14), position=limb.at, material=skin)
             for limb in LIMBS]
 
 
 SPHERE = sphere_of_reach()
 ENEMY_BODY = figure(material((0.22, 0.24, 0.30), roughness=0.28))
 ROOM = [
-    sheet(1800, 1800, rotate=(radians(-90), 0, 0), material=material((0.112, 0.104, 0.116), roughness=0.9)),
-    sheet(2400, 1200, at=(0, 300, -900), material=material((0.088, 0.086, 0.104), roughness=0.95)),
-    group(figure(material((0.62, 0.60, 0.55), roughness=0.44)), at=SWORDSMAN, rotate=(0, radians(72), 0)),
-    group(divisions(), at=SWORDSMAN),
-    sun((-0.42, -0.74, -0.52), color=(0.62, 0.72, 1), illuminance=2.3),
-    lamp((-330, 240, 300), color=(1, 0.58, 0.26), intensity=lumens(2.5, 500), range=1100),
-    sun((0.34, -0.42, 0.84), color=(0.44, 0.50, 0.66), illuminance=0.85),
+    plane(1800, 1800, rotation=(radians(-90), 0, 0), material=material((0.112, 0.104, 0.116), roughness=0.9)),
+    plane(2400, 1200, position=(0, 300, -900), material=material((0.088, 0.086, 0.104), roughness=0.95)),
+    group(figure(material((0.62, 0.60, 0.55), roughness=0.44)), position=SWORDSMAN, rotation=(0, radians(72), 0)),
+    group(divisions(), position=SWORDSMAN),
+    directional_light((-0.42, -0.74, -0.52), color=(0.62, 0.72, 1), intensity=2.3),
+    point_light((-330, 240, 300), color=(1, 0.58, 0.26), intensity=lumens(2.5, 500), range=1100),
+    directional_light((0.34, -0.42, 0.84), color=(0.44, 0.50, 0.66), intensity=0.85),
     camera((-108, 334, 988), (-24, 104, 0), fov=radians(38), near=4, far=4096),
 ]
 
@@ -240,13 +242,13 @@ class VagrantStoryTarget:
         time = self.context.clock.time
         limb = LIMBS[SELECTED]
         swell = motion.sine(time, 0, 9, frequency=0.67)
-        marker = torus(max(limb.radii[0], limb.radii[2]) + 42 + swell, 3.2, at=limb.at,
+        marker = torus(max(limb.radii[0], limb.radii[2]) + 42 + swell, 3.2, position=limb.at,
                        material=material(CYAN, unlit=True))
         x, y, z = SWORDSMAN
         self.world.render(scene(
             ROOM,
-            group(ENEMY_BODY, marker, at=ENEMY, rotate=(0, radians(-104), 0), scale=1.34),
-            group(SPHERE, at=(x, y + 104, z), rotate=(0, radians(26 * time), 0)),
-            background="#040508", ambient=0.04, exposure=EXPOSURE, tonemap="reinhard-luminance",
+            group(ENEMY_BODY, marker, position=ENEMY, rotation=(0, radians(-104), 0), scale=1.34),
+            group(SPHERE, position=(x, y + 104, z), rotation=(0, radians(26 * time), 0)),
+            background="#040508", ambient_intensity=0.04, exposure=EXPOSURE, tonemap="reinhard-luminance",
         ))
         return stack(self.world, self.context.tree)

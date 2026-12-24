@@ -20,7 +20,7 @@ from math import asin, atan2, cos, hypot, pi, radians, sin, tau
 from sigil import curves, shapes, sketch, solids
 from sigil.color import mix
 from sigil.elements import box, canvas, image, rule, text
-from sigil.world import World, camera, group, instances, material, scene, shape, sheet, sun, torus
+from sigil.world import World, camera, directional_light, group, instances, material, model, plane, scene, torus
 
 WIDTH, HEIGHT = 1400, 500
 EYE = camera((0, 520, 1000), fov=radians(34))
@@ -52,12 +52,12 @@ def panels():
     for step in range(PANELS):
         share = (step + 1) / PANELS
         place = curves.on_curve(KNOT, share * KNOT.length())
-        x, y, z = (side + LEAN * up for side, up in zip(place.side, place.up))
+        x, y, z = (side + LEAN * up for side, up in zip(place.right, place.up))
         tint = (0.86 * (0.35 + 0.6 * share), 0.87 * (0.9 - 0.5 * share), 0.92)
-        at.append(place.at)
+        at.append(place.position)
         rotate.append((-asin(y / hypot(x, y, z)), atan2(x, z), 0))
         color.append(mix(GROUND, tint, 0.85, space="srgb"))
-    return instances(sheet(96, 64, material=material(unlit=True, double_sided=True)), at, rotate=rotate, color=color)
+    return instances(plane(96, 64, material=material(unlit=True, double_sided=True)), at, rotation=rotate, color=color)
 
 
 def bodies():
@@ -65,19 +65,19 @@ def bodies():
     steel = material((0.72, 0.75, 0.82), roughness=0.3)
     copper = material((0.85, 0.55, 0.3), roughness=0.3)
     return scene(
-        shape(solids.superellipsoid((420, 26, 200), 6), at=(LEFT, -150, 0),
+        model(solids.superellipsoid((420, 26, 200), 6), position=(LEFT, -150, 0),
               material=material((0.3, 0.32, 0.4), roughness=0.5)),
         # Each is leaned to one side and then, as a group of one, turned to face up and aside.
-        group(shape(solids.extrude(STAR, 40), rotate=(0, 0, radians(8)), material=steel),
-              at=(LEFT - 290, 60, 0), rotate=(radians(-18), radians(38), 0)),
-        group(torus(110, 40, rotate=(0, 0, radians(14)), material=copper),
-              at=(LEFT + 20, 40, -60), rotate=(radians(-32), 0, 0)),
-        shape(solids.lathe(VASE), at=(LEFT + 310, 30, -30), material=material((0.35, 0.8, 0.6), roughness=0.3)),
-        shape(curves.tube(KNOT, 9), material=material((0.6, 0.68, 0.8), roughness=0.35)),
+        group(model(solids.extrude(STAR, 40), rotation=(0, 0, radians(8)), material=steel),
+              position=(LEFT - 290, 60, 0), rotation=(radians(-18), radians(38), 0)),
+        group(torus(110, 40, rotation=(0, 0, radians(14)), material=copper),
+              position=(LEFT + 20, 40, -60), rotation=(radians(-32), 0, 0)),
+        model(solids.lathe(VASE), position=(LEFT + 310, 30, -30), material=material((0.35, 0.8, 0.6), roughness=0.3)),
+        model(curves.tube(KNOT, 9), material=material((0.6, 0.68, 0.8), roughness=0.35)),
         panels(),
-        sun((-0.55, -0.7, -0.45), color=(1, 0.96, 0.9), illuminance=2.9),
-        sun((0.7, -0.2, -0.3), color=(0.4, 0.55, 0.9), illuminance=1.3),
-        EYE, ambient=0.3, ambient_color=(0.8, 0.8, 1), exposure=998, tonemap="neutral",
+        directional_light((-0.55, -0.7, -0.45), color=(1, 0.96, 0.9), intensity=2.9),
+        directional_light((0.7, -0.2, -0.3), color=(0.4, 0.55, 0.9), intensity=1.3),
+        EYE, ambient_intensity=0.3, ambient_color=(0.8, 0.8, 1), exposure=998, tonemap="neutral",
     )
 
 

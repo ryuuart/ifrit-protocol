@@ -24,7 +24,7 @@ from math import cos, dist, radians, sin, tau
 
 from sigil import Graphics, curves, kit, sketch
 from sigil.elements import Tree, box, canvas, image, rule, text
-from sigil.world import Mesh, World, camera, material, scene, shape
+from sigil.world import Mesh, World, camera, material, model, scene
 
 WRAPS, TURNS = 3, 2
 SHELL = 320, 150, 250
@@ -146,10 +146,10 @@ def strip(curve):
 @sketch(size=(1200, 820), capture_at=0.05)
 class YarnMarquee:
     def setup(self):
-        lettered = material(texture=banner(), unlit=True, double_sided=True, alpha="blend")
+        lettered = material(color_texture=banner(), unlit=True, double_sided=True, alpha_mode="blend")
         self.rolling, self.hung = World(PANEL, PICTURE), World(PANEL, PICTURE)
-        self.rolling.render(scene(shape(cloth(ROLLING), material=lettered), EYE))
-        self.hung.render(scene(shape(cloth(HUNG), material=lettered), EYE))
+        self.rolling.render(scene(model(cloth(ROLLING), material=lettered), EYE))
+        self.hung.render(scene(model(cloth(HUNG), material=lettered), EYE))
 
     def draw(self):
         return kit.stage(

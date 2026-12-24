@@ -16,7 +16,7 @@ from math import cos, radians, sin, tau
 import numpy as np
 
 from sigil import curves, kit, sketch
-from sigil.world import World, instances, lamp, lumens, material, scene, shape, sheet, sun
+from sigil.world import World, directional_light, instances, lumens, material, model, plane, point_light, scene
 
 WIDTH, HEIGHT = 900, 640
 
@@ -24,16 +24,16 @@ STATIONS = [(210, 80), (130, -60)] * 3  # By turns far out and high, and close i
 LOOP = curves.curve([(radius * cos(turn), height, radius * sin(turn)) for turn, (radius, height)
                      in zip(np.linspace(0, tau, len(STATIONS), endpoint=False), STATIONS)], closed=True)
 
-FLAKE = sheet(7, 7)
+FLAKE = plane(7, 7)
 FLAKES, SPAN, SPREAD = 1200, 0.28, 13
 TAIL, HEAD = np.array([0.95, 0.54, 0.147]), np.array([0.2375, 0.4125, 0.42])
 LAP, TURN = 1 / 0.35, 16.5  # Seconds the comet takes round the loop, and the camera round the middle.
 
 SET = [
-    shape(curves.tube(LOOP, 9, segments=36), material=material((0.62, 0.66, 0.74))),
-    sheet(900, 900, at=(0, -150, 0), rotate=(radians(-90), 0, 0), material=material((0.10, 0.11, 0.14))),
-    sun((-0.45, -0.8, -0.4), color=(1, 0.96, 0.9), illuminance=2.4, shadows=True),
-    lamp((180, 150, 220), color=(0.45, 0.6, 1), intensity=lumens(1.8, 320), range=900),
+    model(curves.tube(LOOP, 9, segments=36), material=material((0.62, 0.66, 0.74))),
+    plane(900, 900, position=(0, -150, 0), rotation=(radians(-90), 0, 0), material=material((0.10, 0.11, 0.14))),
+    directional_light((-0.45, -0.8, -0.4), color=(1, 0.96, 0.9), intensity=2.4, shadows=True),
+    point_light((180, 150, 220), color=(0.45, 0.6, 1), intensity=lumens(1.8, 320), range=900),
 ]
 
 
@@ -57,12 +57,12 @@ class FirstLight:
         # A flake faces along its own z: these turns about x and about y point that at the eye.
         x, y, z = (np.array(eye) - at).T
         facing = np.column_stack([-np.arctan2(y, np.hypot(x, z)), np.arctan2(x, z), np.zeros(FLAKES)])
-        return instances(FLAKE, at, rotate=facing, scale=self.sizes, color=self.colors)
+        return instances(FLAKE, at, rotation=facing, scale=self.sizes, color=self.colors)
 
     def draw(self):
         time = self.context.clock.time
-        view = kit.turntable(time, 470, 190, period=-TURN, azimuth="90deg", fov=radians(42))
+        view = kit.orbit_camera(time, 470, 190, period=-TURN, azimuth="90deg", fov=radians(42))
         # At this exposure a light that delivers 1 shows a white matte surface at one part in pi of white.
         self.world.render(scene(SET, self.comet(time, view.position), view, background=(0.035, 0.04, 0.055),
-                                ambient=0.07, exposure=998, tonemap="reinhard-luminance"))
+                                ambient_intensity=0.07, exposure=998, tonemap="reinhard-luminance"))
         return self.world

@@ -26,7 +26,7 @@ from sigil.compositor import stack
 from sigil.elements import Tree, box, row, rule, text
 from sigil.fills import tile
 from sigil.masks import mask
-from sigil.world import World, bent, group, lamp, lumens, material, scene, shape, sheet, texture
+from sigil.world import World, curved_plane, group, lumens, material, model, plane, point_light, scene, texture
 
 ARC, SPREAD = 300, 52  # The radius the cards and the strip are bowed to, and the degrees between two cards.
 REPEATS = 6
@@ -115,7 +115,7 @@ SCREENS = [(levels, (0.30, 0.82, 1.00)), (trace, (1.00, 0.62, 0.24)), (dial, (0.
 def light(bearing: float, elevation: float, strength: float, **options):
     """A lamp that delivers ``strength`` at the middle of the scene from ``bearing`` degrees round it."""
     distance, around, raised = 2.2 * EXTENT, radians(bearing), radians(elevation)
-    return lamp((distance * cos(raised) * sin(around), distance * sin(raised), distance * cos(raised) * cos(around)),
+    return point_light((distance * cos(raised) * sin(around), distance * sin(raised), distance * cos(raised) * cos(around)),
                 intensity=lumens(strength, distance), **options)
 
 
@@ -131,7 +131,7 @@ def three_lamps(bearing: float, elevation: float, key: float, fill: float, back:
 
 def screen(tree: Tree):
     """What a display is made of: its own light, seen from both sides."""
-    return material(texture=tree, unlit=True, double_sided=True)
+    return material(color_texture=tree, unlit=True, double_sided=True)
 
 
 def silhouettes(things: list, color: str):
@@ -151,17 +151,17 @@ class SceneSurfaces:
         # The console is built facing the viewer and turned to where the camera starts.
         turned = (0, radians(90), 0)
         self.displays = group(
-            [sheet(210, 140, at=(ARC * sin(bearing), 78, ARC * cos(bearing) - ARC), material=screen(card))
+            [plane(210, 140, position=(ARC * sin(bearing), 78, ARC * cos(bearing) - ARC), material=screen(card))
              for bearing, card in zip(bearings, self.cards)],
-            bent(560, 76, 560 / ARC, at=(0, -40, 0), material=screen(self.strip)),
-            rotate=turned,
+            curved_plane(560, 76, 560 / ARC, position=(0, -40, 0), material=screen(self.strip)),
+            rotation=turned,
         )
         self.bodies = [
-            *group(shape(solids.superellipsoid((330, 9, 74), 6), at=(0, -96, 96),
-                         material=material((0.42, 0.45, 0.53), roughness=0.3)), rotate=turned),
-            shape(curves.ribbon(LOOP, 46, roll="-90deg"),
-                  material=material(texture=printed, roughness=0.4, double_sided=True)),
-            sheet(4.2 * EXTENT, 4.2 * EXTENT, at=(0, -0.92 * EXTENT, 0), rotate=(radians(-90), 0, 0),
+            *group(model(solids.superellipsoid((330, 9, 74), 6), position=(0, -96, 96),
+                         material=material((0.42, 0.45, 0.53), roughness=0.3)), rotation=turned),
+            model(curves.ribbon(LOOP, 46, roll="-90deg"),
+                  material=material(color_texture=printed, roughness=0.4, double_sided=True)),
+            plane(4.2 * EXTENT, 4.2 * EXTENT, position=(0, -0.92 * EXTENT, 0), rotation=(radians(-90), 0, 0),
                   material=material((0.18, 0.18, 0.19))),
         ]
         self.silhouettes = silhouettes(self.displays, "white") + silhouettes(self.bodies, "black")
@@ -173,8 +173,8 @@ class SceneSurfaces:
             card.render(content(time, accent))
         self.strip.render(strip(time))
         self.tape.render(tape(time))
-        camera = kit.turntable(time, 1020, 345, period=-40, azimuth="90deg", fov=radians(40))
-        self.room.render(scene(self.bodies, self.lamps, camera, background=(0.025, 0.028, 0.038), ambient=0.06,
+        camera = kit.orbit_camera(time, 1020, 345, period=-40, azimuth="90deg", fov=radians(40))
+        self.room.render(scene(self.bodies, self.lamps, camera, background=(0.025, 0.028, 0.038), ambient_intensity=0.06,
                                exposure=EXPOSURE, tonemap="reinhard-luminance"))
         self.screens.render(scene(self.displays, camera, background=None))
         self.matte.render(scene(self.silhouettes, camera, background="black"))

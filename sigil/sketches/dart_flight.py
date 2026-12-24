@@ -15,7 +15,7 @@ EDIT THESE FIRST
 from math import cos, radians, sin, tau
 
 from sigil import curves, kit, shapes, sketch, solids
-from sigil.world import World, group, lamp, lathe, lumens, material, scene, shape, sheet
+from sigil.world import World, group, lathe, lumens, material, model, plane, point_light, scene
 
 WRAPS, TURNS = 3, 2  # With no factor in common no wrap goes over an earlier one.
 GATES, ROLL = 9, radians(11)
@@ -40,24 +40,24 @@ def light(bearing: float, elevation: float, strength: float):
     evenly; a lamp falls off with distance and leaves a pool on it.
     """
     distance, around, raised = 2.2 * EXTENT, radians(bearing), radians(elevation)
-    return lamp((distance * cos(raised) * sin(around), distance * sin(raised), distance * cos(raised) * cos(around)),
+    return point_light((distance * cos(raised) * sin(around), distance * sin(raised), distance * cos(raised) * cos(around)),
                 intensity=lumens(strength, distance))
 
 
 LOOP = curves.curve([winding(knot / KNOTS) for knot in range(KNOTS)], closed=True)
-RAIL = shape(curves.tube(LOOP, 3.4, radial_segments=12, segments=4),
+RAIL = model(curves.tube(LOOP, 3.4, radial_segments=12, segments=4),
              material=material((0.38, 0.44, 0.60), roughness=0.5))
 DART = lathe([(0, -30), (9, -26), (17, -9), (12, 18), (0, 52)], segments=20,
              material=material((0.90, 0.93, 1.0), roughness=0.12))
 # world.torus is always round, so a gate is a circle turned about the axis in five steps, which leaves
 # five sides; the wide crease has them shaded as one round.
-GATE = shape(solids.lathe(shapes.circle(x=26, radius=3), segments=5, start=0, end="360deg", crease_angle="180deg"),
+GATE = model(solids.lathe(shapes.circle(x=26, radius=3), segments=5, start=0, end="360deg", crease_angle="180deg"),
              material=material((0.86, 0.62, 0.28), roughness=0.35))
 SET = [
     RAIL,
-    [group(group(GATE, rotate=(0, -ROLL * index, 0)), at=place.at, rotate=place.rotate)
+    [group(group(GATE, rotation=(0, -ROLL * index, 0)), position=place.position, rotation=place.rotation)
      for index, place in enumerate(curves.along(LOOP, GATES))],
-    sheet(4 * EXTENT, 4 * EXTENT, at=(0, -0.85 * EXTENT, 0), rotate=(radians(-90), 0, 0),
+    plane(4 * EXTENT, 4 * EXTENT, position=(0, -0.85 * EXTENT, 0), rotation=(radians(-90), 0, 0),
           material=material((0.18, 0.18, 0.19), roughness=0.5)),
     light(-30, KEY, 2.8), light(60, 0.4 * KEY, 0.95), light(150, 1.6 * KEY, 1.5),
 ]
@@ -73,8 +73,8 @@ class DartFlight:
         place = curves.on_curve(LOOP, LAPS_PER_SECOND * time * LOOP.length())
         # At this exposure a light that delivers 1 shows a white matte surface at one part in pi of white.
         self.world.render(scene(
-            SET, group(DART, at=place.at, rotate=place.rotate),
-            kit.turntable(time, 700, 300, period=-18, azimuth="90deg", fov=radians(42)),
-            background=(0.028, 0.032, 0.046), ambient=0.05, exposure=998, tonemap="reinhard-luminance",
+            SET, group(DART, position=place.position, rotation=place.rotation),
+            kit.orbit_camera(time, 700, 300, period=-18, azimuth="90deg", fov=radians(42)),
+            background=(0.028, 0.032, 0.046), ambient_intensity=0.05, exposure=998, tonemap="reinhard-luminance",
         ))
         return self.world

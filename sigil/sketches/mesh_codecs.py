@@ -30,7 +30,7 @@ import numpy as np
 
 from sigil import kit, sketch, solids
 from sigil.elements import box, image, rule, text
-from sigil.world import Mesh, World, camera, instances, material, scene, shape, sphere, sun
+from sigil.world import Mesh, World, camera, directional_light, instances, material, model, scene, sphere
 
 MAJOR, MINOR = 62, 23
 AROUND, ACROSS = 48, 24
@@ -199,10 +199,10 @@ def pictured(*seen, **light):
 def lit(mesh):
     """A mesh in soft stone, turned to show its hole, under a warm key and a cool fill."""
     return pictured(
-        shape(mesh, rotate=(0, radians(24), 0), material=material((0.76, 0.72, 0.66), roughness=0.35)),
-        sun((-0.5, -0.7, -0.5), color=(1, 0.95, 0.88), illuminance=2.9),
-        sun((0.7, -0.15, -0.2), color=(0.42, 0.56, 0.9), illuminance=1.3),
-        STAGE, ambient=0.3, ambient_color=(0.8, 0.8, 1), tonemap="neutral",
+        model(mesh, rotation=(0, radians(24), 0), material=material((0.76, 0.72, 0.66), roughness=0.35)),
+        directional_light((-0.5, -0.7, -0.5), color=(1, 0.95, 0.88), intensity=2.9),
+        directional_light((0.7, -0.15, -0.2), color=(0.42, 0.56, 0.9), intensity=1.3),
+        STAGE, ambient_intensity=0.3, ambient_color=(0.8, 0.8, 1), tonemap="neutral",
         exposure=998)  # Lights are then stated near 1: one of pi shows a white matte surface that faces it at 1.
 
 
