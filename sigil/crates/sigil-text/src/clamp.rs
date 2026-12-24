@@ -3,7 +3,7 @@
 
 use crate::paragraph::Breaking;
 use crate::shaped::Hand;
-use crate::{Align, Flow, Fonts, Layout, Paragraph, Span, TextBoxTrim};
+use crate::{Align, Flow, Fonts, Layout, Paragraph, Span, TextBoxTrim, unicode};
 
 /// The same flow lent once more, for text that is set more than once.
 fn again<'short>(flow: &'short mut Option<&mut dyn Flow>) -> Option<&'short mut (dyn Flow + 'short)> {
@@ -121,13 +121,13 @@ impl Paragraph {
             return whole;
         };
 
-        // The text gives way a character at a time from where it stopped
-        // fitting until what is left fits with the ellipsis after it.
-        // Fitting only gets easier as text goes, so the longest text that
-        // fits is found by halving.
-        let ends: Vec<usize> = self.text[..unset]
-            .char_indices()
-            .map(|(at, _)| at)
+        // The text gives way a character at a time, a letter with its marks
+        // and an emoji of several being one, from where it stopped fitting
+        // until what is left fits with the ellipsis after it. Fitting only
+        // gets easier as text goes, so the longest text that fits is found
+        // by halving.
+        let ends: Vec<usize> = unicode::grapheme_boundaries(&self.text)
+            .take_while(|at| *at < unset)
             .chain(std::iter::once(unset))
             .collect();
         let (mut fits, mut too_long) = (0, ends.len());
@@ -136,10 +136,11 @@ impl Paragraph {
         // fits once it has lost as much from its end as the ellipsis is
         // wide. That is nearly always within a few characters of the
         // answer, and is where the halving starts when it holds.
-        if let Some(guess) = self.room_for(ellipsis, &whole, unset, fonts)
-            && let Ok(at) = ends.binary_search(&guess)
+        if let Some(guess) = self.last_with_room(ellipsis, &whole, unset, fonts)
+            && let at = ends.partition_point(|end| *end <= guess)
+            && at < ends.len()
         {
-            let tried = self.ended(guess, ellipsis, fonts, again(&mut flow));
+            let tried = self.ended(ends[at], ellipsis, fonts, again(&mut flow));
             if tried.0 {
                 fits = at;
                 best = Some(tried);
@@ -164,13 +165,14 @@ impl Paragraph {
         best.1
     }
 
-    /// The byte the last line set before `unset` can be cut at to lose as
-    /// much from its end as `ellipsis` is wide, when its glyphs say.
-    fn room_for(&self, ellipsis: &str, whole: &Layout, unset: usize, fonts: &mut Fonts) -> Option<usize> {
+    /// The byte of the last character that stays on the last line set before
+    /// `unset` when it loses as much from its end as `ellipsis` is wide, when
+    /// its glyphs say.
+    fn last_with_room(&self, ellipsis: &str, whole: &Layout, unset: usize, fonts: &mut Fonts) -> Option<usize> {
         let line = whole.lines.iter().rposition(|line| line.text.start < unset)?;
         let mark = Paragraph::new(ellipsis, self.style.clone()).set(&mut Hand::default(), fonts).width;
         let limit = whole.lines[line].left + whole.lines[line].width - mark;
-        let last = whole
+        whole
             .runs
             .iter()
             .filter(|run| run.line == line)
@@ -183,9 +185,7 @@ impl Paragraph {
                     .filter(|((glyph, advance), _)| glyph.x + **advance <= limit)
                     .map(|(_, byte)| *byte)
             })
-            .max()?;
-        let after = self.text.get(last..)?.chars().next()?.len_utf8();
-        Some((last + after).min(unset))
+            .max()
     }
 
     /// The text up to byte `end` set with `ellipsis` after it, and
@@ -348,6 +348,33 @@ mod tests {
         // Four letters and three full stops are thirty-six wide of forty.
         assert_eq!((ended.lines[0].width, ended.overflow), (36.0, Some(4)));
         assert_eq!(ended.glyphs().last().unwrap().text, 4);
+    }
+
+    #[test]
+    fn an_ellipsis_cuts_no_character_a_reader_would_call_one() {
+        // A letter and its mark, a family of four joined into one, a flag,
+        // and a syllable written in three letters.
+        let text = "ae\u{301}\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}b\u{1F1EB}\u{1F1F7}\u{1112}\u{1161}\u{11AB}o\u{308}c";
+        let whole: Vec<usize> = crate::unicode::grapheme_boundaries(text).collect();
+        assert_eq!(whole.len(), 9);
+        let mut cuts = Vec::new();
+        let mut fonts = fonts();
+        for width in 1..120 {
+            let cut = Paragraph {
+                width: Some(width as f32),
+                max_lines: Some(1),
+                ellipsis: Some(".".into()),
+                ..paragraph(text)
+            }
+            .layout(&mut fonts)
+            .overflow;
+            cuts.extend(cut);
+        }
+        cuts.dedup();
+        assert!(cuts.iter().all(|cut| whole.contains(cut)), "{cuts:?} are not all among {whole:?}");
+        // Every place there is to cut is one it is cut at, but where a line
+        // that is not too long ends.
+        assert!(cuts.len() >= whole.len() - 2, "{cuts:?} of {whole:?}");
     }
 
     #[test]

@@ -268,8 +268,9 @@ when a flow runs out of room.
 
 `Paragraph::ellipsis` is what stands at the end of the text that is set
 when not all of it is, for either reason. The end of the text gives way a
-character at a time, white space before the cut going with it, until the
-ellipsis fits after what is left and every line stands within the width;
+character at a time, a letter with its marks, a flag or a family of emoji
+going whole, and white space before the cut with it, until the ellipsis fits
+after what is left and every line stands within the width;
 the ellipsis is set as the text it follows is. Text allowed no lines
 sets no ellipsis either. Its glyphs report the byte the text was cut at, which is also
 what `overflow` holds, so every position in the layout is a position in
