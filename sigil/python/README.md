@@ -2073,7 +2073,8 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   `thickness`, `ior`, `attenuation_distance`, `attenuation_color`,
   `anisotropy`, `anisotropy_rotation`, `sheen_color`, `sheen_roughness`,
   `specular`, `specular_color`
-- lights: `sun` (lux), `lamp`, `spot` and `rect_light` (lumens);
+- lights: `sun` (lux), of which a scene has ten at most, `lamp`, `spot` and
+  `rect_light` (lumens);
   `shadows=True` casts, on all but a `rect_light`. The light of a lamp, a
   spot or a rectangle falls off with the square of the distance
   and has no end, unless a `range=` brings it to nothing that far off;
@@ -2126,7 +2127,9 @@ lettering that is raised metal on stone (`sketches/plaque.py`).
 
 **A surface can have layers past its colour, its roughness and its metal.**
 They are glTF's material extensions under glTF's names, and each does
-nothing until it is given. The amounts and the roughnesses run from 0 to 1.
+nothing until it is given. The amounts and the roughnesses run from 0 to 1,
+and one that does not is refused, as the surface's own `roughness` and
+`metallic` are.
 Each is the same all over the surface: no drawing says where.
 
 ```python
@@ -2150,7 +2153,7 @@ world.render(scene(
     sphere(0.4, at=(0.5, 0, 0), material=brushed).placed(rotate=(radians(-90), 0, 0)),
     lathe([(0.1, -0.4), (0.4, -0.1), (0.25, 0.4)], at=(1.5, 0, 0), material=velvet),
     sphere(0.4, at=(2.5, 0, 0), material=glaze),
-    sheet(7, 2, at=(0, 0, -1), color="#335577", unlit=True),
+    sheet(7, 2, at=(0, 0, -1), material=material("#335577", unlit=True)),
     rect_light((0, 2, 3), width=3, height=1, intensity=lumens(5000, 3.6, width=3, height=1)),
     facing(1.6),
 ))
@@ -2168,7 +2171,8 @@ picture = world.image()
   `color`. Only what is in the frame is seen through glass, and of more than
   four bodies of glass some are not seen through each other.
 - `diffuse_transmission` lets the light on the back of a surface out at its
-  front, with nothing seen through it: paper, a leaf.
+  front in the surface's own colour, with nothing seen through it: paper, a
+  leaf.
 - `anisotropy` draws the shine out along one direction, as brushing does: the
   way the texture runs across the surface, turned anticlockwise by
   `anisotropy_rotation`, in radians or as `"45deg"`. The texture of a
@@ -2178,7 +2182,7 @@ picture = world.image()
   y.
 - `sheen_color` is the soft shine of fibres seen along the surface, as on
   velvet, black being none, and `sheen_roughness` how widely it spreads from
-  the edge, 1 unless given.
+  the edge, 1 unless given, where glTF has 0.
 - `specular`, `specular_color` and `ior` are how strongly and in what colour
   a surface that is not metal mirrors what it faces head on: 1, white and 1.5
   unless given, 1.5 being glass and most plastics and 1.33 water.
@@ -2186,21 +2190,23 @@ picture = world.image()
 `sketches/surface_layers.py` shows each over the call that made it.
 
 **A light can have a size.** `radius=` on a `lamp` or a `spot` is the ball
-its light comes from: a smooth surface mirrors it that large, and a matte one
-is lit as it would be without. `rect_light(position, target, width=,
-height=)` is a rectangle that lights from one face, a window or a soft box.
-It wraps round what it lights and is mirrored as a rectangle. It lights
-nothing behind it and casts no shadows. All of its lumens leave by that face,
-so `lumens` is given its size as well, and answers the intensity that
+its light comes from: a smooth surface mirrors it that large, though dimmer
+than a ball that sends out so much light is, and a matte one is lit as it
+would be without. `rect_light(position, target, width=, height=)` is a
+rectangle that lights from one face, a window or a soft box. Its width lies
+level unless it faces straight up or down, and its `range` is counted from its
+middle. It wraps round what it lights and is mirrored as a rectangle. It
+lights nothing behind it and casts no shadows. All of its lumens leave by that
+face, so `lumens` is given its size as well, and answers the intensity that
 delivers so many lux before its middle:
 
 ```python
-from sigil.world import World, box, camera, lamp, lumens, rect_light, scene, sphere, spot
+from sigil.world import World, box, camera, lamp, lumens, material, rect_light, scene, sphere, spot
 
 world = World(320, 180)
 world.render(scene(
-    box(7, 0.1, 7, at=(0, -0.85, 0), color="#101216", roughness=0.12),
-    sphere(0.75, color="#e9e6df", roughness=0.85),
+    box(7, 0.1, 7, at=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
+    sphere(0.75, material=material("#e9e6df", roughness=0.85)),
     rect_light((0, 1.6, -1.8), width=2.4, height=0.5, intensity=lumens(9000, 2.4, width=2.4, height=0.5)),
     lamp((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
     spot((2, 3, 2), intensity=lumens(3000, 4), radius=0.2, shadows=True),
@@ -2216,10 +2222,10 @@ the ground's from straight below, and a surface is lit by each as far as it
 faces it:
 
 ```python
-from sigil.world import World, facing, scene, sphere
+from sigil.world import World, facing, material, scene, sphere
 
 world = World(180, 180)
-world.render(scene(sphere(0.8, roughness=0.9), facing(2.0),
+world.render(scene(sphere(0.8, material=material(roughness=0.9)), facing(2.0),
                    ambient=900, ambient_color="#88b4ff", ambient_ground="#7a4a2a"))
 picture = world.image()
 ```
@@ -2230,7 +2236,7 @@ or `sigil.world.environment(drawing, brightness=, rotation=)`:
 
 ```python
 from sigil import Gradient, Graphics
-from sigil.world import World, environment, facing, scene, sphere
+from sigil.world import World, environment, facing, material, scene, sphere
 
 room = Graphics(1024, 512)
 room.no_stroke()
@@ -2242,8 +2248,8 @@ room.rect(620, 60, 160, 110)
 around = environment(room, brightness=1200, rotation="30deg")
 world = World(320, 180)
 world.render(scene(
-    sphere(0.6, at=(-0.8, 0, 0), metallic=1, roughness=0.05),
-    sphere(0.6, at=(0.8, 0, 0), roughness=0.9),
+    sphere(0.6, at=(-0.8, 0, 0), material=material(metallic=1, roughness=0.05)),
+    sphere(0.6, at=(0.8, 0, 0), material=material(roughness=0.9)),
     facing(2.0),
     environment=around, background=around,
 ))
