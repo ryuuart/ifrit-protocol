@@ -44,7 +44,7 @@ from .clean import same
 from .held import held
 from .kept import Kept
 from .selector import Compound, parsed
-from .variable import holds
+from .variable import UNSET, holds
 
 __all__ = ["Matched", "Rule", "Scope", "Sheet", "rule", "within"]
 
@@ -79,7 +79,7 @@ class Rule:
                 raise type(problem)(f"in the rule '{selector}': {problem}") from None
         if any(compound.kind == "text" for compound in compounds):
             for stated in (declared, read.get("starting_style", ()), read.get("ending_style", ())):
-                style.refuse_options(stated, f"in the rule '{selector}'")
+                style.refuse_options(stated, style.TEXT_OPTIONS, f"in the rule '{selector}'")
         object.__setattr__(self, "selector", selector)
         object.__setattr__(self, "declared", MappingProxyType(read))
         object.__setattr__(self, "_taken", frozenset(name for name, value in declared.items() if value is None))
@@ -252,18 +252,33 @@ class Matched:
         return element._stated(border.settled(settings, own), own, inherited, self.relative,
                                self.varies or element._varies, self.asked)
 
-    def deciding(self, element) -> Iterator[tuple[Rule, dict]]:
-        """Each rule, strongest first, with the layout settings it decides for ``element``: those nothing over it states."""
-        stated = [*element._settings, *(name for name, value in element._declared.items() if value is None)]
-        taken = {each for name in stated for each in covering.covered(name)}
-        for each in reversed(self.rules):
-            decided = {name: value for name, value in each.declared.items()
-                       if name in self.settings and name not in taken}
+    def deciding(self, element) -> Iterator[tuple[str, dict]]:
+        """Where each rule, strongest first, states the layout settings it decides for ``element``, with those settings.
+
+        Those are the ones nothing over it states: what the element is
+        stated with, and then what it starts from and what it ends as.
+        """
+        gone = [name for name, value in element._declared.items() if value is None]
+        yield from self._decided([*element._settings, *gone], [(f"in the rule '{each.selector}'", each.declared)
+                                                               for each in reversed(self.rules)], element.kind)
+        for moment in ("starting_style", "ending_style"):
+            if moment not in gone:
+                yield from self._decided(element._own.get(moment, ()), [
+                    (f"in the rule '{each.selector}': '{moment}'", each.declared[moment])
+                    for each in reversed(self.rules) if moment in each.declared], element.kind)
+
+    @staticmethod
+    def _decided(over, levels: list[tuple[str, dict]], kind) -> Iterator[tuple[str, dict]]:
+        """The layout settings each of ``levels``, strongest first, decides under what states the names ``over`` them."""
+        taken = {each for name in over for each in covering.covered(name)}
+        for where, stated in levels:
+            decided = {name: value for name, value in stated.items() if name not in taken}
             taken.update(each for name in decided for each in covering.covered(name))
-            # What takes a variable is no setting until it is bound.
-            decided = {name: value for name, value in decided.items() if not holds(value)}
+            # What takes a variable is no setting until it is bound, and what is taken back is none.
+            decided = style.declarations(kind, {name: value for name, value in decided.items()
+                                                if value is not UNSET and not holds(value)}, reading=False)[0]
             if decided:
-                yield each, decided
+                yield where, decided
 
 
 #: What an element is matched by where no sheet is in force.

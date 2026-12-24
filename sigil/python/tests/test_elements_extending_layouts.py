@@ -439,3 +439,29 @@ def test_what_text_is_told_by_its_maker_is_refused_of_a_rule_and_a_starting_styl
         with pytest.raises(TypeError, match=named + given):
             tree.find("a").set(sheet=[rule(selector, max_lines=3)])
         assert tree.find("a").rules == ()
+        # So is what the rule has the text start from and end as, saying which.
+        for moment in ("starting_style", "ending_style"):
+            described = rule(selector, transition="1s", **{moment: dict(max_lines=3)})
+            with pytest.raises(TypeError, match=f"{named}'{moment}': {given}"):
+                tree.render(text("a", classes="x", sheet=[described]))
+            with pytest.raises(TypeError, match=f"{named}'{moment}': 'max_lines' is not something a box declares"):
+                tree.render(box(classes="x", sheet=[described]))
+            # A stronger rule, or the element, that states the name itself is the one refused, and what is taken back is not.
+            with pytest.raises(ValueError, match=f"^in the rule 'box.x': '{moment}': on a box .*'width' .*-2"):
+                tree.render(box(classes="x", sheet=[rule(".x", **{moment: dict(width=-1)}),
+                                                    rule("box.x", **{moment: dict(width=-2)})]))
+            tree.render(box(key="a", classes="x", sheet=[described], **{moment: None}))
+            assert tree.bounds("a") is not None
+
+
+def test_a_kind_of_a_sketchs_own_called_text_starts_from_the_settings_its_layout_takes():
+    class Mine(Kind):
+        name = "text"
+
+    tree = Tree(100, 40, layout=Taking())
+    for moment in (dict(indent=0), dict(max_lines=1)):
+        tree.render(Element(Mine(), key="a", indent=4, max_lines=3, transition="1s linear", starting_style=moment))
+        (name, starts), = moment.items()
+        tree.update(0)
+        assert getattr(tree.find("a").settings, name) == starts
+        tree.render(None)

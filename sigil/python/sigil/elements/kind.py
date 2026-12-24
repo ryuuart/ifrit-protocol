@@ -46,7 +46,7 @@ from . import paint as painting
 from . import thread as threads
 from .placed import Placed
 from .span import flat
-from .style import FITS, PAINT, SETTING, TYPE
+from .style import FITS, PAINT, SETTING, TEXT_OPTIONS, TYPE
 
 __all__ = ["BOX", "CANVAS", "FITS", "GRID", "IMAGE", "Kind", "ROW", "TEXT"]
 
@@ -74,6 +74,9 @@ class Kind:
     measured = False
     # Whether the kind's painting sets the graphics for all it draws, so that nothing is set for it.
     _sets_out = False
+    # The names its maker alone takes, as settings of the kind's own that nothing states of an element once it is made.
+    # To an element of any other kind they are names like any other, for the kind to declare or the layout to take.
+    _given: frozenset[str] = frozenset()
 
     def depends(self, placed: Placed) -> object:
         """What the size of the element's content depends on.
@@ -192,6 +195,7 @@ class _Text(Kind):
     measured = True
     _sets_out = True
     declares = PAINT | {"text_box_trim"}
+    _given = TEXT_OPTIONS
 
     def depends(self, placed: Placed) -> object:
         inherited = placed.inherited

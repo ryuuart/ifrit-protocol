@@ -62,7 +62,7 @@ from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
 
-__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TAKEN", "TYPE", "bound", "declarations", "in_units", "overlaid",
+__all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TAKEN", "TEXT_OPTIONS", "TYPE", "bound", "declarations", "in_units", "overlaid",
            "read", "refuse_options", "resolved"]
 
 #: The declarations that paint an element's own box: what it is filled
@@ -120,16 +120,15 @@ TAKEN = (PAINT | INHERITED | transition.NAMES | {"transition"} | _GIVEN.keys()
 #: is broken into lines and set, which nothing states of a text but the call
 #: that makes it. To an element of another kind they are names like any
 #: other, for the kind to declare or the layout to take.
-_TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing",
-                           "move", "by"})
+TEXT_OPTIONS = frozenset({"wrap", "max_lines", "ellipsis", "indent", "hanging", "writing_mode", "paragraph_spacing",
+                          "move", "by"})
 
 
-def refuse_options(names, where: str) -> None:
-    """Refuses, among the ``names`` of what is stated for a text, what text(...) alone is given."""
-    for name in sorted(names):
-        if name in _TEXT_OPTIONS:
-            raise TypeError(f"{where}: '{name}' is given to text(...) itself, not a declaration a rule states: "
-                            f"it says how that one text is set or drawn")
+def refuse_options(names, options: frozenset, where: str) -> None:
+    """Refuses, among the ``names`` of what is stated for an element, one of the ``options`` its maker alone is given."""
+    for name in sorted(options.intersection(names)):
+        raise TypeError(f"{where}: '{name}' is given to text(...) itself, not a declaration a rule states: "
+                        f"it says how that one text is set or drawn")
 
 #: What a tree is set in where no element says otherwise.
 ROOT = {"ink": "#000000", "align": "start", "size": 16.0, "variables": variable.NONE}
@@ -553,8 +552,8 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
             continue
         declaring = name in declares
         if declaring or name in transition.NAMES:
-            if reading and not declaring and name in _MOMENTS and kind.name == "text" and isinstance(value, Mapping):
-                refuse_options(value.keys() - declares, f"'{name}'")
+            if reading and not declaring and name in _MOMENTS and kind._given and isinstance(value, Mapping):
+                refuse_options(value.keys() - declares, kind._given, f"'{name}'")
             if own is NOTHING:
                 own = {}
             declared = own

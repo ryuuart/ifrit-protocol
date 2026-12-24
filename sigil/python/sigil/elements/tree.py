@@ -1012,18 +1012,18 @@ def _read(layout: Layout, element: Element, styled: Element, matched: sheets.Mat
     keywords state it, and is what the layout reads. When the layout
     refuses it, each rule's settings that nothing over it states are read
     alone, the strongest rule first, and the first refused is refused
-    again naming the rule's selector.
+    again naming the rule's selector, and what the element starts from or
+    ends as where the rule states it there.
     """
     try:
         return layout.read(styled, *sizes)
     except (TypeError, ValueError):
-        for rule, decided in matched.deciding(element):
-            if element.kind is TEXT:
-                style.refuse_options(decided.keys() - layout.settings().keys(), f"in the rule '{rule.selector}'")
+        for where, decided in matched.deciding(element):
+            style.refuse_options(decided.keys() - layout.settings().keys(), element.kind._given, where)
             try:
                 layout.read(element._stated(decided, {}, {}, False), *sizes)
             except (TypeError, ValueError) as refused:
-                raise type(refused)(f"in the rule '{rule.selector}': {refused}") from None
+                raise type(refused)(f"{where}: {refused}") from None
         raise
 
 
