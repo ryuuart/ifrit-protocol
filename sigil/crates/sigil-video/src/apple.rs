@@ -33,7 +33,7 @@ use objc2_core_video::{
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString, NSURL};
 
 use crate::closing::Closing;
-use crate::reader::{Opened, rounding};
+use crate::reader::Opened;
 use crate::{Error, Frame, Info};
 pub(crate) use encoder::{Drawn, Encoder, Intake};
 use surface::Surfaces;
@@ -122,10 +122,7 @@ impl Reader {
                 has_alpha,
                 has_sound: tracks(&asset, audio()).firstObject().is_some(),
             };
-            let opened = Opened {
-                info,
-                rounding: rounding(f64::from(ticks), frame_rate),
-            };
+            let opened = Opened::new(info, f64::from(ticks));
             let settings = settings(&track);
             let reader = Self {
                 path: path.to_owned(),

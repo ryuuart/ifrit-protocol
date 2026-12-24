@@ -17,6 +17,18 @@ pub(crate) struct Opened {
     pub(crate) rounding: f64,
 }
 
+impl Opened {
+    /// What is said of a file whose pictures have a clock of `ticks` to a
+    /// second, its length freed of the rounding it was written with.
+    pub(crate) fn new(mut info: Info, ticks: f64) -> Self {
+        info.duration = whole_frames(info.duration, info.frame_rate, ticks);
+        Self {
+            rounding: rounding(ticks, info.frame_rate),
+            info,
+        }
+    }
+}
+
 /// An open file, read frame after frame in the order they are shown. It
 /// stays on the thread that opened it.
 ///
@@ -85,15 +97,57 @@ impl Reader {
 /// each. One that ticks once or twice a frame was made for them, and
 /// rounded nothing. The least rounding comes on top, for a time that falls
 /// on half a tick.
-pub(crate) fn rounding(ticks: f64, frame_rate: f64) -> f64 {
+fn rounding(ticks: f64, frame_rate: f64) -> f64 {
     let each = ticks / frame_rate;
     let rounded = each > 4.0 || each > 1.5 && (each - each.round()).abs() > 1e-3;
     if rounded { 0.5 / ticks + ROUNDING } else { ROUNDING }
 }
 
+/// A file's length as the whole number of frames it is of, where it says so
+/// but for its rounding, so that a file that loops comes round when its last
+/// frame is over and not a hair later, round after round.
+///
+/// A length is told by a clock that has a tick of a thousandth of a second
+/// in many formats, however fine the pictures' own is, and in others by
+/// theirs. The last frame's start and its length may each be off by half a
+/// tick. Where that could be half a frame nothing can be told from it, and
+/// nor can it where the clock is as coarse as a GIF's, which leaves the
+/// frame rate itself a guess.
+fn whole_frames(length: f64, frame_rate: f64, ticks: f64) -> f64 {
+    let rounded = rounding(ticks, frame_rate) > ROUNDING;
+    let off = if rounded { (1.0 / ticks).max(1e-3) } else { 1e-3 } + ROUNDING;
+    let whole = (length * frame_rate).round() / frame_rate;
+    let told = off < 2e-3 && off * frame_rate < 0.5;
+    if told && whole > 0.0 && (whole - length).abs() <= off { whole } else { length }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A length is a whole number of frames where it was only rounded, and
+    /// stays what it is where it was not or that cannot be told.
+    #[test]
+    fn a_length_is_freed_of_its_rounding_alone() {
+        let film = 24000.0 / 1001.0;
+        for (length, frame_rate, ticks, whole) in [
+            (1.667, 60.0, 1000.0, 100.0 / 60.0),
+            (2.085, film, 1000.0, 50.0 / film),
+            (1.667, 60.0, 15360.0, 100.0 / 60.0),
+            // The pictures' clock rounds nothing, and the file's does.
+            (1.034, 30.0, 30.0, 31.0 / 30.0),
+            // A GIF is as long as it says.
+            (1.03, 29.97, 100.0, 1.03),
+            // Its sound goes on past its last frame.
+            (1.68, 60.0, 1000.0, 1.68),
+            // A tick is half a frame.
+            (0.9995, 1000.0, 1000.0, 0.9995),
+            (1.0, 0.0, 1000.0, 1.0),
+            (1.25, 30.0, 0.0, 1.25),
+        ] {
+            assert_eq!(whole_frames(length, frame_rate, ticks), whole, "{length} at {frame_rate}");
+        }
+    }
 
     /// Half a tick is allowed for only where times had to be rounded.
     #[test]

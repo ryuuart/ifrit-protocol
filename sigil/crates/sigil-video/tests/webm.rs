@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use common::{COLORS, Clip, Coding, File, Pixels, device_and_ffmpeg, near};
 use sigil_compositor::Gpu;
-use sigil_video::{Error, Frame, Playback, Video};
+use sigil_video::{Error, Frame, Playback, Settings, Video, Writer};
 
 fn number(gpu: &Gpu, frame: &Frame) -> usize {
     Pixels::read(gpu, &frame.texture).number()
@@ -102,6 +102,47 @@ fn a_frame_that_stands_for_seconds_is_found_from_inside_it() {
 
 /// Before the first frame is the first and after the last the last, also
 /// where the sound goes on after the picture.
+#[test]
+fn a_length_that_was_rounded_comes_round_at_its_last_frame() {
+    let Some(gpu) = device_and_ffmpeg("a_length_that_was_rounded_comes_round_at_its_last_frame") else { return };
+    for (name, frames, ticks, clock) in [
+        ("sixty.webm", 100, 1, 60),
+        ("sixty_and_one.webm", 61, 1, 60),
+        ("film.webm", 49, 1, 24),
+        ("television.webm", 50, 1001, 24000),
+        ("thirty.webm", 31, 1, 30),
+        ("fast.webm", 121, 1, 120),
+        ("fifty.gif", 21, 1, 50),
+        ("sixty.mp4", 100, 1, 60),
+        // The system reads this one too, and its length is in thousandths.
+        ("remade.mp4", 100, 1, 60),
+    ] {
+        let clip = Clip::new(frames, ticks, clock);
+        let file = File::new(name);
+        let written = File::new("written.mp4");
+        let path = if name == "remade.mp4" { written.path() } else { file.path() };
+        let mut writer = Writer::create(path, &Settings::new(128, 96, (clock as u32, ticks as u32))).unwrap();
+        let mut pixels = vec![0; 128 * 96 * 4];
+        for frame in 0..clip.frames() {
+            clip.paint(frame, &mut pixels);
+            writer.write_pixels(&pixels).unwrap();
+        }
+        writer.finish().unwrap();
+        if name == "remade.mp4" {
+            make(&format!("-i|{}|-c|copy", written.path().display()), &file);
+        }
+        let mut video = open(&gpu, &file);
+        assert!((video.info().duration - clip.time(clip.frames())).abs() < 1e-9, "{name}: {:?}", video.info());
+        let mut playback = Playback::new(video.info().duration).unwrap();
+        playback.set_looping(0.0, true).unwrap();
+        for shown in 0..clip.frames() * 4 {
+            let time = playback.current_time(shown as f64 * ticks as f64 / f64::from(clock));
+            let found = number(&gpu, &video.frame(time).unwrap());
+            assert_eq!(found, shown % clip.frames(), "{name}: the frame shown at {shown}");
+        }
+    }
+}
+
 #[test]
 fn both_ends_hold_their_frame() {
     let Some(gpu) = device_and_ffmpeg("both_ends_hold_their_frame") else { return };

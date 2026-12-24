@@ -153,6 +153,12 @@ their times have been rounded, up as often as down.
 A frame therefore counts as begun half a tick early, and the k-th frame is
 the one at k over the frame rate.
 
+The length `info()` gives is freed of such rounding too: many a file tells it
+in thousandths of a second, and where that is all it is off by it is a whole
+number of frames, so that a file that loops comes round when its last frame
+is over. A GIF is as long as it says, in hundredths of a second, which are too
+coarse to tell 30 frames a second from television's 29.97.
+
 Times may be asked for in any order. Going forward, frames are read before
 they are asked for. A time before the last one, or more than a second past
 what has been read, is sought: the file is decoded again from the last

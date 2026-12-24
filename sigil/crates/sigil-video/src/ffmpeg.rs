@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use crate::closing::Closing;
 use crate::conform::{Conform, Difference, fits};
-use crate::reader::{Opened, rounding};
+use crate::reader::Opened;
 use crate::source::Source;
 use crate::{Error, Frame};
 use pictures::Pictures;
@@ -64,10 +64,7 @@ impl Reader {
         fits(device, (file.info.width, file.info.height))?;
         let pictures = Pictures::of(&file, || program::converts_light(source.path()))?;
         let planes = pictures.sizes.iter().map(|size| plane(device, *size)).collect();
-        let opened = Opened {
-            info: file.info.clone(),
-            rounding: rounding(file.ticks, file.info.frame_rate),
-        };
+        let opened = Opened::new(file.info.clone(), file.ticks);
         let mut reader = Self {
             source,
             closing: Arc::clone(closing),
