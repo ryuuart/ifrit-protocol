@@ -44,13 +44,14 @@ fn a_sound_file_is_refused_for_want_of_a_picture() {
 fn a_file_cut_short_gives_what_is_there_and_refuses_the_rest() {
     let Some(gpu) = device("a_file_cut_short_gives_what_is_there_and_refuses_the_rest") else { return };
     let mut clip = Clip::new(90, 1, 30);
+    clip.header_last = true;
     let whole = std::fs::read(clip.write("whole").path()).unwrap();
     let file = File::new("short.mp4");
     std::fs::write(file.path(), &whole[..whole.len() / 2]).unwrap();
     let problem = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap_err();
     assert!(matches!(problem, Error::Damaged { .. }), "{problem:?}");
 
-    clip.header_first = true;
+    clip.header_last = false;
     let whole = std::fs::read(clip.write("whole").path()).unwrap();
     std::fs::write(file.path(), &whole[..whole.len() * 9 / 10]).unwrap();
     let mut video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();

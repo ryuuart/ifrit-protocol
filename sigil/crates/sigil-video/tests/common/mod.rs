@@ -1,6 +1,10 @@
 //! Clips the tests write for themselves and what is read back off a frame
 //! of one.
 //!
+//! A clip that a `Writer` makes is written by one. Those that ask for more
+//! than it does, such as frames of uneven length or turned on their side,
+//! and those in codings it does not write, have writers of their own here.
+//!
 //! Each frame of a clip carries its number as eight blocks along its upper
 //! half, white for a one and black for a nought, and a colour in each
 //! eighth of its lower half.
@@ -13,8 +17,10 @@ mod ffmpeg;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use sigil_compositor::Gpu;
+use sigil_video::{Settings, Writer};
 
 /// The colours along the lower half of a frame, red, green, blue.
 pub const COLORS: [[u8; 3]; 8] = [
@@ -93,11 +99,12 @@ pub struct Clip {
     pub wide: bool,
     /// Whether it has a sound track.
     pub sound: bool,
-    /// How many frames there may be between two that stand alone.
-    pub apart: i32,
-    /// Whether what is needed to open the file is written before the
+    /// How many frames there may be between two that stand alone, where it
+    /// matters.
+    pub apart: Option<i32>,
+    /// Whether what is needed to open the file is written after the
     /// frames.
-    pub header_first: bool,
+    pub header_last: bool,
 }
 
 impl Clip {
@@ -115,8 +122,8 @@ impl Clip {
             seen: None,
             wide: false,
             sound: false,
-            apart: 45,
-            header_first: false,
+            apart: None,
+            header_last: false,
         }
     }
 
@@ -129,10 +136,17 @@ impl Clip {
         self.times[frame] as f64 / f64::from(self.clock)
     }
 
-    /// Whether the file is an mp4, which keeps no alpha and takes sound
-    /// only once it has been coded.
-    fn is_mp4(&self) -> bool {
-        self.coding == Coding::H264 && !self.sound
+    /// How long each frame is, in ticks, where all are of one length.
+    fn step(&self) -> Option<i64> {
+        let step = self.times.get(1)? - self.times[0];
+        self.times.windows(2).all(|pair| pair[1] - pair[0] == step).then_some(step)
+    }
+
+    /// Whether nothing is asked of the file that a `Writer` does not do.
+    fn is_plain(&self) -> bool {
+        self.step().is_some_and(|step| step > 0)
+            && (self.transform, self.pixel, self.seen) == ([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], (1, 1), None)
+            && !(self.wide || self.sound || self.header_last || self.apart.is_some())
     }
 
     fn keeps_alpha(&self) -> bool {
@@ -147,34 +161,47 @@ impl Clip {
             self.convert(file.path());
             return file;
         }
-        let file = File::new(&format!("{name}.{}", if self.is_mp4() { "mp4" } else { "mov" }));
-        #[cfg(target_os = "macos")]
-        self.encode(file.path());
+        // An mp4 keeps no alpha and takes sound only once it has been coded.
+        let is_mp4 = self.coding == Coding::H264 && !self.sound;
+        let file = File::new(&format!("{name}.{}", if is_mp4 { "mp4" } else { "mov" }));
+        if !self.is_plain() {
+            #[cfg(target_os = "macos")]
+            self.encode(file.path());
+            return file;
+        }
+        let rate = (self.clock as u32, self.step().unwrap() as u32);
+        let mut settings = Settings::new(self.width as u32, self.height as u32, rate);
+        settings.coding = Some(match self.coding {
+            Coding::ProRes4444 => sigil_video::Coding::ProRes4444,
+            Coding::HevcWithAlpha => sigil_video::Coding::Hevc,
+            _ => sigil_video::Coding::H264,
+        });
+        let mut writer = Writer::create(file.path(), &settings).unwrap();
+        let mut pixels = vec![0; self.width * self.height * 4];
+        for frame in 0..self.frames() {
+            self.paint(frame, &mut pixels);
+            writer.write_pixels(&pixels).unwrap();
+        }
+        writer.finish().unwrap();
         file
     }
 
-    /// Draws a frame's number and colours into rows of blue, green, red and
-    /// alpha, `row` bytes from one to the next. A clip that keeps alpha is
+    /// Draws a frame's number and colours as rows of red, green, blue and
+    /// alpha, the colour not multiplied by it. A clip that keeps alpha is
     /// half see-through on its left.
-    fn paint(&self, frame: usize, rows: &mut [u8], row: usize) {
-        for (y, row) in rows.chunks_exact_mut(row).enumerate() {
-            for (x, pixel) in row[..self.width * 4].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+    pub fn paint(&self, frame: usize, rows: &mut [u8]) {
+        for (y, row) in rows.chunks_exact_mut(self.width * 4).enumerate() {
+            for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let block = x * 8 / self.width;
-                let color = if y >= self.height / 2 {
+                let [red, green, blue] = if y >= self.height / 2 {
                     COLORS[block]
                 } else if frame >> (7 - block) & 1 == 1 {
                     [255; 3]
                 } else {
                     [0; 3]
                 };
-                let alpha: u8 = if self.keeps_alpha() && x < self.width / 2 { 128 } else { 255 };
-                // The one coding is documented to be given colour that
-                // is multiplied by its alpha, and the other not.
-                let part = |channel: u8| match self.coding {
-                    Coding::HevcWithAlpha => (u32::from(channel) * u32::from(alpha) / 255) as u8,
-                    _ => channel,
-                };
-                *pixel = [part(color[2]), part(color[1]), part(color[0]), alpha];
+                let alpha = if self.keeps_alpha() && x < self.width / 2 { 128 } else { 255 };
+                *pixel = [red, green, blue, alpha];
             }
         }
     }
@@ -205,7 +232,9 @@ pub struct File {
 
 impl File {
     pub fn new(name: &str) -> Self {
-        let folder = std::env::temp_dir().join(format!("sigil-video-{}-{name}", std::process::id()));
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("sigil-video-{}-{number}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join(name);

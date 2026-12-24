@@ -1,5 +1,5 @@
-//! What reading through ffmpeg starts and leaves behind, and what is said
-//! where it is not installed. One test, so that every program and thread
+//! What reading and writing start and leave behind, and what is said where
+//! ffmpeg is not installed. One test, so that every program and thread
 //! of this process is its own.
 
 mod common;
@@ -7,8 +7,9 @@ mod common;
 use std::process::{Command, id};
 use std::time::{Duration, Instant};
 
-use common::{Clip, Coding, device, device_and_ffmpeg};
-use sigil_video::{Error, Video};
+use common::{Clip, Coding, File, device, device_and_ffmpeg};
+use sigil_compositor::Gpu;
+use sigil_video::{Error, Settings, Video, Writer};
 
 /// Set in the process this test starts of itself, where no program is
 /// found, to the clip that is to be opened there.
@@ -22,6 +23,11 @@ fn programs_are_ended_and_a_missing_one_is_named() {
         let problem = Video::open(clip, &gpu.device, &gpu.queue).unwrap_err();
         assert!(matches!(problem, Error::MissingProgram { program: "ffprobe", .. }), "{problem:?}");
         assert!(problem.to_string().contains("brew install ffmpeg"), "{problem}");
+        let file = File::new("missing.webm");
+        let problem = Writer::create(file.path(), &Settings::new(128, 96, (30, 1))).unwrap_err();
+        assert!(matches!(problem, Error::MissingProgram { program: "ffmpeg", .. }), "{problem:?}");
+        assert!(problem.to_string().contains("brew install ffmpeg"), "{problem}");
+        assert_eq!(std::fs::read_dir(file.path().parent().unwrap()).unwrap().count(), 0);
         return;
     }
     let Some(gpu) = device_and_ffmpeg(NAME) else { return };
@@ -78,6 +84,45 @@ fn programs_are_ended_and_a_missing_one_is_named() {
         }
         drop(videos);
         until(&format!("a video was dropped, {before}"), || programs().is_empty() && self::threads() <= threads);
+    }
+    writers_leave_nothing(&gpu);
+}
+
+/// A writer that is dropped or whose program fails has ended it, has no
+/// thread left and no file by the time it answers.
+fn writers_leave_nothing(gpu: &Gpu) {
+    let texture = gpu.texture(1280, 720, "written").unwrap();
+    let settings = Settings::new(1280, 720, (30, 1));
+    let write = |writer: &mut Writer| writer.write_frame(&gpu.device, &gpu.queue, &texture);
+    let threads = threads();
+    // The system's encoder, which the last two use, keeps threads of its own.
+    for name in ["left.webm", "left.gif", "left.mov", "left.mp4"] {
+        let file = File::new(name);
+        let left = || std::fs::read_dir(file.path().parent().unwrap()).unwrap().count();
+        for given in [0, 1, 20] {
+            let mut writer = Writer::create(file.path(), &settings).unwrap();
+            assert!(left() > 0, "nothing is begun beside its place");
+            for _ in 0..given {
+                write(&mut writer).unwrap();
+            }
+            drop(writer);
+            assert_eq!((programs(), left()), (Vec::new(), 0), "{name}, dropped after {given} frames");
+            let of_ours = name.ends_with("webm") || name.ends_with("gif");
+            assert!(!of_ours || self::threads() <= threads, "{name}, dropped after {given} frames, left a thread");
+        }
+        if name.ends_with("webm") {
+            // The program is ended under the writer's hands.
+            let mut writer = Writer::create(file.path(), &settings).unwrap();
+            write(&mut writer).unwrap();
+            for program in programs() {
+                assert!(Command::new("kill").args(["-9", &program]).status().unwrap().success());
+            }
+            let problem = (0..100).find_map(|_| write(&mut writer).err()).unwrap();
+            assert!(matches!(problem, Error::Encode { .. }), "{problem:?}");
+            assert_eq!(write(&mut writer).unwrap_err(), problem, "it is said again");
+            assert_eq!(writer.finish().unwrap_err(), problem);
+            assert_eq!((programs(), left()), (Vec::new(), 0));
+        }
     }
 }
 

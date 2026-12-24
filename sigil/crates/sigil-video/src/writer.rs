@@ -1,0 +1,294 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::thread::{self, JoinHandle};
+
+use crate::closing::Closing;
+use crate::coding::Plan;
+use crate::deliver::Deliver;
+use crate::encoder::{Encoder, Intake, Picture};
+use crate::unfinished::Unfinished;
+use crate::{Coding, Error};
+
+/// How many frames may wait to be coded before one more waits for its turn.
+const WAITING: usize = 2;
+
+/// What video to write.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    /// How many pixels across every frame is.
+    pub width: u32,
+    /// How many pixels down every frame is.
+    pub height: u32,
+    /// How many frames there are and how many seconds they fill, a
+    /// fraction, so that a rate such as 30000 frames in 1001 seconds is
+    /// exact.
+    pub frame_rate: (u32, u32),
+    /// How the pictures are coded, or none for what files of the name's
+    /// kind usually hold: H.264 in an mp4, VP9 in a webm, a GIF in a gif,
+    /// and in a mov ProRes 4444 where alpha is kept and HEVC where it is
+    /// not.
+    pub coding: Option<Coding>,
+    /// Whether alpha is kept where the coding can keep it. Where it is not
+    /// kept, frames are seen over black.
+    pub keep_alpha: bool,
+    /// How many bits a second of the video may take, about, or none for
+    /// what its size and frame rate need. ProRes 4444 and GIF take none.
+    pub bit_rate: Option<u32>,
+}
+
+impl Settings {
+    /// Frames of this size at this rate, coded as files of the name's kind
+    /// usually are, with alpha where that can keep it.
+    pub fn new(width: u32, height: u32, frame_rate: (u32, u32)) -> Self {
+        Self {
+            width,
+            height,
+            frame_rate,
+            coding: None,
+            keep_alpha: true,
+            bit_rate: None,
+        }
+    }
+}
+
+/// What a [`Writer`] wrote.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Written {
+    /// How many frames the file holds: each that was given, once.
+    pub frames: u64,
+    /// How long it is, in seconds.
+    pub duration: f64,
+    /// How many bytes the file has.
+    pub bytes: u64,
+    /// How its pictures are coded.
+    pub coding: Coding,
+    /// Whether its frames may be seen through.
+    pub has_alpha: bool,
+}
+
+/// A video file being written, frame after frame.
+///
+/// The k-th frame given stands at k over the frame rate, whenever it was
+/// given. A frame is taken as it is at the call, so the texture or the
+/// bytes it was given as may be drawn over at once; coding it is the work
+/// of a thread of the writer's own. Where that falls a few frames behind,
+/// giving another waits for it.
+///
+/// The file is at its path only once [`finish`](Self::finish) has answered,
+/// in place of any that was there. Until then it is written under a hidden
+/// name beside it, and a writer dropped without being finished removes
+/// that, ends any program it ran, and waits until both are done.
+#[derive(Debug)]
+pub struct Writer {
+    path: PathBuf,
+    plan: Plan,
+    intake: Intake,
+    /// The pass that draws a texture for the encoder, made for the device
+    /// of the first one.
+    deliver: Option<Deliver>,
+    frames: u64,
+    /// Where pictures go to be coded, until no more are to come.
+    pictures: Option<SyncSender<Picture>>,
+    coding: Option<JoinHandle<Result<(), Error>>>,
+    closing: Arc<Closing>,
+    /// Why no more frames are taken.
+    failed: Option<Error>,
+    unfinished: Option<Unfinished>,
+}
+
+impl Writer {
+    /// Begins a video at `path`, whose name says what kind of file it is:
+    /// it ends in `.mp4`, `.mov`, `.webm` or `.gif`. What cannot be written
+    /// there, or not as `settings` ask, is refused here.
+    pub fn create(path: impl AsRef<Path>, settings: &Settings) -> Result<Self, Error> {
+        let path = path.as_ref().to_owned();
+        let plan = Plan::of(&path, settings)?;
+        Self::begin(path, plan)
+    }
+
+    /// Begins what has been planned.
+    pub(crate) fn begin(path: PathBuf, plan: Plan) -> Result<Self, Error> {
+        let unfinished = Unfinished::beside(&path, plan.container.extension())?;
+        let intake = Intake::new(&path, &plan)?;
+        let closing = Arc::new(Closing::default());
+        let (pictures, given) = sync_channel(WAITING);
+        let (answer, started) = sync_channel(1);
+        let coding = {
+            let (path, file, closing) = (path.clone(), unfinished.path().to_owned(), Arc::clone(&closing));
+            thread::Builder::new().name("sigil video writer".to_owned()).spawn(move || {
+                // The encoder is started here because it stays on the
+                // thread it was started on.
+                let encoder = match Encoder::start(&path, &file, &plan, &closing) {
+                    Ok(encoder) => encoder,
+                    Err(problem) => {
+                        let _ = answer.send(Err(problem));
+                        return Ok(());
+                    }
+                };
+                let _ = answer.send(Ok(()));
+                write(encoder, &given, &closing)
+            })
+        }
+        .map_err(|problem| Error::Encode {
+            path: path.clone(),
+            reason: format!("no thread could be started to write it: {problem}"),
+        })?;
+        let started = started.recv().unwrap_or_else(|_| Err(stopped(&path)));
+        let writer = Self {
+            path,
+            plan,
+            intake,
+            deliver: None,
+            frames: 0,
+            pictures: Some(pictures),
+            coding: Some(coding),
+            closing,
+            failed: None,
+            unfinished: Some(unfinished),
+        };
+        // Let go where it did not start, so that nothing is left behind.
+        started.map(|()| writer)
+    }
+
+    /// Gives the next frame as a texture: sRGB-encoded colour multiplied by
+    /// its alpha, top row first, in `Rgba8Unorm` or `Bgra8Unorm`, that may
+    /// be bound as one a shader reads.
+    ///
+    /// It is a texture of `device`, and what draws it has been submitted to
+    /// `queue` before. A frame refused
+    /// with [`Error::WrongFrame`] is not in the file, and the next takes
+    /// its place; after any other refusal no more are taken.
+    pub fn write_frame(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        frame: &wgpu::Texture,
+    ) -> Result<(), Error> {
+        self.still_writing()?;
+        let size = (frame.width(), frame.height());
+        if size != (self.plan.width, self.plan.height) || frame.depth_or_array_layers() != 1 {
+            return Err(self.wrong(format!("it is {} by {} pixels", size.0, size.1)));
+        }
+        let read = frame.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING);
+        let taken = matches!(frame.format(), wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm);
+        if !(read && taken && frame.sample_count() == 1) {
+            return Err(self.wrong(format!(
+                "a frame is a texture in Rgba8Unorm or Bgra8Unorm, of one sample a pixel, that a shader may read, and \
+                 this one is in {:?}, of {}, for {:?}",
+                frame.format(),
+                frame.sample_count(),
+                frame.usage()
+            )));
+        }
+        let deliver = match self.deliver.take() {
+            Some(deliver) if deliver.device == *device => deliver,
+            _ => Deliver::new(device, self.plan.alpha),
+        };
+        let picture = self.intake.texture(self.deliver.insert(deliver), queue, frame);
+        self.give(picture)
+    }
+
+    /// Gives the next frame as bytes, for which no device is needed: red,
+    /// green, blue and alpha of each pixel, the colour sRGB-encoded and not
+    /// multiplied by its alpha, row after row from the top with nothing
+    /// between them, as an image is kept.
+    pub fn write_pixels(&mut self, rgba: &[u8]) -> Result<(), Error> {
+        self.still_writing()?;
+        let expected = self.plan.width as usize * self.plan.height as usize * 4;
+        if rgba.len() != expected {
+            return Err(self.wrong(format!("it is {} bytes and not {expected}", rgba.len())));
+        }
+        let picture = self.intake.pixels(rgba);
+        self.give(picture)
+    }
+
+    /// Waits until every frame given has been coded, puts the file at its
+    /// path and says what it is. A video of no frames is refused, and
+    /// nothing is written then.
+    pub fn finish(mut self) -> Result<Written, Error> {
+        self.still_writing()?;
+        if self.frames == 0 {
+            return Err(self.not_written("no frame was given".to_owned()));
+        }
+        self.pictures = None;
+        self.coded()?;
+        let kept = self.unfinished.take().map_or(Ok(0), Unfinished::keep);
+        let (frames, seconds) = self.plan.frame_rate;
+        Ok(Written {
+            frames: self.frames,
+            duration: self.frames as f64 * f64::from(seconds) / f64::from(frames),
+            bytes: kept.map_err(|problem| self.not_written(problem.to_string()))?,
+            coding: self.plan.coding,
+            has_alpha: self.plan.has_alpha(),
+        })
+    }
+
+    fn still_writing(&self) -> Result<(), Error> {
+        self.failed.clone().map_or(Ok(()), Err)
+    }
+
+    /// Sends the next picture to be coded.
+    fn give(&mut self, picture: Result<Picture, Error>) -> Result<(), Error> {
+        let given = picture.and_then(|picture| {
+            let taken = self.pictures.as_ref().is_some_and(|pictures| pictures.send(picture).is_ok());
+            // The thread takes none only once it has failed.
+            if taken { Ok(()) } else { Err(self.coded().err().unwrap_or_else(|| stopped(&self.path))) }
+        });
+        match &given {
+            Ok(()) => self.frames += 1,
+            Err(problem) => self.failed = Some(problem.clone()),
+        }
+        given
+    }
+
+    /// Waits for the thread to be done, and answers what became of it.
+    fn coded(&mut self) -> Result<(), Error> {
+        self.coding.take().map_or(Ok(()), |coding| coding.join().unwrap_or_else(|_| Err(stopped(&self.path))))
+    }
+
+    fn wrong(&self, reason: String) -> Error {
+        Error::WrongFrame {
+            path: self.path.clone(),
+            width: self.plan.width,
+            height: self.plan.height,
+            reason,
+        }
+    }
+
+    fn not_written(&self, reason: String) -> Error {
+        Error::Encode {
+            path: self.path.clone(),
+            reason,
+        }
+    }
+}
+
+impl Drop for Writer {
+    fn drop(&mut self) {
+        // Said before the thread is told that no more pictures come, which
+        // would otherwise mean that the file is whole.
+        self.closing.close();
+        self.pictures = None;
+        let _ = self.coded();
+    }
+}
+
+fn stopped(path: &Path) -> Error {
+    Error::Encode {
+        path: path.to_owned(),
+        reason: "the thread that wrote it stopped".to_owned(),
+    }
+}
+
+/// Codes what is given until no more comes, and then closes the file, or
+/// leaves it where the writer was dropped.
+fn write(mut encoder: Encoder, given: &Receiver<Picture>, closing: &Closing) -> Result<(), Error> {
+    for picture in given {
+        if closing.is_closed() {
+            break;
+        }
+        encoder.write(picture)?;
+    }
+    if closing.is_closed() { Ok(()) } else { encoder.finish() }
+}

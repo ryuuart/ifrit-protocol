@@ -16,10 +16,10 @@ impl Clip {
     pub(super) fn convert(&self, path: &Path) {
         let mut painted = self.clone();
         (painted.width, painted.height) = PAINTED;
-        let row = PAINTED.0 * 4;
-        let mut frames = vec![0; row * PAINTED.1 * self.frames()];
-        for (number, frame) in frames.chunks_exact_mut(row * PAINTED.1).enumerate() {
-            painted.paint(number, frame, row);
+        let size = PAINTED.0 * PAINTED.1 * 4;
+        let mut frames = vec![0; size * self.frames()];
+        for (number, frame) in frames.chunks_exact_mut(size).enumerate() {
+            painted.paint(number, frame);
         }
         let raw = File::new(&format!("{}.raw", path.file_name().unwrap().display()));
         std::fs::write(raw.path(), frames).unwrap();
@@ -42,7 +42,7 @@ impl Clip {
             self.pixel.1,
         );
         let mut command = Command::new("ffmpeg");
-        command.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra"]);
+        command.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba"]);
         command.args(["-s", &format!("{}x{}", PAINTED.0, PAINTED.1)]);
         command.args(["-framerate", &format!("{}/{}", self.clock, step)]);
         command.arg("-i").arg(raw.path());
@@ -50,7 +50,7 @@ impl Clip {
             let length = self.time(self.frames()).to_string();
             command.args(["-f", "lavfi", "-t", &length, "-i", "anullsrc=r=48000:cl=mono", "-c:a", "libopus"]);
         }
-        command.args(["-vf", &filter, "-fps_mode", "passthrough", "-g", &self.apart.to_string()]);
+        command.args(["-vf", &filter, "-fps_mode", "passthrough", "-g", &self.apart.unwrap_or(45).to_string()]);
         command.args(["-c:v", if vp8 { "libvpx" } else { "libvpx-vp9" }]);
         command.args(["-deadline", "realtime", "-cpu-used", "8", "-crf", "4", "-b:v", if vp8 { "20M" } else { "0" }]);
         command.args(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]);

@@ -1,11 +1,12 @@
-//! Reading a file with the programs of FFmpeg, which are run and never
-//! linked.
+//! Reading and writing a file with the programs of FFmpeg, which are run
+//! and never linked.
 //!
 //! `ffprobe` says what the file is. One `ffmpeg` then decodes it from some
 //! place on to its end, handing over each picture as bytes on a pipe, and
 //! stands still while the pipe is full. Reading from another time is
-//! another `ffmpeg`.
+//! another `ffmpeg`. A file is written by one that is handed the pictures.
 
+mod encoder;
 mod pictures;
 mod probe;
 mod program;
@@ -19,6 +20,7 @@ use crate::reader::{Opened, rounding};
 use crate::{Error, Frame};
 use pictures::Pictures;
 use probe::File;
+pub(crate) use encoder::{Drawn, Encoder, Intake};
 use program::{Begin, Program};
 
 /// A file read through `ffmpeg`.

@@ -200,11 +200,14 @@ pub(super) fn output(path: &Path, program: &'static str, command: &mut Command) 
     spawn(command).and_then(Child::wait_with_output).map_err(|problem| missing(path, program, &problem))
 }
 
+/// One of the programs, given nothing and with both its outputs on pipes
+/// unless it is told otherwise.
 pub(super) fn command(program: &str) -> Command {
     let mut command = Command::new(program);
     command.arg("-hide_banner");
     // Set, it would put colours between the words that are read.
     command.env_remove("AV_LOG_FORCE_COLOR");
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     command
 }
 
@@ -216,19 +219,19 @@ pub(super) fn file_name(path: &Path) -> std::ffi::OsString {
     name
 }
 
-/// Starts a program with both its outputs on pipes.
+/// Starts a program.
 ///
 /// Only one is started at a time. Where the system cannot make a pipe
 /// closed to other programs in one step, one started on another thread
 /// between the two steps keeps an end of it open, and the end of what is
 /// read from the pipe is then not seen until that program ends too.
-fn spawn(command: &mut Command) -> io::Result<Child> {
+pub(super) fn spawn(command: &mut Command) -> io::Result<Child> {
     static STARTING: Mutex<()> = Mutex::new(());
     let _one_at_a_time = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+    command.spawn()
 }
 
-fn missing(path: &Path, program: &'static str, problem: &io::Error) -> Error {
+pub(super) fn missing(path: &Path, program: &'static str, problem: &io::Error) -> Error {
     Error::MissingProgram {
         path: path.to_owned(),
         program,

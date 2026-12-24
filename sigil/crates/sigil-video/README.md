@@ -1,13 +1,14 @@
 # sigil-video
 
 A video file's frames on the graphics device: open a file, ask for the
-frame at a time, and have it as a texture.
+frame at a time, and have it as a texture; and the other way, hand frames
+over one after another and have them as a file.
 
 It is a crate because it isolates two things nothing else here should
 carry: a platform framework, AVFoundation, and an optional program,
 ffmpeg, for the files the framework does not open. It can also be
-understood and tested alone: a file goes in and textures come out. It
-knows wgpu and nothing else of Sigil's.
+understood and tested alone: a file goes in and textures come out, or
+the reverse. It knows wgpu and nothing else of Sigil's.
 
 ```rust
 let mut video = sigil_video::Video::open("clouds.mp4", &device, &queue)?;
@@ -20,6 +21,14 @@ let frame = video.frame(playback.current_time(4.25))?;
 if let Some(frame) = video.try_frame(playback.current_time(clock))? {
     // `frame.texture` is a wgpu texture, top row first.
 }
+
+// Written out: the k-th frame given stands at k over the frame rate.
+let settings = sigil_video::Settings::new(1280, 720, (30, 1));
+let mut writer = sigil_video::Writer::create("drawn.mp4", &settings)?;
+for texture in drawn {
+    writer.write_frame(&device, &queue, &texture)?;
+}
+let written = writer.finish()?;
 ```
 
 ## What it owns
@@ -35,6 +44,13 @@ if let Some(frame) = video.try_frame(playback.current_time(clock))? {
   the words of an HTML video element: a playback rate, looping, playing,
   pausing, going to a time, having ended. It knows no file and no device,
   and `Video` does not know it: a caller asks for the time it says.
+- **`Writer`** is a file being written. It is made from a path, whose name
+  says the kind of file, and **`Settings`**: the size, the frame rate as a
+  fraction, and where the usual does not do a **`Coding`**, whether alpha
+  is kept and a bit rate. `write_frame` takes a texture, `write_pixels`
+  bytes, and `finish` closes the file and answers with a **`Written`**: how
+  many frames, how long, how many bytes, how coded and whether it can be
+  seen through.
 - **`Error`** says what was wrong. `MissingProgram` is the refusal that
   installing FFmpeg makes good, and says so.
 
@@ -53,6 +69,69 @@ They are looked for on `PATH`, and release 5.1 or later is needed. On a Mac
 `brew install ffmpeg` installs both. A program that is started from the
 Finder and not from a shell has a shorter `PATH`, on which Homebrew's
 programs are not found.
+
+## Writing
+
+A name ends in one of these, and nothing else has to be said:
+
+| Name | Usual coding | Also | Alpha | Written by |
+| --- | --- | --- | --- | --- |
+| `.mp4` | H.264 | HEVC | let go | the system on a Mac, else ffmpeg |
+| `.mov` | ProRes 4444, or HEVC where alpha is not to be kept | H.264 | kept by ProRes 4444, and by HEVC where the system writes it | the same |
+| `.webm` | VP9 | | kept | ffmpeg |
+| `.gif` | GIF | | kept as seen or not, half and more being seen | ffmpeg |
+
+- **Every frame once.** The k-th frame given is the k-th of the file and
+  stands at k over the frame rate, however long it took to come and
+  whether or not it differs from the one before. In an mp4 or a mov that
+  time is exact, since the frame rate gives the file its clock; a WebM
+  rounds it to a thousandth of a second and a GIF to a hundredth, each
+  frame by itself, so that nothing adds up.
+- **Alpha that is let go** leaves the frame as it is seen over black. A
+  frame that is to be over another colour is drawn over it before it is
+  given. `keep_alpha` set to false lets it go in every coding.
+- **Colour** is taken as sRGB's values and the file says so: the matrix
+  and the primaries of BT.709 with the curve of sRGB. A Mac older than
+  macOS 15 has no word for that curve and is told BT.709's. A GIF says
+  nothing and is sRGB's by custom.
+- **Sizes.** H.264 and HEVC keep one colour for two by two pixels. A size
+  with an odd side is refused, and the refusal names the nearest even one;
+  no row is added or cut without a word. The other codings take any.
+- **Rates.** A GIF is refused above 50 frames a second, because what shows
+  a GIF slows down shorter frames.
+- **Bits.** Without a bit rate the picture is to look as it was given, and
+  the file is as large as that takes. ProRes 4444 and GIF refuse one.
+- **Frames that stand alone** are at most two seconds apart in H.264, HEVC
+  and VP9, and every two seconds in VP9, in its colour and its alpha alike,
+  so that a file written here is quickly sought in.
+
+**What a frame is given as.** A texture is in `Rgba8Unorm` or
+`Bgra8Unorm`, of colour multiplied by its alpha, and may be bound for a
+shader to read; what a `Video` gives is one. Bytes are red, green, blue
+and alpha, the colour not multiplied by it, as an image is kept, and need
+no device. Either is taken as it is at the call and may be drawn over at
+once.
+
+**How it gets there.** On the caller's thread a pass draws the texture as
+its coding takes it: the alpha multiplied out, left in, or gone. Where the
+system writes, it draws straight onto a surface the encoder reads, and no
+pixel crosses the processor. For ffmpeg it is copied to memory the writer's
+thread reads and hands over. That thread waits for the device and for the
+encoder. Two frames may wait for it, and giving one more waits until there
+is room, so memory does not grow behind a slow coding.
+
+**Half a file is never at the path.** The file is written in the same
+folder under a hidden name, `.sigil-video-` and two numbers, and takes its
+place in one step when `finish` has closed it. What was there before stays
+until then. Dropped without that, a writer ends its program, removes the
+file and waits until both are done. A path that cannot be written to is
+refused by `create`, before any encoder is started.
+
+**When something goes wrong.** A frame of another size or format is refused
+with `WrongFrame`, is not in the file, and the next takes its place. After
+any other error the video is given up: every later call says it again, and
+no file is left. A coding error may come with a later frame than its own,
+or with `finish`.
 
 ## The frame at a time
 
@@ -158,19 +237,24 @@ be gone, so that nothing is left in the system's list. Should this whole
 process end without letting go of anything, `ffmpeg` finds its pipe
 closed and ends by itself.
 
+A `Writer` has one thread too, and through ffmpeg one program and a second
+thread that listens to it. Unlike a `Video`'s, its drop waits for them.
+
 ## What it refuses to own
 
 - **The clock.** It is asked for a time and never keeps one. Which moment
   it is, and whether it may wait, are the caller's to say.
 - **How a frame is shown**: its place, its fit and its blend belong to
   whatever draws the texture.
+- **Pacing.** A writer is given frames and never asks for one: which moment
+  of a sketch each shows is the caller's to say.
 - **Fetching.** It opens a file on this machine.
 
 ## Unsafe code
 
 `unsafe` is allowed in the module `apple` and its child alone, which send
-messages to AVFoundation and hand wgpu a Metal texture it did not make,
-and in the tests, which write clips with the same framework. Each
+messages to AVFoundation and hand wgpu Metal textures it did not make,
+and in the tests, which write some clips with the same framework. Each
 block says what it relies on.
 
 ## Testing
@@ -179,16 +263,28 @@ block says what it relies on.
 cargo test -p sigil-video
 ```
 
-The tests write their own clips, with the system's writer and with
-ffmpeg: each frame carries its number, so a frame read back says which it
-is. They need a graphics device, and those of WebM need FFmpeg's programs
-with libvpx; on a machine without them they are skipped by name. Those of
+The tests write their own clips, with a `Writer` where it can and with the
+system's writer or ffmpeg where a clip is one it does not make: each frame carries its number, so a frame read back says which it
+is. They need a graphics device, and those of WebM and of writing need FFmpeg's
+programs with libvpx; on a machine without them they are skipped by name. Those of
 `Playback` need nothing. On a Mac the two readers are also held against
-each other, over files both open.
+each other, over files both open, and ffmpeg writes what the system does.
 
 ## Known limits
 
-- Sound is noticed and not read.
+- Sound is noticed and not read, and none is written.
+- Frames are written from 8 bits a value, in ProRes 4444 too, and in the
+  range of sRGB.
+- A process that is ended outright while it writes leaves the hidden file
+  behind, and on a Mac one of the system's beside it. Nothing removes them.
+- Through ffmpeg HEVC is written without alpha.
+- Each frame of a GIF has 256 colours of its own, chosen for it alone. That
+  makes large files, and a colour that is not among them may differ a little
+  from one frame to the next.
+- A GIF is always said to be one that can be seen through, because ffprobe
+  does not tell which are.
+- H.264 and HEVC files are refused above 8192 pixels a side, and a machine's
+  encoder may take less; the system then gives a number and no word for it.
 - There is no high dynamic range: a file that has it is converted to the
   range of sRGB, by the system or by ffmpeg. A release of ffmpeg whose
   `scale` filter has no `out_primaries` cannot, and the file's values are

@@ -305,7 +305,7 @@ fn a_live_call_does_not_wait() {
     // One frame that stands alone, so that a seek has everything before it
     // to decode.
     let mut clip = clip(Coding::Vp9, 120, 1, 30);
-    (clip.width, clip.height, clip.apart) = (1280, 720, 1000);
+    (clip.width, clip.height, clip.apart) = (1280, 720, Some(1000));
     let file = clip.write("heavy");
     let mut waiting = open(&gpu, &file);
     waiting.frame(0.0).unwrap();

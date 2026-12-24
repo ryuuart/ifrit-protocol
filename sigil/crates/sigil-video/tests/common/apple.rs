@@ -1,4 +1,5 @@
-//! Writes a clip with the Mac's own writer.
+//! Writes a clip that asks for more than a `Writer` does, in H.264 with the
+//! Mac's own writer.
 #![allow(unsafe_code)]
 
 use std::path::Path;
@@ -24,14 +25,15 @@ impl Clip {
     }
 
     fn encoded(&self, path: &Path) {
+        assert_eq!(self.coding, Coding::H264, "nothing more is asked of a clip in another coding");
         let url = NSURL::from_file_path(path).unwrap();
         // SAFETY: the writer is given the settings its documentation names,
         // is used on this thread only, and each buffer is written to while
         // it is locked, inside its own rows.
         unsafe {
-            let kind = if self.is_mp4() { AVFileTypeMPEG4 } else { AVFileTypeQuickTimeMovie };
+            let kind = if self.sound { AVFileTypeQuickTimeMovie } else { AVFileTypeMPEG4 };
             let writer = AVAssetWriter::assetWriterWithURL_fileType_error(&url, kind.unwrap()).unwrap();
-            writer.setShouldOptimizeForNetworkUse(self.header_first);
+            writer.setShouldOptimizeForNetworkUse(!self.header_last);
             let input = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(
                 AVMediaTypeVideo.unwrap(),
                 Some(&self.settings()),
@@ -88,12 +90,6 @@ impl Clip {
         let number = |value: i32| -> Retained<AnyObject> { NSNumber::new_i32(value).into() };
         // SAFETY: constants of the framework's.
         unsafe {
-            let coding = match self.coding {
-                Coding::H264 => AVVideoCodecTypeH264,
-                Coding::ProRes4444 => AVVideoCodecTypeAppleProRes4444,
-                Coding::HevcWithAlpha => AVVideoCodecTypeHEVCWithAlpha,
-                other => panic!("the Mac writes no {other:?}"),
-            };
             let color = NSDictionary::from_slices(
                 &[AVVideoColorPrimariesKey.unwrap(), AVVideoTransferFunctionKey.unwrap(), AVVideoYCbCrMatrixKey.unwrap()],
                 &[
@@ -109,16 +105,13 @@ impl Clip {
                 AVVideoColorPropertiesKey.unwrap(),
             ];
             let mut values: Vec<Retained<AnyObject>> = vec![
-                coding.unwrap().retain().into(),
+                AVVideoCodecTypeH264.unwrap().retain().into(),
                 number(self.width as i32),
                 number(self.height as i32),
                 color.into(),
             ];
-            if self.coding == Coding::H264 {
-                let apart = NSDictionary::from_retained_objects(
-                    &[AVVideoMaxKeyFrameIntervalKey.unwrap()],
-                    &[number(self.apart)],
-                );
+            if let Some(apart) = self.apart {
+                let apart = NSDictionary::from_retained_objects(&[AVVideoMaxKeyFrameIntervalKey.unwrap()], &[number(apart)]);
                 keys.push(AVVideoCompressionPropertiesKey.unwrap());
                 values.push(apart.into());
             }
@@ -151,13 +144,20 @@ impl Clip {
     }
 
     unsafe fn draw(&self, buffer: &CVPixelBuffer, frame: usize) {
+        let mut pixels = vec![0; self.width * self.height * 4];
+        self.paint(frame, &mut pixels);
         let row = CVPixelBufferGetBytesPerRow(buffer);
         // SAFETY: the buffer is locked for as long as its rows are borrowed,
         // and holds as many rows as it is high.
         unsafe {
             assert_eq!(CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(0)), 0);
             let start = CVPixelBufferGetBaseAddress(buffer).cast::<u8>();
-            self.paint(frame, std::slice::from_raw_parts_mut(start, row * self.height), row);
+            let rows = std::slice::from_raw_parts_mut(start, row * self.height);
+            for (from, to) in pixels.chunks_exact(self.width * 4).zip(rows.chunks_mut(row)) {
+                for (from, to) in from.as_chunks::<4>().0.iter().zip(to.as_chunks_mut::<4>().0) {
+                    *to = [from[2], from[1], from[0], from[3]];
+                }
+            }
             CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(0));
         }
     }

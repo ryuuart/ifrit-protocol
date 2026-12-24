@@ -13,7 +13,7 @@ use crate::common::{Clip, device};
 fn a_dropped_video_leaves_no_thread() {
     let Some(gpu) = device("a_dropped_video_leaves_no_thread") else { return };
     let mut clip = Clip::new(120, 1, 30);
-    (clip.width, clip.height, clip.apart) = (1280, 720, 1000);
+    (clip.width, clip.height, clip.apart) = (1280, 720, Some(1000));
     let file = clip.write("dropped");
     for before in ["opened", "decoding", "waiting"] {
         let mut video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();

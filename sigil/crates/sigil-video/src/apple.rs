@@ -1,4 +1,4 @@
-//! Reading a file with AVFoundation.
+//! Reading and writing a file with AVFoundation.
 //!
 //! An `AVAssetReader` decodes a stretch of a file from its start to its
 //! end and is then spent, so reading from another time is a reader begun
@@ -6,6 +6,7 @@
 //! starts inside a frame is that frame, with the start of the stretch
 //! given as its time and not its own.
 
+mod encoder;
 mod surface;
 
 use std::path::{Path, PathBuf};
@@ -34,6 +35,7 @@ use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString, NSURL
 use crate::closing::Closing;
 use crate::reader::{Opened, rounding};
 use crate::{Error, Frame, Info};
+pub(crate) use encoder::{Drawn, Encoder, Intake};
 use surface::Surfaces;
 
 /// How many ticks to a second a time asked of the system is given in:

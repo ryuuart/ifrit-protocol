@@ -5,6 +5,9 @@ use std::process::Command;
 use std::sync::Arc;
 
 use super::*;
+use crate::coding::Plan;
+use crate::deliver::Alpha;
+use crate::{Settings, Writer};
 use crate::common::{Clip, Coding, File as Written, Pixels, device_and_ffmpeg};
 
 /// Reads the clip both ways: what they say of it agrees, every frame has
@@ -141,5 +144,49 @@ fn colour_is_read_as_the_system_reads_it() {
             .unwrap();
         assert!(made.success());
         both_read_the_same(&gpu, file.path(), name);
+    }
+}
+
+/// What the Mac's own writer writes here is written by ffmpeg where there is
+/// none, to files that hold the same.
+#[test]
+fn ffmpeg_writes_what_the_system_does() {
+    let Some(gpu) = device_and_ffmpeg("ffmpeg_writes_what_the_system_does") else { return };
+    let encoders = Command::new("ffmpeg").args(["-hide_banner", "-encoders"]).output().unwrap();
+    let encoders = String::from_utf8_lossy(&encoders.stdout).into_owned();
+    for (name, coding, encoder, alpha) in [
+        ("h264.mp4", crate::Coding::H264, "libx264", Alpha::Flattened),
+        ("hevc.mov", crate::Coding::Hevc, "libx265", Alpha::Flattened),
+        ("prores.mov", crate::Coding::ProRes4444, "prores_ks", Alpha::Straight),
+    ] {
+        if !encoders.contains(encoder) {
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), "skipped: ffmpeg_writes_what_the_system_does: ffmpeg has no {encoder}");
+            continue;
+        }
+        let mut clip = Clip::new(70, 1001, 24000);
+        clip.coding = Coding::ProRes4444;
+        let mut settings = Settings::new(128, 96, (24000, 1001));
+        settings.coding = Some(coding);
+        let file = Written::new(name);
+        let mut plan = Plan::of(file.path(), &settings).unwrap();
+        (plan.by_the_system, plan.alpha) = (false, alpha);
+        let mut writer = Writer::begin(file.path().to_owned(), plan).unwrap();
+        let mut pixels = vec![0; 128 * 96 * 4];
+        for frame in 0..70 {
+            clip.paint(frame, &mut pixels);
+            writer.write_pixels(&pixels).unwrap();
+        }
+        assert_eq!(writer.finish().unwrap().frames, 70);
+        both_read_the_same(&gpu, file.path(), name);
+        let mut video = crate::Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();
+        assert!((video.info().duration - clip.time(70)).abs() < 1e-3, "{name}: {:?}", video.info());
+        for wanted in 0..70 {
+            let frame = video.frame(clip.time(wanted)).unwrap();
+            let pixels = Pixels::read(&gpu, &frame.texture);
+            assert_eq!(pixels.number(), wanted, "{name}");
+            let found = pixels.at(6.5 / 8.0, 0.75);
+            assert!(crate::common::near(found, [200, 90, 30, 255]), "{name}: {found:?}");
+        }
     }
 }

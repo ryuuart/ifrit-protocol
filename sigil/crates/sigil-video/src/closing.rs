@@ -3,12 +3,13 @@ use std::process::{Child, ExitStatus};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-/// Tells the thread that reads a video that the video is being dropped,
-/// and ends the program that thread may be waiting on.
+/// Tells the thread that reads or writes a file that nobody wants it any
+/// more, and ends the program that thread may be waiting on.
 ///
-/// The program is held here and not by the reader because the thread that
-/// drops the video is the one that ends it, while the reader waits for its
-/// next word. The reader alone waits for it to be gone.
+/// The program is held here and not by the thread that uses it because the
+/// thread that drops the video or the writer is the one that ends it,
+/// while the other waits for its next word. That one alone waits for it to
+/// be gone.
 #[derive(Debug, Default)]
 pub(crate) struct Closing {
     closed: AtomicBool,
@@ -32,7 +33,7 @@ impl Closing {
     }
 
     /// Runs the program `started` starts, one at a time, and answers
-    /// whether it did: none is started once the video is being dropped.
+    /// whether it did: none is started once nothing more is wanted.
     pub(crate) fn run(&self, started: impl FnOnce() -> io::Result<Child>) -> io::Result<bool> {
         let mut program = self.program();
         if self.is_closed() {
