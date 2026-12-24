@@ -5,73 +5,37 @@
 //! shape under its transform, grown by a stroke's width and joins, a glyph
 //! run by its font's outlines, a blur by how far the executors carry it,
 //! and then grown by the filters and cut by the clips of the layers it
-//! stands in. A layer reaches as far as everything it holds. The rectangle
-//! is never smaller than the ink and may be larger.
-
-use std::borrow::Cow;
-use std::sync::{Arc, OnceLock};
+//! stands in. A layer reaches as far as everything it holds, and so does a
+//! recording that is held. The rectangle is never smaller than the ink and
+//! may be larger.
 
 use kurbo::{Affine, Rect};
 
 use crate::reach::{EVERYWHERE, control_box, grow, own_reach, replaces_beneath, spread, union};
+use crate::recording::{Held, Item, Reading};
 use crate::{Layer, Op};
 
-/// Where each operation of a picture can leave ink, in the layers it
-/// stands in, and how far each operation's drawing runs.
-#[derive(Clone, Debug)]
+/// Where each item of a recording can leave ink, in the layers of the
+/// recording it stands in and in the recording's units.
 pub(crate) struct Ink {
-    /// Each operation's rectangle; `None` where it can leave none. A push
-    /// and its pop answer for the whole layer.
-    reaches: Vec<Option<Rect>>,
-    /// For each push the index of its pop, or of the last operation when
-    /// the layer is left open; for anything else its own index.
-    ends: Vec<usize>,
+    spots: Vec<Spot>,
     whole: Option<Rect>,
-    /// For each appended recording that answered for its operations, the
-    /// layers it stands in, outermost first.
-    around: Vec<Vec<Around>>,
+    /// Whether any layer has a filter that carries ink.
+    filtered: bool,
+    /// The layers each recording that is held stands in, outermost first, by
+    /// the recording's index and in their order.
+    around: Vec<(usize, Vec<Around>)>,
 }
 
-/// A recording appended to a picture with its rectangles known, which
-/// answers for the operations it became there.
-#[derive(Clone, Debug)]
-pub(crate) struct Appended {
-    /// The index of its first operation, and the one after its last.
-    start: usize,
-    end: usize,
-    ink: Arc<Ink>,
-    transform: Affine,
-}
-
-impl Appended {
-    /// The recording as it answers appended under `transform`, or `None`
-    /// under one that turns or skews it, where the rectangle around a
-    /// rectangle is larger than the one around what it holds.
-    pub(crate) fn new(start: usize, count: usize, ink: Arc<Ink>, transform: Affine) -> Option<Self> {
-        let [a, b, c, d, e, f] = transform.as_coeffs();
-        let upright = b == 0.0 && c == 0.0 && a != 0.0 && d != 0.0 && [a, d, e, f].iter().all(|each| each.is_finite());
-        upright.then(|| Self {
-            start,
-            end: start + count,
-            ink,
-            transform,
-        })
-    }
-
-    /// The same recording where what it was appended to is itself appended
-    /// from `start` on, under `transform`.
-    pub(crate) fn within(&self, start: usize, transform: Affine) -> Option<Self> {
-        let count = self.end - self.start;
-        Self::new(start + self.start, count, self.ink.clone(), transform * self.transform)
-    }
-
-    /// One of its rectangles where the recording was placed.
-    fn placed(&self, reach: Rect) -> Rect {
-        let [a, _, _, d, e, f] = self.transform.as_coeffs();
-        let (left, right) = (reach.x0 * a + e, reach.x1 * a + e);
-        let (top, bottom) = (reach.y0 * d + f, reach.y1 * d + f);
-        Rect::new(left.min(right), top.min(bottom), left.max(right), top.max(bottom))
-    }
+/// Where one item can leave ink.
+#[derive(Clone, Copy, Default)]
+struct Spot {
+    /// `None` where it can leave none. A push answers for its whole layer,
+    /// and a recording for all it holds.
+    reach: Option<Rect>,
+    /// Whether the rectangle is as large as it is by how far a filter
+    /// carries ink.
+    filtered: bool,
 }
 
 /// What a layer does to a rectangle inside it: grows it by as far as its
@@ -84,129 +48,171 @@ struct Around {
     cut: Option<Rect>,
 }
 
-/// A layer the walk is inside.
-struct Open {
-    push: usize,
-    around: Around,
-    /// Everything it holds can ink, so far.
-    held: Option<Rect>,
+impl Around {
+    fn filters(&self) -> bool {
+        self.spread != Rect::ZERO
+    }
+}
+
+/// The layers a reading of operations is inside, outermost first.
+#[derive(Default)]
+struct Layers {
+    open: Vec<Around>,
+}
+
+impl Layers {
+    /// Opens `layer`, drawn under `at`, and answers what it can ink whatever
+    /// it holds: one that replaces what lies beneath it where it holds
+    /// nothing changes every pixel its clip lets it.
+    fn enter(&mut self, layer: &Layer, at: Affine) -> Option<Rect> {
+        let Layer {
+            clip,
+            // By either rule what is inside lies in the box round the outline.
+            clip_rule: _,
+            // It is drawn under `at`, which that is part of.
+            transform: _,
+            blend,
+            opacity: _,
+            filter,
+        } = layer;
+        let spread = spread(filter.as_ref(), at);
+        let clipped = clip.as_ref().map(|clip| at.transform_rect_bbox(control_box(clip).unwrap_or(Rect::ZERO)));
+        let held = if replaces_beneath(blend.compose) { self.land(clipped.unwrap_or(EVERYWHERE)) } else { None };
+        self.open.push(Around { spread, cut: clipped.map(|clipped| grow(clipped, spread)) });
+        held
+    }
+
+    /// `reach` as it lands through the layers it stands in: from the
+    /// innermost out each grows it by its filter and cuts it to its clip.
+    fn land(&self, reach: Rect) -> Option<Rect> {
+        let mut reach = reach;
+        for layer in self.open.iter().rev() {
+            reach = grow(reach, layer.spread);
+            if let Some(cut) = layer.cut {
+                reach = reach.intersect(cut);
+            }
+        }
+        (reach.x0 < reach.x1 && reach.y0 < reach.y1 || reach.is_nan()).then_some(reach)
+    }
+}
+
+/// Where `ops`, each with the transform it is drawn under, can leave ink
+/// together. A pop that closes no layer opened among them is the end of
+/// them.
+pub(crate) fn bounds<'a>(ops: impl Iterator<Item = (&'a Op, Affine)>) -> Option<Rect> {
+    let mut layers = Layers::default();
+    let mut whole = None;
+    for (op, at) in ops {
+        let reach = match op {
+            Op::Push(layer) => layers.enter(layer, at),
+            Op::Pop if layers.open.pop().is_none() => break,
+            op => own_reach(op, at).and_then(|reach| layers.land(reach)),
+        };
+        whole = union(whole, reach);
+    }
+    whole
 }
 
 impl Ink {
-    /// What `ops` can ink. Each of `appended` answers for its operations
-    /// with one rectangle, that of the whole recording, and none of those
-    /// is read; with none given every operation is, and answers for itself.
-    pub(crate) fn of(ops: &[Op], appended: &[Appended]) -> Self {
-        let mut reaches = vec![None; ops.len()];
-        let mut ends: Vec<usize> = (0..ops.len()).collect();
-        let mut open: Vec<Open> = Vec::new();
-        let mut around = Vec::with_capacity(appended.len());
-        let mut index = 0;
-        while index < ops.len() {
-            if let Some(recording) = appended.get(around.len())
-                && recording.start == index
-            {
-                let whole = recording.ink.whole.map(|whole| recording.placed(whole));
-                let reach = whole.and_then(|whole| within_layers(open.iter().map(|layer| &layer.around), whole));
-                reaches[index] = reach;
-                ends[index] = recording.end - 1;
-                if let Some(innermost) = open.last_mut() {
-                    innermost.held = union(innermost.held, reach);
+    /// Where `items` can leave ink. A recording among them answers with the
+    /// rectangle it has worked out for itself, placed as it is held.
+    pub(crate) fn of(items: &[Item]) -> Self {
+        let mut spots = vec![Spot::default(); items.len()];
+        let mut layers = Layers::default();
+        let mut pushes: Vec<usize> = Vec::new();
+        let mut around = Vec::new();
+        let (mut whole, mut filtered) = (None, false);
+        for (index, item) in items.iter().enumerate() {
+            let spot = match item {
+                Item::Op(Op::Push(layer)) => {
+                    let reach = layers.enter(layer, layer.transform);
+                    pushes.push(index);
+                    spots[index] = Spot { reach, filtered: layers.open.iter().any(Around::filters) };
+                    // What it answers for counts towards the layer around it
+                    // when it closes, and is part of the whole already.
+                    whole = union(whole, reach);
+                    filtered |= spots[index].filtered;
+                    continue;
                 }
-                around.push(open.iter().map(|layer| layer.around).collect());
-                index = recording.end;
-                continue;
+                Item::Op(Op::Pop) => {
+                    layers.open.pop();
+                    close(&mut spots, &mut pushes);
+                    continue;
+                }
+                Item::Op(op) => Spot { reach: own_reach(op, op.transform()), filtered: false },
+                Item::Held(held) => {
+                    around.push((index, layers.open.clone()));
+                    Spot { reach: held_reach(held), filtered: held.recording.ink().filtered }
+                }
+            };
+            let spot = Spot {
+                reach: spot.reach.and_then(|reach| layers.land(reach)),
+                filtered: spot.filtered || layers.open.iter().any(Around::filters),
+            };
+            spots[index] = spot;
+            whole = union(whole, spot.reach);
+            filtered |= spot.filtered;
+            if let Some(innermost) = pushes.last() {
+                spots[*innermost] = spots[*innermost].with(spot);
             }
-            match &ops[index] {
-                Op::Push(layer) => {
-                    let Layer {
-                        clip,
-                        // By either rule what is inside lies in the box round the outline.
-                        clip_rule: _,
-                        transform,
-                        blend,
-                        opacity: _,
-                        filter,
-                    } = layer;
-                    let spread = spread(filter.as_ref(), *transform);
-                    let clipped = clip
-                        .as_ref()
-                        .map(|clip| transform.transform_rect_bbox(control_box(clip).unwrap_or(Rect::ZERO)));
-                    // A layer that replaces what lies beneath it where it
-                    // holds nothing changes every pixel its clip lets it.
-                    let held = if replaces_beneath(blend.compose) {
-                        within_layers(open.iter().map(|layer| &layer.around), clipped.unwrap_or(EVERYWHERE))
-                    } else {
-                        None
-                    };
-                    open.push(Open {
-                        push: index,
-                        around: Around {
-                            spread,
-                            cut: clipped.map(|clipped| grow(clipped, spread)),
-                        },
-                        held,
-                    });
-                }
-                Op::Pop => {
-                    if let Some(closed) = open.pop() {
-                        close(&mut reaches, &mut ends, &mut open, closed, Some(index));
-                    }
-                }
-                Op::Fill { .. }
-                | Op::Stroke { .. }
-                | Op::Glyphs(_)
-                | Op::BlurredRect { .. }
-                | Op::Image { .. }
-                | Op::Surface { .. }
-                | Op::Instances(_) => {
-                    let reach = own_reach(&ops[index]).and_then(|reach| within_layers(open.iter().map(|layer| &layer.around), reach));
-                    reaches[index] = reach;
-                    if let Some(innermost) = open.last_mut() {
-                        innermost.held = union(innermost.held, reach);
-                    }
-                }
-            }
-            index += 1;
         }
-        // A layer left open runs to the end of the picture.
-        while let Some(closed) = open.pop() {
-            close(&mut reaches, &mut ends, &mut open, closed, None);
+        // A layer left open runs to the end.
+        while !pushes.is_empty() {
+            close(&mut spots, &mut pushes);
         }
-        let whole = reaches.iter().fold(None, |whole, reach| union(whole, *reach));
-        Self {
-            reaches,
-            ends,
-            whole,
-            around,
-        }
+        Self { spots, whole, filtered, around }
     }
 
-    /// Where the whole picture can leave ink.
+    /// Where everything can leave ink.
     pub(crate) fn whole(&self) -> Option<Rect> {
         self.whole
     }
 
-    /// Where the operation at `index` can leave ink, in the layers it
-    /// stands in.
+    /// Where the item at `index` can leave ink, in the layers it stands in.
     #[cfg(test)]
-    pub(crate) fn reach(&self, index: usize) -> Option<Rect> {
-        self.reaches[index]
+    fn reach(&self, index: usize) -> Option<Rect> {
+        self.spots[index].reach
     }
+}
 
-    /// The index of the last operation that the one at `index` covers: a
-    /// push covers its whole layer, and the first of an appended recording
-    /// that answered for it the whole recording.
-    pub(crate) fn end(&self, index: usize) -> usize {
-        self.ends[index]
+impl Spot {
+    /// What this and `other` can ink together.
+    fn with(self, other: Self) -> Self {
+        Self { reach: union(self.reach, other.reach), filtered: self.filtered || other.filtered }
     }
+}
 
-    /// Whether the operation at `index`, a whole layer for a push, leaves
-    /// no ink inside `within`. A rectangle that is not a number anywhere
-    /// is never said to miss.
-    fn misses(&self, index: usize, within: Rect) -> bool {
-        self.reaches[index].is_none_or(|reach| apart(reach, within))
+/// Closes the innermost layer still open: its push answers for everything it
+/// held, and that counts towards the layer around it.
+fn close(spots: &mut [Spot], pushes: &mut Vec<usize>) {
+    if let Some(closed) = pushes.pop()
+        && let Some(outer) = pushes.last()
+    {
+        spots[*outer] = spots[*outer].with(spots[closed]);
     }
+}
+
+/// Whether a transform neither turns nor skews and can be undone, so that
+/// what it makes of the rectangle round some ink is the rectangle round what
+/// it makes of the ink, however far a filter carried it.
+fn upright(transform: Affine) -> bool {
+    let [a, b, c, d, _, _] = transform.as_coeffs();
+    b == 0.0 && c == 0.0 && a != 0.0 && d != 0.0 && transform.is_finite()
+}
+
+/// Where a recording can leave ink where it is held.
+///
+/// A filter works along the target's axes, so what one carries in a
+/// recording that is turned lies outside what it carried, turned: that is
+/// read again from the operations as they stand.
+fn held_reach(held: &Held) -> Option<Rect> {
+    let ink = held.recording.ink();
+    if ink.filtered && !upright(held.transform) {
+        return bounds(Reading::held(held));
+    }
+    let whole = ink.whole?;
+    let bounded = whole.is_finite() && held.transform.is_finite();
+    Some(if bounded { held.transform.transform_rect_bbox(whole) } else { EVERYWHERE })
 }
 
 /// Whether what reaches `reach` leaves nothing inside `within`.
@@ -214,117 +220,74 @@ pub(crate) fn apart(reach: Rect, within: Rect) -> bool {
     reach.x1 <= within.x0 || reach.x0 >= within.x1 || reach.y1 <= within.y0 || reach.y0 >= within.y1
 }
 
-/// A walk over a picture's operations in order that says which can leave
-/// ink inside a rectangle. An appended recording that can leave none is
-/// passed over by one test; the operations of one that can are each tested
-/// by the rectangles it brought, which are those they would answer
-/// themselves.
-pub(crate) struct Walk<'a> {
-    ink: Cow<'a, Ink>,
-    appended: &'a [Appended],
-    within: Rect,
-    /// How many appended recordings the walk has passed or is in.
-    met: usize,
+/// What of a recording can leave ink in what is drawn.
+///
+/// What is drawn is known in the recording's own units, so an item is told
+/// by the rectangle the recording worked out for it once, wherever it is
+/// held, and a recording held in it by one test for all it holds.
+#[derive(Clone)]
+pub(crate) struct Seen<'a> {
+    ink: &'a Ink,
+    /// Ink that lies outside this reaches nothing that is drawn.
+    window: Rect,
+    /// Whether the recording's axes are not the target's, along which a
+    /// filter works: then how far one carries ink is not told here.
+    turned: bool,
 }
 
-impl<'a> Walk<'a> {
-    pub(crate) fn new(ink: Cow<'a, Ink>, appended: &'a [Appended], within: Rect) -> Self {
+impl<'a> Seen<'a> {
+    /// What of the recording `ink` was worked out of can leave ink inside
+    /// `within`, in its units, its axes the target's.
+    pub(crate) fn new(ink: &'a Ink, within: Rect) -> Self {
+        Self { ink, window: within, turned: false }
+    }
+
+    /// Whether the item at `index`, a whole layer for a push, leaves no ink
+    /// in what is drawn. A rectangle that is not a number anywhere is never
+    /// said to.
+    pub(crate) fn misses(&self, index: usize) -> bool {
+        let spot = self.ink.spots[index];
+        !(self.turned && spot.filtered) && spot.reach.is_none_or(|reach| apart(reach, self.window))
+    }
+
+    /// The same of the recording held at `index`.
+    pub(crate) fn inside(&self, index: usize, held: &'a Held) -> Self {
+        let around = self.ink.around.binary_search_by_key(&index, |(held, _)| *held);
+        let layers = around.map_or(&[][..], |found| &self.ink.around[found].1);
+        let mut window = self.window;
+        // What a layer cuts away is not drawn, and what its filter carries
+        // is, from as far off as it carries it.
+        for Around { spread, cut } in layers {
+            if self.turned && *spread != Rect::ZERO {
+                window = EVERYWHERE;
+                continue;
+            }
+            if let Some(cut) = cut {
+                window = window.intersect(*cut);
+            }
+            window = Rect::new(window.x0 - spread.x1, window.y0 - spread.y1, window.x1 - spread.x0, window.y1 - spread.y0);
+        }
         Self {
-            ink,
-            appended,
-            within,
-            met: 0,
+            ink: held.recording.ink(),
+            window: undone(held.transform, window),
+            turned: self.turned || !upright(held.transform),
         }
-    }
-
-    /// The index of the last operation to leave out when the one at `index`
-    /// is left out: its own, its layer's pop, or the last of an appended
-    /// recording. `None` when it is to be drawn. Asked of the operations in
-    /// order, but of no pop and of none left out.
-    pub(crate) fn left_out(&mut self, index: usize) -> Option<usize> {
-        // What was left out may have held recordings.
-        while self.appended.get(self.met).is_some_and(|recording| recording.end <= index) {
-            self.met += 1;
-        }
-        let inside = self.appended.get(self.met).filter(|recording| recording.start <= index);
-        if inside.is_none_or(|recording| recording.start == index) && self.ink.misses(index, self.within) {
-            return Some(self.ink.end(index));
-        }
-        let recording = inside?;
-        let own = index - recording.start;
-        let missed = recording.ink.reaches[own]
-            .and_then(|reach| within_layers(self.ink.around[self.met].iter(), recording.placed(reach)))
-            .is_none_or(|reach| apart(reach, self.within));
-        missed.then(|| recording.start + recording.ink.end(own))
     }
 }
 
-/// What a picture's operations can ink, worked out when first asked and
-/// kept until the picture changes.
-#[derive(Clone, Default)]
-pub(crate) struct Kept {
-    ink: OnceLock<Arc<Ink>>,
-    /// Set once the picture was appended to another.
-    appended: OnceLock<()>,
-}
-
-impl Kept {
-    pub(crate) fn get(&self) -> Option<&Ink> {
-        self.ink.get().map(Arc::as_ref)
+/// The rectangle that holds everything `transform` places inside `window`.
+/// It is a little larger, by more than either can be out by for having been
+/// rounded.
+fn undone(transform: Affine, window: Rect) -> Rect {
+    let back = transform.inverse();
+    if !(window.is_finite() && back.is_finite()) {
+        return EVERYWHERE;
     }
-
-    pub(crate) fn get_or_work_out(&self, ops: &[Op]) -> &Arc<Ink> {
-        self.ink.get_or_init(|| Arc::new(Ink::of(ops, &[])))
-    }
-
-    /// What the operations can ink, for a picture they are being appended
-    /// to: when it was worked out already, and from the second time the
-    /// same picture is appended on. One appended once is never worked out
-    /// for it, since the picture it became part of answers for it then.
-    pub(crate) fn to_append(&self, ops: &[Op]) -> Option<Arc<Ink>> {
-        let again = self.appended.set(()).is_err();
-        if again {
-            return Some(self.get_or_work_out(ops).clone());
-        }
-        self.ink.get().cloned()
-    }
-}
-
-impl std::fmt::Debug for Kept {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(if self.ink.get().is_some() { "worked out" } else { "not worked out" })
-    }
-}
-
-/// Closes the layer `closed` at `pop`, or at the end of the picture when
-/// it is left open: its push and pop answer for everything it held, and
-/// that counts towards the layer around it.
-fn close(reaches: &mut [Option<Rect>], ends: &mut [usize], open: &mut [Open], closed: Open, pop: Option<usize>) {
-    reaches[closed.push] = closed.held;
-    match pop {
-        Some(pop) => {
-            reaches[pop] = closed.held;
-            ends[closed.push] = pop;
-        }
-        None => ends[closed.push] = ends.len() - 1,
-    }
-    if let Some(outer) = open.last_mut() {
-        outer.held = union(outer.held, closed.held);
-    }
-}
-
-/// `reach` as it lands through the layers it stands in, given outermost
-/// first: from the innermost out each grows it by its filter and cuts it to
-/// its clip.
-fn within_layers<'a>(layers: impl DoubleEndedIterator<Item = &'a Around>, reach: Rect) -> Option<Rect> {
-    let mut reach = reach;
-    for layer in layers.rev() {
-        reach = grow(reach, layer.spread);
-        if let Some(cut) = layer.cut {
-            reach = reach.intersect(cut);
-        }
-    }
-    (reach.x0 < reach.x1 && reach.y0 < reach.y1 || reach.is_nan()).then_some(reach)
+    let [a, b, c, d, _, _] = back.as_coeffs();
+    let largest = |rect: Rect| [rect.x0, rect.y0, rect.x1, rect.y1].iter().fold(0.0_f64, |most, side| most.max(side.abs()));
+    let placed = back.transform_rect_bbox(window);
+    let grown = 1e-12 * (largest(placed) + (a.abs() + b.abs() + c.abs() + d.abs()) * largest(window));
+    if grown.is_finite() { placed.inflate(grown, grown) } else { EVERYWHERE }
 }
 
 #[cfg(test)]
@@ -335,6 +298,8 @@ pub(crate) mod tests {
     use skrifa::MetadataProvider;
     use skrifa::instance::{LocationRef, Size};
     use skrifa::raw::types::F2Dot14;
+
+    use std::borrow::Cow;
 
     use super::*;
     use crate::test_fonts::{self, fonts};
@@ -636,6 +601,33 @@ pub(crate) mod tests {
         differ
     }
 
+    /// The same picture with every recording it holds copied into it, one
+    /// operation after another.
+    pub(crate) fn written_out(picture: &Picture) -> Picture {
+        let mut flat = Picture::new();
+        for op in picture.ops() {
+            flat.record(op.into_owned());
+        }
+        flat
+    }
+
+    /// The index of the pop that closes the layer pushed at `push`, or of the
+    /// last operation where none does.
+    fn closed_at(ops: &[Op], push: usize) -> usize {
+        let mut open = 0;
+        for (index, op) in ops.iter().enumerate().skip(push) {
+            match op {
+                Op::Push(_) => open += 1,
+                Op::Pop => open -= 1,
+                _ => {}
+            }
+            if open == 0 {
+                return index;
+            }
+        }
+        ops.len() - 1
+    }
+
     /// Holds `picture`, drawn at `scale` by `render`, to its rectangles: the
     /// whole picture inks nowhere outside its own, and leaving out any one
     /// operation, or any one layer with what it holds, changes no pixel
@@ -652,13 +644,16 @@ pub(crate) mod tests {
         if let Some(&(x, y)) = inked.iter().find(|&&(x, y)| !touches(whole, x, y, scale)) {
             broken.push(format!("ink at pixel ({x}, {y}) lies outside the whole picture's {whole:?}"));
         }
-        let ink = picture.ink();
-        let ops = picture.ops();
+        // Each operation is held to its own rectangle, those of the
+        // recordings held too, so they are written out in one.
+        let flat = written_out(picture);
+        let ink = flat.ink();
+        let ops: Vec<Op> = flat.ops().map(Cow::into_owned).collect();
         for (index, op) in ops.iter().enumerate() {
             if matches!(op, Op::Pop) {
                 continue;
             }
-            let end = ink.end(index);
+            let end = if matches!(op, Op::Push(_)) { closed_at(&ops, index) } else { index };
             let mut without = Picture::new();
             for (kept, op) in ops.iter().enumerate() {
                 if !(index..=end).contains(&kept) {
@@ -715,50 +710,55 @@ pub(crate) mod tests {
         }
     }
 
-    /// The operations of `picture` a walk inside `within` leaves drawn.
-    fn walked(picture: &Picture, within: Rect) -> Vec<usize> {
-        let mut walk = picture.walk(within);
+    /// Which of the operations of `picture` are drawn within `within`, by
+    /// their places among all of them.
+    fn shown(picture: &Picture, within: Rect) -> Vec<usize> {
+        let mut all = picture.read().enumerate();
+        let mut reading = picture.read_within(within);
         let mut drawn = Vec::new();
-        let mut index = 0;
-        while index < picture.ops().len() {
-            match (&picture.ops()[index], walk.left_out(index)) {
-                (_, Some(last)) => index = last,
-                _ => drawn.push(index),
+        while let Some(item) = reading.shown() {
+            match item {
+                Item::Held(held) => reading.enter(held),
+                Item::Op(op) => {
+                    let same = |(_, (other, at)): &(usize, (&Op, Affine))| {
+                        matches!((op, other), (Op::Pop, Op::Pop)) || std::ptr::eq(op, *other) && *at == reading.placed(op)
+                    };
+                    drawn.push(all.find(same).expect("what is shown is read in order").0);
+                }
             }
-            index += 1;
         }
         drawn
     }
 
-    /// A recording appended again brings its rectangles: missing the
-    /// target it is left out whole, and reaching it each of its operations
-    /// is left out or drawn by its own, moved, grown by the layers around
-    /// it and cut by them, with nothing worked out from the operations it
-    /// became.
+    /// A recording that is held answers with the rectangles it worked out
+    /// once: missing the target it is passed over whole, and reaching it each
+    /// of its operations is passed over or drawn by its own, moved, grown by
+    /// the layers around it and cut by them.
     #[test]
-    fn an_appended_recording_answers_with_the_rectangles_it_brings() {
+    fn a_recording_that_is_held_answers_with_the_rectangles_it_worked_out_once() {
         let square = |picture: &mut Picture, x: f64| {
             picture.fill(&Rect::new(x, 0.0, x + 10.0, 10.0), colour("#ffffff"), Affine::IDENTITY);
         };
         let mut recording = Picture::new();
         square(&mut recording, 0.0);
         square(&mut recording, 100.0);
-        // The second time is the first it is worked out for.
-        Picture::new().append(&recording, Affine::IDENTITY);
+        let worked_out: *const Ink = recording.ink();
 
         let mut picture = Picture::new();
         square(&mut picture, 5.0);
         picture.append(&recording, Affine::translate((500.0, 0.0)));
         picture.append(&recording, Affine::translate((-100.0, 0.0)));
         picture.append(&recording, Affine::scale(0.1));
-        assert!(picture.worked_out().is_none() && recording.worked_out().is_some());
         let within = Rect::new(0.0, 0.0, 50.0, 50.0);
         // The first square; none of the recording to the right; the second
         // square of the one to the left; both of the small one.
-        assert_eq!(walked(&picture, within), [0, 4, 5, 6]);
-        assert!(picture.worked_out().is_none());
+        assert_eq!(shown(&picture, within), [0, 4, 5, 6]);
+        let mut reading = picture.read();
+        while let Some(item) = reading.step() {
+            assert!(matches!(item, Item::Op(_)) || matches!(item, Item::Held(held) if std::ptr::eq(held.recording.ink(), worked_out)));
+        }
 
-        // Appended itself, it brings what was brought to it.
+        // Held itself, it answers for what it holds.
         let mut around = Picture::new();
         around.push(Layer {
             clip: Some(Rect::new(0.0, 0.0, 20.0, 50.0).to_path(0.1)),
@@ -774,6 +774,38 @@ pub(crate) mod tests {
         // left edge, the one that ends three units short of it and the
         // small one that ends two short reach in, and the small one that
         // ends twelve short does not; the last lies wholly to either side.
-        assert_eq!(walked(&around, within), [0, 8, 12, 14, 15]);
+        assert_eq!(shown(&around, within), [0, 8, 12, 14, 15]);
+
+        // Turned a quarter, the squares of what is held lie down the page and
+        // are told apart all the same, for nothing in it has a filter.
+        let mut turned = Picture::new();
+        turned.append(&picture, Affine::rotate(std::f64::consts::FRAC_PI_2) * Affine::translate((-120.0, -30.0)));
+        turned.append(&recording, Affine::translate((40.0, -60.0)) * Affine::rotate(std::f64::consts::FRAC_PI_2));
+        assert_eq!(shown(&turned, within), [8]);
+    }
+
+    /// What is held turned answers no smaller than its ink, and what of it
+    /// is within a blur is drawn: a blur works along the target's axes, past
+    /// what it carries along the recording's own.
+    #[test]
+    fn a_blur_that_is_held_turned_is_told_as_far_as_it_carries_ink_there() {
+        let mut inner = Picture::new();
+        inner.push(Layer { filter: Some(Filter::Blur { sigma: 4.0 }), ..Layer::default() });
+        inner.fill(&Rect::new(0.0, 0.0, 10.0, 10.0), colour("#ffffff"), Affine::IDENTITY);
+        inner.pop();
+        let turn = Affine::translate((60.0, 40.0)) * Affine::rotate(std::f64::consts::FRAC_PI_4);
+        let mut picture = Picture::new();
+        picture.append(&inner, turn);
+        let exact = written_out(&picture).ink_bounds();
+        assert_eq!(picture.ink().reach(0), exact);
+        assert_eq!(picture.ink_bounds(), exact);
+
+        // Beside it a square that lies apart from what is drawn is told so.
+        inner.fill(&Rect::new(200.0, 0.0, 210.0, 10.0), colour("#ffffff"), Affine::IDENTITY);
+        let mut picture = Picture::new();
+        picture.append(&inner, turn);
+        let corner = exact.unwrap();
+        let within = Rect::new(corner.x0, corner.y0, corner.x0 + 1.0, corner.y0 + 1.0);
+        assert_eq!(shown(&picture, within), [0, 1, 2]);
     }
 }

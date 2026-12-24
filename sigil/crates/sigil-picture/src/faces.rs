@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use kurbo::Rect;
+use kurbo::{Affine, Rect};
 use skrifa::color::ColorGlyphFormat;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::metrics::BoundingBox;
@@ -113,8 +113,9 @@ fn in_ems(bounds: BoundingBox, units_per_em: f64) -> Rect {
 /// glyph, grown by a stroke, under the run's transform. At its default
 /// instance a font's own box holds every glyph; elsewhere on its axes each
 /// glyph's outline is read at the run's position on them. A glyph drawn
-/// from something else reaches as far as that and its outline.
-pub(crate) fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
+/// from something else reaches as far as that and its outline. The run is
+/// drawn under `transform`, in place of the one it carries.
+pub(crate) fn glyphs_reach(run: &GlyphRun, transform: Affine) -> Option<Rect> {
     let GlyphRun {
         font,
         size,
@@ -122,7 +123,7 @@ pub(crate) fn glyphs_reach(run: &GlyphRun) -> Option<Rect> {
         glyphs,
         paint: _,
         paint_transform: _,
-        transform,
+        transform: _,
         glyph_transform,
         stroke,
         antialias: _,

@@ -3,12 +3,15 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::sync::Arc;
 
 use kurbo::{Affine, Rect, Shape, Stroke};
 use peniko::{Fill, ImageQuality};
 
-use crate::ink::{Appended, Ink, Kept, Walk};
+use crate::contents::Contents;
 use crate::outlines::outline;
+use crate::recording::{Held, Item, Reading, Recording};
 use crate::replay::on_whole_pixels;
 use crate::{GlyphRun, Image, Layer, Op, Paint};
 
@@ -18,20 +21,18 @@ use crate::{GlyphRun, Image, Layer, Op, Paint};
 /// by appending, compares with `==`, and can be drawn any number of times at
 /// any size by any executor. Recording is cheap; nothing is rasterised until
 /// an executor is asked.
-#[derive(Clone, Debug, Default)]
+///
+/// A copy of a picture, and a picture appended to another, share its
+/// operations until either is drawn into again, which copies them first. A
+/// picture is what its operations are, whichever of them it shares.
+#[derive(Clone, Default, PartialEq)]
 pub struct Picture {
-    ops: Vec<Op>,
-    open_layers: usize,
-    ink: Kept,
-    /// The recordings appended with what they can ink known, in order and
-    /// none inside another. Like `ink` no part of the picture's value:
-    /// operations are only ever added after them.
-    appended: Vec<Appended>,
+    recording: Arc<Recording>,
 }
 
-impl PartialEq for Picture {
-    fn eq(&self, other: &Self) -> bool {
-        self.open_layers == other.open_layers && self.ops == other.ops
+impl fmt::Debug for Picture {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_list().entries(self.ops()).finish()
     }
 }
 
@@ -40,12 +41,26 @@ impl Picture {
         Self::default()
     }
 
-    pub fn ops(&self) -> &[Op] {
-        &self.ops
+    /// Every operation in order, those of the pictures appended among them,
+    /// each carrying the transform it is drawn under. One that is borrowed
+    /// was recorded here, and one that is not stands in a picture appended.
+    pub fn ops(&self) -> impl Iterator<Item = Cow<'_, Op>> {
+        let mut reading = self.read();
+        std::iter::from_fn(move || {
+            let (op, at) = reading.next()?;
+            let appended = reading.outwards().next().is_some();
+            Some(if appended { Cow::Owned(op.at(at)) } else { Cow::Borrowed(op) })
+        })
+    }
+
+    /// How many operations there are, those of the pictures appended among
+    /// them.
+    pub fn len(&self) -> usize {
+        self.recording.count()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.ops.is_empty()
+        self.recording.items().is_empty()
     }
 
     /// A rectangle in the picture's units outside which drawing the picture
@@ -65,39 +80,35 @@ impl Picture {
     ///
     /// It is worked out the first time it is asked and kept until the
     /// picture changes.
-    pub fn ink_bounds(&self) -> Option<kurbo::Rect> {
-        self.ink().whole()
+    pub fn ink_bounds(&self) -> Option<Rect> {
+        self.recording.bounds()
     }
 
-    /// Where each operation can leave ink, worked out once.
-    pub(crate) fn ink(&self) -> &Ink {
-        self.ink.get_or_work_out(&self.ops)
+    /// Reads every operation, with the transform each is drawn under.
+    pub(crate) fn read(&self) -> Reading<'_> {
+        Reading::of(&self.recording)
     }
 
-    /// Where each operation can leave ink, when that was worked out.
+    /// Reads the operations that can leave ink inside `within`.
+    pub(crate) fn read_within(&self, within: Rect) -> Reading<'_> {
+        Reading::within(&self.recording, within)
+    }
+
+    /// Where each thing recorded here can leave ink.
     #[cfg(test)]
-    pub(crate) fn worked_out(&self) -> Option<&Ink> {
-        self.ink.get()
+    pub(crate) fn ink(&self) -> &crate::ink::Ink {
+        self.recording.ink()
     }
 
-    /// The operations walked for what can ink inside `within`. The
-    /// recordings appended with what they can ink known are not worked out
-    /// again.
-    pub(crate) fn walk(&self, within: kurbo::Rect) -> Walk<'_> {
-        match self.ink.get() {
-            None if !self.appended.is_empty() => {
-                let ink = Ink::of(&self.ops, &self.appended);
-                Walk::new(Cow::Owned(ink), &self.appended, within)
-            }
-            _ => Walk::new(Cow::Borrowed(self.ink()), &[], within),
-        }
+    /// What the operations are and name.
+    pub(crate) fn contents(&self) -> &Contents {
+        self.recording.contents()
     }
 
-    /// The operations, to be changed: what was worked out from them is let
-    /// go.
-    fn edit(&mut self) -> &mut Vec<Op> {
-        self.ink = Kept::default();
-        &mut self.ops
+    /// Adds to the end of the operations, copying them first where another
+    /// picture shares them.
+    fn add(&mut self, item: Item) {
+        Arc::make_mut(&mut self.recording).add(item);
     }
 
     pub fn fill(&mut self, shape: &impl Shape, paint: impl Into<Paint>, transform: Affine) {
@@ -111,13 +122,13 @@ impl Picture {
         paint: impl Into<Paint>,
         transform: Affine,
     ) {
-        self.edit().push(Op::Fill {
+        self.add(Item::Op(Op::Fill {
             shape: outline(shape),
             rule,
             paint: paint.into(),
             paint_transform: Affine::IDENTITY,
             transform,
-        });
+        }));
     }
 
     pub fn stroke(
@@ -127,29 +138,29 @@ impl Picture {
         paint: impl Into<Paint>,
         transform: Affine,
     ) {
-        self.edit().push(Op::Stroke {
+        self.add(Item::Op(Op::Stroke {
             shape: outline(shape),
             stroke: stroke.clone(),
             paint: paint.into(),
             paint_transform: Affine::IDENTITY,
             transform,
-        });
+        }));
     }
 
     pub fn glyphs(&mut self, run: GlyphRun) {
         if !run.glyphs.is_empty() {
-            self.edit().push(Op::Glyphs(run));
+            self.add(Item::Op(Op::Glyphs(run)));
         }
     }
 
     pub fn image(&mut self, image: &Image, transform: Affine, opacity: f32) {
-        self.edit().push(Op::Image {
+        self.add(Item::Op(Op::Image {
             image: image.clone(),
             source: None,
             quality: ImageQuality::Medium,
             transform,
             opacity,
-        });
+        }));
     }
 
     /// Shows the part of `image` inside `source`, a rectangle in its
@@ -163,37 +174,31 @@ impl Picture {
         transform: Affine,
         opacity: f32,
     ) {
-        self.edit().push(Op::Image {
+        self.add(Item::Op(Op::Image {
             image: image.clone(),
             source,
             quality,
             transform,
             opacity,
-        });
+        }));
     }
 
     /// Shows the texture an executor is handed under `name` over the
     /// rectangle from the origin to `(width, height)`, under `transform`.
     pub fn surface(&mut self, name: impl Into<String>, width: f64, height: f64, transform: Affine, opacity: f32) {
-        self.edit().push(Op::Surface {
+        self.add(Item::Op(Op::Surface {
             name: name.into(),
             width,
             height,
             transform,
             opacity,
-        });
+        }));
     }
 
     /// The names of the surfaces this picture shows or paints with, each
     /// once, in the order they are first met.
     pub fn surfaces(&self) -> Vec<String> {
-        let mut met = HashSet::new();
-        self.ops
-            .iter()
-            .flat_map(Op::surfaces)
-            .filter(|name| met.insert(name.as_str()))
-            .cloned()
-            .collect()
+        self.contents().surfaces.clone()
     }
 
     /// The names of the surfaces that, with the picture drawn at `scale`,
@@ -203,17 +208,22 @@ impl Picture {
     /// beside others' in one texture. A surface used as a paint is none.
     pub fn surfaces_on_whole_pixels(&self, scale: f64) -> HashSet<String> {
         let mut names: HashMap<&str, bool> = HashMap::new();
-        for op in &self.ops {
-            let whole = if let Op::Surface {
-                width,
-                height,
-                transform,
-                ..
-            } = op
-            {
+        let mut reading = self.read();
+        while let Some(item) = reading.step() {
+            let op = match item {
+                Item::Op(op) => op,
+                Item::Held(held) => {
+                    // One that names no surface has nothing to be asked.
+                    if !held.recording.contents().surfaces.is_empty() {
+                        reading.enter(held);
+                    }
+                    continue;
+                }
+            };
+            let whole = if let Op::Surface { width, height, .. } = op {
                 let fitted = |length: f64| length / (length * scale).ceil();
                 let fitted = Affine::scale_non_uniform(fitted(*width), fitted(*height));
-                on_whole_pixels(Affine::scale(scale) * *transform * fitted)
+                on_whole_pixels(Affine::scale(scale) * reading.placed(op) * fitted)
             } else {
                 false
             };
@@ -234,35 +244,39 @@ impl Picture {
     /// whole, not cut to the rectangle the surface states. A surface used
     /// as a paint is left as it is.
     pub fn with_surfaces<'a>(&self, pictures: impl Fn(&str) -> Option<&'a Picture>) -> Picture {
+        let answered = |contents: &Contents| contents.surfaces.iter().any(|name| pictures(name).is_some());
+        if !answered(self.contents()) {
+            return self.clone();
+        }
         let mut drawn = Picture::new();
-        for op in &self.ops {
-            let Op::Surface {
-                name,
-                transform,
-                opacity,
-                ..
-            } = op
-            else {
-                drawn.ops.push(op.clone());
+        let mut reading = self.read();
+        while let Some(item) = reading.step() {
+            let op = match item {
+                Item::Op(op) => op,
+                Item::Held(held) if answered(held.recording.contents()) => {
+                    reading.enter(held);
+                    continue;
+                }
+                Item::Held(held) => {
+                    drawn.add(Item::Held(reading.outwards().fold(held.clone(), Held::under)));
+                    continue;
+                }
+            };
+            let at = reading.placed(op);
+            let shown = if let Op::Surface { name, opacity, .. } = op { pictures(name).zip(Some(*opacity)) } else { None };
+            let Some((picture, opacity)) = shown else {
+                drawn.add(Item::Op(op.at(at)));
                 continue;
             };
-            let Some(picture) = pictures(name) else {
-                drawn.ops.push(op.clone());
-                continue;
-            };
-            let faded = *opacity != 1.0;
+            let faded = opacity != 1.0;
             if faded {
-                drawn.ops.push(Op::Push(Layer {
-                    opacity: *opacity,
-                    ..Layer::default()
-                }));
+                drawn.push(Layer { opacity, ..Layer::default() });
             }
-            drawn.append(picture, *transform);
+            drawn.append(picture, at);
             if faded {
-                drawn.ops.push(Op::Pop);
+                drawn.pop();
             }
         }
-        drawn.open_layers = self.open_layers;
         drawn
     }
 
@@ -270,10 +284,25 @@ impl Picture {
     /// Every name is read before any is written, so two surfaces can trade
     /// names.
     pub fn rename_surfaces(&mut self, names: &HashMap<String, String>) {
-        for op in self.edit() {
-            for name in op.surfaces_mut() {
-                if let Some(renamed) = names.get(name.as_str()) {
-                    name.clone_from(renamed);
+        let named = |recording: &Recording| recording.contents().surfaces.iter().any(|name| names.contains_key(name));
+        if !named(&self.recording) {
+            return;
+        }
+        // What another picture shares is copied before a name in it is
+        // written, and what names none of them stays shared.
+        let mut waiting = vec![Arc::make_mut(&mut self.recording)];
+        while let Some(recording) = waiting.pop() {
+            for item in recording.rename() {
+                match item {
+                    Item::Op(op) => {
+                        for name in op.surfaces_mut() {
+                            if let Some(renamed) = names.get(name.as_str()) {
+                                name.clone_from(renamed);
+                            }
+                        }
+                    }
+                    Item::Held(held) if named(&held.recording) => waiting.push(Arc::make_mut(&mut held.recording)),
+                    Item::Held(_) => {}
                 }
             }
         }
@@ -286,22 +315,46 @@ impl Picture {
     /// operation whose transform leaves it no size keeps its paint where it
     /// is, and so does a mark of many places.
     pub fn lay_paints(&mut self, first: usize, origin: Affine) {
-        for op in self.ops.iter_mut().skip(first) {
-            // What an operation can ink is the same however its paint lies,
-            // so nothing that was worked out of the picture is let go.
-            let laid = |paint: &Paint, transform: &Affine| {
-                (!matches!(paint, Paint::Solid(_)) && transform.determinant() != 0.0).then(|| transform.inverse() * origin)
-            };
-            match op {
-                Op::Fill { paint, paint_transform, transform, .. } | Op::Stroke { paint, paint_transform, transform, .. } => {
-                    *paint_transform = laid(paint, transform).unwrap_or(*paint_transform);
+        let laid = |paint: &Paint, transform: Affine| {
+            (!matches!(paint, Paint::Solid(_)) && transform.determinant() != 0.0).then(|| transform.inverse() * origin)
+        };
+        let last = self.len().saturating_sub(first);
+        if last == 0 {
+            return;
+        }
+        // Each with the transforms it is held under, innermost first, and
+        // how many of its operations, counted from its end, are laid.
+        let mut waiting = vec![(Arc::make_mut(&mut self.recording), Vec::new(), last)];
+        while let Some((recording, outwards, mut left)) = waiting.pop() {
+            for item in recording.relay().iter_mut().rev() {
+                if left == 0 {
+                    break;
                 }
-                Op::Glyphs(run) => {
-                    if let Some(laid) = laid(&run.paint, &run.transform) {
-                        run.paint_transform = (laid != Affine::IDENTITY).then(|| Box::new(laid));
+                let count = item.count();
+                match item {
+                    Item::Op(op) => {
+                        let at = outwards.iter().fold(op.transform(), |placed, outer: &Affine| *outer * placed);
+                        match op {
+                            Op::Fill { paint, paint_transform, .. } | Op::Stroke { paint, paint_transform, .. } => {
+                                *paint_transform = laid(paint, at).unwrap_or(*paint_transform);
+                            }
+                            Op::Glyphs(run) => {
+                                if let Some(laid) = laid(&run.paint, at) {
+                                    run.paint_transform = (laid != Affine::IDENTITY).then(|| Box::new(laid));
+                                }
+                            }
+                            _ => {}
+                        }
                     }
+                    Item::Held(held) if held.recording.contents().laid => {
+                        // The pops that close it are the last of them.
+                        let within = left.min(count).saturating_sub(held.recording.open_layers());
+                        let outwards = std::iter::once(held.transform).chain(outwards.iter().copied()).collect();
+                        waiting.push((Arc::make_mut(&mut held.recording), outwards, within));
+                    }
+                    Item::Held(_) => {}
                 }
-                _ => {}
+                left = left.saturating_sub(count);
             }
         }
     }
@@ -314,7 +367,7 @@ impl Picture {
             Op::Push(layer) => self.push(layer),
             Op::Pop => self.pop(),
             Op::Glyphs(run) => self.glyphs(run),
-            op => self.edit().push(op),
+            op => self.add(Item::Op(op)),
         }
     }
 
@@ -323,8 +376,7 @@ impl Picture {
     ///
     /// [`pop`]: Picture::pop
     pub fn push(&mut self, layer: Layer) {
-        self.edit().push(Op::Push(layer));
-        self.open_layers += 1;
+        self.add(Item::Op(Op::Push(layer)));
     }
 
     /// Opens a layer that only confines what is drawn to `clip`.
@@ -339,9 +391,8 @@ impl Picture {
     /// Closes the innermost open layer. Closing with none open records
     /// nothing, so a picture's layers always balance.
     pub fn pop(&mut self) {
-        if self.open_layers > 0 {
-            self.edit().push(Op::Pop);
-            self.open_layers -= 1;
+        if self.recording.open_layers() > 0 {
+            self.add(Item::Op(Op::Pop));
         }
     }
 
@@ -349,24 +400,13 @@ impl Picture {
     ///
     /// Layers the other picture left open are closed at the end of what is
     /// appended, so a fragment can never swallow what follows it.
+    ///
+    /// The other picture's operations are shared and none is copied,
+    /// however many there are. Drawing into it afterwards changes nothing
+    /// here.
     pub fn append(&mut self, other: &Picture, transform: Affine) {
-        let start = self.ops.len();
-        match other.ink.to_append(&other.ops) {
-            Some(ink) if other.open_layers == 0 && !other.is_empty() => {
-                self.appended.extend(Appended::new(start, other.ops.len(), ink, transform));
-            }
-            _ => {
-                let nested = other.appended.iter().filter_map(|recording| recording.within(start, transform));
-                self.appended.extend(nested);
-            }
-        }
-        let ops = self.edit();
-        ops.reserve(other.ops.len() + other.open_layers);
-        for op in &other.ops {
-            ops.push(op.transformed(transform));
-        }
-        for _ in 0..other.open_layers {
-            ops.push(Op::Pop);
+        if !other.is_empty() {
+            self.add(Item::Held(Held { recording: Arc::clone(&other.recording), transform }));
         }
     }
 }
@@ -517,10 +557,10 @@ mod tests {
         drawn.stroke(&Rect::new(0.0, 0.0, 9.0, 9.0), &Stroke::new(3.0), rainbow.clone(), Affine::scale_about(3.0, (90.0, -10.0)));
         drawn.glyphs(crate::test_fonts::run(&font, 9.0, Affine::scale(0.0), None));
         drawn.lay_paints(1, origin);
-        assert_eq!(drawn.ops()[0], {
+        assert_eq!(*drawn.ops().next().unwrap(), {
             let mut first = Picture::new();
             first.fill(&Rect::new(0.0, 0.0, 1.0, 1.0), rainbow.clone(), Affine::translate((300.0, 0.0)));
-            first.ops()[0].clone()
+            first.ops().next().unwrap().into_owned()
         });
 
         let mut whole = Picture::new();

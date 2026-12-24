@@ -19,11 +19,11 @@ impl Picture {
     pub fn transcript(&self) -> String {
         let mut text = String::new();
         let mut depth = 0usize;
-        for op in self.ops() {
+        for (op, at) in self.read() {
             if matches!(op, Op::Pop) {
                 depth = depth.saturating_sub(1);
             }
-            line(&mut text, op, depth);
+            line(&mut text, op, at, depth);
             if matches!(op, Op::Push(_)) {
                 depth += 1;
             }
@@ -32,27 +32,29 @@ impl Picture {
     }
 }
 
-/// One operation's line, and under a mark drawn at many places the lines of
+/// The line of one operation drawn under `at`, and under a mark drawn at many places the lines of
 /// the mark.
-fn line(text: &mut String, op: &Op, depth: usize) {
-    let _ = writeln!(text, "{:indent$}{}", "", Transcribed(op), indent = depth * 2);
+fn line(text: &mut String, op: &Op, at: Affine, depth: usize) {
+    let _ = writeln!(text, "{:indent$}{}", "", Transcribed(op, at), indent = depth * 2);
     if let Op::Instances(instances) = op {
         for mark in instances.marks() {
-            line(text, mark, depth + 1);
+            line(text, mark, mark.transform(), depth + 1);
         }
     }
 }
 
-struct Transcribed<'a>(&'a Op);
+/// An operation, and the transform it is drawn under in place of the one it
+/// carries.
+struct Transcribed<'a>(&'a Op, Affine);
 
 impl fmt::Display for Transcribed<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
+        let Self(op, transform) = self;
+        match op {
             Op::Fill {
                 shape,
                 rule,
                 paint,
-                transform,
                 ..
             } => {
                 write!(f, "fill {} {}", Path(shape), Painted(paint))?;
@@ -65,7 +67,6 @@ impl fmt::Display for Transcribed<'_> {
                 shape,
                 stroke,
                 paint,
-                transform,
                 ..
             } => write!(
                 f,
@@ -99,7 +100,7 @@ impl fmt::Display for Transcribed<'_> {
                 if !run.antialias {
                     f.write_str(" not antialiased")?;
                 }
-                write!(f, "{}", Placed(&run.transform))
+                write!(f, "{}", Placed(transform))
             }
             Op::BlurredRect {
                 rect,
@@ -108,7 +109,7 @@ impl fmt::Display for Transcribed<'_> {
                 color,
                 within,
                 inverted,
-                transform,
+                transform: _,
             } => {
                 write!(
                     f,
@@ -133,8 +134,8 @@ impl fmt::Display for Transcribed<'_> {
                 image,
                 source,
                 quality,
-                transform,
                 opacity,
+                transform: _,
             } => {
                 write!(f, "image {}x{}", image.width(), image.height())?;
                 if let Some(source) = source {
@@ -151,8 +152,8 @@ impl fmt::Display for Transcribed<'_> {
                 name,
                 width,
                 height,
-                transform,
                 opacity,
+                transform: _,
             } => {
                 write!(f, "surface {name} {} by {}", Number(*width), Number(*height))?;
                 if *opacity != 1.0 {
@@ -161,6 +162,7 @@ impl fmt::Display for Transcribed<'_> {
                 write!(f, "{}", Placed(transform))
             }
             Op::Instances(instances) => {
+                let instances = &instances.at(*transform);
                 write!(f, "instances {}", instances.len())?;
                 if let Some(reach) = instances.reach() {
                     let [left, top, right, bottom] = [reach.x0, reach.y0, reach.x1, reach.y1].map(Number);
@@ -211,7 +213,7 @@ impl fmt::Display for Transcribed<'_> {
                     )?,
                     None => {}
                 }
-                write!(f, "{}", Placed(&layer.transform))
+                write!(f, "{}", Placed(transform))
             }
             Op::Pop => f.write_str("end"),
         }

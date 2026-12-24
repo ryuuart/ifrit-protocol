@@ -22,41 +22,42 @@ const GLYPH: f64 = 8.0;
 pub(super) fn at_most(picture: &Picture, surface: Affine, size: (f64, f64), most: f64) -> bool {
     let target = Rect::new(0.0, 0.0, size.0, size.1);
     let mut left = most;
-    picture.ops().iter().all(|op| {
-        left -= handed(op, surface, target);
+    picture.read().all(|(op, at)| {
+        left -= handed(op, at, surface, target);
         left >= 0.0
     })
 }
 
-fn handed(op: &Op, surface: Affine, target: Rect) -> f64 {
+/// What drawing `op` under `at`, in place of the transform it carries, hands
+/// over.
+fn handed(op: &Op, at: Affine, surface: Affine, target: Rect) -> f64 {
     // An outline crosses the box around it about as often as it has pairs
     // of points, each time over no more than the box's two sides, and
     // covers no pixel twice.
-    let outlined = |shape: &BezPath, grown: f64, transform: &Affine| {
-        let shown = (surface * *transform).transform_rect_bbox(shape.control_box().inflate(grown, grown));
+    let outlined = |shape: &BezPath, grown: f64| {
+        let shown = (surface * at).transform_rect_bbox(shape.control_box().inflate(grown, grown));
         let shown = shown.intersect(target);
         let turns = shape.elements().len().div_ceil(2) as f64;
         (ALONG * turns * (shown.width() + shown.height())).min(shown.area())
     };
     match op {
-        Op::Fill { shape, transform, .. } => outlined(shape, 0.0, transform),
+        Op::Fill { shape, .. } => outlined(shape, 0.0),
         // A stroke has an edge on either side.
-        Op::Stroke { shape, stroke, transform, .. } => 2.0 * outlined(shape, stroke.width, transform),
+        Op::Stroke { shape, stroke, .. } => 2.0 * outlined(shape, stroke.width),
         Op::Glyphs(run) => {
-            let em = f64::from(run.size) * (surface * run.transform).determinant().abs().sqrt();
+            let em = f64::from(run.size) * (surface * at).determinant().abs().sqrt();
             run.glyphs.len() as f64 * (ALONG * GLYPH * em).min(em * em)
         }
-        Op::Push(layer) => layer.clip.as_ref().map_or(0.0, |clip| outlined(clip, 0.0, &layer.transform)),
-        Op::BlurredRect { within, transform, .. } => {
-            within.as_ref().map_or(0.0, |within| outlined(within, 0.0, transform))
-        }
-        Op::Instances(instances) => instances
-            .places()
-            .map(|place| {
+        Op::Push(layer) => layer.clip.as_ref().map_or(0.0, |clip| outlined(clip, 0.0)),
+        Op::BlurredRect { within, .. } => within.as_ref().map_or(0.0, |within| outlined(within, 0.0)),
+        Op::Instances(instances) => {
+            let instances = instances.at(at);
+            let at_place = |place| {
                 let marks = instances.marks().iter().map(|mark| instances.mark_at(mark, &place));
-                marks.map(|(mark, placed)| handed(&mark, surface * placed, target)).sum::<f64>()
-            })
-            .sum(),
+                marks.map(|(mark, placed)| handed(&mark, mark.transform(), surface * placed, target)).sum::<f64>()
+            };
+            instances.places().map(at_place).sum()
+        }
         Op::Image { .. } | Op::Surface { .. } | Op::Pop => 0.0,
     }
 }

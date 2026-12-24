@@ -15,6 +15,7 @@ mod alone;
 mod compare;
 pub mod cpu;
 mod clip_mark;
+mod contents;
 mod faces;
 mod filters;
 mod gradients;
@@ -27,6 +28,7 @@ mod op;
 mod outlines;
 mod picture;
 mod reach;
+mod recording;
 mod replay;
 mod strikes;
 mod subpaths;
@@ -36,6 +38,8 @@ mod test_extremes;
 mod test_fonts;
 #[cfg(test)]
 mod test_glyph_edges;
+#[cfg(test)]
+mod test_sharing;
 mod tiers;
 mod transcript;
 

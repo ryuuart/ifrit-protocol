@@ -136,28 +136,29 @@ pub(crate) fn stroke_reach(stroke: &Stroke) -> f64 {
     width.abs() / 2.0 * corner + STROKE_TOLERANCE
 }
 
-/// Where one operation can leave ink drawn on its own, outside any layer.
-/// A push and a pop leave none of their own.
-pub(crate) fn own_reach(op: &Op) -> Option<Rect> {
+/// Where one operation can leave ink drawn on its own under `transform`, in
+/// place of the one it carries, outside any layer. A push and a pop leave
+/// none of their own.
+pub(crate) fn own_reach(op: &Op, transform: Affine) -> Option<Rect> {
     match op {
         Op::Fill {
             shape,
             rule: _,
             paint: _,
             paint_transform: _,
-            transform,
+            transform: _,
         } => control_box(shape).map(|shape| transform.transform_rect_bbox(shape)),
         Op::Stroke {
             shape,
             stroke,
             paint: _,
             paint_transform: _,
-            transform,
+            transform: _,
         } => {
             let grown = stroke_reach(stroke);
             control_box(shape).map(|shape| transform.transform_rect_bbox(shape.inflate(grown, grown)))
         }
-        Op::Glyphs(run) => faces::glyphs_reach(run),
+        Op::Glyphs(run) => faces::glyphs_reach(run, transform),
         Op::BlurredRect {
             rect,
             radius: _,
@@ -165,7 +166,7 @@ pub(crate) fn own_reach(op: &Op) -> Option<Rect> {
             color: _,
             within,
             inverted,
-            transform,
+            transform: _,
         } => {
             let rect = rect.abs();
             let local = match (within.as_ref().and_then(control_box), inverted) {
@@ -185,7 +186,7 @@ pub(crate) fn own_reach(op: &Op) -> Option<Rect> {
             image,
             source,
             quality: _,
-            transform,
+            transform: _,
             opacity: _,
         } => image.shown(*source).map(|(shown, corner)| {
             transform.transform_rect_bbox(shown - corner)
@@ -194,10 +195,10 @@ pub(crate) fn own_reach(op: &Op) -> Option<Rect> {
             name: _,
             width,
             height,
-            transform,
+            transform: _,
             opacity: _,
         } => Some(transform.transform_rect_bbox(Rect::new(0.0, 0.0, *width, *height).abs())),
-        Op::Instances(instances) => instances.reach(),
+        Op::Instances(instances) => instances.at(transform).reach(),
         Op::Push(_) | Op::Pop => None,
     }
 }

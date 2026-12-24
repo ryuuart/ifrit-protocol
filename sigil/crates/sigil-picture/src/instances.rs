@@ -86,7 +86,8 @@ impl Instances {
         strokes: Option<Vec<Color>>,
         transform: Affine,
     ) -> Result<Self> {
-        for op in mark.ops() {
+        let marks: Vec<Op> = mark.ops().map(Cow::into_owned).collect();
+        for op in &marks {
             if matches!(op, Op::Push(_) | Op::Pop) || matches!(op, Op::Instances(inner) if inner.blend().is_some()) {
                 return Err(Error::new("a mark drawn at many places holds no layer: open one around them all"));
             }
@@ -106,7 +107,7 @@ impl Instances {
             }
         }
         Ok(Self {
-            marks: Arc::from(mark.ops()),
+            marks: Arc::from(marks),
             places: Arc::from(places),
             fills: fills.map(Arc::from),
             strokes: strokes.map(Arc::from),
@@ -170,6 +171,12 @@ impl Instances {
         }
         self.blend = blend;
         Ok(self)
+    }
+
+    /// The same placed by `transform` in place of its own. The lists are
+    /// shared.
+    pub(crate) fn at(&self, transform: Affine) -> Self {
+        Self { transform, ..self.clone() }
     }
 
     /// The operations drawn at each place, none of them a layer's.
@@ -285,7 +292,7 @@ impl Instances {
 
     /// Where the mark can leave ink, in its own units.
     pub(crate) fn mark_reach(&self) -> Option<Rect> {
-        self.marks.iter().fold(None, |whole, op| union(whole, own_reach(op)))
+        self.marks.iter().fold(None, |whole, op| union(whole, own_reach(op, op.transform())))
     }
 
     /// Where the mark can leave ink at `place`, in the units the whole
@@ -296,7 +303,7 @@ impl Instances {
         }
         self.marks.iter().fold(None, |whole, mark| {
             let (mark, placed) = self.mark_at(mark, place);
-            union(whole, own_reach(&mark).map(|reach| placed.transform_rect_bbox(reach)))
+            union(whole, own_reach(&mark, mark.transform()).map(|reach| placed.transform_rect_bbox(reach)))
         })
     }
 
@@ -349,7 +356,7 @@ mod tests {
             single.fill(&square, fill, outer * place);
             single.stroke(&square, &stroke, ink("white"), outer * place);
         }
-        assert_eq!(many.ops().len(), 1);
+        assert_eq!(many.len(), 1);
         assert_eq!(many.ink_bounds(), single.ink_bounds());
         let drawn = |picture: &Picture| cpu::render(picture, 140.0, 60.0, &cpu::Options::default()).unwrap();
         assert_eq!(drawn(&many), drawn(&single));

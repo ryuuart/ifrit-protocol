@@ -12,6 +12,23 @@ where that is not the face's default, so two weights or two optical sizes
 read apart. Everything that draws ends as a picture: a graphics' strokes, a
 typeset paragraph, a painted page.
 
+`append` records another picture inside this one, under a transform, by
+reference: the operations are shared, so appending costs the same whatever
+the other picture holds, and so does letting go of what it was appended to.
+What a picture is does not depend on it. `ops()`, `len()`, `==`,
+`transcript()` and every pixel are those of the picture with everything it
+holds written out in place, to any depth; two pictures that hold the same
+one in the same place are found equal there without reading it. A picture
+drawn into while another shares its operations copies them first, so what
+was appended stays as it was, and so do both when a surface in one is
+renamed or its paints are laid otherwise. A picture and its copy share
+their operations the same way.
+
+What a reader asks of the operations is worked out the first time it is
+asked and kept with them, for every picture that holds them, until they
+change: where each can leave ink, which surfaces they name, how many glyphs
+there are and what their layers do.
+
 Geometry and brushes are `kurbo`'s and `peniko`'s, re-exported, so a
 caller spells one vocabulary. A `Layer` groups what is drawn inside it
 and composites the group as one: clipped, faded, blended, or under a
@@ -93,16 +110,18 @@ the ink and may be larger:
   and the like) reaches its whole clip.
 
 Each operation's rectangle is worked out in the layers it stands in, the
-first time anything asks, and kept with the picture until it changes, so
-asking again costs nothing. A recording appended to a picture, neither
-turned nor skewed, brings its rectangles with it when they are known,
-and they are worked out for it the second time it is appended: the
-device then passes over one that misses its target by a single test, and
-tests the operations of one that does not by the rectangles they had,
-placed as the recording is, with none worked out again however many
-pictures it is appended to. `ink_bounds()` still answers from every
-operation. Each kind of operation, filter and
-composition is named where the rectangles are worked out, so one added
+first time anything asks, and kept with the operations until they change.
+A picture that is held in another keeps its own in its own units, and
+answers in the other with the one around them all: the device passes over
+one that misses its target by a single test, and tests what is in one that
+does not by the rectangles it keeps, with the target laid in its units,
+however many pictures hold it and wherever. A blur or a shadow works along
+the target's axes, so in a picture that is held turned or skewed what stands
+in a filtered layer is drawn wherever it lies, unless the picture misses the
+target whole. `ink_bounds()` answers from every operation, each under the
+transform it is drawn by, since the box round a box that was turned is
+larger than the one round what turned in it. Each kind of operation, filter
+and composition is named where the rectangles are worked out, so one added
 without an answer does not compile.
 
 `Picture::alone(scale)` answers what the picture drawn alone into a
@@ -176,8 +195,8 @@ beneath where the mark is not is refused. `with_opacities` fades the images a ma
 shows, place by place, `with_tints` multiplies all that a mark paints by a colour, and
 `with_even_strokes` has a place move a stroke's
 outline and leave its width as it is, which is how lines of any length
-are one mark. The lists are shared: a picture appended
-to another copies none of them. A mark may be filled or stroked with a
+are one mark. The lists are shared by every copy of the operation. A mark that
+holds pictures appended to it has them written out, once. A mark may be filled or stroked with a
 surface, which stays where the whole operation is placed, so that each mark
 is a window onto the one texture. It holds no layer and shows no surface as
 an operation of its own, which `Instances::new` refuses, and a device leaves
@@ -255,6 +274,15 @@ image libraries hand pixels in.
   stops at 0 do the like before 10. A test should assert the outer colour a
   little beyond either end, on both executors. Until then stand the inner
   stop a little within the end, as at 0.9999.
+- `cpu::render` panics, inside the renderer it stands on, on what is painted
+  with an image that repeats under a transform that all but flattens it: a
+  rectangle 50 by 60 under `[1, 1, 1, 1 + 1e-9, 30, 0]` asks for a pixel the
+  image does not have. It was evidently meant to be drawn as the sliver it
+  is, as it is with an image that reflects or carries its edge on. A test
+  should assert that it is drawn, at both precisions.
+- How much a picture hands the device, which chooses the renderer for light
+  ones, is added up from every operation until it is too much, those of
+  pictures it holds and those off the target too.
 - A sweep that repeats or reflects is handed to the executors as it is
   given, so one that runs backwards shows its first colour alone.
 - A surface is at most 65,408 pixels a side on the CPU, and as large as

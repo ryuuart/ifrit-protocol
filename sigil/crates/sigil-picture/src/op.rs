@@ -274,23 +274,104 @@ impl Op {
         }
     }
 
-    /// This operation under `outer`, laid over the transform it carries.
-    pub(crate) fn transformed(&self, outer: Affine) -> Op {
+    /// The transform this operation carries; a pop has none.
+    pub(crate) fn transform(&self) -> Affine {
+        match self {
+            Op::Fill { transform, .. }
+            | Op::Stroke { transform, .. }
+            | Op::Image { transform, .. }
+            | Op::Surface { transform, .. }
+            | Op::BlurredRect { transform, .. } => *transform,
+            Op::Glyphs(run) => run.transform,
+            Op::Instances(instances) => instances.transform,
+            Op::Push(layer) => layer.transform,
+            Op::Pop => Affine::IDENTITY,
+        }
+    }
+
+    /// This operation carrying the transform `at` in place of its own.
+    pub(crate) fn at(&self, at: Affine) -> Op {
         let mut op = self.clone();
         match &mut op {
             Op::Fill { transform, .. }
             | Op::Stroke { transform, .. }
             | Op::Image { transform, .. }
             | Op::Surface { transform, .. }
-            | Op::BlurredRect { transform, .. } => {
-                *transform = outer * *transform;
-            }
-            Op::Glyphs(run) => run.transform = outer * run.transform,
-            Op::Instances(instances) => instances.transform = outer * instances.transform,
-            Op::Push(layer) => layer.transform = outer * layer.transform,
+            | Op::BlurredRect { transform, .. } => *transform = at,
+            Op::Glyphs(run) => run.transform = at,
+            Op::Instances(instances) => instances.transform = at,
+            Op::Push(layer) => layer.transform = at,
             Op::Pop => {}
         }
         op
+    }
+
+    /// Whether this operation drawn under `at` is `other` drawn under
+    /// `other_at`: whether they are equal but for the transforms they carry,
+    /// and those they are drawn under are. Every field is named, so that one
+    /// added later does not compile until it is compared.
+    pub(crate) fn drawn_as(&self, at: Affine, other: &Op, other_at: Affine) -> bool {
+        if at != other_at {
+            return false;
+        }
+        match (self, other) {
+            (
+                Op::Fill { shape, rule, paint, paint_transform, transform: _ },
+                Op::Fill { shape: other_shape, rule: other_rule, paint: other_paint, paint_transform: other_laid, transform: _ },
+            ) => (shape, rule, paint, paint_transform) == (other_shape, other_rule, other_paint, other_laid),
+            (
+                Op::Stroke { shape, stroke, paint, paint_transform, transform: _ },
+                Op::Stroke { shape: other_shape, stroke: other_stroke, paint: other_paint, paint_transform: other_laid, transform: _ },
+            ) => (shape, stroke, paint, paint_transform) == (other_shape, other_stroke, other_paint, other_laid),
+            (Op::Glyphs(run), Op::Glyphs(other)) => {
+                let GlyphRun { font, size, coords, glyphs, paint, paint_transform, transform: _, glyph_transform, stroke, antialias } = run;
+                (font, size, coords, glyphs) == (&other.font, &other.size, &other.coords, &other.glyphs)
+                    && (paint, paint_transform, glyph_transform) == (&other.paint, &other.paint_transform, &other.glyph_transform)
+                    && (stroke, antialias) == (&other.stroke, &other.antialias)
+            }
+            (
+                Op::BlurredRect { rect, radius, sigma, color, within, inverted, transform: _ },
+                Op::BlurredRect {
+                    rect: other_rect,
+                    radius: other_radius,
+                    sigma: other_sigma,
+                    color: other_color,
+                    within: other_within,
+                    inverted: other_inverted,
+                    transform: _,
+                },
+            ) => {
+                (rect, radius, sigma) == (other_rect, other_radius, other_sigma)
+                    && (color, within, inverted) == (other_color, other_within, other_inverted)
+            }
+            (
+                Op::Image { image, source, quality, transform: _, opacity },
+                Op::Image { image: other_image, source: other_source, quality: other_quality, transform: _, opacity: other_opacity },
+            ) => (image, source, quality, opacity) == (other_image, other_source, other_quality, other_opacity),
+            (
+                Op::Surface { name, width, height, transform: _, opacity },
+                Op::Surface { name: other_name, width: other_width, height: other_height, transform: _, opacity: other_opacity },
+            ) => (name, width, height, opacity) == (other_name, other_width, other_height, other_opacity),
+            (Op::Instances(instances), Op::Instances(other)) => instances.at(at) == other.at(at),
+            (Op::Push(layer), Op::Push(other)) => {
+                let Layer { clip, clip_rule, transform: _, blend, opacity, filter } = layer;
+                (clip, clip_rule, blend) == (&other.clip, &other.clip_rule, &other.blend)
+                    && (opacity, filter) == (&other.opacity, &other.filter)
+            }
+            (Op::Pop, Op::Pop) => true,
+            (
+                Op::Fill { .. }
+                | Op::Stroke { .. }
+                | Op::Glyphs(_)
+                | Op::BlurredRect { .. }
+                | Op::Image { .. }
+                | Op::Surface { .. }
+                | Op::Instances(_)
+                | Op::Push(_)
+                | Op::Pop,
+                _,
+            ) => false,
+        }
     }
 }
 
@@ -298,9 +379,9 @@ impl Op {
 mod tests {
     use super::{GlyphRun, Op};
 
-    /// Every operation of every picture takes the room of the largest, and
-    /// appending one picture to another copies each, so a field few
-    /// operations use is boxed rather than widening them all.
+    /// Every operation of every picture takes the room of the largest, so a
+    /// field few operations use is boxed rather than widening them all, and
+    /// a recording that is held takes no more.
     #[test]
     fn an_operation_is_no_larger_than_its_largest_was() {
         assert!(
@@ -309,5 +390,6 @@ mod tests {
             std::mem::size_of::<Op>(),
             std::mem::size_of::<GlyphRun>(),
         );
+        assert_eq!(std::mem::size_of::<crate::recording::Item>(), std::mem::size_of::<Op>());
     }
 }

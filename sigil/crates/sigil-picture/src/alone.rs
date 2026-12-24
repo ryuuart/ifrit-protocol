@@ -3,9 +3,8 @@
 //! where it has to start, and what drawing the picture costs the device.
 
 use kurbo::Rect;
-use peniko::{BlendMode, Mix};
 
-use crate::{Op, Picture};
+use crate::Picture;
 
 /// A picture as a texture of its own holds it, at one number of pixels a
 /// unit.
@@ -50,33 +49,8 @@ impl Picture {
     /// - it shows a surface, whose pixels it does not hold;
     /// - its ink has no bounds.
     pub fn alone(&self, scale: f64) -> Option<Alone> {
-        let (mut depth, mut filtered, mut mixed, mut glyphs) = (0_usize, false, false, 0);
-        for op in self.ops() {
-            match op {
-                Op::Push(layer) => {
-                    if layer.blend != BlendMode::default() && depth == 0 {
-                        return None;
-                    }
-                    mixed |= layer.blend.mix != Mix::Normal;
-                    filtered |= layer.filter.is_some();
-                    depth += 1;
-                }
-                Op::Pop => depth = depth.saturating_sub(1),
-                Op::Glyphs(run) => glyphs += run.glyphs.len(),
-                Op::Instances(instances) => {
-                    if let Some(blend) = instances.blend() {
-                        if depth == 0 {
-                            return None;
-                        }
-                        mixed |= blend.mix != Mix::Normal;
-                    }
-                    let of_one = instances.marks().iter().map(|op| if let Op::Glyphs(run) = op { run.glyphs.len() } else { 0 });
-                    glyphs += of_one.sum::<usize>() * instances.len();
-                }
-                Op::Fill { .. } | Op::Stroke { .. } | Op::BlurredRect { .. } | Op::Image { .. } | Op::Surface { .. } => {}
-            }
-        }
-        if filtered && mixed || !self.surfaces().is_empty() {
+        let contents = self.contents();
+        if contents.blends_beneath || contents.filtered && contents.mixed || !contents.surfaces.is_empty() {
             return None;
         }
         let Some(ink) = self.ink_bounds() else {
@@ -86,11 +60,11 @@ impl Picture {
         if !covers.is_finite() {
             return None;
         }
-        let operations = self.ops().iter().map(Op::operations).sum::<usize>() as f64;
+        let operations = contents.operations as f64;
         Some(Alone {
             covers,
-            corner: if filtered { GROUP } else { 1 },
-            cost: glyphs as f64 + operations / OPERATIONS + (operations * covers.area()).sqrt() / SIDE,
+            corner: if contents.filtered { GROUP } else { 1 },
+            cost: contents.glyphs as f64 + operations / OPERATIONS + (operations * covers.area()).sqrt() / SIDE,
         })
     }
 }
@@ -98,7 +72,7 @@ impl Picture {
 #[cfg(test)]
 mod tests {
     use kurbo::Affine;
-    use peniko::Compose;
+    use peniko::{BlendMode, Compose, Mix};
     use sigil_core::Color;
 
     use super::*;

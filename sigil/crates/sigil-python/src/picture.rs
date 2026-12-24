@@ -731,7 +731,7 @@ impl Picture {
     }
 
     fn __len__(&self) -> usize {
-        self.inner.ops().len()
+        self.inner.len()
     }
 
     fn __eq__(&self, other: &Self) -> bool {

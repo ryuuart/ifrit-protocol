@@ -16,8 +16,8 @@ use peniko::Fill;
 use vello_common::filter::FilterData;
 use vello_common::filter_effects::Filter;
 
-use crate::Op;
-use crate::ink::Ink;
+use crate::ink;
+use crate::recording::Reading;
 
 /// How far a mark reaches either way from its middle, in pixels: over a
 /// whole tile of four on every side of the clip's edge.
@@ -105,7 +105,7 @@ fn overlap(one: Rect, other: Rect) -> Rect {
     )
 }
 
-/// The mark of a layer that `held` starts with the operations of, a
+/// The mark of a layer whose operations `held` goes on with, a
 /// rectangle in pixels of the target. `clip` is filled by `rule` and stands
 /// under `placed`, and what the layer holds under `surface`. `None` where the clip leaves nothing of
 /// `confines`.
@@ -113,13 +113,12 @@ pub(crate) fn clip_mark(
     clip: &BezPath,
     rule: Fill,
     placed: Affine,
-    held: &[Op],
+    held: Reading<'_>,
     surface: Affine,
     confines: &Confines<'_>,
 ) -> Option<Rect> {
     let confines = confines.innermost()?;
-    let ink = Ink::of(&held[..end(held)], &[]).whole();
-    let near = ink
+    let near = ink::bounds(held)
         .map(|ink| surface.transform_rect_bbox(ink))
         .filter(Rect::is_finite)
         .map_or(confines, |ink| overlap(confines, ink));
@@ -144,21 +143,6 @@ pub(crate) fn clip_mark(
         return mark(middle);
     }
     nearest.and_then(|(_, at)| mark(at))
-}
-
-/// The index of the pop that closes the layer `held` starts with the
-/// operations of, or their number where it is left open.
-pub(crate) fn end(held: &[Op]) -> usize {
-    let mut open = 0_usize;
-    for (index, op) in held.iter().enumerate() {
-        match op {
-            Op::Push(_) => open += 1,
-            Op::Pop if open == 0 => return index,
-            Op::Pop => open -= 1,
-            _ => {}
-        }
-    }
-    held.len()
 }
 
 /// The straight edges of an outline whose curves are flattened to a quarter

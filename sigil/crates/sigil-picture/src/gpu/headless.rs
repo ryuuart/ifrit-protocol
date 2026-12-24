@@ -881,7 +881,7 @@ mod tests {
         picture.pop();
         // Drawn: across the target's edge.
         picture.fill(&Rect::new(150.0, 100.0, 170.0, 130.0), ink, Affine::IDENTITY);
-        assert_eq!(picture.ops().len(), 28);
+        assert_eq!(picture.len(), 28);
 
         let glow = texture(&headless, 1, 1, &[255, 0, 255, 255]);
         let surfaces = HashMap::from([("glow".to_owned(), glow)]);
@@ -900,11 +900,11 @@ mod tests {
         }
     }
 
-    /// A picture drawn by the rectangles its appended recordings bring has
+    /// A picture drawn by the rectangles the recordings it holds worked out has
     /// the pixels of one drawn with nothing left out, whatever they hold
     /// and however they are placed, and it leaves some of them out.
     #[test]
-    fn a_recording_drawn_by_the_rectangles_it_brings_changes_no_pixel() {
+    fn a_recording_drawn_by_the_rectangles_it_worked_out_changes_no_pixel() {
         use crate::ink::tests::{HEIGHT, SURFACE, WIDTH, specimens};
         let Ok(mut headless) = Headless::new() else {
             eprintln!("skipped: this machine offers no graphics adapter");
@@ -939,6 +939,48 @@ mod tests {
                 assert!(left_out == everything, "{name}: {:?}", compare(&everything, &left_out));
             }
         }
+    }
+
+    /// A picture that holds others is drawn by the rectangles they worked
+    /// out as one they are copied into is drawn with nothing left out, and
+    /// hands the device as much.
+    #[test]
+    fn a_picture_that_holds_another_is_drawn_as_one_it_is_copied_into() {
+        use crate::gpu::uploads;
+        use crate::test_sharing::{HEIGHT, SURFACES, WIDTH, pairs};
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let pixels = |by: u8| (0..4 * 4).flat_map(|index| [index * by, 255 - index * by, 128, 200]).collect::<Vec<u8>>();
+        let surfaces: HashMap<String, wgpu::TextureView> = SURFACES
+            .into_iter()
+            .zip([16, 9, 5])
+            .map(|(name, by)| (name.to_owned(), texture(&headless, 4, 4, &pixels(by))))
+            .collect();
+        let (mut passed_over, mut inked) = (0, 0);
+        for (picture, flat) in pairs(true) {
+            let mut draw = |picture: &Picture, leaves_out: bool, scale: f64| {
+                headless.rasteriser.leaves_out = leaves_out;
+                let image = headless.render_showing(picture, WIDTH, HEIGHT, scale, None, &surfaces).unwrap();
+                (image, headless.rasteriser.drawn)
+            };
+            for scale in [1.0, 1.5] {
+                let (everything, all) = draw(&flat, false, scale);
+                for leaves_out in [false, true] {
+                    let (drawn, some) = draw(&picture, leaves_out, scale);
+                    assert!(drawn == everything, "{:?}\n{}", compare(&everything, &drawn), picture.transcript());
+                    assert!(if leaves_out { some <= all } else { some == all }, "{some} of {all}");
+                    passed_over += all - some;
+                }
+                inked += usize::from(everything.rgba8().iter().any(|channel| *channel != 0));
+            }
+            for most in [10.0, 1e3, 1e4, 1e5] {
+                let light = |picture| uploads::at_most(picture, Affine::scale(1.5), (WIDTH, HEIGHT), most);
+                assert_eq!(light(&picture), light(&flat));
+            }
+        }
+        assert!(passed_over > 200 && inked > 150, "{passed_over} passed over, {inked} drew something");
     }
 
     /// A surface that lies beside others in one texture is drawn as from a

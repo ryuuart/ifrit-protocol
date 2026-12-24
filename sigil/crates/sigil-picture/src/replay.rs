@@ -24,6 +24,7 @@ use crate::clip_mark::{self, Confines};
 use crate::filters::Surround;
 use crate::ink::apart;
 use crate::instances::{Instances, Place, Repainted};
+use crate::recording::Item;
 use crate::tiers::tiers;
 use crate::{GlyphRun, Op, Paint, Picture, faces, outlines};
 
@@ -180,29 +181,29 @@ pub(crate) fn replay(
     within: Option<Rect>,
     mut surround: Surround,
 ) -> Drawn {
-    let ops = picture.ops();
-    let mut walk = within.map(|within| picture.walk(within));
+    let mut reading = match within {
+        Some(within) => picture.read_within(within),
+        None => picture.read(),
+    };
     let mut drawn = Drawn {
         operations: 0,
         filtered_replacing: false,
     };
     let mut confines = target.marks_clips_within().map(Confines::new);
     let mut open = 0_usize;
-    let mut index = 0;
-    while index < ops.len() {
-        let op = &ops[index];
-        // A pop is reached only when its push was drawn.
-        if let Some(walk) = &mut walk
-            && !matches!(op, Op::Pop)
-            && let Some(last) = walk.left_out(index)
-        {
-            index = last + 1;
-            continue;
-        }
-        index += 1;
+    while let Some(item) = reading.shown() {
+        let op = match item {
+            Item::Op(op) => op,
+            Item::Held(held) => {
+                reading.enter(held);
+                continue;
+            }
+        };
+        let at = reading.placed(op);
         drawn.operations += 1;
         match op {
             Op::Instances(instances) => {
+                let instances = &instances.at(at);
                 // Outside every layer a mark that cannot reach `within`
                 // changes nothing there; inside one a filter could carry it in.
                 let seen = within.filter(|_| open == 0);
@@ -217,15 +218,14 @@ pub(crate) fn replay(
                 }
             }
             Op::Push(layer) => {
-                let placed = surface * layer.transform;
+                let placed = surface * at;
                 let clip = layer.clip.as_ref().map(|clip| outlines::confining(clip, placed));
                 let blend = (layer.blend != BlendMode::default()).then_some(layer.blend);
                 let mut mark = None;
                 if let (Some(_), Some(clip), Some(confines)) = (blend, &clip, &confines) {
-                    let held = &ops[index..];
-                    mark = clip_mark::clip_mark(clip, layer.clip_rule, placed, held, surface, confines);
+                    mark = clip_mark::clip_mark(clip, layer.clip_rule, placed, reading.clone(), surface, confines);
                     if mark.is_none() {
-                        index += clip_mark::end(held) + 1;
+                        reading.leave_layer();
                         continue;
                     }
                 }
@@ -255,7 +255,7 @@ pub(crate) fn replay(
                 }
                 open = open.saturating_sub(1);
             }
-            op => draw(op, surface, Repainted::default(), target),
+            op => draw(op, at, surface, Repainted::default(), target),
         }
     }
     for _ in 0..open {
@@ -284,35 +284,36 @@ fn blended(instances: &Instances, blend: BlendMode, places: &[Place], surface: A
 fn marks_at(instances: &Instances, place: &Place, surface: Affine, repainted: Repainted, target: &mut impl Target) {
     for mark in instances.marks() {
         let (mark, placed) = instances.mark_at(mark, place);
-        draw(&mark, surface * placed, repainted.or(place.repainted), target);
+        draw(&mark, mark.transform(), surface * placed, repainted.or(place.repainted), target);
     }
 }
 
-/// Draws one operation under `surface`, `repainted` standing in place of its
-/// paint and its tint multiplying whichever paints it. A layer's push and
-/// pop are the walk's to draw, and draw nothing here.
-fn draw(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target) {
+/// Draws one operation under `at`, in place of the transform it carries, and
+/// then `surface`, `repainted` standing in place of its paint and its tint
+/// multiplying whichever paints it. A layer's push and pop are the walk's to
+/// draw, and draw nothing here.
+fn draw(op: &Op, at: Affine, surface: Affine, repainted: Repainted, target: &mut impl Target) {
     let Some(tint) = repainted.tint else {
-        return untinted(op, surface, repainted, target);
+        return untinted(op, at, surface, repainted, target);
     };
     // The executor multiplies images; a colour and a gradient are
     // multiplied as they are made into its paint.
     target.set_tint(Some(Tint { color: tint.into(), mode: TintMode::Multiply }));
-    untinted(op, surface, repainted, target);
+    untinted(op, at, surface, repainted, target);
     target.set_tint(None);
 }
 
 /// [`draw`], with what the executor multiplies images by already set.
-fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Target) {
+fn untinted(op: &Op, at: Affine, surface: Affine, repainted: Repainted, target: &mut impl Target) {
     match op {
         Op::Fill {
             shape,
             rule,
             paint,
             paint_transform,
-            transform,
+            transform: _,
         } => {
-            let placed = surface * *transform;
+            let placed = surface * at;
             let Some(shape) = outlines::filled(shape, placed) else {
                 left_out("an outline");
                 return;
@@ -331,9 +332,9 @@ fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Ta
             stroke,
             paint,
             paint_transform,
-            transform,
+            transform: _,
         } => {
-            let Some(stroked) = outlines::stroked(shape, stroke, surface * *transform) else {
+            let Some(stroked) = outlines::stroked(shape, stroke, surface * at) else {
                 left_out("a stroke");
                 return;
             };
@@ -353,9 +354,9 @@ fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Ta
             color,
             within,
             inverted,
-            transform,
+            transform: _,
         } => {
-            let placed = surface * *transform;
+            let placed = surface * at;
             target.set_transform(placed);
             target.set_fill_rule(Fill::NonZero);
             target.set_paint(PaintType::Solid(tinted(*color, repainted.tint)));
@@ -376,7 +377,7 @@ fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Ta
         Op::Glyphs(run) => {
             // Glyphs drawn as images are drawn among the others where
             // the run has them.
-            let placed = surface * run.transform;
+            let placed = surface * at;
             if !faces::drawable(&run.font) {
                 sigil_core::report_once("picture", "a glyph run is not drawn: its font cannot be read");
                 return;
@@ -397,18 +398,18 @@ fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Ta
             image: shown,
             source,
             quality,
-            transform,
             opacity,
+            transform: _,
         } => {
             let opacity = *opacity * repainted.opacity.unwrap_or(1.0);
-            image(shown, *source, *quality, surface * *transform, opacity, target);
+            image(shown, *source, *quality, surface * at, opacity, target);
         },
         Op::Surface {
             name,
             width,
             height,
-            transform,
             opacity,
+            transform: _,
         } => {
             // An executor that was handed no texture by this name draws
             // nothing here; each refuses such a picture before replaying
@@ -418,7 +419,7 @@ fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Ta
             };
             let (pixel_width, pixel_height) = (f64::from(shown.width), f64::from(shown.height));
             let fitted = Affine::scale_non_uniform(width / pixel_width, height / pixel_height);
-            let placed = surface * *transform * fitted;
+            let placed = surface * at * fitted;
             let (source, laid) = if on_whole_pixels(placed) {
                 let corner = (-f64::from(shown.left), -f64::from(shown.top));
                 (shown.texture, Affine::translate(corner))
@@ -432,6 +433,7 @@ fn untinted(op: &Op, surface: Affine, repainted: Repainted, target: &mut impl Ta
             target.fill_rect(&Rect::new(0.0, 0.0, pixel_width, pixel_height));
         }
         Op::Instances(instances) => {
+            let instances = &instances.at(at);
             for place in instances.places() {
                 marks_at(instances, &place, surface, repainted, target);
             }
