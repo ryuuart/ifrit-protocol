@@ -218,7 +218,7 @@ def test_a_profile_turned_is_the_solid_it_draws_from_whichever_end():
             assert lit_from_outside(mesh), name
 
 
-def test_a_part_of_a_turn_runs_from_start_to_stop():
+def test_a_part_of_a_turn_runs_from_start_to_end():
     quarter = solids.lathe([(2, 0), (2, 1)], start=0, end="90deg")
     assert bounds(quarter) == pytest.approx([0, 0, 0, 2, 1, 2], abs=1e-6)
     corners, _, uvs = (lane.reshape(-1, lane.shape[-1]) for lane in triangles(quarter))

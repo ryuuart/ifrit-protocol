@@ -144,7 +144,7 @@ def sketch(target=None, /, **settings):
     """Declares a sketch: the class under it, with its settings as keywords.
 
     The settings are ``size``, ``capture_at``, ``duration``, ``fps``,
-    ``pixel_ratio``, ``step``, ``name`` and ``tags``; any other is refused.
+    ``pixel_ratio``, ``time_step``, ``name`` and ``tags``; any other is refused.
     """
     read = _settings(settings)
 

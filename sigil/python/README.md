@@ -3927,8 +3927,8 @@ brush.paint(graphics, brush.hatch(leaf, 9, angle="60deg", jitter=0.2), brush.pen
   what is inside a region that crosses itself, as it does for `hatch`
 
 Limits: a stroke is of one colour. Bristles jump where a path turns a
-sharp corner. The speed is what the sketch says it is or what its `seconds`
-come to, since a path has no time in it. The strokes of a `fill` stop at the
+sharp corner. The speed is what the sketch says it is or what its `time`
+comes to, since a path has no time in it. The strokes of a `fill` stop at the
 outline: none runs past it, as a wash that bleeds does. The lines of a
 `hatch` are straight. The dabs are worked out at every call, so a stroke that does
 not change is drawn once, on a graphics of its own that is then shown. A
