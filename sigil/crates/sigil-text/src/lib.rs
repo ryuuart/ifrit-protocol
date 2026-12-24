@@ -93,6 +93,6 @@ pub use variants::{
 };
 pub use vertical::WritingMode;
 pub use synthesis::{FontStyle, FontSynthesis};
-pub use tabs::TabSize;
+pub use tabs::{TabAlign, TabSize, TabStop};
 pub use whitespace::WhiteSpaceCollapse;
 pub use wrap::Wrap;

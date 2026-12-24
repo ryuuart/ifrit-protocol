@@ -60,14 +60,20 @@ enum Unit {
 
 impl Paragraph {
     /// Whether the lines this text justifies are opened here, where Parley
-    /// has nothing to open them between.
+    /// has nothing to open them between or would open them at the wrong places.
     pub(crate) fn opens_characters(&self) -> bool {
         (self.align == Align::Justify || self.text_align_last == Some(Align::Justify))
             && match self.text_justify {
+                TextJustify::Auto | TextJustify::InterWord if self.keeps_stops() => true,
                 TextJustify::Auto => self.text.chars().any(unicode::is_ideographic),
                 TextJustify::InterCharacter => true,
                 TextJustify::None | TextJustify::InterWord => false,
             }
+    }
+
+    /// Whether what stands at a tab's stop is to stay there.
+    fn keeps_stops(&self) -> bool {
+        !self.tab_stops.is_empty() && self.text.contains('\t')
     }
 
     /// Opens the lines this text justifies between their characters. `set`
@@ -80,7 +86,7 @@ impl Paragraph {
                 - layout.lines[index].width;
             if room > 0.0 && room.is_finite() {
                 let character = |byte: usize| self.text.get(byte..).and_then(|rest| rest.chars().next());
-                layout.open_line(index, room, set.is_rtl(), self.text_justify, character);
+                layout.open_line(index, room, (set.is_rtl(), self.keeps_stops()), self.text_justify, character);
             }
         }
     }
@@ -127,13 +133,14 @@ fn opens_between_words(text: &str, line: &parley::Line<'_, Ink>) -> bool {
 impl Layout {
     /// Shares `room` out between the characters and boxes of a line, wherever
     /// `justify` opens it between two of them, which in a line of one is
-    /// nowhere. A line set to the right grows leftward. `character` is the
-    /// one at a byte of the text.
+    /// nowhere. A line set to the right grows leftward, and one that keeps its
+    /// stops opens past the last of its tabs alone. `character` is the one at a
+    /// byte of the text.
     fn open_line(
         &mut self,
         line: usize,
         room: f32,
-        from_the_right: bool,
+        (from_the_right, keeps_stops): (bool, bool),
         justify: TextJustify,
         character: impl Fn(usize) -> Option<char>,
     ) {
@@ -166,8 +173,14 @@ impl Layout {
         // How many of the places that open are before each, and in all.
         let mut opened = Vec::with_capacity(units.len());
         let mut gaps = 0_usize;
+        let is_tab = |(.., character): &(f32, Unit, Option<char>)| keeps_stops && *character == Some('\t');
+        let past_the_tabs = if from_the_right {
+            1..units.iter().position(is_tab).unwrap_or(units.len())
+        } else {
+            units.iter().rposition(is_tab).map_or(1, |tab| tab + 2)..units.len()
+        };
         for (index, (_, _, character)) in units.iter().enumerate() {
-            gaps += usize::from(index > 0 && justify.opens_between(units[index - 1].2, *character));
+            gaps += usize::from(past_the_tabs.contains(&index) && justify.opens_between(units[index - 1].2, *character));
             opened.push(gaps);
         }
         if gaps == 0 {

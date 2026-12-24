@@ -215,6 +215,8 @@ impl Layout {
             decorations: Vec::new(),
             annotations: Vec::new(),
             bases: self.bases,
+            led: self.led,
+            right_to_left: self.right_to_left,
             boxes,
             overflow: self.overflow,
             vertical: true,

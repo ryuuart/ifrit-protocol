@@ -534,6 +534,27 @@ on a line is counted with its tabs, so text with one in it is set and measured
 as text kerned by its outlines is. A line that is centred or stands at the end
 goes to its place with its tabs in it.
 
+`Paragraph::tab_stops` are places of the author's own, for which CSS has no
+word: each a `TabStop` with its `position` from that same edge. A tab goes on to
+the first the text has not come to, in the order of their places, and past the
+last of them by `tab_size` again. `align` says what of the text after the tab,
+up to the next tab or the end of the line, stands at the stop: its start with
+`TabAlign::Left`, its end with `Right`, its middle with `Center`, and with
+`Decimal('.')` the first full stop in it, or whichever character marks the
+decimals, or its end where it has none. Text with no room before its stop starts
+where its tab does. In text that reads from the right the stops are from the
+right edge and `Left` and `Right` change places; in a column they are from its
+head, and `Left` is upward.
+
+The `leader` of a stop, a full stop for a table of contents, is set over and
+over in the gap the tab leaves, in the style the tab is in. Its copies are
+counted from the stop and are whole, so those of one line stand under those of
+another whatever is before them. They are glyphs of the tab, by its byte, and one
+cluster with it. A tab that nothing follows on its line goes to no stop and has
+no leader where white space may hang, so a rule to write on, which is such a tab,
+needs lines that do not wrap or `BreakSpaces`. A justified line of a text with stops of
+its own opens past the last of its tabs alone, so what stands at one stays there.
+
 The values of the CSS `white-space` property are each a pair of this and
 `text_wrap_mode`: `normal` is `Collapse` and `Wrap`, `nowrap` is `Collapse` and
 `Nowrap`, `pre` is `Preserve` and `Nowrap`, `pre-wrap` is `Preserve` and `Wrap`,

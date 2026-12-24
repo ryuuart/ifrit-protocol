@@ -11,6 +11,7 @@ use sigil_picture::{GlyphRun, Paint, Picture};
 
 use crate::narrowing::{self, Widened};
 use crate::paragraph::Ink;
+use crate::tabs::Led;
 use crate::units::Units;
 use crate::annotation::ruby::Base;
 use crate::{Annotation, Decoration, DecorationLine, FontSmooth, PlacedBox, hyphen, synthesis};
@@ -126,6 +127,10 @@ pub struct Layout {
     /// What the rubies stand on, for them to be set once the lines are where
     /// they stay.
     pub(crate) bases: Vec<Base>,
+    /// The gaps before the stops of its tabs that a leader fills, until it does.
+    pub(crate) led: Vec<Led>,
+    /// Whether its lines read from the right.
+    pub(crate) right_to_left: bool,
 }
 
 /// Two layouts are equal where all they say is, whether or not anybody has
@@ -133,7 +138,7 @@ pub struct Layout {
 impl PartialEq for Layout {
     fn eq(&self, other: &Self) -> bool {
         // Every field is named, so one added is not forgotten.
-        let Self { width, height, lines, runs, decorations, annotations, boxes, overflow, vertical, units: _, bases: _ } = self;
+        let Self { width, height, lines, runs, decorations, annotations, boxes, overflow, vertical, units: _, bases: _, led: _, right_to_left: _ } = self;
         (width, height, overflow, vertical) == (&other.width, &other.height, &other.overflow, &other.vertical)
             && (lines, boxes, runs, decorations) == (&other.lines, &other.boxes, &other.runs, &other.decorations)
             && *annotations == other.annotations
@@ -147,6 +152,7 @@ impl Layout {
             width: set.width(),
             height: set.height(),
             units: Units::of(text),
+            right_to_left: set.is_rtl(),
             ..Layout::default()
         };
         let own = set.root_span_metrics().map_or((0.0, 0.0), |face| (face.ascent, face.descent));
@@ -421,6 +427,33 @@ impl Layout {
 }
 
 impl Run {
+    /// Takes the glyphs from the one at `index` on out as a run of their own.
+    pub(crate) fn split_off(&mut self, index: usize) -> Run {
+        let glyphs = self.glyphs.glyphs.split_off(index);
+        Run {
+            line: self.line,
+            glyphs: GlyphRun { glyphs, ..self.glyphs.clone() },
+            text: self.text.split_off(index),
+            advances: self.advances.split_off(index),
+            starts: self.starts.as_mut().map(|starts| starts.split_off(index)),
+            colored_by: self.colored_by,
+            upright: self.upright.as_mut().map(|offsets| offsets.split_off(index)),
+        }
+    }
+
+    /// Puts the glyphs of `next`, which are drawn as these are, after these.
+    pub(crate) fn append(&mut self, next: Run) {
+        if self.starts.is_some() || next.starts.is_some() {
+            self.starts = Some([self.starts(), next.starts()].concat());
+        }
+        if let Some(offsets) = &mut self.upright {
+            offsets.extend(next.upright.unwrap_or_default());
+        }
+        self.glyphs.glyphs.extend(next.glyphs.glyphs);
+        self.text.extend(next.text);
+        self.advances.extend(next.advances);
+    }
+
     /// Where the room of each glyph starts along its line.
     pub(crate) fn starts(&self) -> Cow<'_, [f32]> {
         match &self.starts {
@@ -497,12 +530,7 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
     let Some(before) = runs.last_mut() else {
         return;
     };
-    if before.starts.is_some() || end.starts.is_some() {
-        before.starts = Some([before.starts(), end.starts()].concat());
-    }
-    before.glyphs.glyphs.extend(end.glyphs.glyphs);
-    before.text.extend(end.text);
-    before.advances.extend(end.advances);
+    before.append(end);
 }
 
 #[cfg(test)]

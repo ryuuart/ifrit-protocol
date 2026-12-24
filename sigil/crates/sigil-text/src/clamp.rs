@@ -101,6 +101,7 @@ impl Paragraph {
         if !self.ruby.is_empty() {
             layout.bases = hand.shaped(self, fonts, |shaped| shaped.bases().to_vec());
         }
+        self.fill_with_leaders(&mut layout, fonts);
         layout
     }
 

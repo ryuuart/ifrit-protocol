@@ -19,7 +19,7 @@ use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
     FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout,
-    OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
+    OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
     TextTransform, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
@@ -528,6 +528,10 @@ pub struct Paragraph {
     pub text_indent: TextIndent,
     /// How far in the last line of every paragraph of the text starts besides.
     pub last_line_indent: f32,
+    /// The places its tabs go on to, in any order, each measured from the edge
+    /// its line starts at. Past the last of them, and where there is none, the
+    /// stops are as far apart as the `tab_size` of the text says.
+    pub tab_stops: Vec<TabStop>,
     /// The room kept clear before every line, and after every line that
     /// another follows, besides what the line takes and what is opened for a
     /// [`Ruby`] or for emphasis marks: for notes an author sets there. It is no part of a line's box.

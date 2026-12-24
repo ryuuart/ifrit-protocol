@@ -10,8 +10,8 @@ use std::ops::Range;
 
 use crate::annotation::ruby::Base;
 use crate::hyphen::{Hyphen, SOFT_HYPHEN};
-use crate::tabs::Tab;
-use crate::{Layout, Run};
+use crate::tabs::{Tab, Tabbed, Tabs};
+use crate::{Layout, Paragraph, Run};
 
 /// The room a pair of letters is given, or loses when below zero.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,12 +58,13 @@ pub(crate) struct Half {
 pub(crate) struct Due {
     pub start: Option<(usize, f32)>,
     pub end: Option<(usize, f32)>,
-    pub tabs: Vec<(usize, f32)>,
+    pub tabs: Vec<Tabbed>,
 }
 
 impl Due {
     pub(crate) fn width(&self) -> f32 {
-        self.start.iter().chain(&self.end).chain(&self.tabs).map(|(_, by)| by).sum()
+        let edges = self.start.iter().chain(&self.end).map(|(_, by)| by).sum::<f32>();
+        edges + self.tabs.iter().map(|tab| tab.by).sum::<f32>()
     }
 }
 
@@ -76,6 +77,9 @@ pub(crate) struct Adjustments {
     hyphens: Vec<Hyphen>,
     halves: Vec<Half>,
     tabs: Vec<Tab>,
+    /// How wide the text before each of its clusters is, by the byte that
+    /// starts at, and before its end, where it has a tab.
+    widths: Vec<(usize, f64)>,
     /// Whether letters are set in another width than their face's, which is
     /// taken from them as the lines are read.
     scaled: bool,
@@ -123,12 +127,20 @@ impl Adjustments {
         self.halves.binary_search_by_key(&at, |half| half.at).ok().map(|found| self.halves[found])
     }
 
-    pub(crate) fn tabs(&self) -> &[Tab] {
-        &self.tabs
+    /// The tabs of the text, which is that of `paragraph`, and the stops they
+    /// go on to.
+    pub(crate) fn tabs<'a>(&'a self, paragraph: &'a Paragraph) -> Tabs<'a> {
+        Tabs { tabs: &self.tabs, stops: &paragraph.tab_stops, text: &paragraph.text, widths: &self.widths }
     }
 
-    /// Measures each tab, where `ahead` says how wide the text up to a byte is.
-    pub(crate) fn measure_tabs(&mut self, ahead: impl Fn(usize) -> f64) {
+    /// Measures each tab, where `starts` are the bytes the clusters of the text
+    /// start at, its end past the last, and `ahead` says how wide the text up
+    /// to a byte is.
+    pub(crate) fn measure_tabs(&mut self, starts: impl Iterator<Item = usize>, ahead: impl Fn(usize) -> f64) {
+        if self.tabs.is_empty() {
+            return;
+        }
+        self.widths = starts.map(|start| (start, ahead(start))).collect();
         for tab in &mut self.tabs {
             tab.ahead = ahead(tab.at);
             tab.advance = (ahead(tab.at + 1) - tab.ahead) as f32;
@@ -193,7 +205,9 @@ impl Adjustments {
             layout.end_in(index, hyphen, right_to_left);
         }
         let mut rooms: Vec<(usize, f32)> = self.kerns_within(&text).iter().map(|kern| (kern.left, kern.by)).collect();
-        rooms.extend(due.start.iter().chain(&due.end).chain(&due.tabs));
+        rooms.extend(due.start.iter().chain(&due.end));
+        rooms.extend(due.tabs.iter().map(|tab| (tab.at, tab.by)));
+        layout.led.extend(due.tabs.iter().filter_map(|tab| tab.led.clone()));
         if !rooms.is_empty() {
             layout.widen(index, rooms);
         }

@@ -13,7 +13,7 @@ use crate::adjust::{Adjustments, Due, Half};
 use crate::narrowing::Widened;
 use crate::paragraph::Ink;
 use crate::shaped::Shaped;
-use crate::tabs::Tab;
+use crate::tabs::{Tabbed, Tabs};
 use crate::{HangingEnd, HangingPunctuation, Layout, Paragraph, TextIndent, hanging, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
@@ -134,7 +134,7 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &mu
         widths.push(widths[widths.len() - 1] + f64::from(*advance));
     }
     let ahead = |byte: usize| widths[clusters.partition_point(|(start, _)| *start < byte)];
-    adjustments.measure_tabs(ahead);
+    adjustments.measure_tabs(clusters.iter().map(|(start, _)| *start).chain([text.len()]), ahead);
     let adjustments = &*adjustments;
 
     // 2. Break the text at every place a line may break, so every piece is
@@ -224,7 +224,7 @@ struct Edges<'a> {
     opens_text: bool,
     ends_text: bool,
     /// The tabs of the text.
-    tabs: &'a [Tab],
+    tabs: Tabs<'a>,
 }
 
 impl Edges<'_> {
@@ -249,25 +249,16 @@ impl Edges<'_> {
     /// How long that line is, its indent and what its tabs take on to their
     /// stops included.
     fn length(self, pieces: &[Piece], from: usize, to: usize) -> f32 {
-        let tabs = self.tabs_of(pieces, from, to).map(|(_, by)| by).sum::<f32>();
+        let tabs = self.tabs_of(pieces, from, to).map(|tab| tab.by).sum::<f32>();
         length(&pieces[from..to]) + self.indent_of(pieces, from, to) + tabs
     }
 
-    /// The tabs of that line, but those that hang off its end, each by its byte
-    /// with how much wider than its face has it it is.
-    fn tabs_of(self, pieces: &[Piece], from: usize, to: usize) -> impl Iterator<Item = (usize, f32)> {
+    /// The tabs of that line, but those that hang off its end.
+    fn tabs_of(self, pieces: &[Piece], from: usize, to: usize) -> impl Iterator<Item = Tabbed> {
         let (first, last) = (pieces[from], pieces[to - 1]);
-        let start = self.tabs.partition_point(|tab| tab.at < first.start_byte);
-        let mut along = self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by);
-        self.tabs[start..]
-            .iter()
-            .take_while(move |tab| tab.at < last.end)
-            .filter(move |tab| tab.at < last.marks_end || !tab.hangs)
-            .map(move |tab| {
-                let by = tab.given(along + (tab.ahead - first.ahead) as f32);
-                along += by;
-                (tab.at, by)
-            })
+        let along = self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by);
+        let ends = (last.marks_end, last.ahead + f64::from(last.ending));
+        self.tabs.on_line(first.start_byte..last.end, ends, first.ahead, along)
     }
 
     /// The indent of that line.
@@ -477,7 +468,7 @@ pub(crate) struct Taken {
 impl<'a> Pieces<'a> {
     pub(crate) fn new(
         pieces: &'a [Piece],
-        paragraph: &Paragraph,
+        paragraph: &'a Paragraph,
         adjustments: &'a Adjustments,
         right_to_left: bool,
     ) -> Self {
@@ -487,7 +478,7 @@ impl<'a> Pieces<'a> {
             punctuation: HangingPunctuation::default(),
             opens_text: true,
             ends_text: true,
-            tabs: adjustments.tabs(),
+            tabs: adjustments.tabs(paragraph),
         };
         Self { pieces, adjustments, edges, paragraph: 0, next: 0, right_to_left }
     }
@@ -543,7 +534,7 @@ impl Paragraph {
                 punctuation: self.hanging_punctuation,
                 opens_text: before == 0,
                 ends_text: before + paragraph.len() == pieces.len(),
-                tabs: adjustments.tabs(),
+                tabs: adjustments.tabs(self),
             };
             before += paragraph.len();
             let lines = match self.wrap {
