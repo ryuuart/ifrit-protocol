@@ -51,6 +51,11 @@ pub(crate) struct Held {
     /// it was asked about. They last until [`Tree::mark`] is told that the
     /// box or something in it is another.
     pub cache: Cache,
+    /// Whether something in the box was laid out whole while the box was
+    /// only being measured, since it was last laid out itself: what it holds
+    /// then stands otherwise than the layout kept for it says, and it is
+    /// laid out again before that is answered for.
+    pub overlaid: bool,
     /// The box as it was laid out, from the corner of the box it is placed
     /// against.
     pub unrounded: Layout,
@@ -87,6 +92,7 @@ impl Held {
             hoisted: Vec::new(),
             tracks: DetailedLayoutInfo::None,
             cache: Cache::new(),
+            overlaid: false,
             unrounded: Layout::new(),
             rounded: Layout::new(),
             against: Point::ZERO,

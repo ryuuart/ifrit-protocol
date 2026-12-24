@@ -31,14 +31,10 @@ for a caller that describes its boxes one property at a time:
   by its box's style, is asked its height again in the width it comes to, and
   so are the boxes round it, so a box is as tall as what it holds is at its
   own width, as in CSS and not as in Taffy's own tree. The last it asks of a
-  box it lays out gives both
-  lengths as decided, in a block as in a flex box or a grid: the room the
-  content is laid out in, before the box's edges are rounded. Taffy
-  remembers what it was told, so a layout after no change asks nothing, and
-  **`Boxes::mark`** says a content's size has changed. A box that lines up
-  what it holds by baselines is the exception: it is marked before every
-  layout and laid out again, since Taffy places its children anew while it
-  only measures it.
+  box it lays out gives both lengths as decided, in a block as in a flex box
+  or a grid: the room the content is laid out in, before the box's edges are
+  rounded. Taffy remembers what it was told, so a layout after no change
+  asks nothing, and **`Boxes::mark`** says a content's size has changed.
 - **`Boxes::layout`** is where the last layout put a box: Taffy's
   `Layout`, the border box relative to the parent's with the padding,
   border and margin the style resolved to. A box whose `position` is
@@ -64,7 +60,9 @@ page round it. Here three marks lead a layout, each from a box up through
 those it is in, so that a walk down enters only what leads to work:
 
 - a **change** to a box takes away what Taffy remembers of it and of the
-  boxes it is in, and only those are laid out again;
+  boxes it is in, and only those are laid out again, with any box whose
+  contents Taffy laid out anew as it measured the box, which it does to find
+  their baselines;
 - a box **laid out otherwise**, or placed against one that was, is rounded
   again, and so is what stands in a box whose own corner moved, since an
   edge is rounded where it falls in the root;

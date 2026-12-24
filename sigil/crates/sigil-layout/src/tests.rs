@@ -215,39 +215,36 @@ fn a_row_lined_up_by_baselines_stands_as_a_new_one_does_when_what_is_beside_it_c
         leaf
     }
     for (row_aligns, child_aligns) in [("baseline", "auto"), ("start", "baseline")] {
-        // A status over a row of a number and its unit on one baseline, beside a box that takes the rest.
+        // A status over a row of a number and its unit on one baseline, in a grid, which measures them at their least.
         let page = |status: u64| {
             let mut boxes = Boxes::new();
             let column = [("display", "flex"), ("flex-direction", "column")];
-            let unit = text(&mut boxes, 3);
-            let around = styled(&mut boxes, &column);
+            let unit = text(&mut boxes, 4);
+            let around = styled(&mut boxes, &[("display", "grid"), ("align-items", "start")]);
             boxes.set_children(around, &[unit]).unwrap();
-            let number = text(&mut boxes, 1);
+            let number = text(&mut boxes, 2);
             if child_aligns != "auto" {
                 boxes.set(number, "align-self", child_aligns).unwrap();
                 boxes.set(around, "align-self", child_aligns).unwrap();
             }
-            let row = styled(&mut boxes, &[("display", "flex"), ("align-items", row_aligns), ("gap", "4px")]);
-            boxes.set_children(row, &[number, around]).unwrap();
+            let row = styled(&mut boxes, &[("display", "flex"), ("align-items", row_aligns)]);
+            boxes.set_children(row, &[around, number]).unwrap();
             let status = text(&mut boxes, status);
+            let over = styled(&mut boxes, &column);
+            boxes.set(over, "align-items", "start").unwrap();
+            boxes.set_children(over, &[status]).unwrap();
             let panel = styled(&mut boxes, &column);
-            boxes.set_children(panel, &[status, row]).unwrap();
-            let main = text(&mut boxes, 1);
-            boxes.set(main, "flex-grow", "1").unwrap();
-            let beside = styled(&mut boxes, &[("display", "flex")]);
-            boxes.set_children(beside, &[panel, main]).unwrap();
-            let root = styled(&mut boxes, &column);
-            boxes.set(root, "width", "320px").unwrap();
-            boxes.set(root, "height", "120px").unwrap();
-            boxes.set_children(root, &[beside]).unwrap();
-            boxes.compute(root, Some(320.0), Some(120.0), words).unwrap();
+            boxes.set_children(panel, &[over, row]).unwrap();
+            let root = styled(&mut boxes, &[("display", "grid"), ("width", "200px")]);
+            boxes.set_children(root, &[panel]).unwrap();
+            boxes.compute(root, Some(200.0), None, words).unwrap();
             (boxes, root, status, unit)
         };
-        let (mut kept, root, status, unit) = page(2);
-        kept.set_content(status, Some(3)).unwrap();
-        kept.compute(root, Some(320.0), Some(120.0), words).unwrap();
-        let (new, _, _, same) = page(3);
-        assert_eq!(rect(&new, same), (0.0, 0.0, 70.0, 10.0));
+        let (mut kept, root, status, unit) = page(3);
+        kept.set_content(status, Some(1)).unwrap();
+        kept.compute(root, Some(200.0), None, words).unwrap();
+        let (new, _, _, same) = page(1);
+        assert_eq!(rect(&new, same), (0.0, 0.0, 95.0, 10.0));
         assert_eq!(rect(&kept, unit), rect(&new, same), "{row_aligns} {child_aligns}");
     }
 }
@@ -459,6 +456,40 @@ fn a_value_or_a_name_that_is_not_css_is_refused_by_name() {
     assert_eq!(refused(&mut boxes, "padding", "1px 2px 3px 4px 5px"), "'1px 2px 3px 4px 5px' is not a value of 'padding'");
     assert_eq!(refused(&mut boxes, "display", "inline"), "'inline' is not a value of 'display'");
     assert!(refused(&mut boxes, "colour", "red").starts_with("'colour' is not a layout property"));
+}
+
+#[test]
+fn a_change_asks_nothing_of_the_rows_lined_up_by_baselines_beside_it() {
+    for rows in [4, 400] {
+        let mut boxes = Boxes::new();
+        let text = |boxes: &mut Boxes| {
+            let text = boxes.create();
+            boxes.set_content(text, Some(8)).unwrap();
+            text
+        };
+        let changed = text(&mut boxes);
+        let mut held = vec![changed];
+        for _ in 0..rows {
+            let row = styled(&mut boxes, &[("display", "flex"), ("align-items", "baseline")]);
+            let inside = [text(&mut boxes), text(&mut boxes)];
+            boxes.set_children(row, &inside).unwrap();
+            held.push(row);
+        }
+        let root = styled(&mut boxes, &[("display", "flex"), ("flex-direction", "column"), ("width", "100px")]);
+        boxes.set_children(root, &held).unwrap();
+        boxes.compute(root, Some(100.0), None, sized).unwrap();
+        for wider in 9..12 {
+            boxes.set_content(changed, Some(wider)).unwrap();
+            let mut asked = Vec::new();
+            boxes
+                .compute(root, Some(100.0), None, |content, known, room| {
+                    asked.push(content);
+                    sized(content, known, room)
+                })
+                .unwrap();
+            assert!(!asked.is_empty() && asked.iter().all(|&content| content == wider), "{rows}: {}", asked.len());
+        }
+    }
 }
 
 /// Content as many units wide as its number, ten tall, that may be as narrow as it is given.

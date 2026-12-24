@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use sigil_core::{Error, Result};
-use taffy::{AlignItems, AvailableSpace, Layout, NodeId, Size, Style};
+use taffy::{AvailableSpace, Layout, NodeId, Size, Style};
 
 use crate::content::Extent;
 use crate::tree::Tree;
@@ -17,9 +17,6 @@ use crate::{laying, property, rounding};
 #[derive(Clone, Debug, Default)]
 pub struct Boxes {
     tree: Tree,
-    /// The boxes whose style lines up by baselines: what they hold, or
-    /// themselves in the box that holds them.
-    lined: HashSet<NodeId>,
 }
 
 impl Boxes {
@@ -36,7 +33,6 @@ impl Boxes {
     pub fn remove(&mut self, node: NodeId) -> Result<()> {
         self.known(node)?;
         self.tree.remove(node);
-        self.lined.remove(&node);
         Ok(())
     }
 
@@ -119,11 +115,6 @@ impl Boxes {
         if self.tree[node].style == style {
             return;
         }
-        if style.align_items == AlignItems::BASELINE || style.align_self == Some(AlignItems::BASELINE) {
-            self.lined.insert(node);
-        } else {
-            self.lined.remove(&node);
-        }
         self.tree[node].style = style;
         self.tree.mark(node);
     }
@@ -172,7 +163,6 @@ impl Boxes {
         measure: impl FnMut(u64, (Option<f32>, Option<f32>), (Extent, Extent)) -> (f32, f32),
     ) -> Result<()> {
         self.known(root)?;
-        self.mark_lined();
         let room = Size {
             width: width.map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
             height: height.map_or(AvailableSpace::MaxContent, AvailableSpace::Definite),
@@ -180,30 +170,6 @@ impl Boxes {
         laying::lay_out(&mut self.tree, root, room, measure);
         rounding::round(&mut self.tree, root);
         Ok(())
-    }
-
-    /// Marks every box whose children are lined up by their baselines.
-    ///
-    /// workaround: to find the baselines of a row's children, Taffy lays each
-    /// child out in full even where the row is only being measured, over the
-    /// layout the child's own boxes were last given; and where nothing in the
-    /// row was marked it answers the row's final layout as kept, so nothing
-    /// puts theirs back. A row that is marked is laid out again after it was
-    /// measured, and with it what it holds.
-    fn mark_lined(&mut self) {
-        let mut rows = HashSet::new();
-        for &node in &self.lined {
-            let held = &self.tree[node];
-            if held.style.align_items == AlignItems::BASELINE {
-                rows.insert(node);
-            }
-            if held.style.align_self == Some(AlignItems::BASELINE) {
-                rows.extend(held.parent);
-            }
-        }
-        for row in rows {
-            self.tree.mark(row);
-        }
     }
 
     /// The boxes in `root`'s tree, `root` among them, whose layout is not
