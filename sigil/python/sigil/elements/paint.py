@@ -93,10 +93,11 @@ def shown(placed: Placed) -> bool:
 def subtree(graphics: Graphics, placed: Placed, origin: tuple[float, float] = (0.0, 0.0)) -> None:
     """Paints an element and everything in it. ``origin`` is where the box it is in stands.
 
-    What is in it is painted from what the tree keeps of it, where it is
-    drawn with the settings a step starts with; with others in force, such
-    as a stroke's width or a dash, everything in it is drawn with those,
-    for this call alone.
+    It is painted from what the tree keeps of it. The settings in force on
+    the graphics, such as a stroke's width or a dash, reach what an author
+    drew in it, the ``paint=`` steps and the kinds of an author's own, which
+    start with them and are drawn again for this call alone; the box, the
+    text and the lines of an element are drawn as they always are.
     """
     if shown(placed):
         placed._tree._drawing.subtree(graphics, placed, origin)
@@ -245,7 +246,8 @@ def children(graphics: Graphics, placed: Placed) -> None:
     among them: a step listed after it lies over what the element holds.
     A step that calls this itself, to paint what the element holds in its
     own way, has an attribute ``paints_children`` that is true, and what
-    the element holds is not painted again after it.
+    the element holds is not painted again after it. The settings in force
+    on the graphics reach what it holds as :func:`subtree` says.
     """
     if placed.children:
         placed._tree._drawing.children(graphics, placed)
@@ -491,7 +493,8 @@ def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
     if placing is None:
         graphics.no_stroke()
         graphics.fill(paint)
-        graphics.path(path)
+        # As CSS fills a box, whatever fill rule the drawing round it has.
+        graphics.picture.fill(path, graphics._paint_of(paint), coefficients(graphics.transform), False)
     else:
         # A paint with a placing of its own is recorded with it: the
         # outline stays where the box is and only the paint is moved.

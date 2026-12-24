@@ -48,14 +48,15 @@ def composes(own) -> bool:
 
 
 def paint(graphics: Graphics, placed, painted: Graphics, beneath, corner: tuple[float, float] | None,
-          time: int = 0) -> None:
+          time: int | None = 0) -> None:
     """Paints an element that declares an effect, from its corner, given what it and all it holds ``painted``.
 
     ``beneath`` is called for what lies under the element, and answers it
     with where the element's corner is in it. ``corner`` is where the
     element stands on the surface, or ``None`` where it is not on it
     plainly. ``time`` is how many times it was painted in the same paint
-    before, each of which shows a drawing of its own.
+    before, each of which shows a drawing of its own, and ``None`` outside
+    a paint, where what is painted is nobody's to write over later.
     """
     own = placed.own
     behind = own.get("backdrop_filter")
@@ -90,7 +91,7 @@ def paint(graphics: Graphics, placed, painted: Graphics, beneath, corner: tuple[
     graphics._compose(masks.mask(masked, mask, mode="luminance"), 0.0, 0.0, across, down, finer)
 
 
-def _filtered(graphics: Graphics, placed, painted: Graphics, steps: tuple[Step, ...], corner, time: int) -> None:
+def _filtered(graphics: Graphics, placed, painted: Graphics, steps: tuple[Step, ...], corner, time: int | None) -> None:
     """Paints what an element painted, filtered by the steps in order."""
     layers = _layers(steps)
     if layers is not None:
@@ -148,7 +149,9 @@ def _through(steps: tuple[Step, ...], drawing) -> composition.Node:
     return node
 
 
-def _stand_in(placed, use: str, time: int) -> Graphics:
+def _stand_in(placed, use: str, time: int | None) -> Graphics:
+    if time is None:
+        return Graphics(1.0, 1.0)
     kept = _stand_ins.get(placed)
     if kept is None:
         kept = _stand_ins[placed] = {}
@@ -231,7 +234,7 @@ def density(enlarged: float, read: float, width: float, height: float) -> float:
 
 
 def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...], beneath, corner,
-              time: int) -> None:
+              time: int | None) -> None:
     """Lays what was painted beneath an element, filtered, within the element's outline."""
     _, _, width, height = placed.bounds
     if width <= 0.0 or height <= 0.0:

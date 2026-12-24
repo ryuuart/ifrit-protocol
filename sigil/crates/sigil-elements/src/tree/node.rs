@@ -5,7 +5,7 @@ use kurbo::BezPath;
 use sigil_picture::Picture;
 
 use super::NodeId;
-use crate::{Part, Parts, Placing, Reads};
+use crate::{Part, Parts, Placing};
 
 /// Which parts are drawn for an element, and when.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,8 +64,8 @@ pub(crate) struct Node {
     /// asked for: the steps what it holds, the effect what it draws.
     pub(crate) read: Parts,
     pictures: [Option<Picture>; Part::ALL.len()],
-    /// What each part read when it was last drawn.
-    reads: [Reads; Part::ALL.len()],
+    /// The parts that were volatile when they were last drawn.
+    volatile: Parts,
     pub(crate) cut: Option<BezPath>,
     pub(crate) placing: Placing,
 
@@ -99,8 +99,8 @@ impl Node {
     }
 
     /// Keeps what was drawn for a part, and says whether it is another.
-    pub(crate) fn keep(&mut self, part: Part, picture: Picture, reads: Reads) -> bool {
-        self.reads[part as usize] = reads;
+    pub(crate) fn keep(&mut self, part: Part, picture: Picture, volatile: bool) -> bool {
+        self.volatile.set(part.into(), volatile);
         let kept = &mut self.pictures[part as usize];
         let other = match kept {
             Some(kept) => *kept != picture,
@@ -114,7 +114,7 @@ impl Node {
 
     pub(crate) fn let_go(&mut self, part: Part) {
         self.pictures[part as usize] = None;
-        self.reads[part as usize] = Reads::empty();
+        self.volatile -= part.into();
         if part == Part::Cut {
             self.cut = None;
         }
@@ -122,8 +122,7 @@ impl Node {
 
     /// The parts asked for whatever was marked.
     fn restless(&self) -> Parts {
-        self.draws.parts.each().filter(|part| !self.reads[*part as usize].is_empty()).map(Parts::from).collect::<Parts>()
-            | self.draws.always
+        self.volatile | self.draws.always
     }
 
     /// The parts to ask for in this paint, for an element that was come to

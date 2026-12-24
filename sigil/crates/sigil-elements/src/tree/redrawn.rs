@@ -75,6 +75,13 @@ impl Redrawn<'_> {
         Ok(self.given.insides.get(&node).cloned().unwrap_or_default())
     }
 
+    /// What [`Tree::whole_of`] answers of the tree so drawn.
+    pub fn whole_of(&mut self, node: NodeId) -> Result<Picture> {
+        self.tree.known(node)?;
+        self.write_other(node)?;
+        self.sources().whole(node).cloned()
+    }
+
     /// What [`Tree::children`] answers of the tree so drawn.
     pub fn children(&mut self, node: NodeId) -> Result<Picture> {
         self.tree.known(node)?;

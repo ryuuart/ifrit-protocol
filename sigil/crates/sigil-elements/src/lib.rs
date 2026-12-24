@@ -23,7 +23,7 @@ mod texts;
 mod tree;
 
 pub use error::Error;
-pub use part::{Part, Parts, Reads};
+pub use part::{Part, Parts};
 pub use placing::Placing;
 pub use text::Text;
 pub use texts::Texts;

@@ -51,6 +51,9 @@ def edged(graphics: Graphics, room: tuple[float, float, float, float], radii, wi
     with graphics.state():
         graphics.no_stroke()
         graphics.no_fill()
+        # A solid border is a line of its own, whatever pen the drawing round it has.
+        graphics.dash(None)
+        graphics.stroke_join("miter")
         first = shown[0]
         alike = len(shown) == len(seen) and all(
             styles[side] == styles[first] and _same(paints[side], paints[first]) for side in shown)

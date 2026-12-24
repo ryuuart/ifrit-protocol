@@ -1,7 +1,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use sigil_elements::{Drawing, Draws, Error, NodeId, Part, Parts, Placing, Reads, Redrawn};
+use sigil_elements::{Drawing, Draws, Error, NodeId, Part, Parts, Placing, Redrawn};
 
 use crate::convert::affine;
 use crate::outline::Path;
@@ -29,12 +29,6 @@ fn part(number: u8) -> PyResult<Part> {
 fn parts(number: u8) -> PyResult<Parts> {
     Parts::from_bits(number)
         .ok_or_else(|| PyValueError::new_err(format!("{number} names parts no element has: use Tree.CUT to Tree.EFFECT")))
-}
-
-fn reads(number: u8) -> PyResult<Reads> {
-    Reads::from_bits(number).ok_or_else(|| {
-        PyValueError::new_err(format!("{number} is nothing a part reads: use Tree.READS_PLACEMENT to Tree.READS_OTHER"))
-    })
 }
 
 fn picture(picture: sigil_picture::Picture) -> Picture {
@@ -69,12 +63,6 @@ impl Tree {
     const OVER: u8 = Parts::OVER.bits();
     #[classattr]
     const EFFECT: u8 = Parts::EFFECT.bits();
-    #[classattr]
-    const READS_PLACEMENT: u8 = Reads::PLACEMENT.bits();
-    #[classattr]
-    const READS_BENEATH: u8 = Reads::BENEATH.bits();
-    #[classattr]
-    const READS_OTHER: u8 = Reads::OTHER.bits();
 
     #[new]
     fn new() -> Self {
@@ -136,26 +124,31 @@ impl Tree {
     }
 
     /// The parts to draw, as `(node, part)` in the order they are painted,
-    /// in the whole tree or in what the element `within` holds.
-    #[pyo3(signature = (within=None))]
-    fn asks(&mut self, within: Option<u64>) -> PyResult<Vec<(u64, u8)>> {
-        let asks = self.inner.asks(within.map(Into::into)).map_err(refused)?;
+    /// in the whole tree or in what the element `within` holds, and with
+    /// `itself` in that element too.
+    #[pyo3(signature = (within=None, itself=false))]
+    fn asks(&mut self, within: Option<u64>, itself: bool) -> PyResult<Vec<(u64, u8)>> {
+        let asks = self.inner.asks(within.map(Into::into), itself).map_err(refused)?;
         Ok(asks.into_iter().map(|(node, part)| (node.into(), Parts::from(part).bits())).collect())
     }
 
-    /// Every part of what the element `within` holds, good or not, for a
-    /// reading of the tree with all of them drawn otherwise.
-    fn every(&mut self, within: u64) -> PyResult<Vec<(u64, u8)>> {
-        let every = self.inner.every(within.into()).map_err(refused)?;
+    /// Every part of what the element `within` holds, and with `itself` of
+    /// that element too, good or not, for a reading of the tree with any of
+    /// them drawn otherwise.
+    #[pyo3(signature = (within, itself=false))]
+    fn every(&mut self, within: u64, itself: bool) -> PyResult<Vec<(u64, u8)>> {
+        let every = self.inner.every(within.into(), itself).map_err(refused)?;
         Ok(every.into_iter().map(|(node, part)| (node.into(), Parts::from(part).bits())).collect())
     }
 
-    /// Takes parts that were drawn, each as `(node, part, picture, reads)`
-    /// with the picture drawn from the element's own corner. The whole batch
-    /// is taken or none of it.
-    fn drawn(&mut self, drawings: Vec<(u64, u8, PyRef<'_, Picture>, u8)>) -> PyResult<()> {
-        let drawings = drawings.into_iter().map(|(node, number, picture, read)| {
-            Ok(Drawing { node: node.into(), part: part(number)?, picture: (*picture.inner).clone(), reads: reads(read)? })
+    /// Takes parts that were drawn, each as `(node, part, picture,
+    /// volatile)` with the picture drawn from the element's own corner, and
+    /// whether something was read in drawing it that the tree is not told
+    /// the changes of, so that it is asked for at every paint. The whole
+    /// batch is taken or none of it.
+    fn drawn(&mut self, drawings: Vec<(u64, u8, PyRef<'_, Picture>, bool)>) -> PyResult<()> {
+        let drawings = drawings.into_iter().map(|(node, number, picture, volatile)| {
+            Ok(Drawing { node: node.into(), part: part(number)?, picture: (*picture.inner).clone(), volatile })
         });
         self.inner.drawn(drawings.collect::<PyResult<_>>()?).map_err(refused)
     }
@@ -165,16 +158,9 @@ impl Tree {
         self.inner.cut(node.into(), edge.inner.clone()).map_err(refused)
     }
 
-    /// The whole tree as it stands on the surface, which ends the paint; or
-    /// one element with all it holds as it stands in what holds it, which
-    /// does not.
-    #[pyo3(signature = (node=None))]
-    fn picture(&mut self, py: Python<'_>, node: Option<u64>) -> PyResult<Picture> {
-        let drawing = py.detach(|| match node {
-            Some(node) => self.inner.picture_of(node.into()),
-            None => self.inner.picture(),
-        });
-        drawing.map(picture).map_err(refused)
+    /// The whole tree as it stands on the surface, which ends the paint.
+    fn picture(&mut self, py: Python<'_>) -> PyResult<Picture> {
+        py.detach(|| self.inner.picture()).map(picture).map_err(refused)
     }
 
     /// The whole as `picture` last answered it, with other pictures in place
@@ -196,6 +182,24 @@ impl Tree {
             None => self.inner.inside(node),
         };
         drawing.map(picture).map_err(refused)
+    }
+
+    /// What is laid down for an element, from its own corner: all that it and
+    /// what it holds draw, or what its effect makes of that. `drawn` is as
+    /// for `inside`.
+    #[pyo3(signature = (node, drawn=None))]
+    fn whole_of(&mut self, node: u64, drawn: Option<Given<'_>>) -> PyResult<Picture> {
+        let node = node.into();
+        let drawing = match drawn {
+            Some(drawn) => self.redrawn(drawn)?.whole_of(node),
+            None => self.inner.whole_of(node),
+        };
+        drawing.map(picture).map_err(refused)
+    }
+
+    /// What was last handed over for a part of an element, or `None`.
+    fn part(&self, node: u64, number: u8) -> PyResult<Option<Picture>> {
+        Ok(self.inner.part(node.into(), part(number)?).map_err(refused)?.map(picture))
     }
 
     /// What an element holds, cut as the element cuts it, from its own

@@ -150,8 +150,9 @@ class Kind:
 
         A tree keeps what an element painted, from its box's own top left
         corner, and paints that again wherever the element is moved to, by
-        layout, by its offset or by its transform, for as long as nothing
-        the element states or holds, and nothing of its size, changes. A
+        layout or by its offset, for as long as nothing the element states
+        (its opacity and its transform among that) or holds, and nothing of
+        its size, changes. A
         kind whose painting reads anything else, such as where the element
         stands on the surface, the elements around it or what the sketch
         keeps, says so here, and the element is painted every time; what

@@ -267,10 +267,6 @@ class Tree:
     STEPS: ClassVar[int]
     OVER: ClassVar[int]
     EFFECT: ClassVar[int]
-    # What a part read in being drawn that has it drawn at every paint. Several are given added together, or 0.
-    READS_PLACEMENT: ClassVar[int]
-    READS_BENEATH: ClassVar[int]
-    READS_OTHER: ClassVar[int]
     def __new__(cls) -> Tree: ...
     def __len__(self) -> int: ...
     def mount(self, parent: int | None = None) -> int:
@@ -305,30 +301,31 @@ class Tree:
         paint.
         """
 
-    def asks(self, within: int | None = None) -> list[tuple[int, int]]:
+    def asks(self, within: int | None = None, itself: bool = False) -> list[tuple[int, int]]:
         """The parts to draw, as `(node, part)` in the order they are painted,
-        in the whole tree or in what the element `within` holds.
+        in the whole tree or in what the element `within` holds, and with
+        `itself` in that element too.
         """
 
-    def every(self, within: int) -> list[tuple[int, int]]:
-        """Every part of what the element `within` holds, good or not, for a
-        reading of the tree with all of them drawn otherwise.
+    def every(self, within: int, itself: bool = False) -> list[tuple[int, int]]:
+        """Every part of what the element `within` holds, and with `itself` of
+        that element too, good or not, for a reading of the tree with any of
+        them drawn otherwise.
         """
 
-    def drawn(self, drawings: Sequence[tuple[int, int, Picture, int]]) -> None:
-        """Takes parts that were drawn, each as `(node, part, picture, reads)`
-        with the picture drawn from the element's own corner. The whole batch
-        is taken or none of it.
+    def drawn(self, drawings: Sequence[tuple[int, int, Picture, bool]]) -> None:
+        """Takes parts that were drawn, each as `(node, part, picture,
+        volatile)` with the picture drawn from the element's own corner, and
+        whether something was read in drawing it that the tree is not told
+        the changes of, so that it is asked for at every paint. The whole
+        batch is taken or none of it.
         """
 
     def cut(self, node: int, edge: Path) -> None:
         """Takes the edge what an element holds is cut to, from its own corner."""
 
-    def picture(self, node: int | None = None) -> Picture:
-        """The whole tree as it stands on the surface, which ends the paint; or
-        one element with all it holds as it stands in what holds it, which
-        does not.
-        """
+    def picture(self) -> Picture:
+        """The whole tree as it stands on the surface, which ends the paint."""
 
     def picture_with(self, pictures: Sequence[tuple[int, Picture]]) -> Picture:
         """The whole as `picture` last answered it, with other pictures in place
@@ -341,6 +338,15 @@ class Tree:
         effect of it is made of. `drawn` gives parts, each as `(node, part,
         picture)`, that stand in place of the kept ones for this reading.
         """
+
+    def whole_of(self, node: int, drawn: Sequence[tuple[int, int, Picture]] | None = None) -> Picture:
+        """What is laid down for an element, from its own corner: all that it and
+        what it holds draw, or what its effect makes of that. `drawn` is as
+        for `inside`.
+        """
+
+    def part(self, node: int, number: int) -> Picture | None:
+        """What was last handed over for a part of an element, or `None`."""
 
     def children(self, node: int, drawn: Sequence[tuple[int, int, Picture]] | None = None) -> Picture:
         """What an element holds, cut as the element cuts it, from its own

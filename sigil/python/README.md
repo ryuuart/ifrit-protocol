@@ -1630,12 +1630,15 @@ render that raises leaves nothing mounted.
 
 Four things are drawn more often than that. An element whose fill, shape or
 stroke is a function or of a class of your own has it asked again whenever
-anything in the element changes. An element of a kind of your own that
-holds others is painted again whenever one of them changes, since it may
-read them. What a step paints under drawing settings other than those it
-started with (a dash, a stroke's width, another type) is drawn with them for
-that step alone. And what can paint otherwise with nothing about it changed
-is asked every time: an element's own `paint=` steps, a canvas, a kind that
+anything in the element changes. An element of a kind of your own is
+painted again whenever anything it states is another, its opacity and its
+transform too, and whenever anything it holds changes, since it may read
+all of these. Where a step or a kind paints what an element holds under
+drawing settings other than those it started with (a dash, a stroke's
+width), they reach the `paint=` steps and the kinds of your own in it, which
+are drawn with them for that painting alone; boxes, texts and lines are
+painted as they are kept. And what can paint otherwise with nothing about it
+changed is asked every time: an element's own `paint=` steps, a canvas, a kind that
 says it is `volatile`, an image of anything but an `Image` (a maker, which
 makes anew, or a composition), and any part that shows a composition, as a
 fill or an ink or otherwise. Where it paints the same as before, nothing

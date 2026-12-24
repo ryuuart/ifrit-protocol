@@ -40,11 +40,22 @@ impl Tree {
         Ok(whole)
     }
 
-    /// One element, with all it holds, as it stands in what holds it.
-    pub fn picture_of(&mut self, node: NodeId) -> Result<Picture> {
+    /// What is laid down for an element, from its own corner: all that it and
+    /// what it holds draw, or what its effect makes of that. It is for steps
+    /// that lay one element down by itself, which are to be drawn at every
+    /// paint: only [`children`](Self::children) has the tree know that steps
+    /// were made of what they hold.
+    pub fn whole_of(&mut self, node: NodeId) -> Result<Picture> {
         self.known(node)?;
         self.settle(node)?;
-        self.standing(node)
+        self.sources().whole(node).cloned()
+    }
+
+    /// What was last handed over for a part of an element, from the
+    /// element's own corner, or nothing where nothing was. The edge of a cut
+    /// is no picture.
+    pub fn part(&self, node: NodeId, part: Part) -> Result<Option<Picture>> {
+        Ok(self.known(node)?.picture(part).cloned())
     }
 
     /// All an element and what it holds draw, from the element's own corner:

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use kurbo::{Affine, BezPath, Rect, Shape};
 use peniko::{BlendMode, Compose, Mix};
-use sigil_elements::{Counts, Drawing, Draws, Error, NodeId, Part, Parts, Placing, Reads, Tree};
+use sigil_elements::{Counts, Drawing, Draws, Error, NodeId, Part, Parts, Placing, Tree};
 use sigil_picture::{Layer, Paint, Picture};
 
 /// A mark told apart from every other by where it is.
@@ -20,7 +20,7 @@ fn at(x: f64, y: f64) -> Placing {
 }
 
 fn drawing(node: NodeId, part: Part, picture: Picture) -> Drawing {
-    Drawing { node, part, picture, reads: Reads::empty() }
+    Drawing { node, part, picture, volatile: false }
 }
 
 fn since(tree: &Tree, before: Counts) -> Counts {
@@ -43,7 +43,7 @@ fn boxed(tree: &mut Tree, parent: Option<NodeId>) -> NodeId {
 
 /// Draws whatever is asked for as a mark at `mark`, and answers the whole.
 fn paint(tree: &mut Tree, mark: impl Fn(NodeId) -> f64) -> Picture {
-    let asks = tree.asks(None).unwrap();
+    let asks = tree.asks(None, false).unwrap();
     let drawn = asks.into_iter().map(|(node, part)| drawing(node, part, dot(mark(node)))).collect();
     tree.drawn(drawn).unwrap();
     tree.picture().unwrap()
@@ -222,7 +222,7 @@ impl Painted {
 
     /// Draws what is asked for, or says that drawing failed.
     fn serve(&mut self, model: &mut Model, within: Option<NodeId>, during: &mut Interruption) -> Result<(), ()> {
-        for (node, part) in self.tree.asks(within).unwrap() {
+        for (node, part) in self.tree.asks(within, false).unwrap() {
             if let Some(left) = &mut during.fails_after {
                 if *left == 0 {
                     return Err(());
@@ -237,13 +237,13 @@ impl Painted {
                 self.tree.cut(node, model.edge(name)).unwrap();
                 continue;
             }
-            let (picture, reads) = self.draw(model, node, part, during)?;
-            self.tree.drawn(vec![Drawing { node, part, picture, reads }]).unwrap();
+            let (picture, volatile) = self.draw(model, node, part, during)?;
+            self.tree.drawn(vec![Drawing { node, part, picture, volatile }]).unwrap();
         }
         Ok(())
     }
 
-    fn draw(&mut self, model: &mut Model, node: NodeId, part: Part, during: &mut Interruption) -> Result<(Picture, Reads), ()> {
+    fn draw(&mut self, model: &mut Model, node: NodeId, part: Part, during: &mut Interruption) -> Result<(Picture, bool), ()> {
         let name = self.names[&node];
         let described = &model.elements[&name];
         let (effect, paints_children) = (described.effect, described.draws.paints_children);
@@ -251,7 +251,7 @@ impl Painted {
         let mut picture = Picture::new();
         match part {
             Part::Effect => {
-                let mut reads = Reads::empty();
+                let mut volatile = false;
                 if effect == Effect::Backdrop {
                     // From the nearest element whose steps paint it, if it is in one.
                     let mut within = self.parent(model, node);
@@ -261,13 +261,13 @@ impl Painted {
                         within = self.parent(model, holds);
                     }
                     picture.append(&self.tree.beneath(node, within, None).unwrap(), Affine::scale(0.5));
-                    reads = Reads::BENEATH;
+                    volatile = true;
                 }
                 picture.push(Layer { opacity: 0.7, ..Layer::default() });
                 picture.append(&self.tree.inside(node).unwrap(), Affine::IDENTITY);
                 picture.pop();
                 picture.append(&own, Affine::IDENTITY);
-                Ok((picture, reads))
+                Ok((picture, volatile))
             }
             Part::Steps if paints_children => {
                 picture.append(&own, Affine::IDENTITY);
@@ -275,9 +275,9 @@ impl Painted {
                     self.serve(model, Some(node), during)?;
                     picture.append(&self.tree.children(node).unwrap(), Affine::rotate(turn as f64));
                 }
-                Ok((picture, Reads::empty()))
+                Ok((picture, false))
             }
-            _ => Ok((own, Reads::empty())),
+            _ => Ok((own, false)),
         }
     }
 
@@ -430,7 +430,7 @@ fn a_reading_with_parts_drawn_otherwise_is_a_tree_whose_parts_are() {
         let before = kept.tree.inside(root).unwrap();
 
         // Only some parts are drawn otherwise, and the rest are as they are kept.
-        let every = kept.tree.every(root).unwrap();
+        let every = kept.tree.every(root, true).unwrap();
         let mut given = Vec::new();
         for (node, part) in every {
             let name = kept.names[&node];
@@ -444,6 +444,7 @@ fn a_reading_with_parts_drawn_otherwise_is_a_tree_whose_parts_are() {
         let mut redrawn = kept.tree.redrawn(given).unwrap();
         let children = redrawn.children(root).unwrap();
         let inside = redrawn.inside(root).unwrap();
+        assert_eq!(redrawn.whole_of(root).unwrap(), inside, "seed {seed}");
         let beneath: Vec<Picture> = nodes.iter().map(|node| redrawn.beneath(*node, Some(root), None).unwrap()).collect();
         assert_eq!(kept.tree.inside(root).unwrap(), before);
         assert_eq!(kept.picture(&mut model), whole);
@@ -528,7 +529,7 @@ fn a_part_asked_for_at_every_paint_writes_nothing_while_it_draws_the_same() {
     assert_eq!(tree.changes(restless).unwrap().drawing, tree.paint() - 1);
     // Told to stand, it is asked for no more.
     tree.draws(&[(restless, Draws { parts: Parts::BOX, ..Draws::default() })]).unwrap();
-    assert_eq!(tree.asks(None).unwrap(), []);
+    assert_eq!(tree.asks(None, false).unwrap(), []);
 }
 
 #[test]
@@ -585,7 +586,7 @@ fn what_is_held_is_painted_by_depth_and_then_in_order_between_what_lies_under_an
     let children: Vec<NodeId> = (0..3).map(|_| boxed(&mut tree, Some(root))).collect();
     tree.place(&[(children[0], Placing { depth: 1.0, ..at(1.0, 0.0) }), (children[2], Placing { opacity: 0.5, ..at(2.0, 0.0) })])
         .unwrap();
-    let asks = tree.asks(None).unwrap();
+    let asks = tree.asks(None, false).unwrap();
     assert_eq!(
         asks,
         [
@@ -643,14 +644,14 @@ fn what_is_not_shown_is_not_asked_for_until_it_is() {
     for placing in [Placing { hidden: true, ..Placing::default() }, Placing { opacity: 0.0, ..Placing::default() }] {
         tree.place(&[(card, placing)]).unwrap();
         tree.mark(&[(text, Parts::BOX), (card, Parts::BOX), (root, Parts::BOX)]).unwrap();
-        assert_eq!(tree.asks(None).unwrap(), [(root, Part::Box)]);
+        assert_eq!(tree.asks(None, false).unwrap(), [(root, Part::Box)]);
         // Told to, it answers for what one that is not shown holds.
-        assert_eq!(tree.asks(Some(card)).unwrap(), [(text, Part::Box)]);
+        assert_eq!(tree.asks(Some(card), false).unwrap(), [(text, Part::Box)]);
         tree.drawn(vec![drawing(root, Part::Box, dot(1.0))]).unwrap();
         assert_eq!(tree.picture().unwrap(), dot(1.0));
-        assert_eq!(tree.asks(None).unwrap(), []);
+        assert_eq!(tree.asks(None, false).unwrap(), []);
         tree.place(&[(card, Placing::default())]).unwrap();
-        assert_eq!(tree.asks(None).unwrap(), [(card, Part::Box), (text, Part::Box)]);
+        assert_eq!(tree.asks(None, false).unwrap(), [(card, Part::Box), (text, Part::Box)]);
         tree.drawn(vec![drawing(card, Part::Box, dot(2.0)), drawing(text, Part::Box, dot(3.0))]).unwrap();
         assert_eq!(tree.picture().unwrap().len(), 3);
     }
@@ -661,13 +662,13 @@ fn what_is_told_while_a_tree_is_painted_is_of_the_next_paint() {
     let mut tree = Tree::new();
     let node = boxed(&mut tree, None);
     let asks = [(node, Part::Box)];
-    assert_eq!(tree.asks(None).unwrap(), asks);
+    assert_eq!(tree.asks(None, false).unwrap(), asks);
     tree.mark(&[(node, Parts::BOX)]).unwrap();
     tree.drawn(vec![drawing(node, Part::Box, dot(1.0))]).unwrap();
     assert_eq!(tree.picture().unwrap(), dot(1.0));
-    assert_eq!(tree.asks(None).unwrap(), asks);
+    assert_eq!(tree.asks(None, false).unwrap(), asks);
     // Not handed over, it is asked for again.
-    assert_eq!(tree.asks(None).unwrap(), asks);
+    assert_eq!(tree.asks(None, false).unwrap(), asks);
     assert_eq!(tree.picture(), Err(Error::Undrawn { node, part: Part::Box }));
     tree.drawn(vec![drawing(node, Part::Box, dot(1.0))]).unwrap();
     assert_eq!(tree.picture().unwrap(), dot(1.0));
@@ -680,18 +681,18 @@ fn an_effect_is_made_again_when_something_moves_after_it_was() {
     let glowing = tree.mount(Some(root)).unwrap();
     tree.draws(&[(glowing, Draws { parts: Parts::EFFECT, ..Draws::default() })]).unwrap();
     let held = boxed(&mut tree, Some(glowing));
-    assert_eq!(tree.asks(None).unwrap(), [(held, Part::Box), (glowing, Part::Effect)]);
+    assert_eq!(tree.asks(None, false).unwrap(), [(held, Part::Box), (glowing, Part::Effect)]);
     tree.drawn(vec![drawing(held, Part::Box, dot(1.0))]).unwrap();
     let made = tree.inside(glowing).unwrap();
     tree.drawn(vec![drawing(glowing, Part::Effect, made)]).unwrap();
     tree.place(&[(held, at(5.0, 0.0))]).unwrap();
     assert_eq!(tree.picture().unwrap(), dot(1.0));
-    assert_eq!(tree.asks(None).unwrap(), [(glowing, Part::Effect)]);
+    assert_eq!(tree.asks(None, false).unwrap(), [(glowing, Part::Effect)]);
     let made = tree.inside(glowing).unwrap();
     assert_eq!(made.transcript(), "fill rect (1, 0, 2, 1) #ffffff at (5, 0)\n");
     tree.drawn(vec![drawing(glowing, Part::Effect, made.clone())]).unwrap();
     assert_eq!(tree.picture().unwrap(), made);
-    assert_eq!(tree.asks(None).unwrap(), []);
+    assert_eq!(tree.asks(None, false).unwrap(), []);
 }
 
 #[test]
@@ -700,24 +701,57 @@ fn steps_that_read_what_they_hold_on_both_sides_of_a_change_are_drawn_again() {
     let root = tree.mount(None).unwrap();
     tree.draws(&[(root, Draws { parts: Parts::STEPS, always: Parts::empty(), paints_children: true })]).unwrap();
     let held = boxed(&mut tree, Some(root));
-    assert_eq!(tree.asks(None).unwrap(), [(root, Part::Steps)]);
-    assert_eq!(tree.asks(Some(root)).unwrap(), [(held, Part::Box)]);
+    assert_eq!(tree.asks(None, false).unwrap(), [(root, Part::Steps)]);
+    assert_eq!(tree.asks(Some(root), false).unwrap(), [(held, Part::Box)]);
     tree.drawn(vec![drawing(held, Part::Box, dot(1.0))]).unwrap();
     let mut twice = tree.children(root).unwrap();
     tree.place(&[(held, at(5.0, 0.0))]).unwrap();
     twice.append(&tree.children(root).unwrap(), Affine::IDENTITY);
     tree.drawn(vec![drawing(root, Part::Steps, twice)]).unwrap();
     tree.picture().unwrap();
-    assert_eq!(tree.asks(None).unwrap(), [(root, Part::Steps)]);
+    assert_eq!(tree.asks(None, false).unwrap(), [(root, Part::Steps)]);
     let once = tree.children(root).unwrap();
     tree.drawn(vec![drawing(root, Part::Steps, once)]).unwrap();
     tree.picture().unwrap();
-    assert_eq!(tree.asks(None).unwrap(), []);
+    assert_eq!(tree.asks(None, false).unwrap(), []);
 
     // Read by anyone else, a change is still one the steps are to be drawn for.
     tree.place(&[(held, at(6.0, 0.0))]).unwrap();
     tree.children(root).unwrap();
-    assert_eq!(tree.asks(None).unwrap(), [(root, Part::Steps)]);
+    assert_eq!(tree.asks(None, false).unwrap(), [(root, Part::Steps)]);
+}
+
+#[test]
+fn one_element_is_asked_for_and_answered_by_itself_with_nothing_beside_it_come_to() {
+    let mut tree = Tree::new();
+    let root = tree.mount(None).unwrap();
+    tree.draws(&[(root, Draws { parts: Parts::STEPS, always: Parts::STEPS, paints_children: true })]).unwrap();
+    let [first, other] = [(); 2].map(|()| boxed(&mut tree, Some(root)));
+    let held = boxed(&mut tree, Some(first));
+    tree.draws(&[(first, Draws { parts: Parts::BOX | Parts::EFFECT, ..Draws::default() })]).unwrap();
+    tree.place(&[(first, at(9.0, 0.0)), (held, at(5.0, 0.0))]).unwrap();
+    assert_eq!(tree.asks(None, false).unwrap(), [(root, Part::Steps)]);
+    assert_eq!(tree.every(first, true).unwrap(), [(first, Part::Box), (held, Part::Box), (first, Part::Effect)]);
+    assert_eq!(tree.asks(Some(first), true).unwrap(), [(first, Part::Box), (held, Part::Box), (first, Part::Effect)]);
+    assert_eq!(tree.part(first, Part::Box).unwrap(), None);
+    tree.drawn(vec![drawing(first, Part::Box, dot(1.0)), drawing(held, Part::Box, dot(2.0))]).unwrap();
+    assert_eq!(tree.part(first, Part::Box).unwrap(), Some(dot(1.0)));
+    assert_eq!(tree.whole_of(first), Err(Error::Undrawn { node: first, part: Part::Effect }));
+    // An effect stands for the whole of its element, and where it is laid down is in none of it.
+    tree.drawn(vec![drawing(first, Part::Effect, dot(3.0))]).unwrap();
+    assert_eq!(tree.whole_of(first).unwrap(), dot(3.0));
+    assert_eq!(tree.asks(Some(first), true).unwrap(), []);
+    assert_eq!(tree.asks(Some(other), true).unwrap(), [(other, Part::Box)]);
+    tree.draws(&[(first, Draws { parts: Parts::BOX, ..Draws::default() })]).unwrap();
+    let whole = tree.whole_of(first).unwrap();
+    assert_eq!(whole, tree.inside(first).unwrap());
+
+    // What is good is not asked for again, and a part that is volatile is.
+    tree.drawn(vec![Drawing { volatile: true, ..drawing(held, Part::Box, dot(2.0)) }]).unwrap();
+    assert_eq!(tree.asks(Some(first), true).unwrap(), [(held, Part::Box)]);
+    tree.drawn(vec![drawing(held, Part::Box, dot(2.0))]).unwrap();
+    assert_eq!(tree.whole_of(first).unwrap(), whole);
+    assert_eq!(tree.asks(Some(first), true).unwrap(), []);
 }
 
 #[test]
@@ -727,10 +761,10 @@ fn steps_told_to_paint_what_they_hold_no_more_are_drawn_again() {
     let steps = |paints_children| Draws { parts: Parts::STEPS, always: Parts::empty(), paints_children };
     for paints_children in [true, false, true] {
         tree.draws(&[(root, steps(paints_children))]).unwrap();
-        assert_eq!(tree.asks(None).unwrap(), [(root, Part::Steps)]);
+        assert_eq!(tree.asks(None, false).unwrap(), [(root, Part::Steps)]);
         tree.drawn(vec![drawing(root, Part::Steps, dot(1.0))]).unwrap();
         tree.picture().unwrap();
-        assert_eq!(tree.asks(None).unwrap(), []);
+        assert_eq!(tree.asks(None, false).unwrap(), []);
     }
 }
 
@@ -741,7 +775,7 @@ fn what_lies_beneath_an_element_is_refused_while_some_of_it_is_still_to_be_drawn
     let inner = boxed(&mut tree, Some(root));
     paint(&mut tree, |_| 1.0);
     tree.mark(&[(root, Parts::BOX)]).unwrap();
-    tree.asks(None).unwrap();
+    tree.asks(None, false).unwrap();
     assert_eq!(tree.beneath(inner, None, None), Err(Error::Undrawn { node: root, part: Part::Box }));
     tree.drawn(vec![drawing(root, Part::Box, dot(2.0))]).unwrap();
     assert_eq!(tree.beneath(inner, None, None).unwrap(), dot(2.0));
@@ -758,7 +792,7 @@ fn a_part_closes_the_layers_it_left_open_however_few_operations_it_is() {
         let mut tree = Tree::new();
         let root = tree.mount(None).unwrap();
         tree.draws(&[(root, Draws { parts: Parts::BOX | Parts::OVER, ..Draws::default() })]).unwrap();
-        tree.asks(None).unwrap();
+        tree.asks(None, false).unwrap();
         tree.drawn(vec![drawing(root, Part::Box, part.clone()), drawing(root, Part::Over, dot(7.0))]).unwrap();
         let mut both = Picture::new();
         both.append(&part, Affine::IDENTITY);
@@ -787,7 +821,7 @@ fn an_element_is_laid_down_under_its_placing_however_much_it_draws() {
             let root = tree.mount(None).unwrap();
             let held = [boxed(&mut tree, Some(root)), boxed(&mut tree, Some(root))];
             tree.place(&[(held[0], Placing { transform: turned, opacity, ..Placing::default() })]).unwrap();
-            tree.asks(None).unwrap();
+            tree.asks(None, false).unwrap();
             tree.drawn(vec![drawing(held[0], Part::Box, part.clone()), drawing(held[1], Part::Box, dot(7.0))]).unwrap();
             let mut both = Picture::new();
             if opacity < 1.0 {
@@ -810,7 +844,7 @@ fn an_effect_asked_for_and_not_handed_over_is_not_painted_as_it_was() {
     tree.draws(&[(root, Draws { parts: Parts::BOX | Parts::EFFECT, ..Draws::default() })]).unwrap();
     assert_eq!(paint(&mut tree, |_| 1.0), dot(1.0));
     tree.mark(&[(root, Parts::EFFECT)]).unwrap();
-    assert_eq!(tree.asks(None).unwrap(), [(root, Part::Effect)]);
+    assert_eq!(tree.asks(None, false).unwrap(), [(root, Part::Effect)]);
     assert_eq!(tree.picture(), Err(Error::Undrawn { node: root, part: Part::Effect }));
 }
 
@@ -889,7 +923,7 @@ fn an_element_let_go_is_refused_by_its_name_for_good() {
         assert_eq!(tree.draws(&[(last, Draws { parts: Parts::OVER, ..Draws::default() }), (name, Draws::default())]), unknown);
         assert_eq!(tree.place(&[(last, at(9.0, 9.0)), (name, Placing::default())]), unknown);
         assert_eq!(tree.mark(&[(last, Parts::BOX), (name, Parts::BOX)]), unknown);
-        assert_eq!(tree.asks(Some(name)).map(drop), unknown);
+        assert_eq!(tree.asks(Some(name), false).map(drop), unknown);
         assert_eq!(tree.drawn(vec![drawing(name, Part::Box, dot(1.0))]), unknown);
         assert_eq!(tree.inside(name).map(drop), unknown);
         assert_eq!(tree.placement(again, Some(name)).map(drop), unknown);

@@ -6,7 +6,8 @@ holds is cut to, its own steps, and what an effect made of the whole. How
 the element stands in what holds it (where, how turned, how faded) is in
 none of them. A part is clean while whatever it was drawn from is as it
 was, and is painted as it is kept. So a change marks the parts it reaches
-and no others, and one that moves or fades an element marks none.
+and no others, and one that moves or fades an element marks none, but of a
+kind of an author's own, which may read any declaration as it paints.
 
 :data:`REACHED` is the one table that says which parts a declaration
 reaches. It errs to more: a name it does not hold, such as one a kind of an
@@ -70,10 +71,10 @@ def restated(placed, before, own: dict, inherited: dict, shows, settings, styled
     reached = 0
     for name in differing:
         reached |= REACHED.get(name, EVERY)
+    if not element.kind._sets_out:
+        # A kind of an author's own may read any of them in what it paints, those that place it too.
+        reached |= _PARTS.CONTENT
     if reached:
-        if not element.kind._sets_out:
-            # A kind of an author's own may read any of them in what it paints.
-            reached |= _PARTS.CONTENT
         drawing.mark(placed, reached)
         drawing.stated(placed)
     if not PLACED.isdisjoint(differing):

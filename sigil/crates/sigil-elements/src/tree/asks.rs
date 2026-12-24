@@ -6,7 +6,7 @@ use sigil_picture::Picture;
 use super::node::{Changed, Draws};
 use super::{NodeId, Tree};
 use crate::error::{Error, Result};
-use crate::{Part, Parts, Reads};
+use crate::{Part, Parts};
 
 /// A part of an element as it was drawn, from the element's own corner.
 #[derive(Clone, Debug, PartialEq)]
@@ -14,8 +14,11 @@ pub struct Drawing {
     pub node: NodeId,
     pub part: Part,
     pub picture: Picture,
-    /// What was read in drawing it that the tree is not told the changes of.
-    pub reads: Reads,
+    /// Whether something was read in drawing it that the tree is not told
+    /// the changes of: where on the surface the element stands, what is
+    /// painted before it, what another drawing holds in this frame. Such a
+    /// part is asked for at every paint.
+    pub volatile: bool,
 }
 
 /// A step of a walk in painted order.
@@ -105,16 +108,21 @@ impl Tree {
     /// element holds.
     ///
     /// The whole tree is gone through, or what the element `within` holds,
-    /// whether that is shown or not. An element that is not shown is passed
-    /// over with all it holds, its marks standing until it is. So is what
-    /// lies under an element whose steps paint what it holds: that is asked
-    /// for `within` it, once those steps come to it.
-    pub fn asks(&mut self, within: Option<NodeId>) -> Result<Vec<(NodeId, Part)>> {
+    /// and with `itself` that element too, whether it is shown or not. Any
+    /// other that is not shown is passed over with all it holds, its marks
+    /// standing until it is. So is what lies under an element whose steps
+    /// paint what it holds: that is asked for `within` it, once those steps
+    /// come to it.
+    pub fn asks(&mut self, within: Option<NodeId>, itself: bool) -> Result<Vec<(NodeId, Part)>> {
         let mut steps = Vec::new();
         match within {
             Some(within) => {
                 self.known(within)?;
-                self.come_to_waiting(within, &mut steps);
+                if itself {
+                    steps.push(Step::Enter(within));
+                } else {
+                    self.come_to_waiting(within, &mut steps);
+                }
             }
             None => steps.extend(self.root.filter(|root| self.nodes[*root].placing.shown()).map(Step::Enter)),
         }
@@ -146,16 +154,21 @@ impl Tree {
         Ok(asks)
     }
 
-    /// Every part of what the element `within` holds, good or not, in the
-    /// order they are painted: for a reading of the tree with all of them
-    /// drawn otherwise, which [`redrawn`](Self::redrawn) makes. No mark is
-    /// changed. A cut is drawn in no way of its own, so one is among them
-    /// only while it is still to be handed over.
-    pub fn every(&mut self, within: NodeId) -> Result<Vec<(NodeId, Part)>> {
+    /// Every part of what the element `within` holds, and with `itself` of
+    /// that element too, good or not, in the order they are painted: for a
+    /// reading of the tree with any of them drawn otherwise, which
+    /// [`redrawn`](Self::redrawn) makes. No mark is changed. A cut is drawn
+    /// in no way of its own, so one is among them only while it is still to
+    /// be handed over.
+    pub fn every(&mut self, within: NodeId, itself: bool) -> Result<Vec<(NodeId, Part)>> {
         self.known(within)?;
         let mut asks = Vec::new();
         let mut steps = Vec::new();
-        self.come_to(within, &mut steps);
+        if itself {
+            steps.push(Step::Enter(within));
+        } else {
+            self.come_to(within, &mut steps);
+        }
         while let Some(step) = steps.pop() {
             let (id, now) = match step {
                 Step::Leave(id, over) => (id, over),
@@ -188,10 +201,10 @@ impl Tree {
                 return Err(Error::NoPart { node, part });
             }
         }
-        for Drawing { node: id, part, picture, reads } in drawings {
+        for Drawing { node: id, part, picture, volatile } in drawings {
             let node = &mut self.nodes[id];
             node.asked -= part.into();
-            if !node.keep(part, picture, reads) {
+            if !node.keep(part, picture, volatile) {
                 self.counts.unchanged += 1;
             } else if part == Part::Effect {
                 node.drawn_in = self.paint;

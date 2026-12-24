@@ -56,13 +56,16 @@ A paint tells the tree what changed (`mount`, `order`, `release`, `draws`,
 `place`, `mark`), draws what `asks` answers, hands each part over with
 `drawn` or `cut`, and takes the whole from `picture`. The tree calls nobody
 back, so whoever draws may ask it anything meanwhile: `inside`, which an
-effect is made of; `children`, for steps that paint what the element holds;
+effect is made of; `children`, for an author's drawing that paints what the
+element holds, and `whole_of`, for one that paints an element by itself, of
+which `asks` answers the parts to draw when it is asked for the element
+`itself`; `part`, one part as it is kept;
 `beneath`, for a drawing made of what is behind it, with what the steps it
 is in drew so far laid `over` that; and `placement`.
 
 - **A part is drawn again** when it was marked, when `Draws::always` names
-  it, or when what it read last time is a thing the tree is not told the
-  changes of (`Reads`). One drawn as it was before changes nothing above it.
+  it, or when the last drawing of it was `volatile`, having read a thing the
+  tree is not told the changes of. One drawn as it was before changes nothing above it.
 - **An element's `Placing`** is its transform, depth, opacity, blend and
   blur, and whether it is hidden. None of that is in the element's
   recording: one that moves or fades is laid down anew where it is held and
