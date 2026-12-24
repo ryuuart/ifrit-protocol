@@ -68,10 +68,11 @@ is in drew so far laid `over` that; and `placement`.
   recording: one that moves or fades is laid down anew where it is held and
   is not drawn again.
 - **What is kept** is a picture for each part and one recording for each
-  element, and what is laid down is held by reference. A change writes the
-  recordings of the elements it is in, up to the root. Each of those lays
-  down all that the element holds, so the cost of a change is the number of
-  elements beside the path to it, and no element off that path is read.
+  element, and what is laid down is held by reference, or copied where it is
+  no more than a few short operations. A change writes the recordings of the
+  elements it is in, up to the root. Each of those lays down all that the
+  element holds, so the cost of a change is the number of elements beside
+  the path to it, and no element off that path is read.
 - **What a kept tree draws is what a new one would**, given the same parts:
   the tests hold the two equal over random histories of marks, moves,
   orders, releases and paints that were broken off.

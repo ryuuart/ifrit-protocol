@@ -289,6 +289,12 @@ impl Op {
         }
     }
 
+    /// This operation drawn under `outer` as well, as one in a picture
+    /// appended under it is.
+    pub fn under(&self, outer: Affine) -> Op {
+        self.at(outer * self.transform())
+    }
+
     /// This operation carrying the transform `at` in place of its own.
     pub(crate) fn at(&self, at: Affine) -> Op {
         let mut op = self.clone();

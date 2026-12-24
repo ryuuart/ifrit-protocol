@@ -223,8 +223,7 @@ fn copied(steps: &[Step]) -> Picture {
                         Op::Pop => open -= 1,
                         _ => {}
                     }
-                    let at = *transform * op.transform();
-                    picture.record(op.at(at));
+                    picture.record(op.under(*transform));
                 }
                 (0..open).for_each(|_| picture.pop());
             }

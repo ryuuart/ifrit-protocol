@@ -2,6 +2,8 @@ use kurbo::Affine;
 use peniko::{BlendMode, Compose};
 use sigil_picture::{Filter, Layer, Picture};
 
+use crate::tree::enter;
+
 /// Where and how an element is laid down in what holds it. None of it is in
 /// the recording of the element, so an element that moves or fades is not
 /// drawn again.
@@ -92,10 +94,10 @@ impl Placing {
     /// This is the one place an element is entered into what holds it.
     pub(crate) fn lay(&self, drawing: &Picture, onto: &mut Picture) {
         match self.layer() {
-            None => onto.append(drawing, self.transform),
+            None => enter(drawing, self.transform, onto),
             Some(layer) => {
                 onto.push(layer);
-                onto.append(drawing, self.transform);
+                enter(drawing, self.transform, onto);
                 onto.pop();
             }
         }

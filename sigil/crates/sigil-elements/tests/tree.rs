@@ -768,6 +768,42 @@ fn a_part_closes_the_layers_it_left_open_however_few_operations_it_is() {
 }
 
 #[test]
+fn an_element_is_laid_down_under_its_placing_however_much_it_draws() {
+    let square = Rect::new(0.0, 0.0, 3.0, 2.0);
+    let mut open = Picture::new();
+    open.push(Layer { opacity: 0.5, transform: Affine::rotate(0.2), ..Layer::default() });
+    open.fill(&square, Paint::Solid(sigil_core::Color::WHITE), Affine::skew(0.1, 0.0));
+    let mut long = Picture::new();
+    let mut line = BezPath::new();
+    line.move_to((0.0, 0.0));
+    (0..40).for_each(|x| line.line_to((f64::from(x), 1.0)));
+    long.fill(&line, Paint::Solid(sigil_core::Color::WHITE), Affine::translate((0.3, 0.0)));
+    let mut many = dot(1.0);
+    many.append(&open, Affine::translate((0.7, 0.1)));
+    let turned = Affine::translate((5.0, 7.0)) * Affine::rotate(0.7) * Affine::scale(1.3);
+    for part in [dot(1.0), open, long, many] {
+        for opacity in [1.0, 0.5] {
+            let mut tree = Tree::new();
+            let root = tree.mount(None).unwrap();
+            let held = [boxed(&mut tree, Some(root)), boxed(&mut tree, Some(root))];
+            tree.place(&[(held[0], Placing { transform: turned, opacity, ..Placing::default() })]).unwrap();
+            tree.asks(None).unwrap();
+            tree.drawn(vec![drawing(held[0], Part::Box, part.clone()), drawing(held[1], Part::Box, dot(7.0))]).unwrap();
+            let mut both = Picture::new();
+            if opacity < 1.0 {
+                both.push(Layer { opacity, transform: turned, ..Layer::default() });
+            }
+            both.append(&part, turned);
+            if opacity < 1.0 {
+                both.pop();
+            }
+            both.append(&dot(7.0), Affine::IDENTITY);
+            assert_eq!(tree.picture().unwrap(), both);
+        }
+    }
+}
+
+#[test]
 fn an_effect_asked_for_and_not_handed_over_is_not_painted_as_it_was() {
     let mut tree = Tree::new();
     let root = tree.mount(None).unwrap();

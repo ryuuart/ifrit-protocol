@@ -16,6 +16,7 @@ mod redrawn;
 
 pub use asks::Drawing;
 pub use compose::Changes;
+pub(crate) use list::enter;
 pub use node::Draws;
 pub use redrawn::Redrawn;
 

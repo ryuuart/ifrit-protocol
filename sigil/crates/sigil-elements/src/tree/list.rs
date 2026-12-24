@@ -3,11 +3,10 @@
 //! Nothing here changes a tree, so what is written is told by the pictures
 //! and the placings it is written from and by nothing that went before.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use kurbo::Affine;
-use sigil_picture::{Layer, Picture};
+use sigil_picture::{Layer, Op, Picture};
 use slotmap::SlotMap;
 
 use super::node::Node;
@@ -15,10 +14,13 @@ use super::{NodeId, Tree};
 use crate::error::{Error, Result};
 use crate::{Part, Parts, Placing};
 
-/// How many operations a part is copied out in rather than held by
-/// reference: what reading a reference costs is worth more operations than
-/// that.
+/// The most operations a drawing is copied out in rather than held by
+/// reference: what reading a reference costs is worth no more than that.
 const FEW: usize = 2;
+
+/// The most elements an outline that is copied out has: a rectangle with
+/// four round corners has fewer.
+const SHORT: usize = 16;
 
 /// Pictures that stand for one reading in place of those a tree keeps.
 #[derive(Debug, Default)]
@@ -59,14 +61,14 @@ impl List {
         if self.picture.is_empty() && self.alone.is_none() {
             self.alone = Some(part.clone());
         } else {
-            enter(part, self.open());
+            enter(part, Affine::IDENTITY, self.open());
         }
     }
 
     /// The picture to enter more into.
     fn open(&mut self) -> &mut Picture {
         if let Some(part) = self.alone.take() {
-            enter(&part, &mut self.picture);
+            enter(&part, Affine::IDENTITY, &mut self.picture);
         }
         &mut self.picture
     }
@@ -76,27 +78,41 @@ impl List {
     }
 }
 
-/// Enters a part, copied out where it is no more than a few operations. It
-/// is told by the part alone, so a list is written the same by a tree that
-/// kept it and by one that never did.
-fn enter(part: &Picture, into: &mut Picture) {
-    if part.len() > FEW {
-        into.append(part, Affine::IDENTITY);
+/// Enters a drawing under `transform`, copied out where it is no more than a
+/// few short operations. It is told by the drawing alone, so a list is
+/// written the same by a tree that kept it and by one that never did.
+pub(crate) fn enter(drawing: &Picture, transform: Affine, into: &mut Picture) {
+    if drawing.len() > FEW || !drawing.ops().all(|op| short(&op)) {
+        into.append(drawing, transform);
         return;
     }
     let mut open = 0_usize;
-    for op in part.ops().map(Cow::into_owned) {
+    for op in drawing.ops().map(|op| op.under(transform)) {
         match op {
-            sigil_picture::Op::Push(_) => open += 1,
-            sigil_picture::Op::Pop => open = open.saturating_sub(1),
+            Op::Push(_) => open += 1,
+            Op::Pop => open = open.saturating_sub(1),
             _ => {}
         }
         into.record(op);
     }
-    // What the part left open closes with it.
+    // What it left open closes with it.
     for _ in 0..open {
         into.pop();
     }
+}
+
+/// Whether an operation is copied in no more than a few numbers. A run of
+/// glyphs is not said to be: it is as long as its text, and where its glyphs
+/// can leave ink is worked out once for as long as it is held.
+fn short(op: &Op) -> bool {
+    let outline = match op {
+        Op::Glyphs(_) => return false,
+        Op::Fill { shape, .. } | Op::Stroke { shape, .. } => Some(shape),
+        Op::BlurredRect { within, .. } => within.as_ref(),
+        Op::Push(layer) => layer.clip.as_ref(),
+        Op::Image { .. } | Op::Surface { .. } | Op::Instances(_) | Op::Pop => None,
+    };
+    outline.is_none_or(|outline| outline.elements().len() <= SHORT)
 }
 
 impl Tree {
