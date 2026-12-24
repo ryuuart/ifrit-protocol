@@ -368,6 +368,13 @@ listed here.
 - `sigil-world` runs Bevy headless as one library among others, each
   world a Bevy app of its own on the shared device. With Bevy as the
   host, the world is a plugin in the host's app.
+- The words of a text style whose whole value is one name, such as
+  `line_break` and `text_decoration_style`, are read by tables in
+  `sigil-python`, and `white_space`, `text_decoration` and `text_emphasis` are
+  taken apart in Python. `sigil-text` reads the rest by a `parse` of the type that
+  holds the value, and should read these too, so that a host without Python has
+  them: a Rust test should assert that each name parses to its value and that a
+  shorthand states its longhands.
 - `sigil.io` decodes images in Python.
 - The window host, `hosts/window`, reads a sketch's frames as textures
   only on a Mac with Syphon, and is sent pixels everywhere else; nothing
