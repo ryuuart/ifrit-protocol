@@ -465,6 +465,27 @@ fn a_value_or_a_name_that_is_not_css_is_refused_by_name() {
 }
 
 #[test]
+fn a_layout_leaves_nothing_to_round_in_a_box_it_hides_or_shows() {
+    let mut boxes = Boxes::new();
+    let [root, hidden, inside, leaf] = std::array::from_fn(|_| boxes.create());
+    boxes.set(leaf, "width", "12.5px").unwrap();
+    boxes.set(leaf, "height", "8px").unwrap();
+    for (parent, child) in [(root, hidden), (hidden, inside), (inside, leaf)] {
+        boxes.set_children(parent, &[child]).unwrap();
+    }
+    for display in ["flex", "none", "flex"] {
+        boxes.set(hidden, "display", display).unwrap();
+        boxes.compute(root, Some(40.0), Some(20.0), unmeasured).unwrap();
+        // Every mark is taken: one left behind would lead no walk, since the boxes above it have none.
+        for node in [root, hidden, inside, leaf] {
+            assert!(!boxes.tree()[node].to_round.any(), "{display}: {node:?}");
+        }
+        let shown = if display == "none" { (0.0, 0.0) } else { (13.0, 8.0) };
+        assert_eq!((rect(&boxes, leaf).2, rect(&boxes, leaf).3), shown);
+    }
+}
+
+#[test]
 fn a_change_asks_nothing_of_the_rows_lined_up_by_baselines_beside_it() {
     for rows in [4, 400] {
         let mut boxes = Boxes::new();
