@@ -105,7 +105,7 @@ def load(path):
     return sketchbook.load(path)
 
 
-def render(target, at: float | None = None, *, to: str = "auto", scale: float | None = None) -> Image:
+def render(target, at: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None) -> Image:
     """A still of a sketch, given as a declared class or as the path of its file.
 
     ``at`` is the time on the sketch's clock, the sketch's own
@@ -114,4 +114,4 @@ def render(target, at: float | None = None, *, to: str = "auto", scale: float | 
     """
     if not declared(target):
         target = load(target)
-    return Session(target).render(at, to, scale)
+    return Session(target).render(at, to, pixel_ratio)

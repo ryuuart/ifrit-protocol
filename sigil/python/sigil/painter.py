@@ -181,23 +181,23 @@ _working: list["Painter"] = []
 
 
 class Painter:
-    """Paints makers at ``time`` seconds on the clock, for a frame of ``scale`` pixels a unit.
+    """Paints makers at ``time`` seconds on the clock, for a frame of ``pixel_ratio`` pixels a unit.
 
     A ``time`` of ``None`` is for a maker painted where no time was told:
     :attr:`time` is then 0, and a maker that is told the time itself shows
     what it does at the time it was last told.
 
-    ``live`` says the frame is drawn on the graphics device at ``scale``,
-    as one of a run of frames shown as they come.
+    ``live`` says the frame is drawn on the graphics device at
+    ``pixel_ratio``, as one of a run of frames shown as they come.
     """
 
-    def __init__(self, time: float | None = 0.0, scale: float = 1.0, *, canvas=None, names: Names | None = None,
+    def __init__(self, time: float | None = 0.0, pixel_ratio: float = 1.0, *, canvas=None, names: Names | None = None,
                  live: bool = False):
         self.time = 0.0 if time is None else float(time)
         #: Whether :attr:`time` was told, and is not 0 for want of one.
         self.told = time is not None
-        self.scale = float(scale)
-        #: Whether the frame is drawn on the graphics device at :attr:`scale`, one of a run shown as they come.
+        self.pixel_ratio = float(pixel_ratio)
+        #: Whether the frame is drawn on the graphics device at :attr:`pixel_ratio`, one of a run shown as they come.
         self.live = bool(live)
         #: What each maker shown in the composition made, by its name.
         self.surfaces: dict[str, object] = {}
@@ -401,21 +401,22 @@ class Staged:
     #: What each texture the scene names is: an image, or the name of a surface of the frame.
     wears: dict[str, object]
 
-    def staged(self, scale: float = 1.0) -> _native.World:
-        """The world's renderer readied with the scene, for a frame of ``scale`` pixels a unit to have it render.
+    def staged(self, pixel_ratio: float = 1.0) -> _native.World:
+        """The world's renderer readied with the scene, for a frame of ``pixel_ratio`` pixels a unit to have it render.
 
         The frame has it render into a texture of the frame's own, on the
-        graphics device they share, at the world's own scale on top.
+        graphics device they share, with that many pixels a unit times the
+        world's own scale.
         """
-        return self.world._stage(self.lowered, self.wears, scale * self.world.scale)
+        return self.world._stage(self.lowered, self.wears, pixel_ratio * self.world.scale)
 
 
 # What a maker may make: a drawing, pixels, a world's scene or a composition with its size.
 _MADE = (_native.Picture, _native.Image, _native.Texture, Staged, composition.Composed)
 
 
-def sources(surfaces: dict[str, object], scale: float) -> dict[str, _Source]:
-    """Painted surfaces as the device takes them, for a frame of ``scale`` pixels a unit.
+def sources(surfaces: dict[str, object], pixel_ratio: float) -> dict[str, _Source]:
+    """Painted surfaces as the device takes them, for a frame of ``pixel_ratio`` pixels a unit.
 
     A world goes as its renderer readied with its scene, which the device
     has render into a texture of the frame's, a composition a drawing
@@ -426,7 +427,7 @@ def sources(surfaces: dict[str, object], scale: float) -> dict[str, _Source]:
     taken = dict(surfaces)
     for name, surface in surfaces.items():
         if isinstance(surface, Staged):
-            taken[name] = surface.staged(scale)
+            taken[name] = surface.staged(pixel_ratio)
         elif isinstance(surface, composition.Composed):
             taken[name] = surface._native()
         elif isinstance(surface, Sized):

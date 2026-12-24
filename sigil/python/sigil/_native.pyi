@@ -75,11 +75,12 @@ def compare_images(reference: Image, candidate: Image) -> dict[str, Any]:
     `mean`.
     """
 
-def render_cpu(picture: Picture, width: float, height: float, scale: float = 1.0, background: _Color | None = None,
-               reference: bool = True) -> Image:
-    """Rasterises a picture on the CPU. With `reference` the result is the
-    same bytes on every machine, which is what a plate is compared against;
-    without it the machine's vector instructions and cores are used.
+def render_cpu(picture: Picture, width: float, height: float, pixel_ratio: float = 1.0,
+               background: _Color | None = None, reference: bool = True) -> Image:
+    """Rasterises a picture on the CPU, at `pixel_ratio` pixels a unit. With
+    `reference` the result is the same bytes on every machine, which is what
+    a plate is compared against; without it the machine's vector
+    instructions and cores are used.
     """
 
 def check_brush(brush: object) -> None:

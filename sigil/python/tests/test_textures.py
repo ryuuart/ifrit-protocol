@@ -156,7 +156,7 @@ def fresh(family, described, number, scale, fill="#101820"):
     """The frame a tree that kept nothing draws of a description, on the device."""
     shown = tree(family, fill)
     shown.render(described(number))
-    painter = Painter(scale=scale)
+    painter = Painter(pixel_ratio=scale)
     return Frame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, painter.composition(shown), scale).render("device", scale)
 
 
@@ -280,7 +280,7 @@ def painted(described, family, frames=8, scale=1.0, live=True, read="by the fram
     for number in range(1, frames + 1):
         shown.render(described(number))
         before = shown.counts
-        painter = Painter(scale=scale, names=names, live=live)
+        painter = Painter(pixel_ratio=scale, names=names, live=live)
         if read == "by the frame":
             painter.composition(shown)
         elif read == "by another maker":

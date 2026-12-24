@@ -184,7 +184,7 @@ def _room(graphics: Graphics, placed, bounds: tuple[float, float, float, float],
     if finer == 0.0:
         return None
     read = graphics._read * finer
-    scale = _scale() * read
+    scale = _pixel_ratio() * read
     left, top = math.floor(left * scale + _WHOLE) / scale, math.floor(top * scale + _WHOLE) / scale
     return left, top, _whole(right - left, read), _whole(bottom - top, read), finer
 
@@ -205,15 +205,15 @@ _WHOLE = 1e-6
 _FINEST = 8192.0
 
 
-def _scale() -> float:
+def _pixel_ratio() -> float:
     """How many pixels a unit the frame being painted has."""
     painter = Painter.at_work()
-    return 1.0 if painter is None else painter.scale
+    return 1.0 if painter is None else painter.pixel_ratio
 
 
 def _whole(length: float, read: float) -> float:
     """A length as the whole pixels that cover it, of a composition ``read`` times as fine as the frame."""
-    scale = _scale() * read
+    scale = _pixel_ratio() * read
     return math.ceil(length * scale - _WHOLE) / scale
 
 
@@ -230,7 +230,7 @@ def density(enlarged: float, read: float, width: float, height: float) -> float:
     """How many times finer than the ``read`` pixels a drawing ``enlarged`` so is composed, over so large a room."""
     if enlarged <= 0.0:
         return 0.0
-    return max(1.0, min(enlarged / read, _FINEST / (max(width, height, 1.0) * _scale() * read)))
+    return max(1.0, min(enlarged / read, _FINEST / (max(width, height, 1.0) * _pixel_ratio() * read)))
 
 
 def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...], beneath, corner,

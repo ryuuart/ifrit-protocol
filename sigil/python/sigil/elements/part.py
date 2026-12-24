@@ -33,16 +33,16 @@ def whole(pixels: float) -> bool:
 
 
 class Part:
-    """What a texture of one recording is, worked out once for it at one scale."""
+    """What a texture of one recording is, worked out once for it at one pixel ratio."""
 
-    __slots__ = ("kept", "scale", "bounds", "grid", "worth", "apart", "left", "top", "across", "down", "sized",
+    __slots__ = ("kept", "pixel_ratio", "bounds", "grid", "worth", "apart", "left", "top", "across", "down", "sized",
                  "corner", "covered", "cells", "transform", "ready", "waited", "shown", "barren",
                  "stood", "buried", "rests")
 
-    def __init__(self, kept: _native.Picture, scale: float, fewest: float):
+    def __init__(self, kept: _native.Picture, pixel_ratio: float, fewest: float):
         self.kept = kept
-        self.scale = scale
-        alone = kept.alone(scale)
+        self.pixel_ratio = pixel_ratio
+        alone = kept.alone(pixel_ratio)
         #: Whether what it holds keeps it from being one texture, though a part within it may be.
         self.apart = alone is None
         left, top, right, bottom, grid, worth = alone or (0, 0, 0, 0, 1, 0.0)
@@ -53,7 +53,7 @@ class Part:
         #: What drawing the recording costs, in glyphs.
         self.worth = worth
         #: Where the texture's corner stands in the recording, in units, and its size in pixels.
-        self.left, self.top, self.across, self.down = left / scale, top / scale, right - left, bottom - top
+        self.left, self.top, self.across, self.down = left / pixel_ratio, top / pixel_ratio, right - left, bottom - top
         #: The recording moved to start at its texture's corner, with the
         #: texture's size in units, made the first time it is shown.
         self.sized: Sized | None = None
@@ -87,9 +87,9 @@ class Part:
 
     def place(self, right: float, below: float) -> None:
         """Works out which pixels it covers with the recording's corner at ``(right, below)`` units."""
-        scale = self.scale
+        pixel_ratio = self.pixel_ratio
         self.corner, self.covered, self.cells = (right, below), None, None
-        across, down = right * scale, below * scale
+        across, down = right * pixel_ratio, below * pixel_ratio
         if not (whole(across) and whole(down)):
             return
         across, down = round(across), round(down)
@@ -104,14 +104,15 @@ class Part:
         left, top, end, foot = self.covered
         self.cells = [(column, row) for column in range(left // _CELL, (end - 1) // _CELL + 1)
                       for row in range(top // _CELL, (foot - 1) // _CELL + 1)]
-        self.transform = [1.0, 0.0, 0.0, 1.0, left / self.scale, top / self.scale]
+        self.transform = [1.0, 0.0, 0.0, 1.0, left / self.pixel_ratio, top / self.pixel_ratio]
 
     def _align(self, across: int, down: int) -> None:
         """Starts the texture ``across`` and ``down`` pixels before the recording's ink: another one if it did not."""
         left, top, end, foot = self.bounds
         left, top = left - across, top - down
         if (end - left, foot - top) != (self.across, self.down):
-            self.left, self.top, self.across, self.down = left / self.scale, top / self.scale, end - left, foot - top
+            self.left, self.top = left / self.pixel_ratio, top / self.pixel_ratio
+            self.across, self.down = end - left, foot - top
             self.sized, self.ready = None, -1
 
     def shown_as(self) -> Sized:
@@ -119,14 +120,14 @@ class Part:
         if self.sized is None:
             moved = _native.Picture()
             moved.append(self.kept, [1.0, 0.0, 0.0, 1.0, -self.left, -self.top])
-            self.sized = Sized(moved, _units(self.across, self.scale), _units(self.down, self.scale))
+            self.sized = Sized(moved, _units(self.across, self.pixel_ratio), _units(self.down, self.pixel_ratio))
         return self.sized
 
 
-def _units(pixels: int, scale: float) -> float:
-    """A length in units that is ``pixels`` pixels at ``scale``, never one pixel more when rounded up."""
-    length = pixels / scale
-    while math.ceil(length * scale) > pixels:
+def _units(pixels: int, pixel_ratio: float) -> float:
+    """A length in units that is ``pixels`` pixels at ``pixel_ratio``, never one pixel more when rounded up."""
+    length = pixels / pixel_ratio
+    while math.ceil(length * pixel_ratio) > pixels:
         length = math.nextafter(length, 0.0)
     return length
 

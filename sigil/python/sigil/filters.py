@@ -64,7 +64,7 @@ fn within(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 #: and the filtering between pixels covers the gaps.
 GAUSSIAN = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let deviation = max(params.deviation * frame.scale, 0.001);
+    let deviation = max(params.deviation * frame.pixel_ratio, 0.001);
     let reach = ceil(deviation * 3.0);
     let readings = min(reach, 64.0);
     let stride = reach / readings;
@@ -84,7 +84,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 #: that a part of a pixel counts.
 MORPHOLOGY = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let radius = params.radius * frame.scale;
+    let radius = params.radius * frame.pixel_ratio;
     let readings = min(ceil(radius), 64.0);
     let stride = max(radius / 64.0, 1.0);
     var found = sample(input0, uv);
@@ -103,7 +103,7 @@ ERODE = MORPHOLOGY.replace("FURTHER", "min")
 #: them say where a soft edge begins and where it is whole. A distance is counted in pixels, up to 255 of them.
 NEAREST = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let reach = min(ceil(params.width * frame.scale), frame.resolution.x);
+    let reach = min(ceil(params.width * frame.pixel_ratio), frame.resolution.x);
     var near = vec2<f32>(0.0);
     var most = vec2<f32>(0.0);
     for (var away = 0.0; away <= reach && most.y < 1.0; away += 1.0) {
@@ -124,7 +124,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 OUTLINE = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let drawn = sample(input0, uv);
-    let width = params.width * frame.scale;
+    let width = params.width * frame.pixel_ratio;
     let share = max(min(ceil(width), frame.resolution.x), 255.0);
     let pixel = vec2<i32>(uv * frame.resolution);
     let rows = i32(frame.resolution.y);
@@ -148,7 +148,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 DROP_SHADOW = WITHIN + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let drawn = sample(input1, uv);
-    let fallen = within(input0, uv - params.offset * frame.scale / frame.resolution).a;
+    let fallen = within(input0, uv - params.offset * frame.pixel_ratio / frame.resolution).a;
     return drawn + params.color * (fallen * (1.0 - drawn.a));
 }
 """
@@ -168,9 +168,9 @@ BEVEL = """
 fn height(uv: vec2<f32>) -> f32 { return sample(input0, uv).a; }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let drawn = sample(input1, uv);
-    let reach = max(params.size * 0.2, 1.0 / frame.scale);
-    let across = vec2<f32>(reach * frame.scale / frame.resolution.x, 0.0);
-    let down = vec2<f32>(0.0, reach * frame.scale / frame.resolution.y);
+    let reach = max(params.size * 0.2, 1.0 / frame.pixel_ratio);
+    let across = vec2<f32>(reach * frame.pixel_ratio / frame.resolution.x, 0.0);
+    let down = vec2<f32>(0.0, reach * frame.pixel_ratio / frame.resolution.y);
     let slope = vec2<f32>(height(uv + across) - height(uv - across), height(uv + down) - height(uv - down));
     let normal = normalize(vec3<f32>(-slope * params.surface_scale / (2.0 * reach), 1.0));
     // A face that lies flat is as light as the light is high, and takes neither colour.
@@ -195,7 +195,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let read = sample(input1, uv);
     let map = vec4<f32>(read.rgb / max(read.a, 0.00001), read.a);
     let away = vec2<f32>(dot(map, params.across), dot(map, params.down)) - 0.5;
-    return within(input0, uv + away * params.scale * frame.scale / frame.resolution);
+    return within(input0, uv + away * params.scale * frame.pixel_ratio / frame.resolution);
 }
 """
 

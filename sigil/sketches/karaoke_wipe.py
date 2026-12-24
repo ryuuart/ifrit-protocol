@@ -45,7 +45,7 @@ LYRIC = {"font_family": "Avenir Next, Futura, Helvetica Neue, sans-serif", "font
 # The tube over the picture: scanlines three units apart, grain in how much light each point gives up, dark corners.
 TUBE = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let at = uv * frame.resolution / frame.scale;
+    let at = uv * frame.resolution / frame.pixel_ratio;
     let line = select(0.0, 0.10, at.y % 3.0 < 1.5);
     let grain = fract(sin(dot(floor(at), vec2<f32>(12.9898, 78.233))) * 43758.5453) - 0.5;
     let corner = smoothstep(1.05, 2.05, length((uv - 0.5) * 2.0 / 0.62)) * 0.62;

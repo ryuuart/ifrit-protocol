@@ -31,8 +31,8 @@ Stop: TypeAlias = Color | tuple[Color, float | str]
 
 #: Where a pixel is, in units from the fill's origin, and half the width of a pixel in units.
 PLACE = """
-fn place(uv: vec2<f32>) -> vec2<f32> { return uv * frame.resolution / frame.scale - params.origin; }
-fn half_pixel() -> f32 { return 0.5 / frame.scale; }
+fn place(uv: vec2<f32>) -> vec2<f32> { return uv * frame.resolution / frame.pixel_ratio - params.origin; }
+fn half_pixel() -> f32 { return 0.5 / frame.pixel_ratio; }
 """
 
 #: A point as the axes of a pattern turned clockwise see it; ``turn`` is the cosine and the sine of its angle.
@@ -167,7 +167,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {{
             let radius = mix(params.radius.x, params.radius.y, f32(drawn.z >> 16u) / 65535.0);
             let outside = length(center - across) * params.spacing - radius;
             // A dot smaller than a pixel covers its share of one.
-            let covered = min(4.0 * radius * radius * frame.scale * frame.scale, 1.0)
+            let covered = min(4.0 * radius * radius * frame.pixel_ratio * frame.pixel_ratio, 1.0)
                 * clamp(0.5 - outside / max(params.soft, 2.0 * half_pixel()), 0.0, 1.0);
             let ink = color_of(((drawn.z & 65535u) * {count}u) >> 16u) * covered;
             painted = ink + painted * (1.0 - ink.a);

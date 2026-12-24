@@ -286,7 +286,7 @@ def live_frames(seed, layout, scale, frames, family):
         before, textured = textured, session.instance.tree.counts.textured
         if textured == before:
             continue  # Painted from its recordings alone, as a still is.
-        painter = Painter(scale=scale)
+        painter = Painter(pixel_ratio=scale)
         composed = painter.composition(described.tree(family))
         afresh = Frame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, composed, scale).render("device", scale)
         worst = max(worst, (float(numpy.abs(premultiplied(live.image()) - premultiplied(afresh)).max()), number))

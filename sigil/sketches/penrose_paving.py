@@ -54,7 +54,7 @@ fn noise(p: vec2<f32>) -> f32 {
                mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let q = uv * frame.resolution / frame.scale + params.seed * 91.7;
+    let q = uv * frame.resolution / frame.pixel_ratio + params.seed * 91.7;
     let along = fract(dot(q, vec2<f32>(cos(params.angle), sin(params.angle))) / params.bed_length);
     var color = mix(params.lit.rgb, params.shade.rgb, (1.0 - abs(2.0 * along - 1.0)) * params.bed_depth);
     let g = q * params.grain_scale * vec2<f32>(1.0 / params.stretch, params.stretch);

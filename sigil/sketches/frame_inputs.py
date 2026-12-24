@@ -38,7 +38,7 @@ fn height(index: u32) -> f32 {
 
 BARS = TABLE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let size = frame.resolution / frame.scale;
+    let size = frame.resolution / frame.pixel_ratio;
     let along = fract(uv.x + params.world_x / size.x);
     let bar = step(1.0 - height(u32(along * COUNT)), uv.y);
     let cell = size.x / COUNT;
@@ -50,7 +50,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 DOTS = TABLE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let size = frame.resolution / frame.scale;
+    let size = frame.resolution / frame.pixel_ratio;
     let cell = size.x / COUNT;
     var color = DARK;
     for (var index = 0u; index < u32(COUNT); index++) {
@@ -90,7 +90,7 @@ def example(label, code, caption, **changed):
 
 
 # A divider two thirds of a unit wide falls between the pixels of a surface with one to a unit.
-@sketch(size=(1100, 810), scale=2)
+@sketch(size=(1100, 810), pixel_ratio=2)
 class FrameInputs:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)

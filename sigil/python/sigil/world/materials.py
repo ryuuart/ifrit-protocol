@@ -25,8 +25,8 @@ class Texture:
     #: The size of a picture or a composition, in the units it was drawn in.
     width: float | None = None
     height: float | None = None
-    #: Pixels a unit, on top of the frame's own scale: more for a surface
-    #: the camera comes close to.
+    #: Pixels a unit, on top of the frame's own pixel ratio: more for a
+    #: surface the camera comes close to.
     density: float = 1.0
 
     def _size(self) -> tuple[float, float]:
@@ -420,7 +420,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let below = height(uv + vec2<f32>(0.0, step.y));
     // A surface that climbs to the right faces left, and one that climbs
     // toward the top of the drawing faces down it.
-    let climb = params.depth * frame.scale * 0.5;
+    let climb = params.depth * frame.pixel_ratio * 0.5;
     let facing = normalize(vec3<f32>(-(right - left) * climb, -(above - below) * climb, 1.0));
     return vec4<f32>(facing * 0.5 + vec3<f32>(0.5), 1.0);
 }

@@ -59,10 +59,10 @@ class Live:
     """A sketch file, or a sketch made at a prompt, running."""
 
     def __init__(self, path: str | os.PathLike | None = None, *, sketch: Sketch | None = None,
-                 target: str = "live", scale: float | None = None, report=None):
+                 target: str = "live", pixel_ratio: float | None = None, report=None):
         self.path = None if path is None else os.path.abspath(os.fspath(path))
         self.target = target
-        self.scale = scale
+        self.pixel_ratio = pixel_ratio
         self.clock = Clock()
         #: What went wrong last, as text, or ``None`` while all is well.
         self.error: str | None = None
@@ -223,8 +223,8 @@ class Live:
             return None
         self._dirty = False
         try:
-            frame = self.session.frame(self.clock.time, self.scale)
-            self.drawn = frame.draw(self.target, self.scale)
+            frame = self.session.frame(self.clock.time, self.pixel_ratio)
+            self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
             raise
         except BaseException:

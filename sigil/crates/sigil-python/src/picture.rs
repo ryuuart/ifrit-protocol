@@ -740,22 +740,23 @@ impl Picture {
     }
 }
 
-/// Rasterises a picture on the CPU. With `reference` the result is the
-/// same bytes on every machine, which is what a plate is compared against;
-/// without it the machine's vector instructions and cores are used.
+/// Rasterises a picture on the CPU, at `pixel_ratio` pixels a unit. With
+/// `reference` the result is the same bytes on every machine, which is what
+/// a plate is compared against; without it the machine's vector
+/// instructions and cores are used.
 #[pyfunction]
-#[pyo3(signature = (picture, width, height, scale=1.0, background=None, reference=true))]
+#[pyo3(signature = (picture, width, height, pixel_ratio=1.0, background=None, reference=true))]
 pub(crate) fn render_cpu(
     py: Python<'_>,
     picture: &Picture,
     width: f64,
     height: f64,
-    scale: f64,
+    pixel_ratio: f64,
     background: Option<&Bound<'_, PyAny>>,
     reference: bool,
 ) -> PyResult<Image> {
     let options = cpu::Options {
-        scale,
+        scale: pixel_ratio,
         background: background.map(color).transpose()?,
         precision: if reference { cpu::Precision::Reference } else { cpu::Precision::Fast },
     };

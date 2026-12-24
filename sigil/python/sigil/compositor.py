@@ -341,7 +341,7 @@ class Shader(Node):
 
     The source defines ``fn shade(uv: vec2<f32>) -> vec4<f32>`` returning
     premultiplied colour. It reads ``frame.resolution`` (pixels),
-    ``frame.scale`` (pixels a unit, for a measure given in units) and
+    ``frame.pixel_ratio`` (pixels a unit, for a measure given in units) and
     ``frame.time`` (seconds), samples its inputs with
     ``sample(input0, uv)``, ``sample(input1, uv)`` and so on, and reads
     each uniform as ``params.<name>``.

@@ -39,7 +39,7 @@ def test_a_sketch_draws_its_still(path):
         # Named here, since a summary of skips puts those of one reason together.
         pytest.skip(f"{path.name}: {reason}")
     width, height = session.settings.size
-    assert (image.width, image.height) == (width * session.settings.scale, height * session.settings.scale)
+    assert (image.width, image.height) == (width * session.settings.pixel_ratio, height * session.settings.pixel_ratio)
     assert any(image.rgba8()), "the still is empty"
 
 

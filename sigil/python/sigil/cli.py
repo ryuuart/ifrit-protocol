@@ -42,7 +42,7 @@ def main(arguments: list[str] | None = None) -> int:
     render.add_argument("sketch")
     render.add_argument("-o", "--out", help="the file to write; frames are numbered before the extension")
     render.add_argument("--at", type=float, help="seconds on the sketch's clock; its capture_at when left out")
-    render.add_argument("--scale", type=float, help="pixels a unit")
+    render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
     render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
     render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
     render.add_argument("--fps", type=float, help="steps a second for --frames; the sketch's own when left out")
@@ -61,7 +61,7 @@ def main(arguments: list[str] | None = None) -> int:
                           help="also offer each frame, as a texture, to the programs on this Mac that read "
                                "Syphon, under NAME or else the sketch's name")
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
-        live.add_argument("--scale", type=float)
+        live.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
         live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
         live.add_argument("--seconds", type=float, help="stop after this long, for scripts")
         if name != "repl":
@@ -147,16 +147,16 @@ def _render(options) -> int:
         return 0
     out = options.out or sketch.name + ".png"
     if not options.frames:
-        io.save(session.run_to(start, options.scale).render(options.target, options.scale), out)
+        io.save(session.run_to(start, options.pixel_ratio).render(options.target, options.pixel_ratio), out)
         print(out)
         return 0
     stem, extension = os.path.splitext(out)
     step = 1.0 / session.settings.fps
     first = 0.0 if options.at is None else options.at
-    session.run_to(first, options.scale)
+    session.run_to(first, options.pixel_ratio)
     for index in range(options.frames):
-        frame = session.frame(first + index * step, options.scale)
-        io.save(frame.render(options.target, options.scale), f"{stem}_{index + 1:04d}{extension}")
+        frame = session.frame(first + index * step, options.pixel_ratio)
+        io.save(frame.render(options.target, options.pixel_ratio), f"{stem}_{index + 1:04d}{extension}")
     print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
     return 0
 
@@ -195,10 +195,10 @@ def _live(options) -> int:
     from .prompt import Prompt, vocabulary
 
     if options.sketch:
-        live = Live(sketchbook.find(options.sketch), target=options.target, scale=options.scale)
+        live = Live(sketchbook.find(options.sketch), target=options.target, pixel_ratio=options.pixel_ratio)
     else:
         settings = {"size": _size(options.size)} if options.size else {}
-        live = Live(sketch=loader.empty(**settings), target=options.target, scale=options.scale)
+        live = Live(sketch=loader.empty(**settings), target=options.target, pixel_ratio=options.pixel_ratio)
         live.namespace.update(vocabulary())
 
     hosts = []

@@ -23,7 +23,7 @@ def tree(*described, size=SIZE, **declared):
 
 
 def framed(made, scale=1.0):
-    painter = Painter(scale=scale)
+    painter = Painter(pixel_ratio=scale)
     composed = painter.composition(made)
     return Frame(made.width, made.height, 0.0, 0, painter.surfaces, composed, scale)
 
@@ -365,7 +365,8 @@ def test_a_still_is_painted_for_the_scale_it_is_drawn_at(needs_device):
 
     def drawn(**effect):
         Still.effect = effect
-        return numpy.frombuffer(bytes(sigil.render(Still, 0.0, to="device", scale=1.5).rgba8()), numpy.uint8).astype(int)
+        return numpy.frombuffer(bytes(sigil.render(Still, 0.0, to="device", pixel_ratio=1.5).rgba8()),
+                                numpy.uint8).astype(int)
 
     plain = drawn()
     assert alike(drawn(filter="saturate(1)"), plain) and alike(

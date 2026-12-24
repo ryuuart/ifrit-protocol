@@ -25,7 +25,7 @@ CROP = 170
 # wide as it is high. The drift is a slow figure the fields sway along.
 FIELD = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let at = (uv * frame.resolution / frame.scale - params.origin) / params.extent;
+    let at = (uv * frame.resolution / frame.pixel_ratio - params.origin) / params.extent;
     let drift = vec2(sin(params.time * 0.83), cos(params.time * 0.61));
     return vec4(clamp(ink(at, params.extent.x / params.extent.y, params.time, drift), vec3(0.0), vec3(1.0)), 1.0);
 }

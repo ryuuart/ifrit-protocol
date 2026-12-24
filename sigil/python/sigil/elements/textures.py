@@ -176,12 +176,12 @@ class Run:
 
     def follows(self, painter) -> bool:
         """Whether the tree was shown live in the frame before ``painter``'s, or in it, so its textures are kept."""
-        return (self.how is not None and self.how[0] is painter.names and self.how[1] == painter.scale
+        return (self.how is not None and self.how[0] is painter.names and self.how[1] == painter.pixel_ratio
                 and painter.names.frame - self.frame <= 1)
 
     def shown(self, painter) -> None:
         """The tree is shown live in ``painter``'s frame."""
-        self.how, self.frame = (painter.names, painter.scale), painter.names.frame
+        self.how, self.frame = (painter.names, painter.pixel_ratio), painter.names.frame
 
     def paint(self, painter, engine, width: float, height: float) -> "Showing":
         """The next paint, of a surface ``width`` by ``height`` units."""
@@ -202,17 +202,17 @@ class Showing:
     shows.
     """
 
-    __slots__ = ("run", "painter", "engine", "number", "scale", "across", "down", "parts", "shown", "worth", "kept",
-                 "walked", "made", "_new", "_spend", "_pixels", "_cells")
+    __slots__ = ("run", "painter", "engine", "number", "pixel_ratio", "across", "down", "parts", "shown",
+"worth", "kept", "walked", "made", "_new", "_spend", "_pixels", "_cells")
 
     def __init__(self, run: Run, painter, engine, width: float, height: float):
         self.run = run
         self.painter = painter
         self.engine = engine
         self.number = run.number
-        self.scale = painter.scale
+        self.pixel_ratio = painter.pixel_ratio
         #: The tree's surface in pixels.
-        self.across, self.down = math.ceil(width * self.scale), math.ceil(height * self.scale)
+        self.across, self.down = math.ceil(width * self.pixel_ratio), math.ceil(height * self.pixel_ratio)
         #: Each part shown from a texture, by the name the frame has it under.
         self.parts: dict[str, Sized] = {}
         #: The same as the engine takes them: each element so shown, by its
@@ -253,7 +253,7 @@ class Showing:
         texture.
         """
         # A blend or a wide blur around a texture would magnify its rounding.
-        if corner is None or blended or blurred * self.scale > _WIDEST or placed._draws[2]:
+        if corner is None or blended or blurred * self.pixel_ratio > _WIDEST or placed._draws[2]:
             return
         children = [child for child in placed.children if _painted(child) and not _affected(child)]
         if not children:
@@ -272,7 +272,7 @@ class Showing:
             if part is None:
                 child._part = _FOUND
                 self.kept += 1
-            elif (part is _FOUND or self.number >= part.rests or part.scale != self.scale) and (
+            elif (part is _FOUND or self.number >= part.rests or part.pixel_ratio != self.pixel_ratio) and (
                     self._show(child, *laid) is None and child.children and child.element.painters is None):
                 self._look_within(child, *laid, last)
 
@@ -289,14 +289,14 @@ class Showing:
         shown, for what it holds or how large it is, so that a part within
         it may be.
         """
-        scale = self.scale
-        if corner is None or blended or blurred * scale > _WIDEST:
+        pixel_ratio = self.pixel_ratio
+        if corner is None or blended or blurred * pixel_ratio > _WIDEST:
             return False
         right, below = corner
         number = self.number
         part = placed._part
-        if part is _FOUND or part.scale != scale:
-            part = placed._part = Part(self.engine.inside(placed._node), scale, _FEWEST)
+        if part is _FOUND or part.pixel_ratio != pixel_ratio:
+            part = placed._part = Part(self.engine.inside(placed._node), pixel_ratio, _FEWEST)
             if number < part.rests:
                 return False
         if (part.apart or part.across * part.down > self.across * self.down
@@ -374,7 +374,7 @@ class Showing:
         things that painting each costs more than drawing as much of it as
         lies on the surface.
         """
-        right, below = right * self.scale, below * self.scale
+        right, below = right * self.pixel_ratio, below * self.pixel_ratio
         if not (whole(right) and whole(below)):
             return False
         if not part.apart:
@@ -404,7 +404,7 @@ class Showing:
             return
         part = placed._part
         if self.worth == worth:
-            part.barren = (corner[0] * self.scale, corner[1] * self.scale)
+            part.barren = (corner[0] * self.pixel_ratio, corner[1] * self.pixel_ratio)
         if self.worth - worth < _WALKED * (self.walked - walked):
             part.rests = self.number + _RESTED
 

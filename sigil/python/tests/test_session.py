@@ -409,7 +409,7 @@ def test_each_session_feeds_back_its_own_frames(needs_device):
     assert [blue_image.pixel(x, 5) for x in (5, 15, 25, 35)] == [(0, 0, 255, 255)] * 3 + [(0, 0, 0, 255)]
     # A still draws every frame on the way, so it has the trail too, at any scale.
     for scale in (None, 1.0, 1.5, 2.0):
-        still = make("#ff0000").render(scale=scale)
+        still = make("#ff0000").render(pixel_ratio=scale)
         assert [still.pixel(int(x * (scale or 1)), 5) for x in (5, 15, 25, 35)] == [(255, 0, 0, 255)] * 4
 
 

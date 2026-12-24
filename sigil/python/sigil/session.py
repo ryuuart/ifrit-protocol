@@ -142,7 +142,7 @@ class Frame:
     #: What each maker shown made, by the name the composition reads it by.
     surfaces: dict[str, object]
     composition: composition.Node
-    scale: float = 1.0
+    pixel_ratio: float = 1.0
     #: Which run of frames this is one of, for a composition that reads
     #: the frame before it.
     stream: int = 0
@@ -193,19 +193,19 @@ class Frame:
         surface, parts = self.surfaces[name], self._parts.get(name)
         return surface.with_surfaces({part: sized.picture for part, sized in parts.items()}) if parts else surface
 
-    def _for_device(self, scale: float) -> tuple[_native.Node, dict[str, _Source]]:
+    def _for_device(self, pixel_ratio: float) -> tuple[_native.Node, dict[str, _Source]]:
         """The composition and the surfaces as the device takes them.
 
         The parts of a surface are shown from their textures where they
         land as painted, and from their pictures in what a layer enlarges.
         """
-        live = scale == self._live
+        live = pixel_ratio == self._live
         composed, surfaces = composition._drawn_as_shown(
             self.composition, self.surfaces if live else self._vectors(), self._vector, self.width, self.height)
-        taken = sources(surfaces, scale)
+        taken = sources(surfaces, pixel_ratio)
         if live:
             for parts in self._parts.values():
-                taken.update(sources(parts, scale))
+                taken.update(sources(parts, pixel_ratio))
         return composed._native(), taken
 
     def picture(self) -> _native.Picture:
@@ -242,7 +242,7 @@ class Frame:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
 
-    def draw(self, target: str = "auto", scale: float | None = None) -> Drawn:
+    def draw(self, target: str = "auto", pixel_ratio: float | None = None) -> Drawn:
         """Draws the frame.
 
         ``cpu`` draws with the reference rasteriser, whose pixels are the
@@ -259,14 +259,14 @@ class Frame:
         frame stays there, a texture, until its pixels are asked for.
 
         A frame drawn ``live`` on the device tells its session so, and
-        the session's next frames are painted live at ``scale``: an
+        the session's next frames are painted live at ``pixel_ratio``: an
         element tree among them shows the parts that did not change from
         textures the device keeps, where drawn on the device at that
-        scale. Drawn any other way, such a frame shows every part from
+        ratio. Drawn any other way, such a frame shows every part from
         its picture, and the next frames are painted as vectors
         throughout.
         """
-        scale = self.scale if scale is None else scale
+        pixel_ratio = self.pixel_ratio if pixel_ratio is None else pixel_ratio
         if target not in ("auto", "cpu", "device", "live"):
             raise ValueError(f"'{target}' is not a render target: use auto, cpu, device or live")
         if target == "cpu" and self.needs_device:
@@ -277,21 +277,21 @@ class Frame:
         if live:
             target = "device" if self.needs_device or has_device() else "fast"
         if self._session is not None:
-            self._session._live = scale if live and target == "device" else None
+            self._session._live = pixel_ratio if live and target == "device" else None
         if target == "device" or (target == "auto" and self.needs_device):
-            composed, surfaces = self._for_device(scale)
-            return Drawn(texture=device().render(composed, surfaces, self.width, self.height, scale, self.time,
+            composed, surfaces = self._for_device(pixel_ratio)
+            return Drawn(texture=device().render(composed, surfaces, self.width, self.height, pixel_ratio, self.time,
                                                  self.stream))
-        return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, scale, None,
+        return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, pixel_ratio, None,
                                               target != "fast"))
 
-    def render(self, target: str = "auto", scale: float | None = None) -> _native.Image:
+    def render(self, target: str = "auto", pixel_ratio: float | None = None) -> _native.Image:
         """The frame's pixels: :meth:`draw`, read back where it was drawn on the device."""
-        return self.draw(target, scale).image()
+        return self.draw(target, pixel_ratio).image()
 
-    def feed(self, scale: float | None = None) -> None:
+    def feed(self, pixel_ratio: float | None = None) -> None:
         """Draws the frame on the device only so that the next one can read it as the frame before."""
-        self.draw("device", scale)
+        self.draw("device", pixel_ratio)
 
 
 def _indent(text: str) -> str:
@@ -411,7 +411,7 @@ class Session:
 
     # -- frames -----------------------------------------------------------
 
-    def frame(self, time: float | None = None, scale: float | None = None) -> Frame:
+    def frame(self, time: float | None = None, pixel_ratio: float | None = None) -> Frame:
         """The frame at a time on the sketch's clock, or at the present time.
 
         A description ``draw`` returns is rendered into the context's tree
@@ -422,13 +422,13 @@ class Session:
         each with input edges that arrived since the step before; then
         ``draw`` runs once and what it returns is painted at the moment
         shown: live, when the frame before was drawn live on the device.
-        ``scale`` is the pixels a unit the frame is to be drawn at, the
+        ``pixel_ratio`` is the pixels a unit the frame is to be drawn at, the
         sketch's own when left out: it draws at any, and what in it is
         made of pixels lands on whole ones at that.
         """
-        return self._frame(time, self._live, scale)
+        return self._frame(time, self._live, pixel_ratio)
 
-    def _frame(self, time: float | None, live: float | None, scale: float | None = None) -> Frame:
+    def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None) -> Frame:
         """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``."""
         self.start()
         context = self.context
@@ -467,16 +467,16 @@ class Session:
             if described is not None and all(held is not self._set_up for held in described.root.element.children):
                 self._set_up = None
         self._names.turn()
-        scale = self.settings.scale if scale is None else scale
-        painter = Painter(clock.time, scale if live is None else live, canvas=canvas,
+        pixel_ratio = self.settings.pixel_ratio if pixel_ratio is None else pixel_ratio
+        painter = Painter(clock.time, pixel_ratio if live is None else live, canvas=canvas,
                           names=self._names, live=live is not None)
         composed = painter.composition(product)
         width, height = self.settings.size
-        frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.scale,
+        frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.pixel_ratio,
                       self._stream)
         frame._session = self
         if painter.parts:
-            frame._live, frame._parts = painter.scale, painter.parts
+            frame._live, frame._parts = painter.pixel_ratio, painter.parts
         clock.frame += 1
         return frame
 
@@ -493,10 +493,10 @@ class Session:
                           f"which it left empty; it holds {', '.join(held)}: return what should be shown",
                           stacklevel=3)
 
-    def run_to(self, time: float, scale: float | None = None) -> Frame:
+    def run_to(self, time: float, pixel_ratio: float | None = None) -> Frame:
         """Moves the clock frame by frame at the sketch's ``fps`` up to ``time`` and returns that frame.
 
-        ``scale`` is the pixels a unit it is to be drawn at, as for :meth:`frame`.
+        ``pixel_ratio`` is the pixels a unit it is to be drawn at, as for :meth:`frame`.
 
         This is how a still is taken of a sketch whose state builds up:
         every frame on the way is drawn as a live one would be, so the
@@ -523,13 +523,13 @@ class Session:
         frame = None
         for moment in times:
             if frame is not None and frame.feeds_back:
-                frame.feed(scale)
-            frame = self._frame(moment, None, scale)
+                frame.feed(pixel_ratio)
+            frame = self._frame(moment, None, pixel_ratio)
         return frame
 
-    def render(self, at: float | None = None, target: str = "auto", scale: float | None = None) -> _native.Image:
+    def render(self, at: float | None = None, target: str = "auto", pixel_ratio: float | None = None) -> _native.Image:
         """A still of the sketch at ``at`` seconds, or at the time its settings ask for."""
-        return self.run_to(self.settings.capture_at if at is None else at, scale).render(target, scale)
+        return self.run_to(self.settings.capture_at if at is None else at, pixel_ratio).render(target, pixel_ratio)
 
     # -- input -----------------------------------------------------------
 

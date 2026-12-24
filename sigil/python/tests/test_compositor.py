@@ -184,7 +184,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 
 def framed(maker, width=40.0, height=20.0, scale=1.0):
-    painter = Painter(scale=scale)
+    painter = Painter(pixel_ratio=scale)
     composed = painter.composition(maker)
     return Frame(width, height, 0.0, 0, painter.surfaces, composed, scale)
 

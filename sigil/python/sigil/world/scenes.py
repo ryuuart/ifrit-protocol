@@ -337,8 +337,8 @@ def scene(*things: Object | Sun | Lamp | Spot | RectLight | Camera | Iterable | 
 class World:
     """A maker: the scene it was last handed, rendered ``width`` by ``height`` units.
 
-    ``scale`` is pixels a unit on top of the scale of whatever shows the
-    world, for a world shown smaller than it should be rendered. A world
+    ``scale`` is pixels a unit on top of the pixel ratio of whatever shows
+    the world, for a world shown smaller than it should be rendered. A world
     renders on the graphics device everything else in a frame is drawn
     on: what it wears is read there as textures, and its frame is a
     texture there for whatever shows it.
@@ -358,12 +358,12 @@ class World:
             raise TypeError(f"a world renders a Scene, as scene(...) makes one, not {scene!r}")
         self.scene = scene
 
-    def image(self, scale: float = 1.0, time: float = 0.0) -> _native.Image:
-        """The world on its own as an image of ``scale`` pixels a unit, read back from the graphics device."""
-        painter = Painter(time, scale)
+    def image(self, pixel_ratio: float = 1.0, time: float = 0.0) -> _native.Image:
+        """The world on its own as an image of ``pixel_ratio`` pixels a unit, read back from the graphics device."""
+        painter = Painter(time, pixel_ratio)
         shown = painter.composition(self)
-        return device().render(shown._native(), sources(painter.surfaces, scale), self.width, self.height, scale,
-                               time, 0).image()
+        return device().render(shown._native(), sources(painter.surfaces, pixel_ratio), self.width, self.height,
+                  pixel_ratio, time, 0).image()
 
     def _paint(self, painter) -> "Staged":
         if self.scene is None:

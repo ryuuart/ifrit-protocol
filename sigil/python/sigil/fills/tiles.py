@@ -52,7 +52,7 @@ fn laid(point: f32, room: f32, size: f32, start: f32, way: f32) -> vec2<f32> {
         let period = (room - size) / (count - 1.0);
         inside = point - clamp(floor(point / period + (1.0 - size / period) * 0.5), 0.0, count - 1.0) * period;
     }
-    let reach = 0.5 / frame.scale;
+    let reach = 0.5 / frame.pixel_ratio;
     return vec2<f32>(inside, clamp((min(inside + reach, size) - max(inside - reach, 0.0)) / (2.0 * reach), 0.0, 1.0));
 }
 fn texel(at: vec2<f32>, texels: vec2<f32>) -> vec4<f32> {
@@ -68,7 +68,7 @@ fn smoothed(at: vec2<f32>, texels: vec2<f32>) -> vec4<f32> {
                mix(texel(corner + vec2<f32>(0.0, 1.0), texels), texel(corner + 1.0, texels), share.x), share.y);
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let whole = frame.resolution / frame.scale;
+    let whole = frame.resolution / frame.pixel_ratio;
     let room = select(whole, params.room, params.room.x > 0.0);
     let first = sized(room);
     var size = vec2<f32>(rounded(room.x, first.x, params.ways.x), rounded(room.y, first.y, params.ways.y));
@@ -84,10 +84,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let covered = across.y * down.y;
     if (covered <= 0.0) { return vec4<f32>(0.0); }
     // A tile that ends inside a pixel of its own ends at the last whole one.
-    let texels = clamp(floor(params.extent * frame.scale + 0.01), vec2<f32>(1.0), vec2<f32>(textureDimensions(input0)));
+    let texels = clamp(floor(params.extent * frame.pixel_ratio + 0.01), vec2(1.0), vec2<f32>(textureDimensions(input0)));
     let at = vec2<f32>(across.x, down.x) / size * texels;
     // Where many of the tile's pixels fall in one of these, it is read often enough to be their mean.
-    let step = texels / size / frame.scale;
+    let step = texels / size / frame.pixel_ratio;
     let reads = clamp(ceil(step * 0.5), vec2<f32>(1.0), vec2<f32>(8.0));
     var total = vec4<f32>(0.0);
     for (var row = 0.5; row < reads.y; row += 1.0) {

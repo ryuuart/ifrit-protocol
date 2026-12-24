@@ -178,8 +178,8 @@ pub enum Blend {
 /// colour. Around it the compositor declares:
 ///
 /// - `frame.resolution`, the size in pixels of what the pass is part of,
-///   `frame.scale`, the pixels a unit of it, for a measure given in units,
-///   and `frame.time`, the caller's clock in seconds;
+///   `frame.pixel_ratio`, the pixels a unit of it, for a measure given in
+///   units, and `frame.time`, the caller's clock in seconds;
 /// - `input0`, `input1`, … one texture for each of `inputs`, and
 ///   `sample(input0, uv)` to read one;
 /// - `params.<name>` for each of `uniforms`.

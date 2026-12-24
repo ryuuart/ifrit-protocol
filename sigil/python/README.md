@@ -54,7 +54,8 @@ class Swing:
 
 The decorator's keywords are the sketch's settings (`sigil.Settings`),
 and a keyword that is not one is refused: `size`, `capture_at`,
-`duration`, `fps`, `scale`, `step`, `name`, `tags`.
+`duration`, `fps`, `pixel_ratio`, `step`, `name`, `tags`. `pixel_ratio` is
+the pixels a unit a still is drawn at.
 
 The class's methods are its lifecycle. Every one is optional and none
 takes an argument:
@@ -270,9 +271,9 @@ frame.
 `Session.run_to(time)` moves the clock a frame at a time at the sketch's
 `fps`, drawing every frame on the way as a live host would, so a still of
 a sketch whose state builds up does not depend on how fast a machine is.
-A frame drawn at another scale than the sketch's own is asked for with it,
-`Session.run_to(time, scale)`, so that what in it is made of pixels lands on
-whole ones; `Session.render` and the command line do so.
+A frame drawn at another pixel ratio than the sketch's own is asked for with
+it, `Session.run_to(time, pixel_ratio)`, so that what in it is made of
+pixels lands on whole ones; `Session.render` and the command line do so.
 A live host keeps time across reloads, and moves the clock at most
 `sigil.live.CATCH_UP` seconds for one shown frame, so a stall is not
 followed by every step it missed.
@@ -1741,7 +1742,7 @@ A tree painted for another maker to show (an `image` of it, a
 world that wears it, a composition at a density of its own) is painted
 as vectors, and so is one the frame reads too: then it is vectors for
 every reader. A frame painted live is a frame like any other: drawn on
-the device at another scale than the one it was painted for, drawn on
+the device at another pixel ratio than the one it was painted for, drawn on
 the CPU, or asked for its picture or transcript, it shows each part from
 its recording, with the pixels and the text of a frame never painted
 live. Every frame of a still is painted as vectors, and so is every
@@ -2790,9 +2791,9 @@ function of a sketch's own that answers a material.
 a maker (a graphics, a page, another world), painted at its own size
 whenever the world is, an `Image`, or `sigil.world.texture(source,
 density=...)`; a bare picture is `texture(picture, width, height)`.
-`density` is pixels a unit on top of the frame's scale, for a surface
+`density` is pixels a unit on top of the frame's pixel ratio, for a surface
 the camera comes close to. `World(width, height, scale=...)` renders at
-`scale` pixels a unit on top of the scale of whatever shows it, for a
+`scale` pixels a unit on top of the pixel ratio of whatever shows it, for a
 world shown as a small figure that should stay sharp.
 
 **A material's maps are drawings too.** `roughness_texture` and
@@ -3162,8 +3163,8 @@ first given for as long as it lives, whatever else is shown beside it. Stacks of
 flatten into one picture and need no device. A blur, a shader, a world or
 `previous()` does. A composition that reads `previous()`, returned from
 `draw` or shown inside a graphics, a tree or a world, is drawn on the
-device at every frame of `Session.run_to`, at the scale the still is asked
-for, so a still has its history.
+device at every frame of `Session.run_to`, at the pixel ratio the still is
+asked for, so a still has its history.
 
 ### A composition in a drawing
 
@@ -3218,9 +3219,9 @@ canvas.image(trail.keyed("right"), 220, 0, 200, 200)
 ```
 
 `frame.resolution` in the program is the pixels of the size it was given,
-so a program written against it looks the same at any size and scale;
-`frame.scale` is the pixels a unit there, for a measure the program
-means in units, and `frame.time` the frame's time. A program that does
+so a program written against it looks the same at any size and pixel
+ratio; `frame.pixel_ratio` is the pixels a unit there, for a measure the
+program means in units, and `frame.time` the frame's time. A program that does
 not read `frame.time` does not move with the clock, and is made again
 only when what it reads changes. A
 maker inside is painted once a frame however many compositions read it,
@@ -4492,7 +4493,7 @@ WebP at 1 keeps every pixel, the colour under a transparent one too, and
 JPEG holds no alpha, so what shows through is black.
 
 A drawing is turned into an image by
-`sigil.render_cpu(graphics.finish(), width, height, scale)`, whose
+`sigil.render_cpu(graphics.finish(), width, height, pixel_ratio)`, whose
 `pattern()` then repeats it as a paint.
 
 `sigil.io.difference(reference, candidate)` compares two pictures of one
@@ -4506,10 +4507,10 @@ numbers.
 ## The command line
 
 ```
-python -m sigil render SKETCH [-o OUT] [--at T] [--scale S] [--target auto|cpu|device]
-                              [--frames N] [--fps F] [--transcript]
+python -m sigil render SKETCH [-o OUT] [--at T] [--pixel-ratio R]
+                              [--target auto|cpu|device] [--frames N] [--fps F] [--transcript]
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
-                              [--target T] [--scale S] [--seconds N] [--until-eof]
+                              [--target T] [--pixel-ratio R] [--seconds N] [--until-eof]
 python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
 python -m sigil new   [NAME] [--size WxH] [--replace]

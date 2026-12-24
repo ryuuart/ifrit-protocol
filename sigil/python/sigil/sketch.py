@@ -58,7 +58,7 @@ class Settings:
     #: Frames a second when the sketch is stepped offline.
     fps: float = 60.0
     #: Pixels a unit when the frame is rasterised.
-    scale: float = 1.0
+    pixel_ratio: float = 1.0
     #: Seconds between two runs of ``update``; one frame at ``fps`` when left out.
     step: float | None = None
     name: str | None = None
@@ -70,7 +70,7 @@ class Settings:
             raise ValueError(f"a sketch of {width} by {height} has no area")
         if not self.fps > 0:
             raise ValueError("a sketch steps at more than zero frames a second")
-        if not self.scale > 0:
+        if not self.pixel_ratio > 0:
             raise ValueError("a sketch is rasterised at more than zero pixels a unit")
         if self.step is not None and not self.step > 0:
             raise ValueError("a sketch's step is more than zero seconds")
@@ -144,7 +144,7 @@ def sketch(target=None, /, **settings):
     """Declares a sketch: the class under it, with its settings as keywords.
 
     The settings are ``size``, ``capture_at``, ``duration``, ``fps``,
-    ``scale``, ``step``, ``name`` and ``tags``; any other is refused.
+    ``pixel_ratio``, ``step``, ``name`` and ``tags``; any other is refused.
     """
     read = _settings(settings)
 
