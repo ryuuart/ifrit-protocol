@@ -151,7 +151,7 @@ def draw_star(pen, chart: Chart, star: int):
     """A pointed star with a white heart in a halo, the larger the more links meet at it."""
     size = 2 * SQUARE * (0.74 + 0.15 * min(sum(star in link for link in chart.links), 4))
     pen.fill(Gradient.radial(0, 0, 1.054 * size, [
-        (place, chart.shade(1, opacity)) for place, opacity in ((0, 0.6), (0.22, 0.3), (0.55, 0.09), (1, 0))]))
+        (chart.shade(1, opacity), place) for place, opacity in ((0, 0.6), (0.22, 0.3), (0.55, 0.09), (1, 0))]))
     pen.circle(0, 0, 2.108 * size)
     pen.fill(chart.shade(1.15, 0.74))
     with pen.state():

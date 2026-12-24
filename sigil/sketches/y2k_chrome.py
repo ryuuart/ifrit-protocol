@@ -123,7 +123,7 @@ def crown(width, height):
     across, down = 0.18 / width, 1 / height
     length = (across**2 + down**2) * (1 + 0.18**2)
     return Gradient.linear(0, 0, across / length, down / length,
-                           [(0, "#e9eff3"), (0.34, "#afbbc5"), (0.64, "#d5dee4"), (1, "#788793")])
+                           [("#e9eff3", 0), ("#afbbc5", 0.34), ("#d5dee4", 0.64), ("#788793", 1)])
 
 
 BRUSHING = fills.turbulence(("#00000024", 0.2), ("#ffffff24", 0.8), type="fractalNoise",

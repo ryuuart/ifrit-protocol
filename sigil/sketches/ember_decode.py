@@ -87,7 +87,7 @@ class Burning:
         for unit, through in self.beats(time):
             x, y, width, height = unit.bounds
             seed = motion.random(unit.index)
-            self.schedule.fill(Gradient.linear(x, 0, x + width, 0, [(0, (through, seed, 0)), (1, (through, seed, 1))]))
+            self.schedule.fill(Gradient.linear(x, 0, x + width, 0, [((through, seed, 0), 0), ((through, seed, 1), 1)]))
             self.schedule.rect(x, y, width, height)
         burned = shader(BURN, self.letters, self.schedule, ink=INK, ember=EMBER, weights=(SWEEP, SPECKLE, BLOTCH))
         size = dict(width=self.letters.width, height=self.letters.height)

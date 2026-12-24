@@ -45,7 +45,7 @@ def disc_of(pigment):
     """One thin coat of a pigment: a disc a unit across whose rim fades a little."""
     disc = Graphics(1, 1)
     disc.no_stroke()
-    disc.fill(Gradient.radial(0, 0, 0.5, [(0.88, with_alpha(pigment, 0.19)), (1, with_alpha(pigment, 0))]))
+    disc.fill(Gradient.radial(0, 0, 0.5, [(with_alpha(pigment, 0.19), 0.88), (with_alpha(pigment, 0), 1)]))
     disc.path(Path.circle(0, 0, 0.5))
     return disc
 

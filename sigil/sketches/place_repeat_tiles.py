@@ -64,7 +64,7 @@ def draw_strip():
     height = places[-1][1] + 22
     strip = Graphics(TILE_WIDTH, height)
     strip.no_stroke()
-    strip.fill(Gradient.linear(0, 0, TILE_WIDTH, 0, [(0, "rgb(9% 10% 12%)"), (1, "rgb(30% 32% 36%)")]))
+    strip.fill(Gradient.linear(0, 0, TILE_WIDTH, 0, [("rgb(9% 10% 12%)", 0), ("rgb(30% 32% 36%)", 1)]))
     strip.rect(0, 0, TILE_WIDTH, height)
     strip.instances(STAR, places, fill=[WARM, FIGURE, FIGURE] * TILES)
     return strip

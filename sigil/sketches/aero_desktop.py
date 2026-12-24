@@ -140,7 +140,7 @@ def window_glass():
     """What lies on the blur, the first on top: two lit corners, a slanted reflection, light at the top and the blue."""
     def reflection(width, height):
         return Gradient.linear(0, 0.85 * height, width, 0.15 * height, [
-            (0.40, white(0)), (0.52, white(0.20)), (0.66, white(0.03)), (0.78, white(0.12)), (0.88, white(0))])
+            (white(0), 0.40), (white(0.20), 0.52), (white(0.03), 0.66), (white(0.12), 0.78), (white(0), 0.88)])
 
     corners = [radial_gradient(white(0.35), (white(0), "34px"), shape="circle", at=at)
                for at in ("left top", "right top")]

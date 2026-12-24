@@ -287,8 +287,8 @@ def fittings() -> Graphics:
         x, y = 25 + scratch * 143.11 % 1748, 1028 if scratch % 3 else 885
         pen.line(x, y, x + 4 + scratch % 14, y - scratch % 3)
 
-    sheen = [(0, (0.8, 0.64, 0.34, 0.085)), (0.175, (0.4, 0.32, 0.17, 0.043)), (0.35, "transparent"),
-             (1, (0.1, 0.07, 0.04, 0.13))]
+    sheen = [((0.8, 0.64, 0.34, 0.085), 0), ((0.4, 0.32, 0.17, 0.043), 0.175), ("transparent", 0.35),
+             ((0.1, 0.07, 0.04, 0.13), 1)]
     pen.no_stroke()
     with pen.state():
         pen.apply(Transform((1750, 0, 0, 240, 25, 27)))
@@ -311,8 +311,8 @@ def lit_lamps() -> Graphics:
     """The lamps that burn on, each a halo and a core that is whitest a little up and to the left."""
     pen = Graphics(WIDTH, HEIGHT)
     pen.no_stroke()
-    halo = Gradient.radial(0, 0, 36.7, [(0, (1, 0.65, 0.22, 0.65)), (0.3, (1, 0.46, 0.1, 0.3)),
-                                        (0.65, (0.5, 0.23, 0.05, 0.15)), (1, "transparent")])
+    halo = Gradient.radial(0, 0, 36.7, [((1, 0.65, 0.22, 0.65), 0), ((1, 0.46, 0.1, 0.3), 0.3),
+                                        ((0.5, 0.23, 0.05, 0.15), 0.65), ("transparent", 1)])
     for key in KEYS:
         if (key.serial * 19 + key.bank * 7) % 11 > 6:
             continue
@@ -448,8 +448,8 @@ def glass() -> Graphics:
     pen.no_stroke()
     vignette(pen, 0.45, 0.45, 0.58, (0, "transparent"), (0.64, "transparent"), (1, (0.01, 0.01, 0.008, 0.78)),
              width=ACROSS, height=DOWN)
-    pen.fill(Gradient.linear(0, 5, 0, DOWN - 5, [(0, (0.65, 0.54, 0.34, 0.08)), (0.08, (0.13, 0.18, 0.11, 0.045)),
-                                               (0.65, "transparent"), (1, (0.53, 0.47, 0.27, 0.045))]))
+    pen.fill(Gradient.linear(0, 5, 0, DOWN - 5, [((0.65, 0.54, 0.34, 0.08), 0), ((0.13, 0.18, 0.11, 0.045), 0.08),
+                                               ("transparent", 0.65), ((0.53, 0.47, 0.27, 0.045), 1)]))
     pen.rect(5, 5, ACROSS - 10, DOWN - 10, 24)
     pen.no_fill()
     pen.stroke((0.5, 0.44, 0.28, 0.17))

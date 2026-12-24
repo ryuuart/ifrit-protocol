@@ -184,7 +184,7 @@ def draw_ramp():
     graphics.no_stroke()
     graphics.translate(MARGIN, MARGIN)
     graphics.scale(WIDTH - 2 * MARGIN, HEIGHT - 2 * MARGIN)
-    graphics.fill(Gradient.linear(0, 0, 1, 1, [(0, "black"), (1, "white")]))
+    graphics.fill(Gradient.linear(0, 0, 1, 1, [("black", 0), ("white", 1)]))
     graphics.rect(0, 0, 1, 1)
     return graphics
 

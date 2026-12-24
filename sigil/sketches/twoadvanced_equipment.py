@@ -235,12 +235,12 @@ def veil(alpha, color="#d8ecec"):
 @bitmap(262, 266)
 def plate(pen):
     with pen.layer(clip=Path.polygon([(5, 1), (261, 1), (261, 243), (245, 260), (5, 260)])):
-        rectangle(pen, Gradient.linear(60, 0, 190, 0, [(0, "#661d23"), (1, "#641a21")]), 0, 0, 262, 105)
-        below = Gradient.linear(0, 78, 0, 260, [(0, "#5e1a20"), (0.3, "#803d46"), (0.55, "#742e36"), (0.75, "#6a2028"),
-                                                (1, "#66191f")])
+        rectangle(pen, Gradient.linear(60, 0, 190, 0, [("#661d23", 0), ("#641a21", 1)]), 0, 0, 262, 105)
+        below = Gradient.linear(0, 78, 0, 260, [("#5e1a20", 0), ("#803d46", 0.3), ("#742e36", 0.55), ("#6a2028", 0.75),
+                                                ("#66191f", 1)])
         rectangle(pen, below, 0, 78, 262, 188)
-        halo = Gradient.radial(130, 125, 124, [(0, "#a58388"), (0.66, "#946a70b0"), (0.8, "#7c454c60"),
-                                               (1, "#7c404500")])
+        halo = Gradient.radial(130, 125, 124, [("#a58388", 0), ("#946a70b0", 0.66), ("#7c454c60", 0.8),
+                                               ("#7c404500", 1)])
         rectangle(pen, halo, 0, 0, 262, 266)
         backdrop(pen)
         mark(pen)
@@ -262,7 +262,7 @@ def plate(pen):
 def backdrop(pen):
     """Slabs cut at 45 degrees and a ruling that fades in toward the upper right."""
     polygon(pen, veil(0.24), (5, 0), (82, 0), (27, 55), (27, 81), (5, 102))
-    dark = Gradient.linear(172, 66, 205, 25, [(0.12, "#5a0c1500"), (0.6, "#5a0c15d8"), (1, "#5a0c15")])
+    dark = Gradient.linear(172, 66, 205, 25, [("#5a0c1500", 0.12), ("#5a0c15d8", 0.6), ("#5a0c15", 1)])
     polygon(pen, dark, (132, 0), (262, 0), (262, 42), (240, 61), (197, 61), (155, 36), (175, 14.5), (118, 14.5))
     polygon(pen, veil(0.12), (197, 61), (235, 61), (262, 36), (262, 70), (216, 104))
     polygon(pen, veil(0.26), (261, 46), (261, 67), (222, 104.5), (216, 89.5))
@@ -274,8 +274,8 @@ def backdrop(pen):
     # Fine lines two units apart, and one in five of them three times as bright.
     for step in range(46):
         bright = 0.75 if step % 5 == 0 else 0.22
-        down = Gradient.linear(0, 0, 0, 62, [(0, "#c47a82"), (1, "#c47a8200")])
-        along = Gradient.linear(170, 0, 262, 0, [(0, "#c47a8200"), (1, "#c47a82")])
+        down = Gradient.linear(0, 0, 0, 62, [("#c47a82", 0), ("#c47a8200", 1)])
+        along = Gradient.linear(170, 0, 262, 0, [("#c47a8200", 0), ("#c47a82", 1)])
         with pen.layer(opacity=bright * step / 46):
             rectangle(pen, down, 170 + 2 * step, 0, 1, 62)
         with pen.layer(opacity=bright * max(0, 1 - step / 34)):
@@ -305,7 +305,7 @@ def mark(pen):
         ring(pen, 63.7, 62, "#4a252ab0", "205deg", "352deg")
         ring(pen, 45, 43.4, "#4a252a", "222deg", "322deg")
         ring(pen, 47.4, 46, "#4a252a80", "325deg", "355deg")
-    bright = Gradient.linear(80, 70, 172, 122, [(0, "#b3a1a3"), (0.3, "#c6bbba"), (0.6, "#d6d0cd"), (1, "#b39c9e")])
+    bright = Gradient.linear(80, 70, 172, 122, [("#b3a1a3", 0), ("#c6bbba", 0.3), ("#d6d0cd", 0.6), ("#b39c9e", 1)])
     ring(pen, 62.5, 50, bright, "187deg", "353deg")
     with pen.layer(blur=0.8):  # the arch is rounded: a light runs along its crown and a shade along its inner edge
         ring(pen, 60.5, 57.5, "#e8e4e150", "225deg", "340deg")
@@ -313,14 +313,14 @@ def mark(pen):
     polygon(pen, "#1f1416", (69, 117), (81, 117), (84, 120.8), (65, 120.8))
     polygon(pen, "#6e434a80", (178, 117), (190, 117), (194, 120.8), (174, 120.8))
     polygon(pen, "#d8d2d0", (65, 126.3), (84.5, 126.3), (85.5, 130.2), (69, 130.2))
-    lit = Gradient.linear(84, 130, 120, 174, [(0, "#d8d2d0"), (0.5, "#cbc2c1"), (1, "#cbc2c100")])
+    lit = Gradient.linear(84, 130, 120, 174, [("#d8d2d0", 0), ("#cbc2c1", 0.5), ("#cbc2c100", 1)])
     ring(pen, 50, 45.5, lit, "95deg", "178deg")
     with pen.layer(blur=0.5):
-        unlit = Gradient.linear(66, 130, 112, 188, [(0, "#1f1416"), (0.5, SHADE), (1, "#2a1a1d00")])
+        unlit = Gradient.linear(66, 130, 112, 188, [("#1f1416", 0), (SHADE, 0.5), ("#2a1a1d00", 1)])
         ring(pen, 65, 62.2, unlit, "95deg", "178deg")
 
     def fading(color, stop):
-        return Gradient.linear(92, 0, stop, 0, [(0, color), (0.55, color), (1, "#a5878b00")])
+        return Gradient.linear(92, 0, stop, 0, [(color, 0), (color, 0.55), ("#a5878b00", 1)])
 
     rectangle(pen, fading("#beb0b0", 178), 92.5, 96, 74, 12)
     rectangle(pen, fading("#b7a3a5", 172), 92.5, 111, 76, 11)
@@ -329,7 +329,7 @@ def mark(pen):
         rectangle(pen, fading(SHADE, x + length), x, y, length, 1.6)
     polygon(pen, SHADE, (90.5, 112), (90.5, 109.5), (93, 108.4), (95, 108.4))
     pen.no_fill()
-    pen.stroke(Gradient.linear(92, 0, 130, 0, [(0, "#4a2d32"), (0.4, "#4a2d32"), (1, "#4a2d3200")]))
+    pen.stroke(Gradient.linear(92, 0, 130, 0, [("#4a2d32", 0), ("#4a2d32", 0.4), ("#4a2d3200", 1)]))
     pen.stroke_width(1.5)
     with pen.layer(blur=0.4):
         pen.path(Path.from_svg("M 92 126 V 144 Q 92 151 100 151 H 131"))
@@ -372,13 +372,13 @@ CREASES = [(0.26, 1.2, "M 9.5 8 Q 11 13.5 16 13.6 Q 21 13.4 23 7.6"),
 
 def shirt(pen, cloth):
     """A shirt laid flat: its cloth has a grain, creases from the shoulder and a sleeve a little in the shade."""
-    with pen.layer(shadow=(2, 2.5, 2.2, "#40303090")):
+    with pen.layer(shadow=(2, 2.5, 4.4, "#40303090")):
         pen.fill(cloth)
         pen.path(SHIRT)
     grain = Random(7)
     with pen.layer(clip=SHIRT):
-        rectangle(pen, Gradient.linear(0, 6, 0, 18, [(0, "#00000022"), (1, "#00000000")]), 0, 0, 69, 20)
-        rectangle(pen, Gradient.linear(42, 0, 64, 0, [(0, "#00000000"), (0.25, "#0000001c"), (1, "#0000000c")]),
+        rectangle(pen, Gradient.linear(0, 6, 0, 18, [("#00000022", 0), ("#00000000", 1)]), 0, 0, 69, 20)
+        rectangle(pen, Gradient.linear(42, 0, 64, 0, [("#00000000", 0), ("#0000001c", 0.25), ("#0000000c", 1)]),
                   0, 0, 69, 52)
         with pen.layer(blur=0.6):
             for _ in range(420):
@@ -504,9 +504,9 @@ STARS = [(29.3, 13, 6.4), (16.5, 24.5, 4.8), (38.5, 21.3, 4.6), (43, 34, 3.6), (
 
 
 def flash_magic(pen):
-    with pen.layer(shadow=(2, 2, 2.5, "#403030b0")):
+    with pen.layer(shadow=(2, 2, 5, "#403030b0")):
         rectangle(pen, "black", 8, 4, 52, 42)
-    rectangle(pen, Gradient.linear(12, 6, 30, 40, [(0, "#0c0c0c"), (1, "#3c3c3c")]), 10, 4, 35, 42)
+    rectangle(pen, Gradient.linear(12, 6, 30, 40, [("#0c0c0c", 0), ("#3c3c3c", 1)]), 10, 4, 35, 42)
     blotches = Random(3)
     with pen.layer(clip=Path.rect(10, 4, 35, 42)):
         with pen.layer(blur=0.9):  # a dark ground in blotches, drawn out into streaks across it
@@ -521,7 +521,7 @@ def flash_magic(pen):
     rectangle(pen, "#f0a030", 8, 4, 1.6, 42)
     rectangle(pen, "#f0a030", 45, 45, 15, 1)
     with pen.layer(clip=Path.rect(10, 4, 35, 42)):
-        with pen.layer(shadow=(0, 0, 0.9, "#e4e8ec60")):
+        with pen.layer(shadow=(0, 0, 1.8, "#e4e8ec60")):
             pen.no_fill()
             pen.stroke("#eef0f2")
             pen.stroke_width(0.95)
@@ -534,7 +534,7 @@ def flash_magic(pen):
 
 
 def platform(pen):
-    with pen.layer(shadow=(2, 2, 2.5, "#403030b0")):
+    with pen.layer(shadow=(2, 2, 5, "#403030b0")):
         rectangle(pen, "#dfe3e6", 20, 4, 29, 43)
     with pen.layer(clip=Path.rect(20, 4, 29, 43)):
         bars(pen, 16, 40, -0.8, ("#7c252c", 0, 44, 5), ("#589ba1", 4, 40, 3), ("#8d949c", 0, 40, 1.4))

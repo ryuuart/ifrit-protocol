@@ -131,7 +131,7 @@ def art(name, across, down, tint):
     light = tint if name == "potion" else tuple(min(1, 1.55 * channel + 0.2) for channel in rgba(tint)[:3])
     return box(width=f"{across}%", height=f"{down}%", border_shape=outline, stroke="#080808d9", stroke_width=1.1,
                background=lambda width, height: Gradient.linear(
-                   0, 0, 0.35 * width, height, [(0, light), (0.55, tint), (1, mix(tint, "black", 0.68, "srgb"))]))
+                   0, 0, 0.35 * width, height, [(light, 0), (tint, 0.55), (mix(tint, "black", 0.68, "srgb"), 1)]))
 
 
 def well(*content, **placed):
@@ -148,7 +148,7 @@ def gleam(phase):
             graphics.rotate(0.314)
             graphics.no_stroke()
             graphics.fill(Gradient.linear(-0.15 * width, 0, 0.2 * width, 0,
-                                          [(0, "#ffffff00"), (0.5, "#ffffff4d"), (1, "#ffffff00")]))
+                                          [("#ffffff00", 0), ("#ffffff4d", 0.5), ("#ffffff00", 1)]))
             graphics.rect(-0.15 * width, -0.9 * height, 0.3 * width, 1.8 * height)
     return step
 

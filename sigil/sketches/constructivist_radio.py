@@ -187,7 +187,7 @@ def draw_tower(graphics):
                     graphics.instances(Path.circle(0, 0, size / 2), rivets.reshape(-1, 2))
         for stage in range(len(RADII)):
             graphics.no_fill()
-            graphics.stroke([(tone(0.18), 5 - 0.45 * stage), (tone(0.67), 0.7)])
+            graphics.stroke([(tone(0.67), 0.7), (tone(0.18), 5 - 0.45 * stage)])
             graphics.polygon(on_ring(stage, np.linspace(0, tau, 96, endpoint=False)))
             graphics.no_stroke()
             bolts = on_ring(stage, around)

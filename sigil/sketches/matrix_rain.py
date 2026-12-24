@@ -62,8 +62,8 @@ PLANES = [
 ]
 
 BLOOM = Gradient.radial(0, 0, 1, [
-    (0, (0.62, 1, 0.72, 0.66)), (0.18, (0.26, 0.95, 0.45, 0.40)), (0.50, (0.05, 0.50, 0.18, 0.13)),
-    (1, (0, 0.2, 0.06, 0)),
+    ((0.62, 1, 0.72, 0.66), 0), ((0.26, 0.95, 0.45, 0.40), 0.18), ((0.05, 0.50, 0.18, 0.13), 0.50),
+    ((0, 0.2, 0.06, 0), 1),
 ])
 
 
@@ -166,7 +166,7 @@ STYLESHEET = [
          font_family="Helvetica Neue, Arial, sans-serif", font_size=10.5, font_weight=500, letter_spacing=2.4),
     rule(".cover", position="absolute", inset=0),
     rule(".tube", border_radius=34, overflow="hidden"),
-    rule(".rain", background=Gradient.radial(640, 359, 749, [(0, "#040d07"), (0.55, "#020503"), (1, "#010302")])),
+    rule(".rain", background=Gradient.radial(640, 359, 749, [("#040d07", 0), ("#020503", 0.55), ("#010302", 1)])),
     rule(".title", position="absolute", inset="300px 0", align_items="center", justify_content="center"),
     rule(".dark", background="radial-gradient(#010302f0, #010302b3 30%, #01030200 50%)"),
     rule(".word", font_family="Menlo, SF Mono, monospace", font_weight=700, font_size=68, letter_spacing=22,
@@ -176,7 +176,7 @@ STYLESHEET = [
     rule(".glass", background=[
         "linear-gradient(#010302eb, #010302b3 29px, #01030200 58px)",
         "linear-gradient(to top, #010302eb, #010302b3 37px, #01030200 74px)",
-        Gradient.linear(0, 0, 704, 585, [(0, "#ccffe00f"), (0.45, "#ccffe003"), (1, "#ccffe000")]),
+        Gradient.linear(0, 0, 704, 585, [("#ccffe00f", 0), ("#ccffe003", 0.45), ("#ccffe000", 1)]),
         "radial-gradient(#01030200 39.6%, #010302d9 72%)",
     ]),
     rule(".credits", position="absolute", inset="auto 30px 17px", justify_content="space-between",

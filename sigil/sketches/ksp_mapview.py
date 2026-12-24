@@ -266,7 +266,7 @@ def draw_marks(pen):
 
     x, y = standing(MAP["mun"])
     with pen.state():
-        pen.fill(Gradient.radial(x - 2.4, y - 4, 14, [(0, "#b8c0c6"), (0.5, "#66707a"), (1, "#2c3238")]))
+        pen.fill(Gradient.radial(x - 2.4, y - 4, 14, [("#b8c0c6", 0), ("#66707a", 0.5), ("#2c3238", 1)]))
         pen.stroke("#161a1e")
         pen.circle(x, y, 20)
     pen.fill("#d8ce7a")
@@ -311,7 +311,7 @@ def draw_burn(pen):
         if not alpha:
             pen.circle(x, y, 6)
 
-    pen.fill(Gradient.radial(*hub, 20, [(0.3, PROGRADE + "8c"), (1, PROGRADE + "00")]))
+    pen.fill(Gradient.radial(*hub, 20, [(PROGRADE + "8c", 0.3), (PROGRADE + "00", 1)]))
     pen.circle(*hub, 40)
     pen.fill("#12181ccc")
     pen.stroke("#f0f4f5")
@@ -528,7 +528,7 @@ def draw_climb(pen, reading):
     pen.text_style(SANS)
     pen.translate(38, 38)
     with pen.state():
-        pen.fill(Gradient.radial(-7.4, -13.3, 52.3, [(0, "#f2f4f5"), (0.7, "#d3d8db"), (1, "#9aa2a7")]))
+        pen.fill(Gradient.radial(-7.4, -13.3, 52.3, [("#f2f4f5", 0), ("#d3d8db", 0.7), ("#9aa2a7", 1)]))
         pen.stroke("#33393e")
         pen.stroke_width(1.4)
         pen.circle(0, 0, 74)
@@ -641,7 +641,7 @@ def draw_face(pen):
         pen.circle(x, 71.5, 6.4)
     pen.fill("#2e3a18")
     pen.path(shapes.sector(start="20deg", end="160deg", radius=12, x=92, y=91))
-    pen.fill(Gradient.linear(54, 42, 130, 118, [(0, "#bfe0d857"), (0.55, "#6e9a941a"), (1, "#2e4a4642")]))
+    pen.fill(Gradient.linear(54, 42, 130, 118, [("#bfe0d857", 0), ("#6e9a941a", 0.55), ("#2e4a4642", 1)]))
     pen.stroke("#e8ecea")
     pen.stroke_width(1.4)
     pen.path(shapes.sector(start="150deg", end="390deg", radius=38, x=92, y=80))

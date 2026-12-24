@@ -91,8 +91,8 @@ UPPER_LID = Path.from_svg("M150 444 C380 116 1066 86 1330 384")
 LOWER_LID = Path.from_svg("M1330 384 C1040 684 420 700 150 444")
 OPENING = Path.from_svg("M150 444 C380 116 1066 86 1330 384 C1040 684 420 700 150 444 Z")
 
-POINT = Gradient.radial(0, 0, 32, [(0, "white"), (0.08, "white"), (0.22, "rgb(255 242 228 / 55%)"),
-                                   (0.5, "rgb(255 228 204 / 14%)"), (1, "rgb(255 228 204 / 0%)")])
+POINT = Gradient.radial(0, 0, 32, [("white", 0), ("white", 0.08), ("rgb(255 242 228 / 55%)", 0.22),
+                                   ("rgb(255 228 204 / 14%)", 0.5), ("rgb(255 228 204 / 0%)", 1)])
 
 
 def during(time, start, end, rise, fall):
@@ -110,7 +110,7 @@ def eye(inks) -> Graphics:
         return color.with_alpha(mixed, alpha)
 
     def glow(radius, *stops, x=PUPIL[0], y=PUPIL[1]):
-        return Gradient.radial(x, y, radius, [(place, tone(*lightness)) for place, *lightness in stops])
+        return Gradient.radial(x, y, radius, [(tone(*lightness), place) for place, *lightness in stops])
 
     def shade(line, lightness, alpha, widths, rise=0.0):
         """A soft edge: many see-through strokes, each wider than the last and that much further up."""

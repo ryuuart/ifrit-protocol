@@ -298,7 +298,7 @@ def guilloche(line):
     # Woven by hand, since `paths.weave` draws every strand whole and the giallo is dashed into squares.
     pen = Graphics(SIDE, SIDE)
     pen.no_fill()
-    edge = [(cut("marble", 60, 5), BAND), (cut("porphyry", 20, 4), BAND - 4)]
+    edge = [(cut("porphyry", 20, 4), BAND - 4), (cut("marble", 60, 5), BAND)]
     squares = [(cut("giallo", 30, 3), BAND - 5)]
 
     def lay(path, start):
