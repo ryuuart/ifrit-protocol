@@ -106,7 +106,8 @@ impl Gradient {
                 .filter(|(given, _)| given.extract::<f64>().is_err())
                 .ok_or_else(|| {
                     PyTypeError::new_err(format!(
-                        "a gradient's stop is (colour, offset), its colour and then where it stands from 0 to 1, not {stop}"
+                        "a gradient's stop is (colour, offset), its colour and then where it stands from 0 to 1, \
+                         not {stop}"
                     ))
                 })?;
             finite([("stops", f64::from(offset))])?;
@@ -636,8 +637,10 @@ impl Picture {
     }
 
     /// Opens a layer: what is drawn until the matching `pop` is drawn apart
-    /// and composited as one. `shadow` is `(dx, dy, std_deviation, colour)`. The
-    /// clip is filled by the non-zero rule, or with `even_odd` by that one.
+    /// and composited as one. `blur` is the standard deviation of a Gaussian,
+    /// and `shadow` is `(x, y, blur, colour)` as CSS writes a shadow, whose
+    /// blur is twice that deviation. The clip is filled by the non-zero
+    /// rule, or with `even_odd` by that one.
     #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend_mode="normal", blur=None, shadow=None,
                         even_odd=false))]
     #[allow(clippy::too_many_arguments)]
@@ -654,10 +657,10 @@ impl Picture {
         if !opacity.is_finite() {
             return Err(PyValueError::new_err(format!("'opacity' of a layer is a finite number, not {opacity}")));
         }
-        let sigma = blur.or(shadow.as_ref().map(|shadow| shadow.2)).unwrap_or(0.0);
-        if !(sigma.is_finite() && sigma >= 0.0) {
+        let blurred = blur.or(shadow.as_ref().map(|shadow| shadow.2)).unwrap_or(0.0);
+        if !(blurred.is_finite() && blurred >= 0.0) {
             let name = if blur.is_some() { "blur" } else { "shadow" };
-            return Err(PyValueError::new_err(format!("'{name}' of a layer is a blur of 0 or more, not {sigma}")));
+            return Err(PyValueError::new_err(format!("'{name}' of a layer is a blur of 0 or more, not {blurred}")));
         }
         let filter = match (blur, shadow) {
             (Some(_), Some(_)) => {
@@ -666,10 +669,10 @@ impl Picture {
                 ));
             }
             (Some(sigma), None) => Some(Filter::Blur { sigma }),
-            (None, Some((dx, dy, sigma, color))) => Some(Filter::DropShadow {
+            (None, Some((dx, dy, blur, color))) => Some(Filter::DropShadow {
                 dx,
                 dy,
-                sigma,
+                sigma: blur / 2.0,
                 color: self::color(&color)?,
             }),
             (None, None) => None,

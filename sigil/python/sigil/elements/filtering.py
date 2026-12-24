@@ -135,7 +135,7 @@ def _layers(steps: tuple[Step, ...]) -> list[dict] | None:
             layers.append({"opacity": min(1.0, float(named.get("amount", 1.0)))})
         elif (step.function is filters.drop_shadow
               and all(named.get(name, 0.0).__class__ is float for name in ("x", "y", "std_deviation"))):
-            layers.append({"shadow": (named.get("x", 0.0), named.get("y", 0.0), named.get("std_deviation", 0.0),
+            layers.append({"shadow": (named.get("x", 0.0), named.get("y", 0.0), 2 * named.get("std_deviation", 0.0),
                                       named.get("color", "#000000"))})
         else:
             return None

@@ -110,6 +110,23 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
     assert settings(pen) == before
 
 
+def test_a_layers_shadow_is_offset_across_and_down_and_its_blur_is_twice_the_deviation_it_is_blurred_by():
+    def drawn(x, y, **options):
+        graphics = Graphics(120, 60)
+        graphics.no_stroke()
+        with graphics.layer(**options):
+            graphics.fill("#0000ff")
+            graphics.rect(x, y, 16, 16)
+        return render_cpu(graphics.finish(), 120, 60)
+
+    cast, blurred = drawn(10, 10, shadow=(60, 10, 8, "#0000ff")), drawn(70, 20, blur=4)
+    assert [[cast.pixel(x, y) for x in range(50, 120)] for y in range(60)] == [
+        [blurred.pixel(x, y) for x in range(50, 120)] for y in range(60)]
+    assert 0 < cast.pixel(66, 28)[3] < 255 and cast.pixel(12, 12) == (0, 0, 255, 255)
+    with pytest.raises(ValueError, match="'shadow' of a layer is a blur of 0 or more, not -8"):
+        drawn(10, 10, shadow=(60, 10, -8, "#0000ff"))
+
+
 def test_a_layer_cuts_out_of_what_is_beneath_it_or_keeps_only_what_it_covers():
     def drawn(blend):
         graphics = Graphics(40, 40)

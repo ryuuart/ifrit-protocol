@@ -315,7 +315,9 @@ state is a stack:
   stroke=, opacity=, tint=, blend_mode=, stroke_scaling=)` draws a path, an
   image, a picture or another graphics at every row of an array, below
 - layers: `with graphics.layer(opacity=, blend_mode=, blur=, shadow=, clip=,
-  fill_rule=):` draws a group apart and composites it as one. `fill_rule=`
+  fill_rule=):` draws a group apart and composites it as one. `blur=` is the
+  standard deviation of a Gaussian, and `shadow=` is `(x, y, blur, colour)`
+  as CSS writes a shadow, whose blur is twice that deviation. `fill_rule=`
   says what of a `clip=` that crosses itself is inside it, `"nonzero"` or
   `"evenodd"`, whatever the pen's own `fill_rule` is. `blend_mode=` names
   how the group meets what is beneath it: a CSS `mix-blend-mode` name mixes

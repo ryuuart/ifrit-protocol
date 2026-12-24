@@ -197,7 +197,7 @@ def rules(fat, thin):
     graphics.stroke_width(3.4)
     for color, corner, radii in (GOLD, 1, (EDGE / GOLDEN, EDGE / GOLDEN ** 2)), (BLUE, 3, (EDGE / GOLDEN ** 3,) * 2):
         graphics.stroke(color)
-        with graphics.layer(shadow=(0, 0, 2.5, color)):
+        with graphics.layer(shadow=(0, 0, 5, color)):
             for corners, radius in zip((fat, thin), radii):
                 at = corners[:, corner]
                 apex, far = corners[:, 0] - at, corners[:, 2] - at

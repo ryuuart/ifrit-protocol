@@ -773,8 +773,9 @@ class Picture:
              blend_mode: str = "normal", blur: float | None = None,
              shadow: tuple[float, float, float, _Color] | None = None, even_odd: bool = False) -> None:
         """Opens a layer: what is drawn until the matching `pop` is drawn apart
-        and composited as one. `shadow` is
-        `(dx, dy, std_deviation, colour)`. The clip is filled by the non-zero
+        and composited as one. `blur` is the standard deviation of a Gaussian,
+        and `shadow` is `(x, y, blur, colour)` as CSS writes a shadow, whose
+        blur is twice that deviation. The clip is filled by the non-zero
         rule, or with `even_odd` by that one.
         """
 

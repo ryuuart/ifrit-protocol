@@ -347,8 +347,9 @@ class Graphics:
 
         ``opacity`` fades the group as a whole, so overlapping shapes
         inside it do not show through each other; ``blur`` is the
-        standard deviation of a Gaussian; ``shadow`` is
-        ``(dx, dy, std_deviation, colour)``; ``clip`` is a path, in
+        standard deviation of a Gaussian, as in CSS's ``blur()``;
+        ``shadow`` is ``(x, y, blur, colour)`` as CSS writes a shadow,
+        whose blur is twice that deviation; ``clip`` is a path, in
         the current placement, outside which nothing is drawn, and
         ``fill_rule`` says which parts of one that crosses itself are
         inside, whatever rule the pen fills shapes by. A layer takes a blur
