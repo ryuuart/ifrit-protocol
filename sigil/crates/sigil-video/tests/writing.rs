@@ -181,6 +181,28 @@ fn a_still_picture_is_as_many_frames_as_were_given() {
     }
 }
 
+/// A file of one frame says the rate it was written at, and that it is one
+/// frame of that long.
+#[test]
+fn a_file_of_one_frame_says_its_rate() {
+    let Some(gpu) = device_and_ffmpeg("a_file_of_one_frame_says_its_rate") else { return };
+    for (name, coding, keep_alpha) in KINDS {
+        for rate in [(25, 1), (50, 1), (24000, 1001)] {
+            if name.ends_with(".gif") && rate.1 != 1 {
+                continue;
+            }
+            let mut frames = Frames::new(1, rate, (128, 96), true);
+            (frames.settings.coding, frames.settings.keep_alpha) = (coding, keep_alpha);
+            let file = File::new(name);
+            frames.write(&gpu, file.path());
+            let video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();
+            let (info, exact) = (video.info(), f64::from(rate.0) / f64::from(rate.1));
+            assert!((info.frame_rate - exact).abs() < 1e-3, "{name} at {exact}: {info:?}");
+            assert!((info.duration * exact - 1.0).abs() < 1e-3, "{name} at {exact}: {info:?}");
+        }
+    }
+}
+
 /// A frame given as bytes comes out as the same frame given as a texture
 /// does.
 #[test]

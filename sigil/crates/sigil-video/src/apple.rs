@@ -113,7 +113,7 @@ impl Reader {
             let end = start + seconds(range.duration);
             // SAFETY: a getter of the asset, as those of the track above.
             let whole = seconds(unsafe { asset.duration() });
-            let frame_rate = frame_rate(nominal, seconds(shortest));
+            let frame_rate = frame_rate(nominal, seconds(shortest), end - start);
             let info = Info {
                 width,
                 height,
@@ -425,8 +425,13 @@ fn seconds(time: CMTime) -> f64 {
 
 /// The frames a second. The shortest frame's length says it exactly where
 /// the frames are evenly spaced; the mean the system works out is a little
-/// off, and is right where they are not.
-fn frame_rate(mean: f64, shortest: f64) -> f64 {
+/// off, and is right where they are not. Of a track of one frame, which is as
+/// long as the track, the system makes a frame of twice the length and half
+/// the rate.
+fn frame_rate(mean: f64, shortest: f64, length: f64) -> f64 {
+    if length > 0.0 && shortest > length * 0.999 {
+        return 1.0 / length;
+    }
     let exact = 1.0 / shortest;
     if (exact - mean).abs() < mean * 1e-4 { exact } else { mean }
 }
