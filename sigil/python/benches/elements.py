@@ -71,6 +71,12 @@ textures. All are a dash where there is no device. ``--json`` writes the
 same results to a file as well, and ``--case`` runs one case alone, in
 every scene that has it.
 
+A last table is of one canvas of many marks, each case a sketch of its own,
+of which the whole of ``session.frame`` is timed and of which it says how
+often the drawing ran in a frame. ``a still drawing`` is of a sketch that is
+a function and ``a drawing of the time`` reads the time in one; ``a drawing
+asked again`` is the still one in a sketch that is a class.
+
 Only the public API is used, and a session is open throughout, so the
 garbage collector runs as it does for a sketch.
 """
@@ -82,10 +88,11 @@ import functools
 import json
 import statistics
 import time
+from math import sin
 
 import sigil
 from sigil import Session, compositor
-from sigil.elements import Shadow, Tree, box, paint, row, rule, text
+from sigil.elements import Shadow, Tree, box, canvas, paint, row, rule, text
 from sigil.session import ComposedFrame
 from sigil.signals import computed, each, signal
 
@@ -160,6 +167,7 @@ SETTLED = 12                # a live tree has the textures it will show once thi
 LONGEST = 200               # and is taken to after this many
 SESSIONS = 3                # how many sessions the dearest frame of the warm-up is the median of
 FRAMES = (20, 400)          # the fewest and the most frames measured
+MARKS = 1000                # how many circles the drawing of the last table is of
 SECONDS = 1.0               # frames are measured until this much time has passed, within those bounds
 
 
@@ -520,6 +528,55 @@ def table(results):
     return "\n".join(lines[1:])
 
 
+def drawings(only=None):
+    """What a frame of a sketch with one drawing of many marks costs, by when the drawing is run."""
+    ran = 0
+
+    def marks(pen, moment=0.0):
+        nonlocal ran
+        ran += 1
+        pen.no_stroke()
+        pen.fill("#efb87e")
+        for number in range(MARKS):
+            pen.circle(20 + 20 * (number % 40) + 8 * sin(moment + number), 20 + 20 * (number // 40), 6)
+
+    def still():
+        return box(canvas(marks, flex_grow=1))
+
+    def timed():
+        clock = sigil.use_time()
+        return box(canvas(lambda pen: marks(pen, clock()), flex_grow=1))
+
+    class Asked:
+        def draw(self):
+            return still()
+
+    results = []
+    for doing, made in {"a still drawing": still, "a drawing of the time": timed, "a drawing asked again": Asked}.items():
+        if only not in (None, doing):
+            continue
+        session, took = Session(sigil.sketch(size=(WIDTH, HEIGHT))(made)), []
+        for number in range(WARM_UP):
+            session.frame(number / 60)
+        ran, began = 0, time.perf_counter()
+        while len(took) < FRAMES[1] and (len(took) < FRAMES[0] or time.perf_counter() - began < SECONDS):
+            start = time.perf_counter_ns()
+            session.frame((WARM_UP + len(took)) / 60)
+            took.append(time.perf_counter_ns() - start)
+        session.finish()
+        took.sort()
+        results.append({"scene": "drawing", "case": doing, "frames": len(took), "frame": statistics.median(took) / 1000,
+                        "p95": took[min(len(took) - 1, len(took) * 19 // 20)] / 1000, "drawn": ran / len(took)})
+    return results
+
+
+def drawings_table(results):
+    lines = ["", f"a drawing of {MARKS} marks: microseconds a frame, and how often the drawing ran in one",
+             f"{'case':<24}   frame     p95   drawn"]
+    lines += [f"{one['case']:<24}{one['frame']:8.0f}{one['p95']:8.0f}{one['drawn']:8g}" for one in results]
+    return "\n".join(lines)
+
+
 @sigil.sketch(size=(1, 1))
 class Idle:
     """A sketch that shows nothing, for a session to be open."""
@@ -532,13 +589,17 @@ def main():
     arguments = parser.parse_args()
     session = Session(Idle, start=True)
     results = [one for scene in SCENES for one in measure(*scene, only=arguments.case)]
+    drawn = drawings(arguments.case)
     session.finish()
-    if not results:
+    if not results and not drawn:
         parser.error(f"no scene has a case named {arguments.case!r}")
-    print(table(results))
+    if results:
+        print(table(results))
+    if drawn:
+        print(drawings_table(drawn))
     if arguments.json:
         with open(arguments.json, "w") as file:
-            json.dump(results, file, indent=2)
+            json.dump(results + drawn, file, indent=2)
 
 
 if __name__ == "__main__":
