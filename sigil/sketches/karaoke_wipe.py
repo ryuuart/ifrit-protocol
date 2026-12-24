@@ -74,7 +74,7 @@ def weight(landed, speed):
 class KaraokeWipe:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=(34, 46), gap=20, stylesheet=STYLESHEET,
-                         background=Gradient.linear(0, 0, 0, 520, [(0.35, ROOM), (1, FLOOR)]))
+                         background=Gradient.linear(0, 0, 0, 520, [(ROOM, 0.35), (FLOOR, 1)]))
         self.line = typeset.layout(" ".join(word for word, _ in SUNG), font_size=46, **LYRIC)
         self.next = typeset.layout(NEXT, font_size=46 * 0.78, **LYRIC)
         self.letters = glyphs.split(self.line)
@@ -97,7 +97,7 @@ class KaraokeWipe:
             box(height=1, background=FAINT),
             # The glass is the caption's own fill, so that the light the caption adds falls on it.
             box(canvas(self.caption, position="absolute", inset=0,
-                       background=Gradient.radial(WIDTH / 2, HEIGHT * 0.42, WIDTH * 0.62, [(0, GLASS), (1, STAGE)])),
+                       background=Gradient.radial(WIDTH / 2, HEIGHT * 0.42, WIDTH * 0.62, [(GLASS, 0), (STAGE, 1)])),
                 image(shader(TUBE), position="absolute", inset=0),
                 position="relative", width=WIDTH, height=HEIGHT, border_radius=22, overflow="hidden",
                 stroke=BEZEL, stroke_width=1.5, box_shadow=Shadow(0, 6, 46, color=SPILL)),
@@ -111,7 +111,7 @@ class KaraokeWipe:
         sung = (cycle - LEAD_IN) * self.span / LINE
         arrived = [motion.clamp((sung - opens) / SWITCH) for opens in self.opens]
         graphics.no_stroke()
-        graphics.stroke_join("round")
+        graphics.stroke_linejoin("round")
         # Only what has been sung throws light: a copy of the line, sung from black, blurred and added beneath it.
         with graphics.layer(blur=9, blend_mode="plus-lighter"):
             self.sing(graphics, sung, arrived, KEY)
@@ -148,7 +148,7 @@ class KaraokeWipe:
         for beat in range(COUNT):
             burst = motion.clamp((cycle - COUNT_BEAT * (beat + 1)) / 0.14)
             graphics.fill(color.with_alpha(LIT, 1 - burst))
-            graphics.circle(self.left - 48.5 + 12 * beat, self.top + 24.5, 7 * motion.lerp(1, 2.6, burst))
+            graphics.circle(self.left - 48.5 + 12 * beat, self.top + 24.5, 3.5 * motion.lerp(1, 2.6, burst))
 
     def ball(self, graphics, cycle, arrived):
         centres = [word.bounds.center.x for word in self.words]
@@ -174,8 +174,8 @@ class KaraokeWipe:
             graphics.scale(*shape)
             with graphics.layer(blur=3.5, opacity=0.75):
                 graphics.fill("#ffffff")
-                graphics.circle(0, -RADIUS, 2 * RADIUS)
-            graphics.circle(0, -RADIUS, 2 * RADIUS)
+                graphics.circle(0, -RADIUS, RADIUS)
+            graphics.circle(0, -RADIUS, RADIUS)
 
     def coming(self, graphics, cycle):
         """The line to come, brightening word by word while the sung line is held: it is next."""

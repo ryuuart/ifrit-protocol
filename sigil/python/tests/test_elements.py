@@ -240,7 +240,7 @@ def test_each_element_paints_at_its_rectangle():
         expected.rect(0, 0, 20, 20)
         expected.no_fill()
         expected.stroke("#0000ff")
-        expected.stroke_weight(2)
+        expected.stroke_width(2)
         expected.rect(1, 1, 18, 18)
     inner = Graphics(10, 10)
     inner.clear("#ffffff")
@@ -289,7 +289,7 @@ def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
 
     expected = Graphics(100, 60)
     expected.no_stroke()
-    for left, fill, moved in ((0, "#ff0000", Transform.rotate(math.pi / 2, about=(10, 5))),
+    for left, fill, moved in ((0, "#ff0000", Transform.rotate(math.pi / 2, origin=(10, 5))),
                               (20, "#00ff00", Transform.translate(10, 30)),
                               (40, "#0000ff", Transform.scale(2, 1))):
         with expected.state():
@@ -541,14 +541,14 @@ def test_a_fill_is_laid_against_the_box_it_fills():
 
     # Stops with no place are spread between the ones beside them; one placed behind another stands with it.
     stops = {
-        ("#f00", "#0f0", "#00f"): ((0.0, "#f00"), (0.5, "#0f0"), (1.0, "#00f")),
-        (("#f00", 0.2), "#0f0", ("#00f", "80%"), "#fff"): ((0.2, "#f00"), (0.5, "#0f0"), (0.8, "#00f"), (1.0, "#fff")),
-        (("#f00", 0.6), ("#0f0", 0.3), "#00f"): ((0.6, "#f00"), (0.6, "#0f0"), (1.0, "#00f")),
+        ("#f00", "#0f0", "#00f"): (("#f00", 0.0), ("#0f0", 0.5), ("#00f", 1.0)),
+        (("#f00", 0.2), "#0f0", ("#00f", "80%"), "#fff"): (("#f00", 0.2), ("#0f0", 0.5), ("#00f", 0.8), ("#fff", 1.0)),
+        (("#f00", 0.6), ("#0f0", 0.3), "#00f"): (("#f00", 0.6), ("#0f0", 0.6), ("#00f", 1.0)),
     }
     assert {given: linear_gradient(*given).stops for given in stops} == stops
     # A fill is a value: the same words are the same fill.
     assert linear_gradient("90deg", "#f00", "#00f") == linear_gradient("to right", "#f00", "#00f") == LinearGradient(
-        math.pi / 2, stops=((0.0, "#f00"), (1.0, "#00f")))
+        math.pi / 2, stops=(("#f00", 0.0), ("#00f", 1.0)))
     assert box(background=linear_gradient("#f00",
                                           "#00f")) == box(background=linear_gradient("to bottom", "#f00", "#00f"))
 
@@ -582,7 +582,7 @@ def test_a_fill_is_laid_against_the_box_it_fills():
 
     # The seam beneath: a function of the box's size that answers a paint.
     def across(width, height):
-        return Gradient.linear(0, 0, width, 0, [(0, "#ff0000"), (1, "#0000ff")])
+        return Gradient.linear(0, 0, width, 0, [("#ff0000", 0), ("#0000ff", 1)])
 
     assert colours(across, ends) == colours(linear_gradient("to right", "#ff0000", "#0000ff"), ends)
     # A fill laid against the box keeps to the box's rounded corners.
@@ -691,7 +691,7 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  stroke=[Stroke("#f00", width="1em", dasharray=("1em", 2)), "currentcolor"], stroke_width="0.2em",
                  stroke_linecap="round", stroke_linejoin="bevel", stroke_miterlimit=2, stroke_dasharray="1em 2 3",
                  stroke_dashoffset="1em", stroke_start=0.25, stroke_end=1.5, stroke_corners="1em",
-                 stroke_alignment="outside",
+                 stroke_align="outside",
                  border_shape=ROUND, opacity=0.5, mix_blend_mode="multiply", blur="0.2em", translate_x="50%",
                  translate_y="1em", rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],
@@ -1318,7 +1318,7 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
     tree.render(box(key="a", width="50%", height=10, translate_x="50%", transform_origin=("0%", "100%")))
     assert tree.bounds("a") == (0, 0, 100, 10) and tree.find("a").transform == Transform.translate(50, 0)
     laid = radial_gradient(("#000000", "20%"), "#ffffff", at=("25%", "75%"))
-    assert (laid.stops[0][0], laid.at) == (0.2, ((0.25, True), (0.75, True)))
+    assert (laid.stops[0][1], laid.at) == (0.2, ((0.25, True), (0.75, True)))
 
     refused = {
         lambda: box(font_size="50%"): "'50%' is not a length for 'font_size'",
@@ -2171,7 +2171,7 @@ def test_currentcolor_is_the_color_in_force_as_a_fill_and_that_of_the_element_it
                         described("#0000ff", background="currentcolor"),
                         described("#ff0000", background="currentColor", color="#00ff00"),
                         described("#ff0000", paint=paint.fill("currentcolor")),
-                        described(Gradient.linear(0, 0, 1, 0, [(0, "#00f"), (1, "#00f")]), background="currentcolor")])
+                        described(Gradient.linear(0, 0, 1, 0, [("#00f", 0), ("#00f", 1)]), background="currentcolor")])
     assert [picture.pixel(5, 5) for picture in shown] == [red, blue, green, red, blue]
 
     # It stands over the ``color`` a rule states, and a rule that says it over a weaker one's.
@@ -2226,7 +2226,7 @@ def test_a_stop_of_a_gradient_may_be_the_elements_color_wherever_that_is_a_colou
             Tree(10, 10).picture(described(ink, background=fading)).transcript(), ink
 
     with pytest.raises(ValueError, match="a stop 'currentcolor', and the element's 'color' is no colour but"):
-        Tree(10, 10).picture(described(Gradient.linear(0, 0, 1, 0, [(0, "red"), (1, "blue")]), background=fading))
+        Tree(10, 10).picture(described(Gradient.linear(0, 0, 1, 0, [("red", 0), ("blue", 1)]), background=fading))
     with pytest.raises(ValueError, match="there is no element here whose 'color' that is"):
         mask(Graphics(10, 10), fading)
     with pytest.raises(TypeError, match="a stop is a colour"):
@@ -2399,7 +2399,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
     with pytest.raises(ValueError, match="a shadow's color is a colour, not '#12'"):
         Shadow(color="#12")
     # A colour that is not text or numbers, such as a gradient or a function of the box's size, is a paint as written.
-    assert box(background=Gradient.linear(0, 0, 1, 0, [(0, "#f00"), (1, "#00f")])).own["background"] is not None
+    assert box(background=Gradient.linear(0, 0, 1, 0, [("#f00", 0), ("#00f", 1)])).own["background"] is not None
 
     # How an image fits its box is refused where it is written, as every other declaration is.
     picture = _native.Image.from_rgba8(1, 1, bytes(4))
@@ -2410,7 +2410,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
 
 
 def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_other_is_refused_there_naming_it():
-    gradient = Gradient.linear(0, 0, 40, 0, [(0, "#f00"), (1, "#00f")])
+    gradient = Gradient.linear(0, 0, 40, 0, [("#f00", 0), ("#00f", 1)])
     picture = _native.Image.from_rgba8(1, 1, bytes(4))
     maker = Graphics(4, 4)
     # Colours in every form, a surface named with its size, a gradient, an image and a composition are

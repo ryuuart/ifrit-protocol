@@ -61,7 +61,7 @@ fn programs_are_ended_and_a_missing_one_is_named() {
                 "sought" => {
                     for frame in [200, 100, 0, 250] {
                         video.frame(clip.time(frame)).unwrap();
-                        assert!(programs().len() <= count, "a seek left a program behind: {:?}", programs());
+                        until("a seek", || programs().len() <= count);
                     }
                 }
                 "failed" => {
@@ -142,13 +142,22 @@ fn until(after: &str, done: impl Fn() -> bool) {
 
 /// The programs this process has started that are still there, by their
 /// numbers, those over and not waited for among them.
+///
+/// Looking for a program on `PATH`, the system begins a process for each
+/// folder that turns out not to hold it. While one ends it is listed under
+/// this test's own name, in brackets and cut short, and is no program.
 fn programs() -> Vec<String> {
+    let itself = std::env::current_exe().unwrap();
+    let itself = itself.file_name().unwrap().to_string_lossy().into_owned();
+    let never_ran = |name: &str| {
+        name.strip_prefix('(').and_then(|name| name.strip_suffix(')')).is_some_and(|name| itself.starts_with(name))
+    };
     let listed = Command::new("ps").args(["-A", "-o", "ppid=,pid=,command="]).output().unwrap();
     let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
     let of_this = |line: &str| {
         let mut words = line.split_whitespace();
         let (parent, number, name) = (words.next()?, words.next()?, words.next()?);
-        (parent == id().to_string() && !name.ends_with("ps")).then(|| number.to_owned())
+        (parent == id().to_string() && !name.ends_with("ps") && !never_ran(name)).then(|| number.to_owned())
     };
     listed.lines().filter_map(of_this).collect()
 }

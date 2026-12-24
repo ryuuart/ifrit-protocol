@@ -15,9 +15,9 @@ def test_a_graphics_records_what_it_is_told_and_draws_nothing():
     pen.fill("#ff0000")
     pen.rect(10, 20, 30, 40)
     pen.stroke("#00ff00")
-    pen.stroke_weight(3)
+    pen.stroke_width(3)
     pen.no_fill()
-    pen.circle(100, 50, 20)
+    pen.circle(100, 50, 10)
     assert pen.finish().transcript().splitlines() == [
         "fill rect (0, 0, 200, 100) #102030",
         "fill rect (10, 20, 40, 60) #ff0000",
@@ -32,9 +32,13 @@ def test_a_picture_answers_where_it_can_leave_ink_as_it_is_added_to():
     pen.fill("#ff0000")
     pen.rect(10, 20, 30, 40)
     picture = pen.finish()
-    assert picture.ink_bounds() == (10, 20, 40, 60)
+    assert picture.ink_bounds() == (10, 20, 30, 40)
     picture.append(picture.copy(), [1, 0, 0, 1, 100, 0])
-    assert picture.ink_bounds() == (10, 20, 140, 60)
+    assert picture.ink_bounds() == (10, 20, 130, 40)
+    # A layer kept only where it covers what is beneath it wipes the rest, however far that goes.
+    with pen.layer(blend_mode="source-in"):
+        pen.rect(10, 20, 30, 40)
+    assert pen.finish().ink_bounds()[2:] == (math.inf, math.inf)
 
 
 def test_clear_wipes_the_surface_and_its_placement_but_not_its_paint():
@@ -81,23 +85,20 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
     def change_everything(pen):
         pen.fill("#ffffff")
         pen.no_stroke()
-        pen.stroke_weight(5)
-        pen.stroke_cap("round")
-        pen.stroke_join("bevel")
-        pen.dash([2, 1], 1)
+        pen.stroke_width(5)
+        pen.stroke_linecap("round")
+        pen.stroke_linejoin("bevel")
+        pen.stroke_dasharray([2, 1], 1)
         pen.fill_rule("evenodd")
         pen.text_align("center", "top")
-        pen.text_font("Mono", 30)
-        pen.text_size(40)
-        pen.text_style(font_weight=None, font_style="italic")
+        pen.text_style("Mono", 40, font_weight=None, font_style="italic")
         pen.rotate(1)
 
     pen = Graphics(100, 100)
     pen.fill("#123456")
-    pen.stroke([("#ff0000", 9), ("#00ff00", 3)])
-    pen.stroke_join("round", 2.0)
-    pen.text_font("Inter", 12)
-    pen.text_style(font_weight=700)
+    pen.stroke([("#00ff00", 3), ("#ff0000", 9)])
+    pen.stroke_linejoin("round", 2.0)
+    pen.text_style("Inter", 12, font_weight=700)
     pen.translate(3, 4)
     before = settings(pen)
 
@@ -108,9 +109,26 @@ def test_a_save_and_restore_puts_back_every_setting_exactly_the_type_among_them(
     with pen.state():
         change_everything(pen)
         with pen.state():
-            pen.text_size(8)
+            pen.text_style(font_size=8)
         assert pen._state.type["font_size"] == 40
     assert settings(pen) == before
+
+
+def test_a_layers_shadow_is_offset_across_and_down_and_its_blur_is_twice_the_deviation_it_is_blurred_by():
+    def drawn(x, y, **options):
+        graphics = Graphics(120, 60)
+        graphics.no_stroke()
+        with graphics.layer(**options):
+            graphics.fill("#0000ff")
+            graphics.rect(x, y, 16, 16)
+        return render_cpu(graphics.finish(), 120, 60)
+
+    cast, blurred = drawn(10, 10, shadow=(60, 10, 8, "#0000ff")), drawn(70, 20, blur=4)
+    assert [[cast.pixel(x, y) for x in range(50, 120)] for y in range(60)] == [
+        [blurred.pixel(x, y) for x in range(50, 120)] for y in range(60)]
+    assert 0 < cast.pixel(66, 28)[3] < 255 and cast.pixel(12, 12) == (0, 0, 255, 255)
+    with pytest.raises(ValueError, match="'shadow' of a layer is a blur of 0 or more, not -8"):
+        drawn(10, 10, shadow=(60, 10, -8, "#0000ff"))
 
 
 def test_a_layer_cuts_out_of_what_is_beneath_it_or_keeps_only_what_it_covers():
@@ -186,16 +204,28 @@ def test_a_layer_fades_a_group_as_one():
         unfinished.finish()
 
 
+def test_a_circle_an_ellipse_and_an_arc_reach_their_radii_from_their_middle():
+    for draw, bounds in ((lambda pen: pen.circle(50, 60, 10), (40, 50, 20, 20)),
+                         (lambda pen: pen.ellipse(50, 60, 30), (20, 30, 60, 60)),
+                         (lambda pen: pen.ellipse(50, 60, radius_x=30, radius_y=10), (20, 50, 60, 20)),
+                         (lambda pen: pen.arc(50, 60, 30, 10, 0, math.tau), (20, 50, 60, 20)),
+                         (lambda pen: pen.arc(50, 60, 30, 10, 0, math.pi), (20, 60, 60, 10))):
+        pen = Graphics(100, 100)
+        pen.no_stroke()
+        draw(pen)
+        assert pen.finish().ink_bounds() == pytest.approx(bounds, abs=0.02)
+
+
 def test_shapes_cover_what_they_say():
     pen = Graphics(100, 100)
     pen.no_stroke()
     pen.fill("#ffffff")
-    pen.arc(50, 50, 80, 80, 0, math.pi / 2, "pie")
+    pen.arc(50, 50, 40, 40, 0, math.pi / 2, "pie")
     pen.begin_shape()
     pen.vertex(0, 0)
     pen.vertex(20, 0)
     pen.vertex(0, 20)
-    pen.end_shape(close=True)
+    pen.end_shape(closed=True)
     image = render_cpu(pen.finish(), 100, 100)
     covered = {name: image.pixel(*point)[3] for name, point in {
         "inside the quarter": (65, 65), "the opposite quarter": (35, 35),
@@ -250,16 +280,24 @@ def test_an_outline_no_rasteriser_can_draw_is_refused_where_it_is_written():
     pen.stroke("#ffffff")
     for pattern, problem in (((4, -1), "holds -1: a dash or a gap is nought long or more"),
                              ((1e-6, 1e-6), "more than 1000000 dashes and gaps")):
-        pen.dash(pattern)
+        pen.stroke_dasharray(pattern)
         with pytest.raises(ValueError, match=problem):
             pen.rect(5, 5, 50, 30)
+
+
+def test_a_text_style_keeps_what_it_is_not_given_and_takes_back_what_is_given_as_none():
+    pen = Graphics(100, 100)
+    pen.text_style("Mono", 30, font_weight=700)
+    pen.text_style(font_size=12)
+    assert pen._state.type == {"font_family": "Mono", "font_size": 12, "font_weight": 700}
+    pen.text_style(font_family=None, font_weight=None)
+    assert pen._state.type == {"font_size": 12}
 
 
 def test_text_is_placed_by_its_alignment(instrument):
     def left_edge(text_align, text_baseline="alphabetic"):
         pen = Graphics(200, 100)
-        pen.text_font(instrument)
-        pen.text_size(10)
+        pen.text_style(instrument, 10)
         pen.text_align(text_align, text_baseline)
         layout = pen.text("abcd", 100, 50)
         line = pen.finish().transcript().splitlines()[0]
@@ -286,8 +324,7 @@ def test_text_is_placed_by_its_alignment(instrument):
 def test_a_layout_already_set_is_drawn_as_it_was_set(instrument):
     def drawn(content, **options):
         pen = Graphics(200, 100)
-        pen.text_font(instrument)
-        pen.text_size(10)
+        pen.text_style(instrument, 10)
         pen.text_align("center", "top")
         pen.text(content(pen), 100, 50, **options)
         return pen.finish().transcript()
@@ -304,7 +341,7 @@ def test_a_layout_already_set_is_drawn_as_it_was_set(instrument):
 def test_a_gradient_and_a_transform_reach_the_picture():
     pen = Graphics(100, 100)
     pen.no_stroke()
-    pen.fill(Gradient.linear(0, 0, 100, 0, [(0, "#000000"), (1, "#ffffff")]))
+    pen.fill(Gradient.linear(0, 0, 100, 0, [("#000000", 0), ("#ffffff", 1)]))
     pen.apply(Transform.scale(2))
     pen.path(Path.rect(0, 0, 50, 50))
     image = render_cpu(pen.finish(), 100, 100)
@@ -314,18 +351,18 @@ def test_a_gradient_and_a_transform_reach_the_picture():
 def cased(*strokes):
     pen = Graphics(100, 100)
     pen.no_fill()
-    pen.stroke_join("round")
-    pen.stroke_cap("round")
+    pen.stroke_linejoin("round")
+    pen.stroke_linecap("round")
     pen.stroke(list(strokes) if len(strokes) > 1 else strokes[0][0])
     if len(strokes) == 1:
-        pen.stroke_weight(strokes[0][1])
+        pen.stroke_width(strokes[0][1])
     return pen
 
 
-def test_a_list_of_strokes_is_laid_one_over_another_with_the_pens_join_and_cap():
+def test_a_list_of_strokes_is_laid_with_the_first_on_top_and_the_pens_join_and_cap():
     beneath, over = ("#000000", 20.0), ("#ff0000", 8.0)
     corner = Path.polygon([(20, 80), (50, 20), (80, 80)], False)
-    whole = cased(beneath, over)
+    whole = cased(over, beneath)
     whole.path(corner)
     apart = Graphics(100, 100)
     for stroke in (beneath, over):
@@ -336,19 +373,19 @@ def test_a_list_of_strokes_is_laid_one_over_another_with_the_pens_join_and_cap()
     assert render_cpu(whole.finish(), 100, 100) == render_cpu(apart.finish(), 100, 100)
 
     # Text with no fill is outlined with each, and a point is a dot of each.
-    dotted = cased(beneath, over)
+    dotted = cased(over, beneath)
     dotted.point(50, 50)
     assert [render_cpu(dotted.finish(), 100, 100).pixel(x, 50) for x in (43, 50)] == [(0, 0, 0, 255), (255, 0, 0, 255)]
-    lettered = cased(beneath, over)
+    lettered = cased(over, beneath)
     lettered.text("H", 20, 60, font_size=40)
     assert len(lettered.finish()) == 2
 
-    # The last is the pen's own stroke, and one paint takes the place of them all.
-    whole.stroke_weight(2)
+    # The first is the pen's own stroke, and one paint takes the place of them all.
+    whole.stroke_width(2)
     assert whole._state.strokes() == (beneath, ("#ff0000", 2.0))
     whole.stroke("#00ff00")
     assert whole._state.strokes() == (("#00ff00", 2.0),)
-    whole.stroke([beneath, over])
+    whole.stroke([over, beneath])
     whole.no_stroke()
     assert whole._state.strokes() == ()
 
@@ -358,7 +395,7 @@ def test_lines_and_marks_that_cross_are_joined_inside_one_casing():
     for draw in (lambda pen, **colors: pen.lines(cross, **colors),
                  lambda pen, **colors: pen.instances(Path.line(-40, 0, 40, 0), [(50, 50), (50, 50)],
                                                      rotate=[0, math.pi / 2], **colors)):
-        pen = cased(("#000000", 20), ("#ff0000", 8))
+        pen = cased(("#ff0000", 8), ("#000000", 20))
         draw(pen)
         image = render_cpu(pen.finish(), 100, 100)
         assert len(pen.finish()) == 2
@@ -366,12 +403,12 @@ def test_lines_and_marks_that_cross_are_joined_inside_one_casing():
         assert {image.pixel(x, 50) for x in range(12, 88)} == {(255, 0, 0, 255)}
         assert image.pixel(20, 42) == image.pixel(42, 20) == (0, 0, 0, 255)
         # A colour for each is that of the stroke on top.
-        colored = cased(("#000000", 20), ("#ff0000", 8))
+        colored = cased(("#ff0000", 8), ("#000000", 20))
         draw(colored, stroke=["#0000ff", "#00ff00"])
         image = render_cpu(colored.finish(), 100, 100)
         assert (image.pixel(20, 50), image.pixel(50, 20), image.pixel(20, 42)) == (
             (0, 0, 255, 255), (0, 255, 0, 255), (0, 0, 0, 255))
-    filled = cased(("#000000", 6), ("#ff0000", 2))
+    filled = cased(("#ff0000", 2), ("#000000", 6))
     filled.fill("#ffffff")
     filled.instances(Path.rect(-10, -10, 20, 20), [(30, 50), (60, 50)], fill=["#0000ff", "#00ff00"])
     image = render_cpu(filled.finish(), 100, 100)
@@ -385,7 +422,7 @@ def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
         graphics = Graphics(150, 120)
         graphics.no_fill()
         graphics.stroke("#ff0000")
-        graphics.stroke_weight(3)
+        graphics.stroke_width(3)
         graphics.scale(3)
         set_stroke(graphics)
         if letters:
@@ -399,13 +436,13 @@ def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
         report = sigil.compare_images(one, other)
         return max(report[part]["max"] for part in ("clear", "graze", "content"))
 
-    strokes = {"miter": lambda pen: pen.stroke_join("miter"),
-               "miter held": lambda pen: pen.stroke_join("miter", 1),
-               "round": lambda pen: pen.stroke_join("round"),
-               "bevel": lambda pen: pen.stroke_join("bevel"),
-               "butt dashes": lambda pen: pen.dash([4, 5], 2),
-               "round dashes": lambda pen: (pen.dash([4, 5], 2), pen.stroke_cap("round")),
-               "square dashes": lambda pen: (pen.dash([4, 5], 2), pen.stroke_cap("square"))}
+    strokes = {"miter": lambda pen: pen.stroke_linejoin("miter"),
+               "miter held": lambda pen: pen.stroke_linejoin("miter", 1),
+               "round": lambda pen: pen.stroke_linejoin("round"),
+               "bevel": lambda pen: pen.stroke_linejoin("bevel"),
+               "butt dashes": lambda pen: pen.stroke_dasharray([4, 5], 2),
+               "round dashes": lambda pen: (pen.stroke_dasharray([4, 5], 2), pen.stroke_linecap("round")),
+               "square dashes": lambda pen: (pen.stroke_dasharray([4, 5], 2), pen.stroke_linecap("square"))}
     letters = {name: drawn(set_stroke, True) for name, set_stroke in strokes.items()}
     for name, set_stroke in strokes.items():
         assert apart(drawn(set_stroke, False), letters[name]) <= 4, name
@@ -413,9 +450,9 @@ def test_letters_are_outlined_with_the_stroke_a_path_is(instrument):
     assert apart(letters["butt dashes"], letters["square dashes"]) > 100
     assert apart(letters["round dashes"], letters["square dashes"]) > 100
 
-    for wrong, refusal in ((lambda pen: pen.stroke_cap("flat"), "'flat' is not a line cap"),
-                           (lambda pen: pen.dash([-1, 2]), "a dash pattern holds -1"),
-                           (lambda pen: pen.dash([1e-6, 1e-6]), "more than 1000000 dashes and gaps")):
+    for wrong, refusal in ((lambda pen: pen.stroke_linecap("flat"), "'flat' is not a line cap"),
+                           (lambda pen: pen.stroke_dasharray([-1, 2]), "a dash pattern holds -1"),
+                           (lambda pen: pen.stroke_dasharray([1e-6, 1e-6]), "more than 1000000 dashes and gaps")):
         with pytest.raises(ValueError, match=refusal):
             drawn(wrong, True)
 
@@ -438,7 +475,7 @@ def test_a_list_that_is_not_of_strokes_is_refused_by_what_it_holds():
     assert pen._state.strokes() == (((0.5, 0.5, 0.5), 1.0),)
 
 
-SPECTRUM = Gradient.linear(20, 0, 220, 60, [(0, "#ff0000"), (0.5, "#00ff00"), (1, "#0000ff")])
+SPECTRUM = Gradient.linear(20, 0, 220, 60, [("#ff0000", 0), ("#00ff00", 0.5), ("#0000ff", 1)])
 
 
 def lettered(paint, draw):
@@ -477,7 +514,7 @@ def own_paint(pen, setting):
 
 def outlined(pen, setting):
     pen.stroke(pen._state.fill)
-    pen.stroke_weight(5)
+    pen.stroke_width(5)
     pen.no_fill()
     pen.text(setting, 20, 90)
 
@@ -486,7 +523,7 @@ def outlined(pen, setting):
     lambda pen, setting: pen.text(setting, 20, 90),
     lambda pen, setting: pen.text("HMH", 120, 40, font_size=30, text_decoration="underline"),
     lambda pen, setting: pen.glyphs(setting, [setting.rest(glyph) for glyph in setting.glyphs], 20, 30),
-    lambda pen, setting: pen.text_along(setting, Path.line(10, 60, 230, 90), 12),
+    lambda pen, setting: pen.text_on_path(setting, Path.line(10, 60, 230, 90), 12),
     moved_letters, own_paint, outlined,
 ], ids=["text", "a line under it", "placed glyphs", "along a path", "moved letters", "a paint of their own", "outlined"])
 @pytest.mark.parametrize("paint", [
@@ -508,17 +545,17 @@ def test_a_paint_runs_through_text_on_the_device_as_on_the_cpu(needs_device, ins
     assert in_the_paint_of(*shown) > 100
 
 
-def test_text_along_a_path_takes_every_word_the_layout_takes_for_it(monkeypatch):
+def test_text_on_a_path_takes_every_word_the_layout_takes_for_it(monkeypatch):
     asked = []
 
-    def along(self, path, start=0.0, *, side="left"):
-        asked.append((path, start, side))
+    def on_path(self, path, start_offset=0.0, *, side="left"):
+        asked.append((path, start_offset, side))
         return []
 
-    monkeypatch.setattr(text.TextLayout, "along", along)
+    monkeypatch.setattr(text.TextLayout, "on_path", on_path)
     pen, path = Graphics(100, 100), Path.line(0, 50, 100, 50)
-    assert pen.text_along("ab", path, "50%", side="right") == []
-    pen.text_along("ab", path)
+    assert pen.text_on_path("ab", path, "50%", side="right") == []
+    pen.text_on_path("ab", path)
     assert asked == [(path, "50%", "right"), (path, 0.0, "left")]
     with pytest.raises(TypeError, match="sideways"):
-        pen.text_along("ab", path, sideways=True)
+        pen.text_on_path("ab", path, sideways=True)

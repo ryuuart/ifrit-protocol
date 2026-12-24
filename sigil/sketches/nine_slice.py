@@ -57,21 +57,21 @@ def draw_frame(colors, size: int) -> sigil.Image:
     drawing.rect(5, 5, size - 10, size - 10, size * 0.14)
     drawing.no_fill()
     drawing.stroke(wood)
-    drawing.stroke_weight(size * 0.10)
+    drawing.stroke_width(size * 0.10)
     ring(0.07, 0.16)
     drawing.stroke(gold)
-    drawing.stroke_weight(1.6)
+    drawing.stroke_width(1.6)
     ring(0.135, 0.10)
     ring(0.02, 0.20)
     drawing.no_stroke()
     for x, y in product((size * 0.13, size * 0.87), repeat=2):
         drawing.fill(tuple(channel * 0.6 for channel in wood))
-        drawing.circle(x, y, size * 0.17)
+        drawing.circle(x, y, size * 0.085)
         drawing.fill(gold)
         reach = size * 0.042
         drawing.quad(x, y - reach, x + reach, y, x, y + reach, x - reach, y)
     for x, y in ((0.5, 0.075), (0.5, 0.925), (0.075, 0.5), (0.925, 0.5)):
-        drawing.circle(size * x, size * y, 5.2)
+        drawing.circle(size * x, size * y, 2.6)
     return sigil.render_cpu(drawing.finish(), size, size)
 
 

@@ -41,11 +41,11 @@ class Tied(Kind):
         graphics.fill("#30405080")
         graphics.rect(0, 0, graphics.width / 8, 6)
         graphics.stroke("#ffd060")
-        graphics.stroke_weight(placed.element.options["weight"])
+        graphics.stroke_width(placed.element.options["weight"])
         for child in placed.children:
             graphics.line(0, 0, child.place.x, child.place.y)
         if placed.own.get("color") is not None:
-            graphics.circle(4, 4, 3)
+            graphics.circle(4, 4, 1.5)
 
 
 class Framing(Kind):
@@ -87,7 +87,7 @@ def faded(graphics, placed):
 
 @holding
 def dashed(graphics, placed):
-    graphics.dash([3, 2])
+    graphics.stroke_dasharray([3, 2])
     graphics.fill_rule("evenodd")
     paint.children(graphics, placed)
 
@@ -106,7 +106,7 @@ def one_by_one(graphics, placed):
 
 def over_a_line(graphics, placed):
     graphics.stroke("#ff4060")
-    graphics.stroke_weight(2)
+    graphics.stroke_width(2)
     graphics.line(0, 0, *(placed.children[-1].bounds[:2] if placed.children else (9, 9)))
 
 
@@ -422,8 +422,8 @@ def test_a_setting_a_step_has_in_force_reaches_an_authors_drawing_in_it_and_none
     @holding
     def penned(graphics, placed):
         graphics.stroke("#ff0000")
-        graphics.stroke_weight(4)
-        graphics.dash([3, 2])
+        graphics.stroke_width(4)
+        graphics.stroke_dasharray([3, 2])
         graphics.fill_rule("evenodd")
         if each:
             one_by_one(graphics, placed)
@@ -471,7 +471,7 @@ def test_what_a_step_paints_of_what_it_holds_is_drawn_again_only_where_it_is_ano
     @holding
     def painting(graphics, placed):
         if weight is not None:
-            graphics.stroke_weight(weight)
+            graphics.stroke_width(weight)
         (one_by_one if each else paint.children)(graphics, placed)
 
     tree = Tree(400, 400)

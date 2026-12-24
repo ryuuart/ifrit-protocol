@@ -149,8 +149,9 @@ impl Gpu {
     }
 
     /// The pixels of a texture as straight-alpha RGBA8, row by row from the
-    /// top. Everything submitted to the device before the call is finished
-    /// first.
+    /// top. A texture of 8-bit channels is read in either order they come in,
+    /// red first or blue first. Everything submitted to the device before the
+    /// call is finished first.
     pub fn read(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
         let size = texture.size();
         // A copy into a buffer lays each row on a 256-byte boundary.
@@ -203,6 +204,11 @@ impl Gpu {
             }
         }
         buffer.unmap();
+        if matches!(texture.format(), wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb) {
+            for pixel in rgba.as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2);
+            }
+        }
         for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u32::from(pixel[3]);
             if alpha != 0 && alpha != 255 {

@@ -179,8 +179,8 @@ fn ink(at: vec2<f32>, aspect: f32, time: f32, drift: vec2<f32>) -> vec3<f32> {
 """
 
 # Sky over a hard horizon over sand.
-SUNSET = [(0, "#eaf6ff"), (0.12, "#9ccff3"), (0.35, "#3c7fc0"), (0.495, "#0b2a52"),
-          (0.505, "#7a4a1a"), (0.62, "#b98a46"), (0.82, "#e8ce9a"), (1, "#fdf6e3")]
+SUNSET = [("#eaf6ff", 0), ("#9ccff3", 0.12), ("#3c7fc0", 0.35), ("#0b2a52", 0.495),
+          ("#7a4a1a", 0.505), ("#b98a46", 0.62), ("#e8ce9a", 0.82), ("#fdf6e3", 1)]
 
 
 def field(program, **uniforms):
@@ -233,11 +233,11 @@ STYLESHEET = [
 def inked(ink, **setting):
     """Text whose ink is laid from its first cap top to its last baseline, across its widest line."""
     face = {name: setting[name] for name in ("font_family", "font_size", "font_weight") if name in setting}
-    _, high, _, low = layout("H", **face).outline().bounds()
+    *_, height = layout("H", **face).outline().bounds()
     setting = layout(**setting)
     left = min(line.left for line in setting.lines)
     right = max(line.left + line.width for line in setting.lines)
-    top, bottom = setting.lines[0].baseline - (low - high), setting.lines[-1].baseline
+    top, bottom = setting.lines[0].baseline - height, setting.lines[-1].baseline
     paint = ink(left, top, right - left, bottom - top)
 
     def draw(graphics):

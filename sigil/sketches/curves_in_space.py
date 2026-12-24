@@ -14,7 +14,7 @@ import math
 
 from sigil import Graphics, curves, kit, sketch
 from sigil.elements import Tree, canvas, image
-from sigil.world import World, box, camera, material, scene, shape, sphere
+from sigil.world import World, box, camera, material, model, scene, sphere
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 360, 330
@@ -40,12 +40,12 @@ def seen(graphics):
     """The whole curve in the picture, drawn over the world that shows half of it."""
     graphics.no_fill()
     graphics.stroke(PALETTE.warm)
-    graphics.stroke_weight(1.5)
+    graphics.stroke_width(1.5)
     graphics.path(curves.project(LOOP, EYE, WIDTH, HEIGHT))
 
 
 def lit(*things):
-    return scene(*things, kit.three_point(), EYE, ambient=60)
+    return scene(*things, kit.three_point(), EYE, ambient_intensity=60)
 
 
 @sketch(size=(1200, 560), capture_at=2.0)
@@ -54,16 +54,17 @@ class CurvesInSpace:
         self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.plates, self.type, self.line = (World(WIDTH, HEIGHT, scale=2) for _ in range(3))
         cool, rose = material(PALETTE.cool, roughness=0.4), material(PALETTE.rose)
-        self.tube = shape(curves.tube(LOOP, 0.05), material=cool)
-        half = shape(curves.tube(LOOP, 0.05, end="50%"), material=cool)
-        band = shape(curves.ribbon(HUNG, 0.42), material=material(texture=tape(), roughness=0.6, double_sided=True))
+        self.tube = model(curves.tube(LOOP, 0.05), material=cool)
+        half = model(curves.tube(LOOP, 0.05, end="50%"), material=cool)
+        band = model(curves.ribbon(HUNG, 0.42),
+                     material=material(color_texture=tape(), roughness=0.6, double_sided=True))
         self.type.render(lit(band))
-        self.line.render(lit(half, [sphere(0.09, at=point, material=rose) for point in POINTS]))
+        self.line.render(lit(half, [sphere(0.09, position=point, material=rose) for point in POINTS]))
 
     def draw(self):
         travelled = 0.2 * self.context.clock.time
         self.plates.render(lit(self.tube, [
-            box(0.05, 0.42, 0.26, at=place.at, rotate=place.rotate, material=material(PALETTE.warm))
+            box(0.05, 0.42, 0.26, position=place.position, rotation=place.rotation, material=material(PALETTE.warm))
             for place in curves.along(LOOP, 24, start=travelled, end=travelled + LOOP.length())
         ]))
         self.tree.render(kit.stage(

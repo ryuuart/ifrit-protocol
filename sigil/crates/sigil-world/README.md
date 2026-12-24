@@ -313,6 +313,14 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   ask.
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.
+- A scene whose sun or spot light casts shadows and changes from one frame
+  to the next takes more memory with every frame, some tens of kilobytes a
+  light, until the world is let go. Any change to a scene's lights replaces
+  all of them, and the renderer keeps buffers for each light that ever cast
+  a shadow. It was meant to keep those of the lights there are. A test should
+  render some hundred frames of a sun that turns and assert that the device
+  holds no more buffers after the last than after the tenth. Setting a light
+  that is still of its kind anew, on the entity it has, would do it.
 - Opaque surfaces that lie in one plane are seen in the order the renderer
   holds them in, which is not always the scene's: one that is painted anew may come
   to lie over another or under it, and stay there, and a world that has just

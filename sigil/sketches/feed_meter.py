@@ -46,10 +46,10 @@ class FeedMeter:
         canvas = self.context.canvas
         canvas.clear(kit.PALETTE.background)
         canvas.fill(kit.PALETTE.foreground)
-        canvas.text_font(kit.SANS, 22)
+        canvas.text_style(kit.SANS, 22)
         canvas.text("Messages from outside", LEFT, 52)
         canvas.fill(kit.PALETTE.ash)
-        canvas.text_font(kit.MONO, 12)
+        canvas.text_style(kit.MONO, 12)
         canvas.text(self.feed.error or self.feed.url, LEFT, 78)
         if not self.trail:
             canvas.text("nothing has arrived", LEFT, TOP + HEIGHT / 2)
@@ -59,7 +59,7 @@ class FeedMeter:
         canvas.text(f"from {self.feed.latest.origin}", LEFT + WIDTH, 78)
 
         canvas.fill(kit.PALETTE.warm)
-        canvas.text_font(kit.SANS, 56)
+        canvas.text_style(kit.SANS, 56)
         canvas.text(f"{self.trail[-1]:.2f}", LEFT + WIDTH, 142)
 
         canvas.stroke(kit.PALETTE.rule)
@@ -71,11 +71,11 @@ class FeedMeter:
                   for index, value in enumerate(self.trail)]
         canvas.no_fill()
         canvas.stroke(kit.PALETTE.warm)
-        canvas.stroke_weight(2)
+        canvas.stroke_width(2)
         canvas.polygon(points, closed=False)
         canvas.no_stroke()
         canvas.fill(kit.PALETTE.warm)
-        canvas.circle(*points[-1], 9)
+        canvas.circle(*points[-1], 4.5)
 
     def finish(self):
         self.feed.close()

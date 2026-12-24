@@ -22,7 +22,9 @@ from math import cos, pi, radians, sin, tau
 
 from sigil import sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import World, box, camera, group, lamp, material, scene, sheet, sphere, spot, sun, torus
+from sigil.world import (
+    World, box, camera, directional_light, group, material, plane, point_light, scene, sphere, spot_light, torus,
+)
 
 WIDTH, HEIGHT = 1280, 720
 LOOP = 8.0
@@ -32,18 +34,19 @@ VIEW = camera((0, 4.3, 10.2), (0, 0.9, -0.4), fov=radians(36))
 STONES = []
 for index in range(7):
     angle, tall = pi * (0.15 + 0.7 * index / 6), 0.52 * (0.7 + 0.15 * (index % 3))
-    STONES.append(box(0.52, tall, 0.52, at=(3 * cos(angle), tall / 2, 1.8 - 1.26 * sin(angle)),
-                      rotate=(0, angle, 0), material=material("#8a7f74", roughness=0.8)))
+    STONES.append(box(0.52, tall, 0.52, position=(3 * cos(angle), tall / 2, 1.8 - 1.26 * sin(angle)),
+                      rotation=(0, angle, 0), material=material("#8a7f74", roughness=0.8)))
 
-SLAB = box(1.6, 2, 0.28, at=(3, 1, -2.6), rotate=(0, radians(-25), 0), material=material("#4e9a6a", roughness=0.8))
+SLAB = box(1.6, 2, 0.28, position=(3, 1, -2.6), rotation=(0, radians(-25), 0),
+           material=material("#4e9a6a", roughness=0.8))
 FORMS = [
-    sheet(18, 13, rotate=(-pi / 2, 0, 0), material=material("#b9b2a6", roughness=0.8)),
-    sheet(18, 7.6, at=(0, 3.8, -5.2), material=material("#9ea4ad", roughness=0.8)),
-    box(0.84, 2.8, 0.84, at=(-4.2, 1.4, -2), rotate=(0, radians(20), 0),
+    plane(18, 13, rotation=(-pi / 2, 0, 0), material=material("#b9b2a6", roughness=0.8)),
+    plane(18, 7.6, position=(0, 3.8, -5.2), material=material("#9ea4ad", roughness=0.8)),
+    box(0.84, 2.8, 0.84, position=(-4.2, 1.4, -2), rotation=(0, radians(20), 0),
         material=material("#c75b3c", roughness=0.8)),
-    sphere(0.7, at=(-2.5, 0.7, -1.1), material=material("#3d6fc4", roughness=0.45)),
+    sphere(0.7, position=(-2.5, 0.7, -1.1), material=material("#3d6fc4", roughness=0.45)),
     # Held in the air, so its shadow stands apart from it.
-    torus(0.62, 0.16, at=(0.6, 2.5, -1.5), rotate=(radians(70), 0, 0),
+    torus(0.62, 0.16, position=(0.6, 2.5, -1.5), rotation=(radians(70), 0, 0),
           material=material("#e2b33a", roughness=0.4)),
     STONES,
 ]
@@ -78,16 +81,17 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 def sun_and_lamp(phase: float) -> list:
     return [
-        sun((0.55 * cos(phase + 2.4), -0.8, 0.55 * sin(phase + 2.4) - 0.25), color=(1, 0.95, 0.86),
-            illuminance=2.2 * LUX, shadows=True),
+        directional_light((0.55 * cos(phase + 2.4), -0.8, 0.55 * sin(phase + 2.4) - 0.25), color=(1, 0.95, 0.86),
+                          intensity=2.2 * LUX, shadows=True),
         # Lumens go out over a whole ball: 4 pi of them deliver one lux a unit away.
-        lamp(LAMP, color=(1, 0.62, 0.32), intensity=2.6 * LUX * 4 * pi * 1.6 ** 2, range=9, shadows=True),
+        point_light(LAMP, color=(1, 0.62, 0.32), intensity=2.6 * LUX * 4 * pi * 1.6 ** 2, range=9, shadows=True),
     ]
 
 
 def circling(phase: float):
-    return spot((5.2 * cos(0.6 - phase), 5.6, 2.6 + 2.6 * sin(0.6 - phase)), (0, 0, -0.6), color=(0.62, 0.78, 1),
-                intensity=2.4 * LUX * 4 * pi * 7 ** 2, range=100, outer_cone_angle=radians(27), shadows=True)
+    return spot_light((5.2 * cos(0.6 - phase), 5.6, 2.6 + 2.6 * sin(0.6 - phase)), (0, 0, -0.6),
+                      color=(0.62, 0.78, 1), intensity=2.4 * LUX * 4 * pi * 7 ** 2, range=100,
+                      outer_cone_angle=radians(27), shadows=True)
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=1.0, duration=LOOP)
@@ -96,20 +100,20 @@ class ShadowPlay:
         self.forms, self.spotted, self.spotted_slab, self.slab, self.cube, self.bulb = (
             World(WIDTH, HEIGHT) for _ in range(6))
         self.slab.render(scene(SLAB, VIEW))
-        bulb = sphere(0.1, at=LAMP, material=material((1, 0.8, 0.55), unlit=True))
+        bulb = sphere(0.1, position=LAMP, material=material((1, 0.8, 0.55), unlit=True))
         self.bulb.render(scene(bulb, VIEW, tonemap="none"))
 
     def draw(self):
         time = self.context.clock.time % LOOP
         steady, moving = sun_and_lamp(tau * time / LOOP), circling(tau * time / LOOP)
         # The cube turns about its own upright axis, which leans toward the viewer.
-        cube = group(box(0.68, 0.68, 0.68, rotate=(0, radians(30 + 30 * time), 0),
+        cube = group(box(0.68, 0.68, 0.68, rotation=(0, radians(30 + 30 * time), 0),
                          material=material("#d8d8de", roughness=0.3)),
-                     at=(-3.6, 3.3, 1.2), rotate=(radians(25), 0, 0))
+                     position=(-3.6, 3.3, 1.2), rotation=(radians(25), 0, 0))
         ambient = 0.06 * LUX
-        self.forms.render(scene(FORMS, SLAB, steady, VIEW, ambient=ambient, tonemap="none"))
-        self.spotted.render(scene(FORMS, moving, VIEW, ambient=0, tonemap="none"))
-        self.spotted_slab.render(scene(FORMS, SLAB, moving, VIEW, ambient=0, tonemap="none"))
-        self.cube.render(scene(cube, steady, moving, VIEW, ambient=ambient, tonemap="none"))
+        self.forms.render(scene(FORMS, SLAB, steady, VIEW, ambient_intensity=ambient, tonemap="none"))
+        self.spotted.render(scene(FORMS, moving, VIEW, ambient_intensity=0, tonemap="none"))
+        self.spotted_slab.render(scene(FORMS, SLAB, moving, VIEW, ambient_intensity=0, tonemap="none"))
+        self.cube.render(scene(cube, steady, moving, VIEW, ambient_intensity=ambient, tonemap="none"))
         lit = shader(DEVELOPED, self.forms, self.spotted, self.spotted_slab, self.slab, self.cube, exposure=EXPOSURE)
         return stack(solid("#0b0c0f"), lit, self.bulb)

@@ -67,16 +67,16 @@ class Spring:
         finite(value=self.value, velocity=self.velocity)
         _tuned(self.stiffness, self.damping, self.mass, self.period, self.damping_ratio)
 
-    def step(self, target: Any, elapsed: float) -> Spring:
-        """The spring ``elapsed`` seconds later, pulled toward ``target`` and keeping the velocity it had.
+    def step(self, target: Any, delta: float) -> Spring:
+        """The spring ``delta`` seconds later, pulled toward ``target`` and keeping the velocity it had.
 
         One long step lands where many short ones do.
         """
-        finite(target=target, elapsed=elapsed)
-        if elapsed <= 0.0:
+        finite(target=target, delta=delta)
+        if delta <= 0.0:
             return self
         tuning = _tuned(self.stiffness, self.damping, self.mass, self.period, self.damping_ratio)
-        offset, velocity = _flown(self.value - target, self.velocity, elapsed, *tuning, self.mass)
+        offset, velocity = _flown(self.value - target, self.velocity, delta, *tuning, self.mass)
         return replace(self, value=target + offset, velocity=velocity)
 
 

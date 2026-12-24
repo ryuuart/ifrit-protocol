@@ -34,7 +34,7 @@ def test_an_edge_belongs_to_the_first_step_after_it():
 
 
 def test_a_press_is_seen_by_exactly_one_update_however_frames_fall():
-    @sketch(size=(10, 10), step=0.1)
+    @sketch(size=(10, 10), time_step=0.1)
     class Watching:
         def setup(self):
             self.seen = []

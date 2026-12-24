@@ -12,6 +12,8 @@ The pieces, each a module that stands on its own:
     Sigil's own components: elements laid out in boxes and painted by the drawing verbs.
 ``sigil.world``
     Lit scenes in three dimensions whose surfaces wear what other makers made.
+``sigil.video``
+    A video file, played by a sketch's clock, and frames written out as one.
 ``sigil.guest``
     Another program's picture, read where it is on the graphics device.
 ``sigil.compositor``
@@ -51,7 +53,7 @@ The pieces, each a module that stands on its own:
 ``sigil.io``
     Adapters from files, bytes, arrays and Pillow images.
 ``sigil.kit``
-    The house look: a palette, the pieces of a sheet of specimens, a page's frame, three suns.
+    The house look: a palette, the pieces of a sheet of specimens, a page's frame, a light rig.
 ``sigil.sketch``, ``sigil.session``
     What a sketch is, and one being run.
 ``sigil.live``, ``sigil.prompt``
@@ -63,22 +65,25 @@ The pieces, each a module that stands on its own:
 ``sigil.clock``, ``sigil.pointer``, ``sigil.keys``, ``sigil.size``, ``sigil.context``
     What a running sketch is given, each part on its own.
 
-``python -m sigil`` renders a sketch file, watches one and shows it as it
-is edited, and opens a prompt inside a running one.
+``python -m sigil`` renders a sketch file as a still or a video, watches
+one and shows it as it is edited, and opens a prompt inside a running one.
 """
 
 from __future__ import annotations
 
+import math
 import os
+from collections.abc import Callable
 
 from . import _native
+from ._checked import count
 
 # An engine library placed beside the extension is found there.
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
 
 from . import (
     arrange, color, compositor, curves, elements, feed, fills, filters, geometry, glyphs, guest, io, kit, masks,
-    motion, page, physics, route, scales, shapes, sketchbook, solids, surface, text, world,
+    motion, page, physics, route, scales, shapes, sketchbook, solids, surface, text, video, world,
 )
 from ._native import (
     Gradient, Image, Path, Pattern, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
@@ -94,8 +99,8 @@ __all__ = [
     "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
-    "motion", "page", "physics", "render", "render_cpu", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
-    "solids", "surface", "text", "world",
+    "motion", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
+    "solids", "surface", "text", "video", "world",
 ]
 
 
@@ -105,13 +110,58 @@ def load(path):
     return sketchbook.load(path)
 
 
-def render(target, at: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None) -> Image:
+def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None) -> Image:
     """A still of a sketch, given as a declared class or as the path of its file.
 
-    ``at`` is the time on the sketch's clock, the sketch's own
+    ``time`` is in seconds on the sketch's clock, the sketch's own
     ``capture_at`` when left out; ``to`` is the render target, as
     :meth:`Frame.render` takes it.
     """
     if not declared(target):
         target = load(target)
-    return Session(target).render(at, to, pixel_ratio)
+    return Session(target).render(time, to, pixel_ratio)
+
+
+def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, frames: int | None = None,
+                 fps: float | None = None, to: str = "auto", pixel_ratio: float | None = None,
+                 progress_callback: Callable[[int, int], object] | None = None) -> None:
+    """Writes a sketch, given as :func:`render` takes one, as the video file ``path``.
+
+    The video begins at ``time`` on the sketch's clock and has as many
+    ``frames`` as the sketch's own ``duration`` holds unless told, ``fps``
+    of them a second, the sketch's own when left out. Each is the sketch
+    at exactly its time. What the name ends in says the kind of file, as
+    for :func:`sigil.video.save`: a ``.mov`` or a ``.webm`` can be seen
+    through where the sketch can, and in an ``.mp4`` what the sketch
+    leaves bare is black. What cannot be written is refused before the
+    sketch runs.
+
+    ``to`` is the render target, as :meth:`Frame.draw` takes it, but that
+    ``auto`` is the graphics device for every frame where the machine has
+    one, and the frames then stay on it as far as the kind of file lets
+    them. ``progress_callback`` is called after each frame with how many
+    are written and of how many.
+    """
+    chosen = as_sketch(target if declared(target) else load(target))
+    if fps is not None:
+        chosen = chosen.replace(fps=fps)
+    settings = chosen.settings
+    if frames is None:
+        if settings.duration is None:
+            raise ValueError(f"the sketch '{chosen.name}' does not say how long it runs, so a video of it needs a number "
+                             "of frames: say how many, or state how long it runs, as in @sketch(duration=4)")
+        frames = max(round(settings.duration * settings.fps), 1)
+    total = count("frames", frames, least=1)
+    if to == "auto" and has_device():
+        to = "device"
+    pixel_ratio = settings.pixel_ratio if pixel_ratio is None else pixel_ratio
+
+    def drawn():
+        for written, frame in enumerate(Session(chosen).frames(total, time, pixel_ratio), start=1):
+            yield frame.draw(to, pixel_ratio)
+            if progress_callback is not None:
+                progress_callback(written, total)
+
+    # A frame is drawn as large as holds all of it, in whole pixels.
+    width, height = (math.ceil(side * pixel_ratio) for side in settings.size)
+    video.save(drawn(), path, fps=settings.fps, size=(width, height))

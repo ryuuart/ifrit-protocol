@@ -26,21 +26,20 @@ def draw_picture() -> Graphics:
     """A low sun over two hills."""
     canvas = Graphics(WIDTH, HEIGHT)
     canvas.no_stroke()
-    canvas.fill(Gradient.linear(0, 0, 0, HEIGHT, [(0, PALETTE.cool), (1, PALETTE.warm)]))
+    canvas.fill(Gradient.linear(0, 0, 0, HEIGHT, [(PALETTE.cool, 0), (PALETTE.warm, 1)]))
     canvas.rect(0, 0, WIDTH, HEIGHT)
     canvas.fill(PALETTE.foreground)
-    canvas.circle(178, 58, 44)
+    canvas.circle(178, 58, 22)
     canvas.fill(PALETTE.rose)
-    canvas.ellipse(60, 134, 260, 110)
+    canvas.ellipse(60, 134, 130, 55)
     canvas.fill(PALETTE.figure)
-    canvas.ellipse(220, 142, 240, 90)
+    canvas.ellipse(220, 142, 120, 45)
     return canvas
 
 
 def draw_word() -> Graphics:
     canvas = Graphics(WIDTH, HEIGHT)
-    canvas.text_font(kit.SANS, 84)
-    canvas.text_style(font_weight=800)
+    canvas.text_style(kit.SANS, 84, font_weight=800)
     canvas.text_align("center", "middle")
     canvas.text("MASK", WIDTH / 2, HEIGHT / 2)
     return canvas
@@ -55,7 +54,7 @@ def draw_leaf() -> Graphics:
     canvas.fill(PALETTE.cool)
     canvas.path(Path.from_svg("M 6 38 C 6 16 16 6 38 6 C 38 28 28 38 6 38 Z"))
     canvas.fill(PALETTE.warm)
-    canvas.circle(10, 10, 8)
+    canvas.circle(10, 10, 4)
     return canvas
 
 

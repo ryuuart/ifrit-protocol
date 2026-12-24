@@ -33,7 +33,7 @@ SIGNALS = {
         0.5 + 0.5 * motion.sine(t, frequency=6) * motion.envelope(t, 0.4, attack=0.4, release=1.6)),
     "random": lambda t: motion.random(int(t * 8)),
     "noise": lambda t: motion.noise(t, 0, 1, frequency=4),
-    "noise, octaves=4": lambda t: motion.noise(t, 0, 1, frequency=4, octaves=4),
+    "noise, num_octaves=4": lambda t: motion.noise(t, 0, 1, frequency=4, num_octaves=4),
 }
 LASTS = "4s"
 
@@ -49,9 +49,9 @@ class Signals:
         canvas = self.context.canvas
         canvas.clear(kit.PALETTE.background)
         canvas.fill(kit.PALETTE.foreground)
-        canvas.text_font(kit.SANS, 26)
+        canvas.text_style(kit.SANS, 26)
         canvas.text("Easings and signals", LEFT, 56)
-        canvas.text_font(kit.MONO, 10)
+        canvas.text_style(kit.MONO, 10)
 
         cells = [(name, [motion.ease(name)]) for name in CSS]
         cells += [(f"{name}-in, {name}-out", [motion.ease(f"{name}-in"), motion.ease(f"{name}-out")])
@@ -69,7 +69,7 @@ class Signals:
         canvas.fill(kit.PALETTE.ash)
         canvas.text(name, 0, -28)
         canvas.no_fill()
-        canvas.stroke_weight(1)
+        canvas.stroke_width(1)
         canvas.stroke(kit.PALETTE.rule)
         canvas.line(0, 0, WIDTH, 0)
         canvas.line(0, HEIGHT, WIDTH, HEIGHT)
@@ -77,9 +77,9 @@ class Signals:
         for curve, ink in zip(curves, inks):
             canvas.no_fill()
             canvas.stroke(ink)
-            canvas.stroke_weight(1.5)
+            canvas.stroke_width(1.5)
             places = [index / SAMPLES for index in range(SAMPLES + 1)]
             canvas.polygon([(at * WIDTH, HEIGHT * (1 - curve(at))) for at in places], closed=False)
             canvas.no_stroke()
             canvas.fill(ink)
-            canvas.circle(now * WIDTH, HEIGHT * (1 - curve(now)), 6)
+            canvas.circle(now * WIDTH, HEIGHT * (1 - curve(now)), 3)

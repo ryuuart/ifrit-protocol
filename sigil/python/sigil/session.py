@@ -23,6 +23,7 @@ import itertools
 import threading
 import warnings
 import weakref
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -35,7 +36,7 @@ from .context import Context
 from .draw import Graphics
 from .elements.element import Element
 from .keys import Keys
-from .painter import Names, Painter, Staged, sources
+from .painter import Deferred, Names, Painter, Staged, sources
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
@@ -162,9 +163,10 @@ class Frame:
         return {name: surface for name, surface in self.surfaces.items()
                 if isinstance(surface, composition.Composed)}
 
-    def textures(self) -> dict[str, _native.Texture]:
-        """The textures among the frame's surfaces: pictures that are on the graphics device already."""
-        return {name: surface for name, surface in self.surfaces.items() if isinstance(surface, _native.Texture)}
+    def textures(self) -> dict[str, _native.Texture | Deferred]:
+        """The textures among the frame's surfaces: pictures that are on the graphics device already, or are brought there as it is drawn."""
+        return {name: surface for name, surface in self.surfaces.items()
+                if isinstance(surface, (_native.Texture, Deferred))}
 
     @property
     def needs_device(self) -> bool:
@@ -229,7 +231,7 @@ class Frame:
             parts.append(f"surface {name}")
             if isinstance(surface, _native.Picture):
                 parts.append(_indent(surface.transcript()))
-            elif isinstance(surface, (_native.Image, _native.Texture)):
+            elif isinstance(surface, (_native.Image, _native.Texture, Deferred)):
                 kind = "image" if isinstance(surface, _native.Image) else "texture"
                 parts.append(f"  {kind} {surface.width} by {surface.height}")
             elif isinstance(surface, Staged):
@@ -334,7 +336,7 @@ class Session:
 
     def _context(self) -> Context:
         width, height = self.settings.size
-        return Context(Clock(self.settings.update_step), Pointer(), Keys(), Size(width, height),
+        return Context(Clock(self.settings.update_time_step), Pointer(), Keys(), Size(width, height),
                        Graphics(width, height))
 
     # -- the lifecycle -----------------------------------------------------
@@ -403,7 +405,7 @@ class Session:
         width, height = self.settings.size
         if Size(width, height) != self.context.size:
             self.context._resize(Size(width, height))
-        self.context.clock.restep(self.settings.update_step)
+        self.context.clock.restep(self.settings.update_time_step)
 
     def _call(self, name: str):
         method = getattr(self.instance, name, None)
@@ -460,7 +462,7 @@ class Session:
             product = composition.stack(product)
         elif not (isinstance(product, composition.Node) or is_maker(product)):
             raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
-                            "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Guest, or a "
+                            "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Video, a Guest, or a "
                             f"composition such as stack(...) or layer(...) of them, not {product!r}")
         if self._set_up is not None:
             described = context._described()
@@ -472,12 +474,12 @@ class Session:
                           names=self._names, live=live is not None)
         composed = painter.composition(product)
         width, height = self.settings.size
-        frame = Frame(width, height, clock.time, clock.frame, painter.surfaces, composed, self.settings.pixel_ratio,
-                      self._stream)
+        frame = Frame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,
+                      self.settings.pixel_ratio, self._stream)
         frame._session = self
         if painter.parts:
             frame._live, frame._parts = painter.pixel_ratio, painter.parts
-        clock.frame += 1
+        clock.frame_count += 1
         return frame
 
     def _check_return(self, canvas: Graphics) -> None:
@@ -516,7 +518,7 @@ class Session:
         frames = int((time - clock.time) / step + 1e-9)
         start = clock.time
         times = [start + index * step for index in range(1, frames + 1)]
-        if self.instance is None or clock.frame == 0:
+        if self.instance is None or clock.frame_count == 0:
             times.insert(0, start)
         if not times or times[-1] < time - 1e-9:
             times.append(time)
@@ -527,9 +529,23 @@ class Session:
             frame = self._frame(moment, None, pixel_ratio)
         return frame
 
-    def render(self, at: float | None = None, target: str = "auto", pixel_ratio: float | None = None) -> _native.Image:
-        """A still of the sketch at ``at`` seconds, or at the time its settings ask for."""
-        return self.run_to(self.settings.capture_at if at is None else at, pixel_ratio).render(target, pixel_ratio)
+    def frames(self, count: int, time: float | None = None, pixel_ratio: float | None = None) -> Iterator[Frame]:
+        """``count`` frames one after another at the sketch's ``fps``, the first at ``time`` or at the present time.
+
+        The first is reached as :meth:`run_to` reaches it, and each is
+        described when it is asked for, once. A frame that reads the one
+        before it finds it where each was drawn on the device before the
+        next was asked for.
+        """
+        first = self.time if time is None else time
+        for index in range(count):
+            moment = first + index / self.settings.fps
+            yield self._frame(moment, None, pixel_ratio) if index else self.run_to(moment, pixel_ratio)
+
+    def render(self, time: float | None = None, target: str = "auto",
+               pixel_ratio: float | None = None) -> _native.Image:
+        """A still of the sketch at ``time``, in seconds, or at the time its settings ask for."""
+        return self.run_to(self.settings.capture_at if time is None else time, pixel_ratio).render(target, pixel_ratio)
 
     # -- input -----------------------------------------------------------
 

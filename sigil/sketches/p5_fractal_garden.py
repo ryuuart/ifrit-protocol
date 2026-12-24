@@ -45,8 +45,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-BUD = [(0, (1.00, 0.98, 0.82)), (0.30, (1.00, 0.62, 0.30)),
-       (0.72, (0.42, 0.30, 0.90, 0.92)), (1, (0.03, 0.05, 0.16, 0.12))]
+BUD = [((1.00, 0.98, 0.82), 0), ((1.00, 0.62, 0.30), 0.30),
+       ((0.42, 0.30, 0.90, 0.92), 0.72), ((0.03, 0.05, 0.16, 0.12), 1)]
 
 
 def grow(center, time):
@@ -79,9 +79,9 @@ class P5FractalGarden:
         ink = shader(INK, TOOTH, time=time)
         canvas.no_fill()
         canvas.stroke(ink)
-        canvas.stroke_cap("round")
+        canvas.stroke_linecap("round")
         for generation, (start, end) in enumerate(grow(complex(x, y), time)):
-            canvas.stroke_weight(1.35 + 0.52 * (FORKS - generation))
+            canvas.stroke_width(1.35 + 0.52 * (FORKS - generation))
             canvas.path(Path.lines(np.stack([start, end], axis=1).view(float).round(2)))
 
         self.tips.clear()
@@ -91,7 +91,7 @@ class P5FractalGarden:
         with canvas.layer(blend_mode="plus-lighter"):
             canvas.image(shader(SUMMED, ink, self.tips, through=THROUGH), 0, 0, canvas.width, canvas.height)
 
-        bud = 42 + 5 * sin(time * 1.3)
+        bud = 21 + 2.5 * sin(time * 1.3)
         canvas.no_stroke()
-        canvas.fill(Gradient.radial(x - 0.14 * bud, y - 0.20 * bud, 0.46 * bud, BUD))
+        canvas.fill(Gradient.radial(x - 0.28 * bud, y - 0.40 * bud, 0.92 * bud, BUD))
         canvas.circle(x, y, bud)

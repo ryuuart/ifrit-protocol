@@ -37,12 +37,12 @@ PAPER, LIFT, INK, LABEL, FAINT, REST = "#101014", "#191922", "#f6f2e9", "#848b99
 WARM, COOL = "#ff7a59", "#5ac8f5"
 SPECIMEN = dict(font_family="Avenir Next, Futura, Helvetica Neue, sans-serif", font_weight=700)
 WORD = dict(font_size=60, letter_spacing=3, **SPECIMEN)
-FACE = Gradient.linear(0, 0, 0, typeset.layout("x", **WORD).height, [(0, "#fffbf3"), (0.55, "#f3eadb"), (1, "#d9c8ae")])
+FACE = Gradient.linear(0, 0, 0, typeset.layout("x", **WORD).height, [("#fffbf3", 0), ("#f3eadb", 0.55), ("#d9c8ae", 1)])
 SLAB = "#4a2c26"
 
 GROUND = [
     radial_gradient(("#00000000", 0.5), "#00000080"),
-    Gradient.radial(WIDTH / 2, 250, 560, [(0, (1, 0.86, 0.68, 0.075)), (1, (1, 0.86, 0.68, 0))]),
+    Gradient.radial(WIDTH / 2, 250, 560, [((1, 0.86, 0.68, 0.075), 0), ((1, 0.86, 0.68, 0), 1)]),
     linear_gradient(("#00000000", 0.15), (LIFT, 0.5), ("#00000000", 0.95)),
     fills.grain(PAPER, amount=0.0175),
 ]

@@ -1,7 +1,7 @@
 """The command line: ``python -m sigil`` or ``sigil``.
 
 ``render``
-    Writes a still of a sketch, or a run of frames.
+    Writes a still of a sketch, a run of frames, or a video.
 ``watch``
     Runs a sketch and shows it in a browser, reading it again on every save.
 ``repl``
@@ -31,6 +31,8 @@ import argparse
 import os
 import sys
 
+from . import _native
+
 __all__ = ["main"]
 
 
@@ -38,14 +40,17 @@ def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sigil", description="Run and render Sigil sketches.")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    render = commands.add_parser("render", help="write a still or a run of frames")
+    render = commands.add_parser("render", help="write a still, a run of frames or a video")
     render.add_argument("sketch")
-    render.add_argument("-o", "--out", help="the file to write; frames are numbered before the extension")
-    render.add_argument("--at", type=float, help="seconds on the sketch's clock; its capture_at when left out")
+    render.add_argument("-o", "--out", help="the file to write: a video where the name ends in .mp4, .mov, .webm or .gif, and a "
+                                            "still otherwise; stills of --frames are numbered before the extension")
+    render.add_argument("--time", type=float, help="seconds on the sketch's clock; when left out its capture_at for a still, and "
+                                                   "0 for the first of several frames")
     render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
     render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
-    render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
-    render.add_argument("--fps", type=float, help="steps a second for --frames; the sketch's own when left out")
+    render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock; for a video "
+                                                   "as many as the sketch's duration holds when left out")
+    render.add_argument("--fps", type=float, help="frames a second; the sketch's own when left out")
     render.add_argument("--transcript", action="store_true", help="print the frame as text instead of drawing it")
 
     for name, summary in (("watch", "show a sketch and reload it on save"),
@@ -63,7 +68,7 @@ def main(arguments: list[str] | None = None) -> int:
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
         live.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
         live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
-        live.add_argument("--seconds", type=float, help="stop after this long, for scripts")
+        live.add_argument("--duration", type=float, help="stop after this many seconds, for scripts")
         if name != "repl":
             live.add_argument("--until-eof", action="store_true",
                               help="stop when standard input ends, for a program that started this one "
@@ -95,7 +100,7 @@ def main(arguments: list[str] | None = None) -> int:
                 "list": _list, "plates": _plates, "info": _info}[options.command](options)
     except KeyboardInterrupt:
         return 130
-    except (FileNotFoundError, FileExistsError, LookupError, ValueError) as problem:
+    except (OSError, LookupError, ValueError, _native.MissingProgramError) as problem:
         print(f"sigil: {problem}", file=sys.stderr)
         return 2
 
@@ -138,10 +143,12 @@ def _render(options) -> int:
     from .session import Session
 
     sketch = loader.load(sketchbook.find(options.sketch))
+    if options.out and _native.VideoWriter.knows(options.out) and not options.transcript:
+        return _render_video(sketch, options)
     if options.fps:
         sketch = sketch.replace(fps=options.fps)
     session = Session(sketch)
-    start = session.settings.capture_at if options.at is None else options.at
+    start = session.settings.capture_at if options.time is None else options.time
     if options.transcript:
         sys.stdout.write(session.run_to(start).transcript())
         return 0
@@ -151,13 +158,27 @@ def _render(options) -> int:
         print(out)
         return 0
     stem, extension = os.path.splitext(out)
-    step = 1.0 / session.settings.fps
-    first = 0.0 if options.at is None else options.at
-    session.run_to(first, options.pixel_ratio)
-    for index in range(options.frames):
-        frame = session.frame(first + index * step, options.pixel_ratio)
-        io.save(frame.render(options.target, options.pixel_ratio), f"{stem}_{index + 1:04d}{extension}")
+    for number, frame in enumerate(session.frames(options.frames, options.time, options.pixel_ratio), start=1):
+        io.save(frame.render(options.target, options.pixel_ratio), f"{stem}_{number:04d}{extension}")
     print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
+    return 0
+
+
+def _render_video(sketch, options) -> int:
+    from sigil import render_video
+
+    def progress(written: int, total: int) -> None:
+        print(f"\rframe {written} of {total}", end="", file=sys.stderr, flush=True)
+
+    shown = sys.stderr.isatty()
+    try:
+        render_video(sketch, options.out, options.time or 0.0, frames=options.frames, fps=options.fps,
+                     to=options.target, pixel_ratio=options.pixel_ratio, progress_callback=progress if shown else None)
+    finally:
+        if shown:
+            # The line is wiped, so that what is said next stands alone.
+            print("\r\033[K", end="", file=sys.stderr, flush=True)
+    print(options.out)
     return 0
 
 
@@ -237,12 +258,12 @@ def _live(options) -> int:
     prompt = None
     if options.command == "repl":
         prompt = Prompt(live, banner="A prompt inside the sketch. Its names are yours to change and "
-                                     "`self` is the running instance; seek(t), pause(), play(), "
+                                     "`self` is the running instance; seek(time), pause(), play(), "
                                      "restart() and save(path) drive it; save_sketch(name) keeps "
                                      "it in the sketchbook and open_sketch(name) runs another. "
                                      "Ctrl-D leaves.")
         prompt.start()
-    deadline = None if options.seconds is None else time.monotonic() + options.seconds
+    deadline = None if options.duration is None else time.monotonic() + options.duration
     ended = None
     if getattr(options, "until_eof", False):
         import threading

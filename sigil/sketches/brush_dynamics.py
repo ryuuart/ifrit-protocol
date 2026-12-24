@@ -82,7 +82,7 @@ class BrushDynamics:
         self.sheet = graphics = Graphics(*self.context.size)
         graphics.clear(PAPER)
         graphics.no_stroke()
-        graphics.text_font("Helvetica", 21)
+        graphics.text_style("Helvetica", 21)
         graphics.text_align("right", "middle")
         chance = np.random.default_rng(5)
         for y, lane in zip((170, 320, 470, 620), (pressure, tilt, barrel, speed)):
@@ -91,7 +91,7 @@ class BrushDynamics:
             graphics.text(lane.__name__.upper(), 145, y)
         graphics.fill(TITLE)
         graphics.text_align("center", "middle")
-        graphics.text_size(30)
+        graphics.text_style(font_size=30)
         graphics.text("STYLUS DYNAMICS", 500, 65)
 
     def draw(self):

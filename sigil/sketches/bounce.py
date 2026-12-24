@@ -20,7 +20,7 @@ WIDTH, HEIGHT = 640, 360
 
 
 def move(ball, delta):
-    radius = ball["diameter"] / 2
+    radius = ball["radius"]
     ball["speed_y"] += GRAVITY * delta
     ball["x"] += ball["speed_x"] * delta
     ball["y"] += ball["speed_y"] * delta
@@ -34,7 +34,7 @@ def move(ball, delta):
 
 # The session steps the clock 240 times a second, so the same time always
 # finds the balls in the same place however far apart frames are.
-@sketch(size=(WIDTH, HEIGHT), capture_at=2.0, step=1 / 240)
+@sketch(size=(WIDTH, HEIGHT), capture_at=2.0, time_step=1 / 240)
 class Bounce:
     def setup(self):
         self.random = random.Random(7)
@@ -48,7 +48,7 @@ class Bounce:
             "y": y,
             "speed_x": self.random.uniform(-260, 260),
             "speed_y": self.random.uniform(-420, -120),
-            "diameter": self.random.uniform(18, 46),
+            "radius": self.random.uniform(9, 23),
             "color": COLORS[len(self.balls) % len(COLORS)],
         })
 
@@ -65,4 +65,4 @@ class Bounce:
         canvas.no_stroke()
         for ball in self.balls:
             canvas.fill(ball["color"])
-            canvas.circle(ball["x"], ball["y"], ball["diameter"])
+            canvas.circle(ball["x"], ball["y"], ball["radius"])

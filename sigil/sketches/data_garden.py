@@ -77,8 +77,8 @@ RANK, BAND = band(len(RANKING), (12, 361), 0.42)
 def scatter(graphics: Graphics) -> None:
     """Light against final height, each specimen a bubble whose area is the water it was given."""
     graphics.clear(GROUND)
-    graphics.text_font(kit.MONO, 10)
-    graphics.stroke_weight(1)
+    graphics.text_style(kit.MONO, 10)
+    graphics.stroke_width(1)
     for tick in ticks(0, 80, 20):
         y = HEIGHT(tick)
         graphics.stroke(RULE)
@@ -98,22 +98,22 @@ def scatter(graphics: Graphics) -> None:
     for sample in TABLE:
         x, y = LIGHT(sample["light"]), HEIGHT(sample["height"])
         graphics.stroke(GROUND)
-        graphics.stroke_weight(2)
+        graphics.stroke_width(2)
         graphics.fill(ROOMS[sample["room"]])
-        graphics.circle(x, y, RADIUS(sample["water"]) * 2)
+        graphics.circle(x, y, RADIUS(sample["water"]))
         graphics.no_stroke()
         graphics.fill("#ffffff")
-        graphics.circle(x, y, 3)
+        graphics.circle(x, y, 1.5)
     graphics.fill(INK)
     graphics.text_align("left", "middle")
-    graphics.text_size(11)
+    graphics.text_style(font_size=11)
     graphics.text("FINAL HEIGHT / cm", 52, 11)
 
 
 def bars(graphics: Graphics) -> None:
     """The specimens from tallest to shortest, each a bar along a shared track."""
     graphics.clear(GROUND)
-    graphics.text_font(kit.MONO, 10)
+    graphics.text_style(kit.MONO, 10)
     graphics.no_stroke()
     for index, sample in enumerate(RANKING):
         y = RANK(index)

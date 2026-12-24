@@ -69,7 +69,7 @@ def end(key: tuple[int, str], **place):
 def pen(graphics, color: str) -> None:
     graphics.no_fill()
     graphics.stroke(color)
-    graphics.stroke_weight(2)
+    graphics.stroke_width(2)
 
 
 def threaded(stops, options):
@@ -80,7 +80,7 @@ def threaded(stops, options):
         graphics.stroke(PALETTE.cell)
         graphics.fill(PALETTE.foreground)
         for x, y in stops:
-            graphics.circle(x, y, 10)
+            graphics.circle(x, y, 5)
 
     return draw
 
@@ -93,7 +93,7 @@ def curved(**options):
         graphics.no_stroke()
         graphics.fill(PALETTE.foreground)
         for x, y in POINTS:
-            graphics.circle(x, y, 7)
+            graphics.circle(x, y, 3.5)
 
     return draw
 

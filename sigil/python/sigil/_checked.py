@@ -15,10 +15,13 @@ import operator
 
 from ._length import number
 
-__all__ = ["MOST", "count", "endless", "number", "numbers", "seed"]
+__all__ = ["MOST", "Vector", "count", "endless", "number", "numbers", "seed"]
 
 #: The most things one call makes.
 MOST = 1_000_000
+
+#: A place or a way in space, along x, y and z.
+Vector = tuple[float, float, float]
 
 
 def numbers(**given: object) -> None:
@@ -43,6 +46,16 @@ def count(name: str, value: object, *, least: int = 0, most: int = MOST) -> int:
     if amount > most:
         raise ValueError(f"'{name}' is at most {most}, not {amount}")
     return amount
+
+
+def _vector(value, what: str) -> Vector:
+    try:
+        x, y, z = (float(part) for part in value)
+    except (TypeError, ValueError):
+        raise TypeError(f"{what} is three numbers, not {value!r}") from None
+    if not math.isfinite(x + y + z):
+        raise ValueError(f"{what} is three finite numbers, not {value!r}")
+    return (x, y, z)
 
 
 def seed(value: object) -> int | str:

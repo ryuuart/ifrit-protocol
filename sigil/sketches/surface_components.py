@@ -56,7 +56,7 @@ def gel(height):
         paint.fill(body),
         paint.layer(paint.fill(glow), blend_mode="screen", clip=True),
         paint.fill(vignette),
-        paint.stroke(with_alpha(tint("black", 0.55), 0.6), alignment="inside"),
+        paint.stroke(with_alpha(tint("black", 0.55), 0.6), align="inside"),
         paint.shadow(
             Shadow(-0.36, -0.77, 0.6, 0.885, (0.015, 0.035, 0.09, 0.72), inset=True),
             Shadow(0.36, 0.77, 0.6, 0.885, (0.82, 0.94, 1, 0.85), inset=True),

@@ -65,7 +65,7 @@ COUNTER = """
         def add(self):
             self.count += {step}
 
-    @sketch(size=(10, 10), step=0.1)
+    @sketch(size=(10, 10), time_step=0.1)
     class Counter:
         def setup(self):
             self.tally = Tally()
@@ -102,13 +102,13 @@ def test_saving_keeps_the_running_data_and_gives_it_the_new_code(tmp_path):
     assert image.pixel(5, 5) == (0, 255, 0, 255)
     # The helper's instance is still an instance of the class its file names now.
     assert isinstance(instance.tally, live.namespace["Tally"])
-    assert live.clock.time == pytest.approx(0.4)
+    assert live.playback.time == pytest.approx(0.4)
 
     # Only a restart finishes the instance and starts another from setup.
     finished = live.namespace["FINISHED"]
     live.restart()
     assert finished == [22] and live.session.instance is not instance
-    assert live.session.instance.tally.count == 0 and live.clock.time == 0.0
+    assert live.session.instance.tally.count == 0 and live.playback.time == 0.0
 
 
 def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
@@ -140,7 +140,7 @@ def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     assert live.poll() and live.generation == 3 and live.error is None
     assert live.step(0.5).image().pixel(5, 5) == (0, 255, 0, 255)
     # The clock ran on through every version, at most a catch-up a frame.
-    assert live.clock.time == pytest.approx(CATCH_UP * 4 + 0.1)
+    assert live.playback.time == pytest.approx(CATCH_UP * 4 + 0.1)
 
 
 DESCRIBED = """
@@ -183,7 +183,7 @@ def test_a_live_clock_moves_at_most_a_catch_up_a_frame(tmp_path):
     live = Live(write(tmp_path / "counter.py", COUNTER.format(step=1, ink="#ff0000")), target="cpu")
     live.step(0.0)
     live.step(10.0)
-    assert live.clock.time == CATCH_UP
+    assert live.playback.time == CATCH_UP
     assert live.session.instance.tally.count == round(CATCH_UP / 0.1)
 
 
@@ -209,7 +209,7 @@ def test_a_prompt_runs_between_frames_in_the_sketchs_own_names(tmp_path, capsys)
 
     assert io.image(tmp_path / "out.png").pixel(5, 5) == (0, 0, 255, 255)
     assert io.image(out).pixel(5, 5) == (0, 0, 255, 255)
-    assert not live.clock.playing and live.clock.time == 3.0
+    assert not live.playback.playing and live.playback.time == 3.0
 
 
 def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():

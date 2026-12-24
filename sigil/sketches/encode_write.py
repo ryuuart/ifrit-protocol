@@ -39,12 +39,12 @@ STYLESHEET = [
 def draw_source() -> sigil.Image:
     """A smooth ramp under fine rules and a hard-edged eye."""
     drawing = Graphics(SIDE, SIDE)
-    drawing.clear(Gradient.linear(0, 0, SIDE, SIDE, [(0, (0.10, 0.16, 0.30)), (1, (0.92, 0.62, 0.30))]))
+    drawing.clear(Gradient.linear(0, 0, SIDE, SIDE, [((0.10, 0.16, 0.30), 0), ((0.92, 0.62, 0.30), 1)]))
     drawing.no_stroke()
     drawing.fill(PAPER)
     for index in range(9):
         drawing.rect(14, 18 + index * 8, index * 15 % 120, 2.5)
-    for color, share in ((PUPIL, 0.44), (PAPER, 0.22)):
+    for color, share in ((PUPIL, 0.22), (PAPER, 0.11)):
         drawing.fill(color)
         drawing.circle(SIDE * 0.62, SIDE * 0.64, SIDE * share)
     return sigil.render_cpu(drawing.finish(), SIDE, SIDE)

@@ -37,24 +37,24 @@ FILLED = [
     lambda: regular_polygon(4, corner_radius=0.4, corner_shape="scoop"),
     lambda: star(5),
     lambda: star(5, corner_radius=0.08),
-    lambda: star(8, inner=0.48, waist=0.12),
-    lambda: star(12, inner=0.8),
+    lambda: star(8, inner_radius=0.48, waist=0.12),
+    lambda: star(12, inner_radius=0.8),
 
-    lambda: sector(stop=4.5),
-    lambda: sector(inner=0.6),
-    lambda: sector(start=2.4, stop=7, inner=0.7),
+    lambda: sector(end=4.5),
+    lambda: sector(inner_radius=0.6),
+    lambda: sector(start=2.4, end=7, inner_radius=0.7),
     lambda: blob(seed=7),
     lambda: blob(seed=4, lobes=5, amplitude=0.4),
     lambda: arrow(0, 0, 90, 0, width=12),
 ]
 
 STROKED = [
-    lambda: sector(start=2.4, stop=7, inner=1),
+    lambda: sector(start=2.4, end=7, inner_radius=1),
     lambda: spiral(4),
     lambda: spiral(4, growth=1.8),
     lambda: ticks(12),
-    lambda: ticks(60, inner=0.94),
-    lambda: ticks(11, inner=0.8, start=-2.6, stop=-0.5),
+    lambda: ticks(60, inner_radius=0.94),
+    lambda: ticks(11, inner_radius=0.8, start=-2.6, end=-0.5),
 ]
 
 
@@ -64,7 +64,7 @@ def drawn(call, stroked: bool):
         if stroked:
             graphics.no_fill()
             graphics.stroke(PALETTE.cool)
-            graphics.stroke_weight(2)
+            graphics.stroke_width(2)
         else:
             graphics.no_stroke()
             graphics.fill(PALETTE.figure)
@@ -76,7 +76,7 @@ def drawn(call, stroked: bool):
 def clipped(graphics):
     with graphics.layer(clip=star(radius=39, x=54, y=43)):
         graphics.stroke(PALETTE.warm)
-        graphics.stroke_weight(3)
+        graphics.stroke_width(3)
         for y in range(0, 80, 7):
             graphics.line(0, y, 108, y)
 

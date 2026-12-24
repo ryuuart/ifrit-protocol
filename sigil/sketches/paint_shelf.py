@@ -24,10 +24,10 @@ CELL, PICTURE, RADIUS = 328, 210, 92
 MIDDLE = CELL / 2, PICTURE / 2
 
 # One ramp for every radial, so what differs between them is the falloff and never the colours.
-EMBER = [(0, (1.00, 0.96, 0.82)), (0.35, (0.98, 0.62, 0.24)), (1, (0.12, 0.10, 0.16))]
+EMBER = [((1.00, 0.96, 0.82), 0), ((0.98, 0.62, 0.24), 0.35), ((0.12, 0.10, 0.16), 1)]
 # The wheel ends on the colour it began with, so the only seam in it is the one at the start angle.
-WHEEL = [(0, (0.94, 0.34, 0.32)), (0.25, (0.94, 0.82, 0.32)), (0.5, (0.36, 0.86, 0.56)), (0.75, (0.40, 0.60, 0.96)),
-         (1, (0.94, 0.34, 0.32))]
+WHEEL = [((0.94, 0.34, 0.32), 0), ((0.94, 0.82, 0.32), 0.25), ((0.36, 0.86, 0.56), 0.5), ((0.40, 0.60, 0.96), 0.75),
+         ((0.94, 0.34, 0.32), 1)]
 
 # The title is in the interface face's cut for 20 units, which is wider than the one for the title's own size.
 STYLESHEET = [
@@ -47,8 +47,8 @@ def radial(across=0, down=0):
     return Gradient.radial(*MIDDLE, RADIUS, EMBER, focus=(MIDDLE[0] + across, MIDDLE[1] + down))
 
 
-def sweep(start=0, end=360):
-    return Gradient.sweep(*MIDDLE, radians(start), radians(end), WHEEL)
+def conic(start=0, end=360):
+    return Gradient.conic(*MIDDLE, radians(start), radians(end), WHEEL)
 
 
 def raster(width=120, height=90):
@@ -85,10 +85,10 @@ class PaintShelf:
             ), note="Read the outer circle as well as the bright centre."),
             row(
                 kit.section("AN ANGULAR WINDOW", kit.comparison(
-                    cell("FULL TURN", "Gradient.sweep(x, y, 0, tau, wheel)", "The colour ramp completes a full turn.",
-                         background=sweep()),
-                    cell("CLAMPED WINDOW", "sweep(x, y, radians(45), radians(315), wheel)",
-                         "Angles outside 45°–315° clamp to the nearest stop.", background=sweep(*WINDOW)),
+                    cell("FULL TURN", "Gradient.conic(x, y, 0, tau, wheel)", "The colour ramp completes a full turn.",
+                         background=conic()),
+                    cell("CLAMPED WINDOW", "conic(x, y, radians(45), radians(315), wheel)",
+                         "Angles outside 45°–315° clamp to the nearest stop.", background=conic(*WINDOW)),
                 ), width=2 * CELL + 18),
                 kit.section("THE SKETCH'S OWN PIXELS", cell(
                     "REPEATED RASTER", "Image.from_rgba8(120, 90, pixels).pattern()",

@@ -13,7 +13,7 @@ PACKAGE = pathlib.Path(sigil.__file__).parent
 
 #: What a class has whether or not its author wrote it. A constructor is not
 #: among them: a class of the module that has none cannot be made by calling it.
-GIVEN = (set(dir(object)) | {"__module__"}) - {"__new__"}
+GIVEN = (set(dir(object)) | {"__module__", "__weakref__"}) - {"__new__"}
 
 
 def bound(body: list[ast.stmt]) -> set[str]:

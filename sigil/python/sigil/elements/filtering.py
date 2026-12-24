@@ -108,7 +108,10 @@ def _filtered(graphics: Graphics, placed, painted: Graphics, steps: tuple[Step, 
     if ink is None:
         return
     spread = filters.spread(_through(steps, drawing))
-    left, top, right, bottom = ink
+    left, top, width, height = ink
+    # What has no bound across or down is endless that way, wherever it begins.
+    right = math.inf if width == math.inf else left + width
+    bottom = math.inf if height == math.inf else top + height
     room = _room(graphics, placed, (left - spread, top - spread, right + spread, bottom + spread), spread, corner)
     if room is None:
         _unseen(graphics)
@@ -135,7 +138,7 @@ def _layers(steps: tuple[Step, ...]) -> list[dict] | None:
             layers.append({"opacity": min(1.0, float(named.get("amount", 1.0)))})
         elif (step.function is filters.drop_shadow
               and all(named.get(name, 0.0).__class__ is float for name in ("x", "y", "std_deviation"))):
-            layers.append({"shadow": (named.get("x", 0.0), named.get("y", 0.0), named.get("std_deviation", 0.0),
+            layers.append({"shadow": (named.get("x", 0.0), named.get("y", 0.0), 2 * named.get("std_deviation", 0.0),
                                       named.get("color", "#000000"))})
         else:
             return None
@@ -160,9 +163,9 @@ def _stand_in(placed, use: str, time: int | None) -> Graphics:
     return kept[use, time]
 
 
-def _room(graphics: Graphics, placed, bounds: tuple[float, float, float, float],
+def _room(graphics: Graphics, placed, edges: tuple[float, float, float, float],
           spread: float, corner: tuple[float, float] | None) -> tuple[float, float, float, float, float] | None:
-    """``bounds`` as a place, a size and a density a composition is made at, or ``None`` where nothing of it shows.
+    """``edges`` as a place, a size and a density a composition is made at, or ``None`` where nothing of it shows.
 
     They are rounded out to whole pixels from the element's corner, so
     that a composition of an element on whole pixels is shown pixel for
@@ -170,7 +173,7 @@ def _room(graphics: Graphics, placed, bounds: tuple[float, float, float, float],
     it plainly, since nothing further shows.
     """
     tree = placed._tree
-    left, top, right, bottom = bounds
+    left, top, right, bottom = edges
     if corner is None:
         reach = 2.0 * (tree.width + tree.height)
         left, top, right, bottom = max(left, -reach), max(top, -reach), min(right, reach), min(bottom, reach)
@@ -249,8 +252,8 @@ def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...], beneath, corn
     drawing = _stand_in(placed, "backdrop", time)
     drawing._wipe()
     spread = filters.spread(_through(steps, drawing))
-    bounds = (-spread, -spread, width + spread, height + spread)
-    room = _room(graphics, placed, bounds, 0.0, corner)
+    edges = (-spread, -spread, width + spread, height + spread)
+    room = _room(graphics, placed, edges, 0.0, corner)
     if room is None:
         _unseen(graphics)
         return

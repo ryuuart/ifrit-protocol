@@ -23,7 +23,7 @@ TYPE = {"font_family": "Helvetica, sans-serif", "font_size": 26, "letter_spacing
 
 GROUND = "rgb(12 14 24)"
 # Lit from above and to the left of each ball's middle.
-SHADE = Gradient.radial(-6, -6, 26, [(0, (1.0, 0.85, 0.6)), (1, (0.75, 0.25, 0.35))])
+SHADE = Gradient.radial(-6, -6, 26, [((1.0, 0.85, 0.6), 0), ((0.75, 0.25, 0.35), 1)])
 
 
 def corner(x, y):
@@ -68,7 +68,7 @@ class P5MixedForms:
         self.tree.render([
             canvas(self.loop, position="absolute", inset=0),
             box(text("a card the tree keeps"),
-                text(f"frame {self.context.clock.frame + 1}", font_size=12),
+                text(f"frame {self.context.clock.frame_count + 1}", font_size=12),
                 position="absolute", left=210, top=360, width=300, height=80, padding=14, gap=4,
                 border_radius=12, background=(0.16, 0.20, 0.34, 0.92), font_size=15),
         ])

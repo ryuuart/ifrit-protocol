@@ -61,11 +61,11 @@ def turn(value) -> tuple[bool, float]:
 def measured(path: _native.Path) -> tuple[float, bool]:
     """A path's length, and whether it ends where it begins."""
     length = path.length()
-    begins, ends = path.sample(0.0), path.sample(length)
+    begins, ends = path.point_at_length(0.0), path.point_at_length(length)
     return length, 0.0 < length and math.dist(begins[:2], ends[:2]) <= length * _CLOSED + _READ * min(1.0, length)
 
 
 def stands(path: _native.Path, distance: float, follows: bool, turned: float) -> tuple[float, float, float]:
     """The point ``distance`` units along a path, and the angle a thing that turns so faces there."""
-    x, y, heading = path.sample(distance)
+    x, y, heading = path.point_at_length(distance)
     return x, y, heading + turned if follows else turned

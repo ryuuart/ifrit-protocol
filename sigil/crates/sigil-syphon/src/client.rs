@@ -440,12 +440,12 @@ mod tests {
         assert!(!server.identity().unwrap().is_empty());
         assert_eq!((read.width(), read.height()), (2, 2));
         assert_eq!(read.format(), wgpu::TextureFormat::Bgra8Unorm);
-        // The bottom row comes first, and each pixel is blue, green, red, alpha.
+        // The bottom row comes first.
         assert_eq!(
             gpu.read(&read).unwrap(),
             [
-                255, 0, 0, 255, 255, 255, 255, 255, //
-                0, 0, 255, 255, 0, 255, 0, 255,
+                0, 0, 255, 255, 255, 255, 255, 255, //
+                255, 0, 0, 255, 0, 255, 0, 255,
             ]
         );
     }

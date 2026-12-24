@@ -66,12 +66,12 @@ def woven(strands, rule, casing=CASING, core=CORE, ringed=None):
     marked = None if ringed is None else paths.crossings(*strands, width=casing, rule=rule)[ringed].point
 
     def draw(pen):
-        pen.stroke_cap("round")
-        paths.weave(pen, strands, [(EDGE, casing), (BAND, core)], rule=rule)
+        pen.stroke_linecap("round")
+        paths.weave(pen, strands, [(BAND, core), (EDGE, casing)], rule=rule)
         if marked is not None:
             pen.no_fill()
             pen.stroke([(PIN, 1.5)])
-            pen.circle(*marked, 2 * CASING)
+            pen.circle(*marked, CASING)
     return draw
 
 

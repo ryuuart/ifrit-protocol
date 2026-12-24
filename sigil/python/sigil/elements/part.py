@@ -35,7 +35,7 @@ def whole(pixels: float) -> bool:
 class Part:
     """What a texture of one recording is, worked out once for it at one pixel ratio."""
 
-    __slots__ = ("kept", "pixel_ratio", "bounds", "grid", "worth", "apart", "left", "top", "across", "down", "sized",
+    __slots__ = ("kept", "pixel_ratio", "edges", "grid", "worth", "apart", "left", "top", "across", "down", "sized",
                  "corner", "covered", "cells", "transform", "ready", "waited", "shown", "barren",
                  "stood", "buried", "rests")
 
@@ -46,8 +46,9 @@ class Part:
         #: Whether what it holds keeps it from being one texture, though a part within it may be.
         self.apart = alone is None
         left, top, right, bottom, grid, worth = alone or (0, 0, 0, 0, 1, 0.0)
-        #: The recording's ink bounds in pixels from its corner, rounded out to whole ones.
-        self.bounds = (left, top, right, bottom)
+        #: The left, top, right and bottom of the recording's ink, in pixels from its corner, rounded out to whole
+        #: ones.
+        self.edges = (left, top, right, bottom)
         #: What the corner of its texture is a multiple of, in pixels of the surface.
         self.grid = grid
         #: What drawing the recording costs, in glyphs.
@@ -93,7 +94,7 @@ class Part:
         if not (whole(across) and whole(down)):
             return
         across, down = round(across), round(down)
-        left, top, end, foot = self.bounds
+        left, top, end, foot = self.edges
         if self.grid > 1:
             self._align((across + left) % self.grid, (down + top) % self.grid)
             left, top = end - self.across, foot - self.down
@@ -108,7 +109,7 @@ class Part:
 
     def _align(self, across: int, down: int) -> None:
         """Starts the texture ``across`` and ``down`` pixels before the recording's ink: another one if it did not."""
-        left, top, end, foot = self.bounds
+        left, top, end, foot = self.edges
         left, top = left - across, top - down
         if (end - left, foot - top) != (self.across, self.down):
             self.left, self.top = left / self.pixel_ratio, top / self.pixel_ratio

@@ -2,7 +2,7 @@
 
 :class:`Points` is the one body there is: arrays of positions and
 velocities, one row a point, that a sketch holds and moves on in
-``update`` with :meth:`Points.advance`. What moves them is said in that
+``update`` with :meth:`Points.step`. What moves them is said in that
 call, so a force can follow the pointer or the clock by being written
 with it. A crowd of particles, a flock, a rope and a cloth differ only in
 the forces they are given and the links between their points.
@@ -14,7 +14,7 @@ all. :func:`gravity`, :func:`drag`, :func:`attract`, :func:`wind` and
 beside them. A constraint is a function of positions that answers where
 the points may be.
 
-An :class:`Emitter` says how points are born; one that has a life is
+An :class:`Emitter` says how points are born; one that has a lifetime is
 retired at the end of it. :meth:`Points.connect` keeps points a distance
 apart and :attr:`Points.pinned` holds them where they are, from which
 :func:`rope` and :func:`cloth` are made.
@@ -61,26 +61,28 @@ class Emitter:
     """How points are born: each number is one for all, or a lowest and highest that chance draws between."""
 
     #: Where, as ``(x, y)``: a range of either makes the mouth a line, of both a box.
-    at: tuple[Range, Range]
+    position: tuple[Range, Range]
     #: How many are born a second.
     rate: float = 60.0
     #: The way they set off, clockwise from three o'clock: every way until given.
     angle: Range | str | tuple[float | str, float | str] = (0.0, math.tau)
     speed: Range = 100.0
     #: How long each lives.
-    life: Range = 1.0
+    lifetime: Range = 1.0
     #: More numbers each point carries, by name, found in :attr:`Points.values`.
     values: Mapping[str, Range] = field(default_factory=dict)
     seed: int | str = 0
 
     def __post_init__(self) -> None:
         try:
-            across, down = self.at
+            across, down = self.position
         except (TypeError, ValueError):
-            raise TypeError(f"'at' takes an x and a y, each a number or a range of them, not {self.at!r}") from None
-        read = {"at": (_range("at", across), _range("at", down)), "rate": number("rate", self.rate, least=0, most=MOST),
+            raise TypeError("'position' takes an x and a y, each a number or a range of them, "
+                            f"not {self.position!r}") from None
+        read = {"position": (_range("position", across), _range("position", down)),
+                "rate": number("rate", self.rate, least=0, most=MOST),
                 "angle": _range("angle", self.angle, read_angle), "speed": _range("speed", self.speed),
-                "life": _range("life", self.life, endless), "seed": read_seed(self.seed),
+                "lifetime": _range("lifetime", self.lifetime, endless), "seed": read_seed(self.seed),
                 "values": {name: _range(name, between) for name, between in self.values.items()}}
         for name, value in read.items():
             object.__setattr__(self, name, value)
@@ -102,7 +104,7 @@ class Points:
     row or number a point. Their order holds until points are removed.
     """
 
-    def __init__(self, positions: ArrayLike = (), velocities: ArrayLike = 0.0, *, step: float = 1 / 120,
+    def __init__(self, positions: ArrayLike = (), velocities: ArrayLike = 0.0, *, time_step: float = 1 / 120,
                  iterations: int = 8):
         self.positions: Array = np.empty((0, 2))
         self.velocities: Array = np.empty((0, 2))
@@ -111,7 +113,7 @@ class Points:
         #: Seconds since each was born.
         self.ages: Array = np.empty(0)
         #: The age at which each is retired.
-        self.lives: Array = np.empty(0)
+        self.lifetimes: Array = np.empty(0)
         #: The other numbers the points carry, an array for each name.
         self.values: dict[str, np.ndarray] = {}
         #: How many times a step goes over the links and constraints: more is stiffer.
@@ -122,7 +124,7 @@ class Points:
         self.stiffness: Array = np.empty(0)
         self._links: NDArray[np.intp] = np.empty((0, 2), dtype=np.intp)
         self._batches: list[NDArray[np.intp]] | None = None
-        self._clock = Clock(step)
+        self._clock = Clock(time_step)
         self._steps = 0
         self._born = 0
         self.add(positions, velocities)
@@ -131,19 +133,19 @@ class Points:
         return len(self.positions)
 
     @property
-    def step(self) -> float:
+    def time_step(self) -> float:
         """Seconds a step lasts."""
-        return self._clock.step
+        return self._clock.time_step
 
     @property
     def time(self) -> float:
         """Seconds of motion taken so far, in whole steps."""
-        return self._steps * self.step
+        return self._steps * self.time_step
 
     @property
     def progress(self) -> Array:
         """How much of its life each point has lived, from 0 to 1."""
-        return np.divide(self.ages, self.lives, out=np.ones(len(self)), where=self.lives > 0.0).clip(0.0, 1.0)
+        return np.divide(self.ages, self.lifetimes, out=np.ones(len(self)), where=self.lifetimes > 0.0).clip(0.0, 1.0)
 
     @property
     def links(self) -> NDArray[np.intp]:
@@ -152,9 +154,9 @@ class Points:
 
     # Points that come and go.
 
-    def add(self, positions: ArrayLike, velocities: ArrayLike = 0.0, *, life: ArrayLike = math.inf,
+    def add(self, positions: ArrayLike, velocities: ArrayLike = 0.0, *, lifetime: ArrayLike = math.inf,
             age: ArrayLike = 0.0, **values: ArrayLike) -> NDArray[np.intp]:
-        """Adds points, each with a life if it is given one and any numbers of its own, and answers their indices.
+        """Adds points, each with a lifetime if it is given one and any numbers of its own, and answers their indices.
 
         What is said of them is one for all or one for each, and a call
         that says neither is refused and adds none.
@@ -169,8 +171,8 @@ class Points:
                 raise ValueError(f"'{name}' is one for all or one for each of the {count} points added, "
                                  f"not {len(np.asarray(value))} of them") from None
 
-        velocities, ages, lives = each("velocities", velocities, (count, 2)), each("age", age, (count,)), each(
-            "life", life, (count,))
+        velocities, ages, lifetimes = each("velocities", velocities, (count, 2)), each("age", age, (count,)), each(
+            "lifetime", lifetime, (count,))
         carried = {}
         for name, value in values.items():
             value = np.asarray(value)
@@ -180,7 +182,7 @@ class Points:
         self.velocities = np.concatenate([self.velocities, velocities])
         self.pinned = np.concatenate([self.pinned, np.zeros(count, dtype=bool)])
         self.ages = np.concatenate([self.ages, ages])
-        self.lives = np.concatenate([self.lives, lives])
+        self.lifetimes = np.concatenate([self.lifetimes, lifetimes])
         # A number only some of the points were given is 0 for the others.
         self.values = {
             name: np.concatenate([
@@ -207,8 +209,9 @@ class Points:
 
         angle, speed = drawn("angle", emitter.angle), drawn("speed", emitter.speed)
         velocities = np.column_stack([np.cos(angle) * speed, np.sin(angle) * speed])
-        places = np.column_stack([drawn("x", emitter.at[0]), drawn("y", emitter.at[1])])
-        return self.add(places + velocities * late[:, None], velocities, life=drawn("life", emitter.life), age=late,
+        places = np.column_stack([drawn("x", emitter.position[0]), drawn("y", emitter.position[1])])
+        return self.add(places + velocities * late[:, None], velocities,
+                        lifetime=drawn("life", emitter.lifetime), age=late,
                         **{name: drawn(f"value {name}", between) for name, between in emitter.values.items()})
 
     def keep(self, which: ArrayLike) -> None:
@@ -220,7 +223,7 @@ class Points:
         self._links = (np.cumsum(which) - 1)[self._links]
         self._keep_links(whole)
         self.positions, self.velocities = self.positions[which], self.velocities[which]
-        self.pinned, self.ages, self.lives = self.pinned[which], self.ages[which], self.lives[which]
+        self.pinned, self.ages, self.lifetimes = self.pinned[which], self.ages[which], self.lifetimes[which]
         self.values = {name: value[which] for name, value in self.values.items()}
 
     # Links.
@@ -272,24 +275,25 @@ class Points:
 
     # Motion.
 
-    def advance(self, seconds: float, *forces: Force, emitters: Iterable[Emitter] = (),
-                constraints: Iterable[Constraint] = ()) -> None:
-        """Moves the points on by ``seconds``, a whole step at a time; what is left over waits for the next call.
+    def step(self, delta: float, *forces: Force, emitters: Iterable[Emitter] = (),
+             constraints: Iterable[Constraint] = ()) -> None:
+        """Moves the points on by ``delta`` seconds, a whole step at a time; what is left over waits for the next call.
 
         Each step adds up the forces, moves the points, goes over the
         links and constraints, and retires and bears points. A point that
         a link or a constraint stopped loses the speed it was stopped at.
         """
-        numbers(seconds=seconds)
+        numbers(delta=delta)
         emitters, constraints = tuple(emitters), tuple(constraints)
-        for _ in self._clock.steps_to(self._clock.time + seconds):
+        for _ in self._clock.steps_to(self._clock.time + delta):
             self._steps += 1
             self._move(forces, constraints)
-            self.ages = self.ages + self.step
-            self.keep(self.ages < self.lives)
+            self.ages = self.ages + self.time_step
+            self.keep(self.ages < self.lifetimes)
             for emitter in emitters:
                 # Counted from the start, so a rate that is no whole number a step is kept to.
-                first, last = (math.floor(emitter.rate * steps * self.step) for steps in (self._steps - 1, self._steps))
+                first, last = (math.floor(emitter.rate * steps * self.time_step)
+                               for steps in (self._steps - 1, self._steps))
                 if last > first:
                     self._bear(emitter, (self.time - np.arange(first + 1, last + 1) / emitter.rate).clip(0.0))
 
@@ -308,13 +312,13 @@ class Points:
         # What is slowed in proportion to its speed dies away over the step,
         # and is pushed for the part of the step that is left to it, so no
         # drag is so strong that it turns a point round.
-        slowed = -math.expm1(-slowing * self.step)
-        pushed = slowed / slowing if slowing else self.step
+        slowed = -math.expm1(-slowing * self.time_step)
+        pushed = slowed / slowing if slowing else self.time_step
         self.velocities = (self.velocities * (1.0 - slowed) + push * pushed) * free
-        self.positions = start + self.velocities * self.step
+        self.positions = start + self.velocities * self.time_step
         if len(self._links) or constraints:
             self._constrain(start, constraints)
-            self.velocities = (self.positions - start) / self.step
+            self.velocities = (self.positions - start) / self.time_step
 
     def _constrain(self, start: Array, constraints: tuple[Constraint, ...]) -> None:
         """Moves the points until the links and constraints agree, or the iterations run out."""
@@ -485,7 +489,7 @@ def _unit(rows: Array) -> Array:
 
 
 def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: float | None = None,
-         pins: Iterable[int] | None = None, step: float = 1 / 120, iterations: int = 8) -> Points:
+         pins: Iterable[int] | None = None, time_step: float = 1 / 120, iterations: int = 8) -> Points:
     """A run of ``count`` points from ``(x0, y0)`` to ``(x1, y1)``, each linked to the next.
 
     A ``length`` longer than the way between them hangs slack. ``pins``
@@ -496,7 +500,7 @@ def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: floa
     count = read_count("count", count)
     if length is not None:
         numbers(length=length)
-    points = Points(np.linspace((x0, y0), (x1, y1), count), step=step, iterations=iterations)
+    points = Points(np.linspace((x0, y0), (x1, y1), count), time_step=time_step, iterations=iterations)
     points.connect(np.arange(max(count - 1, 0)), np.arange(1, max(count, 1)),
                    None if length is None else length / max(count - 1, 1))
     points.pinned[list(range(min(count, 1)) if pins is None else pins)] = True
@@ -504,7 +508,7 @@ def rope(x0: float, y0: float, x1: float, y1: float, count: int, *, length: floa
 
 
 def cloth(x: float, y: float, width: float, height: float, *, columns: int, rows: int,
-          pins: Iterable[int] | None = None, step: float = 1 / 120, iterations: int = 8) -> Points:
+          pins: Iterable[int] | None = None, time_step: float = 1 / 120, iterations: int = 8) -> Points:
     """A rectangle of ``columns`` by ``rows`` points, each linked to those beside, above and below it.
 
     The points run along the top row first and then along each row under
@@ -513,7 +517,7 @@ def cloth(x: float, y: float, width: float, height: float, *, columns: int, rows
     numbers(x=x, y=y, width=width, height=height)
     columns, rows = read_count("columns", columns), read_count("rows", rows)
     across, down = np.meshgrid(np.linspace(x, x + width, columns), np.linspace(y, y + height, rows))
-    points = Points(np.column_stack([across.ravel(), down.ravel()]), step=step, iterations=iterations)
+    points = Points(np.column_stack([across.ravel(), down.ravel()]), time_step=time_step, iterations=iterations)
     index = np.arange(columns * rows).reshape(rows, columns)
     points.connect(index[:, :-1].ravel(), index[:, 1:].ravel())
     points.connect(index[:-1].ravel(), index[1:].ravel())

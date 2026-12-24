@@ -229,7 +229,7 @@ def test_a_composition_paints_a_shape_an_outline_and_text(needs_device):
     canvas.rect(10, 5, 20, 10)
     canvas.no_fill()
     canvas.stroke(halves)
-    canvas.stroke_weight(4)
+    canvas.stroke_width(4)
     canvas.line(0, 18, 40, 18)
 
     frame = framed(canvas)
@@ -264,7 +264,7 @@ def test_a_composition_paints_a_shape_an_outline_and_text(needs_device):
     lettered = Graphics(40, 20)
     lettered.no_stroke()
     lettered.fill(halves)
-    lettered.text_font("Inter", 12)
+    lettered.text_style("Inter", 12)
     lettered.text("M", 2, 14)
     lettered.fill(square("#ff0000"))
     lettered.rect(0, 0, 40, 20)

@@ -60,9 +60,9 @@ class Packing:
                    for other in self.circles if other is not itself)
 
     def step(self):
-        left, top, right, bottom = self.wall.bounds()
+        left, top, width, height = self.wall.bounds()
         for _ in range(BIRTHS):
-            centre = self.chance.uniform(left, right), self.chance.uniform(top, bottom)
+            centre = self.chance.uniform(left, left + width), self.chance.uniform(top, top + height)
             room = self.wall.nearest(*centre)[3] - GAP
             if self.wall.contains(*centre) and room > 2 and not self.touches(centre, 1):
                 self.circles.append(Circle(centre, room, self.chance.choice(PIGMENTS)))
@@ -80,16 +80,16 @@ class Packing:
         graphics.no_stroke()
         for circle in self.circles:
             graphics.fill(circle.pigment)
-            graphics.circle(*circle.centre, 2 * circle.radius - 1)  # half a unit of the ground all round it
+            graphics.circle(*circle.centre, circle.radius - 0.5)  # half a unit of the ground all round it
 
 
-@sketch(size=(1240, 640), capture_at=5.0, step=1 / RATE)
+@sketch(size=(1240, 640), capture_at=5.0, time_step=1 / RATE)
 class PackingSheet:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.boxed = Packing(shapes.xywh(INSET, INSET, WIDTH - 2 * INSET, HEIGHT - 2 * INSET), seed=1)
         self.starred = Packing(
-            shapes.star(5, inner=0.48, x=WIDTH / 2, y=HEIGHT / 2, radius=HEIGHT / 2 - INSET), seed=2)
+            shapes.star(5, inner_radius=0.48, x=WIDTH / 2, y=HEIGHT / 2, radius=HEIGHT / 2 - INSET), seed=2)
 
     def update(self):
         self.boxed.step()
@@ -101,7 +101,8 @@ class PackingSheet:
                 kit.figure(kit.well(self.boxed.draw), label="A RECTANGLE WALL",
                            code="shapes.xywh(x, y, width, height)",
                            caption="Corners fill last, with the smallest circles, because two walls crowd them."),
-                kit.figure(kit.well(self.starred.draw), label="A SILHOUETTE WALL", code="shapes.star(5, inner=0.48)",
+                kit.figure(kit.well(self.starred.draw), label="A SILHOUETTE WALL",
+                           code="shapes.star(5, inner_radius=0.48)",
                            caption="The same loop with another outline handed in; the points of the star pack down to "
                                    "dust."),
             ),

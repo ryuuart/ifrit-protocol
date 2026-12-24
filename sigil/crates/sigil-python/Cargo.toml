@@ -26,6 +26,7 @@ sigil-layout.workspace = true
 sigil-elements.workspace = true
 sigil-page.workspace = true
 sigil-compositor.workspace = true
+sigil-video.workspace = true
 sigil-world.workspace = true
 kurbo.workspace = true
 peniko.workspace = true

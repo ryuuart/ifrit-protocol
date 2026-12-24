@@ -175,7 +175,8 @@ def _round(made: Path, center: Point, start: Point, end: Point) -> None:
         there, enters = at(index / pieces)
         if index == pieces:
             there = end
-        made.curve_to(here[0] + leaves[0], here[1] + leaves[1], there[0] - enters[0], there[1] - enters[1], *there)
+        made.bezier_curve_to(here[0] + leaves[0], here[1] + leaves[1], there[0] - enters[0],
+                             there[1] - enters[1], *there)
         here, leaves = there, enters
 
 
@@ -239,7 +240,7 @@ def _direct(here: Edges, there: Edges, source_side: Side | None, target_side: Si
     if bend == 0.0 or opens == closes:
         made.line_to(*closes)
     else:
-        made.quad_to(*_blend(start, handle, end, first, last), *closes)
+        made.quadratic_curve_to(*_blend(start, handle, end, first, last), *closes)
     return made
 
 
@@ -282,8 +283,8 @@ def _curve(start: Point, leaves: Point, end: Point, enters: Point, clearance: fl
     back = reach(-across * enters[0] - down * enters[1])
     made = Path()
     made.move_to(*start)
-    made.curve_to(start[0] + leaves[0] * out, start[1] + leaves[1] * out, end[0] + enters[0] * back,
-                  end[1] + enters[1] * back, *end)
+    made.bezier_curve_to(start[0] + leaves[0] * out, start[1] + leaves[1] * out, end[0] + enters[0] * back,
+                         end[1] + enters[1] * back, *end)
     return made
 
 
@@ -384,7 +385,7 @@ def _rounded(run: list[Point], radius: float, made: Path | None = None) -> Path:
         if math.dist(last, enters) > came * 1e-9:
             made.line_to(*enters)
         handle = _handle(turn)
-        made.curve_to(*_toward(enters, corner, handle), *_toward(leaves, corner, handle), *leaves)
+        made.bezier_curve_to(*_toward(enters, corner, handle), *_toward(leaves, corner, handle), *leaves)
         last = leaves
     # A line of no length at the end of another would leave the wire facing nowhere there.
     if len(run) == 2 or len(run) > 2 and math.dist(last, run[-1]) > math.dist(run[-2], run[-1]) * 1e-9:

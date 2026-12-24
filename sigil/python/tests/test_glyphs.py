@@ -75,9 +75,9 @@ def test_the_box_of_a_character_upright_in_a_column_holds_its_outline():
         pieces = glyphs.split(layout)
         for piece in pieces:
             for glyph in piece.glyphs:
-                _, top, _, bottom = layout.outline(glyph).bounds()
+                _, top, _, height = layout.outline(glyph).bounds()
                 foot = piece.bounds.y + piece.bounds.height
-                assert piece.bounds.y <= glyph.y + top and glyph.y + bottom <= foot, content
+                assert piece.bounds.y <= glyph.y + top and glyph.y + top + height <= foot, content
         return [(round(piece.bounds.y, 3), round(piece.bounds.height, 3)) for piece in pieces]
 
     # Upright characters are a whole size each, and the letters on their side between them as long as they are.
@@ -147,9 +147,9 @@ def test_the_box_of_every_piece_of_a_column_holds_its_letters(instrument):
                            ("\u4e2d\ufffca\u4e2d", dict(inline_boxes=box, **justified))):
         for piece in pieces(content, **style):
             for glyph in piece.glyphs:
-                _, top, _, bottom = piece.layout.outline(glyph).bounds()
+                _, top, _, height = piece.layout.outline(glyph).bounds()
                 foot = piece.bounds.y + piece.bounds.height
-                assert piece.bounds.y <= glyph.y + top and glyph.y + bottom <= foot, (content, style)
+                assert piece.bounds.y <= glyph.y + top and glyph.y + top + height <= foot, (content, style)
 
 
 def test_a_turn_or_a_lean_that_is_no_angle_is_refused_by_name():
@@ -240,7 +240,7 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
     layout = text.layout("ab", font_size=30, font_family=instrument)
     word, = glyphs.split(layout, "words")
     move = Move((4, 2), rotate=0.2, scale=(1.4, 0.8))
-    paint = Gradient.linear(0, 0, 60, 0, [(0, "blue"), (1, "lime")])
+    paint = Gradient.linear(0, 0, 60, 0, [("blue", 0), ("lime", 1)])
 
     def by_hand(pen, widths) -> None:
         middle = word.bounds.center
@@ -249,23 +249,23 @@ def test_a_piece_is_outlined_as_the_pen_outlines_a_path_and_the_outline_moves_wi
         pen.no_fill()
         for colored, width in widths:
             pen.stroke(colored)
-            pen.stroke_weight(width)
+            pen.stroke_width(width)
             pen.path(layout.outline())
 
     def outlined(stroke, **options):
         def draw(pen) -> None:
-            pen.stroke_join("round")
+            pen.stroke_linejoin("round")
             word.draw(pen, 9, 5, move, fill="transparent", stroke=stroke, **options)
         return painted(draw)
 
     def expected(*widths):
         def draw(pen) -> None:
-            pen.stroke_join("round")
+            pen.stroke_linejoin("round")
             by_hand(pen, widths)
         return painted(draw)
 
     assert alike(outlined(("blue", 3)), expected(("blue", 3)))
-    assert alike(outlined([("blue", 5), ("white", 2)]), expected(("blue", 5), ("white", 2)))
+    assert alike(outlined([("white", 2), ("blue", 5)]), expected(("blue", 5), ("white", 2)))
     # A gradient runs through the outline from the pen's origin, as it runs through the fill.
     colors = outlined((paint, 3))
     ground = painted(lambda pen: (pen.no_stroke(), pen.fill(paint), pen.rect(0, 0, 80, 50)))
@@ -305,7 +305,7 @@ def test_a_stroke_is_over_the_fill_or_by_its_paint_order_under_it(instrument):
 def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
     layout = text.layout("a", font_size=30, font_family=instrument)
     piece, = glyphs.split(layout)
-    stops, tint = [(0, "#fffbf3"), (0.5, "#80a0ff"), (1, "#d9c8ae80")], "#ff7a59"
+    stops, tint = [("#fffbf3", 0), ("#80a0ff", 0.5), ("#d9c8ae80", 1)], "#ff7a59"
     move = Move((3, 1), rotate=0.3, scale=1.2)
 
     def drawn(**options) -> np.ndarray:
@@ -317,8 +317,8 @@ def test_a_tint_multiplies_all_a_piece_is_painted_with(instrument):
     def down(shades) -> Gradient:
         return Gradient.linear(0, 0, 0, 40, shades)
 
-    multiplied = [(at, color.with_alpha(color.blend(color.rgba(stop)[:3], tint, "multiply"), color.rgba(stop)[3]))
-                  for at, stop in stops]
+    multiplied = [(color.with_alpha(color.blend(color.rgba(stop)[:3], tint, "multiply"), color.rgba(stop)[3]), offset)
+                  for stop, offset in stops]
     assert alike(drawn(fill=down(stops), tint=tint), drawn(fill=down(multiplied)))
     assert alike(drawn(tint="#804020"), drawn(fill="#800000"))
     assert alike(drawn(tint=(1, 1, 1)), drawn())

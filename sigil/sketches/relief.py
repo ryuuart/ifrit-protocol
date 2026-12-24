@@ -16,7 +16,7 @@ from math import sin
 from sigil import Graphics, kit, shapes, sketch
 from sigil.elements import Tree, image
 from sigil.surface import amount, relief
-from sigil.world import World, facing, scene, sheet, texture
+from sigil.world import World, fit_camera, plane, scene, texture
 
 WIDTH, HEIGHT = 480, 240
 PAPER = "#6f6a5e"
@@ -45,15 +45,15 @@ class Relief:
         title, metal = self.title, self.metal
         raised = relief(title, background=PAPER)
         sheets = [
-            ("Flat", lambda: sheet(4.8, 2.4, material=relief(title, background=PAPER, depth=0))),
-            ("Raised", lambda: sheet(4.8, 2.4, material=relief(title, background=PAPER))),
-            ("Sunk", lambda: sheet(4.8, 2.4, material=relief(title, background=PAPER, depth=-4))),
-            ("Raised in metal", lambda: sheet(4.8, 2.4, material=replace(raised, **metal))),
+            ("Flat", lambda: plane(4.8, 2.4, material=relief(title, background=PAPER, depth=0))),
+            ("Raised", lambda: plane(4.8, 2.4, material=relief(title, background=PAPER))),
+            ("Sunk", lambda: plane(4.8, 2.4, material=relief(title, background=PAPER, depth=-4))),
+            ("Raised in metal", lambda: plane(4.8, 2.4, material=replace(raised, **metal))),
         ]
         light = kit.three_point(f"{-45 + 40 * sin(self.context.clock.time * 0.8)}deg")
         figures = []
         for world, (label, made) in zip(self.worlds, sheets):
-            world.render(scene(made(), light, facing(2.4)))
+            world.render(scene(made(), light, fit_camera(2.4)))
             figures.append(kit.figure(image(world, width="100%"), label=label, code=kit.source(made)))
         self.tree.render(kit.stage(kit.comparison(figures[:2]), kit.comparison(figures[2:]), title="Relief", subtitle=
                                    "One flat drawing, painted once, worn by four sheets under the same three suns."))

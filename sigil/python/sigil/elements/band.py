@@ -53,9 +53,9 @@ def traced(x: float, y: float, width: float, height: float, radii=0.0) -> _nativ
         if rounded or not last:
             path.line_to(end_x, end_y)
         if rounded:
-            path.curve_to(end_x + in_x * _QUARTER, end_y + in_y * _QUARTER,
-                          corner_x + out_x * (1.0 - _QUARTER), corner_y + out_y * (1.0 - _QUARTER),
-                          corner_x + out_x, corner_y + out_y)
+            path.bezier_curve_to(end_x + in_x * _QUARTER, end_y + in_y * _QUARTER,
+                                 corner_x + out_x * (1.0 - _QUARTER), corner_y + out_y * (1.0 - _QUARTER),
+                                 corner_x + out_x, corner_y + out_y)
     path.close()
     return path
 
@@ -77,8 +77,8 @@ def middle(width: float, height: float, radii, near: float, far: float) -> tuple
 
 def outside(path: _native.Path, reach: float) -> _native.Path:
     """Everything within ``reach`` of ``path``'s bounds that is not inside it."""
-    left, top, right, bottom = path.bounds()
-    around = _native.Path.rect(left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach)
+    left, top, width, height = path.bounds()
+    around = _native.Path.rect(left - reach, top - reach, width + 2 * reach, height + 2 * reach)
     around.extend(hole(path))
     return around
 
@@ -106,7 +106,7 @@ def along(graphics: Graphics, path: _native.Path, near: float, far: float, line:
             line(path, 2 * wide)
             with graphics.layer(blend_mode="destination-out"), graphics.state():
                 graphics.no_fill()
-                graphics.dash(None)
+                graphics.stroke_dasharray(None)
                 graphics.stroke("#000000")
-                graphics.stroke_weight(2 * close)
+                graphics.stroke_width(2 * close)
                 graphics.path(path)

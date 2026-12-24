@@ -149,15 +149,15 @@ def random_item(index: int | tuple[int, ...], items: Sequence[Item], *, seed: in
 
 @overload
 def noise(time: Time, low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0, seed: int | str = 0,
-          octaves: int = 1, falloff: float = 0.5) -> Time: ...
+          num_octaves: int = 1, falloff: float = 0.5) -> Time: ...
 @overload
 def noise(time: tuple[float, ...], low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0,
-          seed: int | str = 0, octaves: int = 1, falloff: float = 0.5) -> float: ...
+          seed: int | str = 0, num_octaves: int = 1, falloff: float = 0.5) -> float: ...
 @overload
 def noise(time: tuple[float | numpy.ndarray, ...], low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0,
-          seed: int | str = 0, octaves: int = 1, falloff: float = 0.5) -> numpy.ndarray: ...
+          seed: int | str = 0, num_octaves: int = 1, falloff: float = 0.5) -> numpy.ndarray: ...
 def noise(time: Any, low: float = -1.0, high: float = 1.0, *, frequency: float = 1.0, seed: int | str = 0,
-          octaves: int = 1, falloff: float = 0.5) -> Any:
+          num_octaves: int = 1, falloff: float = 0.5) -> Any:
     """A smooth wander between ``low`` and ``high``, making for a new value ``frequency`` times a second.
 
     A tuple is a place, and the wander is smooth every way from it:
@@ -170,12 +170,12 @@ def noise(time: Any, low: float = -1.0, high: float = 1.0, *, frequency: float =
     ``falloff`` as strong, a number of 0 or more, and leaves the range as
     it is.
     """
-    octaves = _checked.count("octaves", octaves, least=1, most=OCTAVES)
+    num_octaves = _checked.count("num_octaves", num_octaves, least=1, most=OCTAVES)
     falloff = _checked.number("falloff", falloff, "a number of 0 or more", least=0.0)
     finite(low=low, high=high, frequency=frequency)
     place = [part * frequency for part in _coordinates("time", time)]
     total, weight, weights = 0.0, 1.0, 0.0
-    for octave in range(octaves):
+    for octave in range(num_octaves):
         total = total + weight * _smoothed([_cell(part) for part in place], _key(f"noise {octave}", seed))
         weights += weight
         weight *= falloff

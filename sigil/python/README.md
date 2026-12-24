@@ -49,13 +49,13 @@ class Swing:
         canvas.clear(kit.PALETTE.background)
         canvas.no_stroke()
         canvas.fill("#efb87e")
-        canvas.circle(320 + 200 * sin(self.context.clock.time), 180, 60)
+        canvas.circle(320 + 200 * sin(self.context.clock.time), 180, 30)
 ```
 
 The decorator's keywords are the sketch's settings (`sigil.Settings`),
 and a keyword that is not one is refused: `size`, `capture_at`,
-`duration`, `fps`, `pixel_ratio`, `step`, `name`, `tags`. `pixel_ratio` is
-the pixels a unit a still is drawn at.
+`duration`, `fps`, `pixel_ratio`, `time_step`, `name`, `tags`. `pixel_ratio`
+is the pixels a unit a still is drawn at.
 
 The class's methods are its lifecycle. Every one is optional and none
 takes an argument:
@@ -77,9 +77,9 @@ Before `setup` runs, the instance finds `self.context`, a
 is a class that works with no sketch at all:
 
 - `clock`, a `sigil.clock.Clock`: `time` (seconds on the sketch's
-  clock), `delta`, `frame` (how many frames were shown before this one),
-  `step`, and `alpha`, how far the moment shown is past the last step as
-  a fraction of one.
+  clock), `delta`, `frame_count` (how many frames were shown before this one),
+  `time_step`, and `overstep_fraction`, how far the moment shown is past the
+  last step as a fraction of one.
 - `pointer`, a `sigil.pointer.Pointer`: `x`, `y`, `pressed`, `inside`,
   `just_pressed`, `just_released`.
 - `keys`, a `sigil.keys.Keys`: `pressed(name)`, `just_pressed(name)`,
@@ -144,7 +144,8 @@ class Counting:
         return box(text("Steps", font_size=32), text("0", key="count"), background="#101820", color="#e6edf3", padding=40)
 
     def update(self):
-        self.context.tree.find("count").set(content=str(round(self.context.clock.time / self.context.clock.step)))
+        clock = self.context.clock
+        self.context.tree.find("count").set(content=str(round(clock.time / clock.time_step)))
 ```
 
 **A sketch described once.** Where a description is given signals
@@ -213,6 +214,8 @@ the stack of that one layer. A maker is an object the sketch holds, made in
   its description with `tree.render(description)`;
 - `sigil.world.World(width, height, scale=...)`, a lit scene, handed its
   scene with `world.render(scene)` in every `draw`;
+- `sigil.video.Video(path)`, a video file, which is handed nothing: it is
+  the frame of the sketch's time;
 - `sigil.guest.Guest(name, application)`, another program's picture,
   which is handed nothing: it is whatever that program last drew.
 
@@ -229,7 +232,7 @@ its own `tree.paint()`.
 from sigil import Graphics, sketch
 from sigil.page import Page, image, row, text
 from sigil.compositor import layer, solid, stack
-from sigil.world import World, camera, material, scene, sheet, sun, texture
+from sigil.world import World, camera, directional_light, material, plane, scene, texture
 
 @sketch(size=(1100, 660))
 class Pipeline:
@@ -240,12 +243,12 @@ class Pipeline:
 
     def draw(self):
         self.dial.clear("#f1ead9")
-        self.dial.circle(256, 256, 400)
-        self.view.render(scene(sheet(2, 2, material=material(texture=texture(self.dial, density=2))),
-                               sun((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
+        self.dial.circle(256, 256, 200)
+        self.view.render(scene(plane(2, 2, material=material(color_texture=texture(self.dial, density=2))),
+                               directional_light((-0.5, -0.8, -0.6)), camera((0, 0.5, 4.1))))
         self.page.render(row(image(self.view), text("The page shows the world.")))
         backdrop = self.context.canvas
-        backdrop.circle(680, 330, 900)
+        backdrop.circle(680, 330, 450)
         return stack(solid("#0d1117"), layer(backdrop, opacity=0.16), self.page)
 ```
 
@@ -259,11 +262,11 @@ once that `draw` probably meant to return them.
 
 The clock is the caller's. Nothing reads the time of day, so the same
 calls give the same frames on any machine. The session owns a fixed step,
-`step` seconds long, one frame at `fps` unless set. Moving the clock to a
+`time_step` seconds long, one frame at `fps` unless set. Moving the clock to a
 time runs `update` once for every whole step that passed, each with
 `clock.delta` the step and `clock.time` at that step; then `draw` runs
-once at the moment shown, with `clock.alpha` set. When the time passed
-falls short of a whole step by no more than `sigil.clock.TOLERANCE` of
+once at the moment shown, with `clock.overstep_fraction` set. When the time
+passed falls short of a whole step by no more than `sigil.clock.TOLERANCE` of
 one, that step is taken, so frames shown at the step's own pace run one
 step each and never none then two. No step is taken before the first
 frame.
@@ -271,6 +274,8 @@ frame.
 `Session.run_to(time)` moves the clock a frame at a time at the sketch's
 `fps`, drawing every frame on the way as a live host would, so a still of
 a sketch whose state builds up does not depend on how fast a machine is.
+`Session.frames(count, time)` is that many frames from a time on, one a
+step of `fps`, each drawn by the sketch once.
 A frame drawn at another pixel ratio than the sketch's own is asked for with
 it, `Session.run_to(time, pixel_ratio)`, so that what in it is made of
 pixels lands on whole ones; `Session.render` and the command line do so.
@@ -296,25 +301,28 @@ state is a stack:
 - the surface: `clear()` wipes it to transparent and `clear(color)` to a
   colour, and either puts the transform back
 
-- paint: `fill`, `no_fill`, `stroke`, `no_stroke`, `stroke_weight`,
-  `stroke_cap`, `stroke_join`, `dash`, `fill_rule`; a paint is a CSS
-  colour, numbers, a `Gradient`, an `Image`, a pattern of one, or a
-  composition, and anything else is refused where it is given.
+- paint: `fill`, `no_fill`, `stroke`, `no_stroke`, `stroke_width`,
+  `stroke_linecap`, `stroke_linejoin`, `stroke_dasharray`, `fill_rule`; a
+  paint is a CSS colour, numbers, a `Gradient`, an `Image`, a pattern of
+  one, or a composition, and anything else is refused where it is given.
   `stroke([(paint, width), ...])` draws every outline once with each, the
-  widest first, so `stroke([("black", 8), ("gold", 5)])` is a cased line;
+  first on top, so `stroke([("gold", 5), ("black", 8)])` is a cased line;
   the pen's cap, join and dash are those of them all
 - transform: `translate`, `rotate`, `scale`, `apply`, `reset_transform`,
   `push`, `pop`, and `with graphics.state():`
 - shapes: `rect`, `square`, `circle`, `ellipse`, `line`, `lines`,
   `point`, `triangle`, `quad`, `polygon`, `arc`, `bezier`, `path`, and
   `begin_shape` / `vertex` / `quadratic_vertex` / `bezier_vertex` /
-  `end_shape`. The corners of a `polygon` are pairs, or an array of a row
-  `(x, y)` each
-- one mark many times: `instances(mark, at, rotate=, scale=, fill=,
+  `end_shape`. A circle is given by its middle and its radius, and an
+  ellipse and an arc by a radius across and one down. The corners of a
+  `polygon` are pairs, or an array of a row `(x, y)` each
+- one mark many times: `instances(mark, position, rotate=, scale=, fill=,
   stroke=, opacity=, tint=, blend_mode=, stroke_scaling=)` draws a path, an
   image, a picture or another graphics at every row of an array, below
 - layers: `with graphics.layer(opacity=, blend_mode=, blur=, shadow=, clip=,
-  fill_rule=):` draws a group apart and composites it as one. `fill_rule=`
+  fill_rule=):` draws a group apart and composites it as one. `blur=` is the
+  standard deviation of a Gaussian, and `shadow=` is `(x, y, blur, colour)`
+  as CSS writes a shadow, whose blur is twice that deviation. `fill_rule=`
   says what of a `clip=` that crosses itself is inside it, `"nonzero"` or
   `"evenodd"`, whatever the pen's own `fill_rule` is. `blend_mode=` names
   how the group meets what is beneath it: a CSS `mix-blend-mode` name mixes
@@ -329,7 +337,7 @@ state is a stack:
   `opacity=` beyond 0 to 1 is read as the nearer end, and a `blur=` that is
   below 0 or not finite is refused
 - pictures and images: `image`, `draw`. `image` draws an `Image` at a
-  place, stretched to a size if one is given. `source=(x, y, width,
+  place, stretched to a size if one is given. `source_rect=(x, y, width,
   height)` draws that part of its pixels, with nothing from beside the
   part at its edges, and `image_rendering="pixelated"` shows each pixel
   as a square where `"auto"` mixes neighbours. It draws a composition of
@@ -337,10 +345,12 @@ state is a stack:
   composition is made at. A maker is drawn as the composition that shows
   it, at the maker's own size when none is given. `draw` draws a
   `Picture`, or another graphics with whatever compositions it shows
-- text: `text_font`, `text_size`, `text_style`, `text_align`, `text`,
-  `text_layout`, `glyph` to place one glyph of a layout, `glyphs` to
-  place many, and `text_along` to run text along a path. `text` draws a
-  string, set there and then, or a layout already set, so text that does
+- text: `text_style`, `text_align`, `text`, `text_layout`, `glyph` to
+  place one glyph of a layout, `glyphs` to place many, and
+  `text_on_path` to run text along a path. `text_style(font_family,
+  font_size)` sets what text is drawn in, with `font_weight=`,
+  `letter_spacing=` and the rest by name. `text` draws a string,
+  set there and then, or a layout already set, so text that does
   not change is set once and drawn every frame; `text_align(text_align,
   text_baseline)` is which point of a string is put at the place given,
   `"left"`, `"center"` or `"right"` across and `"alphabetic"`, `"top"`,
@@ -349,7 +359,7 @@ state is a stack:
   is. The fill paints the text, but for a span of a layout that states a
   colour, which keeps it. With `no_fill` a `text` is drawn in outline, with
   every stroke of the pen, its cap, join and dash. `glyphs` and
-  `text_along` are always filled, in the layout's own colour where the pen
+  `text_on_path` are always filled, in the layout's own colour where the pen
   has no fill. These verbs are the one way to draw text
 
 `sigil.geometry.Transform` is a 2D transform as a value: `translate`,
@@ -371,13 +381,14 @@ places = chance.uniform((0, 0), (400, 300), (5000, 2))
 graphics.instances(Path.rect(-3, -0.5, 6, 1), places, rotate=places[:, 0] / 60, fill=chance.uniform(0, 1, (5000, 3)))
 ```
 
-`at=` is a row `(x, y)` a place. `rotate=` and `scale=` are one number for
-all or one for each, and `scale=` may be `(across, down)` for each. A
+`position=` is a row `(x, y)` a place. `rotate=` and `scale=` are one number
+for all or one for each, and `scale=` may be `(across, down)` for each. A
 stroke is scaled with its mark, and with `stroke_scaling=False` it is as
 wide on every mark as the pen draws it, and a gradient or an image it is
-painted with stays where the pen is. Where the pen has several strokes the
-first is laid round every mark before the second, so marks that meet share
-one casing, and a colour for each mark is that of the last stroke. A path is drawn about its own origin in
+painted with stays where the pen is. Where the pen has several strokes each
+is laid round every mark before the one over it, so marks that meet share
+one casing, and a colour for each mark is that of the stroke on top, the
+first. A path is drawn about its own origin in
 the pen's paint, an image with its middle on the place and faded by
 `opacity=`, and another
 graphics or a picture as it was recorded, about its origin. `tint=` gives
@@ -405,7 +416,7 @@ the links of a cloth are `graphics.lines(cloth.positions[cloth.links])`.
 `Path.polygons(corners)` many polygons as one: an array of shape `(n,
 corners, 2)`, or a run of polygons that need not have as many corners as one
 another. Many arcs of one sweep are an arc as the mark, each turned to where
-it begins: `graphics.instances(shapes.sector(stop=sweep, inner=1,
+it begins: `graphics.instances(shapes.sector(end=sweep, inner_radius=1,
 radius=40), at, rotate=starts)`.
 
 A gradient and an image go on past their edge as they are told to:
@@ -414,7 +425,7 @@ A gradient and an image go on past their edge as they are told to:
 from sigil import Gradient, Graphics, Image
 
 graphics = Graphics(400, 300)
-graphics.fill(Gradient.linear(0, 0, 20, 20, [(0, "navy"), (1, "gold")], spread_method="repeat"))
+graphics.fill(Gradient.linear(0, 0, 20, 20, [("navy", 0), ("gold", 1)], spread_method="repeat"))
 graphics.rect(0, 0, 400, 150)
 checks = Image.from_rgba8(2, 1, bytes([255, 255, 255, 255, 0, 0, 0, 255]))
 graphics.fill(checks.pattern("repeat", image_rendering="pixelated"))
@@ -430,22 +441,26 @@ given in pixels, is `sigil.fills.tile`.
 
 `Gradient.linear` runs between two points, `Gradient.radial(x, y, radius,
 stops)` outward from one, with `focus=(x, y)` the point its first colour
-stands at when that is not the middle, and `Gradient.sweep(x, y, start, end,
+stands at when that is not the middle, and `Gradient.conic(x, y, start, end,
 stops)` round one, clockwise from one angle to another in radians. An end
 a whole turn, `math.tau`, past the start goes all the way round, and one
-before it runs the colours the other way.
+before it runs the colours the other way. Each stop is `(colour, offset)`,
+the offset a number from 0 to 1, and a pair with the number first is
+refused.
 
 A `sigil.Path` is built by its makers (`rect`, `circle`, `ellipse`,
 `polygon` and the rest, or `Path.from_svg`) or a verb at a time, and
 every one refuses a number that is not finite by the name of its argument.
-It answers what it is made of: `path.length()` and `path.sample(distance)`,
-the place that far along it and its heading, `path.subpaths()`, each a path
-of its own, `path.is_closed()`, `path.segments()`, SVG's letters with their
-numbers, and `path.points(tolerance)`, the corners of the straight lines
-that stand for its curves. `path.contains(x, y)` says whether a point is in
-the area it fills, by `fill_rule="nonzero"` or `"evenodd"`, and
-`path.nearest(x, y)` answers `(x, y, distance, gap)`: the place on it
-nearest a point, how far along the path that is and how far from the point.
+It answers what it is made of: `path.length()` and
+`path.point_at_length(distance)`, the place that far along it and its
+heading, `path.bounds()`, the `(x, y, width, height)` of the box round it,
+`path.subpaths()`, each a path of its own, `path.is_closed()`,
+`path.segments()`, SVG's letters with their numbers, and
+`path.points(tolerance)`, the corners of the straight lines that stand for
+its curves. `path.contains(x, y)` says whether a point is in the area it
+fills, by `fill_rule="nonzero"` or `"evenodd"`, and `path.nearest(x, y)`
+answers `(x, y, distance, gap)`: the place on it nearest a point, how far
+along the path that is and how far from the point.
 
 The values every module shares, `sigil.Path`, `sigil.Picture`,
 `sigil.Gradient` and `sigil.Image`, are imported from the package
@@ -486,22 +501,22 @@ A layout keeps what setting found, for an author to use:
   that puts it somewhere. `layout.rest(glyph)` is where the layout has
   it, and `graphics.glyphs(layout, placed)` draws any list of them, so
   letters move without the text being set again.
-- **Along a path.** `layout.along(path, start)` is the placement that
-  runs the lines along a curve, and `graphics.text_along(text, path,
-  start)` draws it. Both take SVG's and CSS's words: `text_anchor`,
+- **Along a path.** `layout.on_path(path, start_offset)` is the placement that
+  runs the lines along a curve, and `graphics.text_on_path(text, path,
+  start_offset)` draws it. Both take SVG's and CSS's words: `text_anchor`,
   `"start"`, `"middle"` or `"end"`, is the part of the text that stands at
-  `start`; `side` is `"left"`, `"right"`, which runs the other way from the
-  path's end, or `"auto"`, whichever side does not read upside down;
-  `offset` is how far off the path the baseline is; `text_length` is the
-  length each line is brought to, by the room between letters or, with
+  `start_offset`; `side` is `"left"`, `"right"`, which runs the other way
+  from the path's end, or `"auto"`, whichever side does not read upside down;
+  `baseline_shift` is how far off the path the baseline is; `text_length` is
+  the length each line is brought to, by the room between letters or, with
   `length_adjust="spacingAndGlyphs"`, by widening the letters too; and
   `offset_rotate` turns each letter as an element on a path is turned:
   `"auto"`, `"reverse"`, an angle that holds whatever the path does, or
-  `"auto"` with an angle. `start` and `text_length` are lengths or shares of
-  the path, such as `"50%"` (`sketches/text_on_path.py`). The letters start
-  there however the layout is aligned or indented. The path is the first
-  subpath of what is given, a closed one is gone round again by text longer
-  than it, and text set in columns is refused.
+  `"auto"` with an angle. `start_offset` and `text_length` are lengths or
+  shares of the path, such as `"50%"` (`sketches/text_on_path.py`). The
+  letters start there however the layout is aligned or indented. The path is
+  the first subpath of what is given, a closed one is gone round again by
+  text longer than it, and text set in columns is refused.
 - **Outlines.** `layout.outline()` is every glyph as one `Path`, and
   `layout.outline(glyph)` one glyph about its own origin: something to
   stroke on little by little, to clip by, or to flow other text round.
@@ -1232,7 +1247,7 @@ box(outline=(2, "dashed", "#e58f84"), outline_offset=4)
 box(stroke="#8bd0bd", stroke_width=3, stroke_linecap="round", stroke_dasharray=(0, 8))
 box(stroke="#8bd0bd", stroke_width=3, stroke_end=0.6)     # part of the way round
 box(stroke="#8bd0bd", stroke_corners=12)                  # brackets
-box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, alignment="outside")])
+box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, align="outside")])
 ```
 
 - **A border** has a width, a colour and a style on each side:
@@ -1253,7 +1268,7 @@ box(stroke=[Stroke("white", 1), Stroke("#e58f84", 5, alignment="outside")])
   takes no room. `stroke` is a colour, any paint or a fill laid against
   the box, and `stroke_width` (1 unstated), `stroke_linecap`,
   `stroke_linejoin`, `stroke_miterlimit`, `stroke_dasharray` and
-  `stroke_dashoffset` are SVG's. `stroke_alignment` lays it `"inside"`
+  `stroke_dashoffset` are SVG's. `stroke_align` lays it `"inside"`
   the outline, on its `"center"` or `"outside"`
 
 `stroke_start` and `stroke_end` are fractions of the way round, from 0 to
@@ -2296,7 +2311,7 @@ step in its `paint` list draws `placed.outline` with `sigil.brush`.
 type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame,
 `sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
-say where the key stands, and `sigil.kit.turntable(time, radius, height)`
+say where the key stands, and `sigil.kit.orbit_camera(time, radius, height)`
 for a camera that goes round a `target` once every `period` seconds, a number,
 the other way where that is negative.
 
@@ -2544,7 +2559,8 @@ either end is read as that end:
   `f"{seconds:.2f} s"`.
 - `sigil.kit.meter(share, label, reading)` is a bar over its track and
   `sigil.kit.gauge(share, reading)` a dial, whose track runs from `start`
-  to `stop` round a hole `inner` of its radius. `bar=` fills that one's bar.
+  to `end` round a hole whose `inner_radius` is a share of its own. `bar=`
+  fills that one's bar.
 - `sigil.kit.scrollbar(view=, content=, at=)` is a thumb as long as the
   share the view shows, `at` a share of its way along; `orientation` may
   be `"horizontal"`.
@@ -2561,7 +2577,7 @@ either end is read as that end:
 ```python
 level = 0.5 + 0.4 * math.sin(time)
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
-kit.gauge(level, f"{level:.2f}", start="-180deg", stop="0deg", inner=0.6)
+kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
 kit.timeline([(0, "start"), 0.25, (0.5, "cue"), 0.75, (1, "end")])
 kit.console(log, visible=5, levels={"cue": kit.PALETTE.sky})
 kit.ticker("DOOR OPEN", "REVISION 12", scrolled=40 * time, gap=18)
@@ -2683,7 +2699,7 @@ it like any other maker. It keeps its renderer and what it last
 rasterised, so it is held, not made anew each frame.
 
 ```python
-from sigil.world import World, facing, material, scene, sheet, sphere, sun
+from sigil.world import World, directional_light, fit_camera, material, plane, scene, sphere
 
     def setup(self):
         self.page = Page(640, 360)
@@ -2692,51 +2708,54 @@ from sigil.world import World, facing, material, scene, sheet, sphere, sun
     def draw(self):
         self.page.render(...)
         self.world.render(scene(
-            sheet(6.4, 3.6, rotate=(0, 0.4, 0), material=material(texture=self.page, roughness=0.6)),
-            sphere(0.5, at=(2.2, -1.2, 1.0), material=material("#dd8844", metallic=0.9, roughness=0.2)),
-            sun((-0.4, -0.6, -1.0), illuminance=6000),
-            facing(4.4),
+            plane(6.4, 3.6, rotation=(0, 0.4, 0), material=material(color_texture=self.page, roughness=0.6)),
+            sphere(0.5, position=(2.2, -1.2, 1.0), material=material("#dd8844", metallic=0.9, roughness=0.2)),
+            directional_light((-0.4, -0.6, -1.0), intensity=6000),
+            fit_camera(4.4),
         ))
         return self.world
 ```
 
-- shapes: `sheet`, `box`, `sphere`, `cylinder`, `torus`, `bent` (a
-  sheet rolled about a vertical axis), `relief` (a sheet pushed toward
-  the viewer by a function), `lathe` (a profile turned about y),
+- shapes: `plane`, `box`, `sphere`, `cylinder`, `torus`, `curved_plane` (a
+  plane rolled about a vertical axis), `heightfield` (a plane pushed toward
+  the viewer by a function), `lathe` (a profile turned about y,
+  as `sigil.solids.lathe` turns it, which needs NumPy),
   `parametric` (a surface through a function of two parameters),
-  `polyhedron`, `dodecahedron`, and `shape` over any `sigil.world.Mesh`;
+  `polyhedron`, `dodecahedron`, and `model` over any `sigil.world.Mesh`;
   a mesh of triangles keeps its points as it was given them and is read
   into the renderer once, so a large one made once and shown every frame
   costs nothing for its size
-- placement, on every shape: `at`, `rotate` (three turns about x, y, z or
-  a quaternion from `sigil.world.turn`), `scale`, `key`;
+- placement, on every shape: `position`, `rotation` (three turns about x,
+  y, z or a quaternion from `sigil.world.quaternion`), `scale`, `key`;
+  `replace` answers a copy of an object with any of the four stated anew;
   `sigil.world.group` moves several objects as one body
-- one body many times: `sigil.world.instances(body, at, rotate=, scale=,
-  color=)`, where the arrays are a row a place, as `graphics.instances`
-  takes them, `at` and `scale` with a z and `rotate` three turns or a
-  quaternion. It is one object, moved whole by `placed` and `group`, and
-  the renderer draws its bodies together. A `color` for each stands in
-  place of the material's
+- one body many times: `sigil.world.instances(body, position, rotation=,
+  scale=, color=)`, where the arrays are a row a place, as
+  `graphics.instances` takes them, `position` and `scale` with a z and
+  `rotation` three turns or a quaternion. It is one object, moved whole by
+  `replace` and `group`, and the renderer draws its bodies together. A
+  `color` for each stands in place of the material's
 - what it is made of, on every shape: `material=` takes a material and
   nothing else, and a shape given none is white, half rough and no metal.
   `sigil.world.material` makes one from a colour and whichever of these it
-  is told by name: `texture`, `emissive`, `emissive_strength`,
+  is told by name: `color_texture`, `emissive`, `emissive_strength`,
   `emissive_texture`, `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
   `relief`, `relief_depth`, `relief_shoulder`, `normal_texture`, `unlit`,
-  `double_sided`, `alpha`, and the layers below: `clearcoat`,
-  `clearcoat_roughness`, `transmission`, `diffuse_transmission`,
+  `double_sided`, `alpha_mode`, `alpha_cutoff`, and the layers below:
+  `clearcoat`, `clearcoat_roughness`, `transmission`, `diffuse_transmission`,
   `thickness`, `ior`, `attenuation_distance`, `attenuation_color`,
   `anisotropy`, `anisotropy_rotation`, `sheen_color`, `sheen_roughness`,
   `specular`, `specular_color`
-- lights: `sun` (lux), of which a scene has ten at most, `lamp`, `spot` and
-  `rect_light` (lumens);
-  `shadows=True` casts, on all but a `rect_light`. The light of a lamp, a
+- lights: `directional_light`, whose `intensity` is in lux and of which a
+  scene has ten at most, and `point_light`, `spot_light` and `rect_light`,
+  whose `intensity` is in lumens;
+  `shadows=True` casts, on all but a `rect_light`. The light of a point, a
   spot or a rectangle falls off with the square of the distance
   and has no end, unless a `range=` brings it to nothing that far off;
   `range=math.inf` is no end too. `sigil.world.lumens(illuminance,
   distance)` is the intensity that delivers so many lux so far away, so
-  `lamp((0, 3, 2), intensity=lumens(5000, 3.6))` lights what is there as a
-  sun of 5000 lux does. A spot's light is whole out to its
+  `point_light((0, 3, 2), intensity=lumens(5000, 3.6))` lights what is there
+  as a directional light of 5000 lux does. A spot's light is whole out to its
   `inner_cone_angle` and gone at its `outer_cone_angle`, half the width of
   each cone, in radians or as `"22deg"`: an inner one of 0 is soft from the
   middle on, one as wide as the outer a hard edge, and one not stated four
@@ -2744,7 +2763,7 @@ from sigil.world import World, facing, material, scene, sheet, sphere, sun
   place that is not three finite numbers and a colour that is none are refused
   where the light is made
 - cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
-  `sigil.world.facing(height)` stands where that many units fill the frame.
+  `sigil.world.fit_camera(height)` stands where that many units fill the frame.
   What is nearer than `near` is not seen. With a perspective nothing past
   `far` is cut off, and lights and shadows reach as deep as the scene does; an
   orthographic camera shows nothing past `far`. A `near` and a `far` with no
@@ -2752,13 +2771,13 @@ from sigil.world import World, facing, material, scene, sheet, sphere, sun
   and less than pi
 - the scene: `background` (a colour, the scene's `environment`, or none,
   which leaves the frame see-through for what a composition puts under it),
-  `ambient`, `ambient_color`, `ambient_ground`, `environment`, `exposure`,
-  `bloom`, `tonemap`.
+  `ambient_intensity`, `ambient_color`, `ambient_ground_color`,
+  `environment`, `exposure`, `bloom`, `tonemap`.
   `exposure` is how many times brighter the light in the scene is seen, 1
   unless said. It sets the unit lights are stated in: at 998 a light that
   delivers 1 shows a white matte surface facing it at 1 part in pi of
-  white, so `sun(illuminance=2)` lights a scene, and `ambient` and
-  `emissive_strength` are stated as many times less. A `background` that
+  white, so `directional_light(intensity=2)` lights a scene, and
+  `ambient_intensity` and `emissive_strength` are stated as many times less. A `background` that
   is a colour and what is `unlit` keep their colours, but with a `bloom`, when
   the whole frame goes through the `tonemap`.
   `tonemap` is the curve that brings light brighter than white into range:
@@ -2771,16 +2790,16 @@ it is made as one of any dataclass is, by `dataclasses.replace`:
 ```python
 from dataclasses import replace
 
-from sigil.world import World, box, facing, material, scene, sphere, sun
+from sigil.world import World, box, directional_light, fit_camera, material, scene, sphere
 
 steel = material("#8d949c", metallic=1, roughness=0.35)
 polished = replace(steel, roughness=0.08)
 
 world = World(640, 360)
 world.render(scene(
-    box(1.2, 1.2, 1.2, at=(-1, 0, 0), rotate=(0.3, 0.6, 0), material=steel),
-    sphere(0.7, at=(1, 0, 0), material=polished),
-    sun(), facing(2.6),
+    box(1.2, 1.2, 1.2, position=(-1, 0, 0), rotation=(0.3, 0.6, 0), material=steel),
+    sphere(0.7, position=(1, 0, 0), material=polished),
+    directional_light(), fit_camera(2.6),
 ))
 ```
 
@@ -2788,7 +2807,7 @@ What the variant is given is read and checked as `material()` does it, and
 the rest stays as it was. The type of one is `sigil.world.Material`, for a
 function of a sketch's own that answers a material.
 
-**A texture is where the rest of a sketch comes in.** `texture=` takes
+**A texture is where the rest of a sketch comes in.** `color_texture=` takes
 a maker (a graphics, a page, another world), painted at its own size
 whenever the world is, an `Image`, or `sigil.world.texture(source,
 density=...)`; a bare picture is `texture(picture, width, height)`.
@@ -2796,6 +2815,11 @@ density=...)`; a bare picture is `texture(picture, width, height)`.
 the camera comes close to. `World(width, height, scale=...)` renders at
 `scale` pixels a unit on top of the pixel ratio of whatever shows it, for a
 world shown as a small figure that should stay sharp.
+
+**Alpha is read as `alpha_mode` says**, in glTF's words: `"opaque"`, which is
+what a material is unless told, leaves it unread, `"blend"` shows what is
+behind through it, and `"mask"` cuts the surface away where it is less than
+`alpha_cutoff`, 0.5 unless given.
 
 **A material's maps are drawings too.** `roughness_texture` and
 `metallic_texture` are drawings in which white is fully rough, or fully
@@ -2819,7 +2843,7 @@ Each is the same all over the surface: no drawing says where.
 ```python
 from math import radians
 
-from sigil.world import World, facing, lathe, lumens, material, rect_light, scene, sheet, sphere
+from sigil.world import World, fit_camera, lathe, lumens, material, plane, rect_light, scene, sphere
 
 lacquer = material("#b0243a", roughness=0.7, clearcoat=1, clearcoat_roughness=0.03)
 glass = material(roughness=0, transmission=1, thickness=0.4, ior=1.5,
@@ -2831,15 +2855,15 @@ glaze = material("#15171b", roughness=0.25, specular=0.8, specular_color="#ffcf8
 
 world = World(640, 160)
 world.render(scene(
-    sphere(0.4, at=(-2.5, 0, 0), material=lacquer),
-    sphere(0.4, at=(-1.5, 0, 0), material=glass),
-    sheet(0.8, 0.8, at=(-0.5, 0, 0), material=paper),
-    sphere(0.4, at=(0.5, 0, 0), material=brushed).placed(rotate=(radians(-90), 0, 0)),
-    lathe([(0.1, -0.4), (0.4, -0.1), (0.25, 0.4)], at=(1.5, 0, 0), material=velvet),
-    sphere(0.4, at=(2.5, 0, 0), material=glaze),
-    sheet(7, 2, at=(0, 0, -1), material=material("#335577", unlit=True)),
+    sphere(0.4, position=(-2.5, 0, 0), material=lacquer),
+    sphere(0.4, position=(-1.5, 0, 0), material=glass),
+    plane(0.8, 0.8, position=(-0.5, 0, 0), material=paper),
+    sphere(0.4, position=(0.5, 0, 0), material=brushed).replace(rotation=(radians(-90), 0, 0)),
+    lathe([(0.1, -0.4), (0.4, -0.1), (0.25, 0.4)], position=(1.5, 0, 0), material=velvet),
+    sphere(0.4, position=(2.5, 0, 0), material=glaze),
+    plane(7, 2, position=(0, 0, -1), material=material("#335577", unlit=True)),
     rect_light((0, 2, 3), width=3, height=1, intensity=lumens(5000, 3.6, width=3, height=1)),
-    facing(1.6),
+    fit_camera(1.6),
 ))
 picture = world.image()
 ```
@@ -2873,9 +2897,9 @@ picture = world.image()
 
 `sketches/surface_layers.py` shows each over the call that made it.
 
-**A light can have a size.** `radius=` on a `lamp` or a `spot` is the ball
-its light comes from: a smooth surface mirrors it that large, though dimmer
-than a ball that sends out so much light is, and a matte one is lit as it
+**A light can have a size.** `radius=` on a `point_light` or a `spot_light` is
+the ball its light comes from: a smooth surface mirrors it that large, though
+dimmer than a ball that sends out so much light is, and a matte one is lit as it
 would be without. `rect_light(position, target, width=, height=)` is a
 rectangle that lights from one face, a window or a soft box. Its width lies
 level unless it faces straight up or down, and its `range` is counted from its
@@ -2885,56 +2909,56 @@ face, so `lumens` is given its size as well, and answers the intensity that
 delivers so many lux before its middle:
 
 ```python
-from sigil.world import World, box, camera, lamp, lumens, material, rect_light, scene, sphere, spot
+from sigil.world import World, box, camera, lumens, material, point_light, rect_light, scene, sphere, spot_light
 
 world = World(320, 180)
 world.render(scene(
-    box(7, 0.1, 7, at=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
+    box(7, 0.1, 7, position=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
     sphere(0.75, material=material("#e9e6df", roughness=0.85)),
     rect_light((0, 1.6, -1.8), width=2.4, height=0.5, intensity=lumens(9000, 2.4, width=2.4, height=0.5)),
-    lamp((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
-    spot((2, 3, 2), intensity=lumens(3000, 4), radius=0.2, shadows=True),
+    point_light((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
+    spot_light((2, 3, 2), intensity=lumens(3000, 4), radius=0.2, shadows=True),
     camera((0, 1.2, 4.5)),
 ))
 picture = world.image()
 ```
 
-**What surrounds a scene lights it too.** `ambient` is light from every side,
-in candela per square metre: 80 of white unless given. With an
-`ambient_ground` it is of two colours, `ambient_color` from straight above and
-the ground's from straight below, and a surface is lit by each as far as it
+**What surrounds a scene lights it too.** `ambient_intensity` is light from
+every side, in candela per square metre: 80 of white unless given. With an
+`ambient_ground_color` it is of two colours, `ambient_color` from straight
+above and the ground's from straight below, and a surface is lit by each as far as it
 faces it:
 
 ```python
-from sigil.world import World, facing, material, scene, sphere
+from sigil.world import World, fit_camera, material, scene, sphere
 
 world = World(180, 180)
-world.render(scene(sphere(0.8, material=material(roughness=0.9)), facing(2.0),
-                   ambient=900, ambient_color="#88b4ff", ambient_ground="#7a4a2a"))
+world.render(scene(sphere(0.8, material=material(roughness=0.9)), fit_camera(2.0),
+                   ambient_intensity=900, ambient_color="#88b4ff", ambient_ground_color="#7a4a2a"))
 picture = world.image()
 ```
 
 `environment=` is the surroundings as a drawing: a panorama that lights every
-surface and is what a smooth one mirrors. It takes whatever `texture=` does,
-or `sigil.world.environment(drawing, brightness=, rotation=)`:
+surface and is what a smooth one mirrors. It takes whatever `color_texture=`
+does, or `sigil.world.environment(drawing, intensity=, rotation=)`:
 
 ```python
 from sigil import Gradient, Graphics
-from sigil.world import World, environment, facing, material, scene, sphere
+from sigil.world import World, environment, fit_camera, material, scene, sphere
 
 room = Graphics(1024, 512)
 room.no_stroke()
-room.fill(Gradient.linear(0, 0, 0, 512, [(0, "#1f4f8f"), (0.49, "#f1d9b0"), (0.51, "#6b4a33"), (1, "#3a2a20")]))
+room.fill(Gradient.linear(0, 0, 0, 512, [("#1f4f8f", 0), ("#f1d9b0", 0.49), ("#6b4a33", 0.51), ("#3a2a20", 1)]))
 room.rect(0, 0, 1024, 512)
 room.fill("white")
 room.rect(620, 60, 160, 110)
 
-around = environment(room, brightness=1200, rotation="30deg")
+around = environment(room, intensity=1200, rotation="30deg")
 world = World(320, 180)
 world.render(scene(
-    sphere(0.6, at=(-0.8, 0, 0), material=material(metallic=1, roughness=0.05)),
-    sphere(0.6, at=(0.8, 0, 0), material=material(roughness=0.9)),
-    facing(2.0),
+    sphere(0.6, position=(-0.8, 0, 0), material=material(metallic=1, roughness=0.05)),
+    sphere(0.6, position=(0.8, 0, 0), material=material(roughness=0.9)),
+    fit_camera(2.0),
     environment=around, background=around,
 ))
 picture = world.image()
@@ -2942,8 +2966,8 @@ picture = world.image()
 
 The panorama is everything round a point on one sheet twice as wide as it is
 high, and any other shape is refused with the size to draw. Its middle is what
-is seen looking along -z, as `facing` does, and its top is straight above;
-`rotation` turns it about y, anticlockwise seen from above. `brightness` is
+is seen looking along -z, as `fit_camera` does, and its top is straight above;
+`rotation` turns it about y, anticlockwise seen from above. `intensity` is
 what its white stands for, in candela per square metre, 1000 unless given,
 which at an `exposure` of 1 is about where a white matte surface under a
 white panorama shows as white. Nothing in it is brighter than white: a sun
@@ -2951,16 +2975,16 @@ painted in it lights no more than a white wall and casts no shadows, so give
 the scene a light as well.
 
 An environment takes the place of the ambient light, so one given beside
-`ambient`, `ambient_color` or `ambient_ground` is refused. Given as the
-`background` too, the same panorama is seen where no object is, through the
+`ambient_intensity`, `ambient_color` or `ambient_ground_color` is refused.
+Given as the `background` too, the same panorama is seen where no object is, through the
 `exposure` and the `tonemap` as its reflections are. A panorama given as the
 `background` alone is refused, and so is one that is not the scene's
 `environment`: two compositions that look alike are two panoramas, so make
 one and hand it to both. A camera with no perspective looks one way everywhere, and
 sees a panorama as one flat colour.
 
-`sketches/area_lights.py` shows a rectangle, a lamp with a radius, a sky over
-a ground and an environment, each over the words that light it.
+`sketches/area_lights.py` shows a rectangle, a point light with a radius, a sky
+over a ground and an environment, each over the words that light it.
 
 An object keeps its identity from frame to frame by `key`, or by its
 place among the objects.
@@ -2981,17 +3005,18 @@ A world needs a graphics device.
 ## Solids: `sigil.solids`
 
 A mesh made from a path or from numbers, or read from a file. Each function answers a
-`sigil.world.Mesh`, which `sigil.world.shape` places in a scene:
+`sigil.world.Mesh`, which `sigil.world.model` places in a scene:
 
 ```python
 from sigil import shapes, solids
-from sigil.world import World, facing, material, scene, shape, sun
+from sigil.world import World, directional_light, fit_camera, material, model, scene
 
-star = shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotate=(0.2, 0.5, 0), material=material("gold"))
-vase = shape(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])), at=(2, 0, 0))
+star = model(solids.extrude(shapes.star(), 0.4, bevel_size=0.05), rotation=(0.2, 0.5, 0), material=material("gold"))
+vase = model(solids.lathe(shapes.curve([(0.4, 0.9), (0.7, 0.2), (0.2, -0.6), (0.4, -0.9)])),
+             position=(2, 0, 0))
 
 world = World(640, 360)
-world.render(scene(star, vase, sun(), facing(3)))
+world.render(scene(star, vase, directional_light(), fit_camera(3)))
 ```
 
 - `sigil.solids.extrude(path, depth)` pushes what a path encloses into a
@@ -3003,12 +3028,14 @@ world.render(scene(star, vase, sun(), facing(3)))
   both faces inside the outline and the depth, taking `bevel_thickness`
   of the depth, round in `bevel_segments` steps or with one a chamfer
 - `sigil.solids.lathe(profile)` turns a path drawn to the right of the
-  axis, or pairs of a radius and a height, round y; `start=` and `stop=`
-  turn it part of the way, and a few `segments` give it flat sides
+  axis, or pairs of a radius and a height, round y; `start=` and `end=`
+  turn it part of the way, and a few `segments` give it flat sides.
+  `sigil.world.lathe(profile)` is that mesh as an object already
 - `sigil.solids.superellipsoid(radii, exponent)` is a solid between a ball
   and a box, reaching `radii` from its middle along x, y and z: 2 is an
   ellipsoid, a higher exponent a box with its edges rounded over, and 1 has
-  eight flat faces. `columns` and `rows` are how finely it is drawn
+  eight flat faces. `width_segments` round it and `height_segments` from top
+  to bottom are how finely it is drawn
 - `sigil.solids.read(file)` reads every mesh of a glTF (`.glb`,
   `.gltf`), `.obj`, `.stl` or `.ply` as one, a glTF's where its scene
   places them, and none of their materials or movement. `size=3` centres
@@ -3029,8 +3056,8 @@ leaves some of an extrusion out, so its front wears one material and the
 rest another:
 
 ```python
-page_side = shape(solids.extrude(path, 0.3, parts="front"), material=material(texture=self.page))
-stone_side = shape(solids.extrude(path, 0.3, parts=("sides", "back")), material=material("#d9d0b8"))
+page_side = model(solids.extrude(path, 0.3, parts="front"), material=material(color_texture=self.page))
+stone_side = model(solids.extrude(path, 0.3, parts=("sides", "back")), material=material("#d9d0b8"))
 ```
 
 The same path and settings answer the same mesh, so either call may stand
@@ -3046,16 +3073,16 @@ in the picture a camera takes of it:
 
 ```python
 from sigil import Graphics, curves
-from sigil.world import World, box, facing, material, scene, shape, sun
+from sigil.world import World, box, directional_light, fit_camera, material, model, scene
 
 wire = curves.curve([(-2, 0, 0), (-0.5, 1, 1), (1, -0.6, 0), (2, 0.5, -1)])
-eye = facing(4)
+eye = fit_camera(4)
 
 world = World(640, 360)
 world.render(scene(
-    shape(curves.tube(wire, 0.05), material=material("#8bd0bd")),
-    [box(0.04, 0.3, 0.3, at=place.at, rotate=place.rotate) for place in curves.along(wire, 12)],
-    sun(), eye,
+    model(curves.tube(wire, 0.05), material=material("#8bd0bd")),
+    [box(0.04, 0.3, 0.3, position=place.position, rotation=place.rotation) for place in curves.along(wire, 12)],
+    directional_light(), eye,
 ))
 
 graphics = Graphics(640, 360)                              # the same curve, as a line over the world
@@ -3077,16 +3104,16 @@ graphics.path(curves.project(wire, eye, 640, 360))
 - `sigil.curves.project(curve, camera, width, height)` is the curve as a
   `Path` in a picture of that size, parted where it passes the camera
 
-Both bodies are a `sigil.world.Mesh` for `shape`, and take a `start=` and
+Both bodies are a `sigil.world.Mesh` for `model`, and take a `start=` and
 an `end=` too, so a tube grows along its curve or a banner travels round it.
 
-A place is a `Frame`: `at`, and three ways square to each other, `forward`
-along the curve, `up`, and `side` to the right of both. Its `rotate` turns
-a body's x axis forward, its y up and its z to the side, so a sheet set
+A place is a `Frame`: its `position`, and three ways square to each other,
+`forward` along the curve, `up`, and `right` of both. Its `rotation` turns
+a body's x axis forward, its y up and its z to the right, so a plane set
 there reads along the curve. To turn a body in its frame as well, put it in
-a group: `group(box(1, 1, 1, rotate=(roll, 0, 0)), at=place.at,
-rotate=place.rotate)`. A camera rides a curve by
-`camera(place.at, further.at, up=place.up)`.
+a group: `group(box(1, 1, 1, rotation=(roll, 0, 0)),
+position=place.position, rotation=place.rotation)`. A camera rides a curve by
+`camera(place.position, further.position, up=place.up)`.
 
 Frames start as near to `up=(0, 1, 0)` as they can and turn about the curve
 only as it bends, so nothing flips where it bends the other way, and round
@@ -3109,7 +3136,7 @@ from sigil.compositor import layer, previous, shader, solid, stack
 
     def draw(self):
         head = self.context.canvas
-        head.circle(320, 180, 22)
+        head.circle(320, 180, 11)
         return stack(solid("#0b0e14"), layer(previous(), opacity=0.93),
                      layer(head, blur=14, blend_mode="plus-lighter"), head)
 ```
@@ -3190,11 +3217,11 @@ with it:
 
 ```python
         canvas.fill(marble)
-        canvas.circle(120, 130, 170)          # a shape filled with it
+        canvas.circle(120, 130, 85)           # a shape filled with it
         canvas.rect(230, 50, 150, 160, 24)    # another window onto the same marble
         canvas.no_fill()
         canvas.stroke(marble)
-        canvas.circle(500, 130, 150)          # an outline drawn with it
+        canvas.circle(500, 130, 75)           # an outline drawn with it
         canvas.no_stroke()
         canvas.fill(marble)
         canvas.text("PLAQUE", 40, 320)        # text set in it
@@ -3239,6 +3266,109 @@ needs a device, and painted it is a surface named `composition`,
 `composition 2` and so on, which the frame's transcript shows with its
 size. `previous()` in one is that composition the frame before.
 
+## A video file: `sigil.video`
+
+`sigil.video.Video(path)` is a video file, made in `setup` and kept, whose
+picture is the frame of the sketch's present time. `sigil.video.save`
+writes frames as such a file, so this program needs none to begin with:
+
+```python
+from sigil import Graphics, render_cpu, sketch
+from sigil.elements import box, canvas, image
+from sigil.video import Video, save
+
+def frame(index):
+    drawing = Graphics(160, 90)
+    drawing.clear("#14213d")
+    drawing.no_stroke()
+    drawing.fill("#fca311")
+    drawing.circle(20 + 4 * index, 45, 16)
+    return render_cpu(drawing.finish(), 160, 90)
+
+save((frame(index) for index in range(30)), "ball.mp4", fps=30)
+
+@sketch(size=(640, 360))
+class Plays:
+    def setup(self):
+        self.ball = Video("ball.mp4", loop=True, playback_rate=0.8)
+        return box(
+            image(self.ball, object_fit="cover", width=320, height=360),
+            canvas(self.trail, width=320, height=360),
+            flex_direction="row",
+        )
+
+    def trail(self, graphics):
+        now = self.ball.current_time
+        for index in range(4):
+            graphics.image(self.ball.frame(now - 0.1 * index), 0, 90 * index, 160, 90)
+```
+
+Whatever shows a maker shows a video: a drawing with `image`, at the
+video's own size or stretched to one given, or as a paint; an element or a
+page with their `image`, where `object_fit` is CSS's; a composition; a
+shader, as an input; a world as a material's `color_texture`. One video may
+be shown in all of them at once.
+
+**How it plays is said in the words of a web page's `<video>`.** Unasked it
+starts at the sketch's time zero, runs once and holds its last frame.
+`loop=True` brings it round. `playback_rate` is how many of its seconds
+pass in one of the sketch's, and below 0 it runs backward. `current_time`
+is where in it, in seconds, it stands at the sketch's time zero, and
+`paused=True` keeps it there. All but `paused` may be given another value
+later (`video.current_time = 2.5`), and `video.play()` and `video.pause()`
+be called; a change takes hold in the next frame that shows the video,
+which goes on from where it stands. `video.width` and `video.height` are
+its pixels, `video.duration` its length in seconds, `video.fps` its frames
+a second, and `video.ended` whether it has run to its end.
+
+**`video.frame(time)` is the frame of a time you state**, in seconds of the
+video, whatever the video itself is at. A time past an end is the first or
+the last frame, or comes round where the video loops. Several may be shown
+at once; each time shown together is read by a decoder of its own, up to
+eight, so that all of them play smoothly.
+
+**A still shows exactly the frame of its time**, every run: `render`, a
+plate, `run_to` and `Session.frame` wait until it has been decoded, and
+only the frames that are drawn are. **Live, nothing waits**: `watch`,
+`open` and `repl` wait for the first frame a session shows, and after it
+show the newest one decoded, which is the frame of the present time unless
+the decoder is behind.
+
+The frames stay on the graphics device from the decoder to the frame they
+are shown in, so a video needs one, and a frame that shows one is not
+drawn by `render("cpu")`. The file is opened when the video is made, stays
+open as long as something holds the video, through an edit of a live
+sketch that keeps its state too, and is closed after.
+
+Which files can be read: `.mp4`, `.mov` and `.m4v` on a Mac by the system
+itself, and every other, `.webm` and `.gif` among them, by the program
+`ffmpeg`, as all are on another system. There is nothing to install for
+Python. A file only `ffmpeg` reads is refused where that is missing, with
+how to install it; a file that is not there is a `FileNotFoundError`, and
+one that is no video a `ValueError`.
+
+`sigil.video.save(frames, path, fps=60)` writes images, or the frames
+of a sketch, one after another as one file, and what the path's name ends
+in says which kind: `.mp4`, `.mov` with alpha, `.webm` with alpha, `.gif`.
+Every frame is the size of the first; `size=(width, height)` says it ahead,
+so that what cannot be written is refused before the first frame is made.
+A sketch as it is becomes a video with `sigil.render_video`, and `save`
+takes its frames where something is to be done with them on the way:
+
+```python
+session = Session(Plays)
+save((frame.draw("device") for frame in session.frames(90) if frame.index % 2 == 0), "plays.mp4", fps=30)
+```
+
+Limits: sound is neither read nor written. Of more than eight times of one
+video shown in one frame, a still shows each exactly, by a seek for each
+past the eighth, and a live frame shows some of them as the nearest time
+that is read. A video that runs backward seeks for every frame, so live it
+may show fewer of them. A live
+sketch loaded again for a changed `setup` opens its files again. A file
+replaced while it is open goes on as it was. `save` takes how finely to
+code from the size and the rate of the frames, and has no word for it.
+
 ## Another program's picture: `sigil.guest`
 
 A program on the same machine offers its frames under a name: a second
@@ -3270,9 +3400,9 @@ that has a frame. Whatever shows a maker shows a guest: a drawing with
 `image`, at the guest's own size or stretched to one given, or as a
 paint; a composition, which stretches it over whatever the composition
 is made at; a shader, as an input; a page or a tree with their `image`;
-a world with `texture`. `guest.width` and `guest.height` are the
-picture's pixels, `guest.publication` its name and its program's, and
-`guest.publishing` whether a picture is arriving at all.
+a world as a material's `color_texture`. `guest.width` and
+`guest.height` are the picture's pixels, `guest.publication` its name and
+its program's, and `guest.publishing` whether a picture is arriving at all.
 
 The frame stays on the graphics device from the program that drew it to
 the frame it is shown in. It is copied there once for each frame that
@@ -3392,7 +3522,7 @@ from sigil import Graphics, Path, arrange
 
 graphics = Graphics(400, 300)
 for place in arrange.ring(200, 150, 90, 12):               # twelve round a ring, from twelve o'clock
-    graphics.circle(place.x, place.y, 8)
+    graphics.circle(place.x, place.y, 4)
 
 curve = Path.from_svg("M 30 200 C 110 -60, 210 330, 310 60")
 for place in arrange.along(curve, 14):                     # fourteen along a curve, facing along it
@@ -3409,7 +3539,7 @@ for cell in arrange.cells(20, 20, 360, 260, columns=4, rows=3, gap=10):
   are dealt over
 - `sigil.arrange.ring(x, y, radius, count)` deals them at equal angles,
   clockwise. A radius of `(across, down)` is an ellipse, and `start=` and
-  `stop=` make an arc, with a place at both its ends
+  `end=` make an arc, with a place at both its ends
 - `sigil.arrange.on_path(path, offset_distance)` and
   `sigil.arrange.on_ring(x, y, radius, angle)` answer one place, for a
   thing that travels or a hand on a dial
@@ -3558,7 +3688,7 @@ place = place.step(400, 1 / 60)                                    # in `update`
   and a `total` as `stagger` does
 - `spring(time, start, end)` is where a spring is, let go at time 0, and a
   `Spring` one that keeps its `value` and `velocity` for a target that
-  moves: `step(target, elapsed)` answers the next, a `Spring` too, and one
+  moves: `step(target, delta)` answers the next, a `Spring` too, and one
   long step comes to what many short ones do. Either is said by a
   `stiffness` and a `damping`, or by a `period`, how long one swing takes
   undamped, and a `damping_ratio`, 1 for no overshoot. Damping is 0, a
@@ -3608,7 +3738,8 @@ one index that should differ take a seed each. `random` goes in steps
 with `step=`; to hold a value for a while, draw it for the step the time is
 in, `random(step_index(time, frequency=3))`. A tuple is a place:
 `random((column, row))` is a draw for a cell of a grid, and
-`noise((x, y), 0, 1, octaves=4)` a field, which `noise((x, y, time))` moves.
+`noise((x, y), 0, 1, num_octaves=4)` a field, which `noise((x, y, time))`
+moves.
 `falloff` is a number of 0 or more. For a sequence drawn once in `setup`,
 Python's `random.Random(seed)` serves as well. The waves, `noise`, `random`,
 `hold`, `step_index` and `decay` take a NumPy array and give one back, and
@@ -3628,23 +3759,25 @@ import numpy as np
 from sigil import physics
 
 birds = physics.Points()
-birds.emit(physics.Emitter(at=((0, 640), (0, 360)), speed=120, life=math.inf), 200)
+birds.emit(physics.Emitter(position=((0, 640), (0, 360)), speed=120, lifetime=math.inf), 200)
 sparks = physics.Points()
-mouth = physics.Emitter(at=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300, 420), life=(1, 2), values={"size": (2, 5)})
+mouth = physics.Emitter(position=(320, 340), rate=300, angle=(-1.8, -1.3), speed=(300, 420),
+                        lifetime=(1, 2),
+                        values={"size": (2, 5)})
 cloth = physics.cloth(100, 40, 240, 160, columns=25, rows=17, pins=(0, 12, 24))
 
 for _ in range(60):                                        # what `update` does, once a step of the sketch's clock
-    birds.advance(1 / 60, physics.flock(cohesion=1.2), physics.attract(320, 180, radius=200))
+    birds.step(1 / 60, physics.flock(cohesion=1.2), physics.attract(320, 180, radius=200))
     birds.positions %= (640, 360)                          # out at one side and in at the other
-    sparks.advance(1 / 60, physics.gravity(620), physics.drag(0.3), emitters=[mouth],
-                   constraints=[lambda positions: np.minimum(positions, (math.inf, 350))])
-    cloth.advance(1 / 60, physics.gravity(), physics.drag(1), physics.wind(150))
+    sparks.step(1 / 60, physics.gravity(620), physics.drag(0.3), emitters=[mouth],
+                constraints=[lambda positions: np.minimum(positions, (math.inf, 350))])
+    cloth.step(1 / 60, physics.gravity(), physics.drag(1), physics.wind(150))
 
 threads = cloth.positions[cloth.links]                     # both ends of every link: links × 2 × (x, y)
 ```
 
-`advance` is given the seconds that passed and takes whole steps of the
-points' own `step`, a 120th of a second until given; what is left over
+`step` is given the seconds that passed and takes whole steps of the
+points' own `time_step`, a 120th of a second until given; what is left over
 waits for the next call. So the motion is the same at any frame rate, and
 the same again for the same seeds.
 
@@ -3666,12 +3799,12 @@ point or one for all, and yours stands beside the stock ones:
 for a force of your own between points.
 
 An `Emitter` says how points are born, and each of its numbers may be a
-range `(low, high)` that chance draws between: `at`, `angle`, `speed`,
-`life` and the named `values` a point carries. Given to `advance` it bears
+range `(low, high)` that chance draws between: `position`, `angle`, `speed`,
+`lifetime` and the named `values` a point carries. Given to `step` it bears
 `rate` a second, and `points.emit(emitter, count)` bears a number at once;
-`points.add(positions, velocities, life=, **values)` adds points placed by
-hand. A point is retired at the end of its life, and `points.keep(which)`
-removes by any other rule. `points.progress` is how much of its life each
+`points.add(positions, velocities, lifetime=, **values)` adds points placed by
+hand. A point is retired at the end of its lifetime, and `points.keep(which)`
+removes by any other rule. `points.progress` is how much of its lifetime each
 has lived, `points.values["size"]` what it carries.
 
 `points.connect(first, second, length)` keeps points a length apart, or
@@ -3717,14 +3850,14 @@ the origin and 1 until given; what lies inside them is a share of the
 radius; and angles run clockwise from three o'clock, a number of radians
 or CSS's text, `"45deg"`:
 
-- `regular_polygon(sides)`, and `star(points, inner=)`, whose `waist`
+- `regular_polygon(sides)`, and `star(points, inner_radius=)`, whose `waist`
   bows its sides in
-- `sector(start=, stop=, inner=)`: a disc, a slice of one, a ring with an
-  `inner`, and with an `inner` of 1 the arc alone, open, to stroke or to
+- `sector(start=, end=, inner_radius=)`: a disc, a slice of one, a ring with
+  an `inner_radius`, and with one of 1 the arc alone, open, to stroke or to
   run text along
 - `blob(seed)`, the same for the same seed
 - `spiral(turns)`, evenly spaced, or opening by its `growth`
-- `ticks(count)`, lines to stroke, once round or from `start` to `stop`;
+- `ticks(count)`, lines to stroke, once round or from `start` to `end`;
   long ones among them are a second call with fewer, stroked over it
 - `superellipse(curvature)`, the curve of CSS's `superellipse()`: 1 is a
   circle, 2 a squircle, 0 a diamond. An exponent `n` is `math.log2(n)`
@@ -3736,7 +3869,7 @@ or CSS's text, `"45deg"`:
   a shape to fill
 
 `parametric(at)` is the line a function of one number traces, from
-`start=0` to `stop=math.tau`, straight between its `samples` and closed
+`start=0` to `end=math.tau`, straight between its `samples` and closed
 where it ends as it began.
 
 `rounded(shape, distance)` bends every corner of any shape, from that far
@@ -3765,7 +3898,7 @@ PLATE = functools.partial(shapes.inset, corner_radius=14, corner_shape="bevel")
 
 box(text("Armed"), padding=16, background="#203040", border_shape=PLATE)
 box(width=120, height=80, background="#8bd0bd",
-    border_shape=shapes.inscribed(shapes.sector(start=2.4, stop=7, inner=0.8)))
+    border_shape=shapes.inscribed(shapes.sector(start=2.4, end=7, inner_radius=0.8)))
 box(width=96, height=96, background="#8bd0bd",
     border_shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
 ```
@@ -3842,7 +3975,7 @@ time.
 
 **The hand.** `pressure=`, `speed=`, `tilt=`, `azimuth=` and `twist=` are
 what the hand did: one number for the whole path, or a run of them spread
-evenly along it, or standing at the distances given as `at=`. `seconds=`,
+evenly along it, or standing at the distances given as `at=`. `time=`,
 when the hand was at each of them, stands in the place of `speed=`, which is
 then worked out from it in units a second, starting from rest and smoothed;
 giving both is refused. Where no
@@ -3859,9 +3992,9 @@ the path, `"bristle"`, a number each bristle keeps, or `"random"`, one drawn
 for each dab, over the stretch `over=(0, 1)`. A setting may have several.
 
 `sigil.brush.dabs(path, brush)` answers where the dabs stand as arrays,
-`at`, `rotate`, `scale` and `opacity`, for a sketch that puts something of
-its own there; they are the sketch's to write into. A stroke is one
-operation of the picture however many dabs it has. It needs NumPy
+`position`, `rotate`, `scale` and `opacity`, for a sketch that puts
+something of its own there; they are the sketch's to write into. A stroke is
+one operation of the picture however many dabs it has. It needs NumPy
 (`sketches/brushes.py`).
 
 **Bands, hatching and washes.** Two makers of paths and one more verb:
@@ -3901,8 +4034,8 @@ brush.paint(graphics, brush.hatch(leaf, 9, angle="60deg", jitter=0.2), brush.pen
   what is inside a region that crosses itself, as it does for `hatch`
 
 Limits: a stroke is of one colour. Bristles jump where a path turns a
-sharp corner. The speed is what the sketch says it is or what its `seconds`
-come to, since a path has no time in it. The strokes of a `fill` stop at the
+sharp corner. The speed is what the sketch says it is or what its `time`
+comes to, since a path has no time in it. The strokes of a `fill` stop at the
 outline: none runs past it, as a wash that bleeds does. The lines of a
 `hatch` are straight. The dabs are worked out at every call, so a stroke that does
 not change is drawn once, on a graphics of its own that is then shown. A
@@ -3918,8 +4051,8 @@ and under one another. Each function takes paths and answers a `sigil.Path`:
 from sigil import Graphics, paths, shapes
 
 ring = paths.subtract(shapes.circle(radius=60, x=90, y=90), shapes.circle(radius=44, x=90, y=90))
-badge = paths.unite(ring, shapes.star(5, radius=40, x=90, y=90))
-halo = paths.offset(badge, 8, join="round")
+badge = paths.union(ring, shapes.star(5, radius=40, x=90, y=90))
+halo = paths.offset(badge, 8, linejoin="round")
 
 graphics = Graphics(400, 200)
 graphics.no_stroke()
@@ -3929,12 +4062,12 @@ graphics.fill("#efb87e")
 graphics.path(badge)
 ```
 
-- `sigil.paths.unite(*paths)` is what any of them covers,
+- `sigil.paths.union(*paths)` is what any of them covers,
   `intersect` what all of them do, `subtract(path, *others)` what the first
   covers and no other does, and `exclude` what an odd number covers
 - `sigil.paths.offset(path, distance)` moves the edge of an area outward,
-  or inward when the distance is less than 0. `join=` is `"miter"`,
-  `"round"` or `"bevel"`, as for a stroke, with a `miter_limit`. The time it
+  or inward when the distance is less than 0. `linejoin=` is `"miter"`,
+  `"round"` or `"bevel"`, as for a stroke, with a `miterlimit`. The time it
   takes grows about as the corners do, and an outline of several thousand
   takes longer than a frame, so work that out in `setup`
 - what of a path that crosses itself is inside it is said by
@@ -3953,7 +4086,7 @@ graphics.path(badge)
   the inner one is cut off. What it answers is straight lines, and it
   crosses itself where the path bends more tightly than it is moved
 
-**Weaving.** `sigil.paths.weave(graphics, strands, strokes)` draws paths
+**Weaving.** `sigil.paths.weave(graphics, strands, stroke)` draws paths
 that pass over and under one another where they cross, or where one crosses
 itself:
 
@@ -3961,21 +4094,21 @@ itself:
 from sigil import Graphics, paths, shapes
 
 graphics = Graphics(480, 240)
-band = [("#101820", 22), ("#efb87e", 16)]                      # a dark edge, and the band on it
+band = [("#efb87e", 16), ("#101820", 22)]                      # a band, and a dark edge beneath
 knot = shapes.trochoid(3, 1, 2.2, radius=100, x=120, y=120)
 paths.weave(graphics, [knot], band)
 
 rings = [shapes.circle(radius=52, x=x, y=y) for x, y in ((330, 90), (390, 90), (360, 142))]
-blue = [("#101820", 14), ("#6fa8c9", 9)]
+blue = [("#6fa8c9", 9), ("#101820", 14)]
 paths.weave(graphics, rings, [band, blue, blue], rule=paths.pairs((0, 1), (1, 2), (2, 0)))
 ```
 
-`strokes` is a list of `(paint, width)`, the widest first, for every strand,
-or a list of such lists, one for each. The strands are drawn in the order
-given with the pen's cap and join, and then, wherever one passes over, it is
-drawn again inside the line of the one beneath. Strands may be of different
-widths. Whatever a weave refuses, a stroke or what a rule answers, it refuses
-before it draws anything.
+`stroke` is a list of `(paint, width)`, the first on top and so the widest
+last, for every strand, or a list of such lists, one for each. The strands
+are drawn in the order given with the pen's cap and join, and then, wherever
+one passes over, it is drawn again inside the line of the one beneath.
+Strands may be of different widths. Whatever a weave refuses, a stroke or
+what a rule answers, it refuses before it draws anything.
 
 `rule=` says which passes over:
 
@@ -4093,7 +4226,7 @@ graphics.fill(fills.stripes("gold", "navy", size=6, angle="45deg"))
 graphics.rect(20, 20, 160, 100, 12)
 
 graphics.fill(fills.turbulence("#0b1e26", "#8bd0bd", type="fractalNoise", base_frequency=0.01, num_octaves=4))
-graphics.circle(300, 70, 100)
+graphics.circle(300, 70, 50)
 
 star = shapes.star(radius=50, x=200, y=210)
 graphics.image(fills.distance(star, ("navy", -3), ("gold", -3), ("gold", 0), ("transparent", 20)), 0, 0, 400, 300)
@@ -4148,14 +4281,14 @@ program, so a fill that moves with the clock is compiled once:
 A material's maps are drawings, and `sigil.surface` makes them from the
 drawing the material wears, so it is painted once and lit as more than a
 flat print. `sigil.surface.relief` is the whole of it in one call: a
-material whose drawing stands out of the sheet that wears it.
+material whose drawing stands out of the plane that wears it.
 
 ```python
 from dataclasses import replace
 
 from sigil import Graphics, kit
 from sigil.surface import amount, relief
-from sigil.world import World, facing, scene, sheet
+from sigil.world import World, fit_camera, plane, scene
 
 title = Graphics(480, 240)
 title.fill("#efb87e")
@@ -4167,9 +4300,9 @@ plated = replace(relief(title, background="#6f6a5e"), metallic=1, metallic_textu
 
 world = World(480, 240)
 world.render(scene(
-    sheet(4.8, 2.4, material=plated),
+    plane(4.8, 2.4, material=plated),
     kit.three_point(),
-    facing(2.4),
+    fit_camera(2.4),
 ))
 ```
 
@@ -4213,7 +4346,7 @@ from sigil import Graphics, filters
 
 badge = Graphics(200, 120)
 badge.fill("gold")
-badge.circle(100, 60, 70)
+badge.circle(100, 60, 35)
 
 graphics = Graphics(600, 120)
 graphics.image(filters.blur(badge, 4), 0, 0, 200, 120)
@@ -4274,7 +4407,7 @@ from sigil.elements import linear_gradient
 
 graphics, word, leaf = Graphics(400, 300), Graphics(300, 100), Graphics(24, 24)
 word.text("MASK", 10, 80, font_size=90)
-leaf.circle(12, 12, 16)
+leaf.circle(12, 12, 8)
 
 leaves = Graphics(300, 100)
 leaves.image(fills.tile(leaf, repeat="round"), 0, 0, 300, 100)
@@ -4334,8 +4467,9 @@ another. `sketches/masks_and_tiles.py` shows each.
 ```python
 import sigil
 
-image = sigil.render("sketches/plaque.py", at=2.0)       # a still
+image = sigil.render("sketches/plaque.py", time=2.0)       # a still
 sigil.io.save(image, "plaque.png")
+sigil.render_video("sketches/shadow_play.py", "shadows.mp4", frames=60)   # its first second, as a video
 
 session = sigil.Session(sigil.load("sketches/bounce.py"))
 frame = session.run_to(1.5)                               # a Frame: what the makers made, composed
@@ -4357,6 +4491,30 @@ the first time they are asked for; off it, its pixels and no texture.
 | `live` | the device if there is one, else the fast CPU route | showing frames as they come |
 
 `sigil.has_device()` says whether the machine has a graphics device.
+
+**A sketch as a video.** `sigil.render_video(sketch, path)`, and at the
+command line `sigil render SKETCH -o hello.mp4`, writes the sketch's own
+`duration` at its own `fps`, each frame the sketch at exactly its time
+however long it takes to draw. `frames=` says how many instead, which a
+sketch that states no `duration` needs, `fps=` how many a second, `time`
+where on the sketch's clock the first stands, and `progress_callback=` is a
+function called after each with how many are written and of how many. The
+command has the same words as flags, and on a terminal shows the count
+while it writes. What the name ends in says the kind of file:
+
+| Name | Coding | Where the sketch is clear |
+| --- | --- | --- |
+| `.mp4` | H.264; an even number of pixels each way | black |
+| `.mov` | ProRes 4444, large, for editing | kept |
+| `.webm` | VP9, written by the program `ffmpeg` | kept |
+| `.gif` | 256 colours a frame, at most 50 frames a second, written by `ffmpeg` | kept as seen or not |
+
+A colour other than black is one the sketch draws, as its outermost
+element's `background` or with `canvas.clear(color)`. A size, a rate or a path that cannot serve, and a missing
+`ffmpeg`, are refused before the sketch runs. Where the machine has a
+graphics device every frame is drawn on it unless the target is `cpu`, and
+in an `.mp4` or a `.mov` on a Mac goes from there into the file without
+being read back.
 
 Describing a frame makes many short-lived objects, and Python's garbage
 collector would stop in the middle of one to walk them and find nothing.
@@ -4435,7 +4593,7 @@ sketchbook.keep("dot", source)               # text made on the fly, as a sketch
 [entry.name for entry in sketchbook.entries()]
 
 sigil.load("orbit")                          # a kept name, wherever a file goes
-sigil.render("orbit", at=2.0)
+sigil.render("orbit", time=2.0)
 ```
 
 - `sigil.sketchbook.save(script, name=None, replace=False)` copies a
@@ -4508,10 +4666,10 @@ numbers.
 ## The command line
 
 ```
-python -m sigil render SKETCH [-o OUT] [--at T] [--pixel-ratio R]
+python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still, or a video as OUT ends
                               [--target auto|cpu|device] [--frames N] [--fps F] [--transcript]
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
-                              [--target T] [--pixel-ratio R] [--seconds N] [--until-eof]
+                              [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
 python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
 python -m sigil new   [NAME] [--size WxH] [--replace]
@@ -4521,7 +4679,9 @@ python -m sigil plates PATHS... [--dir DIR] [--update]
 python -m sigil info
 ```
 
-`SKETCH` is a file, a folder holding a file of its own name, or the name
+`render` writes a still, with `--frames` that many numbered ones, and where
+`OUT` ends in `.mp4`, `.mov`, `.webm` or `.gif` a video. `SKETCH` is a file,
+a folder holding a file of its own name, or the name
 of a sketch the sketchbook keeps. `new` with no name makes one from
 today's date, and `list` gives each sketch's name, when it last changed
 and the first line of its docstring. `info` also says whether the page
@@ -4562,23 +4722,24 @@ with what is published on the machine now.
   `border="none"` and one of `border_top=(2, "none", "red")` mount under
   such a layout and paint no border. Until then write `border_style="none"`,
   which is taken.
-- `graphics.glyphs` and `graphics.text_along` fill their letters and pass over
-  the pen's stroke, so with `no_fill` they are in the layout's own colour. They
-  were meant to be drawn in outline then, as `text` is. A test should assert
-  that under `no_fill` and a stroke, `glyphs(layout, [layout.rest(glyph) for
-  glyph in layout.glyphs])` shows what `text(layout, 0, 0)` does. Until then
-  outline a letter with the `stroke=` of a `sigil.glyphs.Piece`.
+- `graphics.glyphs` and `graphics.text_on_path` fill their letters and pass
+  over the pen's stroke, so with `no_fill` they are in the layout's own
+  colour. They were meant to be drawn in outline then, as `text` is. A test
+  should assert that under `no_fill` and a stroke,
+  `glyphs(layout, [layout.rest(glyph) for glyph in layout.glyphs])` shows
+  what `text(layout, 0, 0)` does. Until then outline a letter with the
+  `stroke=` of a `sigil.glyphs.Piece`.
 - `brush.fill` leaves small notches bare along the outline with a broad flat
   tip, whose strokes end square to the tip and not to the outline:
   `brush.fill(graphics, Path.rect(20, 20, 360, 360), brush.nib, size=30)`
   leaves its top left corner bare. It was meant to cover the region. A test
   should assert that every pixel of a region more than one unit inside its
   outline is painted, by `nib` at each `angle` and several sizes.
-- The `period` of `sigil.kit.turntable` is a number of seconds alone, and
+- The `period` of `sigil.kit.orbit_camera` is a number of seconds alone, and
   `"2s"` is Python's own `TypeError`. It was meant to be a length of time as
   the durations of `sigil.motion` are. A test should assert that
-  `turntable(1, period="2s")` is `turntable(1, period=2)`, and `"-2s"` goes
-  the other way round.
+  `orbit_camera(1, period="2s")` is `orbit_camera(1, period=2)`, and `"-2s"`
+  goes the other way round.
 - Some refusals do not say what to write. `sigil.shapes.parametric` raises
   Python's own error for a function that answers no pair; and a
   `corner_radius` of `"max(26px, 4px)"`

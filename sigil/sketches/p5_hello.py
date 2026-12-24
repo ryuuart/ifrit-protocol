@@ -32,5 +32,5 @@ class P5Hello:
         canvas = self.context.canvas
         canvas.no_stroke()
         canvas.fill("rgb(255 120 80)")
-        canvas.circle(self.x, self.y, 40)
+        canvas.circle(self.x, self.y, 20)
         return stack(solid(GROUND), previous().faded(FADE, GROUND), canvas)

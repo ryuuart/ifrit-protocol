@@ -3,13 +3,13 @@ import math
 import pytest
 
 import sigil
-from sigil import Graphics, Session, kit, sketch
+from sigil import Graphics, Path, Session, kit, sketch, solids
 from sigil.page import Page, div, image
 from sigil.compositor import shader, solid, stack
 from sigil.painter import Painter
 from sigil.world import (
-    Mesh, World, bent, box, camera, dodecahedron, facing, group, lamp, lathe, lumens, material, parametric, relief,
-    scene, shape, sheet, sphere, spot, sun, texture, turn,
+    Mesh, World, box, camera, curved_plane, directional_light, dodecahedron, fit_camera, group, heightfield, lathe,
+    lumens, material, model, parametric, plane, point_light, quaternion, scene, sphere, spot_light, texture,
 )
 from sigil.world import scenes, values
 
@@ -17,20 +17,20 @@ from sigil.world import scenes, values
 def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
     page = Graphics(40, 30)
     made = scene(
-        sheet(4, 3, material=material(texture=page), key="card"),
-        [sphere(1, at=(2, 0, 0)), None, sun((0, -1, 0))],
-        lamp((1, 2, 3)),
+        plane(4, 3, material=material(color_texture=page), key="card"),
+        [sphere(1, position=(2, 0, 0)), None, directional_light((0, -1, 0))],
+        point_light((1, 2, 3)),
         camera((0, 1, 8), fov=math.radians(30)),
         background="#102030", bloom=0.2, tonemap="aces",
     )
     assert made._keys == ["card", "#1"]
-    assert [type(light).__name__ for light in made.lights] == ["Sun", "Lamp"]
+    assert [type(light).__name__ for light in made.lights] == ["DirectionalLight", "PointLight"]
     assert made.camera.position == (0.0, 1.0, 8.0)
     assert made.describe().splitlines() == [
         "scene background #102030, ambient #ffffff 80, tonemap aces, bloom 0.2",
         "camera at (0 1 8) toward (0 0 0) fov 30deg",
-        "sun along (0 -1 0) #ffffff 10000 lux",
-        "lamp at (1 2 3) #ffffff 1e+06 lumens",
+        "directional light along (0 -1 0) #ffffff 10000 lux",
+        "point light at (1 2 3) #ffffff 1e+06 lumens",
         "object card: rectangle 4 by 3 at (0 0 0)",
         "  #ffffff, wearing graphics 40 by 30, metallic 0 roughness 0.5",
         "object #1: sphere 1 at (2 0 0)",
@@ -48,7 +48,7 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
     assert lowered["background"] == pytest.approx((16 / 255, 32 / 255, 48 / 255, 1.0))
 
     with pytest.raises(ValueError, match="two objects in the scene are keyed 'a'"):
-        scene(sheet(1, 1, key="a"), sheet(1, 1, key="a"))
+        scene(plane(1, 1, key="a"), plane(1, 1, key="a"))
     with pytest.raises(TypeError, match="made of objects, lights and a camera"):
         scene("page")
     with pytest.raises(ValueError, match="'filmic' is not a tonemap"):
@@ -60,16 +60,16 @@ def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
 
 
 def test_turns_and_shapes_are_what_their_words_say():
-    # A quarter turn about y carries the right of a sheet straight away
+    # A quarter turn about y carries the right of a plane straight away
     # from the viewer; turns about x, y and z are made in that order.
-    x, y, z, w = turn(0, math.pi / 2, 0)
+    x, y, z, w = quaternion(0, math.pi / 2, 0)
     assert (x, y, z, w) == pytest.approx((0, math.sqrt(0.5), 0, math.sqrt(0.5)))
-    assert turn(about=(0, 2, 0), angle=math.pi / 2) == pytest.approx((x, y, z, w))
-    assert turn(math.pi / 2, math.pi / 2, 0) == pytest.approx((0.5, 0.5, -0.5, 0.5))
+    assert quaternion(axis=(0, 2, 0), angle=math.pi / 2) == pytest.approx((x, y, z, w))
+    assert quaternion(math.pi / 2, math.pi / 2, 0) == pytest.approx((0.5, 0.5, -0.5, 0.5))
 
-    # A bent sheet is as wide along its curve as a flat one, and its edges
+    # A curved plane is as wide along its curve as a flat one, and its edges
     # go away from the viewer when the angle is positive.
-    curved = bent(2.0, 1.0, math.pi, columns=8).mesh
+    curved = curved_plane(2.0, 1.0, math.pi, width_segments=8).mesh
     positions, normals, uvs, indices = curved.measures
     assert curved.kind == "triangles" and len(positions) == 18 and len(indices) == 8 * 6
     radius = 2.0 / math.pi
@@ -77,29 +77,30 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert positions[4] == pytest.approx((0.0, 0.5, 0.0))
     assert normals[0] == pytest.approx((-1.0, 0.0, 0.0), abs=1e-9)
     assert uvs[0] == (0.0, 0.0) and uvs[-1] == (1.0, 1.0)
-    assert bent(2.0, 1.0, 0.0).mesh.kind == "rectangle"
+    assert curved_plane(2.0, 1.0, 0.0).mesh.kind == "rectangle"
 
     # A relief with no depth faces the viewer everywhere, and a mesh
     # given without normals faces the way its triangles are wound.
-    positions, normals, _, _ = relief(2, 2, lambda u, v: 0.0, columns=2, rows=2).mesh.measures
+    positions, normals, _, _ = heightfield(2, 2, lambda u, v: 0.0, width_segments=2, height_segments=2).mesh.measures
     assert positions[0] == (-1.0, 1.0, 0.0) and all(normal == pytest.approx((0, 0, 1)) for normal in normals)
     _, normals, _, _ = Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2]).measures
     assert normals == ((0.0, 0.0, 1.0),) * 3
     with pytest.raises(ValueError, match="whole triangles over its 3 points"):
         Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 5])
 
-    # A lathe sweeps its profile about y with the outside away from the
-    # axis; a surface faces the side from which u runs right and v down;
-    # a solid's faces are flat and face outward.
-    positions, normals, uvs, indices = lathe([(1, 0), (1, 2)], segments=4).mesh.measures
-    assert positions[0] == pytest.approx((1, 0, 0)) and positions[1] == pytest.approx((0, 0, 1))
-    assert normals[0] == pytest.approx((1, 0, 0)) and uvs[0] == (0.0, 1.0) and len(indices) == 4 * 6
-    positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), columns=2, rows=2).mesh.measures
+    # A profile turned in a scene is the mesh solids makes of it, a path's as
+    # much as that of pairs; a surface faces the side from which u runs right
+    # and v down; a solid's faces are flat and face outward.
+    for profile in ([(1, 0), (1, 2)], Path.from_svg("M 1 0 L 1 -2")):
+        assert lathe(profile).mesh is solids.lathe(profile)
+        assert lathe(profile, segments=4, position=(1, 0, 0)).mesh is solids.lathe(profile, segments=4)
+    positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), width_segments=2, height_segments=2).mesh.measures
     assert all(normal == pytest.approx((0, 0, 1)) for normal in normals)
-    # Where a side of the sheet is drawn together to a point, as at a ball's
+    # Where a side of the plane is drawn together to a point, as at a ball's
     # poles, the surface still faces away from its middle there.
     ball = parametric(lambda u, v: (math.sin(math.pi * v) * math.sin(math.tau * u), math.cos(math.pi * v),
-                                    math.sin(math.pi * v) * math.cos(math.tau * u)), columns=8, rows=4)
+                                    math.sin(math.pi * v) * math.cos(math.tau * u)), width_segments=8,
+                      height_segments=4)
     positions, normals, _, _ = ball.mesh.measures
     assert all(normal == pytest.approx(point, abs=1e-2) for point, normal in zip(positions, normals))
     positions, normals, _, indices = dodecahedron(1.0).mesh.measures
@@ -108,38 +109,38 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert all(sum(a * b for a, b in zip(point, normal)) > 0.7 for point, normal in zip(positions, normals))
 
     # A group places its objects as one body: scaled, turned, then moved.
-    arm, hand = group(sphere(1, at=(1, 0, 0), key="arm"), box(1, 1, 1, at=(0, 2, 0)),
-                      at=(0, 0, 5), rotate=(0, 0, math.pi / 2), scale=2, key="body")
-    assert arm.at == pytest.approx((0, 2, 5)) and arm.scale == (2.0, 2.0, 2.0) and arm.key == "body/arm"
-    assert hand.at == pytest.approx((-4, 0, 5)) and hand.key == "body/#1"
-    assert hand.rotation == pytest.approx(turn(0, 0, math.pi / 2))
-    moved = arm.placed(at=(1, 1, 1), key="elsewhere")
-    assert (moved.at, moved.key, moved.scale) == ((1.0, 1.0, 1.0), "elsewhere", arm.scale)
+    arm, hand = group(sphere(1, position=(1, 0, 0), key="arm"), box(1, 1, 1, position=(0, 2, 0)),
+                      position=(0, 0, 5), rotation=(0, 0, math.pi / 2), scale=2, key="body")
+    assert arm.position == pytest.approx((0, 2, 5)) and arm.scale == (2.0, 2.0, 2.0) and arm.key == "body/arm"
+    assert hand.position == pytest.approx((-4, 0, 5)) and hand.key == "body/#1"
+    assert hand.rotation == pytest.approx(quaternion(0, 0, math.pi / 2))
+    moved = arm.replace(position=(1, 1, 1), key="elsewhere")
+    assert (moved.position, moved.key, moved.scale) == ((1.0, 1.0, 1.0), "elsewhere", arm.scale)
 
     # A three-point rig is a key in front, a fill across and a light behind.
     key, fill, back = kit.three_point(0.0, "30deg")
     assert key.direction == pytest.approx((0, -0.5, -math.cos(math.radians(30))))
     assert fill.direction[0] < 0 and back.direction[2] > 0
 
-    # A turntable starts in front of what it looks at, goes on to the right
+    # A camera in orbit starts in front of what it looks at, goes on to the right
     # and is back after a period; one turned back goes the other way.
     middle = (1.0, 2.0, 3.0)
     for time, place in ((0, (1, 3, 8)), (1.5, (6, 3, 3)), (3, (1, 3, -2)), (6, (1, 3, 8)), (-1.5, (-4, 3, 3))):
-        seen = kit.turntable(time, 5, 1, period=6, target=middle, fov=0.7)
+        seen = kit.orbit_camera(time, 5, 1, period=6, target=middle, fov=0.7)
         assert (seen.position, seen.target, seen.fov) == (pytest.approx(place), middle, 0.7)
-        assert kit.turntable(-time, 5, 1, period=-6, target=middle).position == pytest.approx(place)
-    assert kit.turntable(0, 5, 1, azimuth="90deg").position == pytest.approx((5, 1, 0))
+        assert kit.orbit_camera(-time, 5, 1, period=-6, target=middle).position == pytest.approx(place)
+    assert kit.orbit_camera(0, 5, 1, azimuth="90deg").position == pytest.approx((5, 1, 0))
     with pytest.raises(ValueError, match="radius is more than 0 units, not 0"):
-        kit.turntable(0, 0)
+        kit.orbit_camera(0, 0)
     with pytest.raises(ValueError, match="number of seconds that is not 0, not 0"):
-        kit.turntable(0, period=0)
-    with pytest.raises(ValueError, match="a turntable's time is a finite number"):
-        kit.turntable(math.nan)
-    with pytest.raises(ValueError, match="a turntable's height is a finite number"):
-        kit.turntable(0, height=math.inf)
+        kit.orbit_camera(0, period=0)
+    with pytest.raises(ValueError, match="an orbit's time is a finite number"):
+        kit.orbit_camera(math.nan)
+    with pytest.raises(ValueError, match="an orbit's height is a finite number"):
+        kit.orbit_camera(0, height=math.inf)
 
     # A camera that faces a height sees exactly that height at its target.
-    seen = facing(4.0, fov=math.radians(90))
+    seen = fit_camera(4.0, fov=math.radians(90))
     assert seen.position == pytest.approx((0.0, 0.0, 2.0))
 
     # An object holds the material it is given, and a plain one of its own where it is given none.
@@ -165,16 +166,16 @@ def test_a_world_wears_another_maker(needs_device):
             canvas.no_stroke()
             canvas.fill("#00ff00")
             canvas.rect(0, 0, 32, 32)
-            self.world.render(flat(sheet(1, 1, material=material(texture=canvas, unlit=True))))
+            self.world.render(flat(plane(1, 1, material=material(color_texture=canvas, unlit=True))))
             return stack(solid("#0000ff"), self.world)
 
     frame = Session(Worn).frame(0.0)
-    # The canvas is on the sheet, so it is not also laid over the frame.
+    # The canvas is on the plane, so it is not also laid over the frame.
     assert str(frame.composition).splitlines() == ["stack", "  solid #0000ffff", "  source world"]
     assert frame.needs_device
     assert "object #0: rectangle 1 by 1" in frame.transcript()
     image = frame.render()
-    # The sheet covers the middle half of the frame with the canvas the
+    # The plane covers the middle half of the frame with the canvas the
     # right way up, and the frame's background shows around it.
     assert image.pixel(22, 22) == (0, 255, 0, 255)
     assert image.pixel(42, 42) == (255, 0, 0, 255)
@@ -195,13 +196,13 @@ def test_a_page_shows_a_world(needs_device, needs_page_engine):
 
         def draw(self):
             self.face.clear("#ff0000")
-            worn = material(texture=self.face, unlit=True)
-            self.world.render(flat(sheet(1, 1, material=worn), background="#000000"))
+            worn = material(color_texture=self.face, unlit=True)
+            self.world.render(flat(plane(1, 1, material=worn), background="#000000"))
             self.page.render(div(image(self.world), padding=16))
             return self.page
 
     image_ = Session(Figure).render(0.0)
-    # The world is a 32 unit figure 16 units in; its sheet fills its middle half.
+    # The world is a 32 unit figure 16 units in; its plane fills its middle half.
     assert image_.pixel(32, 32) == (255, 0, 0, 255)
     assert image_.pixel(18, 18) == (0, 0, 0, 255)
     assert image_.pixel(4, 4) == (0, 0, 0, 0)
@@ -216,7 +217,7 @@ def test_a_maker_that_shows_itself_is_refused(needs_device, needs_page_engine):
 
         def draw(self):
             self.page.render(image(self.world, width=32, height=32))
-            self.world.render(flat(sheet(1, 1, material=material(texture=self.page))))
+            self.world.render(flat(plane(1, 1, material=material(color_texture=self.page))))
             return self.page
 
     with pytest.raises(ValueError, match="shown inside itself"):
@@ -240,7 +241,7 @@ def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(ne
 
         def draw(self):
             moved = self.context.clock.time / 1000
-            self.world.render(flat(shape(mesh, at=(moved, 0, 0), material=material(unlit=True))))
+            self.world.render(flat(model(mesh, position=(moved, 0, 0), material=material(unlit=True))))
             return self.world
 
     session = Session(Shown)
@@ -251,8 +252,8 @@ def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(ne
 
 
 def test_light_falls_on_a_world(needs_device):
-    lit = scene(sphere(0.9), sun((1, 0, -0.3), illuminance=8000), camera(orthographic=2.0),
-                ambient=0.0, background="#000000", tonemap="none")
+    lit = scene(sphere(0.9), directional_light((1, 0, -0.3), intensity=8000), camera(orthographic=2.0),
+                ambient_intensity=0.0, background="#000000", tonemap="none")
     shown = World(64, 64)
     shown.render(lit)
     image = shown.image()
@@ -270,27 +271,27 @@ WHITE = 998 * math.pi
 
 
 def matte(*lights, **settings):
-    """A white matte sheet that fills the frame, under the lights and nothing else."""
-    return flat(sheet(9, 9, material=material(roughness=1.0)), *lights,
-                **{"ambient": 0.0, "background": "#000000", **settings})
+    """A white matte plane that fills the frame, under the lights and nothing else."""
+    return flat(plane(9, 9, material=material(roughness=1.0)), *lights,
+                **{"ambient_intensity": 0.0, "background": "#000000", **settings})
 
 
-def test_a_lamp_reaches_as_far_as_its_range(needs_device):
+def test_a_point_light_reaches_as_far_as_its_range(needs_device):
     shown = World(32, 32)
     far = dict(intensity=0.5 * WHITE * 4 * math.pi * 300 ** 2)
-    shown.render(matte(lamp((0, 0, 300), **far)))
+    shown.render(matte(point_light((0, 0, 300), **far)))
     assert light(shown.image(), 16, 16) == pytest.approx(0.5, abs=0.03)
-    shown.render(matte(lamp((0, 0, 300), range=200, **far)))
+    shown.render(matte(point_light((0, 0, 300), range=200, **far)))
     assert light(shown.image(), 16, 16) == 0
-    assert spot(range=9).describe().endswith("lumens reaching 9 whole within 24deg and gone by 30deg")
-    assert "reaching" not in spot().describe()
-    assert lamp(range=math.inf) == lamp(range=None)
+    assert spot_light(range=9).describe().endswith("lumens reaching 9 whole within 24deg and gone by 30deg")
+    assert "reaching" not in spot_light().describe()
+    assert point_light(range=math.inf) == point_light(range=None)
     with pytest.raises(ValueError, match="a light's range is more than 0, or None"):
-        lamp(range=0)
+        point_light(range=0)
 
 
 def test_a_camera_whose_lens_or_depth_shows_nothing_is_refused_by_name():
-    for made in (camera, lambda **given: facing(2, **given), lambda **given: kit.turntable(0, **given)):
+    for made in (camera, lambda **given: fit_camera(2, **given), lambda **given: kit.orbit_camera(0, **given)):
         for far in (0, -1, math.nan, math.inf):
             with pytest.raises(ValueError, match="a camera's far is a finite number of more than 0"):
                 made(far=far)
@@ -308,11 +309,11 @@ def test_a_camera_whose_lens_or_depth_shows_nothing_is_refused_by_name():
 def test_what_lies_past_a_cameras_far_is_lit_as_the_rest_is(needs_device):
     shown = World(32, 32)
     for distance in (500, 3000):
-        lamps = [lamp((0, 0, 100), range=400, intensity=lumens(0.4 * WHITE, 100)),
-                 spot((0, 0, 100), outer_cone_angle=0.5, intensity=lumens(0.4 * WHITE, 100))]
+        lamps = [point_light((0, 0, 100), range=400, intensity=lumens(0.4 * WHITE, 100)),
+                 spot_light((0, 0, 100), outer_cone_angle=0.5, intensity=lumens(0.4 * WHITE, 100))]
         for one in lamps:
             seen = camera((0, 0, distance), fov=2 * math.atan(100 / distance))
-            shown.render(scene(sheet(9e4, 9e4, material=material(roughness=1.0)), one, seen, ambient=0.0,
+            shown.render(scene(plane(9e4, 9e4, material=material(roughness=1.0)), one, seen, ambient_intensity=0.0,
                                background="#000000", tonemap="none"))
             assert light(shown.image(), 16, 16) == pytest.approx(0.4, abs=0.03), (distance, one.describe())
 
@@ -324,33 +325,34 @@ def test_a_light_is_stated_by_what_it_delivers(needs_device):
         shown.render(matte(light_))
         return light(shown.image(), 16, 16)
 
-    # A sun, a lamp and a spot of one illuminance light a surface alike, however far off the last two stand.
-    steady = lit(sun((0, 0, -1), illuminance=0.4 * WHITE))
+    # Lights of every kind that deliver as much light a surface alike, however far off those with a place stand.
+    steady = lit(directional_light((0, 0, -1), intensity=0.4 * WHITE))
     assert steady == pytest.approx(0.4, abs=0.03)
     for distance in (4, 400):
-        assert lit(lamp((0, 0, distance), intensity=lumens(0.4 * WHITE, distance))) == pytest.approx(steady, abs=0.01)
-        narrow = spot((0, 0, distance), outer_cone_angle=0.2, intensity=lumens(0.4 * WHITE, distance))
+        assert lit(point_light((0, 0, distance),
+                               intensity=lumens(0.4 * WHITE, distance))) == pytest.approx(steady, abs=0.01)
+        narrow = spot_light((0, 0, distance), outer_cone_angle=0.2, intensity=lumens(0.4 * WHITE, distance))
         assert lit(narrow) == pytest.approx(steady, abs=0.01)
     with pytest.raises(ValueError, match="more than 0 units away, not 0"):
         lumens(100, 0)
 
 
 def test_a_spots_cone_is_told_by_its_two_angles(needs_device):
-    told = spot(inner_cone_angle="8deg", outer_cone_angle="22deg")
+    told = spot_light(inner_cone_angle="8deg", outer_cone_angle="22deg")
     assert (told.inner_cone_angle, told.outer_cone_angle) == pytest.approx((math.radians(8), math.radians(22)))
     assert told.describe().endswith("whole within 8deg and gone by 22deg")
-    assert spot(outer_cone_angle="0.125turn") == spot(outer_cone_angle=math.pi / 4)
+    assert spot_light(outer_cone_angle="0.125turn") == spot_light(outer_cone_angle=math.pi / 4)
     for refused in (dict(outer_cone_angle=0), dict(outer_cone_angle="90deg"), dict(outer_cone_angle=math.nan),
                     dict(inner_cone_angle=-0.1), dict(inner_cone_angle="31deg"), dict(inner_cone_angle="8")):
         with pytest.raises(ValueError, match=next(iter(refused))):
-            spot(**refused)
+            spot_light(**refused)
 
     # A little off the axis a cone that is whole that far out is as bright as
     # in its middle, and one that softens from its middle on is not.
     shown = World(32, 32)
 
     def off(**cone):
-        shown.render(matte(spot((0, 0, 4), outer_cone_angle=0.2, intensity=lumens(0.5 * WHITE, 4), **cone)))
+        shown.render(matte(spot_light((0, 0, 4), outer_cone_angle=0.2, intensity=lumens(0.5 * WHITE, 4), **cone)))
         return light(shown.image(), 25, 16) / light(shown.image(), 16, 16)
 
     assert off() == pytest.approx(1, abs=0.05) and off(inner_cone_angle=0) < 0.8
@@ -361,11 +363,11 @@ def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
                                                      "exposure 0.5")
     shown = World(32, 32)
     for exposure in (1.0, 0.5, 3.0):
-        shown.render(matte(sun((0, 0, -1), illuminance=0.2 * WHITE), exposure=exposure))
+        shown.render(matte(directional_light((0, 0, -1), intensity=0.2 * WHITE), exposure=exposure))
         assert light(shown.image(), 16, 16) == pytest.approx(0.2 * exposure, abs=0.03)
     # At an exposure of 998 a light of 1 shows a white surface at a part in pi of white.
     for bright in (1, 2):
-        shown.render(matte(lamp((0, 0, 4), intensity=lumens(bright, 4)), exposure=998))
+        shown.render(matte(point_light((0, 0, 4), intensity=lumens(bright, 4)), exposure=998))
         assert light(shown.image(), 16, 16) == pytest.approx(bright / math.pi, abs=0.02)
     for refused in (0, -1, math.inf, math.nan):
         with pytest.raises(ValueError, match="exposure is more than 0"):
@@ -376,7 +378,7 @@ def test_a_tonemap_brings_bright_light_into_range(needs_device):
     # A surface that gives off this much and is lit by nothing shows it as it is, but for the curve.
     given = (1.2, 0.5, 0.125)
     glow = [1.055 * (part / 2) ** (1 / 2.4) - 0.055 for part in given]
-    glowing = sheet(9, 9, material=material("black", emissive=glow, emissive_strength=2, roughness=1.0))
+    glowing = plane(9, 9, material=material("black", emissive=glow, emissive_strength=2, roughness=1.0))
     luminance = 0.2126 * given[0] + 0.7152 * given[1] + 0.0722 * given[2]
     # The neutral curve lets a little go from every colour, brings the brightest part under white and pales the rest.
     peak, pressed = given[0] - 0.04, 1 - 0.24 ** 2 / (given[0] - 0.04 + 0.24 - 0.76)
@@ -389,13 +391,13 @@ def test_a_tonemap_brings_bright_light_into_range(needs_device):
     }
     shown = World(16, 16)
     for tonemap, want in wanted.items():
-        shown.render(scene(glowing, camera(orthographic=2.0), ambient=0.0, tonemap=tonemap))
+        shown.render(scene(glowing, camera(orthographic=2.0), ambient_intensity=0.0, tonemap=tonemap))
         got = [values._linear(part / 255) for part in shown.image().pixel(8, 8)[:3]]
         assert got == pytest.approx(want, abs=0.012), tonemap
 
     # What is not lit is not brought into range, and neither is the background.
     orange = World(16, 16)
-    unlit = sheet(1, 9, at=(0.5, 0, 0), material=material("#ff9433", unlit=True))
+    unlit = plane(1, 9, position=(0.5, 0, 0), material=material("#ff9433", unlit=True))
     for tonemap in scenes.TONEMAPS:
         orange.render(scene(unlit, camera(orthographic=2.0), background="#339966", tonemap=tonemap, exposure=3))
         image_ = orange.image()
@@ -410,14 +412,14 @@ def test_a_surface_is_lit_as_its_drawings_say(needs_device):
     raised.no_stroke()
     raised.fill("#ffffff")
     raised.rect(16, 16, 32, 32)
-    slab = sheet(2, 2, material=material(relief=raised, relief_depth=6, relief_shoulder=8, roughness=1.0))
+    slab = plane(2, 2, material=material(relief=raised, relief_depth=6, relief_shoulder=8, roughness=1.0))
     assert slab.material.describe() == ("#ffffff, metallic 0 roughness 1, raised 6 where graphics 64 by 64 is white, "
                                         "over a shoulder of 8")
     shown = World(64, 64)
 
     def lit(direction):
-        shown.render(scene(slab, sun(direction, illuminance=1500), camera(orthographic=2.0), ambient=0.0,
-                           background="#000000", tonemap="none"))
+        shown.render(scene(slab, directional_light(direction, intensity=1500), camera(orthographic=2.0),
+                           ambient_intensity=0.0, background="#000000", tonemap="none"))
         return shown.image()
 
     from_left, from_above = lit((1, 0, -1)), lit((0, -1, -1))
@@ -431,11 +433,11 @@ def test_a_surface_is_lit_as_its_drawings_say(needs_device):
     metal.no_stroke()
     metal.fill("#ffffff")
     metal.rect(0, 0, 1, 2)
-    plated = sheet(2, 2, material=material(metallic_texture=metal, roughness=1.0))
+    plated = plane(2, 2, material=material(metallic_texture=metal, roughness=1.0))
     assert plated.material.metallic == 1.0
     shown = World(64, 64)
-    shown.render(scene(plated, sun((0, 0, -1), illuminance=1500), camera(orthographic=2.0), ambient=0.0,
-                       background="#000000", tonemap="none"))
+    shown.render(scene(plated, directional_light((0, 0, -1), intensity=1500), camera(orthographic=2.0),
+                       ambient_intensity=0.0, background="#000000", tonemap="none"))
     image = shown.image()
     assert image.pixel(56, 32)[0] > image.pixel(8, 32)[0] + 25
 
@@ -453,12 +455,12 @@ def test_one_drawing_may_be_a_colour_and_the_way_a_surface_faces(needs_device):
 
     def seen(**look):
         shown = World(32, 32)
-        shown.render(scene(sheet(2, 2, material=material(roughness=1, **look)), camera(orthographic=2.0),
+        shown.render(scene(plane(2, 2, material=material(roughness=1, **look)), camera(orthographic=2.0),
                            tonemap="none", environment=level))
         return shown.image().pixel(16, 16)
 
     # It says that the surface faces the way it does, so what is worn beside it is lit as it was.
-    for look in ({}, {"texture": level}):
+    for look in ({}, {"color_texture": level}):
         plain = seen(**look)
         assert max(plain) > 60
         assert seen(normal_texture=level, **look) == pytest.approx(plain, abs=2)
@@ -468,7 +470,7 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     worn = Graphics(16, 16)
     worn.clear("#00ff00")
     shown = World(32, 32)
-    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#000000"))
+    shown.render(flat(plane(1, 1, material=material(color_texture=worn, unlit=True)), background="#000000"))
     assert shown.image().pixel(16, 16) == (0, 255, 0, 255)
     # Drawing further on the same graphics shows the next time the world is.
     worn.fill("#ff00ff")
@@ -480,18 +482,18 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     for colour, pixel in (("#ff00ff", (255, 0, 255, 255)), ("#00ffff", (0, 255, 255, 255))):
         other = Graphics(16, 16)
         other.clear(colour)
-        shown.render(flat(sheet(1, 1, material=material(texture=other, unlit=True)), background="#000000"))
+        shown.render(flat(plane(1, 1, material=material(color_texture=other, unlit=True)), background="#000000"))
         assert shown.image().pixel(16, 16) == pixel
-    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#000000"))
+    shown.render(flat(plane(1, 1, material=material(color_texture=worn, unlit=True)), background="#000000"))
 
     # The scene around a drawing changes while the drawing stays, and the
     # same scene asked for again is the same frame.
     assert shown.image().pixel(1, 1) == (0, 0, 0, 255)
-    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#ff0000"))
+    shown.render(flat(plane(1, 1, material=material(color_texture=worn, unlit=True)), background="#ff0000"))
     assert shown.image().pixel(1, 1) == (255, 0, 0, 255)
     assert shown.image().pixel(1, 1) == (255, 0, 0, 255)
     assert shown.image().pixel(16, 16) == (255, 0, 255, 255)
-    shown.render(flat(sheet(1, 1, material=material(texture=worn, unlit=True)), background="#000000"))
+    shown.render(flat(plane(1, 1, material=material(color_texture=worn, unlit=True)), background="#000000"))
 
     # A composition a drawing shows is a texture of the same device, so a
     # world wears a drawing that shows one: here a shader's two halves.
@@ -506,14 +508,14 @@ def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     sized.image(shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(frame.resolution.x / 255.0, 0.0, 0.0, 1.0); }"),
                 0, 0, 16, 16)
     fine = World(32, 32)
-    fine.render(flat(sheet(1, 1, material=material(texture=texture(sized, density=2), unlit=True)),
+    fine.render(flat(plane(1, 1, material=material(color_texture=texture(sized, density=2), unlit=True)),
                      background="#000000"))
     assert fine.image().pixel(16, 16) == (32, 0, 0, 255)
 
     # A world worn by a world is one too, and a density is pixels a unit
     # of the texture, which changes how fine it is and not where it lies.
     outer = World(32, 32)
-    outer.render(flat(sheet(2, 2, material=material(texture=texture(shown, density=2), unlit=True))))
+    outer.render(flat(plane(2, 2, material=material(color_texture=texture(shown, density=2), unlit=True))))
     image = outer.image()
     assert image.pixel(12, 16) == (255, 255, 0, 255)
     assert image.pixel(20, 16) == (0, 0, 255, 255)

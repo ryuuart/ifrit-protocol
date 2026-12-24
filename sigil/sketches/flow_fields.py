@@ -86,7 +86,7 @@ def samples(places, length, weight, ink):
     graphics = Graphics(WIDTH, HEIGHT)
     graphics.clear("black")
     graphics.stroke(ink)
-    graphics.stroke_weight(weight)
+    graphics.stroke_width(weight)
     for start, end in zip(places, places + flow(places) * length):
         graphics.line(*start, *end)
     return graphics
@@ -105,21 +105,21 @@ def streamlines(graphics, time):
     graphics.no_fill()
     noise = turbulence(type="fractalNoise", base_frequency=0.01375, num_octaves=4, seed=23, x=-16.4 * time)
     graphics.stroke(shader(INK, noise, time=time))
-    graphics.stroke_weight(3)
-    graphics.stroke_cap("round")
-    graphics.stroke_join("round")
+    graphics.stroke_width(3)
+    graphics.stroke_linecap("round")
+    graphics.stroke_linejoin("round")
     for line in np.stack(walk[:-1], axis=1):
         with graphics.layer(blend_mode="plus-lighter"):  # light over light: lines are brighter where they cross
             graphics.polygon(line.tolist(), closed=False)
 
     graphics.no_stroke()
     for index in seed[::8].tolist():
-        size = 12 + 3 * math.sin(time * 1.6 + index)
+        radius = 6 + 1.5 * math.sin(time * 1.6 + index)
         with graphics.state(), graphics.layer(blend_mode="plus-lighter"):
             graphics.translate(*walk[-1][index])
-            graphics.fill(Gradient.radial(-0.16 * size, -0.2 * size, 0.46 * size, [
-                (0, "rgb(255 255 224)"), (0.32, "rgb(77 240 255 / 0.96)"), (1, "rgb(46 20 107 / 0)")]))
-            graphics.circle(0, 0, size)
+            graphics.fill(Gradient.radial(-0.32 * radius, -0.4 * radius, 0.92 * radius, [
+                ("rgb(255 255 224)", 0), ("rgb(77 240 255 / 0.96)", 0.32), ("rgb(46 20 107 / 0)", 1)]))
+            graphics.circle(0, 0, radius)
 
 
 class Deposit:
@@ -127,7 +127,7 @@ class Deposit:
 
     def __init__(self):
         self.chance = np.random.default_rng(7)
-        self.particles = physics.Points(np.zeros((RIBBONS * BRISTLES, 2)), step=1 / 60)
+        self.particles = physics.Points(np.zeros((RIBBONS * BRISTLES, 2)), time_step=1 / 60)
         self.marks = []  # the steps taken since the last frame shown
         self.wet = Graphics(WIDTH, HEIGHT)
         for ribbon in range(RIBBONS):
@@ -141,10 +141,10 @@ class Deposit:
             [x + chance.uniform(-3, 3, BRISTLES), chance.uniform(20, HEIGHT - 20) + beside])
         self.particles.velocities[bristles] = np.column_stack([chance.uniform(70, 100, BRISTLES), np.zeros(BRISTLES)])
 
-    def advance(self, seconds):
+    def step(self, delta):
         before = self.particles.positions.copy()
-        self.particles.advance(seconds, lambda positions, velocities: 80 * flow(positions),
-                               physics.gravity(0, x=70), physics.drag(1))
+        self.particles.step(delta, lambda positions, velocities: 80 * flow(positions),
+                            physics.gravity(0, x=70), physics.drag(1))
         # A hair is missing now and then, which is what makes a bundle a brush.
         for index in np.flatnonzero(self.chance.random(len(before)) > 0.055).tolist():
             self.marks.append((index, *before[index], *self.particles.positions[index]))
@@ -156,12 +156,12 @@ class Deposit:
     def picture(self):
         """The paper as it was with the new steps on it: a wide wet pass, and a narrow dry one over it."""
         self.wet.clear()
-        self.wet.stroke_cap("round")
+        self.wet.stroke_linecap("round")
         for wider, opacity in ((4.6, 0.05), (1, 0.42)):
             for index, *ends in self.marks:
                 ribbon, bristle = divmod(index, BRISTLES)
                 self.wet.stroke(color.with_alpha(PIGMENTS[ribbon % len(PIGMENTS)], opacity))
-                self.wet.stroke_weight((0.6, 1.2)[bristle % 2] * wider)
+                self.wet.stroke_width((0.6, 1.2)[bristle % 2] * wider)
                 self.wet.line(*ends)
         self.marks.clear()
         return stack(PAPER, previous(), layer(self.wet, blend_mode="multiply"))
@@ -179,7 +179,7 @@ class FlowFields:
         self.deposit = Deposit()
 
     def update(self):
-        self.deposit.advance(self.context.clock.delta)
+        self.deposit.step(self.context.clock.delta)
 
     def draw(self):
         def panel(shown, label, code, caption):
@@ -198,7 +198,7 @@ class FlowFields:
                       "Each line keeps stepping along the heading; the ink's noise child and clock move the colour, "
                       "not the paths."),
                 panel(image(self.deposit.picture(), width=WIDTH, height=HEIGHT),
-                      "PARTICLES ON A KEPT CANVAS", "physics.Points.advance() · previous()",
+                      "PARTICLES ON A KEPT CANVAS", "physics.Points.step() · previous()",
                       "Bundles of particles pushed by the same field, stepped at a fixed rate, each step laid on a "
                       "canvas that is never cleared."),
             ), note="The heading taken as the way to go next"),

@@ -33,7 +33,7 @@ STYLESHEET = [
 
 
 def ramp(left, width):
-    return Gradient.linear(left, 0, left + width, 0, [(0, RAMP[0]), (0.5, RAMP[1]), (1, RAMP[2])])
+    return Gradient.linear(left, 0, left + width, 0, [(RAMP[0], 0), (RAMP[1], 0.5), (RAMP[2], 1)])
 
 
 # A box is where it begins and how wide it is, from the left of the element painted.

@@ -92,18 +92,18 @@ impl Settings {
 }
 
 /// What was observed along a path: the pressure, speed, tilt, azimuth,
-/// twist and seconds, and the distances they stand at.
+/// twist and time, and the distances they stand at.
 type Hand = [PyBuffer<f64>; 7];
 
 fn stroke(py: Python<'_>, hand: Hand, seed: u64, part: (f64, f64)) -> PyResult<Stroke> {
-    let [pressure, speed, tilt, azimuth, twist, seconds, at] = hand;
+    let [pressure, speed, tilt, azimuth, twist, time, at] = hand;
     Ok(Stroke {
         pressure: pressure.to_vec(py)?,
         speed: speed.to_vec(py)?,
         tilt: tilt.to_vec(py)?,
         azimuth: azimuth.to_vec(py)?,
         twist: twist.to_vec(py)?,
-        seconds: seconds.to_vec(py)?,
+        time: time.to_vec(py)?,
         at: at.to_vec(py)?,
         seed,
         part,
@@ -128,7 +128,7 @@ pub(crate) fn check_brush(brush: Settings) -> PyResult<()> {
 /// floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
 /// opacity. `brush` is a `sigil.brush.Brush`, read by its attributes, and
 /// `hand` is what was observed along the path, as buffers of 64-bit floats:
-/// the pressure, speed, tilt, azimuth, twist and seconds, and the distances
+/// the pressure, speed, tilt, azimuth, twist and time, and the distances
 /// they stand at. An empty one was not observed.
 #[pyfunction]
 pub(crate) fn lay_dabs<'py>(

@@ -56,8 +56,8 @@ def together(*paths: Path) -> Path:
 
 CLOSED = {
     "disc": shapes.circle(), "star": shapes.star(), "round star": shapes.star(5, corner_radius=0.08),
-    "ring": shapes.sector(inner=0.6), "part of a ring": shapes.sector(stop=1, inner=0.6), "blob": shapes.blob(3),
-    "scooped": shapes.inset(3, 2, corner_radius=0.3, corner_shape="scoop"),
+    "ring": shapes.sector(inner_radius=0.6), "part of a ring": shapes.sector(end=1, inner_radius=0.6),
+    "blob": shapes.blob(3), "scooped": shapes.inset(3, 2, corner_radius=0.3, corner_shape="scoop"),
     "letters": text.layout("Rag 8%", font_size=2).outline(),
 }
 
@@ -218,8 +218,8 @@ def test_a_profile_turned_is_the_solid_it_draws_from_whichever_end():
             assert lit_from_outside(mesh), name
 
 
-def test_a_part_of_a_turn_runs_from_start_to_stop():
-    quarter = solids.lathe([(2, 0), (2, 1)], start=0, stop="90deg")
+def test_a_part_of_a_turn_runs_from_start_to_end():
+    quarter = solids.lathe([(2, 0), (2, 1)], start=0, end="90deg")
     assert bounds(quarter) == pytest.approx([0, 0, 0, 2, 1, 2], abs=1e-6)
     corners, _, uvs = (lane.reshape(-1, lane.shape[-1]) for lane in triangles(quarter))
     assert uvs[:, 0] == pytest.approx(numpy.arctan2(corners[:, 0], corners[:, 2]) / (math.pi / 2), abs=1e-6)
@@ -247,7 +247,7 @@ def test_a_turn_of_few_segments_has_flat_sides():
 def test_a_superellipsoid_is_a_ball_an_eight_sided_solid_or_a_box_rounded_over():
     # Of its three exponents that have a volume in few words: a ball, eight flat faces, and nearly the whole box.
     for exponent, size in ((2, 4 / 3 * math.pi), (1, 4 / 3), (40, 8)):
-        solid = solids.superellipsoid((2, 3, 5), exponent, columns=96, rows=64)
+        solid = solids.superellipsoid((2, 3, 5), exponent, width_segments=96, height_segments=64)
         assert volume(solid) == pytest.approx(size * 30, rel=0.01)
         assert gaps(solid) == 0
         assert bounds(solid) == pytest.approx([-2, -3, -5, 2, 3, 5])
@@ -267,7 +267,7 @@ def test_a_superellipsoid_is_a_ball_an_eight_sided_solid_or_a_box_rounded_over()
         (dict(radii=(1, 1)), TypeError, "three numbers, along x, y and z"),
         (dict(radii=(1, 0, 1)), ValueError, "'radii' are more than 0"),
         (dict(radii=(1, 1, 1), exponent=0.5), ValueError, "'exponent' is at least 1"),
-        (dict(radii=(1, 1, 1), columns=2), ValueError, "'columns' is at least 3"),
+        (dict(radii=(1, 1, 1), width_segments=2), ValueError, "'width_segments' is at least 3"),
     ):
         with pytest.raises(problem, match=said):
             solids.superellipsoid(**refused)
@@ -433,5 +433,5 @@ def test_a_mesh_with_no_normals_is_smooth_up_to_the_crease(tmp_path):
 
 
 def test_a_superellipsoid_of_more_faces_than_one_call_makes_is_refused():
-    with pytest.raises(ValueError, match="'columns' times 'rows' is at most 1000000"):
-        solids.superellipsoid((1, 1, 1), columns=100_000, rows=11)
+    with pytest.raises(ValueError, match="'width_segments' times 'height_segments' is at most 1000000"):
+        solids.superellipsoid((1, 1, 1), width_segments=100_000, height_segments=11)

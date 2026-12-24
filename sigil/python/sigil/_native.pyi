@@ -16,8 +16,8 @@ _NamedSurface: TypeAlias = tuple[str, float, float]
 _Paint: TypeAlias = _Color | Gradient | Image | Pattern | _NamedSurface
 # The six coefficients of an affine transform, in the order of CSS's matrix().
 _Transform: TypeAlias = Sequence[float]
-# A gradient's stop: where it stands from 0 to 1, and its colour.
-_Stop: TypeAlias = tuple[float, _Color]
+# A gradient's stop: its colour, and where it stands from 0 to 1.
+_Stop: TypeAlias = tuple[_Color, float]
 # Top, right, bottom and left, or x, y, width and height.
 _Four: TypeAlias = tuple[float, float, float, float]
 # A corner's radius, or its radii across and down.
@@ -92,7 +92,7 @@ def lay_dabs(path: Path, brush: object, hand: Sequence[Buffer], seed: int,
     floats: `(x, y)` a dab, a turn in radians, `(across, down)` and an
     opacity. `brush` is a `sigil.brush.Brush`, read by its attributes, and
     `hand` is what was observed along the path, as buffers of 64-bit floats:
-    the pressure, speed, tilt, azimuth, twist and seconds, and the distances
+    the pressure, speed, tilt, azimuth, twist and time, and the distances
     they stand at. An empty one was not observed.
     """
 
@@ -115,7 +115,7 @@ def combine_paths(operation: str, paths: Sequence[tuple[Path, bool]]) -> Path:
     read by the even-odd rule where the flag beside it says so.
     """
 
-def offset_path(path: Path, distance: float, even_odd: bool, join: str, miter_limit: float) -> Path:
+def offset_path(path: Path, distance: float, even_odd: bool, linejoin: str, miterlimit: float) -> Path:
     """The path round the area `path` fills, its edge moved outward by `distance`."""
 
 def displace_path(path: Path, across: Sequence[float]) -> Path:
@@ -484,12 +484,12 @@ class Page:
     def set_canvas(self, node: int, picture: Picture) -> None: ...
     def query(self, selector: str) -> int | None: ...
     def query_all(self, selector: str) -> list[int]: ...
-    def update(self, seconds: float) -> None:
-        """Resolves styles and layout as of `seconds` on the caller's clock."""
+    def update(self, time: float) -> None:
+        """Resolves styles and layout as of `time`, in seconds on the caller's clock."""
 
     def is_animating(self) -> bool: ...
     def bounds(self, node: int) -> tuple[float, float, float, float] | None:
-        """An element's border box as `(left, top, right, bottom)`."""
+        """An element's border box as `(x, y, width, height)`."""
 
     def style(self, node: int, property: str) -> str:
         """The value a property resolved to on an element, as CSS text."""
@@ -510,7 +510,7 @@ class Gradient:
     def linear(x0: float, y0: float, x1: float, y1: float, stops: Sequence[_Stop], *,
                spread_method: str = "pad") -> Gradient:
         """Colours along the line from `(x0, y0)` to `(x1, y1)`. Each stop is
-        `(offset, colour)` with the offset from 0 to 1.
+        `(colour, offset)` with the offset from 0 to 1.
         """
 
     @staticmethod
@@ -524,7 +524,7 @@ class Gradient:
         """
 
     @staticmethod
-    def sweep(x: float, y: float, start: float, end: float, stops: Sequence[_Stop], *,
+    def conic(x: float, y: float, start: float, end: float, stops: Sequence[_Stop], *,
               spread_method: str = "pad") -> Gradient:
         """Colours around a centre from the angle `start` to `end`, in radians
         clockwise from the x axis, as a canvas's conic gradient counts them.
@@ -624,11 +624,11 @@ class Path:
     def to_svg(self) -> str: ...
     def move_to(self, x: float, y: float) -> None: ...
     def line_to(self, x: float, y: float) -> None: ...
-    def quad_to(self, cx: float, cy: float, x: float, y: float) -> None: ...
-    def curve_to(self, c1x: float, c1y: float, c2x: float, c2y: float, x: float, y: float) -> None: ...
+    def quadratic_curve_to(self, cx: float, cy: float, x: float, y: float) -> None: ...
+    def bezier_curve_to(self, c1x: float, c1y: float, c2x: float, c2y: float, x: float, y: float) -> None: ...
     def close(self) -> None: ...
     def bounds(self) -> tuple[float, float, float, float]:
-        """The path's bounding box as `(left, top, right, bottom)`."""
+        """The path's bounding box as `(x, y, width, height)`."""
 
     def transformed(self, transform: _Transform) -> Path: ...
     def reversed(self) -> Path:
@@ -672,12 +672,13 @@ class Path:
         was drawn; a hole counts against the subpath that holds it.
         """
 
-    def sample(self, distance: float) -> tuple[float, float, float]:
+    def point_at_length(self, distance: float) -> tuple[float, float, float]:
         """The point `distance` along the path and the direction the path is
-        heading there, as `(x, y, angle)` with the angle in radians. A
-        distance before the start or past the end is held at that end. Where
-        a segment goes nowhere the heading is that of the nearest that does,
-        and 0 on a path that goes nowhere at all.
+        heading there, as `(x, y, angle)` with the angle in radians, where
+        SVG's `getPointAtLength` answers the point alone. A distance before
+        the start or past the end is held at that end. Where a segment goes
+        nowhere the heading is that of the nearest that does, and 0 on a path
+        that goes nowhere at all.
         """
 
     def contains(self, x: float, y: float, fill_rule: str = "nonzero") -> bool:
@@ -688,8 +689,8 @@ class Path:
 
     def nearest(self, x: float, y: float) -> tuple[float, float, float, float]:
         """The place on the path nearest to `(x, y)`, as `(x, y, distance,
-        gap)`: how far along the path it is, as `sample` counts it, and how
-        far from the point given.
+        gap)`: how far along the path it is, as `point_at_length` counts it,
+        and how far from the point given.
         """
 
     def __eq__(self, other: object, /) -> bool: ...
@@ -711,13 +712,14 @@ class Picture:
     def fill(self, path: Path, paint: _Paint, transform: _Transform | None = None, even_odd: bool = False,
              paint_transform: _Transform | None = None) -> None: ...
     def stroke(self, path: Path, paint: _Paint, width: float = 1.0, transform: _Transform | None = None,
-               cap: str = "butt", join: str = "miter", miter_limit: float = 4.0, dash: Sequence[float] | None = None,
-               dash_offset: float = 0.0, paint_transform: _Transform | None = None) -> None: ...
+               linecap: str = "butt", linejoin: str = "miter", miterlimit: float = 4.0,
+               dasharray: Sequence[float] | None = None, dashoffset: float = 0.0,
+               paint_transform: _Transform | None = None) -> None: ...
     def image(self, image: Image, transform: _Transform | None = None, opacity: float = 1.0,
-              source: Sequence[float] | None = None, image_rendering: str = "auto") -> None:
+              source_rect: Sequence[float] | None = None, image_rendering: str = "auto") -> None:
         """An image with its top-left corner on the origin, one pixel a unit,
-        or the part of it inside `source`, `(x, y, width, height)` in its
-        pixels, with that rectangle's top-left corner there.
+        or the part of it inside `source_rect`, `(x, y, width, height)` in
+        its pixels, with that rectangle's top-left corner there.
         """
 
     def instances(self, mark: Picture, places: Buffer, transform: _Transform | None = None,
@@ -771,8 +773,9 @@ class Picture:
              blend_mode: str = "normal", blur: float | None = None,
              shadow: tuple[float, float, float, _Color] | None = None, even_odd: bool = False) -> None:
         """Opens a layer: what is drawn until the matching `pop` is drawn apart
-        and composited as one. `shadow` is
-        `(dx, dy, std_deviation, colour)`. The clip is filled by the non-zero
+        and composited as one. `blur` is the standard deviation of a Gaussian,
+        and `shadow` is `(x, y, blur, colour)` as CSS writes a shadow, whose
+        blur is twice that deviation. The clip is filled by the non-zero
         rule, or with `even_odd` by that one.
         """
 
@@ -781,11 +784,12 @@ class Picture:
         """Records another picture inside this one, under `transform`."""
 
     def ink_bounds(self) -> tuple[float, float, float, float] | None:
-        """A rectangle `(left, top, right, bottom)` in the picture's units
+        """A rectangle `(x, y, width, height)` in the picture's units
         outside which drawing it changes no pixel, at any scale, or `None`
-        when it changes none. It may be larger than the ink, never smaller;
-        a side is infinite where the picture can change pixels without
-        bound. Worked out once, and kept until the picture changes.
+        when it changes none. It may be larger than the ink, never smaller.
+        Where the picture can change pixels without bound the width and the
+        height are infinite, and all of that way is within it whatever `x`
+        and `y` are. Worked out once, and kept until the picture changes.
         """
 
     def alone(self, scale: float) -> tuple[int, int, int, int, int, float] | None:
@@ -875,6 +879,96 @@ class SyphonReader:
         its main thread's run loop, which `Syphon.turn()` turns; where
         there is no Syphon there are none.
         """
+
+@final
+class Video:
+    """An open video file, whose frames are textures on the graphics device."""
+    def __new__(cls, device: Device, path: str | PathLike[str]) -> Video: ...
+    @property
+    def width(self) -> int:
+        """How many pixels across it is shown at."""
+
+    @property
+    def height(self) -> int:
+        """How many pixels down it is shown at."""
+
+    @property
+    def duration(self) -> float:
+        """How long it is, in seconds."""
+
+    @property
+    def frame_rate(self) -> float:
+        """How many frames it has a second, and the mean of that where they
+        are not evenly spaced.
+        """
+
+    def set_looping(self, looping: bool) -> None:
+        """Whether the start of the file is read ahead when its end is near."""
+
+    def frame(self, turn: int, time: float, wait: bool) -> Texture | None:
+        """The frame at `time`, in seconds on the file's timeline. Told to
+        `wait` it is that frame exactly. Otherwise nothing is waited for:
+        it is the newest decoded toward that time, or `None` before any has
+        been. Times asked for under one `turn` are shown together, and each
+        goes forward undisturbed by the others.
+        """
+
+@final
+class Playback:
+    """Where on a video's timeline a moment of a clock falls, in the words of
+    an HTML video element. What is said to it takes hold at the clock it is
+    said at.
+    """
+    def __new__(cls, duration: float) -> Playback: ...
+    def current_time(self, clock: float) -> float:
+        """The time on the video's timeline at `clock`."""
+
+    def within(self, time: float) -> float:
+        """A time that may lie past either end of the video, held there or,
+        where it loops, come round.
+        """
+
+    def ended(self, clock: float) -> bool:
+        """Whether it has run to its end and stands there."""
+
+    def play(self, clock: float) -> None:
+        """Runs on from where it stands, or over again when it has ended."""
+
+    def pause(self, clock: float) -> None:
+        """Stands where it is."""
+
+    def set_current_time(self, clock: float, time: float) -> None:
+        """Goes to `time` on the video's timeline, held between its ends."""
+
+    def set_playback_rate(self, clock: float, rate: float) -> None:
+        """Runs on from where it stands at another rate."""
+
+    def set_looping(self, clock: float, looping: bool) -> None:
+        """Whether it comes round at its ends from `clock` on."""
+
+class MissingProgramError(RuntimeError):
+    """A video is of a kind that one of FFmpeg's programs reads or writes, and it could not be started."""
+
+@final
+class VideoWriter:
+    """A video file being written, frame after frame. Let go before it is
+    finished it leaves no file.
+    """
+    def __new__(cls, path: str | PathLike[str], width: int, height: int, frames: int, seconds: int) -> VideoWriter: ...
+    @staticmethod
+    def knows(path: str | PathLike[str]) -> bool:
+        """Whether the name of `path` says a kind of video that is written."""
+
+    def write_image(self, image: Image) -> None:
+        """Writes an image as the next frame."""
+
+    def write_texture(self, texture: Texture) -> None:
+        """Writes a texture as the next frame, without its pixels leaving the
+        device where the coding takes them there.
+        """
+
+    def finish(self) -> None:
+        """Closes the file, which is then at its path."""
 
 @final
 class Flow:
@@ -1012,8 +1106,9 @@ class TextLayout:
         """
 
     def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,
-             over_spans: bool = False, stroke_width: float | None = None, cap: str = "butt", join: str = "miter",
-             miter_limit: float = 4.0, dash: Sequence[float] | None = None, dash_offset: float = 0.0) -> None:
+             over_spans: bool = False, stroke_width: float | None = None, linecap: str = "butt",
+             linejoin: str = "miter", miterlimit: float = 4.0, dasharray: Sequence[float] | None = None,
+             dashoffset: float = 0.0) -> None:
         """Records the whole layout into a picture. With `paint` a run and its
         decoration take that paint, whose coordinates are the layout's own,
         unless a span stated the run's colour: that run keeps its colour,
@@ -1034,14 +1129,14 @@ class TextLayout:
         coordinates.
         """
 
-    def along(self, path: Path, start: tuple[float, bool] = (0.0, False), text_anchor: str = "start",
-              side: str = "left", offset: float = 0.0, text_length: tuple[float, bool] | None = None,
-              length_adjust: str = "spacing",
-              offset_rotate: tuple[bool, float] = (True, 0.0)) -> list[tuple[int, int, list[float]]]:
+    def on_path(self, path: Path, start_offset: tuple[float, bool] = (0.0, False), text_anchor: str = "start",
+                side: str = "left", baseline_shift: float = 0.0, text_length: tuple[float, bool] | None = None,
+                length_adjust: str = "spacing",
+                offset_rotate: tuple[bool, float] = (True, 0.0)) -> list[tuple[int, int, list[float]]]:
         """Where each glyph goes when the lines run along `path`, each
-        `(run, index, transform)`. `start` and `text_length` are `(amount,
-        share)`, an amount of units or, when `share`, of the path's own
-        length; `offset_rotate` is `(follows, radians)`.
+        `(run, index, transform)`. `start_offset` and `text_length` are
+        `(amount, share)`, an amount of units or, when `share`, of the
+        path's own length; `offset_rotate` is `(follows, radians)`.
         """
 
     def draw_placed(self, picture: Picture, placed: Sequence[tuple[int, int, _Transform, _Paint | None]],

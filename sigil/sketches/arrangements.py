@@ -38,7 +38,7 @@ PANELS = [
     ("Round a ring, clockwise from twelve", Path.circle(170, 130, 90),
      lambda: ring(170, 130, 90, 12)),
     ("Over half a turn, facing outwards", Path.circle(170, 140, 100),
-     lambda: ring(170, 140, 100, 9, start="-180deg", stop="0deg", offset_rotate="auto -90deg")),
+     lambda: ring(170, 140, 100, 9, start="-180deg", end="0deg", offset_rotate="auto -90deg")),
     ("Round an ellipse, by two radii", Path.ellipse(170, 130, 140, 70),
      lambda: ring(170, 130, (140, 70), 16)),
     ("Along a curve, facing along it", CURVE,
@@ -55,7 +55,7 @@ class Arrangements:
     def draw(self):
         canvas = self.context.canvas
         canvas.clear(LOOK.background)
-        canvas.text_font(kit.SANS, 24)
+        canvas.text_style(kit.SANS, 24)
         canvas.stroke(LOOK.rule)
         canvas.fill(LOOK.foreground)
         canvas.text("Where a run of things goes", 40, 52)

@@ -35,15 +35,14 @@ class TextVertical:
         canvas = self.context.canvas
         canvas.clear(kit.PALETTE.background)
         time = self.context.clock.time
-        canvas.text_font(FACE, 27)
-        canvas.text_style(line_height=1.75)
+        canvas.text_style(FACE, 27, line_height=1.75)
         layout = canvas.text_layout(TEXT, writing_mode="vertical-rl", height=COLUMN)
         right, top = WIDTH - 88, (HEIGHT - COLUMN) / 2
 
         # A hairline to the left of every column, as ruled paper has.
         canvas.no_fill()
         canvas.stroke(kit.PALETTE.rule)
-        canvas.stroke_weight(1)
+        canvas.stroke_width(1)
         for column in layout.lines:
             edge = right - layout.width + column.left
             canvas.line(edge, top, edge, top + COLUMN)

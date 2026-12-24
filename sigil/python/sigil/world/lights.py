@@ -1,4 +1,4 @@
-"""The lights of a scene: a sun, a lamp, a spot and a rectangle, and how bright one is where it falls."""
+"""The lights of a scene, from one direction, a point, a cone or a rectangle, and how bright one is where it falls."""
 
 from __future__ import annotations
 
@@ -7,29 +7,32 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from sigil import _angle as angles
-from sigil._checked import endless, number
+from sigil._checked import Vector, _vector, endless, number
 from sigil.color import Color
-from .values import Vector, _brightness, _color, _hex, _numbers, _read_color, _vector
+from .values import _brightness, _color, _hex, _numbers, _read_color
 
-__all__ = ["Lamp", "RectLight", "Spot", "Sun", "lamp", "lumens", "rect_light", "spot", "sun"]
+__all__ = [
+    "DirectionalLight", "PointLight", "RectLight", "SpotLight", "directional_light", "lumens", "point_light",
+    "rect_light", "spot_light",
+]
 
 
 @dataclass(frozen=True)
-class Sun:
+class DirectionalLight:
     """Parallel light from far away, travelling along ``direction``."""
 
     direction: Vector = (-1.0, -1.0, -1.0)
     color: object = "white"
-    #: In lux.
-    illuminance: float = 10_000.0
+    #: In lux, since light from so far off is as strong everywhere.
+    intensity: float = 10_000.0
     shadows: bool = False
 
     def _lower(self) -> dict:
         return {"kind": "directional", "direction": self.direction, "color": _color(self.color),
-                "illuminance": self.illuminance, "shadows": self.shadows}
+                "illuminance": self.intensity, "shadows": self.shadows}
 
     def describe(self) -> str:
-        return (f"sun along {_numbers(self.direction)} {_hex(self.color)} {self.illuminance:g} lux"
+        return (f"directional light along {_numbers(self.direction)} {_hex(self.color)} {self.intensity:g} lux"
                 + (" casting shadows" if self.shadows else ""))
 
 
@@ -55,7 +58,7 @@ def _ball(radius: float) -> str:
 
 
 @dataclass(frozen=True)
-class Lamp:
+class PointLight:
     """Light from a point in every direction."""
 
     position: Vector = (0.0, 2.0, 2.0)
@@ -68,7 +71,7 @@ class Lamp:
     range: float | None = None
     shadows: bool = False
     #: How large the ball is that the light comes from: what a smooth
-    #: surface mirrors of the lamp is that large.
+    #: surface mirrors of the light is that large.
     radius: float = 0.0
 
     def _lower(self) -> dict:
@@ -77,12 +80,12 @@ class Lamp:
         return lowered if self.radius == 0.0 else {**lowered, "radius": self.radius}
 
     def describe(self) -> str:
-        return (f"lamp at {_numbers(self.position)} {_hex(self.color)} {self.intensity:g} lumens"
+        return (f"point light at {_numbers(self.position)} {_hex(self.color)} {self.intensity:g} lumens"
                 + _ball(self.radius) + _reach(self.range) + (" casting shadows" if self.shadows else ""))
 
 
 @dataclass(frozen=True)
-class Spot:
+class SpotLight:
     """A cone of light from a point toward a target."""
 
     position: Vector = (0.0, 3.0, 3.0)
@@ -90,7 +93,7 @@ class Spot:
     color: object = "white"
     #: In lumens.
     intensity: float = 1_000_000.0
-    #: How far off the light has been brought to nothing, as a lamp's.
+    #: How far off the light has been brought to nothing, as a point light's.
     range: float | None = None
     #: How far off its axis the light is still whole, in radians; four
     #: fifths of the outer angle where it is ``None``.
@@ -98,7 +101,7 @@ class Spot:
     #: How far off its axis the light ends, in radians.
     outer_cone_angle: float = math.radians(30.0)
     shadows: bool = False
-    #: How large the ball is that the light comes from, as a lamp's.
+    #: How large the ball is that the light comes from, as a point light's.
     radius: float = 0.0
 
     def _inner(self) -> float:
@@ -113,7 +116,7 @@ class Spot:
 
     def describe(self) -> str:
         inner, outer = math.degrees(self._inner()), math.degrees(self.outer_cone_angle)
-        return (f"spot at {_numbers(self.position)} toward {_numbers(self.target)} {_hex(self.color)} "
+        return (f"spot light at {_numbers(self.position)} toward {_numbers(self.target)} {_hex(self.color)} "
                 f"{self.intensity:g} lumens{_ball(self.radius)}{_reach(self.range)} whole within {inner:.6g}deg and gone by "
                 f"{outer:.6g}deg" + (" casting shadows" if self.shadows else ""))
 
@@ -132,9 +135,9 @@ class RectLight:
     height: float = 1.0
     color: object = "white"
     #: In lumens, all of them out of the one face: far off it lights what it
-    #: faces four times as brightly as a lamp of as many does.
+    #: faces four times as brightly as a point light of as many does.
     intensity: float = 1_000_000.0
-    #: How far off its middle the light has been brought to nothing, as a lamp's.
+    #: How far off its middle the light has been brought to nothing, as a point light's.
     range: float | None = None
 
     def _lower(self) -> dict:
@@ -147,24 +150,24 @@ class RectLight:
                 f"toward {_numbers(self.target)} {_hex(self.color)} {self.intensity:g} lumens" + _reach(self.range))
 
 
-def sun(direction: Sequence[float] = (-1.0, -1.0, -1.0), *, color: Color = "white",
-        illuminance: float = 10_000.0, shadows: bool = False) -> Sun:
-    """Sunlight travelling along ``direction``."""
-    return Sun(_vector(direction, "a sun's direction"), _read_color(color),
-               _brightness("illuminance", illuminance, "lux"), shadows)
+def directional_light(direction: Sequence[float] = (-1.0, -1.0, -1.0), *, color: Color = "white",
+                      intensity: float = 10_000.0, shadows: bool = False) -> DirectionalLight:
+    """Light from as far off as the sun is, travelling along ``direction``, its ``intensity`` in lux."""
+    return DirectionalLight(_vector(direction, "a directional light's direction"), _read_color(color),
+                            _brightness("intensity", intensity, "lux"), shadows)
 
 
-def lamp(position: Sequence[float] = (0.0, 2.0, 2.0), *, color: Color = "white",
-         intensity: float = 1_000_000.0, range: float | None = None, radius: float = 0.0,
-         shadows: bool = False) -> Lamp:
-    """A lamp at ``position``, whose light falls off with the square of the distance.
+def point_light(position: Sequence[float] = (0.0, 2.0, 2.0), *, color: Color = "white",
+                intensity: float = 1_000_000.0, range: float | None = None, radius: float = 0.0,
+                shadows: bool = False) -> PointLight:
+    """Light from ``position`` in every direction, which falls off with the square of the distance.
 
-    With a ``range`` it is brought smoothly to nothing that far off. With
-    a ``radius`` it comes from a ball that large, and a smooth surface
-    mirrors it that large, though dimmer than such a ball would be; it
-    lights a matte surface as it would without.
+    Its ``intensity`` is in lumens. With a ``range`` it is brought smoothly
+    to nothing that far off. With a ``radius`` it comes from a ball that
+    large, and a smooth surface mirrors it that large, though dimmer than
+    such a ball would be; it lights a matte surface as it would without.
     """
-    return Lamp(_vector(position, "a lamp's position"), _read_color(color),
+    return PointLight(_vector(position, "a point light's position"), _read_color(color),
                 _brightness("intensity", intensity, "lumens"), _range(range), shadows,
                 _radius(radius))
 
@@ -173,9 +176,10 @@ def lumens(illuminance: float, distance: float, *, width: float | None = None, h
     """The ``intensity`` with which a light delivers ``illuminance`` lux ``distance`` units away.
 
     A light is then stated by what it does to its subject, in the unit a
-    sun is, wherever it stands: ``lamp(place, intensity=lumens(5000, 4))``
-    lights what is four units off as a sun of 5000 lux does. The width of
-    a spot's cone and the radius of either change nothing.
+    directional light is, wherever it stands: ``point_light(place,
+    intensity=lumens(5000, 4))`` lights what is four units off as a
+    directional light of 5000 lux does. The width of a spot light's cone and
+    the radius of either change nothing.
 
     A rectangle of light sends all it has out of one face, and close to it
     a large one is not as bright as a small one of as many lumens, so its
@@ -188,11 +192,11 @@ def lumens(illuminance: float, distance: float, *, width: float | None = None, h
     if not distance > 0:
         raise ValueError(f"a light delivers its light more than 0 units away, not {distance!r}")
     if width is None and height is None:
-        # A lamp's lumens go out over a whole ball, and a spot's are counted as if they did.
+        # A point light's lumens go out over a whole ball, and a spot light's are counted as if they did.
         return illuminance * 4.0 * math.pi * distance ** 2
     if width is None or height is None:
         raise ValueError("a rectangle of light is stated by its width and its height: give lumens() both, "
-                         "or neither for a lamp or a spot")
+                         "or neither for a point light or a spot light")
     width, height = _side("width", width), _side("height", height)
     # The share of what a surface sees that the rectangle fills, each part of
     # it counted as far as the surface faces it.
@@ -202,11 +206,13 @@ def lumens(illuminance: float, distance: float, *, width: float | None = None, h
     return illuminance * width * height / filled
 
 
-def spot(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
-         color: Color = "white", intensity: float = 1_000_000.0, range: float | None = None,
-         inner_cone_angle: float | str | None = None, outer_cone_angle: float | str = math.radians(30.0),
-         radius: float = 0.0, shadows: bool = False) -> Spot:
-    """A spotlight at ``position`` aimed at ``target``; ``range`` and ``radius`` are as a lamp's.
+def spot_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
+               color: Color = "white", intensity: float = 1_000_000.0, range: float | None = None,
+               inner_cone_angle: float | str | None = None, outer_cone_angle: float | str = math.radians(30.0),
+               radius: float = 0.0, shadows: bool = False) -> SpotLight:
+    """A cone of light from ``position`` toward ``target``.
+
+    ``intensity``, ``range`` and ``radius`` are as a point light's.
 
     Its light is whole as far off the way it is aimed as
     ``inner_cone_angle`` and falls to nothing at ``outer_cone_angle``, each
@@ -217,13 +223,15 @@ def spot(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = 
     """
     outer = angles.read("outer_cone_angle", outer_cone_angle)
     if not 0 < outer < math.pi / 2:
-        raise ValueError(f"a spot's outer_cone_angle is more than 0 and less than 90deg, not {outer_cone_angle!r}")
+        raise ValueError("a spot light's outer_cone_angle is more than 0 and less than 90deg, "
+                         f"not {outer_cone_angle!r}")
     inner = None if inner_cone_angle is None else angles.read("inner_cone_angle", inner_cone_angle)
     if inner is not None and not 0 <= inner <= outer:
-        raise ValueError("a spot's inner_cone_angle is from 0 to its outer_cone_angle, "
+        raise ValueError("a spot light's inner_cone_angle is from 0 to its outer_cone_angle, "
                          f"{math.degrees(outer):.6g}deg, not {inner_cone_angle!r}")
-    return Spot(_vector(position, "a spot's position"), _vector(target, "a spot's target"), _read_color(color),
-                _brightness("intensity", intensity, "lumens"), _range(range), inner, outer, shadows, _radius(radius))
+    return SpotLight(_vector(position, "a spot light's position"), _vector(target, "a spot light's target"),
+                     _read_color(color), _brightness("intensity", intensity, "lumens"), _range(range), inner,
+                     outer, shadows, _radius(radius))
 
 
 def rect_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
@@ -234,8 +242,9 @@ def rect_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[flo
     It wraps round what it lights, and a smooth surface mirrors it as a
     rectangle ``width`` by ``height``. The width lies level unless the
     light faces straight up or down. Nothing behind it is lit, and it
-    casts no shadows. ``range`` is as a lamp's, counted from its middle, and :func:`lumens` gives
-    the ``intensity`` that delivers so much light so far away.
+    casts no shadows. ``range`` is as a point light's, counted from its
+    middle, and :func:`lumens` gives the ``intensity`` that delivers so much
+    light so far away.
     """
     position = _vector(position, "a rectangle of light's position")
     target = _vector(target, "a rectangle of light's target")

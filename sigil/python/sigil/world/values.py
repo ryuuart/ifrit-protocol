@@ -7,22 +7,12 @@ import numbers
 from typing import Iterable, Sequence
 
 from sigil import _native
+from sigil._checked import Vector, _vector
 from sigil.color import in_range
 
-__all__ = ["Quaternion", "Vector", "turn"]
+__all__ = ["Quaternion", "quaternion"]
 
-Vector = tuple[float, float, float]
 Quaternion = tuple[float, float, float, float]
-
-
-def _vector(value, what: str) -> Vector:
-    try:
-        x, y, z = (float(part) for part in value)
-    except (TypeError, ValueError):
-        raise TypeError(f"{what} is three numbers, not {value!r}") from None
-    if not math.isfinite(x + y + z):
-        raise ValueError(f"{what} is three finite numbers, not {value!r}")
-    return (x, y, z)
 
 
 #: The most light the renderer can count.
@@ -96,16 +86,16 @@ def _after(first: Quaternion, then: Quaternion) -> Quaternion:
     )
 
 
-def turn(x: float = 0.0, y: float = 0.0, z: float = 0.0, *, about: Sequence[float] | None = None,
-         angle: float = 0.0) -> Quaternion:
-    """A rotation: turns about the x, the y and then the z axis, or one turn of ``angle`` about an axis.
+def quaternion(x: float = 0.0, y: float = 0.0, z: float = 0.0, *, axis: Sequence[float] | None = None,
+               angle: float = 0.0) -> Quaternion:
+    """A rotation as a quaternion: turns about the x, the y and then the z axis, or one turn of ``angle`` about an ``axis``.
 
     A positive turn is anticlockwise seen from the end of its axis, so a
-    positive turn about y carries the right of a sheet away from the
+    positive turn about y carries the right of a plane away from the
     viewer and brings its left closer.
     """
-    if about is not None:
-        return _about(_vector(about, "an axis"), angle)
+    if axis is not None:
+        return _about(_vector(axis, "an axis"), angle)
     turned = _about((1.0, 0.0, 0.0), x)
     turned = _after(turned, _about((0.0, 1.0, 0.0), y))
     return _after(turned, _about((0.0, 0.0, 1.0), z))
@@ -124,7 +114,7 @@ def _turned(point: Vector, by: Quaternion) -> Vector:
 def _rotation(value) -> Quaternion:
     parts = tuple(float(part) for part in value)
     if len(parts) == 3:
-        return turn(*parts)
+        return quaternion(*parts)
     if len(parts) == 4:
         return parts
     raise TypeError("a rotation is three turns about x, y and z, or a quaternion of four numbers")

@@ -18,7 +18,7 @@ def badge():
     graphics = Graphics(WIDTH, HEIGHT)
     graphics.no_stroke()
     graphics.fill("#d9a441")
-    graphics.circle(48, 32, 30)
+    graphics.circle(48, 32, 15)
     graphics.fill("#20303c")
     graphics.rect(38, 29, 20, 6)
     return graphics

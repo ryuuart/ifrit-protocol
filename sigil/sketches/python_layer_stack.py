@@ -34,7 +34,7 @@ SQUASH = (0.85, 1.0)
 HATCH_INK = "#ff7a6b"
 HATCH_SPACING, HATCH_SPEED = 11, 14
 
-CUT_DIAMETER = 210
+CUT_RADIUS = 105
 ORBIT, ORBIT_SECONDS = 150, 16
 
 PANEL_INK, PANEL_QUIET = "#d9dee8", "#7d8697"
@@ -63,15 +63,15 @@ def draw_rings() -> Graphics:
     pen.no_fill()
     with pen.state():
         pen.rotate(radians(-130))
-        pen.stroke(Gradient.sweep(0, 0, 0, 2 * pi, [(0, GOLD), (0.5, UMBER), (1, GOLD)]))
-        pen.stroke_weight(10)
+        pen.stroke(Gradient.conic(0, 0, 0, 2 * pi, [(GOLD, 0), (UMBER, 0.5), (GOLD, 1)]))
+        pen.stroke_width(10)
         for radius in RADII:
-            pen.circle(0, 0, 2 * radius)
+            pen.circle(0, 0, radius)
     pen.stroke(TICK)
-    pen.stroke_cap("round")
+    pen.stroke_linecap("round")
     for index in range(120):
         tenth = index % 10 == 0
-        pen.stroke_weight(3 if tenth else 1.5)
+        pen.stroke_width(3 if tenth else 1.5)
         pen.line(262, 0, 292 if tenth else 276, 0)
         pen.rotate(2 * pi / 120)
     return pen
@@ -90,7 +90,7 @@ def draw_hatching() -> Graphics:
     so the layer can slide by a spacing without showing its edge."""
     pen = Graphics(WIDTH, HEIGHT)
     pen.stroke(HATCH_INK)
-    pen.stroke_weight(3.5)
+    pen.stroke_width(3.5)
     slant = round(HEIGHT * 0.45)
     pen.lines([(x, 0, x + slant, HEIGHT) for x in range(-slant - HATCH_SPACING, WIDTH + HATCH_SPACING, HATCH_SPACING)])
     return pen
@@ -99,7 +99,7 @@ def draw_hatching() -> Graphics:
 def draw_cut() -> Graphics:
     pen = Graphics(WIDTH, HEIGHT)
     pen.no_stroke()
-    pen.circle(*CENTER, CUT_DIAMETER)
+    pen.circle(*CENTER, CUT_RADIUS)
     return pen
 
 
@@ -107,7 +107,7 @@ def draw_cut() -> Graphics:
 class PythonLayerStack:
     def setup(self):
         self.rings, self.hatching, self.disc = draw_rings(), draw_hatching(), draw_cut()
-        self.field = placed(draw_field(), Transform.scale(*SQUASH, about=CENTER))
+        self.field = placed(draw_field(), Transform.scale(*SQUASH, origin=CENTER))
         self.slide = self.circling = IDENTITY
 
     def update(self):
@@ -125,7 +125,7 @@ class PythonLayerStack:
         }
 
         panel = self.context.canvas
-        panel.text_font("Menlo", 13)
+        panel.text_style("Menlo", 13)
         panel.fill(PANEL_QUIET)
         panel.text("LAYERS, TOP FIRST", 48, 620)
         for row, (name, shown) in enumerate(reversed(layers.items())):

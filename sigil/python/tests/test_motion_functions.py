@@ -164,13 +164,13 @@ def test_an_octave_adds_a_tremble_as_strong_as_the_falloff_says():
         return sum(abs(before - 2 * here + after) for before, here, after in zip(wander, wander[1:], wander[2:]))
 
     alone = roughness()
-    assert roughness(octaves=4, falloff=0) == pytest.approx(alone)
-    assert alone < roughness(octaves=4, falloff=0.3) < roughness(octaves=4, falloff=0.8)
+    assert roughness(num_octaves=4, falloff=0) == pytest.approx(alone)
+    assert alone < roughness(num_octaves=4, falloff=0.3) < roughness(num_octaves=4, falloff=0.8)
 
 
 def test_noise_wanders_without_a_jump_and_stays_in_its_range():
     for octaves in (1, 4):
-        values = [motion.noise(step / 200, 10, 20, frequency=2, seed="shake", octaves=octaves)
+        values = [motion.noise(step / 200, 10, 20, frequency=2, seed="shake", num_octaves=octaves)
                   for step in range(-4000, 4000)]
         assert 10 <= min(values) < 12.5 and 17.5 < max(values) <= 20
         assert max(abs(after - value) for value, after in zip(values, values[1:])) < 0.35
@@ -179,7 +179,7 @@ def test_noise_wanders_without_a_jump_and_stays_in_its_range():
 
 def test_noise_at_a_place_is_smooth_every_way_and_stays_in_its_range():
     places = [(x / 7, y / 7) for x in range(-140, 140) for y in range(-70, 70)]
-    values = [motion.noise(place, 10, 20, octaves=2) for place in places]
+    values = [motion.noise(place, 10, 20, num_octaves=2) for place in places]
     assert 10 <= min(values) < 12.5 and 17.5 < max(values) <= 20
     for step in ((1e-4, 0, 0), (0, 1e-4, 0), (0, 0, 1e-4)):
         for place in ((-0.3, 1.99995, 4.2), (2.99995, -7.5, 0.99995)):
@@ -187,7 +187,7 @@ def test_noise_at_a_place_is_smooth_every_way_and_stays_in_its_range():
             assert motion.noise(moved) == pytest.approx(motion.noise(place), abs=1e-3)
     # The two coordinates are not one another's, and one alone is a place on the line.
     assert motion.noise((1.3, 2.6)) != motion.noise((2.6, 1.3))
-    assert motion.noise((1.3,), octaves=3) == motion.noise(1.3, octaves=3)
+    assert motion.noise((1.3,), num_octaves=3) == motion.noise(1.3, num_octaves=3)
     assert motion.noise((1.3, 2.6), frequency=2) == motion.noise((2.6, 5.2))
     with pytest.raises(ValueError, match="'time'"):
         motion.noise((1.0, math.nan))
@@ -207,13 +207,13 @@ def test_arrays_of_coordinates_answer_as_each_place_does():
     across, down = numpy.linspace(-3, 3, 13), numpy.linspace(-2, 9, 7)[:, None]
     column, row = numpy.arange(-6, 7), numpy.arange(-3, 4)[:, None]
     with numpy.errstate(all="raise"):
-        field = motion.noise((across, down, 0.7), 2, 5, frequency=3, octaves=3)
+        field = motion.noise((across, down, 0.7), 2, 5, frequency=3, num_octaves=3)
         cells = motion.random((column, row, -2), 1, 6, step=1)
     assert field.shape == cells.shape == (7, 13)
     for y in range(7):
         for x in range(13):
             place = float(across[x]), float(down[y, 0]), 0.7
-            assert field[y, x] == pytest.approx(motion.noise(place, 2, 5, frequency=3, octaves=3))
+            assert field[y, x] == pytest.approx(motion.noise(place, 2, 5, frequency=3, num_octaves=3))
             assert cells[y, x] == motion.random((int(column[x]), int(row[y, 0]), -2), 1, 6, step=1)
 
 
@@ -223,7 +223,7 @@ def test_an_array_of_times_answers_as_each_time_does():
     signals = [
         *(lambda time, wave=wave: wave(time, 2, 5, period=0.7, phase=0.1)
           for wave in (motion.sine, motion.square, motion.sawtooth, motion.triangle)),
-        lambda time: motion.noise(time, 2, 5, frequency=3, seed="a", octaves=3),
+        lambda time: motion.noise(time, 2, 5, frequency=3, seed="a", num_octaves=3),
         lambda time: motion.hold(time, frequency=3), lambda time: motion.step_index(time, frequency=3),
         lambda time: motion.decay(time, 0.4),
     ]
@@ -241,11 +241,11 @@ def test_smoothstep_is_the_shader_function():
 def test_octaves_never_weigh_nothing_together():
     for falloff in (-1, -0.5, math.nan, math.inf, 1e300):
         with pytest.raises(ValueError, match="'falloff' takes"):
-            motion.noise(0.3, octaves=2, falloff=falloff)
-    assert -1 <= motion.noise(0.3, octaves=motion.chance.OCTAVES, falloff=2.0**24) <= 1
+            motion.noise(0.3, num_octaves=2, falloff=falloff)
+    assert -1 <= motion.noise(0.3, num_octaves=motion.chance.OCTAVES, falloff=2.0**24) <= 1
     for octaves, refused in ((0, ValueError), (2.5, TypeError)):
-        with pytest.raises(refused, match="'octaves'"):
-            motion.noise(0.3, octaves=octaves)
+        with pytest.raises(refused, match="'num_octaves'"):
+            motion.noise(0.3, num_octaves=octaves)
 
 
 def test_what_chance_cannot_draw_from_is_refused_by_name():

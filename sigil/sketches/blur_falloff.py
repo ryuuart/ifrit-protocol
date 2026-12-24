@@ -52,7 +52,7 @@ def draw_subject() -> Graphics:
     graphics.rect(0, 0, SIDE, SIDE)
     for x, y, radius, color in ((64, 68, 38, "#fa7057"), (122, 122, 26, "#6bdbb8"), (166, 180, 48, "#f5d15c")):
         graphics.fill(color)
-        graphics.circle(x, y, 2 * radius)
+        graphics.circle(x, y, radius)
     return graphics
 
 

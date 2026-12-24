@@ -7,7 +7,7 @@ import pytest
 from sigil import Graphics, Image, Picture
 from sigil.compositor import solid
 from sigil.painter import Painter
-from sigil.world import World, camera, environment, material, scene, sheet, sphere, texture
+from sigil.world import World, camera, environment, material, plane, scene, sphere, texture
 
 
 def panorama(*columns, width=64, height=32):
@@ -23,7 +23,7 @@ def panorama(*columns, width=64, height=32):
 def test_an_environment_is_a_panorama_twice_as_wide_as_high():
     sky = panorama("#88aaff")
     around = environment(sky)
-    assert (around.texture.source, around.brightness, around.rotation) == (sky, 1000.0, 0.0)
+    assert (around.texture.source, around.intensity, around.rotation) == (sky, 1000.0, 0.0)
     assert environment(sky, rotation="90deg").rotation == pytest.approx(math.pi / 2)
     # Whatever a surface may wear may surround it, a picture and a generated fill with a size.
     for source in (Image.from_rgba8(2, 1, bytes(8)), texture(Picture(), 64, 32), texture(solid("red"), 2, 1), texture(sky, density=2)):
@@ -37,8 +37,8 @@ def test_an_environment_is_a_panorama_twice_as_wide_as_high():
         environment("sky.png")
     with pytest.raises(TypeError, match="an environment already"):
         environment(around)
-    with pytest.raises(ValueError, match="'brightness' takes candela per square metre, 0 or more"):
-        environment(sky, brightness=-1)
+    with pytest.raises(ValueError, match="'intensity' takes candela per square metre, 0 or more"):
+        environment(sky, intensity=-1)
     with pytest.raises(ValueError, match="'45' is not an angle for 'rotation'"):
         environment(sky, rotation="45")
 
@@ -46,22 +46,22 @@ def test_an_environment_is_a_panorama_twice_as_wide_as_high():
 def test_a_scene_is_surrounded_by_ambient_light_or_by_an_environment():
     sky = panorama("#88aaff")
     # Ambient light is what a scene has unless it is given a panorama.
-    assert (scene().ambient, scene().environment) == (80.0, None)
-    assert scene(environment=sky).ambient is None
-    assert scene(ambient_color=(1, 1, 1), environment=sky).ambient is None
-    for given in (dict(ambient=80), dict(ambient_ground="#332211"), dict(ambient_color="red")):
+    assert (scene().ambient_intensity, scene().environment) == (80.0, None)
+    assert scene(environment=sky).ambient_intensity is None
+    assert scene(ambient_color=(1, 1, 1), environment=sky).ambient_intensity is None
+    for given in (dict(ambient_intensity=80), dict(ambient_ground_color="#332211"), dict(ambient_color="red")):
         with pytest.raises(ValueError, match=f"drop {next(iter(given))}, or drop environment"):
             scene(environment=sky, **given)
-    with pytest.raises(ValueError, match="drop ambient and ambient_ground, or drop environment"):
-        scene(environment=sky, ambient=0, ambient_ground="red")
+    with pytest.raises(ValueError, match="drop ambient_intensity and ambient_ground_color, or drop environment"):
+        scene(environment=sky, ambient_intensity=0, ambient_ground_color="red")
     with pytest.raises(TypeError, match="given by name"):
         scene(environment(sky))
 
 
 def test_a_background_may_be_the_scenes_own_environment_and_no_other_panorama():
     sky, other = panorama("#88aaff"), panorama("#ff8800")
-    around = environment(sky, brightness=500, rotation=1)
-    for background in (around, sky, environment(sky, brightness=500, rotation=1), texture(sky)):
+    around = environment(sky, intensity=500, rotation=1)
+    for background in (around, sky, environment(sky, intensity=500, rotation=1), texture(sky)):
         assert scene(environment=around, background=background).background is around
     fine = environment(texture(sky, density=2))
     assert scene(environment=fine, background=sky).background is fine
@@ -81,11 +81,11 @@ def test_what_surrounds_a_scene_is_told_in_its_description():
         return scene(**given).describe().splitlines()[0]
 
     assert told() == "scene background none, ambient #ffffff 80, tonemap tony"
-    assert told(ambient_color="#88aaff", ambient_ground="#332211") == (
+    assert told(ambient_color="#88aaff", ambient_ground_color="#332211") == (
         "scene background none, ambient #88aaff 80 over #332211, tonemap tony")
     assert told(environment=sky, background="#000000") == (
         "scene background #000000, environment graphics 64 by 32, tonemap tony")
-    turned = environment(sky, brightness=500, rotation="45deg")
+    turned = environment(sky, intensity=500, rotation="45deg")
     assert told(environment=turned, background=turned) == (
         "scene background its environment, environment graphics 64 by 32 at 500 candela per square metre "
         "turned 45deg, tonemap tony")
@@ -97,13 +97,13 @@ def test_what_surrounds_a_scene_crosses_only_where_it_has_it():
     def crossed(*things, **given):
         return scene(*things, **given)._staged(Painter())
 
-    plain, wears = crossed(sheet(1, 1))
+    plain, wears = crossed(plane(1, 1))
     assert plain["ambient"] == {"color": (1.0, 1.0, 1.0, 1.0), "brightness": 80.0}
     assert "environment" not in plain and wears == {}
-    assert crossed(ambient_ground="black")[0]["ambient"]["ground"] == (0.0, 0.0, 0.0, 1.0)
+    assert crossed(ambient_ground_color="black")[0]["ambient"]["ground"] == (0.0, 0.0, 0.0, 1.0)
 
     # The panorama is a surface of the frame, as every drawing in a world is, and one with what else wears it.
-    lowered, wears = crossed(sheet(1, 1, material=material(texture=sky)), environment=sky, background=sky)
+    lowered, wears = crossed(plane(1, 1, material=material(color_texture=sky)), environment=sky, background=sky)
     assert lowered["environment"] == {"texture": "texture", "brightness": 1000.0, "rotation": 0.0, "shown": True}
     assert lowered["objects"][0]["material"]["texture"] == "texture" and wears == {"texture": "texture"}
     # An image is handed over as it is, under a name no object's can be.
@@ -135,23 +135,23 @@ def strongest(pixel):
 
 def test_a_surface_is_lit_by_the_sky_and_the_ground_as_far_as_it_faces_each(needs_device):
     kept = World(SIZE, SIZE)
-    given = dict(ambient=998, ambient_color="#ff0000", ambient_ground="#0000ff")
+    given = dict(ambient_intensity=998, ambient_color="#ff0000", ambient_ground_color="#0000ff")
     ball = shown(kept, sphere(0.9, material=material(roughness=1.0)), **given)
     assert strongest(ball.pixel(32, 8)) == "r" and strongest(ball.pixel(32, 56)) == "b"
     red, _, blue, _ = ball.pixel(32, 32)
     assert red == pytest.approx(blue, abs=12)
     # With no ground the light is of one colour from every side again.
-    even = shown(kept, sphere(0.9, material=material(roughness=1.0)), ambient=998, ambient_color="#ff0000")
+    even = shown(kept, sphere(0.9, material=material(roughness=1.0)), ambient_intensity=998, ambient_color="#ff0000")
     assert strongest(even.pixel(32, 56)) == "r"
 
 
 def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
-    kept, matte = World(SIZE, SIZE), sheet(9, 9, material=material(roughness=1.0))
+    kept, matte = World(SIZE, SIZE), plane(9, 9, material=material(roughness=1.0))
     white = panorama("#ffffff")
     lit = shown(kept, matte, environment=white).pixel(32, 32)[0]
-    assert lit > 240 > shown(kept, matte, environment=environment(white, brightness=250)).pixel(32, 32)[0] > 90
+    assert lit > 240 > shown(kept, matte, environment=environment(white, intensity=250)).pixel(32, 32)[0] > 90
     # The ambient light a scene has with no environment is back once there is none.
-    assert shown(kept, matte).pixel(32, 32) == shown(World(SIZE, SIZE), matte, ambient=80).pixel(32, 32)
+    assert shown(kept, matte).pixel(32, 32) == shown(World(SIZE, SIZE), matte, ambient_intensity=80).pixel(32, 32)
 
     # Straight ahead is the middle of the panorama, which a ball mirrors at its rim; what is at the panorama's edges is
     # behind the camera, and is what the middle of the ball mirrors.
@@ -185,7 +185,7 @@ def test_an_environment_given_as_the_background_is_seen_behind_everything(needs_
 
 def test_a_panorama_drawn_on_further_is_what_surrounds_the_scene_from_then_on(needs_device):
     kept, sky = World(SIZE, SIZE), panorama("#ff0000")
-    matte = sheet(9, 9, material=material(roughness=1.0))
+    matte = plane(9, 9, material=material(roughness=1.0))
     assert strongest(shown(kept, matte, environment=sky).pixel(32, 32)) == "r"
     sky.fill("#0000ff")
     sky.rect(0, 0, 64, 32)

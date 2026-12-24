@@ -142,8 +142,8 @@ class LiquidGlass:
         threads.clear()
         threads.no_fill()
         threads.stroke("#ffffff")
-        threads.stroke_weight(1.35)
-        threads.stroke_cap("round")
+        threads.stroke_width(1.35)
+        threads.stroke_linecap("round")
         for offset in (-7, 0, 7):
             tendrils(threads, balls, offset, time)
 
@@ -151,8 +151,8 @@ class LiquidGlass:
         glow = self.context.canvas
         glow.no_fill()
         glow.stroke((30 / 255, 205 / 255, 1.0, 30 / 255))
-        glow.stroke_weight(5)
-        glow.stroke_cap("round")
+        glow.stroke_width(5)
+        glow.stroke_linecap("round")
         tendrils(glow, balls, 0, time)
 
         field = shader(LINE_FIELD)

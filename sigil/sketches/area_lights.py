@@ -17,12 +17,12 @@ from math import radians
 from sigil import kit, sketch
 from sigil.elements import Tree, image
 from sigil.page import Element, Page, div
-from sigil.world import World, box, camera, lamp, lumens, material, rect_light, scene, sphere, torus
+from sigil.world import World, box, camera, lumens, material, point_light, rect_light, scene, sphere, torus
 
 PALETTE = kit.PALETTE
 PANORAMA = (1024, 512)
 
-FLOOR = box(7, 0.1, 7, at=(0, -0.85, 0), key="floor", material=material("#101216", roughness=0.12))
+FLOOR = box(7, 0.1, 7, position=(0, -0.85, 0), key="floor", material=material("#101216", roughness=0.12))
 PALE = material("#e9e6df", roughness=0.85)
 POLISHED = material("#101216", roughness=0.08)
 MIRROR = material("white", metallic=1, roughness=0.03)
@@ -53,14 +53,14 @@ def lit() -> list:
                                  intensity=lumens(9000, 2.4, width=2.4, height=0.5))),
         ("A lamp with a radius", "A point and a ball of one strength: only what is mirrored differs.", 1.3,
          [FLOOR, sphere(0.75, material=POLISHED)],
-         lambda room: [lamp((-1.5, 1.3, 2.2), intensity=lumens(6000, 3)),
-                       lamp((1.5, 1.3, 2.2), intensity=lumens(6000, 3), radius=0.45)]),
+         lambda room: [point_light((-1.5, 1.3, 2.2), intensity=lumens(6000, 3)),
+                       point_light((1.5, 1.3, 2.2), intensity=lumens(6000, 3), radius=0.45)]),
         ("A sky and a ground", "Ambient light of two colours: one from above, one from below.", 1.3,
-         [torus(0.55, 0.26, rotate=(radians(68), 0, radians(20)), material=PALE)],
-         lambda room: dict(ambient=900, ambient_color=PALETTE.sky, ambient_ground=PALETTE.warm)),
+         [torus(0.55, 0.26, rotation=(radians(68), 0, radians(20)), material=PALE)],
+         lambda room: dict(ambient_intensity=900, ambient_color=PALETTE.sky, ambient_ground_color=PALETTE.warm)),
         ("An environment", "A panorama lights the scene, is mirrored in it and is seen behind it.", 0.3,
-         [sphere(0.55, at=(-0.62, 0, 0), material=MIRROR),
-          sphere(0.55, at=(0.62, 0, 0), material=PALE)],
+         [sphere(0.55, position=(-0.62, 0, 0), material=MIRROR),
+          sphere(0.55, position=(0.62, 0, 0), material=PALE)],
          lambda room: dict(environment=room, background=room)),
     ]
 
@@ -77,13 +77,13 @@ class AreaLights:
     def draw(self):
         for world, height, things, light, *_ in self.shown:
             # The camera goes slowly round each scene.
-            seen = kit.turntable(self.context.clock.time, 4.4, height, period=40, azimuth="-12deg",
-                                 target=(0, -0.2, 0), fov=radians(36))
+            seen = kit.orbit_camera(self.context.clock.time, 4.4, height, period=40, azimuth="-12deg",
+                                    target=(0, -0.2, 0), fov=radians(36))
             said = light(self.room)
             if isinstance(said, dict):
                 world.render(scene(things, seen, **said))
             else:
-                world.render(scene(things, said, seen, ambient=30))
+                world.render(scene(things, said, seen, ambient_intensity=30))
         self.tree.render(kit.stage(
             kit.comparison(
                 kit.figure(kit.well(image(world), height=300), label=label, code=code, caption=caption)

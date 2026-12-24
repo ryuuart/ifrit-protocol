@@ -25,7 +25,7 @@ from ._native import Image
 from .session import Drawn, Session
 from .sketch import Sketch, _from_namespace
 
-__all__ = ["CATCH_UP", "Clock", "Live", "run"]
+__all__ = ["CATCH_UP", "Live", "Playback", "run"]
 
 #: The most seconds the clock moves for one shown frame, so that a stall
 #: (a slow frame, a sleep, a breakpoint) is not followed by every step it
@@ -39,19 +39,19 @@ CATCH_UP = 0.25
 _STOPPING = (KeyboardInterrupt, SystemExit, GeneratorExit)
 
 
-class Clock:
+class Playback:
     """The sketch's time as a live host keeps it: it can be paused, sped up and set."""
 
     def __init__(self) -> None:
         self.time = 0.0
         self.playing = True
-        self.rate = 1.0
+        self.playback_rate = 1.0
 
-    def tick(self, elapsed: float) -> bool:
+    def tick(self, delta: float) -> bool:
         """Moves the clock by wall time that passed; says whether it moved."""
-        if not self.playing or self.rate == 0.0:
+        if not self.playing or self.playback_rate == 0.0:
             return False
-        self.time = max(0.0, self.time + elapsed * self.rate)
+        self.time = max(0.0, self.time + delta * self.playback_rate)
         return True
 
 
@@ -63,7 +63,7 @@ class Live:
         self.path = None if path is None else os.path.abspath(os.fspath(path))
         self.target = target
         self.pixel_ratio = pixel_ratio
-        self.clock = Clock()
+        self.playback = Playback()
         #: What went wrong last, as text, or ``None`` while all is well.
         self.error: str | None = None
         #: How many times a version of the sketch was taken up.
@@ -92,7 +92,7 @@ class Live:
     def _start(self, sketch: Sketch) -> None:
         """Runs a sketch from its ``setup``, on a clock that starts where the live clock is."""
         session = Session(sketch)
-        session.context.clock.jump(self.clock.time)
+        session.context.clock.jump(self.playback.time)
         if self.session is not None:
             session.context.pointer = self.session.context.pointer
             session.context.keys = self.session.context.keys
@@ -182,7 +182,7 @@ class Live:
         path = os.path.abspath(os.fspath(path))
         sketch = loader.load(path)
         self.path = path
-        self.clock.time = 0.0
+        self.playback.time = 0.0
         self._undo = None
         self._start(sketch)
         watched = loader.files(sketch) | {path}
@@ -190,7 +190,7 @@ class Live:
 
     def restart(self) -> None:
         """Finishes the running instance and starts a new one from ``setup``, at time zero."""
-        self.clock.time = 0.0
+        self.playback.time = 0.0
         self._undo = None
         self.session.restart()
         self._taken()
@@ -211,19 +211,19 @@ class Live:
         """The pixels of the last frame that drew, read back from the device when it was drawn there."""
         return None if self.drawn is None else self.drawn.image()
 
-    def step(self, elapsed: float) -> Drawn | None:
-        """Moves the clock by ``elapsed`` seconds of wall time, at most :data:`CATCH_UP`, and draws.
+    def step(self, delta: float) -> Drawn | None:
+        """Moves the clock by ``delta`` seconds of wall time, at most :data:`CATCH_UP`, and draws.
 
         Returns the new frame as it was drawn, or ``None`` when there is
         nothing new to show: the clock is paused and nothing changed, or
         drawing failed and the last good frame stands.
         """
-        moved = self.clock.tick(min(elapsed, CATCH_UP))
+        moved = self.playback.tick(min(delta, CATCH_UP))
         if not (moved or self._dirty):
             return None
         self._dirty = False
         try:
-            frame = self.session.frame(self.clock.time, self.pixel_ratio)
+            frame = self.session.frame(self.playback.time, self.pixel_ratio)
             self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
             raise
@@ -246,8 +246,8 @@ class Live:
             "name": self.session.sketch.name,
             "width": width,
             "height": height,
-            "time": round(self.clock.time, 3),
-            "playing": self.clock.playing,
+            "time": round(self.playback.time, 3),
+            "playing": self.playback.playing,
             "generation": self.generation,
             "error": self.error,
         }
@@ -325,7 +325,7 @@ def _deliver(live: Live, event: dict) -> None:
             if command == "restart":
                 live.restart()
             elif command == "toggle":
-                live.clock.playing = not live.clock.playing
+                live.playback.playing = not live.playback.playing
                 live.touch()
     except _STOPPING:
         raise

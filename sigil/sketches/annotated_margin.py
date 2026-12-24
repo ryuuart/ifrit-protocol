@@ -48,8 +48,7 @@ def annotate(graphics, placed) -> None:
     """The numbers under the first words, a note beside every line, and the rule under them all."""
     lines = placed.text.lines
     graphics.no_stroke()
-    graphics.text_font(GROTESQUE, 8.5)
-    graphics.text_style(letter_spacing=0.4, line_height="normal")
+    graphics.text_style(GROTESQUE, 8.5, letter_spacing=0.4, line_height="normal")
     graphics.text_align("left", "top")
     graphics.fill(MARK)
     for word in glyphs.split(placed.text, "words")[:len(WORDS)]:

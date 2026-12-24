@@ -23,7 +23,7 @@ changed, or a new one::
 A :class:`Drive` has a setting answer the hand: the pressure, the speed,
 the tilt, how far along the path a dab is, or chance. A path carries none
 of the first three, so a stroke is told them: ``pressure=(0.2, 1, 0.4)``
-stands evenly along the path. ``seconds=`` says when the hand was where,
+stands evenly along the path. ``time=`` says when the hand was where,
 and the speed is worked out from it. Where nothing is said the brush presses as
 its own ``pressure`` says, which is what gives a stock stroke its ends.
 
@@ -84,11 +84,12 @@ class Drive:
     is added.
 
     ``input`` is ``"pressure"``, from 0 to 1; ``"speed"``, in whatever
-    units the stroke says it, or units a second where it is told ``seconds``; ``"tilt"``, from 0 upright to 1 flat;
-    ``"azimuth"`` and ``"twist"``, the way the pen leans and how far it is
-    turned about its length, in radians; ``"distance"`` along the path in
-    its units; ``"progress"`` along it from 0 to 1; ``"bristle"``, a number
-    from 0 to 1 each bristle keeps; or ``"random"``, one drawn for each dab.
+    units the stroke says it, or units a second where it is told the
+    ``time``; ``"tilt"``, from 0 upright to 1 flat; ``"azimuth"`` and
+    ``"twist"``, the way the pen leans and how far it is turned about its
+    length, in radians; ``"distance"`` along the path in its units;
+    ``"progress"`` along it from 0 to 1; ``"bristle"``, a number from 0 to 1
+    each bristle keeps; or ``"random"``, one drawn for each dab.
     """
 
     input: Input
@@ -212,7 +213,7 @@ class Dabs(NamedTuple):
     """Every dab of a stroke as arrays, a row a dab in the order they are laid, as :func:`dabs` answers them."""
 
     #: Where the middle of each stands: ``(x, y)``.
-    at: NDArray
+    position: NDArray
     #: How each is turned, in radians.
     rotate: NDArray
     #: How wide and how tall each is, before it is turned.
@@ -222,7 +223,7 @@ class Dabs(NamedTuple):
 
 
 def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = None, speed: Observed = None,
-         tilt: Observed = None, azimuth: Observed = None, twist: Observed = None, seconds: Observed = None,
+         tilt: Observed = None, azimuth: Observed = None, twist: Observed = None, time: Observed = None,
          at: Observed = None, start: float = 0.0, end: float = 1.0) -> Dabs:
     """Where a brush puts its tip along a path, for a sketch that draws its own thing there.
 
@@ -231,7 +232,7 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
     """
     _is_brush(brush)
     numbers(start=start, end=end)
-    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, seconds=seconds, at=at)
+    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, time=time, at=at)
     places, turns, sizes, opacities = (numpy.frombuffer(bytearray(laid)) for laid in
                                        lay_dabs(path, brush, hand, _chance(seed), (start, end)))
     return Dabs(places.reshape(-1, 2), turns, sizes.reshape(-1, 2), opacities)
@@ -239,7 +240,7 @@ def dabs(path: Path, brush: Brush, *, seed: int | str = 0, pressure: Observed = 
 
 def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None = None, size: float | None = None,
           seed: int | str = 0, pressure: Observed = None, speed: Observed = None, tilt: Observed = None,
-          azimuth: Observed = None, twist: Observed = None, seconds: Observed = None, at: Observed = None,
+          azimuth: Observed = None, twist: Observed = None, time: Observed = None, at: Observed = None,
           start: float = 0.0, end: float = 1.0) -> None:
     """Paints ``path`` with ``brush``, each subpath a stroke of its own.
 
@@ -250,7 +251,7 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
     ``pressure``, ``speed``, ``tilt``, ``azimuth`` and ``twist`` are what
     the hand did, each one number for the whole path or a run of them. A
     run stands evenly along the path, or, where ``at`` gives a distance
-    along it for each, there. ``seconds``, when the hand was at each of
+    along it for each, there. ``time``, the second the hand was at each of
     them, is given in the place of ``speed``, which is worked out from them
     in the pen's units a second, starting from rest and smoothed over some
     hundredths of a second. ``seed`` is what chance is drawn from.
@@ -261,7 +262,7 @@ def paint(graphics: Graphics, path: Path, brush: Brush, *, color: Color | None =
     """
     brush, colored = _loaded("paint", graphics, brush, color, size)
     laid = dabs(path, brush, seed=seed, pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist,
-                seconds=seconds, at=at, start=start, end=end)
+                time=time, at=at, start=start, end=end)
     _lay_on(graphics, brush, laid, colored)
 
 
@@ -283,10 +284,9 @@ def fill(graphics: Graphics, region: Path, brush: Brush, *, color: Color | None 
     if not 0.0 <= number("edge", edge) <= 1.0:
         raise ValueError(f"'edge' is from 0 to 1, not {edge}")
     along = read_angle("angle", angle)
-    across = region.transformed((math.cos(along), -math.sin(along), math.sin(along), math.cos(along), 0, 0)).bounds()
+    *_, high = region.transformed((math.cos(along), -math.sin(along), math.sin(along), math.cos(along), 0, 0)).bounds()
     # As many as leave no gap, evenly from one side of the region to the other. Two spacings
     # that are alike stand from the region's own edge, and so move with it.
-    high = across[3] - across[1]
     apart = high / max(1, math.ceil(high / (_breadth(brush, along) * _OVERLAP))) or brush.size
     strokes = hatch(region, (apart, apart), angle=along, jitter=_LEAN, seed=seed, fill_rule=fill_rule)
     _lay_on(graphics, brush, dabs(strokes, brush, seed=seed, pressure=1.0), colored, clip=region, fill_rule=fill_rule)
@@ -309,8 +309,8 @@ def _breadth(brush: Brush, along: float) -> float:
         shape = Path.rect(-tip.width / longer / 2, -tip.height / longer / 2, tip.width / longer, tip.height / longer)
     turned = read_angle("rotate", brush.rotate) - (0.0 if brush.follow else along)
     sine, cosine = math.sin(turned), math.cos(turned)
-    _, top, _, bottom = shape.transformed((cosine, sine, -sine * brush.roundness, cosine * brush.roundness, 0, 0)).bounds()
-    return brush.size * max(brush.dab * (bottom - top), _THINNEST)
+    *_, high = shape.transformed((cosine, sine, -sine * brush.roundness, cosine * brush.roundness, 0, 0)).bounds()
+    return brush.size * max(brush.dab * high, _THINNEST)
 
 
 #: How far each end of a stroke of a fill leans, as a share of how far one is from the next.
@@ -340,10 +340,10 @@ def _loaded(verb: str, graphics: Graphics, brush: Brush, color: Color | None,
 def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, float, float, float],
             clip: Path | None = None, fill_rule: FillRule = "nonzero") -> None:
     """Puts a brush's tip at every dab in one colour, and the whole of them on the surface as the brush says."""
-    if not len(laid.at):
+    if not len(laid.position):
         return
     red, green, blue, alpha = color
-    colors = numpy.empty((len(laid.at), 4))
+    colors = numpy.empty((len(laid.position), 4))
     colors[:] = red, green, blue, 1
     colors[:, 3] = laid.opacity
 
@@ -360,8 +360,8 @@ def _lay_on(graphics: Graphics, brush: Brush, laid: Dabs, color: tuple[float, fl
         _put(graphics, brush, laid, colors)
         if brush.paper is not None:
             reach = laid.scale.max()
-            left, top = laid.at.min(axis=0) - reach
-            right, bottom = laid.at.max(axis=0) + reach
+            left, top = laid.position.min(axis=0) - reach
+            right, bottom = laid.position.max(axis=0) + reach
             with graphics.layer(blend_mode="destination-in"), graphics.state():
                 graphics.no_stroke()
                 graphics.fill(brush.paper)
@@ -389,7 +389,7 @@ def hatch(region: Path, spacing: float | Sequence[float] = 8.0, *, angle: float 
 
 def ribbon(path: Path, width: float | Sequence[float], *, width_by: Drives = (), pressure: Observed = None,
            speed: Observed = None, tilt: Observed = None, azimuth: Observed = None, twist: Observed = None,
-           seconds: Observed = None, at: Observed = None, start: float = 0.0, end: float = 1.0) -> Path:
+           time: Observed = None, at: Observed = None, start: float = 0.0, end: float = 1.0) -> Path:
     """The outline of a band along ``path``, a path to be filled with any paint, stroked or clipped to.
 
     ``width`` is how wide the band is, one number for all of it or a run of
@@ -402,7 +402,7 @@ def ribbon(path: Path, width: float | Sequence[float], *, width_by: Drives = (),
     a ring. Where it lies over itself it is filled once, by the nonzero rule.
     """
     numbers(start=start, end=end)
-    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, seconds=seconds, at=at)
+    hand = _hand(pressure=pressure, speed=speed, tilt=tilt, azimuth=azimuth, twist=twist, time=time, at=at)
     return ribbon_path(path, _run("width", width), _drives("width_by", width_by), hand, (start, end))
 
 
@@ -415,20 +415,21 @@ def _put(graphics: Graphics, brush: Brush, laid: Dabs, colors: NDArray) -> None:
     """Draws the tip of a brush at every dab."""
     tip = brush.tip
     if tip is None and brush.hardness < 1.0:
-        graphics.instances(_soft(brush.hardness), laid.at, rotate=laid.rotate, scale=laid.scale, tint=colors)
+        graphics.instances(_soft(brush.hardness), laid.position, rotate=laid.rotate, scale=laid.scale, tint=colors)
     elif isinstance(tip, Image):
-        graphics.instances(tip, laid.at, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height), tint=colors)
+        graphics.instances(tip, laid.position, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height),
+                           tint=colors)
     elif isinstance(tip, Graphics):
         centred = Graphics(tip.width, tip.height)
         centred.draw(tip, -tip.width / 2, -tip.height / 2)
-        graphics.instances(centred, laid.at, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height),
+        graphics.instances(centred, laid.position, rotate=laid.rotate, scale=laid.scale / max(tip.width, tip.height),
                            tint=colors)
     else:
         with graphics.state():
             graphics.no_stroke()
             graphics.fill_rule("nonzero")
-            graphics.instances(_DISC if tip is None else _centred(tip), laid.at, rotate=laid.rotate, scale=laid.scale,
-                               fill=colors)
+            graphics.instances(_DISC if tip is None else _centred(tip), laid.position, rotate=laid.rotate,
+                               scale=laid.scale, fill=colors)
 
 
 _DISC = Path.circle(0, 0, 0.5)
@@ -440,7 +441,7 @@ def _soft(hardness: float) -> Graphics:
     disc = Graphics(1, 1)
     disc.no_stroke()
     # The fade is a cosine's, so neither end of it shows as a ring.
-    fade = [(hardness + (1 - hardness) * share, (1.0, 1.0, 1.0, alpha))
+    fade = [((1.0, 1.0, 1.0, alpha), hardness + (1 - hardness) * share)
             for share, alpha in ((0, 1), (0.25, 0.854), (0.5, 0.5), (0.75, 0.146), (1, 0))]
     disc.fill(Gradient.radial(0, 0, 0.5, fade))
     disc.path(_DISC)
@@ -449,12 +450,12 @@ def _soft(hardness: float) -> Graphics:
 
 def _centred(tip: Path) -> Path:
     """A path moved so its middle is the origin and scaled so its longer side is one unit."""
-    left, top, right, bottom = tip.bounds()
-    longer = max(right - left, bottom - top)
+    left, top, width, height = tip.bounds()
+    longer = max(width, height)
     if not longer > 0.0:
         raise ValueError("the 'tip' of a brush is a path that covers something")
     scale = 1 / longer
-    return tip.transformed((scale, 0, 0, scale, -scale * (left + right) / 2, -scale * (top + bottom) / 2))
+    return tip.transformed((scale, 0, 0, scale, -scale * (left + width / 2), -scale * (top + height / 2)))
 
 
 def _drives(name: str, value: object) -> tuple[Drive, ...]:
@@ -475,7 +476,7 @@ def _chance(seed: object) -> int:
 def _hand(**observed: object) -> list[NDArray]:
     """What was observed along a path, each a run of numbers, in the order the crate takes them."""
     return [_observed(name, observed[name])
-            for name in ("pressure", "speed", "tilt", "azimuth", "twist", "seconds", "at")]
+            for name in ("pressure", "speed", "tilt", "azimuth", "twist", "time", "at")]
 
 
 def _run(name: str, value: object) -> tuple[float, ...]:

@@ -49,7 +49,7 @@ class GlyphEffects:
         canvas.clear(PALETTE.background)
         time = self.context.clock.time % AGAIN
         canvas.fill(PALETTE.foreground)
-        canvas.text_font(kit.SANS, 18)
+        canvas.text_style(kit.SANS, 18)
         canvas.text("Glyph effects", LEFT, 48)
 
         for place, (line, (_, by, move)) in enumerate(zip(self.lines, MOVES)):
@@ -79,5 +79,5 @@ class GlyphEffects:
     def label(self, call: str, x: float, y: float) -> None:
         canvas = self.context.canvas
         canvas.fill(PALETTE.ash)
-        canvas.text_font(kit.MONO, 10.5)
+        canvas.text_style(kit.MONO, 10.5)
         canvas.text(call, x, y + 66)

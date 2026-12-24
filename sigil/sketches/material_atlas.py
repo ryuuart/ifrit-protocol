@@ -79,7 +79,8 @@ def draw_sheet() -> sigil.Image:
         drawing.fill((0.14 + 0.02 * index, 0.16, 0.22))
         drawing.rect(x + 2, y + 2, CELL - 4, CELL - 4)
         drawing.fill((0.98, 0.72 - 0.05 * index, 0.30 + 0.07 * index))
-        drawing.arc(x + CELL / 2, y + CELL / 2, CELL - 20, CELL - 20, -pi / 2, -pi / 2 + pi / 4 * (index + 1), "pie")
+        drawing.arc(x + CELL / 2, y + CELL / 2, CELL / 2 - 10, CELL / 2 - 10,
+                    -pi / 2, -pi / 2 + pi / 4 * (index + 1), "pie")
     return sigil.render_cpu(drawing.finish(), COLUMNS * CELL, ROWS * CELL)
 
 

@@ -4096,6 +4096,7 @@ dependencies = [
  "sigil-picture",
  "sigil-syphon",
  "sigil-text",
+ "sigil-video",
  "sigil-world",
  "wgpu",
 ]

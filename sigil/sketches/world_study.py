@@ -79,8 +79,9 @@ class WorldStudy:
         glazes = [station[3] for station in STATIONS]
         # The forms are made once; each frame only turns them.
         self.forms = (
-            lathe(PROFILE, segments=64, material=material(glazes[0], roughness=0.45, double_sided=True)),
-            parametric(knot, columns=180, rows=22, material=material(glazes[1], roughness=0.45, double_sided=True)),
+            lathe(PROFILE, material=material(glazes[0], roughness=0.45, double_sided=True)),
+            parametric(knot, width_segments=180, height_segments=22,
+                       material=material(glazes[1], roughness=0.45, double_sided=True)),
             dodecahedron(0.52, material=material(glazes[2], roughness=0.45)),
         )
         # How each form stands on its plinth: its scale and the height of its centre.
@@ -92,15 +93,15 @@ class WorldStudy:
         time = self.context.clock.time
         things = []
         for index, (x, form, (size, height)) in enumerate(zip((-2.05, 0.0, 2.05), self.forms, self.stands)):
-            things.append(form.placed(at=(x, height, 0), rotate=(0, radians(time * 14), 0), scale=size,
-                                      key=f"form-{index}"))
-            things.append(box(1.6, 0.18, 1.36, at=(x, -0.74, 0), key=f"plinth-{index}",
+            things.append(form.replace(position=(x, height, 0), rotation=(0, radians(time * 14), 0), scale=size,
+                                       key=f"form-{index}"))
+            things.append(box(1.6, 0.18, 1.36, position=(x, -0.74, 0), key=f"plinth-{index}",
                               material=material("#283642", roughness=0.9)))
         self.world.render(scene(
             things,
             kit.three_point(radians(-35 + time * 8), radians(38), shadows=True),
             camera((0, 1.75, 5.1), (0, -0.09, 0), fov=radians(46.6)),
-            ambient=40,
+            ambient_intensity=40,
         ))
         self.page.render(words(self.details))
         return stack(solid(PAPER), self.world, self.page)

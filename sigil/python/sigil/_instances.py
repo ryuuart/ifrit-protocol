@@ -33,11 +33,11 @@ def _finite(name: str, value: object, expected: str) -> Array:
 def places(value: object, across: int) -> Array:
     """Where each is: a row of ``across`` numbers a place."""
     expected = f"an array of ({', '.join('xyz'[:across])}), a row for each place"
-    read = _finite("at", value, expected)
+    read = _finite("position", value, expected)
     if read.size == 0:
         return np.empty((0, across))
     if read.ndim != 2 or read.shape[1] != across:
-        raise ValueError(f"'at' is {expected}, not one of shape {read.shape}")
+        raise ValueError(f"'position' is {expected}, not one of shape {read.shape}")
     return read
 
 
@@ -52,10 +52,10 @@ def scales(value: object, count: int, across: int) -> Array:
     return read
 
 
-def transforms(at: object, rotate: object, scale: object) -> Array:
+def transforms(position: object, rotate: object, scale: object) -> Array:
     """The six coefficients that scale a mark, turn it and move it to its place, a row a place."""
-    at = places(at, 2)
-    count = len(at)
+    stands = places(position, 2)
+    count = len(stands)
     expected = f"one angle in radians, or one for each of the {count} places"
     angles = _finite("rotate", rotate, expected)
     if angles.shape not in ((), (count,)):
@@ -65,7 +65,7 @@ def transforms(at: object, rotate: object, scale: object) -> Array:
     made = np.empty((count, 6))
     made[:, 0], made[:, 1] = cosines * sizes[:, 0], sines * sizes[:, 0]
     made[:, 2], made[:, 3] = -sines * sizes[:, 1], cosines * sizes[:, 1]
-    made[:, 4:] = at
+    made[:, 4:] = stands
     return made
 
 
@@ -100,9 +100,9 @@ def rotations(value: object, count: int) -> Array:
     Three numbers are turns about the x, the y and then the z axis.
     """
     expected = f"three turns about x, y and z or a quaternion, one for all or a row for each of the {count} places"
-    read = _finite("rotate", value, expected)
+    read = _finite("rotation", value, expected)
     if read.shape not in ((3,), (4,), (count, 3), (count, 4)):
-        raise ValueError(f"'rotate' is {expected}, not an array of shape {read.shape}")
+        raise ValueError(f"'rotation' is {expected}, not an array of shape {read.shape}")
     if read.shape[-1] == 3:
         x, y, z = np.moveaxis(read / 2, -1, 0)
         (cx, cy, cz), (sx, sy, sz) = np.cos((x, y, z)), np.sin((x, y, z))

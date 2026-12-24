@@ -168,7 +168,7 @@ def paving(fat, thin, light):
             graphics.fill(with_alpha(SHADE, -facing * 0.75))
             graphics.path(Path.polygons(pairs(joints[ways == way])))
     with graphics.layer(blend_mode="multiply"):
-        graphics.fill(Gradient.radial(*pool, 1500, list(zip((0, 0.4, 0.8, 1), colors))))
+        graphics.fill(Gradient.radial(*pool, 1500, list(zip(colors, (0, 0.4, 0.8, 1)))))
         graphics.rect(0, 0, WIDTH, HEIGHT)
     return graphics
 
@@ -178,7 +178,7 @@ def chalk(fat, thin):
     graphics = Graphics(WIDTH, HEIGHT)
     graphics.no_fill()
     graphics.stroke("rgb(244 241 232 / 0.9)")
-    graphics.stroke_weight(1.6)
+    graphics.stroke_width(1.6)
     graphics.path(Path.polygons(pairs(np.concatenate([fat, thin]))))
     return graphics
 
@@ -194,15 +194,15 @@ def rules(fat, thin):
     graphics.fill("rgb(7 9 13 / 0.2)")
     graphics.rect(0, 0, WIDTH, HEIGHT)
     graphics.no_fill()
-    graphics.stroke_weight(3.4)
+    graphics.stroke_width(3.4)
     for color, corner, radii in (GOLD, 1, (EDGE / GOLDEN, EDGE / GOLDEN ** 2)), (BLUE, 3, (EDGE / GOLDEN ** 3,) * 2):
         graphics.stroke(color)
-        with graphics.layer(shadow=(0, 0, 2.5, color)):
+        with graphics.layer(shadow=(0, 0, 5, color)):
             for corners, radius in zip((fat, thin), radii):
                 at = corners[:, corner]
                 apex, far = corners[:, 0] - at, corners[:, 2] - at
                 swept = np.angle(far / apex)  # one angle for all of them, either way round
-                graphics.instances(shapes.sector(stop=abs(swept[0]), inner=1, radius=radius), pairs(at),
+                graphics.instances(shapes.sector(end=abs(swept[0]), inner_radius=1, radius=radius), pairs(at),
                                    rotate=np.angle(apex) + np.minimum(swept, 0))
     return graphics
 

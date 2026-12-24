@@ -19,7 +19,7 @@ from math import cos, pi, radians, sin, tau
 from sigil import Graphics, kit, sketch
 from sigil.page import Element, Page, column, div, image, row, text
 from sigil.compositor import layer, solid, stack
-from sigil.world import World, box, camera, group, material, scene, sheet as face, sun, texture
+from sigil.world import World, box, camera, directional_light, group, material, plane, scene, texture
 
 WIDTH, HEIGHT = 1100, 660
 FACE = 512
@@ -31,28 +31,28 @@ def dial(graphics: Graphics, size: float, time: float) -> None:
     """A dial with sixty ticks, three arcs and one hand, on a square of ``size``."""
     centre, radius = size / 2, size * 0.42
     graphics.no_fill()
-    graphics.stroke_cap("round")
+    graphics.stroke_linecap("round")
     for tick in range(60):
         angle = tick * tau / 60
         long = tick % 5 == 0
         inner = radius * (0.86 if long else 0.93)
         graphics.stroke(INK if long else BRASS)
-        graphics.stroke_weight(size * (0.012 if long else 0.005))
+        graphics.stroke_width(size * (0.012 if long else 0.005))
         graphics.line(centre + cos(angle) * inner, centre + sin(angle) * inner,
                       centre + cos(angle) * radius, centre + sin(angle) * radius)
     for ring, (colour, sweep) in enumerate(((BRASS, 0.62), (INK, 0.38), (SIGNAL, 0.2))):
         span = radius * (0.72 - ring * 0.14)
         start = time * (0.5 + ring * 0.35) + ring
         graphics.stroke(colour)
-        graphics.stroke_weight(size * 0.022)
-        graphics.arc(centre, centre, span * 2, span * 2, start, start + sweep * tau)
+        graphics.stroke_width(size * 0.022)
+        graphics.arc(centre, centre, span, span, start, start + sweep * tau)
     hand = time * tau / 6 - pi / 2
     graphics.stroke(SIGNAL)
-    graphics.stroke_weight(size * 0.016)
+    graphics.stroke_width(size * 0.016)
     graphics.line(centre, centre, centre + cos(hand) * radius * 0.8, centre + sin(hand) * radius * 0.8)
     graphics.no_stroke()
     graphics.fill(INK)
-    graphics.circle(centre, centre, size * 0.06)
+    graphics.circle(centre, centre, size * 0.03)
 
 
 def staged(worn, time: float):
@@ -60,16 +60,16 @@ def staged(worn, time: float):
     side, depth = 2.0, 0.16
     slab = group(
         box(side, side, depth, key="slab", material=material(INK, roughness=0.55, metallic=0.3)),
-        face(side * 0.94, side * 0.94, at=(0, 0, depth / 2 + 0.001), key="face",
-             material=material(texture=worn, roughness=0.45)),
-        rotate=(radians(-14), radians(34) * sin(time * tau / 9), radians(4)), key="dial",
+        plane(side * 0.94, side * 0.94, position=(0, 0, depth / 2 + 0.001), key="face",
+             material=material(color_texture=worn, roughness=0.45)),
+        rotation=(radians(-14), radians(34) * sin(time * tau / 9), radians(4)), key="dial",
     )
     return scene(
         slab,
-        sun((-0.5, -0.8, -0.6), illuminance=9000, shadows=True),
-        sun((0.7, 0.2, -1.0), color="#9db4d0", illuminance=2200),
+        directional_light((-0.5, -0.8, -0.6), intensity=9000, shadows=True),
+        directional_light((0.7, 0.2, -1.0), color="#9db4d0", intensity=2200),
         camera((0, 0.5, 4.1), fov=radians(34)),
-        background="#161d27", ambient=140,
+        background="#161d27", ambient_intensity=140,
     )
 
 

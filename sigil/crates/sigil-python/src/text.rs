@@ -847,8 +847,8 @@ impl TextLayout {
     /// and with `over_spans` takes the paint like the rest. With
     /// `stroke_width` the outlines are stroked instead of filled, with the
     /// cap, the join and the dashes `Picture.stroke` takes.
-    #[pyo3(signature = (picture, transform=None, paint=None, over_spans=false, stroke_width=None, cap="butt",
-                        join="miter", miter_limit=4.0, dash=None, dash_offset=0.0))]
+    #[pyo3(signature = (picture, transform=None, paint=None, over_spans=false, stroke_width=None, linecap="butt",
+                        linejoin="miter", miterlimit=4.0, dasharray=None, dashoffset=0.0))]
     #[allow(clippy::too_many_arguments)]
     fn draw(
         &self,
@@ -857,16 +857,17 @@ impl TextLayout {
         paint: Option<&Bound<'_, PyAny>>,
         over_spans: bool,
         stroke_width: Option<f64>,
-        cap: &str,
-        join: &str,
-        miter_limit: f64,
-        dash: Option<Vec<f64>>,
-        dash_offset: f64,
+        linecap: &str,
+        linejoin: &str,
+        miterlimit: f64,
+        dasharray: Option<Vec<f64>>,
+        dashoffset: f64,
     ) -> PyResult<()> {
         let transform = affine(transform);
         let paint = paint.map(self::paint).transpose()?;
-        let stroke =
-            stroke_width.map(|width| self::stroke(width, cap, join, miter_limit, dash, dash_offset)).transpose()?;
+        let stroke = stroke_width
+            .map(|width| self::stroke(width, linecap, linejoin, miterlimit, dasharray, dashoffset))
+            .transpose()?;
         if let Some(stroke) = stroke.as_ref().filter(|stroke| !stroke.dash_pattern.is_empty()) {
             check_dashes(&self.inner.outline(), stroke).map_err(refused)?;
         }
@@ -924,19 +925,19 @@ impl TextLayout {
     }
 
     /// Where each glyph goes when the lines run along `path`, each
-    /// `(run, index, transform)`. `start` and `text_length` are `(amount,
-    /// share)`, an amount of units or, when `share`, of the path's own
+    /// `(run, index, transform)`. `start_offset` and `text_length` are
+    /// `(amount, share)`, an amount of units or, when `share`, of the path's own
     /// length; `offset_rotate` is `(follows, radians)`.
-    #[pyo3(signature = (path, start=(0.0, false), text_anchor="start", side="left", offset=0.0, text_length=None,
-                        length_adjust="spacing", offset_rotate=(true, 0.0)))]
+    #[pyo3(signature = (path, start_offset=(0.0, false), text_anchor="start", side="left", baseline_shift=0.0,
+                        text_length=None, length_adjust="spacing", offset_rotate=(true, 0.0)))]
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-    fn along(
+    fn on_path(
         &self,
         path: &Path,
-        start: (f64, bool),
+        start_offset: (f64, bool),
         text_anchor: &str,
         side: &str,
-        offset: f64,
+        baseline_shift: f64,
         text_length: Option<(f64, bool)>,
         length_adjust: &str,
         offset_rotate: (bool, f64),
@@ -944,10 +945,10 @@ impl TextLayout {
         let distance = |(amount, share)| if share { Distance::Share(amount) } else { Distance::Units(amount) };
         let adjust = named(&LENGTH_ADJUSTS, length_adjust, "a way to bring text to a length")?;
         let along = Along {
-            start: distance(start),
+            start: distance(start_offset),
             anchor: named(&TEXT_ANCHORS, text_anchor, "a part of the text to stand at the start")?,
             side: named(&SIDES, side, "a side of the path")?,
-            offset,
+            offset: baseline_shift,
             length: text_length.map(|length| (distance(length), adjust)),
             follows: offset_rotate.0,
             turned: offset_rotate.1,

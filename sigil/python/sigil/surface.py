@@ -3,12 +3,12 @@
 A material's maps are drawings, and each function here makes one from a
 drawing the sketch already has, so a page or a graphics is painted once
 and every map is worked out from it. :func:`relief` is the whole of it in
-one call, a material whose drawing stands out of the sheet that wears
+one call, a material whose drawing stands out of the plane that wears
 it::
 
     title = Graphics(640, 360)
     ...
-    sheet(6.4, 3.6, material=relief(title, background="#b8b0a0"))
+    plane(6.4, 3.6, material=relief(title, background="#b8b0a0"))
 
 The others make one map each, for a material put together by hand or for a
 variant of one: what is drawn is metal, and smoother than what it is drawn
@@ -106,7 +106,7 @@ def relief(drawing: Texture | Drawing, *, depth: float | str = 4.0, shoulder: fl
     def worn(shown: Node) -> Texture:
         return texture(shown, width, height, density=sized.density)
 
-    return material(texture=worn(stack(solid(background), shown)), relief=worn(amount(shown, mode=mode)),
+    return material(color_texture=worn(stack(solid(background), shown)), relief=worn(amount(shown, mode=mode)),
                     relief_depth=_units("depth", depth, relative=False), relief_shoulder=_shoulder(shoulder))
 
 

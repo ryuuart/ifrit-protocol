@@ -34,7 +34,7 @@ def room(*, border=2, glow=0, shadow=(0, 0, 0)):
 def star(points, pointiness, *, border=2, line=BROWN, glow=0, shadow=(0, 0, 0)):
     """A star in the middle of its box, with its shadow, glow, fill and border."""
     reserved = room(border=border, glow=glow, shadow=shadow)
-    outline = shapes.star(points, inner=cos(pi / points) - sin(pi / points) / tan(pi / pointiness),
+    outline = shapes.star(points, inner_radius=cos(pi / points) - sin(pi / points) / tan(pi / pointiness),
                           radius=min(WIDTH, HEIGHT) / 2 - reserved, x=WIDTH / 2, y=HEIGHT / 2)
     edge = border / 2
     layers = [(GOLD, -edge), (line, -edge), (line, edge)]

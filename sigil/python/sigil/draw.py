@@ -9,7 +9,7 @@ the compositor.
 A graphics keeps a current fill, stroke, type and transform, in the way a
 p5.js sketch expects: set them, then draw. Lengths are in the surface's
 units with y running down, angles are in radians, and a circle is given
-by its diameter.
+by its radius.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from __future__ import annotations
 import itertools
 import math
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Iterable, Iterator, Literal, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Literal, Sequence
 
 from . import _instances as many
 from . import compositor as composition
@@ -42,6 +42,9 @@ _unpainted = itertools.count(1)
 # read again. Let go whole once it holds this much.
 _COLORS = 4096
 _colors: set[str] = set()
+
+# What a text style is that a call does not state, where None takes one back.
+_UNSAID: Any = object()
 
 
 def _usable(verb: str, paint):
@@ -84,7 +87,7 @@ def _is_cased(paint: list | tuple) -> bool:
 
 def _strokes(listed) -> list[tuple[object, float]]:
     """A list of strokes read, each a paint and a width, or a refusal of what is not one."""
-    expected = "stroke() takes a paint, or a list of strokes laid one over another, each (paint, width)"
+    expected = "stroke() takes a paint, or a list of strokes with the first on top, each (paint, width)"
     if not listed:
         raise ValueError(f"{expected}: an empty list draws nothing, which no_stroke() says")
     read = []
@@ -246,23 +249,23 @@ class Graphics:
         self._state.fill = None
 
     def stroke(self, paint: object | Sequence[tuple[object, float]]) -> None:
-        """What outlines are drawn with: any paint :meth:`fill` takes, as wide as :meth:`stroke_weight` says.
+        """What outlines are drawn with: any paint :meth:`fill` takes, as wide as :meth:`stroke_width` says.
 
         A list of ``(paint, width)`` draws every outline once with each,
-        in the order of the list, so the widest comes first and is seen
-        either side of the next: a cased line is
-        ``[("black", 8), ("gold", 5)]``. They all have the pen's cap,
-        join and dash. Each is laid along the whole of what one call
-        draws before the next, every line of :meth:`lines` and every mark
-        of :meth:`instances`, so lines that cross or meet are joined
-        inside one casing. The last is the pen's stroke wherever there is
-        one alone: :meth:`stroke_weight` is the width of that, and a colour
+        the first on top as CSS lists what lies over what, so the widest
+        comes last and is seen either side of the one before it: a cased
+        line is ``[("gold", 5), ("black", 8)]``. They all have the pen's
+        cap, join and dash. Each is laid along the whole of what one call
+        draws before the one over it, every line of :meth:`lines` and every
+        mark of :meth:`instances`, so lines that cross or meet are joined
+        inside one casing. The first is the pen's stroke wherever there is
+        one alone: :meth:`stroke_width` is the width of that, and a colour
         for each line or mark is its colour.
         """
         state = self._state
         if isinstance(paint, (list, tuple)) and _is_cased(paint):
-            *casing, (state.stroke, state.weight) = _strokes(paint)
-            state.casing = tuple(casing)
+            (state.stroke, state.weight), *beneath = _strokes(paint)
+            state.casing = tuple(reversed(beneath))
             return
         state.stroke, state.casing = _usable("stroke", paint), ()
 
@@ -275,27 +278,27 @@ class Graphics:
     def no_stroke(self) -> None:
         self._state.stroke, self._state.casing = None, ()
 
-    def stroke_weight(self, weight: float) -> None:
-        """How wide outlines are drawn, the last of them where :meth:`stroke` was given a list."""
-        self._state.weight = float(weight)
+    def stroke_width(self, width: float) -> None:
+        """How wide outlines are drawn, the first of them where :meth:`stroke` was given a list."""
+        self._state.weight = float(width)
 
-    def stroke_cap(self, cap: str) -> None:
+    def stroke_linecap(self, linecap: str) -> None:
         """How an open outline ends: butt, round or square."""
-        self._state.cap = cap
+        self._state.cap = linecap
 
-    def stroke_join(self, join: str, miter_limit: float = 4.0) -> None:
-        """How an outline turns a corner: miter, round or bevel."""
-        self._state.join = join
-        self._state.miter_limit = miter_limit
+    def stroke_linejoin(self, linejoin: str, miterlimit: float = 4.0) -> None:
+        """How an outline turns a corner: miter, round or bevel, a miter longer than ``miterlimit`` times the width cut."""
+        self._state.join = linejoin
+        self._state.miter_limit = miterlimit
 
-    def dash(self, pattern: Sequence[float] | None, offset: float = 0.0) -> None:
-        """Lengths of dash and gap in turn along an outline; ``None`` draws it solid.
+    def stroke_dasharray(self, dasharray: Sequence[float] | None, dashoffset: float = 0.0) -> None:
+        """Lengths of dash and gap in turn along an outline, begun ``dashoffset`` into them; ``None`` draws it solid.
 
-        Drawing an outline refuses a pattern that holds a length below nought, or comes to more
-        than a million dashes and gaps along it.
+        Drawing an outline refuses a length below nought, and lengths that
+        come to more than a million dashes and gaps along it.
         """
-        self._state.dash = None if pattern is None else tuple(float(length) for length in pattern)
-        self._state.dash_offset = offset
+        self._state.dash = None if dasharray is None else tuple(float(length) for length in dasharray)
+        self._state.dash_offset = dashoffset
 
     def fill_rule(self, rule: str) -> None:
         """Which parts of a self-crossing shape are inside: nonzero or evenodd."""
@@ -344,8 +347,9 @@ class Graphics:
 
         ``opacity`` fades the group as a whole, so overlapping shapes
         inside it do not show through each other; ``blur`` is the
-        standard deviation of a Gaussian; ``shadow`` is
-        ``(dx, dy, std_deviation, colour)``; ``clip`` is a path, in
+        standard deviation of a Gaussian, as in CSS's ``blur()``;
+        ``shadow`` is ``(x, y, blur, colour)`` as CSS writes a shadow,
+        whose blur is twice that deviation; ``clip`` is a path, in
         the current placement, outside which nothing is drawn, and
         ``fill_rule`` says which parts of one that crosses itself are
         inside, whatever rule the pen fills shapes by. A layer takes a blur
@@ -396,7 +400,7 @@ class Graphics:
                                 state.dash_offset)
 
     def _case(self, path: Path) -> None:
-        """Draws a path's outline with the strokes the pen lays beneath its last."""
+        """Draws a path's outline with the strokes the pen lays beneath its first."""
         state = self._state
         for paint, width in state.casing:
             self.picture.stroke(path, self._paint_of(paint), width, coefficients(state.transform), state.cap, state.join,
@@ -412,13 +416,12 @@ class Graphics:
     def square(self, x: float, y: float, side: float, corner_radius: float = 0.0) -> None:
         self.rect(x, y, side, side, corner_radius)
 
-    def circle(self, x: float, y: float, diameter: float) -> None:
-        self.path(Path.circle(x, y, diameter / 2))
+    def circle(self, x: float, y: float, radius: float) -> None:
+        self.path(Path.circle(x, y, radius))
 
-    def ellipse(self, x: float, y: float, width: float, height: float | None = None) -> None:
-        """An ellipse centred on ``(x, y)``, ``width`` across and ``height`` tall."""
-        height = width if height is None else height
-        self.path(Path.ellipse(x, y, width / 2, height / 2))
+    def ellipse(self, x: float, y: float, radius_x: float, radius_y: float | None = None) -> None:
+        """An ellipse centred on ``(x, y)`` that reaches ``radius_x`` across and ``radius_y`` down, a circle with one."""
+        self.path(Path.ellipse(x, y, radius_x, radius_x if radius_y is None else radius_y))
 
     def line(self, x0: float, y0: float, x1: float, y1: float) -> None:
         state, line = self._state, Path.line(x0, y0, x1, y1)
@@ -452,17 +455,17 @@ class Graphics:
 
         It is one operation of the picture, or where the pen has several
         strokes one for the fill and one for each of them. ``fills``,
-        ``strokes`` and ``tints`` are a colour for each place; the last
-        stroke is the one that takes ``strokes``.
+        ``strokes`` and ``tints`` are a colour for each place; the
+        stroke on top is the one that takes ``strokes``.
         """
         state = self._state
         if fills is not None:
             fill = tuple(fills[0].tolist())
-        last = (state.stroke if strokes is None else tuple(strokes[0].tolist()), state.weight)
-        passes = [(fill, last, fills, strokes)]
+        top = (state.stroke if strokes is None else tuple(strokes[0].tolist()), state.weight)
+        passes = [(fill, top, fills, strokes)]
         if state.casing:
             passes = [(fill, (None, 0.0), fills, None), *((None, stroke, None, None) for stroke in state.casing),
-                      (None, last, None, strokes)]
+                      (None, top, None, strokes)]
         for inside, (paint, width), inside_colors, stroke_colors in passes:
             alone = Graphics(self.width, self.height)
             alone._state = state.alone(self._paint_of(inside), self._paint_of(paint), width)
@@ -490,19 +493,18 @@ class Graphics:
         """
         self.path(Path.polygon(points, closed))
 
-    def arc(self, x: float, y: float, width: float, height: float, start: float, stop: float,
+    def arc(self, x: float, y: float, radius_x: float, radius_y: float, start: float, end: float,
             mode: str = "open") -> None:
-        """Part of an ellipse centred on ``(x, y)``, from the angle ``start`` to ``stop``.
+        """Part of an ellipse centred on ``(x, y)``, from the angle ``start`` to ``end``.
 
         ``mode`` says how the two ends meet: ``open`` leaves them apart,
         ``chord`` joins them with a line, ``pie`` joins both to the centre.
         """
         if mode not in ("open", "chord", "pie"):
             raise ValueError(f"'{mode}' is not an arc mode: use open, chord or pie")
-        radius_x, radius_y = width / 2, height / 2
-        sweep = stop - start
+        sweep = end - start
         if abs(sweep) >= math.tau:
-            self.ellipse(x, y, width, height)
+            self.ellipse(x, y, radius_x, radius_y)
             return
         path = Path()
         # An arc is built from pieces of at most a quarter turn, each one
@@ -519,7 +521,7 @@ class Graphics:
         for _ in range(pieces):
             after = angle + step
             cos0, sin0, cos1, sin1 = math.cos(angle), math.sin(angle), math.cos(after), math.sin(after)
-            path.curve_to(
+            path.bezier_curve_to(
                 x + radius_x * (cos0 - handle * sin0), y + radius_y * (sin0 + handle * cos0),
                 x + radius_x * (cos1 + handle * sin1), y + radius_y * (sin1 - handle * cos1),
                 x + radius_x * cos1, y + radius_y * sin1,
@@ -533,7 +535,7 @@ class Graphics:
                x1: float, y1: float) -> None:
         path = Path()
         path.move_to(x0, y0)
-        path.curve_to(c0x, c0y, c1x, c1y, x1, y1)
+        path.bezier_curve_to(c0x, c0y, c1x, c1y, x1, y1)
         self.path(path)
 
     def begin_shape(self) -> None:
@@ -550,17 +552,18 @@ class Graphics:
             self._shape_begun = True
 
     def quadratic_vertex(self, cx: float, cy: float, x: float, y: float) -> None:
-        self._open_shape().quad_to(cx, cy, x, y)
+        self._open_shape().quadratic_curve_to(cx, cy, x, y)
 
     def bezier_vertex(self, c0x: float, c0y: float, c1x: float, c1y: float, x: float, y: float) -> None:
-        self._open_shape().curve_to(c0x, c0y, c1x, c1y, x, y)
+        self._open_shape().bezier_curve_to(c0x, c0y, c1x, c1y, x, y)
 
-    def end_shape(self, close: bool = False) -> None:
+    def end_shape(self, closed: bool = False) -> None:
+        """Draws the shape its vertices make, joined back to its first where it is ``closed``."""
         shape = self._open_shape()
         self._shape = None
         if not self._shape_begun:
             return
-        if close:
+        if closed:
             shape.close()
         self.path(shape)
 
@@ -573,12 +576,12 @@ class Graphics:
 
     def image(self, image, x: float = 0.0, y: float = 0.0, width: float | None = None,
               height: float | None = None, opacity: float = 1.0, *,
-              source: tuple[float, float, float, float] | None = None,
+              source_rect: tuple[float, float, float, float] | None = None,
               image_rendering: str = "auto") -> None:
         """Draws an image with its top left corner at ``(x, y)``, stretched to a size if one is given.
 
-        ``source`` is ``(x, y, width, height)`` in the image's pixels, the
-        part of it to draw, which is then what is placed and stretched;
+        ``source_rect`` is ``(x, y, width, height)`` in the image's pixels,
+        the part of it to draw, which is then what is placed and stretched;
         nothing from beside it is mixed in at its edges, and what of it
         lies past the image is left empty. ``image_rendering`` is
         ``"auto"``, which mixes neighbouring pixels where the image is
@@ -596,8 +599,8 @@ class Graphics:
         size, a graphics or a page from its top left corner in its own
         units.
         """
-        if not isinstance(image, Image) and (source is not None or image_rendering != "auto"):
-            raise TypeError(f"image() takes a source and an image_rendering for an Image, not for {_named(image)}")
+        if not isinstance(image, Image) and (source_rect is not None or image_rendering != "auto"):
+            raise TypeError(f"image() takes a source_rect and an image_rendering for an Image, not for {_named(image)}")
         if composition.is_maker(image):
             if width is None or height is None:
                 across, down = extent(image)
@@ -614,12 +617,12 @@ class Graphics:
         if not isinstance(image, Image):
             raise TypeError(f"image() draws an Image, a composition or a maker, not {_named(image)}"
                             + (": draw() draws a Picture" if isinstance(image, Picture) else ""))
-        if source is None:
+        if source_rect is None:
             across, down = image.width, image.height
         else:
-            across, down = source[2:]
+            across, down = source_rect[2:]
             if not (across > 0.0 and down > 0.0):
-                raise ValueError(f"the width and the height of a source are more than 0, not {across} and {down}")
+                raise ValueError(f"the width and the height of a source_rect are more than 0, not {across} and {down}")
         if width is None and height is None:
             width, height = across, down
         elif width is None:
@@ -627,7 +630,7 @@ class Graphics:
         elif height is None:
             height = down * width / across
         placed = self._state.transform @ Transform.translate(x, y) @ Transform.scale(width / across, height / down)
-        self.picture.image(image, coefficients(placed), opacity, source, image_rendering)
+        self.picture.image(image, coefficients(placed), opacity, source_rect, image_rendering)
 
     def draw(self, picture: "Picture | Graphics", x: float = 0.0, y: float = 0.0) -> None:
         """Draws another picture, or what another graphics has drawn so far, with its origin at ``(x, y)``.
@@ -652,7 +655,8 @@ class Graphics:
             return
         self.scale(width / across, height / down)
         ink = picture.ink_bounds()
-        within = ink is None or (ink[0] >= 0.0 and ink[1] >= 0.0 and ink[2] <= across and ink[3] <= down)
+        within = ink is None or (ink[0] >= 0.0 and ink[1] >= 0.0 and ink[0] + ink[2] <= across
+                                 and ink[1] + ink[3] <= down)
         # One a texture of it could stand for reads nothing of what is beneath it.
         if within and picture.alone(1.0) is not None:
             self.draw(picture)
@@ -660,12 +664,12 @@ class Graphics:
             with self.layer(clip=Path.rect(0.0, 0.0, across, down)):
                 self.draw(picture)
 
-    def instances(self, mark: "Path | Image | Picture | Graphics", at, *, rotate=0.0, scale=1.0, fill=None,
+    def instances(self, mark: "Path | Image | Picture | Graphics", position, *, rotate=0.0, scale=1.0, fill=None,
                   stroke=None, opacity=None, tint=None, blend_mode: str = "normal",
                   stroke_scaling: bool = True) -> None:
         """Draws one mark at many places, given as arrays, as one operation.
 
-        ``at`` is an array of ``(x, y)``, a row for each place, and the
+        ``position`` is an array of ``(x, y)``, a row for each place, and the
         mark is drawn as if the pen were moved there, turned by
         ``rotate`` and scaled by ``scale``, once for each in their order.
         ``rotate`` is an angle in radians and ``scale`` a number, one for
@@ -701,7 +705,7 @@ class Graphics:
         refused. A graphics given to itself is drawn as far as it has
         come.
         """
-        places = many.transforms(at, rotate, scale)
+        places = many.transforms(position, rotate, scale)
         count = len(places)
         if not count:
             return
@@ -776,21 +780,19 @@ class Graphics:
 
     # -- type ----------------------------------------------------------
 
-    def text_font(self, family: str, size: float | None = None) -> None:
-        """The family text is set in, as a CSS family list."""
+    def text_style(self, font_family: str | None = _UNSAID, font_size: float | str | None = _UNSAID, **style) -> None:
+        """Sets what text is drawn in: any of the text style properties, and no more than are given.
+
+        ``font_family`` is a CSS family list and ``font_size`` how large
+        the letters are; ``font_weight``, ``font_style``,
+        ``letter_spacing`` and the rest are given by name. ``None`` takes
+        one back to what text is set in where nothing says.
+        """
         # The type is replaced, never changed in place, so a saved state keeps the one it had.
-        typed = {**self._state.type, "font_family": family}
-        if size is not None:
-            typed["font_size"] = float(size)
-        self._state.type = typed
-
-    def text_size(self, size: float) -> None:
-        self._state.type = {**self._state.type, "font_size": float(size)}
-
-    def text_style(self, **style) -> None:
-        """Sets any of the text style properties: font_weight, font_style, letter_spacing and the rest."""
         typed = dict(self._state.type)
-        for name, value in style.items():
+        for name, value in {"font_family": font_family, "font_size": font_size, **style}.items():
+            if value is _UNSAID:
+                continue
             if name not in typesetting.STYLE or name == "color":
                 raise ValueError(f"'{name}' is not a text style a graphics keeps: the fill is the text's colour")
             if value is None:
@@ -901,20 +903,20 @@ class Graphics:
                             self._paint_of(self._state.fill))
         self.picture.lay_paints(first, coefficients(self._state.transform))
 
-    def text_along(self, text, path: Path, start: float | str = 0.0, **options) -> list:
-        """Draws text along a path, starting ``start`` along it, and returns where each glyph went.
+    def text_on_path(self, text, path: Path, start_offset: float | str = 0.0, **options) -> list:
+        """Draws text on a path, starting ``start_offset`` along it, and returns where each glyph went.
 
         ``text`` is a string, set in the current type, or a layout
-        already set. The baseline lies on the path. ``start`` is a length
-        or a share of the path such as ``"50%"``, and ``options`` are the
-        words of :meth:`sigil.text.TextLayout.along`: ``text_anchor``, which
-        part of the text stands there; ``side`` of the path and ``offset``
-        from it; ``text_length`` the text is brought to and
+        already set. The baseline lies on the path. ``start_offset`` is a
+        length or a share of the path such as ``"50%"``, and ``options`` are
+        the words of :meth:`sigil.text.TextLayout.on_path`: ``text_anchor``,
+        which part of the text stands there; ``side`` of the path and
+        ``baseline_shift`` off it; ``text_length`` the text is brought to and
         ``length_adjust``, what gives way for it; and ``offset_rotate``,
         how each letter is turned.
         """
         layout = text if isinstance(text, typesetting.TextLayout) else self.text_layout(text)
-        placed = layout.along(path, start, **options)
+        placed = layout.on_path(path, start_offset, **options)
         self.glyphs(layout, placed)
         return placed
 

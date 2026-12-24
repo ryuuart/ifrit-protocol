@@ -50,12 +50,12 @@ def profile(letter):
     """A letter's top, height and advance, and the ink's left and right edge in each band down it."""
     setting = layout(letter, **TYPE)
     outline = setting.outline(setting.glyphs[0])
-    _, top, _, bottom = outline.bounds()
+    _, top, _, height = outline.bounds()
     bands = [[] for _ in range(BANDS)]
     for step in range(int(outline.length() * 20)):
-        x, y = outline.sample(step / 20)[:2]
-        bands[min(BANDS - 1, int(BANDS * (y - top) / (bottom - top)))].append(x)
-    return top, bottom - top, setting.width, [(min(band), max(band)) if band else (inf, -inf) for band in bands]
+        x, y = outline.point_at_length(step / 20)[:2]
+        bands[min(BANDS - 1, int(BANDS * (y - top) / height))].append(x)
+    return top, height, setting.width, [(min(band), max(band)) if band else (inf, -inf) for band in bands]
 
 
 def distance(left, right):

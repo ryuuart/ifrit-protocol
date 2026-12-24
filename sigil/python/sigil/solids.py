@@ -3,9 +3,9 @@
 :func:`extrude` pushes a path into a solid, :func:`lathe` turns a profile
 round an axis, :func:`superellipsoid` is a box as round as it is told to
 be, and :func:`read` reads glTF, OBJ, STL and PLY. What each answers is
-what :func:`sigil.world.shape` places in a scene::
+what :func:`sigil.world.model` places in a scene::
 
-    shape(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), rotate=(0, 0.5, 0), material=material("gold"))
+    model(solids.extrude(shapes.star(), 0.4, bevel_size=0.03), rotation=(0, 0.5, 0), material=material("gold"))
 
 A path is drawn with y running down and a scene has y running up: a solid
 stands the way its path looks, about the same origin, so a path drawn
@@ -33,11 +33,11 @@ from typing import Any, Literal, TypeAlias
 from urllib.parse import unquote
 
 from ._checked import MOST, count, number
+from ._mesh import Mesh
 from ._native import Path
 from ._numpy import numpy
 from ._angle import read as angle
 from .paths import FillRule
-from .world.objects import Mesh
 
 __all__ = ["Part", "extrude", "lathe", "read", "superellipsoid"]
 
@@ -86,11 +86,11 @@ def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thicknes
 
 
 def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, start: float | str = "-180deg",
-          stop: float | str = "180deg", crease_angle: float | str = CREASE, tolerance: float | None = None) -> Mesh:
+          end: float | str = "180deg", crease_angle: float | str = CREASE, tolerance: float | None = None) -> Mesh:
     """A profile turned round the y axis: pairs of a radius and a height, or a path drawn to the right of the axis.
 
     The outside is the side away from the axis, whichever end the profile
-    begins at. It is turned from ``start`` to ``stop``, angles from the
+    begins at. It is turned from ``start`` to ``end``, angles from the
     side toward the viewer and round to the right, all the way until
     said; a part of a turn is left open at its two ends. A texture wraps
     from the one to the other, its top at the top of the profile.
@@ -100,25 +100,26 @@ def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, star
     six flat sides. ``tolerance`` is how far the profile may stand from a
     path's curves, a thousandth of its size until said.
     """
-    start, stop = angle("start", start), angle("stop", stop)
-    segments = count("segments", segments, least=3 if abs(stop - start) > math.pi else 1)
-    if not 0.0 < stop - start <= math.tau + 1e-9:
-        raise ValueError(f"a lathe turns forward and once round at most, not from {start:g} to {stop:g}")
+    start, end = angle("start", start), angle("end", end)
+    segments = count("segments", segments, least=3 if abs(end - start) > math.pi else 1)
+    if not 0.0 < end - start <= math.tau + 1e-9:
+        raise ValueError(f"a lathe turns forward and once round at most, not from {start:g} to {end:g}")
     if isinstance(profile, Path):
         given: str | tuple[tuple[float, float], ...] = profile.to_svg()
     else:
         given = tuple((number("profile", radius), number("profile", height)) for radius, height in profile)
-    return _lathed(given, segments, start, stop, angle("crease_angle", crease_angle), _tolerance(tolerance))
+    return _lathed(given, segments, start, end, angle("crease_angle", crease_angle), _tolerance(tolerance))
 
 
-def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, columns: int = 48, rows: int = 32) -> Mesh:
+def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, width_segments: int = 48,
+                   height_segments: int = 32) -> Mesh:
     """A solid between a ball and a box, reaching ``radii`` from its middle along x, y and z.
 
     An ``exponent`` of 2 is an ellipsoid, and the higher it is the nearer
     the solid comes to a box with its edges rounded over; 1 is a solid of
-    eight flat faces. It is drawn in ``columns`` round the y axis and
-    ``rows`` from top to bottom. A texture wraps once round it, its middle
-    toward the viewer and its top at the top.
+    eight flat faces. It is drawn in ``width_segments`` round the y
+    axis and ``height_segments`` from top to bottom. A texture wraps once
+    round it, its middle toward the viewer and its top at the top.
     """
     try:
         across, up, deep = (number("radii", radius) for radius in radii)
@@ -129,9 +130,10 @@ def superellipsoid(radii: Sequence[float], exponent: float = 4.0, *, columns: in
     exponent = number("exponent", exponent)
     if exponent < 1.0:
         raise ValueError(f"'exponent' is at least 1, not {exponent:g}")
-    columns, rows = count("columns", columns, least=3), count("rows", rows, least=2)
+    columns = count("width_segments", width_segments, least=3)
+    rows = count("height_segments", height_segments, least=2)
     if columns * rows > MOST:
-        raise ValueError(f"'columns' times 'rows' is at most {MOST}, not {columns} times {rows}")
+        raise ValueError(f"'width_segments' times 'height_segments' is at most {MOST}, not {columns} times {rows}")
     return _superellipsoid((across, up, deep), exponent, columns, rows)
 
 
@@ -692,7 +694,7 @@ def _lanes(steps: list[float], size: float, thickness: float, depth: float) -> l
 
 
 @lru_cache(maxsize=64)
-def _lathed(profile: str | tuple[tuple[float, float], ...], segments: int, start: float, stop: float, crease: float,
+def _lathed(profile: str | tuple[tuple[float, float], ...], segments: int, start: float, end: float, crease: float,
             tolerance: float | None) -> Mesh:
     if isinstance(profile, str):
         contours = _contours(profile, tolerance)
@@ -717,9 +719,9 @@ def _lathed(profile: str | tuple[tuple[float, float], ...], segments: int, start
     earlier = line[:len(begins)]
     lengths = numpy.concatenate([[0.0], numpy.cumsum(numpy.hypot(*(later - earlier).T))])
     down = 1.0 - lengths / lengths[-1]
-    angles = numpy.linspace(start, stop, segments + 1)
-    turn = (stop - start) / segments
-    whole = abs(stop - start - math.tau) < 1e-9
+    angles = numpy.linspace(start, end, segments + 1)
+    turn = (end - start) / segments
+    whole = abs(end - start - math.tau) < 1e-9
     sines, cosines = numpy.sin(angles), numpy.cos(angles)
     if whole:
         sines[-1], cosines[-1] = sines[0], cosines[0]

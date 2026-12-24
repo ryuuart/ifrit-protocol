@@ -40,7 +40,7 @@ import bisect
 import weakref
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Iterator
+from typing import TYPE_CHECKING, Callable, Iterator
 
 from . import _native
 from . import compositor as composition
@@ -49,7 +49,7 @@ from ._length import number
 if TYPE_CHECKING:
     from ._native import _Source
 
-__all__ = ["Names", "Painter", "Sized", "Staged", "extent", "sources"]
+__all__ = ["Deferred", "Names", "Painter", "Sized", "Staged", "extent", "sources"]
 
 
 class Names:
@@ -411,8 +411,25 @@ class Staged:
         return self.world._stage(self.lowered, self.wears, pixel_ratio * self.world.scale)
 
 
-# What a maker may make: a drawing, pixels, a world's scene or a composition with its size.
-_MADE = (_native.Picture, _native.Image, _native.Texture, Staged, composition.Composed)
+@dataclass(frozen=True, eq=False)
+class Deferred:
+    """A picture on the graphics device that is asked for when the frame showing it is drawn, and not when it is painted.
+
+    A still is painted once for every frame on the way to it and drawn
+    once, so what it costs to bring such a picture onto the device, as a
+    frame of a video is decoded, is paid for the ones that are seen.
+    """
+
+    #: Its size in pixels.
+    width: int
+    height: int
+    #: Brings it: the texture, or an image where there is nothing to show yet.
+    texture: Callable[[], _native.Texture | _native.Image]
+
+
+# What a maker may make: a drawing, pixels, a texture there already or to be brought, a world's scene or a
+# composition with its size.
+_MADE = (_native.Picture, _native.Image, _native.Texture, Deferred, Staged, composition.Composed)
 
 
 def sources(surfaces: dict[str, object], pixel_ratio: float) -> dict[str, _Source]:
@@ -422,7 +439,8 @@ def sources(surfaces: dict[str, object], pixel_ratio: float) -> dict[str, _Sourc
     has render into a texture of the frame's, a composition a drawing
     shows or a world wears goes as its description with its size in
     units, for the device to make as fine as whatever reads it, times its
-    own density, and a picture with a size of its own goes with that size.
+    own density, a picture with a size of its own goes with that size, and
+    one that was deferred is brought.
     """
     taken = dict(surfaces)
     for name, surface in surfaces.items():
@@ -432,4 +450,6 @@ def sources(surfaces: dict[str, object], pixel_ratio: float) -> dict[str, _Sourc
             taken[name] = surface._native()
         elif isinstance(surface, Sized):
             taken[name] = (surface.picture, surface.width, surface.height)
+        elif isinstance(surface, Deferred):
+            taken[name] = surface.texture()
     return taken

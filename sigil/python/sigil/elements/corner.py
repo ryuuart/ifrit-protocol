@@ -73,7 +73,7 @@ def _pieces(contour: _native.Path) -> tuple[list[tuple], float]:
         else:
             curve = _native.Path()
             curve.move_to(*at)
-            (curve.quad_to if letter == "Q" else curve.curve_to)(*numbers)
+            (curve.quadratic_curve_to if letter == "Q" else curve.bezier_curve_to)(*numbers)
             length = curve.length()
         at = points[-1]
         if length > _NOTHING:

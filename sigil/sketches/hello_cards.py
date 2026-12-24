@@ -46,10 +46,10 @@ def wave(time):
         middle = pen.height / 2
         pen.no_fill()
         pen.stroke("#587075")
-        pen.stroke_weight(1)
+        pen.stroke_width(1)
         pen.line(24, middle, pen.width - 24, middle)
         pen.stroke("#bee1d5")
-        pen.stroke_weight(3)
+        pen.stroke_width(3)
         pen.begin_shape()
         for x in range(24, int(pen.width) - 23, 4):
             pen.vertex(x, middle + sin(x * 0.03 + time * 2) * pen.height * 0.28 * sin(time * SPEED))

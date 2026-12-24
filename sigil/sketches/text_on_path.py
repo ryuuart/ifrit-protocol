@@ -41,7 +41,7 @@ FACE = "'Iowan Old Style', Georgia, 'Times New Roman', serif"
 SPACED = dict(text_length="100%", length_adjust="spacingAndGlyphs")
 
 CIRCLE = shapes.inscribed(shapes.circle(), object_fit="fill")
-ARC = shapes.inscribed(shapes.sector(start="200deg", stop="540deg", inner=1))
+ARC = shapes.inscribed(shapes.sector(start="200deg", end="540deg", inner_radius=1))
 SPIRAL = shapes.inscribed(shapes.spiral(3.2, start=0))
 
 STYLESHEET = [
@@ -54,8 +54,8 @@ STYLESHEET = [
 ]
 
 
-def run(graphics, words, path, *, size=LABEL, fitted=False, ladder=True, **along):
-    """Words set ``along`` a path in the pen's fill, their type ``fitted`` to its length where that is asked for.
+def run(graphics, words, path, *, size=LABEL, fitted=False, ladder=True, **placing):
+    """Words set on a path as ``placing`` says, in the pen's fill, their type ``fitted`` to its length where asked for.
 
     ``ladder`` turns each glyph to the nearest of a set of angles, more of
     them the larger the type. However far apart the letters are brought,
@@ -68,7 +68,7 @@ def run(graphics, words, path, *, size=LABEL, fitted=False, ladder=True, **along
     steps = motion.clamp(round(size * 16), 64, 2048)
     middles = {(glyph.run, glyph.index): glyph.advance / 2 for glyph in setting.glyphs}
     placed = []
-    for place in setting.along(path, **along):
+    for place in setting.on_path(path, **placing):
         across, down, *_ = place.transform.coefficients
         turn = atan2(down, across)
         if ladder:
@@ -98,8 +98,8 @@ def display(ladder):
     def draw(graphics):
         graphics.translate(14, 14)
         graphics.fill(kit.PALETTE.figure)
-        run(graphics, "Ravello", CIRCLE(CELL - 28, PICTURE - 28), start="75%", text_anchor="middle", offset=-45,
-            size=DISPLAY, ladder=ladder)
+        run(graphics, "Ravello", CIRCLE(CELL - 28, PICTURE - 28), start_offset="75%", text_anchor="middle",
+            baseline_shift=-45, size=DISPLAY, ladder=ladder)
 
     return kit.well(draw)
 
@@ -110,8 +110,8 @@ def letter(ladder):
     graphics = Graphics(width, height)
     graphics.translate(4, 114)
     graphics.fill("white")
-    run(graphics, "R", CIRCLE(width - 8, height - 8), start="78%", text_anchor="middle", offset=-140, size=DETAIL,
-        ladder=ladder)
+    run(graphics, "R", CIRCLE(width - 8, height - 8), start_offset="78%", text_anchor="middle", baseline_shift=-140,
+        size=DETAIL, ladder=ladder)
     return io.to_array(render_cpu(graphics.finish(), width, height))
 
 
@@ -135,23 +135,24 @@ class TextOnPath:
         parted, snapped, exact = compared()
         self.tree.render(kit.stage(
             kit.section("01  WHERE ALONG IT", kit.comparison(
-                cell("START", "75% · text_anchor = start", "The run begins at the fraction.", begins, start="75%"),
-                cell("CENTRE", "75% · text_anchor = middle", "The run straddles it.", begins, start="75%",
+                cell("START", "75% · text_anchor = start", "The run begins at the fraction.", begins,
+                     start_offset="75%"),
+                cell("CENTRE", "75% · text_anchor = middle", "The run straddles it.", begins, start_offset="75%",
                      text_anchor="middle"),
-                cell("END", "75% · text_anchor = end", "The run finishes at it.", begins, start="75%",
+                cell("END", "75% · text_anchor = end", "The run finishes at it.", begins, start_offset="75%",
                      text_anchor="end"),
                 cell("WRAPPED", "160% · text_anchor = middle", "A closed path wraps the fraction: 1.6 is 0.6.",
-                     "ROUND AND ROUND", start="160%", text_anchor="middle"),
-            ), note="start = 75% on a closed ring · what text_anchor pins there"),
+                     "ROUND AND ROUND", start_offset="160%", text_anchor="middle"),
+            ), note="start_offset = 75% on a closed ring · what text_anchor pins there"),
             kit.section("02  OFF THE BASELINE", kit.comparison(
-                cell("OUTWARD", "offset = 12", "Positive is left of travel: outside a clockwise ring.",
-                     "RIDING OUTSIDE", start="75%", text_anchor="middle", offset=12, ring=SMALLER),
+                cell("OUTWARD", "baseline_shift = 12", "Positive is left of travel: outside a clockwise ring.",
+                     "RIDING OUTSIDE", start_offset="75%", text_anchor="middle", baseline_shift=12, ring=SMALLER),
                 cell("AS ENGRAVED", "25% · side = left",
                      "Glyph-up points outward everywhere, so the lower half reads inverted.",
-                     under, start="25%", text_anchor="middle"),
+                     under, start_offset="25%", text_anchor="middle"),
                 cell("FLIPPED", "25% · side = auto",
                      "The lower half turned to read right way up, as signage sets it.",
-                     under, start="25%", text_anchor="middle", side="auto"),
+                     under, start_offset="25%", text_anchor="middle", side="auto"),
                 cell("ALONG THE RADIUS", "offset_rotate = auto -90deg",
                      "Each glyph stands like a spoke, the way a compass rose is lettered.",
                      "NORTH · EAST · SOUTH · WEST · ", offset_rotate="auto -90deg", **SPACED),
@@ -159,8 +160,8 @@ class TextOnPath:
             kit.section("03  OPEN PATHS AND FIT", kit.comparison(
                 cell("AN OPEN ARC", "sector · 200deg to 540deg",
                      "Walked from its own start; glyphs past the end are dropped.", "OVER THE ARCH OF THE DOOR", ARC),
-                cell("A SPIRAL", "spiral(3.2) · start = 42%", "Every turn is one coordinate; the run winds in.",
-                     "a tight spiral carries its whole run", SPIRAL, start="42%", text_anchor="middle"),
+                cell("A SPIRAL", "spiral(3.2) · start_offset = 42%", "Every turn is one coordinate; the run winds in.",
+                     "a tight spiral carries its whole run", SPIRAL, start_offset="42%", text_anchor="middle"),
                 cell("FITTED BY SIZE", "size × length / width", "The type grows until the run closes on its own seam.",
                      whole, fitted=True, ring=SMALLER),
                 cell("FITTED BY SPACING", "text_length = 100%",

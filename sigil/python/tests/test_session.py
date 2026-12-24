@@ -15,7 +15,7 @@ from sigil.session import _FewerCollections
 def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
     calls = []
 
-    @sketch(size=(100, 50), step=0.25)
+    @sketch(size=(100, 50), time_step=0.25)
     class Ordered:
         def setup(self):
             calls.append(("setup", self.context.size, self.context.clock.time))
@@ -26,7 +26,7 @@ def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
 
         def draw(self):
             clock = self.context.clock
-            calls.append(("draw", clock.time, clock.frame, round(clock.alpha, 6)))
+            calls.append(("draw", clock.time, clock.frame_count, round(clock.overstep_fraction, 6)))
 
         def finish(self):
             calls.append(("finish",))
@@ -62,7 +62,7 @@ def test_a_sketch_is_a_class_whose_settings_are_checked():
         pass
 
     settings = Session(Plain).settings
-    assert settings.size == (20.0, 10.0) and settings.update_step == pytest.approx(0.02)
+    assert settings.size == (20.0, 10.0) and settings.update_time_step == pytest.approx(0.02)
 
 
 @pytest.mark.parametrize("hook, instead", [
@@ -81,7 +81,7 @@ def test_draw_returning_nothing_shows_the_canvas_wiped_for_every_frame():
             canvas = self.context.canvas
             canvas.no_stroke()
             canvas.fill("#ff0000")
-            if self.context.clock.frame == 0:
+            if self.context.clock.frame_count == 0:
                 canvas.translate(10, 0)
                 canvas.fill("#00ff00")
                 canvas.rect(0, 0, 10, 10)
@@ -234,7 +234,7 @@ def test_what_is_no_description_is_refused_naming_the_method_that_returned_it():
 
 def test_a_description_that_is_refused_leaves_the_sketch_to_be_described_again():
     def draw(self):
-        width = "bogus" if self.context.clock.frame == wrong else 20
+        width = "bogus" if self.context.clock.frame_count == wrong else 20
         return box(box(key="card", width=width, height=10, background="#ffffff"), background="#000000")
 
     wrong = 1
@@ -360,7 +360,7 @@ def test_a_still_is_reached_by_even_steps_whatever_came_before():
             def draw(self):
                 canvas = self.context.canvas
                 canvas.no_stroke()
-                canvas.circle(32, self.y, 10)
+                canvas.circle(32, self.y, 5)
 
         return Session(Falling)
 
@@ -372,6 +372,29 @@ def test_a_still_is_reached_by_even_steps_whatever_came_before():
     assert second.render() == still
     with pytest.raises(ValueError, match="only runs forward"):
         first.run_to(0.1)
+
+
+def test_a_run_of_frames_draws_each_once_from_the_time_it_begins_at():
+    drawn = []
+
+    @sketch(size=(20, 10), fps=10)
+    class Counted:
+        updates = 0
+
+        def update(self):
+            self.updates += 1
+
+        def draw(self):
+            clock = self.context.clock
+            drawn.append((clock.frame_count, round(clock.time, 6), round(clock.delta, 6), self.updates))
+
+    session = Session(Counted)
+    assert [round(frame.time, 6) for frame in session.frames(3)] == [0.0, 0.1, 0.2]
+    assert drawn == [(0, 0.0, 0.0, 0), (1, 0.1, 0.1, 1), (2, 0.2, 0.1, 2)]
+    # One that begins later has the frames on the way to it behind it, as a still has.
+    drawn.clear()
+    assert [frame.index for frame in Session(Counted).frames(2, 0.2)] == [2, 3]
+    assert drawn == [(0, 0.0, 0.0, 0), (1, 0.1, 0.1, 1), (2, 0.2, 0.1, 2), (3, 0.3, 0.1, 3)]
 
 
 def test_a_composition_that_needs_a_device_says_so_on_the_cpu():
@@ -453,7 +476,7 @@ def test_a_frame_faded_into_the_next_arrives_at_the_colour_it_fades_toward(needs
         class Fading:
             def draw(self):
                 canvas = self.context.canvas
-                if self.context.clock.frame == 0:
+                if self.context.clock.frame_count == 0:
                     canvas.no_stroke()
                     canvas.fill(ink)
                     canvas.rect(0, 0, 10, 10)

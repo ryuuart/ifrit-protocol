@@ -20,7 +20,7 @@ class Environment:
     #: Everything round a point on one sheet twice as wide as it is high.
     texture: Texture
     #: What white in the panorama stands for, in candela per square metre.
-    brightness: float = 1000.0
+    intensity: float = 1000.0
     #: How far the surroundings are turned about the y axis, in radians,
     #: anticlockwise seen from above.
     rotation: float = 0.0
@@ -28,15 +28,15 @@ class Environment:
     def _is(self, other: "Environment") -> bool:
         """Whether two are one panorama, as bright and turned as far."""
         return (self.texture._identity() == other.texture._identity()
-                and (self.brightness, self.rotation) == (other.brightness, other.rotation))
+                and (self.intensity, self.rotation) == (other.intensity, other.rotation))
 
     def describe(self) -> str:
         return (f"environment {self.texture.describe()}"
-                + ("" if self.brightness == 1000.0 else f" at {self.brightness:g} candela per square metre")
+                + ("" if self.intensity == 1000.0 else f" at {self.intensity:g} candela per square metre")
                 + ("" if self.rotation == 0.0 else f" turned {math.degrees(self.rotation):.6g}deg"))
 
 
-def environment(source: Texture | Drawing, *, brightness: float = 1000.0, rotation: float | str = 0.0) -> Environment:
+def environment(source: Texture | Drawing, *, intensity: float = 1000.0, rotation: float | str = 0.0) -> Environment:
     """The surroundings of a scene, as ``scene(..., environment=...)`` takes them.
 
     ``source`` is a panorama, given as whatever :func:`texture` takes: a
@@ -46,7 +46,7 @@ def environment(source: Texture | Drawing, *, brightness: float = 1000.0, rotati
     up along it: its middle is what is seen looking along -z, as a camera
     in front of the scene does, and its top is what is straight above.
 
-    ``brightness`` is what white in the panorama stands for, in candela
+    ``intensity`` is what white in the panorama stands for, in candela
     per square metre. At an exposure of 1 about 1000 shows a white matte
     surface under a white panorama as white. Nothing in the panorama is
     brighter than its white, so a sun painted in it lights no more than a
@@ -66,5 +66,5 @@ def environment(source: Texture | Drawing, *, brightness: float = 1000.0, rotati
     if not 0.99 <= width / (2.0 * height) <= 1.01:
         raise ValueError("an environment is a panorama of everything round a point, twice as wide as it is high, "
                          f"not {panorama.describe()}: draw it {2 * height:g} by {height:g}")
-    return Environment(panorama, number("brightness", brightness, "candela per square metre, 0 or more", least=0.0),
+    return Environment(panorama, number("intensity", intensity, "candela per square metre, 0 or more", least=0.0),
                        angles.read("rotation", rotation))

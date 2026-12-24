@@ -60,7 +60,7 @@ SLANTED = lambda: stripes(cool, rule, size=5, angle="45deg")
 def stroked(graphics):
     graphics.no_fill()
     graphics.stroke(SLANTED())
-    graphics.stroke_weight(22)
+    graphics.stroke_width(22)
     graphics.path(Path.from_svg("M 20 100 C 150 -60 300 210 520 30"))
 
 

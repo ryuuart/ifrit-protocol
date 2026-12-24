@@ -30,10 +30,10 @@ def specimen(label: str, settings: dict, caption: str):
         graphics.fill(kit.PALETTE.figure)
         graphics.path(shapes.contain(star)(graphics.width, graphics.height))
 
-    left, top, right, bottom = star.bounds()
+    _, _, width, height = star.bounds()
     return kit.figure(
         kit.well(draw, height=200, padding=24),
-        kit.output({"Outline": f"{star.length():.2f}", "Width": f"{right - left:.2f}", "Height": f"{bottom - top:.2f}"}),
+        kit.output({"Outline": f"{star.length():.2f}", "Width": f"{width:.2f}", "Height": f"{height:.2f}"}),
         label=label,
         code=", ".join(f"{name}={value!r}" for name, value in settings.items()) or "star(5)",
         caption=caption,
@@ -45,7 +45,7 @@ def readings(level: float, time: float):
     return [
         kit.panel(
             kit.meter(level, "Level", reading),
-            row(kit.gauge(level, reading), kit.gauge(level, reading, start="-180deg", stop="0deg", inner=0.5),
+            row(kit.gauge(level, reading), kit.gauge(level, reading, start="-180deg", end="0deg", inner_radius=0.5),
                 kit.legend([(kit.PALETTE.figure, "level"), (kit.PALETTE.rule, "the rest")]), gap=16, align_items="center"),
             eyebrow="METER, GAUGE, LEGEND"),
         kit.panel(

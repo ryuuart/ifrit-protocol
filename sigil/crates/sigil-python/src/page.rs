@@ -108,20 +108,20 @@ impl Page {
             .map_err(refused)
     }
 
-    /// Resolves styles and layout as of `seconds` on the caller's clock.
-    fn update(&mut self, seconds: f64) {
-        self.inner.update(seconds);
+    /// Resolves styles and layout as of `time`, in seconds on the caller's clock.
+    fn update(&mut self, time: f64) {
+        self.inner.update(time);
     }
 
     fn is_animating(&self) -> bool {
         self.inner.is_animating()
     }
 
-    /// An element's border box as `(left, top, right, bottom)`.
+    /// An element's border box as `(x, y, width, height)`.
     fn bounds(&self, node: u64) -> Option<(f64, f64, f64, f64)> {
         self.inner
             .bounds(Node::from_id(node))
-            .map(|bounds| (bounds.x0, bounds.y0, bounds.x1, bounds.y1))
+            .map(|bounds| (bounds.x0, bounds.y0, bounds.width(), bounds.height()))
     }
 
     /// The value a property resolved to on an element, as CSS text.

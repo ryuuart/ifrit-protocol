@@ -37,9 +37,9 @@ class Afterglow:
         y = head.height / 2 + 110 * sin(time * 2.3)
         head.no_stroke()
         head.fill("#ffd9a0")
-        head.circle(x, y, 22)
+        head.circle(x, y, 11)
         head.fill("#8bd0bd")
-        head.circle(head.width - x, head.height - y, 12)
+        head.circle(head.width - x, head.height - y, 6)
 
         trail = stack(
             solid("#0b0e14"),

@@ -2,11 +2,11 @@
 
 :func:`curve` is the smooth curve through a run of points. :func:`along`
 deals places along it and :func:`on_curve` answers one, each a
-:class:`Frame`, whose ``at`` and ``rotate`` are what every shape of
+:class:`Frame`, whose ``position`` and ``rotation`` are what every shape of
 :mod:`sigil.world` is placed by::
 
     wire = curves.curve([(-2, 0, 0), (0, 1, 1), (2, 0, -1)])
-    beads = [sphere(0.1, at=place.at) for place in curves.along(wire, 12)]
+    beads = [sphere(0.1, position=place.position) for place in curves.along(wire, 12)]
 
 :func:`tube` and :func:`ribbon` sweep the curve into a
 :class:`sigil.world.Mesh`, and :func:`project` is the curve as a camera
@@ -34,14 +34,14 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import NamedTuple
 
-from ._checked import count
+from ._checked import Vector, _vector, count
+from ._mesh import Mesh
 from ._native import Path
 from ._numpy import numpy
 from .arrange import _SAME, _dealt, _units, _whole_turns
 from ._angle import read as read_angle
 from .solids import _from_zero, _unit
-from .world.objects import Mesh
-from .world.values import Quaternion, Vector, _vector
+from .world.values import Quaternion
 from .world.view import Camera
 
 __all__ = ["Curve", "Frame", "along", "curve", "on_curve", "project", "ribbon", "tube"]
@@ -72,21 +72,21 @@ class Curve:
 
 
 class Frame(NamedTuple):
-    """A place on a curve: the point ``at``, and three ways square to each other that say how a thing stands there.
+    """A place on a curve: its ``position``, and three ways square to each other that say how a thing stands there.
 
     ``forward`` is the way the curve runs, ``up`` stands on it and
-    ``side`` is to the right of both.
+    ``right`` is to the right of both.
     """
 
-    at: Vector
+    position: Vector
     forward: Vector
     up: Vector
-    side: Vector
+    right: Vector
 
     @property
-    def rotate(self) -> Quaternion:
-        """Turns a body's x axis along the curve, its y axis up and its z axis to the side."""
-        (xx, xy, xz), (yx, yy, yz), (zx, zy, zz) = self.forward, self.up, self.side
+    def rotation(self) -> Quaternion:
+        """Turns a body's x axis along the curve, its y axis up and its z axis to the right."""
+        (xx, xy, xz), (yx, yy, yz), (zx, zy, zz) = self.forward, self.up, self.right
         # Each is four times one part of the turn squared; the largest divides the others most exactly.
         parts = (1.0 + xx - yy - zz, 1.0 - xx + yy - zz, 1.0 - xx - yy + zz, 1.0 + xx + yy + zz)
         largest = max(range(4), key=parts.__getitem__)
@@ -250,7 +250,7 @@ def project(curve: Curve, camera: Camera, width: float, height: float) -> Path:
                                                           stops.tolist()):
         if before != reached:
             made.move_to(*start)
-        made.curve_to(*leave, *enter, *stop)
+        made.bezier_curve_to(*leave, *enter, *stop)
         reached = after
     if curve.closed and len(pieces) == len(grid) - 1 and min(depths) > 0.0:
         made.close()

@@ -22,7 +22,7 @@ PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 360, 420  # each panel's size, in units
 
 FLOCK = physics.flock(separation=1.5, alignment=1, cohesion=0.8, radius=50)
-MOUTH = physics.Emitter(at=((174, 186), 400), rate=500, angle=(-1.75, -1.39), speed=(480, 740), life=(1, 2))
+MOUTH = physics.Emitter(position=((174, 186), 400), rate=500, angle=(-1.75, -1.39), speed=(480, 740), lifetime=(1, 2))
 WIND = physics.wind(150, frequency=0.004)
 
 
@@ -35,16 +35,16 @@ class Flock:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.birds = physics.Points()
-        self.birds.emit(physics.Emitter(at=((0, WIDTH), (0, HEIGHT)), speed=120, life=math.inf), 240)
+        self.birds.emit(physics.Emitter(position=((0, WIDTH), (0, HEIGHT)), speed=120, lifetime=math.inf), 240)
         self.drops = physics.Points()
         self.cloth = physics.cloth(60, 50, 240, 260, columns=25, rows=27, pins=(0, 8, 16, 24))
 
     def update(self):
         delta = self.context.clock.delta
-        self.birds.advance(delta, FLOCK)
+        self.birds.step(delta, FLOCK)
         self.birds.positions %= (WIDTH, HEIGHT)  # out at one side and in at the other
-        self.drops.advance(delta, physics.gravity(620), physics.drag(0.3), emitters=[MOUTH])
-        self.cloth.advance(delta, physics.gravity(400), physics.drag(1), self.gust)
+        self.drops.step(delta, physics.gravity(620), physics.drag(0.3), emitters=[MOUTH])
+        self.cloth.step(delta, physics.gravity(400), physics.drag(1), self.gust)
 
     def gust(self, positions, velocities):
         """The wind, drifting to the right."""
@@ -57,13 +57,13 @@ class Flock:
         graphics.instances(BIRD, self.birds.positions, rotate=np.arctan2(down, across))
 
     def fountain(self, graphics):
-        graphics.stroke_cap("round")
+        graphics.stroke_linecap("round")
         # A drop is a line as long as it moves in a fiftieth of a second.
         ends = np.concatenate([self.drops.positions, self.drops.positions - self.drops.velocities / 50], axis=1)
         for index, color in enumerate((PALETTE.figure, PALETTE.warm, PALETTE.rose)):
             of_age = (self.drops.progress * 3).astype(int) == index
             graphics.stroke(color)
-            graphics.stroke_weight(2.5 - 0.6 * index)
+            graphics.stroke_width(2.5 - 0.6 * index)
             graphics.lines(ends[of_age])
 
     def hanging(self, graphics):

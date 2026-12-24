@@ -39,8 +39,8 @@ TOP, PITCH = 128, 78
 def curve(x: float, y: float, width: float) -> Path:
     line = Path()
     line.move_to(x, y + 8)
-    line.curve_to(x + width * 0.22, y - 44, x + width * 0.34, y - 30, x + width * 0.5, y)
-    line.curve_to(x + width * 0.66, y + 30, x + width * 0.8, y + 36, x + width, y - 12)
+    line.bezier_curve_to(x + width * 0.22, y - 44, x + width * 0.34, y - 30, x + width * 0.5, y)
+    line.bezier_curve_to(x + width * 0.66, y + 30, x + width * 0.8, y + 36, x + width, y - 12)
     return line
 
 
@@ -92,13 +92,13 @@ def unfinished(graphics, line):
 
 
 def crossing(graphics, line):
-    left, top, right, bottom = line.bounds()
-    middle = (top + bottom) / 2
+    left, top, width, height = line.bounds()
+    middle = top + height / 2
     for step, color in enumerate(("#e08a1e", "#2d6fa8", "#c23b2c")):
-        x = left + step * (right - left) / 3
+        x = left + step * width / 3
         loop = Path()
         loop.move_to(x, middle + 34)
-        loop.curve_to(x + 210, middle - 80, x - 90, middle - 80, x + 116, middle + 34)
+        loop.bezier_curve_to(x + 210, middle - 80, x - 90, middle - 80, x + 116, middle + 34)
         brush.paint(graphics, loop, (brush.marker, brush.watercolor, brush.pastel)[step], color=color)
 
 
@@ -128,7 +128,7 @@ def timed(graphics, line):
     # Slow at both ends and quick between: each place's time is all the brush is told.
     slowing = brush.Drive("speed", (1, 0.12), over=(0, 900))
     pen = brush.Brush(size=26, spacing="1px", size_by=slowing)
-    brush.paint(graphics, line, pen, color="#15171c", seconds=(0, 0.6, 0.9, 1, 1.1, 1.2, 1.5, 2.1))
+    brush.paint(graphics, line, pen, color="#15171c", time=(0, 0.6, 0.9, 1, 1.1, 1.2, 1.5, 2.1))
 
 
 def aside(graphics, line):
@@ -139,8 +139,8 @@ def aside(graphics, line):
 
 
 def petals(line):
-    left, top, right, bottom = line.bounds()
-    return [shapes.blob(seed, radius=42, x=left + 62 + seed * 142, y=(top + bottom) / 2) for seed in range(3)]
+    left, top, _, height = line.bounds()
+    return [shapes.blob(seed, radius=42, x=left + 62 + seed * 142, y=top + height / 2) for seed in range(3)]
 
 
 def hatched(graphics, line):
@@ -157,13 +157,13 @@ def flooded(graphics, line):
 
 
 def banded(graphics, line):
-    left, _, right, _ = line.bounds()
-    graphics.fill(Gradient.linear(left, 0, right, 0, [(0, (0.76, 0.23, 0.17, 1)), (0.5, (0.88, 0.54, 0.12, 1)),
-                                                      (1, (0.18, 0.44, 0.66, 1))]))
+    left, _, width, _ = line.bounds()
+    graphics.fill(Gradient.linear(left, 0, left + width, 0, [((0.76, 0.23, 0.17, 1), 0), ((0.88, 0.54, 0.12, 1), 0.5),
+                                                      ((0.18, 0.44, 0.66, 1), 1)]))
     graphics.path(brush.ribbon(line, (0, 40, 14, 34, 0)))
 
 
-PLACES = [("spacing in units", beads), ("jitter 0, 0.4", shaken), ("over radius, area", thrown), ("seconds", timed),
+PLACES = [("spacing in units", beads), ("jitter 0, 0.4", shaken), ("over radius, area", thrown), ("time", timed),
           ("offset", aside), ("hatch", hatched), ("fill", flooded), ("ribbon", banded)]
 
 
@@ -174,9 +174,9 @@ class Brushes:
         graphics.clear(GROUND)
         graphics.no_stroke()
         graphics.fill(INK)
-        graphics.text_font(kit.SANS, 26)
+        graphics.text_style(kit.SANS, 26)
         graphics.text("One curve, ten brushes", 48, 62)
-        graphics.text_size(13)
+        graphics.text_style(font_size=13)
         for row, (name, color) in enumerate(STOCK.items()):
             y = TOP + row * PITCH
             graphics.fill(QUIET)

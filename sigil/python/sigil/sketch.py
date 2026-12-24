@@ -60,7 +60,7 @@ class Settings:
     #: Pixels a unit when the frame is rasterised.
     pixel_ratio: float = 1.0
     #: Seconds between two runs of ``update``; one frame at ``fps`` when left out.
-    step: float | None = None
+    time_step: float | None = None
     name: str | None = None
     tags: tuple[str, ...] = ()
 
@@ -72,15 +72,15 @@ class Settings:
             raise ValueError("a sketch steps at more than zero frames a second")
         if not self.pixel_ratio > 0:
             raise ValueError("a sketch is rasterised at more than zero pixels a unit")
-        if self.step is not None and not self.step > 0:
-            raise ValueError("a sketch's step is more than zero seconds")
+        if self.time_step is not None and not self.time_step > 0:
+            raise ValueError("a sketch's time_step is more than zero seconds")
         object.__setattr__(self, "size", (float(width), float(height)))
         object.__setattr__(self, "tags", tuple(self.tags))
 
     @property
-    def update_step(self) -> float:
+    def update_time_step(self) -> float:
         """Seconds between two runs of ``update``."""
-        return 1.0 / self.fps if self.step is None else float(self.step)
+        return 1.0 / self.fps if self.time_step is None else float(self.time_step)
 
 
 _SETTINGS = {item.name for item in fields(Settings)}
@@ -144,7 +144,7 @@ def sketch(target=None, /, **settings):
     """Declares a sketch: the class under it, with its settings as keywords.
 
     The settings are ``size``, ``capture_at``, ``duration``, ``fps``,
-    ``pixel_ratio``, ``step``, ``name`` and ``tags``; any other is refused.
+    ``pixel_ratio``, ``time_step``, ``name`` and ``tags``; any other is refused.
     """
     read = _settings(settings)
 

@@ -24,7 +24,7 @@ pub(crate) struct Gradient {
 #[pymethods]
 impl Gradient {
     /// Colours along the line from `(x0, y0)` to `(x1, y1)`. Each stop is
-    /// `(offset, colour)` with the offset from 0 to 1.
+    /// `(colour, offset)` with the offset from 0 to 1.
     #[staticmethod]
     #[pyo3(signature = (x0, y0, x1, y1, stops, *, spread_method="pad"))]
     fn linear(
@@ -32,7 +32,7 @@ impl Gradient {
         y0: f64,
         x1: f64,
         y1: f64,
-        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        stops: Vec<Bound<'_, PyAny>>,
         spread_method: &str,
     ) -> PyResult<Self> {
         finite([("x0", x0), ("y0", y0), ("x1", x1), ("y1", y1)])?;
@@ -50,7 +50,7 @@ impl Gradient {
         x: f64,
         y: f64,
         radius: f32,
-        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        stops: Vec<Bound<'_, PyAny>>,
         focus: Option<(f64, f64)>,
         spread_method: &str,
     ) -> PyResult<Self> {
@@ -68,12 +68,12 @@ impl Gradient {
     /// carried on to the x axis.
     #[staticmethod]
     #[pyo3(signature = (x, y, start, end, stops, *, spread_method="pad"))]
-    fn sweep(
+    fn conic(
         x: f64,
         y: f64,
         start: f32,
         end: f32,
-        stops: Vec<(f32, Bound<'_, PyAny>)>,
+        stops: Vec<Bound<'_, PyAny>>,
         spread_method: &str,
     ) -> PyResult<Self> {
         finite([("x", x), ("y", y), ("start", f64::from(start)), ("end", f64::from(end))])?;
@@ -88,20 +88,30 @@ impl Gradient {
 }
 
 impl Gradient {
-    fn with(gradient: peniko::Gradient, stops: Vec<(f32, Bound<'_, PyAny>)>, spread_method: &str) -> PyResult<Self> {
+    fn with(gradient: peniko::Gradient, stops: Vec<Bound<'_, PyAny>>, spread_method: &str) -> PyResult<Self> {
         Ok(Self {
             inner: gradient.with_extend(extend(spread_method)?).with_stops(Self::stops(stops)?.as_slice()),
         })
     }
 
-    fn stops(stops: Vec<(f32, Bound<'_, PyAny>)>) -> PyResult<Vec<(f32, peniko::Color)>> {
+    fn stops(stops: Vec<Bound<'_, PyAny>>) -> PyResult<Vec<(f32, peniko::Color)>> {
         if stops.len() < 2 {
             return Err(PyValueError::new_err("a gradient needs at least two stops"));
         }
         let mut read = Vec::with_capacity(stops.len());
-        for (offset, value) in &stops {
-            finite([("stops", f64::from(*offset))])?;
-            read.push((*offset, peniko::Color::from(color(value)?)));
+        for stop in &stops {
+            let (given, offset) = stop
+                .extract::<(Bound<'_, PyAny>, f32)>()
+                .ok()
+                .filter(|(given, _)| given.extract::<f64>().is_err())
+                .ok_or_else(|| {
+                    PyTypeError::new_err(format!(
+                        "a gradient's stop is (colour, offset), its colour and then where it stands from 0 to 1, \
+                         not {stop}"
+                    ))
+                })?;
+            finite([("stops", f64::from(offset))])?;
+            read.push((offset, peniko::Color::from(color(&given)?)));
         }
         Ok(read)
     }
@@ -347,13 +357,13 @@ fn fill_rule(even_odd: bool) -> Fill {
 /// canvas gives it.
 pub(crate) fn stroke(
     width: f64,
-    cap: &str,
-    join: &str,
-    miter_limit: f64,
-    dash: Option<Vec<f64>>,
-    dash_offset: f64,
+    linecap: &str,
+    linejoin: &str,
+    miterlimit: f64,
+    dasharray: Option<Vec<f64>>,
+    dashoffset: f64,
 ) -> PyResult<Stroke> {
-    let cap = match cap {
+    let cap = match linecap {
         "butt" => Cap::Butt,
         "round" => Cap::Round,
         "square" => Cap::Square,
@@ -363,7 +373,7 @@ pub(crate) fn stroke(
             )));
         }
     };
-    let join = match join {
+    let join = match linejoin {
         "miter" => Join::Miter,
         "round" => Join::Round,
         "bevel" => Join::Bevel,
@@ -376,9 +386,9 @@ pub(crate) fn stroke(
     let stroke = Stroke::new(width)
         .with_caps(cap)
         .with_join(join)
-        .with_miter_limit(miter_limit);
-    Ok(match dash {
-        Some(dash) => stroke.with_dashes(dash_offset, dash),
+        .with_miter_limit(miterlimit);
+    Ok(match dasharray {
+        Some(lengths) => stroke.with_dashes(dashoffset, lengths),
         None => stroke,
     })
 }
@@ -459,8 +469,8 @@ impl Picture {
         Ok(())
     }
 
-    #[pyo3(signature = (path, paint, width=1.0, transform=None, cap="butt", join="miter",
-                        miter_limit=4.0, dash=None, dash_offset=0.0, paint_transform=None))]
+    #[pyo3(signature = (path, paint, width=1.0, transform=None, linecap="butt", linejoin="miter",
+                        miterlimit=4.0, dasharray=None, dashoffset=0.0, paint_transform=None))]
     #[allow(clippy::too_many_arguments)]
     fn stroke(
         &mut self,
@@ -468,14 +478,14 @@ impl Picture {
         paint: &Bound<'_, PyAny>,
         width: f64,
         transform: Option<[f64; 6]>,
-        cap: &str,
-        join: &str,
-        miter_limit: f64,
-        dash: Option<Vec<f64>>,
-        dash_offset: f64,
+        linecap: &str,
+        linejoin: &str,
+        miterlimit: f64,
+        dasharray: Option<Vec<f64>>,
+        dashoffset: f64,
         paint_transform: Option<[f64; 6]>,
     ) -> PyResult<()> {
-        let stroke = self::stroke(width, cap, join, miter_limit, dash, dash_offset)?;
+        let stroke = self::stroke(width, linecap, linejoin, miterlimit, dasharray, dashoffset)?;
         check_dashes(&path.inner, &stroke).map_err(refused)?;
         self.inner.record(Op::Stroke {
             shape: path.inner.clone(),
@@ -488,20 +498,20 @@ impl Picture {
     }
 
     /// An image with its top-left corner on the origin, one pixel a unit,
-    /// or the part of it inside `source`, `(x, y, width, height)` in its
-    /// pixels, with that rectangle's top-left corner there.
-    #[pyo3(signature = (image, transform=None, opacity=1.0, source=None, image_rendering="auto"))]
+    /// or the part of it inside `source_rect`, `(x, y, width, height)` in
+    /// its pixels, with that rectangle's top-left corner there.
+    #[pyo3(signature = (image, transform=None, opacity=1.0, source_rect=None, image_rendering="auto"))]
     fn image(
         &mut self,
         image: &Image,
         transform: Option<[f64; 6]>,
         opacity: f32,
-        source: Option<[f64; 4]>,
+        source_rect: Option<[f64; 4]>,
         image_rendering: &str,
     ) -> PyResult<()> {
-        let source = source
+        let source = source_rect
             .map(|[x, y, width, height]| {
-                finite([("source", x), ("source", y), ("source", width), ("source", height)])?;
+                finite([("source_rect", x), ("source_rect", y), ("source_rect", width), ("source_rect", height)])?;
                 Ok::<_, PyErr>(Rect::new(x, y, x + width, y + height))
             })
             .transpose()?;
@@ -627,8 +637,10 @@ impl Picture {
     }
 
     /// Opens a layer: what is drawn until the matching `pop` is drawn apart
-    /// and composited as one. `shadow` is `(dx, dy, std_deviation, colour)`. The
-    /// clip is filled by the non-zero rule, or with `even_odd` by that one.
+    /// and composited as one. `blur` is the standard deviation of a Gaussian,
+    /// and `shadow` is `(x, y, blur, colour)` as CSS writes a shadow, whose
+    /// blur is twice that deviation. The clip is filled by the non-zero
+    /// rule, or with `even_odd` by that one.
     #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend_mode="normal", blur=None, shadow=None,
                         even_odd=false))]
     #[allow(clippy::too_many_arguments)]
@@ -645,10 +657,10 @@ impl Picture {
         if !opacity.is_finite() {
             return Err(PyValueError::new_err(format!("'opacity' of a layer is a finite number, not {opacity}")));
         }
-        let sigma = blur.or(shadow.as_ref().map(|shadow| shadow.2)).unwrap_or(0.0);
-        if !(sigma.is_finite() && sigma >= 0.0) {
+        let blurred = blur.or(shadow.as_ref().map(|shadow| shadow.2)).unwrap_or(0.0);
+        if !(blurred.is_finite() && blurred >= 0.0) {
             let name = if blur.is_some() { "blur" } else { "shadow" };
-            return Err(PyValueError::new_err(format!("'{name}' of a layer is a blur of 0 or more, not {sigma}")));
+            return Err(PyValueError::new_err(format!("'{name}' of a layer is a blur of 0 or more, not {blurred}")));
         }
         let filter = match (blur, shadow) {
             (Some(_), Some(_)) => {
@@ -657,10 +669,10 @@ impl Picture {
                 ));
             }
             (Some(sigma), None) => Some(Filter::Blur { sigma }),
-            (None, Some((dx, dy, sigma, color))) => Some(Filter::DropShadow {
+            (None, Some((dx, dy, blur, color))) => Some(Filter::DropShadow {
                 dx,
                 dy,
-                sigma,
+                sigma: blur / 2.0,
                 color: self::color(&color)?,
             }),
             (None, None) => None,
@@ -686,15 +698,16 @@ impl Picture {
         self.inner.append(&other.inner, affine(transform));
     }
 
-    /// A rectangle `(left, top, right, bottom)` in the picture's units
-    /// outside which drawing it changes no pixel, at any scale, or `None`
-    /// when it changes none. It may be larger than the ink, never smaller;
-    /// a side is infinite where the picture can change pixels without
-    /// bound. Worked out once, and kept until the picture changes.
+    /// A rectangle `(x, y, width, height)` in the picture's units outside
+    /// which drawing it changes no pixel, at any scale, or `None` when it
+    /// changes none. It may be larger than the ink, never smaller. Where the
+    /// picture can change pixels without bound the width and the height are
+    /// infinite, and all of that way is within it whatever `x` and `y` are.
+    /// Worked out once, and kept until the picture changes.
     fn ink_bounds(&self) -> Option<(f64, f64, f64, f64)> {
         self.inner
             .ink_bounds()
-            .map(|bounds| (bounds.x0, bounds.y0, bounds.x1, bounds.y1))
+            .map(|bounds| (bounds.x0, bounds.y0, bounds.width(), bounds.height()))
     }
 
     /// What the picture drawn alone into a texture is, at `scale` pixels a

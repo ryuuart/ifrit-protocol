@@ -15,7 +15,7 @@ from math import cos, copysign, pi, radians, sin
 
 from sigil import motion, sketch
 from sigil.compositor import shader, solid, stack
-from sigil.world import Mesh, World, camera, instances, lamp, lumens, material, scene, shape
+from sigil.world import Mesh, World, camera, instances, lumens, material, model, point_light, scene
 
 WIDTH, HEIGHT = 900, 460
 COUNT, PITCH = 7, 62
@@ -65,15 +65,15 @@ def light(bearing: float, elevation: float, strength: float):
     """A lamp standing round the middle of the floor, by its bearing and height in degrees and its strength there."""
     away, flat = 418.0, 418.0 * cos(radians(elevation))
     place = (flat * sin(radians(bearing)), away * sin(radians(elevation)), flat * cos(radians(bearing)))
-    return lamp(place, intensity=lumens(strength * LUX, away))
+    return point_light(place, intensity=lumens(strength * LUX, away))
 
 
 LIGHTS = [light(-34, 34, 2.6), light(56, 13.6, 0.9), light(146, 54.4, 1.4)]
-FLOOR = shape(superellipsoid((420, 10, 300), 8, 12, 8), at=(0, -12, 0),
+FLOOR = model(superellipsoid((420, 10, 300), 8, 12, 8), position=(0, -12, 0),
               material=material((0.20, 0.21, 0.24), roughness=0.7))
 SLAB = superellipsoid((22, 30, 22), 3, 18, 12)
-COOL = shape(SLAB, material=material((0.62, 0.68, 0.78), roughness=0.45))
-WARM = shape(SLAB, material=material((0.86, 0.62, 0.34), roughness=0.38))
+COOL = model(SLAB, material=material((0.62, 0.68, 0.78), roughness=0.45))
+WARM = model(SLAB, material=material((0.86, 0.62, 0.34), roughness=0.38))
 
 
 def row(body, z: float, time: float, each: float, origin: str):
@@ -96,7 +96,7 @@ class SetStagger:
         time = self.context.clock.time
         near = row(COOL, 60, time, EACH, "first")
         far = row(WARM, -80, time, 2 * EACH, "edges")
-        lit = dict(ambient=0.12 * LUX, tonemap="none")
+        lit = dict(ambient_intensity=0.12 * LUX, tonemap="none")
         self.picture.render(scene(FLOOR, near, far, LIGHTS, VIEW, **lit))
         self.far_alone.render(scene(far, LIGHTS, VIEW, **lit))
         glow = stack(self.far_alone).blurred(9)

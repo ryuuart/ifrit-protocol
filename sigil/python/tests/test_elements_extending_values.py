@@ -140,7 +140,7 @@ class Dot(Kind):
     def paint(self, graphics, placed):
         at = placed.own["at"]
         graphics.fill(at.colour)
-        graphics.circle(at.x, at.y, 8)
+        graphics.circle(at.x, at.y, 4)
 
 
 def test_a_tuple_with_names_a_kind_declares_keeps_them_while_it_changes_and_where_it_takes_a_variable():

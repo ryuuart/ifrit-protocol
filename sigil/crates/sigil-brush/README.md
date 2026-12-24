@@ -35,8 +35,8 @@ tip at the places it answers.
   and `dab_by` the dab alone.
 - **`Stroke`** says how the hand moved: what was observed along the path,
   standing evenly along it or at distances of its own, the seed, and the
-  part to paint. Its `seconds`, when the hand was at each place, are given
-  in the place of a `speed`, which is then worked out from them, from rest
+  part to paint. Its `time`, the second the hand was at each place, is given
+  in the place of a `speed`, which is then worked out from it, from rest
   and smoothed. The part goes from one share of each subpath to another. A part that ends
   where it starts, or before, holds nothing and lays nothing.
 - **`ribbon(path, width, width_by, stroke)`** answers the outline of a band
@@ -89,7 +89,7 @@ clipped to the region, by `sigil.brush.fill` in Python.
 - The heading at a corner turns at once, so bristles jump across it. A
   smooth curve is the caller's to give.
 - Nothing here reads a clock. A `speed` is taken as told, and one worked out
-  from `seconds` is smoothed over a stretch of time that is fixed.
+  from `time` is smoothed over a stretch of time that is fixed.
 - One call hatches at most `MOST_LINES` lines, and refuses more with what to
   widen. The lines are straight.
 - A ribbon's width reads neither a number drawn for each dab nor one each

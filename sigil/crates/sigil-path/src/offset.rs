@@ -21,18 +21,18 @@ const TOGETHER: usize = 4;
 /// `distance` outward, or inward where that is less than nought.
 ///
 /// `join` is how the edge goes round a corner it opens, as a stroke goes
-/// round one, and a mitre longer than `miter_limit` allows is cut to a
+/// round one, and a mitre longer than `miterlimit` allows is cut to a
 /// bevel. A hole closes up as the area grows, and an area no wider than
 /// twice the distance goes when it shrinks. The result is as [`combine`]'s.
 ///
 /// Refuses a coordinate or a distance that is not finite, and a mitre limit
 /// that is not at least 1.
-pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miter_limit: f64) -> Result<BezPath> {
+pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miterlimit: f64) -> Result<BezPath> {
     if !distance.is_finite() {
         return Err(Error::new(format!("'distance' is a finite number, not {distance}")));
     }
-    if !(miter_limit >= 1.0 && miter_limit.is_finite()) {
-        return Err(Error::new(format!("'miter_limit' is a finite number of at least 1, not {miter_limit}")));
+    if !(miterlimit >= 1.0 && miterlimit.is_finite()) {
+        return Err(Error::new(format!("'miterlimit' is a finite number of at least 1, not {miterlimit}")));
     }
     // Only the edge of the area is moved: a line the path draws inside
     // itself is no edge.
@@ -44,7 +44,7 @@ pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miter_limit
     // loops it makes at an inward corner and past a tight bend. The band a
     // stroke covers has no such loops once it is filled, and is added to the
     // area or taken off it.
-    let stroke = Stroke::new(2.0 * distance.abs()).with_caps(Cap::Butt).with_join(join).with_miter_limit(miter_limit);
+    let stroke = Stroke::new(2.0 * distance.abs()).with_caps(Cap::Butt).with_join(join).with_miter_limit(miterlimit);
     let bounds = area.bounding_box();
     let accuracy = (bounds.width().max(bounds.height()) + distance.abs()) * ACCURACY;
     let mut bands = Vec::new();
@@ -300,7 +300,7 @@ mod tests {
         let square = square(0.0, 0.0, 10.0);
         let refusal = |distance, limit| offset(&square, Fill::NonZero, distance, Join::Miter, limit).unwrap_err();
         assert!(refusal(f64::NAN, 4.0).message().contains("'distance'"));
-        assert!(refusal(1.0, 0.5).message().contains("'miter_limit'"));
+        assert!(refusal(1.0, 0.5).message().contains("'miterlimit'"));
         assert!(offset(&square, Fill::NonZero, f64::MAX, Join::Miter, 4.0).is_err());
         assert_eq!(offset(&BezPath::new(), Fill::NonZero, 3.0, Join::Miter, 4.0).unwrap(), BezPath::new());
     }

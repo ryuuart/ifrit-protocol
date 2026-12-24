@@ -78,14 +78,14 @@ class Flight:
     """One panel's birds, and the drawing of them."""
 
     def __init__(self, weights, color):
-        self.birds = physics.Points(step=1 / 60)
-        self.birds.emit(physics.Emitter(at=((0, WIDTH), (0, HEIGHT)), speed=60, life=math.inf), BIRDS)
+        self.birds = physics.Points(time_step=1 / 60)
+        self.birds.emit(physics.Emitter(position=((0, WIDTH), (0, HEIGHT)), speed=60, lifetime=math.inf), BIRDS)
         self.force = boids(weights, REACH, STEERING)
         self.color = color
         self.darts = Graphics(WIDTH, HEIGHT)
 
-    def advance(self, seconds):
-        self.birds.advance(seconds, self.force, cruise, physics.drag(DRAG))
+    def step(self, delta):
+        self.birds.step(delta, self.force, cruise, physics.drag(DRAG))
         self.birds.positions = (self.birds.positions + MARGIN) % (WIDTH + 2 * MARGIN, HEIGHT + 2 * MARGIN) - MARGIN
 
     def picture(self):
@@ -109,7 +109,7 @@ class Flocking:
 
     def update(self):
         for flight in self.flights:
-            flight.advance(self.context.clock.delta)
+            flight.step(self.context.clock.delta)
 
     def draw(self):
         self.tree.render(kit.stage(

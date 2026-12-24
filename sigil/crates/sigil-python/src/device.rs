@@ -185,7 +185,6 @@ pub(crate) struct Texture {
 impl Texture {
     /// `texture` on the device `gpu` is, as it holds what it holds now.
     /// Once it is drawn on again it is another holding, wrapped again.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn holding(gpu: &Gpu, texture: wgpu::Texture) -> Self {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Self::of(gpu, Rc::new(Slot { texture, view }))

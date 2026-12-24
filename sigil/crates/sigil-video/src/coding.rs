@@ -48,7 +48,7 @@ impl Container {
     pub(crate) const KNOWN: [(&'static str, Self); 4] =
         [("mp4", Self::Mp4), ("mov", Self::Mov), ("webm", Self::WebM), ("gif", Self::Gif)];
 
-    fn of(path: &Path) -> Result<Self, Error> {
+    pub(crate) fn of(path: &Path) -> Result<Self, Error> {
         let extension = path.extension().unwrap_or_default();
         let known = Self::KNOWN.into_iter().find(|(known, _)| extension.eq_ignore_ascii_case(known));
         known.map(|(_, container)| container).ok_or_else(|| Error::UnknownExtension { path: path.to_owned() })

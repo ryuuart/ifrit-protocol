@@ -21,9 +21,9 @@ def swatch(accent: str):
     def draw(graphics):
         graphics.no_stroke()
         graphics.fill("#ffffff")
-        graphics.circle(graphics.width / 2, graphics.height / 2, graphics.height)
+        graphics.circle(graphics.width / 2, graphics.height / 2, graphics.height / 2)
         graphics.fill(accent)
-        graphics.circle(graphics.width / 2, graphics.height / 2, graphics.height - 10)
+        graphics.circle(graphics.width / 2, graphics.height / 2, graphics.height / 2 - 5)
     return draw
 
 

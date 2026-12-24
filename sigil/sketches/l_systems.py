@@ -55,8 +55,8 @@ class LSystems:
         shown = int(len(CURVE) * (0.59 - 0.41 * math.cos(self.context.clock.time * 0.42)))
         graphics.clear(GROUND)
         graphics.stroke("rgb(230 212 173)")
-        graphics.stroke_weight(1.2)
-        graphics.stroke_cap("round")
+        graphics.stroke_width(1.2)
+        graphics.stroke_linecap("round")
         graphics.lines(self.steps[self.walk.line_letters < shown])
         graphics.no_stroke()
         graphics.fill("rgb(240 200 120 / 0.784)")
@@ -68,8 +68,8 @@ class LSystems:
         shade = (90 + 165 * (walk.line_letters * SHADES // len(TREE) + 0.5) / SHADES) / 255
         graphics.clear(GROUND)
         graphics.stroke("white")
-        graphics.stroke_weight(1)
-        graphics.stroke_cap("round")
+        graphics.stroke_width(1)
+        graphics.stroke_linecap("round")
         graphics.lines(arrange.contain(walk.lines, 0, 0, WIDTH, HEIGHT, padding=24),
                        stroke=np.outer(shade, (0.82, 0.92, 0.70)))
 

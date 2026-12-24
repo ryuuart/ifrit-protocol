@@ -1,11 +1,11 @@
 """Paths made of other paths: united, cut, offset, and woven over and under where they cross.
 
-:func:`unite`, :func:`intersect`, :func:`subtract` and :func:`exclude`
+:func:`union`, :func:`intersect`, :func:`subtract` and :func:`exclude`
 take the areas paths fill and answer the :class:`sigil.Path` round what is
 kept of them, and :func:`offset` moves the edge of one outward or inward::
 
     ring = paths.subtract(shapes.circle(radius=50), shapes.circle(radius=40))
-    halo = paths.offset(shapes.star(5), 0.1, join="round")
+    halo = paths.offset(shapes.star(5), 0.1, linejoin="round")
 
 ``fill_rule`` says which parts of a path that crosses itself are inside
 it, in CSS's words: one for every path, or a list of one for each. A
@@ -19,9 +19,9 @@ change along the way, which lays a wave along an outline::
     wavy = paths.displace(outline, lambda distance: 6 * math.sin(math.tau * distance / 40))
 
 :func:`weave` draws strands so that they pass over and under one another,
-each with the strokes it is given, one laid over another::
+each with the strokes it is given, the first on top::
 
-    paths.weave(graphics, [knot], [("#101820", 22), ("#efb87e", 16)])
+    paths.weave(graphics, [knot], [("#efb87e", 16), ("#101820", 22)])
 
 A rule says which strand passes over at each :class:`Crossing`. It is a
 function of the crossing that answers what the first of the two strands
@@ -31,7 +31,7 @@ strand go over and under in turn, is the one used until another is given.
 passes over the other, and :func:`pinned` turns single crossings of any
 other rule. One of your own is as short::
 
-    paths.weave(graphics, strands, strokes, rule=lambda crossing: "over" if crossing.point[0] < 100 else "under")
+    paths.weave(graphics, strands, stroke, rule=lambda crossing: "over" if crossing.point[0] < 100 else "under")
 
 :func:`crossings` finds where strands cross and draws nothing, for what is
 to be done at a crossing beside weaving it.
@@ -54,7 +54,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "Crossing", "FillRule", "Order", "Pass", "Rule", "Strokes", "alternate", "crossings", "displace", "exclude", "intersect",
-    "offset", "pairs", "pinned", "sequence", "subtract", "unite", "weave",
+    "offset", "pairs", "pinned", "sequence", "subtract", "union", "weave",
 ]
 
 #: Which parts of a path that crosses itself are inside it.
@@ -63,7 +63,7 @@ FillRule: TypeAlias = Literal["nonzero", "evenodd"]
 #: What the first strand of a crossing does there.
 Order: TypeAlias = Literal["over", "under"]
 
-#: What a strand is drawn with, the lowest first: each a paint and a width, as ``Graphics.stroke`` takes them.
+#: What a strand is drawn with, the first on top: each a paint and a width, as ``Graphics.stroke`` takes them.
 Strokes: TypeAlias = Sequence[tuple[object, float]]
 
 
@@ -72,7 +72,7 @@ class Pass(NamedTuple):
 
     #: The path it is on, by its place among those given.
     path: int
-    #: How far along that path the crossing is, as ``Path.sample`` counts it.
+    #: How far along that path the crossing is, as ``Path.point_at_length`` counts it.
     distance: float
     #: The same as a share of the path's length, from 0 to 1.
     share: float
@@ -114,9 +114,9 @@ class Crossing(NamedTuple):
 Rule: TypeAlias = Callable[[Crossing], Order]
 
 
-def unite(*paths: Path, fill_rule: FillRule | Sequence[FillRule] = "nonzero") -> Path:
+def union(*paths: Path, fill_rule: FillRule | Sequence[FillRule] = "nonzero") -> Path:
     """What any of ``paths`` covers, as one path. Of a single path, its own outline with no line inside it."""
-    return combine_paths("unite", _ruled(paths, fill_rule))
+    return combine_paths("union", _ruled(paths, fill_rule))
 
 
 def intersect(*paths: Path, fill_rule: FillRule | Sequence[FillRule] = "nonzero") -> Path:
@@ -134,18 +134,18 @@ def exclude(*paths: Path, fill_rule: FillRule | Sequence[FillRule] = "nonzero") 
     return combine_paths("exclude", _ruled(paths, fill_rule))
 
 
-def offset(path: Path, distance: float, *, join: Literal["miter", "round", "bevel"] = "miter",
-           miter_limit: float = 4.0, fill_rule: FillRule = "nonzero") -> Path:
+def offset(path: Path, distance: float, *, linejoin: Literal["miter", "round", "bevel"] = "miter",
+           miterlimit: float = 4.0, fill_rule: FillRule = "nonzero") -> Path:
     """The area ``path`` covers with its edge moved ``distance`` outward, or inward for a distance below nought.
 
-    ``join`` and ``miter_limit`` say how the edge goes round a corner it
+    ``linejoin`` and ``miterlimit`` say how the edge goes round a corner it
     opens, as they do for a stroke. An area no wider than twice the
     distance is gone when it is moved inward. The time it takes grows with
     the corners: an outline of several thousand takes longer than a frame.
     """
-    numbers(distance=distance, miter_limit=miter_limit)
+    numbers(distance=distance, miterlimit=miterlimit)
     [(path, even_odd)] = _ruled((path,), fill_rule)
-    return offset_path(path, distance, even_odd, join, miter_limit)
+    return offset_path(path, distance, even_odd, linejoin, miterlimit)
 
 
 def displace(path: Path, across: float | Sequence[float] | Callable[[float], float], *, step: float | None = None) -> Path:
@@ -154,9 +154,9 @@ def displace(path: Path, across: float | Sequence[float] | Callable[[float], flo
     The left is outside a shape drawn clockwise, as those of
     :mod:`sigil.shapes` are. ``across`` is one distance for all of it; a run
     of them, spread evenly from its start to its end; or a function of the
-    distance along it, as ``Path.sample`` counts one, asked every ``step``,
-    which is a 1024th of the path until given. Between two of them it
-    changes evenly.
+    distance along it, as ``Path.point_at_length`` counts one, asked every
+    ``step``, which is a 1024th of the path until given. Between two of them
+    it changes evenly.
 
     At a corner the outer side goes round in an arc, and the inner ones are
     cut off where they meet or, where the distance changes too fast for
@@ -268,13 +268,13 @@ def crossings(*paths: Path, width: float | Sequence[float], rule: Rule = alterna
     return [_crossing(found) for found in path_crossings(paths, widths, None if rule is alternate else first_goes_over)]
 
 
-def weave(graphics: Graphics, strands: Sequence[Path], strokes: Strokes | Sequence[Strokes], *,
+def weave(graphics: Graphics, strands: Sequence[Path], stroke: Strokes | Sequence[Strokes], *,
           rule: Rule = alternate) -> None:
     """Draws ``strands`` woven, each passing over or under where it crosses another or itself.
 
-    ``strokes`` is a list of ``(paint, width)`` laid one over another, the
-    widest first, such as a band on its dark edge:
-    ``[("black", 15), ("gold", 10)]``; or a list of such lists, one for
+    ``stroke`` is a list of ``(paint, width)`` with the first on top, so
+    the widest comes last, such as a band on its dark edge:
+    ``[("gold", 10), ("black", 15)]``; or a list of such lists, one for
     each strand. ``rule`` says which strand passes over at each crossing,
     as for :func:`crossings`.
 
@@ -285,7 +285,7 @@ def weave(graphics: Graphics, strands: Sequence[Path], strokes: Strokes | Sequen
     as a whole by a layer round the call.
     """
     strands = _paths("strands", strands)
-    each = _strokes_of(strokes, len(strands))
+    each = _strokes_of(stroke, len(strands))
     if not strands:
         return
     with graphics.state():
@@ -294,7 +294,7 @@ def weave(graphics: Graphics, strands: Sequence[Path], strokes: Strokes | Sequen
             graphics.stroke(laid)
         crossed = crossings(*strands, width=[max(width for _, width in laid) for laid in each], rule=rule)
         graphics.no_fill()
-        graphics.dash(None)
+        graphics.stroke_dasharray(None)
         for strand, laid in zip(strands, each):
             graphics.stroke(laid)
             graphics.path(strand)
@@ -322,7 +322,7 @@ def _callable(rule: object) -> None:
 
 def _strokes_of(strokes: Strokes | Sequence[Strokes], strands: int) -> list[list[tuple[object, float]]]:
     """The strokes of each strand, from those of all or a list of them for each."""
-    expected = "'strokes' is a list of (paint, width), or such a list for each strand"
+    expected = "'stroke' is a list of (paint, width), or such a list for each strand"
     if isinstance(strokes, str) or not isinstance(strokes, Sequence) or not strokes:
         raise ValueError(f"{expected}, not {strokes!r}")
 

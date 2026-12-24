@@ -154,7 +154,7 @@ def one_by_one(graphics, placed):
 
 def under_a_stroke(graphics, placed):
     """A step that paints what its element holds with a setting of its own in force."""
-    graphics.stroke_weight(3)
+    graphics.stroke_width(3)
     paint.children(graphics, placed)
 
 

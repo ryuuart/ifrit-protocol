@@ -114,7 +114,7 @@ def test_a_layer_returned_from_draw_is_the_stack_of_it_and_what_draw_refuses_is_
     stacked = shown(lambda _: stack(placed), (40, 20)).frame(0)
     assert alone.transcript() == stacked.transcript()
     assert [alone.render("cpu").pixel(x, 10) for x in (2, 10)] == [(0, 0, 0, 0), (255, 0, 0, 128)]
-    with pytest.raises(TypeError, match=r"a Graphics, a Tree, a Page, a World, a Guest, or .*layer\(\.\.\.\).*not 'red'"):
+    with pytest.raises(TypeError, match=r"a Graphics, a Tree, a Page, a World, a Video, a Guest, or .*layer\(\.\.\.\).*not 'red'"):
         shown(lambda _: "red").frame(0)
 
 

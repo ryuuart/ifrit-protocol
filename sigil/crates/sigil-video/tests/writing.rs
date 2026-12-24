@@ -410,7 +410,9 @@ fn what_cannot_be_written_is_refused_at_once() {
         let problem = refused(name, &settings);
         assert!(matches!(problem, Error::UnknownExtension { .. }), "{problem:?}");
         assert!(problem.to_string().contains(".mp4, .mov, .webm, .gif"), "{problem}");
+        assert!(!Writer::knows(name));
     }
+    assert!(["a.mp4", "a.MOV", "no such folder/a.webm", "a.b.gif"].iter().all(Writer::knows));
     let problem = refused("no such folder/a.mp4", &settings);
     assert!(matches!(problem, Error::NotWritable { .. }) && problem.to_string().contains("no such folder"), "{problem}");
     fs::create_dir(folder.join("folder.mp4")).unwrap();

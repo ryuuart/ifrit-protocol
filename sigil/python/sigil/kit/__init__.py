@@ -20,12 +20,12 @@ sheet, and :func:`stylesheet` either in another palette or closer. For a
 page of HTML, :func:`page` is the frame and :data:`PAGE_STYLESHEET` its CSS,
 in the same names. :func:`source` reads the words a call is written in, to
 label what it made with. For a world, :func:`three_point` is the look's
-light and :func:`turntable` a camera that goes round its subject.
+light and :func:`orbit_camera` a camera that goes round its subject.
 """
 
 from .document import PAGE_STYLESHEET, page, page_stylesheet
 from .instrument import instrument, thumbnail
-from .light import three_point, turntable
+from .light import orbit_camera, three_point
 from .look import MONO, PALETTE, SANS, Palette
 from .pieces import comparison, figure, panel, section, stage, title_card, well
 from .readings import console, gauge, legend, meter, output, scrollbar, timeline
@@ -35,7 +35,7 @@ from .ticker import ticker
 
 __all__ = [
     "MONO", "PAGE_STYLESHEET", "PALETTE", "PLAIN_STYLESHEET", "Palette", "SANS", "STYLESHEET", "comparison", "console",
-    "figure", "gauge", "instrument", "legend", "meter", "output", "page", "page_stylesheet", "panel", "scrollbar",
-    "section", "source", "stage", "stylesheet", "three_point", "thumbnail", "ticker", "timeline", "title_card",
-    "turntable", "well",
+    "figure", "gauge", "instrument", "legend", "meter", "orbit_camera", "output", "page", "page_stylesheet", "panel",
+    "scrollbar", "section", "source", "stage", "stylesheet", "three_point", "thumbnail", "ticker", "timeline",
+    "title_card", "well",
 ]

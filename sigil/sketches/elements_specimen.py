@@ -36,7 +36,7 @@ def dial() -> Graphics:
     surface.clear("#3d5a80")
     surface.no_stroke()
     surface.fill(PALETTE.warm)
-    surface.circle(30, 30, 44)
+    surface.circle(30, 30, 22)
     surface.fill(PALETTE.foreground)
     surface.rect(70, 10, 40, 40)
     return surface
@@ -45,7 +45,7 @@ def dial() -> Graphics:
 def disc(graphics: Graphics) -> None:
     graphics.no_stroke()
     graphics.fill(PALETTE.cool)
-    graphics.circle(graphics.width / 2, graphics.height / 2, graphics.height - 4)
+    graphics.circle(graphics.width / 2, graphics.height / 2, graphics.height / 2 - 2)
 
 
 DIAL = dial()

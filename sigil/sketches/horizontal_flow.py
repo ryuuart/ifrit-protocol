@@ -49,8 +49,8 @@ OPENED = (
     "seal, flourish, or illustrated letter uses exactly the same relationship."
 )
 
-MEDALLION = shapes.inscribed(shapes.star(10, inner=0.62, waist=0.032))
-SEAL = shapes.star(8, inner=0.58, waist=0.047)
+MEDALLION = shapes.inscribed(shapes.star(10, inner_radius=0.62, waist=0.032))
+SEAL = shapes.star(8, inner_radius=0.58, waist=0.047)
 
 
 def panel(left, label, note, passage, ornament):

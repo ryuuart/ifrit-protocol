@@ -69,7 +69,7 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
     # Pieces that stay are painted as the text is, its shadows and its outline with them.
     dressed = dict(text_stroke="2px #0000ff", text_shadow=[Shadow(2, 3, 2, color="#00ff00"), Shadow(1, 1)])
     for stated in ({}, dressed, {**dressed, "paint_order": "stroke"}, dict(color=Gradient.linear(0, 0, 50, 0, [
-            (0, "#ff0000"), (1, "#0000ff")])), dict(writing_mode="vertical-rl", height=70)):
+            ("#ff0000", 0), ("#0000ff", 1)])), dict(writing_mode="vertical-rl", height=70)):
         for by in ("characters", "words", "lines"):
             still, moved = each_shown([lettered(**stated), lettered(**stated, move=lambda piece: None, by=by)], 90, 90,
                                       **declared)

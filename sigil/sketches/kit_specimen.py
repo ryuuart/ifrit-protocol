@@ -82,13 +82,13 @@ def along_path() -> Element:
     def guide(graphics) -> None:
         graphics.no_fill()
         graphics.stroke("#a5b4a2")
-        graphics.stroke_weight(1.2)
+        graphics.stroke_width(1.2)
         graphics.path(CURVE)
 
     # Twenty-two beads at equal distances along the curve, both ends included.
     length = CURVE.length()
     return board(canvas(guide, inset=0),
-                 (bead(index, *CURVE.sample(length * index / 21)[:2]) for index in range(22)))
+                 (bead(index, *CURVE.point_at_length(length * index / 21)[:2]) for index in range(22)))
 
 
 def baseline() -> Element:

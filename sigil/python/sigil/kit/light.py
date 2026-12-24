@@ -1,4 +1,4 @@
-"""How a subject is shown in a world: where its suns stand, and a camera that goes round it."""
+"""How a subject is shown in a world: where its lights stand, and a camera that goes round it."""
 
 from __future__ import annotations
 
@@ -8,21 +8,21 @@ from dataclasses import replace
 
 from sigil.color import Color
 from sigil._angle import read as angle
-from sigil.world.lights import Sun, sun
+from sigil.world.lights import DirectionalLight, directional_light
 from sigil.world.view import Camera, camera
 
-__all__ = ["three_point", "turntable"]
+__all__ = ["orbit_camera", "three_point"]
 
 
 def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg", *,
                 key: float = 9000.0, fill: float = 3500.0, back: float = 4500.0, color: Color = "white",
-                shadows: bool = False) -> list[Sun]:
-    """Three suns for a subject at the origin: a key, a fill across from it and a light from behind.
+                shadows: bool = False) -> list[DirectionalLight]:
+    """Three directional lights for a subject at the origin: a key, a fill across from it and a light from behind.
 
     ``azimuth`` is where the key stands around the subject, zero in front
     of it and positive to the viewer's right; ``elevation`` is how high,
-    each a number of radians or CSS's text. The fill stands lower on the other side and the back light high
-    behind. Each strength is in lux.
+    each a number of radians or CSS's text. The fill stands lower on the
+    other side and the back light high behind. Each strength is in lux.
     """
     azimuth, elevation = angle("azimuth", azimuth), angle("elevation", elevation)
 
@@ -31,15 +31,15 @@ def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg
         return (-math.sin(around) * level, -math.sin(raised), -math.cos(around) * level)
 
     return [
-        sun(toward_subject(azimuth, elevation), color=color, illuminance=key, shadows=shadows),
-        sun(toward_subject(azimuth + math.radians(100.0), elevation * 0.4), color=color, illuminance=fill),
-        sun(toward_subject(azimuth + math.radians(200.0), elevation * 1.3), color=color, illuminance=back),
+        directional_light(toward_subject(azimuth, elevation), color=color, intensity=key, shadows=shadows),
+        directional_light(toward_subject(azimuth + math.radians(100.0), elevation * 0.4), color=color, intensity=fill),
+        directional_light(toward_subject(azimuth + math.radians(200.0), elevation * 1.3), color=color, intensity=back),
     ]
 
 
-def turntable(time: float, radius: float = 6.0, height: float = 2.0, *, period: float = 24.0,
-              target: Sequence[float] = (0.0, 0.0, 0.0), azimuth: float | str = 0.0,
-              fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0) -> Camera:
+def orbit_camera(time: float, radius: float = 6.0, height: float = 2.0, *, period: float = 24.0,
+                 target: Sequence[float] = (0.0, 0.0, 0.0), azimuth: float | str = 0.0,
+                 fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0) -> Camera:
     """A camera that goes round ``target`` once every ``period`` seconds, looking at it all the way.
 
     It stands ``radius`` units off to the side of the target and
@@ -50,12 +50,12 @@ def turntable(time: float, radius: float = 6.0, height: float = 2.0, *, period: 
     takes them.
     """
     if not (math.isfinite(radius) and radius > 0):
-        raise ValueError(f"a turntable's radius is more than 0 units, not {radius!r}")
+        raise ValueError(f"an orbit's radius is more than 0 units, not {radius!r}")
     if not math.isfinite(period) or period == 0:
-        raise ValueError(f"a turntable's period is a number of seconds that is not 0, not {period!r}")
+        raise ValueError(f"an orbit's period is a number of seconds that is not 0, not {period!r}")
     for name, value in (("time", time), ("height", height)):
         if not math.isfinite(value):
-            raise ValueError(f"a turntable's {name} is a finite number, not {value!r}")
+            raise ValueError(f"an orbit's {name} is a finite number, not {value!r}")
     seen = camera(target=target, fov=fov, near=near, far=far)
     x, y, z = seen.target
     around = angle("azimuth", azimuth) + math.tau * (time / period % 1.0)
