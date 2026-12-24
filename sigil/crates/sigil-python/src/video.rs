@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread::{self, ThreadId};
 
 use pyo3::create_exception;
 use pyo3::exceptions::{PyFileNotFoundError, PyOSError, PyRuntimeError, PyValueError};
@@ -48,10 +49,21 @@ pub(crate) struct Video {
     /// this may be waiting for a frame.
     moments: Mutex<Moments>,
     gpu: Gpu,
-    /// The frames given this turn and the one before, so that the same
-    /// frame asked for again is the same `Texture`, which tells whatever
-    /// shows it that nothing changed.
-    given: Mutex<Vec<(u64, Py<Texture>)>>,
+    given: Mutex<Vec<Given>>,
+}
+
+/// A frame given this turn or the one before, kept so that the same frame
+/// asked for again is the same `Texture`, which tells whatever shows it that
+/// nothing changed.
+///
+/// A `Texture` is its thread's own, and may neither be used nor let go on
+/// another. So each thread is given its own, and lets go of those past
+/// itself. What it was given last stays until the video goes.
+struct Given {
+    thread: ThreadId,
+    turn: u64,
+    frame: sigil_video::wgpu::Texture,
+    texture: Py<Texture>,
 }
 
 fn locked<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -120,18 +132,24 @@ impl Video {
         let Some(frame) = found else {
             return Ok((None, behind));
         };
-        // Held only over what never lets go of the interpreter.
-        let mut kept = locked(&self.given);
-        kept.retain(|(given, _)| given.abs_diff(turn) <= 1);
-        for (given, texture) in &mut *kept {
-            if *texture.borrow(py).on_device().1 == frame.texture {
-                *given = turn;
-                return Ok((Some(texture.clone_ref(py)), behind));
-            }
+        let thread = thread::current().id();
+        // What is past is let go once the lock is, which is never held over
+        // anything that could run Python.
+        let (_past, known) = {
+            let mut given = locked(&self.given);
+            let past: Vec<_> = given.extract_if(.., |one| one.thread == thread && one.turn.abs_diff(turn) > 1).collect();
+            let known = given.iter_mut().find(|one| one.thread == thread && one.frame == frame.texture).map(|one| {
+                one.turn = turn;
+                one.texture.clone_ref(py)
+            });
+            (past, known)
+        };
+        if known.is_some() {
+            return Ok((known, behind));
         }
-        drop(kept);
-        let texture = Py::new(py, Texture::holding(&self.gpu, frame.texture))?;
-        locked(&self.given).push((turn, texture.clone_ref(py)));
+        let texture = Py::new(py, Texture::holding(&self.gpu, frame.texture.clone()))?;
+        let given = Given { thread, turn, frame: frame.texture, texture: texture.clone_ref(py) };
+        locked(&self.given).push(given);
         Ok((Some(texture), behind))
     }
 
