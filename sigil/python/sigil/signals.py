@@ -41,7 +41,7 @@ from __future__ import annotations
 import sys
 from reprlib import Repr
 from types import BuiltinMethodType, MemberDescriptorType
-from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar
+from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
 from weakref import ref
 
 __all__ = ["Computed", "Signal", "Watcher", "computed", "signal"]
@@ -232,18 +232,33 @@ def _again(error: Exception) -> Exception:
         return error
 
 
+def _extended(made: type, base: str) -> NoReturn:
+    raise TypeError(
+        f"{made.__name__} extends {base}, which is not to be extended: a class with more to it holds a "
+        "signal or a computed, and gives that one where the value goes"
+    )
+
+
+@final
 class Signal(Generic[Value]):
     """A value that is written, and that knows who read it.
 
     Calling it answers the value and, inside the function of a computed,
     makes that computed depend on it. A copy of a signal is the signal
     itself, so what holds one may be copied and still follows it.
+
+    It is not to be extended: what reads one, a computed, a watcher or an
+    element, knows it by its class and takes its value with no call of a
+    method. A class with more to it holds a signal.
     """
 
     __slots__ = ("_value", "_version", "_readers", "__weakref__")
 
     # Stands beside a computed's own, so that either is asked alike.
     _state: ClassVar[int] = _CURRENT
+
+    def __init_subclass__(cls, **options: Any) -> None:
+        _extended(cls, "Signal")
 
     def __init__(self, value: Value) -> None:
         self._value = value
@@ -306,6 +321,7 @@ class Signal(Generic[Value]):
         return f"Signal({self._value!r})"
 
 
+@final
 class Computed(Generic[Answer]):
     """A value worked out from others by a function, and kept.
 
@@ -328,13 +344,17 @@ class Computed(Generic[Answer]):
     read, a chain of any length is brought up to date from its far end.
 
     One that reads itself, directly or through others, raises
-    :class:`RuntimeError`. A copy of a computed is the computed itself.
+    :class:`RuntimeError`. A copy of a computed is the computed itself. As
+    a signal, it is held by a class with more to it, and not extended.
     """
 
     __slots__ = (
         "_function", "_value", "_error", "_raising", "_state", "_version",
         "_sources", "_readers", "_reference", "__weakref__",
     )
+
+    def __init_subclass__(cls, **options: Any) -> None:
+        _extended(cls, "Computed")
 
     def __init__(self, function: Callable[[], Answer]) -> None:
         if not callable(function):

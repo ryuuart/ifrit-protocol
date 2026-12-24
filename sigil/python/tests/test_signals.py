@@ -1318,3 +1318,10 @@ def test_every_computed_of_a_random_graph_equals_its_function_worked_out_afresh(
             runs.clear()
         for node in order:
             assert answer(nodes[node]) == answer(afresh, node), (seed, node)
+
+
+@pytest.mark.parametrize("extended", [signals.Signal, signals.Computed, signals.Signal[float]])
+def test_a_class_that_extends_a_signal_or_a_computed_is_refused_where_it_is_written(extended):
+    with pytest.raises(TypeError, match="Dial extends (Signal|Computed).*holds a signal"):
+        class Dial(extended):
+            pass

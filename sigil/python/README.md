@@ -797,6 +797,10 @@ assert label() == "level 6"           # runs it once more, and not again until l
 - **Nothing holds those that read it.** A computed is let go when its
   author lets go of it.
 
+Neither class is to be extended, and a class that does is refused where it
+is written. A class with more to it holds a signal or a computed, and gives
+that one: `box(width=dial.level)`.
+
 Signals belong to the thread that runs the sketch.
 
 Elements take both where a value goes, as *An element that follows a signal*
