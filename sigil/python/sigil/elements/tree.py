@@ -34,7 +34,7 @@ from sigil.reconcile import pair
 from . import clean
 from . import outline as outlines
 from . import paint as painting
-from . import sheet as sheets
+from . import stylesheet as sheets
 from . import span as spans
 from . import style
 from . import textures

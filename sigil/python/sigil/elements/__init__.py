@@ -77,7 +77,7 @@ from .kind import Kind
 from .layout import LAYOUT, BoxLayout, BoxSettings, Layout
 from .placed import Place, Placed
 from .shadow import Shadow
-from .sheet import Rule, Sheet, rule
+from .stylesheet import Rule, Sheet, rule
 from .span import Span, span
 from .stroke import Stroke
 from .style import INHERITED, PAINT

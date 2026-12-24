@@ -11,7 +11,7 @@ import pytest
 from sigil import Graphics
 from sigil.elements import (BoxLayout, Counts, Tree, Element, Kind, Layout, Place, Shadow, Sheet, box, canvas, grid,
                             image, paint, row, rule, span, text, var)
-from sigil.elements import selector, sheet as sheets, style
+from sigil.elements import selector, style, stylesheet as sheets
 
 from conftest import GAUGE, Lamp, each_shown, pixels
 

@@ -22,7 +22,7 @@ from .kept import Kept
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .paint import Step
 from .selector import _CLASSES, _NONE as _NO_CLASSES, classes as class_names
-from .sheet import Sheet
+from .stylesheet import Sheet
 from .span import _UNORDERED, Span, _unordered, flat
 
 __all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]

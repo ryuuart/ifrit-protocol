@@ -15,7 +15,7 @@ from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, Transform
 from . import clean
 from . import outline as outlines
-from . import sheet as sheets
+from . import stylesheet as sheets
 from . import transform as transforming
 from .changing import Changing
 from .following import Following
