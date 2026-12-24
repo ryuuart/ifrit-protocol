@@ -9,6 +9,7 @@
 //! not the full width of a column, and a [`Kinsoku`] says which characters
 //! may not open a line or close one.
 
+mod adjust;
 mod along;
 mod band;
 mod clamp;

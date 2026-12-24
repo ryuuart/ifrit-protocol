@@ -13,6 +13,7 @@ use std::ops::Range;
 use parley::setting::Tag;
 use parley::{FontFeature, FontFeatures, FontVariation, FontVariations, StyleProperty};
 
+use crate::adjust::Kern;
 use crate::paragraph::Ink;
 use crate::{Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
 
@@ -39,7 +40,6 @@ struct Stated<'a> {
     optical_sizing: OpticalSizing,
     features: &'a str,
     kerning: Kerning,
-    letter_spacing: f32,
     spacing_trim: SpacingTrim,
     lang: &'a str,
 }
@@ -52,7 +52,6 @@ impl<'a> Stated<'a> {
             optical_sizing: style.font_optical_sizing,
             features: &style.features,
             kerning: style.font_kerning,
-            letter_spacing: style.letter_spacing,
             spacing_trim: style.text_spacing_trim,
             lang: &style.lang,
         }
@@ -65,7 +64,6 @@ impl<'a> Stated<'a> {
             || partial.font_optical_sizing.is_some()
             || partial.features.is_some()
             || partial.font_kerning.is_some()
-            || partial.letter_spacing.is_some()
             || partial.text_spacing_trim.is_some()
             || partial.lang.is_some()
     }
@@ -76,7 +74,6 @@ impl<'a> Stated<'a> {
         self.optical_sizing = partial.font_optical_sizing.unwrap_or(self.optical_sizing);
         self.features = partial.features.as_deref().unwrap_or(self.features);
         self.kerning = partial.font_kerning.unwrap_or(self.kerning);
-        self.letter_spacing = partial.letter_spacing.unwrap_or(self.letter_spacing);
         self.spacing_trim = partial.text_spacing_trim.unwrap_or(self.spacing_trim);
         self.lang = partial.lang.as_deref().unwrap_or(self.lang);
     }
@@ -200,19 +197,20 @@ impl Paragraph {
         optical(Some(self.style.font_kerning)) || self.spans.iter().any(|span| optical(span.style.font_kerning))
     }
 
-    /// The letter spacing that brings the pairs kerned by their outlines
-    /// together, their own included, by the bytes each is over. `shaped` is
-    /// the text shaped with none of it.
-    pub(crate) fn optical_kerning(&self, shaped: &mut parley::Layout<Ink>) -> Vec<(Range<usize>, f32)> {
+    /// Whether any of the text is given room between its letters.
+    pub(crate) fn has_letter_spacing(&self) -> bool {
+        self.style.letter_spacing != 0.0
+            || self.spans.iter().any(|span| span.style.letter_spacing.is_some_and(|spacing| spacing != 0.0))
+    }
+
+    /// The pairs of `shaped` that are kerned by their outlines. It is the text
+    /// shaped with no letter spacing.
+    pub(crate) fn optical_kerning(&self, shaped: &mut parley::Layout<Ink>) -> Vec<Kern> {
         let whole = Stated::of(&self.style);
         let stretches = self.stated();
-        kerning::even_pairs(shaped, &self.text)
-            .into_iter()
-            .filter_map(|(range, moved)| {
-                let stated = stated_at(&stretches, whole, range.start);
-                (stated.kerning == Kerning::Optical).then_some((range, stated.letter_spacing + moved))
-            })
-            .collect()
+        let mut pairs = kerning::even_pairs(shaped, &self.text);
+        pairs.retain(|pair| stated_at(&stretches, whole, pair.left).kerning == Kerning::Optical);
+        pairs
     }
 }
 

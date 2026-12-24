@@ -12,6 +12,7 @@ use parley::{
 use sigil_core::Color;
 
 use crate::Kinsoku;
+use crate::adjust::Adjustments;
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
@@ -390,17 +391,21 @@ impl Paragraph {
         match self.breaking() {
             Breaking::Chosen(width) => hand.shaped(self, fonts, |shaped| self.layout_chosen(shaped, width)),
             Breaking::Filled => {
-                let mut column = Block {
-                    width: self.width.unwrap_or(f32::MAX),
-                    height: None,
-                };
+                let width = self.width.unwrap_or_else(|| hand.shaped(self, fonts, |shaped| self.natural_width(shaped)));
+                let mut column = Block { width, height: None };
                 let mut layout = self.set_in(hand, fonts, &mut column);
                 if let Some(width) = self.width {
                     layout.width = width;
                 }
                 layout
             }
-            Breaking::Parley => hand.shaped(self, fonts, |shaped| self.read(shaped.lines(self))),
+            Breaking::Parley => hand.shaped(self, fonts, |shaped| {
+                if shaped.is_adjusted() {
+                    self.layout_adjusted(shaped)
+                } else {
+                    self.read(shaped.lines(self))
+                }
+            }),
         }
     }
 
@@ -426,31 +431,31 @@ impl Paragraph {
     }
 
     /// The text shaped and styled, with no lines yet and nothing set on it
-    /// that is not read while shaping: what a kept text holds.
-    pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> parley::Layout<Ink> {
-        let mut moves = Vec::new();
-        if self.has_optical_kerning() {
-            // Letters kerned by their outlines are shaped once with nothing
-            // between them to be measured, and again with the room each pair is
-            // given.
-            let mut measured = self.shape_moved(context, scratch, &[(0..self.text.len(), 0.0)]);
-            moves = self.optical_kerning(&mut measured);
-        }
-        let mut set = self.shape_moved(context, scratch, &moves);
-        if self.stands() {
-            inline::center_in_column(&mut set, &self.inline_boxes);
-        }
-        set
-    }
-
-    /// The text shaped with the letter spacing of each range in `spacing`
-    /// in place of its own.
-    fn shape_moved(
+    /// that is not read while shaping, and what its lines are given besides:
+    /// what a kept text holds.
+    pub(crate) fn shape(
         &self,
         context: &mut FontContext,
         scratch: &mut LayoutContext<Ink>,
-        spacing: &[(Range<usize>, f32)],
-    ) -> parley::Layout<Ink> {
+    ) -> (parley::Layout<Ink>, Adjustments) {
+        let mut set = self.shape_spaced(context, scratch, true);
+        let mut kerns = Vec::new();
+        if self.has_optical_kerning() {
+            // Letters are measured as they stand with nothing between them.
+            kerns = if self.has_letter_spacing() {
+                self.optical_kerning(&mut self.shape_spaced(context, scratch, false))
+            } else {
+                self.optical_kerning(&mut set)
+            };
+        }
+        if self.stands() {
+            inline::center_in_column(&mut set, &self.inline_boxes);
+        }
+        (set, Adjustments::new(kerns))
+    }
+
+    /// The text shaped, with its letter spacing where it is `spaced`.
+    fn shape_spaced(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>, spaced: bool) -> parley::Layout<Ink> {
         let kinsoku = self.kinsoku.clone();
         // Parley lets a line break beside any object unless told otherwise,
         // where a joiner stands too.
@@ -483,8 +488,8 @@ impl Paragraph {
             Some(range) => builder.push(property, range),
         });
         self.push_smoothing(|ink, range| builder.push(StyleProperty::Brush(ink), range));
-        for (range, spacing) in spacing {
-            builder.push(StyleProperty::LetterSpacing(*spacing), range.clone());
+        if !spaced {
+            builder.push(StyleProperty::LetterSpacing(0.0), 0..self.text.len());
         }
         for object in self.objects() {
             builder.push_inline_box(object);

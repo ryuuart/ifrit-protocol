@@ -22,6 +22,7 @@ use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
 use crate::Kinsoku;
+use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
 use crate::wrap::{Piece, pieces};
 use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify};
@@ -46,6 +47,9 @@ const SHARE: usize = 64;
 /// same ones next; lines broken any other way are known by nothing.
 pub(crate) struct Shaped {
     layout: parley::Layout<Ink>,
+    /// What the lines are given once they are broken, which Parley knows
+    /// nothing of.
+    adjustments: Adjustments,
     broken: Option<Broken>,
     pieces: Option<Vec<Piece>>,
 }
@@ -76,8 +80,14 @@ impl Broken {
 }
 
 impl Shaped {
-    fn new(layout: parley::Layout<Ink>) -> Self {
-        Self { layout, broken: None, pieces: None }
+    fn new((layout, adjustments): (parley::Layout<Ink>, Adjustments)) -> Self {
+        Self { layout, adjustments, broken: None, pieces: None }
+    }
+
+    /// Whether its lines are given anything Parley does not count as it
+    /// breaks them, so that only [`Shaped::measured`] says what fits.
+    pub(crate) fn is_adjusted(&self) -> bool {
+        !self.adjustments.is_empty()
     }
 
     /// The text in the lines Parley breaks it into at the width of
@@ -99,22 +109,22 @@ impl Shaped {
         &mut self.layout
     }
 
-    /// The shaped text and the table of its pieces, measured now if it has
-    /// not been yet.
+    /// The shaped text, the table of its pieces, measured now if it has not
+    /// been yet, and what its lines are given.
     ///
     /// The table is measured with no alignment and no indent set, so it is
     /// the same whatever the paragraph that asks says of either: the line
     /// choosers add the indent themselves. Neither need be set on the layout
     /// afterwards, so the caller sets them before breaking lines.
-    pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Ink>, &[Piece]) {
-        let Self { layout, broken, pieces: table } = self;
+    pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Ink>, &[Piece], &Adjustments) {
+        let Self { layout, adjustments, broken, pieces: table } = self;
         *broken = None;
         let table = table.get_or_insert_with(|| {
             layout.set_alignment(Alignment::Start, AlignmentOptions::default());
             layout.set_text_indent(0.0, IndentOptions::default());
-            pieces(layout, text)
+            pieces(layout, text, adjustments)
         });
-        (layout, table)
+        (layout, table, adjustments)
     }
 }
 
@@ -506,7 +516,8 @@ impl ShapedParagraph {
     /// broken decides the size too, and is not guessed at: text that is
     /// justified, wrapped by breaks chosen over the whole of it, with marks
     /// that hang, with room between its lines or paragraphs, cut back to its
-    /// letters, in columns, or of more lines than it may have.
+    /// letters, in columns, of more lines than it may have, or with letters
+    /// kerned by their outlines.
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
         self.paragraph.width = width;
         self.paragraph.measure_held(&mut self.hand, fonts)

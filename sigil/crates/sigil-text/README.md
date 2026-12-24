@@ -323,7 +323,10 @@ are those of the CSS `hanging-punctuation` property.
 `Kerning::Optical` measures instead of asking the face's table: each pair of
 letters in a word is brought to the narrowest distance that two of the
 face's own `n` leave between them, read from their outlines at the same
-heights. A text set so is shaped twice, once to be measured.
+heights. The room is given once the text is shaped and its lines are broken,
+so letters that join or take a form from what stands beside them still do, and
+a pair that a line breaks between is given none. What fits on a line is
+counted with it.
 
 `SpacingTrim::Normal` takes the blank half out of a full-width bracket or
 stop that meets another, by the face's own feature for it, and
@@ -391,9 +394,6 @@ crate's `src/installed.rs`.
 - Vertical text is not set into a flow: a flow's bands lie across.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
-- Text that ends in a line break and is set with `Wrap::Balance` or
-  `Wrap::Pretty` has no empty line after it, where `Wrap::Wrap` gives
-  one.
 - Justifying opens the gaps between words or those between characters, and
   not some of each within bounds. It narrows no gap and changes no glyph.
 - Where a span lays Han characters or kana on their side in a column

@@ -50,6 +50,9 @@ impl Paragraph {
             return None;
         }
         hand.shaped(self, fonts, |shaped| {
+            if shaped.is_adjusted() {
+                return None;
+            }
             let set = shaped.lines(self);
             self.max_lines.is_none_or(|most| set.len() <= most).then(|| (set.width(), set.height()))
         })

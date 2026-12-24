@@ -1,10 +1,12 @@
 //! A paragraph set into a flow.
 
-use parley::{BreakReason, YieldData};
+use parley::{BreakLines, BreakReason, YieldData};
 
+use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
 use crate::shaped::Hand;
-use crate::{Flow, Fonts, Layout, LineHeight, Paragraph};
+use crate::wrap::Pieces;
+use crate::{Flow, Fonts, Layout, LineHeight, Paragraph, wrap};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -23,9 +25,19 @@ impl Paragraph {
     /// that ends at a soft hyphen ends in a hyphen, within its stretch.
     pub(crate) fn set_in(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
-            let set = shaped.unbroken(self);
-            let room = self.fill(set, flow);
-            (room, self.read(set))
+            if !shaped.is_adjusted() {
+                let set = shaped.unbroken(self);
+                let room = self.fill(set, None, flow);
+                return (room, self.read(set));
+            }
+            let (set, pieces, adjustments) = shaped.measured(&self.text);
+            self.arrange(set);
+            let room = self.fill(set, Some((Pieces::new(pieces, self), adjustments)), flow);
+            let mut layout = self.read(set);
+            for line in 0..layout.lines.len() {
+                adjustments.give(&mut layout, line);
+            }
+            (room, layout)
         });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
@@ -39,8 +51,14 @@ impl Paragraph {
     }
 
     /// Breaks `set` into the stretches `flow` opens and says whether the
-    /// flow had room for all of it.
-    fn fill(&self, set: &mut parley::Layout<Ink>, flow: &mut dyn Flow) -> bool {
+    /// flow had room for all of it. What a line holds is Parley's to say, or
+    /// that of the `pieces`, where lines are given what Parley does not count.
+    fn fill(
+        &self,
+        set: &mut parley::Layout<Ink>,
+        mut pieces: Option<(Pieces<'_>, &Adjustments)>,
+        flow: &mut dyn Flow,
+    ) -> bool {
         let widest = flow.width();
         // A line stands in its band below the room kept before it.
         let (before, after) = self.line_margin;
@@ -57,7 +75,10 @@ impl Paragraph {
         let mut empty = 0;
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(widest);
-        'bands: while !breaker.is_done() {
+        let done = |breaker: &BreakLines<'_, Ink>, pieces: &Option<(Pieces<'_>, &Adjustments)>| {
+            pieces.as_ref().map_or_else(|| breaker.is_done(), |(pieces, _)| pieces.is_done())
+        };
+        'bands: while !done(&breaker, &pieces) {
             let mut height = pitch;
             let mut retried = 0;
             loop {
@@ -65,49 +86,45 @@ impl Paragraph {
                     breaker.finish();
                     return false;
                 };
-                let before_band = breaker.state().clone();
+                let before_band = (breaker.state().clone(), pieces);
                 let mut tallest = 0.0_f32;
                 let mut lines = 0;
                 let mut ended = false;
                 for stretch in stretches {
-                    if breaker.is_done() {
+                    if done(&breaker, &pieces) {
                         break;
                     }
                     let length = stretch.length.min(widest);
                     if length <= 0.0 {
                         continue;
                     }
-                    let before_line = breaker.state().clone();
+                    let before_line = (breaker.state().clone(), pieces);
                     let state = breaker.state_mut();
                     state.set_line_x(stretch.start);
                     state.set_line_max_advance(length);
                     state.set_line_y(f64::from(flow.page_top(top) + before));
-                    let broken = loop {
-                        match breaker.break_next() {
-                            Some(YieldData::LineBreak(line)) => break Some(line),
-                            // A floated box takes no room on the line: the
-                            // breaker goes on past it as if it were not there.
-                            Some(YieldData::FloatedBox(_)) => {}
-                            Some(YieldData::MaxHeightExceeded(_)) | None => break None,
-                        }
+                    let broken = match &mut pieces {
+                        Some((pieces, adjustments)) => break_piece_line(&mut breaker, pieces, adjustments, length),
+                        None => break_line(&mut breaker),
                     };
-                    let Some(line) = broken else {
+                    let Some(Broken { width: content, height: line_height, last }) = broken else {
                         break;
                     };
-                    let content = line.metrics.advance - line.metrics.hanging_advance;
                     if content > length + 0.5 && length < widest - 0.5 {
-                        breaker.revert_to(before_line);
+                        breaker.revert_to(before_line.0);
+                        pieces = before_line.1;
                         continue;
                     }
-                    tallest = tallest.max(line.metrics.line_height);
+                    tallest = tallest.max(line_height);
                     lines += 1;
-                    if line.reason == BreakReason::Explicit {
+                    if last {
                         ended = true;
                         break;
                     }
                 }
                 if lines == 0 {
-                    breaker.revert_to(before_band);
+                    breaker.revert_to(before_band.0);
+                    pieces = before_band.1;
                     empty += 1;
                     if empty > EMPTY_BANDS {
                         breaker.finish();
@@ -117,7 +134,8 @@ impl Paragraph {
                     continue 'bands;
                 }
                 if tallest > height + 0.01 && retried < 3 {
-                    breaker.revert_to(before_band);
+                    breaker.revert_to(before_band.0);
+                    pieces = before_band.1;
                     height = tallest;
                     retried += 1;
                     continue;
@@ -134,6 +152,47 @@ impl Paragraph {
         breaker.finish();
         true
     }
+}
+
+/// A line broken into a stretch.
+struct Broken {
+    width: f32,
+    height: f32,
+    /// Whether it ends its paragraph.
+    last: bool,
+}
+
+/// Breaks the line that Parley finds room for.
+fn break_line(breaker: &mut BreakLines<'_, Ink>) -> Option<Broken> {
+    loop {
+        match breaker.break_next()? {
+            YieldData::LineBreak(line) => {
+                return Some(Broken {
+                    width: line.metrics.advance - line.metrics.hanging_advance,
+                    height: line.metrics.line_height,
+                    last: line.reason == BreakReason::Explicit,
+                });
+            }
+            // A floated box takes no room on the line: the breaker goes on
+            // past it as if it were not there.
+            YieldData::FloatedBox(_) => {}
+            YieldData::MaxHeightExceeded(_) => return None,
+        }
+    }
+}
+
+/// Breaks the line that `pieces` find room for in a stretch `length` long.
+fn break_piece_line(
+    breaker: &mut BreakLines<'_, Ink>,
+    pieces: &mut Pieces<'_>,
+    adjustments: &Adjustments,
+    length: f32,
+) -> Option<Broken> {
+    let line = pieces.line(length)?;
+    let top = breaker.state().line_y();
+    let room = length - adjustments.width_within(&line.text);
+    wrap::break_line(breaker, line.characters, room, line.ends_text)?;
+    Some(Broken { width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last })
 }
 
 #[cfg(test)]
