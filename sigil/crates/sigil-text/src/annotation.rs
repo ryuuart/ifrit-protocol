@@ -245,18 +245,7 @@ impl Paragraph {
         let own_zero = if annotation.stands() { own.middle } else { own.baseline };
         let zero = self.zero(line);
         let (across, down) = if set.vertical { (zero + up - own_zero, along) } else { (along, zero - up - own_zero) };
-        for run in &mut set.runs {
-            run.starts = Some(run.starts().iter().map(|start| start + along).collect());
-            for glyph in &mut run.glyphs.glyphs {
-                glyph.x += across;
-                glyph.y += down;
-            }
-        }
-        let shift = Vec2::new(across.into(), down.into());
-        for decoration in &mut set.decorations {
-            decoration.rect = decoration.rect + shift;
-            decoration.bars.iter_mut().for_each(|bar| *bar = *bar + shift);
-        }
+        set.move_runs(across, down);
     }
 
     /// The room of what is `beside` a line and takes `along` of it.
@@ -315,6 +304,24 @@ impl Layout {
         starts.sort_by(|one, other| one.byte.cmp(&other.byte).then(one.at.total_cmp(&other.at)));
         starts.dedup_by_key(|start| start.byte);
         starts
+    }
+
+    /// Moves the glyphs of its text and the lines drawn with them, for ones that
+    /// are to stand in another layout.
+    pub(crate) fn move_runs(&mut self, across: f32, down: f32) {
+        let along = if self.vertical { down } else { across };
+        for run in &mut self.runs {
+            run.starts = Some(run.starts().iter().map(|start| start + along).collect());
+            for glyph in &mut run.glyphs.glyphs {
+                glyph.x += across;
+                glyph.y += down;
+            }
+        }
+        let shift = Vec2::new(across.into(), down.into());
+        for decoration in &mut self.decorations {
+            decoration.rect = decoration.rect + shift;
+            decoration.bars.iter_mut().for_each(|bar| *bar = *bar + shift);
+        }
     }
 
     /// Moves each line as far as `by` says of it, down or in a column to the

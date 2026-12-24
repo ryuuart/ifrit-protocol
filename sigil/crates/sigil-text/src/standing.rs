@@ -333,7 +333,7 @@ impl Paragraph {
             .map(|(cell, line)| if cell.stands == Stands::Lying { line.width } else { cell.em })
             .collect();
         let (standing, parts, objects) = self.with_objects(&cells, &rooms);
-        let mut layout = standing.clamped(&mut Hand::default(), fonts, None).upend(&standing, fonts);
+        let mut layout = standing.clamped(&mut hand.beside_the_same(), fonts, None).upend(&standing, fonts);
         // 2. What it says of its text is said of the author's.
         for line in &mut layout.lines {
             line.text = parts.authored(line.text.start)..parts.authored(line.text.end);

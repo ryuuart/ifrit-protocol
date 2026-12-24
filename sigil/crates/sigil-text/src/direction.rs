@@ -1,5 +1,7 @@
 //! Which way a text reads.
 
+use icu_properties::CodePointMapData;
+use icu_properties::props::BidiClass;
 use parley::BaseDirection;
 
 /// Which way the lines of a text read. The names are those of the CSS
@@ -19,6 +21,16 @@ pub(crate) fn base(direction: Option<Direction>) -> BaseDirection {
         Some(Direction::Ltr) => BaseDirection::Ltr,
         Some(Direction::Rtl) => BaseDirection::Rtl,
     }
+}
+
+/// The direction of the first character of `text` that has one.
+pub(crate) fn first_stated(text: &str) -> Option<Direction> {
+    let classes = CodePointMapData::<BidiClass>::new();
+    text.chars().find_map(|character| match classes.get(character) {
+        BidiClass::LeftToRight => Some(Direction::Ltr),
+        BidiClass::RightToLeft | BidiClass::ArabicLetter => Some(Direction::Rtl),
+        _ => None,
+    })
 }
 
 #[cfg(test)]

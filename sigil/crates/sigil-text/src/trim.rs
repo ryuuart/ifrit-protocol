@@ -133,7 +133,7 @@ impl Paragraph {
 
     /// How far above the baseline and below it the lines the text is cut
     /// back to are, in the face it sets the letter of its top edge in.
-    fn edges(&self, fonts: &mut Fonts) -> Option<(f32, f32)> {
+    pub(crate) fn edges(&self, fonts: &mut Fonts) -> Option<(f32, f32)> {
         let letter = if self.text_box_edge.over == OverEdge::Ex { "x" } else { "H" };
         let letter = Paragraph::new(letter, self.style.clone());
         fonts.shaped(&letter, |shaped| {
@@ -167,7 +167,7 @@ impl Paragraph {
 
 impl Layout {
     /// Moves all of it.
-    fn shift(&mut self, across: f32, down: f32) {
+    pub(crate) fn shift(&mut self, across: f32, down: f32) {
         for line in &mut self.lines {
             line.baseline += if self.vertical { across } else { down };
             line.left += across;

@@ -205,6 +205,7 @@ impl Layout {
                 middle: *middle,
                 kept: line.kept,
                 hung: line.hung,
+                inset: line.inset,
             })
             .collect::<Vec<_>>();
         Layout {
@@ -217,6 +218,7 @@ impl Layout {
             bases: self.bases,
             led: self.led,
             right_to_left: self.right_to_left,
+            initials: self.initials,
             boxes,
             overflow: self.overflow,
             vertical: true,

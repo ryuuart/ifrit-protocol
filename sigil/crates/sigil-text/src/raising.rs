@@ -173,7 +173,7 @@ fn super_(size: f32) -> f32 {
 }
 
 /// The height of a line of text in `style`.
-fn line_height(style: &Style, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> f32 {
+pub(crate) fn line_height(style: &Style, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> f32 {
     match style.line_height {
         LineHeight::Length(length) => length,
         LineHeight::Multiple(multiple) => multiple * style.size,

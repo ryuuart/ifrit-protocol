@@ -25,6 +25,7 @@ use sigil_core::Color;
 use crate::Kinsoku;
 use crate::adjust::Adjustments;
 use crate::annotation::ruby::{Base, Reading};
+use crate::initial::Initial;
 use crate::paragraph::Ink;
 use crate::rewriting::Rewritten;
 use crate::wrap::{Piece, pieces};
@@ -260,6 +261,8 @@ pub(crate) fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         text_emphasis_style: _,
         text_emphasis_color: _,
         text_emphasis_position: _,
+        // An initial is another text, set beside this one.
+        initial_letter_wrap: _,
     } = style;
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), exact_font_style(*font_style), *font_synthesis, stretch.to_bits()),
@@ -290,6 +293,7 @@ pub(crate) fn exact_look(style: &Style) -> impl Hash + Eq + '_ {
         (style.font_variant_emoji, style.text_transform, style.text_combine_upright),
         (style.text_decoration_line, style.text_decoration_color.map(exact_color), style.text_decoration_style),
         (thickness, offset, style.text_underline_position, style.text_decoration_skip_ink),
+        style.initial_letter_wrap,
     )
 }
 
@@ -348,6 +352,9 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         text_emphasis_style: _,
         text_emphasis_color: _,
         text_emphasis_position: _,
+        // An initial is another text, set beside this one.
+        initial_letter_wrap: _,
+        initial_letter: _,
         vertical_align,
     } = &span.style;
     (
@@ -557,7 +564,11 @@ impl Store {
 ///
 /// One is only ever used with one paragraph, whose shaping does not change.
 #[derive(Default)]
-pub(crate) struct Hand(Option<Held>);
+pub(crate) struct Hand {
+    held: Option<Held>,
+    /// The initial letters that stand beside the lines of its text.
+    initials: Arc<[Initial]>,
+}
 
 impl Hand {
     /// Hands `work` the text of `paragraph` shaped, whose lines are as
@@ -571,14 +582,27 @@ impl Hand {
         fonts: &mut Fonts,
         work: impl FnOnce(&mut Shaped) -> R,
     ) -> R {
-        let held = match self.0.take() {
+        let held = match self.held.take() {
             Some(held) if Arc::ptr_eq(&held.let_go, &fonts.kept.let_go) => held,
             _ => fonts.hold(paragraph),
         };
-        let held = self.0.insert(held);
+        let held = self.held.insert(held);
         // A text whose setting panicked has no lines known, and is broken
         // into lines again as any other is.
         work(&mut held.kept.shaped.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub(crate) fn make_room_for(&mut self, initials: Arc<[Initial]>) {
+        self.initials = initials;
+    }
+
+    pub(crate) fn initials(&self) -> Arc<[Initial]> {
+        self.initials.clone()
+    }
+
+    /// One for another text that is set beside the same initials.
+    pub(crate) fn beside_the_same(&self) -> Self {
+        Self { held: None, initials: self.initials() }
     }
 }
 
@@ -664,7 +688,7 @@ impl ShapedParagraph {
     /// broken decides the size too, and is not guessed at: text that is
     /// justified, wrapped by breaks chosen over the whole of it, with marks
     /// that hang, with room between its lines or paragraphs, cut back to its
-    /// letters, in columns, of more lines than it may have, with letters
+    /// letters, in columns, with an initial letter, of more lines than it may have, with letters
     /// kerned by their outlines or narrowed, or with hyphens or full-width marks that are
     /// not at the end of a line what its face shapes there.
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
@@ -708,11 +732,13 @@ impl ShapedParagraph {
         let own = self.rewritten.as_ref().map_or(&self.paragraph, |own| &own.paragraph);
         let own = Paragraph { width: Some(0.0), ..own.clone() };
         let set = own.layout_held(&mut self.hand, fonts);
+        let inset = set.lines.iter().map(|line| line.inset).fold(0.0, f32::max);
         let long = |line: &crate::Line| {
             let length = if set.vertical { line.bottom - line.top } else { line.width - line.hung };
             length + own.indent_at(&line.text).max(0.0)
         };
-        set.lines.iter().map(long).fold(0.0, f32::max)
+        // Any of them may come to stand beside an initial.
+        inset + set.lines.iter().map(long).fold(0.0, f32::max)
     }
 }
 

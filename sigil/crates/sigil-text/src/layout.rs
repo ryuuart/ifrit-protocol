@@ -9,6 +9,7 @@ use sigil_core::Color;
 use sigil_picture::kurbo::{Affine, Stroke};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
+use crate::initial::Stood;
 use crate::narrowing::{self, Widened};
 use crate::paragraph::Ink;
 use crate::tabs::Led;
@@ -44,6 +45,8 @@ pub struct Line {
     pub(crate) kept: (f32, f32),
     /// How much of `width` hangs past the edges the line was set between.
     pub(crate) hung: f32,
+    /// How far in it starts, beside its indent, for an initial letter.
+    pub(crate) inset: f32,
 }
 
 /// One glyph as an author addresses it: which run it is in and where in
@@ -131,6 +134,8 @@ pub struct Layout {
     pub(crate) led: Vec<Led>,
     /// Whether its lines read from the right.
     pub(crate) right_to_left: bool,
+    /// The initial letters beside its lines, until its text holds them.
+    pub(crate) initials: Vec<Stood>,
 }
 
 /// Two layouts are equal where all they say is, whether or not anybody has
@@ -138,7 +143,7 @@ pub struct Layout {
 impl PartialEq for Layout {
     fn eq(&self, other: &Self) -> bool {
         // Every field is named, so one added is not forgotten.
-        let Self { width, height, lines, runs, decorations, annotations, boxes, overflow, vertical, units: _, bases: _, led: _, right_to_left: _ } = self;
+        let Self { width, height, lines, runs, decorations, annotations, boxes, overflow, vertical, units: _, bases: _, led: _, right_to_left: _, initials: _ } = self;
         (width, height, overflow, vertical) == (&other.width, &other.height, &other.overflow, &other.vertical)
             && (lines, boxes, runs, decorations) == (&other.lines, &other.boxes, &other.runs, &other.decorations)
             && *annotations == other.annotations
@@ -179,6 +184,7 @@ impl Layout {
                 middle: 0.0,
                 kept: (0.0, 0.0),
                 hung: 0.0,
+                inset: 0.0,
             });
             let mut reach: Option<(f32, f32)> = None;
             // How far what comes next on the line stands from where Parley has

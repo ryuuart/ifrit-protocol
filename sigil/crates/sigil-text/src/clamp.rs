@@ -34,13 +34,22 @@ impl Paragraph {
 
     /// [`Paragraph::layout`] of the text in `hand`, set as it is written.
     pub(crate) fn layout_held(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
-        let mut layout =
-            if self.writing_mode.is_vertical() { self.columns(hand, fonts) } else { self.clamped(hand, fonts, None) };
-        self.open_lines(&mut layout, fonts);
-        self.trim_box(&mut layout, fonts);
-        self.decorate(&mut layout, fonts);
-        self.annotate(&mut layout, fonts);
-        layout
+        self.round_initials(false, hand, fonts, |own, hand, fonts| {
+            let mut layout =
+                if own.writing_mode.is_vertical() { own.columns(hand, fonts) } else { own.clamped(hand, fonts, None) };
+            own.open_lines(&mut layout, fonts);
+            own.trim_box(&mut layout, fonts);
+            own.finish(&mut layout, hand, fonts);
+            layout
+        })
+    }
+
+    /// Puts beside the lines of `layout`, and over and under them, what stands
+    /// there once they are where they stay.
+    fn finish(&self, layout: &mut Layout, hand: &Hand, fonts: &mut Fonts) {
+        self.stand_initials(layout, &hand.initials(), fonts);
+        self.decorate(layout, fonts);
+        self.annotate(layout, fonts);
     }
 
     /// How wide and how tall the layout of the text in `hand` is, where the
@@ -52,6 +61,7 @@ impl Paragraph {
             || self.text_box_trim != TextBoxTrim::None
             || self.writing_mode.is_vertical()
             || self.is_annotated()
+            || self.has_initials()
         {
             return None;
         }
@@ -85,11 +95,12 @@ impl Paragraph {
 
     /// [`Paragraph::layout_in`] of the text in `hand`, set as it is written.
     pub(crate) fn layout_in_held(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        let mut layout = self.clamped(hand, fonts, Some(flow));
-        self.open_lines(&mut layout, fonts);
-        self.decorate(&mut layout, fonts);
-        self.annotate(&mut layout, fonts);
-        layout
+        self.round_initials(true, hand, fonts, |own, hand, fonts| {
+            let mut layout = own.clamped(hand, fonts, Some(flow));
+            own.open_lines(&mut layout, fonts);
+            own.finish(&mut layout, hand, fonts);
+            layout
+        })
     }
 
     /// The text set whole, however many lines that takes.
@@ -160,7 +171,7 @@ impl Paragraph {
             && let at = ends.partition_point(|end| *end <= guess)
             && at < ends.len()
         {
-            let tried = self.ended(ends[at], ellipsis, fonts, again(&mut flow));
+            let tried = self.ended(ends[at], ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
             if tried.0 {
                 fits = at;
                 best = Some(tried);
@@ -170,11 +181,11 @@ impl Paragraph {
         }
         let mut best = match best {
             Some(best) => best,
-            None => self.ended(ends[0], ellipsis, fonts, again(&mut flow)),
+            None => self.ended(ends[0], ellipsis, hand.beside_the_same(), fonts, again(&mut flow)),
         };
         while too_long - fits > 1 {
             let middle = (fits + too_long) / 2;
-            let tried = self.ended(ends[middle], ellipsis, fonts, again(&mut flow));
+            let tried = self.ended(ends[middle], ellipsis, hand.beside_the_same(), fonts, again(&mut flow));
             if tried.0 {
                 fits = middle;
                 best = tried;
@@ -214,6 +225,7 @@ impl Paragraph {
         &self,
         end: usize,
         ellipsis: &str,
+        mut hand: Hand,
         fonts: &mut Fonts,
         flow: Option<&mut dyn Flow>,
     ) -> (bool, Layout) {
@@ -253,10 +265,10 @@ impl Paragraph {
             Some(flow) => Some(flow.width()),
             None => self.width,
         };
-        let mut layout = shortened.whole(&mut Hand::default(), fonts, flow);
+        let mut layout = shortened.whole(&mut hand, fonts, flow);
         let fits = shortened.unset_from(&layout).is_none()
             && self.max_lines.is_none_or(|most| layout.lines.len() <= most)
-            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.width - line.hung <= widest + 0.01));
+            && widest.is_none_or(|widest| layout.lines.iter().all(|line| line.inset + line.width - line.hung <= widest + 0.01));
         // The glyphs are numbered as those of the text that is set.
         layout.numbered();
         // Every position is one of the text as it was given: the

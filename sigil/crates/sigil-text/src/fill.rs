@@ -6,10 +6,11 @@ use parley::{BreakLines, BreakReason, YieldData};
 
 use crate::adjust::Due;
 use crate::annotation::Beside;
+use crate::initial::{Initial, Stood};
 use crate::paragraph::Ink;
 use crate::shaped::Hand;
 use crate::wrap::Pieces;
-use crate::{Flow, Fonts, Layout, LineHeight, Paragraph};
+use crate::{Flow, Fonts, Interval, Layout, LineHeight, Paragraph};
 
 /// How many bands in a row may have no room before the flow is taken to
 /// have none left at all.
@@ -30,23 +31,26 @@ impl Paragraph {
         let bases = if self.ruby.is_empty() { Vec::new() } else { hand.shaped(self, fonts, |shaped| shaped.bases().to_vec()) };
         let besides = self.besides(&bases, self.writing_mode.is_vertical(), fonts);
         let mut kept = Vec::new();
+        let initials = hand.initials();
+        let mut round = Round { initials: &initials, ..Round::default() };
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
             let mut dues = Vec::new();
-            if self.last_line_indent == 0.0 && besides.is_empty() && !shaped.is_adjusted(Some(flow.width())) {
+            if self.last_line_indent == 0.0 && besides.is_empty() && initials.is_empty() && !shaped.is_adjusted(Some(flow.width())) {
                 let set = shaped.unbroken(self);
-                let room = self.fill(set, None, &besides, (&mut dues, &mut kept), flow);
+                let room = self.fill(set, None, &besides, (&mut dues, &mut kept), &mut round, flow);
                 return (room, self.read(set));
             }
             let (set, pieces, adjustments) = shaped.measured(&self.text);
             self.arrange(set);
             let pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
-            let room = self.fill(set, Some(pieces), &besides, (&mut dues, &mut kept), flow);
+            let room = self.fill(set, Some(pieces), &besides, (&mut dues, &mut kept), &mut round, flow);
             (room, self.read_adjusted(set, adjustments, &dues))
         });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         for (line, kept) in layout.lines.iter_mut().zip(kept) {
             line.kept = kept;
         }
+        layout.initials = round.stood;
         layout.height = layout.depth();
         if !room {
             let set_to = layout.lines.iter().map(|line| line.text.end).max().unwrap_or(0);
@@ -61,13 +65,15 @@ impl Paragraph {
     /// flow had room for all of it. What a line holds is Parley's to say, or
     /// that of the `pieces`, where lines are given what Parley does not count,
     /// and `dues` then takes what is due to each. `kept` takes the room each
-    /// is given before it and after it for what stands `besides` it.
+    /// is given before it and after it for what stands `besides` it, and the
+    /// lines go `round` the initials of its paragraphs.
     fn fill(
         &self,
         set: &mut parley::Layout<Ink>,
         mut pieces: Option<Pieces<'_>>,
         besides: &[Beside],
         (dues, kept): (&mut Vec<Due>, &mut Vec<(f32, f32)>),
+        round: &mut Round<'_>,
         flow: &mut dyn Flow,
     ) -> bool {
         let widest = flow.width();
@@ -92,6 +98,13 @@ impl Paragraph {
         'bands: while !done(&breaker, &pieces) {
             let mut height = pitch;
             let mut retried = 0;
+            let own = pieces.as_ref().and_then(Pieces::opens).and_then(|opened| round.starting(opened));
+            if own.is_some() {
+                top = round.foot().map_or(top, |foot| top.max(foot));
+            }
+            let before = before + own.map_or(0.0, |own| round.initials[own].over);
+            // Where the room starts that an initial takes in this band.
+            let mut edge = 0.0;
             // What the lines of a band are opened by is known only once they
             // are broken too, and is the same for all of them, so that they
             // stay on one baseline.
@@ -106,10 +119,22 @@ impl Paragraph {
                 let mut needed = (0.0_f32, 0.0_f32);
                 let mut lines = 0;
                 let mut ended = false;
+                let line_top = top + before + open.0;
+                let page_top = flow.page_top(top) + before + open.0;
                 for stretch in stretches {
                     if done(&breaker, &pieces) {
                         break;
                     }
+                    let whole = stretch.length.min(widest);
+                    let from_the_right = pieces.as_ref().is_some_and(|pieces| pieces.right_to_left);
+                    let stretch = match own.filter(|_| lines == 0) {
+                        Some(own) => {
+                            edge = if from_the_right { stretch.start + whole } else { stretch.start };
+                            cut(stretch, edge, round.initials[own].insets[0], from_the_right)
+                        }
+                        None if own.is_none() => round.cut(stretch, (line_top, page_top), from_the_right),
+                        None => stretch,
+                    };
                     let length = stretch.length.min(widest);
                     if length <= 0.0 {
                         continue;
@@ -118,7 +143,7 @@ impl Paragraph {
                     let state = breaker.state_mut();
                     state.set_line_x(stretch.start);
                     state.set_line_max_advance(length);
-                    state.set_line_y(f64::from(flow.page_top(top) + before + open.0));
+                    state.set_line_y(f64::from(page_top));
                     let broken = match &mut pieces {
                         Some(pieces) => self.break_piece_line(&mut breaker, pieces, stretch.start, length),
                         None => break_line(&mut breaker),
@@ -126,7 +151,9 @@ impl Paragraph {
                     let Some(Broken { text, width: content, height: line_height, last, due }) = broken else {
                         break;
                     };
-                    if content > length + 0.5 && length < widest - 0.5 {
+                    // No band is wider for the line an initial starts.
+                    let widens = if own.is_some() && lines == 0 { whole } else { length };
+                    if content > length + 0.5 && widens < widest - 0.5 {
                         breaker.revert_to(before_line.0);
                         pieces = before_line.1;
                         continue;
@@ -150,7 +177,7 @@ impl Paragraph {
                         breaker.finish();
                         return false;
                     }
-                    top += before + height;
+                    top += self.line_margin.0 + height;
                     continue 'bands;
                 }
                 let too_low = needed.0 > open.0 + 0.01 || needed.1 > open.1 + 0.01;
@@ -164,6 +191,13 @@ impl Paragraph {
                     continue;
                 }
                 empty = 0;
+                if let Some(initial) = own {
+                    let indent = self.text_indent.of(true, round.initials[initial].paragraph == 0);
+                    let from_the_right = pieces.as_ref().is_some_and(|pieces| pieces.right_to_left);
+                    let along = round.initials[initial].along(edge, 0.0, indent, from_the_right);
+                    round.stood.push(Stood { initial, line: before_band.2, along, zero: 0.0 });
+                    round.beside = Some(Sunk { initial, edge, indent, top: line_top, page: page_top });
+                }
                 pitch = tallest;
                 kept.resize(kept.len() + lines, open);
                 top += before + open.0 + tallest + open.1 + after;
@@ -176,6 +210,68 @@ impl Paragraph {
         breaker.finish();
         true
     }
+}
+
+/// The initials of a text and where the lines of a flow have come to beside
+/// them.
+#[derive(Default)]
+struct Round<'a> {
+    initials: &'a [Initial],
+    stood: Vec<Stood>,
+    beside: Option<Sunk>,
+}
+
+/// The initial the lines are beside.
+#[derive(Clone, Copy)]
+struct Sunk {
+    initial: usize,
+    /// Where the stretch it stands in starts, and how far in from there it is.
+    edge: f32,
+    indent: f32,
+    /// How far down the flow and the page the top of its first line is.
+    top: f32,
+    page: f32,
+}
+
+impl Round<'_> {
+    /// The initial that paragraph of the text starts with.
+    fn starting(&self, paragraph: usize) -> Option<usize> {
+        self.initials.iter().position(|initial| initial.paragraph == paragraph)
+    }
+
+    /// How far down the flow the lines beside the last initial go.
+    fn foot(&self) -> Option<f32> {
+        self.beside.map(|sunk| sunk.top + self.initials[sunk.initial].depth())
+    }
+
+    /// What an initial leaves of `stretch` to a line whose top is so far down
+    /// the flow and the page.
+    fn cut(&self, stretch: Interval, (top, page): (f32, f32), from_the_right: bool) -> Interval {
+        let Some(sunk) = self.beside else {
+            return stretch;
+        };
+        let initial = &self.initials[sunk.initial];
+        let down = top - sunk.top;
+        // It is beside no line of another column.
+        let elsewhere = (page - sunk.page - down).abs() > 0.01;
+        if elsewhere || down > initial.depth() - initial.pitch * 0.05 {
+            return stretch;
+        }
+        let line = (down / initial.pitch).round() as usize;
+        let inset = initial.insets.get(line).or(initial.insets.last()).map_or(0.0, |inset| inset + sunk.indent);
+        cut(stretch, sunk.edge, inset, from_the_right)
+    }
+}
+
+/// `stretch` without what of it is within `inset` of `edge`.
+fn cut(stretch: Interval, edge: f32, inset: f32, from_the_right: bool) -> Interval {
+    let end = stretch.start + stretch.length;
+    let (start, end) = match from_the_right {
+        true if stretch.start < edge && end > edge - inset => (stretch.start, edge - inset),
+        false if stretch.start < edge + inset && end > edge => (edge + inset, end),
+        _ => (stretch.start, end),
+    };
+    Interval { start, length: end - start }
 }
 
 /// A line broken into a stretch.

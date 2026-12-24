@@ -592,6 +592,51 @@ the text the caller gave.
 every line that another follows, for what an author sets there. It is no
 part of a line's box, and is besides what a line is opened by for a ruby or for marks.
 
+## Initial letters
+
+`Partial::initial_letter` makes the span that states it an initial, where the
+span starts the text or a paragraph of it: a letter, or a letter with the quote
+before it, set several lines tall with the lines beside it made shorter. Its
+`InitialLetter` says the `size` in lines and the `sink`, the line it stands on:
+`InitialLetterSink::Drop` as many lines down as it is tall, `Raise` the first,
+and `Lines(2)` the second. `InitialLetter::parse` reads what CSS writes, such as
+`3`, `3 2` or `3 raise`, and `normal`, which is none at all, is `None`. As in
+CSS it is a span's own and not handed down. One that starts no paragraph, that
+holds a box or is less than a line tall is set as the text round it, which is
+reported once.
+
+An initial is from the top of the capitals of one line to the baseline of
+another, so one three lines tall is two lines and a capital, by the
+`line_height` of the text and what `line_margin` keeps between its lines. The
+size of its type comes from that and from its own face, and any `size` its span
+states is not read. All else its spans state is: its family, its weight, its
+colour. A Han character or a kana goes by its square and not by capitals, which
+CSS has `initial-letter-align` say and is told here by the character. The room
+after an initial is its face's, and its span's `letter_spacing` adds to it.
+
+The lines beside it start where its room ends, however they are broken, and
+those below it at the edge. Where its paragraph ends before that the next one goes
+on beside it, unless it has an initial of its own, which stands below the foot of
+the first; and a text that ends there is as tall as the initial. One that is
+raised over the first line has that line lower by as much. In a flow the first
+stretch that holds a line of the paragraph gives it its room, and a stretch on the
+other side of a shape is as long as it was. In a column it hangs from the head and
+sinks across the columns, an upright character in the middle of those it is
+beside, and a letter that lies on its side with its capitals there. It is on the
+side the text reads from, past the indent, which the lines under the first have
+none of.
+
+`initial_letter_wrap`, which is handed down, says whether those lines go by the
+shape of the letter: `InitialLetterWrap::First` has the first line start as far
+off the ink that is as high as its own letters as the room after the initial is,
+as is wanted of an A, and `All` each of them.
+
+An initial is taken out of the text before its lines are broken and put back when
+they are where they stay, so what a layout says of bytes, clusters and words is
+of all of the text. Its glyphs are of the first line beside it, whose `left` and
+`width` are of the rest of that line. The lines the text has under it and over it
+the initial has by its own baseline.
+
 ## Which way a text reads
 
 `Paragraph::direction` is `Direction::Ltr` or `Direction::Rtl`, and where it is
@@ -730,6 +775,24 @@ crate's `src/installed.rs`.
 ## Known limits
 
 - Vertical text is not set into a flow: a flow's bands lie across.
+- An initial stands at the edge its lines start at also where they are centred or
+  stand at the end, and each is aligned in the room beside it. In CSS it goes
+  with the first line, and the lines under that are aligned in what is left past
+  it, so the room of each is known only once the first is broken. A test should
+  assert that in a centred text the first line's words start where the initial's
+  room ends.
+- A word too wide for the room beside an initial, in text set to a width, stands
+  past the edge, as one too wide for a line does. In a flow it waits for a line
+  below the initial, but for the word after the initial itself. A test should
+  assert that in text set to a width no line but the first stands past the edge
+  for a word that a whole line has room for.
+- How many lines are beside an initial in text set to a width is counted by the
+  text's own line height, so lines opened for taller type or for annotations
+  start in from the edge past its foot.
+- No ruby and no emphasis mark stands beside an initial, which is left out of the
+  text they are set beside, and no initial goes by the height of the letters of
+  a script that hangs from its line, as CSS's `initial-letter-align: hanging` has
+  it.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
 - Justifying opens the gaps between words or those between characters, and

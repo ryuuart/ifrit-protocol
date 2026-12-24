@@ -154,8 +154,8 @@ pub struct Decoration {
 /// they are from the baseline. In a column whose characters stand in its
 /// middle they are from there.
 #[derive(Clone, Copy)]
-struct Place {
-    from: f32,
+pub(crate) struct Place {
+    pub from: f32,
     to: f32,
     from_middle: bool,
 }
@@ -427,7 +427,7 @@ impl Paragraph {
     /// Where a line of text in `style` stands, and how thick it is. A line
     /// under or over the letters grows away from them as it takes more room,
     /// and one through them to both sides.
-    fn place(&self, kind: DecorationLine, style: &Style, fonts: &mut Fonts) -> (Place, f32) {
+    pub(crate) fn place(&self, kind: DecorationLine, style: &Style, fonts: &mut Fonts) -> (Place, f32) {
         let face = Face::of(style, fonts);
         let through = kind == DecorationLine::LineThrough;
         let usual = if through { face.thickness.1 } else { face.thickness.0 };
@@ -523,7 +523,7 @@ impl Layout {
 
 /// How far along a line the outline of a glyph reaches within the band
 /// `across` it, or `None` where it stays out of the band.
-fn extent_within(outline: &BezPath, vertical: bool, across: (f64, f64)) -> Option<(f64, f64)> {
+pub(crate) fn extent_within(outline: &BezPath, vertical: bool, across: (f64, f64)) -> Option<(f64, f64)> {
     let mut lines = BezPath::new();
     flatten(outline, 0.05, |element| lines.push(element));
     let mut extent: Option<(f64, f64)> = None;

@@ -18,7 +18,7 @@ use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
-    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingPunctuation, InitialLetter, InitialLetterWrap, InlineBox, Layout,
     OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
     TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
@@ -211,6 +211,8 @@ pub struct Style {
     pub text_emphasis_color: Option<Color>,
     /// Which side of the text they are on.
     pub text_emphasis_position: TextEmphasisPosition,
+    /// Whether the lines beside an initial go by the shape of its letter.
+    pub initial_letter_wrap: InitialLetterWrap,
 }
 
 impl Default for Style {
@@ -262,6 +264,7 @@ impl Default for Style {
             text_emphasis_style: TextEmphasisStyle::None,
             text_emphasis_color: None,
             text_emphasis_position: TextEmphasisPosition::default(),
+            initial_letter_wrap: InitialLetterWrap::None,
         }
     }
 }
@@ -321,7 +324,8 @@ impl Style {
             ruby_overhang,
             text_emphasis_style,
             text_emphasis_color,
-            text_emphasis_position
+            text_emphasis_position,
+            initial_letter_wrap
         );
         style
     }
@@ -379,6 +383,11 @@ pub struct Partial {
     /// `Some(None)` is the colour of the text.
     pub text_emphasis_color: Option<Option<Color>>,
     pub text_emphasis_position: Option<TextEmphasisPosition>,
+    pub initial_letter_wrap: Option<InitialLetterWrap>,
+    /// How many lines tall the span is set where it starts the text or a
+    /// paragraph of it, with the lines beside it made shorter, which is a
+    /// span's own to say too.
+    pub initial_letter: Option<InitialLetter>,
     /// Where the span stands against the text it is in, which is a span's own
     /// to say and no part of a [`Style`]. One within another is raised by both.
     pub vertical_align: Option<VerticalAlign>,
@@ -575,10 +584,11 @@ impl Paragraph {
     /// Breaks the text in `hand` into lines and positions every glyph, all
     /// of it however many lines that takes.
     pub(crate) fn set(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
+        let initials = hand.initials();
         match self.breaking() {
-            Breaking::Chosen(width) => hand.shaped(self, fonts, |shaped| self.layout_chosen(shaped, width)),
+            Breaking::Chosen(width) => hand.shaped(self, fonts, |shaped| self.layout_chosen(shaped, width, &initials)),
             Breaking::Filled => {
-                let width = self.width.unwrap_or_else(|| hand.shaped(self, fonts, |shaped| self.natural_width(shaped)));
+                let width = self.width.unwrap_or_else(|| hand.shaped(self, fonts, |shaped| self.natural_width(shaped, &initials)));
                 let mut column = Block { width, height: None };
                 let mut layout = self.set_in(hand, fonts, &mut column);
                 if let Some(width) = self.width {
@@ -587,8 +597,8 @@ impl Paragraph {
                 layout
             }
             Breaking::Parley => hand.shaped(self, fonts, |shaped| {
-                if self.last_line_indent != 0.0 || shaped.is_adjusted(self.width) {
-                    self.layout_adjusted(shaped)
+                if self.last_line_indent != 0.0 || !initials.is_empty() || shaped.is_adjusted(self.width) {
+                    self.layout_adjusted(shaped, &initials)
                 } else {
                     self.read(shaped.lines(self))
                 }

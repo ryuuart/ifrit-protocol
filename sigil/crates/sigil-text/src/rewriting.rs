@@ -140,9 +140,23 @@ impl Paragraph {
             written = Some(self.with_selectors(&written.unwrap_or_else(|| Written::whole(&self.text))));
         }
         let written = written?;
-        if written.text == self.text {
-            return None;
+        (written.text != self.text).then(|| self.written_as(written))
+    }
+
+    /// This paragraph without the bytes in `parts`, which are in order.
+    pub(crate) fn without(&self, parts: impl Iterator<Item = Range<usize>>) -> Rewritten {
+        let whole = Written::whole(&self.text);
+        let mut written = Written::default();
+        let mut from = 0;
+        for part in parts {
+            written.append(&whole, from..part.start);
+            from = part.end;
         }
+        written.append(&whole, from..self.text.len());
+        self.written_as(written)
+    }
+
+    fn written_as(&self, written: Written) -> Rewritten {
         // Every span keeps its place among them, so a run still names the one
         // that coloured it.
         let spans = self
@@ -170,7 +184,7 @@ impl Paragraph {
             }
         });
         let paragraph = Paragraph { text: written.text.clone(), spans, ruby, ..self.clone() };
-        Some(Rewritten { paragraph, written, text: self.text.as_str().into() })
+        Rewritten { paragraph, written, text: self.text.as_str().into() }
     }
 }
 

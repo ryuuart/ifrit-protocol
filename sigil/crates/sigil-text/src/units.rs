@@ -6,6 +6,8 @@
 
 use std::sync::OnceLock;
 
+use std::ops::Range;
+
 use crate::{Layout, Run};
 
 /// For every byte of `text`, and one past the last, the number of the word
@@ -91,6 +93,35 @@ impl Layout {
     /// not been.
     pub(crate) fn numbered(&self) -> &Numbered {
         self.units.numbered.get_or_init(|| Numbered::read(&self.runs, &self.units.text))
+    }
+
+    /// Puts the `runs` of an initial at the head of `line`, which has the bytes
+    /// in `range` of `text` that the clusters and words numbered so far have
+    /// been numbered without.
+    pub(crate) fn insert_initial(&mut self, line: usize, runs: Vec<Run>, text: &str, range: &Range<usize>) {
+        let at = self.runs.partition_point(|run| run.line < line);
+        if self.units.asked().is_some() {
+            let first = self.runs[..at].iter().map(|run| run.text.len()).sum::<usize>();
+            let own = Numbered::read(&runs, text);
+            let after: Vec<usize> = self.runs[at..].iter().flat_map(|run| &run.text).copied().collect();
+            let unset = self.overflow;
+            let numbered = self.units.numbered.get_mut().expect("the layout has been numbered");
+            // It is part of the word that goes on after it, if one does.
+            let opens = text[range.end..].chars().next().is_none_or(char::is_whitespace);
+            let (word_at, _) = words(text);
+            for (word, byte) in numbered.words[first..].iter_mut().zip(after) {
+                *word = if unset.is_some_and(|unset| byte >= unset) { *word + usize::from(opens) } else { word_at[byte] };
+            }
+            let before = numbered.clusters[..first].iter().max().map_or(0, |last| last + 1);
+            for cluster in &mut numbered.clusters[first..] {
+                *cluster += own.cluster_count;
+            }
+            numbered.clusters.splice(first..first, own.clusters.iter().map(|cluster| before + cluster));
+            numbered.words.splice(first..first, own.words);
+            numbered.cluster_count += own.cluster_count;
+            numbered.word_count += usize::from(opens);
+        }
+        self.runs.splice(at..at, runs);
     }
 
     /// Leaves out the runs from line `most` on, whose glyphs are the last.

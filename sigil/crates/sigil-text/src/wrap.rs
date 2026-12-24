@@ -10,6 +10,7 @@ use std::ops::Range;
 use parley::BreakReason;
 
 use crate::adjust::{Adjustments, Due, Half};
+use crate::initial::{Initial, Opening, Sinking, Stood};
 use crate::narrowing::Widened;
 use crate::paragraph::Ink;
 use crate::shaped::Shaped;
@@ -223,11 +224,18 @@ struct Edges<'a> {
     /// Whether the paragraph is the text's first, and its last.
     opens_text: bool,
     ends_text: bool,
+    /// How far in each of its first lines starts for an initial letter.
+    insets: &'a [f32],
     /// The tabs of the text.
     tabs: Tabs<'a>,
 }
 
 impl Edges<'_> {
+    /// How much of `width` the line at `line` has.
+    fn room(self, width: f32, line: usize) -> f32 {
+        width - self.insets.get(line).unwrap_or(&0.0)
+    }
+
     /// How much of the line of `pieces` from `from` up to `to` hangs before
     /// it and after it, when lines are `width` wide.
     fn hung(self, pieces: &[Piece], from: usize, to: usize, width: f32) -> (f32, f32) {
@@ -305,7 +313,7 @@ fn greedy(pieces: &[Piece], width: f32, edges: Edges<'_>) -> Vec<usize> {
     let mut lines = Vec::new();
     let mut from = 0;
     while from < pieces.len() {
-        let to = fitted(pieces, from, width, edges);
+        let to = fitted(pieces, from, edges.room(width, lines.len()), edges);
         lines.push(to - from);
         from = to;
     }
@@ -348,9 +356,10 @@ fn balanced(pieces: &[Piece], width: f32, edges: Edges<'_>) -> Vec<usize> {
         // as any, so the lines must also fit.
         let fits = tried.len() <= lines.len()
             && broken(&tried) == words_broken
-            && spans(&tried).all(|(from, to)| {
-                let long = edges.taken(pieces, from, to, middle);
-                to - from == 1 && long > width || long <= middle + 0.01
+            && spans(&tried).enumerate().all(|(line, (from, to))| {
+                let room = edges.room(middle, line);
+                let long = edges.taken(pieces, from, to, room);
+                to - from == 1 && long > edges.room(width, line) || long <= room + 0.01
             });
         if fits {
             wide = middle;
@@ -377,17 +386,27 @@ fn spans(lines: &[usize]) -> impl Iterator<Item = (usize, usize)> + '_ {
 /// and a word alone on the last line as much as a line left empty.
 fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize> {
     let count = pieces.len();
-    // best[to] is the least the lines of pieces[..to] can cost, and
-    // from[to] where the last of those lines starts.
-    let mut best = vec![f32::INFINITY; count + 1];
-    let mut from = vec![0_usize; count + 1];
-    best[0] = 0.0;
-    for to in 1..=count {
+    // Lines beside an initial have less room than those after them, so what
+    // some pieces cost goes by how many lines they are in, up to the first
+    // that has all of it.
+    let beside = edges.insets.len();
+    let place = |lines: usize, to: usize| lines * (count + 1) + to;
+    // best is the least the lines of pieces[..to] can cost, so many of them,
+    // and from where the last of those lines starts and how many are before
+    // it.
+    let mut best = vec![f32::INFINITY; (beside + 1) * (count + 1)];
+    let mut from = vec![(0_usize, 0_usize); (beside + 1) * (count + 1)];
+    best[place(0, 0)] = 0.0;
+    for (to, lines) in (1..=count).flat_map(|to| (0..=beside).map(move |lines| (to, lines))) {
+        let width = edges.room(width, lines);
         for start in (0..to).rev() {
             let line = &pieces[start..to];
             let room = width - edges.taken(pieces, start, to, width);
             if room < -0.01 && line.len() > 1 {
                 break;
+            }
+            if best[place(lines, start)] == f32::INFINITY {
+                continue;
             }
             // A line ends within a word only where it holds nothing but
             // part of that word, and as much of it as fits.
@@ -408,17 +427,20 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges<'_>) -> Vec<usize>
                 let broken = if pieces[to - 1].broken { em * em } else { 0.0 };
                 room.max(0.0).powi(2) + broken
             };
-            if best[start] + cost < best[to] {
-                best[to] = best[start] + cost;
-                from[to] = start;
+            let (cost, after) = (best[place(lines, start)] + cost, place((lines + 1).min(beside), to));
+            if cost < best[after] {
+                best[after] = cost;
+                from[after] = (lines, start);
             }
         }
     }
     let mut lines = Vec::new();
-    let mut to = count;
-    while to > 0 {
-        lines.push(to - from[to]);
-        to = from[to];
+    let ends = (0..=beside).map(|before| place(before, count));
+    let mut end = ends.min_by(|one, other| best[*one].total_cmp(&best[*other])).unwrap_or_default();
+    while end > 0 && end % (count + 1) > 0 {
+        let (before, start) = from[end];
+        lines.push(end % (count + 1) - start);
+        end = place(before, start);
     }
     lines.reverse();
     lines
@@ -446,6 +468,8 @@ pub(crate) struct Pieces<'a> {
     /// the line.
     paragraph: usize,
     next: usize,
+    /// How many paragraphs are before that one.
+    before: usize,
     /// Whether the lines read from the right.
     pub right_to_left: bool,
 }
@@ -478,13 +502,19 @@ impl<'a> Pieces<'a> {
             punctuation: HangingPunctuation::default(),
             opens_text: true,
             ends_text: true,
+            insets: &[],
             tabs: adjustments.tabs(paragraph),
         };
-        Self { pieces, adjustments, edges, paragraph: 0, next: 0, right_to_left }
+        Self { pieces, adjustments, edges, paragraph: 0, next: 0, before: 0, right_to_left }
     }
 
     pub(crate) fn is_done(&self) -> bool {
         self.next >= self.pieces.len()
+    }
+
+    /// Which paragraph of the text the next line starts, where it starts one.
+    pub(crate) fn opens(&self) -> Option<usize> {
+        (self.next == self.paragraph && !self.is_done()).then_some(self.before)
     }
 
     /// Takes the pieces a line `width` wide holds, one at the least.
@@ -498,6 +528,7 @@ impl<'a> Pieces<'a> {
         let text = self.next.checked_sub(1).map_or(0, |before| self.pieces[before].end)..line.last()?.end;
         self.next += line.len();
         if to == count {
+            self.before += 1;
             self.paragraph = self.next;
         }
         let due = edges.due(paragraph, from, to, width);
@@ -514,26 +545,39 @@ impl<'a> Pieces<'a> {
 
 impl Paragraph {
     /// Sets the shaped text in lines `width` wide with breaks chosen over
-    /// each paragraph whole, as [`Paragraph::wrap`] asks.
-    pub(crate) fn layout_chosen(&self, shaped: &mut Shaped, width: f32) -> Layout {
+    /// each paragraph whole, as [`Paragraph::wrap`] asks, round the `initials`
+    /// they start with.
+    pub(crate) fn layout_chosen(&self, shaped: &mut Shaped, width: f32, initials: &[Initial]) -> Layout {
         let (set, pieces, adjustments) = shaped.measured(&self.text);
         self.arrange(set);
         let right_to_left = set.is_rtl();
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(width);
-        // How much of each line hangs past the edges.
+        // How much of each line hangs past the edges, and how far in it
+        // starts.
         let mut hung = Vec::new();
+        let mut sinking = Sinking::new(self, initials);
+        let mut stood = Vec::new();
         // What is due to each by where its text stands on it.
         let mut dues = Vec::new();
         let mut before = 0;
         let mut from_byte = 0;
         for paragraph in pieces.split_inclusive(|piece| piece.last) {
+            let Opening { initial, before: opened, insets } = sinking.opening();
+            if let Some(initial) = initial {
+                let indent = self.text_indent.of(true, before == 0);
+                let along = initials[initial].along(0.0, width, indent, right_to_left);
+                stood.push(Stood { initial, line: dues.len(), along, zero: 0.0 });
+                let top = breaker.state().line_y() + f64::from(opened);
+                breaker.state_mut().set_line_y(top);
+            }
             let edges = Edges {
                 indent: self.text_indent,
                 last_indent: self.last_line_indent,
                 punctuation: self.hanging_punctuation,
                 opens_text: before == 0,
                 ends_text: before + paragraph.len() == pieces.len(),
+                insets: &insets,
                 tabs: adjustments.tabs(self),
             };
             before += paragraph.len();
@@ -542,8 +586,11 @@ impl Paragraph {
                 Wrap::Balance => balanced(paragraph, width, edges),
                 Wrap::Pretty => pretty(paragraph, width, self.style.size, edges),
             };
-            for (from, to) in spans(&lines) {
+            sinking.broken(lines.len());
+            for (index, (from, to)) in spans(&lines).enumerate() {
                 let line = &paragraph[from..to];
+                let width = edges.room(width, index);
+                let inset = insets.get(index).copied().unwrap_or(0.0);
                 let text = from_byte..line.last().map_or(from_byte, |piece| piece.end);
                 from_byte = text.end;
                 let state = breaker.state_mut();
@@ -552,13 +599,13 @@ impl Paragraph {
                 // it is given afterwards is room it is aligned without.
                 let (start, end) = edges.hung(paragraph, from, to, width);
                 let last_indent = if to == paragraph.len() { self.last_line_indent } else { 0.0 };
-                state.set_line_x(if right_to_left { -end } else { last_indent - start });
+                state.set_line_x(if right_to_left { -end } else { inset + last_indent - start });
                 let due = edges.due(paragraph, from, to, width);
                 let room = width + start + end - last_indent - given(line, &text, adjustments) - due.width();
                 dues.push(due);
                 let top = state.line_y() + f64::from(self.line_margin.0);
                 state.set_line_y(top);
-                hung.push(start + end);
+                hung.push((start + end, inset));
                 let characters = line.iter().map(|piece| piece.characters).sum::<u32>();
                 breaker.state_mut().set_line_max_advance(room);
                 if breaker.break_next_with_length(characters).is_none() {
@@ -572,9 +619,10 @@ impl Paragraph {
         }
         breaker.finish();
         let mut layout = self.read_adjusted(set, adjustments, &dues);
-        for (line, hung) in layout.lines.iter_mut().zip(hung) {
-            line.hung = hung;
+        for (line, own) in layout.lines.iter_mut().zip(hung) {
+            (line.hung, line.inset) = own;
         }
+        layout.initials = stood;
         layout.width = width;
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
         layout
@@ -583,31 +631,38 @@ impl Paragraph {
     /// Sets a shaped text whose lines are given what Parley does not count
     /// as Parley sets any other: each line takes all that fits, and the layout
     /// is as wide as the widest.
-    pub(crate) fn layout_adjusted(&self, shaped: &mut Shaped) -> Layout {
-        let natural = self.width.is_none().then(|| self.natural_width(shaped));
+    pub(crate) fn layout_adjusted(&self, shaped: &mut Shaped, initials: &[Initial]) -> Layout {
+        let natural = self.width.is_none().then(|| self.natural_width(shaped, initials));
         let mut layout = match (natural, self.hanging_punctuation.is_none()) {
             // Nothing hangs past an edge that is where the text ends.
             (Some(width), false) => {
                 let punctuation = HangingPunctuation::default();
-                Paragraph { hanging_punctuation: punctuation, ..self.clone() }.layout_chosen(shaped, width)
+                Paragraph { hanging_punctuation: punctuation, ..self.clone() }.layout_chosen(shaped, width, initials)
             }
-            (Some(width), true) => self.layout_chosen(shaped, width),
-            (None, _) => self.layout_chosen(shaped, self.width.unwrap_or(f32::MAX)),
+            (Some(width), true) => self.layout_chosen(shaped, width, initials),
+            (None, _) => self.layout_chosen(shaped, self.width.unwrap_or(f32::MAX), initials),
         };
         layout.width =
-            layout.lines.iter().map(|line| line.width + self.indent_at(&line.text).max(0.0)).fold(0.0, f32::max);
+            layout.lines.iter().map(|line| line.inset + line.width + self.indent_at(&line.text).max(0.0)).fold(0.0, f32::max);
         layout
     }
 
     /// How wide the widest line of the shaped text is where none is broken.
     /// No limit at all where Parley finds that out for itself.
-    pub(crate) fn natural_width(&self, shaped: &mut Shaped) -> f32 {
-        if self.last_line_indent == 0.0 && !shaped.is_adjusted(None) {
+    pub(crate) fn natural_width(&self, shaped: &mut Shaped, initials: &[Initial]) -> f32 {
+        if initials.is_empty() && self.last_line_indent == 0.0 && !shaped.is_adjusted(None) {
             return f32::MAX;
         }
         let (set, pieces, adjustments) = shaped.measured(&self.text);
         let mut pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
-        std::iter::from_fn(|| pieces.line(f32::MAX)).map(|line| line.width).fold(0.0, f32::max)
+        // Each paragraph is a line.
+        let mut sinking = Sinking::new(self, initials);
+        let insets = std::iter::from_fn(|| {
+            let opening = sinking.opening();
+            sinking.broken(1);
+            Some(opening.insets.first().copied().unwrap_or(0.0))
+        });
+        std::iter::from_fn(|| pieces.line(f32::MAX)).zip(insets).map(|(line, inset)| line.width + inset).fold(0.0, f32::max)
     }
 }
 
@@ -650,7 +705,7 @@ mod tests {
                         text_indent: TextIndent { length: indent, hanging, each_line: true },
                         ..paragraph(text, 50.0, Wrap::Wrap)
                     };
-                    let chosen = fonts().shaped(&own, |shaped| own.layout_chosen(shaped, 50.0));
+                    let chosen = fonts().shaped(&own, |shaped| own.layout_chosen(shaped, 50.0, &[]));
                     let plain = own.layout(&mut fonts());
                     assert_eq!(chosen.lines, plain.lines, "{text:?} {align:?} {indent} {hanging}");
                     assert_eq!(chosen.glyphs(), plain.glyphs(), "{text:?} {align:?} {indent} {hanging}");
@@ -673,7 +728,7 @@ mod tests {
                     let own = paragraph(text, width, wrap);
                     let (table, layout) = fonts().shaped(&own, |shaped| {
                         let table = shaped.measured(&own.text).1.to_vec();
-                        (table, own.layout_chosen(shaped, width))
+                        (table, own.layout_chosen(shaped, width, &[]))
                     });
                     // Each line is the pieces whose bytes it holds.
                     let mut ends = Vec::new();
