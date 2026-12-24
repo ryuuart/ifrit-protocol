@@ -30,8 +30,7 @@ stage over the frames, the median of the whole frame and the frame below
 which nineteen in twenty fall (``p95``), in microseconds, and the counts
 the tree's work moved in a frame. ``first`` is the whole of the first
 frame of warm-up, the one after a tree that did not change: it is the
-frame that splits the tree's recordings along the path to what changed,
-and the frame a sketch meets when something starts to move.
+frame a sketch meets when something starts to move.
 
 Where the machine has a graphics device, each case runs again in a
 session of a sketch that shows the tree, and five columns say what

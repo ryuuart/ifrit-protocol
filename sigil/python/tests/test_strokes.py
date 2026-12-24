@@ -307,8 +307,8 @@ def test_a_tree_records_anew_only_the_element_whose_line_moved():
         tree.render(described(end))
         tree.paint()
         recorded = tree.counts.recorded - before
-    # The surface, and the element drawn further round.
-    assert recorded == 2
+    # The element drawn further round.
+    assert recorded == 1
 
 
 def test_what_is_drawn_outside_an_element_is_in_the_ink_bounds_its_texture_is_cut_to():
@@ -316,9 +316,7 @@ def test_what_is_drawn_outside_an_element_is_in_the_ink_bounds_its_texture_is_cu
         tree = Tree(60, 60)
         tree.render(box(key="a", width=20, height=20, **declared))
         tree.paint()
-        tree.render([box(key="a", width=20, height=20, **declared), box(width=5, height=5, fill="red")])
-        tree.paint()
-        return tree.find("a")._kept.alone(1.0)[:4]
+        return tree._drawing.engine.inside(tree.find("a")._node).alone(1.0)[:4]
 
     for declared in (dict(stroke="red", stroke_width=6, stroke_alignment="outside"),
                      dict(stroke="red", stroke_width=12), dict(outline="2px solid red", outline_offset=4),

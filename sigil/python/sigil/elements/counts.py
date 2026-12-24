@@ -20,11 +20,12 @@ class Counts:
     ``stated`` is how many times an element's declarations were stated:
     styled by the rules that match it, brought to units and told to the
     layout. ``arranged`` is how many times the layout was asked to
-    arrange. ``recorded`` is how many times an element's painting steps
-    were run, its own box painted from a recording of the box alone among
-    them. ``kept`` is how many times a recording kept of a part of the
-    tree was painted in its place, the tree's whole picture answered again
-    among them. ``textured`` is how many times a part was shown from a
+    arrange. ``recorded`` is how many elements had anything of their own
+    drawn (the box, what it shows, its strokes, its steps, an effect), each
+    once in a painting. ``kept`` is how many were painted as they were
+    kept, with all they hold, in an element put together again because of
+    another it holds, the tree's whole picture answered again among them.
+    ``textured`` is how many times a part was shown from a
     texture the graphics device keeps, in frames painted live, the parts
     of a whole picture answered again among them.
     """

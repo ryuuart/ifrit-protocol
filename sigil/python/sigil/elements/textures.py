@@ -1,9 +1,9 @@
 """When parts of a tree are shown from textures the graphics device keeps.
 
 A tree painted live, as a surface of its own in a frame the device draws
-as one of a run, shows a part it kept (a clean element's recording, from
-the element's own top left corner) as a surface of the frame instead of
-copying the recording into the frame's picture. The device draws the
+as one of a run, shows a part of itself that did not change (all an
+element and what it holds draw, from the element's own top left corner) as
+a surface of the frame in place of its recording. The device draws the
 part once into a texture and keeps it while the recording stands and is
 shown, so a frame in which one thing changed draws only that thing
 afresh.
@@ -67,9 +67,9 @@ paints after. A part not shown from its texture in one paint starts again
 in the next, since the device lets go of a texture no frame reads.
 
 Where a part is not shown whole for what it holds or for its size, or
-because it holds a blur and is cut by the surface's edge, the element is
-painted afresh and what it holds is shown part by part by the same
-rules, once it stood on whole pixels in the paint before too. It is
+because it holds a blur and is cut by the surface's edge, what it holds
+is shown part by part by the same rules, once it stood on whole pixels in
+the paint before too. It is
 painted from its recording instead where what of it lies on the surface
 is worth less than painting each thing it holds costs, while it stands
 where nothing in it could be shown, and for some paints wherever it
@@ -79,7 +79,9 @@ for some paints too before it is looked at again.
 
 Whatever groups the part stands in (its own opacity and blur, the clips
 of what holds it) stand around the texture as they stood around the
-recording.
+recording. Nothing in an element with an effect, or in one whose steps
+paint what it holds, is shown from a texture: what those make is drawn
+from recordings.
 """
 
 from __future__ import annotations
@@ -88,6 +90,7 @@ import math
 
 from sigil import _native
 from sigil.painter import Sized
+from . import effect, transform
 from .part import Part, deepest, whole
 
 __all__: list[str] = []
@@ -125,6 +128,11 @@ _BURIED = 16
 # things in it from textures saved was found to be less.
 _WALKED = 12
 _RESTED = 64
+
+# What stands for the texture of an element in the first live paint that
+# finds it as it was in the one before: its recording is shown then, and
+# may be a texture from the next on.
+_FOUND = object()
 
 
 class _Past:
@@ -175,7 +183,7 @@ class Run:
         """The tree is shown live in ``painter``'s frame."""
         self.how, self.frame = (painter.names, painter.scale), painter.names.frame
 
-    def paint(self, painter, width: float, height: float) -> "Showing":
+    def paint(self, painter, engine, width: float, height: float) -> "Showing":
         """The next paint, of a surface ``width`` by ``height`` units."""
         if self.follows(painter):
             self.number += 1
@@ -184,28 +192,38 @@ class Run:
             self.number += 2
             self.picture, self.changing = None, False
         self.shown(painter)
-        return Showing(self, painter, width, height)
+        return Showing(self, painter, engine, width, height)
 
 
 class Showing:
-    """One paint of a tree that shows parts from textures: the painter it is painted by, and what it showed."""
+    """One paint of a tree that shows parts from textures: the painter it is painted by, and what it showed.
 
-    __slots__ = ("run", "painter", "number", "scale", "across", "down", "parts", "worth", "kept", "made",
-                 "_new", "_spend", "_pixels", "_cells")
+    ``engine`` is the tree of what was painted, whose last paint this
+    shows.
+    """
 
-    def __init__(self, run: Run, painter, width: float, height: float):
+    __slots__ = ("run", "painter", "engine", "number", "scale", "across", "down", "parts", "shown", "worth", "kept",
+                 "walked", "made", "_new", "_spend", "_pixels", "_cells")
+
+    def __init__(self, run: Run, painter, engine, width: float, height: float):
         self.run = run
         self.painter = painter
+        self.engine = engine
         self.number = run.number
         self.scale = painter.scale
         #: The tree's surface in pixels.
         self.across, self.down = math.ceil(width * self.scale), math.ceil(height * self.scale)
         #: Each part shown from a texture, by the name the frame has it under.
         self.parts: dict[str, Sized] = {}
+        #: The same as the engine takes them: each element so shown, by its
+        #: name there, with the picture of its surface alone.
+        self.shown: list[tuple[int, _native.Picture]] = []
         #: What every part a texture could be shown of is worth together, in glyphs.
         self.worth = 0.0
-        #: How many recordings were made to be kept in this paint, which may be shown from textures in the next.
+        #: How many elements were found as they were for the first time, which may be shown from textures in the next.
         self.kept = 0
+        #: How many elements found as they were were come to.
+        self.walked = 0
         #: Whether a part became a texture in this paint.
         self.made = False
         # How many more parts may become textures whatever they cost, what
@@ -215,9 +233,48 @@ class Showing:
         # The textures shown, in pixels of the surface, by each square of it they lie over.
         self._cells: dict[tuple[int, int], list[tuple[int, int, int, int]]] = {}
 
-    def asks(self, part: Part | None) -> bool:
-        """Whether a part may be shown from a texture in this paint, for all that is known of it wherever it stands."""
-        return part is None or self.number >= part.rests or part.scale != self.scale
+    def whole(self, root, picture: _native.Picture) -> _native.Picture:
+        """The tree from ``root``, ``picture`` as the engine has it, each part of it that may be shown from its texture."""
+        if _painted(root) and not _affected(root):
+            self._look_into(root, *_laid(root, (0.0, 0.0), False, 0.0), self.engine.paint - 1)
+        if self.shown:
+            picture = self.engine.picture_with(self.shown)
+        self.finish(picture)
+        return picture
+
+    def _look_into(self, placed, corner, blended: bool, blurred: float, last: int) -> None:
+        """Shows from textures what an element holds, where it may be.
+
+        ``corner`` is where the element stands on the surface, or ``None``
+        where it does not lie on it unturned and as large as it is;
+        ``blended`` and ``blurred`` say what is round it, and ``last`` is
+        the number of the paint that is shown. An element drawn
+        otherwise in that paint is gone into, and one as it was may be a
+        texture.
+        """
+        # A blend or a wide blur around a texture would magnify its rounding.
+        if corner is None or blended or blurred * self.scale > _WIDEST or placed._draws[2]:
+            return
+        children = [child for child in placed.children if _painted(child) and not _affected(child)]
+        if not children:
+            return
+        if any(child.place.z for child in children):
+            children.sort(key=lambda child: child.place.z)
+        for child, (drawn, _) in zip(children, self.engine.changes([child._node for child in children])):
+            laid = _laid(child, corner, blended, blurred)
+            if child._drawn_in != drawn:
+                child._drawn_in, child._part = drawn, None
+            if drawn == last:
+                self._look_into(child, *laid, last)
+                continue
+            self.walked += 1
+            part = child._part
+            if part is None:
+                child._part = _FOUND
+                self.kept += 1
+            elif (part is _FOUND or self.number >= part.rests or part.scale != self.scale) and (
+                    self._show(child, *laid) is None and child.children and child.element.painters is None):
+                self._look_within(child, *laid, last)
 
     def finish(self, picture: _native.Picture) -> None:
         """Leaves the next paint what this one found, ``picture`` being what it painted."""
@@ -225,27 +282,21 @@ class Showing:
         run.changing = not self.made and run.picture is not None and picture != run.picture
         run.worth, run.picture = self.worth, picture
 
-    def show(self, graphics, placed, kept: _native.Picture, at: tuple[float, ...]) -> bool | None:
-        """Shows a clean element's recording from a texture where it may be, and says whether it was.
+    def _show(self, placed, corner, blended: bool, blurred: float) -> bool | None:
+        """Shows an element that is as it was from a texture where it may be, and says whether it was.
 
-        ``at`` is where the recording is placed. ``None`` says it was not
+        ``corner`` is where its recording lies. ``None`` says it was not
         shown, for what it holds or how large it is, so that a part within
         it may be.
         """
-        tree = placed._tree
         scale = self.scale
-        if tree._keeping or graphics._blended or graphics._blurred * scale > _WIDEST:
-            # It is being recorded into a recording kept of what holds it,
-            # or a blend or a wide blur around it would magnify its
-            # texture's rounding.
+        if corner is None or blended or blurred * scale > _WIDEST:
             return False
-        across, skew, lean, down, right, below = at
-        if (across, skew, lean, down) != (1.0, 0.0, 0.0, 1.0):
-            return False
+        right, below = corner
         number = self.number
         part = placed._part
-        if part is None or part.scale != scale:
-            part = placed._part = Part(kept, scale, _FEWEST)
+        if part is _FOUND or part.scale != scale:
+            part = placed._part = Part(self.engine.inside(placed._node), scale, _FEWEST)
             if number < part.rests:
                 return False
         if (part.apart or part.across * part.down > self.across * self.down
@@ -308,18 +359,20 @@ class Showing:
         painter = self.painter
         name = painter.names.lasting(placed, "part", painter.surfaces)
         self.parts[name] = sized
-        graphics.picture.surface(name, sized.width, sized.height, part.transform, 1.0)
-        tree._counts.textured += 1
+        surface = _native.Picture()
+        surface.surface(name, sized.width, sized.height,
+                        [1.0, 0.0, 0.0, 1.0, part.transform[4] - right, part.transform[5] - below], 1.0)
+        self.shown.append((placed._node, surface))
         return True
 
     def _within(self, part: Part, right: float, below: float, held: int) -> bool | None:
         """The answer for a part that may not be shown whole: ``None``, unless nothing within it can be shown there.
 
-        What a part holds is recorded piece by piece the first time it is
-        looked into, so one is that stood on whole pixels in the paint
-        before too, and not one that only passes over them, nor one that
-        ``held`` so many things that painting each costs more than drawing
-        as much of it as lies on the surface.
+        Looking into a part costs more than painting its recording, so
+        one is that stood on whole pixels in the paint before too, and not
+        one that only passes over them, nor one that ``held`` so many
+        things that painting each costs more than drawing as much of it as
+        lies on the surface.
         """
         right, below = right * self.scale, below * self.scale
         if not (whole(right) and whole(below)):
@@ -336,24 +389,43 @@ class Showing:
         before, part.stood = part.stood, self.number
         return None if before == self.number - 1 else False
 
-    def look_within(self, graphics, placed, paint) -> None:
-        """Paints a part afresh with ``paint``, and remembers what was found in it.
+    def _look_within(self, placed, corner, blended: bool, blurred: float, last: int) -> None:
+        """Shows from textures what a part that may not be shown whole holds, and remembers what was found in it.
 
         Where what could be shown is worth less than painting what it
         holds costs, it is painted from its recording for some paints
         wherever it goes, and where that was nothing, in every paint it
         stands where it does.
         """
-        _, _, _, _, right, below = graphics._state.transform.coefficients
-        right, below = right * self.scale, below * self.scale
-        counts = placed._tree._counts
-        worth, kept, walked = self.worth, self.kept, counts.kept
-        paint(graphics, placed)
+        worth, kept, walked = self.worth, self.kept, self.walked
+        self._look_into(placed, corner, blended, blurred, last)
         if self.kept != kept:
-            # What was only now recorded apart may be shown in the next paint.
+            # What was only now found as it was may be shown in the next paint.
             return
         part = placed._part
         if self.worth == worth:
-            part.barren = (right, below)
-        if self.worth - worth < _WALKED * (counts.kept - walked):
+            part.barren = (corner[0] * self.scale, corner[1] * self.scale)
+        if self.worth - worth < _WALKED * (self.walked - walked):
             part.rests = self.number + _RESTED
+
+
+def _laid(placed, corner, blended: bool, blurred: float) -> tuple[tuple[float, float] | None, bool, float]:
+    """What :meth:`Showing._look_into` is told of an element, given what it was told of the one that holds it."""
+    own, place = placed.own, placed.place
+    if corner is not None:
+        corner = (corner[0] + place.x + placed._offset[0], corner[1] + place.y + placed._offset[1])
+        moved = transform.matrix(own, place.width, place.height, place.x, place.y) if own else None
+        if moved is not None:
+            across, skew, lean, down, right, below = moved.coefficients
+            corner = (corner[0] + right, corner[1] + below) if (across, skew, lean, down) == (1.0, 0.0, 0.0, 1.0) else None
+    return corner, blended or own.get("blend", "normal") != "normal", max(blurred, own.get("blur", 0.0))
+
+
+def _painted(placed) -> bool:
+    """Whether anything of an element is painted."""
+    return placed.own.get("opacity", 1.0) > 0.0 and getattr(placed.settings, "display", None) != "none"
+
+
+def _affected(placed) -> bool:
+    """Whether an element is drawn apart for an effect to be made of it."""
+    return not placed.own.keys().isdisjoint(effect.STATED)

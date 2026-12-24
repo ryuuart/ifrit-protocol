@@ -270,13 +270,13 @@ def test_an_element_stands_on_a_path_drawn_from_the_box_it_is_in():
     # A path in CSS's words is the same declaration, and none leaves the element where it was.
     assert box(offset_path='path("M0 0 L50 0")') == box(offset_path=Path.from_svg("M0 0 L50 0"))
     assert box(offset_path="none").own["offset_path"] is None
-    # Moved along, the element is recorded no more.
+    # Moved along, nothing is recorded again.
     made = tree()
     for number in range(4):
         before = made.counts
         made.render(box(key="on", width=9, height=9, fill="#ff0000", offset_path=path, offset_distance=number))
         made.paint()
-    assert (made.counts - before).recorded == 1
+    assert (made.counts - before).recorded == 0
     for wrong in (dict(offset_path="M0 0"), dict(offset_rotate="up"), dict(offset_distance="far")):
         with pytest.raises((TypeError, ValueError), match="offset_"):
             box(**wrong)

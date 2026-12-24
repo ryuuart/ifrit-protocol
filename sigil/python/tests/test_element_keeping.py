@@ -150,10 +150,10 @@ def test_a_tree_counts_the_work_it_does():
     tree.lay_out()
     assert tree.counts - before == Counts(arranged=1)
 
-    # A first paint records every element once, and paints nothing it kept.
+    # A first paint records every element that draws something of its own, which the three texts do, and paints nothing it kept.
     before = tree.counts
     tree.paint()
-    assert tree.counts - before == Counts(recorded=8)
+    assert tree.counts - before == Counts(recorded=3)
 
 
 CARDS = [rule(":root", size="12pt"), rule(".card", padding="0.5em", gap="0.25rem", fill="#203040"),
@@ -696,22 +696,21 @@ def test_a_tree_nothing_changed_in_answers_the_picture_it_answered_before_and_re
     assert tree.counts - before == Counts(kept=2)
 
 
-def test_after_a_change_what_changed_and_what_holds_it_are_recorded_and_the_rest_is_painted_from_what_was_kept():
+def test_after_a_change_what_changed_is_recorded_and_the_rest_is_painted_from_what_was_kept():
     tree = Tree(400, 200, sheet=CARDS)
     tree.render(cards())
     tree.paint()
 
-    # The surface, the row and the card that changed are recorded; the two
-    # texts in it and the two cards beside it are painted from what was kept.
-    for frame, fill in enumerate(("#ff0000", "#00ff00", "#0000ff")):
+    # The card that changed is recorded; the two texts in it and the two
+    # cards beside it are painted from what was kept.
+    for fill in ("#ff0000", "#00ff00", "#0000ff"):
         before = tree.counts
         tree.render(cards(fill=fill))
         tree.paint()
-        if frame:
-            assert tree.counts - before == Counts(stated=1, recorded=3, kept=4), fill
+        assert tree.counts - before == Counts(stated=1, recorded=1, kept=4), fill
 
 
-def test_the_first_change_to_a_still_tree_records_the_part_it_is_in_and_what_holds_it():
+def test_a_change_to_a_still_tree_records_what_changed_alone_the_first_time_too():
     def described(fill="#203040"):
         """Three sections of four rows of eight cards, the first card filled with ``fill``."""
         return [box(*(row(*(box(text("ok"), box(width=4, height=4, fill="#8fb0d0"), key=f"{section} {line} {column}",
@@ -722,7 +721,8 @@ def test_the_first_change_to_a_still_tree_records_the_part_it_is_in_and_what_hol
     tree = Tree(300, 240)
     tree.render(described())
     tree.paint()
-    assert tree.counts.recorded == 1 + 3 * (1 + 4 * (1 + 8 * 3))
+    # The cards, and the text and the box in each: the surface, the sections and the rows draw nothing of their own.
+    assert tree.counts.recorded == 3 * 4 * 8 * 3
 
     recorded = []
     for fill in ("#ff0000", "#00ff00", "#0000ff"):
@@ -733,10 +733,7 @@ def test_the_first_change_to_a_still_tree_records_the_part_it_is_in_and_what_hol
         afresh = Tree(300, 240)
         afresh.render(described(fill))
         assert shown == pixels(afresh), fill
-    # The surface, the section, the row and the card are recorded each
-    # time. The first time so are the text and the box in the card, which
-    # was one recording, and the two other sections, from their rows'.
-    assert recorded == [8, 4, 4]
+    assert recorded == [1, 1, 1]
 
 
 def test_a_small_part_that_filters_what_is_beneath_it_filters_all_of_it_from_the_first_paint(needs_device):
@@ -757,13 +754,10 @@ def test_a_small_part_that_filters_what_is_beneath_it_filters_all_of_it_from_the
             [(0, 255, 255, 255), (255, 0, 0, 255), beside], fill
 
 
-def test_an_element_faded_turned_or_moved_is_not_recorded_again_and_what_holds_it_is():
+def test_an_element_faded_turned_or_moved_is_not_recorded_again_nor_what_holds_it():
     tree = Tree(400, 200, sheet=CARDS)
     tree.render(cards())
     first = tree.find("a")
-    tree.paint()
-    # The first change records the card and the two beside it apart, and keeps what they record.
-    first.set(opacity=0.9)
     tree.paint()
     for name, change in (("faded", lambda: first.set(opacity=0.5)),
                          ("turned", lambda: first.set(rotate="10deg")),
@@ -773,8 +767,9 @@ def test_an_element_faded_turned_or_moved_is_not_recorded_again_and_what_holds_i
         change()
         tree.paint()
         moved = tree.counts - before
-        # The surface and the row are recorded; the card and the two beside it are painted from what was kept.
-        assert (moved.recorded, moved.kept) == (2, 3), name
+        # The card, the two beside it and the row they are in are painted from what was kept, the row where the card
+        # is another in it written again.
+        assert (moved.recorded, moved.kept) == (0, 3), name
 
 
 def test_a_canvas_and_an_element_with_its_own_steps_are_painted_every_time_and_what_stands_beside_them_is_kept():
@@ -794,9 +789,8 @@ def test_a_canvas_and_an_element_with_its_own_steps_are_painted_every_time_and_w
     for frame in range(3):
         before = tree.counts
         tree.paint()
-    # The surface and the row hold what is painted every time, so they are recorded with it; the box beside
-    # them, and the text it holds, are painted from what was kept.
-    assert tree.counts - before == Counts(recorded=4, kept=1)
+    # Neither drew anything else than before, so what holds them is as it was, and the whole is answered again.
+    assert tree.counts - before == Counts(recorded=2, kept=1)
     assert called == {"canvas": 3, "step": 3}
 
 
@@ -839,8 +833,8 @@ def test_a_box_filled_with_a_maker_shows_what_the_maker_has_each_frame_and_what_
         painter = Painter()
         frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
         assert frame.render("auto").pixel(10, 10)[0] == red, colour
-    # The surface, the row and the filled box are recorded; the green box is painted from what was kept.
-    assert (tree.counts - before).recorded == 3
+    # The filled box is recorded; the green one is painted from what was kept.
+    assert (tree.counts - before).recorded == 1
 
 
 def test_an_image_of_a_maker_takes_the_size_the_maker_has_at_each_render_and_paint():

@@ -13,8 +13,8 @@ time, which is the time of each frame it is painted in. It decides nothing
 else. Where each element stands it asks of its
 :class:`~sigil.elements.Layout`, and only when something the layout reads
 changed; what an element is, it asks of the element's
-:class:`~sigil.elements.Kind`; painting walks the placed elements in order,
-and paints what did not change since it last painted from what it kept.
+:class:`~sigil.elements.Kind`; and what is to be painted of it, and all that
+is as it was when last painted, is :mod:`~sigil.elements.drawing`'s.
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ from .border import SIDES
 from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
+from .drawing import Drawing
 from .element import Element, _Following as _Followed, box
 from .following import Following, holds, refused
 from .ink import CURRENT
@@ -127,9 +128,8 @@ class Tree:
         # The signals told of since the element that follows them was last
         # brought up to them, by that element.
         self._heard: dict[Placed, dict] = {}
-        # The elements asked to be painted or measured anew where that is
-        # still to be done, each with whether it is to be measured.
-        self._marked: dict[Placed, bool] = {}
+        # The elements asked to be measured anew where that is still to be done.
+        self._marked: dict[Placed, None] = {}
         # Whether something the layout reads changed since it last arranged:
         # ``True``, or ``_HEARD`` where nothing but a live value may have.
         self._stale: bool | object = True
@@ -138,21 +138,15 @@ class Tree:
         # when it is first asked, and ``None`` from one render to the next.
         self._wordless: bool | None = None
         self._counts = Counts()
-        # The picture last answered, the size of the surface it was painted
-        # at and the parts it shows from textures by name, while the surface
-        # itself is clean; else ``None``.
-        self._painted: tuple | None = None
-        # What one live paint leaves the next.
+        # What was painted of each element, and what is another since.
+        self._drawing = Drawing(self)
+        # What one live paint leaves the next; and what the last came to: the
+        # picture it showed, that with parts of it shown from textures, and
+        # those parts by name.
         self._run = textures.Run()
-        # The paint under way that shows parts from textures, if any.
-        self._showing: textures.Showing | None = None
+        self._live: tuple[_native.Picture, _native.Picture, dict] | None = None
         # The tree of its own an element is measured on, once one was asked for.
         self._measuring: Tree | None = None
-        # How deep painting is in recordings it makes to keep: one made
-        # inside another keeps nothing of its own.
-        self._keeping = 0
-        # Whether elements are being recorded, whose cleanness is settled as each ends.
-        self._recording = False
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
@@ -165,13 +159,15 @@ class Tree:
         Each count only goes up: read them before and after, and the
         difference is the work done in between.
         """
-        return dataclasses.replace(self._counts)
+        counts, drawing = self._counts, self._drawing
+        return dataclasses.replace(counts, recorded=counts.recorded + drawing.recorded, kept=counts.kept + drawing.kept)
 
     def resize(self, width: float, height: float) -> None:
         width, height = float(width), float(height)
         if (width, height) != (self.width, self.height):
             self.width, self.height = width, height
             self._stale = True
+            self._drawing.resized()
 
     # -- description to what is mounted ------------------------------------------
 
@@ -211,7 +207,7 @@ class Tree:
             self._watch()
             for placed in self._offsets:
                 if not clean.same(placed._offset, (0.0, 0.0)):
-                    clean.moved(placed)
+                    self._drawing.moved(placed)
                     placed._offset = (0.0, 0.0)
             self._offsets.clear()
         except BaseException as error:
@@ -231,12 +227,13 @@ class Tree:
         """
         mounted = self._mounted
         self._mounted, self._root, self._by_key, self._offsets, self._stale = {}, None, None, set(), True
-        self._unlocated, self._watched, self._painted, self._moving = {}, set(), None, {}
+        self._unlocated, self._watched, self._live, self._moving = {}, set(), None, {}
+        self._counts = self.counts
+        self._drawing = Drawing(self)
         self._heard, self._marked = {}, {}
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
-            placed._clean, placed._released = False, True
-            placed._kept = placed._part = placed._past = placed._box = None
+            placed._released, placed._part, placed._past = True, None, None
             if placed._following is not None:
                 self._follows_now(placed, None)
             try:
@@ -279,9 +276,9 @@ class Tree:
             old = ([placed for placed in old if not placed._leaving]
                    + [placed for placed in old if placed._leaving and placed.key is not None])
         was, left = pair(old, new, lambda placed: _identity(placed.element), _identity)
-        for placed in left:
-            if not (placed._leaving or self._leave(placed)):
-                self._release(placed)
+        gone = [placed for placed in left if not (placed._leaving or self._leave(placed))]
+        if gone:
+            self._release(gone)
         result = []
         for element, placed in zip(new, was):
             if placed is None:
@@ -291,6 +288,7 @@ class Tree:
                     placed.element, placed.own, placed.shows = element, element._own, element.content
                 self._mounted[id(placed)] = placed
                 self._unlocated[placed] = None
+                self._drawing.mount(placed)
                 self.layout.mounted(placed)
                 self._state(placed, None, element, context)
             else:
@@ -379,7 +377,7 @@ class Tree:
         placed.depends, placed.state = (words, *placed.depends[1:]), {}
         self.layout.remeasure(placed)
         self._stale = True
-        clean.unclean(placed)
+        self._drawing.mark(placed, _native.Tree.CONTENT)
         return True
 
     def _with_leaving(self, before: list[Placed], described: list[Placed], context: tuple) -> list[Placed]:
@@ -466,7 +464,7 @@ class Tree:
 
         One that is refused what it follows keeps what it had, and is
         raised; those after it are left for the next time this is asked.
-        Then the elements marked are made not clean, and measured anew.
+        Then the elements marked are measured anew.
         """
         busy, self._busy = self._busy, "following"
         try:
@@ -474,26 +472,26 @@ class Tree:
                 if placed in self._heard:
                     self._caught_up(placed, self._heard.pop(placed))
             for placed in list(self._marked):
-                self._remade(placed, self._marked.pop(placed))
+                del self._marked[placed]
+                self._remade(placed)
         finally:
             self._busy = busy
         if self._stale is _HEARD and not self._heard and not self._marked:
             self._stale = False
 
-    def _remade(self, placed: Placed, measured: bool) -> None:
-        """Has a marked element painted anew, and its content ``measured`` anew first where that was asked."""
-        if measured and placed.element.kind.measured:
+    def _remade(self, placed: Placed) -> None:
+        """Has a marked element's content measured anew, and it painted anew."""
+        if placed.element.kind.measured:
             try:
                 self._measured(placed, True)
             except BaseException:
-                self._marked[placed] = True
+                self._marked[placed] = None
                 raise
-        placed._box = None
-        clean.unclean(placed)
+        placed.repaint()
 
     def _remeasure(self, placed: Placed) -> None:
         """Marks an element whose content is to be measured anew before the tree next lays out, and runs nothing."""
-        self._marked[placed] = True
+        self._marked[placed] = None
         if not self._stale:
             self._stale = _HEARD
 
@@ -622,7 +620,7 @@ class Tree:
         changed = children != placed.children
         placed.children = children
         if changed:
-            clean.unclean(placed)
+            self._drawing.order(placed)
             # Whatever is mounted or let go changes the children of the
             # element it is in, so this is where the layout and the key
             # index learn of it.
@@ -854,8 +852,8 @@ class Tree:
         """Lets go of an element that has left."""
         parent = placed.parent
         parent.children = [child for child in parent.children if child is not placed]
-        self._release(placed)
-        clean.unclean(parent)
+        self._release([placed])
+        self._drawing.order(parent)
         self.layout.ordered(parent)
         self._by_key, self._stale = None, True
 
@@ -872,17 +870,23 @@ class Tree:
             self.layout.remeasure(placed)
             self._stale = True
 
-    def _release(self, placed: Placed) -> None:
+    def _release(self, roots: list[Placed]) -> None:
+        """Lets go of elements, each with all it holds."""
+        self._drawing.release(roots)
+        for placed in roots:
+            self._forget(placed)
+
+    def _forget(self, placed: Placed) -> None:
         for child in placed.children:
-            self._release(child)
+            self._forget(child)
         self._mounted.pop(id(placed), None)
         self._watched.discard(placed)
         self._moving.pop(placed, None)
         self._unlocated.pop(placed, None)
         self._marked.pop(placed, None)
         self._offsets.discard(placed)
-        placed._clean, placed._released, placed._leaving = False, True, False
-        placed._kept = placed._part = placed._past = placed._box = None
+        self._drawing.forget(placed)
+        placed._released, placed._leaving, placed._part, placed._past = True, False, None, None
         if placed._following is not None:
             self._follows_now(placed, None)
         self.layout.released(placed)
@@ -1033,48 +1037,35 @@ class Tree:
             self._busy = busy
 
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
-        root = self._root
-        if root is not None:
-            self._advance(painter.time if painter is not None and painter.told else self._time)
-            self._watch()
-            self.lay_out()
-            painted = self._painted
-            # A picture that shows no part from a texture serves however it
-            # is painted, and one that does while the device keeps them.
-            if (painted is not None and root._clean and painted[1:3] == (self.width, self.height)
-                    and (not painted[3] or live and self._run.follows(painter))):
-                self._counts.kept += 1
-                self._counts.textured += len(painted[3])
-                if live:
-                    self._run.shown(painter)
-                return painted[0], painted[3]
-            # The surface is recorded into the frame itself, never kept apart.
-            clean.unclean(root)
-        graphics = Graphics(self.width, self.height)
-        showing = self._showing = self._run.paint(painter, self.width, self.height) if live else None
-        self._recording = True
-        try:
-            if root is not None:
-                painting.subtree(graphics, root)
-        finally:
-            self._showing, self._recording = None, False
-        picture = graphics._paint(painter)
-        parts = {}
-        if showing is not None:
-            showing.finish(picture)
-            parts = showing.parts
-        kept = root is not None and root._clean
-        self._painted = (picture, self.width, self.height, parts) if kept else None
-        return picture, parts
+        if self._root is None:
+            return _native.Picture(), {}
+        self._advance(painter.time if painter is not None and painter.told else self._time)
+        self._watch()
+        self.lay_out()
+        drawing, before = self._drawing, self._drawing.picture
+        picture, parts = drawing.whole(), {}
+        self._counts.kept += picture is before
+        if live:
+            shown = self._live
+            # A picture that shows no part from a texture serves however it is
+            # painted, and one that does while the device keeps them.
+            if shown is not None and shown[0] is picture and (not shown[2] or self._run.follows(painter)):
+                self._run.shown(painter)
+            else:
+                showing = self._run.paint(painter, drawing.engine, self.width, self.height)
+                self._live = shown = (picture, showing.whole(self._root, picture), showing.parts)
+            _, picture, parts = shown
+            self._counts.textured += len(parts)
+        return drawing.named(picture, painter), parts
 
     def paint(self) -> _native.Picture:
         """What is mounted as a picture, every element painted where it stands.
 
         While nothing the picture shows changed since the last, and the
         surface is the same size, it is the very picture answered before;
-        otherwise what did not change is painted from recordings kept of
-        it. So the picture is the tree's own and may be answered again: a
-        sketch that draws onto it draws onto ``picture.copy()``. A
+        otherwise what did not change is painted as it was kept. So the
+        picture is the tree's own and may be answered again: a sketch that
+        draws onto it draws onto ``picture.copy()``. A
         composition an element shows is composed by the painter at work,
         which is the frame's while a frame is painted. With none at work
         the picture names it and nothing makes it: show the tree itself,

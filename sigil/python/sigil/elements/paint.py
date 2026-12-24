@@ -35,29 +35,16 @@ outline.
 The whole is painted where the element's transform puts it and, when it
 is faded, blended, blurred, filtered or masked, apart as one group.
 
-A tree keeps what it painted. An element whose painting reads nothing
-that changed since it was last painted is clean, and a recording of one,
-with what it holds, is taken apart from its own top left corner and
-inside its transform and group, and painted in its place after that,
-under whatever placement, offset, transform, opacity, blend, blur,
-filter or mask it has then. Recordings are taken apart at two times. The
-first time a tree paints an element, the element is recorded apart if it
-holds few enough others to be a piece and nothing it is in is one, or if
-all it holds are pieces; so a tree is in pieces from its first paint,
-and the first change to it records the piece that changed and what holds
-pieces, never the whole again. And a clean element with no recording
-beside one that changed is recorded apart then, from the pieces in it
-where it has some. An element that states steps of its own, whose kind
-says it is volatile, or that showed a composition, is recorded every
-time, and so is everything it is in.
-
-An element recorded again because of what it holds, or of what it shows,
-may have its own box as it was. So beside the recording of the whole a
-tree keeps one of the box alone, which :func:`_own_box` says the terms of.
-
-In a frame painted live on the graphics device, a recording kept may be
-shown from a texture the device keeps of it instead, where
-:mod:`~sigil.elements.textures` says it may.
+A tree keeps what it painted, each part of an element apart from the
+others and from its own top left corner: its box, its content, its strokes
+and outline, and the edge what it holds is cut to. A part is drawn again
+only when something it is drawn from is another, and where and how the
+element stands is in none of them, so one that is moved, turned or faded
+is not drawn again, nor is what stands beside or round one that changed.
+Steps of an author's own are run in every paint, and so is the content of
+an element whose kind says it is volatile and a part that shows a
+composition. :mod:`~sigil.elements.drawing` has the parts drawn and keeps
+them; the steps here draw.
 """
 
 from __future__ import annotations
@@ -72,14 +59,12 @@ from sigil import _length as lengths
 from sigil import _native
 from sigil import color as colors
 from sigil.draw import Graphics
-from sigil.geometry import IDENTITY, coefficients
-from . import clean, edging, effect, filtering, ink
+from sigil.geometry import coefficients
+from . import edging, ink
 from . import border as borders
-from . import fill as laid
 from . import outline as outlines
 from . import shadow as shadows
 from . import stroke as lines
-from . import transform
 from .outline import Shape, corners, grown, inset
 from .placed import Placed
 from .style import TYPE
@@ -108,288 +93,17 @@ def shown(placed: Placed) -> bool:
 def subtree(graphics: Graphics, placed: Placed, origin: tuple[float, float] = (0.0, 0.0)) -> None:
     """Paints an element and everything in it. ``origin`` is where the box it is in stands.
 
-    What the element and everything in it record is painted from a
-    recording kept of them where the tree keeps one, and recorded where it
-    does not: a clean element is painted from the recording kept of it
-    when it was recorded under the same drawing settings; one with none is
-    recorded apart and kept, and so is a piece, or what holds only pieces,
-    painted for the first time, unless it is being recorded into a
-    recording kept of an element it is in, which holds it already; any
-    other is recorded. This, :func:`_record` and :func:`children` are the
-    three calls a level of the tree is painted through, so that a tree is
-    painted as deep as the interpreter's recursion allows.
+    What is in it is painted from what the tree keeps of it, where it is
+    drawn with the settings a step starts with; with others in force, such
+    as a stroke's width or a dash, everything in it is drawn with those,
+    for this call alone.
     """
-    if not shown(placed):
-        # Nothing of it is painted, so nothing it records differs from what
-        # it last did: a change to it later reaches what it is in.
-        placed._clean = True
-        return
-    own = placed.own
-    opacity = own.get("opacity", 1.0)
-    if opacity <= 0.0:
-        placed._clean = True
-        return
-    x, y, width, height = placed.bounds
-    # Only the placement is changed here, so only the placement is put back.
-    placement = graphics.transform
-    try:
-        graphics.translate(x - origin[0] + placed.offset[0], y - origin[1] + placed.offset[1])
-        moved = transform.matrix(own, width, height, placed.place.x, placed.place.y)
-        if moved is not None:
-            graphics.apply(moved)
-        blend, blur = own.get("blend", "normal"), own.get("blur", 0.0)
-        grouped = opacity < 1.0 or blend != "normal" or blur > 0.0
-        with graphics.layer(opacity=min(opacity, 1.0), blend=blend, blur=blur or None) if grouped else _UNGROUPED:
-            kept = placed._kept if placed._clean else None
-            if not own.keys().isdisjoint(effect.STATED):
-                filtering.paint(graphics, placed, _record)
-            elif kept is not None and clean.same(placed._kept_under, graphics._state.unplaced()):
-                tree = placed._tree
-                showing, at = tree._showing, graphics._state.transform.coefficients
-                if placed._part is _UNUSED:
-                    # Its first use counts as the paint it was recorded in, so it may be a texture from the next.
-                    textured = False
-                    if not tree._keeping:
-                        placed._part = None
-                        if showing is not None:
-                            showing.kept += 1
-                else:
-                    textured = (showing.show(graphics, placed, kept, at)
-                                if showing is not None and showing.asks(placed._part) else False)
-                if textured is None and placed.children and placed.element.painters is None:
-                    showing.look_within(graphics, placed, _apart)
-                elif not textured:
-                    graphics.picture.append(kept, at)
-                tree._counts.kept += 1
-            elif placed._tree._keeping:
-                _record(graphics, placed)
-            elif placed._clean:
-                _keep(graphics, placed)
-            elif placed._kept_under is None and placed.parent is not None and (
-                    (whole := _piece(placed)) or _pieces(placed)):
-                _keep(graphics, placed, True, whole)
-            else:
-                _record(graphics, placed)
-    finally:
-        graphics._state.transform = placement
+    if shown(placed):
+        placed._tree._drawing.subtree(graphics, placed, origin)
 
 
-# The most elements a piece is made of, itself among them. The first change
-# in a piece records all of it, and each piece costs a recording of its own
-# the first time it is painted.
-_PIECE = 16
-
-# What stands for the texture of a recording kept from an element's first
-# paint, until the recording is first painted from.
-_UNUSED = object()
-
-
-def _piece(placed: Placed) -> bool:
-    """Whether an element is a piece: it and all it holds are few, and each may be recorded apart.
-
-    One known to be painted every time may not, nor one that filters its
-    backdrop, which reads what is painted beneath it from the picture it
-    is recorded into. Nor may one a filter or a mask makes a composition
-    of: what holds it is painted every time, and the composition covers no
-    more than shows on the surface. Recorded apart it could not tell where
-    that ends, and would cover another room in the first paint than in
-    every later one.
-    """
-    within = [placed]
-    # The list grows as it is walked, by what each element in it holds.
-    for one in within:
-        within.extend(one.children)
-        if (len(within) > _PIECE or one.element.painters is not None or "backdrop_filter" in one.own
-                or one.element.kind.volatile(one) or filtering.composes(one.own)):
-            return False
-    return True
-
-
-def _pieces(placed: Placed) -> bool:
-    """Whether an element holds pieces and nothing else, and is not known to be painted every time itself.
-
-    One that holds an element too large for a piece is no such element, so
-    along a deep chain only what is near its end is recorded apart at once.
-    """
-    return (placed.element.painters is None and not placed.element.kind.volatile(placed)
-            and all(_piece(child) for child in placed.children))
-
-
-def _keep(graphics: Graphics, placed: Placed, first: bool = False, whole: bool = True) -> None:
-    """Records an element apart, from the origin under the drawing settings in force, and paints the recording.
-
-    The recording is kept while the element is clean after it. ``first``
-    says this is the element's first paint. Kept ``whole``, what the
-    element holds is kept only as part of it; otherwise the pieces it
-    holds are kept as well.
-    """
-    tree = placed._tree
-    apart = Graphics(graphics.width, graphics.height)
-    apart._state = graphics._state.copy()
-    apart._state.transform = IDENTITY
-    apart._enlarged, apart._read = graphics._enlargement(), graphics._read
-    under = apart._state.unplaced()
-    # Nothing in a recording that is kept is shown from a texture.
-    showing, tree._showing = tree._showing, None
-    tree._keeping += whole
-    try:
-        _record(apart, placed)
-    finally:
-        tree._keeping -= whole
-        tree._showing = showing
-    if placed._clean:
-        recording = apart.finish()
-        placed._kept, placed._kept_under = recording, under
-        if first:
-            placed._part = _UNUSED
-        elif showing is not None:
-            showing.kept += 1
-    else:
-        recording = graphics._adopt(apart)
-    graphics.picture.append(recording, graphics.transform.coefficients)
-
-
-def _apart(graphics: Graphics, placed: Placed) -> None:
-    """Paints a clean element's steps afresh and what it holds each by itself, leaving its recording kept.
-
-    A part that may not be shown whole from a texture is painted so,
-    letting the parts it holds be shown from textures of their own.
-    """
-    placed._tree._counts.recorded += 1
-    _own_box(graphics, placed)
-    with graphics.state():
-        content(graphics, placed)
-    children(graphics, placed)
-    _over(graphics, placed, USUAL)
-
-
-def _record(graphics: Graphics, placed: Placed) -> None:
-    """Runs an element's steps and paints what it holds.
-
-    Afterwards the element is clean when everything it holds is and it is
-    not volatile: it states no steps of its own, its kind does not say it
-    is, and nothing it recorded showed a composition.
-    """
-    placed._kept = placed._part = None
-    # No settings are these, but an element that has them was painted before.
-    placed._kept_under = ()
-    entered = graphics._shown
-    placed._tree._counts.recorded += 1
-    element = placed.element
-    if element.painters is None:
-        steps = USUAL
-        _own_box(graphics, placed)
-        with graphics.state():
-            content(graphics, placed)
-    else:
-        for step in element.painters:
-            # What one step leaves the graphics set to is not the next one's.
-            with graphics.state():
-                started(graphics, placed)
-                step(graphics, placed)
-        steps = _named(element.painters)
-    # What the element holds is painted last unless a step already painted it, and its strokes and outline over that.
-    if children not in steps and not any(getattr(step, "paints_children", False) for step in steps):
-        children(graphics, placed)
-    _over(graphics, placed, steps)
-    placed._clean = (element.painters is None and graphics._shown == entered and not element.kind.volatile(placed)
-                     and all(child._clean for child in placed.children))
-
-
-# The declarations :func:`box` reads, and those of them without which it draws nothing.
-_DRAWN = frozenset({"fill", "box_shadow"}) | borders.NAMES
-_READ = _DRAWN | {"fill_blend", *outlines.DECLARED}
-
-# The classes of values that say the same whenever they are asked, with a tuple of them. A path is among them since
-# an element holds a copy of its own. A function is not, nor a maker, nor a fill of an author's own class.
-_SETTLED = frozenset({str, int, float, bool, type(None), shadows.Shadow, laid.Linear, laid.Radial, laid.Sweep,
-                      _native.Gradient, _native.Image, _native.Pattern, _native.Path})
-
-
-def _own_box(graphics: Graphics, placed: Placed) -> None:
-    """Runs :func:`box` for an element painted by the usual steps, or paints the recording kept of what it drew.
-
-    The recording is of the box alone, taken from its top left corner. It
-    is identified by all the step reads: the element's own paint, its ink,
-    its width, height and border, and the drawing settings in force. Each
-    is compared whenever the element is recorded, by identity and then by
-    equality, so an element stated or placed otherwise has it stale and
-    one in which only something it holds or shows changed does not. The
-    step reads no placement and no scale, so it serves wherever the
-    element stands and however large.
-
-    One is made the second time the box is painted from the same, so one
-    that is another at every painting costs no recording, and none is made
-    where the step may draw otherwise with all of those the same: for a
-    fill or a shape that is a function, a maker or of an author's own
-    class, a place whose border a layout gave as anything but a tuple, a
-    box that showed a composition, a kind that says it is volatile, or an
-    element whose declarations are changing over time. An
-    element with steps of its own is not painted here. The element keeps
-    one at most, until its box is painted from anything else, a repaint of
-    it is asked for, or the tree lets it go.
-    """
-    own = placed.own
-    if not own or _DRAWN.isdisjoint(own):
-        return
-    inked, place, before = placed.inherited["ink"], placed.place, placed._box
-    if before is not None:
-        painted, filled, stood, kept, under = before
-        if not ((painted is own or clean.same(painted, own)) and (filled is inked or clean.same(filled, inked))
-                and (stood is place or stood.width == place.width and stood.height == place.height
-                     and stood.border == place.border)):
-            before = None
-        elif kept is None:
-            if _settled(placed):
-                _keep_box(graphics, placed)
-                return
-        elif kept is not _UNKEPT:
-            if clean.same(under, graphics._state.unplaced()):
-                graphics.picture.append(kept, graphics._state.transform.coefficients)
-                return
-            before = None
-    if before is None:
-        placed._box = (own, inked, place, None, None)
-    with graphics.state():
-        box(graphics, placed)
-
-
-# What stands for the recording of a box that is not kept though it is painted from the same.
-_UNKEPT = object()
-
-
-def _settled(placed: Placed) -> bool:
-    """Whether a box painted again from the same declarations and place is known to be drawn the same."""
-    if placed._changing is not None and placed._changing.under_way or placed.element.kind.volatile(placed):
-        return False
-    if placed.place.border.__class__ is tuple and all(
-            _says_the_same(value) for name, value in placed.own.items() if name in _READ):
-        return True
-    placed._box = (*placed._box[:3], _UNKEPT, None)
-    return False
-
-
-def _says_the_same(value) -> bool:
-    return value.__class__ in _SETTLED or value.__class__ is tuple and all(map(_says_the_same, value))
-
-
-def _keep_box(graphics: Graphics, placed: Placed) -> None:
-    """Records an element's box apart, from its corner under the drawing settings in force, and paints the recording."""
-    apart = Graphics(graphics.width, graphics.height)
-    apart._state = graphics._state.copy()
-    apart._state.transform = IDENTITY
-    under = apart._state.unplaced()
-    box(apart, placed)
-    if apart._shown:
-        kept, under, recording = _UNKEPT, None, graphics._adopt(apart)
-    else:
-        kept = recording = apart.finish()
-    placed._box = (*placed._box[:3], kept, under)
-    graphics.picture.append(recording, graphics._state.transform.coefficients)
-
-
-def _over(graphics: Graphics, placed: Placed, steps) -> None:
-    """Paints the strokes and the outline over what an element holds, each unless one of its steps already did."""
+def _over(graphics: Graphics, placed: Placed, steps: tuple) -> None:
+    """Paints the strokes and the outline over what an element holds, each unless one of its ``steps`` already did."""
     own = placed.own
     if "stroke" in own and strokes not in steps:
         strokes(graphics, placed)
@@ -433,8 +147,8 @@ def clips(placed: Placed) -> tuple[bool, bool]:
     return (True, True)
 
 
-def _cut(placed: Placed, across: bool = True, down: bool = True) -> _native.Path:
-    """The edge what an element holds is cut to, from its box's top left corner.
+def _cut(placed: Placed) -> _native.Path:
+    """The edge what an element that :func:`clips` holds is cut to, from its box's top left corner.
 
     It is the room inside the element's border, rounded as far as the
     box's corners reach in, as CSS cuts to the padding edge; an element
@@ -442,6 +156,7 @@ def _cut(placed: Placed, across: bool = True, down: bool = True) -> _native.Path
     it is that room's two sides in that direction, reaching as far as
     :data:`_REACHES` says in the other.
     """
+    across, down = clips(placed)
     if "shape" in placed.own and across and down:
         return outlines.of(placed)
     _, _, width, height = placed.bounds
@@ -471,10 +186,6 @@ def _band(near: float, far: float, extent: float, point) -> _native.Path:
         path.line_to(*point(each, far))
     path.close()
     return path
-
-
-def _depth(placed: Placed) -> float:
-    return placed.place.z
 
 
 def content_outline(placed: Placed) -> _native.Path:
@@ -536,22 +247,8 @@ def children(graphics: Graphics, placed: Placed) -> None:
     own way, has an attribute ``paints_children`` that is true, and what
     the element holds is not painted again after it.
     """
-    if not placed.children:
-        return
-    here = placed.bounds[:2]
-    # Back to front: by the depth the layout gave each, and in the tree's
-    # order where depths are equal.
-    held = placed.children
-    if any(child.place.z for child in held):
-        held = sorted(held, key=_depth)
-    across, down = clips(placed)
-    if across or down:
-        with graphics.layer(clip=_cut(placed, across, down)):
-            for child in held:
-                subtree(graphics, child, here)
-    else:
-        for child in held:
-            subtree(graphics, child, here)
+    if placed.children:
+        placed._tree._drawing.children(graphics, placed)
 
 
 def strokes(graphics: Graphics, placed: Placed) -> None:

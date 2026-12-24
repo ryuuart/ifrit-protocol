@@ -1,89 +1,95 @@
-"""Clean elements: what a tree knows of what it painted before.
+"""Clean parts: what a change to an element reaches of what a tree painted of it.
 
-A mounted element is clean when what it and everything in it record is
-what they recorded when last painted. Painting may keep a recording of a
-clean element and paint that in its place, so whatever changes what an
-element's painting reads makes it not clean, and with it every element it
-is in, up to the first that is not clean already. A recording kept of an
-element is let go with its cleanness, and so is what a texture of it is.
+A tree keeps what it painted of an element in parts, each a drawing of its
+own: its box, what it shows, its strokes and outline, the edge what it
+holds is cut to, its own steps, and what an effect made of the whole. How
+the element stands in what holds it (where, how turned, how faded) is in
+none of them. A part is clean while whatever it was drawn from is as it
+was, and is painted as it is kept. So a change marks the parts it reaches
+and no others, and one that moves or fades an element marks none.
 
-What a change reaches depends on where its painting reads it. A
-recording is taken inside the element's placement, transform and group,
-so a change to its offset, its place in the box it is in, its transform,
-its opacity, its blend or its blur leaves its own recording as it is and
-reaches only the element it is in. Anything else the element states or
-holds, and its size, padding and border, reach the element itself.
+:data:`REACHED` is the one table that says which parts a declaration
+reaches. It errs to more: a name it does not hold, such as one a kind of an
+author's own declares, reaches every part.
 """
 
 from __future__ import annotations
 
+from sigil import _native
+from . import border, effect, stroke, transition
+from . import outline as outlines
 from .style import GROUP
 from .transform import TRANSFORM
 
-__all__ = ["OUTSIDE", "located", "moved", "restated", "same", "unclean"]
+__all__ = ["EVERY", "PLACED", "REACHED", "located", "restated", "same"]
 
-#: The declarations painted outside an element's own recording: its
-#: transform and the group it is composited as.
-OUTSIDE = GROUP | TRANSFORM
+_PARTS = _native.Tree
 
+#: Every part of an element.
+EVERY = _PARTS.CUT | _PARTS.BOX | _PARTS.CONTENT | _PARTS.STEPS | _PARTS.OVER | _PARTS.EFFECT
 
-def unclean(placed) -> None:
-    """Makes an element not clean, and every element it is in up to the first already not clean.
+#: The declarations that say how an element stands in what holds it, and
+#: are in none of its parts.
+PLACED = (GROUP - effect.EFFECTS) | TRANSFORM
 
-    Making the surface itself not clean lets go of the picture the tree
-    last answered.
-    """
-    while placed._clean:
-        placed._clean = False
-        placed._kept = placed._part = None
-        if placed.parent is None:
-            placed._tree._painted = None
-            return
-        placed = placed.parent
-
-
-def moved(placed) -> None:
-    """What holds an element paints it elsewhere: the element it is in is not clean, or the surface itself."""
-    unclean(placed if placed.parent is None else placed.parent)
+#: The parts each declaration reaches, by its name.
+REACHED = {
+    **dict.fromkeys({"fill", "fill_blend", "box_shadow"} | border.NAMES, _PARTS.BOX),
+    # What an element shows and holds is cut to its outline too.
+    **dict.fromkeys(outlines.DECLARED, EVERY),
+    **dict.fromkeys(stroke.NAMES | border.OUTLINE, _PARTS.OVER),
+    **dict.fromkeys(effect.EFFECTS, _PARTS.EFFECT),
+    **dict.fromkeys(("fit", "object_position"), _PARTS.CONTENT),
+    # How the others change says nothing of what they are now.
+    **dict.fromkeys(PLACED | transition.NAMES, 0),
+}
 
 
 def restated(placed, before, own: dict, inherited: dict, shows, settings, styled) -> None:
-    """Makes not clean what an element's statement changed of what its painting reads.
+    """Marks what an element's statement reached of what is kept of it.
 
     ``before`` is the element as it was described, and the rest what the
     placed element held before it was stated, ``styled`` the element as it
     and the rules that match it stated it.
     """
-    if not placed._clean:
-        return
-    element = placed.element
-    if not (element.kind is before.kind and same(shows, placed.shows) and same(inherited, placed.inherited)
-            and same(settings, placed.settings) and same(before.options, element.options)
+    element, drawing = placed.element, placed._tree._drawing
+    if not (element.kind is before.kind and same(inherited, placed.inherited) and same(settings, placed.settings)
             and same(before.painters, element.painters)
             and (styled._asked is placed._styled._asked or same(styled._asked, placed._styled._asked))):
-        unclean(placed)
+        drawing.mark(placed, EVERY)
+        drawing.stated(placed)
+        drawing.moved(placed)
         return
+    if not (same(shows, placed.shows) and same(before.options, element.options)):
+        drawing.mark(placed, _PARTS.CONTENT)
     if own is placed.own:
         return
     differing = _differing(own, placed.own)
-    if differing is None or not differing <= OUTSIDE:
-        unclean(placed)
-    elif differing:
-        moved(placed)
-        if placed._kept is None and own.get("opacity", 1.0) <= 0.0:
-            # At no opacity it was clean without being recorded, so what it
-            # records, which may read what is beneath it, is not known.
-            unclean(placed)
+    if not differing:
+        return
+    reached = 0
+    for name in differing:
+        reached |= REACHED.get(name, EVERY)
+    if reached:
+        if not element.kind._sets_out:
+            # A kind of an author's own may read any of them in what it paints.
+            reached |= _PARTS.CONTENT
+        drawing.mark(placed, reached)
+        drawing.stated(placed)
+    if not PLACED.isdisjoint(differing):
+        drawing.moved(placed)
 
 
 def located(placed, before) -> None:
-    """Makes not clean what layout changed of an element's place, ``before`` being the place it had."""
-    place = placed.place
+    """Marks what layout reached by giving an element its place, ``before`` being the place it had."""
+    place, drawing = placed.place, placed._tree._drawing
     if (before is None or before.width != place.width or before.height != place.height
             or before.padding != place.padding or before.border != place.border):
-        unclean(placed)
-    elif before.x != place.x or before.y != place.y or before.z != place.z:
-        moved(placed)
+        drawing.mark(placed, EVERY)
+        if place.border.__class__ is not tuple:
+            # One a layout may change where it is, which is no value to tell a box by.
+            drawing.stated(placed)
+    drawing.moved(placed)
 
 
 def same(one, other) -> bool:
@@ -96,15 +102,10 @@ def same(one, other) -> bool:
         return False
 
 
-def _differing(one: dict, other: dict) -> set[str] | None:
-    """The names whose values two dicts of declarations differ in, or ``None`` when one cannot be compared."""
+def _differing(one: dict, other: dict) -> set[str]:
+    """The names whose values two dicts of declarations differ in, those that cannot be compared among them."""
     differing = set(one.keys() ^ other.keys())
     for name in one.keys() & other.keys():
-        first, second = one[name], other[name]
-        if first is not second:
-            try:
-                if not first == second:
-                    differing.add(name)
-            except Exception:
-                return None
+        if not same(one[name], other[name]):
+            differing.add(name)
     return differing

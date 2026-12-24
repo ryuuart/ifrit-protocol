@@ -437,18 +437,21 @@ def test_the_parts_of_a_tree_not_shown_for_a_frame_become_textures_again_a_few_i
 def test_a_long_list_scrolled_by_is_painted_from_its_recording(instrument, monkeypatch):
     """What lies off the surface is only placed, and a list whose rows save little is not painted row by row."""
     from sigil.elements.part import Part
+    from sigil.elements.textures import Showing
 
-    laid = []
+    laid, looked = [], []
+    look = Showing._look_within
+    monkeypatch.setattr(Showing, "_look_within", lambda showing, *rest: (looked.append(rest), look(showing, *rest)))
     lay = Part.lay
     monkeypatch.setattr(Part, "lay", lambda part: (laid.append(part), lay(part)))
 
     def scrolled(step, rows, *beside, words="steady and level", paints=40):
-        """What the paints of a list scrolled ``step`` units in each ran the steps of, painted from recordings, and
-        laid on the surface, from the third on."""
+        """How often a list scrolled ``step`` units in each paint was looked into for parts, and those laid on the
+        surface, with nothing recorded again from the third paint on."""
         held = [box(text(f"{index}"), text(words), key=index, height=24, flex_shrink=0, padding=2, fill="#2d4a66")
                 for index in range(rows)]
         shown, names = tree(instrument), Names()
-        laid.clear()
+        laid.clear(), looked.clear()
         for number in range(paints):
             shown.render(box(*held, *beside, key="list", position="absolute", left=4, top=0, width=200,
                              flex_direction="column", translate_y=-step * number))
@@ -456,37 +459,36 @@ def test_a_long_list_scrolled_by_is_painted_from_its_recording(instrument, monke
                 before = shown.counts
             Painter(names=names, live=True).composition(shown)
             names.turn()
-        spent = shown.counts - before
-        return spent.recorded, spent.kept, len(laid)
+        assert (shown.counts - before).recorded == 0
+        return len(looked), len(laid)
 
-    # The surface's own steps are run in each paint and the list is one recording: what of it lies on the surface is
-    # little beside its two hundred rows, so it is never looked into.
-    whole = (38, 38, 0)
+    # The list is one recording: what of it lies on the surface is little beside its two hundred rows, so it is never
+    # looked into.
+    whole = (0, 0)
     assert scrolled(1, 200) == whole
     # One of few rows is, and those of them that lie on the surface are laid there.
-    recorded, _, places = scrolled(1, 12)
-    assert recorded > 70 and places > 0
+    times, places = scrolled(1, 12)
+    assert times > 30 and places > 0
     # Between whole pixels nothing in it could be shown, so it is not
     # looked into there, nor where it only passes over them.
     assert scrolled(0.37, 12) == scrolled(0.2, 12) == whole
     # One that holds a mix of colours tells nothing of what it is worth, so
     # it is looked into, and not again for a while when its rows are worth nothing.
     mixed = box(width=8, height=8, fill="#e0a030", blend="multiply", key="mixed")
-    recorded, _, places = scrolled(1, 12, mixed, words="ok")
-    assert recorded < 90 and places == 0
+    times, places = scrolled(1, 12, mixed, words="ok")
+    assert times < 5 and places == 0
 
 
 def test_a_part_that_costs_less_than_a_texture_is_asked_of_once(instrument, monkeypatch):
     from sigil.elements.textures import Showing
 
     asked = []
-    show = Showing.show
-    monkeypatch.setattr(Showing, "show", lambda showing, graphics, placed, *rest: (
-        asked.append(placed), show(showing, graphics, placed, *rest))[1])
+    show = Showing._show
+    monkeypatch.setattr(Showing, "_show", lambda showing, placed, *rest: (asked.append(placed), show(showing, placed, *rest))[1])
     shown, names = tree(instrument), Names()
-    small = [box(key=index, width=8, height=8, fill="#8fb0d0") for index in range(50)]
+    small = [box(key=index, width=8, height=8, flex_shrink=0, fill="#8fb0d0") for index in range(50)]
     for number in range(12):
-        shown.render([box(key="changing", width=8, height=8, fill=ink(number)), *small])
+        shown.render([box(key="changing", width=8, height=8, flex_shrink=0, fill=ink(number)), *small])
         Painter(names=names, live=True).composition(shown)
         names.turn()
     assert len(asked) == 50

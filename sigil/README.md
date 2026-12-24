@@ -384,13 +384,11 @@ listed here.
   new place; and an element is stroked with a brush only by a step of the
   sketch's own. A shape is painted and
   cut to, not laid out or hit: those read the box.
-- `sigil.elements` resolves styles, steps transitions and walks what is
-  painted in Python, one element at a time, and painting one change
-  visits every unchanged element beside the path to it. The rule has a
-  crate hold the rules, what each element comes to by them and the tree
-  of what is painted, with Python handing it what changed and called
-  back for what is an author's own. `sigil-elements` holds the tree of what
-  is painted, and `sigil.elements` does not paint through it yet. Each changed text is handed to its
+- `sigil.elements` resolves styles and steps transitions in Python, one
+  element at a time. The rule has a crate hold the rules and what each
+  element comes to by them, as `sigil-elements` holds the tree of what is
+  painted, with Python handing it what changed and called
+  back for what is an author's own. Each changed text is handed to its
   crate by calls of its own, where the rule has one batch. A text is
   measured in `sigil-elements`, with no call into
   Python, but for one that runs round something, stands in columns, goes on

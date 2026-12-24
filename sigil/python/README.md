@@ -1297,8 +1297,8 @@ Beneath them is one seam: `fill`
 takes any function of the box's width and height that returns what a
 graphics fills with, `fill=lambda width, height: Gradient.linear(0, 0,
 width, 0, stops)`. It is a function of those two alone: the tree asks it
-when it records the element, and paints its answer again while nothing
-about the element changes, so a fill that changes over time is described
+when it draws the element's box, and paints its answer again while nothing
+about the element or in it changes, so a fill that changes over time is described
 anew, or set, with what it is then.
 
 A `sigil.elements.Shadow` is a shadow in CSS's words: `Shadow(x, y,
@@ -1370,10 +1370,9 @@ what the filter made, and an image is as large as it is and repeats until
 is laid once, from the box's corner. `blur()`, `drop-shadow()` and
 `opacity()` and a mask by alpha are recorded as any painting is; any other
 filter, a backdrop and a mask by luminance are made on the graphics
-device, as fine as the element is enlarged to, and what holds the element
-is recorded anew in each frame, whether or not the effect shows where the
-element stands, so one off the surface or scaled to nothing shows once what
-holds it is moved or scaled back.
+device, as fine as the element is enlarged to, and are made anew in each
+frame for where the element then stands, from what it and what is beneath
+it kept.
 
 A shape changes what is painted and nothing else: layout places the box
 and a point hits the box. A shadow of a shape takes no `spread` and a
@@ -1614,33 +1613,35 @@ from, and changes nothing.
 Painting keeps what did not change too. `tree.paint()` answers the very
 picture it answered before while nothing the picture shows has changed
 since and the surface is the same size. Otherwise only what changed is
-recorded again: an element whose own paint, type, ink, content, kind,
-options, steps or layout settings changed, whose children were mounted,
-let go or reordered, or whose size, padding or border layout changed, is
-recorded again with everything it is in, and the rest is painted from
-recordings kept of it. The first time the tree paints, it records apart
-each element that with what it holds is at most sixteen elements, and each
-that holds nothing but such pieces, so the first change records again a
-piece and what holds it and not the whole. An element that has no
-recording and stands beside one that changed is recorded apart then. The
-recording is taken inside the element's placement,
-transform and group, so moving an element (by its offset, by layout, or
-by `translate_x`, `rotate` and the rest of its transform) or changing its
-`opacity`, `blend` or `blur` records again only what it is in. A
-recording is painted only where the drawing settings in force (the
-fill, stroke, dash, type and the rest a graphics holds) are those it was
-recorded under, so a step that sets them and then paints what its
-element holds has that recorded again. A recording is let go when
-anything in it changes, when its element is let go, and when a render
-that raises leaves nothing mounted. An element recorded again because of
-what it holds or shows, such as a card a text in which changed, is
-painted with its own box, the fill, border and shadow, from a recording
-of that alone, once the box has been painted twice from the same
-declarations, ink, width, height and border. A fill or a shape that is a
-function, a maker or of a class of your own is asked at every recording
-instead, as is the box of an element with `paint=` steps, of one in a
-transition, and of a kind that says it is `volatile`. An element with a `backdrop_filter`
-reads what is beneath it, and is in no recording. A tree that never
+drawn again. A tree keeps what it painted of each element in parts, each a
+recording from the element's own top left corner: its box (the fill, border
+and shadow), its content, its strokes and outline, and the edge what it
+holds is cut to. A change draws the parts it reaches and no other: another
+fill draws the box, other words the text, a border radius everything that
+follows the element's outline, and another type, ink, size, padding or
+border layout all of the element. How an element stands in what holds it is
+in none of them, so one moved (by its offset, by layout, or by
+`translate_x`, `rotate` and the rest of its transform), put in another
+order, or given another `opacity`, `blend` or `blur` draws nothing again.
+Nor does what holds an element that changed, or stands beside it: the
+recordings are put together anew along the way from the change up to the
+surface, by the engine. A part is let go when its element is, and when a
+render that raises leaves nothing mounted.
+
+Four things are drawn more often than that. An element whose fill, shape or
+stroke is a function or of a class of your own has it asked again whenever
+anything in the element changes. An element of a kind of your own that
+holds others is painted again whenever one of them changes, since it may
+read them. What a step paints under drawing settings other than those it
+started with (a dash, a stroke's width, another type) is drawn with them for
+that step alone. And what can paint otherwise with nothing about it changed
+is asked every time: an element's own `paint=` steps, a canvas, a kind that
+says it is `volatile`, an image of anything but an `Image` (a maker, which
+makes anew, or a composition), and any part that shows a composition, as a
+fill or an ink or otherwise. Where it paints the same as before, nothing
+that holds it is put together again.
+
+A tree that never
 changes answers its one picture. That picture is the tree's own, so a
 sketch that draws onto what `tree.paint()` answers draws onto
 `picture.copy()`.
@@ -1673,14 +1674,16 @@ texture more than three would lie over one place of it, one that holds
 such a blur counting as two; it shows a composition; or it is so small
 that drawing it costs less than showing a texture, about what ten glyphs
 of text cost. Where a part is not shown whole for what it holds, for its
-size, or for a blur cut by the surface's edge, the element itself is
-painted afresh and the parts it holds are shown by the same rules, each
-from the paint after it was first so painted. That is done once the
-element has stood on whole pixels for two frames, and only where what of
+size, or for a blur cut by the surface's edge, the parts it holds are shown
+by the same rules, each from the paint after it was first found as it was
+before. That is done once the element has stood on whole pixels for two frames, and only where what of
 it lies on the surface costs more to draw than painting each of the things
 it holds, so a long list scrolled by is painted from its one recording.
 Its own `opacity` and `blur`, and the cuts of what holds it, stand around
-the texture as they stand around the recording.
+the texture as they stand around the recording. An element with a
+`filter`, a `mask_image` or a `backdrop_filter`, and one whose steps paint
+what it holds, is shown whole or not at all: nothing it holds is shown from
+a texture of its own.
 
 Making a texture costs what showing it saves over many frames, so a part
 becomes one only after it was painted from its recording where it could
@@ -1703,18 +1706,13 @@ its recording, with the pixels and the text of a frame never painted
 live. Every frame of a still is painted as vectors, and so is every
 frame after one drawn other than live.
 
-What can paint otherwise with nothing about it changed is recorded every
-time, and so is everything it is in, while what stands beside it is still
-kept: an element with `paint=` steps of its own, a canvas, an image of
-anything but an `Image` (a maker, which makes anew, or a composition), and
-any element that shows a composition, as a fill or an ink or otherwise.
-
 `tree.counts` is the work the tree did since it was made, as a
 `sigil.elements.Counts`: how many times an element was `stated` (styled
 by the rules that match it, brought to units and told to the layout),
-the layout `arranged`, an element's painting steps were `recorded`, and
-a recording kept of a part of the tree was painted in its place
-(`kept`, the whole picture answered again among them), and a part was
+the layout `arranged`, an element that had anything of its own drawn was
+`recorded` (once in a painting, however many of its parts were), and one
+that stands beside or in what changed was painted as it was `kept` (the
+whole picture answered again among them), and a part was
 shown from a texture the device keeps (`textured`). Each count only
 goes up, so a test or a bench reads them before and after and subtracts
 one from the other. `python/benches/elements.py`,
@@ -4471,14 +4469,6 @@ with what is published on the machine now.
   `border="none"` and one of `border_top=(2, "none", "red")` mount under
   such a layout and paint no border. Until then write `border_style="none"`,
   which is taken.
-- An element that is recorded apart composes its transform with those around
-  it in another order than one recorded with what holds it, so a place may
-  differ in its last bit and a pixel by a level, or by more on the line where
-  a `sweep` begins again. Which are recorded apart goes by the frames before,
-  and a kept tree was meant to draw what a new one does to the pixel. A test
-  should assert that a box turned by `"15deg"` and scaled by 0.8, holding one
-  filled with a `sweep`, is drawn the same by a tree in which something beside
-  it changed and by a new one.
 - `graphics.glyphs` and `graphics.text_along` fill their letters and pass over
   the pen's stroke, so with `no_fill` they are in the layout's own colour. They
   were meant to be drawn in outline then, as `text` is. A test should assert

@@ -51,7 +51,7 @@ def tree_of(*described, **declared):
 
 def test_a_box_is_drawn_no_more_while_only_what_is_in_it_changes_and_again_once_it_is_another(boxes):
     tree = tree_of(*(box(card(f"words {number}", width=100)) for number in range(3)))
-    assert boxes.count("card") == 2
+    assert boxes.count("card") == 1
     for number in range(3, 6):
         tree.render(box(card(f"words {number}", width=100)))
         assert shown(tree) == shown(tree_of(box(card(f"words {number}", width=100))))
@@ -65,7 +65,7 @@ def test_a_box_is_drawn_no_more_while_only_what_is_in_it_changes_and_again_once_
             tree.render(description)
             before = len(boxes)
             tree.paint()
-            assert boxes[before:].count("card") == (again < 2), (declared, again)
+            assert boxes[before:].count("card") == (again < 1), (declared, again)
             assert shown(tree) == shown(tree_of(description)), (declared, again)
 
 
@@ -147,20 +147,20 @@ def test_a_box_whose_layout_gives_its_border_in_a_list_is_drawn_with_what_the_li
     assert shown(tree) == shown(tree_of(described(5), layout=Edged(), sheet=None))
 
 
-def held(placed):
-    """Whether a recording of an element's own box is kept."""
-    return any(isinstance(part, _native.Picture) for part in placed._box or ())
-
-
 @pytest.mark.parametrize("declared", ({"fill": Lamp("#ff0000")}, {"ink": Lamp("#ff0000"), "border_color": "currentcolor"}))
-def test_a_box_that_shows_what_a_maker_makes_keeps_no_recording(declared):
+def test_a_box_that_shows_what_a_maker_makes_is_drawn_at_every_painting(declared, boxes):
     tree = tree_of(*(box(card(f"words {number}", **declared)) for number in range(4)))
-    assert not held(tree.find("card"))
+    tree.paint()
+    assert boxes.count("card") == 5
 
 
-def test_a_kind_that_says_it_is_volatile_and_an_element_with_steps_have_their_box_drawn_every_time(boxes):
+def test_steps_that_draw_a_box_draw_it_every_time_and_a_kind_that_says_it_is_volatile_what_it_shows_alone(boxes):
     class Restless(Kind):
         name = "restless"
+        painted = 0
+
+        def paint(self, graphics, placed):
+            self.painted += 1
 
         def volatile(self, placed):
             return True
@@ -170,11 +170,11 @@ def test_a_kind_that_says_it_is_volatile_and_an_element_with_steps_have_their_bo
     def described(number):
         return [Element(restless, (text(f"words {number}"),), key="restless", fill="#ff0000"),
                 box(text(f"words {number}"), key="stepped", fill="#00ff00",
-                    paint=lambda graphics, placed: placed.paint_own(graphics)),
+                    paint=lambda graphics, placed: paint.box(graphics, placed)),
                 box(text(f"words {number}"), key="usual", fill="#0000ff")]
 
     tree = tree_of(*map(described, range(6)))
-    assert (boxes.count("restless"), boxes.count("usual")) == (6, 2)
+    assert (boxes.count("restless"), boxes.count("stepped"), boxes.count("usual"), restless.painted) == (1, 6, 1, 6)
     assert shown(tree) == shown(tree_of(described(5)))
 
 
@@ -186,12 +186,12 @@ def test_a_repaint_asked_for_draws_the_box_again(boxes):
     assert boxes.count("card") == before + 1
 
 
-def test_an_element_that_paints_no_box_keeps_none_and_one_let_go_lets_its_own_go():
+def test_an_element_that_paints_no_box_records_none_and_nothing_is_kept_of_one_let_go(boxes):
     tree = tree_of(*(box(card(f"words {number}"), key="plain", padding=3, opacity=0.5) for number in range(4)))
-    plain, decorated = tree.find("plain"), tree.find("card")
-    assert plain._box is None and held(decorated)
+    assert set(boxes) == {"card"}
+    assert len(tree._drawing.engine) == len(tree) == 5
     tree.render(box())
-    assert decorated._box is None
+    assert len(tree._drawing.engine) == len(tree._drawing._placed) == len(tree) == 2
 
 
 def test_a_box_whose_own_drawing_settings_differ_is_drawn_under_those_in_force():
@@ -233,16 +233,15 @@ def test_a_box_on_its_way_to_another_paint_is_what_a_replay_painted_whole_at_eve
         assert shown(kept) == shown(whole), number
 
 
-def test_an_element_on_its_way_anywhere_spends_no_recording_on_its_box():
-    # The wait before a transition counts as being on the way.
-    tree, kept = tree_of(), []
+def test_an_element_on_its_way_to_another_opacity_has_its_box_drawn_only_once_it_is_another(boxes):
+    tree, drawn = tree_of(), []
     for number in range(12):
         declared = dict(fill="#ff0000", opacity=1.0) if number < 2 else dict(fill="#0000ff", opacity=0.2)
         tree.render(box(card(f"words {number}", transition="opacity 0.25s linear 0.5s", **declared)))
         tree.update(number / 8)
         tree.paint()
-        kept.append(held(tree.find("card")))
-    assert kept == [False, True, *[False] * 7, True, True, True]
+        drawn.append(boxes.count("card"))
+    assert drawn == [1, 1, *[2] * 10]
 
 
 # -- a text of which only the words are others --------------------------------------------
@@ -273,7 +272,7 @@ def in_full(run):
 def stood(tree):
     """All that each mounted element holds of its statement, and the work the tree did."""
     held = [(placed.key, placed.shows, placed.depends, dict(placed.own), dict(placed.inherited), placed.settings,
-             placed._sizes, placed.rules, placed._clean, placed._context[::2], placed.place,
+             placed._sizes, placed.rules, placed._context[::2], placed.place,
              [getattr(placed._styled, slot) for slot in Element.__slots__ if slot != "children"])
             for placed in tree._walk(tree.root)]
     return held, tree.counts
@@ -527,6 +526,6 @@ def test_random_trees_whose_texts_change_paint_what_a_tree_made_afresh_paints(in
             for number in range(30):
                 described.step(live)
                 assert shown(live) == shown(described.tree(instrument)), (layout.__name__, seed, number)
-                kept += sum(map(held, live._walk(live.root)))
-    # Runs in which no box was painted from its recording, or every text was stated in full, would prove nothing.
+                kept += live.counts.kept
+    # Runs in which nothing was painted from what was kept, or every text was stated in full, would prove nothing.
     assert kept > 1000 and len(reworded) > 1000

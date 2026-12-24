@@ -89,8 +89,8 @@ class Placed:
 
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
-                 "_styled", "_context", "_altered", "_clean", "_kept", "_kept_under", "_part", "_past", "_box",
-                 "_located", "_released", "_changing", "_leaving", "_pinned", "_following", "__weakref__")
+                 "_styled", "_context", "_altered", "_node", "_draws", "_drawn_in", "_part", "_past", "_located",
+                 "_released", "_changing", "_leaving", "_pinned", "_following", "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
     #: it in all it holds. One given a signal or a computed stands here with
@@ -174,22 +174,16 @@ class Placed:
         # last described, so that what is mounted inside it is not what its
         # element describes.
         self._altered = False
-        # Whether what it and everything in it record is what they recorded
-        # when last painted, and when it is, the recording kept of them, if
-        # any, and the drawing settings it was recorded under: ``None``
-        # until it is first painted, and ``()`` once it is painted and no
-        # recording is kept.
-        self._clean = False
-        self._kept: _native.Picture | None = None
-        self._kept_under: tuple | None = None
-        # What a texture of the recording kept is, once a live paint asked,
-        # or a mark that the recording was not painted since it was made.
+        # What the engine under the tree calls it, and what it was last told
+        # is drawn for it: see :mod:`~sigil.elements.drawing`.
+        self._node = 0
+        self._draws: tuple[int, int, bool] = (0, 0, False)
+        # The number of the paint it was last drawn otherwise in, as a live
+        # paint found it, what a texture of its recording is since then,
+        # and how those of its recordings before fared.
+        self._drawn_in = -1
         self._part = None
-        # How the textures of its recordings fared.
         self._past = None
-        # What its own box was last painted from, and once it was painted
-        # so twice the recording of the box alone: see :mod:`~sigil.elements.paint`.
-        self._box: tuple | None = None
         # The place it had when the tree last worked out where it stands.
         self._located: Place | None = None
         # Whether the tree let it go, so that layout no longer places it.
@@ -228,7 +222,7 @@ class Placed:
         if self._released:
             _refuse_released("offset")
         if not clean.same(moved, self._offset):
-            clean.moved(self)
+            self._tree._drawing.moved(self)
         self._offset = moved
         self._tree._offsets.add(self)
 
@@ -350,9 +344,9 @@ class Placed:
         self._tree._paint_own(self, graphics)
 
     def repaint(self) -> None:
-        """Has the element painted anew the next time the tree is painted, and what it is in with it.
+        """Has the element painted anew the next time the tree is painted.
 
-        A tree paints again what it recorded of an element while nothing the
+        A tree paints again what it kept of an element while nothing the
         element states or holds changes. This is how whatever its painting
         reads besides says that it is another now, such as a kind, or a
         layout that has it set its content otherwise. It only marks, and
@@ -360,13 +354,8 @@ class Placed:
         tells. Asked while the tree is painted, it is of the next painting.
         Of an element no longer mounted it is nothing.
         """
-        self._box = None
-        if self._tree._recording:
-            # Whether the one being recorded is clean is settled once it is.
-            if not self._released:
-                self._tree._marked.setdefault(self, False)
-        else:
-            clean.unclean(self)
+        if not self._released:
+            self._tree._drawing.mark(self, clean.EVERY)
 
     def remeasure(self) -> None:
         """Has the size of the element's content asked of its kind anew before the tree next lays out, and it painted anew.

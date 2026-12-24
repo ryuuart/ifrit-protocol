@@ -1,7 +1,7 @@
 """What a texture of a part of a tree is: the recording it holds, the pixels it covers, and where it lies.
 
-A part is a clean element's recording, from the element's own top left
-corner. A texture of it covers its ink bounds rounded out to whole
+A part is all that an element which is as it was before draws, with what it
+holds, from the element's own top left corner. A texture of it covers its ink bounds rounded out to whole
 pixels, and is laid on the pixels of the tree's surface one for one.
 """
 
@@ -71,8 +71,8 @@ class Part:
         self.ready = -1
         self.waited = 0
         self.shown = False
-        #: Where the recording's corner stood, in pixels, when it was painted
-        #: afresh and nothing within it could be shown from a texture.
+        #: Where the recording's corner stood, in pixels, when nothing
+        #: within it could be shown from a texture.
         self.barren: tuple[float, float] | None = None
         #: The number of the last paint it stood on whole pixels in, where a
         #: part within it might be shown.
