@@ -381,6 +381,24 @@ fn children_are_replaced_whole_and_a_removed_box_is_gone() {
 }
 
 #[test]
+fn a_box_is_not_put_in_one_that_it_holds_however_deep() {
+    let mut boxes = Boxes::new();
+    let [outer, middle, inner, leaf] = std::array::from_fn(|_| boxes.create());
+    boxes.set_children(outer, &[middle]).unwrap();
+    boxes.set_children(middle, &[inner]).unwrap();
+    for (parent, child) in [(middle, outer), (inner, outer), (inner, middle)] {
+        assert!(boxes.set_children(parent, &[leaf, child]).is_err());
+    }
+    // What was refused left the tree as it was, and one that its holder let go of may hold it.
+    boxes.compute(outer, Some(10.0), Some(10.0), unmeasured).unwrap();
+    assert_eq!(boxes.changed(outer).unwrap(), [outer, middle, inner]);
+    boxes.set_children(outer, &[]).unwrap();
+    boxes.set_children(inner, &[outer, leaf]).unwrap();
+    boxes.compute(middle, Some(10.0), Some(10.0), unmeasured).unwrap();
+    assert_eq!(boxes.changed(middle).unwrap(), [outer, leaf]);
+}
+
+#[test]
 fn every_property_takes_a_value_and_goes_with_a_style_that_does_not_state_it() {
     let values = |name: &str| -> &str {
         match name {

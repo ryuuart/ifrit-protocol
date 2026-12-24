@@ -7,8 +7,8 @@ box holds and the rectangle it is given. This crate is the door to them
 for a caller that describes its boxes one property at a time:
 
 - **`Boxes`** is a tree of boxes kept between layouts. `create` makes a
-  box, `set_children` gives a box its children in an order, `remove`
-  takes one out. A box is a `taffy::NodeId`.
+  box, `set_children` gives a box its children in an order and refuses one
+  that holds it, `remove` takes one out. A box is a `taffy::NodeId`.
 - **`Boxes::give`** gives every box listed one style, whole: what is
   stated, as pairs of a property and CSS text, over Taffy's default. The
   text is read once for all of them. **`Boxes::set`** sets one property and

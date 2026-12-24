@@ -52,7 +52,8 @@ impl Boxes {
     /// Makes `children`, in that order, the whole of what `parent` holds. A
     /// child that had another parent leaves it, and [`Boxes::changed`]
     /// answers it after the next layout wherever that puts it, since where a
-    /// box stands is told from its parent.
+    /// box stands is told from its parent. A box is refused among what it
+    /// holds, however deep, and the tree is then left as it was.
     pub fn set_children(&mut self, parent: NodeId, children: &[NodeId]) -> Result<()> {
         self.known(parent)?;
         let mut seen = HashSet::with_capacity(children.len());
@@ -63,6 +64,16 @@ impl Boxes {
             }
             if !seen.insert(child) {
                 return Err(Error::new("a box is listed twice among the children of one parent"));
+            }
+        }
+        // Only a child that comes from elsewhere with something in it can hold the parent.
+        if children.iter().any(|&child| self.tree[child].parent != Some(parent) && !self.tree[child].children.is_empty()) {
+            let mut around = self.tree[parent].parent;
+            while let Some(node) = around {
+                if seen.contains(&node) {
+                    return Err(Error::new("a box cannot be put in one that it holds"));
+                }
+                around = self.tree[node].parent;
             }
         }
         self.tree.set_children(parent, children);
