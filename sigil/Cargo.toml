@@ -54,6 +54,12 @@ icu_segmenter = { version = "2.4", features = ["compiled_data"] }
 # feature reads each style value from CSS text.
 taffy = { version = "0.16.1", features = ["parse"] }
 
+# What an element's name is and holds: a map that hands out names of its own,
+# each with a generation, so that one let go never means another; and sets of
+# flags told apart by their type. Both are in the tree through others.
+slotmap = "1.1.1"
+bitflags = "2.13.2"
+
 # Gives out rectangles of a larger one and takes them back, for the small
 # surfaces the compositor keeps side by side in one texture.
 guillotiere = "0.7.0"
@@ -63,6 +69,9 @@ cssparser = "0.38.0"
 
 # The page engine is a dynamic library built apart, loaded at run time.
 libloading = "0.8.9"
+
+# The chances a test takes, the same each time from one seed.
+fastrand = "2.5.0"
 
 png = "0.18.1"
 pollster = "0.4"

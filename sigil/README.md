@@ -19,7 +19,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            ├─ sigil-path        paths united, cut, offset and moved sideways, and where they cross
            ├─ sigil-brush       the dabs a natural-media brush lays along a path, bands and hatching
            ├─ sigil-layout      boxes laid out by Taffy: styles in, rectangles out
-           ├─ sigil-elements    the texts of a tree's boxes, measured where the boxes are laid out
+           ├─ sigil-elements    what a tree of elements keeps: the texts in its boxes, and what is painted for each
            ├─ sigil-page        a CSS document painted into a picture
            │     └─ sigil-page-interface ─ the page engine, a library
            │                                built apart (engines/blitz)
@@ -389,7 +389,8 @@ listed here.
   visits every unchanged element beside the path to it. The rule has a
   crate hold the rules, what each element comes to by them and the tree
   of what is painted, with Python handing it what changed and called
-  back for what is an author's own; each changed text is handed to its
+  back for what is an author's own. `sigil-elements` holds the tree of what
+  is painted, and `sigil.elements` does not paint through it yet. Each changed text is handed to its
   crate by calls of its own, where the rule has one batch. A text is
   measured in `sigil-elements`, with no call into
   Python, but for one that runs round something, stands in columns, goes on
@@ -398,7 +399,7 @@ listed here.
   move does through it, and `sigil.shapes` builds long outlines in Python
   loops too.
 - Every crate returns `sigil_core::Error`, one struct that carries a
-  message. The rule has each crate name its failures in an error type of
+  message, but for the `Tree` of `sigil-elements`. The rule has each crate name its failures in an error type of
   its own.
 - `sigil-text` holds its adapter in `over_parley/mod.rs`. The rule is
   `over_parley.rs` beside `over_parley/`.

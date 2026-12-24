@@ -3948,9 +3948,15 @@ dependencies = [
 name = "sigil-elements"
 version = "0.1.0"
 dependencies = [
+ "bitflags",
+ "fastrand",
+ "kurbo",
+ "peniko",
  "sigil-core",
  "sigil-layout",
+ "sigil-picture",
  "sigil-text",
+ "slotmap",
 ]
 
 [[package]]
