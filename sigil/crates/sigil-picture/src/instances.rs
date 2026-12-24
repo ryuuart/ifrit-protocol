@@ -15,8 +15,9 @@ use crate::{Op, Paint, Picture};
 /// It draws what the mark's operations would under each place's transform
 /// in turn, so marks that overlap cover one another as marks drawn one by
 /// one do. The lists are shared, so an operation placed again is copied
-/// without them.
-#[derive(Clone, Debug, PartialEq)]
+/// without them, and two that share a list are not read to compare it, even
+/// where it holds something not a number.
+#[derive(Clone, Debug)]
 pub struct Instances {
     marks: Arc<[Op]>,
     places: Arc<[Affine]>,
@@ -27,6 +28,34 @@ pub struct Instances {
     even_strokes: bool,
     blend: BlendMode,
     pub transform: Affine,
+}
+
+impl PartialEq for Instances {
+    // Every field is named, so that one added later does not compile until
+    // it is compared.
+    fn eq(&self, other: &Self) -> bool {
+        let Self { marks, places, fills, strokes, opacities, tints, even_strokes, blend, transform } = self;
+        (even_strokes, blend, transform) == (&other.even_strokes, &other.blend, &other.transform)
+            && same(marks, &other.marks)
+            && same(places, &other.places)
+            && both(fills, &other.fills)
+            && both(strokes, &other.strokes)
+            && both(opacities, &other.opacities)
+            && both(tints, &other.tints)
+    }
+}
+
+/// Whether two lists are one, or equal.
+fn same<T: PartialEq>(one: &Arc<[T]>, other: &Arc<[T]>) -> bool {
+    Arc::ptr_eq(one, other) || one == other
+}
+
+/// Whether two lists are the [`same`], or neither is there.
+fn both<T: PartialEq>(one: &Option<Arc<[T]>>, other: &Option<Arc<[T]>>) -> bool {
+    match (one, other) {
+        (Some(one), Some(other)) => same(one, other),
+        (one, other) => one.is_none() && other.is_none(),
+    }
 }
 
 /// One of the places a mark is drawn at.
@@ -360,6 +389,24 @@ mod tests {
         assert_eq!(many.ink_bounds(), single.ink_bounds());
         let drawn = |picture: &Picture| cpu::render(picture, 140.0, 60.0, &cpu::Options::default()).unwrap();
         assert_eq!(drawn(&many), drawn(&single));
+    }
+
+    #[test]
+    fn two_that_share_their_lists_are_equal_without_reading_them() {
+        let mut mark = Picture::new();
+        mark.fill(&Rect::new(0.0, 0.0, 1.0, 1.0), ink("red"), Affine::IDENTITY);
+        // A place that equals nothing, itself among it, shows whether the list is read.
+        let nowhere = || vec![Affine::translate((f64::NAN, 0.0)); 3];
+        let made = || Instances::new(&mark, nowhere(), Some(vec![Color::WHITE; 3]), None, Affine::IDENTITY).unwrap();
+        let one = made();
+        assert_eq!(one, one.clone());
+        assert_ne!(one, made());
+        assert_ne!(one, one.at(Affine::scale(2.0)));
+        assert_ne!(one, one.clone().with_opacities(vec![0.5; 3]).unwrap());
+
+        let standing = |fill: Color| Instances::new(&mark, places(), Some(vec![fill; 60]), None, Affine::IDENTITY).unwrap();
+        assert_eq!(standing(Color::WHITE), standing(Color::WHITE));
+        assert_ne!(standing(Color::WHITE), standing(Color::BLACK));
     }
 
     #[test]
