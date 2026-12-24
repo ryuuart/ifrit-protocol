@@ -38,6 +38,7 @@ impl Paragraph {
             let mut layout =
                 if own.writing_mode.is_vertical() { own.columns(hand, fonts) } else { own.clamped(hand, fonts, None) };
             own.open_lines(&mut layout, fonts);
+            own.step_lines(&mut layout);
             own.trim_box(&mut layout, fonts);
             own.finish(&mut layout, hand, fonts);
             layout
@@ -62,6 +63,7 @@ impl Paragraph {
             || self.writing_mode.is_vertical()
             || self.is_annotated()
             || self.has_initials()
+            || self.line_height_step > 0.0
         {
             return None;
         }

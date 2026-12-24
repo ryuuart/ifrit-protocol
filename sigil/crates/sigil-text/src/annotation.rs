@@ -133,60 +133,53 @@ impl Paragraph {
     /// them, and moves those after each out of its way. Lines set into a
     /// flow were given that room as they were set.
     pub(crate) fn open_lines(&self, layout: &mut Layout, fonts: &mut Fonts) {
+        if layout.lines.iter().any(|line| line.kept != (0.0, 0.0)) {
+            // What is over a column is at its right, which is where the next
+            // one is where they stack from the left.
+            let turned = layout.vertical && self.writing_mode == WritingMode::VerticalLr;
+            for line in &mut layout.lines {
+                let (over, under) = std::mem::take(&mut line.kept);
+                line.grow(if turned { (under, over) } else { (over, under) }, layout.vertical);
+            }
+            return;
+        }
         if !self.is_annotated() || layout.vertical != self.writing_mode.is_vertical() {
             return;
         }
-        let kept = layout.lines.iter().any(|line| line.kept != (0.0, 0.0));
-        let besides = if kept { Vec::new() } else { self.besides(&layout.bases, false, fonts) };
-        if besides.is_empty() && !kept {
+        let besides = self.besides(&layout.bases, false, fonts);
+        let reach = |line: &Line| {
+            let zero = self.zero(line);
+            if layout.vertical { (line.left + line.width - zero, zero - line.left) } else { (zero - line.top, line.bottom - zero) }
+        };
+        let opened: Vec<(f32, f32)> = layout.lines.iter().map(|line| opened(&besides, &line.text, reach(line))).collect();
+        self.open_by(layout, &opened);
+    }
+
+    /// Makes each line of `layout` as much higher as `opened` says, over it and
+    /// under it, and moves those after it out of its way.
+    pub(crate) fn open_by(&self, layout: &mut Layout, opened: &[(f32, f32)]) {
+        let all: f32 = opened.iter().map(|(over, under)| over + under).sum();
+        if all <= 0.0 {
             return;
         }
-        // What is over a column is at its right, which is where the next one
-        // is where they stack from the left.
-        let from_the_left = self.writing_mode == WritingMode::VerticalLr;
-        let opened: Vec<(f32, f32)> = layout
-            .lines
-            .iter()
-            .map(|line| {
-                if kept {
-                    return if from_the_left { (line.kept.1, line.kept.0) } else { line.kept };
-                }
-                let zero = self.zero(line);
-                let reach =
-                    if layout.vertical { (line.left + line.width - zero, zero - line.left) } else { (zero - line.top, line.bottom - zero) };
-                opened(&besides, &line.text, reach)
-            })
-            .collect();
-        let all: f32 = opened.iter().map(|(over, under)| over + under).sum();
-        if !kept && all > 0.0 {
-            // How far each line moves: past what is opened between it and the
-            // edge of the layout everything is measured from.
-            let mut before = 0.0;
-            let mut moved = vec![0.0; opened.len()];
-            let from_the_left_or_top = !layout.vertical || from_the_left;
-            let mut move_line = |index: usize| {
-                let (over, under) = opened[index];
-                let own = if layout.vertical { under } else { over };
-                moved[index] = before + own;
-                before += over + under;
-            };
-            if from_the_left_or_top {
-                (0..opened.len()).for_each(&mut move_line);
-            } else {
-                (0..opened.len()).rev().for_each(&mut move_line);
-            }
-            layout.move_lines(&moved);
-            *(if layout.vertical { &mut layout.width } else { &mut layout.height }) += all;
+        // How far each line moves: past what is opened between it and the edge
+        // of the layout everything is measured from.
+        let mut before = 0.0;
+        let mut moved = vec![0.0; opened.len()];
+        let mut move_line = |index: usize| {
+            let (over, under) = opened[index];
+            moved[index] = before + if layout.vertical { under } else { over };
+            before += over + under;
+        };
+        if !layout.vertical || self.writing_mode == WritingMode::VerticalLr {
+            (0..opened.len()).for_each(&mut move_line);
+        } else {
+            (0..opened.len()).rev().for_each(&mut move_line);
         }
-        for (line, (over, under)) in layout.lines.iter_mut().zip(opened) {
-            if layout.vertical {
-                line.left -= under;
-                line.width += over + under;
-            } else {
-                line.top -= over;
-                line.bottom += under;
-            }
-            line.kept = (0.0, 0.0);
+        layout.move_lines(&moved);
+        *(if layout.vertical { &mut layout.width } else { &mut layout.height }) += all;
+        for (line, opened) in layout.lines.iter_mut().zip(opened) {
+            line.grow(*opened, layout.vertical);
         }
     }
 
@@ -273,6 +266,20 @@ impl Paragraph {
             LineHeight::Multiple(multiple) if stated => style.size * multiple,
             LineHeight::Length(length) if stated => length,
             _ => style.size,
+        }
+    }
+}
+
+impl Line {
+    /// Takes in so much more over it and under it, which is at the right of a
+    /// column and at its left.
+    fn grow(&mut self, (over, under): (f32, f32), vertical: bool) {
+        if vertical {
+            self.left -= under;
+            self.width += over + under;
+        } else {
+            self.top -= over;
+            self.bottom += under;
         }
     }
 }

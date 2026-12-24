@@ -569,6 +569,10 @@ pub struct Paragraph {
     /// its line starts at. Past the last of them, and where there is none, the
     /// stops are as far apart as the `tab_size` of the text says.
     pub tab_stops: Vec<TabStop>,
+    /// The step every line is a whole number of in height, what it is short of
+    /// one added half over it and half under, and zero for lines as high as they
+    /// are. The name is that of the CSS `line-height-step` property.
+    pub line_height_step: f32,
     /// The room kept clear before every line, and after every line that
     /// another follows, besides what the line takes and what is opened for a
     /// [`Ruby`] or for emphasis marks: for notes an author sets there. It is no part of a line's box.

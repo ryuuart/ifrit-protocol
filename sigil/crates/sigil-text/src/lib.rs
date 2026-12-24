@@ -40,6 +40,7 @@ mod place;
 mod raising;
 mod registered;
 mod rewriting;
+mod rhythm;
 mod settings;
 mod shaped;
 mod smoothing;

@@ -118,7 +118,9 @@ impl Paragraph {
             // What the lines of a band are opened by is known only once they
             // are broken too, and is the same for all of them, so that they
             // stay on one baseline.
-            let mut open = (0.0_f32, 0.0_f32);
+            // So is how much is added for them to be whole steps of a grid,
+            // which is as much as for the band before as a rule.
+            let mut open = (self.step_over(pitch) / 2.0, self.step_over(pitch) / 2.0);
             loop {
                 let Some(stretches) = flow.band(top, before + open.0 + height + open.1) else {
                     breaker.finish();
@@ -190,15 +192,23 @@ impl Paragraph {
                     top += self.line_margin.0 + height;
                     continue 'bands;
                 }
-                let too_low = needed.0 > open.0 + 0.01 || needed.1 > open.1 + 0.01;
-                if (tallest > height + 0.01 || too_low) && retried < 3 {
+                let wanted = needed;
+                let step = self.step_over(needed.0 + tallest + needed.1) / 2.0;
+                needed = (needed.0 + step, needed.1 + step);
+                let off = |needed: f32, open: f32| if self.line_height_step > 0.0 { (needed - open).abs() > 0.01 } else { needed > open + 0.01 };
+                if (tallest > height + 0.01 || off(needed.0, open.0) || off(needed.1, open.1)) && retried < 3 {
                     breaker.revert_to(before_band.0);
                     pieces = before_band.1;
                     dues.truncate(before_band.2);
                     height = height.max(tallest);
-                    open = (open.0.max(needed.0), open.1.max(needed.1));
+                    open = if self.line_height_step > 0.0 { needed } else { (open.0.max(needed.0), open.1.max(needed.1)) };
                     retried += 1;
                     continue;
+                }
+                // Where no band had the lines that asked for it, what is under
+                // them makes up the step.
+                if self.line_height_step > 0.0 {
+                    open.1 = wanted.1 + self.step_over(open.0 + tallest + wanted.1);
                 }
                 empty = 0;
                 if let Some(initial) = own {

@@ -14,7 +14,6 @@ use parley::PositionedLayoutItem;
 
 use crate::annotation::square;
 use crate::decoration::extent_within;
-use crate::raising::line_height;
 use crate::rewriting::Rewritten;
 use crate::shaped::Hand;
 use crate::{
@@ -292,8 +291,7 @@ impl Paragraph {
     /// The initial `letter` says the bytes in `range` are, set for lines that
     /// run as `mode` has them.
     fn initial(&self, paragraph: usize, range: Range<usize>, letter: InitialLetter, mode: WritingMode, fonts: &mut Fonts) -> Initial {
-        let pitch =
-            line_height(&self.style, &mut fonts.context, &mut fonts.scratch) + self.line_margin.0 + self.line_margin.1;
+        let pitch = self.pitch(fonts);
         let (lines, down) = ((letter.size - 1.0) * pitch, (letter.stands_on() - 1.0) * pitch);
         // 1. The size of its type. A Han character is as tall as its square
         //    and stands in that of the lines, and a letter as its capitals.

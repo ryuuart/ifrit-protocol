@@ -444,6 +444,18 @@ it was last asked for stands.
 A word wider than a stretch waits for a wider one. Text the flow has no
 room for is left unset, and `Layout::overflow` is the byte it starts at.
 
+## A baseline grid
+
+`Paragraph::line_height_step` is the step of a grid every line keeps to, by the
+name of the CSS `line-height-step` property: a line is as high as the fewest
+whole steps that hold it and what stands beside it, what it is short of them half
+over it and half under. Text of fifteen in lines of eighteen has its baselines
+twenty-one apart on a grid of twenty-one, a line with a larger word on it takes
+two steps, and the lines after that are on the grid again. It is so in a flow,
+which is asked for bands of whole steps, and across a column. What `line_margin`
+and `paragraph_spacing` keep is besides, so they keep to the grid only where they
+are whole steps themselves.
+
 ## Hyphenation
 
 A soft hyphen (U+00AD, `SOFT_HYPHEN`) in the text is a place a word may
