@@ -1137,9 +1137,11 @@ class TextLayout:
         set with; a span given `None` keeps its own. Nothing is set again.
         """
 
-    def outline(self, run: int | None = None, index: int | None = None) -> Path:
+    def outline(self, run: int | None = None, index: int | None = None,
+                font_variation_settings: str | None = None) -> Path:
         """One glyph's outline about its own origin when `run` and `index`
-        name it, and otherwise every glyph's as one path in the layout's
+        name it, drawn where `font_variation_settings` puts it on the axes of
+        its face, and otherwise every glyph's as one path in the layout's
         coordinates.
         """
 
@@ -1153,12 +1155,12 @@ class TextLayout:
         path's own length; `offset_rotate` is `(follows, radians)`.
         """
 
-    def draw_placed(self, picture: Picture, placed: Sequence[tuple[int, int, _Transform, _Paint | None]],
+    def draw_placed(self, picture: Picture, placed: Sequence[tuple[int, int, _Transform, _Paint | None, str | None]],
                     transform: _Transform | None = None, paint: _Paint | None = None) -> None:
         """Records glyphs where the caller puts them: each
-        `(run, index, transform, paint)`, all under `transform`. A glyph
-        given `None` is in `paint`, and in the layout's own paint when
-        there is none or when a span stated the colour of its run.
+        `(run, index, transform, paint, font_variation_settings)`, all under
+        `transform`. A glyph given no paint is in `paint`, and in the layout's
+        own paint when there is none or when a span stated the colour of its run.
         """
 
 @final

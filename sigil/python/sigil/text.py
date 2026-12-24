@@ -144,13 +144,17 @@ class PlacedGlyph(NamedTuple):
 
     ``transform`` puts the glyph's origin on the baseline and turns and
     scales the glyph about it. A ``fill`` of ``None`` keeps the paint the
-    glyph would have had.
+    glyph would have had. ``font_variation_settings`` moves this glyph alone
+    along the axes of a variable face, ``'"wght" 700'``, and those it does not
+    name stay where the text has them. It changes what is drawn and not where:
+    every glyph stands where the text was set.
     """
 
     run: int
     index: int
     transform: Transform
     fill: object = None
+    font_variation_settings: str | None = None
 
 
 #: How outlines are drawn: the width, the cap, the join, the miter limit, the dashes and where they start.
@@ -228,11 +232,18 @@ class TextLayout:
         """Where the layout itself puts a glyph."""
         return PlacedGlyph(glyph.run, glyph.index, Transform.translate(glyph.x, glyph.y))
 
-    def outline(self, glyph: Glyph | None = None) -> Path:
-        """One glyph's outline about its own origin, or with none every glyph's in the layout's coordinates."""
+    def outline(self, glyph: Glyph | None = None, *, font_variation_settings: str | None = None) -> Path:
+        """One glyph's outline about its own origin, or with none every glyph's in the layout's coordinates.
+
+        ``font_variation_settings`` is where on the axes of its face the one
+        glyph is drawn, as a :class:`PlacedGlyph` has it.
+        """
         if glyph is None:
+            if font_variation_settings is not None:
+                raise ValueError("'font_variation_settings' is where one glyph is drawn on the axes of its face: give "
+                                 "outline the glyph, or set the text with them")
             return self._native.outline()
-        return self._native.outline(glyph.run, glyph.index)
+        return self._native.outline(glyph.run, glyph.index, font_variation_settings)
 
     def on_path(self, path: Path, start_offset: float | str = 0.0, *,
                 text_anchor: Literal["start", "middle", "end"] = "start",
@@ -291,7 +302,7 @@ class TextLayout:
         """
         self._native.draw_placed(
             picture,
-            [(run, index, coefficients(where), own) for run, index, where, own in placed],
+            [(run, index, coefficients(where), own, axes) for run, index, where, own, axes in placed],
             coefficients(transform), paint)
 
     def _with_span_colors(self, colors: Sequence) -> "TextLayout":
@@ -871,9 +882,9 @@ class _Part(TextLayout):
                 return line.start
         return self._whole.overflow_start
 
-    def outline(self, glyph: Glyph | None = None) -> Path:
-        if glyph is not None:
-            return super().outline(glyph)
+    def outline(self, glyph: Glyph | None = None, *, font_variation_settings: str | None = None) -> Path:
+        if glyph is not None or font_variation_settings is not None:
+            return super().outline(glyph, font_variation_settings=font_variation_settings)
         path = Path()
         for each in self.glyphs:
             try:

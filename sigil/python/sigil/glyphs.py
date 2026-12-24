@@ -127,7 +127,8 @@ class Piece:
              fill: object = None, tint: Color | None = None,
              stroke: tuple[object, float] | Sequence[tuple[object, float]] | None = None,
              paint_order: Literal["normal", "fill", "stroke"] = "normal",
-             transform_origin: str | tuple[float | str, float | str] = "center") -> None:
+             transform_origin: str | tuple[float | str, float | str] = "center",
+             font_variation_settings: str | None = None) -> None:
         """Draws the piece, moved, of a layout whose top left corner is at ``(x, y)``, in ``fill`` or the pen's.
 
         ``tint`` is a colour that multiplies all the piece is painted
@@ -148,6 +149,10 @@ class Piece:
         ``"left bottom"``, ``"25% 100%"``, ``(0, 12)``, or one side with
         the other in the middle. ``"baseline"`` is the line the letters
         stand on, where a squashed letter keeps its foot.
+
+        ``font_variation_settings`` moves the piece along the axes of a
+        variable face, its stroke with it, as ``'"wght" 700'``. The room it
+        and its neighbours take is what the text was set with.
         """
         if paint_order not in ("normal", "fill", "stroke"):
             raise ValueError(f"'{paint_order}' is not what a piece paints first: use normal, fill or stroke")
@@ -158,24 +163,28 @@ class Piece:
         if opacity < 1.0:
             with graphics.layer(opacity=opacity):
                 self.draw(graphics, x, y, replace(move, opacity=1.0), fill=fill, tint=tint, stroke=stroke,
-                          paint_order=paint_order, transform_origin=transform_origin)
+                          paint_order=paint_order, transform_origin=transform_origin,
+                          font_variation_settings=font_variation_settings)
             return
         pen = graphics if tint is None else _apart(graphics)
         if strokes and paint_order == "stroke":
-            self._outline(pen, x, y, move, strokes, transform_origin)
-        pen.glyphs(self.layout, self.placed(move, fill=fill, transform_origin=transform_origin), x, y)
+            self._outline(pen, x, y, move, strokes, transform_origin, font_variation_settings)
+        placed = self.placed(move, fill=fill, transform_origin=transform_origin,
+                             font_variation_settings=font_variation_settings)
+        pen.glyphs(self.layout, placed, x, y)
         if strokes and paint_order != "stroke":
-            self._outline(pen, x, y, move, strokes, transform_origin)
+            self._outline(pen, x, y, move, strokes, transform_origin, font_variation_settings)
         if tint is not None:
             _tinted(graphics, pen, tint)
 
     def _outline(self, pen: Graphics, x: float, y: float, move: Move, strokes: list[tuple[object, float]],
-                 origin: str | tuple[float | str, float | str]) -> None:
+                 origin: str | tuple[float | str, float | str], axes: str | None) -> None:
         """Strokes the outline of the piece, its paints laid from the pen's origin as those of its fill are."""
         outline = Path()
         for glyph in self.glyphs:
             try:
-                outline.extend(self.layout.outline(glyph).transformed((1.0, 0.0, 0.0, 1.0, glyph.x, glyph.y)))
+                drawn = self.layout.outline(glyph, font_variation_settings=axes)
+                outline.extend(drawn.transformed((1.0, 0.0, 0.0, 1.0, glyph.x, glyph.y)))
             except ValueError:
                 # A glyph that is a picture has no outline.
                 continue
@@ -189,14 +198,16 @@ class Piece:
         pen.picture.lay_paints(first, pen.transform.coefficients)
 
     def placed(self, move: Move = Move(), *, fill: object = None,
-               transform_origin: str | tuple[float | str, float | str] = "center") -> list[PlacedGlyph]:
+               transform_origin: str | tuple[float | str, float | str] = "center",
+               font_variation_settings: str | None = None) -> list[PlacedGlyph]:
         """Where the move puts each glyph, for ``graphics.glyphs`` to draw. A placed glyph is not faded.
 
-        ``transform_origin`` is read as :meth:`draw` reads it.
+        ``transform_origin`` and ``font_variation_settings`` are read as :meth:`draw` reads them.
         """
         a, b, c, d, right, down = self._carried(move, transform_origin)
         return [PlacedGlyph(glyph.run, glyph.index, Transform((a, b, c, d, right + a * glyph.x + c * glyph.y,
-                                                               down + b * glyph.x + d * glyph.y)), fill)
+                                                               down + b * glyph.x + d * glyph.y)), fill,
+                            font_variation_settings)
                 for glyph in self.glyphs]
 
     def _carried(self, move: Move, origin: str | tuple[float | str, float | str]) -> tuple[float, ...]:

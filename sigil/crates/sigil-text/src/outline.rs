@@ -11,6 +11,7 @@ use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, GlyphId, MetadataProvider};
 
+use crate::place::varied;
 use crate::{Layout, Run};
 
 /// Writes a face's outline, whose y runs up, into a path whose y runs down.
@@ -55,10 +56,15 @@ impl Run {
     /// (0, 0), or `None` when the run has no such glyph or the face holds
     /// no outline for it, as a face of colour bitmaps does not.
     pub fn outline(&self, index: usize) -> Option<BezPath> {
+        self.outline_at(index, &[])
+    }
+
+    /// The outline of glyph `index` elsewhere on the axes `variations` name.
+    fn outline_at(&self, index: usize, variations: &[([u8; 4], f32)]) -> Option<BezPath> {
         let glyph = self.glyphs.glyphs.get(index)?;
         let font = FontRef::from_index(self.glyphs.font.data.as_ref(), self.glyphs.font.index).ok()?;
-        let coords: Vec<NormalizedCoord> =
-            self.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect();
+        let coords = varied(&font, &self.glyphs.coords, variations);
+        let coords: Vec<NormalizedCoord> = coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect();
         let mut path = self.glyphs.emboldened(drawn(&font, glyph.id, self.glyphs.size, &coords)?);
         if let Some(slant) = &self.glyphs.glyph_transform {
             path.apply_affine(**slant);
@@ -69,9 +75,11 @@ impl Run {
 
 impl Layout {
     /// The outline of one glyph with its origin at (0, 0): where the
-    /// layout put that origin is the glyph's own position.
-    pub fn glyph_outline(&self, run: usize, index: usize) -> Option<BezPath> {
-        self.runs.get(run)?.outline(index)
+    /// layout put that origin is the glyph's own position. `variations` is
+    /// where on the axes of its face it is drawn, as a [`Placed`](crate::Placed)
+    /// has it, and with none it is as the layout has it.
+    pub fn glyph_outline(&self, run: usize, index: usize, variations: &[([u8; 4], f32)]) -> Option<BezPath> {
+        self.runs.get(run)?.outline_at(index, variations)
     }
 
     /// Every glyph's outline as one path, in the layout's coordinates, those set
@@ -114,20 +122,20 @@ mod tests {
     #[test]
     fn a_glyphs_outline_sits_on_its_own_origin_above_the_baseline() {
         let layout = Paragraph::new("ab", ten()).layout(&mut fonts());
-        let second = layout.glyph_outline(0, 1).unwrap().bounding_box();
+        let second = layout.glyph_outline(0, 1, &[]).unwrap().bounding_box();
         // The second letter's outline starts at its own origin, not at
         // where the line put it, and rises from the baseline.
         assert!(second.x0 >= 0.0 && second.x1 <= 6.0, "{second:?}");
         assert!(second.y1 <= 0.01 && second.y0 < 0.0, "{second:?}");
-        assert!(layout.glyph_outline(0, 2).is_none());
-        assert!(layout.glyph_outline(1, 0).is_none());
+        assert!(layout.glyph_outline(0, 2, &[]).is_none());
+        assert!(layout.glyph_outline(1, 0, &[]).is_none());
     }
 
     #[test]
     fn the_whole_outline_is_every_glyph_where_the_layout_put_it() {
         let layout = Paragraph::new("ab", ten()).layout(&mut fonts());
         let whole = layout.outline().bounding_box();
-        let first = layout.glyph_outline(0, 0).unwrap().bounding_box();
+        let first = layout.glyph_outline(0, 0, &[]).unwrap().bounding_box();
         let baseline = f64::from(layout.lines[0].baseline);
         assert!(whole.x1 > 6.0 && whole.x1 <= 12.0, "{whole:?}");
         assert!((whole.y1 - (baseline + first.y1.max(0.0))).abs() < 0.01, "{whole:?} {first:?}");

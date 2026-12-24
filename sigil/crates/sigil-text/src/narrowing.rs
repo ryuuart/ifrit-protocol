@@ -188,7 +188,7 @@ mod tests {
         near(&of(&narrow, |glyph| glyph.x), &[0.0, 4.8, 9.6, 12.0]);
         near(&[narrow.width, narrow.lines[0].width], &[16.8, 16.8]);
         assert_eq!((narrow.height, narrow.lines[0].baseline), (plain.height, plain.lines[0].baseline));
-        let (own, drawn) = (plain.glyph_outline(0, 1).unwrap().bounding_box(), narrow.glyph_outline(0, 1).unwrap().bounding_box());
+        let (own, drawn) = (plain.glyph_outline(0, 1, &[]).unwrap().bounding_box(), narrow.glyph_outline(0, 1, &[]).unwrap().bounding_box());
         assert!((drawn.x0 - own.x0 * 0.8).abs() < 1e-3 && (drawn.x1 - own.x1 * 0.8).abs() < 1e-3, "{drawn:?} {own:?}");
         assert_eq!((drawn.y0, drawn.y1), (own.y0, own.y1));
         // The letters are drawn as wide as that, not only outlined.
@@ -339,7 +339,7 @@ mod tests {
         near(&of(&narrow, |glyph| glyph.y), &[of(&plain, |glyph| glyph.y)[0], 11.25, 14.25]);
         near(&of(&narrow, |glyph| glyph.advance), &[11.25, 3.0, 3.0]);
         let ink = |layout: &Layout| {
-            let mut outline = layout.glyph_outline(0, 0).unwrap();
+            let mut outline = layout.glyph_outline(0, 0, &[]).unwrap();
             let glyph = layout.glyphs()[0];
             outline.apply_affine(sigil_picture::kurbo::Affine::translate((f64::from(glyph.x), f64::from(glyph.y))));
             outline.bounding_box()

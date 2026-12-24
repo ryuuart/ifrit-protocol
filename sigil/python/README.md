@@ -501,7 +501,11 @@ A layout keeps what setting found, for an author to use:
 - **Placed glyphs.** A `sigil.text.PlacedGlyph` is a glyph and the transform
   that puts it somewhere. `layout.rest(glyph)` is where the layout has
   it, and `graphics.glyphs(layout, placed)` draws any list of them, so
-  letters move without the text being set again.
+  letters move without the text being set again. One of a variable face is
+  drawn elsewhere on its axes by a `font_variation_settings` of its own,
+  `'"wght" 700'`, those it does not name staying where the text has them. It
+  changes the letter and not where it or the next one stands, so an axis that
+  widens a letter, as a weight does in most faces, crowds it.
 - **Along a path.** `layout.on_path(path, start_offset)` is the placement that
   runs the lines along a curve, and `graphics.text_on_path(text, path,
   start_offset)` draws it. Both take SVG's and CSS's words: `text_anchor`,
@@ -519,7 +523,8 @@ A layout keeps what setting found, for an author to use:
   the first subpath of what is given, a closed one is gone round again by
   text longer than it, and text set in columns is refused.
 - **Outlines.** `layout.outline()` is every glyph as one `Path`, and
-  `layout.outline(glyph)` one glyph about its own origin: something to
+  `layout.outline(glyph)` one glyph about its own origin, elsewhere on the
+  axes of its face with `font_variation_settings=`: something to
   stroke on little by little, to clip by, or to flow other text round.
 - **Flows.** `flow=` sets the lines into something other than a column.
   A `sigil.text.Flow` is a column with shapes cut out of it
@@ -771,7 +776,10 @@ it with the pen's join and cap; the line is over the fill, or under it with
 with no tint and no line. Both
 take a `transform_origin=`, the point of the piece the move turns and
 scales about: CSS's words, two lengths or percentages, or `"baseline"` for
-the height, `"center baseline"`, which squashes a letter onto its line.
+the height, `"center baseline"`, which squashes a letter onto its line. Both take
+`font_variation_settings=` too, where on the axes of a variable face the
+piece is drawn, its line with it, in the room it was set in:
+`f'"wght" {400 + 300 * swell}'` thickens a letter in a text set once.
 
 A `Move` says how far from rest a piece is, in CSS's words: `translate`,
 `rotate`, `scale` and `opacity`, about the piece's own centre unless told

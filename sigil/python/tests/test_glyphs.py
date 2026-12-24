@@ -480,3 +480,33 @@ def test_a_piece_past_the_count_has_no_turn():
     for move in (glyphs.enter, glyphs.wave):
         with pytest.raises(ValueError, match="'index' is from 0 to 2"):
             move(3, 0.1, count=3, origin="last")
+
+
+def test_a_letter_is_drawn_elsewhere_on_an_axis_with_its_outline_in_the_place_it_was_set_in():
+    # The grade of this face thickens a letter whose advance stays.
+    layout = text.layout("HHH", font_family="Sigil Instrument Variable", font_size=100)
+    pieces = glyphs.split(layout)
+
+    def drawn(settings, **given):
+        graphics = Graphics(layout.width, layout.height)
+        for piece in pieces:
+            piece.draw(graphics, fill="white", **(dict(font_variation_settings=settings, **given) if piece.index == 1 else {}))
+        ink = np.frombuffer(bytes(render_cpu(graphics.finish(), int(layout.width), int(layout.height)).rgba8()), np.uint8)
+        return ink.reshape(int(layout.height), int(layout.width), 4)[..., 3].astype(int).sum(axis=0)
+
+    plain, thick = drawn(None), drawn('"GRAD" 150')
+    # Its own room, and what the thicker letter reaches of the white on either side of it.
+    middle = slice(int(pieces[1].bounds.x) - 8, int(pieces[2].bounds.x) + 8)
+    assert thick[middle].sum() > plain[middle].sum()
+    assert np.array_equal(np.delete(thick, middle), np.delete(plain, middle))
+    # Faded, tinted or outlined it is the same letter, and what it is not told stays where the text has it.
+    assert np.array_equal(drawn("normal"), plain) and np.array_equal(drawn('"NONE" 3'), plain)
+    assert drawn('"GRAD" 150', tint=(1.0, 1.0, 1.0))[middle].sum() > plain[middle].sum()
+    outlines = [layout.outline(layout.glyphs[1], font_variation_settings=settings).bounds() for settings in (None, '"GRAD" 150')]
+    assert outlines[1][2] - outlines[1][0] > outlines[0][2] - outlines[0][0]
+    lined = [drawn(settings, stroke=("white", 4)) for settings in (None, '"GRAD" 150')]
+    assert lined[1][middle].sum() > lined[0][middle].sum()
+    with pytest.raises(ValueError, match="'heavy' is not a list of variation settings as CSS writes them"):
+        drawn("heavy")
+    with pytest.raises(ValueError, match="'font_variation_settings' is where one glyph is drawn on the axes of its face"):
+        layout.outline(font_variation_settings='"GRAD" 150')

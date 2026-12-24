@@ -175,7 +175,8 @@ class _Moved:
             if move.opacity >= 1.0 and _PUT.issuperset(given):
                 paint = given.get("fill")
                 together += piece.placed(move, fill=None if paint is None else graphics._paint_of(paint),
-                                         transform_origin=given.get("transform_origin", "center"))
+                                         transform_origin=given.get("transform_origin", "center"),
+                                         font_variation_settings=given.get("font_variation_settings"))
                 continue
             if together:
                 graphics.glyphs(self.set_text, together)
@@ -187,7 +188,7 @@ class _Moved:
 
 # Where a piece is drawn that is not moved, and what is said of one that is glyphs put somewhere and nothing more.
 _REST = glyphs.Move()
-_PUT = frozenset({"move", "fill", "transform_origin"})
+_PUT = frozenset({"move", "fill", "transform_origin", "font_variation_settings"})
 
 
 def _answered(given) -> dict:

@@ -4,11 +4,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::pybacked::PyBackedStr;
 use pyo3::types::PyDict;
 use sigil_picture::check_dashes;
 use sigil_text::{
     Align, Along, Distance, Exclusions, Frames, InlineBox, Interval, Kinsoku, LengthAdjust, OBJECT, Placed, Side, Span,
     Style, TextAnchor, TextAutospace, TextBoxEdge, TextBoxTrim, TextIndent, TextJustify, Wrap, WritingMode,
+    parse_variation_settings,
 };
 
 use crate::convert::{affine, color, refused};
@@ -220,8 +222,9 @@ impl Flow {
 }
 
 /// A glyph and where to draw it, as Python hands one over: its run and
-/// index, the transform, and a paint or `None` for the layout's own.
-type PlacedGlyph<'py> = (usize, usize, [f64; 6], Option<Bound<'py, PyAny>>);
+/// index, the transform, a paint or `None` for the layout's own, and the
+/// settings of its face's axes as CSS writes them or `None` for the layout's.
+type PlacedGlyph<'py> = (usize, usize, [f64; 6], Option<Bound<'py, PyAny>>, Option<PyBackedStr>);
 
 /// A flow an author wrote: anything with a `width` and a
 /// `band(top, height)` that answers as [`Flow::band`] does.
@@ -652,12 +655,14 @@ impl TextLayout {
     }
 
     /// One glyph's outline about its own origin when `run` and `index`
-    /// name it, and otherwise every glyph's as one path in the layout's
+    /// name it, drawn where `font_variation_settings` puts it on the axes of
+    /// its face, and otherwise every glyph's as one path in the layout's
     /// coordinates.
-    #[pyo3(signature = (run=None, index=None))]
-    fn outline(&self, run: Option<usize>, index: Option<usize>) -> PyResult<Path> {
+    #[pyo3(signature = (run=None, index=None, font_variation_settings=None))]
+    fn outline(&self, run: Option<usize>, index: Option<usize>, font_variation_settings: Option<&str>) -> PyResult<Path> {
+        let variations = font_variation_settings.map_or_else(|| Ok(Vec::new()), axes)?;
         let inner = match (run, index) {
-            (Some(run), Some(index)) => self.inner.glyph_outline(run, index).ok_or_else(|| {
+            (Some(run), Some(index)) => self.inner.glyph_outline(run, index, &variations).ok_or_else(|| {
                 PyValueError::new_err(format!("glyph {index} of run {run} has no outline to give"))
             })?,
             (None, None) => self.inner.outline(),
@@ -708,9 +713,9 @@ impl TextLayout {
     }
 
     /// Records glyphs where the caller puts them: each
-    /// `(run, index, transform, paint)`, all under `transform`. A glyph
-    /// given `None` is in `paint`, and in the layout's own paint when
-    /// there is none or when a span stated the colour of its run.
+    /// `(run, index, transform, paint, font_variation_settings)`, all under
+    /// `transform`. A glyph given no paint is in `paint`, and in the layout's
+    /// own paint when there is none or when a span stated the colour of its run.
     #[pyo3(signature = (picture, placed, transform=None, paint=None))]
     fn draw_placed(
         &self,
@@ -721,7 +726,7 @@ impl TextLayout {
     ) -> PyResult<()> {
         let rest = paint.map(self::paint).transpose()?;
         let mut read = Vec::with_capacity(placed.len());
-        for (run, index, coefficients, own) in placed {
+        for (run, index, coefficients, own, variations) in placed {
             let own = own.as_ref().map(self::paint).transpose()?;
             let span_color = self.inner.runs.get(run).is_some_and(|run| run.colored_by.is_some());
             read.push(Placed {
@@ -729,11 +734,16 @@ impl TextLayout {
                 index,
                 transform: kurbo::Affine::new(coefficients),
                 paint: own.or_else(|| rest.clone().filter(|_| !span_color)),
-                variations: Vec::new(),
+                variations: variations.as_deref().map_or_else(|| Ok(Vec::new()), axes)?,
             });
         }
         self.inner.draw_placed(&mut picture.inner, &read, affine(transform)).map_err(refused)
     }
+}
+
+/// Where one glyph is drawn on the axes of its face, as CSS writes it.
+fn axes(written: &str) -> PyResult<Vec<([u8; 4], f32)>> {
+    parse_variation_settings(written).map_err(PyValueError::new_err)
 }
 
 impl TextLayout {

@@ -44,7 +44,7 @@ fn assert_near(found: &[f32], expected: &[f32]) {
 fn ink(layout: &Layout, at: usize) -> Rect {
     let glyphs = layout.glyphs().into_iter().filter(|glyph| glyph.text == at);
     let boxes = glyphs.map(|glyph| {
-        let outline = layout.glyph_outline(glyph.run, glyph.index).unwrap();
+        let outline = layout.glyph_outline(glyph.run, glyph.index, &[]).unwrap();
         outline.bounding_box() + sigil_picture::kurbo::Vec2::new(glyph.x.into(), glyph.y.into())
     });
     boxes.reduce(|one, other| one.union(other)).unwrap()

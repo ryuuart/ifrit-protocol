@@ -187,7 +187,7 @@ mod tests {
         near(&glyphs[..2].iter().map(|glyph| glyph.advance).collect::<Vec<_>>(), &[6.8, 6.3]);
         let ink = |layout: &Layout, glyph: usize| {
             let glyph = layout.glyphs()[glyph];
-            let bounds = layout.glyph_outline(glyph.run, glyph.index).unwrap().bounding_box();
+            let bounds = layout.glyph_outline(glyph.run, glyph.index, &[]).unwrap().bounding_box();
             bounds.width() as f32
         };
         let plain = Paragraph { justification_limits: None, ..paragraph(text, 32.2, wide) };

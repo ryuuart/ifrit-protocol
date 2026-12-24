@@ -249,7 +249,7 @@ mod tests {
         // tall, so its top is that many tangents of fourteen degrees right.
         let layout = set("H", Style { font_style: FontStyle::Italic, ..Style::default() });
         let leans = 70.0 * 14.0_f64.to_radians().tan();
-        let outline = layout.glyph_outline(0, 0).unwrap();
+        let outline = layout.glyph_outline(0, 0, &[]).unwrap();
         let points: Vec<_> = outline.elements().iter().filter_map(|element| element.end_point()).collect();
         let left = |y: f64| {
             points.iter().filter(|point| (point.y - y).abs() < 0.1).map(|point| point.x).fold(f64::INFINITY, f64::min)
@@ -395,7 +395,7 @@ mod tests {
         // The face's H is forty wide and seventy tall. Type of a hundred is
         // a thirty-second of its size bolder, half of that on each side.
         let (plain, bold) = (set("H", Style::default()), set("H", Style { weight: 700.0, ..Style::default() }));
-        let outline = |layout: &Layout| layout.glyph_outline(0, 0).unwrap().bounding_box();
+        let outline = |layout: &Layout| layout.glyph_outline(0, 0, &[]).unwrap().bounding_box();
         assert_eq!(outline(&plain), Rect::new(10.0, -70.0, 50.0, 0.0));
         let grown = outline(&plain).inflate(100.0 / 64.0, 100.0 / 64.0);
         let found = outline(&bold);

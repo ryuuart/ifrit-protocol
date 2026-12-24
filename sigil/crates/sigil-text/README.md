@@ -150,7 +150,8 @@ those transforms and drawing again; the text is not set again. A `Placed` may
 also be drawn elsewhere on the axes of a variable face, by its `variations`,
 so that a weight or a grade runs through a line letter by letter. That is ink
 alone: no advance follows it, so an axis that widens a letter widens it in the
-room it had, and `Layout::glyph_outline` is of the letter as it was set.
+room it had, and `Layout::glyph_outline` is told the same settings to answer the
+outline of the letter so drawn.
 
 `Layout::along` is the placement that runs the layout's lines along a
 curve: the first baseline on the curve itself, later lines beside it,

@@ -4,9 +4,11 @@
 //! (dropping them in one by one, turning each, running them along a curve)
 //! keeps the layout and says where each glyph goes instead.
 
+use std::borrow::Cow;
+
 use sigil_core::{Error, Result};
 use sigil_picture::kurbo::Affine;
-use sigil_picture::{Glyph, GlyphRun, Paint, Picture};
+use sigil_picture::{Glyph, Paint, Picture};
 use skrifa::{FontRef, MetadataProvider, Tag};
 
 use crate::Layout;
@@ -66,8 +68,8 @@ impl Layout {
             if let Some(paint) = &place.paint {
                 single.paint = paint.clone();
             }
-            if !place.variations.is_empty() {
-                vary(&mut single, &place.variations);
+            if let Ok(font) = FontRef::from_index(run.glyphs.font.data.as_ref(), run.glyphs.font.index) {
+                single.coords = varied(&font, &run.glyphs.coords, &place.variations).into_owned();
             }
             picture.glyphs(single);
         }
@@ -75,24 +77,29 @@ impl Layout {
     }
 }
 
-/// Moves `run` along the axes of its face that `variations` name.
-fn vary(run: &mut GlyphRun, variations: &[([u8; 4], f32)]) {
-    let Ok(font) = FontRef::from_index(run.font.data.as_ref(), run.font.index) else {
-        return;
-    };
+/// Where a run of `font` drawn at `coords` on its axes is once those that
+/// `variations` name are moved.
+pub(crate) fn varied<'run>(font: &FontRef<'_>, coords: &'run [i16], variations: &[([u8; 4], f32)]) -> Cow<'run, [i16]> {
+    if variations.is_empty() {
+        return Cow::Borrowed(coords);
+    }
     let axes = font.axes();
     let stated: Vec<(Tag, f32)> = variations.iter().map(|(tag, value)| (Tag::new(tag), *value)).collect();
     let location = axes.location(&stated);
-    run.coords.resize(axes.len(), 0);
-    for ((axis, own), stands) in axes.iter().zip(&mut run.coords).zip(location.coords()) {
+    let mut moved = coords.to_vec();
+    moved.resize(axes.len(), 0);
+    for ((axis, own), stands) in axes.iter().zip(&mut moved).zip(location.coords()) {
         if stated.iter().any(|(tag, _)| *tag == axis.tag()) {
             *own = stands.to_bits();
         }
     }
+    Cow::Owned(moved)
 }
 
 #[cfg(test)]
 mod tests {
+    use sigil_picture::kurbo::Shape;
+
     use super::*;
     use crate::{Paragraph, Style};
 
@@ -170,5 +177,8 @@ mod tests {
         assert_eq!(drawn(at(&[(*b"GRAD", 0.0)])), plain);
         assert_eq!(drawn(at(&[(*b"NONE", 1.0)])), plain);
         assert_eq!(drawn(at(&[(*b"wght", 650.0)])), plain);
+        // Its outline is that of the letter so drawn.
+        let across = |variations: &[([u8; 4], f32)]| layout.glyph_outline(0, 1, variations).unwrap().bounding_box().width();
+        assert!(across(&[(*b"GRAD", -100.0)]) < across(&[]) && across(&[]) < across(&[(*b"GRAD", 150.0)]));
     }
 }

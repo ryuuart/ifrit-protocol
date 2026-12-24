@@ -123,6 +123,20 @@ def test_a_text_whose_pieces_move_draws_each_as_its_function_answers_and_is_laid
     assert len(seen) == 4
 
 
+def test_a_move_answers_where_on_an_axis_of_its_face_a_letter_is_drawn_and_the_shadow_it_casts_with_it():
+    def shown(settings, **stated):
+        """How much ink there is in each channel, on a tree kept and on a new one."""
+        [image] = each_shown([text("HHH", font_family="Sigil Instrument Variable", font_size=40, color="#ff0000", **stated,
+                                   move=lambda piece: dict(font_variation_settings=settings) if piece.index else None)],
+                             90, 60, background="#000000")
+        return numpy.frombuffer(bytes(image.rgba8()), numpy.uint8).reshape(-1, 4).astype(int).sum(axis=0)
+
+    dressed = dict(text_shadow=Shadow(0, 4, color="#0000ff"), text_stroke="1px #00ff00")
+    for stated in ({}, dressed):
+        plain, thick = shown(None, **stated), shown('"GRAD" 150', **stated)
+        assert thick[0] > plain[0] and all(thick[channel] > plain[channel] for channel in ((1, 2) if stated else ()))
+
+
 def test_what_moves_the_pieces_of_a_text_is_refused_by_name_where_it_is_none(instrument):
     for given, sentence in ((dict(move=glyphs.Move()), "'move' takes a function that is given each piece of the text"),
                             (dict(move=len, by="letters"), "'by' takes characters, words or lines, not 'letters'"),

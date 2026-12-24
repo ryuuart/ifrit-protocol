@@ -285,7 +285,7 @@ mod tests {
                 assert_eq!(layout.overflow, None);
                 assert!(layout.lines.windows(2).any(|pair| pair[0].left == pair[1].left), "{mode:?}");
                 for glyph in layout.glyphs() {
-                    let Some(outline) = layout.glyph_outline(glyph.run, glyph.index).filter(|outline| !outline.is_empty()) else {
+                    let Some(outline) = layout.glyph_outline(glyph.run, glyph.index, &[]).filter(|outline| !outline.is_empty()) else {
                         continue;
                     };
                     let own = outline.bounding_box() + sigil_picture::kurbo::Vec2::new(glyph.x.into(), glyph.y.into());
