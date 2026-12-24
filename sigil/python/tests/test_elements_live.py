@@ -223,6 +223,20 @@ def test_a_bare_function_is_a_paint_of_the_boxs_size_and_no_live_value():
     assert tree.paint() is before and set(calls) == {(40, 10)}
 
 
+def test_a_paint_step_that_calls_a_signal_itself_shows_what_it_holds_at_each_painting():
+    length = signal(5)
+
+    def bar(graphics, placed):
+        graphics.no_stroke()
+        graphics.fill("#ff0000")
+        graphics.rect(0, 0, length(), 10)
+
+    tree = shown(box(paint=bar, height=10))
+    tree.paint()
+    length.set(20)
+    assert same_as(tree, box(box(width=20, height=10, fill="#ff0000")))
+
+
 # -- what a write does ---------------------------------------------------------
 
 

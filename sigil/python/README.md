@@ -2362,15 +2362,17 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
 
 **What is not live:**
 
-- *A function.* `fill=lambda width, height: ...` is a paint worked out from
-  the box's size, and `paint=` is a list of steps; neither is run again
-  because something it read has changed. Wrap what is to be followed:
-  `fill=computed(lambda: ...)`.
+- *A function given for a value.* `fill=lambda width, height: ...` is a paint
+  worked out from the box's size, as a `shape` may be, and a text's `move` is
+  asked how each piece is drawn. None is run again because something it read
+  has changed. Wrap what is to be followed: `fill=computed(lambda: ...)`. A
+  step of `paint=` is not given for a value: it is run at every painting of
+  the tree, so one that calls a signal itself shows what it holds then.
 - *Children.* A signal is not a child, and `box(items)` for a signal of a
   list is refused. A list that grows is described again, with each child
   keyed, and its children may follow signals.
-- *What is said once*: a `key`, a `sheet`, a rule's own declarations, the
-  steps of `paint=`, the options of a text (`wrap`, `move`), the fields of a
+- *What is said once*: a `key`, a `sheet`, a rule's own declarations, which
+  steps `paint=` lists, the options of a text (`wrap`, `move`), the fields of a
   `layout=` object, the stops of a gradient and the parts of a `Stroke` or a
   `Shadow`, and what a `Tree` is made with. A computed that answers the whole
   gradient or shadow is followed: `fill=computed(lambda: linear(low(),
