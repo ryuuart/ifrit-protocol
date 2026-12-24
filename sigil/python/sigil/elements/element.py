@@ -15,6 +15,7 @@ from typing import Callable, Iterable, Literal, Mapping
 from sigil.compositor import is_maker
 from sigil.glyphs import Move, Piece
 from . import border, covering, style, transition, variable
+from .clean import same
 from .held import held, typed
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .selector import _NONE as _NO_CLASSES, classes as class_names
@@ -174,6 +175,15 @@ class Element:
                             {**covering.without(self._inherited, taken), **inherited}, relative, self._varies or varies)
 
     def _alike(self, other: "Element") -> bool:
+        """Whether ``other`` states what this element does and shows it from then on, whatever children each holds.
+
+        A function that may answer otherwise than one equal to it makes the
+        two differ here, where a tree would keep what the one before painted.
+        """
+        return self is other or ((self._asked is other._asked or same(self._asked, other._asked))
+                                 and self._states_as(other))
+
+    def _states_as(self, other: "Element") -> bool:
         """Whether ``other`` states what this element does, whatever children each holds.
 
         The cheaper parts are compared first, and each by identity before
@@ -208,7 +218,7 @@ class Element:
         """
         if self is other:
             return True
-        return (isinstance(other, Element) and len(self.children) == len(other.children) and self._alike(other)
+        return (isinstance(other, Element) and len(self.children) == len(other.children) and self._states_as(other)
                 and self.children == other.children)
 
     __hash__ = None
@@ -338,6 +348,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         # The one empty dict stands for every group, so an element that declares nothing makes none.
         element._declared = element._settings = element._own = element._inherited = style.NOTHING
         element._unresolved, element._varies = isinstance(content, Span) and content._unresolved, False
+    if options is not None and options is not _TEXT_AS_UNASKED:
+        asked = [*(asked or ()), *_live(options)] or None
     element._asked = asked
     # Everything the element states, as it was written, and the same of each
     # of its children. Two elements whose wholes are equal are alike, as
@@ -355,26 +367,39 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     return element
 
 
-def _told(value):
+def _told(value, unhashable: Callable = id):
     """What tells a paint step, or a maker or a function that is declared, from another.
 
     Each is asked what it shows whenever the element is painted. One that
     can be hashed is a value that stays as it is, and is told by equality;
     one that cannot may equal another and show otherwise later, and is told
-    by which it is.
+    by what ``unhashable`` answers of it, which it is unless another is given.
     """
     try:
         hash(value)
     except Exception:
-        return id(value)
+        return unhashable(value)
     return value
 
 
-def _live(declared: dict) -> list:
-    """What tells apart the makers and functions among declared values, alone or in a list of them."""
-    return [_told(value) for stated in declared.values() if stated.__class__ not in style.SIMPLE
+def _live(declared: Mapping) -> list:
+    """What tells apart the makers and functions among declared values or a kind's options, alone or in a list of them.
+
+    What a maker makes is asked for whenever the element is painted, so it
+    is told as a paint step is. What a function answers is kept with what
+    the element painted, so one that cannot be hashed, which may have
+    changed since it was last given, is told from everything, itself in
+    another element among them.
+    """
+    return [_told(value) if is_maker(value) else _told(value, _anew) for stated in declared.values()
+            if stated.__class__ not in style.SIMPLE
             for value in (stated if isinstance(stated, tuple) else (stated,))
             if value.__class__ not in style.SIMPLE and (callable(value) or is_maker(value))]
+
+
+def _anew(value) -> object:
+    """What nothing else is told by, for a value that may have changed each time it is given."""
+    return object()
 
 
 def _taken(element: Element) -> set[str]:

@@ -1,13 +1,14 @@
 """What an element shows that something else made: another tree, a page, a graphics or a maker of a sketch's own."""
 
 import re
+from dataclasses import dataclass
 
 import numpy
 import pytest
 
-from sigil import Graphics, Session, render_cpu, sketch
+from sigil import Graphics, Path, Session, render_cpu, sketch
 from sigil.compositor import stack
-from sigil.elements import Element, Tree, box, image
+from sigil.elements import Element, Tree, box, image, rule, text
 from sigil.elements.kind import IMAGE
 from sigil.page import Page, div
 from sigil.page import image as page_image
@@ -241,3 +242,78 @@ def test_a_graphics_is_told_what_it_cannot_draw_as_an_image():
         graphics.image("portrait.png")
     with pytest.raises(TypeError, match=r"draw\(\) draws a Picture"):
         graphics.image(PICTURE, 0, 0, 10, 10)
+
+
+# -- a function that may change between the times it is given ------------------
+
+
+@dataclass
+class Leveled:
+    """Answers one of two values by the last of its levels; equal to another with equal levels, and not hashable."""
+
+    levels: list
+    low: object
+    high: object
+
+    def __call__(self, *given):
+        return self.high if self.levels[-1] > 0.5 else self.low
+
+
+LEVELED = {
+    "a fill": lambda level: box(width=40, height=40, fill=level("red", "blue")),
+    "a fill in a list": lambda level: box(width=40, height=40, fill=[level("red", "blue"), "transparent"]),
+    "a shape": lambda level: box(width=40, height=40, fill="blue",
+                                 shape=level(Path.circle(10, 10, 5), Path.rect(0, 0, 30, 30))),
+    "a fill beside a transition": lambda level: box(width=40, height=40, fill=level("red", "blue"),
+                                                    transition="opacity 1s"),
+    "a fill over a rule's": lambda level: box(width=40, height=40, classes="dim", fill=level("red", "blue")),
+}
+
+
+@pytest.mark.parametrize("anew", [True, False], ids=["an equal function", "the same function"])
+@pytest.mark.parametrize("described", LEVELED.values(), ids=LEVELED)
+def test_a_declared_function_that_cannot_be_hashed_is_asked_again_at_each_description(described, anew):
+    levels, one = [0.2], {}
+
+    def level(low, high):
+        return Leveled(levels, low, high) if anew else one.setdefault("level", Leveled(levels, low, high))
+
+    def drawn(tree):
+        tree.render(box(described(level)))
+        shown = render_cpu(tree.paint(), 40, 40)
+        return [shown.pixel(x, y) for x, y in ((20, 20), (2, 2))]
+
+    def fresh():
+        return Tree(40, 40, sheet=rule(".dim", opacity=0.9))
+
+    kept = fresh()
+    before = drawn(kept)
+    levels.append(0.9)
+    after = drawn(kept)
+    assert after == drawn(fresh()) != before
+    levels.append(0.1)
+    assert drawn(kept) == drawn(fresh()) == before
+
+
+def test_a_function_that_moves_a_text_and_cannot_be_hashed_is_asked_again_at_each_description(instrument):
+    levels = [0.2]
+    describe = lambda: text("ab", move=Leveled(levels, None, {"tint": "#ff0000"}))
+    kept = Tree(40, 40, family=instrument)
+    before = kept.picture(describe()).transcript()
+    levels.append(0.9)
+    assert kept.picture(describe()).transcript() == Tree(40, 40, family=instrument).picture(
+        describe()).transcript() != before
+
+
+def test_elements_built_alike_are_equal_though_their_functions_cannot_be_hashed():
+    levels = [0.2]
+    assert box(fill=Leveled(levels, "red", "blue")) == box(fill=Leveled(levels, "red", "blue"))
+
+
+def test_a_function_that_can_be_hashed_leaves_an_equal_description_unpainted():
+    def fill(width, height):
+        return "red"
+
+    tree = Tree(40, 40)
+    first = tree.picture(box(width=20, height=20, fill=fill))
+    assert tree.picture(box(width=20, height=20, fill=fill)) is first
