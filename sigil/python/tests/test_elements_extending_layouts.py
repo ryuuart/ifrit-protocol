@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy
 import pytest
 
-from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box, canvas
+from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box, canvas, rule, text
 
 
 class Placing(Layout):
@@ -129,3 +129,64 @@ def test_a_tree_that_draws_its_own_picture_is_refused_as_one_that_shows_itself_a
     # A picture of another tree is drawn like any other.
     tree.render(canvas(lambda graphics: graphics.draw(fresh.paint()), width=10, height=10))
     assert "#ff0000" in painted(tree)
+
+
+def test_a_layout_told_an_element_was_stated_reads_there_all_it_was_stated_with():
+    class Told(Layout):
+        """Every element as tall as its type, as wide as it is opaque and as deep as what it shows is long."""
+
+        def stated(self, placed, before):
+            placed.handle = Place(0, 0, 100 * placed.own.get("opacity", 1), placed.inherited["size"],
+                                  z=len(placed.shows or ""))
+
+        def arrange(self, root, width, height):
+            root.place = Place(0, 0, width, height)
+            for child in root.children:
+                child.place = child.handle
+
+    tree = Tree(100, 100, layout=Told())
+    for size, opacity, words in ((20, 0.5, "a"), ("1.5rem", 0.7, "abc"), (30, 1, "")):
+        fresh = Tree(100, 100, layout=Told())
+        for each in (tree, fresh):
+            each.render(text(words, key="a", size=size, opacity=opacity))
+            each.lay_out()
+        expected = (0, 0, 100 * opacity, 24 if size == "1.5rem" else size)
+        assert tree.bounds("a") == fresh.bounds("a") == expected
+        assert tree.find("a").place.z == fresh.find("a").place.z == len(words)
+    # So it is of what is on its way, at each time the tree is told, and of what a mounted element is set to.
+    tree.render(text("", key="a", size=30, opacity=0, transition="1s linear"))
+    for time, wide in ((0.0, 100), (0.5, 50), (1.0, 0)):
+        tree.update(time)
+        assert tree.bounds("a")[2] == wide
+    tree.find("a").set(size=40)
+    tree.update(2.0)
+    tree.update(3.0)
+    assert tree.bounds("a")[3] == 40
+
+
+def test_text_runs_round_the_outline_an_element_has_now_however_it_came_to_it(instrument):
+    def described(radius, **declared):
+        return box(box(key="float", float="left", width=40, height=40, shape_outside="border-box", border_radius=radius,
+                       **declared), text("aaa " * 30, key="text"))
+
+    def lines(tree):
+        tree.lay_out()
+        return [line.left for line in tree.find("text").text.lines]
+
+    def fresh(radius):
+        made = Tree(200, 200, family=instrument, size=10, line_height=1.0)
+        made.render(described(radius))
+        return lines(made)
+
+    assert fresh(0) != fresh(20)
+    tree = Tree(200, 200, family=instrument, size=10, line_height=1.0)
+    for radius in (0, 20, "1em", 0):
+        tree.render(described(radius))
+        assert lines(tree) == fresh(radius)
+    tree.find("float").set(border_radius=20)
+    assert lines(tree) == fresh(20)
+    # And at the last moment of a change as at those before it.
+    tree.render(described(0, transition="1s linear"))
+    for time in (0.0, 0.5, 1.0):
+        tree.update(time)
+        assert lines(tree) == fresh(20 * (1 - time))

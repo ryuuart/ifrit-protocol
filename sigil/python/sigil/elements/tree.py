@@ -736,13 +736,15 @@ class Tree:
         """Has a placed element show these, its settings being set, and tells the layout and what is kept of it.
 
         ``held`` is what it held before: its own paint, its type, what it
-        shows and its settings.
+        shows and its settings. The layout is told once the element holds
+        all it was stated with, so what it reads of it then is what is in
+        force.
         """
-        if self.layout.stated(placed, before) is not False:
-            self._stale = True
         if typed is not placed.inherited and typed is not placed._context[0] and _equal(typed, placed.inherited):
             typed = placed.inherited
         placed.inherited, placed.own, placed.shows = typed, own, content
+        if self.layout.stated(placed, before) is not False or own is not held[0] and _reshaped(placed, held[0]):
+            self._stale = True
         kind = placed.element.kind
         if kind.measured:
             self._measured(placed, before is None)
@@ -1191,6 +1193,15 @@ def _pinned(placed: Placed, ending) -> dict:
               "height": placed.place.height, "box_sizing": "border-box",
               **{f"margin_{side}": 0.0 for side in SIDES}}
     return {name: value for name, value in stands.items() if name not in ending}
+
+
+def _reshaped(placed: Placed, own: dict) -> bool:
+    """Whether the outline text runs round an element by is another than ``own``, its own paint before, gave it.
+
+    It is the one way what an element paints says where others stand.
+    """
+    return (getattr(placed.settings, "shape_outside", None) is not None
+            and not all(clean.same(own.get(name), placed.own.get(name)) for name in ("border_radius", "shape")))
 
 
 def _refuse_no_place(layout: Layout, placed: Placed) -> None:
