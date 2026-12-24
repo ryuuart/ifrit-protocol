@@ -110,13 +110,15 @@ fn rectangles_as_rough(surface: PbrInput, lit: PbrInput) -> vec3<f32> {
 /// but for one that is described as mirroring next to nothing. The renderer
 /// takes that light from it under every light but a rectangle.
 fn beyond_specular(surface: PbrInput) -> vec3<f32> {
-    var input = described(surface);
-    let head_on = mix(input.F0_dielectric, input.F0_metallic, input.metallic);
+    let material = surface.material;
+    let dielectric = pbr_functions::calculate_F0_dielectric(material.reflectance);
+    let head_on = mix(dielectric, material.base_color.rgb, material.metallic);
     // As the renderer has it for the other lights.
     let along = saturate(dot(head_on, vec3(50.0 * 0.33)));
     if along >= 1.0 {
         return vec3(0.0);
     }
+    var input = described(surface);
     input.diffuse_color = vec3(0.0);
     input.metallic = 0.0;
     input.F0_dielectric = vec3(0.0);
