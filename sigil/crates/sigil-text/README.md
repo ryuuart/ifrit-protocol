@@ -253,7 +253,8 @@ part of the paragraph's own. A word whose characters are each read is as many
 pairs side by side, and one read as a whole is one pair over all of it. Two
 pairs over the same bytes are two annotations of one base, and one may hold
 others within it. A ruby whose base is empty, starts or ends inside a character
-or holds a line break is not set, and the last two are reported once.
+or holds a line break or an initial letter is not set, and all but the first are
+reported once.
 
 An annotation is in the style of its base at half the size, with what the
 `Ruby`'s own `Partial` states laid over that, so its `size` there is in the

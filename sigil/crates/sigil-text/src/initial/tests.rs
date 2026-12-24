@@ -420,6 +420,23 @@ fn what_a_line_is_opened_for_and_what_stands_across_a_column_go_beside_an_initia
 }
 
 #[test]
+fn a_ruby_whose_base_holds_an_initial_is_not_set() {
+    let mut plain = paragraph("中中あああああああああああああああ", "2", &[0]);
+    plain.style.family = HAN.into();
+    plain.style.line_height = LineHeight::Multiple(1.0);
+    let expected = plain.layout(&mut fonts());
+    let ruby = |range| crate::Ruby { range, text: "あああ".into(), style: Partial::default() };
+    for base in [0..6, 0..3, 0..9] {
+        let own = Paragraph { ruby: vec![ruby(base.clone())], ..plain.clone() };
+        let layout = own.layout(&mut fonts());
+        assert_eq!((&layout.annotations, &layout.lines), (&Vec::new(), &expected.lines), "{base:?}");
+    }
+    // One beside it is.
+    let own = Paragraph { ruby: vec![ruby(0..6), ruby(3..6)], ..plain };
+    assert_eq!(own.layout(&mut fonts()).annotations.iter().map(|own| own.text.clone()).collect::<Vec<_>>(), [3..6]);
+}
+
+#[test]
 fn an_initial_is_on_the_side_its_text_starts_at_and_past_its_indent() {
     let plain = paragraph(WORDS, "3", &[0]);
     let layout = Paragraph { direction: Some(Direction::Rtl), ..plain.clone() }.layout(&mut fonts());

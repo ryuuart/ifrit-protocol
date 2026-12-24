@@ -282,6 +282,14 @@ impl Paragraph {
             return None;
         }
         let mut rest = self.without(initials.iter().map(|initial| initial.range.clone()));
+        // What is over an initial and what follows it is not over that alone.
+        for (ruby, stated) in rest.paragraph.ruby.iter_mut().zip(&self.ruby) {
+            let holds = |own: Range<usize>| !own.is_empty() && initials.iter().any(|initial| own.start < initial.range.end && initial.range.start < own.end);
+            if self.covered(&stated.range).is_some_and(holds) {
+                sigil_core::report_once("text", "a ruby whose base holds an initial letter is not set");
+                ruby.range = 0..0;
+            }
+        }
         // The letters taken out say which way the text reads too.
         rest.paragraph.direction = self.direction.or_else(|| direction::first_stated(&self.text));
         Some((rest, initials.into()))
