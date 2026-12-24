@@ -35,18 +35,24 @@ impl Paragraph {
         let mut round = Round { initials: &initials, ..Round::default() };
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
             let mut dues = Vec::new();
-            if self.last_line_indent == 0.0 && besides.is_empty() && initials.is_empty() && !shaped.is_adjusted(Some(flow.width())) {
+            let plain = self.last_line_indent == 0.0 && self.hanging_punctuation.is_none() && besides.is_empty() && initials.is_empty();
+            if plain && !shaped.is_adjusted(Some(flow.width())) {
                 let set = shaped.unbroken(self);
                 let room = self.fill(set, None, &besides, (&mut dues, &mut kept), &mut round, flow);
-                return (room, self.read(set));
+                let mut layout = self.read(set);
+                layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
+                return (room, layout);
             }
             let (set, pieces, adjustments) = shaped.measured(&self.text);
             self.arrange(set);
             let pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
             let room = self.fill(set, Some(pieces), &besides, (&mut dues, &mut kept), &mut round, flow);
-            (room, self.read_adjusted(set, adjustments, &dues))
+            let mut layout = self.read_adjusted(set, adjustments, &dues);
+            // What hangs past the right of a line is past the edge it ends at.
+            let past = |due: &Due| if layout.right_to_left { due.hung.0 } else { due.hung.1 };
+            layout.width = layout.lines.iter().zip(&dues).map(|(line, due)| line.left + line.width - past(due)).fold(0.0, f32::max);
+            (room, layout)
         });
-        layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         for (line, kept) in layout.lines.iter_mut().zip(kept) {
             line.kept = kept;
         }
@@ -321,10 +327,10 @@ impl Paragraph {
         let state = breaker.state_mut();
         let top = state.line_y();
         let last_indent = if line.last { self.last_line_indent } else { 0.0 };
-        if !pieces.right_to_left {
-            state.set_line_x(start + last_indent);
-        }
-        state.set_line_max_advance(length - line.given - last_indent);
+        // The line is set between edges as far out as its marks hang.
+        let (before, after) = line.due.hung;
+        state.set_line_x(if pieces.right_to_left { start - after } else { start + last_indent - before });
+        state.set_line_max_advance(length + before + after - line.given - last_indent);
         breaker.break_next_with_length(line.characters)?;
         Some(Broken { text: line.text, width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last, due: line.due })
     }

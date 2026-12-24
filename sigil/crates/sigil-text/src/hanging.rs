@@ -94,8 +94,10 @@ fn category(character: char) -> GeneralCategory {
 
 #[cfg(test)]
 mod tests {
+    use sigil_picture::kurbo::{Rect, Shape};
+
     use super::*;
-    use crate::{Align, Fonts, Layout, Paragraph, Style, Wrap, WritingMode};
+    use crate::{Align, Block, Direction, Exclusions, Fonts, Layout, Paragraph, Style, Wrap, WritingMode};
 
     fn fonts() -> Fonts {
         crate::testing::fonts()
@@ -162,6 +164,36 @@ mod tests {
             let hung = Paragraph { wrap, ..paragraph("aaa bbb. ccc ddd.", 39.0, "allow-end") };
             assert_eq!(lines(&hung.layout(&mut fonts())), [(0, 0.0, 43.0), (9, 0.0, 43.0)], "{wrap:?}");
         }
+    }
+
+    #[test]
+    fn marks_hang_in_a_flow_as_they_do_in_its_width() {
+        for marks in ["first last", "allow-end", "first force-end last"] {
+            for align in [Align::Start, Align::Center, Align::End, Align::Justify] {
+                for direction in [Direction::Ltr, Direction::Rtl] {
+                    let own = Paragraph { align, direction: Some(direction), last_line_indent: 2.0, ..paragraph("(aaa bbb.\nccc, ddd bbb. (ccc)", 40.0, marks) };
+                    let plain = own.layout(&mut fonts());
+                    let flowed = own.layout_in(&mut fonts(), &mut Block { width: 40.0, height: None });
+                    assert_eq!(flowed.lines, plain.lines, "{marks} {align:?} {direction:?}");
+                    assert_eq!(flowed.glyphs(), plain.glyphs(), "{marks} {align:?} {direction:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn marks_hang_past_each_stretch_of_a_flow_and_take_none_of_its_width() {
+        let mut flow = Exclusions::new(64.0, None);
+        flow.exclude(&Rect::new(18.0, 0.0, 42.0, 10.0).to_path(0.1), 0.0);
+        let mut own = paragraph("aaa. bbb. ccc", 64.0, "allow-end");
+        own.style.line_height = crate::LineHeight::Multiple(1.0);
+        let layout = own.layout_in(&mut fonts(), &mut flow);
+        // The first stretch is as wide as the letters, and the second has room.
+        assert_eq!(lines(&layout), [(0, 0.0, 22.0), (5, 42.0, 22.0), (10, 0.0, 18.0)]);
+        own.hanging_punctuation.end = HangingEnd::Force;
+        let mut block = Block { width: 18.0, height: None };
+        let forced = Paragraph { align: Align::End, ..own }.layout_in(&mut fonts(), &mut block);
+        assert_eq!((lines(&forced)[0], forced.width), ((0, 0.0, 22.0), 18.0));
     }
 
     #[test]

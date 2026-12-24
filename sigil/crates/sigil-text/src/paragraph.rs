@@ -541,8 +541,8 @@ pub struct Paragraph {
     /// besides what the rules of line breaking already keep: such a
     /// character takes the one beside it along to its line.
     pub kinsoku: Kinsoku,
-    /// The marks that stand past the edges of the lines of text set to a
-    /// `width`. Text set into a flow hangs none.
+    /// The marks that stand past the edges of the lines, or of the stretches of
+    /// a flow. Text whose lines have no edge to be set to hangs none.
     pub hanging_punctuation: HangingPunctuation,
     /// Which lines start in from the edge, and by how much.
     pub text_indent: TextIndent,
@@ -601,7 +601,9 @@ impl Paragraph {
             Breaking::Filled => {
                 let width = self.width.unwrap_or_else(|| hand.shaped(self, fonts, |shaped| self.natural_width(shaped, &initials)));
                 let mut column = Block { width, height: None };
-                let mut layout = self.set_in(hand, fonts, &mut column);
+                // Nothing hangs past an edge that is where the text ends.
+                let own = Paragraph { hanging_punctuation: HangingPunctuation::default(), ..self.clone() };
+                let mut layout = own.set_in(hand, fonts, &mut column);
                 if let Some(width) = self.width {
                     layout.width = width;
                 }
@@ -650,6 +652,9 @@ impl Paragraph {
                 *given = layout.lines[line].width - shaped;
                 *given += adjustments.give(&mut layout, line, dues.get(line).unwrap_or(&nothing), set.is_rtl());
             }
+        }
+        for (line, due) in layout.lines.iter_mut().zip(dues) {
+            line.hung = due.hung.0 + due.hung.1;
         }
         if self.opens_characters() {
             self.open_characters(set, &given, &mut layout);

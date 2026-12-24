@@ -54,9 +54,11 @@ pub(crate) struct Half {
 
 /// What one line is given that depends on where its text stands on it, or
 /// loses when below zero, each by the byte it is given to: the marks at its two
-/// edges, of their blank halves, and its tabs.
+/// edges, of their blank halves, and its tabs. And how much of it hangs past the
+/// edges it is set between, where it starts and where it ends.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Due {
+    pub hung: (f32, f32),
     pub start: Option<(usize, f32)>,
     pub end: Option<(usize, f32)>,
     pub tabs: Vec<Tabbed>,

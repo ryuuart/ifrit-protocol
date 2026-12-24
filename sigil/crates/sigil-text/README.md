@@ -689,7 +689,9 @@ the one beside it along to its line. `Paragraph::hanging_punctuation` stands
 marks past the edges of the lines, so that the letters are what line up: a
 bracket or quote that opens the first line, one that closes the last, and a
 stop or comma at the end of any, where it has no room or always. The names
-are those of the CSS `hanging-punctuation` property.
+are those of the CSS `hanging-punctuation` property. In a flow they stand past
+the edges of each stretch, and count in no width the layout says it has. Text
+with no width to be set to has no edge for them to hang past.
 
 ## Room between characters
 
@@ -836,8 +838,6 @@ crate's `src/installed.rs`.
 - No span states a direction or how it is set within the text round it, as
   `direction` and `unicode-bidi` do of an element: the characters Unicode has for
   it (U+2066 to U+2069) do.
-- Marks hang past the edges of text set to a width, and none past those of
-  a flow's stretches.
 - A face with no `halt`, or in a column no `vhal`, keeps its full-width marks
   whole.
 - Optical kerning measures a distance where a designer judges an area, so a

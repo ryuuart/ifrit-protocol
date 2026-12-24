@@ -300,6 +300,7 @@ impl Edges<'_> {
         let up = self.given_up(pieces, from, to, width);
         let end = pieces[to - 1].end_mark.map(|mark| (mark.at, if mark.halved { mark.by - up } else { -up }));
         Due {
+            hung: self.hung(pieces, from, to, width),
             start: pieces[from].start.map(|mark| (mark.at, mark.by)),
             end: end.filter(|(_, by)| *by != 0.0),
             tabs: self.tabs_of(pieces, from, to).collect(),
@@ -479,8 +480,8 @@ pub(crate) struct Taken {
     /// The bytes it holds.
     pub text: Range<usize>,
     pub characters: u32,
-    /// How wide it is, its indent included, and how much of that it is given
-    /// once it is broken.
+    /// How wide it is between the edges, its indent included, and how much of
+    /// that it is given once it is broken.
     pub width: f32,
     pub given: f32,
     /// What of that depends on where its text stands on it.
@@ -499,7 +500,7 @@ impl<'a> Pieces<'a> {
         let edges = Edges {
             indent: paragraph.text_indent,
             last_indent: paragraph.last_line_indent,
-            punctuation: HangingPunctuation::default(),
+            punctuation: paragraph.hanging_punctuation,
             opens_text: true,
             ends_text: true,
             insets: &[],
@@ -522,7 +523,7 @@ impl<'a> Pieces<'a> {
         let paragraph = self.pieces.get(self.paragraph..)?;
         let count = paragraph.iter().position(|piece| piece.last).map_or(paragraph.len(), |last| last + 1);
         let (paragraph, from) = (&paragraph[..count], self.next - self.paragraph);
-        let edges = Edges { opens_text: self.paragraph == 0, ..self.edges };
+        let edges = Edges { opens_text: self.paragraph == 0, ends_text: self.paragraph + count == self.pieces.len(), ..self.edges };
         let to = fitted(paragraph, from, width, edges);
         let line = paragraph.get(from..to)?;
         let text = self.next.checked_sub(1).map_or(0, |before| self.pieces[before].end)..line.last()?.end;
@@ -553,9 +554,8 @@ impl Paragraph {
         let right_to_left = set.is_rtl();
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(width);
-        // How much of each line hangs past the edges, and how far in it
-        // starts.
-        let mut hung = Vec::new();
+        // How far in each line starts for an initial.
+        let mut inset_by = Vec::new();
         let mut sinking = Sinking::new(self, initials);
         let mut stood = Vec::new();
         // What is due to each by where its text stands on it.
@@ -597,15 +597,15 @@ impl Paragraph {
                 // A line is aligned between edges as far out as its marks
                 // hang, so what is between the text's own is its letters. What
                 // it is given afterwards is room it is aligned without.
-                let (start, end) = edges.hung(paragraph, from, to, width);
+                let due = edges.due(paragraph, from, to, width);
+                let (start, end) = due.hung;
                 let last_indent = if to == paragraph.len() { self.last_line_indent } else { 0.0 };
                 state.set_line_x(if right_to_left { -end } else { inset + last_indent - start });
-                let due = edges.due(paragraph, from, to, width);
                 let room = width + start + end - last_indent - given(line, &text, adjustments) - due.width();
                 dues.push(due);
                 let top = state.line_y() + f64::from(self.line_margin.0);
                 state.set_line_y(top);
-                hung.push((start + end, inset));
+                inset_by.push(inset);
                 let characters = line.iter().map(|piece| piece.characters).sum::<u32>();
                 breaker.state_mut().set_line_max_advance(room);
                 if breaker.break_next_with_length(characters).is_none() {
@@ -619,8 +619,8 @@ impl Paragraph {
         }
         breaker.finish();
         let mut layout = self.read_adjusted(set, adjustments, &dues);
-        for (line, own) in layout.lines.iter_mut().zip(hung) {
-            (line.hung, line.inset) = own;
+        for (line, inset) in layout.lines.iter_mut().zip(inset_by) {
+            line.inset = inset;
         }
         layout.initials = stood;
         layout.width = width;
@@ -654,7 +654,8 @@ impl Paragraph {
             return f32::MAX;
         }
         let (set, pieces, adjustments) = shaped.measured(&self.text);
-        let mut pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
+        let own = Paragraph { hanging_punctuation: HangingPunctuation::default(), ..self.clone() };
+        let mut pieces = Pieces::new(pieces, &own, adjustments, set.is_rtl());
         // Each paragraph is a line.
         let mut sinking = Sinking::new(self, initials);
         let insets = std::iter::from_fn(|| {
