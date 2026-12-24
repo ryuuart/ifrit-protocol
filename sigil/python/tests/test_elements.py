@@ -1658,10 +1658,10 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
     wrong = {
         "font_family": (123, "'font_family' takes the name of a font family"),
         "font_style": ("oblique", "'font_style' takes whether the letters are upright or a face's italic: 'oblique' is "
-                                  "not a 'font_style' that is drawn: use normal or italic"),
+                       "not a 'font_style' that is drawn: use normal or italic"),
         "text_decoration": ("underline wavy",
                             "'text_decoration' takes which lines are drawn with the letters: 'wavy' is "
-                                              "not a line of a 'text_decoration' that is drawn"),
+                            "not a line of a 'text_decoration' that is drawn"),
         "font_variation_settings": (3, "'font_variation_settings' takes CSS's settings as text"),
         "font_feature_settings": (["tnum"], "'font_feature_settings' takes CSS's settings as text"),
         "text_align": ("middle", "'text_align' takes one of start, center, end, left, right, justify, not 'middle'"),
