@@ -116,7 +116,8 @@ pub enum Light {
         range: Option<f32>,
         /// How large the ball is that the light comes from. Its light
         /// falls on a surface as a point's does, and what a smooth surface
-        /// mirrors of it is that large.
+        /// mirrors of it is that large, and dimmer than a ball that sends
+        /// out so much light is.
         radius: f32,
         shadows: bool,
     },
@@ -152,9 +153,11 @@ pub enum Light {
         width: f32,
         height: f32,
         color: Color,
-        /// In lumens.
+        /// In lumens, all of them out of the one face: far off it lights
+        /// what it faces four times as brightly as a point of as many does,
+        /// whose light goes every way.
         intensity: f32,
-        /// As a point's.
+        /// As a point's, counted from the middle of the rectangle.
         range: Option<f32>,
     },
 }
@@ -308,6 +311,7 @@ pub struct Transmission {
     pub factor: f32,
     /// How much of the light that falls on the back of the surface is
     /// scattered out of its front, as through paper or a leaf, from 0 to 1.
+    /// It comes out in the surface's colour.
     pub diffuse: f32,
     /// How thick the body under the surface is, in the units of its mesh, so
     /// that it grows with the object's scale; what is seen through it is
