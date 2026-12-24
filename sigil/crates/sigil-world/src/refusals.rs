@@ -7,7 +7,7 @@ use crate::scene::{self, Light};
 
 /// Refuses a camera whose near and far do not hold a depth between them. One
 /// with no perspective may see what is beside it and behind.
-pub(super) fn check_depth(camera: &scene::Camera) -> Result<()> {
+pub(crate) fn check_depth(camera: &scene::Camera) -> Result<()> {
     let scene::Camera { near, far, .. } = *camera;
     if !(far > 0.0 && far.is_finite()) {
         return Err(Error::new(format!("a camera's far is a finite number of more than 0, not {far}")));
@@ -22,7 +22,7 @@ pub(super) fn check_depth(camera: &scene::Camera) -> Result<()> {
 }
 
 /// Refuses a mesh whose lists do not describe whole triangles.
-pub(super) fn check_mesh(mesh: &scene::Mesh, key: &str) -> Result<()> {
+pub(crate) fn check_mesh(mesh: &scene::Mesh, key: &str) -> Result<()> {
     let scene::Mesh::Triangles {
         positions,
         normals,
@@ -50,7 +50,7 @@ pub(super) fn check_mesh(mesh: &scene::Mesh, key: &str) -> Result<()> {
 }
 
 /// Refuses a material that is measured in what measures nothing.
-pub(super) fn check_material(material: &scene::Material, key: &str) -> Result<()> {
+pub(crate) fn check_material(material: &scene::Material, key: &str) -> Result<()> {
     let shares = [
         ("roughness", Some(material.roughness)),
         ("metallic", Some(material.metallic)),
@@ -118,7 +118,7 @@ pub(super) fn check_material(material: &scene::Material, key: &str) -> Result<()
 
 /// Refuses lights the renderer would leave out, and one whose own size is
 /// none.
-pub(super) fn check_lights(lights: &[Light]) -> Result<()> {
+pub(crate) fn check_lights(lights: &[Light]) -> Result<()> {
     let suns = lights.iter().filter(|light| matches!(light, Light::Directional { .. })).count();
     if suns > MAX_DIRECTIONAL_LIGHTS {
         return Err(Error::new(format!(

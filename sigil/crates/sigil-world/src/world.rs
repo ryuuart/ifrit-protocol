@@ -29,6 +29,7 @@ mod describe;
 mod finish;
 mod lights;
 mod materials;
+mod meshes;
 mod shadows;
 mod sky;
 mod surroundings;
