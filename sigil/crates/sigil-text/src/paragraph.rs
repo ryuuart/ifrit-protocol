@@ -16,8 +16,8 @@ use crate::adjust::{Adjustments, EdgeMarks};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim,
-    TextCombineUpright, TextJustify, TextOrientation, Wrap, WritingMode, inline,
+    Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TextBoxEdge, TextBoxTrim,
+    TextCombineUpright, TextJustify, TextOrientation, Wrap, WritingMode, inline, unicode,
 };
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -479,13 +479,16 @@ impl Paragraph {
     pub(crate) fn shape_spaced(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>, spaced: bool) -> parley::Layout<Ink> {
         let kinsoku = self.kinsoku.clone();
         // Parley lets a line break beside any object unless told otherwise,
-        // where a joiner stands too.
+        // where a character that joins stands too.
         let kept_together = move |between: parley::LineBreakContext| {
-            let joined = between.before == JOINER || between.after == JOINER;
+            let joined = between.before == JOINER
+                || between.after == JOINER
+                || (between.before == OBJECT && unicode::joins_a_box(between.after))
+                || (between.after == OBJECT && unicode::joins_a_box(between.before));
             (joined || kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
         };
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
-        if !self.kinsoku.is_empty() || self.text.contains(JOINER) {
+        if !self.kinsoku.is_empty() || self.text.contains([JOINER, OBJECT]) {
             builder.set_line_break_override(Some(&kept_together));
         }
         // Characters that stand upright in a column are shaped top to

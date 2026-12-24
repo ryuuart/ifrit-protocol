@@ -355,10 +355,14 @@ then, and what fits is counted with it.
 
 `Paragraph::inline_boxes` keeps room in the lines for what an author draws,
 an `InlineBox` for each `OBJECT` (U+FFFC) of the text in order. A line may
-break beside one as beside a word, and its `VerticalAlign`, by the names of
-the CSS `vertical-align` property, says where against the line it stands. A
-`Layout` answers where each came to. A tall one opens the line it is in and
-no other.
+break on either side of one, as CSS has it of a box in a line, also before a
+closing mark or a stop that would keep to a letter, and beside a no-break
+space. Only a character that holds what is on both sides of it together keeps
+one: a word joiner (U+2060), a joiner (U+200D), a narrow no-break space
+(U+202F), a no-break hyphen (U+2011) and their like. A box's `VerticalAlign`,
+by the names of the CSS `vertical-align` property, says where against the line
+it stands. A `Layout` answers where each came to. A tall one opens the line it
+is in and no other.
 
 ## Vertical text
 
@@ -426,9 +430,6 @@ crate's `src/installed.rs`.
   to be laid out. A test should assert that
   `text.layout("\U0001F642\U0001F642\u0629", writing_mode="vertical-lr")`
   answers a layout with its glyphs, and so with `\u05dd` before the two.
-- A line may break between an inline box and a closing mark after it, where
-  a word would keep the mark. A word joiner (U+2060) between the two holds
-  them together.
 - There are no tab stops: a tab is as wide as its face has it.
 - The last line of a paragraph has no indent of its own.
 - Marks hang past the edges of text set to a width, and none past those of

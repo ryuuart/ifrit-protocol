@@ -110,6 +110,17 @@ pub(crate) fn is_white_space(character: char) -> bool {
     }
 }
 
+/// Whether a character keeps a box beside it on its line: one that holds the
+/// characters on both sides of it together, but for the no-break space, beside
+/// which a line may break where a box stands.
+pub(crate) fn joins_a_box(character: char) -> bool {
+    character != '\u{A0}'
+        && matches!(
+            CodePointMapData::<LineBreak>::new().get(character),
+            LineBreak::Glue | LineBreak::WordJoiner | LineBreak::ZWJ
+        )
+}
+
 /// Whether a character forces a line to end after itself: a line-break
 /// class that breaks unconditionally, which is the vertical tab, form feed,
 /// line and paragraph separators (class BK), carriage return, line feed and

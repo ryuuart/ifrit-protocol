@@ -202,6 +202,31 @@ mod tests {
     }
 
     #[test]
+    fn a_line_breaks_beside_a_box_whatever_stands_there_but_a_character_that_joins() {
+        // Three letters, a space and the box fill thirty-three, and what is
+        // after it has no room.
+        let ends = |before: &str, after: &str| {
+            let text = format!("{before}\u{FFFC}{after}");
+            let own = Paragraph { width: Some(34.0), ..paragraph(&text, &[sized(12.0, 5.0)]) };
+            let layout = own.layout(&mut fonts());
+            (layout.boxes[0].line, layout.lines.len())
+        };
+        // A mark that starts no line after a letter may start one after a box,
+        // as on the web, and so may a no-break space.
+        for after in [")", ",", "\u{a0}b", "b"] {
+            assert_eq!(ends("aaa ", after), (0, 2), "{after:?}");
+        }
+        // What holds the characters on either side of it together holds a box
+        // as well: a word joiner, a joiner, a narrow no-break space, a no-break
+        // hyphen.
+        for joins in ["\u{2060}", "\u{200d}", "\u{202f}", "\u{2011}"] {
+            assert_eq!(ends("aaa ", &format!("{joins}b")), (1, 2), "{joins:?} after");
+            assert_eq!(ends(&format!("aa aa{joins}"), ""), (1, 2), "{joins:?} before");
+        }
+        assert_eq!(ends("aaaaa", ""), (1, 2));
+    }
+
+    #[test]
     fn a_tall_box_opens_the_line_that_holds_it_and_no_other() {
         let text = Paragraph { width: Some(34.0), ..paragraph("aaa \u{FFFC} bbb ccc", &[sized(12.0, 40.0)]) };
         let layout = text.layout(&mut fonts());
