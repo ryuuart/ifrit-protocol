@@ -46,7 +46,7 @@ from . import transform as transforming
 from . import transition as transitions
 from .asked import changeable
 from .border import SIDES
-from .change import Change, Opening
+from .change import Change, Opening, Refused
 from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
@@ -135,6 +135,10 @@ class Tree:
         # The signals told of since what follows them, an element or a
         # stretch of one's children, was last brought up to them, by that.
         self._heard: dict[Placed | Stretch, dict] = {}
+        # What was refused when it was last brought up, and shows what it did
+        # before. Anything else that changes may mend it, so it is read again
+        # with whatever is.
+        self._refused: dict[Placed | Stretch, Refused] = {}
         # The change being taken, until it is accepted or refused.
         self._change: Change | None = None
         # The elements that hold others, or in another order, and were not
@@ -221,6 +225,7 @@ class Tree:
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
                                          (ROOT, None, self._rem), 0)[0]
             self._accept(change, self._decided(change))
+            self._try_again()
             self._watch()
             for placed in self._offsets:
                 if not clean.same(placed._offset, (0.0, 0.0)):
@@ -254,7 +259,9 @@ class Tree:
         self._unlocated, self._watched, self._live, self._moving = {}, set(), None, {}
         self._counts = self.counts
         self._drawing = Drawing(self)
-        self._heard, self._marked, self._unordered = {}, {}, {}
+        for refused in self._refused.values():
+            refused.close()
+        self._heard, self._refused, self._marked, self._unordered = {}, {}, {}, {}
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._released, placed._part, placed._past = True, None, None
@@ -405,6 +412,7 @@ class Tree:
             if watcher is None or stretch.source is not source:
                 watcher = Watcher(source, partial(self._hear, stretch, source))
                 change.watching.append(watcher)
+                change.awaited.append(source)
                 heard = {source: None}
             if heard is not None:
                 try:
@@ -430,8 +438,6 @@ class Tree:
         except (RecursionError, MemoryError):
             raise
         except Exception as problem:
-            if watcher is not stretch.watcher:
-                change.awaited.append(source)
             if problem is not change.named:
                 # An error that comes from further in says already which live child it is of.
                 change.named = refusal(_standing_in(owner, source), problem)
@@ -526,13 +532,14 @@ class Tree:
         holds is about to change.
         """
         leaving, gone = decided
+        for each, _ in change.heard:
+            self._taken(each)
         for before, following in change.followed:
             if before is not None:
                 before.close(following)
         for stretch, source, watcher, value, items in change.openings:
             if stretch.watcher is not None and stretch.watcher is not watcher:
                 stretch.watcher.close()
-            slots.shut(stretch)
             stretch.source, stretch.watcher, stretch.value, stretch.items = source, watcher, value, items
             stretch._leaving = False
         for placed in leaving:
@@ -649,14 +656,43 @@ class Tree:
 
     def _hear(self, follows: Placed | Stretch, source) -> None:
         """Notes, inside the write that did it, that a signal an element or a stretch follows may have changed."""
+        refused = self._refused.get(follows)
+        if refused is not None:
+            refused.said.pop(source, None)
         self._heard.setdefault(follows, {})[source] = None
         if not self._stale:
             self._stale = _HEARD
 
     def _hear_again(self, follows: Placed | Stretch, heard) -> None:
-        """Notes as told of what was taken to be read and is still to be."""
-        for source in heard:
-            self._hear(follows, source)
+        """Notes as told of what was read, or taken to be, and is to be read once more."""
+        self._heard.setdefault(follows, {}).update(dict.fromkeys(heard))
+        if not self._stale:
+            self._stale = _HEARD
+
+    def _try_again(self) -> None:
+        """Has all that was refused be read with what the tree next brings up, since something is not as it was then."""
+        for each, refused in self._refused.items():
+            self._hear_again(each, refused.said)
+
+    def _refuse(self, each: Placed | Stretch, problems: dict, awaited) -> None:
+        """Notes what an element or a stretch was refused, by the signal, to be tried again once anything has changed.
+
+        ``awaited`` are signals that the refused change had begun to follow.
+        Nothing mounted follows those, so nobody else would tell of them.
+        """
+        self._taken(each)
+        self._refused[each] = refused = Refused({source: str(problem) for source, problem in problems.items()}, [])
+        for source in dict.fromkeys(awaited):
+            watcher = Watcher(source, partial(self._hear_again, each, tuple(problems)))
+            refused.awaited.append(watcher)
+            with suppress(Exception):
+                watcher.read()
+
+    def _taken(self, each: Placed | Stretch) -> None:
+        """Notes that nothing of an element or a stretch is refused any more."""
+        refused = self._refused.pop(each, None)
+        if refused is not None:
+            refused.close()
 
     def _follow(self, placed: Placed, element: Element) -> Element:
         """Has an element follow, once the change is accepted, the signals of ``element`` in place of its own, and
@@ -675,11 +711,9 @@ class Tree:
         if heard:
             self._change.heard.append((placed, heard))
         if follows:
-            try:
-                following = Following(element, before, partial(self._hear, placed), heard)
-            except Exception:
+            if self._change.returning:
                 self._change.awaited += element._followed()
-                raise
+            following = Following(element, before, partial(self._hear, placed), heard)
         if before is not None or follows:
             placed._following = following
             self._change.followed.append((before, following))
@@ -692,6 +726,7 @@ class Tree:
             before.close(following)
             if following is None:
                 self._heard.pop(placed, None)
+                self._taken(placed)
 
     def _unfollow(self, placed: Placed) -> None:
         """Has an element follow nothing any more, and nor its live children."""
@@ -702,7 +737,7 @@ class Tree:
                 self._shut(stretch)
 
     def _shut(self, stretch: Stretch) -> None:
-        slots.shut(stretch)
+        self._taken(stretch)
         if stretch.watcher is not None:
             stretch.watcher.close()
             stretch.watcher = None
@@ -712,18 +747,24 @@ class Tree:
         """Brings each element and each live child told that what it follows may have changed up to it, once.
 
         Those nearest the root come first, so one in what is let go on the
-        way is never read. One that is refused what it follows keeps what it
-        had, and is raised; those after it are left for the next time this
-        is asked. Then the elements marked are measured anew. With
-        ``elements`` false only the live children are brought up, which say
-        what elements there are.
+        way is never read. What was refused before is among them. Then the
+        elements marked are measured anew. With ``elements`` false only the
+        live children are brought up, which say what elements there are.
+
+        One that is refused what it follows keeps what it had, and does not
+        keep the others from showing what they follow. That is raised at the
+        end, but for what was tried again only since something else changed,
+        and is refused as it was.
         """
         if self._pins and any(each.__class__ is Stretch for each in self._heard):
             # What is no longer described may be left standing where it is now.
             with suppress(Exception):
                 self._lay_out()
         busy, self._busy = self._busy, "following"
+        problems: list[Exception] = []
         try:
+            if self._heard:
+                self._try_again()
             for each in self._nearest_first():
                 if each.__class__ is Placed and not elements:
                     continue
@@ -731,23 +772,37 @@ class Tree:
                 if self._unordered and holding not in self._unordered:
                     self._put_in_order()
                 if each in self._heard:
-                    if holding is None:
-                        self._caught_up(each, self._heard.pop(each))
-                    elif each.watcher is not None:
-                        self._reopened(each)
-                    else:
-                        # One whose first change was refused.
-                        del self._heard[each]
+                    said = self._refused[each].said if each in self._refused else {}
+                    try:
+                        if holding is None:
+                            self._caught_up(each, self._heard.pop(each))
+                        elif each.watcher is not None:
+                            self._reopened(each)
+                        else:
+                            # One whose first change was refused.
+                            del self._heard[each]
+                    except (RecursionError, MemoryError):
+                        raise
+                    except Exception as problem:
+                        if self._root is None:
+                            raise
+                        if str(problem) not in said.values():
+                            problems.append(problem)
             self._put_in_order()
             for placed in list(self._marked) if elements else ():
                 del self._marked[placed]
                 self._remade(placed)
+        except BaseException as error:
+            _note_beside(error, problems)
+            raise
         finally:
             if self._unordered:
                 self._put_in_order()
             self._busy = busy
         if self._stale is _HEARD and not self._heard and not self._marked:
             self._stale = False
+        if problems:
+            raise _note_beside(problems[0], problems[1:])
 
     def _nearest_first(self) -> list[Placed | Stretch]:
         """What was told of, each after what it is in, the live children of one element one after the other."""
@@ -767,20 +822,19 @@ class Tree:
             self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
             decided = self._decided(change)
         except BaseException as problem:
-            if change.mounted and change.mounted[-1]._following is not None:
-                # It is the one that was being stated, where one that is new was refused.
-                change.awaited += change.mounted[-1]._following.values
             self._put_back(change, problem)
             # What only cut the change short says nothing of the value, which is still to be read.
             cut = not isinstance(problem, Exception) or isinstance(problem, (RecursionError, MemoryError))
             for follows, heard in change.heard:
                 if self._root is not None and (cut or follows is not stretch):
                     self._hear_again(follows, heard)
-            if not cut and self._root is not None:
-                self._await(stretch, change)
-            if cut or problem is change.named:
+            if cut or self._root is None:
                 raise
-            raise refusal(_standing_in(owner, stretch.source), problem) from problem
+            named = problem if problem is change.named else refusal(_standing_in(owner, stretch.source), problem)
+            self._refuse(stretch, {stretch.source: named}, change.awaited)
+            if named is problem:
+                raise
+            raise named from problem
         finally:
             self._change = None
         try:
@@ -788,18 +842,6 @@ class Tree:
         except BaseException as error:
             self._let_go(error)
             raise
-
-    def _await(self, stretch: Stretch, change: Change) -> None:
-        """Has a stretch whose change was refused be read again too when a signal changes that the refused part follows.
-
-        Nothing mounted follows those, so nobody else would tell of it.
-        """
-        slots.shut(stretch)
-        for source in dict.fromkeys(change.awaited):
-            watcher = Watcher(source, partial(self._hear, stretch, stretch.source))
-            stretch.awaited.append(watcher)
-            with suppress(Exception):
-                watcher.read()
 
     def _remade(self, placed: Placed) -> None:
         """Has a marked element's content measured anew, and it painted anew."""
@@ -819,31 +861,39 @@ class Tree:
 
     def _caught_up(self, placed: Placed, heard: dict) -> None:
         """States an element again with what it follows as it is now, where that is not as it was."""
-        following, changed, problem = placed._following, {}, None
+        following, changed, problems = placed._following, {}, {}
         try:
             for source in heard:
                 if source in following.watchers:
                     try:
                         value = following.read(source)
                     except (TypeError, RuntimeError) as raised:
-                        problem = problem or raised
+                        problems[source] = raised
                     else:
                         if value is not following.values[source]:
                             changed[source] = value
             if changed:
                 raised = self._show(placed, changed)
-                if raised is not None and len(changed) > 1:
+                if raised is not None:
+                    if self._root is None:
+                        raise raised
                     # One it is refused does not keep the others from showing.
-                    raised = None
                     for source, value in changed.items():
-                        raised = self._show(placed, {source: value}) or raised
-                problem = problem or raised
+                        alone = raised if len(changed) == 1 else self._show(placed, {source: value})
+                        if alone is not None:
+                            problems[source] = alone
         except BaseException:
             # Cut short, so what was told of is still to be read.
             self._hear_again(placed, heard)
             raise
-        if problem is not None:
-            raise problem
+        if not problems:
+            self._taken(placed)
+            return
+        said = self._refused[placed].said.values() if placed in self._refused else ()
+        news = [problem for problem in problems.values() if str(problem) not in said]
+        self._refuse(placed, problems, ())
+        first, *others = news or problems.values()
+        raise _note_beside(first, others)
 
     def _show(self, placed: Placed, changed: dict) -> Exception | None:
         """States a mounted element with other values of some signals it follows, or answers why it is left as it was."""
@@ -869,11 +919,16 @@ class Tree:
     # -- stating one mounted element ----------------------------------------------
 
     def _restate(self, placed: Placed, element: Element) -> None:
-        """States one mounted element as ``element``, whose signals it follows from then on."""
+        """States one mounted element as ``element``, whose signals it follows from then on.
+
+        Of a value it was refused before, and that was raised, it goes on showing what it had.
+        """
         before, following, heard = placed._following, None, self._heard.pop(placed, ())
+        refused = self._refused[placed].said if placed in self._refused else ()
         try:
             if element.__class__ is _Followed:
-                following = Following(element, before, partial(self._hear, placed), heard)
+                following = Following(element, before, partial(self._hear, placed),
+                                      [source for source in heard if source not in refused])
             self._state_anew(placed, element if following is None else following.present)
         except BaseException:
             if following is not None:
@@ -882,6 +937,7 @@ class Tree:
             self._hear_again(placed, heard)
             raise
         self._follows_now(placed, following)
+        self._try_again()
         # What is mounted in the elements it is in is no longer what their descriptions say.
         placed._given = None
         above = placed.parent
@@ -1723,6 +1779,13 @@ def _described_as(placed: Placed, element: Element, whole: bool) -> bool:
 def _standing_in(owner: Placed, source) -> str:
     """Where a live child stands and what it is, for an error to say."""
     return f"in {owner.element!r}, a child follows {brief(source)}"
+
+
+def _note_beside(error: BaseException, others: list[Exception]) -> BaseException:
+    """An error that says in its notes what else was refused in the same pass."""
+    for problem in others:
+        error.add_note(f"and {type(problem).__name__}: {problem}")
+    return error
 
 
 def _in_one_of(placed: Placed, some) -> bool:

@@ -21,7 +21,7 @@ from .following import Following
 from .placed import Placed
 from .slots import Stretch
 
-__all__ = ["Change", "Opening"]
+__all__ = ["Change", "Opening", "Refused"]
 
 # All a placed element holds of its statement.
 _NAMES = ("element", "_given", "inherited", "own", "shows", "rules", "depends", "state", "settings", "_sizes", "_scope",
@@ -37,6 +37,25 @@ class Opening(NamedTuple):
     watcher: Watcher
     value: object
     items: tuple
+
+
+class Refused:
+    """What an element or a live child was refused of the signals it follows, and what may mend it unheard.
+
+    ``said`` has the message raised for each signal whose value it was, until
+    that signal is written again. ``awaited`` are watchers of what the refused
+    change had begun to follow, of which nothing that is mounted would tell.
+    """
+
+    __slots__ = ("said", "awaited")
+
+    def __init__(self, said: dict[Signal | Computed, str], awaited: list[Watcher]):
+        self.said = said
+        self.awaited = awaited
+
+    def close(self) -> None:
+        for watcher in self.awaited:
+            watcher.close()
 
 
 class Returned(NamedTuple):
@@ -75,7 +94,7 @@ class Change:
         self.heard: list[tuple[Placed | Stretch, dict]] = []
         #: The error that already says which live child it is of.
         self.named: BaseException | None = None
-        #: The signals that what was refused follows, and nothing that is mounted.
+        #: The signals something began to follow, where the change may be refused.
         self.awaited: list[Signal | Computed] = []
         self._noted: dict[Placed, tuple] | None = {} if returning else None
 

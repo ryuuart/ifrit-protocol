@@ -7,8 +7,8 @@ import weakref
 import pytest
 
 from sigil import _native
-from sigil.elements import BoxLayout, Kind, Element, Tree, box, row, rule, text
-from sigil.signals import computed, signal, when
+from sigil.elements import BoxLayout, Kind, Element, Tree, box, row, rule, text, var
+from sigil.signals import computed, each, signal, when
 
 from conftest import pixels
 from test_random_trees import HEIGHT, WIDTH, Description, Node, Stacked
@@ -399,7 +399,9 @@ def test_what_an_element_follows_it_follows_still_after_a_refused_change():
         tree.paint()
     tree.paint()
     assert (tree.find("card").own["background"], tree.bounds("card")[2]) == ("#00ff00", 10)
-    assert did(tree, lambda: wide.set(30)).stated == 0
+    # What only the refused part follows has it tried again, and what is refused as it was is not raised again.
+    wide.set(30)
+    assert tree.bounds("card")[2] == 10
     fill.set("#0000ff")
     tree.lay_out()
     assert tree.find("card").own["background"] == "#0000ff"
@@ -447,6 +449,95 @@ def test_what_came_and_was_refused_is_tried_again_when_what_it_follows_changes(c
     count.set(1)
     assert tree.bounds("new")[3] == 10
     assert did(tree, lambda: count.set(2)).paired <= 2
+
+
+def a_kept_row_that_raised():
+    items, height = signal(["a", "b", "c"]), signal(10)
+
+    def component(name):
+        return bar(name, 30 / (height() - 5) if name == "b" else 5)
+
+    return (lambda: box(each(items, component), key="page"), lambda: (items.set(["c", "b", "a", "d"]), height.set(5)),
+            lambda tree: height.set(20))
+
+
+def a_signal_that_a_kept_element_begins_to_follow():
+    step, height = signal(0), signal("nonsense")
+    return (lambda: box(computed(lambda: bar("card", height if step() else 5))), lambda: step.set(1),
+            lambda tree: height.set(20))
+
+
+def a_variable_of_an_element_that_came_around_the_refused_one():
+    is_open, height = signal(False), signal("nonsense")
+    return (lambda: box(computed(lambda: is_open() and box(bar("in", var("height")), key="around",
+                                                           variables={"height": height}))),
+            lambda: is_open.set(True), lambda tree: height.set(20))
+
+
+def a_variable_of_the_element_the_live_child_stands_in(mend):
+    is_open, height = signal(False), signal("nonsense")
+    child = computed(lambda: is_open() and bar("in", var("height")))
+
+    def described(value=height):
+        return box(child, key="page", variables={"height": value})
+
+    return (described, lambda: is_open.set(True),
+            {"written": lambda tree: height.set(20),
+             "set": lambda tree: (height.set(20), tree.find("page").set(variables={"height": 20})),
+             "described": lambda tree: (height.set(20), tree.render(described(20)))}[mend])
+
+
+@pytest.mark.parametrize("given", [
+    a_kept_row_that_raised, a_signal_that_a_kept_element_begins_to_follow,
+    a_variable_of_an_element_that_came_around_the_refused_one,
+    lambda: a_variable_of_the_element_the_live_child_stands_in("written"),
+    lambda: a_variable_of_the_element_the_live_child_stands_in("set"),
+    lambda: a_variable_of_the_element_the_live_child_stands_in("described"),
+])
+def test_a_refused_change_is_taken_once_whatever_was_in_its_way_is_mended(given):
+    described, refused, mend = given()
+    tree = shown(described())
+    before = pixels(tree)
+    refused()
+    with pytest.raises((ValueError, RuntimeError), match="'nonsense'|ZeroDivisionError"):
+        tree.paint()
+    assert pixels(tree) == before
+    mend(tree)
+    fresh = shown(described())
+    assert pixels(tree) == pixels(fresh) and len(tree) == len(fresh)
+
+
+def test_what_goes_on_being_refused_is_raised_once_and_again_when_it_is_written_or_refused_for_another_reason():
+    child, fill, height = signal(bar("a")), signal("#ff0000"), signal("nonsense")
+    tree = shown(box(child, bar("beside", background=fill), key="page"))
+    child.set(bar("a", height))
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.paint()
+    for colour in ("#00ff00", "#0000ff"):
+        fill.set(colour)
+        tree.paint()
+        assert tree.find("beside").own["background"] == colour and tree.bounds("a")[3] == 10
+    height.set("rubbish")
+    with pytest.raises(ValueError, match="'rubbish'"):
+        tree.paint()
+    child.set(bar("a", "rubbish"))
+    with pytest.raises(ValueError, match="'rubbish'"):
+        tree.paint()
+    assert did(tree, lambda: None).stated == 0
+    child.set(bar("a", 20))
+    assert tree.bounds("a")[3] == 20 and not tree._refused
+
+
+def test_what_is_refused_in_one_pass_is_raised_together_and_each_that_is_not_shows():
+    first, second, third = signal(1), signal(1), signal(1)
+    tree = shown(box(computed(lambda: bar("a", first())), bar("b", second), computed(lambda: bar("c", third()))))
+    first.set("nonsense")
+    second.set("rubbish")
+    third.set(7)
+    with pytest.raises(ValueError) as raised:
+        tree.paint()
+    assert all(word in "".join([str(raised.value), *raised.value.__notes__]) for word in ("nonsense", "rubbish"))
+    assert [tree.bounds(key)[3] for key in "abc"] == [1, 1, 7]
 
 
 def test_a_live_child_that_goes_awaits_nothing():

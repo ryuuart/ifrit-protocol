@@ -26,7 +26,7 @@ from sigil.signals import Computed, Signal, Watcher
 from .following import FOLLOWED
 from .placed import Placed
 
-__all__ = ["Stretch", "alike", "flat", "is_row", "leaving", "paired", "row_key", "shut", "stretches", "without", "woven"]
+__all__ = ["Stretch", "alike", "flat", "is_row", "leaving", "paired", "row_key", "stretches", "without", "woven"]
 
 _numbers = count()
 
@@ -41,7 +41,7 @@ class Stretch:
     and once it or the element it stands in is on its way out.
     """
 
-    __slots__ = ("owner", "number", "source", "watcher", "awaited", "value", "items", "held", "_leaving")
+    __slots__ = ("owner", "number", "source", "watcher", "value", "items", "held", "_leaving")
 
     def __init__(self, owner: Placed):
         self.owner = owner
@@ -49,22 +49,12 @@ class Stretch:
         self.number = next(_numbers)
         self.source: Signal | Computed | None = None
         self.watcher: Watcher | None = None
-        # Where its last change was refused, a watcher of each signal in what came that was refused, any of which may
-        # mend it.
-        self.awaited: list[Watcher] = []
         # Its own, so that whatever is read first is another.
         self.value: object = self
         self.items: tuple = ()
         self.held: list[Placed | Stretch] = []
         # Whether no description holds it any longer and elements of it are still on their way out.
         self._leaving = False
-
-
-def shut(stretch: Stretch) -> None:
-    """Has a stretch await nothing any longer that would mend a change of it."""
-    for watcher in stretch.awaited:
-        watcher.close()
-    stretch.awaited = []
 
 
 def flat(held: Sequence) -> list[Placed]:

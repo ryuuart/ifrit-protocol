@@ -2510,9 +2510,16 @@ leaves follows nothing from then on, and shows what it showed while its
 **A value it cannot take** is refused when the element is stated, with the
 element, the declaration and the signal named, and so is a computed whose
 function raises. The error comes out of what asked: the paint, `tree.bounds`,
-`tree.update`. The element keeps the value it had, and the next change is
-read as any other. What a kind of the sketch's own cannot show it refuses in
+`tree.update`. The element keeps the value it had, and everything else that
+changed shows. What a kind of the sketch's own cannot show it refuses in
 `check_content`; without that a wrong value is met where the kind paints it.
+
+What was refused is tried again with whatever changes next in the tree, and
+shows once nothing is in its way, so it does not matter what mends it: that
+signal, another beside it, `placed.set` or a new description. While it is
+refused for the same reason nothing more is raised, unless the signal is
+written again. Several refused at once are raised as one error, which has
+the others in its notes.
 
 **What is not live:**
 
@@ -2669,9 +2676,9 @@ one for every row of a list.
 
 **A value it cannot take**, a function that raises, and anything in what comes
 that is refused, however deep, change nothing: the tree goes on showing the
-children it had, each still the same mounted element, and the next change is
-read as any other, one of a signal that only what was refused follows among
-them. The error comes out of what asked and names the element and
+children it had, each still the same mounted element. It is tried again as a
+refused value of an element is, and a signal that only what was refused
+follows brings that about too. The error comes out of what asked and names the element and
 the signal. A generator is refused, since it would run after the computed has
 finished and what it reads would not be followed: answer a list. A function
 that is not a computed is refused too: `box(lambda: ...)` is
