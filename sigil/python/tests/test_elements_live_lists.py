@@ -1,5 +1,7 @@
 """Lists and conditions among an element's children: which rows a change of either touches, and which element each row is."""
 
+import contextlib
+import gc
 import random
 from typing import NamedTuple
 
@@ -246,6 +248,91 @@ def test_an_item_that_holds_signals_moves_with_its_row_never_run_again():
     discs[1].x.set(5)
     tree.paint()
     assert ran == discs and tree.find(discs[1]).own["translate_x"][0] == 5
+
+
+# -- what a component made of its own -----------------------------------------------------
+
+
+def pressed(gone_for):
+    """A list of rows that each hold a signal of their own, ``b``'s written, and what has it be gone from the list a while."""
+    names, held = signal(["a", "b"]), {}
+
+    def component(name):
+        if name == "bad":
+            raise ValueError("no such row")
+        held.setdefault(name, []).append(signal(0))
+        return text(computed(lambda count=held[name][-1]: f"{name} {count()}"), **MOVING)
+
+    tree = shown(box(each(names, component), key="page"))
+    tree.update(0)
+    tree.update(2)
+    held["b"][-1].set(5)
+    names.set(gone_for)
+    return tree, names, held
+
+
+@pytest.mark.parametrize("meanwhile", [["a"], ["a", "bad"], ["bad"], ["a", ["unhashable"]]])
+def test_a_row_shown_all_along_or_still_leaving_as_it_comes_back_keeps_the_signals_its_component_made(meanwhile):
+    tree, names, held = pressed(meanwhile)
+    placed = tree.root.children[0].children[1]
+    if meanwhile == ["a"]:
+        tree.update(2.5)
+        assert placed.leaving
+    else:
+        with pytest.raises(RuntimeError, match="no such row|cannot be hashed"):
+            tree.update(2.5)
+        assert not placed.leaving
+    # Another list between, refused or not, which has no such row either.
+    names.set([*meanwhile, "c"])
+    with contextlib.suppress(RuntimeError):
+        tree.update(2.5)
+    names.set(["b", "a"])
+    tree.update(2.5)
+    assert tree.find("b") is placed and placed.shows == "b 5" and len(held["b"]) == 1
+    held["b"][0].set(6)
+    tree.paint()
+    assert placed.shows == "b 6"
+
+
+def test_a_row_whose_other_item_was_refused_is_the_one_it_was_once_the_item_is_as_before():
+    items, (component, ran) = signal([("a", 5)]), counted(lambda item: bar(height=item[1]))
+    tree = shown(box(each(items, component, key=lambda item: item[0]), key="page"))
+    items.set([("a", "nonsense")])
+    with pytest.raises(ValueError, match="'nonsense'"):
+        tree.paint()
+    ran.clear()
+    items.set([("a", 5)])
+    assert tree.bounds("a")[3] == 5 and ran == []
+
+
+@pytest.mark.parametrize("around", [lambda rows: rows, lambda rows: when(signal(True), lambda: box(rows, key="group"))])
+def test_a_row_that_comes_back_once_its_element_has_gone_starts_over_at_once(around):
+    names, shows, (component, ran) = signal(["a", "b"]), signal(True), counted(lambda name: bar())
+    rows = each(names, component)
+    tree = shown(box(computed(lambda: around(rows) if shows() else None), key="page"))
+    ran.clear()
+    gc.disable()
+    try:
+        # The first two go with all that is around them, and the second is not in the list as that returns.
+        shows.set(False)
+        tree.paint()
+        names.set(["a"])
+        shows.set(True)
+        tree.paint()
+        names.set(["a", "b"])
+        tree.paint()
+        assert ran == ["b"]
+        # Nor does an error that is held, with all it came through, have the row be there still.
+        names.set(["a", "b", "b"])
+        with pytest.raises(RuntimeError) as held:
+            tree.paint()
+        names.set(["a"])
+        tree.paint()
+        names.set(["a", "b"])
+        tree.paint()
+        assert ran == ["b", "b"] and held
+    finally:
+        gc.enable()
 
 
 # -- refused ----------------------------------------------------------------------------

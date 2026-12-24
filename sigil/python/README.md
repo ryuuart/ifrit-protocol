@@ -2735,7 +2735,10 @@ refused without a `key=`, and so are two rows of one key.
 - An item that is another under the same key runs its component again, and so
   does a change of a signal the component read. The row is the same one: its
   element stays mounted and its `transition` plays.
-- A row that comes back while it is leaving turns back.
+- A row that comes back while it is leaving turns back, and is the row it was: its
+  component is not run, so a signal that made is as it stands. So is one that was
+  on screen all along while a list without it was refused. Once a row has gone, its
+  key brings another.
 - An element that is alone in its row and states no `key` is known by the row's:
   `tree.find("Drums")` above, and its `placed.key`. Where a component answers
   several, each has only the key it states.
@@ -2766,7 +2769,8 @@ Things that move are objects that hold signals, and are the items themselves:
 level that goes from 4 to 5 runs nothing, where
 `computed(lambda: panel() if level() else None)` would make the panel anew. What
 the component answers comes and goes with its stylesheet, and turns back when it
-comes back while it is leaving. For one of two, or a component the value chooses,
+comes back while it is leaving. The component runs each time the condition comes to
+hold, then too, so what it is to remember is a signal made outside it. For one of two, or a component the value chooses,
 write the computed: `computed(lambda: day() if is_day() else night())`.
 
 **What is refused**, two rows of one key or a component that raises or answers

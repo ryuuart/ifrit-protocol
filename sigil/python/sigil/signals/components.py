@@ -23,6 +23,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Hashable, Iterable, Iterator
 from functools import partial
 from typing import Any, NamedTuple, TypeVar
+from weakref import WeakKeyDictionary
 
 from .values import Computed, Readable, _brief, _same
 
@@ -41,6 +42,8 @@ class Made(NamedTuple):
     component: Callable[..., object]
     #: For a row its key alone, in a tuple; for the list or the condition itself ``None``.
     row: tuple[Hashable] | None = None
+    #: What each place says that shows the row, from when it shows it until all it shows of it has gone.
+    shown: set[Hashable] | None = None
 
     @property
     def alike(self) -> tuple[str, tuple[Hashable] | None]:
@@ -76,7 +79,10 @@ def each(
     key. ``component`` is handed the item and runs once for each key: again
     only where the item no longer equals the one before, or where something
     the component read has changed. An item that is added runs it once, one
-    that goes or moves not at all.
+    that goes or moves not at all. One that comes back while its row is
+    still shown, as it leaves or because the list without it was refused,
+    has that row again with all its component made. Once that has gone the
+    row is a new one.
 
     Values that change and may be equal are listed by position, each read
     in a computed: ``each(range(8), lambda index: bar(computed(lambda:
@@ -93,6 +99,10 @@ def each(
         raise TypeError(f"the key of each is a function that answers what an item is known by, not {_brief.repr(key)}")
     # What the last run came to: for each key the item and its row. Taken in one step, once all of the next is known.
     rows: dict[Hashable, tuple[Item, Computed[Any]]] = {}
+    # The rows of runs before, each with its item, that are still shown: a list without them was refused, or they are on
+    # their way out. Of one key there may be several. What is shown says when it no longer is; that a row is still
+    # there says nothing, since an error holds the frames it came through, and those the rows.
+    before: WeakKeyDictionary[Computed[Any], Item] = WeakKeyDictionary()
 
     def listed() -> list[Computed[Any]]:
         nonlocal rows
@@ -101,6 +111,12 @@ def each(
             found = found()
             _check_items(found)
         present: dict[Hashable, tuple[Item, Computed[Any]]] = {}
+        returning: dict[Hashable, list[tuple[Item, Computed[Any]]]] = {}
+        for row, item in list(before.items()):
+            if row._made.shown:
+                returning.setdefault(row._made.row[0], []).append((item, row))
+            else:
+                del before[row]
         for item in found:
             known = item if key is None else key(item)
             try:
@@ -118,9 +134,18 @@ def each(
                 )
             row = rows.get(known)
             if row is None or not _same(row[0], item):
-                row = item, _computed(partial(component, item), Made("each", items, component, (known,)))
+                row = next((row for row in returning.get(known, ()) if _same(row[0], item)), None)
+                if row is None:
+                    row = item, _computed(partial(component, item), Made("each", items, component, (known,), set()))
             present[known] = row
+        # An interruption in between leaves a row among both, and those of the last run are asked first.
+        for known, row in rows.items():
+            if present.get(known) is not row and row[1]._made.shown:
+                before[row[1]] = row[0]
         rows = present
+        if before:
+            for _, row in present.values():
+                before.pop(row, None)
         return [row for _, row in present.values()]
 
     return _computed(listed, Made("each", items, component))
@@ -152,7 +177,7 @@ def when(condition: Readable[object], component: Callable[[], object]) -> Comput
         if not holds():
             row = None
         elif row is None:
-            row = _computed(component, Made("when", condition, component, (None,)))
+            row = _computed(component, Made("when", condition, component, (None,), set()))
         return row
 
     return _computed(shown, Made("when", condition, component))

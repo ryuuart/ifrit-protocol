@@ -270,7 +270,7 @@ class Tree:
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
             placed._released, placed._part, placed._past = True, None, None
-            self._unfollow(placed)
+            self._unfollow(placed, True)
             try:
                 self.layout.released(placed)
             except BaseException as problem:
@@ -552,7 +552,8 @@ class Tree:
         for stretch, source, watcher, value, items in change.openings:
             if stretch.watcher is not None and stretch.watcher is not watcher:
                 stretch.watcher.close()
-            stretch.source, stretch.watcher, stretch.value, stretch.items = source, watcher, value, items
+            stretch.show(source)
+            stretch.watcher, stretch.value, stretch.items = watcher, value, items
             stretch._leaving = False
         for placed in leaving:
             # What it follows is no longer the sketch's to keep, so it leaves as it is. Each is to be looked at should
@@ -759,13 +760,15 @@ class Tree:
                 self._heard.pop(placed, None)
                 self._taken(placed)
 
-    def _unfollow(self, placed: Placed) -> None:
-        """Has an element follow nothing any more, and nor its live children."""
+    def _unfollow(self, placed: Placed, gone: bool = False) -> None:
+        """Has an element follow nothing any more, and nor its live children, of which nothing is shown where it is ``gone``."""
         if placed._following is not None:
             self._follows_now(placed, None)
         if placed._held is not None:
             for stretch in slots.stretches(placed._held):
                 self._shut(stretch)
+                if gone:
+                    stretch.let_go()
 
     def _shut(self, stretch: Stretch) -> None:
         self._taken(stretch)
@@ -1402,7 +1405,7 @@ class Tree:
         self._offsets.discard(placed)
         self._drawing.forget(placed)
         placed._released, placed._leaving, placed._part, placed._past = True, False, None, None
-        self._unfollow(placed)
+        self._unfollow(placed, True)
         self.layout.released(placed)
         placed.parent = None
 

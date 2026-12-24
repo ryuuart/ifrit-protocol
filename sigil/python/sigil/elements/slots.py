@@ -56,6 +56,19 @@ class Stretch:
         # Whether no description holds it any longer and elements of it are still on their way out.
         self._leaving = False
 
+    def show(self, source: Signal | Computed) -> None:
+        """Has the stretch be of a source, which a row is told, as is the one it was of before."""
+        if source is not self.source:
+            self.let_go()
+            self.source = source
+            if is_row(source):
+                source._made.shown.add(self.number)
+
+    def let_go(self) -> None:
+        """Tells a row that nothing of it is shown here any more."""
+        if self.source is not None and is_row(self.source):
+            self.source._made.shown.discard(self.number)
+
 
 def flat(held: Sequence) -> list[Placed]:
     """The placed elements of a list of them and of stretches, however deep, in order."""
@@ -97,6 +110,7 @@ def without(held: Sequence, gone) -> list:
         if each.__class__ is Stretch:
             each.held = without(each.held, gone)
             if each._leaving and not each.held:
+                each.let_go()
                 continue
         elif each in gone:
             continue
