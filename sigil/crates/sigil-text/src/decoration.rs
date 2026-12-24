@@ -10,12 +10,12 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use parley::PositionedLayoutItem;
+use parley::{Language, PositionedLayoutItem};
 use sigil_core::Color;
 use sigil_picture::kurbo::{BezPath, PathSeg, Rect, flatten};
 
 use crate::unicode::{self, Orientation};
-use crate::{Fonts, Layout, Line, Paragraph, Partial, Style};
+use crate::{Fonts, Layout, Line, Paragraph, Partial, Style, TextOrientation};
 
 /// Which line a decoration is. The names are those of the values of the CSS
 /// `text-decoration-line` property.
@@ -62,6 +62,16 @@ struct Place {
     thickness: f32,
 }
 
+/// How a line runs down a column whose characters stand in its middle: by the
+/// square of the type that asked for it, not by a baseline.
+#[derive(Clone, Copy)]
+struct Beside {
+    /// The size of that type.
+    em: f32,
+    /// Whether what is under a line of the text is to the right of a column.
+    right: bool,
+}
+
 /// What asked for a line: a range of the text, and the line it is drawn.
 struct Asker {
     kind: DecorationLine,
@@ -69,6 +79,9 @@ struct Asker {
     /// The parts of the range a later span takes the line off again.
     without: Vec<Range<usize>>,
     place: Place,
+    /// None across, and in a column of text that lies on its side, which is
+    /// a line stood on end.
+    beside: Option<Beside>,
     color: Color,
     colored_by: Option<usize>,
 }
@@ -108,7 +121,7 @@ impl Paragraph {
             let first = decorations.len();
             for asker in askers.iter().filter(|asker| asker.range.start <= line.text.end && line.text.start < asker.range.end) {
                 for (start, end) in stretches(asker, taken) {
-                    let rect = bar(line, layout.vertical, asker.place, start, end);
+                    let rect = bar(line, layout.vertical, asker, start, end);
                     let one = Decoration {
                         line: index,
                         kind: asker.kind,
@@ -154,6 +167,8 @@ impl Paragraph {
                 askers.push(Asker {
                     kind,
                     place: place(kind, &style, fonts),
+                    beside: (self.writing_mode.is_vertical() && style.text_orientation != TextOrientation::Sideways)
+                        .then(|| Beside { em: style.size, right: underlines_at_the_right(&style.lang) }),
                     without: ranges(after, false).map(|(_, without)| without).collect(),
                     range,
                     color: style.color,
@@ -247,16 +262,31 @@ fn stretches(asker: &Asker, taken: &[Taken]) -> Vec<(f32, f32)> {
     stretches
 }
 
-/// The line from `start` to `end` along `line`. What is under a line that
-/// lies across is to the left of a column.
-fn bar(line: &Line, vertical: bool, place: Place, start: f32, end: f32) -> Rect {
+/// Whether a language has the line under its text at the right of a column.
+/// Japanese and Korean have, and Chinese and the rest at the left.
+fn underlines_at_the_right(lang: &str) -> bool {
+    Language::parse(lang).is_ok_and(|lang| matches!(lang.language(), "ja" | "ko"))
+}
+
+/// The line `asker` asks for from `start` to `end` along `line`.
+fn bar(line: &Line, vertical: bool, asker: &Asker, start: f32, end: f32) -> Rect {
     let (start, end, baseline) = (f64::from(start), f64::from(end), f64::from(line.baseline));
-    let (offset, thickness) = (f64::from(place.offset), f64::from(place.thickness));
-    if vertical {
-        Rect::new(baseline + offset - thickness, start, baseline + offset, end)
-    } else {
-        Rect::new(start, baseline - offset, end, baseline - offset + thickness)
-    }
+    let (offset, thickness) = (f64::from(asker.place.offset), f64::from(asker.place.thickness));
+    let left = match (asker.beside, asker.kind) {
+        _ if !vertical => return Rect::new(start, baseline - offset, end, baseline - offset + thickness),
+        // What is under a line stood on end is to the left of it.
+        (None, _) => baseline + offset - thickness,
+        (Some(beside), kind) => {
+            let middle = f64::from(line.left) + f64::from(line.width) / 2.0;
+            let half = f64::from(beside.em) / 2.0;
+            match kind {
+                DecorationLine::LineThrough => middle - thickness / 2.0,
+                DecorationLine::Underline if beside.right => middle + half,
+                DecorationLine::Underline => middle - half - thickness,
+            }
+        }
+    };
+    Rect::new(left, start, left + thickness, end)
 }
 
 /// Whether `next` is more of the line `before` is: at the same height, as
@@ -555,20 +585,63 @@ mod tests {
             ..Paragraph::new("中ab中 ", underlined())
         });
         assert!(layout.runs.len() > 2);
-        let baseline = f64::from(layout.lines[0].baseline);
+        // The column is twelve thick, and the characters' squares ten.
+        let middle = f64::from(layout.lines[0].left + layout.lines[0].width / 2.0);
         let [one] = &layout.decorations[..] else {
             panic!("{:?}", layout.decorations);
         };
         assert!(near(one.rect.y0, 0.0) && near(one.rect.y1, 32.0), "{:?}", one.rect);
-        assert!(near(one.rect.x1, baseline - 10.0 / 18.0) && near(one.rect.width(), 10.0 / 18.0), "{:?}", one.rect);
+        assert!(near(one.rect.x1, middle - 5.0) && near(one.rect.width(), 10.0 / 18.0), "{:?}", one.rect);
         assert_eq!(one.bars, [one.rect]);
         // A letter that lies on its side breaks it as it does across.
-        let lying = set(&Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new("aga", underlined()) });
+        let sideways = Style { text_orientation: TextOrientation::Sideways, ..underlined() };
+        let lying = set(&Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new("aga", sideways) });
         assert_eq!(lying.decorations[0].bars.len(), 2);
+        assert!(near(lying.decorations[0].rect.x1, f64::from(lying.lines[0].baseline) - 10.0 / 18.0));
         // Letters stood upright by hand are on the one line too.
         let mut upright = Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new("中a中", underlined()) };
         upright.style.text_orientation = crate::TextOrientation::Upright;
         assert_eq!(set(&upright).decorations.len(), 1);
+    }
+
+    #[test]
+    fn the_language_says_which_side_of_a_column_a_line_is_on() {
+        let across = |lang: &str, strikethrough, text_orientation| {
+            let style = Style { lang: lang.into(), strikethrough, underline: !strikethrough, text_orientation, ..underlined() };
+            let layout = set(&Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new("中あ", style) });
+            let middle = f64::from(layout.lines[0].left + layout.lines[0].width / 2.0);
+            let rect = layout.decorations[0].rect;
+            (rect.x0 - middle, rect.x1 - middle)
+        };
+        let thickness = 10.0 / 18.0;
+        let is = |(from, to): (f64, f64), left: f64| near(from, left) && near(to, left + thickness);
+        for lang in ["ja", "ko", "ja-JP"] {
+            assert!(is(across(lang, false, TextOrientation::Mixed), 5.0), "{lang}");
+            assert!(is(across(lang, false, TextOrientation::Upright), 5.0), "{lang}");
+        }
+        for lang in ["zh", "zh-Hant", "en", ""] {
+            assert!(is(across(lang, false, TextOrientation::Mixed), -5.0 - thickness), "{lang}");
+        }
+        // A line through the text is in the middle of it either way, and text
+        // laid on its side has both where they are across.
+        assert!(is(across("ja", true, TextOrientation::Mixed), -thickness / 2.0));
+        let (from, _) = across("ja", false, TextOrientation::Sideways);
+        assert!(from < 0.0 && from > -5.0, "{from}");
+    }
+
+    #[test]
+    fn a_span_in_another_size_or_language_has_its_line_by_its_own_square() {
+        let japanese = Partial { lang: Some("ja".into()), size: Some(20.0), ..under() };
+        let own = Paragraph {
+            writing_mode: WritingMode::VerticalRl,
+            spans: vec![span(3..6, japanese)],
+            ..Paragraph::new("中中中", underlined())
+        };
+        let layout = set(&own);
+        let middle = f64::from(layout.lines[0].left + layout.lines[0].width / 2.0);
+        let sides: Vec<f64> = layout.decorations.iter().map(|one| one.rect.x0 - middle).collect();
+        assert_eq!(sides.len(), 2, "{sides:?}");
+        assert!(near(sides[0], -5.0 - 10.0 / 18.0) && near(sides[1], 10.0), "{sides:?}");
     }
 
     #[test]

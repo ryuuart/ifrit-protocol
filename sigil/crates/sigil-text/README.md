@@ -163,8 +163,15 @@ line under it, and that within it has. An underline is broken round the ink of
 the letters that reach into it, with as much room left as the line is thick, as
 the CSS `text-decoration-skip-ink` property has it by default. Characters
 that stand upright in a column, such as Han characters and kana, do not break
-one wherever they stand, and nothing breaks a line through. In a column the
-line under the text is to its left.
+one wherever they stand, and nothing breaks a line through.
+
+Down a column a line is by the square of the type that asked for it, centred
+in the column, and not by a baseline: an underline runs along the outside of
+the square, at its right where the text's `lang` is Japanese or Korean and at
+its left for Chinese and every other, and a line through the text runs down the
+middle. Text that lies on its side from end to end
+(`TextOrientation::Sideways`) has both where a line across does, turned with
+it.
 
 ## What a family has no face for
 
@@ -434,8 +441,9 @@ crate's `src/installed.rs`.
 - Decorations are drawn with whole lines only: glyphs placed one by one
   carry no underline.
 - An underline is always broken for the letters that reach into it: nothing
-  asks for one that runs through them. Its thickness, its height, its colour
-  and its style cannot be stated either, and there is no line over a text.
+  asks for one that runs through them. Its thickness, its height, its colour,
+  its style and the side of a column it is on cannot be stated either, and
+  there is no line over a text.
 - A span within an underlined text that says `false` takes the line off, where
   on the web a line runs on through whatever is within what asked for it.
 - A span that starts or ends inside a character is not applied, and is
