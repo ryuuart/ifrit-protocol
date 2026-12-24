@@ -155,6 +155,34 @@ def test_a_guest_that_masks_an_element_is_a_mask_as_far_as_its_own_size():
     assert shown.pixel(35, 15) == BLUE and shown.pixel(45, 15) == shown.pixel(35, 25) == WHITE
 
 
+def multiplying_graphics(width):
+    guest = Graphics(20, 20)
+    guest.no_stroke()
+    guest.fill("#ffff00")
+    with guest.layer(blend="multiply"):
+        guest.rect(0, 0, width, 20)
+    return guest
+
+
+def multiplying_tree(width):
+    guest = Tree(20, 20)
+    guest.render(box(width=width, height=20, flex_shrink=0, fill="#ffff00", blend="multiply"))
+    return guest
+
+
+@pytest.mark.parametrize("made", [multiplying_graphics, multiplying_tree])
+def test_what_a_guest_blends_meets_nothing_beneath_the_guest_whether_or_not_it_runs_past_its_size(made):
+    for width in (19, 20, 21, 40):
+        tree = Tree(40, 20, fill="#00ffff")
+        tree.render(image(made(width), width=20, height=20))
+        page = Page(40, 20, stylesheet="body { margin: 0; background: #00ffff }")
+        page.render(page_image(made(width), display="block"))
+        page.update()
+        for surface in (tree, page):
+            shown = render_cpu(surface.paint(), 40, 20)
+            assert (shown.pixel(10, 10), shown.pixel(30, 10)) == ((255, 255, 0, 255), (0, 255, 255, 255))
+
+
 def test_a_guest_that_stays_within_its_size_is_drawn_with_no_layer_round_it():
     guest = Graphics(40, 20)
     guest.clear("red")

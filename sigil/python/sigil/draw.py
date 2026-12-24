@@ -640,15 +640,19 @@ class Graphics:
     def _stretch(self, picture: Picture, natural: tuple[float, float], width: float, height: float) -> None:
         """Draws the picture of a maker ``natural`` in size over ``width`` by ``height``, the pen moved and scaled to it.
 
-        A maker's surface ends at its size, so nothing it drew past that
-        shows; one that drew nothing there is drawn with no layer round it.
+        A maker's surface is its own and ends at its size, so nothing it
+        drew past that shows, and what it blends meets what it drew itself
+        and nothing beneath it. One that neither runs over nor blends
+        with what lies outside it is drawn with no layer round it.
         """
         across, down = natural
         if across <= 0.0 or down <= 0.0:
             return
         self.scale(width / across, height / down)
         ink = picture.ink_bounds()
-        if ink is None or (ink[0] >= 0.0 and ink[1] >= 0.0 and ink[2] <= across and ink[3] <= down):
+        within = ink is None or (ink[0] >= 0.0 and ink[1] >= 0.0 and ink[2] <= across and ink[3] <= down)
+        # One a texture of it could stand for reads nothing of what is beneath it.
+        if within and picture.alone(1.0) is not None:
             self.draw(picture)
         else:
             with self.layer(clip=Path.rect(0.0, 0.0, across, down)):
