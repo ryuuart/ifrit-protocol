@@ -390,7 +390,7 @@ def test_a_box_stated_as_it_was_is_not_laid_out_again():
     assert tree.bounds("a") == (12, 4, 8, 8)
 
 
-def test_a_change_refused_part_way_leaves_the_box_as_it_was_described():
+def test_a_change_that_is_refused_leaves_the_box_as_it_was_described():
     class Refusing:
         """The boxes of a layout, which refuse one of the calls that change a style."""
 
@@ -400,17 +400,11 @@ def test_a_change_refused_part_way_leaves_the_box_as_it_was_described():
         def __getattr__(self, name):
             return getattr(self.boxes, name)
 
-        def change(self, change, *given):
+        def give(self, *given):
             self.accepted -= 1
             if self.accepted == -1:
                 raise ValueError("refused")
-            change(*given)
-
-        def set(self, *given):
-            self.change(self.boxes.set, *given)
-
-        def reset(self, *given):
-            self.change(self.boxes.reset, *given)
+            self.boxes.give(*given)
 
     def described(**stated):
         return box(cell("a"), key="held", **stated)
@@ -437,7 +431,8 @@ def test_a_change_refused_part_way_leaves_the_box_as_it_was_described():
                 fresh = Tree(120, 80)
                 fresh.render(described(**stated))
                 assert shown(tree, "held", "a") == shown(fresh, "held", "a"), (changed, accepted, stated)
-        assert accepted > 1 and not refused
+        # A box is given all it states in one call, so it is never left with a part of it.
+        assert accepted == 1 and not refused
 
 
 HAN = "'Sigil Instrument Han Sans', 'Sigil Instrument Sans'"
