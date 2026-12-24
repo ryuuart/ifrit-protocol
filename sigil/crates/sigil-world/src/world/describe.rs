@@ -26,7 +26,7 @@ use crate::scene::{self, Alpha, Light, Scene, Tonemap};
 
 mod refusals;
 
-use refusals::{check_depth, check_light, check_material, check_mesh};
+use refusals::{check_depth, check_lights, check_material, check_mesh};
 
 pub(super) struct Placed {
     entity: Entity,
@@ -87,9 +87,7 @@ impl World {
             return Err(Error::new(format!("a scene's exposure is more than 0, not {}", scene.exposure)));
         }
         check_depth(&scene.camera)?;
-        for (index, light) in scene.lights.iter().enumerate() {
-            check_light(light, index + 1)?;
-        }
+        check_lights(&scene.lights)?;
         let before = self.described.as_ref();
         let world = self.apps.main.world_mut();
 

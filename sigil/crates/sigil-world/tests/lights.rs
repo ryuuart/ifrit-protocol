@@ -517,3 +517,19 @@ fn a_rectangles_width_runs_level_however_nearly_straight_down_it_faces() {
         assert!(up > 2 * across && across > 8, "leaning {lean} it is {across} across and {up} up");
     }
 }
+
+#[test]
+fn more_suns_than_can_be_drawn_are_refused() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let suns = |count: usize| {
+        let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+        let illuminance = 0.5 * WHITE * PI / count as f32;
+        scene.lights = vec![Light::Directional { direction: [0.0, 0.0, -1.0], color: Color::WHITE, illuminance, shadows: false }; count];
+        scene
+    };
+    let shown = bright(&world.render(&suns(10)).unwrap(), 32, 32);
+    assert!((shown - 0.5).abs() < 0.02, "ten suns show {shown}");
+    let refused = world.render(&suns(11)).unwrap_err().to_string();
+    assert!(refused.contains("11 suns") && refused.contains("10"), "{refused}");
+}

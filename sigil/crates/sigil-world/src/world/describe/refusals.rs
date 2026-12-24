@@ -1,5 +1,6 @@
 //! What a scene is refused for before any of it is shown.
 
+use bevy::pbr::MAX_DIRECTIONAL_LIGHTS;
 use sigil_core::{Error, Result};
 
 use crate::scene::{self, Light};
@@ -93,8 +94,20 @@ pub(super) fn check_material(material: &scene::Material, key: &str) -> Result<()
     Ok(())
 }
 
+/// Refuses lights the renderer would leave out, and one whose own size is
+/// none.
+pub(super) fn check_lights(lights: &[Light]) -> Result<()> {
+    let suns = lights.iter().filter(|light| matches!(light, Light::Directional { .. })).count();
+    if suns > MAX_DIRECTIONAL_LIGHTS {
+        return Err(Error::new(format!(
+            "the scene has {suns} suns, lights that come from one direction: it can have {MAX_DIRECTIONAL_LIGHTS}"
+        )));
+    }
+    lights.iter().enumerate().try_for_each(|(index, light)| check_light(light, index + 1))
+}
+
 /// Refuses a light, the `place`th of its scene, whose own size is none.
-pub(super) fn check_light(light: &Light, place: usize) -> Result<()> {
+fn check_light(light: &Light, place: usize) -> Result<()> {
     match *light {
         Light::Directional { .. } => Ok(()),
         Light::Point { radius, .. } | Light::Spot { radius, .. } => {
