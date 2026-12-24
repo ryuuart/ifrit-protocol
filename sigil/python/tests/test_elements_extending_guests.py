@@ -321,7 +321,7 @@ LEVELED = {
     "a fill": lambda level: box(width=40, height=40, background=level("red", "blue")),
     "a fill in a list": lambda level: box(width=40, height=40, background=[level("red", "blue"), "transparent"]),
     "a shape": lambda level: box(width=40, height=40, background="blue",
-                                 shape=level(Path.circle(10, 10, 5), Path.rect(0, 0, 30, 30))),
+                                 border_shape=level(Path.circle(10, 10, 5), Path.rect(0, 0, 30, 30))),
     "a fill beside a transition": lambda level: box(width=40, height=40, background=level("red", "blue"),
                                                     transition="opacity 1s"),
     "a fill over a rule's": lambda level: box(width=40, height=40, classes="dim", background=level("red", "blue")),
@@ -417,7 +417,7 @@ def test_a_function_that_cannot_be_hashed_is_asked_again_whatever_it_reaches_the
 
 def test_a_shape_fitted_to_a_box_that_is_written_anew_is_the_one_before_until_its_path_is_changed():
     def described(make, path):
-        return box(square(background="blue", shape=make(path)), stylesheet=rule(".x", shape=make(path)))
+        return box(square(background="blue", border_shape=make(path)), stylesheet=rule(".x", border_shape=make(path)))
 
     for make in (contain, inscribed, lambda path: contain(path, view_box=(0, 0, 10, 10))):
         path = Path.polygon([(0, 0), (10, 0), (10, 10)])

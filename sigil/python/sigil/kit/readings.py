@@ -54,8 +54,8 @@ def gauge(share: float, reading: Any = None, *, start: float | str = "-225deg", 
     start, stop = read_angle("start", start), read_angle("stop", stop)
     reached = _share(share)
     return piece("gauge", (
-        box(classes="track arc", shape=_band(start, stop, inner)),
-        box(classes="bar arc", shape=_band(start, start + (stop - start) * reached, inner), **_filled(bar))
+        box(classes="track arc", border_shape=_band(start, stop, inner)),
+        box(classes="bar arc", border_shape=_band(start, start + (stop - start) * reached, inner), **_filled(bar))
         if reached > 0 else None,
         text(reading, classes="output") if reading is not None else None,
     ), declared)

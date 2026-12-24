@@ -295,7 +295,7 @@ def test_what_no_shape_can_be_is_refused_by_name():
 def test_an_element_takes_a_shape_and_a_layer_is_cut_to_one():
     def outline(shape):
         tree = Tree(200, 100)
-        tree.render(box(key="it", width=200, height=100, background="white", shape=shape))
+        tree.render(box(key="it", width=200, height=100, background="white", border_shape=shape))
         return tree.find("it").outline
 
     # A path is stretched over the box, an inset is written for it, and a

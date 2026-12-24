@@ -23,7 +23,7 @@ order. A step whose ``paints_children`` is true paints what the element
 holds in a way of its own, and stands for :func:`children`.
 
 Every part of :func:`box` follows the element's outline, which is its box
-with the corners rounded unless the element declares a ``shape``. The
+with the corners rounded unless the element declares a ``border_shape``. The
 parts are steps of their own too, each given what it paints, so a
 ``paint`` list states them one by one, puts a step of the author's
 between them, or hands one of them another shape: :func:`shadow`,
@@ -158,7 +158,7 @@ def _cut(placed: Placed) -> _native.Path:
     :data:`_REACHES` says in the other.
     """
     across, down = clips(placed)
-    if "shape" in placed.own and across and down:
+    if "border_shape" in placed.own and across and down:
         return outlines.of(placed)
     _, _, width, height = placed.bounds
     top, right, bottom, left = placed.border
@@ -196,7 +196,7 @@ def content_outline(placed: Placed) -> _native.Path:
     as the box's corners reach in. An element that declares a shape cuts
     its content to that shape.
     """
-    if "shape" in placed.own:
+    if "border_shape" in placed.own:
         return outlines.of(placed)
     _, _, width, height = placed.bounds
     x, y, inner_width, inner_height = placed.inner
@@ -462,7 +462,7 @@ def _named(steps: tuple) -> tuple:
 
 def _boxed(placed: Placed, shape) -> bool:
     """Whether the outline a part follows is the element's box."""
-    return shape is None and "shape" not in placed.own
+    return shape is None and "border_shape" not in placed.own
 
 
 # How fills meet where nothing says.

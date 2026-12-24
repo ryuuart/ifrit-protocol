@@ -70,7 +70,7 @@ __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TAKEN", "TE
 #: shadows it casts, the strokes along its edge and the outline round it,
 #: and the shape all of those follow in place of the box.
 BOX = frozenset({"background", "background_blend_mode", "border_radius", "corner_shape", "box_shadow",
-                 "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
+                 "border_shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
 
 #: The declarations that say how an element and everything in it meet what
 #: is beneath them, as one group: faded, blended, blurred, filtered, masked.
@@ -363,7 +363,7 @@ READ = {
     **stroke.READ,
     "border_radius": _radii,
     "corner_shape": outline.corner_shape,
-    "shape": outline.shape,
+    "border_shape": outline.shape,
     "box_shadow": shadow.box_shadows,
     "text_shadow": shadow.text_shadows,
     **lettering.READ,

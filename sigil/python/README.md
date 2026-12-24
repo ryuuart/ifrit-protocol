@@ -925,8 +925,8 @@ Keyword arguments are declarations, of three groups:
   `background_blend_mode`, below; `border_color`, any of those but a fill
   laid against the box, and `border_style`, with `border_width`; `outline`
   and `stroke` with what goes with each, below; `border_radius`, and
-  `corner_shape`, below; `box_shadow`; and `shape`, the outline all of those
-  follow in place of the box. The group it makes with what is in it:
+  `corner_shape`, below; `box_shadow`; and `border_shape`, the outline all
+  of those follow in place of the box. The group it makes with what is in it:
   `opacity` fades them as one, from 0 to 1, a number beyond either read as
   that end, as CSS reads it; `mix_blend_mode` names how they meet what is
   beneath, by the names `Graphics.layer` takes, `blur` blurs them by a
@@ -1087,10 +1087,10 @@ surface (a `:root`, a `box` or a `*` rule alike) is what a rem is times.
 
 What an element reads when it is written, a rule reads when it is
 written: a `font_size`, a spacing, an `opacity`, a colour, a
-`mix_blend_mode`, a shadow, a transform, a `shape` or any type that is wrong
-is refused by `rule`, naming the selector. A layout setting is the layout's
-to read, so one a rule states is refused when the tree is rendered, by the
-layout, naming the selector. What an
+`mix_blend_mode`, a shadow, a transform, a `border_shape` or any type that
+is wrong is refused by `rule`, naming the selector. A layout setting is the
+layout's to read, so one a rule states is refused when the tree is rendered,
+by the layout, naming the selector. What an
 element is given beside its declarations (`key`, `paint`, `content`,
 `options`, `layout`, `classes`, `stylesheet` and its children) is refused by
 `rule`, saying what it is. The arguments of `text(...)` that say how it is
@@ -1337,10 +1337,10 @@ shadows, the strokes and what `overflow` cuts all follow it, with a
 corner_shape="bevel square", border_width=2, border_color="#f1ead9")`.
 
 An element's outline is its box with the corners rounded, until it
-declares a `shape`. Its background, border and shadows then follow the shape,
-an image it shows is cut to it, and so is what it holds where `overflow`
-cuts. A shape is a `sigil.Path`, stretched until its own bounds lie on
-the box, so a path written at any size and in any place is the shape of
+declares a `border_shape`. Its background, border and shadows then follow
+the shape, an image it shows is cut to it, and so is what it holds where
+`overflow` cuts. A shape is a `sigil.Path`, stretched until its own bounds
+lie on the box, so a path written at any size and in any place is the shape of
 a box of any size. For an outline that is more than a stretch it is a
 function of the box's width and height that answers the path, written
 from the box's top left corner, and like a fill's function it answers
@@ -1348,9 +1348,9 @@ from those two alone. `placed.outline` is the outline as a path,
 whichever way it was said.
 
 ```python
-image(portrait, width=96, height=96, shape=Path.circle(0, 0, 1))       # a circle, stretched over the box
+image(portrait, width=96, height=96, border_shape=Path.circle(0, 0, 1))    # a circle, stretched over the box
 box(text("7"), width=96, height=96, background="#c8743a", border_width=3, border_color="#f1ead9",
-    box_shadow=Shadow(0, 4, 12), shape=lambda width, height: star(width, height))
+    box_shadow=Shadow(0, 4, 12), border_shape=lambda width, height: star(width, height))
 ```
 
 `filter` is CSS's: the element and all it holds, filtered as one picture.
@@ -1489,16 +1489,16 @@ box(image(portrait, float="left", width=120, margin=(0, 12, 6, 0), shape_outside
 A float is one in any box whose children stack downward, `box(...)`
 among them, and in a row or a grid is a child like the rest. The text
 keeps clear of its margin box, or of what `shape_outside` states: the name
-of a box, `"border-box"` following its rounded corners or its `shape`; one
-of CSS's `circle()`, `ellipse()`, `inset()` and `polygon()`; or a path or a
-function of the width and height, as `shape` takes. `shape_margin` is room
-round that, and neither reaches past the margins of a float. An element
-out of the flow is run round where it states `wrap_flow`, the word of the
-CSS Exclusions draft: `"both"` sides of it, only its `"start"` or its
-`"end"`, or `"clear"` for neither. It reaches every text in its containing
-block that it stands over, so moving it by `left` and `top` parts the lines
-as it goes; an offset or a transform moves only where it is painted. On an
-element in the flow it says nothing.
+of a box, `"border-box"` following its rounded corners or its
+`border_shape`; one of CSS's `circle()`, `ellipse()`, `inset()` and
+`polygon()`; or a path or a function of the width and height, as
+`border_shape` takes. `shape_margin` is room round that, and neither reaches
+past the margins of a float. An element out of the flow is run round where
+it states `wrap_flow`, the word of the CSS Exclusions draft: `"both"` sides
+of it, only its `"start"` or its `"end"`, or `"clear"` for neither. It
+reaches every text in its containing block that it stands over, so moving it
+by `left` and `top` parts the lines as it goes; an offset or a transform
+moves only where it is painted. On an element in the flow it says nothing.
 
 `column_count` and `column_width` set a text in columns, `column_gap`
 apart, with a `column_rule` such as `"1px solid #ccc"` between them. They
@@ -1678,22 +1678,22 @@ pixels; something within it blends with what lies beneath the part (an
 element in it with a `mix_blend_mode` other than `"normal"` that no element
 between them groups apart, by an `opacity`, a `blur` or an `overflow` cut);
 something within it has a `blur` (a `text_shadow` that blurs and the
-shadow of an element with a `shape` among them) and it lies partly off the
-surface or something within it mixes colours by its `mix_blend_mode`; with its
-texture more than three would lie over one place of it, one that holds
-such a blur counting as two; it shows a composition; or it is so small
-that drawing it costs less than showing a texture, about what ten glyphs
-of text cost. Where a part is not shown whole for what it holds, for its
-size, or for a blur cut by the surface's edge, the parts it holds are shown
-by the same rules, each from the paint after it was first found as it was
-before. That is done once the element has stood on whole pixels for two frames, and only where what of
-it lies on the surface costs more to draw than painting each of the things
-it holds, so a long list scrolled by is painted from its one recording.
-Its own `opacity` and `blur`, and the cuts of what holds it, stand around
-the texture as they stand around the recording. An element with a
-`filter`, a `mask_image` or a `backdrop_filter`, and one whose steps paint
-what it holds, is shown whole or not at all: nothing it holds is shown from
-a texture of its own.
+shadow of an element with a `border_shape` among them) and it lies partly
+off the surface or something within it mixes colours by its
+`mix_blend_mode`; with its texture more than three would lie over one place
+of it, one that holds such a blur counting as two; it shows a composition;
+or it is so small that drawing it costs less than showing a texture, about
+what ten glyphs of text cost. Where a part is not shown whole for what it
+holds, for its size, or for a blur cut by the surface's edge, the parts it
+holds are shown by the same rules, each from the paint after it was first
+found as it was before. That is done once the element has stood on whole
+pixels for two frames, and only where what of it lies on the surface costs
+more to draw than painting each of the things it holds, so a long list
+scrolled by is painted from its one recording. Its own `opacity` and `blur`,
+and the cuts of what holds it, stand around the texture as they stand around
+the recording. An element with a `filter`, a `mask_image` or a
+`backdrop_filter`, and one whose steps paint what it holds, is shown whole
+or not at all: nothing it holds is shown from a texture of its own.
 
 Making a texture costs what showing it saves over many frames, so a part
 becomes one only after it was painted from its recording where it could
@@ -2387,8 +2387,8 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
 **What is not live:**
 
 - *A function given for a value.* `background=lambda width, height: ...` is
-  a paint worked out from the box's size, as a `shape` may be, and a text's
-  `move` is asked how each piece is drawn. None is run again because
+  a paint worked out from the box's size, as a `border_shape` may be, and a
+  text's `move` is asked how each piece is drawn. None is run again because
   something it read has changed. Wrap what is to be followed:
   `background=computed(lambda: ...)`. A step of `paint=` is not given for a
   value: it is run at every painting of the tree, so one that calls a signal
@@ -3614,12 +3614,12 @@ birds, drops and threads so.
 ## Shapes: `sigil.shapes`
 
 Each function answers a `sigil.Path`, which the pen draws with
-`graphics.path`, an element takes as its `shape` and a layer takes as its
-`clip`. It is imported from the package: `from sigil import shapes`.
+`graphics.path`, an element takes as its `border_shape` and a layer takes as
+its `clip`. It is imported from the package: `from sigil import shapes`.
 
 ```python
-graphics.path(shapes.star(5, x=200, y=120, radius=80))                 # the pen says where and how large
-box(width=96, height=96, background="#c8743a", shape=shapes.star(5))         # an element stretches it over its box
+graphics.path(shapes.star(5, x=200, y=120, radius=80))                     # the pen says where and how large
+box(width=96, height=96, background="#c8743a", border_shape=shapes.star(5))  # an element stretches it over its box
 ```
 
 CSS's basic shapes come first: `circle`, `ellipse`, `polygon`, and three
@@ -3676,21 +3676,22 @@ frame is a new shape each frame, and what holds it is painted again. What
 `parallelogram`, `rounded`, `inscribed` and `contain` answer is equal
 whenever it is made of the same values, and may be written in `draw`.
 
-A path given as a `shape` is stretched until its own bounds lie on the box.
-`inscribed(path)` lays it by the circle it is written about instead, the
-one of radius 1 round the origin: the circle touches the box's nearer
-sides, so a sector, an arc or a star of five points keeps its place on it.
-`distance=` stands it in from the sides, and `object_fit=` is `"contain"`,
-`"cover"` or `"fill"`. `contain(path)` holds a path to its proportions by its
-own bounds, or by any other `view_box`, as SVG writes one.
+A path given as a `border_shape` is stretched until its own bounds lie on
+the box. `inscribed(path)` lays it by the circle it is written about
+instead, the one of radius 1 round the origin: the circle touches the box's
+nearer sides, so a sector, an arc or a star of five points keeps its place
+on it. `distance=` stands it in from the sides, and `object_fit=` is
+`"contain"`, `"cover"` or `"fill"`. `contain(path)` holds a path to its
+proportions by its own bounds, or by any other `view_box`, as SVG writes one.
 
 ```python
 PLATE = functools.partial(shapes.inset, corner_radius=14, corner_shape="bevel")
 
-box(text("Armed"), padding=16, background="#203040", shape=PLATE)
+box(text("Armed"), padding=16, background="#203040", border_shape=PLATE)
 box(width=120, height=80, background="#8bd0bd",
-    shape=shapes.inscribed(shapes.sector(start=2.4, stop=7, inner=0.8)))
-box(width=96, height=96, background="#8bd0bd", shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
+    border_shape=shapes.inscribed(shapes.sector(start=2.4, stop=7, inner=0.8)))
+box(width=96, height=96, background="#8bd0bd",
+    border_shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
 ```
 
 ## Brushes: `sigil.brush`

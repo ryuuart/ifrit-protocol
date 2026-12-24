@@ -693,7 +693,7 @@ class _Image(Kind):
     def cut(placed: Placed) -> bool:
         """Whether the room the source is shown in is more than a plain rectangle: rounded, or a shape."""
         own = placed.own
-        return bool(own.get("border_radius")) or "shape" in own
+        return bool(own.get("border_radius")) or "border_shape" in own
 
     @staticmethod
     def _draw(graphics, made, natural, x, y, width, height, image_rendering):

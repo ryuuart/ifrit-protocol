@@ -5,8 +5,8 @@ That is the element's box with its margins, unless it states a
 with its corners rounded, by name; one of CSS's basic shapes as text,
 ``circle()``, ``ellipse()``, ``inset()`` or ``polygon()``, measured
 against the box with its margins or the box named after it; or a path or
-a function of the box's width and height, as ``shape`` takes, laid on the
-element's border box. ``shape_margin`` keeps that much more clear all
+a function of the box's width and height, as ``border_shape`` takes, laid on
+the element's border box. ``shape_margin`` keeps that much more clear all
 round a stated shape.
 
 Beside a float text runs on one side only, so what the shape leaves open

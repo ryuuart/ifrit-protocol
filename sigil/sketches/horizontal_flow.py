@@ -69,9 +69,9 @@ class HorizontalFlow:
             text("one exclusion rule · a shape in the measure · an ornament at the opening", classes="subtitle"),
             panel(42, "FLOW AROUND A SHAPE", "the line divides left and right, then becomes whole", ACROSS,
                   box(text("FLOW", font_family=SANS, font_size=14, letter_spacing=1.2), classes="ornament",
-                      shape=MEDALLION, background=GOLD, left=139, top=74, width=STAR, height=STAR)),
+                      border_shape=MEDALLION, background=GOLD, left=139, top=74, width=STAR, height=STAR)),
             panel(562, "ORNAMENTED DROP CAP", "a caller-built element supplies the painted outline", OPENED,
-                  box(text("H", font_size=50, color=PAPER), classes="ornament", shape=SEAL,
+                  box(text("H", font_size=50, color=PAPER), classes="ornament", border_shape=SEAL,
                       background=CINNABAR, left=0, top=0, width=INITIAL[0], height=INITIAL[1])),
         ))
 

@@ -115,11 +115,11 @@ def cell(call, note, wide=False):
     shape, words = call(), kit.source(call)
     if wide:
         words += " · wide box"
-        shown = [box(box(background=BODY, shape=shape, width="100%", height="100%"), stroke=LINE, stroke_width=1,
+        shown = [box(box(background=BODY, border_shape=shape, width="100%", height="100%"), stroke=LINE, stroke_width=1,
                      position="absolute", left=8, bottom=8, width=CELL - 16, height=60)]
     else:
         shape = inscribed(shape)
-        shown = [box(position="absolute", left=left, bottom=8, width=side, height=side, shape=shape,
+        shown = [box(position="absolute", left=left, bottom=8, width=side, height=side, border_shape=shape,
                      background=BODY if shape(side, side).is_closed() else None, stroke=LINE, stroke_width=1.4)
                  for side, left in ((LARGE, 8), (SMALL, LARGE + 22))]
     return box(kit.well(*shown), text(words, classes="label"), text(note, classes="caption"), width=CELL, min_width=0)

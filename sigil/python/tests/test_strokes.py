@@ -120,15 +120,15 @@ def test_the_styles_of_a_border_are_drawn_as_css_draws_them():
 
 def test_a_border_round_a_shape_has_every_style_and_is_alike_all_the_way():
     def ring(style):
-        at = shown(box(width=40, height=40, shape=ROUND, border=(9, style, "#ff0000")))
+        at = shown(box(width=40, height=40, border_shape=ROUND, border=(9, style, "#ff0000")))
         return at((30, 11), (30, 14), (30, 17), (30, 21), (30, 8))
     assert ring("solid") == [RED, RED, RED, BLACK, BLACK]
     assert ring("double") == [RED, BLACK, RED, BLACK, BLACK]
     # The outline of a circle is stretched from where its path starts, at its right: a dot stands there.
-    at = shown(box(width=40, height=40, shape=ROUND, border=(6, "dotted", "#ff0000")))
+    at = shown(box(width=40, height=40, border_shape=ROUND, border=(6, "dotted", "#ff0000")))
     assert at((46, 30), (51, 30), (42, 30)) == [RED, BLACK, BLACK]
     with pytest.raises(ValueError, match="one colour and one style on every side"):
-        shown(box(width=40, height=40, shape=ROUND, border=(6, "dotted"), border_top_style="solid"))
+        shown(box(width=40, height=40, border_shape=ROUND, border=(6, "dotted"), border_top_style="solid"))
 
 
 # -- outlines -----------------------------------------------------------------
@@ -152,7 +152,7 @@ def test_an_outline_takes_no_room_and_lies_over_everything_the_element_holds():
     assert shown(box(width=40, height=40, outline_style="solid"), color="#00ff00")((8, 30)) == [GREEN]
 
     # Round a shape it stands the same way off.
-    at = shown(box(width=20, height=20, shape=ROUND, outline="4px solid #ff0000", outline_offset=4), padding=20)
+    at = shown(box(width=20, height=20, border_shape=ROUND, outline="4px solid #ff0000", outline_offset=4), padding=20)
     assert at((30, 14), (30, 18), (30, 22), (14, 14), (22, 22)) == [RED, BLACK, BLACK, BLACK, BLACK]
 
 
@@ -164,7 +164,7 @@ def test_a_stroke_lies_inside_on_or_outside_the_outline_of_a_box_and_of_a_shape(
     drawn = {"inside": [BLACK, BLACK, RED, RED], "center": [BLACK, RED, RED, BLACK],
              "outside": [RED, RED, BLACK, BLACK]}
     for alignment, colours in drawn.items():
-        for shape in ({}, {"border_radius": 2}, {"border_radius": 20}, {"shape": ROUND}):
+        for shape in ({}, {"border_radius": 2}, {"border_radius": 20}, {"border_shape": ROUND}):
             at = shown(box(width=40, height=40, stroke="#ff0000", stroke_width=6, stroke_alignment=alignment, **shape))
             assert at(*across) == colours, (alignment, shape)
     # It takes no room, and one with no room left inside covers the box and nothing past it.
@@ -188,7 +188,7 @@ def test_a_part_of_the_way_round_is_drawn_from_the_left_end_of_the_top_clockwise
     square = lambda width, height: Path.rect(0, 0, width, height)
     for (start, end), colours in table.items():
         for shape in (None, square):
-            stated = {} if shape is None else {"shape": shape}
+            stated = {} if shape is None else {"border_shape": shape}
             at = shown(box(width=40, height=40, stroke="#ff0000", stroke_width=4, stroke_start=start, stroke_end=end,
                            **stated))
             assert at(*sides) == colours, (start, end, shape)
@@ -202,7 +202,7 @@ def test_a_part_of_the_way_round_is_drawn_from_the_left_end_of_the_top_clockwise
         made.extend(Path.line(0, height, width, height))
         return made
 
-    at = shown(box(width=40, height=40, shape=two, stroke="#ff0000", stroke_width=4, stroke_end=0.75))
+    at = shown(box(width=40, height=40, border_shape=two, stroke="#ff0000", stroke_width=4, stroke_end=0.75))
     assert at((12, 10), (48, 10), (12, 49), (28, 49), (32, 49)) == [RED, RED, RED, RED, BLACK]
 
 
@@ -218,8 +218,9 @@ def test_a_stroke_may_be_drawn_round_the_corners_alone():
     at = bracketed(border_radius=8)
     assert at(*sides, (12, 12), (24, 10), (28, 10)) == [BLACK] * 4 + [RED, RED, BLACK]
     # A shape has as many as it turns by, and a circle has none.
-    assert bracketed(shape=Path.polygon([(0, 0), (1, 0), (1, 1)]))((49, 13), (30, 30), (46, 46)) == [RED, BLACK, RED]
-    assert set(bracketed(shape=ROUND)(*sides)) == {BLACK}
+    assert bracketed(border_shape=Path.polygon([(0, 0), (1, 0),
+                                                (1, 1)]))((49, 13), (30, 30), (46, 46)) == [RED, BLACK, RED]
+    assert set(bracketed(border_shape=ROUND)(*sides)) == {BLACK}
 
 
 def test_dashes_stand_where_they_do_whatever_part_of_the_line_is_drawn():
@@ -253,7 +254,7 @@ def test_several_strokes_lie_the_first_on_top_and_take_what_they_leave_unsaid_fr
     assert shown(box(width=40, height=40, stroke="currentcolor", stroke_width=4), color="#00ff00")((10, 30)) == [GREEN]
     assert placed(stroke="none").own["stroke"] == () and placed(stroke=[]).own["stroke"] == ()
     # A shape that is a line is stroked where the box has no height.
-    at = shown(box(width=40, height=0, shape=Path.line(0, 0, 1, 0), stroke="#ff0000", stroke_width=4))
+    at = shown(box(width=40, height=0, border_shape=Path.line(0, 0, 1, 0), stroke="#ff0000", stroke_width=4))
     assert at((30, 9), (30, 11), (30, 13)) == [RED, RED, BLACK]
 
 
@@ -321,8 +322,8 @@ def test_what_is_drawn_outside_an_element_is_in_the_ink_bounds_its_texture_is_cu
 
     for declared in (dict(stroke="red", stroke_width=6, stroke_alignment="outside"),
                      dict(stroke="red", stroke_width=12), dict(outline="2px solid red", outline_offset=4),
-                     dict(shape=ROUND, stroke="red", stroke_width=6, stroke_alignment="outside"),
-                     dict(shape=ROUND, outline="2px dotted red", outline_offset=4)):
+                     dict(border_shape=ROUND, stroke="red", stroke_width=6, stroke_alignment="outside"),
+                     dict(border_shape=ROUND, outline="2px dotted red", outline_offset=4)):
         left, top, right, bottom = reaches(**declared)
         assert left <= -6 and top <= -6 and right >= 26 and bottom >= 26, declared
 

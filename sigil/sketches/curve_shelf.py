@@ -61,7 +61,8 @@ def trochoid(fixed, rolling, pen, turns, inside=False) -> Path:
 
 def cell(label, code, caption, curve, inset=12):
     """A curve scaled from the unit frame onto its well, under its name and over the rule it shows."""
-    drawn = box(shape=inscribed(curve, object_fit="fill"), stroke=PALETTE.figure, stroke_width=WEIGHT, flex_grow=1)
+    drawn = box(border_shape=inscribed(curve, object_fit="fill"), stroke=PALETTE.figure, stroke_width=WEIGHT,
+                flex_grow=1)
     return kit.figure(kit.well(drawn, padding=inset), label=label, code=code, caption=caption)
 
 

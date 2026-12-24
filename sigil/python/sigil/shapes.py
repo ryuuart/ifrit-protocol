@@ -1,7 +1,7 @@
 """Stock shapes: each function answers a :class:`sigil.Path`.
 
-A path is what the pen draws, what an element takes as its ``shape`` and
-what a layer takes as its ``clip``. The first shapes are CSS's own basic
+A path is what the pen draws, what an element takes as its ``border_shape``
+and what a layer takes as its ``clip``. The first shapes are CSS's own basic
 shapes, whose rectangles take CSS's ``corner-shape`` too; the rest are
 the ones CSS has no word for.
 
@@ -11,7 +11,7 @@ an element needs, which stretches a path over its box, and the pen says
 where and how large. An angle is a number of radians, clockwise from
 three o'clock, or CSS's text for one, such as ``"45deg"``.
 :func:`inset` is written for a box of a given width and height, so it is
-itself a function an element takes as its ``shape``.
+itself a function an element takes as its ``border_shape``.
 
 Corners are rounded by a radius and cut by a ``corner_shape``, which is
 one of CSS's words or the number CSS's ``superellipse()`` takes::
@@ -515,7 +515,7 @@ class _Boxed:
 
 
 def contain(path: Path, *, view_box: tuple[float, float, float, float] | None = None) -> Callable[[float, float], Path]:
-    """``path`` as an element's ``shape`` that keeps its proportions, centred in the box as large as fits it.
+    """``path`` as an element's ``border_shape`` that keeps its proportions, centred in the box as large as fits it.
 
     What is fitted is the path's own bounds, or the ``view_box`` given as
     SVG gives it, ``(x, y, width, height)``.
@@ -532,7 +532,7 @@ def _contained(width: float, height: float, path: Path, view_box: tuple[float, f
 
 def inscribed(path: Path, *, distance: float | Sequence[float] = 0.0,
               object_fit: Literal["contain", "cover", "fill"] = "contain") -> Callable[[float, float], Path]:
-    """``path`` as an element's ``shape`` laid by the circle it is written about, not by its own bounds.
+    """``path`` as an element's ``border_shape`` laid by the circle it is written about, not by its own bounds.
 
     The circle of radius 1 about the origin is centred in the box and
     touches its nearer sides, whichever part of it the path draws, so a
@@ -554,7 +554,7 @@ def _inscribed(width: float, height: float, path: Path, distance: Sequence[float
 
 
 def parallelogram(lean: float | str = "20deg") -> Callable[[float, float], Path]:
-    """An element's ``shape`` whose sides lean by an angle, its corners on the box's top and bottom edges.
+    """An element's ``border_shape`` whose sides lean by an angle, its corners on the box's top and bottom edges.
 
     ``lean`` is measured clockwise from upright, so the top edge is shifted
     to the right, or to the left when negative. The angle is the same in

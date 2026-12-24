@@ -1243,7 +1243,8 @@ def _reshaped(placed: Placed, own: dict, styled: Element | None) -> bool:
     asked only of an element that states a ``shape_outside``.
     """
     return (not all(clean.same(own.get(name), placed.own.get(name)) for name in outlines.DECLARED)
-            or (changeable(placed.settings.shape_outside) or changeable(placed.own.get("shape"))) and not _asks_as(styled, placed._styled))
+            or (changeable(placed.settings.shape_outside) or changeable(placed.own.get("border_shape")))
+            and not _asks_as(styled, placed._styled))
 
 
 def _asks_as(before: Element | None, styled: Element) -> bool:

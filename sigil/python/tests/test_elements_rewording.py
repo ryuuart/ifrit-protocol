@@ -100,7 +100,7 @@ def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every
         "a function": dict(background=lambda width, height: shade[0]),
         "a fill of an author's own class": dict(background=Shaded(0.0, ((0.0, "#000000"), (1.0, "#000000")))),
         "one of several": dict(background=["#ffffff20", lambda width, height: shade[0]]),
-        "a shape": dict(background="#ff0000", shape=wedge),
+        "a shape": dict(background="#ff0000", border_shape=wedge),
     }
     for name, declared in stated.items():
         shade[0] = "#ff0000"
@@ -212,7 +212,8 @@ def test_a_box_whose_own_drawing_settings_differ_is_drawn_under_those_in_force()
         for index, (x, y) in enumerate(((0, 0), (60, 0), (60, 40), (0, 40), (0, 0), (40, 0), (40, 30), (0, 30))):
             (star.line_to if index else star.move_to)(x, y)
         star.close()
-        return box(card(f"words {number}", shape=star, border_width=0, box_shadow=None, classes="card"), paint=step)
+        return box(card(f"words {number}", border_shape=star, border_width=0, box_shadow=None, classes="card"),
+                   paint=step)
 
     tree = tree_of(*(described(number) for number in range(4)))
     for number, rule_of in enumerate((None, True, True, True, None)):

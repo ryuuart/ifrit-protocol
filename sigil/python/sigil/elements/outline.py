@@ -1,8 +1,8 @@
 """Outlines: the edge of an element as a path.
 
 An element's outline is its box with the corners rounded, unless it
-declares a ``shape``. A shape is a path, which is stretched until its own
-bounds lie on the box, or a function of the box's width and height that
+declares a ``border_shape``. A shape is a path, which is stretched until its
+own bounds lie on the box, or a function of the box's width and height that
 answers the path, for an outline that is more than a stretch. Either way
 the path is written from the box's top left corner.
 
@@ -26,9 +26,9 @@ __all__ = ["Cut", "DECLARED", "Shape", "corner_shape", "corners", "fitted", "gro
 
 
 #: The declarations an element's outline is worked out from.
-DECLARED = ("border_radius", "corner_shape", "shape")
+DECLARED = ("border_radius", "corner_shape", "border_shape")
 
-#: A shape, as ``shape`` takes one: a path, which is stretched over the
+#: A shape, as ``border_shape`` takes one: a path, which is stretched over the
 #: box, or a function of the box's width and height that answers one.
 Shape: TypeAlias = _native.Path | Callable[[float, float], _native.Path]
 
@@ -76,7 +76,7 @@ def of(placed, shape=None) -> _native.Path:
     """
     _, _, width, height = placed.bounds
     if shape is None:
-        shape = placed.own.get("shape")
+        shape = placed.own.get("border_shape")
     if shape is None:
         return outline(0.0, 0.0, width, height, corners(placed, width, height))
     if isinstance(shape, _native.Path):

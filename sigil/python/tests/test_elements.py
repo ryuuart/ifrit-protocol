@@ -688,7 +688,7 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
                  stroke_linecap="round", stroke_linejoin="bevel", stroke_miterlimit=2, stroke_dasharray="1em 2 3",
                  stroke_dashoffset="1em", stroke_start=0.25, stroke_end=1.5, stroke_corners="1em",
                  stroke_alignment="outside",
-                 shape=ROUND, opacity=0.5, mix_blend_mode="multiply", blur="0.2em", translate_x="50%",
+                 border_shape=ROUND, opacity=0.5, mix_blend_mode="multiply", blur="0.2em", translate_x="50%",
                  translate_y="1em", rotate="45deg", scale=2, scale_x=0.5, scale_y=1.5, skew_x=0.1, skew_y="5deg",
                  transform_origin=("left", "1em"), filter="blur(2px)", backdrop_filter=["invert(1)", glow],
                  mask_image=linear("#000", "#0000"), mask_mode="luminance", mask_size=("1em", "50%"),
@@ -1006,7 +1006,7 @@ def test_an_elements_shape_is_the_outline_its_painting_and_its_clip_follow():
     # corner at (12, 12) lies in the box and outside the circle.
     tree = Tree(60, 60, background="#000000", padding=10)
     tree.render(box(key="a", width=40, height=40, background="#ff0000", border_width=4, border_color="#00ff00",
-                    shape=ROUND))
+                    border_shape=ROUND))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((30, 30), (17, 30), (12, 30), (30, 12), (12, 12), (47, 47))] == [
         RED, RED, GREEN, GREEN, GROUND, GROUND]
@@ -1015,23 +1015,23 @@ def test_an_elements_shape_is_the_outline_its_painting_and_its_clip_follow():
     assert tree.find("a").outline.bounds() == pytest.approx((0, 0, 40, 40))
 
     # A shadow is the shape's: cast outward it shows only outside the shape, and cast inward only inside it.
-    tree.render(box(width=40, height=40, shape=ROUND, box_shadow=[
+    tree.render(box(width=40, height=40, border_shape=ROUND, box_shadow=[
         Shadow(6, 0, color="#ffffff"), Shadow(6, 0, color="#0000ff", inset=True)]))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((53, 30), (30, 30), (13, 30), (12, 12))] == [WHITE, GROUND, BLUE, GROUND]
 
     # What the element holds is cut to the shape where the element cuts off what runs over.
     held = box(width=40, height=40, background="#0000ff")
-    tree.render(box(held, width=40, height=40, shape=ROUND, overflow="hidden"))
+    tree.render(box(held, width=40, height=40, border_shape=ROUND, overflow="hidden"))
     assert [pixels(tree).pixel(*point) for point in ((30, 30), (12, 12))] == [BLUE, GROUND]
-    tree.render(box(held, width=40, height=40, shape=ROUND))
+    tree.render(box(held, width=40, height=40, border_shape=ROUND))
     assert pixels(tree).pixel(12, 12) == BLUE
 
     # Only a box is grown, and only a box has a border of a width a side.
-    tree.render(box(width=40, height=40, shape=ROUND, box_shadow=Shadow(spread=2)))
+    tree.render(box(width=40, height=40, border_shape=ROUND, box_shadow=Shadow(spread=2)))
     with pytest.raises(ValueError, match="a shadow cast by a shape other than the box takes no spread"):
         tree.paint()
-    tree.render(box(width=40, height=40, shape=ROUND, border_width=(2, 4), border_color="#00ff00"))
+    tree.render(box(width=40, height=40, border_shape=ROUND, border_width=(2, 4), border_color="#00ff00"))
     with pytest.raises(ValueError, match="a border round a shape other than the box is one width on every side"):
         tree.paint()
 
@@ -1039,7 +1039,8 @@ def test_an_elements_shape_is_the_outline_its_painting_and_its_clip_follow():
 def test_a_shape_is_a_path_stretched_over_the_box_or_a_function_of_its_size():
     tree = Tree(60, 60, background="#000000", padding=10)
     # A triangle written two units by one covers the half of the box above its falling diagonal.
-    tree.render(box(width=40, height=40, background="#ff0000", shape=_native.Path.polygon([(3, 7), (5, 7), (3, 8)])))
+    tree.render(box(width=40, height=40, background="#ff0000",
+                    border_shape=_native.Path.polygon([(3, 7), (5, 7), (3, 8)])))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((15, 15), (45, 45))] == [RED, GROUND]
 
@@ -1049,14 +1050,14 @@ def test_a_shape_is_a_path_stretched_over_the_box_or_a_function_of_its_size():
         asked.append((width, height))
         return _native.Path.rect(0, 0, width / 2, height)
 
-    tree.render(box(width=40, height=20, background="#ff0000", shape=left_half))
+    tree.render(box(width=40, height=20, background="#ff0000", border_shape=left_half))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((20, 20), (40, 20))] == [RED, GROUND]
     assert set(asked) == {(40, 20)}
 
-    with pytest.raises(TypeError, match="'shape' takes a path, which is stretched over the box, or a function"):
-        box(shape="circle")
-    tree.render(box(width=40, height=20, background="#ff0000", shape=lambda width, height: (width, height)))
+    with pytest.raises(TypeError, match="'border_shape' takes a path, which is stretched over the box, or a function"):
+        box(border_shape="circle")
+    tree.render(box(width=40, height=20, background="#ff0000", border_shape=lambda width, height: (width, height)))
     with pytest.raises(TypeError, match="a shape answers a path for a box's width and height"):
         tree.paint()
 
@@ -1161,7 +1162,7 @@ def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or
 
     # Cut to the element's own outline whatever the step's shape is, or to a shape in its box.
     square = paint.fill("#ff0000", lambda width, height: whole)
-    for clip, declared in ((True, dict(border_radius=20)), (True, dict(shape=ROUND)), (ROUND, {})):
+    for clip, declared in ((True, dict(border_radius=20)), (True, dict(border_shape=ROUND)), (ROUND, {})):
         cut = paint.layer(square, clip=clip)
         assert (painted(cut, at=(2, 2), **declared), painted(cut, **declared)) == ((0, 0, 0, 0), (255, 0, 0, 255))
     assert painted(paint.layer(square), at=(2, 2), border_radius=20) == (255, 0, 0, 255)
@@ -1866,7 +1867,7 @@ def _with_a_list_to_edit():
     way("a starting style", dict(padding=8, transition="all 1s", starting_style=starting),
         lambda: (room.__setitem__(1, 20), starting.update(background="#0000ff")))
     outline = Path.rect(0, 0, 20, 30)
-    way("a path", dict(shape=outline, background="#ff0000"), lambda: outline.extend(Path.rect(40, 50, 20, 30)))
+    way("a path", dict(border_shape=outline, background="#ff0000"), lambda: outline.extend(Path.rect(40, 50, 20, 30)))
     kinds = {"a dictionary": dict, "a chain of dictionaries": ChainMap, "a dictionary of a class of its own": UserDict}
     for kind, made in kinds.items():
         accents = made({"accent": "#ff0000"})
@@ -2349,7 +2350,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
         lambda: rule(".x", font_size="big"): "in the rule '.x': 'big' is not a length for 'font_size'",
         lambda: rule(".x", box_shadow="soft"): "in the rule '.x': ",
         lambda: rule(".x", rotate="far"): "in the rule '.x': ",
-        lambda: rule(".x", shape=3): "in the rule '.x': ",
+        lambda: rule(".x", border_shape=3): "in the rule '.x': ",
         lambda: rule(".x", letter_spacing="wide"): "in the rule '.x': ",
     }
     for call, sentence in written.items():

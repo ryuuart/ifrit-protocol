@@ -53,14 +53,14 @@ class Shapes:
             text("One shape, and the steps that paint it", font_size=24, font_weight=700),
             row(
                 badge("nothing said: the box", box(text("7"), border_radius=22, **BADGE)),
-                badge("a path, stretched over the box", box(text("7"), shape=ROUND, **BADGE)),
-                badge("a function of the box's size", box(text("7"), shape=tag, **BADGE)),
+                badge("a path, stretched over the box", box(text("7"), border_shape=ROUND, **BADGE)),
+                badge("a function of the box's size", box(text("7"), border_shape=tag, **BADGE)),
                 badge("one step given another shape", box(text("7"), **{**BADGE, "border_radius": 22}, paint=[
                     paint.shadow(SHADOW), paint.fill(SLATE), paint.fill(CLAY, ROUND), paint.border(BONE),
                     paint.content])),
-                badge("a step of the sketch's own", box(shape=shapes.star(), **BADGE, paint=[
+                badge("a step of the sketch's own", box(border_shape=shapes.star(), **BADGE, paint=[
                     paint.shadow(SHADOW), paint.fill(SLATE), hatch, paint.border(BONE)])),
-                badge("what it holds, cut to it", box(text("SIGIL", font_size=84, font_weight=800), shape=ROUND,
+                badge("what it holds, cut to it", box(text("SIGIL", font_size=84, font_weight=800), border_shape=ROUND,
                                                       overflow="hidden", **BADGE)),
                 gap=24,
             ),

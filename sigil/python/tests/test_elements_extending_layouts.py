@@ -220,7 +220,7 @@ def test_text_runs_round_an_outline_that_is_another_by_any_of_what_makes_it(inst
         sizes.append(value)
         stated = {
             "the shape of the corners": dict(shape_outside="border-box", border_radius=20, corner_shape=value),
-            "a function that is the shape": dict(shape_outside="border-box", shape=Sized(sizes)),
+            "a function that is the shape": dict(shape_outside="border-box", border_shape=Sized(sizes)),
             "a function that is the shape outside": dict(shape_outside=Sized(sizes)),
             "a shape given as one object": dict(layout=BoxLayout.Settings(shape_outside=Sized(sizes))),
         }[which]

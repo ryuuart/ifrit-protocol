@@ -75,7 +75,7 @@ def scenes(family):
         def described(number):
             held = [box(width=20, height=10, background="#e0a030cc", blur=blur),
                     text("glow", text_shadow=Shadow(1, 1, blur, color="#ff8800")),
-                    box(width=14, height=10, shape=Path.circle(0, 0, 1), background="#40c080",
+                    box(width=14, height=10, border_shape=Path.circle(0, 0, 1), background="#40c080",
                         box_shadow=Shadow(1, 2, 2 * blur, color="#000000c0"))]
             return [box(width=10, height=10, background=ink(number)),
                     box(*held, text("steady " * 6, font_size=5), key="blurred", width=70, height=56, padding=4,

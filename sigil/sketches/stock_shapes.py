@@ -82,8 +82,9 @@ def clipped(graphics):
 
 
 USED = [
-    ("box(shape=star())", box(width=108, height=78, background=PALETTE.warm, shape=star())),
-    ("box(shape=contain(star()))", box(width=108, height=78, background=PALETTE.warm, shape=contain(star()))),
+    ("box(border_shape=star())", box(width=108, height=78, background=PALETTE.warm, border_shape=star())),
+    ("box(border_shape=\ncontain(star()))",
+     box(width=108, height=78, background=PALETTE.warm, border_shape=contain(star()))),
     ("layer(clip=star(radius=39, x=54, y=43))", canvas(clipped, width=108, height=78)),
 ]
 

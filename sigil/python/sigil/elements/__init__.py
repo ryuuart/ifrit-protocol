@@ -25,7 +25,7 @@ rectangle. *Paint*: each element paints at its rectangle through a
 then what it holds, moved by its transform and composited as one group when it
 is faded, blended, blurred, filtered or masked. The shadows, background and
 border follow the element's outline, which is its box unless it declares a
-``shape``, and each is a step of :mod:`sigil.elements.paint` that an
+``border_shape``, and each is a step of :mod:`sigil.elements.paint` that an
 element's ``paint`` list states, replaces or adds to. Because the steps are
 apart, a sketch can ask where layout put an element, move it, or paint it
 itself, between one step and the next.

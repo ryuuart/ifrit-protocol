@@ -438,7 +438,7 @@ def test_a_setting_a_step_has_in_force_reaches_an_authors_drawing_in_it_and_none
         return box(box(Element(Ruled(), key="ruled", width=20, height=10), key="around", filter="opacity(0.5)"),
                    box(key="edged", background=fill, outline_width=1, outline_color="#0000ff", **bordered),
                    box(key="stepped", background=fill, paint=[paint.box], **bordered),
-                   box(key="wound", background=fill, paint=[paint.box], shape=wound, **bordered),
+                   box(key="wound", background=fill, paint=[paint.box], border_shape=wound, **bordered),
                    width=60, height=80, paint=steps)
 
     def lines(description):
