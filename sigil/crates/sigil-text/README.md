@@ -388,11 +388,14 @@ and `Wrap`.
 
 ## Indents and limits
 
-A line break in the text ends a paragraph. `Paragraph::indent` starts the
-first line of every paragraph in from the edge by that much, and with
-`hanging` every line but the first takes it instead. Either way the
-indent is room the line does not have, under every way of wrapping and
-in a flow. `Paragraph::paragraph_spacing` is the room left between one
+A line break in the text ends a paragraph. `Paragraph::text_indent` starts the
+first line of the text in from the edge by its `length`, as the CSS property
+does. With `each_line` the first line of every paragraph takes it, and with
+`hanging` every line takes it but those that would. `last_line_indent` starts
+the last line of every paragraph in besides, for which CSS has no word. An
+indent is room the line does not have, under every way of wrapping and in a
+flow, so a line that has no room for the last one's is not the last.
+`Paragraph::paragraph_spacing` is the room left between one
 paragraph and the next, besides what their lines take.
 
 `Paragraph::max_lines` is the most lines that are set. Lines past it are
@@ -568,7 +571,6 @@ crate's `src/installed.rs`.
 - Only on macOS is the machine asked for a face by the character. Elsewhere a
   character that neither the named families nor the one for its script have is
   drawn as a missing glyph, whatever else is installed.
-- The last line of a paragraph has no indent of its own.
 - The paragraphs of one text read one way, which the first letter of the first
   that has a direction says where nothing else does. Under `unicode-bidi:
   plaintext` each says its own. Parley has one base level for a layout, and

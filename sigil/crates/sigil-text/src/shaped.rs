@@ -63,8 +63,7 @@ struct Broken {
     align: Align,
     last: Option<Align>,
     justify: TextJustify,
-    indent: u32,
-    hanging: bool,
+    indent: (u32, bool, bool),
 }
 
 impl Broken {
@@ -74,8 +73,7 @@ impl Broken {
             align: paragraph.align,
             last: paragraph.text_align_last,
             justify: paragraph.text_justify,
-            indent: paragraph.indent.to_bits(),
-            hanging: paragraph.hanging,
+            indent: (paragraph.text_indent.length.to_bits(), paragraph.text_indent.hanging, paragraph.text_indent.each_line),
         }
     }
 }
@@ -639,7 +637,7 @@ impl ShapedParagraph {
         let set = own.layout_held(&mut self.hand, fonts);
         let long = |line: &crate::Line| {
             let length = if set.vertical { line.bottom - line.top } else { line.width - line.hung };
-            length + own.indent_at(line.text.start)
+            length + own.indent_at(&line.text).max(0.0)
         };
         set.lines.iter().map(long).fold(0.0, f32::max)
     }
@@ -659,7 +657,7 @@ mod tests {
     use crate::testing;
     use crate::{
         Align, Block, Exclusions, FontStyle, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Span, Style, TextBoxTrim,
-        TextJustify, Wrap, WritingMode,
+        TextIndent, TextJustify, Wrap, WritingMode,
     };
 
     /// A face of Latin letters, and one of a Han character and a kana, with
@@ -675,6 +673,10 @@ mod tests {
             line_height: LineHeight::Multiple(1.2),
             ..Style::default()
         }
+    }
+
+    fn indent(length: f32, hanging: bool) -> TextIndent {
+        TextIndent { length, hanging, each_line: true }
     }
 
     /// Where a setting puts its lines.
@@ -751,11 +753,11 @@ mod tests {
             (with(&|p| p.align = Align::Justify), Into::Width),
             (base.clone(), Into::Width),
             (with(&|p| p.width = Some(140.0)), Into::Width),
-            (with(&|p| (p.wrap, p.indent, p.hanging) = (Wrap::Pretty, -40.0, true)), Into::Width),
-            (with(&|p| (p.wrap, p.indent) = (Wrap::Pretty, 12.0)), Into::Width),
+            (with(&|p| (p.wrap, p.text_indent) = (Wrap::Pretty, indent(-40.0, true))), Into::Width),
+            (with(&|p| (p.wrap, p.text_indent) = (Wrap::Pretty, indent(12.0, false))), Into::Width),
             (with(&|p| (p.wrap, p.align) = (Wrap::Pretty, Align::Center)), Into::Width),
-            (with(&|p| (p.wrap, p.indent, p.hanging, p.align) = (Wrap::Balance, 12.0, true, Align::End)), Into::Width),
-            (with(&|p| (p.indent, p.hanging) = (12.0, true)), Into::Width),
+            (with(&|p| (p.wrap, p.text_indent, p.align) = (Wrap::Balance, indent(12.0, true), Align::End)), Into::Width),
+            (with(&|p| p.text_indent = indent(12.0, true)), Into::Width),
             (with(&|p| p.wrap = Wrap::Pretty), Into::Width),
             (with(&|p| (p.wrap, p.align) = (Wrap::Pretty, Align::Justify)), Into::Width),
             (with(&|p| p.wrap = Wrap::Balance), Into::Width),
@@ -807,7 +809,7 @@ mod tests {
             "",
         ];
         let aligned = [Align::Start, Align::Center, Align::End, Align::Left, Align::Right].into_iter().flat_map(|align| {
-            texts.map(|text| Paragraph { align, indent: 4.0, ..Paragraph::new(text, style()) })
+            texts.map(|text| Paragraph { align, text_indent: indent(4.0, false), ..Paragraph::new(text, style()) })
         });
         let mut kept = fonts();
         let mut unread = 0;
@@ -865,8 +867,7 @@ mod tests {
             width: Some(60.0),
             wrap: Wrap::Balance,
             align: Align::Justify,
-            indent: 5.0,
-            hanging: true,
+            text_indent: indent(5.0, true),
             ..base.clone()
         };
         assert_eq!(built(arranged, &mut fonts), 1);
@@ -1021,8 +1022,8 @@ mod tests {
             (base.clone(), Some(40.0)),
             (Paragraph { align: Align::End, ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::End, ..base.clone() }, Some(60.0)),
-            (Paragraph { indent: 6.0, ..base.clone() }, Some(40.0)),
-            (Paragraph { indent: 6.0, hanging: true, ..base.clone() }, Some(40.0)),
+            (Paragraph { text_indent: indent(6.0, false), ..base.clone() }, Some(40.0)),
+            (Paragraph { text_indent: indent(6.0, true), ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::Justify, ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::Justify, text_align_last: Some(Align::End), ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::Justify, text_justify: TextJustify::InterCharacter, ..base.clone() }, Some(40.0)),

@@ -25,7 +25,7 @@ pub(crate) fn base(direction: Option<Direction>) -> BaseDirection {
 mod tests {
     use super::*;
     use crate::testing::{HAN, SANS, fonts};
-    use crate::{Align, HangingEnd, HangingPunctuation, Paragraph, SOFT_HYPHEN, Style, Wrap, WritingMode};
+    use crate::{Align, HangingEnd, HangingPunctuation, Paragraph, SOFT_HYPHEN, Style, TextIndent, Wrap, WritingMode};
 
     /// Letters are six wide, a space three and a full stop four.
     fn paragraph(text: &str, direction: Option<Direction>) -> Paragraph {
@@ -73,7 +73,7 @@ mod tests {
     fn what_is_at_the_start_and_the_end_of_a_line_is_at_the_side_it_reads_from() {
         let right = |own: Paragraph| set(&Paragraph { direction: Some(Direction::Rtl), ..own });
         for wrap in [Wrap::Wrap, Wrap::Pretty] {
-            let own = |align| Paragraph { align, indent: 5.0, wrap, ..paragraph("abc", None) };
+            let own = |align| Paragraph { align, text_indent: TextIndent { length: 5.0, ..TextIndent::default() }, wrap, ..paragraph("abc", None) };
             assert_eq!(right(own(Align::Start))[0].1, 27.0, "{wrap:?}");
             assert_eq!(right(own(Align::End))[0].1, 0.0, "{wrap:?}");
             assert_eq!(right(own(Align::Left))[0].1, 0.0, "{wrap:?}");

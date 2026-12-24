@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use sigil_elements::{Text, Texts};
 use sigil_layout::{Boxes, Extent};
-use sigil_text::{Align, Fonts, LineHeight, OverflowWrap, Paragraph, Style, TextBoxTrim, Wrap, WritingMode};
+use sigil_text::{Align, Fonts, LineHeight, OverflowWrap, Paragraph, Style, TextBoxTrim, TextIndent, Wrap, WritingMode};
 
 /// The family whose letters advance 0.6 em and whose space advances 0.3 em.
 const SANS: &str = "Sigil Instrument Sans";
@@ -221,7 +221,7 @@ fn each_question_is_answered_by_the_text_set_at_the_length_it_leaves_a_line() {
 #[test]
 fn a_text_is_as_large_as_it_is_set_whichever_is_asked_first() {
     let fonts = &mut fonts();
-    let plain = Paragraph { indent: 4.0, ..paragraph("ab cd efg h") };
+    let plain = Paragraph { text_indent: TextIndent { length: 4.0, ..TextIndent::default() }, ..paragraph("ab cd efg h") };
     let texts = [
         plain.clone(),
         Paragraph { align: Align::Justify, ..plain.clone() },

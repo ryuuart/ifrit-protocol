@@ -129,7 +129,7 @@ impl Paragraph {
 mod tests {
     use super::*;
     use crate::testing::{HAN, SANS, fonts};
-    use crate::{Align, Block, ShapedParagraph, Style, Wrap, WritingMode};
+    use crate::{Align, Block, ShapedParagraph, Style, TextIndent, Wrap, WritingMode};
 
     /// Letters are six wide, a space three and a Han character ten.
     fn paragraph(text: &str, tab_size: TabSize) -> Paragraph {
@@ -214,7 +214,7 @@ mod tests {
         let own = |align, indent| Paragraph {
             width: Some(66.0),
             align,
-            indent,
+            text_indent: TextIndent { length: indent, ..TextIndent::default() },
             ..paragraph("a\tb", TabSize::Length(20.0))
         };
         assert_eq!(set(&own(Align::Left, 5.0)), [('a', 0, 5.0), ('b', 0, 20.0)]);

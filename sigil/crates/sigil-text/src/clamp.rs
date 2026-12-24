@@ -53,7 +53,7 @@ impl Paragraph {
             return None;
         }
         hand.shaped(self, fonts, |shaped| {
-            if shaped.is_adjusted(self.width) {
+            if self.last_line_indent != 0.0 || shaped.is_adjusted(self.width) {
                 return None;
             }
             let set = shaped.lines(self);
@@ -409,20 +409,5 @@ mod tests {
                 assert!(right.iter().all(|edge| (edge - right[0]).abs() < 0.01), "{right:?}");
             }
         }
-    }
-
-    #[test]
-    fn an_indent_moves_the_first_line_of_each_paragraph_or_every_other() {
-        let lefts = |hanging| {
-            let layout = Paragraph {
-                indent: 7.0,
-                hanging,
-                ..paragraph("aaa bbb ccc\nddd eee fff")
-            }
-            .layout(&mut fonts());
-            layout.lines.iter().map(|line| (line.left, line.text.start)).collect::<Vec<_>>()
-        };
-        assert_eq!(lefts(false), [(7.0, 0), (0.0, 4), (7.0, 12), (0.0, 16)]);
-        assert_eq!(lefts(true), [(0.0, 0), (7.0, 8), (0.0, 12), (7.0, 20)]);
     }
 }

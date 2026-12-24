@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight,
-    FontWidth, IndentOptions, Language, LayoutContext, StyleProperty,
+    FontWidth, Language, LayoutContext, StyleProperty,
 };
 use sigil_core::Color;
 
@@ -19,7 +19,7 @@ use crate::{
     Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantEmoji, FontVariantPosition, Fonts,
     HangingPunctuation, InlineBox, Layout, OverflowWrap, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
     TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
-    TextDecorationThickness, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
+    TextDecorationThickness, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
     TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
     unicode,
 };
@@ -438,12 +438,10 @@ pub struct Paragraph {
     /// The marks that stand past the edges of the lines of text set to a
     /// `width`. Text set into a flow hangs none.
     pub hanging_punctuation: HangingPunctuation,
-    /// How far the first line of every paragraph of the text starts in
-    /// from the edge. A line break in the text ends a paragraph.
-    pub indent: f32,
-    /// Whether the indent is taken by every line but a paragraph's first
-    /// instead, which is what a bullet or a number hangs into.
-    pub hanging: bool,
+    /// Which lines start in from the edge, and by how much.
+    pub text_indent: TextIndent,
+    /// How far in the last line of every paragraph of the text starts besides.
+    pub last_line_indent: f32,
     /// The room kept clear before every line, and after every line that
     /// another follows, besides what the line takes: for notes, readings or
     /// marks an author sets there. It is no part of a line's box.
@@ -499,7 +497,7 @@ impl Paragraph {
                 layout
             }
             Breaking::Parley => hand.shaped(self, fonts, |shaped| {
-                if shaped.is_adjusted(self.width) {
+                if self.last_line_indent != 0.0 || shaped.is_adjusted(self.width) {
                     self.layout_adjusted(shaped)
                 } else {
                     self.read(shaped.lines(self))
@@ -648,13 +646,7 @@ impl Paragraph {
                 ..AlignmentOptions::default()
             },
         );
-        set.set_text_indent(
-            self.indent,
-            IndentOptions {
-                each_line: true,
-                hanging: self.hanging,
-            },
-        );
+        set.set_text_indent(self.text_indent.length, self.text_indent.options());
     }
 }
 

@@ -26,14 +26,15 @@ impl Paragraph {
     pub(crate) fn set_in(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
         let (room, mut layout) = hand.shaped(self, fonts, |shaped| {
             let mut dues = Vec::new();
-            if !shaped.is_adjusted(Some(flow.width())) {
+            if self.last_line_indent == 0.0 && !shaped.is_adjusted(Some(flow.width())) {
                 let set = shaped.unbroken(self);
                 let room = self.fill(set, None, &mut dues, flow);
                 return (room, self.read(set));
             }
             let (set, pieces, adjustments) = shaped.measured(&self.text);
             self.arrange(set);
-            let room = self.fill(set, Some(Pieces::new(pieces, self, adjustments)), &mut dues, flow);
+            let pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
+            let room = self.fill(set, Some(pieces), &mut dues, flow);
             (room, self.read_adjusted(set, adjustments, &dues))
         });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
@@ -103,7 +104,7 @@ impl Paragraph {
                     state.set_line_max_advance(length);
                     state.set_line_y(f64::from(flow.page_top(top) + before));
                     let broken = match &mut pieces {
-                        Some(pieces) => break_piece_line(&mut breaker, pieces, length),
+                        Some(pieces) => self.break_piece_line(&mut breaker, pieces, stretch.start, length),
                         None => break_line(&mut breaker),
                     };
                     let Some(Broken { width: content, height: line_height, last, due }) = broken else {
@@ -185,13 +186,27 @@ fn break_line(breaker: &mut BreakLines<'_, Ink>) -> Option<Broken> {
     }
 }
 
-/// Breaks the line that `pieces` find room for in a stretch `length` long.
-fn break_piece_line(breaker: &mut BreakLines<'_, Ink>, pieces: &mut Pieces<'_>, length: f32) -> Option<Broken> {
-    let line = pieces.line(length)?;
-    let top = breaker.state().line_y();
-    breaker.state_mut().set_line_max_advance(length - line.given);
-    breaker.break_next_with_length(line.characters)?;
-    Some(Broken { width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last, due: line.due })
+impl Paragraph {
+    /// Breaks the line that `pieces` find room for in a stretch `length` long,
+    /// which starts at `start`.
+    fn break_piece_line(
+        &self,
+        breaker: &mut BreakLines<'_, Ink>,
+        pieces: &mut Pieces<'_>,
+        start: f32,
+        length: f32,
+    ) -> Option<Broken> {
+        let line = pieces.line(length)?;
+        let state = breaker.state_mut();
+        let top = state.line_y();
+        let last_indent = if line.last { self.last_line_indent } else { 0.0 };
+        if !pieces.right_to_left {
+            state.set_line_x(start + last_indent);
+        }
+        state.set_line_max_advance(length - line.given - last_indent);
+        breaker.break_next_with_length(line.characters)?;
+        Some(Broken { width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last, due: line.due })
+    }
 }
 
 #[cfg(test)]

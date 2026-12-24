@@ -98,7 +98,7 @@ impl Paragraph {
 mod tests {
     use super::*;
     use crate::testing::{HAN, SANS, fonts};
-    use crate::{Align, Block, Kerning, LineBreak, Partial, ShapedParagraph, Span, Style, Wrap, WritingMode};
+    use crate::{Align, Block, Kerning, LineBreak, Partial, ShapedParagraph, Span, Style, TextIndent, Wrap, WritingMode};
 
     /// Letters are six wide, a space three and a Han character ten.
     fn paragraph(text: &str, width: f32, style: Style) -> Paragraph {
@@ -158,7 +158,8 @@ mod tests {
         // Also where the lines are chosen over the whole of it, with its
         // indent, and down a column.
         assert_eq!(least(Paragraph { wrap: Wrap::Balance, ..own(OverflowWrap::Normal) }), 24.0);
-        assert_eq!(least(Paragraph { wrap: Wrap::Pretty, indent: 20.0, ..own(OverflowWrap::Normal) }), 32.0);
+        let indent = TextIndent { length: 20.0, ..TextIndent::default() };
+        assert_eq!(least(Paragraph { wrap: Wrap::Pretty, text_indent: indent, ..own(OverflowWrap::Normal) }), 32.0);
         let column = Paragraph { writing_mode: WritingMode::VerticalRl, ..own(OverflowWrap::BreakWord) };
         assert_eq!(ShapedParagraph::new(column).least_size(&mut fonts()).1, 24.0);
     }

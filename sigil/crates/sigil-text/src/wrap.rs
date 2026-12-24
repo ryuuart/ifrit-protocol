@@ -13,7 +13,7 @@ use crate::adjust::{Adjustments, Due, Half};
 use crate::paragraph::Ink;
 use crate::shaped::Shaped;
 use crate::tabs::Tab;
-use crate::{HangingEnd, HangingPunctuation, Layout, Paragraph, hanging, hyphen, unicode};
+use crate::{HangingEnd, HangingPunctuation, Layout, Paragraph, TextIndent, hanging, hyphen};
 
 /// How a paragraph's line breaks are chosen. The names are those of the
 /// CSS `text-wrap` property.
@@ -191,10 +191,10 @@ fn length(pieces: &[Piece]) -> f32 {
 /// indent takes, and the marks that take none because they hang.
 #[derive(Clone, Copy)]
 struct Edges<'a> {
-    /// How far lines start in from the edge: the first of the paragraph,
-    /// or with `hanging_indent` every other.
-    indent: f32,
-    hanging_indent: bool,
+    /// Which lines start in from the edge, and how far in the last of the
+    /// paragraph does besides.
+    indent: TextIndent,
+    last_indent: f32,
     punctuation: HangingPunctuation,
     /// Whether the paragraph is the text's first, and its last.
     opens_text: bool,
@@ -226,7 +226,7 @@ impl Edges<'_> {
     /// stops included.
     fn length(self, pieces: &[Piece], from: usize, to: usize) -> f32 {
         let tabs = self.tabs_of(pieces, from, to).map(|(_, by)| by).sum::<f32>();
-        length(&pieces[from..to]) + self.indent_of(from) + tabs
+        length(&pieces[from..to]) + self.indent_of(pieces, from, to) + tabs
     }
 
     /// The tabs of that line, but those that hang off its end, each by its byte
@@ -234,7 +234,7 @@ impl Edges<'_> {
     fn tabs_of(self, pieces: &[Piece], from: usize, to: usize) -> impl Iterator<Item = (usize, f32)> {
         let (first, last) = (pieces[from], pieces[to - 1]);
         let start = self.tabs.partition_point(|tab| tab.at < first.start_byte);
-        let mut along = self.indent_of(from) + first.start.map_or(0.0, |mark| mark.by);
+        let mut along = self.indent_of(pieces, from, to) + first.start.map_or(0.0, |mark| mark.by);
         self.tabs[start..]
             .iter()
             .take_while(move |tab| tab.at < last.end)
@@ -246,9 +246,10 @@ impl Edges<'_> {
             })
     }
 
-    /// The indent of the line that starts with the piece at `from`.
-    fn indent_of(self, from: usize) -> f32 {
-        if (from == 0) != self.hanging_indent { self.indent } else { 0.0 }
+    /// The indent of that line.
+    fn indent_of(self, pieces: &[Piece], from: usize, to: usize) -> f32 {
+        let last = if to == pieces.len() { self.last_indent } else { 0.0 };
+        self.indent.of(from == 0, self.opens_text) + last
     }
 
     /// The room that line takes between the edges.
@@ -426,6 +427,8 @@ pub(crate) struct Pieces<'a> {
     /// the line.
     paragraph: usize,
     next: usize,
+    /// Whether the lines read from the right.
+    pub right_to_left: bool,
 }
 
 /// One line of [`Pieces`].
@@ -442,16 +445,21 @@ pub(crate) struct Taken {
 }
 
 impl<'a> Pieces<'a> {
-    pub(crate) fn new(pieces: &'a [Piece], paragraph: &Paragraph, adjustments: &'a Adjustments) -> Self {
+    pub(crate) fn new(
+        pieces: &'a [Piece],
+        paragraph: &Paragraph,
+        adjustments: &'a Adjustments,
+        right_to_left: bool,
+    ) -> Self {
         let edges = Edges {
-            indent: paragraph.indent,
-            hanging_indent: paragraph.hanging,
+            indent: paragraph.text_indent,
+            last_indent: paragraph.last_line_indent,
             punctuation: HangingPunctuation::default(),
             opens_text: true,
             ends_text: true,
             tabs: adjustments.tabs(),
         };
-        Self { pieces, adjustments, edges, paragraph: 0, next: 0 }
+        Self { pieces, adjustments, edges, paragraph: 0, next: 0, right_to_left }
     }
 
     pub(crate) fn is_done(&self) -> bool {
@@ -463,17 +471,18 @@ impl<'a> Pieces<'a> {
         let paragraph = self.pieces.get(self.paragraph..)?;
         let count = paragraph.iter().position(|piece| piece.last).map_or(paragraph.len(), |last| last + 1);
         let (paragraph, from) = (&paragraph[..count], self.next - self.paragraph);
-        let to = fitted(paragraph, from, width, self.edges);
+        let edges = Edges { opens_text: self.paragraph == 0, ..self.edges };
+        let to = fitted(paragraph, from, width, edges);
         let line = paragraph.get(from..to)?;
         let text = self.next.checked_sub(1).map_or(0, |before| self.pieces[before].end)..line.last()?.end;
         self.next += line.len();
         if to == count {
             self.paragraph = self.next;
         }
-        let due = self.edges.due(paragraph, from, to, width);
+        let due = edges.due(paragraph, from, to, width);
         Some(Taken {
             characters: line.iter().map(|piece| piece.characters).sum(),
-            width: self.edges.taken(paragraph, from, to, width),
+            width: edges.taken(paragraph, from, to, width),
             given: given(line, &text, self.adjustments) + due.width(),
             due,
             last: to == count,
@@ -498,8 +507,8 @@ impl Paragraph {
         let mut from_byte = 0;
         for paragraph in pieces.split_inclusive(|piece| piece.last) {
             let edges = Edges {
-                indent: self.indent,
-                hanging_indent: self.hanging,
+                indent: self.text_indent,
+                last_indent: self.last_line_indent,
                 punctuation: self.hanging_punctuation,
                 opens_text: before == 0,
                 ends_text: before + paragraph.len() == pieces.len(),
@@ -520,9 +529,10 @@ impl Paragraph {
                 // hang, so what is between the text's own is its letters. What
                 // it is given afterwards is room it is aligned without.
                 let (start, end) = edges.hung(paragraph, from, to, width);
-                state.set_line_x(if right_to_left { -end } else { -start });
+                let last_indent = if to == paragraph.len() { self.last_line_indent } else { 0.0 };
+                state.set_line_x(if right_to_left { -end } else { last_indent - start });
                 let due = edges.due(paragraph, from, to, width);
-                let room = width + start + end - given(line, &text, adjustments) - due.width();
+                let room = width + start + end - last_indent - given(line, &text, adjustments) - due.width();
                 dues.push(due);
                 let top = state.line_y() + f64::from(self.line_margin.0);
                 state.set_line_y(top);
@@ -563,24 +573,18 @@ impl Paragraph {
             (None, _) => self.layout_chosen(shaped, self.width.unwrap_or(f32::MAX)),
         };
         layout.width =
-            layout.lines.iter().map(|line| line.width + self.indent_at(line.text.start)).fold(0.0, f32::max);
+            layout.lines.iter().map(|line| line.width + self.indent_at(&line.text).max(0.0)).fold(0.0, f32::max);
         layout
-    }
-
-    /// How far in the line that starts at the byte `start` begins.
-    pub(crate) fn indent_at(&self, start: usize) -> f32 {
-        let opens = self.text[..start].chars().next_back().is_none_or(unicode::is_hard_line_break);
-        if opens != self.hanging { self.indent.max(0.0) } else { 0.0 }
     }
 
     /// How wide the widest line of the shaped text is where none is broken.
     /// No limit at all where Parley finds that out for itself.
     pub(crate) fn natural_width(&self, shaped: &mut Shaped) -> f32 {
-        if !shaped.is_adjusted(None) {
+        if self.last_line_indent == 0.0 && !shaped.is_adjusted(None) {
             return f32::MAX;
         }
-        let (_, pieces, adjustments) = shaped.measured(&self.text);
-        let mut pieces = Pieces::new(pieces, self, adjustments);
+        let (set, pieces, adjustments) = shaped.measured(&self.text);
+        let mut pieces = Pieces::new(pieces, self, adjustments, set.is_rtl());
         std::iter::from_fn(|| pieces.line(f32::MAX)).map(|line| line.width).fold(0.0, f32::max)
     }
 }
@@ -621,8 +625,7 @@ mod tests {
                 for (indent, hanging) in [(0.0, false), (7.0, false), (7.0, true)] {
                     let own = Paragraph {
                         align,
-                        indent,
-                        hanging,
+                        text_indent: TextIndent { length: indent, hanging, each_line: true },
                         ..paragraph(text, 50.0, Wrap::Wrap)
                     };
                     let chosen = fonts().shaped(&own, |shaped| own.layout_chosen(shaped, 50.0));
