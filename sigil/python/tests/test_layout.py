@@ -419,7 +419,7 @@ def test_the_boxes_are_given_their_styles_in_one_call_a_layout_and_equal_ones_on
     tree.render(page(9))
     tree.lay_out()
     assert len(given) == 1 and 8 in given[0] and len(given[0]) < 9
-    # A change gives the one box it is of, no change gives nothing, and a box that went before the layout is given nothing.
+    # A change gives the one box it is of, no change nothing, and a box that went before the layout is given nothing.
     for described, expected in ((page(9, 30), [[1]]), (page(9, 30), []), (page(9, 40), None)):
         given.clear()
         tree.render(described)

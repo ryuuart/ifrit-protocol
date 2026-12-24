@@ -11,16 +11,16 @@ for a caller that describes its boxes one property at a time:
   that holds it, `remove` takes one out. A box is a `taffy::NodeId`.
 - **`Boxes::give`** gives boxes their styles, a whole frame's in one call:
   each with the boxes that take it, as pairs of a property and CSS text over
-  Taffy's default. The text is read once for all of them. **`Boxes::set`** sets one property and
-  leaves the rest. A style given again as it was changes nothing, and one
-  that is refused leaves the boxes as they were. `PROPERTIES` lists
-  every name: the size and its limits, `padding`, `margin`, `border-width`
-  and `inset` with their sides, the alignment properties, `gap`, the flex
-  properties and the grid ones. Each value is read by Taffy's own parser,
-  so a length is `12px` or `50%` and a track list is CSS's,
-  `100px repeat(2, 1fr)`. The shorthands that set several sides or both
-  gaps are read here. A name or a value that is not CSS's is refused in a
-  sentence that names both.
+  Taffy's default. The text is read once for all of them. **`Boxes::set`**
+  sets one property and leaves the rest. A style given again as it was
+  changes nothing, and one that is refused leaves the boxes as they were.
+  `PROPERTIES` lists every name: the size and its limits, `padding`,
+  `margin`, `border-width` and `inset` with their sides, the alignment
+  properties, `gap`, the flex properties and the grid ones. Each value is
+  read by Taffy's own parser, so a length is `12px` or `50%` and a track
+  list is CSS's, `100px repeat(2, 1fr)`. The shorthands that set several
+  sides or both gaps are read here. A name or a value that is not CSS's is
+  refused in a sentence that names both.
 - **`Boxes::set_content`** says a childless box holds content whose size
   only the caller knows, such as text, under a number of the caller's.
 - **`Boxes::compute`** lays out a box and everything under it in the room
