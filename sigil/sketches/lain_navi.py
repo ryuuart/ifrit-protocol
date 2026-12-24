@@ -20,7 +20,7 @@ EDIT THESE FIRST
   DIALOG, FACE, NOTICE: when each of the three is there, in seconds of the evening.
   EVERY_LINE: how long the listing rests on a line.
   SCREEN, CORNER: the face of the tube inside its bezel, and how round its corners are.
-  GUNS, GRAIN: how far apart the three colours of the beam land, and how noisy its signal is.
+  GUNS, GRAIN: how far the light of a gun strays to its sides, in units, and how noisy the signal is.
 """
 
 import json
@@ -78,15 +78,31 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-# Each gun reads the picture a little to its own side; what is lit spills over, and every point is a little off.
+# What is lit spills over, seen here near, further and far: red goes furthest and blue least.
+HALO = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let near = sample(input0, uv).rgb * vec3<f32>(0.34, 0.40, 0.55);
+    let further = sample(input1, uv).rgb * vec3<f32>(0.30, 0.40, 0.30);
+    let far = sample(input2, uv).rgb * vec3<f32>(0.36, 0.20, 0.15);
+    return vec4<f32>(0.42 * (near + further + far), 1.0);
+}
+"""
+
+# Two fifths of what a gun draws strays to its two sides, evenly from green's, but more to the left from red's and to
+# the right from blue's, so that an edge is a little soft and carries a trace of colour. Every point is a little off.
 BEAM = """
+fn lit(uv: vec2<f32>) -> vec3<f32> {
+    return min(sample(input0, uv).rgb + sample(input1, uv).rgb, vec3<f32>(1.0));
+}
+
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let aside = vec2<f32>(params.guns * frame.pixel_ratio / frame.resolution.x, 0.0);
-    let lit = vec3<f32>(sample(input0, uv - aside).r, sample(input0, uv).g, sample(input0, uv + aside).b);
+    let before = lit(uv - aside);
+    let after = lit(uv + aside);
+    let strayed = mix(lit(uv), (before + after) / 2.0, 0.4) + vec3<f32>(0.1, 0.0, -0.1) * (after - before);
     let point = floor(uv * frame.resolution / frame.pixel_ratio);
     let grain = fract(sin(dot(point, vec2<f32>(12.9898, 78.233))) * 43758.5453) - 0.5;
-    let color = lit + 0.42 * sample(input1, uv).rgb + params.grain * grain;
-    return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    return vec4<f32>(clamp(strayed + params.grain * grain, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 """
 
@@ -133,7 +149,9 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 
 def tube(drawing):
-    return shader(BEAM, drawing, shader(BRIGHT, drawing).blurred(3.5), guns=GUNS, grain=GRAIN)
+    bright = shader(BRIGHT, drawing)
+    halo = shader(HALO, *(bright.blurred(reach) for reach in (1.6, 3.5, 5.7)))
+    return shader(BEAM, drawing, halo, guns=GUNS, grain=GRAIN)
 
 
 def glow(color, reach):
@@ -198,7 +216,7 @@ def icons():
 
 
 def wired():
-    """The Wired as the NAVI draws it: named nodes, and the links between them."""
+    """The Wired as the NAVI draws it: named nodes, each hung a little under the end of its links."""
     nodes, links = CONTENT["wired"]["nodes"], CONTENT["wired"]["links"]
 
     def wires(graphics):
@@ -207,7 +225,7 @@ def wired():
 
     return window("Wired / Protocol 7 — node map", 530, 80, 410, 250, canvas(wires, classes="layer"), (
         row(box(width=8, height=8, border_radius=4, background=var("wired")), text(name, classes="label"),
-            position="absolute", left=x - 4, top=y - 4, height=8, gap=6, align_items="center") for name, x, y in nodes))
+            position="absolute", left=x - 4, top=y - 4, gap=6, align_items="center") for name, x, y in nodes))
 
 
 def mail():
