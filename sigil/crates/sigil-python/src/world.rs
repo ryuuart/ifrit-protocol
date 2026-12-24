@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyKeyError, PyTypeError, PyValueError};
+use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 use sigil_world::{
@@ -274,8 +275,16 @@ impl World {
     }
 }
 
+/// A key of a description, made into text of Python's once and not at every
+/// object of every frame.
+macro_rules! key {
+    ($from:ident, $name:literal) => {
+        intern!($from.py(), $name)
+    };
+}
+
 /// A value a description must carry under `name`.
-fn field<'py, T>(from: &Bound<'py, PyDict>, name: &str) -> PyResult<T>
+fn field<'py, T>(from: &Bound<'py, PyDict>, name: &Bound<'py, PyString>) -> PyResult<T>
 where
     T: for<'a> FromPyObject<'a, 'py>,
     for<'a> <T as FromPyObject<'a, 'py>>::Error: Into<PyErr>,
@@ -283,6 +292,14 @@ where
     let Some(value) = from.get_item(name)? else {
         return Err(PyKeyError::new_err(format!("a scene's description has no '{name}' here")));
     };
+    read(&value, name)
+}
+
+fn read<'py, T>(value: &Bound<'py, PyAny>, name: &Bound<'py, PyString>) -> PyResult<T>
+where
+    T: for<'a> FromPyObject<'a, 'py>,
+    for<'a> <T as FromPyObject<'a, 'py>>::Error: Into<PyErr>,
+{
     value.extract::<T>().map_err(|problem| {
         let problem: PyErr = problem.into();
         PyTypeError::new_err(format!("'{name}' in a scene's description: {problem}"))
@@ -290,15 +307,15 @@ where
 }
 
 /// A value a description carries under `name` only where it has one.
-fn given<'py, T>(from: &Bound<'py, PyDict>, name: &str) -> PyResult<Option<T>>
+fn given<'py, T>(from: &Bound<'py, PyDict>, name: &Bound<'py, PyString>) -> PyResult<Option<T>>
 where
     T: for<'a> FromPyObject<'a, 'py>,
     for<'a> <T as FromPyObject<'a, 'py>>::Error: Into<PyErr>,
 {
-    if from.contains(name)? { field(from, name).map(Some) } else { Ok(None) }
+    from.get_item(name)?.map(|value| read(&value, name)).transpose()
 }
 
-fn colored(from: &Bound<'_, PyDict>, name: &str) -> PyResult<sigil_core::Color> {
+fn colored<'py>(from: &Bound<'py, PyDict>, name: &Bound<'py, PyString>) -> PyResult<sigil_core::Color> {
     let Some(value) = from.get_item(name)? else {
         return Err(PyKeyError::new_err(format!("a scene's description has no '{name}' here")));
     };
@@ -306,37 +323,37 @@ fn colored(from: &Bound<'_, PyDict>, name: &str) -> PyResult<sigil_core::Color> 
 }
 
 /// A colour a description carries under `name` only where it has one.
-fn given_color(from: &Bound<'_, PyDict>, name: &str) -> PyResult<Option<sigil_core::Color>> {
+fn given_color<'py>(from: &Bound<'py, PyDict>, name: &Bound<'py, PyString>) -> PyResult<Option<sigil_core::Color>> {
     from.get_item(name)?.map(|value| color(&value)).transpose()
 }
 
 fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
-    let camera: Bound<'_, PyDict> = field(from, "camera")?;
-    let ambient: Bound<'_, PyDict> = field(from, "ambient")?;
-    let lights: Vec<Bound<'_, PyDict>> = field(from, "lights")?;
-    let objects: Vec<Bound<'_, PyDict>> = field(from, "objects")?;
-    let tonemap: String = field(from, "tonemap")?;
+    let camera: Bound<'_, PyDict> = field(from, key!(from, "camera"))?;
+    let ambient: Bound<'_, PyDict> = field(from, key!(from, "ambient"))?;
+    let lights: Vec<Bound<'_, PyDict>> = field(from, key!(from, "lights"))?;
+    let objects: Vec<Bound<'_, PyDict>> = field(from, key!(from, "objects"))?;
+    let tonemap: String = field(from, key!(from, "tonemap"))?;
     Ok(Scene {
         camera: Camera {
-            position: field(&camera, "position")?,
-            target: field(&camera, "target")?,
-            up: field(&camera, "up")?,
-            fov: field(&camera, "fov")?,
-            near: field(&camera, "near")?,
-            far: field(&camera, "far")?,
-            orthographic: field(&camera, "orthographic")?,
+            position: field(&camera, key!(camera, "position"))?,
+            target: field(&camera, key!(camera, "target"))?,
+            up: field(&camera, key!(camera, "up"))?,
+            fov: field(&camera, key!(camera, "fov"))?,
+            near: field(&camera, key!(camera, "near"))?,
+            far: field(&camera, key!(camera, "far"))?,
+            orthographic: field(&camera, key!(camera, "orthographic"))?,
         },
-        background: colored(from, "background")?,
+        background: colored(from, key!(from, "background"))?,
         ambient: Ambient {
-            color: colored(&ambient, "color")?,
-            brightness: field(&ambient, "brightness")?,
-            ground: given_color(&ambient, "ground")?,
+            color: colored(&ambient, key!(ambient, "color"))?,
+            brightness: field(&ambient, key!(ambient, "brightness"))?,
+            ground: given_color(&ambient, key!(ambient, "ground"))?,
         },
-        environment: given::<Bound<'_, PyDict>>(from, "environment")?.map(|around| read_environment(&around)).transpose()?,
+        environment: given::<Bound<'_, PyDict>>(from, key!(from, "environment"))?.map(|around| read_environment(&around)).transpose()?,
         lights: lights.iter().map(read_light).collect::<PyResult<_>>()?,
         objects: objects.iter().map(read_object).collect::<PyResult<_>>()?,
-        exposure: field(from, "exposure")?,
-        bloom: field(from, "bloom")?,
+        exposure: field(from, key!(from, "exposure"))?,
+        bloom: field(from, key!(from, "bloom"))?,
         tonemap: match tonemap.as_str() {
             "none" => Tonemap::None,
             "reinhard" => Tonemap::Reinhard,
@@ -356,49 +373,49 @@ fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
 
 fn read_environment(from: &Bound<'_, PyDict>) -> PyResult<Environment> {
     Ok(Environment {
-        texture: field(from, "texture")?,
-        brightness: field(from, "brightness")?,
-        rotation: field(from, "rotation")?,
-        shown: field(from, "shown")?,
+        texture: field(from, key!(from, "texture"))?,
+        brightness: field(from, key!(from, "brightness"))?,
+        rotation: field(from, key!(from, "rotation"))?,
+        shown: field(from, key!(from, "shown"))?,
     })
 }
 
 fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
-    let kind: String = field(from, "kind")?;
+    let kind: String = field(from, key!(from, "kind"))?;
     Ok(match kind.as_str() {
         "directional" => Light::Directional {
-            direction: field(from, "direction")?,
-            color: colored(from, "color")?,
-            illuminance: field(from, "illuminance")?,
-            shadows: field(from, "shadows")?,
+            direction: field(from, key!(from, "direction"))?,
+            color: colored(from, key!(from, "color"))?,
+            illuminance: field(from, key!(from, "illuminance"))?,
+            shadows: field(from, key!(from, "shadows"))?,
         },
         "point" => Light::Point {
-            position: field(from, "position")?,
-            color: colored(from, "color")?,
-            intensity: field(from, "intensity")?,
-            range: field(from, "range")?,
-            radius: given(from, "radius")?.unwrap_or(0.0),
-            shadows: field(from, "shadows")?,
+            position: field(from, key!(from, "position"))?,
+            color: colored(from, key!(from, "color"))?,
+            intensity: field(from, key!(from, "intensity"))?,
+            range: field(from, key!(from, "range"))?,
+            radius: given(from, key!(from, "radius"))?.unwrap_or(0.0),
+            shadows: field(from, key!(from, "shadows"))?,
         },
         "spot" => Light::Spot {
-            position: field(from, "position")?,
-            target: field(from, "target")?,
-            color: colored(from, "color")?,
-            intensity: field(from, "intensity")?,
-            range: field(from, "range")?,
-            inner_cone_angle: field(from, "inner_cone_angle")?,
-            outer_cone_angle: field(from, "outer_cone_angle")?,
-            radius: given(from, "radius")?.unwrap_or(0.0),
-            shadows: field(from, "shadows")?,
+            position: field(from, key!(from, "position"))?,
+            target: field(from, key!(from, "target"))?,
+            color: colored(from, key!(from, "color"))?,
+            intensity: field(from, key!(from, "intensity"))?,
+            range: field(from, key!(from, "range"))?,
+            inner_cone_angle: field(from, key!(from, "inner_cone_angle"))?,
+            outer_cone_angle: field(from, key!(from, "outer_cone_angle"))?,
+            radius: given(from, key!(from, "radius"))?.unwrap_or(0.0),
+            shadows: field(from, key!(from, "shadows"))?,
         },
         "rect" => Light::Rect {
-            position: field(from, "position")?,
-            target: field(from, "target")?,
-            width: field(from, "width")?,
-            height: field(from, "height")?,
-            color: colored(from, "color")?,
-            intensity: field(from, "intensity")?,
-            range: field(from, "range")?,
+            position: field(from, key!(from, "position"))?,
+            target: field(from, key!(from, "target"))?,
+            width: field(from, key!(from, "width"))?,
+            height: field(from, key!(from, "height"))?,
+            color: colored(from, key!(from, "color"))?,
+            intensity: field(from, key!(from, "intensity"))?,
+            range: field(from, key!(from, "range"))?,
         },
         other => {
             return Err(PyValueError::new_err(format!(
@@ -409,22 +426,22 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
 }
 
 fn read_object(from: &Bound<'_, PyDict>) -> PyResult<Object> {
-    let mesh: Bound<'_, PyTuple> = field(from, "mesh")?;
-    let material: Bound<'_, PyDict> = field(from, "material")?;
+    let mesh: Bound<'_, PyTuple> = field(from, key!(from, "mesh"))?;
+    let material: Bound<'_, PyDict> = field(from, key!(from, "material"))?;
     Ok(Object {
-        key: field(from, "key")?,
+        key: field(from, key!(from, "key"))?,
         mesh: read_mesh(&mesh)?,
         material: read_material(&material)?,
-        translation: field(from, "translation")?,
-        rotation: field(from, "rotation")?,
-        scale: field(from, "scale")?,
+        translation: field(from, key!(from, "translation"))?,
+        rotation: field(from, key!(from, "rotation"))?,
+        scale: field(from, key!(from, "scale"))?,
         instances: read_instances(from)?,
     })
 }
 
 /// The places an object is drawn at, which only one drawn at many has.
 fn read_instances(from: &Bound<'_, PyDict>) -> PyResult<Option<sigil_world::Instances>> {
-    let Some(given) = from.get_item("instances")?.filter(|given| !given.is_none()) else {
+    let Some(given) = from.get_item(key!(from, "instances"))?.filter(|given| !given.is_none()) else {
         return Ok(None);
     };
     let Ok(instances) = given.cast::<Instances>() else {
@@ -477,7 +494,7 @@ fn read_mesh(from: &Bound<'_, PyTuple>) -> PyResult<Mesh> {
 }
 
 fn read_material(from: &Bound<'_, PyDict>) -> PyResult<Material> {
-    let Some(alpha) = from.get_item("alpha")? else {
+    let Some(alpha) = from.get_item(key!(from, "alpha"))? else {
         return Err(PyKeyError::new_err("a material's description has no 'alpha'"));
     };
     let alpha = if let Ok(text) = alpha.cast::<PyString>() {
@@ -494,56 +511,56 @@ fn read_material(from: &Bound<'_, PyDict>) -> PyResult<Material> {
         Alpha::Mask(alpha.extract()?)
     };
     let plain = Material::default();
-    let layer = |name: &str| given::<Bound<'_, PyDict>>(from, name);
+    let layer = |name| given::<Bound<'_, PyDict>>(from, name);
     Ok(Material {
-        color: colored(from, "color")?,
-        texture: field(from, "texture")?,
-        emissive: field(from, "emissive")?,
-        emissive_texture: field(from, "emissive_texture")?,
-        metallic: field(from, "metallic")?,
-        roughness: field(from, "roughness")?,
-        surface_texture: field(from, "surface_texture")?,
-        normal_texture: field(from, "normal_texture")?,
-        unlit: field(from, "unlit")?,
-        double_sided: field(from, "double_sided")?,
-        specular: given(from, "specular")?.unwrap_or(plain.specular),
-        specular_color: given_color(from, "specular_color")?.unwrap_or(plain.specular_color),
-        ior: given(from, "ior")?.unwrap_or(plain.ior),
-        clearcoat: layer("clearcoat")?.map(|coat| read_clearcoat(&coat)).transpose()?,
-        transmission: layer("transmission")?.map(|through| read_transmission(&through)).transpose()?,
-        anisotropy: layer("anisotropy")?.map(|drawn| read_anisotropy(&drawn)).transpose()?,
-        sheen: layer("sheen")?.map(|sheen| read_sheen(&sheen)).transpose()?,
+        color: colored(from, key!(from, "color"))?,
+        texture: field(from, key!(from, "texture"))?,
+        emissive: field(from, key!(from, "emissive"))?,
+        emissive_texture: field(from, key!(from, "emissive_texture"))?,
+        metallic: field(from, key!(from, "metallic"))?,
+        roughness: field(from, key!(from, "roughness"))?,
+        surface_texture: field(from, key!(from, "surface_texture"))?,
+        normal_texture: field(from, key!(from, "normal_texture"))?,
+        unlit: field(from, key!(from, "unlit"))?,
+        double_sided: field(from, key!(from, "double_sided"))?,
+        specular: given(from, key!(from, "specular"))?.unwrap_or(plain.specular),
+        specular_color: given_color(from, key!(from, "specular_color"))?.unwrap_or(plain.specular_color),
+        ior: given(from, key!(from, "ior"))?.unwrap_or(plain.ior),
+        clearcoat: layer(key!(from, "clearcoat"))?.map(|coat| read_clearcoat(&coat)).transpose()?,
+        transmission: layer(key!(from, "transmission"))?.map(|through| read_transmission(&through)).transpose()?,
+        anisotropy: layer(key!(from, "anisotropy"))?.map(|drawn| read_anisotropy(&drawn)).transpose()?,
+        sheen: layer(key!(from, "sheen"))?.map(|sheen| read_sheen(&sheen)).transpose()?,
         alpha,
     })
 }
 
 fn read_clearcoat(from: &Bound<'_, PyDict>) -> PyResult<Clearcoat> {
     Ok(Clearcoat {
-        factor: field(from, "factor")?,
-        roughness: field(from, "roughness")?,
+        factor: field(from, key!(from, "factor"))?,
+        roughness: field(from, key!(from, "roughness"))?,
     })
 }
 
 fn read_transmission(from: &Bound<'_, PyDict>) -> PyResult<Transmission> {
     Ok(Transmission {
-        factor: field(from, "factor")?,
-        diffuse: field(from, "diffuse")?,
-        thickness: field(from, "thickness")?,
-        attenuation_distance: field(from, "attenuation_distance")?,
-        attenuation_color: colored(from, "attenuation_color")?,
+        factor: field(from, key!(from, "factor"))?,
+        diffuse: field(from, key!(from, "diffuse"))?,
+        thickness: field(from, key!(from, "thickness"))?,
+        attenuation_distance: field(from, key!(from, "attenuation_distance"))?,
+        attenuation_color: colored(from, key!(from, "attenuation_color"))?,
     })
 }
 
 fn read_anisotropy(from: &Bound<'_, PyDict>) -> PyResult<Anisotropy> {
     Ok(Anisotropy {
-        strength: field(from, "strength")?,
-        rotation: field(from, "rotation")?,
+        strength: field(from, key!(from, "strength"))?,
+        rotation: field(from, key!(from, "rotation"))?,
     })
 }
 
 fn read_sheen(from: &Bound<'_, PyDict>) -> PyResult<Sheen> {
     Ok(Sheen {
-        color: colored(from, "color")?,
-        roughness: field(from, "roughness")?,
+        color: colored(from, key!(from, "color"))?,
+        roughness: field(from, key!(from, "roughness"))?,
     })
 }
