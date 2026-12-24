@@ -398,7 +398,7 @@ mod tests {
         let none = Partial { font_optical_sizing: Some(OpticalSizing::None), ..Partial::default() };
         // The size is one span's and the weight another's where both lie,
         // and a span that states neither cuts nothing.
-        let italic = Partial { italic: Some(true), ..Partial::default() };
+        let italic = Partial { font_style: Some(crate::FontStyle::Italic), ..Partial::default() };
         let spans = vec![(0..6, size(30.0)), (4..8, weight), (5..6, italic), (8..10, none)];
         assert_eq!(
             set(&paragraph("", spans)),

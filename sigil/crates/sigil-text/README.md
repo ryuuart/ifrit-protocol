@@ -224,16 +224,20 @@ named.
 
 ## What a family has no face or no character for
 
-An italic asked of a family that has neither an italic face nor an axis for
-one is its upright face slanted, the top of every letter fourteen degrees to
-the right of its foot. A weight more than two hundred above that of the
+A style's `font_style` is `Italic`, or `Oblique` by as many degrees as it says,
+to the left below nought. A face with an axis for its slant leans as far as it
+is asked to, up to where the axis ends, and a family with a face for either is
+set in that. A family with none is set in its upright face slanted, the top of
+every letter that many degrees to the right of its foot, and fourteen of them
+for an italic. A weight more than two hundred above that of the
 family's nearest face, in a family with no axis for weight, is that face
 emboldened: every letter is filled past its outline on each side, so that its
 stems are thicker by a twenty-fourth of the size in type of nine units or
 less, by a thirty-second in type of thirty-six or more, and by a share
 between the two in type between. The letters advance as they did, so bold
 text so made breaks where the regular does. `Layout::outline` gives the
-letters as they are drawn, slanted and emboldened.
+letters as they are drawn, slanted and emboldened. `font_synthesis` has
+neither made up, or one of the two: a letter is then the nearest face's own.
 
 A character that the named families lack is drawn in the family the machine
 falls back to for its script, and on macOS, where that one lacks it too, in the

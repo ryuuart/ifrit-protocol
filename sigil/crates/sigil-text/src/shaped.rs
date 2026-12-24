@@ -26,7 +26,7 @@ use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
 use crate::rewriting::Rewritten;
 use crate::wrap::{Piece, pieces};
-use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TabSize, TextJustify, VerticalAlign};
+use crate::{Align, Flow, FontStyle, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TabSize, TextJustify, VerticalAlign};
 
 /// How much the texts that lie idle in one [`Fonts`] may weigh together, in
 /// the units a kept text is weighed in. A behavioural constant: it bounds
@@ -195,7 +195,8 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         family,
         size,
         weight,
-        italic,
+        font_style,
+        font_synthesis,
         stretch,
         line_height,
         letter_spacing,
@@ -229,7 +230,7 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         text_decoration_skip_ink: _,
     } = style;
     (
-        (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
+        (family.as_str(), size.to_bits(), weight.to_bits(), exact_font_style(*font_style), *font_synthesis, stretch.to_bits()),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
         (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, exact_tab_size(*tab_size)),
@@ -243,7 +244,8 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         family,
         size,
         weight,
-        italic,
+        font_style,
+        font_synthesis,
         stretch,
         line_height,
         letter_spacing,
@@ -279,13 +281,21 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
     } = &span.style;
     (
         (span.range.start, span.range.end),
-        (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), *italic, stretch.map(f32::to_bits)),
+        (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), font_style.map(exact_font_style), *font_synthesis, stretch.map(f32::to_bits)),
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
         (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, tab_size.map(exact_tab_size)),
         (color.map(exact_color), *font_variant_position, vertical_align.map(exact_vertical_align)),
     )
+}
+
+fn exact_font_style(style: FontStyle) -> (u8, u32) {
+    match style {
+        FontStyle::Normal => (0, 0),
+        FontStyle::Italic => (1, 0),
+        FontStyle::Oblique(degrees) => (2, degrees.to_bits()),
+    }
 }
 
 fn exact_tab_size(size: TabSize) -> (u8, u32) {
@@ -641,7 +651,7 @@ mod tests {
     use super::{BUDGET, Kinsoku, ShapedParagraph};
     use crate::testing;
     use crate::{
-        Align, Block, Exclusions, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Span, Style, TextBoxTrim,
+        Align, Block, Exclusions, FontStyle, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Span, Style, TextBoxTrim,
         TextJustify, Wrap, WritingMode,
     };
 
@@ -865,7 +875,7 @@ mod tests {
             spans: vec![Span {
                 range: 0..3,
                 style: Partial {
-                    italic: Some(true),
+                    font_style: Some(FontStyle::Italic),
                     ..Partial::default()
                 },
             }],

@@ -72,6 +72,7 @@ pub use spacing::SpacingTrim;
 pub use standing::{TextCombineUpright, TextOrientation};
 pub use trim::{OverEdge, TextBoxEdge, TextBoxTrim, UnderEdge};
 pub use vertical::WritingMode;
+pub use synthesis::{FontStyle, FontSynthesis};
 pub use tabs::TabSize;
 pub use whitespace::WhiteSpaceCollapse;
 pub use wrap::Wrap;

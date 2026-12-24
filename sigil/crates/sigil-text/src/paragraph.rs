@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight,
     FontWidth, IndentOptions, Language, LayoutContext, StyleProperty,
 };
 use sigil_core::Color;
@@ -16,7 +16,7 @@ use crate::adjust::{Adjustments, Due};
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, FontSmooth, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
+    Block, FontSmooth, FontStyle, FontSynthesis, FontVariantPosition, Fonts, HangingPunctuation, InlineBox, Layout, OBJECT, SpacingTrim, TabSize, TextBoxEdge, TextBoxTrim,
     OverflowWrap, TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle, TextDecorationThickness, TextJustify,
     TextOrientation, TextUnderlineOffset, TextUnderlinePosition, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, inline, unicode,
 };
@@ -102,7 +102,10 @@ pub struct Style {
     pub size: f32,
     /// 1 to 1000; 400 is regular and 700 bold.
     pub weight: f32,
-    pub italic: bool,
+    pub font_style: FontStyle,
+    /// What is made up where the family has no face for the weight or the
+    /// `font_style` asked for.
+    pub font_synthesis: FontSynthesis,
     /// The width of the face as a ratio of normal, for families that carry
     /// condensed or expanded faces.
     pub stretch: f32,
@@ -180,7 +183,8 @@ impl Default for Style {
             family: "sans-serif".to_owned(),
             size: 16.0,
             weight: 400.0,
-            italic: false,
+            font_style: FontStyle::Normal,
+            font_synthesis: FontSynthesis::default(),
             stretch: 1.0,
             line_height: LineHeight::Normal,
             letter_spacing: 0.0,
@@ -226,7 +230,8 @@ impl Style {
             family,
             size,
             weight,
-            italic,
+            font_style,
+            font_synthesis,
             stretch,
             line_height,
             letter_spacing,
@@ -267,7 +272,8 @@ pub struct Partial {
     pub family: Option<String>,
     pub size: Option<f32>,
     pub weight: Option<f32>,
-    pub italic: Option<bool>,
+    pub font_style: Option<FontStyle>,
+    pub font_synthesis: Option<FontSynthesis>,
     pub stretch: Option<f32>,
     pub line_height: Option<LineHeight>,
     pub letter_spacing: Option<f32>,
@@ -345,6 +351,23 @@ pub(crate) struct Ink {
     pub(crate) color: Color,
     pub(crate) span: Option<usize>,
     pub(crate) smooth: FontSmooth,
+    /// What of its face may be made up, and how many degrees a letter leans
+    /// that is slanted for want of a face that does.
+    pub(crate) synthesis: FontSynthesis,
+    pub(crate) lean: f32,
+}
+
+impl Ink {
+    /// What text in `style` is painted with where no span covers it.
+    pub(crate) fn of(style: &Style) -> Self {
+        Self {
+            color: style.color,
+            span: None,
+            smooth: style.font_smooth,
+            synthesis: style.font_synthesis,
+            lean: style.font_style.degrees(),
+        }
+    }
 }
 
 /// A stretch of a paragraph's text styled apart from the rest, by byte
@@ -572,13 +595,13 @@ impl Paragraph {
                 );
                 continue;
             }
-            push_partial(&span.style, index, self.style.font_smooth, |property| builder.push(property, start..end));
+            push_partial(&span.style, index, Ink::of(&self.style), |property| builder.push(property, start..end));
         }
         self.push_settings(|property, range| match range {
             None => builder.push_default(property),
             Some(range) => builder.push(property, range),
         });
-        self.push_smoothing(|ink, range| builder.push(StyleProperty::Brush(ink), range));
+        self.push_inks(|ink, range| builder.push(StyleProperty::Brush(ink), range));
         if !spaced {
             builder.push(StyleProperty::LetterSpacing(0.0), 0..self.text.len());
         }
@@ -631,7 +654,7 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(&style.family))));
     push(StyleProperty::FontSize(style.size));
     push(StyleProperty::FontWeight(FontWeight::new(style.weight)));
-    push(StyleProperty::FontStyle(font_style(style.italic)));
+    push(style.font_style.property());
     push(StyleProperty::FontWidth(FontWidth::from_ratio(style.stretch)));
     push(line_height(style.line_height));
     push(StyleProperty::LetterSpacing(style.letter_spacing));
@@ -642,17 +665,17 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(style.overflow_wrap.property());
     push(style.text_wrap_mode.property());
     push(style.white_space_collapse.property());
-    push(StyleProperty::Brush(Ink { color: style.color, span: None, smooth: style.font_smooth }));
+    push(StyleProperty::Brush(Ink::of(style)));
 }
 
 /// Pushes what `partial` states, as the span at `index` among the
-/// paragraph's spans states it, in letters smoothed as `smooth` says, but
-/// the settings [`Paragraph::push_settings`] works out and the smoothing
-/// [`Paragraph::push_smoothing`] does.
+/// paragraph's spans states it, in letters drawn as those of the `whole` text
+/// are, but the settings [`Paragraph::push_settings`] works out and the brushes
+/// [`Paragraph::push_inks`] does.
 fn push_partial<'a>(
     partial: &'a Partial,
     index: usize,
-    smooth: FontSmooth,
+    whole: Ink,
     mut push: impl FnMut(StyleProperty<'a, Ink>),
 ) {
     if let Some(family) = &partial.family {
@@ -664,8 +687,8 @@ fn push_partial<'a>(
     if let Some(weight) = partial.weight {
         push(StyleProperty::FontWeight(FontWeight::new(weight)));
     }
-    if let Some(italic) = partial.italic {
-        push(StyleProperty::FontStyle(font_style(italic)));
+    if let Some(font_style) = partial.font_style {
+        push(font_style.property());
     }
     if let Some(stretch) = partial.stretch {
         push(StyleProperty::FontWidth(FontWidth::from_ratio(stretch)));
@@ -698,12 +721,8 @@ fn push_partial<'a>(
         push(white_space_collapse.property());
     }
     if let Some(color) = partial.color {
-        push(StyleProperty::Brush(Ink { color, span: Some(index), smooth }));
+        push(StyleProperty::Brush(Ink { color, span: Some(index), ..whole }));
     }
-}
-
-fn font_style(italic: bool) -> FontStyle {
-    if italic { FontStyle::Italic } else { FontStyle::Normal }
 }
 
 fn line_height<'a>(height: LineHeight) -> StyleProperty<'a, Ink> {
