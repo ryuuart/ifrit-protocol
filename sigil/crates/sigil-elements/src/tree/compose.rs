@@ -5,7 +5,7 @@ use sigil_picture::Picture;
 use super::node::Changed;
 use super::{NodeId, Tree};
 use crate::error::{Error, Result};
-use crate::{Part, Parts, Placing};
+use crate::{Part, Parts};
 
 /// When what is painted for an element was last another, as the numbers of
 /// the paints it was so in.
@@ -116,15 +116,7 @@ impl Tree {
         if !placing.shown() {
             return Ok(Picture::new());
         }
-        let drawing = self.sources().whole(node)?;
-        if *placing == Placing::default() {
-            return Ok(drawing.clone());
-        }
-        let mut standing = Picture::new();
-        if !placing.lays_nothing(drawing) {
-            placing.lay(drawing, &mut standing);
-        }
-        Ok(standing)
+        Ok(placing.standing(self.sources().whole(node)?))
     }
 
     /// Has what is laid down for an element written, and refuses when the

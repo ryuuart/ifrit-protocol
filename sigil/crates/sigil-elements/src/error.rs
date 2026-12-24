@@ -23,7 +23,7 @@ pub enum Error {
     Undrawn { node: NodeId, part: Part },
     /// An element paints what it holds in its steps, and draws no steps.
     NoSteps(NodeId),
-    /// What lies beneath an element is drawn by the steps of one it is in.
+    /// An element is painted by the steps of one it is in.
     InSteps { node: NodeId, steps: NodeId },
     /// The one is not in the other.
     Apart { node: NodeId, within: NodeId },
@@ -50,7 +50,7 @@ impl fmt::Display for Error {
             }
             Self::InSteps { node, steps } => write!(
                 formatter,
-                "what lies beneath element {node} is drawn by the steps of {steps}: ask for what lies beneath it within {steps}"
+                "element {node} is painted by the steps of {steps}, which alone know where: ask of it within {steps}"
             ),
             Self::Apart { node, within } => write!(formatter, "element {node} is not in {within}"),
             Self::Placing { node, what } => write!(formatter, "the placing of element {node} takes {what}"),

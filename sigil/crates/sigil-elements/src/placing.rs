@@ -74,6 +74,19 @@ impl Placing {
         drawing.is_empty() && self.blend.compose == Compose::SrcOver
     }
 
+    /// What stands for an element, drawn from its own corner, as it is laid
+    /// down on nothing.
+    pub(crate) fn standing(&self, drawing: &Picture) -> Picture {
+        if *self == Self::default() {
+            return drawing.clone();
+        }
+        let mut standing = Picture::new();
+        if self.shown() && !self.lays_nothing(drawing) {
+            self.lay(drawing, &mut standing);
+        }
+        standing
+    }
+
     /// Lays down what stands for an element, drawn from its own corner.
     ///
     /// This is the one place an element is entered into what holds it.

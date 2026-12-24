@@ -177,6 +177,14 @@ impl Tree {
         drawing.map(picture).map_err(refused)
     }
 
+    /// The whole as `picture` last answered it, with other pictures in place
+    /// of what some elements and all they hold draw, each as `(node,
+    /// picture)` from the element's own corner. Nothing of it is kept.
+    fn picture_with(&self, pictures: Vec<(u64, PyRef<'_, Picture>)>) -> PyResult<Picture> {
+        let pictures = pictures.into_iter().map(|(node, picture)| (node.into(), (*picture.inner).clone()));
+        self.inner.picture_with(pictures.collect()).map(picture).map_err(refused)
+    }
+
     /// All an element and what it holds draw, from its own corner: what an
     /// effect of it is made of. `drawn` gives parts, each as `(node, part,
     /// picture)`, that stand in place of the kept ones for this reading.
@@ -205,13 +213,21 @@ impl Tree {
 
     /// All that is painted before an element, every layer it stands in
     /// closed: of the whole surface, or of the element `within`, from that
-    /// one's corner. `drawn` is as for `inside`.
-    #[pyo3(signature = (node, within=None, drawn=None))]
-    fn beneath(&mut self, node: u64, within: Option<u64>, drawn: Option<Given<'_>>) -> PyResult<Picture> {
+    /// one's corner. `drawn` is as for `inside`, and `over` is what the
+    /// element itself drew so far, painted over the rest.
+    #[pyo3(signature = (node, within=None, drawn=None, over=None))]
+    fn beneath(
+        &mut self,
+        node: u64,
+        within: Option<u64>,
+        drawn: Option<Given<'_>>,
+        over: Option<&Picture>,
+    ) -> PyResult<Picture> {
         let (node, within) = (node.into(), within.map(Into::into));
+        let over = over.map(|over| &*over.inner);
         let drawing = match drawn {
-            Some(drawn) => self.redrawn(drawn)?.beneath(node, within),
-            None => self.inner.beneath(node, within),
+            Some(drawn) => self.redrawn(drawn)?.beneath(node, within, over),
+            None => self.inner.beneath(node, within, over),
         };
         drawing.map(picture).map_err(refused)
     }
@@ -224,11 +240,11 @@ impl Tree {
         Ok(placement.as_coeffs().into())
     }
 
-    /// The numbers of the paints in which what an element draws, and its
-    /// placing, were last another, as `(drawing, placing)`.
-    fn changes(&self, node: u64) -> PyResult<(u64, u64)> {
-        let changes = self.inner.changes(node.into()).map_err(refused)?;
-        Ok((changes.drawing, changes.placing))
+    /// The numbers of the paints in which what each of some elements draws,
+    /// and its placing, were last another, as `(drawing, placing)`.
+    fn changes(&self, nodes: Vec<u64>) -> PyResult<Vec<(u64, u64)>> {
+        let changes = nodes.into_iter().map(|node| self.inner.changes(node.into()).map_err(refused));
+        changes.map(|changes| changes.map(|each| (each.drawing, each.placing))).collect()
     }
 
     /// The number of the paint to come, or under way.

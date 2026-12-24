@@ -18,14 +18,18 @@ impl Tree {
     /// what it holds are in it, but for steps that paint what it holds:
     /// what those drew so far only they know. An element between the two
     /// that has an effect is read as it is before that.
-    pub fn beneath(&mut self, node: NodeId, within: Option<NodeId>) -> Result<Picture> {
+    ///
+    /// `over` is painted last of all, from the element's own corner and laid
+    /// down as the element is: what its steps drew so far, for a reading of
+    /// what lies beneath something they paint.
+    pub fn beneath(&mut self, node: NodeId, within: Option<NodeId>, over: Option<&Picture>) -> Result<Picture> {
         let earlier = self.earlier(node, within)?;
         for &child in earlier.iter().flat_map(|(_, before)| before) {
             if self.nodes[child].waits() {
                 self.settle(child)?;
             }
         }
-        self.sources().beneath(node, within, &earlier)
+        self.sources().beneath(node, within, over, &earlier)
     }
 
     /// The transform an element is drawn under on the surface, or from the
@@ -77,15 +81,17 @@ impl Tree {
 
 impl Sources<'_> {
     /// What is painted before `node` by those it is in, each with the
-    /// others it holds that are, the innermost first.
+    /// others it holds that are, the innermost first, and `over` in place
+    /// of the element.
     pub(super) fn beneath(
         self,
         node: NodeId,
         within: Option<NodeId>,
+        over: Option<&Picture>,
         earlier: &[(NodeId, Vec<NodeId>)],
     ) -> Result<Picture> {
         let mut from = node;
-        let mut beneath = Picture::new();
+        let mut beneath = over.cloned().unwrap_or_default();
         for (holds, before) in earlier {
             let mut list = List::default();
             if !self.nodes[*holds].draws.paints_children {
@@ -96,11 +102,9 @@ impl Sources<'_> {
             from = *holds;
         }
         let placing = &self.nodes[from].placing;
-        if within.is_some() || from == node || placing.lays_nothing(&beneath) {
+        if within.is_some() || (from == node && over.is_none()) || placing.lays_nothing(&beneath) {
             return Ok(beneath);
         }
-        let mut standing = Picture::new();
-        placing.lay(&beneath, &mut standing);
-        Ok(standing)
+        Ok(placing.standing(&beneath))
     }
 }

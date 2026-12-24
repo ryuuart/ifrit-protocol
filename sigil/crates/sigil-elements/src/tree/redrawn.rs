@@ -15,6 +15,9 @@ use crate::{Part, Parts};
 pub struct Redrawn<'a> {
     tree: &'a Tree,
     given: Given,
+    /// Whether everything the tree keeps is as it was last written, whatever
+    /// is to be asked for at the next paint.
+    written: bool,
 }
 
 impl Tree {
@@ -32,7 +35,35 @@ impl Tree {
                 }
             }
         }
-        Ok(Redrawn { tree: self, given })
+        Ok(Redrawn { tree: self, given, written: false })
+    }
+
+    /// The whole as [`picture`](Self::picture) last answered it, with other
+    /// pictures in place of what some elements and all they hold draw, each
+    /// from its element's own corner. The tree keeps nothing of it.
+    ///
+    /// An element is refused where it is not laid down as it is kept: in one
+    /// whose steps paint what they hold, or that has an effect.
+    pub fn picture_with(&self, drawings: Vec<(NodeId, Picture)>) -> Result<Picture> {
+        let mut given = Given::default();
+        for (node, picture) in drawings {
+            self.known(node)?;
+            for holds in self.outwards(node).skip(1) {
+                if self.nodes[holds].draws.paints_children {
+                    return Err(Error::InSteps { node, steps: holds });
+                }
+                if !given.touched.insert(holds) {
+                    break;
+                }
+            }
+            given.insides.insert(node, picture);
+        }
+        let Some(root) = self.root else {
+            return Ok(Picture::new());
+        };
+        let mut redrawn = Redrawn { tree: self, given, written: true };
+        redrawn.write_other(root)?;
+        Ok(self.nodes[root].placing.standing(redrawn.sources().whole(root)?))
     }
 }
 
@@ -54,12 +85,12 @@ impl Redrawn<'_> {
     }
 
     /// What [`Tree::beneath`] answers of the tree so drawn.
-    pub fn beneath(&mut self, node: NodeId, within: Option<NodeId>) -> Result<Picture> {
+    pub fn beneath(&mut self, node: NodeId, within: Option<NodeId>, over: Option<&Picture>) -> Result<Picture> {
         let earlier = self.tree.earlier(node, within)?;
         for child in earlier.iter().flat_map(|(_, before)| before) {
             self.write_other(*child)?;
         }
-        self.sources().beneath(node, within, &earlier)
+        self.sources().beneath(node, within, over, &earlier)
     }
 
     fn sources(&self) -> Sources<'_> {
@@ -72,7 +103,7 @@ impl Redrawn<'_> {
         let node = &self.tree.nodes[id];
         !node.draws.parts.contains(Parts::EFFECT)
             && !self.given.insides.contains_key(&id)
-            && (self.given.touched.contains(&id) || node.waits())
+            && (self.given.touched.contains(&id) || !self.written && node.waits())
     }
 
     fn write_other(&mut self, id: NodeId) -> Result<()> {

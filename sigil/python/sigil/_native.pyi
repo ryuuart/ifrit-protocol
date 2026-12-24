@@ -330,6 +330,12 @@ class Tree:
         does not.
         """
 
+    def picture_with(self, pictures: Sequence[tuple[int, Picture]]) -> Picture:
+        """The whole as `picture` last answered it, with other pictures in place
+        of what some elements and all they hold draw, each as `(node,
+        picture)` from the element's own corner. Nothing of it is kept.
+        """
+
     def inside(self, node: int, drawn: Sequence[tuple[int, int, Picture]] | None = None) -> Picture:
         """All an element and what it holds draw, from its own corner: what an
         effect of it is made of. `drawn` gives parts, each as `(node, part,
@@ -343,11 +349,16 @@ class Tree:
         """
 
     def beneath(
-        self, node: int, within: int | None = None, drawn: Sequence[tuple[int, int, Picture]] | None = None
+        self,
+        node: int,
+        within: int | None = None,
+        drawn: Sequence[tuple[int, int, Picture]] | None = None,
+        over: Picture | None = None,
     ) -> Picture:
         """All that is painted before an element, every layer it stands in
         closed: of the whole surface, or of the element `within`, from that
-        one's corner. `drawn` is as for `inside`.
+        one's corner. `drawn` is as for `inside`, and `over` is what the
+        element itself drew so far, painted over the rest.
         """
 
     def placement(self, node: int, within: int | None = None) -> tuple[float, float, float, float, float, float]:
@@ -355,9 +366,9 @@ class Tree:
         corner of the element `within`.
         """
 
-    def changes(self, node: int) -> tuple[int, int]:
-        """The numbers of the paints in which what an element draws, and its
-        placing, were last another, as `(drawing, placing)`.
+    def changes(self, nodes: Sequence[int]) -> list[tuple[int, int]]:
+        """The numbers of the paints in which what each of some elements draws,
+        and its placing, were last another, as `(drawing, placing)`.
         """
 
     @property
