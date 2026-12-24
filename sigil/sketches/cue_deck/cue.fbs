@@ -1,0 +1,29 @@
+// One cue of a show. A message is the whole cue and not a change to it, so
+// whoever missed one draws what is so from the next.
+namespace CueDeck;
+
+struct Color {
+  r: float;  // each from 0 to 1
+  g: float;
+  b: float;
+}
+
+table Channel {
+  name: string;  // the label under its meter
+  level: float;  // from 0 to 1
+}
+
+table Marker {
+  name: string;  // the label over its flag
+  beat: float;   // where on the bar it stands
+}
+
+table Cue {
+  show: string;
+  channels: [Channel];  // a meter each, in order
+  color: Color;
+  markers: [Marker];
+  beat: float;          // where the show stands, in beats
+}
+
+root_type Cue;
