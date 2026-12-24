@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from sigil.world import World, camera, lamp, lumens, rect_light, scene, sheet, sphere, spot
+from sigil.world import World, camera, lamp, lumens, rect_light, scene, sheet, sphere, spot, sun
 from sigil.world.values import _linear
 
 #: The light in lux under which a white matte surface shows white.
@@ -41,6 +41,38 @@ def test_a_rectangle_of_light_is_a_light_of_a_scene():
         rect_light(range=0)
     with pytest.raises(ValueError, match="toward a target that is not where it stands"):
         rect_light((1, 1, 1), (1, 1, 1))
+
+
+def test_what_measures_no_light_is_refused_by_name():
+    size = dict(width=2, height=1)
+    for name, made in (("intensity", lamp), ("intensity", spot), ("intensity", rect_light), ("illuminance", sun)):
+        for refused in (-1, math.nan, math.inf, 1e200):
+            with pytest.raises(ValueError, match=f"'{name}' takes a finite number of lu"):
+                made(**{name: refused})
+        for refused in (True, "0.5"):
+            with pytest.raises(TypeError, match=f"'{name}' takes a number of lu"):
+                made(**{name: refused})
+        with pytest.raises(ValueError):
+            made(color="no colour")
+        with pytest.raises(TypeError, match="a colour is CSS text"):
+            made(color=None)
+        # More light than any length is long is still light.
+        assert getattr(made(**{name: 1e12}), name) == 1e12
+    for made in (lamp, spot, rect_light, sun):
+        for refused in (math.nan, math.inf):
+            with pytest.raises(ValueError, match="is three finite numbers"):
+                made((refused, 0, 4))
+    for far in (math.inf, 1e200, math.nan, 0, -1):
+        for given in ({}, size):
+            with pytest.raises(ValueError):
+                lumens(100, far, **given)
+    for lux in (math.nan, -1, math.inf):
+        for given in ({}, size):
+            with pytest.raises(ValueError, match="'illuminance' takes a finite number of lux"):
+                lumens(lux, 4, **given)
+    for refused in (-1, math.nan, math.inf):
+        with pytest.raises(ValueError, match="'ambient' takes a finite number of candela"):
+            scene(ambient=refused)
 
 
 def test_the_lumens_of_a_rectangle_go_out_of_one_face():
@@ -92,3 +124,14 @@ def test_a_light_from_a_ball_is_mirrored_as_large_as_it_is(needs_device):
         small, large = (bright(made((0, 0, 3), radius=radius, **light)) for radius in (0, 0.6))
         assert large > 2 * small > 0
         assert bright(made((0, 0, 3), **light)) == small
+
+
+def test_a_rectangle_of_light_is_mirrored_as_wide_and_as_high_as_it_is_and_in_its_colour(needs_device):
+    size = dict(width=1.5, height=0.5)
+    light = rect_light((0, 0, 1), color="#ff0000", intensity=lumens(WHITE, 1, **size), **size)
+    image = shown(World(64, 64), sheet(9, 9, metallic=1.0, roughness=0.05), light)
+    lit = [image.pixel(x, y)[0] > 100 for y in range(64) for x in range(64)]
+    across, up = sum(lit[32 * 64:33 * 64]), sum(lit[32::64])
+    assert across > 2 * up > 16
+    red, green, blue, _ = image.pixel(32, 32)
+    assert red > 100 and green == blue == 0

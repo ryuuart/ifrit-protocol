@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import numbers
 from typing import Iterable, Sequence
 
 from sigil import _native
@@ -19,19 +20,42 @@ def _vector(value, what: str) -> Vector:
         x, y, z = (float(part) for part in value)
     except (TypeError, ValueError):
         raise TypeError(f"{what} is three numbers, not {value!r}") from None
+    if not math.isfinite(x + y + z):
+        raise ValueError(f"{what} is three finite numbers, not {value!r}")
     return (x, y, z)
+
+
+#: The most light the renderer can count.
+_BRIGHTEST = 3.4e38
+
+
+def _brightness(name: str, value: object, unit: str) -> float:
+    """An amount of light, which is further from zero than any length is."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Number):
+        raise TypeError(f"'{name}' takes a number of {unit}, not {value!r}")
+    if not 0 <= value <= _BRIGHTEST:
+        raise ValueError(f"'{name}' takes a finite number of {unit}, 0 or more, not {value!r}")
+    return float(value)
 
 
 def _color(value) -> tuple[float, float, float, float]:
     """Straight sRGB red, green, blue and alpha from CSS text or numbers."""
     if isinstance(value, str):
         return _native.parse_color(value)
-    parts = in_range("a colour", tuple(float(part) for part in value))
-    if len(parts) == 3:
-        return (*parts, 1.0)
-    if len(parts) == 4:
-        return parts
-    raise TypeError(f"a colour is CSS text, or three or four numbers from 0 to 1, not {value!r}")
+    try:
+        parts = tuple(float(part) for part in value)
+    except (TypeError, ValueError):
+        parts = ()
+    if len(parts) not in (3, 4):
+        raise TypeError(f"a colour is CSS text, or three or four numbers from 0 to 1, not {value!r}")
+    parts = in_range("a colour", parts)
+    return parts if len(parts) == 4 else (*parts, 1.0)
+
+
+def _read_color(value):
+    """A colour as it was given, once it is known to be one."""
+    _color(value)
+    return value
 
 
 def _hex(color) -> str:

@@ -15,7 +15,7 @@ from .lights import Lamp, RectLight, Spot, Sun
 from .materials import _SURFACE_MAP, NORMALS, Material, Texture, _is_drawing, _is_maker
 from .objects import Object
 from .surroundings import Environment, environment as _as_environment
-from .values import _color, _hex
+from .values import _brightness, _color, _hex, _read_color
 from .view import Camera
 
 __all__ = ["Scene", "TONEMAPS", "World", "scene"]
@@ -221,8 +221,7 @@ def _parts(made: Material) -> tuple:
 def _seen(background, around: Environment | None):
     """What is seen where no object is: a colour as it was given, or the scene's own environment."""
     if not (isinstance(background, Environment) or _is_drawing(background)):
-        _color(background)
-        return background
+        return _read_color(background)
     if around is None:
         raise ValueError("a background that is a panorama is the scene's environment, seen: "
                          "give the same one as scene(environment=...)")
@@ -310,7 +309,7 @@ def scene(*things, camera: Camera | None = None, background=None, ambient: float
         _color(ambient_ground)
     around = environment if environment is None or isinstance(environment, Environment) else _as_environment(environment)
     if around is None:
-        ambient = 80.0 if ambient is None else float(ambient)
+        ambient = 80.0 if ambient is None else _brightness("ambient", ambient, "candela per square metre")
     else:
         given = [name for name, said in (("ambient", ambient is not None), ("ambient_color", tinted),
                                          ("ambient_ground", ambient_ground is not None)) if said]
