@@ -594,7 +594,7 @@ impl Picture {
     /// filled by the non-zero rule. With `inverted` the shadow is everything
     /// but the rectangle, falling off inwards, as a shadow cast into a box
     /// is; it needs `within` to bound it.
-    #[pyo3(signature = (x, y, width, height, radius, sigma, color, transform=None, within=None, inverted=false))]
+    #[pyo3(signature = (x, y, width, height, corner_radius, std_deviation, color, transform=None, within=None, inverted=false))]
     #[allow(clippy::too_many_arguments)]
     fn blurred_rect(
         &mut self,
@@ -602,8 +602,8 @@ impl Picture {
         y: f64,
         width: f64,
         height: f64,
-        radius: f64,
-        sigma: f64,
+        corner_radius: f64,
+        std_deviation: f64,
         color: &Bound<'_, PyAny>,
         transform: Option<[f64; 6]>,
         within: Option<&Path>,
@@ -616,8 +616,8 @@ impl Picture {
         }
         self.inner.record(Op::BlurredRect {
             rect: Rect::new(x, y, x + width, y + height),
-            radius,
-            sigma: sigma.max(0.01),
+            radius: corner_radius,
+            sigma: std_deviation.max(0.01),
             color: self::color(color)?,
             within: within.map(|path| path.inner.clone()),
             inverted,
@@ -627,7 +627,7 @@ impl Picture {
     }
 
     /// Opens a layer: what is drawn until the matching `pop` is drawn apart
-    /// and composited as one. `shadow` is `(dx, dy, sigma, colour)`. The
+    /// and composited as one. `shadow` is `(dx, dy, std_deviation, colour)`. The
     /// clip is filled by the non-zero rule, or with `even_odd` by that one.
     #[pyo3(signature = (clip=None, transform=None, opacity=1.0, blend_mode="normal", blur=None, shadow=None,
                         even_odd=false))]

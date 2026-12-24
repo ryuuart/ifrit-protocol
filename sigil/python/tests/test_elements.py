@@ -188,8 +188,8 @@ def test_a_description_is_laid_out_as_boxes():
 def test_a_filter_read_from_text_refuses_to_be_written_into_as_every_element_with_the_text_shares_it():
     first = box(filter="blur(4px)").own["filter"][0]
     with pytest.raises(TypeError):
-        first.named["deviation"] = 99
-    assert box(filter="blur(4px)").own["filter"][0].named == {"deviation": 4.0}
+        first.named["std_deviation"] = 99
+    assert box(filter="blur(4px)").own["filter"][0].named == {"std_deviation": 4.0}
 
 
 def test_a_place_is_a_tuple_with_names():

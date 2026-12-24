@@ -64,7 +64,7 @@ fn within(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
 #: and the filtering between pixels covers the gaps.
 GAUSSIAN = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let deviation = max(params.deviation * frame.pixel_ratio, 0.001);
+    let deviation = max(params.std_deviation * frame.pixel_ratio, 0.001);
     let reach = ceil(deviation * 3.0);
     let readings = min(reach, 64.0);
     let stride = reach / readings;
@@ -172,7 +172,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let across = vec2<f32>(reach * frame.pixel_ratio / frame.resolution.x, 0.0);
     let down = vec2<f32>(0.0, reach * frame.pixel_ratio / frame.resolution.y);
     let slope = vec2<f32>(height(uv + across) - height(uv - across), height(uv + down) - height(uv - down));
-    let normal = normalize(vec3<f32>(-slope * params.surface_scale / (2.0 * reach), 1.0));
+    let normal = normalize(vec3<f32>(-slope * params.depth / (2.0 * reach), 1.0));
     // A face that lies flat is as light as the light is high, and takes neither colour.
     let flat_face = params.light.z;
     let lit = max(dot(normal, params.light), 0.0);
@@ -262,21 +262,21 @@ def css(drawing: Drawing, text: str) -> Node:
     return node
 
 
-def blur(drawing: Drawing, deviation: float | str | tuple[float, float], *, angle: float | str = 0.0) -> Node:
-    """The drawing under a Gaussian blur of a standard ``deviation`` in units, or of one across and one down.
+def blur(drawing: Drawing, std_deviation: float | str | tuple[float, float], *, angle: float | str = 0.0) -> Node:
+    """The drawing under a Gaussian blur of ``std_deviation`` units, or of one deviation across and one down.
 
     ``angle`` turns the two, so ``blur(badge, (12, 0), angle="30deg")``
     smears the drawing along a line.
     """
     node = _node(drawing)
-    if not isinstance(deviation, (tuple, list)):
-        return node.blurred(_reach("deviation", deviation))
-    across, down = _two("deviation", deviation)
+    if not isinstance(std_deviation, (tuple, list)):
+        return node.blurred(_reach("std_deviation", std_deviation))
+    across, down = _two("std_deviation", std_deviation)
     turned = _radians("angle", angle)
     cos, sin = math.cos(turned), math.sin(turned)
     for reach, toward in ((across, (cos, sin)), (down, (-sin, cos))):
         if reach > 0.0:
-            node = shader(GAUSSIAN, node, toward=toward, deviation=reach)
+            node = shader(GAUSSIAN, node, toward=toward, std_deviation=reach)
     return node
 
 
@@ -347,15 +347,15 @@ def sepia(drawing: Drawing, amount: float = 1.0) -> Shader:
 
 
 def drop_shadow(drawing: Drawing, *, x: float | str = 0.0, y: float | str = 0.0,
-                deviation: float | str = 0.0, color: Color = "#000000") -> Shader:
+                std_deviation: float | str = 0.0, color: Color = "#000000") -> Shader:
     """The drawing over its own shadow, cast ``x`` across and ``y`` down in ``color``.
 
-    ``deviation`` is the standard deviation of the blur that softens the
+    ``std_deviation`` is the standard deviation of the blur that softens the
     shadow, as the third length of CSS's ``drop-shadow`` is, which is half
     of what a ``box-shadow`` as soft is given.
     """
     node = _node(drawing)
-    return shader(DROP_SHADOW, node.blurred(_reach("deviation", deviation)), node,
+    return shader(DROP_SHADOW, node.blurred(_reach("std_deviation", std_deviation)), node,
                   offset=(_length("x", x), _length("y", y)), color=_ink(color))
 
 
@@ -409,12 +409,12 @@ def outline(drawing: Drawing, color: Color, *, width: float | str = 1.0) -> Shad
     return shader(OUTLINE, node, shader(NEAREST, node, width=width), color=_ink(color), width=width)
 
 
-def bevel(drawing: Drawing, *, size: float | str = 4.0, surface_scale: float | str = 4.0,
+def bevel(drawing: Drawing, *, size: float | str = 4.0, depth: float | str = 4.0,
           azimuth: float | str = "225deg", elevation: float | str = "45deg", highlight: Color = "#ffffffb3",
           shadow: Color = "#00000080", specular_exponent: float | None = None) -> Shader:
     """The drawing as if raised, its edges rounded over ``size`` units and lit from one side.
 
-    ``surface_scale`` is how high it stands. The light comes from
+    ``depth`` is how high it stands. The light comes from
     ``azimuth``, clockwise from the right, so ``"225deg"`` is the top
     left, and from ``elevation`` above the page. An edge that leans to the
     light takes ``highlight``, one that leans away ``shadow``, and what
@@ -427,7 +427,7 @@ def bevel(drawing: Drawing, *, size: float | str = 4.0, surface_scale: float | s
     turned, raised = _radians("azimuth", azimuth), _radians("elevation", elevation)
     level = math.cos(raised)
     return shader(BEVEL, node.blurred(size / 2.0), node, size=size,
-                  surface_scale=_length("surface_scale", surface_scale),
+                  depth=_length("depth", depth),
                   light=(level * math.cos(turned), level * math.sin(turned), math.sin(raised)),
                   highlight=_ink(highlight), shadow=_ink(shadow),
                   specular_exponent=_amount("specular_exponent", specular_exponent or 0.0))
@@ -478,7 +478,7 @@ def _ink(color: Color) -> tuple[float, float, float, float]:
 
 #: How far each program reads past a pixel, in units, from its uniforms. One not here reads no further than it is told.
 _READS: dict[str, Callable[[dict], float]] = {
-    GAUSSIAN: lambda given: 3.0 * given["deviation"],
+    GAUSSIAN: lambda given: 3.0 * given["std_deviation"],
     DILATE: lambda given: given["radius"],
     OUTLINE: lambda given: given["width"] + 1.0,
     DROP_SHADOW: lambda given: max(map(abs, given["offset"])),
@@ -490,7 +490,7 @@ def spread(node: Node) -> float:
     """How far past what is drawn a composition of these filters may draw, in units: the room it is to be given."""
     within = max(map(spread, node._inputs_of()), default=0.0)
     if isinstance(node, Blur):
-        return within + 3.0 * node.sigma
+        return within + 3.0 * node.std_deviation
     if isinstance(node, Shader) and node.wgsl in _READS:
         return within + _READS[node.wgsl](dict(node.uniforms))
     return within
@@ -540,7 +540,7 @@ def _step(text: str, name: str, written: str) -> tuple[Callable[..., Node], dict
                              ) from None
         return AMOUNTS[name], {"amount": _amount(name, amount)}
     if name == "blur":
-        return blur, {"deviation": _reach(name, written or 0.0)}
+        return blur, {"std_deviation": _reach(name, written or 0.0)}
     if name == "hue-rotate":
         return hue_rotate, {"angle": 0.0 if written in ("", "0") else _radians(name, written)}
     if name == "drop-shadow":
@@ -552,9 +552,9 @@ def _step(text: str, name: str, written: str) -> tuple[Callable[..., Node], dict
         if not 2 <= len(lengths) <= 3 or len(colors) > 1 or not together:
             raise ValueError(f"'{written}' in '{text}' is not a drop-shadow(): write how far across, how far down, "
                              f"a deviation if it is soft, and a colour, such as '0 4px 3px #0008'")
-        values: dict[str, object] = dict(zip(("x", "y", "deviation"), (_length(name, part) for part in lengths)))
+        values: dict[str, object] = dict(zip(("x", "y", "std_deviation"), (_length(name, part) for part in lengths)))
         if len(lengths) == 3:
-            values["deviation"] = _reach(name, lengths[2])
+            values["std_deviation"] = _reach(name, lengths[2])
         if colors:
             values["color"] = rgba(colors[0])
         return drop_shadow, values

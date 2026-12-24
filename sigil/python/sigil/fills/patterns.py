@@ -108,7 +108,7 @@ fn stops_repeating(start: f32, end: f32) -> vec4<f32> {{
 STRIPES = PLACE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let along = dot(place(uv), params.toward);
-    let reach = max(half_pixel(), params.soft * 0.5);
+    let reach = max(half_pixel(), params.softness * 0.5);
     return runs(along - reach, along + reach);
 }
 """
@@ -116,7 +116,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 RINGS = PLACE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let out = length(place(uv));
-    let reach = max(half_pixel(), params.soft * 0.5);
+    let reach = max(half_pixel(), params.softness * 0.5);
     return runs(max(out - reach, 0.0), out + reach);
 }
 """
@@ -126,7 +126,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let point = place(uv);
     let shares = params.shares / 6.283185307179586;
     let along = (atan2(point.x, -point.y) - params.start) * shares;
-    let reach = max(half_pixel() / max(length(point), half_pixel()) * shares, params.soft * 0.5);
+    let reach = max(half_pixel() / max(length(point), half_pixel()) * shares, params.softness * 0.5);
     return runs(along - reach, along + reach);
 }
 """
@@ -168,7 +168,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {{
             let outside = length(center - across) * params.spacing - radius;
             // A dot smaller than a pixel covers its share of one.
             let covered = min(4.0 * radius * radius * frame.pixel_ratio * frame.pixel_ratio, 1.0)
-                * clamp(0.5 - outside / max(params.soft, 2.0 * half_pixel()), 0.0, 1.0);
+                * clamp(0.5 - outside / max(params.softness, 2.0 * half_pixel()), 0.0, 1.0);
             let ink = color_of(((drawn.z & 65535u) * {count}u) >> 16u) * covered;
             painted = ink + painted * (1.0 - ink.a);
         }}
@@ -390,11 +390,11 @@ def _seeded(seed: int | str) -> float:
 # The fills.
 
 
-def stripes(*runs: Run, size: float | str = 8.0, angle: float | str = "180deg", soft: float | str = 0.0,
+def stripes(*runs: Run, size: float | str = 8.0, angle: float | str = "180deg", softness: float | str = 0.0,
             scale: float = 1.0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another, over and over, along a line at ``angle``: down, when it is not said.
 
-    A run is a colour ``size`` wide, or ``(colour, width)``. ``soft`` is
+    A run is a colour ``size`` wide, or ``(colour, width)``. ``softness`` is
     how wide the blend at each edge is; at 0 the edges are hard. ``scale``
     enlarges the whole, every run and blend, about ``(x, y)``.
     """
@@ -402,28 +402,28 @@ def stripes(*runs: Run, size: float | str = 8.0, angle: float | str = "180deg", 
     uniforms = _run_uniforms("stripes", runs, size, scale)
     turned = _radians("angle", angle)
     return shader(_runs(len(runs), STRIPES), **uniforms, origin=_origin(x, y),
-                  toward=(math.sin(turned), -math.cos(turned)), soft=_reach("soft", soft) * scale)
+                  toward=(math.sin(turned), -math.cos(turned)), softness=_reach("softness", softness) * scale)
 
 
-def rings(*runs: Run, size: float | str = 8.0, soft: float | str = 0.0, scale: float = 1.0,
+def rings(*runs: Run, size: float | str = 8.0, softness: float | str = 0.0, scale: float = 1.0,
           x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another, over and over, outward from ``(x, y)``; they are said as :func:`stripes`'."""
     scale = _enlarged(scale)
     return shader(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size, scale), origin=_origin(x, y),
-                  soft=_reach("soft", soft) * scale)
+                  softness=_reach("softness", softness) * scale)
 
 
-def rays(*runs: Run, count: int = 12, start: float | str = 0.0, soft: float = 0.0,
+def rays(*runs: Run, count: int = 12, start: float | str = 0.0, softness: float = 0.0,
          x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another round ``(x, y)``, clockwise from ``start``, ``count`` times in the turn.
 
     A run is a colour, or ``(colour, share)`` for one wider or narrower
-    than another; ``soft`` is the blend at each edge, in the same shares.
+    than another; ``softness`` is the blend at each edge, in the same shares.
     """
     count = read_count("count", count, least=1)
     uniforms = _run_uniforms("rays", runs, 1.0)
     return shader(_runs(len(runs), RAYS), **uniforms, origin=_origin(x, y), start=_radians("start", start),
-                  soft=number("soft", soft, "a number, 0 or more", least=0.0),
+                  softness=number("softness", softness, "a number, 0 or more", least=0.0),
                   shares=count * uniforms[f"end{len(runs) - 1}"])
 
 
@@ -435,14 +435,14 @@ def checker(first: Color, second: Color, *, size: float | str = 8.0, angle: floa
 
 
 def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tuple[float | str, float | str] = 2.0,
-         jitter: float = 0.0, angle: float | str = 0.0, background: Color = "transparent", soft: float | str = 0.0,
+         jitter: float = 0.0, angle: float | str = 0.0, background: Color = "transparent", softness: float | str = 0.0,
          seed: int | str = 0, scale: float = 1.0, x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Round dots, one to each square of a lattice ``spacing`` apart, turned by ``angle``, over a ``background``.
 
     ``jitter`` is how far each may stray from the middle of its square: 0
     is a grid and 1 is a speckle. A ``radius`` of two numbers is the
     smallest and the largest, up to the spacing; each dot takes a radius
-    between them, and one of ``colors``, by chance. ``soft`` is how wide
+    between them, and one of ``colors``, by chance. ``softness`` is how wide
     the blend at a dot's edge is. ``scale`` enlarges the whole, the
     lattice and its dots, about ``(x, y)``.
     """
@@ -450,7 +450,7 @@ def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tupl
         raise ValueError("dots takes at least one colour")
     smallest, largest = (_length_of("radius", side)
                          for side in (radius if isinstance(radius, (tuple, list)) else (radius, radius)))
-    soft = _reach("soft", soft)
+    softness = _reach("softness", softness)
     spacing = _above_zero("spacing", spacing)
     if not 0.0 <= smallest <= largest <= spacing:
         raise ValueError(f"the radius of a dot is from 0 to its spacing, {spacing:g}, not {radius}")
@@ -458,11 +458,11 @@ def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tupl
     if not 0.0 <= jitter <= 1.0:
         raise ValueError(f"'jitter' is from 0 to 1, not {jitter}")
     scale = _enlarged(scale)
-    spacing, smallest, largest, soft = (length * scale for length in (spacing, smallest, largest, soft))
-    kept = spacing * (1.0 - jitter) >= 2.0 * largest + soft + 2.0
+    spacing, smallest, largest, softness = (length * scale for length in (spacing, smallest, largest, softness))
+    kept = spacing * (1.0 - jitter) >= 2.0 * largest + softness + 2.0
     return shader(_dots(len(colors)), **{f"color{index}": _ink(color) for index, color in enumerate(colors)},
                   background=_ink(background), origin=_origin(x, y), turn=_turn(angle),
-                  spacing=spacing, radius=(smallest, largest), jitter=jitter, soft=soft, seed=_seeded(seed),
+                  spacing=spacing, radius=(smallest, largest), jitter=jitter, softness=softness, seed=_seeded(seed),
                   beside=0 if kept else 1)
 
 

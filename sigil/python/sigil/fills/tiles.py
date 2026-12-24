@@ -69,7 +69,7 @@ fn smoothed(at: vec2<f32>, texels: vec2<f32>) -> vec4<f32> {
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let whole = frame.resolution / frame.pixel_ratio;
-    let room = select(whole, params.room, params.room.x > 0.0);
+    let room = select(whole, params.area, params.area.x > 0.0);
     let first = sized(room);
     var size = vec2<f32>(rounded(room.x, first.x, params.ways.x), rounded(room.y, first.y, params.ways.y));
     // A side that follows the other goes on following it when that one is rounded.
@@ -84,7 +84,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let covered = across.y * down.y;
     if (covered <= 0.0) { return vec4<f32>(0.0); }
     // A tile that ends inside a pixel of its own ends at the last whole one.
-    let texels = clamp(floor(params.extent * frame.pixel_ratio + 0.01), vec2(1.0), vec2<f32>(textureDimensions(input0)));
+    let texels = clamp(floor(params.extent * frame.pixel_ratio + 0.01), vec2(1.0),
+                       vec2<f32>(textureDimensions(input0)));
     let at = vec2<f32>(across.x, down.x) / size * texels;
     // Where many of the tile's pixels fall in one of these, it is read often enough to be their mean.
     let step = texels / size / frame.pixel_ratio;
@@ -106,7 +107,7 @@ def tile(drawing: Drawing, *,
          | tuple[Way, Way] = "repeat",
          size: Side | Literal["contain", "cover"] | tuple[Side, Side] = None,
          position: str | tuple[float | str, float | str] = (0.0, 0.0), angle: float | str = 0.0,
-         room: tuple[float, float] | None = None, image_rendering: Literal["auto", "pixelated"] = "auto") -> Shader:
+         area: tuple[float, float] | None = None, image_rendering: Literal["auto", "pixelated"] = "auto") -> Shader:
     """A drawing or an image over and over, as CSS repeats the image of a background.
 
     ``repeat`` is a word of ``background-repeat``, or two, across then
@@ -123,11 +124,11 @@ def tile(drawing: Drawing, *,
     and ``"pixelated"`` shows the nearest as a square of its colour.
 
     Percentages, ``contain``, ``cover``, ``space`` and ``round`` are of the
-    ``room`` there is. Unsaid, it is the rectangle an image is shown in,
-    and for a fill the whole of the graphics or tree; an element's own
-    room is said by a fill of its size,
+    ``area`` tiles are laid in, its width and its height. Unsaid, it is the
+    rectangle an image is shown in, and for a fill the whole of the
+    graphics or tree; an element's own is said by a fill of its size,
     ``background=lambda width, height: tile(leaf, repeat="round",
-    room=(width, height))``.
+    area=(width, height))``.
     """
     if image_rendering not in ("auto", "pixelated"):
         raise ValueError(f"'{image_rendering}' is not an image_rendering: use auto or pixelated")
@@ -137,11 +138,11 @@ def tile(drawing: Drawing, *,
     if ways is None or len(ways) != 2 or None in ways:
         raise ValueError(f"{repeat!r} is not how a tile repeats: use one of {', '.join(_WAYS)}, or two of "
                          f"{', '.join(_AXIS_WAYS)}, across then down")
-    if room is not None:
-        numbers(room=room[0])
-        numbers(room=room[1])
-    if room is not None and not (room[0] > 0.0 and room[1] > 0.0):
-        raise ValueError(f"the room tiles are laid in has a size, and {room} is none")
+    if area is not None:
+        numbers(area=area[0])
+        numbers(area=area[1])
+    if area is not None and not (area[0] > 0.0 and area[1] > 0.0):
+        raise ValueError(f"the area tiles are laid in has a width and a height, and {area} is none")
     fit = _FITS.get(size, 0.0) if isinstance(size, str) else 0.0
     sides = (None, None) if fit else size if isinstance(size, (tuple, list)) else (size, None)
     across, down = ((0.0, False) if side is None else _length("size", side, relative=False) for side in sides)
@@ -154,7 +155,7 @@ def tile(drawing: Drawing, *,
     offset, place = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in placed))
     return shader(TILE, shown, natural=natural, extent=extent, fit=fit, size=units, size_share=share, ways=ways,
                   follows=tuple(float(side is None and not fit) for side in sides), position=offset,
-                  position_share=place, turn=_turn(angle), room=(0.0, 0.0) if room is None else room,
+                  position_share=place, turn=_turn(angle), area=(0.0, 0.0) if area is None else area,
                   pixelated=float(image_rendering == "pixelated"))
 
 

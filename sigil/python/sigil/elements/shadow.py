@@ -74,7 +74,7 @@ class Shadow:
             object.__setattr__(self, "color", tuple(self.color))
 
     @property
-    def sigma(self) -> float:
+    def std_deviation(self) -> float:
         """The standard deviation of the Gaussian the blur radius stands for."""
         return self.blur / 2.0
 
@@ -117,12 +117,12 @@ def cast(graphics: Graphics, shadows, width: float, height: float, radii) -> Non
         rounded = grown(radii, shadow.spread)
         # Everything the shadow can reach, with the box cut out of it: the
         # box runs the other way round, so the non-zero rule leaves it empty.
-        reach = 3.0 * shadow.sigma + 1.0
+        reach = 3.0 * shadow.std_deviation + 1.0
         outside = _native.Path.rect(left - reach, top - reach, across + 2 * reach, down + 2 * reach)
         outside.extend(box.reversed())
         radius = uniform(rounded)
-        if radius is not None and shadow.sigma > 0.0:
-            graphics.picture.blurred_rect(left, top, across, down, radius, shadow.sigma, shadow.color,
+        if radius is not None and shadow.std_deviation > 0.0:
+            graphics.picture.blurred_rect(left, top, across, down, radius, shadow.std_deviation, shadow.color,
                                           coefficients(graphics.transform), outside, False)
             continue
         # Corners that differ have no closed form: the outline is filled and
@@ -131,7 +131,7 @@ def cast(graphics: Graphics, shadows, width: float, height: float, radii) -> Non
         with graphics.state(), graphics.layer(clip=outside):
             graphics.no_stroke()
             graphics.fill(shadow.color)
-            with graphics.layer(blur=shadow.sigma or None):
+            with graphics.layer(blur=shadow.std_deviation or None):
                 graphics.path(outline(left, top, across, down, rounded))
 
 
@@ -161,17 +161,17 @@ def cast_inset(graphics: Graphics, shadows, inside: tuple[float, float, float, f
             continue
         shrunk = grown(radii, -shadow.spread)
         radius = uniform(shrunk)
-        if radius is not None and shadow.sigma > 0.0:
-            graphics.picture.blurred_rect(left, top, across, down, radius, shadow.sigma, shadow.color,
+        if radius is not None and shadow.std_deviation > 0.0:
+            graphics.picture.blurred_rect(left, top, across, down, radius, shadow.std_deviation, shadow.color,
                                           coefficients(graphics.transform), room, True)
             continue
-        reach = 3.0 * shadow.sigma + abs(shadow.x) + abs(shadow.y) + 1.0
+        reach = 3.0 * shadow.std_deviation + abs(shadow.x) + abs(shadow.y) + 1.0
         frame = _native.Path.rect(x - reach, y - reach, width + 2 * reach, height + 2 * reach)
         frame.extend(outline(left, top, across, down, shrunk).reversed())
         with graphics.state(), graphics.layer(clip=room):
             graphics.no_stroke()
             graphics.fill(shadow.color)
-            with graphics.layer(blur=shadow.sigma or None):
+            with graphics.layer(blur=shadow.std_deviation or None):
                 graphics.path(frame)
 
 
@@ -192,14 +192,14 @@ def cast_path(graphics: Graphics, shadows, path: _native.Path) -> None:
         if shadow.inset:
             continue
         _unspread(shadow)
-        reach = 3.0 * shadow.sigma + abs(shadow.x) + abs(shadow.y) + 1.0
+        reach = 3.0 * shadow.std_deviation + abs(shadow.x) + abs(shadow.y) + 1.0
         outside = _native.Path.rect(left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach)
         outside.extend(against)
         with graphics.state(), graphics.layer(clip=outside):
             graphics.no_stroke()
             graphics.fill(shadow.color)
             graphics.translate(shadow.x, shadow.y)
-            with graphics.layer(blur=shadow.sigma or None):
+            with graphics.layer(blur=shadow.std_deviation or None):
                 graphics.path(path)
 
 
@@ -215,11 +215,11 @@ def cast_inset_path(graphics: Graphics, shadows, path: _native.Path) -> None:
         if not shadow.inset:
             continue
         _unspread(shadow)
-        reach = 3.0 * shadow.sigma + abs(shadow.x) + abs(shadow.y) + 1.0
+        reach = 3.0 * shadow.std_deviation + abs(shadow.x) + abs(shadow.y) + 1.0
         frame = _native.Path.rect(left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach)
         frame.extend(against.transformed([1.0, 0.0, 0.0, 1.0, shadow.x, shadow.y]))
         with graphics.state(), graphics.layer(clip=path):
             graphics.no_stroke()
             graphics.fill(shadow.color)
-            with graphics.layer(blur=shadow.sigma or None):
+            with graphics.layer(blur=shadow.std_deviation or None):
                 graphics.path(frame)

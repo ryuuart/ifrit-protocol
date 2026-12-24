@@ -222,8 +222,8 @@ class Node:
     def previous() -> Node:
         """The finished frame before this one."""
 
-    def blurred(self, sigma: float) -> Node:
-        """This node under a Gaussian blur of `sigma` units."""
+    def blurred(self, std_deviation: float) -> Node:
+        """This node under a Gaussian blur of `std_deviation` units."""
 
     def sources(self) -> list[str]:
         """The names of the sources this node reads."""
@@ -579,13 +579,13 @@ class Path:
     def rect(x: float, y: float, width: float, height: float) -> Path: ...
     @staticmethod
     def rounded_rect(x: float, y: float, width: float, height: float,
-                     radius: float | tuple[_Corner, _Corner, _Corner, _Corner]) -> Path:
-        """A rectangle with rounded corners. `radius` is one radius for every
-        corner, or four in the order top left, top right, bottom right,
-        bottom left, each a number or `(across, down)` for a corner that is
-        a quarter of an ellipse. Radii too large for the rectangle are all
-        scaled down together until the two on every side fit it, as CSS
-        scales a box's corners; radii that fit are drawn as given. However
+                     corner_radius: float | tuple[_Corner, _Corner, _Corner, _Corner]) -> Path:
+        """A rectangle with rounded corners. `corner_radius` is one radius
+        for every corner, or four in the order top left, top right, bottom
+        right, bottom left, each a number or `(across, down)` for a corner
+        that is a quarter of an ellipse. Radii too large for the rectangle
+        are all scaled down together until the two on every side fit it, as
+        CSS scales a box's corners; radii that fit are drawn as given. However
         large a radius is, an infinite one too, it is scaled down so; one
         that is not a number is refused.
         """
@@ -757,9 +757,9 @@ class Picture:
     def rename_surfaces(self, names: dict[str, str]) -> None:
         """Gives each surface named by a key of `names` the name it maps to."""
 
-    def blurred_rect(self, x: float, y: float, width: float, height: float, radius: float, sigma: float,
-                     color: _Color, transform: _Transform | None = None, within: Path | None = None,
-                     inverted: bool = False) -> None:
+    def blurred_rect(self, x: float, y: float, width: float, height: float, corner_radius: float,
+                     std_deviation: float, color: _Color, transform: _Transform | None = None,
+                     within: Path | None = None, inverted: bool = False) -> None:
         """A rounded rectangle blurred in closed form: a soft shadow with no
         offscreen pass. `within` is an outline the shadow is confined to,
         filled by the non-zero rule. With `inverted` the shadow is everything
@@ -771,8 +771,9 @@ class Picture:
              blend_mode: str = "normal", blur: float | None = None,
              shadow: tuple[float, float, float, _Color] | None = None, even_odd: bool = False) -> None:
         """Opens a layer: what is drawn until the matching `pop` is drawn apart
-        and composited as one. `shadow` is `(dx, dy, sigma, colour)`. The
-        clip is filled by the non-zero rule, or with `even_odd` by that one.
+        and composited as one. `shadow` is
+        `(dx, dy, std_deviation, colour)`. The clip is filled by the non-zero
+        rule, or with `even_odd` by that one.
         """
 
     def pop(self) -> None: ...

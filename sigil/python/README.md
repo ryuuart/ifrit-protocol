@@ -961,8 +961,9 @@ Keyword arguments are declarations, of three groups:
   `opacity` fades them as one, from 0 to 1, a number beyond either read as
   that end, as CSS reads it; `mix_blend_mode` names how they meet what is
   beneath, by the names `Graphics.layer` takes, `blur` blurs them by a
-  Gaussian of that sigma, and `filter`, `backdrop_filter` and `mask_image`,
-  below, are CSS's. Where they are painted: the transform declarations below.
+  Gaussian of that standard deviation, and `filter`, `backdrop_filter` and
+  `mask_image`, below, are CSS's. Where they are painted: the transform
+  declarations below.
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `color`,
   `text_stroke`, `paint_order` and `text_shadow`, how its letters are
   painted; `text_align`, `text_align_last`, `text_justify` and
@@ -2657,7 +2658,7 @@ what is drawn before them, and `padding=` the room it has round them. An
 axis that stands over the data, by `at=`, comes after what it covers.
 
 The axes find room inside the box for their own words, so the field moves
-as the words change; `axis("y", room=40)` holds it still. Nothing states a
+as the words change; `axis("y", margin=40)` holds it still. Nothing states a
 colour or a size: a plot is drawn in the `color` and type of where it
 stands, behind the data more faintly, and carries the class `plot` for a
 rule to style. It shrinks and grows with its box, and is 300 by 150 where
@@ -3119,9 +3120,9 @@ over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
 makers and nodes bottom to top,
 `layer(maker_or_node, opacity=, blend_mode=, transform=, blur=)` places one,
 its `opacity` held to 0 to 1 and its `blur` a finite number of 0 or more,
-`node.blurred(sigma)` blurs a node, `node.faded(amount, toward)` moves it
-that much of the way to a colour, or to nothing, `previous()` is the last finished
-frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
+`node.blurred(std_deviation)` blurs a node, `node.faded(amount, toward)`
+moves it that much of the way to a colour, or to nothing, `previous()` is
+the last finished frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
 `fn shade(uv: vec2<f32>) -> vec4<f32>` over its inputs (`input0`,
 `input1`, read with `sample(input0, uv)`) and uniforms (`params.name`).
 The blends `normal`, `plus-lighter`, `multiply` and `screen` are each as the
@@ -4103,7 +4104,7 @@ graphics.image(fills.distance(star, ("navy", -3), ("gold", -3), ("gold", 0), ("t
   `sigil.fills.rays(*runs, count=)` round one. A run is a colour, or
   `(colour, width)`, so `stripes(("white", 1), ("transparent", 19))` is a
   rule every twenty units, and a `stack` of two such is a grid.
-  `soft=` is how wide the blend between runs is
+  `softness=` is how wide the blend between runs is
 - `sigil.fills.checker(first, second, size=, angle=)` is squares by turns
 - `sigil.fills.dots(*colors, spacing=, radius=, jitter=)` is a dot to each
   square of a lattice, over a `background` that is see-through until
@@ -4223,7 +4224,7 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
 - CSS's own, by its names and with its behaviour: `sigil.filters.blur`,
   `brightness`, `contrast`, `grayscale`, `hue_rotate`, `invert`,
   `opacity`, `saturate`, `sepia` and
-  `drop_shadow(drawing, x=, y=, deviation=, color=)`.
+  `drop_shadow(drawing, x=, y=, std_deviation=, color=)`.
   `sigil.filters.css(drawing, text)` reads a list of them as a stylesheet
   writes it, the first run first
 - `sigil.filters.blur(drawing, (across, down), angle=)` blurs by one
@@ -4236,7 +4237,7 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
   drawn and `"erode"` thins it. `sigil.filters.outline(drawing, color, width=)`
   draws a line round it, with round corners, whole however thin what it
   goes round is
-- `sigil.filters.bevel(drawing, size=, surface_scale=, azimuth=, elevation=)`
+- `sigil.filters.bevel(drawing, size=, depth=, azimuth=, elevation=)`
   raises the drawing and lights its edges, in the words of SVG's lights:
   `highlight` is laid where an edge leans to the light and `shadow` where
   it leans away. `specular_exponent=` makes the edge shine
@@ -4304,7 +4305,7 @@ graphics.image(masks.mask(leaves, linear_gradient("to right", "black", "transpar
   reads the rectangle `image` shows the tile in, and as a fill the whole
   graphics or tree. An element's own box is stated:
   `background=lambda width, height: fills.tile(leaf, repeat="round",
-  room=(width, height))`
+  area=(width, height))`
 - a region is one picture of a sheet of them, in whole pixels. It is
   copied once and kept, so it may be asked for in every frame, and nothing
   of its neighbours shows at its edges. For a window that slides over an

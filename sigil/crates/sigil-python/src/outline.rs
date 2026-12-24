@@ -28,20 +28,20 @@ impl Path {
         Ok(Self::of(&Rect::new(x, y, x + width, y + height)))
     }
 
-    /// A rectangle with rounded corners. `radius` is one radius for every
-    /// corner, or four in the order top left, top right, bottom right,
-    /// bottom left, each a number or `(across, down)` for a corner that is
-    /// a quarter of an ellipse. Radii too large for the rectangle are all
+    /// A rectangle with rounded corners. `corner_radius` is one radius
+    /// for every corner, or four in the order top left, top right, bottom
+    /// right, bottom left, each a number or `(across, down)` for a corner
+    /// that is a quarter of an ellipse. Radii too large for the rectangle are all
     /// scaled down together until the two on every side fit it, as CSS
     /// scales a box's corners; radii that fit are drawn as given. However
     /// large a radius is, an infinite one too, it is scaled down so; one
     /// that is not a number is refused.
     #[staticmethod]
-    fn rounded_rect(x: f64, y: f64, width: f64, height: f64, radius: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let radii = if let Ok(radius) = radius.extract::<f64>() {
-            [Vec2::new(corner_radius(radius)?, corner_radius(radius)?); 4]
+    fn rounded_rect(x: f64, y: f64, width: f64, height: f64, corner_radius: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let radii = if let Ok(radius) = corner_radius.extract::<f64>() {
+            [Vec2::new(drawable_radius(radius)?, drawable_radius(radius)?); 4]
         } else {
-            let corners = radius
+            let corners = corner_radius
                 .extract::<(Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>, Bound<'_, PyAny>)>()
                 .map_err(|_| corner_refused())?;
             [corner(&corners.0)?, corner(&corners.1)?, corner(&corners.2)?, corner(&corners.3)?]
@@ -432,10 +432,10 @@ fn corner_refused() -> PyErr {
 /// One corner's radii, across and down, from a number or a pair.
 fn corner(value: &Bound<'_, PyAny>) -> PyResult<Vec2> {
     if let Ok(radius) = value.extract::<f64>() {
-        return Ok(Vec2::new(corner_radius(radius)?, corner_radius(radius)?));
+        return Ok(Vec2::new(drawable_radius(radius)?, drawable_radius(radius)?));
     }
     let (across, down) = value.extract::<(f64, f64)>().map_err(|_| corner_refused())?;
-    Ok(Vec2::new(corner_radius(across)?, corner_radius(down)?))
+    Ok(Vec2::new(drawable_radius(across)?, drawable_radius(down)?))
 }
 
 /// The largest a radius is taken as. Two of them still sum to a finite
@@ -445,7 +445,7 @@ const LARGEST_RADIUS: f64 = f64::MAX / 4.0;
 
 /// One radius as a corner is drawn with it: its size whatever its sign, no
 /// larger than [`LARGEST_RADIUS`], or a refusal of one that is not a number.
-fn corner_radius(radius: f64) -> PyResult<f64> {
+fn drawable_radius(radius: f64) -> PyResult<f64> {
     if radius.is_nan() {
         return Err(PyValueError::new_err("a corner radius is a number, not nan"));
     }

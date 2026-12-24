@@ -604,7 +604,7 @@ class _Axis(Layer):
     line: bool
     grid: bool
     label: str | None
-    room: float | None
+    margin: float | None
     stroke: Any
     color: Any
     background: Any
@@ -667,8 +667,8 @@ class _Axis(Layer):
                 needed += named
         if self.at is None:
             margins[self.anchor] = needed
-        if self.room is not None:
-            margins[self.anchor] = self.room
+        if self.margin is not None:
+            margins[self.anchor] = self.margin
         return margins
 
     def paint(self, graphics, field):
@@ -730,7 +730,7 @@ class _Axis(Layer):
 def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "right"] | None = None, at: Any = None,
          ticks: int | Iterable | None = None, tick_format: Format | None = None, tick_size: float = 5.0,
          tick_padding: float = 4.0, line: bool = True, grid: bool = False, label: str | None = None,
-         room: float | None = None, stroke: Any = None, color: Any = None, background: Any = None,
+         margin: float | None = None, stroke: Any = None, color: Any = None, background: Any = None,
          padding: Padding = 0.0) -> Layer:
     """The axis of ``"x"`` or of ``"y"``: its line, its ticks and the words for them.
 
@@ -746,7 +746,7 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     drawn before it.
 
     The plot leaves what is outside its field room enough for the words.
-    Where they change as it runs, ``room`` states the units an axis takes
+    Where they change as it runs, ``margin`` states the units an axis takes
     at its side, so the field stands still.
     """
     if of not in _SIDES:
@@ -755,4 +755,4 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     if anchor not in _SIDES[of]:
         raise ValueError(f"an axis of {of} stands at the {' or the '.join(_SIDES[of])}, not at {anchor!r}")
     return _Axis(of, anchor, at, ticks if ticks is None or isinstance(ticks, int) else tuple(ticks), tick_format,
-                 tick_size, tick_padding, line, grid, label, room, stroke, color, background, _padding(padding))
+                 tick_size, tick_padding, line, grid, label, margin, stroke, color, background, _padding(padding))

@@ -95,7 +95,7 @@ def draw(graphics: Graphics, placed, set_text, x: float, y: float) -> None:
     # the rest.
     for shadow in reversed(inherited.get("text_shadow", ())):
         if shadow.blur > 0.0:
-            with graphics.layer(blur=shadow.sigma):
+            with graphics.layer(blur=shadow.std_deviation):
                 letters.draw(graphics, x + shadow.x, y + shadow.y, shadow.color, True)
         else:
             letters.draw(graphics, x + shadow.x, y + shadow.y, shadow.color, True)

@@ -106,9 +106,9 @@ impl Node {
         })))
     }
 
-    /// This node under a Gaussian blur of `sigma` units.
-    fn blurred(&self, sigma: f32) -> Self {
-        Self::of(self.inner.clone().blurred(sigma))
+    /// This node under a Gaussian blur of `std_deviation` units.
+    fn blurred(&self, std_deviation: f32) -> Self {
+        Self::of(self.inner.clone().blurred(std_deviation))
     }
 
     /// The finished frame before this one.

@@ -11,7 +11,7 @@ STAR = shapes.star(radius=24, x=48, y=32)
 
 #: Every fill, with more than one of its options said.
 EVERY = {
-    "stripes": lambda: fills.stripes("gold", ("navy", 20), size=7, angle="30deg", soft=3),
+    "stripes": lambda: fills.stripes("gold", ("navy", 20), size=7, angle="30deg", softness=3),
     "rings": lambda: fills.rings("gold", "navy", x=48, y=32),
     "rays": lambda: fills.rays("gold", ("navy", 2), count=9, start="10deg", x=48, y=32),
     "checker": lambda: fills.checker("gold", "transparent", angle="20deg"),
@@ -52,7 +52,8 @@ def test_a_fill_whose_numbers_move_is_one_program_and_the_same_composition():
     for name, made in EVERY.items():
         assert made() == made(), name
         assert made().wgsl is made().wgsl, name
-    assert _signature(fills.stripes("gold", "navy", x=1)) == _signature(fills.stripes("red", "#123", size=3, soft=2))
+    assert _signature(fills.stripes("gold", "navy",
+                                    x=1)) == _signature(fills.stripes("red", "#123", size=3, softness=2))
     assert (_signature(fills.turbulence("red", "blue", evolution=0.1, num_octaves=2))
             == _signature(fills.turbulence("red", "blue", evolution=0.7, num_octaves=5, seed=2)))
     # The path a distance is measured from may be built again too, and is read by the device once.
@@ -193,8 +194,8 @@ def test_a_distance_is_measured_from_every_point_of_an_outline_however_many_ther
 
 def test_a_length_is_a_number_of_units_or_text_and_a_stops_place_a_share_or_a_percentage():
     same = [
-        (fills.stripes("red", ("blue", "4px"), size="3pt", soft="2px", x="1px"),
-         fills.stripes("red", ("blue", 4), size=4, soft=2, x=1)),
+        (fills.stripes("red", ("blue", "4px"), size="3pt", softness="2px", x="1px"),
+         fills.stripes("red", ("blue", 4), size=4, softness=2, x=1)),
         (fills.rings("red", size="8px", y="6pt"), fills.rings("red", size=8, y=8)),
         (fills.checker("red", "blue", size="6px"), fills.checker("red", "blue", size=6)),
         (fills.dots("red", spacing="16px", radius=("1px", 2)), fills.dots("red", spacing=16, radius=(1, 2))),
@@ -255,7 +256,7 @@ def test_a_fill_that_cannot_be_drawn_is_refused_by_name():
         (lambda: fills.distance(STAR, "red", "blue"), "each colour with its place in units"),
         (lambda: fills.distance(STAR, ("red", 2), ("blue", 2), repeat=True), "its last place past its first"),
         (lambda: fills.distance(sigil.Path(), ("red", 0), ("blue", 2)), "the path is empty"),
-        (lambda: fills.stripes("red", "blue", soft=-1), "'soft' takes a length, 0 or more"),
+        (lambda: fills.stripes("red", "blue", softness=-1), "'softness' takes a length, 0 or more"),
         (lambda: fills.turbulence(num_octaves=200), "'num_octaves' is at most 32"),
         (lambda: fills.turbulence("red", ("blue", "half")), "'half' is not where a stop stands"),
         (lambda: fills.frame(sigil.Image.from_rgba8(9, 9, bytes(324)), 0, columns=4), "4 columns and 1 rows do not"),
@@ -280,11 +281,12 @@ def test_a_tile_of_an_image_is_smooth_or_squares_of_its_own_colours(needs_device
 
 def test_a_scale_enlarges_every_length_of_a_fill():
     for scaled, meant in (
-        (fills.stripes("red", ("blue", 4), size=6, soft=2, angle="30deg", scale=1.5, x=3),
-         fills.stripes("red", ("blue", 6), size=9, soft=3, angle="30deg", x=3)),
-        (fills.rings("red", ("blue", 4), soft=1, scale=0.5, y=3), fills.rings(("red", 4), ("blue", 2), soft=0.5, y=3)),
-        (fills.dots("red", spacing=10, radius=(1, 3), soft=2, jitter=1, scale=2),
-         fills.dots("red", spacing=20, radius=(2, 6), soft=4, jitter=1)),
+        (fills.stripes("red", ("blue", 4), size=6, softness=2, angle="30deg", scale=1.5, x=3),
+         fills.stripes("red", ("blue", 6), size=9, softness=3, angle="30deg", x=3)),
+        (fills.rings("red", ("blue", 4), softness=1, scale=0.5, y=3),
+         fills.rings(("red", 4), ("blue", 2), softness=0.5, y=3)),
+        (fills.dots("red", spacing=10, radius=(1, 3), softness=2, jitter=1, scale=2),
+         fills.dots("red", spacing=20, radius=(2, 6), softness=4, jitter=1)),
     ):
         assert scaled == meant
     scaled = fills.distance(STAR, ("red", -2), ("blue", 4), scale=1.5, x=48, y=32)

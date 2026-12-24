@@ -62,7 +62,7 @@ def test_a_plot_with_no_axes_is_all_field_and_axes_take_the_room_their_words_nee
 
     short, long = (fields(axis("y"), y=(0, most)) for most in (1, 1_000_000))
     assert 0 < short.left < long.left and short.right == 400
-    stated = fields(axis("y", room=60), y=(0, 1))
+    stated = fields(axis("y", margin=60), y=(0, 1))
     assert stated.left == 60
     right = fields(axis("y", anchor="right"), y=(0, 1))
     assert right.left == 0 and right.right < 400
@@ -141,7 +141,7 @@ def rectangles(layer, **stated):
     seen = []
 
     class Pen(Graphics):
-        def rect(self, x, y, width, height, radius=0.0):
+        def rect(self, x, y, width, height, corner_radius=0.0):
             seen.append(pytest.approx((x, y, width, height)))
 
     paint(Pen(100, 100), layer, **stated)
@@ -216,7 +216,7 @@ def test_what_is_no_layer_is_refused_and_lists_of_them_are_opened():
 def test_clip_cuts_the_data_to_the_field_and_not_the_axes():
     def pixel(x, y, **stated):
         tree = Tree(100, 100, font_size=8)
-        tree.render(plot(line([(0, 5), (1, 5)], stroke="#ff0000", stroke_width=6), axis("y", room=20), y=(0, 4),
+        tree.render(plot(line([(0, 5), (1, 5)], stroke="#ff0000", stroke_width=6), axis("y", margin=20), y=(0, 4),
                          padding=(40, 0, 0, 0), width=100, height=100, **stated))
         image = render_cpu(tree.paint(), 100, 100)
         return image.rgba8()[(y * image.width + x) * 4]
@@ -274,9 +274,9 @@ class Grounds(Graphics):
         super().__init__(*size)
         self.grounds, self.words = [], []
 
-    def rect(self, x, y, width, height, radius=0.0):
+    def rect(self, x, y, width, height, corner_radius=0.0):
         self.grounds.append((x, y, width, height))
-        super().rect(x, y, width, height, radius)
+        super().rect(x, y, width, height, corner_radius)
 
     def text(self, content, x, y, **options):
         self.words.append((content.text, x + content.width / 2, y + content.height / 2))

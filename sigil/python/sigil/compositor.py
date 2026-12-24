@@ -78,9 +78,9 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 class Node:
     """One step of a composition, standing for the whole of what the composition is made at."""
 
-    def blurred(self, sigma: float) -> "Blur":
-        """This node under a Gaussian blur of ``sigma`` units."""
-        return Blur(self, number("sigma", sigma, "a blur of 0 or more", least=0.0))
+    def blurred(self, std_deviation: float) -> "Blur":
+        """This node under a Gaussian blur of ``std_deviation`` units."""
+        return Blur(self, number("std_deviation", std_deviation, "a blur of 0 or more", least=0.0))
 
     def faded(self, amount: float, toward: Color = "transparent") -> "Shader":
         """This node moved ``amount`` of the way to the colour ``toward``: 0 leaves it, and 1 is the colour.
@@ -373,7 +373,7 @@ class Blur(Node):
     """A node under a Gaussian blur."""
 
     input: Node
-    sigma: float
+    std_deviation: float
 
     def _inputs_of(self) -> tuple[Node, ...]:
         return (self.input,)
@@ -382,10 +382,10 @@ class Blur(Node):
         return self.input.sources()
 
     def _native(self) -> _native.Node:
-        return self.input._native().blurred(self.sigma)
+        return self.input._native().blurred(self.std_deviation)
 
     def describe(self, indent: str = "") -> str:
-        return f"{indent}blur {self.sigma:g}\n{self.input.describe(indent + '  ')}"
+        return f"{indent}blur {self.std_deviation:g}\n{self.input.describe(indent + '  ')}"
 
 
 @dataclass(frozen=True)

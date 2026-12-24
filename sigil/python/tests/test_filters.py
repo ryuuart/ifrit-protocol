@@ -39,7 +39,7 @@ EVERY = {
     "blur across": lambda drawing: filters.blur(drawing, (6, 1)),
     "blur along": lambda drawing: filters.blur(drawing, (6, 0), angle="30deg"),
     "colour": lambda drawing: filters.contrast(filters.hue_rotate(filters.sepia(drawing), "90deg"), 1.5),
-    "drop_shadow": lambda drawing: filters.drop_shadow(drawing, x=4, y=6, deviation=2, color="#30406080"),
+    "drop_shadow": lambda drawing: filters.drop_shadow(drawing, x=4, y=6, std_deviation=2, color="#30406080"),
     "dilate": lambda drawing: filters.morphology(drawing, "dilate", radius=(3, 1.5)),
     "erode": lambda drawing: filters.morphology(drawing, "erode", radius=2),
     "outline": lambda drawing: filters.outline(drawing, "tomato", width=2.5),
@@ -89,7 +89,7 @@ def test_a_filter_whose_numbers_move_is_one_program_and_the_same_composition():
         (lambda amount: filters.bevel(under, size=amount, azimuth=amount)),
         (lambda amount: filters.glow(under, radius=amount, strength=amount, color="gold")),
         (lambda amount: filters.outline(under, "gold", width=amount)),
-        (lambda amount: filters.drop_shadow(under, x=amount, deviation=amount)),
+        (lambda amount: filters.drop_shadow(under, x=amount, std_deviation=amount)),
         (lambda amount: filters.blur(under, (amount, 2), angle=amount)),
     ]
     for made in pairs:
@@ -137,7 +137,8 @@ def test_css_text_is_read_as_the_functions_it_names():
         "blur() hue-rotate(0)": filters.hue_rotate(filters.blur(under, 0)),
         "hue-rotate(-90deg)": filters.hue_rotate(under, -math.pi / 2),
         "drop-shadow(1px -2px)": filters.drop_shadow(under, x=1, y=-2),
-        "drop-shadow(0 4px 3px rgb(0 0 0 / 50%))": filters.drop_shadow(under, y=4, deviation=3, color=(0, 0, 0, 0.5)),
+        "drop-shadow(0 4px 3px rgb(0 0 0 / 50%))": filters.drop_shadow(under, y=4, std_deviation=3,
+                                                                       color=(0, 0, 0, 0.5)),
         "drop-shadow(red 0 4px)": filters.drop_shadow(under, y=4, color="red"),
     }
     assert {text for text, made in said.items() if filters.css(under, text) != made} == set()
@@ -227,7 +228,7 @@ def test_a_bevel_lights_the_edge_that_faces_the_light_and_leaves_the_middle(need
     assert tuple(middle) == (128, 128, 128, 255)
     # A face that shines is brightest inside its edge, where it leans halfway to the light, and more narrowly so.
     square = block(x=28, y=12, width=40, height=40)
-    bands = [drawn(filters.bevel(square, size=8, surface_scale=12, azimuth="180deg", specular_exponent=exponent),
+    bands = [drawn(filters.bevel(square, size=8, depth=12, azimuth="180deg", specular_exponent=exponent),
                    4.0)[128, 112:144, 0] for exponent in (1, 60)]
     assert all(2 < numpy.argmax(band) < 30 and band[0] < band.max() - 40 for band in bands)
     assert (bands[1] > 160).sum() < (bands[0] > 160).sum()
@@ -271,7 +272,7 @@ def test_what_a_filter_cannot_be_given_is_refused_by_name():
         (lambda: filters.color_matrix(under, [1, 0, 0]), "twenty numbers"),
         (lambda: filters.morphology(under, "grow", radius=1), "dilate or erode"),
         (lambda: filters.displacement_map(under, under, scale=1, x_channel_selector="X"), "x_channel_selector"),
-        (lambda: filters.blur(under, -1), "deviation"),
+        (lambda: filters.blur(under, -1), "std_deviation"),
         (lambda: filters.outline(under, "red", width="1em"), "width"),
         (lambda: filters.glow(under, strength=-1), "strength"),
     ):

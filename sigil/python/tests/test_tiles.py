@@ -137,7 +137,7 @@ def test_a_tile_looks_the_same_at_any_scale_and_against_the_box_it_fills(needs_d
     assert abs(halved - coarse).mean() < 3
     tree = Tree(WIDTH, HEIGHT)
     tree.render(box(width=40, height=40, margin=(0, 0, 0, 20),
-                    background=lambda width, height: tile(leaf(), repeat="space", room=(width, height))))
+                    background=lambda width, height: tile(leaf(), repeat="space", area=(width, height))))
     row = drawn(tree)[3]
     assert starts(row) == [20, 44] and row[60:, 3].max() == 0
 
@@ -226,7 +226,7 @@ def test_a_tile_or_a_region_that_cannot_be_is_refused_by_name():
         (lambda: tile(sheet, position=4), TypeError, "'position' takes two parts"),
         (lambda: tile(sheet, position="middle"), ValueError, "'middle' is not a length for 'position'"),
         (lambda: tile(fills.stripes("red", "blue"), size=8), ValueError, "both sides of its size in units"),
-        (lambda: tile(sheet, room=(0, 4)), ValueError, "the room tiles are laid in has a size"),
+        (lambda: tile(sheet, area=(0, 4)), ValueError, "the area tiles are laid in has a width and a height"),
         (lambda: tile(sheet, angle="up"), ValueError, "'up' is not an angle for 'angle'"),
         (lambda: tile("leaf"), TypeError, "a drawing, an image or a composition, not 'leaf'"),
         (lambda: region(sheet, 1, 0, 2, 2), ValueError, "not inside an image of 2 by 2 pixels"),

@@ -33,7 +33,7 @@ TAKES = {
     "blur": lambda drawing: filters.blur(drawing, 2),
     "sepia": filters.sepia,
     "css": lambda drawing: filters.css(drawing, "saturate(2) blur(1px)"),
-    "drop_shadow": lambda drawing: filters.drop_shadow(drawing, x=3, y=3, deviation=1),
+    "drop_shadow": lambda drawing: filters.drop_shadow(drawing, x=3, y=3, std_deviation=1),
     "morphology": lambda drawing: filters.morphology(drawing, "dilate", radius=2),
     "outline": lambda drawing: filters.outline(drawing, "white", width=3),
     "bevel": filters.bevel,

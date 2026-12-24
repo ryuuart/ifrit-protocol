@@ -343,10 +343,11 @@ class Graphics:
         """Draws what is inside the ``with`` apart, then composites it as one.
 
         ``opacity`` fades the group as a whole, so overlapping shapes
-        inside it do not show through each other; ``blur`` is a Gaussian
-        sigma; ``shadow`` is ``(dx, dy, sigma, colour)``; ``clip`` is a
-        path, in the current placement, outside which nothing is drawn,
-        and ``fill_rule`` says which parts of one that crosses itself are
+        inside it do not show through each other; ``blur`` is the
+        standard deviation of a Gaussian; ``shadow`` is
+        ``(dx, dy, std_deviation, colour)``; ``clip`` is a path, in
+        the current placement, outside which nothing is drawn, and
+        ``fill_rule`` says which parts of one that crosses itself are
         inside, whatever rule the pen fills shapes by. A layer takes a blur
         or a shadow, not both.
 
@@ -402,14 +403,14 @@ class Graphics:
                                 state.miter_limit, None if state.dash is None else list(state.dash),
                                 state.dash_offset)
 
-    def rect(self, x: float, y: float, width: float, height: float, radius: float = 0.0) -> None:
-        if radius > 0.0:
-            self.path(Path.rounded_rect(x, y, width, height, radius))
+    def rect(self, x: float, y: float, width: float, height: float, corner_radius: float = 0.0) -> None:
+        if corner_radius > 0.0:
+            self.path(Path.rounded_rect(x, y, width, height, corner_radius))
         else:
             self.path(Path.rect(x, y, width, height))
 
-    def square(self, x: float, y: float, side: float, radius: float = 0.0) -> None:
-        self.rect(x, y, side, side, radius)
+    def square(self, x: float, y: float, side: float, corner_radius: float = 0.0) -> None:
+        self.rect(x, y, side, side, corner_radius)
 
     def circle(self, x: float, y: float, diameter: float) -> None:
         self.path(Path.circle(x, y, diameter / 2))

@@ -262,12 +262,12 @@ def _shadow(one: Shadow, other: Shadow) -> Mixing:
 
 
 # What a filter is given that says nothing, by the name it is given it under.
-_GIVEN = {"amount": 1.0, "angle": 0.0, "deviation": 0.0, "x": 0.0, "y": 0.0, "color": "#000000"}
+_GIVEN = {"amount": 1.0, "angle": 0.0, "std_deviation": 0.0, "x": 0.0, "y": 0.0, "color": "#000000"}
 # What CSS's filters are given to change nothing.
 _IDLE = {
     **dict.fromkeys((filters.brightness, filters.contrast, filters.opacity, filters.saturate), {"amount": 1.0}),
     **dict.fromkeys((filters.grayscale, filters.invert, filters.sepia), {"amount": 0.0}),
-    filters.blur: {"deviation": 0.0}, filters.hue_rotate: {"angle": 0.0}, filters.drop_shadow: {"color": _NOTHING},
+    filters.blur: {"std_deviation": 0.0}, filters.hue_rotate: {"angle": 0.0}, filters.drop_shadow: {"color": _NOTHING},
 }
 
 
@@ -291,7 +291,7 @@ def _filter(one: Step, other: Step) -> Mixing | None:
         if None in given:
             return None
         parts[name] = (_colours(*given, (None, None)) if name == "color"
-                       else _numbers(*given, 0.0 if name in ("amount", "deviation") else -math.inf))
+                       else _numbers(*given, 0.0 if name in ("amount", "std_deviation") else -math.inf))
     if None in parts.values():
         return None
     return lambda amount: Step(one.function, one.given, {name: part(amount) for name, part in parts.items()})

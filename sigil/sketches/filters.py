@@ -48,7 +48,7 @@ FILTERS = [
     lambda: blur(badge, 3),
     lambda: brightness(badge, 1.4),
     lambda: contrast(badge, 1.8),
-    lambda: drop_shadow(badge, x=5, y=7, deviation=4),
+    lambda: drop_shadow(badge, x=5, y=7, std_deviation=4),
 
     lambda: grayscale(badge),
     lambda: hue_rotate(badge, "140deg"),
@@ -72,7 +72,7 @@ FILTERS = [
     lambda: glow(outline(badge, ink), color=rose),
     lambda: bevel(badge, size=8, specular_exponent=60),
     lambda: color_matrix(badge, SWAPPED),
-    lambda: drop_shadow(bevel(badge), y=5, deviation=3),
+    lambda: drop_shadow(bevel(badge), y=5, std_deviation=3),
 ]
 
 
@@ -85,11 +85,11 @@ class Filters:
     def specimen(self, call):
         return box(box(image(call(), width=WIDTH, height=HEIGHT), background=PALETTE.cell, border_radius=10,
                        align_items="center"),
-                   text(kit.source(call), font_size=10.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
+                   text(kit.source(call), font_size=9.75, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
     def draw(self):
         self.tree.render([
             text("Filters", font_size=18, font_weight=600),
-            grid([self.specimen(call) for call in FILTERS], grid_template_columns="repeat(5, 1fr)", gap=(16, 20)),
+            grid([self.specimen(call) for call in FILTERS], grid_template_columns="repeat(5, 1fr)", gap=16),
         ])
         return self.tree

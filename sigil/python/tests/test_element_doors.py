@@ -415,7 +415,8 @@ def test_an_effect_that_showed_nothing_where_it_stood_shows_where_what_holds_it_
 
 def test_a_blur_is_the_same_blur_however_it_is_written():
     plain = tree(badge(filter="blur(2px)"))
-    for written in (functools.partial(filters.blur, deviation=2), functools.partial(filters.blur, deviation=2.0),
+    for written in (functools.partial(filters.blur, std_deviation=2),
+                    functools.partial(filters.blur, std_deviation=2.0),
                     functools.partial(filters.blur, 2), functools.partial(filters.blur, "2px")):
         made = tree(badge(filter=written))
         assert alike(pixels(made), pixels(plain), 0), written

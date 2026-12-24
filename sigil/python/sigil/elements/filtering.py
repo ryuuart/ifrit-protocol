@@ -127,15 +127,15 @@ def _layers(steps: tuple[Step, ...]) -> list[dict] | None:
         named = step.named
         if step.given:
             return None
-        if step.function is filters.blur and named.keys() == {"deviation"}:
-            if named["deviation"].__class__ is not float:
+        if step.function is filters.blur and named.keys() == {"std_deviation"}:
+            if named["std_deviation"].__class__ is not float:
                 return None
-            layers.append({"blur": named["deviation"] or None})
+            layers.append({"blur": named["std_deviation"] or None})
         elif step.function is filters.opacity:
             layers.append({"opacity": min(1.0, float(named.get("amount", 1.0)))})
         elif (step.function is filters.drop_shadow
-              and all(named.get(name, 0.0).__class__ is float for name in ("x", "y", "deviation"))):
-            layers.append({"shadow": (named.get("x", 0.0), named.get("y", 0.0), named.get("deviation", 0.0),
+              and all(named.get(name, 0.0).__class__ is float for name in ("x", "y", "std_deviation"))):
+            layers.append({"shadow": (named.get("x", 0.0), named.get("y", 0.0), named.get("std_deviation", 0.0),
                                       named.get("color", "#000000"))})
         else:
             return None
