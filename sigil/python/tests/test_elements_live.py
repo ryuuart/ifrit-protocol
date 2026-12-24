@@ -858,8 +858,11 @@ class Given(Mapping):
 
     def __getitem__(self, name):
         value = self.live.given(self.stated[name])
-        # A live class among several names any number of them, and one that is written names one.
-        return " ".join(filter(None, value)) if name == "classes" and self.live.present and value.__class__ is list else value
+        if name == "classes" and self.live.present and value.__class__ is list:
+            # A live class among several names any number of them, and one that is written names one.
+            names, conditions = value[:-1], value[-1]
+            return " ".join(filter(None, (*names, *(each for each, holds in conditions.items() if holds))))
+        return value
 
     def __iter__(self):
         return iter(self.stated)
@@ -889,15 +892,19 @@ class Live(Description):
                 self.signals[accent] = ["#ff8000", "#0080ff", None, var("word", "#ffffff")]
                 found.append({"accent": accent, "gutter": 3})
             if name == "classes":
-                found.append(["dim", followed])
+                holds = signal(True)
+                self.signals[holds] = [True, False, 0, 2]
+                found += [["dim", followed, {}], ["dim", {"lit": holds}]]
+            if name == "stylesheet":
+                found += [[values[0], followed], [computed(lambda: followed() if followed() is not values[1] else None),
+                                                  values[2]]]
             return [*values, *found]
 
         self.SETTINGS = {layout: {name: with_live(name, values) for name, values in self.SETTINGS[layout].items()}}
-        self.PAINT = {name: values if name == "stylesheet" else with_live(name, values) for name,
-                      values in self.PAINT.items()}
+        self.PAINT = {name: with_live(name, values) for name, values in self.PAINT.items()}
         self.word = signal("steady")
         self.signals[self.word] = ["steady", "a longer word", 7, None, span("spanned", color="#00ff00")]
-        super().__init__(seed, layout)
+        super().__init__(seed, layout, frozenset({"stylesheet"}))
 
     def node(self, depth):
         found = super().node(depth)

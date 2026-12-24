@@ -17,13 +17,13 @@ from sigil.glyphs import Move, Piece
 from sigil.signals import Computed, Signal
 from . import border, covering, following, style, transition, variable
 from . import span as spans
+from . import stylesheet as stylesheets
 from .asked import live, told
 from .held import held, typed, without
 from .kept import Kept
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
 from .paint import Step
 from .selector import _CLASSES, _NONE as _NO_CLASSES, classes as class_names
-from .stylesheet import Stylesheet
 from .span import _UNORDERED, Span, _unordered, flat
 
 __all__ = ["Element", "box", "canvas", "column", "grid", "image", "row", "text"]
@@ -60,17 +60,21 @@ class Element:
     that are not declarations, such as how a text wraps.
 
     ``classes`` are the names a rule's selector matches the element by:
-    names in one text separated by spaces, or an iterable of names.
-    ``stylesheet`` is a :class:`~sigil.elements.Stylesheet`, or rules and
-    stylesheets in order, that applies to this element and everything in it.
+    names in one text separated by spaces, or an iterable of names. A
+    dictionary, alone or among the names, has a condition for each name,
+    which the element carries while that is true. ``stylesheet`` is a
+    :class:`~sigil.elements.Stylesheet`, or rules and stylesheets in order,
+    ``None`` among them being none, that applies to this element and
+    everything in it.
     A rule that matches states its declarations beneath the element's own.
 
     ``None`` for a declaration says nothing, as if it had not been
     written, so what a rule or the element it is in states shows.
 
     A signal or a computed of :mod:`sigil.signals` may be given for a
-    declaration or a part of one, for ``classes`` or a name among them, and
-    for ``content`` or a part of a list or a dictionary that is: a tree has
+    declaration or a part of one, for ``classes``, a name among them or the
+    condition of one, for ``stylesheet`` or a part of a list that is, and for
+    ``content`` or a part of a list or a dictionary that is: a tree has
     its present value there, and states the element again when that changes.
     The element itself holds the signal.
 
@@ -97,7 +101,7 @@ class Element:
     children: tuple[Element | Signal | Computed, ...]
     key: Any
     classes: frozenset[str]
-    stylesheet: Stylesheet | None
+    stylesheet: stylesheets.Stylesheet | tuple | None
     content: Any
     options: Mapping[str, Any]
     painters: tuple[Step, ...] | None
@@ -319,6 +323,7 @@ class _Following(_Made):
         given = [(value.name if value.__class__ is following.Part else name, following.sources(value))
                  for name, value in self._declared.items()]
         given.append(("classes", following.sources(self.classes)))
+        given.append(("stylesheet", following.sources(self.stylesheet)))
         given.append(("content", spans.sources(self.content) if isinstance(self.content, Span)
                       else following.sources(self.content)))
         found: dict = {}
@@ -341,7 +346,9 @@ class _Following(_Made):
             self.kind.check_content(content)
         present = _described(_new(Element), self.kind, self.children, content, self.options,
                              {name: following.bound(value, values) for name, value in self._declared.items()},
-                             self.painters, self.key, self._typed, _named(self.classes, values), self.stylesheet)
+                             self.painters, self.key, self._typed, _named(self.classes, values),
+                             stylesheets.present(self.stylesheet, values) if self.stylesheet.__class__ is tuple
+                             else self.stylesheet)
         object.__setattr__(present, "_whole", self._whole)
         object.__setattr__(present, "_asked", [*(present._asked or ()), self._asked])
         return present
@@ -350,7 +357,8 @@ class _Following(_Made):
         if isinstance(self.classes, frozenset):
             return super().__repr__()
         key = "" if self.key is None else f" key={self.key!r}"
-        return f"<{self.kind.name} classes={self.classes!r}{key} with {len(self.children)} children>"
+        classes = [dict(each) if each.__class__ is MappingProxyType else each for each in self.classes]
+        return f"<{self.kind.name} classes={classes!r}{key} with {len(self.children)} children>"
 
 
 def _following(element: Element) -> Element:
@@ -365,13 +373,37 @@ def _is_live(content) -> bool:
 
 
 def _named(classes, values: Mapping):
-    """An element's classes with those that are live as they are now: each names any number of them, or with ``None`` none."""
+    """An element's classes with what is live as it is now: a signal names any number of them, or with ``None`` none."""
     if isinstance(classes, frozenset):
         return classes
-    if classes.__class__ in following.LIVE:
-        return values[classes]
-    return frozenset().union(*(class_names(values[each] if each.__class__ in following.LIVE else (each,))
-                               for each in classes))
+    present = [each if each.__class__ is str else following.bound(each, values) for each in classes]
+    for each in present:
+        if isinstance(each, Iterator):
+            raise TypeError(f"a signal or a computed that names classes holds names that can be read again, not "
+                            f"{each!r}: answer a list, such as [*names]")
+    return frozenset().union(*map(class_names, present))
+
+
+def _followed_classes(classes) -> tuple:
+    """Classes with something to follow among them: names, signals, and dictionaries of the conditions that are live.
+
+    What is not live is read, and refused, here: a name whose condition is
+    plain is among the names where that is true.
+    """
+    found: list = []
+    for each in (classes,) if classes.__class__ in following.LIVE or isinstance(classes, Mapping) else classes:
+        if each.__class__ in following.LIVE:
+            found.append(each)
+        elif isinstance(each, Mapping):
+            conditions = {name: condition for name, condition in each.items() if condition.__class__ in following.LIVE}
+            class_names(tuple(conditions))
+            found += sorted(class_names({name: condition for name, condition in each.items() if name not in conditions}))
+            if conditions:
+                found.append(MappingProxyType(conditions))
+        else:
+            class_names((each,))
+            found.append(each)
+    return tuple(found)
 
 
 def _several(name: str, value) -> dict:
@@ -557,17 +589,16 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                 classes = tuple(classes)
             if not following.holds(classes):
                 raise
-            # Those that are not live are read, and refused, here.
-            if classes.__class__ not in following.LIVE:
-                class_names([each for each in classes if each.__class__ not in following.LIVE])
-                classes = tuple(classes)
-            element.classes, made = classes, _Following
+            element.classes, made = _followed_classes(classes), _Following
     # What tells apart the makers and functions the element is given.
     asked = None
     # The stylesheet given to the element, or ``None``.
     if stylesheet is not None:
-        stylesheet = Stylesheet.of(stylesheet)
-        if stylesheet._changeable:
+        stylesheet = stylesheets.given(stylesheet)
+        if stylesheet.__class__ is tuple:
+            made = _Following
+            asked = [each for part in stylesheet if part.__class__ is stylesheets.Stylesheet for each in part._live()] or None
+        elif stylesheet._changeable:
             asked = stylesheet._live()
     element.stylesheet = stylesheet
     # The steps that paint the element, or ``None`` for the usual ones.
@@ -685,7 +716,7 @@ def _refuse_live(given: Mapping, why: str) -> None:
     for name, value in given.items():
         if following.holds(value):
             raise TypeError(f"'{name}' {why}, not {value!r}: a signal is given for a declaration by its own name, for "
-                            f"'classes' or for what the element shows")
+                            f"'classes', for 'stylesheet' or for what the element shows")
 
 
 def _steps(paint) -> tuple[Step, ...] | None:

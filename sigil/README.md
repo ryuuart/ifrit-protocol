@@ -469,6 +469,7 @@ a page or a world holds it and returns it.
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
 | `live_values.py` | elements described once that follow signals: a dial of the sketch's own, its figure, a class that turns it warm, a line that names the loudest |
 | `collisions.py` | elements that react to each other, described once: discs that bounce off one another, each counting its collisions, warming as the count rises, flashing when struck, ringed while another is close and while none has been struck as often |
+| `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
 | `shapes.py` | an element's shape and the steps that paint it: a path stretched over the box, a function of its size, one step handed another shape, a step of the sketch's own |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |

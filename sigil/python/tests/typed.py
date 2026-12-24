@@ -15,7 +15,7 @@ from typing import Any, assert_type
 
 import sigil
 from sigil import Context, sketch
-from sigil.elements import Element, box, text
+from sigil.elements import Element, box, rule, text
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
 
 
@@ -117,6 +117,10 @@ raising(loudness)
 # A child that is followed, as it is and among others in what one answers
 assert_type(box(computed(lambda: text("Open") if count() else None), names), Element)
 assert_type(computed(lambda: [text(name, key=name) for name in names()]), Computed[list[Element]])
+
+# A condition of a class, and rules that come and go
+box(classes=["disc", {"loud": louder, "some": count, "plain": True}],
+    stylesheet=[[rule(".disc", width=20)], computed(lambda: [rule(".loud", opacity=1)] if count() else None), None])
 
 # A list and a condition, whose components are handed items of the type the collection holds
 

@@ -18,13 +18,14 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import partial
+from reprlib import Repr
 from itertools import chain
 from types import MappingProxyType
 from typing import Any
 
 from sigil.signals import Computed, Signal, Watcher
 
-__all__ = ["FOLLOWED", "Following", "LIVE", "Part", "bound", "failed", "holds", "refusal", "refused", "sources"]
+__all__ = ["FOLLOWED", "Following", "LIVE", "Part", "bound", "brief", "failed", "holds", "refusal", "refused", "sources"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +53,15 @@ LIVE = FOLLOWED | {Part}
 # The classes of values that hold nothing, and of those that hold parts in an order.
 _PLAIN = frozenset({str, int, float, bool, type(None)})
 _LISTS = frozenset({tuple, list})
+
+# What a signal holds may be a long list, or a whole stylesheet.
+_brief = Repr()
+_brief.maxother = 160
+
+
+def brief(source: Signal | Computed) -> str:
+    """A signal or a computed as an error says it, which is cut short in the middle where it holds much."""
+    return _brief.repr(source)
 
 
 def holds(value) -> bool:
@@ -122,7 +132,7 @@ def failed(where: str, problem: Exception) -> RuntimeError:
 
 def _where(element, followed: Iterable[Signal | Computed]) -> str:
     names = element._followed()
-    return f"in {element!r}, " + "; ".join(f"{', '.join(map(repr, names[source]))} follows {source!r}"
+    return f"in {element!r}, " + "; ".join(f"{', '.join(map(repr, names[source]))} follows {brief(source)}"
                                           for source in followed)
 
 

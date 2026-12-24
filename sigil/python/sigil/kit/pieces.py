@@ -32,9 +32,11 @@ one::
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from sigil.elements import Element, box, canvas, row, text
+from sigil.signals import Readable
 
 __all__ = ["comparison", "figure", "line", "panel", "piece", "section", "stage", "title_card", "well"]
 
@@ -136,7 +138,10 @@ def line(classes: str, words: str | None) -> Element | None:
 def piece(name: str, children: tuple, declared: dict[str, Any]) -> Element:
     """A box carrying a piece's class beside whatever classes the call gave it."""
     given = declared.pop("classes", None)
-    classes = name if given is None else f"{name} {given}" if isinstance(given, str) else (*name.split(), *given)
+    if given is None or isinstance(given, str):
+        classes = name if given is None else f"{name} {given}"
+    else:
+        classes = [*name.split(), *((given,) if isinstance(given, (Mapping, Readable)) else given)]
     return box(*children, classes=classes, **declared)
 
 

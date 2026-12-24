@@ -1113,15 +1113,17 @@ in text and numbers, whatever else the element states beside them.
 
 Declarations shared by many elements are written once, in rules. Every
 element takes `classes=`: names in one text separated by spaces, or a
-list of names, each a name a selector spells after a dot. They are part
+list of names, each a name a selector spells after a dot. A dictionary, by
+itself or in the list, has a condition for each name, which the element
+carries where that is true: `classes=["card", {"lit": level > 0.5}]`. They are part
 of the element, so two that differ only in classes are not equal.
 `sigil.elements.rule(selector, **declared)` makes a
 `sigil.elements.Rule`, CSS selector text and the same declarations an
 element takes, as the same keywords; a rule is a value and does not
 change. A `sigil.elements.Stylesheet` is rules in order.
 `Tree(..., stylesheet=...)` and any element's `stylesheet=` take a
-stylesheet, or rules and stylesheets in a list, flattened in order, and a
-stylesheet applies to the element it is given to and everything in it:
+stylesheet, or rules and stylesheets in a list, flattened in order with
+`None` passed over, and a stylesheet applies to the element it is given to and everything in it:
 
 ```python
 from sigil.elements import Tree, box, row, rule, text
@@ -2472,7 +2474,8 @@ assert tree.find("reading").shows == "Level 90%"
 - inside a list, a tuple or a dictionary of one: `border=(1, "solid",
   colour)`, `padding=(gap, 0)`, `variables={"accent": colour}`;
 - for `classes`, or among the names in a list of them, where one that is
-  `None` is no class;
+  `None` is no class, or as the condition of a name in a dictionary;
+- for `stylesheet`, or among the rules and stylesheets in a list of them;
 - for what an element shows: `text(label)`, a part of a text or of a `span`,
   what a span states, the picture of an `image`, the function of a `canvas`,
   and the `content` of a kind of the sketch's own, or a part of a list, a tuple
@@ -2520,12 +2523,84 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
   `background=computed(lambda: ...)`. A step of `paint=` is not given for a
   value: it is run at every painting of the tree, so one that calls a signal
   itself shows what it holds then.
-- *What is said once*: a `key`, a `stylesheet`, a rule's own declarations,
+- *What is said once*: a `key`, a rule's own declarations, a `Stylesheet`,
   which steps `paint=` lists, the options of a text (`text_wrap`, `move`), the
   fields of a `layout=` object, the stops of a gradient and the parts of a
   `Stroke` or a `Shadow`, and what a `Tree` is made with. A computed that
   answers the whole gradient or shadow is followed:
   `background=computed(lambda: linear_gradient(low(), "#000000"))`.
+
+### A condition, and styles that come and go
+
+**A condition is a class.** A dictionary among the classes has a condition for
+each name, a signal, a computed or a plain value, and the element carries the
+name while that is true. A rule says what it looks like:
+
+```python
+from sigil.elements import Tree, box, rule, text
+from sigil.signals import computed, signal
+
+level, muted = signal(0.4), signal(False)
+
+tree = Tree(480, 180, stylesheet=[
+    rule(".meter", height=40, background="#203040", transition="background 200ms"),
+    rule(".loud", background="#7a4a1e"),
+    rule(".muted", opacity=0.4),
+])
+tree.render(box(text("Drums"), key="drums",
+                classes=["meter", {"loud": computed(lambda: level() > 0.8), "muted": muted}]))
+level.set(0.9)
+tree.lay_out()
+assert tree.find("drums").element.classes == {"meter", "loud"}
+```
+
+Only whether the condition holds is asked, so a count that goes from 4 to 5
+states nothing. A function that is not a computed is refused, since it would
+always be true. Where one name of several is carried, a computed answers it:
+`classes=["disc", computed(lambda: "hot" if hits() > 8 else "cold")]`.
+
+A condition of the whole page is a class of its outermost element,
+`classes={"night": is_night}` beside `rule(":root.night", ...)`.
+
+**A stylesheet that follows a signal** is for a whole set of rules, one that
+comes from elsewhere or is chosen among several. `stylesheet=` takes a signal or a
+computed that answers what a stylesheet is given: rules, a stylesheet, a list of
+these, or `None` for none. In a list it stands where it is written, so its rules
+win over equal ones before it and lose to those after it:
+
+```python
+from sigil.elements import Tree, box, rule, text
+from sigil.signals import computed, signal
+
+DAY = [rule(":root", background="#f3e7d3", color="#2b2a33", transition="background 900ms"),
+       rule(".card", padding=20, background="#fffaf0")]
+NIGHT = [rule(":root", background="#0d1424", color="#dfe6f5"), rule(".card", background="#18233b")]
+
+is_night = signal(False)
+tree = Tree(480, 180)
+tree.render(box(box(text("Last ferry"), classes="card"), key="page", height="100%",
+                stylesheet=[DAY, computed(lambda: NIGHT if is_night() else None)]))
+is_night.set(True)
+tree.lay_out()
+assert tree.find("page").color == "#dfe6f5"
+```
+
+When it changes, the element it is given to and everything in it are stated again
+once, before the tree next lays out or paints, and nothing of a rule that went
+remains. Each plays the `transition` it states, with the rules now in force. Rules
+equal to those in force are no change. `sketches/day_and_night.py` turns a page so.
+
+What it costs is what it reaches, so given to a card it is cheap, and given to
+the outermost element it states every element, once. How long its changes take
+counts too: an inherited declaration that changes over time, such as `color`,
+states everything in the element in every frame of the change. So the background
+above changes over time, and the colour at once.
+
+A rule that is refused, by the layout or by an element deep inside, leaves the
+stylesheet before it in force and everything as it was, a transition half way
+among it. The error names the element, the signal and the rule. A `Stylesheet` is a
+value and a rule's declarations are plain, so neither holds a signal: a rule takes
+one through `var()`, as above. A tree's own `stylesheet=` stays as it was made.
 
 ### A child that is a signal or a computed
 

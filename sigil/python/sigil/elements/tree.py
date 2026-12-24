@@ -25,7 +25,6 @@ import dataclasses
 import math
 from contextlib import suppress
 from functools import partial
-from reprlib import Repr
 from typing import Iterator
 
 from sigil import _native
@@ -53,7 +52,7 @@ from .containing import depth
 from .counts import Counts
 from .drawing import Drawing
 from .element import Element, _Following as _Followed, box, opened
-from .following import FOLLOWED, Following, failed, holds, refusal, refused
+from .following import FOLLOWED, Following, brief, failed, refusal, refused
 from .ink import CURRENT
 from .keyed import Keyed
 from .kind import TEXT
@@ -96,9 +95,9 @@ class Tree:
         # Refused here, where they were written, if the layout does not take them.
         surface = box(**declared)
         if surface.__class__ is _Followed:
-            name, value = next((name, value) for name, value in declared.items() if holds(value))
-            raise TypeError(f"'{name}' is stated of a tree's surface, which stays as it was made, not {value!r}: give "
-                            f"the signal to the outermost element described")
+            source, names = next(iter(surface._followed().items()))
+            raise TypeError(f"'{next(iter(names))}' is stated of a tree's surface, which stays as it was made, and does "
+                            f"not follow {brief(source)}: give the signal to the outermost element described")
         matched = (stylesheets.UNMATCHED if surface.stylesheet is None
                    else stylesheets.Scope(None, surface.stylesheet, None).matched(surface.kind, surface.classes, True))
         styled = matched.styled(surface)._bound(ROOT["variables"])
@@ -339,7 +338,7 @@ class Tree:
                     result.append(placed)
                     continue
                 if change.returning:
-                    self._note(placed)
+                    self._note(placed, change)
                 if placed._leaving:
                     if element.__class__ is _Followed:
                         element = self._follow(placed, element)
@@ -491,13 +490,8 @@ class Tree:
 
     # -- the end of a change -------------------------------------------------------
 
-    def _note(self, placed: Placed) -> None:
-        self._change.note(placed, placed in self._watched, placed in self._moving)
-
-    def _note_inside(self, placed: Placed) -> None:
-        for inside in placed.children:
-            self._note(inside)
-            self._note_inside(inside)
+    def _note(self, placed: Placed, change: Change) -> None:
+        change.note(placed, placed in self._watched, placed in self._moving)
 
     def _decided(self, change: Change) -> tuple[list[Placed], list[Placed]]:
         """States what a change has leave, and answers those elements and the ones to let go at once.
@@ -510,7 +504,7 @@ class Tree:
             for placed in slots.flat((each,)):
                 if not placed._leaving:
                     if change.returning:
-                        self._note(placed)
+                        self._note(placed, change)
                     (leaving if self._leave(placed) else gone).append(placed)
         if self._moving:
             dropped, at_once = {each for each in change.gone if each.__class__ is Stretch}, set(gone)
@@ -518,11 +512,11 @@ class Tree:
                 context = self._context_of(holder.owner if holder.__class__ is Stretch else holder)
                 for placed in slots.leaving(before, dropped):
                     if placed not in at_once and not _unchanged(placed._context, context):
-                        if change.returning:
-                            self._note(placed)
-                            self._note_inside(placed)
+                        noted = change if change.returning else None
+                        if noted is not None:
+                            self._note(placed, noted)
                         self._state(placed, placed.element, placed.element, context)
-                        self._state_inside(placed)
+                        self._state_inside(placed, noted)
         return leaving, gone
 
     def _accept(self, change: Change, decided: tuple[list[Placed], list[Placed]], waiting: Placed | None = None) -> None:
@@ -859,6 +853,12 @@ class Tree:
             present = following.shown(values)
         except (TypeError, ValueError, RuntimeError) as problem:
             return problem
+        shown, described = following.present, following.described
+        if ((described.classes.__class__ is tuple or described.stylesheet.__class__ is tuple)
+                and present.content is shown.content and present._alike(shown)):
+            # A condition that goes on holding, or rules equal to those in force, state nothing new.
+            following.take(values, shown)
+            return None
         try:
             self._state_anew(placed, present)
         except Exception as problem:
@@ -901,31 +901,35 @@ class Tree:
         styling = self._styling(placed, element)
         resolution = self._resolution(placed, styling[2], context[0])
         settings = self._settings(placed, element, styling[2], styling[1], resolution[3:])
+        # A rule of the element's new stylesheet may be refused by an element
+        # in it, found only when that one is stated. Each is given back then
+        # what it held, a change it was in the middle of too.
+        change = Change(True)
+        self._note(placed, change)
         before, placed.element = placed.element, element
         rem = self._rem
         try:
             self._state(placed, before, element, context, styling, resolution, settings)
             if placed.parent is None:
                 self._rem = placed.inherited["font_size"]
-            self._state_inside(placed)
-        except BaseException:
-            # A rule of the element's new stylesheet may be refused by an
-            # element in it, found only when that one is stated: the element
-            # and everything in it are stated back as they were, so a refusal
-            # leaves them all as they were.
-            placed.element, self._rem = before, rem
-            self._state(placed, element, before, context)
-            self._state_inside(placed)
-            self._stale = True
+            self._state_inside(placed, change)
+        except BaseException as problem:
+            self._rem = rem
+            self._put_back(change, problem)
             raise
 
-    def _state_inside(self, placed: Placed) -> None:
-        """States again, as each is described, what an element holds where what reaches it changed, and nothing else."""
+    def _state_inside(self, placed: Placed, change: Change | None = None) -> None:
+        """States again, as each is described, what an element holds where what reaches it changed, and nothing else.
+
+        Each is noted first in the ``change`` that may be refused, where there is one.
+        """
         context = self._context_of(placed)
         for inside in placed.children:
             if not _unchanged(inside._context, context):
+                if change is not None:
+                    self._note(inside, change)
                 self._state(inside, inside.element, inside.element, context)
-                self._state_inside(inside)
+                self._state_inside(inside, change)
 
     def _context_of(self, placed: Placed | None) -> tuple:
         """What an element passes down to the elements in it; for ``None``, what the root is stated under."""
@@ -1549,10 +1553,6 @@ _BARE = stylesheets.Stylesheet(stylesheets.rule(":root", **dict.fromkeys(BoxLayo
 # What stands for a tree whose layout is to be asked again only if what an element follows turns out to have changed.
 _HEARD = object()
 
-# What a live child came to may be a long list. A row says its key and its list.
-_brief = Repr()
-_brief.maxother = 160
-
 # What a tree is in the middle of, and from where a call made there comes.
 _INSIDE = {
     "rendering": "the tree's render (its layout's or a kind's methods, or the function of a computed)",
@@ -1722,7 +1722,7 @@ def _described_as(placed: Placed, element: Element, whole: bool) -> bool:
 
 def _standing_in(owner: Placed, source) -> str:
     """Where a live child stands and what it is, for an error to say."""
-    return f"in {owner.element!r}, a child follows {_brief.repr(source)}"
+    return f"in {owner.element!r}, a child follows {brief(source)}"
 
 
 def _in_one_of(placed: Placed, some) -> bool:

@@ -9,7 +9,9 @@ the same flat keywords::
 
 A :class:`Stylesheet` is rules in order. One is given to a tree, or to any
 element, and applies to that element and everything in it; ``:root`` is
-the element it was given to.
+the element it was given to. Among what an element is given may be a signal
+or a computed that answers rules: the element is described with them where
+they stand, and a tree mounts it with the ones there are now.
 
 A matching rule is as if its declarations were written on the element,
 beneath the element's own keywords: sorted by the element's kind as the
@@ -35,8 +37,9 @@ not indexed again.
 
 from __future__ import annotations
 
+from itertools import groupby
 from types import MappingProxyType
-from typing import Iterable, Iterator
+from typing import Iterable, Iterator, Mapping
 
 from . import border, covering, following, style, transition
 from .asked import changeable, live
@@ -46,7 +49,7 @@ from .kept import Kept
 from .selector import Compound, parsed
 from .variable import UNSET, holds
 
-__all__ = ["Matched", "Rule", "Scope", "Stylesheet", "rule", "within"]
+__all__ = ["Matched", "Rule", "Scope", "Stylesheet", "given", "present", "rule", "within"]
 
 class Rule:
     """A selector and the declarations it states for every element it matches.
@@ -118,24 +121,28 @@ class Stylesheet:
     """Rules in order, read as one list however they were given.
 
     ``Stylesheet(*rules)`` takes rules, stylesheets and lists of either,
-    flattened in the order given. A stylesheet is a value: two holding equal
-    rules in the same order are equal, and neither changes.
+    flattened in the order given; ``None`` among them is none. A stylesheet
+    is a value: two holding equal rules in the same order are equal, and
+    neither changes, so one that follows a signal is given to an element as
+    a list with the signal in it.
     """
 
     __slots__ = ("rules", "_index", "_changeable")
 
     def __init__(self, *rules):
-        object.__setattr__(self, "rules", tuple(_flattened(rules)))
+        rules = tuple(_flattened(rules))
+        for each in rules:
+            if each.__class__ in following.FOLLOWED:
+                raise TypeError(f"a Stylesheet is a value that stays as it is, and does not follow "
+                                f"{following.brief(each)}: give the element a list, stylesheet=[..., computed(...)]")
+        self._hold(rules)
+
+    def _hold(self, rules: tuple[Rule, ...]) -> "Stylesheet":
+        object.__setattr__(self, "rules", rules)
         object.__setattr__(self, "_index", None)
         # The rules that state a maker or a function that may answer otherwise than one equal to it.
-        object.__setattr__(self, "_changeable", tuple(each for each in self.rules if each._changeable))
-
-    @classmethod
-    def of(cls, given) -> "Stylesheet | None":
-        """What ``stylesheet=`` was given, as one: a stylesheet, a rule, or an iterable of rules and stylesheets."""
-        if given is None or isinstance(given, Stylesheet):
-            return given
-        return cls(given)
+        object.__setattr__(self, "_changeable", tuple(each for each in rules if each._changeable))
+        return self
 
     def __setattr__(self, name, value):
         raise AttributeError("a stylesheet is a value and does not change: make another")
@@ -200,16 +207,58 @@ class Stylesheet:
         return index
 
 
-def _flattened(given: Iterable) -> Iterator[Rule]:
+def _flattened(given: Iterable) -> Iterator:
+    """The rules in what a stylesheet is given, and each signal and computed as it is, in order."""
     for each in given:
-        if isinstance(each, Rule):
+        if isinstance(each, Rule) or each.__class__ in following.FOLLOWED:
             yield each
         elif isinstance(each, Stylesheet):
             yield from each.rules
         elif isinstance(each, Iterable) and not isinstance(each, (str, bytes)):
             yield from _flattened(each)
-        else:
-            raise TypeError(f"a stylesheet holds rules and stylesheets, such as rule('.title', font_size=32), not {each!r}")
+        elif each is not None:
+            wrap = ": to have what a function answers followed wrap it, computed(...)" if callable(each) else ""
+            raise TypeError(f"a stylesheet holds rules and stylesheets, such as rule('.title', font_size=32), "
+                            f"not {each!r}{wrap}")
+
+
+def given(stylesheet) -> Stylesheet | tuple | None:
+    """What an element's ``stylesheet=`` was given, as one: a stylesheet, a rule, or an iterable of these, of ``None``
+    and of signals and computeds.
+
+    With a signal or a computed among it, it is a tuple of those and of
+    stylesheets that hold the rules between them, in order.
+    """
+    if stylesheet is None or isinstance(stylesheet, Stylesheet):
+        return stylesheet
+    parts = tuple(_flattened((stylesheet,)))
+    if following.FOLLOWED.isdisjoint(map(type, parts)):
+        return object.__new__(Stylesheet)._hold(parts)
+    return tuple(each for live, run in groupby(parts, lambda part: part.__class__ in following.FOLLOWED)
+                 for each in (run if live else (Stylesheet(run),)))
+
+
+def present(parts: tuple, values: Mapping) -> Stylesheet | None:
+    """The stylesheet that ``parts``, as :func:`given` answers them, come to with ``values`` for the signals; ``None`` for no rule."""
+    stylesheets = []
+    for part in parts:
+        if part.__class__ in following.FOLLOWED:
+            _refuse_iterators(values[part])
+            part = given(values[part])
+        if part:
+            stylesheets.append(part)
+    # The very one where it is alone, so that it is indexed once however often it comes and goes.
+    return None if not stylesheets else stylesheets[0] if len(stylesheets) == 1 else Stylesheet(*stylesheets)
+
+
+def _refuse_iterators(value) -> None:
+    """Refuses an iterator in what a signal holds, whose rules would be there once and gone when they are next read."""
+    if isinstance(value, Iterator):
+        raise TypeError(f"a signal or a computed that is a stylesheet holds rules that can be read again, not {value!r}: "
+                        f"answer a list, such as [*rules]")
+    if isinstance(value, (list, tuple)):
+        for each in value:
+            _refuse_iterators(each)
 
 
 class Matched:
