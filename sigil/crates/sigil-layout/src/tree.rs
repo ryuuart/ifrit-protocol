@@ -151,6 +151,11 @@ impl Tree {
         self.boxes.len()
     }
 
+    /// The boxes whose content has a number `is` says yes to.
+    pub fn with_content(&self, is: impl Fn(u64) -> bool) -> Vec<NodeId> {
+        self.boxes.iter().filter(|(_, held)| held.content.is_some_and(&is)).map(|(node, _)| node.into()).collect()
+    }
+
     /// Takes a box out of the box it is in and forgets it. What it holds
     /// stays, in no box.
     pub fn remove(&mut self, node: NodeId) {

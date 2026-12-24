@@ -1,8 +1,9 @@
 //! Text shaped once and kept, so that setting it again shapes nothing.
 //!
 //! Shaping reads only a paragraph's text, its style, its spans, the
-//! characters kept from a line's edges, the boxes in its lines and whether
-//! it is set in columns; those six name a shaped text. Everything else a
+//! characters kept from a line's edges, the table of the room between kinds of
+//! characters, the boxes in its lines, its rubies, which way it reads and
+//! whether it is set in columns; those name a shaped text. Everything else a
 //! paragraph says (its width, how it wraps, its flow, its alignment and
 //! indent, its limits) is applied when the shaped text is broken into
 //! lines, which is done again whenever it is set in other lines than last.
@@ -21,10 +22,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use parley::{Alignment, AlignmentOptions, IndentOptions};
 use sigil_core::Color;
 
-use crate::Kinsoku;
+use crate::{Kinsoku, Mojikumi};
+use crate::adjust::Adjustments;
+use crate::annotation::ruby::{Base, Reading};
+use crate::initial::Initial;
 use crate::paragraph::Ink;
-use crate::wrap::{Piece, pieces};
-use crate::{Align, Flow, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TextJustify};
+use crate::pieces::{Piece, pieces};
+use crate::rewriting::Rewritten;
+use crate::{Align, Direction, Flow, FontStyle, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TabSize, TextDecorationThickness, TextJustify, TextUnderlineOffset, VerticalAlign};
 
 /// How much the texts that lie idle in one [`Fonts`] may weigh together, in
 /// the units a kept text is weighed in. A behavioural constant: it bounds
@@ -34,7 +39,7 @@ const BUDGET: usize = 200_000;
 /// What a kept text weighs besides its text's bytes: its share of what
 /// every kept text holds whatever its length. A behavioural constant: it
 /// makes many short texts weigh more than their bytes alone.
-const SHARE: usize = 64;
+pub(crate) const SHARE: usize = 64;
 
 /// A text shaped, with the lines it was last broken into, and the table of
 /// its pieces once something has asked for it.
@@ -46,6 +51,9 @@ const SHARE: usize = 64;
 /// same ones next; lines broken any other way are known by nothing.
 pub(crate) struct Shaped {
     layout: parley::Layout<Ink>,
+    /// What the lines are given once they are broken, which Parley knows
+    /// nothing of.
+    adjustments: Adjustments,
     broken: Option<Broken>,
     pieces: Option<Vec<Piece>>,
     /// How many times the text was broken by its width alone.
@@ -61,8 +69,7 @@ struct Broken {
     align: Align,
     last: Option<Align>,
     justify: TextJustify,
-    indent: u32,
-    hanging: bool,
+    indent: (u32, bool, bool),
 }
 
 impl Broken {
@@ -72,21 +79,33 @@ impl Broken {
             align: paragraph.align,
             last: paragraph.text_align_last,
             justify: paragraph.text_justify,
-            indent: paragraph.indent.to_bits(),
-            hanging: paragraph.hanging,
+            indent: (paragraph.text_indent.length.to_bits(), paragraph.text_indent.hanging, paragraph.text_indent.each_line),
         }
     }
 }
 
 impl Shaped {
-    fn new(layout: parley::Layout<Ink>) -> Self {
+    fn new(layout: parley::Layout<Ink>, adjustments: Adjustments) -> Self {
         Self {
             layout,
+            adjustments,
             broken: None,
             pieces: None,
             #[cfg(test)]
             breakings: 0,
         }
+    }
+
+    /// What the rubies of the text stand on.
+    pub(crate) fn bases(&self) -> &[Base] {
+        self.adjustments.bases()
+    }
+
+    /// Whether its lines are given anything Parley does not count as it
+    /// breaks them to a `width`, so that only [`Shaped::measured`] says what
+    /// fits.
+    pub(crate) fn is_adjusted(&self, width: Option<f32>) -> bool {
+        !(self.adjustments.is_empty() || width.is_none() && self.adjustments.is_for_breaks_alone())
     }
 
     /// The text in the lines Parley breaks it into at the width of
@@ -112,22 +131,22 @@ impl Shaped {
         &mut self.layout
     }
 
-    /// The shaped text and the table of its pieces, measured now if it has
-    /// not been yet.
+    /// The text of `paragraph` shaped, the table of its pieces, measured now if
+    /// it has not been yet, and what its lines are given.
     ///
     /// The table is measured with no alignment and no indent set, so it is
     /// the same whatever the paragraph that asks says of either: the line
     /// choosers add the indent themselves. Neither need be set on the layout
     /// afterwards, so the caller sets them before breaking lines.
-    pub(crate) fn measured(&mut self, text: &str) -> (&mut parley::Layout<Ink>, &[Piece]) {
-        let Self { layout, broken, pieces: table, .. } = self;
+    pub(crate) fn measured(&mut self, paragraph: &Paragraph) -> (&mut parley::Layout<Ink>, &[Piece], &Adjustments) {
+        let Self { layout, adjustments, broken, pieces: table, .. } = self;
         *broken = None;
         let table = table.get_or_insert_with(|| {
             layout.set_alignment(Alignment::Start, AlignmentOptions::default());
             layout.set_text_indent(0.0, IndentOptions::default());
-            pieces(layout, text)
+            pieces(layout, paragraph, adjustments)
         });
-        (layout, table)
+        (layout, table, adjustments)
     }
 }
 
@@ -138,52 +157,69 @@ struct Name {
     style: Style,
     spans: Vec<Span>,
     kinsoku: Kinsoku,
+    mojikumi: Mojikumi,
     inline_boxes: Vec<InlineBox>,
     vertical: bool,
+    direction: Option<Direction>,
+    readings: Vec<Reading>,
 }
 
 impl Name {
-    fn of(paragraph: &Paragraph) -> Self {
+    fn of(paragraph: &Paragraph, readings: Vec<Reading>) -> Self {
         Self {
             text: paragraph.text.clone(),
             style: paragraph.style.clone(),
             spans: paragraph.spans.clone(),
             kinsoku: paragraph.kinsoku.clone(),
+            mojikumi: paragraph.mojikumi.clone(),
             inline_boxes: paragraph.inline_boxes.clone(),
             vertical: paragraph.writing_mode.is_vertical(),
+            direction: paragraph.direction,
+            readings,
         }
     }
 
-    /// Whether `paragraph` shapes as this name says: every input equal,
-    /// numbers by their bits.
-    fn is(&self, paragraph: &Paragraph) -> bool {
+    /// Whether `paragraph`, whose rubies are read as `readings`, shapes as this
+    /// name says: every input equal, numbers by their bits.
+    fn is(&self, paragraph: &Paragraph, readings: &[Reading]) -> bool {
         self.text == paragraph.text
             && self.kinsoku == paragraph.kinsoku
+            && self.mojikumi.exact().eq(paragraph.mojikumi.exact())
             && self.inline_boxes == paragraph.inline_boxes
             && self.vertical == paragraph.writing_mode.is_vertical()
+            && self.direction == paragraph.direction
             && exact_style(&self.style) == exact_style(&paragraph.style)
             && self.spans.len() == paragraph.spans.len()
             && self.spans.iter().zip(&paragraph.spans).all(|(kept, asked)| exact_span(kept) == exact_span(asked))
+            && self.readings.len() == readings.len()
+            && self.readings.iter().zip(readings).all(|(kept, asked)| kept.exact() == asked.exact())
     }
 
     fn weight(&self) -> usize {
-        self.text.len() + SHARE
+        self.readings.iter().map(Reading::weight).sum::<usize>() + self.text.len() + SHARE
     }
 }
 
-/// A hash of what shaping reads of `paragraph`, numbers by their bits.
-fn hash_of(paragraph: &Paragraph) -> u64 {
+/// A hash of what shaping reads of `paragraph`, whose rubies are read as
+/// `readings`, numbers by their bits.
+fn hash_of(paragraph: &Paragraph, readings: &[Reading]) -> u64 {
     let mut hasher = DefaultHasher::new();
     paragraph.text.hash(&mut hasher);
     paragraph.kinsoku.hash(&mut hasher);
+    for pair in paragraph.mojikumi.exact() {
+        pair.hash(&mut hasher);
+    }
     for object in &paragraph.inline_boxes {
         (object.width.to_bits(), object.height.to_bits()).hash(&mut hasher);
     }
-    paragraph.writing_mode.is_vertical().hash(&mut hasher);
+    (paragraph.writing_mode.is_vertical(), paragraph.direction).hash(&mut hasher);
     exact_style(&paragraph.style).hash(&mut hasher);
     paragraph.spans.len().hash(&mut hasher);
     for span in &paragraph.spans {
         exact_span(span).hash(&mut hasher);
+    }
+    for reading in readings {
+        reading.exact().hash(&mut hasher);
     }
     hasher.finish()
 }
@@ -191,13 +227,15 @@ fn hash_of(paragraph: &Paragraph) -> u64 {
 /// Every property of a style as a value that hashes and compares exactly.
 /// Naming every field means a property added to [`Style`] is not
 /// forgotten here.
-fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
+pub(crate) fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
     let Style {
         family,
         size,
         weight,
-        italic,
+        font_style,
+        font_synthesis,
         stretch,
+        horizontal_scale,
         line_height,
         letter_spacing,
         word_spacing,
@@ -206,22 +244,81 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         font_kerning,
         features,
         text_spacing_trim,
+        text_autospace,
+        text_autospace_size,
+        font_variant_position,
+        font_variant_caps,
+        font_variant_numeric,
+        font_variant_ligatures,
+        font_variant_east_asian,
+        // All three are written into the text that is shaped.
+        hyphenate_limit_chars: _,
+        font_variant_emoji: _,
+        text_transform: _,
         lang,
         line_break,
+        word_break,
+        overflow_wrap,
+        hyphenate_character,
+        text_wrap_mode,
+        white_space_collapse,
+        tab_size,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
         text_combine_upright: _,
         font_smooth,
         color,
-        underline,
-        strikethrough,
+        // Lines are drawn under, over and through text that is set already.
+        text_decoration_line: _,
+        text_decoration_color: _,
+        text_decoration_style: _,
+        text_decoration_thickness: _,
+        text_underline_offset: _,
+        text_underline_position: _,
+        text_decoration_skip_ink: _,
+        // What shaping reads of them is read with each ruby, and which side an
+        // annotation is on is not.
+        ruby_position: _,
+        ruby_align: _,
+        ruby_overhang: _,
+        text_emphasis_style: _,
+        text_emphasis_color: _,
+        text_emphasis_position: _,
+        // An initial is another text, set beside this one.
+        initial_letter_wrap: _,
     } = style;
     (
-        (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
+        (family.as_str(), size.to_bits(), weight.to_bits(), exact_font_style(*font_style), *font_synthesis, stretch.to_bits()),
+        horizontal_scale.to_bits(),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
-        (lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color), *underline, *strikethrough),
+        (*text_autospace, text_autospace_size.to_bits(), hyphenate_character),
+        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, exact_tab_size(*tab_size)),
+        (*font_variant_caps, *font_variant_numeric, *font_variant_ligatures, *font_variant_east_asian),
+        (*font_variant_position, lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
+    )
+}
+
+/// What of a style is written into a text before it is shaped, or drawn on it
+/// afterwards, as a value that hashes and compares exactly: what
+/// [`exact_style`] leaves out, but for what is said of rubies.
+pub(crate) fn exact_look(style: &Style) -> impl Hash + Eq + '_ {
+    let thickness = match style.text_decoration_thickness {
+        TextDecorationThickness::Auto => (0, 0),
+        TextDecorationThickness::Length(length) => (1, length.to_bits()),
+        TextDecorationThickness::Percentage(percentage) => (2, percentage.to_bits()),
+    };
+    let offset = match style.text_underline_offset {
+        TextUnderlineOffset::Auto => (0, 0),
+        TextUnderlineOffset::Length(length) => (1, length.to_bits()),
+        TextUnderlineOffset::Percentage(percentage) => (2, percentage.to_bits()),
+    };
+    (
+        (style.font_variant_emoji, style.text_transform, style.text_combine_upright, style.hyphenate_limit_chars),
+        (style.text_decoration_line, style.text_decoration_color.map(exact_color), style.text_decoration_style),
+        (thickness, offset, style.text_underline_position, style.text_decoration_skip_ink),
+        style.initial_letter_wrap,
     )
 }
 
@@ -231,8 +328,10 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         family,
         size,
         weight,
-        italic,
+        font_style,
+        font_synthesis,
         stretch,
+        horizontal_scale,
         line_height,
         letter_spacing,
         word_spacing,
@@ -241,25 +340,79 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         font_kerning,
         features,
         text_spacing_trim,
+        text_autospace,
+        text_autospace_size,
+        font_variant_position,
+        font_variant_caps,
+        font_variant_numeric,
+        font_variant_ligatures,
+        font_variant_east_asian,
+        // All three are written into the text that is shaped.
+        hyphenate_limit_chars: _,
+        font_variant_emoji: _,
+        text_transform: _,
         lang,
         line_break,
+        word_break,
+        overflow_wrap,
+        hyphenate_character,
+        text_wrap_mode,
+        white_space_collapse,
+        tab_size,
         text_orientation,
         // What is set across a column is shaped apart, and the text it is
         // left out of is another text.
         text_combine_upright: _,
         font_smooth,
         color,
-        underline,
-        strikethrough,
+        // Lines are drawn under, over and through text that is set already.
+        text_decoration_line: _,
+        text_decoration_color: _,
+        text_decoration_style: _,
+        text_decoration_thickness: _,
+        text_underline_offset: _,
+        text_underline_position: _,
+        text_decoration_skip_ink: _,
+        // What shaping reads of them is read with each ruby, and which side an
+        // annotation is on is not.
+        ruby_position: _,
+        ruby_align: _,
+        ruby_overhang: _,
+        text_emphasis_style: _,
+        text_emphasis_color: _,
+        text_emphasis_position: _,
+        // An initial is another text, set beside this one.
+        initial_letter_wrap: _,
+        initial_letter: _,
+        vertical_align,
     } = &span.style;
     (
         (span.range.start, span.range.end),
-        (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), *italic, stretch.map(f32::to_bits)),
+        (family.as_deref(), size.map(f32::to_bits), weight.map(f32::to_bits), font_style.map(exact_font_style), *font_synthesis, stretch.map(f32::to_bits)),
+        horizontal_scale.map(f32::to_bits),
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
+        (*text_autospace, text_autospace_size.map(f32::to_bits), hyphenate_character),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
-        (color.map(exact_color), *underline, *strikethrough),
+        (*word_break, *overflow_wrap, *text_wrap_mode, *white_space_collapse, tab_size.map(exact_tab_size)),
+        (*font_variant_caps, *font_variant_numeric, *font_variant_ligatures, *font_variant_east_asian),
+        (color.map(exact_color), *font_variant_position, vertical_align.map(exact_vertical_align)),
     )
+}
+
+fn exact_font_style(style: FontStyle) -> (u8, u32) {
+    match style {
+        FontStyle::Normal => (0, 0),
+        FontStyle::Italic => (1, 0),
+        FontStyle::Oblique(degrees) => (2, degrees.to_bits()),
+    }
+}
+
+fn exact_tab_size(size: TabSize) -> (u8, u32) {
+    match size {
+        TabSize::Spaces(spaces) => (0, spaces.to_bits()),
+        TabSize::Length(length) => (1, length.to_bits()),
+    }
 }
 
 fn exact_line_height(height: LineHeight) -> (u8, u32) {
@@ -267,6 +420,20 @@ fn exact_line_height(height: LineHeight) -> (u8, u32) {
         LineHeight::Normal => (0, 0),
         LineHeight::Multiple(multiple) => (1, multiple.to_bits()),
         LineHeight::Length(length) => (2, length.to_bits()),
+    }
+}
+
+fn exact_vertical_align(align: VerticalAlign) -> (u8, u32) {
+    match align {
+        VerticalAlign::Raised(distance) => (0, distance.to_bits()),
+        VerticalAlign::Percentage(percentage) => (1, percentage.to_bits()),
+        VerticalAlign::Sub => (2, 0),
+        VerticalAlign::Super => (3, 0),
+        VerticalAlign::TextTop => (4, 0),
+        VerticalAlign::TextBottom => (5, 0),
+        VerticalAlign::Middle => (6, 0),
+        VerticalAlign::Top => (7, 0),
+        VerticalAlign::Bottom => (8, 0),
     }
 }
 
@@ -317,8 +484,9 @@ struct Entry {
 
 /// The shaped texts of one [`Fonts`].
 ///
-/// What identifies one is its [`Name`], and nothing makes one stale: a font
-/// installed later is not seen by the `Fonts` it is of. It lives for as long
+/// What identifies one is its [`Name`], and a font that is registered makes
+/// all of them stale, so the `Fonts` they are of then starts a store anew. One
+/// installed on the machine later is not seen by it. A text lives for as long
 /// as it is held, and once nobody holds it until texts let go of since weigh
 /// more than the budget. Those go, the one let go of longest ago first, only
 /// as another text is shaped: a page that changes to texts it showed a
@@ -337,16 +505,16 @@ pub(crate) struct Store {
     let_go: Arc<LetGo>,
     /// How many texts the store has shaped.
     #[cfg(test)]
-    built: usize,
+    pub(crate) built: usize,
 }
 
 impl Store {
     /// The text `paragraph` names, held for the caller, or `None` where the
     /// store has none.
-    fn find(&mut self, hash: u64, paragraph: &Paragraph) -> Option<Held> {
+    fn find(&mut self, hash: u64, paragraph: &Paragraph, readings: &[Reading]) -> Option<Held> {
         // 1. Of the texts whose name hashes alike, the one whose name is
         //    exactly the paragraph's.
-        let entry = self.kept.get_mut(&hash)?.iter_mut().find(|entry| entry.kept.name.is(paragraph))?;
+        let entry = self.kept.get_mut(&hash)?.iter_mut().find(|entry| entry.kept.name.is(paragraph, readings))?;
         // 2. Held, it weighs nothing.
         if let Some(idle) = entry.idle.take() {
             self.order.remove(&idle);
@@ -426,7 +594,11 @@ impl Store {
 ///
 /// One is only ever used with one paragraph, whose shaping does not change.
 #[derive(Default)]
-pub(crate) struct Hand(Option<Held>);
+pub(crate) struct Hand {
+    held: Option<Held>,
+    /// The initial letters that stand beside the lines of its text.
+    initials: Arc<[Initial]>,
+}
 
 impl Hand {
     /// Hands `work` the text of `paragraph` shaped, whose lines are as
@@ -440,14 +612,27 @@ impl Hand {
         fonts: &mut Fonts,
         work: impl FnOnce(&mut Shaped) -> R,
     ) -> R {
-        let held = match self.0.take() {
+        let held = match self.held.take() {
             Some(held) if Arc::ptr_eq(&held.let_go, &fonts.kept.let_go) => held,
             _ => fonts.hold(paragraph),
         };
-        let held = self.0.insert(held);
+        let held = self.held.insert(held);
         // A text whose setting panicked has no lines known, and is broken
         // into lines again as any other is.
         work(&mut held.kept.shaped.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub(crate) fn make_room_for(&mut self, initials: Arc<[Initial]>) {
+        self.initials = initials;
+    }
+
+    pub(crate) fn initials(&self) -> Arc<[Initial]> {
+        self.initials.clone()
+    }
+
+    /// One for another text that is set beside the same initials.
+    pub(crate) fn beside_the_same(&self) -> Self {
+        Self { held: None, initials: self.initials() }
     }
 }
 
@@ -455,12 +640,16 @@ impl Fonts {
     /// The text of `paragraph` shaped, as it is kept or as it is shaped now.
     fn hold(&mut self, paragraph: &Paragraph) -> Held {
         self.kept.note();
-        let hash = hash_of(paragraph);
-        if let Some(held) = self.kept.find(hash, paragraph) {
+        let readings = paragraph.readings();
+        let hash = hash_of(paragraph, &readings);
+        if let Some(held) = self.kept.find(hash, paragraph, &readings) {
             return held;
         }
-        let shaped = Shaped::new(paragraph.shape(&mut self.context, &mut self.scratch));
-        self.kept.keep(hash, Name::of(paragraph), shaped)
+        let (mut set, mut adjustments) = paragraph.shape(&mut self.context, &mut self.scratch);
+        if !readings.is_empty() {
+            paragraph.stand_on(&readings, &mut set, &mut adjustments, self);
+        }
+        self.kept.keep(hash, Name::of(paragraph, readings), Shaped::new(set, adjustments))
     }
 
     /// Hands `work` the text of `paragraph` shaped, for one that is set once.
@@ -481,13 +670,15 @@ impl Fonts {
 /// Set in other fonts it holds its text shaped in those instead.
 pub struct ShapedParagraph {
     paragraph: Paragraph,
+    /// The paragraph as it is set, where that is otherwise than it is written.
+    rewritten: Option<Rewritten>,
     hand: Hand,
 }
 
 impl ShapedParagraph {
     /// `paragraph`, with nothing shaped until it is first set or measured.
     pub fn new(paragraph: Paragraph) -> Self {
-        Self { paragraph, hand: Hand::default() }
+        Self { rewritten: paragraph.rewritten(), paragraph, hand: Hand::default() }
     }
 
     /// The paragraph, whose `width` is the one it was last set or measured
@@ -500,12 +691,22 @@ impl ShapedParagraph {
     /// sets one of that width.
     pub fn layout(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Layout {
         self.paragraph.width = width;
-        self.paragraph.layout_held(&mut self.hand, fonts)
+        match &mut self.rewritten {
+            None => self.paragraph.layout_held(&mut self.hand, fonts),
+            Some(own) => {
+                own.paragraph.width = width;
+                let set = own.paragraph.layout_held(&mut self.hand, fonts);
+                own.authored(set)
+            }
+        }
     }
 
     /// The paragraph set into `flow`, as [`Paragraph::layout_in`] sets it.
     pub fn layout_in(&mut self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        self.paragraph.clamped(&mut self.hand, fonts, Some(flow))
+        match &self.rewritten {
+            None => self.paragraph.layout_in_held(&mut self.hand, fonts, flow),
+            Some(own) => own.authored(own.paragraph.layout_in_held(&mut self.hand, fonts, flow)),
+        }
     }
 
     /// The width and the height [`ShapedParagraph::layout`] would answer at
@@ -517,10 +718,57 @@ impl ShapedParagraph {
     /// broken decides the size too, and is not guessed at: text that is
     /// justified, wrapped by breaks chosen over the whole of it, with marks
     /// that hang, with room between its lines or paragraphs, cut back to its
-    /// letters, in columns, or of more lines than it may have.
+    /// letters, in columns, with an initial letter, of more lines than it may have, with an
+    /// ellipsis and a line past the edge, with letters
+    /// kerned by their outlines or narrowed, or with hyphens or full-width marks that are
+    /// not at the end of a line what its face shapes there.
     pub fn measure(&mut self, width: Option<f32>, fonts: &mut Fonts) -> Option<(f32, f32)> {
         self.paragraph.width = width;
-        self.paragraph.measure_held(&mut self.hand, fonts)
+        match &mut self.rewritten {
+            None => self.paragraph.measure_held(&mut self.hand, fonts),
+            Some(own) => {
+                own.paragraph.width = width;
+                own.paragraph.measure_held(&mut self.hand, fonts)
+            }
+        }
+    }
+
+    /// The size of the paragraph made as narrow as it goes, and along a column
+    /// as short: as wide as the widest part of it that no line breaks within.
+    ///
+    /// A word that is broken only for want of room is such a part, unless
+    /// [`OverflowWrap::Anywhere`](crate::OverflowWrap::Anywhere) has it broken: under
+    /// [`OverflowWrap::BreakWord`](crate::OverflowWrap::BreakWord) it counts whole.
+    pub fn least_size(&mut self, fonts: &mut Fonts) -> (f32, f32) {
+        let least = match self.paragraph.with_words_whole().map(Self::new) {
+            Some(mut whole) => whole.widest_part(fonts),
+            // Lines of no width say it themselves, where no word is broken in them.
+            None => match self.measure(Some(0.0), fonts) {
+                Some((width, _)) => width,
+                None => self.widest_part(fonts),
+            },
+        };
+        let (width, height) = self.measure(Some(least), fonts).unwrap_or_else(|| {
+            let set = self.layout(Some(least), fonts);
+            (set.width, set.height)
+        });
+        // The widest part may be one past the last line that is set.
+        if self.paragraph.writing_mode.is_vertical() { (width, height.max(least)) } else { (width.max(least), height) }
+    }
+
+    /// How long the longest line is, its indent included, with a line for
+    /// every part that is not broken, those past the last it may have too.
+    fn widest_part(&mut self, fonts: &mut Fonts) -> f32 {
+        let own = self.rewritten.as_ref().map_or(&self.paragraph, |own| &own.paragraph);
+        let own = Paragraph { width: Some(0.0), max_lines: None, ellipsis: None, ..own.clone() };
+        let set = own.layout_held(&mut self.hand, fonts);
+        let inset = set.lines.iter().map(|line| line.inset).fold(0.0, f32::max);
+        let long = |line: &crate::Line| {
+            let length = if set.vertical { line.bottom - line.top } else { line.width - line.hung };
+            length + own.indent_at(&line.text).max(0.0)
+        };
+        // Any of them may come to stand beside an initial.
+        inset + set.lines.iter().map(long).fold(0.0, f32::max)
     }
 }
 
@@ -534,11 +782,11 @@ impl fmt::Debug for ShapedParagraph {
 mod tests {
     use sigil_picture::kurbo::{Rect, Shape};
 
-    use super::{BUDGET, Kinsoku, ShapedParagraph};
-    use crate::testing;
+    use super::{BUDGET, Kinsoku, Mojikumi, ShapedParagraph};
+    use crate::testing::{self, same_faces};
     use crate::{
-        Align, Block, Exclusions, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Span, Style, TextBoxTrim,
-        TextJustify, Wrap, WritingMode,
+        Align, Block, CharacterClass, Exclusions, FontStyle, Fonts, HangingPunctuation, Layout, LineHeight, Paragraph, Partial, Ruby, Span, Style,
+        TextBoxTrim, TextIndent, TextJustify, Wrap, WritingMode,
     };
 
     /// A face of Latin letters, and one of a Han character and a kana, with
@@ -554,6 +802,15 @@ mod tests {
             line_height: LineHeight::Multiple(1.2),
             ..Style::default()
         }
+    }
+
+    fn indent(length: f32, hanging: bool) -> TextIndent {
+        TextIndent { length, hanging, each_line: true }
+    }
+
+    /// A table of the room between a Han character and a letter after it.
+    fn between(room: f32) -> Mojikumi {
+        Mojikumi::new([(CharacterClass::Ideographs, CharacterClass::Letters, room)])
     }
 
     /// Where a setting puts its lines.
@@ -582,21 +839,6 @@ mod tests {
         }
     }
 
-    /// `kept` with each run's face taken from `fresh`, once the two faces
-    /// are seen to hold the same bytes: two collections find the same
-    /// file as two faces of their own.
-    fn same_faces(mut kept: Layout, fresh: &Layout) -> Layout {
-        if kept.runs.len() == fresh.runs.len() {
-            for (run, other) in kept.runs.iter_mut().zip(&fresh.runs) {
-                let (a, b) = (&run.glyphs.font, &other.glyphs.font);
-                if a.data.as_ref() == b.data.as_ref() && a.index == b.index {
-                    run.glyphs.font = b.clone();
-                }
-            }
-        }
-        kept
-    }
-
     /// Settings of a few texts, each after one that could leave behind what
     /// it must not see: justification, an indent, a hanging indent, a table
     /// of pieces measured under another indent, a flow's line positions, a
@@ -621,6 +863,7 @@ mod tests {
                 ..Partial::default()
             },
         };
+        let ruby = vec![Ruby { range: 0..4, text: "a long annotation".into(), style: Partial::default() }];
         let with = |change: &dyn Fn(&mut Paragraph)| {
             let mut paragraph = base.clone();
             change(&mut paragraph);
@@ -630,11 +873,11 @@ mod tests {
             (with(&|p| p.align = Align::Justify), Into::Width),
             (base.clone(), Into::Width),
             (with(&|p| p.width = Some(140.0)), Into::Width),
-            (with(&|p| (p.wrap, p.indent, p.hanging) = (Wrap::Pretty, -40.0, true)), Into::Width),
-            (with(&|p| (p.wrap, p.indent) = (Wrap::Pretty, 12.0)), Into::Width),
+            (with(&|p| (p.wrap, p.text_indent) = (Wrap::Pretty, indent(-40.0, true))), Into::Width),
+            (with(&|p| (p.wrap, p.text_indent) = (Wrap::Pretty, indent(12.0, false))), Into::Width),
             (with(&|p| (p.wrap, p.align) = (Wrap::Pretty, Align::Center)), Into::Width),
-            (with(&|p| (p.wrap, p.indent, p.hanging, p.align) = (Wrap::Balance, 12.0, true, Align::End)), Into::Width),
-            (with(&|p| (p.indent, p.hanging) = (12.0, true)), Into::Width),
+            (with(&|p| (p.wrap, p.text_indent, p.align) = (Wrap::Balance, indent(12.0, true), Align::End)), Into::Width),
+            (with(&|p| p.text_indent = indent(12.0, true)), Into::Width),
             (with(&|p| p.wrap = Wrap::Pretty), Into::Width),
             (with(&|p| (p.wrap, p.align) = (Wrap::Pretty, Align::Justify)), Into::Width),
             (with(&|p| p.wrap = Wrap::Balance), Into::Width),
@@ -658,7 +901,20 @@ mod tests {
             (with(&|p| p.wrap = Wrap::Pretty), Into::Width),
             (with(&|p| (p.text, p.writing_mode, p.width) = ("中あ中 ab中あ".into(), WritingMode::VerticalRl, Some(25.0))), Into::Width),
             (with(&|p| (p.text, p.width) = ("中あ中 ab中あ".into(), Some(25.0))), Into::Width),
+            (with(&|p| (p.text, p.width) = ("中a中 1中あ".into(), Some(25.0))), Into::Width),
+            (with(&|p| (p.text, p.width, p.style.text_autospace) = ("中a中 1中あ".into(), Some(25.0), crate::TextAutospace::NONE)), Into::Width),
+            (with(&|p| (p.text, p.width, p.mojikumi) = ("中a中 1中あ".into(), Some(25.0), between(0.25))), Into::Width),
+            (with(&|p| (p.text, p.width, p.mojikumi) = ("中a中 1中あ".into(), Some(25.0), between(-0.25))), Into::Width),
+            (with(&|p| (p.text, p.width) = ("中a中 1中あ".into(), Some(25.0))), Into::Width),
             (with(&|p| p.align = Align::Justify), Into::Width),
+            (with(&|p| p.ruby = ruby.clone()), Into::Width),
+            (base.clone(), Into::Width),
+            (with(&|p| (p.ruby, p.wrap, p.align) = (ruby.clone(), Wrap::Pretty, Align::Justify)), Into::Width),
+            (with(&|p| p.ruby = ruby.clone()), Into::Exclusions),
+            (with(&|p| p.ruby = ruby.clone()), Into::Block(40.0)),
+            (with(&|p| (p.ruby, p.writing_mode) = (ruby.clone(), WritingMode::VerticalRl)), Into::Width),
+            (with(&|p| (p.ruby, p.max_lines, p.ellipsis) = (ruby.clone(), Some(2), Some("...".into()))), Into::Width),
+            (with(&|p| p.ruby = ruby.clone()), Into::Width),
         ]
     }
 
@@ -686,7 +942,7 @@ mod tests {
             "",
         ];
         let aligned = [Align::Start, Align::Center, Align::End, Align::Left, Align::Right].into_iter().flat_map(|align| {
-            texts.map(|text| Paragraph { align, indent: 4.0, ..Paragraph::new(text, style()) })
+            texts.map(|text| Paragraph { align, text_indent: indent(4.0, false), ..Paragraph::new(text, style()) })
         });
         let mut kept = fonts();
         let mut unread = 0;
@@ -744,8 +1000,7 @@ mod tests {
             width: Some(60.0),
             wrap: Wrap::Balance,
             align: Align::Justify,
-            indent: 5.0,
-            hanging: true,
+            text_indent: indent(5.0, true),
             ..base.clone()
         };
         assert_eq!(built(arranged, &mut fonts), 1);
@@ -761,7 +1016,7 @@ mod tests {
             spans: vec![Span {
                 range: 0..3,
                 style: Partial {
-                    italic: Some(true),
+                    font_style: Some(FontStyle::Italic),
                     ..Partial::default()
                 },
             }],
@@ -782,6 +1037,17 @@ mod tests {
             ..base.clone()
         };
         assert_eq!(built(kept, &mut fonts), 7);
+        // Room between two characters is between them however lines break.
+        for (room, shaped) in [(0.25, 8), (0.5, 9), (0.25, 9)] {
+            assert_eq!(built(Paragraph { mojikumi: between(room), ..base.clone() }, &mut fonts), shaped, "{room}");
+        }
+        // Lines under the text, over it and through it shape nothing of it,
+        // and once between them the space of the face that says where they
+        // stand.
+        let mut lined = base;
+        lined.style.text_decoration_line = crate::TextDecorationLine { underline: true, overline: true, line_through: true };
+        assert_eq!(lined.layout(&mut fonts).decorations.len(), 3);
+        assert_eq!(fonts.kept.built, 10);
     }
 
     /// A text that weighs a quarter of the budget.
@@ -893,8 +1159,8 @@ mod tests {
             (base.clone(), Some(40.0)),
             (Paragraph { align: Align::End, ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::End, ..base.clone() }, Some(60.0)),
-            (Paragraph { indent: 6.0, ..base.clone() }, Some(40.0)),
-            (Paragraph { indent: 6.0, hanging: true, ..base.clone() }, Some(40.0)),
+            (Paragraph { text_indent: indent(6.0, false), ..base.clone() }, Some(40.0)),
+            (Paragraph { text_indent: indent(6.0, true), ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::Justify, ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::Justify, text_align_last: Some(Align::End), ..base.clone() }, Some(40.0)),
             (Paragraph { align: Align::Justify, text_justify: TextJustify::InterCharacter, ..base.clone() }, Some(40.0)),
@@ -949,8 +1215,8 @@ mod tests {
         assert_eq!(breakings(&fonts), 3);
         for (count, change) in [
             Paragraph { align: Align::End, ..base.clone() },
-            Paragraph { indent: 6.0, ..base.clone() },
-            Paragraph { indent: 6.0, hanging: true, ..base.clone() },
+            Paragraph { text_indent: indent(6.0, false), ..base.clone() },
+            Paragraph { text_indent: indent(6.0, true), ..base.clone() },
         ]
         .into_iter()
         .enumerate()

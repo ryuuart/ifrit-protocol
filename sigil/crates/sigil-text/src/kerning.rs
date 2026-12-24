@@ -16,6 +16,7 @@ use sigil_picture::kurbo::{PathEl, PathSeg, Shape};
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
+use crate::adjust::Kern;
 use crate::outline::drawn;
 use crate::paragraph::Ink;
 
@@ -118,15 +119,15 @@ impl Face<'_> {
     }
 }
 
-/// How much wider than it was shaped each cluster of `set` is to be for the
-/// pair it begins to be an even one, in the layout's units, by the bytes of
-/// the cluster. `set` is one shaped with no kerning and no letter spacing; its lines are broken
-/// only where the text breaks.
+/// The room each pair of letters of `set` is to have between them, or lose
+/// when below zero, to be an even one, in the layout's units. `set` is one
+/// shaped with no kerning and no letter spacing; its lines are broken only
+/// where the text breaks.
 ///
 /// Pairs are within a word and in one face at one size. Letters that join,
 /// as Arabic ones do, and characters standing upright in a column are left
 /// as they are.
-pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<(Range<usize>, f32)> {
+pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<Kern> {
     set.break_all_lines(None);
     let mut moves = Vec::new();
     for run in set.lines().flat_map(|line| line.runs().collect::<Vec<_>>()) {
@@ -154,6 +155,7 @@ pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<(Rang
                 before = None;
                 continue;
             }
+            let scale = cluster.style().brush.scale;
             let mut edges = Edges::NONE;
             let mut across = 0.0;
             for glyph in cluster.glyphs() {
@@ -163,9 +165,9 @@ pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<(Rang
             if let Some((left, advance, left_edges)) = before.take()
                 && let Some(gap) = left_edges.gap(advance, &edges)
             {
-                let moved = (even - gap).clamp(-FURTHEST, FURTHEST) * size;
+                let moved = (even - gap).clamp(-FURTHEST, FURTHEST) * size * scale;
                 if moved.abs() > 1e-4 {
-                    moves.push((left, moved));
+                    moves.push(Kern { left: left.start, between: left.start.max(range.start), by: moved });
                 }
             }
             before = Some((range, across / size, edges));
@@ -176,7 +178,7 @@ pub(crate) fn even_pairs(set: &mut parley::Layout<Ink>, text: &str) -> Vec<(Rang
 
 #[cfg(test)]
 mod tests {
-    use crate::{Fonts, Kerning, Paragraph, Partial, Span, Style};
+    use crate::{Align, Block, Fonts, Kerning, Paragraph, Partial, Span, Style};
 
     /// A face whose A and V lean past each other by a third of an em, whose
     /// `n` leaves 0.16 em beside another, and whose letters advance 0.6.
@@ -222,6 +224,96 @@ mod tests {
         let layout = spaced.layout(&mut fonts());
         assert_eq!(layout.lines.len(), 2);
         near(&[layout.lines[1].width], &[112.0]);
+    }
+
+    #[test]
+    fn a_pair_a_line_breaks_between_is_no_pair_and_the_lines_hold_what_fits() {
+        // Between the hyphen and the V a line may break.
+        let whole = paragraph("nnA-VA", Kerning::Optical).layout(&mut fonts());
+        let mut broken = paragraph("nnA-VA", Kerning::Optical);
+        broken.width = Some(whole.width - 1.0);
+        let broken = broken.layout(&mut fonts());
+        assert_eq!(broken.lines.len(), 2);
+        let last = |layout: &crate::Layout, byte: usize| {
+            let glyph = layout.glyphs().into_iter().find(|glyph| glyph.text == byte).unwrap();
+            (glyph.x, glyph.advance)
+        };
+        // The hyphen ends its line with the advance its face gives it.
+        let hyphen = crate::Paragraph::new("-", paragraph("", Kerning::Auto).style).layout(&mut fonts()).width;
+        near(&[last(&broken, 3).1], &[hyphen]);
+        near(&[broken.lines[0].width], &[last(&whole, 3).0 + hyphen]);
+        // A width that holds the text only once it is kerned holds it.
+        let narrow = Paragraph { width: Some(144.5), ..paragraph("AVA", Kerning::Optical) };
+        let two = Paragraph { width: Some(330.0), ..paragraph("AVAVAV AV", Kerning::Optical) };
+        assert_eq!(narrow.layout(&mut fonts()).lines.len(), 1);
+        assert_eq!(two.layout(&mut fonts()).lines.len(), 2);
+        assert_eq!(Paragraph { width: Some(402.5), ..two }.layout(&mut fonts()).lines.len(), 1);
+    }
+
+    #[test]
+    fn kerned_lines_stand_where_their_alignment_says() {
+        for (align, left) in [(Align::Start, 0.0), (Align::Center, 78.0), (Align::End, 156.0), (Align::Justify, 0.0)] {
+            let own = Paragraph { align, width: Some(300.0), ..paragraph("AVA AV", Kerning::Optical) };
+            // The first line of two, and the one of a text unbroken.
+            let layout = Paragraph { width: Some(300.0), ..own.clone() }.layout(&mut fonts());
+            assert_eq!(layout.lines.len(), 1);
+            near(&[layout.lines[0].width], &[276.0]);
+            near(&[layout.lines[0].left], &[left * 24.0 / 156.0]);
+        }
+        let ends = Paragraph { align: Align::Justify, width: Some(300.0), ..paragraph("AVA AV AVA", Kerning::Optical) };
+        let layout = ends.layout(&mut fonts());
+        near(&[layout.lines[0].left, layout.lines[0].width, layout.lines[0].hung], &[0.0, 300.0, 0.0]);
+        near(&places(&ends)[..6], &[0.0, 42.0, 84.0, 144.0, 198.0, 240.0]);
+        // With no width, lines stand within the widest of them.
+        let own = Paragraph { align: Align::End, ..paragraph("AVA\nA", Kerning::Optical) };
+        let layout = own.layout(&mut fonts());
+        near(&[layout.width, layout.lines[0].left, layout.lines[1].left], &[144.0, 0.0, 84.0]);
+        // A flow is filled as a width is.
+        let own = Paragraph { width: Some(300.0), ..ends };
+        let flowed = own.layout_in(&mut fonts(), &mut Block { width: 300.0, height: None });
+        assert_eq!(flowed.lines, own.layout(&mut fonts()).lines);
+        assert_eq!(flowed.glyphs(), own.layout(&mut fonts()).glyphs());
+    }
+
+    #[test]
+    fn kerned_text_is_one_run_and_its_letters_take_the_forms_they_took() {
+        let layout = paragraph("AVAVA", Kerning::Optical).layout(&mut fonts());
+        assert_eq!(layout.runs.len(), 1);
+    }
+
+    /// The machine's own face sets a colon higher between two digits than
+    /// elsewhere, and a hyphen between two capitals.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_form_that_depends_on_the_letters_beside_it_is_kept() {
+        let mut fonts = fonts();
+        let mut glyphs = |font_kerning| {
+            let mut own = paragraph("10:30 A-B", font_kerning);
+            own.style.family = "System Font".into();
+            own.style.features = "\"kern\" 0, \"liga\" 0, \"clig\" 0".into();
+            own.layout(&mut fonts).runs.iter().flat_map(|run| run.glyphs.glyphs.iter().map(|glyph| glyph.id)).collect::<Vec<_>>()
+        };
+        assert_eq!(glyphs(Kerning::Optical), glyphs(Kerning::None));
+    }
+
+    /// The family named here is one a Mac has: no instrument face states pairs
+    /// for a column.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn characters_that_stand_in_a_column_are_kerned_where_that_is_asked_for() {
+        let mut fonts = fonts();
+        let mut long = |font_kerning, features: &str| {
+            let mut own = paragraph("」「ト、ノ", font_kerning);
+            own.writing_mode = crate::WritingMode::VerticalRl;
+            own.style.family = "Hiragino Mincho ProN".into();
+            own.style.text_spacing_trim = crate::SpacingTrim::SpaceAll;
+            own.style.features = features.into();
+            own.layout(&mut fonts).height
+        };
+        let kerned = long(Kerning::Auto, "\"vkrn\"");
+        assert!(kerned < long(Kerning::Auto, "") - 1.0);
+        near(&[long(Kerning::Normal, ""), long(Kerning::None, "")], &[kerned, long(Kerning::Auto, "")]);
+        near(&[long(Kerning::Normal, "\"vkrn\" 0")], &[long(Kerning::Auto, "")]);
     }
 
     #[test]

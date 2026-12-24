@@ -15,7 +15,8 @@ const KEPT: usize = 16;
 /// columns, and none for lines that end only where the text does. A size
 /// is kept apart from the setting, since most lengths layout asks about are
 /// never painted and their glyphs never read. The paragraph never changes,
-/// so nothing kept goes stale; another paragraph is another `Text`. The
+/// another being another `Text`, so what is kept goes stale only when a font
+/// is registered in the fonts it was set in, and is then let go of. The
 /// settings kept are those asked for most recently and the sizes those
 /// worked out most recently, each up to a fixed number, and they go with
 /// the text. All of them are set in the fonts the first was asked for in,
@@ -28,13 +29,27 @@ pub struct Text {
     settings: Vec<(Option<f32>, Arc<Layout>)>,
     /// The sizes kept, the one worked out last at the end.
     sizes: Vec<(Option<f32>, (f32, f32))>,
+    /// The size of the text made as narrow as it goes, once asked for.
+    least: Option<(f32, f32)>,
+    /// The [`Fonts::revision`] all of them are of.
+    revision: u64,
 }
 
 impl Text {
     /// A text to be set as `paragraph` says, but for its `width`: each
     /// setting is made at the extent asked for.
     pub fn new(paragraph: Paragraph) -> Self {
-        Self { paragraph: ShapedParagraph::new(paragraph), settings: Vec::new(), sizes: Vec::new() }
+        Self { paragraph: ShapedParagraph::new(paragraph), settings: Vec::new(), sizes: Vec::new(), least: None, revision: 0 }
+    }
+
+    /// Lets go of what was set in faces another might now be found before.
+    fn refresh(&mut self, fonts: &Fonts) {
+        if self.revision != fonts.revision() {
+            self.revision = fonts.revision();
+            self.settings.clear();
+            self.sizes.clear();
+            self.least = None;
+        }
     }
 
     /// The paragraph the text is set from. Its `width` is the extent it
@@ -46,6 +61,7 @@ impl Text {
     /// The text set in lines no longer than `extent`, or the setting kept
     /// of it.
     pub fn set(&mut self, extent: Option<f32>, fonts: &mut Fonts) -> Arc<Layout> {
+        self.refresh(fonts);
         let kept = self.settings.iter().position(|(length, _)| *length == extent);
         let setting = match kept {
             Some(at) => self.settings.remove(at),
@@ -102,14 +118,26 @@ impl Text {
         (width, height): (Extent, Extent),
         fonts: &mut Fonts,
     ) -> (f32, f32) {
+        self.refresh(fonts);
         let whole = |length: f32| length.ceil().max(0.0);
         let decided = |length: f32| length.max(0.0);
         if self.is_vertical() {
-            let set = self.size(known_height.or(room(height)), fonts);
+            let set = self.offered(known_height, height, fonts);
             return (whole(set.0), known_height.map_or_else(|| whole(set.1), decided));
         }
-        let set = self.size(known_width.or(room(width)), fonts);
+        let set = self.offered(known_width, width, fonts);
         (known_width.map_or_else(|| whole(set.0), decided), whole(set.1))
+    }
+
+    /// How wide and how tall the text is in lines of the length `known`, or of
+    /// what is `offered` where none is.
+    fn offered(&mut self, known: Option<f32>, offered: Extent, fonts: &mut Fonts) -> (f32, f32) {
+        match offered {
+            _ if known.is_some() => self.size(known, fonts),
+            Extent::Least => *self.least.get_or_insert_with(|| self.paragraph.least_size(fonts)),
+            Extent::Within(length) => self.size(length.is_finite().then_some(length), fonts),
+            Extent::Most => self.size(None, fonts),
+        }
     }
 
     /// Of a width and a height, the one the lines of the text run along.
@@ -119,15 +147,5 @@ impl Text {
 
     fn is_vertical(&self) -> bool {
         self.paragraph().writing_mode != WritingMode::HorizontalTb
-    }
-}
-
-/// How long a line may be in the room offered: no length at all where a
-/// line may be as long as the text wants.
-fn room(offered: Extent) -> Option<f32> {
-    match offered {
-        Extent::Within(length) => length.is_finite().then_some(length),
-        Extent::Least => Some(0.0),
-        Extent::Most => None,
     }
 }

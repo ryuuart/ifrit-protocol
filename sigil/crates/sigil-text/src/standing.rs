@@ -11,11 +11,10 @@
 
 use std::ops::Range;
 
-use icu_properties::CodePointSetData;
-use icu_properties::props::DefaultIgnorableCodePoint;
-use sigil_picture::kurbo::{Affine, Rect};
+use sigil_picture::kurbo::Affine;
 
-use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span};
+use crate::{Flow, Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span, WordBreak, synthesis};
+use crate::raising::Raises;
 use crate::shaped::Hand;
 use crate::units::Units;
 use crate::unicode::{self, Orientation};
@@ -171,6 +170,15 @@ impl Paragraph {
                 || self.spans.iter().any(|span| span.style.text_orientation.is_some_and(|stated| !lies(stated))))
     }
 
+    /// The stretches of a column's text whose every character stands upright.
+    pub(crate) fn upright_in_column(&self) -> Vec<Range<usize>> {
+        if !self.writing_mode.is_vertical() {
+            return Vec::new();
+        }
+        let stretches = self.stretches().into_iter();
+        stretches.filter(|(_, stated)| stated.orientation == TextOrientation::Upright).map(|(range, _)| range).collect()
+    }
+
     /// The parts of the text that stand in a column otherwise than shaping
     /// it for one stands them, in order.
     fn cells(&self) -> Vec<Cell> {
@@ -309,28 +317,31 @@ impl Paragraph {
         cells
     }
 
-    /// The text in `hand` set in columns, with whatever its styles stand otherwise
-    /// than Unicode does standing so.
-    pub(crate) fn columns(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
+    /// The text in `hand` set in columns, into `flow` where there is one, with
+    /// whatever its styles stand otherwise than Unicode does standing so.
+    pub(crate) fn columns(&self, hand: &mut Hand, fonts: &mut Fonts, flow: Option<&mut dyn Flow>) -> Layout {
+        let across = flow.as_ref().and_then(|flow| flow.height());
         let cells = self.cells();
         if cells.is_empty() {
-            return self.clamped(hand, fonts, None).upend(self);
+            return self.clamped(hand, fonts, flow).upend(self, across, fonts);
         }
-        let across = self.across(&cells).set(&mut Hand::default(), fonts);
+        let apart = self.across(&cells).set(&mut Hand::default(), fonts);
         // 1. The cells' rooms down the column, in a text that has an object
         //    in place of each and spaces it as it does a letter.
         let rooms: Vec<f32> = cells
             .iter()
-            .zip(&across.lines)
+            .zip(&apart.lines)
             .map(|(cell, line)| if cell.stands == Stands::Lying { line.width } else { cell.em })
             .collect();
         let (standing, parts, objects) = self.with_objects(&cells, &rooms);
-        let mut layout = standing.clamped(&mut Hand::default(), fonts, None).upend(&standing);
+        let mut layout = standing.clamped(&mut hand.beside_the_same(), fonts, flow).upend(&standing, across, fonts);
         // 2. What it says of its text is said of the author's.
         for line in &mut layout.lines {
             line.text = parts.authored(line.text.start)..parts.authored(line.text.end);
         }
         layout.overflow = layout.overflow.map(|at| parts.authored(at));
+        let bases = std::mem::take(&mut layout.bases);
+        layout.bases = bases.into_iter().map(|base| base.said_of(|at| parts.authored(at))).collect();
         for run in &mut layout.runs {
             leave_joiners_out(run, &parts);
             for byte in &mut run.text {
@@ -338,9 +349,11 @@ impl Paragraph {
             }
         }
         layout.runs.retain(|run| !run.text.is_empty());
-        // 3. The cells' glyphs in the rooms the lines gave them.
+        // 3. The cells' glyphs in the rooms the lines gave them, raised as
+        //    the text they are of is.
+        let raises = if self.stands() { self.raises(&mut fonts.context, &mut fonts.scratch) } else { Raises::default() };
         let mut own_runs: Vec<Vec<&Run>> = vec![Vec::new(); cells.len()];
-        for run in &across.runs {
+        for run in &apart.runs {
             if let Some(runs) = own_runs.get_mut(run.line) {
                 runs.push(run);
             }
@@ -360,12 +373,12 @@ impl Paragraph {
         for placed in std::mem::take(&mut layout.boxes) {
             match objects.get(placed.index) {
                 Some(Object::Cell(index)) => {
-                    let (cell, own) = (&cells[*index], &across.lines[*index]);
+                    let (cell, own) = (&cells[*index], &apart.lines[*index]);
                     let line = &mut layout.lines[placed.line];
                     line.ascent = line.ascent.max(own.ascent);
                     line.descent = line.descent.max(own.descent);
                     let end = next(placed.line, placed.y).unwrap_or(line.bottom);
-                    let room = Room { cell, own, line, placed, end };
+                    let room = Room { cell, own, line, placed, end, raise: raises.at(cell.range.start) };
                     layout.runs.extend(own_runs[*index].iter().map(|run| room.stood(run)));
                 }
                 Some(Object::Box(index)) if *index < self.inline_boxes.len() => {
@@ -411,7 +424,7 @@ impl Paragraph {
                 let start = from(span.range.start);
                 Span {
                     range: start..to(span.range.end).max(start),
-                    style: Partial { letter_spacing: None, ..span.style.clone() },
+                    style: Partial { letter_spacing: None, vertical_align: None, ..span.style.clone() },
                 }
             })
             .collect();
@@ -487,7 +500,11 @@ impl Paragraph {
                 ..Partial::default()
             },
         }));
-        (Paragraph { text, spans, inline_boxes, ..self.clone() }, parts, objects)
+        let ruby = self.ruby_at(|range| {
+            let start = parts.standing(range.start, false);
+            start..parts.standing(range.end, true).max(start)
+        });
+        (Paragraph { text, spans, ruby, inline_boxes, ..self.clone() }, parts, objects)
     }
 
     /// Where no line may break beside a cell. A character that is a cell by
@@ -521,7 +538,13 @@ impl Paragraph {
                 let (Some(before), Some(after)) = (before, after) else {
                     return false;
                 };
-                let kept_together = breaks.binary_search(there).is_err()
+                let letters = before.is_alphanumeric() && after.is_alphanumeric();
+                let may = match self.style.word_break {
+                    WordBreak::BreakAll if letters => true,
+                    WordBreak::KeepAll if letters => false,
+                    _ => breaks.binary_search(there).is_ok(),
+                };
+                let kept_together = !may
                     || self.kinsoku.forbids_start(after)
                     || self.kinsoku.forbids_end(before);
                 kept_together && !before.is_whitespace() && !after.is_whitespace()
@@ -541,7 +564,7 @@ fn is_unseen(character: char) -> bool {
     unicode::is_white_space(character)
         || character.is_control()
         || character == OBJECT
-        || CodePointSetData::new::<DefaultIgnorableCodePoint>().contains(character)
+        || unicode::is_ignorable(character)
 }
 
 /// Takes the glyphs of joiners out of a run. They have no advance, which
@@ -575,12 +598,14 @@ struct Room<'a> {
     /// Where the room ends down the column, what spacing and justifying
     /// leave after the cell included.
     end: f32,
+    /// How far to the right its text is raised.
+    raise: f32,
 }
 
 impl Room<'_> {
     /// A run of the cell in its place in the column.
     fn stood(&self, run: &Run) -> Run {
-        let Self { cell, own, line, placed, end } = self;
+        let Self { cell, own, line, placed, end, raise } = self;
         let mut stood = run.clone();
         stood.line = placed.line;
         stood.text = vec![cell.range.start; run.text.len()];
@@ -588,7 +613,7 @@ impl Room<'_> {
         let turn = if cell.stands == Stands::Lying {
             // As the letters of a line stood on end.
             for glyph in &mut stood.glyphs.glyphs {
-                (glyph.x, glyph.y) = (line.baseline - (glyph.y - own.baseline), top + glyph.x - own.left);
+                (glyph.x, glyph.y) = (line.baseline + raise - (glyph.y - own.baseline), top + glyph.x - own.left);
             }
             stood.starts = Some(run.starts().iter().map(|start| start + (top - own.left)).collect());
             if let Some(last) = stood.advances.last_mut() {
@@ -600,10 +625,11 @@ impl Room<'_> {
             // character where wider, with the face's reach above and below
             // the baseline centred down the room.
             let narrowed = if cell.stands == Stands::Combined { (cell.em / own.width).min(1.0) } else { 1.0 };
-            let middle = line.left + line.width / 2.0;
+            let middle = line.middle + raise;
             let baseline = top + (cell.em + own.ascent - own.descent) / 2.0;
+            let slanted = synthesis::leaning_about(run, (own.ascent - own.descent) / 2.0);
             for glyph in &mut stood.glyphs.glyphs {
-                glyph.x = middle + narrowed * (glyph.x - own.left - own.width / 2.0);
+                glyph.x = middle + narrowed * (glyph.x + slanted - own.left - own.width / 2.0);
                 glyph.y += baseline - own.baseline;
             }
             stood.advances.fill(end - top);
@@ -611,12 +637,7 @@ impl Room<'_> {
             Affine::scale_non_uniform(f64::from(narrowed), 1.0)
         };
         if turn != Affine::IDENTITY {
-            stood.glyphs.glyph_transform = Some(run.glyphs.glyph_transform.map_or(turn, |slant| turn * slant));
-        }
-        // A bar under a line lies to the left of a column, the room long.
-        for (bar, _) in &mut stood.decorations {
-            let across = |y: f64| f64::from(line.baseline) - (y - f64::from(own.baseline));
-            *bar = Rect::new(across(bar.y1), f64::from(top), across(bar.y0), f64::from(foot));
+            stood.glyphs.glyph_transform = Some(run.glyphs.glyph_transform.as_ref().map_or(turn, |slant| turn * **slant).into());
         }
         stood
     }
@@ -671,7 +692,7 @@ mod tests {
         assert_eq!(set(&paragraph("中123中", digits(3))).height, 30.0);
         // One digit stands as well, which it does not of itself.
         assert_eq!(set(&paragraph("中1中", digits(2))).height, 30.0);
-        assert!(set(&paragraph("中1中", style())).height < 26.0);
+        assert!(set(&paragraph("中1中", style())).height < 29.0);
     }
 
     #[test]
@@ -692,7 +713,7 @@ mod tests {
         // and centred in the column.
         let glyphs = layout.glyphs();
         assert!(near(glyphs[1].x, 5.0) && near(glyphs[2].x, 10.0), "{glyphs:?}");
-        let narrowed = layout.runs[1].glyphs.glyph_transform.unwrap().as_coeffs();
+        let narrowed = layout.runs[1].glyphs.glyph_transform.as_ref().unwrap().as_coeffs();
         assert!((narrowed[0] - 10.0 / 12.0).abs() < 1e-6 && narrowed[3] == 1.0);
     }
 

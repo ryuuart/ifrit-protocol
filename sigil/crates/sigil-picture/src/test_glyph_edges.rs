@@ -1,5 +1,5 @@
-//! The edges of glyphs that are not antialiased and the dashes of those that
-//! are stroked, on each executor.
+//! The edges of glyphs that are not antialiased, the dashes of those that are
+//! stroked and how much larger emboldened ones are, on each executor.
 
 use kurbo::{Affine, Circle, Stroke};
 use sigil_core::Color;
@@ -88,6 +88,77 @@ fn the_dashes_of_stroked_glyphs_are_enlarged_with_them() {
     assert!(painted(&set)[0].0 > 100);
     let comparison = crate::compare(&set, &enlarged).unwrap();
     assert!(comparison.within(2, 2), "{comparison:?}");
+}
+
+/// Asserts that `draw` draws an emboldened run as it draws the outlines the
+/// run says are its glyphs', placed, scaled, turned and slanted.
+fn assert_emboldened(name: &str, mut draw: impl FnMut(&Picture) -> Image) {
+    let slant = Affine::new([1.0, 0.0, -0.3, 1.0, 0.0, 0.0]);
+    for (transform, glyph_transform) in [
+        (Affine::IDENTITY, None),
+        (Affine::scale(1.5), None),
+        (Affine::rotate_about(0.3, (60.0, 40.0)), None),
+        (Affine::IDENTITY, Some(slant)),
+    ] {
+        let mut run = run(&fonts().pop().unwrap().1, 40.0, transform, glyph_transform);
+        run.glyphs.truncate(2);
+        let drawn = |run: &crate::GlyphRun, draw: &mut dyn FnMut(&Picture) -> Image| {
+            let mut picture = Picture::new();
+            picture.glyphs(run.clone());
+            draw(&picture)
+        };
+        let plain = drawn(&run, &mut draw);
+        run.embolden = 2.0;
+        let bold = drawn(&run, &mut draw);
+        let mut outlines = Picture::new();
+        let face = skrifa::FontRef::from_index(run.font.data.data(), 0).unwrap();
+        for glyph in &run.glyphs {
+            let bounds = skrifa::MetadataProvider::glyph_metrics(
+                &face,
+                skrifa::instance::Size::new(run.size),
+                skrifa::instance::LocationRef::default(),
+            )
+            .bounds(skrifa::GlyphId::new(glyph.id))
+            .unwrap();
+            // A bar is its own box, and grows into a larger one.
+            let bar = kurbo::Rect::new(bounds.x_min.into(), (-bounds.y_max).into(), bounds.x_max.into(), (-bounds.y_min).into());
+            let grown = run.emboldened(kurbo::Shape::to_path(&bar, 0.1));
+            let found = kurbo::Shape::bounding_box(&grown);
+            let expected = bar.inflate(2.0, 2.0);
+            assert!((found.origin() - expected.origin()).hypot() < 1e-6 && (found.size() - expected.size()).to_vec2().hypot() < 1e-6);
+            let place = transform * Affine::translate((f64::from(glyph.x), f64::from(glyph.y)));
+            outlines.fill(&grown, Color::parse("#8bd0bd").unwrap(), place * glyph_transform.unwrap_or(Affine::IDENTITY));
+        }
+        assert!(painted(&bold)[0].0 > painted(&plain)[0].0 + 100, "{name}: {transform:?} is bolder");
+        let comparison = crate::compare(&draw(&outlines), &bold).unwrap();
+        assert!(comparison.within(3, 2), "{name}, {transform:?}, {glyph_transform:?}: {comparison:?}");
+    }
+}
+
+#[test]
+fn an_emboldened_run_is_drawn_as_its_outlines_grown_on_every_side() {
+    let options = cpu::Options { precision: cpu::Precision::Reference, ..cpu::Options::default() };
+    assert_emboldened("the reference", |picture| cpu::render(picture, 200.0, 120.0, &options).unwrap());
+    let mut run = run(&fonts().pop().unwrap().1, 40.0, Affine::IDENTITY, None);
+    let plain = run.clone();
+    run.embolden = 1.25;
+    let [plain, bold] = [plain, run].map(|run| {
+        let mut picture = Picture::new();
+        picture.glyphs(run);
+        picture
+    });
+    assert_ne!(plain, bold);
+    assert!(bold.transcript().contains(" emboldened 1.25"), "{}", bold.transcript());
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn an_emboldened_run_is_drawn_as_its_outlines_grown_on_every_side_on_the_device() {
+    let Ok(mut headless) = crate::gpu::Headless::new() else {
+        eprintln!("skipped: this machine offers no graphics adapter");
+        return;
+    };
+    assert_emboldened("the device", |picture| headless.render(picture, 200.0, 120.0, 1.0, None).unwrap());
 }
 
 #[cfg(feature = "gpu")]

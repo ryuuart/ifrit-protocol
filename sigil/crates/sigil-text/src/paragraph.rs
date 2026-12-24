@@ -6,17 +6,24 @@ use std::borrow::Cow;
 use std::ops::Range;
 
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight,
-    FontWidth, IndentOptions, Language, LayoutContext, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight,
+    FontWidth, Language, LayoutContext, StyleProperty,
 };
 use sigil_core::Color;
 
-use crate::Kinsoku;
+use crate::{Kinsoku, Mojikumi};
+use crate::adjust::{Adjustments, Due};
+use crate::narrowing::drawable;
 use crate::shaped::Hand;
 use crate::standing::JOINER;
 use crate::{
-    Block, FontSmooth, Fonts, HangingPunctuation, InlineBox, Layout, SpacingTrim, TextBoxEdge, TextBoxTrim,
-    TextCombineUpright, TextJustify, TextOrientation, Wrap, WritingMode, inline,
+    Block, Direction, FontSmooth, FontStyle, FontSynthesis, FontVariantCaps, FontVariantEastAsian, FontVariantEmoji,
+    FontVariantLigatures, FontVariantNumeric, FontVariantPosition, Fonts, HangingMarks, HangingPunctuation, HyphenateCharacter, HyphenateLimitChars, HyphenateLimitZone, InitialLetter, InitialLetterWrap, InlineBox, JustificationLimits, Layout,
+    OverflowWrap, Ruby, RubyAlign, RubyOverhang, RubyPosition, SpacingTrim, TabSize, TabStop, TextAutospace, TextBoxEdge, TextBoxTrim,
+    TextCombineUpright, TextDecorationLine, TextDecorationSkipInk, TextDecorationStyle,
+    TextDecorationThickness, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextJustify, TextOrientation, TextUnderlineOffset, TextUnderlinePosition,
+    TextTransform, TextWrapMode, VerticalAlign, WhiteSpaceCollapse, WordBreak, Wrap, WritingMode, OBJECT, direction, inline,
+    unicode,
 };
 
 /// Whether a face drawn for several sizes is set in the drawing for the
@@ -36,10 +43,11 @@ pub enum OpticalSizing {
 /// `None` are the values of the CSS `font-kerning` property.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Kerning {
-    /// By the face's own table of pairs.
+    /// By the face's own table of pairs, but for characters that stand in a
+    /// column.
     #[default]
     Auto,
-    /// By the face's own table of pairs.
+    /// By the face's own tables of pairs, across and down a column.
     Normal,
     /// Not at all: every letter keeps its own advance.
     None,
@@ -100,10 +108,18 @@ pub struct Style {
     pub size: f32,
     /// 1 to 1000; 400 is regular and 700 bold.
     pub weight: f32,
-    pub italic: bool,
+    pub font_style: FontStyle,
+    /// What is made up where the family has no face for the weight or the
+    /// `font_style` asked for.
+    pub font_synthesis: FontSynthesis,
     /// The width of the face as a ratio of normal, for families that carry
     /// condensed or expanded faces.
     pub stretch: f32,
+    /// How wide each letter is drawn and advances, as a ratio of what its face
+    /// has, which narrows one that has no condensed face. Letter and word
+    /// spacing stay as they are stated, and a character that stands in a
+    /// column is narrowed across it and advances as far down.
+    pub horizontal_scale: f32,
     /// The distance between baselines.
     pub line_height: LineHeight,
     /// Added after every character, in the layout's units.
@@ -123,6 +139,28 @@ pub struct Style {
     /// halves where they meet. It needs a face with the feature `halt`, or
     /// `vhal` in columns; `features` that set it are heeded over this.
     pub text_spacing_trim: SpacingTrim,
+    /// Whether a Han character or a kana is given room beside a letter or a
+    /// digit where no space is, and how much, as a ratio of the width of a Han
+    /// character. What is between two is as the text that holds both says.
+    pub text_autospace: TextAutospace,
+    pub text_autospace_size: f32,
+    /// Whether the text is set in the forms its face has for an index or an
+    /// exponent, which it may not have. They are drawn as high as they stand,
+    /// so text set in them is not raised besides. `features` that set the tags
+    /// `subs` and `sups` are heeded over this.
+    pub font_variant_position: FontVariantPosition,
+    /// The forms of its face the text is set in, for those the face has.
+    /// `features` that set the same tags are heeded over all four.
+    pub font_variant_caps: FontVariantCaps,
+    pub font_variant_numeric: FontVariantNumeric,
+    pub font_variant_ligatures: FontVariantLigatures,
+    pub font_variant_east_asian: FontVariantEastAsian,
+    /// How a character is shown that is both text and an emoji.
+    pub font_variant_emoji: FontVariantEmoji,
+    /// What letters the text is set in: its own, capitals or small ones, and
+    /// whether characters are as wide as a Han character. It goes by the rules of
+    /// `lang`, and what a layout says of bytes is said of the text as written.
+    pub text_transform: TextTransform,
     /// The language the text is in, as a BCP 47 tag such as `ja` or
     /// `zh-Hant`, and empty where it is not known. A face draws a character
     /// as the language does where it knows how, a character the family
@@ -132,6 +170,21 @@ pub struct Style {
     pub lang: String,
     /// How strictly the rules of where a line may break are kept.
     pub line_break: LineBreak,
+    /// Where a line may break within a word.
+    pub word_break: WordBreak,
+    /// Whether a word that no line has room for is broken.
+    pub overflow_wrap: OverflowWrap,
+    /// What a line ends in where it breaks a word.
+    pub hyphenate_character: HyphenateCharacter,
+    /// How long a word must be for a line to break it, and how much of it must
+    /// be on either line.
+    pub hyphenate_limit_chars: HyphenateLimitChars,
+    /// Whether lines are broken for want of room.
+    pub text_wrap_mode: TextWrapMode,
+    /// What becomes of the white space of the text.
+    pub white_space_collapse: WhiteSpaceCollapse,
+    /// How far apart the stops are that a tab goes on to.
+    pub tab_size: TabSize,
     /// How the characters of a column stand.
     pub text_orientation: TextOrientation,
     /// Which characters of a column are set across it in the room of one.
@@ -139,8 +192,37 @@ pub struct Style {
     /// Whether the edges of the letters are smoothed.
     pub font_smooth: FontSmooth,
     pub color: Color,
-    pub underline: bool,
-    pub strikethrough: bool,
+    /// The lines drawn under, over and through the text. A span that asks for
+    /// one has a line of its own, by the face, the size and the colour the
+    /// span is in, whatever is within it, and one the text round the span
+    /// asked for runs on through it.
+    pub text_decoration_line: TextDecorationLine,
+    /// The colour of those lines, and `None` where it is the text's. This, the
+    /// style and the thickness are of the lines the same style or span asks
+    /// for, and no span takes them from the text it is in.
+    pub text_decoration_color: Option<Color>,
+    pub text_decoration_style: TextDecorationStyle,
+    pub text_decoration_thickness: TextDecorationThickness,
+    /// How far a line under the text is from where it is put.
+    pub text_underline_offset: TextUnderlineOffset,
+    pub text_underline_position: TextUnderlinePosition,
+    /// Whether the lines under and over the text are broken for its letters.
+    pub text_decoration_skip_ink: TextDecorationSkipInk,
+    /// Which side of its base the annotation of a [`Ruby`] is on.
+    pub ruby_position: RubyPosition,
+    /// How a base stands under an annotation wider than it is, and how an
+    /// annotation stands over a wider base.
+    pub ruby_align: RubyAlign,
+    /// Whether an annotation wider than its base stands over what is beside it.
+    pub ruby_overhang: RubyOverhang,
+    /// The mark set small beside each character.
+    pub text_emphasis_style: TextEmphasisStyle,
+    /// The colour of the marks, or `None` for that of the text.
+    pub text_emphasis_color: Option<Color>,
+    /// Which side of the text they are on.
+    pub text_emphasis_position: TextEmphasisPosition,
+    /// Whether the lines beside an initial go by the shape of its letter.
+    pub initial_letter_wrap: InitialLetterWrap,
 }
 
 impl Default for Style {
@@ -149,8 +231,10 @@ impl Default for Style {
             family: "sans-serif".to_owned(),
             size: 16.0,
             weight: 400.0,
-            italic: false,
+            font_style: FontStyle::Normal,
+            font_synthesis: FontSynthesis::default(),
             stretch: 1.0,
+            horizontal_scale: 1.0,
             line_height: LineHeight::Normal,
             letter_spacing: 0.0,
             word_spacing: 0.0,
@@ -159,14 +243,42 @@ impl Default for Style {
             font_kerning: Kerning::Auto,
             features: String::new(),
             text_spacing_trim: SpacingTrim::Normal,
+            text_autospace: TextAutospace::NORMAL,
+            text_autospace_size: 0.125,
+            font_variant_position: FontVariantPosition::Normal,
+            font_variant_caps: FontVariantCaps::default(),
+            font_variant_numeric: FontVariantNumeric::default(),
+            font_variant_ligatures: FontVariantLigatures::default(),
+            font_variant_east_asian: FontVariantEastAsian::default(),
+            font_variant_emoji: FontVariantEmoji::Normal,
+            text_transform: TextTransform::NONE,
             lang: String::new(),
             line_break: LineBreak::Auto,
+            word_break: WordBreak::Normal,
+            overflow_wrap: OverflowWrap::Normal,
+            hyphenate_character: HyphenateCharacter::Auto,
+            hyphenate_limit_chars: HyphenateLimitChars::default(),
+            text_wrap_mode: TextWrapMode::Wrap,
+            white_space_collapse: WhiteSpaceCollapse::Preserve,
+            tab_size: TabSize::default(),
             text_orientation: TextOrientation::Mixed,
             text_combine_upright: TextCombineUpright::None,
             font_smooth: FontSmooth::Auto,
             color: Color::BLACK,
-            underline: false,
-            strikethrough: false,
+            text_decoration_line: TextDecorationLine::NONE,
+            text_decoration_color: None,
+            text_decoration_style: TextDecorationStyle::Solid,
+            text_decoration_thickness: TextDecorationThickness::Auto,
+            text_underline_offset: TextUnderlineOffset::Auto,
+            text_underline_position: TextUnderlinePosition::default(),
+            text_decoration_skip_ink: TextDecorationSkipInk::Auto,
+            ruby_position: RubyPosition::Alternate,
+            ruby_align: RubyAlign::SpaceAround,
+            ruby_overhang: RubyOverhang::Auto,
+            text_emphasis_style: TextEmphasisStyle::None,
+            text_emphasis_color: None,
+            text_emphasis_position: TextEmphasisPosition::default(),
+            initial_letter_wrap: InitialLetterWrap::None,
         }
     }
 }
@@ -184,8 +296,10 @@ impl Style {
             family,
             size,
             weight,
-            italic,
+            font_style,
+            font_synthesis,
             stretch,
+            horizontal_scale,
             line_height,
             letter_spacing,
             word_spacing,
@@ -194,14 +308,42 @@ impl Style {
             font_kerning,
             features,
             text_spacing_trim,
+            text_autospace,
+            text_autospace_size,
+            font_variant_position,
+            font_variant_caps,
+            font_variant_numeric,
+            font_variant_ligatures,
+            font_variant_east_asian,
+            font_variant_emoji,
+            text_transform,
             lang,
             line_break,
+            word_break,
+            overflow_wrap,
+            hyphenate_character,
+            hyphenate_limit_chars,
+            text_wrap_mode,
+            white_space_collapse,
+            tab_size,
             text_orientation,
             text_combine_upright,
             font_smooth,
             color,
-            underline,
-            strikethrough
+            text_decoration_line,
+            text_decoration_color,
+            text_decoration_style,
+            text_decoration_thickness,
+            text_underline_offset,
+            text_underline_position,
+            text_decoration_skip_ink,
+            ruby_position,
+            ruby_align,
+            ruby_overhang,
+            text_emphasis_style,
+            text_emphasis_color,
+            text_emphasis_position,
+            initial_letter_wrap
         );
         style
     }
@@ -214,8 +356,10 @@ pub struct Partial {
     pub family: Option<String>,
     pub size: Option<f32>,
     pub weight: Option<f32>,
-    pub italic: Option<bool>,
+    pub font_style: Option<FontStyle>,
+    pub font_synthesis: Option<FontSynthesis>,
     pub stretch: Option<f32>,
+    pub horizontal_scale: Option<f32>,
     pub line_height: Option<LineHeight>,
     pub letter_spacing: Option<f32>,
     pub word_spacing: Option<f32>,
@@ -224,14 +368,51 @@ pub struct Partial {
     pub font_kerning: Option<Kerning>,
     pub features: Option<String>,
     pub text_spacing_trim: Option<SpacingTrim>,
+    pub text_autospace: Option<TextAutospace>,
+    pub text_autospace_size: Option<f32>,
+    pub font_variant_position: Option<FontVariantPosition>,
+    pub font_variant_caps: Option<FontVariantCaps>,
+    pub font_variant_numeric: Option<FontVariantNumeric>,
+    pub font_variant_ligatures: Option<FontVariantLigatures>,
+    pub font_variant_east_asian: Option<FontVariantEastAsian>,
+    pub font_variant_emoji: Option<FontVariantEmoji>,
+    pub text_transform: Option<TextTransform>,
     pub lang: Option<String>,
     pub line_break: Option<LineBreak>,
+    pub word_break: Option<WordBreak>,
+    pub overflow_wrap: Option<OverflowWrap>,
+    pub hyphenate_character: Option<HyphenateCharacter>,
+    pub hyphenate_limit_chars: Option<HyphenateLimitChars>,
+    pub text_wrap_mode: Option<TextWrapMode>,
+    pub white_space_collapse: Option<WhiteSpaceCollapse>,
+    pub tab_size: Option<TabSize>,
     pub text_orientation: Option<TextOrientation>,
     pub text_combine_upright: Option<TextCombineUpright>,
     pub font_smooth: Option<FontSmooth>,
     pub color: Option<Color>,
-    pub underline: Option<bool>,
-    pub strikethrough: Option<bool>,
+    pub text_decoration_line: Option<TextDecorationLine>,
+    /// `Some(None)` is the colour of the text, which CSS writes `currentcolor`.
+    pub text_decoration_color: Option<Option<Color>>,
+    pub text_decoration_style: Option<TextDecorationStyle>,
+    pub text_decoration_thickness: Option<TextDecorationThickness>,
+    pub text_underline_offset: Option<TextUnderlineOffset>,
+    pub text_underline_position: Option<TextUnderlinePosition>,
+    pub text_decoration_skip_ink: Option<TextDecorationSkipInk>,
+    pub ruby_position: Option<RubyPosition>,
+    pub ruby_align: Option<RubyAlign>,
+    pub ruby_overhang: Option<RubyOverhang>,
+    pub text_emphasis_style: Option<TextEmphasisStyle>,
+    /// `Some(None)` is the colour of the text.
+    pub text_emphasis_color: Option<Option<Color>>,
+    pub text_emphasis_position: Option<TextEmphasisPosition>,
+    pub initial_letter_wrap: Option<InitialLetterWrap>,
+    /// How many lines tall the span is set where it starts the text or a
+    /// paragraph of it, with the lines beside it made shorter, which is a
+    /// span's own to say too.
+    pub initial_letter: Option<InitialLetter>,
+    /// Where the span stands against the text it is in, which is a span's own
+    /// to say and no part of a [`Style`]. One within another is raised by both.
+    pub vertical_align: Option<VerticalAlign>,
 }
 
 impl Partial {
@@ -272,11 +453,43 @@ impl Partial {
 /// spans, and whether its edges are smoothed. A colour the paragraph's own style gave is a different brush
 /// from the same colour stated by a span, and so is the same colour
 /// stated by two spans, so none of them are set as one run.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ink {
     pub(crate) color: Color,
     pub(crate) span: Option<usize>,
     pub(crate) smooth: FontSmooth,
+    /// What of its face may be made up, and how many degrees a letter leans
+    /// that is slanted for want of a face that does.
+    pub(crate) synthesis: FontSynthesis,
+    pub(crate) lean: f32,
+    /// How wide a letter is as a ratio of its face's.
+    pub(crate) scale: f32,
+    /// The spacing after each letter and each space, which is as wide however
+    /// wide those are.
+    pub(crate) letter_spacing: f32,
+    pub(crate) word_spacing: f32,
+}
+
+impl Default for Ink {
+    fn default() -> Self {
+        Self::of(&Style::default())
+    }
+}
+
+impl Ink {
+    /// What text in `style` is painted with where no span covers it.
+    pub(crate) fn of(style: &Style) -> Self {
+        Self {
+            color: style.color,
+            span: None,
+            smooth: style.font_smooth,
+            synthesis: style.font_synthesis,
+            lean: style.font_style.degrees(),
+            scale: drawable(style.horizontal_scale),
+            letter_spacing: style.letter_spacing,
+            word_spacing: style.word_spacing,
+        }
+    }
 }
 
 /// A stretch of a paragraph's text styled apart from the rest, by byte
@@ -309,12 +522,26 @@ pub struct Paragraph {
     pub text: String,
     pub style: Style,
     pub spans: Vec<Span>,
+    /// The short texts set small beside parts of it, each with the part it is
+    /// beside. Of two over the same bytes the later stands past the earlier.
+    pub ruby: Vec<Ruby>,
+    /// Which way its lines read, and `None` where the first letter of the text
+    /// that has a direction says, as CSS has it say under `unicode-bidi:
+    /// plaintext`. In CSS a text reads from left to right unless it is stated.
+    pub direction: Option<Direction>,
     pub align: Align,
     /// Where the last line of each paragraph sits, and `None` where it sits
     /// as the others do, or at the start of a justified text.
     pub text_align_last: Option<Align>,
     /// Where a justified line is opened to reach both edges.
     pub text_justify: TextJustify,
+    /// How far a justified line may go with its spaces, with the room between
+    /// its letters and with their width, and `None` for one that is opened as far
+    /// as it takes wherever `text_justify` says and never drawn together. Each is
+    /// tried in that order. What is left of the room once all three are at their
+    /// limits goes where `text_justify` says, and a line with no such place is
+    /// left as it is.
+    pub justification_limits: Option<JustificationLimits>,
     /// Which ends are cut back to the letters, by [`Paragraph::layout`].
     /// Text set into a flow is not.
     pub text_box_trim: TextBoxTrim,
@@ -332,18 +559,37 @@ pub struct Paragraph {
     /// besides what the rules of line breaking already keep: such a
     /// character takes the one beside it along to its line.
     pub kinsoku: Kinsoku,
-    /// The marks that stand past the edges of the lines of text set to a
-    /// `width`. Text set into a flow hangs none.
+    /// The room between two characters by their kinds. What it says of a pair is
+    /// said in place of `text_autospace`, and besides what `text_spacing_trim`
+    /// takes out of a mark.
+    pub mojikumi: Mojikumi,
+    /// The marks that stand past the edges of the lines, or of the stretches of
+    /// a flow. Text whose lines have no edge to be set to hangs none.
     pub hanging_punctuation: HangingPunctuation,
-    /// How far the first line of every paragraph of the text starts in
-    /// from the edge. A line break in the text ends a paragraph.
-    pub indent: f32,
-    /// Whether the indent is taken by every line but a paragraph's first
-    /// instead, which is what a bullet or a number hangs into.
-    pub hanging: bool,
+    /// How much of each mark stands past the edge of any line it is at, besides
+    /// those `hanging_punctuation` has stand past it whole.
+    pub hanging_marks: HangingMarks,
+    /// The most lines one after another that end where a word breaks, and `None`
+    /// for any number. A word that is all there is on its line breaks still.
+    pub hyphenate_limit_lines: Option<usize>,
+    /// How much of a line may be left empty before a word is broken to fill it,
+    /// measured as the line is before it is justified.
+    pub hyphenate_limit_zone: HyphenateLimitZone,
+    /// Which lines start in from the edge, and by how much.
+    pub text_indent: TextIndent,
+    /// How far in the last line of every paragraph of the text starts besides.
+    pub last_line_indent: f32,
+    /// The places its tabs go on to, in any order, each measured from the edge
+    /// its line starts at. Past the last of them, and where there is none, the
+    /// stops are as far apart as the `tab_size` of the text says.
+    pub tab_stops: Vec<TabStop>,
+    /// The step every line is a whole number of in height, what it is short of
+    /// one added half over it and half under, and zero for lines as high as they
+    /// are. The name is that of the CSS `line-height-step` property.
+    pub line_height_step: f32,
     /// The room kept clear before every line, and after every line that
-    /// another follows, besides what the line takes: for notes, readings or
-    /// marks an author sets there. It is no part of a line's box.
+    /// another follows, besides what the line takes and what is opened for a
+    /// [`Ruby`] or for emphasis marks: for notes an author sets there. It is no part of a line's box.
     pub line_margin: (f32, f32),
     /// The room left between one paragraph of the text and the next,
     /// besides what their lines take.
@@ -352,7 +598,8 @@ pub struct Paragraph {
     /// [`Layout::overflow`] says where it starts.
     pub max_lines: Option<usize>,
     /// What stands at the end of the text that is set when not all of it
-    /// is: the last of the text gives way until this fits after it.
+    /// is, or when its last line stands past the edge: the last of the text
+    /// gives way until this fits after it.
     pub ellipsis: Option<String>,
     /// Which way lines run and stack. For vertical text `width` is how
     /// long a column may be, and the layout's lines are its columns.
@@ -367,8 +614,8 @@ pub(crate) enum Breaking {
     /// The choosers of [`Wrap`], over the whole of each paragraph, for lines
     /// this wide.
     Chosen(f32),
-    /// The filling of a flow, which alone keeps room between lines and
-    /// paragraphs.
+    /// The filling of a flow, which keeps room between lines and paragraphs as
+    /// the choosers do and Parley does not.
     Filled,
 }
 
@@ -384,84 +631,126 @@ impl Paragraph {
     /// Breaks the text in `hand` into lines and positions every glyph, all
     /// of it however many lines that takes.
     pub(crate) fn set(&self, hand: &mut Hand, fonts: &mut Fonts) -> Layout {
+        let initials = hand.initials();
         match self.breaking() {
-            Breaking::Chosen(width) => hand.shaped(self, fonts, |shaped| self.layout_chosen(shaped, width)),
+            Breaking::Chosen(width) => hand.shaped(self, fonts, |shaped| self.layout_chosen(shaped, width, &initials)),
             Breaking::Filled => {
-                let mut column = Block {
-                    width: self.width.unwrap_or(f32::MAX),
-                    height: None,
-                };
-                let mut layout = self.set_in(hand, fonts, &mut column);
-                if let Some(width) = self.width {
-                    layout.width = width;
-                }
+                let width = self.width.unwrap_or_else(|| hand.shaped(self, fonts, |shaped| self.natural_width(shaped, &initials)));
+                let mut column = Block { width, height: None };
+                // Nothing hangs past an edge that is where the text ends.
+                let own = self.hanging_none();
+                let mut layout = own.set_in(hand, fonts, &mut column);
+                layout.width = self.widest(&layout);
                 layout
             }
-            Breaking::Parley => hand.shaped(self, fonts, |shaped| self.read(shaped.lines(self))),
+            Breaking::Parley => hand.shaped(self, fonts, |shaped| {
+                if self.last_line_indent != 0.0 || !initials.is_empty() || shaped.is_adjusted(self.width) {
+                    self.layout_adjusted(shaped, &initials)
+                } else {
+                    self.read(shaped.lines(self))
+                }
+            }),
         }
     }
 
     /// What breaks the lines of the text set to its `width`.
     pub(crate) fn breaking(&self) -> Breaking {
         match self.width {
-            Some(width) if self.wrap != Wrap::Wrap || !self.hanging_punctuation.is_none() => Breaking::Chosen(width),
-            _ if self.paragraph_spacing != 0.0 || self.line_margin != (0.0, 0.0) => Breaking::Filled,
-            _ => Breaking::Parley,
+            Some(width) if self.wrap != Wrap::Wrap || self.hangs() || self.limits_hyphenated_lines() || self.bounds().is_some() => Breaking::Chosen(width),
+            _ if self.paragraph_spacing == 0.0 && self.line_margin == (0.0, 0.0) => Breaking::Parley,
+            // A flow has no stretch for a line where there is no width.
+            Some(width) if width <= 0.0 => Breaking::Chosen(width),
+            _ => Breaking::Filled,
         }
     }
 
     /// What `set` came to, once its lines are broken, with those justified
     /// that Parley does not justify.
     pub(crate) fn read(&self, set: &parley::Layout<Ink>) -> Layout {
+        self.read_adjusted(set, &Adjustments::default(), &[])
+    }
+
+    /// [`Paragraph::read`] of text whose lines were broken to be given the
+    /// `adjustments`, with them given, and to each line what is in `dues` for
+    /// it.
+    pub(crate) fn read_adjusted(
+        &self,
+        set: &parley::Layout<Ink>,
+        adjustments: &Adjustments,
+        dues: &[Due],
+    ) -> Layout {
         let mut layout = Layout::read(set, &self.text);
-        match self.text_justify {
-            TextJustify::Auto | TextJustify::InterWord => self.widen_opened(set, &mut layout),
-            TextJustify::InterCharacter => self.open_characters(set, &mut layout),
-            TextJustify::None => {}
+        // How much wider each line is made, and nothing for a text that is given
+        // nothing, as most are.
+        let mut given = Vec::new();
+        if !adjustments.is_empty() {
+            given.extend(set.lines().enumerate().map(|(index, line)| {
+                let widened = layout.lines[index].width - (line.metrics().advance - line.metrics().hanging_advance);
+                widened + adjustments.give(&mut layout, index, dues.get(index).unwrap_or(&Due::default()), set.is_rtl())
+            }));
+        }
+        for (line, due) in layout.lines.iter_mut().zip(dues) {
+            line.hung = due.hung.0 + due.hung.1;
+            line.inset = due.inset;
+        }
+        if self.opens_characters() {
+            self.open_characters(set, &given, &mut layout);
+        } else if self.text_justify != TextJustify::None {
+            self.widen_opened(set, &given, &mut layout);
+        }
+        for (line, due) in layout.lines.iter_mut().zip(dues) {
+            line.width -= due.over;
+            line.left += if set.is_rtl() { due.over } else { 0.0 };
         }
         layout
     }
 
     /// The text shaped and styled, with no lines yet and nothing set on it
-    /// that is not read while shaping: what a kept text holds.
-    pub(crate) fn shape(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>) -> parley::Layout<Ink> {
-        let mut moves = Vec::new();
-        if self.has_optical_kerning() {
-            // Letters kerned by their outlines are shaped once with nothing
-            // between them to be measured, and again with the room each pair is
-            // given.
-            let mut measured = self.shape_moved(context, scratch, &[(0..self.text.len(), 0.0)]);
-            moves = self.optical_kerning(&mut measured);
-        }
-        let mut set = self.shape_moved(context, scratch, &moves);
-        if self.stands() {
-            inline::center_in_column(&mut set, &self.inline_boxes);
-        }
-        set
-    }
-
-    /// The text shaped with the letter spacing of each range in `spacing`
-    /// in place of its own.
-    fn shape_moved(
+    /// that is not read while shaping, and what its lines are given besides:
+    /// what a kept text holds.
+    pub(crate) fn shape(
         &self,
         context: &mut FontContext,
         scratch: &mut LayoutContext<Ink>,
-        spacing: &[(Range<usize>, f32)],
-    ) -> parley::Layout<Ink> {
+    ) -> (parley::Layout<Ink>, Adjustments) {
+        let mut set = self.shape_spaced(context, scratch, true);
+        let mut kerns = Vec::new();
+        if self.has_optical_kerning() {
+            // Letters are measured as they stand with nothing between them.
+            kerns = if self.has_letter_spacing() {
+                self.optical_kerning(&mut self.shape_spaced(context, scratch, false))
+            } else {
+                self.optical_kerning(&mut set)
+            };
+        }
+        let hyphens = self.hyphens(&mut set, context, scratch);
+        let halves = self.halves(&mut set, context, scratch);
+        if self.stands() {
+            let raises = self.raises(context, scratch);
+            inline::center_in_column(&mut set, &self.raised_boxes(&raises, context, scratch));
+        }
+        let autospaces = self.autospaces(&mut set);
+        let mut adjustments = Adjustments::new(kerns, hyphens, halves, self.tabs(context, scratch), self.has_scaled_letters());
+        adjustments.open(autospaces);
+        (set, adjustments)
+    }
+
+    /// The text shaped, with its letter spacing where it is `spaced`.
+    pub(crate) fn shape_spaced(&self, context: &mut FontContext, scratch: &mut LayoutContext<Ink>, spaced: bool) -> parley::Layout<Ink> {
         let kinsoku = self.kinsoku.clone();
-        // Parley lets a line break beside any object unless told otherwise,
-        // where a joiner stands too.
-        let kept_together = move |between: parley::LineBreakContext| {
-            let joined = between.before == JOINER || between.after == JOINER;
-            (joined || kinsoku.forbids_start(between.after) || kinsoku.forbids_end(between.before)).then_some(false)
-        };
+        let kept_together =
+            move |between: parley::LineBreakContext| kept_together(&kinsoku, between.before, between.after).then_some(false);
+        let raises = self.raises(context, scratch);
+        let boxes = self.raised_boxes(&raises, context, scratch);
+        let styles_found = self.styles_found(context);
         let mut builder = scratch.ranged_builder(context, &self.text, 1.0, false);
-        if !self.kinsoku.is_empty() || self.text.contains(JOINER) {
+        if !self.kinsoku.is_empty() || self.text.contains([JOINER, OBJECT]) {
             builder.set_line_break_override(Some(&kept_together));
         }
         // Characters that stand upright in a column are shaped top to
         // bottom, with the forms and the advances their face has for one.
         builder.set_vertical(self.stands());
+        builder.set_base_direction(direction::base(self.direction));
         push_style(&self.style, |property| builder.push_default(property));
         for (index, span) in self.spans.iter().enumerate() {
             let start = span.range.start.min(self.text.len());
@@ -469,21 +758,34 @@ impl Paragraph {
             if !(self.text.is_char_boundary(start) && self.text.is_char_boundary(end)) {
                 sigil_core::report_once(
                     "text",
-                    "a span that starts or ends inside a character is not applied",
+                    SPLITS_A_CHARACTER,
                 );
                 continue;
             }
-            push_partial(&span.style, index, self.style.font_smooth, |property| builder.push(property, start..end));
+            push_partial(&span.style, index, Ink::of(&self.style), |property| builder.push(property, start..end));
+        }
+        for (range, font_style) in styles_found {
+            match range {
+                None => builder.push_default(font_style.property()),
+                Some(range) => builder.push(font_style.property(), range),
+            }
         }
         self.push_settings(|property, range| match range {
             None => builder.push_default(property),
             Some(range) => builder.push(property, range),
         });
-        self.push_smoothing(|ink, range| builder.push(StyleProperty::Brush(ink), range));
-        for (range, spacing) in spacing {
-            builder.push(StyleProperty::LetterSpacing(*spacing), range.clone());
+        self.push_inks(|ink, range| builder.push(StyleProperty::Brush(ink), range));
+        for base in self.unbroken_bases() {
+            builder.push(TextWrapMode::Nowrap.property(), base);
         }
-        for object in self.objects() {
+        if !spaced {
+            builder.push(StyleProperty::LetterSpacing(0.0), 0..self.text.len());
+        }
+        // What stands in the middle of a column is raised once it is one.
+        if !self.stands() {
+            raises.push(|property, range| builder.push(property, range));
+        }
+        for object in self.objects(&boxes) {
             builder.push_inline_box(object);
         }
         builder.build(&self.text)
@@ -499,9 +801,7 @@ impl Paragraph {
             Align::Left => Alignment::Left,
             Align::Right => Alignment::Right,
             // Parley opens a line between its words and nowhere else.
-            Align::Justify if matches!(self.text_justify, TextJustify::Auto | TextJustify::InterWord) => {
-                Alignment::Justify
-            }
+            Align::Justify if self.text_justify != TextJustify::None && !self.opens_characters() => Alignment::Justify,
             Align::Justify => Alignment::Start,
         };
         set.set_alignment(
@@ -511,14 +811,22 @@ impl Paragraph {
                 ..AlignmentOptions::default()
             },
         );
-        set.set_text_indent(
-            self.indent,
-            IndentOptions {
-                each_line: true,
-                hanging: self.hanging,
-            },
-        );
+        set.set_text_indent(self.text_indent.length, self.text_indent.options());
     }
+}
+
+/// What is reported of a span whose bytes are not those of whole characters.
+pub(crate) const SPLITS_A_CHARACTER: &str = "a span that starts or ends inside a character is not applied";
+
+/// Whether no line breaks between two characters that Unicode has it break
+/// between. Parley lets one break beside any object unless told otherwise, where
+/// a character that joins stands too.
+pub(crate) fn kept_together(kinsoku: &Kinsoku, before: char, after: char) -> bool {
+    let joined = before == JOINER
+        || after == JOINER
+        || (before == OBJECT && unicode::joins_a_box(after))
+        || (after == OBJECT && unicode::joins_a_box(before));
+    joined || kinsoku.forbids_start(after) || kinsoku.forbids_end(before)
 }
 
 /// Pushes every property of `style` but the settings
@@ -527,26 +835,28 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::FontFamily(FontFamily::Source(Cow::Borrowed(&style.family))));
     push(StyleProperty::FontSize(style.size));
     push(StyleProperty::FontWeight(FontWeight::new(style.weight)));
-    push(StyleProperty::FontStyle(font_style(style.italic)));
+    push(style.font_style.property());
     push(StyleProperty::FontWidth(FontWidth::from_ratio(style.stretch)));
     push(line_height(style.line_height));
     push(StyleProperty::LetterSpacing(style.letter_spacing));
     push(StyleProperty::WordSpacing(style.word_spacing));
     push(StyleProperty::Locale(Language::parse(&style.lang).ok()));
     push(style.line_break.property());
-    push(StyleProperty::Brush(Ink { color: style.color, span: None, smooth: style.font_smooth }));
-    push(StyleProperty::Underline(style.underline));
-    push(StyleProperty::Strikethrough(style.strikethrough));
+    push(style.word_break.property());
+    push(style.overflow_wrap.property());
+    push(style.text_wrap_mode.property());
+    push(style.white_space_collapse.property());
+    push(StyleProperty::Brush(Ink::of(style)));
 }
 
 /// Pushes what `partial` states, as the span at `index` among the
-/// paragraph's spans states it, in letters smoothed as `smooth` says, but
-/// the settings [`Paragraph::push_settings`] works out and the smoothing
-/// [`Paragraph::push_smoothing`] does.
+/// paragraph's spans states it, in letters drawn as those of the `whole` text
+/// are, but the settings [`Paragraph::push_settings`] works out and the brushes
+/// [`Paragraph::push_inks`] does.
 fn push_partial<'a>(
     partial: &'a Partial,
     index: usize,
-    smooth: FontSmooth,
+    whole: Ink,
     mut push: impl FnMut(StyleProperty<'a, Ink>),
 ) {
     if let Some(family) = &partial.family {
@@ -558,8 +868,8 @@ fn push_partial<'a>(
     if let Some(weight) = partial.weight {
         push(StyleProperty::FontWeight(FontWeight::new(weight)));
     }
-    if let Some(italic) = partial.italic {
-        push(StyleProperty::FontStyle(font_style(italic)));
+    if let Some(font_style) = partial.font_style {
+        push(font_style.property());
     }
     if let Some(stretch) = partial.stretch {
         push(StyleProperty::FontWidth(FontWidth::from_ratio(stretch)));
@@ -579,19 +889,21 @@ fn push_partial<'a>(
     if let Some(line_break) = partial.line_break {
         push(line_break.property());
     }
+    if let Some(word_break) = partial.word_break {
+        push(word_break.property());
+    }
+    if let Some(overflow_wrap) = partial.overflow_wrap {
+        push(overflow_wrap.property());
+    }
+    if let Some(text_wrap_mode) = partial.text_wrap_mode {
+        push(text_wrap_mode.property());
+    }
+    if let Some(white_space_collapse) = partial.white_space_collapse {
+        push(white_space_collapse.property());
+    }
     if let Some(color) = partial.color {
-        push(StyleProperty::Brush(Ink { color, span: Some(index), smooth }));
+        push(StyleProperty::Brush(Ink { color, span: Some(index), ..whole }));
     }
-    if let Some(underline) = partial.underline {
-        push(StyleProperty::Underline(underline));
-    }
-    if let Some(strikethrough) = partial.strikethrough {
-        push(StyleProperty::Strikethrough(strikethrough));
-    }
-}
-
-fn font_style(italic: bool) -> FontStyle {
-    if italic { FontStyle::Italic } else { FontStyle::Normal }
 }
 
 fn line_height<'a>(height: LineHeight) -> StyleProperty<'a, Ink> {
@@ -677,7 +989,7 @@ mod tests {
                 }),
                 // A span that states something else leaves the colour the paragraph's.
                 span(3..4, Partial {
-                    underline: Some(true),
+                    text_decoration_line: Some(TextDecorationLine::UNDERLINE),
                     ..Partial::default()
                 }),
             ],
@@ -685,7 +997,7 @@ mod tests {
         };
         let layout = paragraph.layout(&mut fonts());
         let stated: Vec<(usize, Option<usize>)> = layout.runs.iter().map(|run| (run.text[0], run.colored_by)).collect();
-        assert_eq!(stated, [(0, None), (1, Some(0)), (2, None), (3, None), (4, None)]);
+        assert_eq!(stated, [(0, None), (1, Some(0)), (2, None)]);
         assert!(layout.runs.iter().all(|run| run.glyphs.paint == Paint::Solid(Color::BLACK)));
     }
 

@@ -8,7 +8,7 @@
 
 use sigil_picture::kurbo::{Affine, BezPath};
 
-use crate::{Exclusions, Flow, Interval};
+use crate::{Exclusions, Flow, Interval, WritingMode};
 
 /// One column of a chain and where its top left corner is on the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,7 +48,8 @@ impl Frames {
 
     /// Adds a frame after the others, its top left corner at `(x, y)` on
     /// the page. Text only leaves a column that has a height, so every
-    /// frame but the last needs one.
+    /// frame but the last needs one. The frames of a text in columns are each
+    /// made by [`Exclusions::on_page`].
     pub fn push(&mut self, column: Exclusions, x: f32, y: f32) {
         self.frames.push(Frame {
             column,
@@ -69,24 +70,48 @@ impl Frames {
     }
 }
 
+impl Frame {
+    /// Where its lines start along them and where the first of them does from
+    /// one to the next, in a chain that goes so `deep`.
+    fn origin(&self, deep: f32) -> (f32, f32) {
+        match self.column.writing_mode {
+            WritingMode::HorizontalTb => (self.x, self.y),
+            WritingMode::VerticalLr => (self.y, self.x),
+            WritingMode::VerticalRl => (self.y, deep - self.x - self.column.height().unwrap_or(0.0)),
+        }
+    }
+
+    /// How far it goes from one line to the next, from the edge of the page.
+    fn foot(&self) -> Option<f32> {
+        let start = if self.column.writing_mode.is_vertical() { self.x } else { self.y };
+        self.column.height().map(|height| start + height)
+    }
+}
+
 impl Flow for Frames {
+    fn height(&self) -> Option<f32> {
+        self.frames.iter().map(Frame::foot).try_fold(0.0, |deep: f32, foot| Some(deep.max(foot?)))
+    }
+
+
     fn width(&self) -> f32 {
         self.frames.iter().map(|frame| frame.column.width()).fold(0.0, f32::max)
     }
 
     fn band(&mut self, top: f32, height: f32) -> Option<Vec<Interval>> {
-        // Text set a second time asks again from the top.
-        while self.current > 0 && top < self.frames[self.current].entered {
+        // A band is asked for again where one of another height was, and text set
+        // a second time asks again from the top.
+        while self.current > 0 && top <= self.frames[self.current].entered {
             self.current -= 1;
         }
         loop {
             let frame = self.frames.get_mut(self.current)?;
             if let Some(open) = frame.column.band(top - frame.entered, height) {
-                let x = frame.x;
+                let (start, _) = frame.origin(0.0);
                 return Some(
                     open.into_iter()
                         .map(|stretch| Interval {
-                            start: stretch.start + x,
+                            start: stretch.start + start,
                             length: stretch.length,
                         })
                         .collect(),
@@ -105,7 +130,7 @@ impl Flow for Frames {
     fn page_top(&self, top: f32) -> f32 {
         self.frames
             .get(self.current)
-            .map_or(top, |frame| frame.y + top - frame.entered)
+            .map_or(top, |frame| frame.origin(self.height().unwrap_or(0.0)).1 + top - frame.entered)
     }
 }
 

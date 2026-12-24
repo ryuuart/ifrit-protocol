@@ -59,9 +59,9 @@ impl Run {
         let font = FontRef::from_index(self.glyphs.font.data.as_ref(), self.glyphs.font.index).ok()?;
         let coords: Vec<NormalizedCoord> =
             self.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect();
-        let mut path = drawn(&font, glyph.id, self.glyphs.size, &coords)?;
-        if let Some(slant) = self.glyphs.glyph_transform {
-            path.apply_affine(slant);
+        let mut path = self.glyphs.emboldened(drawn(&font, glyph.id, self.glyphs.size, &coords)?);
+        if let Some(slant) = &self.glyphs.glyph_transform {
+            path.apply_affine(**slant);
         }
         Some(path)
     }
@@ -74,11 +74,11 @@ impl Layout {
         self.runs.get(run)?.outline(index)
     }
 
-    /// Every glyph's outline as one path, in the layout's coordinates.
-    /// Decorations are not part of it.
+    /// Every glyph's outline as one path, in the layout's coordinates, those set
+    /// beside its lines among them. Decorations are not part of it.
     pub fn outline(&self) -> BezPath {
         let mut whole = BezPath::new();
-        for run in &self.runs {
+        for run in self.runs.iter().chain(self.annotations.iter().flat_map(|annotation| &annotation.runs)) {
             for (index, glyph) in run.glyphs.glyphs.iter().enumerate() {
                 let Some(mut path) = run.outline(index) else {
                     continue;

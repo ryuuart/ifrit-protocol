@@ -34,7 +34,9 @@ for a caller that describes its boxes one property at a time:
   box it lays out gives both lengths as decided, in a block as in a flex box
   or a grid: the room the content is laid out in, before the box's edges are
   rounded. Taffy remembers what it was told, so a layout after no change
-  asks nothing, and **`Boxes::mark`** says a content's size has changed.
+  asks nothing, and **`Boxes::mark`** says a content's size has changed, as
+  **`Boxes::mark_contents`** does of all those whose numbers a caller picks
+  out.
 - **`Boxes::layout`** is where the last layout put a box: Taffy's
   `Layout`, the border box relative to the parent's with the padding,
   border and margin the style resolved to. A box whose `position` is

@@ -22,6 +22,10 @@ question arises (public domain, CC0). Each face is a few kilobytes.
     Optical.ttf      an A and a V whose diagonals lean past their advances,
                      over an `n` for the reference an optical kerner reads
     HanSans.ttf      one Han character and one kana, as one family
+    Features.ttf     a letter for each feature the words of font-variant name,
+                     which that feature alone makes twice as wide
+    Kerned.ttf       pairs brought together by an advance taken from both of
+                     them alike, so that the second is not as wide alone
 
 Regenerate (requires fonttools) and commit what it writes:
 
@@ -406,6 +410,65 @@ def han(family, ink_right):
 
 
 # ---------------------------------------------------------------------------
+# Features — which features a text is set with, read off its advances
+
+# In the order of the letters each doubles, a to z and then A on.
+FEATURES = (
+    "smcp c2sc pcap c2pc unic titl lnum onum pnum tnum frac afrc ordn zero "
+    "liga clig dlig hlig calt jp78 jp83 jp90 jp04 smpl trad fwid pwid ruby"
+).split()
+
+
+def features():
+    glyphs, metrics, character_map, rules = {}, {}, {}, []
+    letters = list(range(0x61, 0x7B)) + list(range(0x41, 0x5B))
+    for code_point, tag in zip(letters, FEATURES):
+        name = glyph_name(code_point)
+        wide = name + "." + tag
+        glyphs[name] = bar(100, 500, 0, CAP_HEIGHT)
+        metrics[name] = (LETTER_ADVANCE, 100)
+        glyphs[wide] = bar(100, 1100, 0, CAP_HEIGHT)
+        metrics[wide] = (2 * LETTER_ADVANCE, 100)
+        character_map[code_point] = name
+        rules.append("feature %s { sub %s by %s; } %s;" % (tag, name, wide, tag))
+    return build(
+        "Sigil Instrument Features", glyphs, metrics, character_map, "\n".join(rules)
+    )
+
+
+# ---------------------------------------------------------------------------
+# Kerned — pairs whose room is taken from the second glyph as from the first
+
+# How much each glyph of a pair loses of its advance.
+KERN = 50
+KERNED = (("T", "o"), ("o", "T"), ("space", "T"))
+
+
+def kerned():
+    glyphs, metrics = {"space": blank()}, {"space": (SPACE_ADVANCE, 0)}
+    character_map = {0x20: "space"}
+    for letter in "Toa":
+        name = glyph_name(ord(letter))
+        glyphs[name] = bar(100, 500, 0, CAP_HEIGHT)
+        metrics[name] = (LETTER_ADVANCE, 100)
+        character_map[ord(letter)] = name
+    named = {letter: glyph_name(ord(letter)) for letter in "To"}
+    # A lookup each, so that a glyph is brought toward both of its neighbours.
+    pairs = [
+        "lookup pair%d { pos %s <0 0 %d 0> %s <0 0 %d 0>; } pair%d;"
+        % (index, named.get(first, first), -KERN, named.get(second, second), -KERN, index)
+        for index, (first, second) in enumerate(KERNED)
+    ]
+    return build(
+        "Sigil Instrument Kerned",
+        glyphs,
+        metrics,
+        character_map,
+        "feature kern { %s } kern;" % " ".join(pairs),
+    )
+
+
+# ---------------------------------------------------------------------------
 
 FACES = {
     "Sans.ttf": sans,
@@ -413,6 +476,8 @@ FACES = {
     "Oblique.ttf": oblique,
     "Optical.ttf": optical,
     "HanSans.ttf": lambda: han("Sigil Instrument Han Sans", 940),
+    "Features.ttf": features,
+    "Kerned.ttf": kerned,
 }
 
 
@@ -563,6 +628,30 @@ def failures():
     check(
         a_bounds.numberOfContours == 1 and a_bounds.xMax > LETTER_ADVANCE - 100,
         "Optical's A no longer leans past its advance",
+    )
+
+    features_face = face("Features.ttf")
+    check(
+        {r.FeatureTag for r in features_face["GSUB"].table.FeatureList.FeatureRecord}
+        == set(FEATURES),
+        "Features no longer has a letter for each feature",
+    )
+
+    kerned_face = face("Kerned.ttf")
+    values = [
+        record
+        for lookup in kerned_face["GPOS"].table.LookupList.Lookup
+        for subtable in lookup.SubTable
+        for pair_set in subtable.PairSet
+        for record in pair_set.PairValueRecord
+    ]
+    check(
+        len(values) == len(KERNED)
+        and all(
+            record.Value1.XAdvance == record.Value2.XAdvance == -KERN
+            for record in values
+        ),
+        "Kerned no longer takes the room of a pair from both of its glyphs",
     )
 
     han_cmap = face("HanSans.ttf").getBestCmap()

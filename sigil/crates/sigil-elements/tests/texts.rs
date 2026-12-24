@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use sigil_elements::{Text, Texts};
 use sigil_layout::{Boxes, Extent};
-use sigil_text::{Align, Fonts, LineHeight, Paragraph, Style, TextBoxTrim, Wrap, WritingMode};
+use sigil_text::{Align, Fonts, LineHeight, OverflowWrap, Paragraph, Style, TextBoxTrim, TextIndent, Wrap, WritingMode};
 
 /// The family whose letters advance 0.6 em and whose space advances 0.3 em.
 const SANS: &str = "Sigil Instrument Sans";
@@ -242,6 +242,28 @@ fn a_page_after_edits_is_laid_out_as_a_page_made_so() {
 }
 
 #[test]
+fn a_font_that_is_registered_has_every_text_in_its_fonts_laid_out_again() {
+    const FACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/Variable.ttf");
+    let mut page = Page::new(2);
+    let mut own = paragraph("ab");
+    own.style.family = format!("'A Face Of Its Own', '{SANS}'");
+    own.style.weight = 900.0;
+    page.show(0, own);
+    page.show(1, paragraph("ab cd"));
+    page.set(1, "width", "45.5px");
+    page.lay_out();
+    assert_eq!(page.size(0), (12.0, 10.0));
+    page.fonts.borrow_mut().register_file(FACE, Some("A Face Of Its Own")).unwrap();
+    // Both are answered, as which text names the face is not told apart, and
+    // the letters of the one that does are eight wide at that weight.
+    let mut answered = page.lay_out();
+    answered.sort_by(|one, other| one.1.total_cmp(&other.1));
+    assert_eq!(answered, [(page.leaves[0], 16.0), (page.leaves[1], 45.5)]);
+    assert_eq!(page.size(0), (16.0, 10.0));
+    assert_eq!(page.lay_out(), []);
+}
+
+#[test]
 fn fonts_that_are_setting_another_text_are_refused() {
     let mut page = Page::new(1);
     page.show(0, paragraph("ab"));
@@ -296,7 +318,7 @@ fn each_question_is_answered_by_the_text_set_at_the_length_it_leaves_a_line() {
 #[test]
 fn a_text_is_as_large_as_it_is_set_whichever_is_asked_first() {
     let fonts = &mut fonts();
-    let plain = Paragraph { indent: 4.0, ..paragraph("ab cd efg h") };
+    let plain = Paragraph { text_indent: TextIndent { length: 4.0, ..TextIndent::default() }, ..paragraph("ab cd efg h") };
     let texts = [
         plain.clone(),
         Paragraph { align: Align::Justify, ..plain.clone() },
@@ -334,4 +356,24 @@ fn a_text_is_set_once_at_each_length_among_the_last_asked_for() {
     let again = text.set(Some(20.5), fonts);
     assert!(!Arc::ptr_eq(&first, &again));
     assert_eq!(first, again);
+}
+
+#[test]
+fn a_leaf_as_narrow_as_it_goes_holds_the_widest_part_no_line_breaks_within() {
+    let wide = |text: Paragraph| {
+        let mut page = Page::new(1);
+        page.show(0, text);
+        page.set(0, "width", "min-content");
+        page.lay_out();
+        page.size(0).0
+    };
+    for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+        for (overflow_wrap, width) in
+            [(OverflowWrap::Normal, 24.0), (OverflowWrap::BreakWord, 24.0), (OverflowWrap::Anywhere, 6.0)]
+        {
+            let mut text = Paragraph { wrap, ..paragraph("ab abcd") };
+            text.style.overflow_wrap = overflow_wrap;
+            assert_eq!(wide(text), width, "{wrap:?} {overflow_wrap:?}");
+        }
+    }
 }

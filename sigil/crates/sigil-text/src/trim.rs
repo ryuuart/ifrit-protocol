@@ -2,7 +2,7 @@
 //! letters, so that a box holds the type and not the line it stands in.
 
 use parley::PositionedLayoutItem;
-use sigil_picture::kurbo::{Shape, Vec2};
+use sigil_picture::kurbo::Shape;
 
 use crate::{Fonts, Layout, Paragraph, WritingMode};
 
@@ -133,7 +133,7 @@ impl Paragraph {
 
     /// How far above the baseline and below it the lines the text is cut
     /// back to are, in the face it sets the letter of its top edge in.
-    fn edges(&self, fonts: &mut Fonts) -> Option<(f32, f32)> {
+    pub(crate) fn edges(&self, fonts: &mut Fonts) -> Option<(f32, f32)> {
         let letter = if self.text_box_edge.over == OverEdge::Ex { "x" } else { "H" };
         let letter = Paragraph::new(letter, self.style.clone());
         fonts.shaped(&letter, |shaped| {
@@ -167,10 +167,11 @@ impl Paragraph {
 
 impl Layout {
     /// Moves all of it.
-    fn shift(&mut self, across: f32, down: f32) {
+    pub(crate) fn shift(&mut self, across: f32, down: f32) {
         for line in &mut self.lines {
             line.baseline += if self.vertical { across } else { down };
             line.left += across;
+            line.middle += across;
             line.top += down;
             line.bottom += down;
         }
@@ -178,9 +179,6 @@ impl Layout {
             for glyph in &mut run.glyphs.glyphs {
                 glyph.x += across;
                 glyph.y += down;
-            }
-            for (bar, _) in &mut run.decorations {
-                *bar = *bar + Vec2::new(f64::from(across), f64::from(down));
             }
         }
         for placed in &mut self.boxes {
@@ -250,5 +248,27 @@ mod tests {
             assert_eq!(TextBoxEdge::parse(text), None, "{text:?}");
         }
         assert_eq!(TextBoxEdge::parse("auto"), TextBoxEdge::parse("text text"));
+    }
+
+    #[test]
+    fn a_column_cut_back_has_its_lines_where_its_characters_are() {
+        use crate::{TextDecorationLine, WritingMode};
+        // An underline runs along the square of the type, which is as far from
+        // its characters whatever room is cut off beside them.
+        let style = Style {
+            family: crate::testing::HAN_THEN_SANS.into(),
+            size: 10.0,
+            line_height: LineHeight::Multiple(3.0),
+            text_decoration_line: TextDecorationLine::UNDERLINE,
+            ..Style::default()
+        };
+        let own = |text_box_trim| {
+            let own = Paragraph { text_box_trim, writing_mode: WritingMode::VerticalRl, ..Paragraph::new("\u{4e2d}", style.clone()) };
+            let layout = own.layout(&mut crate::testing::fonts());
+            layout.decorations[0].rect.x0 - f64::from(layout.glyphs()[0].x)
+        };
+        for trim in [TextBoxTrim::TrimStart, TextBoxTrim::TrimEnd, TextBoxTrim::TrimBoth] {
+            assert!((own(trim) - own(TextBoxTrim::None)).abs() < 0.01, "{trim:?}");
+        }
     }
 }

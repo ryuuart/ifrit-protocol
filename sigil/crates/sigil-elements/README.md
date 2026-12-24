@@ -37,7 +37,9 @@ up to a whole unit, so that a box on the surface's grid is never smaller
 than the text in it.
 
 Whoever gives a leaf another text marks its box, since the boxes keep
-the sizes they were told; `Texts` does not mark for them.
+the sizes they were told; `Texts` does not mark for them. A font registered
+in the fonts of a text is the exception: what is kept of the text goes, and
+the next `compute` measures its leaf again and answers it.
 
 ## What is painted
 

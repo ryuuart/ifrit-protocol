@@ -3,11 +3,13 @@
 //! The shaper carries it with the colour, in one brush, while a span can
 //! state either without the other. So it is laid on after the colours: each
 //! stretch a span states it over is given the colour that lies there anew,
-//! with the smoothing beside it.
+//! with the smoothing beside it, and so are how far a slanted letter leans, what
+//! of a face may be made up and how wide its letters are drawn.
 
 use std::ops::Range;
 
-use crate::Paragraph;
+use crate::{FontStyle, Paragraph, Partial};
+use crate::narrowing::drawable;
 use crate::paragraph::Ink;
 use crate::settings::stretches;
 
@@ -23,32 +25,48 @@ pub enum FontSmooth {
 }
 
 impl Paragraph {
-    /// Hands `push` the brush of each stretch that a span has smoothed
+    /// Hands `push` the brush of each stretch that a span has drawn
     /// otherwise than the whole text is.
-    pub(crate) fn push_smoothing(&self, mut push: impl FnMut(Ink, Range<usize>)) {
-        if self.spans.iter().all(|span| span.style.font_smooth.is_none()) {
+    pub(crate) fn push_inks(&self, mut push: impl FnMut(Ink, Range<usize>)) {
+        if !self.spans.iter().any(|span| draws(&span.style)) {
             return;
         }
-        let whole = Ink { color: self.style.color, span: None, smooth: self.style.font_smooth };
+        let whole = Ink::of(&self.style);
         let inked = stretches(
             &self.spans,
             self.text.len(),
             whole,
-            |partial| partial.font_smooth.is_some() || partial.color.is_some(),
+            |partial| draws(partial) || partial.color.is_some(),
             |ink: &mut Ink, index, partial| {
                 if let Some(color) = partial.color {
                     (ink.color, ink.span) = (color, Some(index));
                 }
                 ink.smooth = partial.font_smooth.unwrap_or(ink.smooth);
+                ink.synthesis = partial.font_synthesis.unwrap_or(ink.synthesis);
+                ink.lean = partial.font_style.map_or(ink.lean, FontStyle::degrees);
+                ink.scale = partial.horizontal_scale.map_or(ink.scale, drawable);
+                ink.letter_spacing = partial.letter_spacing.unwrap_or(ink.letter_spacing);
+                ink.word_spacing = partial.word_spacing.unwrap_or(ink.word_spacing);
             },
         );
         for (range, ink) in inked {
             let whole_characters = self.text.is_char_boundary(range.start) && self.text.is_char_boundary(range.end);
-            if ink.smooth != whole.smooth && whole_characters {
+            let drawn_alike = Ink { color: whole.color, span: None, ..ink } == whole;
+            if !drawn_alike && whole_characters {
                 push(ink, range);
             }
         }
     }
+}
+
+/// Whether `partial` says how letters are drawn, their colour aside.
+fn draws(partial: &Partial) -> bool {
+    partial.font_smooth.is_some()
+        || partial.font_synthesis.is_some()
+        || partial.font_style.is_some()
+        || partial.horizontal_scale.is_some()
+        || partial.letter_spacing.is_some()
+        || partial.word_spacing.is_some()
 }
 
 #[cfg(test)]
@@ -57,7 +75,7 @@ mod tests {
     use sigil_picture::Paint;
 
     use super::*;
-    use crate::{Partial, Span, Style};
+    use crate::{Span, Style};
 
     /// Each run's letters, its colour, the span that stated it, and whether
     /// it is antialiased.

@@ -147,6 +147,14 @@ impl Boxes {
         Ok(())
     }
 
+    /// [`Boxes::mark`] for every box whose content has a number `changed` says
+    /// yes to, for whoever knows contents by their numbers alone.
+    pub fn mark_contents(&mut self, changed: impl Fn(u64) -> bool) {
+        for node in self.tree.with_content(changed) {
+            self.tree.mark(node);
+        }
+    }
+
     /// Lays out `root` and everything under it in the room given; an axis
     /// with no length takes what its content wants.
     ///

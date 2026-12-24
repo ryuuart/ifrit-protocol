@@ -232,6 +232,7 @@ impl Layout {
                             f64::from(glyph.y) - baseline,
                         )),
                     paint: None,
+                    variations: Vec::new(),
                 })
             })
             .collect()
@@ -406,7 +407,7 @@ mod tests {
         let level = Line::new((0.0, 0.0), (100.0, 0.0)).to_path(0.1);
         let set = |align, indent| {
             let style = Style { family: crate::testing::SANS.into(), size: 10.0, ..Style::default() };
-            Paragraph { align, indent, width: Some(60.0), ..Paragraph::new("abc", style) }
+            Paragraph { align, text_indent: crate::TextIndent { length: indent, ..Default::default() }, width: Some(60.0), ..Paragraph::new("abc", style) }
                 .layout(&mut crate::testing::fonts())
         };
         let whole = Along { length: Some((Distance::Share(1.0), LengthAdjust::Spacing)), ..Along::default() };

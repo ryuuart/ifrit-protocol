@@ -19,14 +19,17 @@ pub struct InlineBox {
     pub vertical_align: VerticalAlign,
 }
 
-/// Where a box stands against the line it is in. The names are those of the
-/// CSS `vertical-align` property. In a column "up" is to the right, and the
+/// Where a box or a span stands against the line it is in. The names are those
+/// of the CSS `vertical-align` property. A span stands with its own baseline
+/// where a box does with its foot. In a column "up" is to the right, and the
 /// baseline a box is raised from is the column's middle, which its own
 /// middle stands on, unless the whole text lies on its side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum VerticalAlign {
     /// Its foot this far above the baseline, or below it when negative.
     Raised(f32),
+    /// The same in hundredths of the height of its line.
+    Percentage(f32),
     /// Its foot where that of a subscript is.
     Sub,
     /// Its foot where that of a superscript is.
@@ -53,6 +56,9 @@ impl From<VerticalAlign> for parley::VerticalAlign {
     fn from(align: VerticalAlign) -> Self {
         match align {
             VerticalAlign::Raised(distance) => Self::length(distance),
+            // How high a line is depends on the text round it, by which it
+            // is a distance before it is handed on.
+            VerticalAlign::Percentage(_) => Self::BASELINE,
             VerticalAlign::Sub => Self::SUB,
             VerticalAlign::Super => Self::SUPER,
             VerticalAlign::TextTop => Self::TEXT_TOP,
@@ -107,12 +113,12 @@ impl PlacedBox {
 }
 
 impl Paragraph {
-    /// The paragraph's boxes as the shaper takes them, each at the next
+    /// `boxes`, the paragraph's, as the shaper takes them, each at the next
     /// [`OBJECT`] of the text. A box with none left to stand at, as of text
     /// cut short, is left out.
-    pub(crate) fn objects(&self) -> impl Iterator<Item = parley::InlineBox> + '_ {
+    pub(crate) fn objects<'a>(&'a self, boxes: &'a [InlineBox]) -> impl Iterator<Item = parley::InlineBox> + 'a {
         let standing = self.writing_mode != WritingMode::HorizontalTb;
-        self.text.match_indices(OBJECT).zip(&self.inline_boxes).enumerate().map(move |(id, ((index, _), object))| {
+        self.text.match_indices(OBJECT).zip(boxes).enumerate().map(move |(id, ((index, _), object))| {
             let (width, height) =
                 if standing { (object.height, object.width) } else { (object.width, object.height) };
             parley::InlineBox {
@@ -199,6 +205,42 @@ mod tests {
             let places: Vec<_> = rects(&layout).into_iter().map(|(index, line, x, _)| (index, line, x)).collect();
             assert_eq!(places, [(0, 0, 21.0), (1, 1, 21.0)], "{wrap:?}");
         }
+    }
+
+    #[test]
+    fn a_box_takes_its_width_of_the_line_however_lines_are_chosen() {
+        // With the box the first line is thirty-six wide, and with the word
+        // after it fifty-four.
+        for wrap in [Wrap::Wrap, Wrap::Balance, Wrap::Pretty] {
+            let text = Paragraph { width: Some(50.0), wrap, ..paragraph("aaa \u{FFFC} bbb ccc", &[sized(12.0, 5.0)]) };
+            let starts: Vec<usize> = text.layout(&mut fonts()).lines.iter().map(|line| line.text.start).collect();
+            assert_eq!(starts, [0, 8], "{wrap:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_breaks_beside_a_box_whatever_stands_there_but_a_character_that_joins() {
+        // Three letters, a space and the box fill thirty-three, and what is
+        // after it has no room.
+        let ends = |before: &str, after: &str| {
+            let text = format!("{before}\u{FFFC}{after}");
+            let own = Paragraph { width: Some(34.0), ..paragraph(&text, &[sized(12.0, 5.0)]) };
+            let layout = own.layout(&mut fonts());
+            (layout.boxes[0].line, layout.lines.len())
+        };
+        // A mark that starts no line after a letter may start one after a box,
+        // as on the web, and so may a no-break space.
+        for after in [")", ",", "\u{a0}b", "b"] {
+            assert_eq!(ends("aaa ", after), (0, 2), "{after:?}");
+        }
+        // What holds the characters on either side of it together holds a box
+        // as well: a word joiner, a joiner, a narrow no-break space, a no-break
+        // hyphen.
+        for joins in ["\u{2060}", "\u{200d}", "\u{202f}", "\u{2011}"] {
+            assert_eq!(ends("aaa ", &format!("{joins}b")), (1, 2), "{joins:?} after");
+            assert_eq!(ends(&format!("aa aa{joins}"), ""), (1, 2), "{joins:?} before");
+        }
+        assert_eq!(ends("aaaaa", ""), (1, 2));
     }
 
     #[test]

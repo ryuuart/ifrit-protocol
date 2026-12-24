@@ -94,6 +94,9 @@ impl fmt::Display for Transcribed<'_> {
                         write!(f, " {}", Number(f64::from(*coord) / 16384.0))?;
                     }
                 }
+                if run.embolden != 0.0 {
+                    write!(f, " emboldened {}", Number(f64::from(run.embolden)))?;
+                }
                 if run.stroke.is_some() {
                     f.write_str(" stroked")?;
                 }

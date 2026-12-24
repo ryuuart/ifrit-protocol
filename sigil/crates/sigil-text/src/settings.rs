@@ -13,8 +13,10 @@ use std::ops::Range;
 use parley::setting::Tag;
 use parley::{FontFeature, FontFeatures, FontVariation, FontVariations, StyleProperty};
 
+use crate::adjust::Kern;
 use crate::paragraph::Ink;
-use crate::{Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
+use crate::variants::Variants;
+use crate::{FontVariantPosition, Kerning, OpticalSizing, Paragraph, Partial, SpacingTrim, Span, Style, kerning, spacing};
 
 /// The axis of a face that is drawn for the size it is set at.
 const OPTICAL_SIZE: Tag = Tag::new(b"opsz");
@@ -31,6 +33,10 @@ const HALF_HEIGHT: Tag = Tag::new(b"vhal");
 /// letters given room of their own are set without.
 const OPTIONAL_LIGATURES: [Tag; 2] = [Tag::new(b"liga"), Tag::new(b"clig")];
 
+/// The features that draw a character as an index or an exponent is drawn.
+const INDEX: Tag = Tag::new(b"subs");
+const EXPONENT: Tag = Tag::new(b"sups");
+
 /// What of a style its settings are worked out from.
 #[derive(Clone, Copy, PartialEq)]
 struct Stated<'a> {
@@ -39,7 +45,8 @@ struct Stated<'a> {
     optical_sizing: OpticalSizing,
     features: &'a str,
     kerning: Kerning,
-    letter_spacing: f32,
+    position: FontVariantPosition,
+    variants: Variants,
     spacing_trim: SpacingTrim,
     lang: &'a str,
 }
@@ -52,7 +59,13 @@ impl<'a> Stated<'a> {
             optical_sizing: style.font_optical_sizing,
             features: &style.features,
             kerning: style.font_kerning,
-            letter_spacing: style.letter_spacing,
+            position: style.font_variant_position,
+            variants: Variants {
+                caps: style.font_variant_caps,
+                numeric: style.font_variant_numeric,
+                ligatures: style.font_variant_ligatures,
+                east_asian: style.font_variant_east_asian,
+            },
             spacing_trim: style.text_spacing_trim,
             lang: &style.lang,
         }
@@ -65,7 +78,11 @@ impl<'a> Stated<'a> {
             || partial.font_optical_sizing.is_some()
             || partial.features.is_some()
             || partial.font_kerning.is_some()
-            || partial.letter_spacing.is_some()
+            || partial.font_variant_position.is_some()
+            || partial.font_variant_caps.is_some()
+            || partial.font_variant_numeric.is_some()
+            || partial.font_variant_ligatures.is_some()
+            || partial.font_variant_east_asian.is_some()
             || partial.text_spacing_trim.is_some()
             || partial.lang.is_some()
     }
@@ -76,7 +93,11 @@ impl<'a> Stated<'a> {
         self.optical_sizing = partial.font_optical_sizing.unwrap_or(self.optical_sizing);
         self.features = partial.features.as_deref().unwrap_or(self.features);
         self.kerning = partial.font_kerning.unwrap_or(self.kerning);
-        self.letter_spacing = partial.letter_spacing.unwrap_or(self.letter_spacing);
+        self.position = partial.font_variant_position.unwrap_or(self.position);
+        self.variants.caps = partial.font_variant_caps.unwrap_or(self.variants.caps);
+        self.variants.numeric = partial.font_variant_numeric.unwrap_or(self.variants.numeric);
+        self.variants.ligatures = partial.font_variant_ligatures.unwrap_or(self.variants.ligatures);
+        self.variants.east_asian = partial.font_variant_east_asian.unwrap_or(self.variants.east_asian);
         self.spacing_trim = partial.text_spacing_trim.unwrap_or(self.spacing_trim);
         self.lang = partial.lang.as_deref().unwrap_or(self.lang);
     }
@@ -93,15 +114,22 @@ impl<'a> Stated<'a> {
         settings
     }
 
-    /// The features the kerning asks for, and after them the ones written,
+    /// The features the rest of the style asks for, and after them the ones written,
     /// since of two settings of one feature the later is heeded.
     fn features(&self) -> Vec<FontFeature> {
         let off = |tag: &Tag| FontFeature::new(*tag, 0);
         let mut settings: Vec<FontFeature> = match self.kerning {
-            Kerning::Auto | Kerning::Normal => Vec::new(),
+            Kerning::Auto => Vec::new(),
+            Kerning::Normal => KERNING.iter().map(|tag| FontFeature::new(*tag, 1)).collect(),
             Kerning::None => KERNING.iter().map(off).collect(),
             Kerning::Optical => KERNING.iter().chain(&OPTIONAL_LIGATURES).map(off).collect(),
         };
+        settings.extend(match self.position {
+            FontVariantPosition::Normal => None,
+            FontVariantPosition::Sub => Some(FontFeature::new(INDEX, 1)),
+            FontVariantPosition::Super => Some(FontFeature::new(EXPONENT, 1)),
+        });
+        settings.extend(self.variants.features());
         settings.extend(FontFeature::parse_css_list(self.features).map_while(Result::ok));
         settings
     }
@@ -111,7 +139,7 @@ impl<'a> Stated<'a> {
 /// picks are the same, in order, each with what `lay`, given each of those
 /// spans' place and style in the order the spans are given, makes of
 /// `whole`. A stretch no such span covers is left out.
-pub(super) fn stretches<'a, T: Copy>(
+pub(crate) fn stretches<'a, T: Copy>(
     spans: &'a [Span],
     length: usize,
     whole: T,
@@ -194,25 +222,37 @@ impl Paragraph {
         }
     }
 
+    /// Whether the full-width mark over the bytes it is asked about gives its
+    /// blank half up, by the style and the language it is in.
+    pub(crate) fn trims_marks(&self) -> impl Fn(&Range<usize>) -> bool + '_ {
+        let whole = Stated::of(&self.style);
+        let stretches = self.stated();
+        move |range| {
+            let stated = stated_at(&stretches, whole, range.start);
+            stated.spacing_trim == SpacingTrim::Normal && spacing::has_blank_half(&self.text[range.clone()], stated.lang)
+        }
+    }
+
     /// Whether any of the text is kerned by its outlines.
     pub(crate) fn has_optical_kerning(&self) -> bool {
         let optical = |kerning: Option<Kerning>| kerning == Some(Kerning::Optical);
         optical(Some(self.style.font_kerning)) || self.spans.iter().any(|span| optical(span.style.font_kerning))
     }
 
-    /// The letter spacing that brings the pairs kerned by their outlines
-    /// together, their own included, by the bytes each is over. `shaped` is
-    /// the text shaped with none of it.
-    pub(crate) fn optical_kerning(&self, shaped: &mut parley::Layout<Ink>) -> Vec<(Range<usize>, f32)> {
+    /// Whether any of the text is given room between its letters.
+    pub(crate) fn has_letter_spacing(&self) -> bool {
+        self.style.letter_spacing != 0.0
+            || self.spans.iter().any(|span| span.style.letter_spacing.is_some_and(|spacing| spacing != 0.0))
+    }
+
+    /// The pairs of `shaped` that are kerned by their outlines. It is the text
+    /// shaped with no letter spacing.
+    pub(crate) fn optical_kerning(&self, shaped: &mut parley::Layout<Ink>) -> Vec<Kern> {
         let whole = Stated::of(&self.style);
         let stretches = self.stated();
-        kerning::even_pairs(shaped, &self.text)
-            .into_iter()
-            .filter_map(|(range, moved)| {
-                let stated = stated_at(&stretches, whole, range.start);
-                (stated.kerning == Kerning::Optical).then_some((range, stated.letter_spacing + moved))
-            })
-            .collect()
+        let mut pairs = kerning::even_pairs(shaped, &self.text);
+        pairs.retain(|pair| stated_at(&stretches, whole, pair.left).kerning == Kerning::Optical);
+        pairs
     }
 }
 
@@ -301,6 +341,74 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mark_at_the_edge_of_a_line_is_whole_where_it_fits_and_half_where_it_does_not() {
+        use crate::{Align, HangingPunctuation, Layout};
+        let mut fonts = crate::testing::fonts();
+        let mut set = |text: &str, width: f32, change: &dyn Fn(&mut Paragraph)| {
+            let style = Style { family: "Hiragino Mincho ProN".into(), size: 20.0, ..Style::default() };
+            let mut own = Paragraph { width: Some(width), ..Paragraph::new(text, style) };
+            change(&mut own);
+            own.layout(&mut fonts)
+        };
+        let widths = |layout: &Layout| -> Vec<(usize, f32)> {
+            layout
+                .lines
+                .iter()
+                .map(|line| {
+                    let long = if layout.vertical { line.bottom - line.top } else { line.width };
+                    (line.text.end / 3, (long * 10.0).round() / 10.0)
+                })
+                .collect()
+        };
+        let as_it_is = |_: &mut Paragraph| {};
+        let down = |own: &mut Paragraph| own.writing_mode = WritingMode::VerticalRl;
+        for change in [&as_it_is as &dyn Fn(&mut Paragraph), &down] {
+            // Four characters and a closing mark: whole in a hundred, half
+            // in ninety, and in eighty-nine it takes one along.
+            for (width, first) in [(100.0, (5, 100.0)), (99.0, (5, 90.0)), (90.0, (5, 90.0)), (89.0, (3, 60.0))] {
+                assert_eq!(widths(&set("中中中中」中中中", width, change))[0], first, "{width}");
+            }
+            // Two marks that met are parted by a line's end, and whole.
+            assert_eq!(widths(&set("中中」「中」", 60.0, change)), [(3, 60.0), (6, 60.0)]);
+            assert_eq!(widths(&set("中中」「中」", 50.0, change)), [(3, 50.0), (6, 50.0)]);
+            // On one line they are as they were.
+            assert_eq!(widths(&set("中中」「中」", 110.0, change)), [(6, 110.0)]);
+            // An opening one that met what is before it is whole too, with its
+            // ink on the later half.
+            let parted = set("中中・「中", 65.0, change);
+            assert_eq!(widths(&parted), [(3, 60.0), (5, 40.0)]);
+            let alone = set("「中", 65.0, change);
+            let at = |layout: &Layout, line: usize, index: usize| {
+                let glyph = layout.glyphs().into_iter().filter(|glyph| glyph.line == line).nth(index).unwrap();
+                if layout.vertical { glyph.y } else { glyph.x }
+            };
+            let (opening, next) = (at(&parted, 1, 0) - at(&alone, 0, 0), at(&parted, 1, 1) - at(&alone, 0, 1));
+            assert!(opening.abs() < 0.01 && next.abs() < 0.01, "{opening} {next}");
+            let kept = |own: &mut Paragraph| {
+                change(own);
+                own.style.text_spacing_trim = SpacingTrim::SpaceAll;
+            };
+            assert_eq!(widths(&set("中中中中」中中中", 99.0, &kept))[0], (3, 60.0));
+        }
+        // It is trimmed before the line is justified or set to its end.
+        let ended = set("中中中中」中中中", 95.0, &|own| own.align = Align::End);
+        assert!((ended.lines[0].left - 5.0).abs() < 0.01 && (ended.lines[0].width - 90.0).abs() < 0.01);
+        let justified = set("中中中中」中中中", 95.0, &|own| own.align = Align::Justify);
+        assert!((justified.lines[0].left + justified.lines[0].width - 95.0).abs() < 0.01);
+        // One that hangs is whole.
+        let hung = set("中中中中。中中中", 85.0, &|own| own.hanging_punctuation = HangingPunctuation::parse("allow-end").unwrap());
+        assert_eq!(widths(&hung)[0], (5, 100.0));
+        // A flow's lines are the same.
+        let style = Style { family: "Hiragino Mincho ProN".into(), size: 20.0, ..Style::default() };
+        let own = Paragraph { width: Some(95.0), ..Paragraph::new("中中中中」中中」「中", style) };
+        let flowed = own.layout_in(&mut fonts, &mut crate::Block { width: 95.0, height: None });
+        let plain = own.layout(&mut fonts);
+        assert_eq!((&flowed.lines, flowed.glyphs()), (&plain.lines, plain.glyphs()));
+        assert_eq!(widths(&flowed)[0], (5, 90.0));
+    }
+
     #[test]
     fn the_optical_size_of_a_stretch_follows_every_span_over_it() {
         let size = |size| Partial { size: Some(size), ..Partial::default() };
@@ -308,7 +416,7 @@ mod tests {
         let none = Partial { font_optical_sizing: Some(OpticalSizing::None), ..Partial::default() };
         // The size is one span's and the weight another's where both lie,
         // and a span that states neither cuts nothing.
-        let italic = Partial { italic: Some(true), ..Partial::default() };
+        let italic = Partial { font_style: Some(crate::FontStyle::Italic), ..Partial::default() };
         let spans = vec![(0..6, size(30.0)), (4..8, weight), (5..6, italic), (8..10, none)];
         assert_eq!(
             set(&paragraph("", spans)),

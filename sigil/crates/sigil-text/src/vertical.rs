@@ -10,11 +10,12 @@
 
 use icu_properties::CodePointMapData;
 use icu_properties::props::VerticalOrientation;
-use sigil_picture::kurbo::{Affine, Rect};
+use sigil_picture::kurbo::Affine;
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
-use crate::{Layout, Paragraph, Run};
+use crate::raising::Raises;
+use crate::{Fonts, Layout, Paragraph, Run, synthesis};
 
 /// Which way lines run and stack. The names are those of the CSS
 /// `writing-mode` property.
@@ -37,17 +38,20 @@ impl WritingMode {
 }
 
 /// What a face says about the glyphs of one run.
-struct Face<'a> {
+pub(crate) struct RunFace<'a> {
     font: Option<FontRef<'a>>,
     size: f32,
+    /// How wide its glyphs are drawn, as a ratio of what it has.
+    scale: f32,
     coords: Vec<NormalizedCoord>,
 }
 
-impl<'a> Face<'a> {
-    fn of(run: &'a Run) -> Self {
+impl<'a> RunFace<'a> {
+    pub(crate) fn of(run: &'a Run) -> Self {
         Self {
             font: FontRef::from_index(run.glyphs.font.data.as_ref(), run.glyphs.font.index).ok(),
             size: run.glyphs.size,
+            scale: run.glyphs.glyph_transform.as_ref().map_or(1.0, |drawn| drawn.as_coeffs()[0].hypot(drawn.as_coeffs()[1]) as f32),
             coords: run.glyphs.coords.iter().map(|bits| NormalizedCoord::from_bits(*bits)).collect(),
         }
     }
@@ -61,33 +65,52 @@ impl<'a> Face<'a> {
         if orientation != VerticalOrientation::TransformedRotated {
             return None;
         }
-        let font = self.font.as_ref()?;
-        let plain = font.charmap().map(character)?;
-        if plain.to_u32() != glyph {
-            return None;
-        }
-        font.glyph_metrics(Size::new(self.size), LocationRef::new(&self.coords)).advance_width(plain)
+        let plain = self.font.as_ref()?.charmap().map(character)?;
+        if plain.to_u32() == glyph { self.advance(glyph) } else { None }
+    }
+
+    /// How far a glyph advances across by the face alone, with no spacing and no
+    /// kerning, as wide as it is drawn.
+    pub(crate) fn advance(&self, glyph: u32) -> Option<f32> {
+        let metrics = self.font.as_ref()?.glyph_metrics(Size::new(self.size), LocationRef::new(&self.coords));
+        metrics.advance_width(glyph.into()).map(|across| across * self.scale)
     }
 }
 
 impl Layout {
     /// The layout of `paragraph` stood on end: its lines as columns that
     /// stack from the right, or from the left where its mode is
-    /// [`WritingMode::VerticalLr`].
-    pub(crate) fn upend(self, paragraph: &Paragraph) -> Layout {
+    /// [`WritingMode::VerticalLr`]. The right is as far `across` as is said, or
+    /// as the columns reach.
+    pub(crate) fn upend(self, paragraph: &Paragraph, across: Option<f32>, fonts: &mut Fonts) -> Layout {
         let text = paragraph.text.as_str();
-        let across = self.height;
+        // What is raised in a column that characters stand in the middle of,
+        // and how much wider each has to be on both sides for it.
+        let (context, scratch) = (&mut fonts.context, &mut fonts.scratch);
+        let raises = if paragraph.stands() { paragraph.raises(context, scratch) } else { Raises::default() };
+        let boxes = paragraph.raised_boxes(&raises, context, scratch);
+        let opened: Vec<f32> = self
+            .lines
+            .iter()
+            // One that was set into a flow was given that room there.
+            .map(|line| (raises.over(&line.text, line.bottom - line.top) - line.kept.0.min(line.kept.1)).max(0.0))
+            .collect();
+        let across = across.unwrap_or(self.height) + 2.0 * opened.iter().sum::<f32>();
+        let mut before = 0.0;
         let quarter = Affine::new([0.0, 1.0, -1.0, 0.0, 0.0, 0.0]);
         // Where a line's left edge and its baseline go across the page.
         let columns: Vec<(f32, f32, f32)> = self
             .lines
             .iter()
-            .map(|line| {
+            .zip(&opened)
+            .map(|(line, opened)| {
+                let (top, bottom) = (line.top + before, line.bottom + before + 2.0 * opened);
+                before += 2.0 * opened;
                 let left = match paragraph.writing_mode {
-                    WritingMode::VerticalLr => line.top,
-                    _ => across - line.bottom,
+                    WritingMode::VerticalLr => top,
+                    _ => across - bottom,
                 };
-                (left, left + line.bottom - line.baseline, left + (line.bottom - line.top) / 2.0)
+                (left, left + opened + line.bottom - line.baseline, left + (bottom - top) / 2.0)
             })
             .collect();
 
@@ -97,7 +120,7 @@ impl Layout {
                 continue;
             };
             let across_baseline = self.lines[run.line].baseline;
-            let face = Face::of(run);
+            let face = RunFace::of(run);
             // How far across a glyph advances when it lies on its side in
             // a run that stands, and `None` for one that stands.
             let lying: Vec<Option<f32>> = run
@@ -115,7 +138,6 @@ impl Layout {
             let stands = |index: usize| run.upright.is_some() && lying[index].is_none();
 
             let mut from = 0;
-            let mut first = true;
             while from < run.glyphs.glyphs.len() {
                 let upright = stands(from);
                 let to = from + (from..run.glyphs.glyphs.len()).take_while(|index| stands(*index) == upright).count();
@@ -125,43 +147,34 @@ impl Layout {
                     text: run.text[from..to].to_vec(),
                     advances: run.advances[from..to].to_vec(),
                     starts: Some(starts[from..to].to_vec()),
-                    decorations: Vec::new(),
                     colored_by: run.colored_by,
                     upright: None,
                 };
                 part.glyphs.glyphs = (from..to)
                     .map(|index| {
                         let glyph = &run.glyphs.glyphs[index];
+                        let raise = raises.at(run.text[index]);
                         let (x, y) = match (&run.upright, lying[index]) {
                             // Where the face puts it, from the column's
                             // middle and the point the glyph starts at.
-                            (Some(offsets), None) => (middle + offsets[index].0, glyph.x + offsets[index].1),
+                            (Some(offsets), None) => {
+                                let (left, down) = offsets[index];
+                                let slanted = synthesis::leaning_about(run, down - run.glyphs.size / 2.0);
+                                (middle + left + slanted, glyph.x + down)
+                            }
                             // On its side in the room it was given down
                             // the column, centred in it.
                             (Some(_), Some(across)) => (baseline, glyph.x + (run.advances[index] - across) / 2.0),
                             (None, _) => (baseline - (glyph.y - across_baseline), glyph.x),
                         };
-                        sigil_picture::Glyph { id: glyph.id, x, y }
+                        sigil_picture::Glyph { id: glyph.id, x: x + raise, y }
                     })
                     .collect();
                 if !upright {
-                    part.glyphs.glyph_transform = Some(match run.glyphs.glyph_transform {
-                        Some(slant) => quarter * slant,
-                        None => quarter,
+                    part.glyphs.glyph_transform = Some(match &run.glyphs.glyph_transform {
+                        Some(slant) => Box::new(quarter * **slant),
+                        None => quarter.into(),
                     });
-                }
-                if first {
-                    // A bar under a line lies to the left of a column.
-                    part.decorations = run
-                        .decorations
-                        .iter()
-                        .map(|(bar, color)| {
-                            let near = f64::from(baseline) - (bar.y1 - f64::from(across_baseline));
-                            let far = f64::from(baseline) - (bar.y0 - f64::from(across_baseline));
-                            (Rect::new(near, bar.x0, far, bar.x1), *color)
-                        })
-                        .collect();
-                    first = false;
                 }
                 runs.push(part);
                 from = to;
@@ -173,25 +186,30 @@ impl Layout {
             .iter()
             .filter_map(|placed| {
                 let (left, _, middle) = *columns.get(placed.line)?;
-                let align = paragraph.inline_boxes.get(placed.index)?.vertical_align;
+                let align = boxes.get(placed.index)?.vertical_align;
                 let middle = paragraph.stands().then_some(middle);
-                Some(placed.upend(align, left, middle, self.lines[placed.line].bottom))
+                let line = placed.line;
+                Some(placed.upend(align, left + opened[line], middle, self.lines[line].bottom))
             })
             .collect();
         let lines = self
             .lines
             .iter()
-            .zip(&columns)
-            .map(|(line, (left, baseline, _))| crate::Line {
+            .zip(columns.iter().zip(&opened))
+            .map(|(line, ((left, baseline, middle), opened))| crate::Line {
                 text: line.text.clone(),
                 baseline: *baseline,
                 top: line.left,
                 bottom: line.left + line.width,
                 left: *left,
-                width: line.bottom - line.top,
+                width: line.bottom - line.top + 2.0 * opened,
                 ascent: line.ascent,
                 descent: line.descent,
+                middle: *middle,
+                reach: line.reach,
+                kept: line.kept,
                 hung: line.hung,
+                inset: line.inset,
             })
             .collect::<Vec<_>>();
         Layout {
@@ -199,6 +217,12 @@ impl Layout {
             height: lines.iter().map(|line| line.bottom).fold(0.0, f32::max),
             lines,
             runs,
+            decorations: Vec::new(),
+            annotations: Vec::new(),
+            bases: self.bases,
+            led: self.led,
+            right_to_left: self.right_to_left,
+            initials: self.initials,
             boxes,
             overflow: self.overflow,
             vertical: true,
@@ -213,7 +237,7 @@ mod tests {
     use sigil_picture::kurbo::Shape;
 
     use super::*;
-    use crate::{Fonts, LineHeight, Style};
+    use crate::{Fonts, LineHeight, Style, TextAutospace};
 
     /// A face of Latin letters that advance 0.6 em and one of a Han
     /// character and a kana that advance a whole em.
@@ -221,19 +245,28 @@ mod tests {
         crate::testing::fonts()
     }
 
-    fn set(text: &str, mode: WritingMode) -> Layout {
-        let style = Style {
+    fn style() -> Style {
+        Style {
             family: crate::testing::HAN_THEN_SANS.into(),
             size: 10.0,
             line_height: LineHeight::Multiple(2.0),
+            text_autospace: TextAutospace::NONE,
             ..Style::default()
-        };
+        }
+    }
+
+    fn set(text: &str, mode: WritingMode) -> Layout {
         Paragraph {
             width: Some(25.0),
             writing_mode: mode,
-            ..Paragraph::new(text, style)
+            ..Paragraph::new(text, style())
         }
         .layout(&mut fonts())
+    }
+
+    /// `text` in one column.
+    fn set_wide(text: &str, mode: WritingMode) -> Layout {
+        Paragraph { writing_mode: mode, ..Paragraph::new(text, style()) }.layout(&mut fonts())
     }
 
     #[test]
@@ -275,5 +308,79 @@ mod tests {
         let lying = set("b", WritingMode::VerticalRl).outline().bounding_box();
         assert!((upright.width() - lying.height()).abs() < 0.01);
         assert!((upright.height() - lying.width()).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_character_that_stands_and_is_slanted_stays_in_the_middle_of_its_column() {
+        use crate::{FontStyle, TextCombineUpright, TextOrientation};
+
+        let ink = |text: &str, style: Style| {
+            let layout = Paragraph { writing_mode: WritingMode::VerticalRl, ..Paragraph::new(text, style) }.layout(&mut fonts());
+            (layout.outline().bounding_box(), layout.width)
+        };
+        let large = || Style { size: 100.0, line_height: LineHeight::Multiple(1.0), ..style() };
+        let standing = Style { text_orientation: TextOrientation::Upright, ..large() };
+        let combined = Style { text_combine_upright: TextCombineUpright::All, ..large() };
+        let narrow = Style { horizontal_scale: 0.5, ..large() };
+        // A letter's ink is not as high as the square its face has it in.
+        for (text, style, off) in [("中", large(), 1.0), ("あ", large(), 1.0), ("中", narrow, 1.0), ("H", standing, 2.0), ("nn", combined, 3.0)] {
+            let (upright, _) = ink(text, style.clone());
+            for font_style in [FontStyle::Italic, FontStyle::Oblique(-20.0)] {
+                let (slanted, width) = ink(text, Style { font_style, ..style.clone() });
+                assert!(slanted.width() > upright.width() + 5.0, "{text} {slanted:?}");
+                let away = slanted.center().x - upright.center().x;
+                assert!(away.abs() < off, "{text} {font_style:?} is {away} off in a column of {width}");
+                assert_eq!((slanted.y0, slanted.y1), (upright.y0, upright.y1));
+            }
+        }
+    }
+
+    #[test]
+    fn characters_that_stand_and_are_read_from_the_right_come_last_first() {
+        for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
+            // Each letter before or after the two emoji has the text read
+            // from the right.
+            for (text, first, second, letter) in
+                [("\u{1F642}\u{1F642}\u{0629}", 0, 4, 8), ("\u{05DD}\u{1F642}\u{1F642}", 2, 6, 0)]
+            {
+                let layout = set_wide(text, mode);
+                let glyphs = layout.glyphs();
+                assert_eq!(glyphs.len(), 3, "{text:?}");
+                let at = |byte: usize| *glyphs.iter().find(|glyph| glyph.text == byte).expect("a glyph of the character");
+                let (first, second, letter) = (at(first), at(second), at(letter));
+                assert_eq!(first.x, second.x);
+                assert!((first.y - second.y - 10.0).abs() < 0.01, "{text:?}: {} and {}", first.y, second.y);
+                // What is read later stands higher, the letter too.
+                assert_eq!(letter.y < second.y, letter.text > second.text, "{text:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_character_that_stands_is_set_when_it_is_read_from_the_right() {
+        let texts = [
+            "©©\u{0629}",
+            "©©\u{05DD}",
+            "\u{05D0}±±\u{05DD}",
+            "\u{0629}①②",
+            "\u{0629}©\u{FE0F}",
+            "\u{0629}\u{2764}\u{FE0F}\u{2764}\u{FE0F}",
+            "\u{202E}中中",
+        ];
+        for text in texts {
+            for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
+                let layout = set_wide(text, mode);
+                let mut set: Vec<usize> = layout.glyphs().iter().map(|glyph| glyph.text).collect();
+                set.sort_unstable();
+                set.dedup();
+                let visible = |c: char| !matches!(c, '\u{FE0F}' | '\u{202E}');
+                let characters: Vec<usize> =
+                    text.char_indices().filter(|&(_, c)| visible(c)).map(|(byte, _)| byte).collect();
+                assert!(characters.iter().all(|byte| set.contains(byte)), "{text:?}: {set:?}");
+                // Broken after every character, it is set too.
+                let broken = Paragraph { width: Some(1.0), writing_mode: mode, ..Paragraph::new(text, style()) };
+                assert!(!broken.layout(&mut fonts()).lines.is_empty());
+            }
+        }
     }
 }

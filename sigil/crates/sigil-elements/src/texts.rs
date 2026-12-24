@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -18,6 +18,8 @@ struct Held {
     extent: Option<f32>,
     /// The extent [`Texts::compute`] last answered for the leaf.
     answered: Option<f32>,
+    /// The [`Fonts::revision`] the leaf was last laid out by.
+    revision: u64,
 }
 
 /// The texts of the leaves of one tree of boxes, by the number each leaf's
@@ -41,7 +43,8 @@ impl Texts {
     /// `fonts`. The leaf starts anew: the next layout that lays it out
     /// answers the extent it is laid out at.
     pub fn hold(&mut self, content: u64, text: Arc<Mutex<Text>>, fonts: Rc<RefCell<Fonts>>) {
-        self.held.insert(content, Held { text, fonts, extent: None, answered: None });
+        let revision = fonts.try_borrow().map_or(0, |fonts| fonts.revision());
+        self.held.insert(content, Held { text, fonts, extent: None, answered: None, revision });
     }
 
     /// Lets go of a leaf's text, if one is held: the leaf is the caller's
@@ -56,6 +59,21 @@ impl Texts {
         self.held.values().any(|held| held.fonts.try_borrow_mut().is_err())
     }
 
+    /// Has each leaf whose fonts have had one registered since start anew.
+    fn refresh(&mut self, boxes: &mut Boxes) {
+        let mut stale = HashSet::new();
+        for (content, held) in &mut self.held {
+            let revision = held.fonts.try_borrow().map_or(held.revision, |fonts| fonts.revision());
+            if held.revision != revision {
+                (held.revision, held.extent, held.answered) = (revision, None, None);
+                stale.insert(*content);
+            }
+        }
+        if !stale.is_empty() {
+            boxes.mark_contents(|content| stale.contains(&content));
+        }
+    }
+
     /// Lays out the box numbered `root`, as its id converts to, in the way
     /// [`Boxes::compute`] does, measuring each leaf a
     /// text is held for and asking `other` only for the rest.
@@ -65,6 +83,9 @@ impl Texts {
     /// leaf's content was laid out in is, or for text in columns how tall,
     /// before the leaf's edges are rounded to whole units. Set at that
     /// length a text has the lines its box was made for.
+    ///
+    /// A leaf whose fonts have had one registered since the last layout is
+    /// measured anew and answered again, whether or not its length is another.
     ///
     /// The fonts of a text are borrowed only while it is being set, so
     /// `other` may set text in them. Fonts that are setting another text
@@ -79,6 +100,7 @@ impl Texts {
         height: Option<f32>,
         mut other: impl FnMut(u64, (Option<f32>, Option<f32>), (Extent, Extent)) -> (f32, f32),
     ) -> Result<Vec<(u64, f32)>> {
+        self.refresh(boxes);
         let mut laid_out = Vec::new();
         let mut busy = false;
         boxes.compute(root.into(), width, height, |content, known, offered| {
