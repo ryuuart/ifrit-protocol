@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use pyo3::create_exception;
 use pyo3::exceptions::{PyFileNotFoundError, PyOSError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use sigil_compositor::Gpu;
@@ -7,6 +8,13 @@ use sigil_video::{Error, Moments, Settings};
 
 use crate::device::{Device, Texture};
 use crate::picture::Image;
+
+create_exception!(
+    sigil._native,
+    MissingProgramError,
+    PyRuntimeError,
+    "A video is of a kind that one of FFmpeg's programs reads or writes, and it could not be started."
+);
 
 /// A failure of the video crate as the exception a caller of Python's own
 /// would expect: a file that is not there, one that cannot be written, a
@@ -23,6 +31,7 @@ fn raised(problem: Error) -> PyErr {
         | Error::UnknownExtension { .. }
         | Error::Unfit { .. }
         | Error::WrongFrame { .. } => PyValueError::new_err(message),
+        Error::MissingProgram { .. } => MissingProgramError::new_err(message),
         _ => PyRuntimeError::new_err(message),
     }
 }
@@ -200,6 +209,12 @@ impl VideoWriter {
         let settings = Settings::new(width, height, (frames, seconds));
         let writer = py.detach(|| sigil_video::Writer::create(&path, &settings)).map_err(raised)?;
         Ok(Self { writer: Some(writer) })
+    }
+
+    /// Whether the name of `path` says a kind of video that is written.
+    #[staticmethod]
+    fn knows(path: PathBuf) -> bool {
+        sigil_video::Writer::knows(path)
     }
 
     /// Writes an image as the next frame.

@@ -3350,12 +3350,14 @@ one that is no video a `ValueError`.
 `sigil.video.save(frames, path, fps=60)` writes images, or the frames
 of a sketch, one after another as one file, and what the path's name ends
 in says which kind: `.mp4`, `.mov` with alpha, `.webm` with alpha, `.gif`.
-Every frame is the size of the first. A sketch is written by drawing it at
-one time after another:
+Every frame is the size of the first; `size=(width, height)` says it ahead,
+so that what cannot be written is refused before the first frame is made.
+A sketch as it is becomes a video with `sigil.render_video`, and `save`
+takes its frames where something is to be done with them on the way:
 
 ```python
 session = Session(Plays)
-save((session.frame(index / 30).draw("device") for index in range(90)), "plays.mp4", fps=30)
+save((frame.draw("device") for frame in session.frames(90) if frame.index % 2 == 0), "plays.mp4", fps=30)
 ```
 
 Limits: sound is neither read nor written. Of more than eight times of one
@@ -4467,6 +4469,7 @@ import sigil
 
 image = sigil.render("sketches/plaque.py", time=2.0)       # a still
 sigil.io.save(image, "plaque.png")
+sigil.render_video("sketches/shadow_play.py", "shadows.mp4", frames=60)   # its first second, as a video
 
 session = sigil.Session(sigil.load("sketches/bounce.py"))
 frame = session.run_to(1.5)                               # a Frame: what the makers made, composed
@@ -4488,6 +4491,30 @@ the first time they are asked for; off it, its pixels and no texture.
 | `live` | the device if there is one, else the fast CPU route | showing frames as they come |
 
 `sigil.has_device()` says whether the machine has a graphics device.
+
+**A sketch as a video.** `sigil.render_video(sketch, path)`, and at the
+command line `sigil render SKETCH -o hello.mp4`, writes the sketch's own
+`duration` at its own `fps`, each frame the sketch at exactly its time
+however long it takes to draw. `frames=` says how many instead, which a
+sketch that states no `duration` needs, `fps=` how many a second, `time`
+where on the sketch's clock the first stands, and `progress_callback=` is a
+function called after each with how many are written and of how many. The
+command has the same words as flags, and on a terminal shows the count
+while it writes. What the name ends in says the kind of file:
+
+| Name | Coding | Where the sketch is clear |
+| --- | --- | --- |
+| `.mp4` | H.264; an even number of pixels each way | black |
+| `.mov` | ProRes 4444, large, for editing | kept |
+| `.webm` | VP9, written by the program `ffmpeg` | kept |
+| `.gif` | 256 colours a frame, at most 50 frames a second, written by `ffmpeg` | kept as seen or not |
+
+A colour other than black is one the sketch draws, as its outermost
+element's `background` or with `canvas.clear(color)`. A size, a rate or a path that cannot serve, and a missing
+`ffmpeg`, are refused before the sketch runs. Where the machine has a
+graphics device every frame is drawn on it unless the target is `cpu`, and
+in an `.mp4` or a `.mov` on a Mac goes from there into the file without
+being read back.
 
 Describing a frame makes many short-lived objects, and Python's garbage
 collector would stop in the middle of one to walk them and find nothing.
@@ -4639,7 +4666,7 @@ numbers.
 ## The command line
 
 ```
-python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]
+python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still, or a video as OUT ends
                               [--target auto|cpu|device] [--frames N] [--fps F] [--transcript]
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
                               [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
@@ -4652,7 +4679,9 @@ python -m sigil plates PATHS... [--dir DIR] [--update]
 python -m sigil info
 ```
 
-`SKETCH` is a file, a folder holding a file of its own name, or the name
+`render` writes a still, with `--frames` that many numbered ones, and where
+`OUT` ends in `.mp4`, `.mov`, `.webm` or `.gif` a video. `SKETCH` is a file,
+a folder holding a file of its own name, or the name
 of a sketch the sketchbook keeps. `new` with no name makes one from
 today's date, and `list` gives each sketch's name, when it last changed
 and the first line of its docstring. `info` also says whether the page

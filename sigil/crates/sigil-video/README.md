@@ -48,7 +48,7 @@ let written = writer.finish()?;
   either end of the file is shown. It knows no file and no device,
   and `Video` does not know it: a caller asks for the time it says.
 - **`Writer`** is a file being written. It is made from a path, whose name
-  says the kind of file, and **`Settings`**: the size, the frame rate as a
+  says the kind of file (`Writer::knows` tells whether it does), and **`Settings`**: the size, the frame rate as a
   fraction, and where the usual does not do a **`Coding`**, whether alpha
   is kept and a bit rate. `write_frame` takes a texture, `write_pixels`
   bytes, and `finish` closes the file and answers with a **`Written`**: how

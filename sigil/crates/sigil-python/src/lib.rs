@@ -48,7 +48,7 @@ mod _native {
     #[pymodule_export]
     use crate::text::{Flow, Fonts, Paragraph, TextLayout, hyphenate};
     #[pymodule_export]
-    use crate::video::{Playback, Video, VideoWriter};
+    use crate::video::{MissingProgramError, Playback, Video, VideoWriter};
     #[pymodule_export]
     use crate::world::{Instances, Triangles, World};
 }

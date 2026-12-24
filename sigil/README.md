@@ -440,6 +440,7 @@ run by its path:
 
 ```sh
 .venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
+.venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.mp4   # its duration, as a video
 .venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
 hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window
@@ -607,6 +608,5 @@ and drops their machinery:
   the publication.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
-- Audio and capture devices are not adapted yet. A sketch's frames are
-  written as a video by a line of Python, `sigil.video.save`, and no
-  command does it.
+- Audio and capture devices are not adapted yet, and a video written of a
+  sketch has no sound.

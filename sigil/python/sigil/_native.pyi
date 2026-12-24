@@ -946,12 +946,19 @@ class Playback:
     def set_looping(self, clock: float, looping: bool) -> None:
         """Whether it comes round at its ends from `clock` on."""
 
+class MissingProgramError(RuntimeError):
+    """A video is of a kind that one of FFmpeg's programs reads or writes, and it could not be started."""
+
 @final
 class VideoWriter:
     """A video file being written, frame after frame. Let go before it is
     finished it leaves no file.
     """
     def __new__(cls, path: str | PathLike[str], width: int, height: int, frames: int, seconds: int) -> VideoWriter: ...
+    @staticmethod
+    def knows(path: str | PathLike[str]) -> bool:
+        """Whether the name of `path` says a kind of video that is written."""
+
     def write_image(self, image: Image) -> None:
         """Writes an image as the next frame."""
 

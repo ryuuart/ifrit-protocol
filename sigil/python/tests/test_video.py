@@ -357,6 +357,11 @@ def test_a_save_that_fails_leaves_what_was_there(tmp_path):
             save(pictures, path, fps=30)
         gc.collect()
         assert path.read_bytes() == before and [file.name for file in tmp_path.iterdir()] == ["clip.mp4"]
+    # Told the size, it refuses what cannot be written before it asks for a frame.
+    with pytest.raises(ValueError, match="both sides are even"):
+        save(breaks(), path, size=(33, 32))
+    with pytest.raises(ValueError, match="given no frame"):
+        save([], path, size=(64, 48))
     with pytest.raises(ValueError, match="it ends in one of .mp4, .mov, .webm, .gif"):
         save(frames(1), tmp_path / "clip.avi")
     with pytest.raises(ValueError, match="fps"):

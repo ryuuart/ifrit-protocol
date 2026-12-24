@@ -4,7 +4,7 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 
 use crate::closing::Closing;
-use crate::coding::Plan;
+use crate::coding::{Container, Plan};
 use crate::deliver::Deliver;
 use crate::encoder::{Encoder, Intake, Picture};
 use crate::unfinished::Unfinished;
@@ -98,6 +98,12 @@ pub struct Writer {
 }
 
 impl Writer {
+    /// Whether the name of `path` says a kind of file that is written, for
+    /// a caller that writes other files too.
+    pub fn knows(path: impl AsRef<Path>) -> bool {
+        Container::of(path.as_ref()).is_ok()
+    }
+
     /// Begins a video at `path`, whose name says what kind of file it is:
     /// it ends in `.mp4`, `.mov`, `.webm` or `.gif`. What cannot be written
     /// there, or not as `settings` ask, is refused here.

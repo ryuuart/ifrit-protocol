@@ -239,7 +239,7 @@ class _Drawn(Protocol):
 
 
 def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str | os.PathLike[str], *,
-         fps: float = 60.0) -> None:
+         fps: float = 60.0, size: tuple[int, int] | None = None) -> None:
     """Writes frames, one after another, as the video file ``path``, ``fps`` of them a second.
 
     Each is an image or a frame of a sketch as it was drawn, and all are
@@ -247,7 +247,11 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
     long video is never held whole::
 
         session = Session(Hello)
-        save((session.frame(index / 30).draw("device") for index in range(90)), "hello.mp4", fps=30)
+        save((frame.draw("device") for frame in session.frames(90)), "hello.mp4", fps=60)
+
+    :func:`sigil.render_video` does that for a sketch. ``size``, in pixels,
+    says ahead how large the frames are, so that what cannot be written is
+    refused before the first is asked for.
 
     What the name ends in says the kind of file: ``.mp4`` (H.264, which
     keeps no alpha and takes a width and a height that are even), ``.mov``
@@ -261,18 +265,25 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
     rate = Fraction(fps).limit_denominator(1001)
     if not rate:
         raise ValueError(f"'fps' takes more than 0 frames a second, not {fps:g}")
-    writer = None
+    path = os.fspath(path)
+
+    def begun(width: int, height: int) -> _native.VideoWriter:
+        return _native.VideoWriter(path, width, height, rate.numerator, rate.denominator)
+
+    writer = None if size is None else begun(*size)
+    given = False
     for frame in frames:
         # A frame of a sketch drawn without a device has no texture.
         held = getattr(frame, "texture", frame) or frame.image()
         if not isinstance(held, (_native.Image, _native.Texture)):
             raise TypeError(f"a video is saved from images, or from frames as Frame.draw draws them, not {frame!r}")
         if writer is None:
-            writer = _native.VideoWriter(os.fspath(path), held.width, held.height, rate.numerator, rate.denominator)
+            writer = begun(held.width, held.height)
         if isinstance(held, _native.Image):
             writer.write_image(held)
         else:
             writer.write_texture(held)
-    if writer is None:
-        raise ValueError(f"the video '{os.fspath(path)}' was given no frame to save")
+        given = True
+    if writer is None or not given:
+        raise ValueError(f"the video '{path}' was given no frame to save")
     writer.finish()
