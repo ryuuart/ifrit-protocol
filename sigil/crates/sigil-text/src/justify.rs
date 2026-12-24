@@ -23,7 +23,8 @@ pub enum TextJustify {
     /// Nowhere: the line starts where it would were it not justified.
     None,
     InterWord,
-    /// Between one character and the next, a space being one of them.
+    /// Between one character and the next, a space being one of them, but
+    /// for two of a script whose letters join, such as Arabic.
     InterCharacter,
 }
 
@@ -37,7 +38,9 @@ impl TextJustify {
             Self::Auto => {
                 left.is_some_and(is_separator) || [left, right].into_iter().flatten().any(unicode::is_ideographic)
             }
-            Self::InterCharacter => true,
+            // Room between two letters that join would part them, and between
+            // some letters of a word and not others would say they are two.
+            Self::InterCharacter => ![left, right].iter().all(|beside| beside.is_some_and(unicode::is_cursive)),
         }
     }
 }
@@ -324,6 +327,38 @@ mod tests {
             }
             assert_eq!(layout.lines[0].width, 80.0);
         }
+    }
+
+    #[test]
+    fn letters_that_join_are_not_parted() {
+        // Two words of Arabic letters, some of which join the next and some
+        // not, and then a word of Latin ones.
+        let text = "\u{645}\u{631}\u{62d}\u{628}\u{627} \u{628}\u{643}\u{645} abc";
+        let own = Paragraph { text_align_last: Some(Align::Justify), ..paragraph(text, 200.0) };
+        let rest = set(&Paragraph { text_justify: TextJustify::None, ..own.clone() });
+        let layout = set(&own);
+        assert_eq!((layout.lines.len(), layout.lines[0].width), (1, 200.0));
+        assert!(rest.lines[0].width < 150.0);
+        // How far each glyph is from the one before it of its word.
+        let steps = |layout: &Layout, word: usize| -> Vec<f32> {
+            let places: Vec<f32> = layout.glyphs().iter().filter(|glyph| glyph.word == word).map(|glyph| glyph.x).collect();
+            places.windows(2).map(|pair| pair[1] - pair[0]).collect()
+        };
+        for word in [0, 1] {
+            let (opened, at_rest) = (steps(&layout, word), steps(&rest, word));
+            assert!(opened.len() > 2);
+            // The space after a word is of the word, and may stand off it.
+            let letters = |steps: &[f32]| steps.iter().rev().take(steps.len() - 1).copied().collect::<Vec<_>>();
+            for (opened, at_rest) in letters(&opened).iter().zip(letters(&at_rest)) {
+                assert!((opened - at_rest).abs() < 0.01, "{word}: {opened} and {at_rest}");
+            }
+        }
+        assert!(steps(&layout, 2)[0] > steps(&rest, 2)[0] + 1.0);
+        // One word that joins has nowhere to open, and starts at its side.
+        let alone = Paragraph { text: "\u{628}\u{643}\u{645}".into(), ..own };
+        let layout = set(&alone);
+        let (left, width) = (layout.lines[0].left, layout.lines[0].width);
+        assert!(width < 100.0 && (left + width - 200.0).abs() < 0.01, "{left} {width}");
     }
 
     #[test]

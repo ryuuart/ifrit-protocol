@@ -4,7 +4,8 @@
 //! line. Positions are byte offsets into the text.
 
 use icu_properties::CodePointMapData;
-use icu_properties::props::{GeneralCategory, LineBreak, VerticalOrientation};
+use icu_properties::props::{GeneralCategory, LineBreak, Script, VerticalOrientation};
+use icu_properties::script::ScriptWithExtensions;
 use icu_segmenter::options::LineBreakOptions;
 use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 
@@ -73,6 +74,24 @@ pub(crate) fn is_ideographic(character: char) -> bool {
             | '\u{1AFF0}'..='\u{1B16F}'
             | '\u{20000}'..='\u{3FFFD}'
     )
+}
+
+/// Whether a character is of a script whose letters join, so that room
+/// between two would part them, by the CSS list of cursive scripts. The marks
+/// and the digits such a script has of its own are of it.
+pub(crate) fn is_cursive(character: char) -> bool {
+    const CURSIVE: [Script; 7] = [
+        Script::Arabic,
+        Script::HanifiRohingya,
+        Script::Mandaic,
+        Script::Mongolian,
+        Script::Nko,
+        Script::PhagsPa,
+        Script::Syriac,
+    ];
+    let scripts = ScriptWithExtensions::new();
+    // No character below them is of any.
+    character >= '\u{300}' && CURSIVE.into_iter().any(|script| scripts.has_script(character, script))
 }
 
 /// Whether a character is white space that separates words: the space
@@ -156,6 +175,17 @@ mod tests {
         }
         for character in ['a', '(', '한', 'ㄱ', ' ', '\u{2014}', '\u{1F642}', '\u{FFFC}'] {
             assert!(!is_ideographic(character), "{character}");
+        }
+    }
+
+    #[test]
+    fn a_script_whose_letters_join_has_its_marks_and_digits_too() {
+        // Two letters, one that lengthens a join, a mark and a digit.
+        for character in ['\u{628}', '\u{712}', '\u{640}', '\u{64B}', '\u{660}'] {
+            assert!(is_cursive(character), "{character:?}");
+        }
+        for character in ['a', ' ', '1', '\u{5D0}', '中', '\u{301}'] {
+            assert!(!is_cursive(character), "{character:?}");
         }
     }
 

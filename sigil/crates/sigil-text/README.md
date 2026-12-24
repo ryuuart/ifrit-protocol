@@ -290,9 +290,10 @@ between words, it opens there and on either side of each such character
 alike, which is done here once the lines are broken: a Latin word among them
 keeps its letters together. `TextJustify::InterWord` opens between words and
 nowhere else, `TextJustify::InterCharacter` between one cluster or box and
-the next, and `TextJustify::None` opens none. A
-mark stays with its letter, and a line read from the right reaches both edges
-as one read from the left does. A line's `width` takes in what justifying it
+the next, and `TextJustify::None` opens none. Nothing opens between two
+characters of a script whose letters join, such as Arabic, so a line that is
+one word of it stays as wide as it is. A mark stays with its letter, and a
+line read from the right reaches both edges as one read from the left does. A line's `width` takes in what justifying it
 opened.
 
 A `LineHeight` is a multiple of the size, a length or `Normal`, what the
@@ -398,8 +399,8 @@ crate's `src/installed.rs`.
 - Where a span lays Han characters or kana on their side in a column
   (`TextOrientation::Sideways`), a justified column opens none of the places
   between two of them.
-- Justifying between characters parts the letters of a script that joins
-  them, such as Arabic, and draws no longer join.
+- A line of a script whose letters join is opened between its words alone:
+  none of its joins is drawn longer.
 - Vertical text with two emoji beside one another and a right-to-left letter
   before or after them panics in the fork of Parley this workspace pins, in
   its `shape/shaped_text.rs`, and Python sees a `PanicException`. It was meant
