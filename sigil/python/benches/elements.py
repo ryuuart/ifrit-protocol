@@ -30,6 +30,11 @@ and ``a child out`` write the signal that a computed among the page's rows
 reads, which mounts one box after them or lets it go; ``one row by its own
 signal`` the signal of one record of the list, each a computed of its own;
 and ``a list cleared`` empties the signal of a list that holds every record.
+``a stylesheet changes`` writes the signal that the stylesheet of one card
+follows, which lays a second set of rules over it or takes it away; ``the
+page's stylesheet changes`` that of an element round every card; and ``the
+page's colour on its way`` is every frame of a change of that element's
+colour, which each text takes from it.
 ``a row in``, ``a row out`` and ``a row changed`` write the signal of a list
 shown by ``each``, of marks beside the cards or of the records, with one item
 more in its middle, one less, or another in place of one; ``each in a draw``
@@ -256,6 +261,32 @@ def a_row(around, component, count):
             "a row changed": case(lambda number: [*items[:middle], (middle, 1 + number % 199), *items[middle + 1:]])}
 
 
+DIMMED = [rule(":root", background="#101418", color="#7d8894"), rule(".title", color="#9fb0c0")]
+
+
+def a_stylesheet(around):
+    """A case that lays a second set of rules over what ``around`` gives the stylesheet to, or takes it away, in turn."""
+    dimmed = signal(False)
+    return described_once(around([computed(lambda: DIMMED if dimmed() else None)]),
+                          lambda number: dimmed.set(number % 2 == 1))
+
+
+def a_colour_on_its_way(rows, columns):
+    """A case in which the colour of an element round every card is on its way to another in every frame."""
+    ends = signal("#e6edf3")
+    page = [box(cards(rows, columns), color=ends, transition="color 1000s linear", gap=8)]
+
+    def case(number, first):
+        if number == 0:
+            ends.set("#e6edf3")
+            return page
+        ends.set("#ff7b72")
+        case.tree.update(number / 60)
+    # The tree of the case, which it is handed before each frame.
+    case.rested = lambda tree: setattr(case, "tree", tree)
+    return case
+
+
 def mark(item):
     line, number = item
     return box(height=2, width=20 + line, background=ink(number))
@@ -316,6 +347,9 @@ def cases(scene, rows, columns):
         "a child in": a_child(scene, rows, columns, True),
         "a child out": a_child(scene, rows, columns, False),
         **a_row(lambda listed: [*cards(rows, columns), box(listed, key="marks")], mark, rows),
+        "a stylesheet changes": a_stylesheet(lambda sheet: cards(rows, columns, first={"stylesheet": sheet})),
+        "the page's stylesheet changes": a_stylesheet(lambda sheet: [box(cards(rows, columns), gap=8, stylesheet=sheet)]),
+        "the page's colour on its way": a_colour_on_its_way(rows, columns),
         "an offset": lambda number, first: setattr(first, "offset", (1 + number % 5, 0.0)),
         "each in turn": lambda number, first: in_turn(first, number % (rows * columns)).set(background=ink(number)),
     }
