@@ -224,8 +224,15 @@ when it asks whether the line fits, so a word breaks one place sooner
 when its hyphen would not fit, and alignment and justification take it
 as part of the line. The hyphen is a glyph of the layout like any other,
 in the cluster of the soft hyphen it stands for, and in the same run as
-the letters before it unless their style or face differs. A line read
-right to left gets one too, at its left end.
+the letters before it unless their style or face differs. Where the face
+the soft hyphen fell to has neither, the line ends in the hyphen of whichever
+face the fonts fall back to, shaped here and counted the same way.
+
+The hyphen is at the end the paragraph reads to, where one typed after the
+word would be: in a paragraph that reads from the right it is at a line's
+left end, also after a Latin word. In a column it lies on its side, as
+Unicode has a hyphen do beside letters that lie and characters that stand,
+and under `TextOrientation::Upright` it stands in the room of a character.
 
 `hyphenate(text, language)` returns the text with a soft hyphen at every
 place the language's rules let a word break. The language is a tag such
@@ -420,16 +427,6 @@ crate's `src/installed.rs`.
   whole.
 - Optical kerning measures a distance where a designer judges an area, so a
   face with serifs comes out tight.
-- The hyphen comes from the face of the run at the line's end, with no
-  fallback: a line whose soft hyphen fell to a face with neither U+2010
-  nor U+002D ends in no hyphen.
-- In a vertical column the hyphen lies on its side, as the soft hyphen
-  itself does, even where the characters before it stand upright.
-- The hyphen stands at the end of its line, which is the end of its word
-  only where the word reads the way its paragraph does. A word that
-  reads the other way has it on its far side, as a hyphen typed there
-  would be: Latin `abc` broken at the end of a line of a right-to-left
-  paragraph shows `‐abc`.
 - A word is what white space parts, so text written without spaces is
   one word a stretch.
 - A flow's stretches lie along x. A line that runs in another direction

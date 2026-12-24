@@ -8,7 +8,8 @@
 
 use std::ops::Range;
 
-use crate::Layout;
+use crate::hyphen::{Hyphen, SOFT_HYPHEN};
+use crate::{Layout, Run};
 
 /// The room a pair of letters is given, or loses when below zero.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,18 +25,19 @@ pub(crate) struct Kern {
 /// whose lines Parley then breaks and places by itself.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Adjustments {
-    /// In the order of the text.
+    /// Both in the order of the text.
     kerns: Vec<Kern>,
+    hyphens: Vec<Hyphen>,
 }
 
 impl Adjustments {
-    pub(crate) fn new(mut kerns: Vec<Kern>) -> Self {
+    pub(crate) fn new(mut kerns: Vec<Kern>, hyphens: Vec<Hyphen>) -> Self {
         kerns.sort_by_key(|kern| kern.between);
-        Self { kerns }
+        Self { kerns, hyphens }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.kerns.is_empty()
+        self.kerns.is_empty() && self.hyphens.is_empty()
     }
 
     pub(crate) fn kerns(&self) -> &[Kern] {
@@ -50,19 +52,31 @@ impl Adjustments {
         &self.kerns[from..to.max(from)]
     }
 
-    /// How much wider a line that holds the bytes in `text` is for it.
-    pub(crate) fn width_within(&self, text: &Range<usize>) -> f32 {
+    /// How much wider the pairs within the bytes in `text` are for it.
+    pub(crate) fn kerned_within(&self, text: &Range<usize>) -> f32 {
         self.kerns_within(text).iter().map(|kern| kern.by).sum()
     }
 
+    /// The hyphen a line that holds the bytes in `text` ends in, where it is
+    /// not one of Parley's.
+    pub(crate) fn hyphen_after(&self, text: &Range<usize>) -> Option<&Hyphen> {
+        let at = text.end.checked_sub(SOFT_HYPHEN.len_utf8())?;
+        self.hyphens.binary_search_by_key(&at, |hyphen| hyphen.at).ok().map(|found| &self.hyphens[found])
+    }
+
     /// Gives the line at `index` of `layout` what is due to the bytes it
-    /// holds, and makes it as wide as that leaves it. The line grows to the
-    /// right, so it was aligned as one that much narrower.
-    pub(crate) fn give(&self, layout: &mut Layout, index: usize) {
-        let kerns = self.kerns_within(&layout.lines[index].text);
+    /// holds, and says how much wider that leaves it. The line grows to the
+    /// right, so it is aligned as one that much narrower.
+    pub(crate) fn give(&self, layout: &mut Layout, index: usize, right_to_left: bool) -> f32 {
+        let (text, before) = (layout.lines[index].text.clone(), layout.lines[index].width);
+        if let Some(hyphen) = self.hyphen_after(&text) {
+            layout.end_in(index, hyphen, right_to_left);
+        }
+        let kerns = self.kerns_within(&text);
         if !kerns.is_empty() {
             layout.widen(index, kerns.iter().map(|kern| (kern.left, kern.by)).collect());
         }
+        layout.lines[index].width - before
     }
 }
 
@@ -108,5 +122,76 @@ impl Layout {
             placed.x += before.checked_sub(1).map_or(0.0, |last| ends[last].1);
         }
         self.lines[line].width += moved;
+    }
+
+    /// Ends a line in `hyphen`, in place of whatever its soft hyphen is
+    /// shown as: at its right, or at its left where the text reads from the
+    /// right.
+    fn end_in(&mut self, line: usize, hyphen: &Hyphen, right_to_left: bool) {
+        let first = self.runs.partition_point(|run| run.line < line);
+        let mut end = self.runs.partition_point(|run| run.line <= line);
+        // 1. Take out what stands for the soft hyphen, which is at that same
+        //    end of the line.
+        let mut taken = 0.0;
+        for run in &mut self.runs[first..end] {
+            for index in (0..run.text.len()).rev().filter(|index| run.text[*index] == hyphen.at).collect::<Vec<_>>() {
+                taken += run.take(index);
+            }
+        }
+        self.runs.retain(|run| run.line != line || !run.text.is_empty());
+        end = self.runs.partition_point(|run| run.line <= line);
+        // 2. Make room for it at the left, or find where the line ends.
+        let given = hyphen.width - taken;
+        let runs = &mut self.runs[first..end];
+        let boxes = self.boxes.iter_mut().filter(|placed| placed.line == line);
+        let at = if right_to_left {
+            for run in runs {
+                run.move_by(given);
+            }
+            boxes.for_each(|placed| placed.x += given);
+            self.lines[line].left
+        } else {
+            let ends = runs.iter().flat_map(|run| run.starts().iter().zip(&run.advances).map(|(x, wide)| x + wide).collect::<Vec<_>>());
+            ends.chain(boxes.map(|placed| placed.x + placed.width)).fold(self.lines[line].left, f32::max)
+        };
+        // 3. Put it there, first or last of the line's runs as it stands.
+        let baseline = self.lines[line].baseline;
+        let runs = hyphen.runs.iter().map(|run| {
+            let mut run = run.clone();
+            run.line = line;
+            run.text.fill(hyphen.at);
+            run.move_by(at);
+            for glyph in &mut run.glyphs.glyphs {
+                glyph.y += baseline;
+            }
+            run
+        });
+        let place = if right_to_left { first } else { end };
+        self.runs.splice(place..place, runs);
+        self.lines[line].width += given;
+    }
+}
+
+impl Run {
+    fn move_by(&mut self, by: f32) {
+        for glyph in &mut self.glyphs.glyphs {
+            glyph.x += by;
+        }
+        for start in self.starts.iter_mut().flatten() {
+            *start += by;
+        }
+    }
+
+    /// Takes a glyph out, and says how far it advanced.
+    fn take(&mut self, index: usize) -> f32 {
+        self.glyphs.glyphs.remove(index);
+        self.text.remove(index);
+        if let Some(starts) = &mut self.starts {
+            starts.remove(index);
+        }
+        if let Some(offsets) = &mut self.upright {
+            offsets.remove(index);
+        }
+        self.advances.remove(index)
     }
 }

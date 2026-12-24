@@ -421,11 +421,23 @@ impl Paragraph {
     /// What `set` came to, once its lines are broken, with those justified
     /// that Parley does not justify.
     pub(crate) fn read(&self, set: &parley::Layout<Ink>) -> Layout {
+        self.read_adjusted(set, &Adjustments::default())
+    }
+
+    /// [`Paragraph::read`] of text whose lines were broken to be given the
+    /// `adjustments`, with them given.
+    pub(crate) fn read_adjusted(&self, set: &parley::Layout<Ink>, adjustments: &Adjustments) -> Layout {
         let mut layout = Layout::read(set, &self.text);
+        let mut given = vec![0.0; layout.lines.len()];
+        if !adjustments.is_empty() {
+            for (line, given) in given.iter_mut().enumerate() {
+                *given = adjustments.give(&mut layout, line, set.is_rtl());
+            }
+        }
         if self.opens_characters() {
-            self.open_characters(set, &mut layout);
+            self.open_characters(set, &given, &mut layout);
         } else if self.text_justify != TextJustify::None {
-            self.widen_opened(set, &mut layout);
+            self.widen_opened(set, &given, &mut layout);
         }
         layout
     }
@@ -448,10 +460,11 @@ impl Paragraph {
                 self.optical_kerning(&mut set)
             };
         }
+        let hyphens = self.hyphens(&mut set, context, scratch);
         if self.stands() {
             inline::center_in_column(&mut set, &self.inline_boxes);
         }
-        (set, Adjustments::new(kerns))
+        (set, Adjustments::new(kerns, hyphens))
     }
 
     /// The text shaped, with its letter spacing where it is `spaced`.

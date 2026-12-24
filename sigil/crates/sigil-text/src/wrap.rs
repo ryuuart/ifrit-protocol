@@ -46,6 +46,9 @@ pub(crate) struct Piece {
     /// hyphen with text to come, that includes the hyphen Parley ends the
     /// line with.
     ending: f32,
+    /// How much wider than Parley's the hyphen is that is shaped for it, of
+    /// which `ending` includes all.
+    hyphen: f32,
     /// How wide the bracket or quote it starts with is, and the bracket or
     /// quote, the stop or comma, its marks end with, each zero for none:
     /// what may hang past the edges of a line.
@@ -108,6 +111,12 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &Ad
             };
             let (first, end) = (marks.chars().next(), marks.chars().next_back());
             let end_start = marks_end - end.map_or(0, char::len_utf8);
+            // A hyphen shaped for the piece stands in place of Parley's.
+            let hyphen = adjustments.hyphen_after(&range).map_or(0.0, |hyphen| {
+                let clusters = line.runs().flat_map(|run| run.clusters().collect::<Vec<_>>());
+                let own = clusters.filter(|cluster| cluster.text_range().start == hyphen.at);
+                hyphen.width - own.map(|cluster| cluster.advance()).sum::<f32>()
+            });
             // 3. Take the joined widths from the first setting by the
             //    piece's bytes, and the ending width from this one.
             Piece {
@@ -116,7 +125,9 @@ pub(crate) fn pieces(set: &mut parley::Layout<Ink>, text: &str, adjustments: &Ad
                 marks: joined(range.start..marks_end),
                 space: joined(marks_end..range.end),
                 ending: metrics.advance - metrics.hanging_advance
-                    + adjustments.width_within(&range),
+                    + adjustments.kerned_within(&range)
+                    + hyphen,
+                hyphen,
                 opens: edge(first, range.start, hanging::is_opening),
                 closes: edge(end, end_start, hanging::is_closing),
                 stops: edge(end, end_start, hanging::is_stop),
@@ -287,6 +298,12 @@ fn pretty(pieces: &[Piece], width: f32, em: f32, edges: Edges) -> Vec<usize> {
     lines
 }
 
+/// How much of a line of `pieces` that holds the bytes in `text` it is given
+/// once it is broken, so that Parley aligns it as one without.
+fn given(pieces: &[Piece], text: &Range<usize>, adjustments: &Adjustments) -> f32 {
+    adjustments.kerned_within(text) + pieces.last().map_or(0.0, |last| last.hyphen)
+}
+
 /// Breaks the line that holds the next `characters` and is aligned in `room`.
 /// `ends_text` where no character is left after them.
 pub(crate) fn break_line(breaker: &mut BreakLines<'_, Ink>, characters: u32, room: f32, ends_text: bool) -> Option<()> {
@@ -311,6 +328,7 @@ pub(crate) fn break_line(breaker: &mut BreakLines<'_, Ink>, characters: u32, roo
 #[derive(Clone, Copy)]
 pub(crate) struct Pieces<'a> {
     pieces: &'a [Piece],
+    adjustments: &'a Adjustments,
     edges: Edges,
     /// The first piece of the paragraph the next line is of, and that of
     /// the line.
@@ -321,10 +339,10 @@ pub(crate) struct Pieces<'a> {
 /// One line of [`Pieces`].
 pub(crate) struct Taken {
     pub characters: u32,
-    /// The bytes it holds.
-    pub text: Range<usize>,
-    /// How wide it is, its indent included.
+    /// How wide it is, its indent included, and how much of that it is given
+    /// once it is broken.
     pub width: f32,
+    pub given: f32,
     /// Whether it ends its paragraph.
     pub last: bool,
     /// Whether no character is left after it.
@@ -332,7 +350,7 @@ pub(crate) struct Taken {
 }
 
 impl<'a> Pieces<'a> {
-    pub(crate) fn new(pieces: &'a [Piece], paragraph: &Paragraph) -> Self {
+    pub(crate) fn new(pieces: &'a [Piece], paragraph: &Paragraph, adjustments: &'a Adjustments) -> Self {
         let edges = Edges {
             indent: paragraph.indent,
             hanging_indent: paragraph.hanging,
@@ -340,7 +358,7 @@ impl<'a> Pieces<'a> {
             opens_text: true,
             ends_text: true,
         };
-        Self { pieces, edges, paragraph: 0, next: 0 }
+        Self { pieces, adjustments, edges, paragraph: 0, next: 0 }
     }
 
     pub(crate) fn is_done(&self) -> bool {
@@ -359,13 +377,12 @@ impl<'a> Pieces<'a> {
         if to == count {
             self.paragraph = self.next;
         }
-        let end = text.end;
         Some(Taken {
             characters: line.iter().map(|piece| piece.characters).sum(),
-            text,
             width: self.edges.taken(paragraph, from, to, width),
+            given: given(line, &text, self.adjustments),
             last: to == count,
-            ends_text: self.pieces.last().is_some_and(|piece| piece.end == end),
+            ends_text: self.pieces.last().is_some_and(|piece| piece.end == text.end),
         })
     }
 }
@@ -407,7 +424,7 @@ impl Paragraph {
                 // it is given afterwards is room it is aligned without.
                 let (start, end) = edges.hung(paragraph, from, to, width);
                 state.set_line_x(if right_to_left { -end } else { -start });
-                let room = width + start + end - adjustments.width_within(&text);
+                let room = width + start + end - given(line, &text, adjustments);
                 let top = state.line_y() + f64::from(self.line_margin.0);
                 state.set_line_y(top);
                 hung.push(start + end);
@@ -422,12 +439,9 @@ impl Paragraph {
             breaker.state_mut().set_line_y(below);
         }
         breaker.finish();
-        let mut layout = self.read(set);
+        let mut layout = self.read_adjusted(set, adjustments);
         for (line, hung) in layout.lines.iter_mut().zip(hung) {
             line.hung = hung;
-        }
-        for line in 0..layout.lines.len() {
-            adjustments.give(&mut layout, line);
         }
         layout.width = width;
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
@@ -462,7 +476,8 @@ impl Paragraph {
         if !shaped.is_adjusted() {
             return f32::MAX;
         }
-        let mut pieces = Pieces::new(shaped.measured(&self.text).1, self);
+        let (_, pieces, adjustments) = shaped.measured(&self.text);
+        let mut pieces = Pieces::new(pieces, self, adjustments);
         std::iter::from_fn(|| pieces.line(f32::MAX)).map(|line| line.width).fold(0.0, f32::max)
     }
 }

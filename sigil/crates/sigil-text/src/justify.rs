@@ -71,11 +71,13 @@ impl Paragraph {
     }
 
     /// Opens the lines this text justifies between their characters. `set`
-    /// is the text `layout` was read from.
-    pub(crate) fn open_characters(&self, set: &parley::Layout<Ink>, layout: &mut Layout) {
+    /// is the text `layout` was read from, whose lines were each `given` that
+    /// much width since.
+    pub(crate) fn open_characters(&self, set: &parley::Layout<Ink>, given: &[f32], layout: &mut Layout) {
         for (index, line) in set.lines().enumerate().filter(|(_, line)| self.justifies(line)) {
             let metrics = line.metrics();
-            let room = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent - layout.lines[index].width;
+            let room = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent + given[index]
+                - layout.lines[index].width;
             if room > 0.0 && room.is_finite() {
                 let character = |byte: usize| self.text.get(byte..).and_then(|rest| rest.chars().next());
                 layout.open_line(index, room, set.is_rtl(), self.text_justify, character);
@@ -84,11 +86,12 @@ impl Paragraph {
     }
 
     /// Makes the lines that were justified between their words as wide as
-    /// they were opened to: Parley's advance of a line is without that.
-    pub(crate) fn widen_opened(&self, set: &parley::Layout<Ink>, layout: &mut Layout) {
+    /// they were opened to: Parley's advance of a line is without that. Each
+    /// was `given` that much width since.
+    pub(crate) fn widen_opened(&self, set: &parley::Layout<Ink>, given: &[f32], layout: &mut Layout) {
         for (index, line) in set.lines().enumerate().filter(|(_, line)| self.justifies(line)) {
             let metrics = line.metrics();
-            let width = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent;
+            let width = metrics.inline_max_coord - metrics.inline_min_coord - metrics.indent + given[index];
             let own = &mut layout.lines[index];
             if width.is_finite() && width > own.width && opens_between_words(&self.text[line.text_range()], &line) {
                 own.width = width;

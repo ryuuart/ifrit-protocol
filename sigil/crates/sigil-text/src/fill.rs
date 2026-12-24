@@ -2,7 +2,6 @@
 
 use parley::{BreakLines, BreakReason, YieldData};
 
-use crate::adjust::Adjustments;
 use crate::paragraph::Ink;
 use crate::shaped::Hand;
 use crate::wrap::Pieces;
@@ -32,12 +31,8 @@ impl Paragraph {
             }
             let (set, pieces, adjustments) = shaped.measured(&self.text);
             self.arrange(set);
-            let room = self.fill(set, Some((Pieces::new(pieces, self), adjustments)), flow);
-            let mut layout = self.read(set);
-            for line in 0..layout.lines.len() {
-                adjustments.give(&mut layout, line);
-            }
-            (room, layout)
+            let room = self.fill(set, Some(Pieces::new(pieces, self, adjustments)), flow);
+            (room, self.read_adjusted(set, adjustments))
         });
         layout.width = layout.lines.iter().map(|line| line.left + line.width).fold(0.0, f32::max);
         layout.height = layout.lines.iter().map(|line| line.bottom).fold(0.0, f32::max);
@@ -56,7 +51,7 @@ impl Paragraph {
     fn fill(
         &self,
         set: &mut parley::Layout<Ink>,
-        mut pieces: Option<(Pieces<'_>, &Adjustments)>,
+        mut pieces: Option<Pieces<'_>>,
         flow: &mut dyn Flow,
     ) -> bool {
         let widest = flow.width();
@@ -75,8 +70,8 @@ impl Paragraph {
         let mut empty = 0;
         let mut breaker = set.break_lines();
         breaker.state_mut().set_layout_max_advance(widest);
-        let done = |breaker: &BreakLines<'_, Ink>, pieces: &Option<(Pieces<'_>, &Adjustments)>| {
-            pieces.as_ref().map_or_else(|| breaker.is_done(), |(pieces, _)| pieces.is_done())
+        let done = |breaker: &BreakLines<'_, Ink>, pieces: &Option<Pieces<'_>>| {
+            pieces.as_ref().map_or_else(|| breaker.is_done(), Pieces::is_done)
         };
         'bands: while !done(&breaker, &pieces) {
             let mut height = pitch;
@@ -104,7 +99,7 @@ impl Paragraph {
                     state.set_line_max_advance(length);
                     state.set_line_y(f64::from(flow.page_top(top) + before));
                     let broken = match &mut pieces {
-                        Some((pieces, adjustments)) => break_piece_line(&mut breaker, pieces, adjustments, length),
+                        Some(pieces) => break_piece_line(&mut breaker, pieces, length),
                         None => break_line(&mut breaker),
                     };
                     let Some(Broken { width: content, height: line_height, last }) = broken else {
@@ -182,16 +177,10 @@ fn break_line(breaker: &mut BreakLines<'_, Ink>) -> Option<Broken> {
 }
 
 /// Breaks the line that `pieces` find room for in a stretch `length` long.
-fn break_piece_line(
-    breaker: &mut BreakLines<'_, Ink>,
-    pieces: &mut Pieces<'_>,
-    adjustments: &Adjustments,
-    length: f32,
-) -> Option<Broken> {
+fn break_piece_line(breaker: &mut BreakLines<'_, Ink>, pieces: &mut Pieces<'_>, length: f32) -> Option<Broken> {
     let line = pieces.line(length)?;
     let top = breaker.state().line_y();
-    let room = length - adjustments.width_within(&line.text);
-    wrap::break_line(breaker, line.characters, room, line.ends_text)?;
+    wrap::break_line(breaker, line.characters, length - line.given, line.ends_text)?;
     Some(Broken { width: line.width, height: (breaker.state().line_y() - top) as f32, last: line.last })
 }
 

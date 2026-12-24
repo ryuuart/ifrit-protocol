@@ -171,6 +171,15 @@ impl Paragraph {
                 || self.spans.iter().any(|span| span.style.text_orientation.is_some_and(|stated| !lies(stated))))
     }
 
+    /// The stretches of a column's text whose every character stands upright.
+    pub(crate) fn upright_in_column(&self) -> Vec<Range<usize>> {
+        if !self.writing_mode.is_vertical() {
+            return Vec::new();
+        }
+        let stretches = self.stretches().into_iter();
+        stretches.filter(|(_, stated)| stated.orientation == TextOrientation::Upright).map(|(range, _)| range).collect()
+    }
+
     /// The parts of the text that stand in a column otherwise than shaping
     /// it for one stands them, in order.
     fn cells(&self) -> Vec<Cell> {
