@@ -153,8 +153,6 @@ impl World {
             world.entity_mut(self.camera).insert(light);
         }
 
-        let rectangles = has_rectangles(&scene.lights);
-        let relit = rectangles != has_rectangles(&self.lit);
         if self.lit != scene.lights {
             for entity in self.lights.drain(..) {
                 world.despawn(entity);
@@ -168,7 +166,7 @@ impl World {
         let anew = std::mem::take(&mut self.anew);
         let mut kept = HashMap::with_capacity(scene.objects.len());
         for object in &scene.objects {
-            let reworn = relit || object.material.textures().any(|name| anew.contains(name));
+            let reworn = object.material.textures().any(|name| anew.contains(name));
             let transform = Transform {
                 translation: Vec3::from(object.translation),
                 rotation: Quat::from_array(object.rotation).normalize(),
@@ -193,7 +191,7 @@ impl World {
                         let _ = world.resource_mut::<Assets<Mesh>>().insert(placed.mesh.id(), mesh);
                     }
                     if reworn || placed.described.material != object.material {
-                        let material = build_material(&object.material, &self.textures, rectangles);
+                        let material = build_material(&object.material, &self.textures);
                         let _ = world
                             .resource_mut::<Assets<Finish>>()
                             .insert(placed.material.id(), material);
@@ -209,7 +207,7 @@ impl World {
                     let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
                     let material = world
                         .resource_mut::<Assets<Finish>>()
-                        .add(build_material(&object.material, &self.textures, rectangles));
+                        .add(build_material(&object.material, &self.textures));
                     let entity = if object.instances.is_some() {
                         world.spawn((transform, Visibility::default())).id()
                     } else {
@@ -241,7 +239,6 @@ impl World {
                     material: &placed.material,
                     described: &object.material,
                     textures: &self.textures,
-                    rectangles,
                 };
                 if reworn || placed.described.material != object.material {
                     bodies.repaint(world, &body);
@@ -310,10 +307,6 @@ fn glasses(objects: &[scene::Object]) -> usize {
 /// Whether the frame behind a surface is seen through it.
 fn seen_through(material: &scene::Material) -> bool {
     !material.unlit && material.transmission.as_ref().is_some_and(|transmission| transmission.factor > 0.0)
-}
-
-fn has_rectangles(lights: &[Light]) -> bool {
-    lights.iter().any(|light| matches!(light, Light::Rect { .. }))
 }
 
 /// Has the light that comes through a body from behind blocked by what

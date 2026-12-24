@@ -10,8 +10,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use common::{Opened, SIZE, WHITE, flat, light, near, object, pixel, unlit};
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Anisotropy, Camera, Clearcoat, Instances, Light, Material, Mesh, Object, Place, Scene, Tonemap,
-    Transmission, World,
+    Ambient, Anisotropy, Camera, Clearcoat, Environment, Instances, Light, Material, Mesh, Object, Place, Scene, Sheen,
+    Texel, Tonemap, Transmission, World,
 };
 
 const BLACK: Color = Color::BLACK;
@@ -588,5 +588,161 @@ fn a_rectangle_of_light_that_comes_and_goes_lights_every_kind_of_surface() {
             assert!(if look.unlit { lit == dark } else { lit > dark + 0.005 }, "{dark} and {lit}: {look:?}");
             assert_eq!(world.render(&without).unwrap(), before);
         }
+    }
+}
+
+/// A rectangle straight before the middle of a scene, as bright all over as a
+/// white sheet that shows `shown`.
+fn soft_box(shown: f32) -> Light {
+    Light::Rect {
+        position: [0.0, 0.0, 3.0],
+        target: [0.0; 3],
+        width: 2.0,
+        height: 2.0,
+        color: Color::WHITE,
+        intensity: shown * WHITE * PI * 4.0,
+        range: None,
+    }
+}
+
+#[test]
+fn the_back_of_a_double_sided_surface_is_lit_as_its_front_is() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // A normal map that says the surface faces the way it does.
+    world.set_texture("level", 1, 1, vec![128, 128, 255, 255], Texel::Data).unwrap();
+    for look in kinds() {
+        for normal_texture in [None, Some("level".to_owned())] {
+            let look = Material { double_sided: true, normal_texture, ..look.clone() };
+            if look.transmission.is_some() {
+                continue; // What comes through it is not on the side it came from.
+            }
+            for light in [sun(0.3), soft_box(0.3)] {
+                let front = sheet(look.clone());
+                let back = Object { rotation: [0.0, 1.0, 0.0, 0.0], ..front.clone() };
+                let front = world.render(&under(light.clone(), vec![front])).unwrap();
+                let back = world.render(&under(light.clone(), vec![back])).unwrap();
+                let (front, back) = (pixel(&front, 32, 32), pixel(&back, 32, 32));
+                assert!(near(front, back), "{front:?} before and {back:?} behind: {look:?}");
+            }
+        }
+    }
+}
+
+/// A scene under a panorama of upright stripes, black and white.
+fn striped(world: &mut World, object: Object) -> Scene {
+    let stripes: Vec<u8> = (0..256 * 128).flat_map(|at| [[0, 0, 0, 255], [255; 4]][at / 16 % 2]).collect();
+    world.set_texture("stripes", 256, 128, stripes, Texel::Color).unwrap();
+    let around = Environment { texture: "stripes".to_owned(), brightness: 0.8 * WHITE, rotation: 0.0, shown: false };
+    Scene { environment: Some(around), objects: vec![object], ..flat() }
+}
+
+fn brushed_metal(roughness: f32, strength: f32) -> Material {
+    let anisotropy = Some(Anisotropy { strength, rotation: 0.0 });
+    Material { metallic: 1.0, roughness, anisotropy, ..Material::default() }
+}
+
+#[test]
+fn a_shine_hardly_drawn_out_mirrors_the_surroundings_and_a_rectangle_as_none_does() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // A rough one whose shine is drawn out mirrors a little nearer to the way
+    // it faces, however little it is drawn out.
+    for (roughness, most) in [(0.1, 2), (0.4, 6)] {
+        let mut shown = |strength: f32, clearcoat| {
+            let look = Material { clearcoat, ..brushed_metal(roughness, strength) };
+            let mut scene = striped(&mut world, ball(look));
+            scene.lights.push(soft_box(0.3));
+            world.render(&scene).unwrap()
+        };
+        for clearcoat in [None, Some(Clearcoat { factor: 0.5, roughness: 0.2 })] {
+            // What is mirrored is bent aside as far as the shine is drawn out.
+            let apart = most_apart(&shown(0.0, clearcoat), &shown(1.0e-5, clearcoat));
+            assert!(apart <= most, "{apart} apart at a roughness of {roughness} under {clearcoat:?}");
+        }
+    }
+}
+
+#[test]
+fn a_roughness_that_is_drawn_is_multiplied_with_the_one_that_is_stated() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // Green is how rough it is and blue how metallic.
+    world.set_texture("half as rough", 1, 1, vec![255, 128, 255, 255], Texel::Data).unwrap();
+    let half = 128.0 / 255.0;
+    for strength in [0.0, 0.6] {
+        let stated = brushed(0.8 * half, strength, 0.0);
+        let mut drawn = brushed(0.8, strength, 0.0);
+        drawn.objects[0].material.surface_texture = Some("half as rough".to_owned());
+        let apart = most_apart(&world.render(&stated).unwrap(), &world.render(&drawn).unwrap());
+        assert!(apart <= 2, "{apart} apart at a strength of {strength}");
+    }
+}
+
+#[test]
+fn a_surface_that_mirrors_nothing_is_black_under_a_rectangle_seen_along_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut shown = |specular: f32, clearcoat| {
+        let look = Material { color: BLACK, specular, roughness: 0.3, clearcoat, ..Material::default() };
+        let mut scene = under(soft_box(0.0), vec![Object { rotation: [-0.5_f32.sqrt(), 0.0, 0.0, 0.5_f32.sqrt()], ..sheet(look) }]);
+        scene.camera = Camera { position: [0.0, 0.4, 4.0], target: [0.0; 3], ..Camera::default() };
+        scene.lights = vec![Light::Rect {
+            position: [0.0, 1.0, -4.0],
+            target: [0.0, 1.0, 0.0],
+            width: 2.0,
+            height: 2.0,
+            color: Color::WHITE,
+            intensity: WHITE * PI * 4.0,
+            range: None,
+        }];
+        world.render(&scene).unwrap().as_chunks::<4>().0.iter().map(|pixel| light(*pixel)[0]).fold(0.0, f32::max)
+    };
+    let (whole, none) = (shown(1.0, None), shown(0.0, None));
+    assert!(whole > 0.2 && none < 0.002, "{whole} of a whole one and {none} of none");
+    // A coat over it shines as a coat over any black surface does.
+    let coat = Some(Clearcoat { factor: 1.0, roughness: 0.3 });
+    let coated = shown(0.0, coat);
+    assert!(coated > 0.2, "a coat over one that mirrors nothing shows {coated}");
+}
+
+#[test]
+fn glass_under_a_sheen_sends_on_no_more_than_comes_to_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let shine = 0.5;
+    let wall = Object { translation: [0.0, 0.0, -2.0], ..object("wall", Mesh::Rectangle { width: 9.0, height: 9.0 }, unlit(Color::rgb(0.735, 0.735, 0.735))) };
+    for roughness in [0.3, 0.6, 1.0] {
+        let look = Material { sheen: Some(Sheen { color: Color::WHITE, roughness }), ..clear() };
+        let mut scene = under(sun(0.0), vec![wall.clone(), ball(look)]);
+        scene.ambient.brightness = shine * WHITE;
+        let frame = world.render(&scene).unwrap();
+        let bare = bright(&frame, 1, 1);
+        assert!((bare - shine).abs() < 0.01, "{bare}");
+        for x in 32..60 {
+            let through = bright(&frame, x, 32);
+            assert!((through - bare).abs() < 0.03, "{through} at {x} before {bare}, roughness {roughness}");
+        }
+    }
+}
+
+#[test]
+fn a_surface_said_to_face_away_is_lit_from_the_side_it_is_said_to_face() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mesh = Mesh::Triangles {
+        positions: vec![[-9.0, -9.0, 0.0], [9.0, -9.0, 0.0], [0.0, 18.0, 0.0]].into(),
+        normals: vec![[0.0, 0.0, -1.0]; 3].into(),
+        uvs: vec![[0.5; 2]; 3].into(),
+        indices: vec![0, 1, 2].into(),
+    };
+    let behind = Light::Directional { direction: [0.0, 0.0, 1.0], color: Color::WHITE, illuminance: 0.5 * WHITE * PI, shadows: false };
+    let look = Material { roughness: 1.0, specular: 0.0, ..Material::default() };
+    let frame = world.render(&under(behind, vec![object("reversed", mesh, look)])).unwrap();
+    for (x, y) in [(32, 32), (12, 40), (50, 20)] {
+        let shown = bright(&frame, x, y);
+        // It is seen from behind, where a rough one shows half of what it
+        // does to a viewer it faces.
+        assert!((shown - 0.25).abs() < 0.02, "{shown} at {x},{y}");
     }
 }

@@ -50,7 +50,7 @@ pub(super) struct Surroundings {
     even: Cube,
     /// What a surface mirrors of a sky and a ground, and what it scatters.
     ///
-    /// The renderer's own gradient of a sky and a ground has one texel a
+    /// workaround: the renderer's own gradient of a sky and a ground has one texel a
     /// face, so a surface that leans is lit as if it faced less far up or
     /// down than it does. These are fine enough to be right for every one.
     mirrored: Cube,

@@ -14,7 +14,7 @@ use crate::scene::Environment;
 /// What the surroundings are drawn in: light, taken through the exposure of
 /// the camera and the tone curve as the light of a surface is.
 ///
-/// The renderer's own `Skybox` is not brought into range by the tone curve in
+/// workaround: the renderer's own `Skybox` is not brought into range by the tone curve in
 /// a frame with no bloom, where the curve is drawn in the shader of each
 /// surface, so what is seen would not be what a mirror beside it shows. This
 /// is one more surface, whose shader draws the curve where the others do.

@@ -10,12 +10,7 @@ use super::finish::{Finish, finish};
 use super::textures::Worn;
 use crate::scene::{self, Alpha, Anisotropy, Clearcoat, Transmission};
 
-/// `rectangles` is whether a rectangle of light is among the scene's lights.
-pub(super) fn build_material(
-    material: &scene::Material,
-    textures: &HashMap<String, Worn>,
-    rectangles: bool,
-) -> Finish {
+pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> Finish {
     let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
     // The renderer takes the light a surface gives off through the camera's
     // exposure; what it is given is what that leaves as stated at an
@@ -41,14 +36,7 @@ pub(super) fn build_material(
         emissive_exposure_weight: 1.0,
         emissive_texture: texture(&material.emissive_texture),
         metallic: material.metallic,
-        perceptual_roughness: if anisotropy.strength > 0.0 {
-            // workaround: the renderer squares a roughness into the width of
-            // a shine, and squares it once more where the shine is drawn out,
-            // which leaves it a hair wide. The root takes one square back.
-            material.roughness.max(0.0).sqrt()
-        } else {
-            material.roughness
-        },
+        perceptual_roughness: material.roughness,
         metallic_roughness_texture: texture(&material.surface_texture),
         normal_map_texture: texture(&material.normal_texture),
         reflectance: 1.0,
@@ -74,7 +62,7 @@ pub(super) fn build_material(
         },
         ..default()
     };
-    finish(base, material, rectangles)
+    finish(base, material)
 }
 
 /// What a surface that is not metal mirrors head on, as the renderer counts

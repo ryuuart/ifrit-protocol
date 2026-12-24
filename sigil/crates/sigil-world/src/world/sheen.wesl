@@ -116,7 +116,8 @@ fn distribution(alpha: f32, NdotH: f32) -> f32 {
     return (2.0 + 1.0 / alpha) * pow(sine_squared, 0.5 / alpha) / (2.0 * PI);
 }
 
-/// How far fibres stand in the way of a direction, as a logarithm.
+/// How far fibres stand in the way of a direction, as a logarithm. The five
+/// are the coefficients of the published fit, under the letters it gives them.
 fn shadowing_curve(smoothness_squared: f32, cosine: f32) -> f32 {
     let a = mix(21.5473, 25.3245, smoothness_squared);
     let b = mix(3.82987, 3.32435, smoothness_squared);
@@ -313,20 +314,36 @@ fn from_surroundings(
         * min(cloth.sent, 1.0) * surface.specular_occlusion;
 }
 
+/// How rough a sheen is drawn.
+fn drawn_roughness(sheen: Sheen) -> f32 {
+    return clamp(sheen.color_roughness.w, SMOOTHEST, 1.0);
+}
+
+/// How strong a sheen is over what is under it. Each colour of that is dimmed
+/// alike, so a coloured sheen leaves the colour of what is under it.
+fn strength_of(sheen: Sheen) -> f32 {
+    let color = sheen.color_roughness.rgb;
+    return max(color.r, max(color.g, color.b));
+}
+
+/// How much a sheen leaves of the light from every side to what is under it.
+fn left_under(surface: PbrInput, instance: u32) -> f32 {
+    let sheen = sheen_of(instance);
+    return 1.0 - strength_of(sheen) * min(sent(drawn_roughness(sheen), dot(surface.N, surface.V)), 1.0);
+}
+
 /// A lit surface with its sheen over it: `lit` is what the surface sends
 /// with none.
 fn cover(surface: PbrInput, instance: u32, lit: vec4<f32>) -> vec4<f32> {
     let sheen = sheen_of(instance);
     let color = sheen.color_roughness.rgb;
-    // The part of each colour that is under a sheen is dimmed alike, so a
-    // coloured sheen leaves the colour of what is under it.
-    let strength = max(color.r, max(color.g, color.b));
+    let strength = strength_of(sheen);
 
     var cloth: Cloth;
     cloth.N = surface.N;
     cloth.V = surface.V;
     cloth.NdotV = clamp(dot(surface.N, surface.V), 0.0001, 1.0);
-    cloth.roughness = clamp(sheen.color_roughness.w, SMOOTHEST, 1.0);
+    cloth.roughness = drawn_roughness(sheen);
     cloth.shadowed = shadowing(cloth.roughness * cloth.roughness, cloth.NdotV);
     cloth.sent = sent(cloth.roughness, cloth.NdotV);
 

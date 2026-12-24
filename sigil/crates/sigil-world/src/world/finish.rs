@@ -1,6 +1,6 @@
 //! The renderer's material with what it leaves out: a surface that is not
-//! lit is not taken through the scene's tone curve either, one may have a
-//! sheen, and what is seen through one keeps its colour.
+//! lit is not taken through the scene's tone curve either, one that is may
+//! have a sheen, and what is seen through one keeps its colour.
 
 use bevy::asset::uuid_handle;
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -14,8 +14,9 @@ use super::describe::color;
 /// The material every object is drawn in.
 pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;
 
-/// The shader of a surface that has more than the renderer's material.
+/// The shader of every surface that is lit.
 const FRAGMENT: Handle<Shader> = uuid_handle!("2f0c8d0e-6a5b-4b0f-9b57-0d3f0a1c7e41");
+const MIRRORED: Handle<Shader> = uuid_handle!("0a4bb1f6-52d7-4e0c-8a39-c6e2f7d1936b");
 const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
 const SHEEN: Handle<Shader> = uuid_handle!("b1d7a5c2-93fe-4c39-8a0a-5a6f6c2e9d18");
 
@@ -30,6 +31,7 @@ impl Plugin for Finishing {
         // A shader is imported by the path it is given here.
         for (handle, source, path) in [
             (FRAGMENT, include_str!("finish.wesl"), "embedded://sigil_world/world/finish.wesl"),
+            (MIRRORED, include_str!("mirrored.wesl"), "embedded://sigil_world/world/mirrored.wesl"),
             (SHEEN, include_str!("sheen.wesl"), "embedded://sigil_world/world/sheen.wesl"),
             (THROUGH, include_str!("through.wesl"), "embedded://sigil_world/world/through.wesl"),
         ] {
@@ -60,8 +62,6 @@ pub(super) struct Added {
     sheen: Option<Vec4>,
     /// Whether the frame behind the surface is seen through it.
     through: bool,
-    /// Whether a rectangle of light is among the lights of the scene.
-    rectangles: bool,
 }
 
 /// What the shader is given of a material.
@@ -79,8 +79,8 @@ impl From<&Added> for Given {
 }
 
 /// The renderer's material `base` with what a `material` asks for that it
-/// leaves out, in a scene that has `rectangles` of light or none.
-pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material, rectangles: bool) -> Finish {
+/// leaves out.
+pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material) -> Finish {
     let sheen = material.sheen.and_then(|sheen| {
         let tint = color(sheen.color).to_linear().to_vec3();
         // Light is what makes a sheen, and a black one sends none back.
@@ -90,7 +90,6 @@ pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material, 
         lit: !material.unlit,
         sheen,
         through: base.specular_transmission > 0.0,
-        rectangles: rectangles && !material.unlit,
     };
     Finish { base, extension }
 }
@@ -101,7 +100,6 @@ pub(super) struct Kind {
     lit: bool,
     sheen: bool,
     through: bool,
-    rectangles: bool,
 }
 
 impl From<&Added> for Kind {
@@ -110,7 +108,6 @@ impl From<&Added> for Kind {
             lit: added.lit,
             sheen: added.sheen.is_some(),
             through: added.through,
-            rectangles: added.rectangles,
         }
     }
 }
@@ -137,7 +134,7 @@ impl MaterialExtension for Added {
             defines.retain(|define| *define != in_range);
         }
         if kind.through {
-            // The renderer's own stage for what is seen through is left out,
+            // workaround: the renderer's own stage for what is seen through is left out,
             // and with it the curve, which would be drawn over what is seen
             // through as well: the shader draws it over the surface alone.
             if defines.contains(&in_range) {
@@ -146,13 +143,13 @@ impl MaterialExtension for Added {
             let stage = ShaderDefVal::from("STANDARD_MATERIAL_SPECULAR_TRANSMISSION");
             defines.retain(|define| *define != in_range && *define != stage);
         }
-        // Every other surface keeps the renderer's own shader, and costs what
-        // it would with nothing added.
-        for (added, define) in [(kind.sheen, "SHEEN"), (kind.through, "THROUGH"), (kind.rectangles, "RECTANGLES")] {
+        for (added, define) in [(kind.sheen, "SHEEN"), (kind.through, "THROUGH")] {
             if added {
-                fragment.shader = FRAGMENT;
                 defines.push(define.into());
             }
+        }
+        if kind.lit {
+            fragment.shader = FRAGMENT;
         }
         Ok(())
     }

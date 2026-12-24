@@ -432,3 +432,19 @@ fn a_sky_and_a_ground_of_one_colour_are_one_light() {
         assert!(most_apart(&one, &two) <= 1);
     }
 }
+
+#[test]
+fn the_edge_of_a_mirror_ball_shows_what_is_behind_it() {
+    let Some(opened) = Opened::new() else { return };
+    let size = 256;
+    let mut world = opened.world(size, size).unwrap();
+    give(&mut world, "place", panorama(|_, y| if y < WIDE / 4 { [255; 4] } else { BLACK }));
+    let mut scene = under(ball(mirror()), environment(WHITE));
+    // Seen from a little above, all that is behind the lower half is ground.
+    scene.camera = Camera { position: [0.0, 0.3, 3.0], ..Camera::default() };
+    let frame = world.render(&scene).unwrap();
+    let specks = (size * 5 / 8..size).flat_map(|y| (0..size).map(move |x| (x, y))).filter(|(x, y)| {
+        frame[((y * size + x) * 4) as usize] > 8
+    });
+    assert_eq!(specks.collect::<Vec<_>>(), [], "specks of the sky on the lower edge");
+}

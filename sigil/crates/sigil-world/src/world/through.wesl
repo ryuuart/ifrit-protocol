@@ -1,8 +1,8 @@
 //! What is seen through a surface that lets light through: the frame behind
 //! it, bent and blurred by the body of the surface and coloured by it.
 //!
-//! The frame behind is one the renderer copies before it draws the surface.
-//! Where the frame has no bloom, that copy is already in the range of a
+//! workaround: the frame behind is one the renderer copies before it draws the
+//! surface. Where the frame has no bloom, that copy is already in the range of a
 //! display and must not be brought into range twice: the renderer's own
 //! stage undoes the tone curve and draws it again, which has no answer for
 //! black and changes the colour of what is not lit. So what is seen through
@@ -20,8 +20,8 @@ import bevy_pbr::{
     },
 };
 
-/// How deep in the view a rough surface is taken to be when what is behind
-/// it is blurred. The renderer divides by how deep it is, in the scene's
+/// workaround: how deep in the view a rough surface is taken to be when what
+/// is behind it is blurred. The renderer divides by how deep it is, in the scene's
 /// units, and one scene in metres and in centimetres would not look alike.
 const DEPTH: f32 = -4.0;
 
@@ -60,12 +60,9 @@ fn share(surface: PbrInput) -> vec3<f32> {
     return share;
 }
 
-fn seen(surface: PbrInput) -> Through {
-    var roughness = surface.material.perceptual_roughness;
-    // A surface whose shine is drawn out is given the root of its roughness.
-    @if(STANDARD_MATERIAL_ANISOTROPY)
-    roughness *= roughness;
-    roughness = ior_corrected_roughness(roughness, surface.material.ior);
+/// What is seen through a surface, of which what lies over it leaves `under`.
+fn seen(surface: PbrInput, under: f32) -> Through {
+    let roughness = ior_corrected_roughness(surface.material.perceptual_roughness, surface.material.ior);
     let place = entered(surface);
     var behind: vec4<f32>;
     if roughness == 0.0 {
@@ -73,7 +70,7 @@ fn seen(surface: PbrInput) -> Through {
     } else {
         behind = fetch_transmissive_background(place, surface.frag_coord.xyz, DEPTH, roughness);
     }
-    let share = share(surface);
+    let share = share(surface) * under;
     // A frame has one coverage for all of its colours.
     return Through(share * behind.rgb, dot(share, vec3(1.0 / 3.0)) * (1.0 - behind.a));
 }
