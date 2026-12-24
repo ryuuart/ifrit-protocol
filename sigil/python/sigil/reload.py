@@ -6,12 +6,16 @@ class object takes the new one's methods and attributes, and the new
 namespace's name is pointed back at the old object. Instances already
 made, the sketch's own and those of its helper classes, keep their data,
 take the new methods, and stay instances of the class their file names.
+A member of an enumeration is known by being the very one, so one that names
+the same members with the same values stays as it is, and one that names others
+is the new one, which no member held from before is of.
 """
 
 from __future__ import annotations
 
 import inspect
 import types
+from enum import Enum
 from typing import Callable
 
 __all__ = ["patch"]
@@ -51,6 +55,13 @@ def _copy(new: type, old: type) -> None:
         setattr(old, name, value)
 
 
+def _members(kind: type) -> list[tuple[str, object]] | None:
+    """What an enumeration names and the value of each, ``None`` for a class that is none."""
+    if not issubclass(kind, Enum):
+        return None
+    return [(name, member.value) for name, member in kind.__members__.items()]
+
+
 def patch(old_namespace: dict, new_namespace: dict) -> Callable[[], None]:
     """Gives the classes of ``old_namespace`` the code of their namesakes in ``new_namespace``.
 
@@ -65,6 +76,11 @@ def patch(old_namespace: dict, new_namespace: dict) -> Callable[[], None]:
             continue
         old = old_classes.get(new.__qualname__)
         if old is None or old is new:
+            continue
+        if issubclass(new, Enum) or issubclass(old, Enum):
+            if _members(old) == _members(new):
+                new_namespace[name] = old
+                pointed.append((name, new))
             continue
         saved.append((old, {key: value for key, value in vars(old).items() if key not in _OWN}))
         _copy(new, old)

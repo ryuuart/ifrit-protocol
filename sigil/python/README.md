@@ -5457,7 +5457,10 @@ with what is published on the machine now.
 - Saving changes the classes of the sketch's own file in place. A module
   beside it is read afresh instead, so an instance of one of its classes
   keeps its old code until a restart; and a file that now declares a
-  sketch class under another name starts that class from `setup`.
+  sketch class under another name starts that class from `setup`. An
+  enumeration in the file that names the same members with the same values
+  stays the one it was, its methods too; of one that names others, a member
+  held from before the save is none.
 - The live preview sends each frame to a browser or a window through
   the CPU: it shows a sketch as it is edited, not at the pace of a
   window that shares the sketch's device.

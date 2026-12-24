@@ -117,6 +117,34 @@ def test_saving_keeps_the_running_data_and_gives_it_the_new_code(tmp_path):
     assert live.session.instance.tally.count == 0 and live.playback.time == 0.0
 
 
+def test_an_enumeration_that_names_the_same_members_is_the_one_the_running_data_holds(tmp_path):
+    source = """
+        from enum import Enum
+        from sigil import sketch
+
+        class Phase(Enum):
+            {phases}
+
+        @sketch(size=(10, 10))
+        class Phases:
+            def setup(self):
+                self.phase = Phase.DAY
+
+            def draw(self):
+                self.context.canvas.clear("{ink}" if self.phase is Phase.DAY else "#000000")
+    """
+    path = write(tmp_path / "phases.py", source.format(phases="DAY = 1", ink="#ff0000"))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.1)
+    write(path, source.format(phases="DAY = 1", ink="#00ff00"), later=2)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
+    write(path, source.format(phases="DAY, NIGHT = 1, 2", ink="#00ff00"), later=4)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 0, 0, 255) and reports == []
+
+
 def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     path = write(tmp_path / "live.py", COUNTER.format(step=1, ink="#ff0000"))
     reports = []
