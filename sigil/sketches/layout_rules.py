@@ -8,9 +8,11 @@ PALETTE = kit.PALETTE
 RULES = (
     rule(".ground", width="100%", height=170, border_width=1, border_color=PALETTE.rule, padding=12, font_size=11,
          color=PALETTE.ash),
-    rule(".inner", width=170, height=100, padding=12, fill=PALETTE.rule),
-    rule(".loose", position="absolute", padding=(5, 9), fill=PALETTE.warm, color=PALETTE.background, font_size=11),
-    rule(".cell", height=30, overflow="hidden", fill=PALETTE.rule, color=PALETTE.figure, padding=(7, 8), font_size=11),
+    rule(".inner", width=170, height=100, padding=12, background=PALETTE.rule),
+    rule(".loose", position="absolute", padding=(5, 9), background=PALETTE.warm, color=PALETTE.background,
+         font_size=11),
+    rule(".cell", height=30, overflow="hidden", background=PALETTE.rule, color=PALETTE.figure, padding=(7, 8),
+         font_size=11),
     rule(".line", width="100%", gap=16, border_width="0 0 1px", border_color=PALETTE.rule, padding="0 0 10px"),
 )
 
@@ -30,7 +32,7 @@ def words(alignment: str):
 @sketch(size=(1200, 590))
 class LayoutRules:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], fill=PALETTE.background)
+        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], background=PALETTE.background)
 
     def draw(self):
         self.tree.render(kit.stage(

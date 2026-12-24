@@ -286,7 +286,7 @@ class Grounds(Graphics):
 def test_a_labels_ground_is_the_room_round_its_words_and_is_placed_as_the_words_are():
     def drawn(**stated):
         pen = Grounds(200, 100)
-        paint(pen, label("1.25", 1, 0.5, fill="#101014", **stated), x=(0, 1), y=(0, 1))
+        paint(pen, label("1.25", 1, 0.5, background="#101014", **stated), x=(0, 1), y=(0, 1))
         return pen.grounds[0], pen.words[0]
 
     (left, top, wide, high), (_, across, down) = drawn(horizontal="right", offset=(-6, 0), padding=(0, 4))
@@ -319,7 +319,7 @@ def test_an_axis_stood_over_the_data_knocks_its_numbers_out_of_the_lines_they_na
                 axis("y", at=1, ticks=values, tick_format=".2f", tick_size=0, tick_padding=6, line=False, **stated))
 
     pen = Grounds(200, 100)
-    paint(pen, *layers(fill="#101014", padding=(0, 4)), x=(0, 1), y=(0.5, 1.5))
+    paint(pen, *layers(background="#101014", padding=(0, 4)), x=(0, 1), y=(0.5, 1.5))
     assert [words for words, _, _ in pen.words] == ["0.75", "1.00", "1.25"]
     assert [across for _, across, _ in pen.words] == pytest.approx([x + wide / 2 for x, _, wide, _ in pen.grounds])
     assert [x + wide for x, _, wide, _ in pen.grounds] == pytest.approx([194] * 3, abs=1)
@@ -333,7 +333,7 @@ def test_an_axis_stood_over_the_data_knocks_its_numbers_out_of_the_lines_they_na
         return [image.pixel(x, 50)[:3] == (255, 0, 0) for x in range(200)]
 
     left, _, wide, _ = pen.grounds[1]
-    shown = red(fill="#101014", padding=(0, 4), color="#101014")
+    shown = red(background="#101014", padding=(0, 4), color="#101014")
     assert not any(shown[math.ceil(left):math.floor(left + wide)])
     assert all(shown[:math.floor(left)]) and all(shown[math.ceil(left + wide):])
     assert any(red()[math.ceil(left):math.floor(left + wide)])

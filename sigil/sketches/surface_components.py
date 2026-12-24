@@ -31,7 +31,7 @@ STYLESHEET = [
 
 
 def card(title, ground, content):
-    return kit.well(text(title, classes="label"), content, classes="card", fill=ground)
+    return kit.well(text(title, classes="label"), content, classes="card", background=ground)
 
 
 def remark(words):

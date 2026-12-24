@@ -251,28 +251,29 @@ def shown(tree, *keys):
 
 
 def cell(key, **declared):
-    return box(**{"key": key, "width": 8, "height": 8, "fill": "#c04030", **declared})
+    return box(**{"key": key, "width": 8, "height": 8, "background": "#c04030", **declared})
 
 
 # For each family of settings that overlap: one that states several sides, the others that state one of them each,
 # and what is described with some of them.
 OVERLAPPING = {
     "padding": ("padding", ("padding_top", "padding_right", "padding_bottom", "padding_left"),
-                lambda **stated: box(cell("a", width="100%", height="100%"), key="held", fill="#304050", width=70,
+                lambda **stated: box(cell("a", width="100%", height="100%"), key="held", background="#304050", width=70,
                                      height=60, **stated)),
     "margin": ("margin", ("margin_top", "margin_right", "margin_bottom", "margin_left"),
                lambda **stated: row(cell("a", width=None, height=None, flex_grow=1, **stated), key="held",
-                                    fill="#304050", width=70, height=60)),
+                                    background="#304050", width=70, height=60)),
     "inset": ("inset", ("top", "right", "bottom", "left"),
               lambda **stated: box(cell("a", width=None, height=None, position="absolute", **stated), key="held",
-                                   fill="#304050", width=70, height=60, position="relative")),
+                                   background="#304050", width=70, height=60, position="relative")),
     "gap": ("gap", ("row_gap", "column_gap"),
-            lambda **stated: grid(cell("a"), cell("b"), cell("c"), cell("d"), key="held", fill="#304050", **stated,
+            lambda **stated: grid(cell("a"), cell("b"), cell("c"), cell("d"), key="held",
+                                  background="#304050", **stated,
                                   grid_template_columns="8px 8px", justify_content="start", align_content="start")),
     "border width": ("border_width",
                      ("border_top_width", "border_right_width", "border_bottom_width", "border_left_width"),
-                     lambda **stated: box(cell("a", width="100%", height="100%"), key="held", fill="#304050", width=70,
-                                          height=60, border_color="#e0e0e0", **stated)),
+                     lambda **stated: box(cell("a", width="100%", height="100%"), key="held",
+                                          background="#304050", width=70, height=60, border_color="#e0e0e0", **stated)),
 }
 
 

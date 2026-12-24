@@ -66,17 +66,18 @@ GIVEN = {
                 LIVE, [LIVE], ["card", LIVE], ["1bad", LIVE]],
     "border": EDGES, "border_top": EDGES, "border_left": EDGES, "column_rule": EDGES,
     "border_width": NUMBERS, "border_top_width": NUMBERS, "border_color": COLORS, "border_left_color": COLORS,
-    "transition": ["fill 1s", "opacity 0.5s ease-in 1s, color 2s", None, "none 1s 1s 1s",
-                   "fill 1s cubic-bezier(0.1, 0, 0.5, 1)", ("fill 1s", "font_size 2s"), ["fill 1s", "font_size 2s"]],
-    "transition_delay": ["1s", 1, True, None], "fill": [*COLORS, linear("#000000", "#ffffff"), max],
+    "transition": ["background 1s", "opacity 0.5s ease-in 1s, color 2s", None, "none 1s 1s 1s",
+                   "background 1s cubic-bezier(0.1, 0, 0.5, 1)", ("background 1s", "font_size 2s"),
+                   ["background 1s", "font_size 2s"]],
+    "transition_delay": ["1s", 1, True, None], "background": [*COLORS, linear("#000000", "#ffffff"), max],
     "box_shadow": [Shadow(1, 1, 2), None, (Shadow(1, 1, 2), Shadow(2, 2, 0))], "opacity": NUMBERS, "font_size": NUMBERS,
     "color": COLORS, "letter_spacing": NUMBERS, "padding": NUMBERS, "width": [*NUMBERS, WIDE], "gap": NUMBERS,
     "stray": NUMBERS, "variables": [{"a": 1}, {}, None], "paint": [None, max, [max, min], 3],
-    "stylesheet": [None, [rule("box", fill="#ff0000")]],
+    "stylesheet": [None, [rule("box", background="#ff0000")]],
     "layout": [None, BoxSettings(padding=3), BoxSettings(border_top_width=2)], "content": [None, "a"], "children": [None],
 }
 CHILDREN = [(), (box(),), (text("a"), box(key=1)), ("a", 1), (None, box(), False), ([box(), "a"],), ({"a"},),
-            (box(fill=signals.signal("#ff0000")),)]
+            (box(background=signals.signal("#ff0000")),)]
 UNASKED = dict(making._TEXT_AS_UNASKED)
 SET_BY = {"max_lines": [2], "indent": [0, False, "1em"], "wrap": ["nowrap", "no such"], "move": [max], "by": ["words"]}
 MAKERS = {
@@ -124,7 +125,7 @@ def test_an_element_whose_classes_follow_a_signal_is_not_stated_again_when_it_is
     monkeypatch.setattr(making, "_READ_AS", Kept(16))
 
     def described():
-        return box(box(key="a", classes=[LIVE], transition="opacity 1s", width=10, height=10, fill="#ff0000"))
+        return box(box(key="a", classes=[LIVE], transition="opacity 1s", width=10, height=10, background="#ff0000"))
 
     first, second = described().children[0], described().children[0]
     assert first._alike(second) and slots(first) == slots(second)
@@ -170,10 +171,10 @@ def test_a_value_that_can_change_is_read_each_time_it_is_given():
     first = box(border=side)
     side[2] = "#00ff00"
     assert first.declared["border_color"] == "#ff0000" and box(border=side).declared["border_color"] == "#00ff00"
-    changes = ["fill 1s"]
+    changes = ["background 1s"]
     first = box(transition=changes)
     changes[0] = "opacity 1s"
-    assert first.declared["transition_property"] == ("fill",)
+    assert first.declared["transition_property"] == ("background",)
     assert box(transition=changes).declared["transition_property"] == ("opacity",)
 
 

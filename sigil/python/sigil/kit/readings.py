@@ -98,7 +98,7 @@ def legend(entries: Iterable[tuple], **declared: Any) -> Element:
     runs the entries across.
     """
     return piece("legend", tuple(
-        row(color if isinstance(color, Element) else box(classes="swatch", fill=color),
+        row(color if isinstance(color, Element) else box(classes="swatch", background=color),
             *(text(words, classes=name) for name, words in zip(("label", "caption"), said)), classes="entry")
         for color, *said in entries
     ), declared)
@@ -144,8 +144,8 @@ def _share(value: float) -> float:
 
 
 def _filled(paint: Any) -> dict[str, Any]:
-    """A fill to state, or nothing where the stylesheet's is wanted."""
-    return {} if paint is None else {"fill": paint}
+    """A background to state, or nothing where the stylesheet's is wanted."""
+    return {} if paint is None else {"background": paint}
 
 
 @lru_cache(maxsize=256)

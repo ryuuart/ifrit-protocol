@@ -37,7 +37,7 @@ SIZE, SMALLER, LEADING = 19, 17, 1.55  # The passage's lines stand this many tim
 NATURAL = typesetting.layout("x", font_family=SERIF, font_size=1).height
 
 STYLESHEET = [
-    rule(":root", font_family=SERIF, font_size=SIZE, color=INK, fill=PAPER),
+    rule(":root", font_family=SERIF, font_size=SIZE, color=INK, background=PAPER),
     rule(".note", font_family=GROTESQUE, font_size=10, color=FAINT),
     rule(".heading", letter_spacing=1.8),
     rule(".range", letter_spacing=0.4),

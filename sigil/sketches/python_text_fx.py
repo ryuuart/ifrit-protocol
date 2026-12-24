@@ -88,19 +88,19 @@ def wave(time: float) -> Element:
 
 def panel(caption: str, content: Element) -> Element:
     return box(text(caption, font_size=12, letter_spacing=2, color=QUIET, font_family=MONO), content,
-               justify_content="center", flex_grow=1, gap=14, padding=(22, 26), border_radius=10, fill=PANEL)
+               justify_content="center", flex_grow=1, gap=14, padding=(22, 26), border_radius=10, background=PANEL)
 
 
 @sketch(size=(1280, 720), capture_at=1.2)
 class TextEffects:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=(36, 48), gap=20, fill=GROUND, color=INK)
+        self.tree = Tree(*self.context.size, padding=(36, 48), gap=20, background=GROUND, color=INK)
 
     def draw(self):
         time = self.context.clock.time
         self.tree.render([
             text("Text effects", font_size=20, color=QUIET, font_family=MONO),
-            box(height=1, fill=RULE),
+            box(height=1, background=RULE),
             row(
                 box(panel("SCRAMBLE · HOLD", title(time)),
                     panel("KEYFRAMES · FLASH, THEN INK", flash(time)),

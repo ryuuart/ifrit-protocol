@@ -19,7 +19,7 @@ RED, BLUE, WHITE = (255, 0, 0, 255), (0, 0, 255, 255), (255, 255, 255, 255)
 
 def slider(color):
     """A box that goes from the left of a surface 40 wide to its right in a second."""
-    return box(width=10, height=20, fill=color, translate_x=30, transition="1s linear",
+    return box(width=10, height=20, background=color, translate_x=30, transition="1s linear",
                starting_style={"translate_x": 0})
 
 
@@ -43,7 +43,7 @@ def guest_page():
 
 @pytest.mark.parametrize("made", [guest_tree, guest_page])
 def test_a_guest_of_a_tree_painted_with_no_frame_is_as_it_is_at_the_time_the_tree_was_told(made):
-    tree = Tree(40, 40, fill="white")
+    tree = Tree(40, 40, background="white")
     tree.render([image(made()), slider("blue")])
     for seconds, red in ((0.0, 5), (1.0, 35)):
         tree.update(seconds)
@@ -53,8 +53,8 @@ def test_a_guest_of_a_tree_painted_with_no_frame_is_as_it_is_at_the_time_the_tre
 
 
 def test_a_guest_that_masks_an_element_is_as_it_is_at_the_time_the_tree_was_told():
-    tree = Tree(40, 20, fill="white")
-    tree.render(box(width=40, height=20, fill="blue", mask_image=guest_tree()))
+    tree = Tree(40, 20, background="white")
+    tree.render(box(width=40, height=20, background="blue", mask_image=guest_tree()))
     for seconds, seen in ((0.0, 5), (1.0, 35)):
         tree.update(seconds)
         shown = render_cpu(tree.paint(), 40, 20)
@@ -71,8 +71,9 @@ def through_a_page(guest):
 @pytest.mark.parametrize("masking", [False, True], ids=["shown", "masking"])
 def test_a_guest_of_a_tree_that_was_never_told_the_time_rests_as_what_is_beside_it_does(shown_by, masking):
     maker = shown_by(guest_tree())
-    tree = Tree(40, 40, fill="white")
-    tree.render([box(width=40, height=20, fill="red", mask_image=maker) if masking else image(maker), slider("blue")])
+    tree = Tree(40, 40, background="white")
+    tree.render([box(width=40, height=20, background="red", mask_image=maker) if masking
+                 else image(maker), slider("blue")])
 
     shown = render_cpu(tree.paint(), 40, 40)
     assert [[shown.pixel(x, y) for x in (5, 20, 35)] for y in (10, 30)] == [[WHITE, WHITE, RED], [WHITE, WHITE, BLUE]]
@@ -81,7 +82,7 @@ def test_a_guest_of_a_tree_that_was_never_told_the_time_rests_as_what_is_beside_
 @pytest.mark.parametrize("made", [guest_tree, guest_page])
 def test_a_guest_told_the_time_itself_is_as_it_was_told_in_a_tree_that_was_told_none(made):
     guest = made()
-    tree = Tree(40, 20, fill="white")
+    tree = Tree(40, 20, background="white")
     tree.render(image(guest))
     guest.update(0.0)
     guest.update(0.5)
@@ -112,7 +113,7 @@ def spilling_graphics():
 
 def spilling_tree():
     guest = Tree(40, 20)
-    guest.render(box(width=80, height=60, flex_shrink=0, fill="red"))
+    guest.render(box(width=80, height=60, flex_shrink=0, background="red"))
     return guest
 
 
@@ -129,7 +130,7 @@ SPILLING = [spilling_graphics, spilling_tree, spilling_page]
 @pytest.mark.parametrize("stated", [
     {}, {"overflow": "hidden"}, {"border_radius": 1}, {"fit": "contain"}, {"fit": "none"}, {"fit": "cover"}], ids=str)
 def test_a_guest_that_draws_past_its_own_size_is_cut_there(made, stated):
-    tree = Tree(100, 80, fill="white")
+    tree = Tree(100, 80, background="white")
     # Twice the guest's height, so that shown whole or at its own size it leaves room above it and below.
     tree.render(box(image(made(), width=40, height=40, **stated), padding=20))
     shown = render_cpu(tree.paint(), 100, 80)
@@ -149,8 +150,8 @@ def test_a_guest_of_a_page_that_draws_past_its_own_size_is_cut_there(made):
 
 
 def test_a_guest_that_masks_an_element_is_a_mask_as_far_as_its_own_size():
-    tree = Tree(60, 40, fill="white")
-    tree.render(box(width=60, height=40, fill="blue", mask_image=spilling_graphics()))
+    tree = Tree(60, 40, background="white")
+    tree.render(box(width=60, height=40, background="blue", mask_image=spilling_graphics()))
     shown = render_cpu(tree.paint(), 60, 40)
     assert shown.pixel(35, 15) == BLUE and shown.pixel(45, 15) == shown.pixel(35, 25) == WHITE
 
@@ -166,14 +167,14 @@ def multiplying_graphics(width):
 
 def multiplying_tree(width):
     guest = Tree(20, 20)
-    guest.render(box(width=width, height=20, flex_shrink=0, fill="#ffff00", blend="multiply"))
+    guest.render(box(width=width, height=20, flex_shrink=0, background="#ffff00", blend="multiply"))
     return guest
 
 
 @pytest.mark.parametrize("made", [multiplying_graphics, multiplying_tree])
 def test_what_a_guest_blends_meets_nothing_beneath_the_guest_whether_or_not_it_runs_past_its_size(made):
     for width in (19, 20, 21, 40):
-        tree = Tree(40, 20, fill="#00ffff")
+        tree = Tree(40, 20, background="#00ffff")
         tree.render(image(made(width), width=20, height=20))
         page = Page(40, 20, stylesheet="body { margin: 0; background: #00ffff }")
         page.render(page_image(made(width), display="block"))
@@ -207,7 +208,7 @@ def test_an_image_element_refuses_what_it_cannot_show_where_it_is_written(source
         image(source)
     with pytest.raises(TypeError, match=re.escape(told)):
         image(source, width=20, height=20)
-    tree = Tree(40, 40, fill="white")
+    tree = Tree(40, 40, background="white")
     tree.render(image(Graphics(20, 20), key="shown"))
     if source is not None:
         with pytest.raises(TypeError, match=re.escape(told)):
@@ -260,7 +261,7 @@ def test_a_maker_with_no_size_is_refused_where_it_is_given_by_its_class(shows, m
 
 def test_a_maker_of_no_width_shows_nothing():
     maker = Maker(PICTURE, width=0)
-    tree = Tree(40, 40, fill="white")
+    tree = Tree(40, 40, background="white")
     tree.render(image(maker, width=20, height=20))
     assert render_cpu(tree.paint(), 40, 40).pixel(10, 10) == WHITE
     page = Page(40, 40, stylesheet="body { margin: 0; background: white }")
@@ -273,7 +274,7 @@ def test_a_maker_of_no_width_shows_nothing():
 def test_a_maker_that_answers_no_picture_is_refused_by_its_class_and_the_tree_goes_on(answers):
     told = "a Maker painted .*: what a maker's '_paint' answers is a Picture"
     maker = Maker(answers)
-    tree = Tree(40, 40, fill="white")
+    tree = Tree(40, 40, background="white")
     tree.render(image(maker))
     with pytest.raises(TypeError, match=told):
         tree.paint()
@@ -317,13 +318,13 @@ class Leveled:
 
 
 LEVELED = {
-    "a fill": lambda level: box(width=40, height=40, fill=level("red", "blue")),
-    "a fill in a list": lambda level: box(width=40, height=40, fill=[level("red", "blue"), "transparent"]),
-    "a shape": lambda level: box(width=40, height=40, fill="blue",
+    "a fill": lambda level: box(width=40, height=40, background=level("red", "blue")),
+    "a fill in a list": lambda level: box(width=40, height=40, background=[level("red", "blue"), "transparent"]),
+    "a shape": lambda level: box(width=40, height=40, background="blue",
                                  shape=level(Path.circle(10, 10, 5), Path.rect(0, 0, 30, 30))),
-    "a fill beside a transition": lambda level: box(width=40, height=40, fill=level("red", "blue"),
+    "a fill beside a transition": lambda level: box(width=40, height=40, background=level("red", "blue"),
                                                     transition="opacity 1s"),
-    "a fill over a rule's": lambda level: box(width=40, height=40, classes="dim", fill=level("red", "blue")),
+    "a fill over a rule's": lambda level: box(width=40, height=40, classes="dim", background=level("red", "blue")),
 }
 
 
@@ -372,17 +373,20 @@ def square(**declared):
 
 # Each is what is described, and what the tree is made with, given the function.
 REACHED = {
-    "a rule of the tree": (lambda level: square(classes="x"), lambda level: dict(stylesheet=rule(".x", fill=level))),
-    "a rule of an element": (lambda level: box(square(classes="x"), stylesheet=rule(".x", fill=level)), None),
-    "a variable": (lambda level: box(square(fill=var("level")), variables={"level": level}), None),
+    "a rule of the tree": (lambda level: square(classes="x"),
+                           lambda level: dict(stylesheet=rule(".x", background=level))),
+    "a rule of an element": (lambda level: box(square(classes="x"), stylesheet=rule(".x", background=level)), None),
+    "a variable": (lambda level: box(square(background=var("level")), variables={"level": level}), None),
     "a variable past an element with a type of its own": (
-        lambda level: box(box(square(fill=var("level")), font_size=20), variables={"level": level}), None),
+        lambda level: box(box(square(background=var("level")), font_size=20), variables={"level": level}), None),
     "a variable past an element with one of its own": (
-        lambda level: box(box(square(fill=var("level")), variables={"other": 1}), variables={"level": level}), None),
-    "a variable a rule states": (lambda level: box(box(square(fill=var("level")), font_size=20), classes="x"),
+        lambda level: box(box(square(background=var("level")), variables={"other": 1}),
+                          variables={"level": level}), None),
+    "a variable a rule states": (lambda level: box(box(square(background=var("level")), font_size=20), classes="x"),
                                  lambda level: dict(stylesheet=rule(".x", variables={"level": level}))),
-    "a variable of the surface": (lambda level: square(fill=var("level")), lambda level: dict(variables={"level": level})),
-    "a fallback": (lambda level: square(fill=var("level", level)), None),
+    "a variable of the surface": (lambda level: square(background=var("level")),
+                                  lambda level: dict(variables={"level": level})),
+    "a fallback": (lambda level: square(background=var("level", level)), None),
     "a dictionary": (lambda level: Element(DOT, width=40, height=40, look={"fill": level}), None),
     "a dictionary's variable": (lambda level: box(Element(DOT, width=40, height=40, look={"fill": var("level")}),
                                                   variables={"level": level}), None),
@@ -413,7 +417,7 @@ def test_a_function_that_cannot_be_hashed_is_asked_again_whatever_it_reaches_the
 
 def test_a_shape_fitted_to_a_box_that_is_written_anew_is_the_one_before_until_its_path_is_changed():
     def described(make, path):
-        return box(square(fill="blue", shape=make(path)), stylesheet=rule(".x", shape=make(path)))
+        return box(square(background="blue", shape=make(path)), stylesheet=rule(".x", shape=make(path)))
 
     for make in (contain, inscribed, lambda path: contain(path, view_box=(0, 0, 10, 10))):
         path = Path.polygon([(0, 0), (10, 0), (10, 10)])
@@ -438,7 +442,7 @@ def test_a_function_that_moves_a_text_and_cannot_be_hashed_is_asked_again_at_eac
 
 def test_elements_built_alike_are_equal_though_their_functions_cannot_be_hashed():
     levels = [0.2]
-    assert box(fill=Leveled(levels, "red", "blue")) == box(fill=Leveled(levels, "red", "blue"))
+    assert box(background=Leveled(levels, "red", "blue")) == box(background=Leveled(levels, "red", "blue"))
 
 
 def test_a_function_that_can_be_hashed_leaves_an_equal_description_unpainted():
@@ -446,5 +450,5 @@ def test_a_function_that_can_be_hashed_leaves_an_equal_description_unpainted():
         return "red"
 
     tree = Tree(40, 40)
-    first = tree.picture(box(width=20, height=20, fill=fill))
-    assert tree.picture(box(width=20, height=20, fill=fill)) is first
+    first = tree.picture(box(width=20, height=20, background=fill))
+    assert tree.picture(box(width=20, height=20, background=fill)) is first

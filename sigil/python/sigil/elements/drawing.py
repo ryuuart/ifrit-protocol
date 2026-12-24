@@ -44,7 +44,7 @@ _CUT, _BOX, _CONTENT, _STEPS, _OVER, _EFFECT = (_Engine.CUT, _Engine.BOX, _Engin
 _EVERY = _CUT | _BOX | _CONTENT | _STEPS | _OVER | _EFFECT
 
 # The declarations without which a box draws nothing, and those without which nothing lies over what an element holds.
-_BOXED = frozenset({"fill", "box_shadow"}) | borders.NAMES
+_BOXED = frozenset({"background", "box_shadow"}) | borders.NAMES
 _LINED = frozenset({"stroke", "outline_color", "outline_style"})
 
 # The classes of values that say the same whenever they are asked, with a tuple of them. A path is among them since

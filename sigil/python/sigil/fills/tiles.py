@@ -126,7 +126,8 @@ def tile(drawing: Drawing, *,
     ``room`` there is. Unsaid, it is the rectangle an image is shown in,
     and for a fill the whole of the graphics or tree; an element's own
     room is said by a fill of its size,
-    ``fill=lambda width, height: tile(leaf, repeat="round", room=(width, height))``.
+    ``background=lambda width, height: tile(leaf, repeat="round",
+    room=(width, height))``.
     """
     if image_rendering not in ("auto", "pixelated"):
         raise ValueError(f"'{image_rendering}' is not an image_rendering: use auto or pixelated")

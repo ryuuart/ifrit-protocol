@@ -130,7 +130,8 @@ def sheet():
 class CrossingRule:
     def setup(self):
         self.tree = Tree(*self.context.size,
-                         stylesheet=[kit.PLAIN_STYLESHEET, rule(".content", gap=24), rule(".well", fill="#1c1c21")])
+                         stylesheet=[kit.PLAIN_STYLESHEET, rule(".content", gap=24),
+                                     rule(".well", background="#1c1c21")])
         self.tree.render(sheet())
 
     def draw(self):

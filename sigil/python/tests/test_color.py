@@ -20,7 +20,7 @@ def test_a_colour_written_from_0_to_255_is_refused_by_name_wherever_a_colour_is_
         (lambda: Graphics(4, 4).fill(CLAY), r"fill\(\)"),
         (lambda: Graphics(4, 4).stroke(CLAY), r"stroke\(\)"),
         (lambda: Graphics(4, 4).clear(CLAY), r"clear\(\)"),
-        (lambda: box(fill=CLAY), "'fill'"),
+        (lambda: box(background=CLAY), "'background'"),
         (lambda: box(border_color=CLAY), "'border_color'"),
         (lambda: text("a", color=CLAY), "'color'"),
         (lambda: span("a", color=CLAY), "a span's 'color'"),

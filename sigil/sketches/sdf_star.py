@@ -83,7 +83,7 @@ STYLESHEET = [
 
 def row_of(cases):
     return kit.comparison(
-        kit.figure(kit.well(box(width=WIDTH, height=HEIGHT, fill=call())), label=label, code=kit.source(call),
+        kit.figure(kit.well(box(width=WIDTH, height=HEIGHT, background=call())), label=label, code=kit.source(call),
                    caption=caption)
         for label, call, caption in cases)
 

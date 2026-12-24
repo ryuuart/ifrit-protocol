@@ -270,7 +270,7 @@ class Placed:
         """The element's outline as a path, from its box's own top left corner.
 
         It is the shape the element declares, in its box, or with none the
-        box with its corners rounded. The element's fill, border and
+        box with its corners rounded. The element's background, border and
         shadows follow it, and what the element holds is cut to it where
         the element cuts off what runs over.
         """

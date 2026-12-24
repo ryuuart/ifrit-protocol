@@ -125,14 +125,15 @@ def shows(size=(60, 40), **methods):
 
 def test_a_description_draw_returns_is_shown_as_a_tree_of_the_sketchs_own_would_show_it(instrument):
     stylesheet = [rule(":root", padding=6, gap=2), rule(".note", font_size=12, color=var("accent"))]
-    given = {"nothing": {}, "a fill": dict(fill="#102030"), "a fill laid against the frame": dict(fill=linear("red", "blue")),
+    given = {"nothing": {}, "a fill": dict(background="#102030"),
+             "a fill laid against the frame": dict(background=linear("red", "blue")),
              "colour and type": dict(color="#ff8000", font_family=instrument, font_size=14),
              "a stylesheet": dict(stylesheet=stylesheet),
              "variables": dict(stylesheet=stylesheet, variables=dict(accent="#00ff00")),
              "a border": dict(border="2px solid lime")}
 
     def held(self):
-        return [text("ab", key="first"), row(text("cd", classes="note"), box(width="50%", height=5, fill="red"))]
+        return [text("ab", key="first"), row(text("cd", classes="note"), box(width="50%", height=5, background="red"))]
 
     def own(declared):
         def setup(self):
@@ -158,8 +159,8 @@ def test_what_draw_describes_is_one_tree_from_frame_to_frame_which_a_step_asks_a
         asked.append((tree.bounds("card"), getattr(tree.hit(pointer.x, pointer.y), "key", None)))
 
     def draw(self):
-        return box(box(key="card", width=20, height=10, fill="#ffffff", transition="opacity 1s linear",
-                       opacity=0 if self.context.clock.time else 1), fill="#000000")
+        return box(box(key="card", width=20, height=10, background="#ffffff", transition="opacity 1s linear",
+                       opacity=0 if self.context.clock.time else 1), background="#000000")
 
     session = shows(update=update, draw=draw)
     session.pointer(5, 5)
@@ -173,8 +174,8 @@ def test_what_draw_describes_is_one_tree_from_frame_to_frame_which_a_step_asks_a
 
 def test_what_setup_describes_is_rendered_once_and_shown_by_a_sketch_that_draws_nothing():
     def setup(self):
-        return box(box(key="card", width=20, height=10, fill="#ffffff", transition="translate_x 1s linear"),
-                   fill="#000000")
+        return box(box(key="card", width=20, height=10, background="#ffffff", transition="translate_x 1s linear"),
+                   background="#000000")
 
     def update(self):
         if self.context.clock.time > 0.15:
@@ -197,7 +198,7 @@ def test_a_sketch_that_draws_nothing_shows_its_tree_while_it_holds_a_description
     def update(self):
         time = self.context.clock.time
         if time > 0.15:
-            self.context.tree.render(box(fill="#00ff00"))
+            self.context.tree.render(box(background="#00ff00"))
         if time < 0.35:
             self.context.canvas.clear("#ff0000")
 
@@ -210,7 +211,7 @@ def test_a_sketch_that_draws_nothing_shows_its_tree_while_it_holds_a_description
 
 
 def test_a_draw_that_returns_something_else_shows_that_whatever_the_tree_holds():
-    described = lambda self: box(fill="#00ff00")
+    described = lambda self: box(background="#00ff00")
     session = shows(setup=described, draw=lambda self: self.context.canvas.clear("#ff0000"))
     assert str(session.frame(0.0).composition) == "source canvas"
     session = shows(setup=described, draw=lambda self: stack(solid("#000000"), layer(self.context.tree, opacity=0.5)))
@@ -234,7 +235,7 @@ def test_what_is_no_description_is_refused_naming_the_method_that_returned_it():
 def test_a_description_that_is_refused_leaves_the_sketch_to_be_described_again():
     def draw(self):
         width = "bogus" if self.context.clock.frame == wrong else 20
-        return box(box(key="card", width=width, height=10, fill="#ffffff"), fill="#000000")
+        return box(box(key="card", width=width, height=10, background="#ffffff"), background="#000000")
 
     wrong = 1
     session = shows(draw=draw)
@@ -265,7 +266,7 @@ def test_what_setup_described_is_let_go_once_another_description_is_shown_and_sh
         session.context.tree.render(box(width="bogus"))
     assert session.context.tree.root is None
     assert session.frame(0.1).render("cpu").pixel(5, 5) == (255, 255, 255, 255)
-    session.context.tree.render(box(fill="#000000"))
+    session.context.tree.render(box(background="#000000"))
     assert session.frame(0.2).render("cpu").pixel(5, 5) == (0, 0, 0, 255)
     gc.collect()
     assert held[0]() is None
@@ -286,7 +287,7 @@ def test_the_outermost_element_fills_the_frame_unless_it_says_how_large_it_is():
 
 
 def test_the_tree_of_a_sketch_is_as_large_as_the_sketch_becomes():
-    draw = lambda self: box(box(key="card", flex_grow=1, fill="#ffffff"), fill="#000000", padding=5)
+    draw = lambda self: box(box(key="card", flex_grow=1, background="#ffffff"), background="#000000", padding=5)
     session = shows(draw=draw)
     session.frame(0.0)
     tree = session.context.tree
@@ -300,10 +301,12 @@ def test_the_tree_of_a_sketch_is_as_large_as_the_sketch_becomes():
 
 def test_a_description_is_drawn_live_with_what_stands_still_shown_from_textures(needs_device):
     def draw(self):
-        cards = (row((box(fill="#203040", width=10, height=10, border="1px solid #ffffff") for _ in range(16)), gap=2)
+        cards = (row((box(background="#203040", width=10, height=10, border="1px solid #ffffff") for _ in range(16)),
+                     gap=2)
                  for _ in range(12))
         return box(row(cards, flex_direction="column", gap=2),
-                   box(width=20, height=20, fill="#ff0000", translate_x=self.context.clock.time * 10), fill="#101820")
+                   box(width=20, height=20, background="#ff0000", translate_x=self.context.clock.time * 10),
+                   background="#101820")
 
     session, still = shows((200, 200), draw=draw), shows((200, 200), draw=draw)
     for number in range(20):

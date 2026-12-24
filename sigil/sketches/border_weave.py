@@ -47,7 +47,8 @@ def gaps() -> dict:
 
 
 def specimen(label: str, code: str, caption: str, *rules, circular: bool = False):
-    plaque = box(rules, position="relative", width=PLAQUE, height=PLAQUE, fill="#26282d", shape=outline(0, circular))
+    plaque = box(rules, position="relative", width=PLAQUE, height=PLAQUE, background="#26282d",
+                 shape=outline(0, circular))
     return kit.figure(kit.well(plaque, height=190, place="center"), label=label, code=code, caption=caption)
 
 

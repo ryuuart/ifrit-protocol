@@ -74,7 +74,7 @@ def weight(landed, speed):
 class KaraokeWipe:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=(34, 46), gap=20, stylesheet=STYLESHEET,
-                         fill=Gradient.linear(0, 0, 0, 520, [(0.35, ROOM), (1, FLOOR)]))
+                         background=Gradient.linear(0, 0, 0, 520, [(0.35, ROOM), (1, FLOOR)]))
         self.line = typeset.layout(" ".join(word for word, _ in SUNG), font_size=46, **LYRIC)
         self.next = typeset.layout(NEXT, font_size=46 * 0.78, **LYRIC)
         self.letters = glyphs.split(self.line)
@@ -94,10 +94,10 @@ class KaraokeWipe:
                 box(text("Come Take a Trip in My Airship", classes="song"),
                     text("Ren Shields and George Evans, 1904", classes="credit"), gap=3, align_items="end"),
                 justify_content="space-between", align_items="end"),
-            box(height=1, fill=FAINT),
+            box(height=1, background=FAINT),
             # The glass is the caption's own fill, so that the light the caption adds falls on it.
             box(canvas(self.caption, position="absolute", inset=0,
-                       fill=Gradient.radial(WIDTH / 2, HEIGHT * 0.42, WIDTH * 0.62, [(0, GLASS), (1, STAGE)])),
+                       background=Gradient.radial(WIDTH / 2, HEIGHT * 0.42, WIDTH * 0.62, [(0, GLASS), (1, STAGE)])),
                 image(shader(TUBE), position="absolute", inset=0),
                 position="relative", width=WIDTH, height=HEIGHT, border_radius=22, overflow="hidden",
                 stroke=BEZEL, stroke_width=1.5, box_shadow=Shadow(0, 6, 46, color=SPILL)),

@@ -110,8 +110,8 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
     placed.set(content=span("ab", span("c", font_weight=700)))
     assert placed.text.text == "abc" and isinstance(placed.element.content, Span)
 
-    with pytest.raises(TypeError, match="a span states type and its colour, and 'fill' is neither"):
-        span("a", fill="#ff0000")
+    with pytest.raises(TypeError, match="a span states type and its colour, and 'background' is neither"):
+        span("a", background="#ff0000")
     with pytest.raises(TypeError, match="a span's 'color' takes a colour, not 3"):
         span("a", color=3)
     with pytest.raises(TypeError, match="a part of a text is a string, a number or a span"):

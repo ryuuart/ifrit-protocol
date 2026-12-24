@@ -26,8 +26,8 @@ STRIPES = f"repeating-linear-gradient(45deg, {PALETTE.rule} 0 6px, {PALETTE.cell
 def plate(*held, **declared):
     """The plate every figure starts from: a word on a warm ground, over whatever is declared."""
     return box(*(held or (text("Signal", font_size=26, font_weight=700),)),
-               **{"width": 150, "height": 72, "fill": PALETTE.warm, "color": PALETTE.background, "padding": (16, 24),
-                  **declared})
+               **{"width": 150, "height": 72, "background": PALETTE.warm, "color": PALETTE.background,
+                  "padding": (16, 24), **declared})
 
 
 def draw_curve() -> Path:
@@ -57,7 +57,7 @@ edge = dict(border_radius=22, border_width=5, border_color=PALETTE.foreground,
 
 def along(**declared):
     """Five small plates, a fifth of the curve apart, and the curve itself."""
-    small = [box(width=26, height=14, fill=PALETTE.warm, position="absolute", offset_path=curve,
+    small = [box(width=26, height=14, background=PALETTE.warm, position="absolute", offset_path=curve,
                  offset_distance=f"{25 * index}%", **declared) for index in range(5)]
     return box(canvas(draw_guide, position="absolute", inset=0), small, position="absolute", inset=0)
 
@@ -72,12 +72,12 @@ FIGURES = [
     lambda: plate(filter="blur(3px)"),
     lambda: plate(filter="hue-rotate(150deg) saturate(1.4)"),
     lambda: plate(filter=glow),
-    lambda: plate(fill="#ffffff22", color=PALETTE.foreground, backdrop_filter="blur(5px) brightness(1.6)"),
+    lambda: plate(background="#ffffff22", color=PALETTE.foreground, backdrop_filter="blur(5px) brightness(1.6)"),
 
     lambda: plate(mask_image=fade),
     lambda: plate(mask_image=light, mask_mode="luminance"),
-    lambda: plate(fill=linear("45deg", PALETTE.warm, (PALETTE.rose, "18px"), spread_method="reflect")),
-    lambda: plate(fill=f"repeating-radial-gradient(circle, {PALETTE.warm} 0 5px, {PALETTE.rose} 5px 10px)"),
+    lambda: plate(background=linear("45deg", PALETTE.warm, (PALETTE.rose, "18px"), spread_method="reflect")),
+    lambda: plate(background=f"repeating-radial-gradient(circle, {PALETTE.warm} 0 5px, {PALETTE.rose} 5px 10px)"),
 
     lambda: plate(corner_shape="squircle", **edge),
     lambda: plate(corner_shape="bevel", **edge),
@@ -93,7 +93,7 @@ FIGURES = [
 
 def figure(call):
     """What a call answers on a striped ground, over the call."""
-    return box(box(call(), height=HEIGHT, fill=STRIPES, position="relative", overflow="hidden",
+    return box(box(call(), height=HEIGHT, background=STRIPES, position="relative", overflow="hidden",
                    align_items="center", justify_content="center"),
                text(kit.source(call), font_size=9.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
@@ -101,8 +101,8 @@ def figure(call):
 @sketch(size=(1160, 736))
 class ElementDoors:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
-                         font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=24, gap=16, background=PALETTE.background,
+                         color=PALETTE.foreground, font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([

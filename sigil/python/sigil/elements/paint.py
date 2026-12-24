@@ -10,7 +10,7 @@ An element that states no ``paint`` is painted by two steps, and then
 what it holds is painted over them, back to front:
 
 1. :func:`box`, the box as it declares it: the shadows it casts outward,
-   its fill, the shadows cast into it, and its border;
+   its background, the shadows cast into it, and its border;
 2. :func:`content`, what the element shows, which is its kind's: text, an
    image, a canvas.
 
@@ -208,11 +208,11 @@ def content_outline(placed: Placed) -> _native.Path:
 
 
 def box(graphics: Graphics, placed: Placed) -> None:
-    """An element's box as it declares it: its ``box_shadow``, its ``fill``, and its border.
+    """An element's box as it declares it: its ``box_shadow``, its ``background``, and its border.
 
     Of several fills the first listed lies on top, and each meets those
-    beneath it as ``fill_blend`` says and nothing beneath the element, a
-    shorter list of blends being repeated.
+    beneath it as ``background_blend_mode`` says and nothing beneath the
+    element, a shorter list of blends being repeated.
     Each follows the element's outline. A box's border follows its rounded
     corners on both its edges: the outer is the box's own outline and the
     inner stands in from it by the border's width on each side.
@@ -221,9 +221,9 @@ def box(graphics: Graphics, placed: Placed) -> None:
     cast = own.get("box_shadow", ())
     if cast:
         _cast(graphics, placed, cast, None, False)
-    filled = own.get("fill")
+    filled = own.get("background")
     if filled is not None:
-        _fills(graphics, placed, filled, None, own.get("fill_blend", _UNBLENDED))
+        _fills(graphics, placed, filled, None, own.get("background_blend_mode", _UNBLENDED))
     if cast:
         _cast(graphics, placed, cast, None, True)
     edges = borders.drawn(own)
@@ -287,7 +287,7 @@ USUAL: tuple[Step, ...] = (box, content)
 
 
 def fill(paint: Any, shape: Shape | None = None) -> Step:
-    """A step that fills the element's outline with ``paint``, which is whatever ``fill`` takes, a list among them.
+    """A step that fills the element's outline with ``paint``, which is whatever ``background`` takes, a list among them.
 
     Given a ``shape`` it fills that in the element's box, whatever the
     element's own outline is. A function given for a shape is the same

@@ -3,9 +3,9 @@
 A :class:`Kind` answers the questions the tree asks of an element: what
 its box is before anything is declared, how large its own content is,
 how that content is painted, and whether that painting may come out
-otherwise with nothing about the element changed. The box itself, its fill,
-border and shadows, is no kind's: it is painted first, the same way for
-every kind. The kinds this package offers (a box,
+otherwise with nothing about the element changed. The box itself, its
+background, border and shadows, is no kind's: it is painted first, the same
+way for every kind. The kinds this package offers (a box,
 text, a canvas, an image) are written against this interface and nothing
 else, so a sketch that needs another kind writes one the same way::
 

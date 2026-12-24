@@ -12,7 +12,7 @@ not change. ::
     box(
         text("Signal", font_size=24),
         row((text(channel.label, key=channel.id) for channel in channels), gap=8),
-        padding=24, gap=12, fill="#101820", color="#e6edf3",
+        padding=24, gap=12, background="#101820", color="#e6edf3",
     )
 
 Three steps make a frame, with plain values between them. *Style*: each
@@ -21,14 +21,14 @@ that match it beneath its own keywords, and the type and colour neither
 states coming from the element it is in. *Layout*: the boxes are laid
 out as flex containers, grids and blocks, and every element is given a
 rectangle. *Paint*: each element paints at its rectangle through a
-:class:`~sigil.Graphics`: its shadows, fill and border, its content, then
-what it holds, moved by its transform and composited as one group when it
-is faded, blended, blurred, filtered or masked. The shadows, fill and border follow the
-element's outline, which is its box unless it declares a ``shape``, and
-each is a step of :mod:`sigil.elements.paint` that an element's ``paint``
-list states, replaces or adds to. Because the steps are apart, a sketch can ask
-where layout put an element, move it, or paint it itself, between one step
-and the next.
+:class:`~sigil.Graphics`: its shadows, background and border, its content,
+then what it holds, moved by its transform and composited as one group when it
+is faded, blended, blurred, filtered or masked. The shadows, background and
+border follow the element's outline, which is its box unless it declares a
+``shape``, and each is a step of :mod:`sigil.elements.paint` that an
+element's ``paint`` list states, replaces or adds to. Because the steps are
+apart, a sketch can ask where layout put an element, move it, or paint it
+itself, between one step and the next.
 
 Where elements stand is a :class:`Layout`'s to decide, and that is open
 too: a tree is given its layout, and :class:`BoxLayout` is the one it

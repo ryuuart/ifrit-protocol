@@ -125,8 +125,8 @@ class Stage:
     def __init__(self, layout, family):
         self.layout = layout
         self.fill, self.words, self.faded = signal("#406080"), signal("signal steady"), signal(0.5)
-        self.inner, self.asides = Tree(60, 40, fill="#202020"), []
-        self.tree = Tree(WIDTH, HEIGHT, layout=layout(), font_family=family, font_size=10, fill="#101820")
+        self.inner, self.asides = Tree(60, 40, background="#202020"), []
+        self.tree = Tree(WIDTH, HEIGHT, layout=layout(), font_family=family, font_size=10, background="#101820")
 
     def let_go(self):
         """Has the trees keep nothing of what they painted, everything mounted in them standing as it does."""
@@ -146,8 +146,9 @@ class Stage:
 
     def element(self, description, node):
         """An element as :class:`Description` has it, or one of what an author writes."""
-        live = {"live fill": {"fill": self.fill}, "live opacity": {"opacity": self.faded}}.get(node.move, {})
-        declared = {"key": node.key, "transition": "opacity 0.5s, fill 0.5s, translate_x 0.5s", **node.declared, **live}
+        live = {"live fill": {"background": self.fill}, "live opacity": {"opacity": self.faded}}.get(node.move, {})
+        declared = {"key": node.key, "transition": "opacity 0.5s, background 0.5s, translate_x 0.5s",
+                    **node.declared, **live}
         if node.move == "live words":
             return text(self.words, **declared)
         if node.move == "guest":
@@ -171,7 +172,7 @@ class Stage:
         getattr(self, name).set(value)
 
     def guest(self, fill):
-        self.inner.render(box(width=20, height=20, fill=fill))
+        self.inner.render(box(width=20, height=20, background=fill))
 
     def resize(self, *size):
         self.tree.resize(*size)
@@ -240,13 +241,15 @@ class Authored(Description):
             name = pick.choice(list(EFFECTS))
             return "set", self.key(), {name: pick.choice([*EFFECTS[name], None])}
         if chance < 0.5:
-            return "set", self.key(), self.restated(["fill", "opacity", "rotate", "translate_x", "blend", "border_radius",
+            return "set", self.key(), self.restated(["background", "opacity", "rotate", "translate_x", "blend",
+                                                     "border_radius",
                                                      "box_shadow", "color", "z_index", "overflow", "blur", "stroke",
                                                      "outline_color", "outline_style"], None)
         if chance < 0.6:
             return "offset", self.key(), pick.choice([(3, 2), (0, 0), (-20, 8)])
         if chance < 0.75:
-            return "write", *pick.choice([("fill", pick.choice(["#ff8040", "#406080"])), ("faded", pick.choice([0, 0.4, 1])),
+            return "write", *pick.choice([("fill", pick.choice(["#ff8040", "#406080"])),
+                                          ("faded", pick.choice([0, 0.4, 1])),
                                           ("words", pick.choice(["written", "written anew at length"]))])
         if chance < 0.8:
             return "guest", pick.choice(["#ff0000", "#00ff00"])
@@ -301,7 +304,7 @@ def test_what_stands_beside_a_change_and_what_holds_it_are_not_drawn_again_and_a
     noted = Noted()
 
     def described(fill, moved=0):
-        inner = box(key="in", width=5, height=5, fill=fill, translate_x=moved)
+        inner = box(key="in", width=5, height=5, background=fill, translate_x=moved)
         return Element(noted, (Element(noted, (inner,), key="holds"),
                                Element(noted, key="beside", width=9, height=9)), key="all")
 
@@ -320,11 +323,12 @@ def test_what_stands_beside_a_change_and_what_holds_it_are_not_drawn_again_and_a
 def test_a_change_comes_to_the_elements_it_is_in_and_to_nothing_beside_them():
     def visited(sections):
         tree = Tree(400, 400)
-        tree.render([box([box(key=f"{section} {index}", width=4, height=4, fill="#406080") for index in range(20)])
+        tree.render([box([box(key=f"{section} {index}", width=4, height=4, background="#406080")
+                          for index in range(20)])
                      for section in range(sections)])
         tree.paint()
         before, counts = tree._drawing.engine.counts(), tree.counts
-        tree.find("0 3").set(fill="#ff0000")
+        tree.find("0 3").set(background="#ff0000")
         tree.paint()
         after = tree._drawing.engine.counts()
         assert (tree.counts - counts).recorded == 1
@@ -343,7 +347,8 @@ def test_a_step_that_raises_leaves_what_was_not_drawn_to_be_drawn_at_the_next_pa
         graphics.rect(0, 0, 5, 5)
 
     def described(fill):
-        return [box(width=9, height=9, fill=fill), box(width=9, height=9, paint=step), box(width=9, height=9, fill=fill)]
+        return [box(width=9, height=9, background=fill), box(width=9, height=9, paint=step),
+                box(width=9, height=9, background=fill)]
 
     tree, afresh = Tree(40, 40), Tree(40, 40)
     tree.render(described("#ff0000"))
@@ -388,7 +393,8 @@ def test_an_authors_kind_is_painted_again_when_the_last_it_held_goes():
     assert shown == fresh.paint().transcript()
 
 
-@pytest.mark.parametrize("stated", ({"opacity": 0.25}, {"rotate": "10deg"}, {"blend": "multiply"}, {"fill": "#ff0000"}))
+@pytest.mark.parametrize("stated",
+                         ({"opacity": 0.25}, {"rotate": "10deg"}, {"blend": "multiply"}, {"background": "#ff0000"}))
 def test_an_authors_kind_is_painted_again_when_anything_it_states_is_another(stated):
     class Reading(Kind):
         def paint(self, graphics, placed):
@@ -429,9 +435,9 @@ def test_a_setting_a_step_has_in_force_reaches_an_authors_drawing_in_it_and_none
 
     def described(steps, fill="#ffffff"):
         return box(box(Element(Ruled(), key="ruled", width=20, height=10), key="around", filter="opacity(0.5)"),
-                   box(key="edged", fill=fill, outline_width=1, outline_color="#0000ff", **bordered),
-                   box(key="stepped", fill=fill, paint=[paint.box], **bordered),
-                   box(key="wound", fill=fill, paint=[paint.box], shape=wound, **bordered),
+                   box(key="edged", background=fill, outline_width=1, outline_color="#0000ff", **bordered),
+                   box(key="stepped", background=fill, paint=[paint.box], **bordered),
+                   box(key="wound", background=fill, paint=[paint.box], shape=wound, **bordered),
                    width=60, height=80, paint=steps)
 
     def lines(description):
@@ -468,10 +474,11 @@ def test_what_a_step_paints_of_what_it_holds_is_drawn_again_only_where_it_is_ano
         (one_by_one if each else paint.children)(graphics, placed)
 
     tree = Tree(400, 400)
-    tree.render(box([box(text("held"), box(width=4, height=4, fill="#406080"), key=f"held {index}", border_width=1)
+    tree.render(box([box(text("held"), box(width=4, height=4, background="#406080"), key=f"held {index}",
+                         border_width=1)
                      for index in range(20)], paint=painting))
     tree.paint()
-    for change, drawn in ((lambda: None, 1), (lambda: tree.find("held 7").set(fill="#ff0000"), 2)):
+    for change, drawn in ((lambda: None, 1), (lambda: tree.find("held 7").set(background="#ff0000"), 2)):
         before = tree.counts
         change()
         tree.paint()
@@ -483,7 +490,8 @@ def test_what_a_step_paints_of_what_it_holds_is_drawn_again_only_where_it_is_ano
 @pytest.mark.parametrize("steps", ([paint.children], twice))
 def test_an_element_painted_aside_between_paints_changes_nothing_of_them(order, steps):
     tree = Tree(120, 90)
-    tree.render(box(box(key="held", width=20, height=20, fill="#ff0000", filter="invert(1)"), width=40, height=40, paint=steps))
+    tree.render(box(box(key="held", width=20, height=20, background="#ff0000", filter="invert(1)"), width=40, height=40,
+                    paint=steps))
     shown, aside = set(), []
     for each in order:
         if each == "p":
@@ -499,9 +507,9 @@ def test_an_element_painted_aside_between_paints_changes_nothing_of_them(order, 
 
 def test_an_element_painted_aside_twice_on_one_graphics_is_there_twice(needs_device):
     tree, both = Tree(120, 90), Graphics(120, 90)
-    tree.render(box(key="held", width=20, height=20, fill="#ff0000", filter="invert(1)"))
+    tree.render(box(key="held", width=20, height=20, background="#ff0000", filter="invert(1)"))
     for across, fill in ((0, "#ff0000"), (30, "#00ff00")):
-        tree.find("held").set(fill=fill)
+        tree.find("held").set(background=fill)
         paint.subtree(both, tree.find("held"), (-across, 0))
     shown = pixels_of(both, "device")
     assert [shown(x, 10) for x in (10, 40)] == [(0, 255, 255, 255), (255, 0, 255, 255)]
@@ -509,7 +517,8 @@ def test_an_element_painted_aside_twice_on_one_graphics_is_there_twice(needs_dev
 
 @pytest.mark.parametrize("change", ("let go", "no effect"))
 def test_an_element_with_an_effect_painted_aside_may_go_before_the_next_paint(change):
-    beside, held = box(key="beside", width=5, height=5, fill="#0000ff"), dict(key="held", width=20, height=20, fill="#ff0000")
+    beside, held = box(key="beside", width=5, height=5,
+                       background="#0000ff"), dict(key="held", width=20, height=20, background="#ff0000")
     tree = Tree(120, 90)
     tree.render([beside, box(filter="blur(2px)", **held)])
     tree.paint()
@@ -543,12 +552,13 @@ def test_what_filters_what_is_beneath_it_finds_that_in_a_kind_that_paints_what_i
         graphics.translate(0, 20)
         paint.children(graphics, placed)
 
-    declared = dict(width=40, height=40, left=10, top=10, position="absolute", **({"fill": "#0000ff"} if boxed else {}))
+    declared = dict(width=40, height=40, left=10, top=10, position="absolute",
+                    **({"background": "#0000ff"} if boxed else {}))
     glass = box(width=20, height=20, backdrop_filter="invert(1)")
     shown = []
     for around in (Element(Lowering(), (glass,), **declared), box(glass, paint=lowering, **declared)):
         tree = Tree(120, 90)
-        tree.render([box(width=60, height=60, fill="#ff0000", position="absolute", left=0, top=0), around])
+        tree.render([box(width=60, height=60, background="#ff0000", position="absolute", left=0, top=0), around])
         shown.append(pixels_of(tree, "device")(15, 40))
     # Red is beneath the glass there, or the blue box it is in.
     assert shown == [(255, 255, 0, 255) if boxed else (0, 255, 255, 255)] * 2
@@ -556,8 +566,8 @@ def test_what_filters_what_is_beneath_it_finds_that_in_a_kind_that_paints_what_i
 
 def test_what_stands_on_a_turned_box_drawn_with_a_sweep_is_the_same_kept_and_new():
     def described(fill):
-        return box(box(width=20, height=20, fill=sweep("#ff0000", "#0000ff")), box(width=9, height=9, fill=fill),
-                   rotate="30deg", width=40, height=40)
+        return box(box(width=20, height=20, background=sweep("#ff0000", "#0000ff")),
+                   box(width=9, height=9, background=fill), rotate="30deg", width=40, height=40)
 
     tree, afresh = Tree(60, 60), Tree(60, 60)
     for fill in ("#ffffff", "#808080", "#00ff00"):
@@ -569,8 +579,9 @@ def test_what_stands_on_a_turned_box_drawn_with_a_sweep_is_the_same_kept_and_new
 
 
 def test_steps_that_paint_what_filters_what_is_beneath_it_twice_show_two_compositions():
-    tree = Tree(60, 60, fill="#ff0000")
-    tree.render(box(box(width=20, height=20, backdrop_filter="invert(1)", filter="hue-rotate(90deg)", fill="#00ff0080"),
+    tree = Tree(60, 60, background="#ff0000")
+    tree.render(box(box(width=20, height=20, backdrop_filter="invert(1)", filter="hue-rotate(90deg)",
+                        background="#00ff0080"),
                     width=40, height=40, paint=twice))
     shown = [frame(tree) for _ in range(3)]
     # Each time it is painted it inverts what is beneath it then and turns the hue of what it draws.
@@ -583,12 +594,12 @@ def test_steps_that_paint_what_filters_what_is_beneath_it_twice_show_two_composi
     assert not tree._drawing._shows
 
 
-@pytest.mark.parametrize("name", ("fill", "filter"))
+@pytest.mark.parametrize("name", ("background", "filter"))
 def test_a_composition_is_let_go_when_the_element_that_showed_it_draws_the_part_no_more(name):
     shown = Graphics(10, 10)
     shown.rect(0, 0, 5, 5)
     tree = Tree(60, 60)
-    for value in (shown if name == "fill" else "invert(1)", None):
+    for value in (shown if name == "background" else "invert(1)", None):
         tree.render(box(text("held"), key="stays", width=20, height=20, **({} if value is None else {name: value})))
         tree.paint()
         assert bool(tree._drawing._shows) == (value is not None)
@@ -607,7 +618,7 @@ def test_the_table_of_what_a_declaration_reaches_rules_on_every_name_the_package
 
 
 #: For each part, a declaration that draws it and two values that differ in it.
-DRAWN = {"BOX": ("fill", "#ff0000", "#00ff00"), "OVER": ("outline_color", "#ff0000", "#00ff00"),
+DRAWN = {"BOX": ("background", "#ff0000", "#00ff00"), "OVER": ("outline_color", "#ff0000", "#00ff00"),
          "CUT": ("border_radius", 0, 9), "EFFECT": ("filter", "blur(1px)", "blur(3px)"),
          "CONTENT": ("object_position", "left", "right")}
 
@@ -619,7 +630,7 @@ def test_a_part_that_is_not_marked_is_painted_as_it_was_kept(monkeypatch, part):
 
     def described(value):
         shown = image(PICTURE, key="a", width=30, height=20, fit="contain", **{name: value}) if part == "CONTENT" else \
-            box(box(width=40, height=40, fill="#ffffff"), key="a", width=20, height=20, overflow="hidden",
+            box(box(width=40, height=40, background="#ffffff"), key="a", width=20, height=20, overflow="hidden",
                 outline_width=2, outline_style="solid", **{name: value})
         return shown
 

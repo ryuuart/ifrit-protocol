@@ -45,7 +45,7 @@ def same_as(tree, description, **declared):
 
 
 @pytest.mark.parametrize("name, values", [
-    ("fill", ("#ff0000", "#00ff00", "currentcolor")), ("opacity", (0.25, 1, 0.5)), ("rotate", (0, "90deg", 1)),
+    ("background", ("#ff0000", "#00ff00", "currentcolor")), ("opacity", (0.25, 1, 0.5)), ("rotate", (0, "90deg", 1)),
     ("color", ("#ff0000", "#0000ff")), ("font_size", (8, "2em", 12)), ("width", (10, "50%", 30)),
     ("padding", (0, (2, 4), [1, 2])),
     ("border", ((1, "solid", "#ff0000"), "2px dashed blue", None)), ("border_width", (1, (1, 2, 3, 4))),
@@ -54,8 +54,8 @@ def same_as(tree, description, **declared):
 ])
 def test_a_declaration_shows_the_present_value_of_the_signal_it_is_given(instrument, name, values):
     def described(value):
-        return box(text("x"), box(width=6, height=4, fill=var("accent", "#808080")),
-                   **{"key": "card", "fill": "#202020", "height": 16, "border_style": "solid", name: value})
+        return box(text("x"), box(width=6, height=4, background=var("accent", "#808080")),
+                   **{"key": "card", "background": "#202020", "height": 16, "border_style": "solid", name: value})
 
     value = signal(values[0])
     tree = shown(described(value), font_family=instrument)
@@ -66,7 +66,7 @@ def test_a_declaration_shows_the_present_value_of_the_signal_it_is_given(instrum
 
 
 def test_classes_are_followed_whole_or_one_among_them():
-    lit, stylesheet = signal(None), [rule(".lit", fill="#ff0000"), rule(".wide", width=20)]
+    lit, stylesheet = signal(None), [rule(".lit", background="#ff0000"), rule(".wide", width=20)]
     whole = computed(lambda: ["lit", "wide"] if lit() else None)
     tree = shown(box(box(key="whole", height=5, classes=whole), box(key="one", height=5, classes=["wide", lit]),
                      box(key="set", height=5, classes={"wide", lit}), stylesheet=stylesheet))
@@ -166,7 +166,7 @@ def test_a_live_value_goes_in_a_list_or_a_dictionary_of_a_declaration():
 
     def described(colour, width):
         return box(key="card", height=16, border=(width, "solid", colour), border_left=(4, "solid", "#0000ff"),
-                   padding=(width, 3), variables={"accent": colour}, fill=[var("accent"), "#808080"])
+                   padding=(width, 3), variables={"accent": colour}, background=[var("accent"), "#808080"])
 
     tree = shown(described(colour, width))
     colour.set("#00ff00")
@@ -180,7 +180,7 @@ def test_a_rule_takes_a_live_value_through_a_variable():
 
     def described(accent):
         return box(box(height=10, classes="lit"), variables={"accent": accent},
-                   stylesheet=[rule(".lit", fill=var("accent"))])
+                   stylesheet=[rule(".lit", background=var("accent"))])
 
     tree = shown(described(accent))
     accent.set("#00ff00")
@@ -195,10 +195,10 @@ def test_a_layout_setting_given_beside_a_layout_object_is_followed():
 
 
 @pytest.mark.parametrize("described, named", [
-    (lambda live: rule(".lit", fill=live), "in the rule '.lit': 'fill' .* var"),
+    (lambda live: rule(".lit", background=live), "in the rule '.lit': 'background' .* var"),
     (lambda live: rule(".lit", border=(1, "solid", live)), "in the rule '.lit': 'border_color' .* var"),
     (lambda live: var("accent", live), "'var' takes a fallback .* 'variables'"),
-    (lambda live: Tree(10, 10, fill=live), "'fill' is stated of a tree's surface.* outermost element"),
+    (lambda live: Tree(10, 10, background=live), "'background' is stated of a tree's surface.* outermost element"),
     (lambda live: box(layout=BoxSettings(width=live)), "'width' is a setting of a BoxSettings"),
     (lambda live: Element(GAUGE, options={"scale": live}), "'scale' is given to gauge"),
     (lambda live: text("a", move=live), "'move' is given to text"),
@@ -220,7 +220,7 @@ def test_a_bare_function_is_a_paint_of_the_boxs_size_and_no_live_value():
         calls.append((width, height))
         return shade()
 
-    tree = shown(box(fill=fill, height=10))
+    tree = shown(box(background=fill, height=10))
     before = tree.paint()
     shade.set("#00ff00")
     assert tree.paint() is before and set(calls) == {(40, 10)}
@@ -237,7 +237,7 @@ def test_a_paint_step_that_calls_a_signal_itself_shows_what_it_holds_at_each_pai
     tree = shown(box(paint=bar, height=10))
     tree.paint()
     length.set(20)
-    assert same_as(tree, box(box(width=20, height=10, fill="#ff0000")))
+    assert same_as(tree, box(box(width=20, height=10, background="#ff0000")))
 
 
 # -- what a write does ---------------------------------------------------------
@@ -245,7 +245,7 @@ def test_a_paint_step_that_calls_a_signal_itself_shows_what_it_holds_at_each_pai
 
 def test_a_write_states_the_element_that_follows_once_and_no_other():
     fill, label = signal("#ff0000"), signal("a")
-    tree = shown(box([box(height=1) for _ in range(5)], box(key="live", fill=fill, height=4, opacity=computed(
+    tree = shown(box([box(height=1) for _ in range(5)], box(key="live", background=fill, height=4, opacity=computed(
         lambda: 0.5 if fill() == "#ff0000" else 1)), text(label)))
     tree.paint()
     assert moved(tree, lambda: (fill.set("#00ff00"), fill.set("#0000ff"), fill.set("#00ffff"))) == (1, 0)
@@ -255,7 +255,7 @@ def test_a_write_states_the_element_that_follows_once_and_no_other():
 
 def test_a_write_of_the_value_there_was_and_a_computed_that_comes_to_the_same_change_nothing():
     count = signal(1)
-    tree = shown(box(fill=computed(lambda: "#ff0000" if count() > 0 else "#00ff00"), height=10))
+    tree = shown(box(background=computed(lambda: "#ff0000" if count() > 0 else "#00ff00"), height=10))
     painted = tree.paint()
     assert moved(tree, lambda: count.set(1)) == (0, 0)
     assert moved(tree, lambda: count.set(2)) == (0, 0)
@@ -267,7 +267,8 @@ def test_a_write_of_the_value_there_was_and_a_computed_that_comes_to_the_same_ch
 def test_one_write_among_two_thousand_elements_states_one():
     fill = signal("#ff0000")
     tree = Tree(400, 400)
-    tree.render([row(box(fill=fill if (line, place) == (20, 20) else "#202020", width=6, height=6) for place in range(50))
+    tree.render([row(box(background=fill if (line, place) == (20, 20) else "#202020", width=6, height=6)
+                     for place in range(50))
                  for line in range(40)])
     tree.paint()
     assert moved(tree, lambda: fill.set("#00ff00"))[0] == 1
@@ -284,7 +285,7 @@ def test_a_tree_told_the_time_first_states_what_changed():
 
 
 def test_a_rules_transition_plays_for_a_live_value_as_for_one_set():
-    lit, stylesheet = signal(False), [rule(".card", opacity=1, height=10, fill="#ff0000",
+    lit, stylesheet = signal(False), [rule(".card", opacity=1, height=10, background="#ff0000",
                                            transition="opacity 1s linear"),
                                  rule(".lit", opacity=0)]
     live = shown(box(classes=["card", computed(lambda: "lit" if lit() else None)], stylesheet=stylesheet))
@@ -320,9 +321,9 @@ def test_no_function_of_an_authors_runs_inside_a_write():
 
 def test_what_a_paint_step_writes_is_shown_from_the_next_paint_on():
     fill = signal("#ff0000")
-    tree = shown(box(canvas(lambda graphics: fill.set("#00ff00"), height=5), box(fill=fill, height=5)))
+    tree = shown(box(canvas(lambda graphics: fill.set("#00ff00"), height=5), box(background=fill, height=5)))
     tree.paint()
-    assert same_as(tree, box(box(height=5), box(fill="#00ff00", height=5)))
+    assert same_as(tree, box(box(height=5), box(background="#00ff00", height=5)))
 
 
 # -- described again, let go ----------------------------------------------------
@@ -333,7 +334,7 @@ def test_the_same_signal_described_again_is_followed_on_and_states_nothing():
     width = computed(lambda: runs.append(1) or 10)
 
     def described(**declared):
-        return box(box(key="card", fill=fill, width=width, height=10, **declared))
+        return box(box(key="card", background=fill, width=width, height=10, **declared))
 
     tree = shown(described())
     card, before = tree.find("card"), tree.counts
@@ -341,55 +342,55 @@ def test_the_same_signal_described_again_is_followed_on_and_states_nothing():
     assert tree.find("card") is card and (tree.counts - before).stated == 0
     fill.set("#00ff00")
     tree.render(described())
-    assert same_as(tree, box(box(fill="#00ff00", width=10, height=10)))
+    assert same_as(tree, box(box(background="#00ff00", width=10, height=10)))
     tree.render(described(opacity=0.5))
-    assert same_as(tree, box(box(fill="#00ff00", width=10, height=10, opacity=0.5))) and runs == [1]
+    assert same_as(tree, box(box(background="#00ff00", width=10, height=10, opacity=0.5))) and runs == [1]
 
 
 def test_another_value_described_takes_the_place_of_a_live_one():
     first, second = signal("#ff0000"), signal("#00ff00")
-    tree = shown(box(key="card", height=10, fill=first))
-    tree.render(box(key="card", height=10, fill=second))
-    assert moved(tree, lambda: first.set("#ffffff")) == (0, 0) and tree.find("card").own["fill"] == "#00ff00"
+    tree = shown(box(key="card", height=10, background=first))
+    tree.render(box(key="card", height=10, background=second))
+    assert moved(tree, lambda: first.set("#ffffff")) == (0, 0) and tree.find("card").own["background"] == "#00ff00"
     second.set("#0000ff")
-    assert same_as(tree, box(height=10, fill="#0000ff"))
-    tree.render(box(key="card", height=10, fill="#0000ff"))
-    assert moved(tree, lambda: second.set("#ffffff")) == (0, 0) and tree.find("card").own["fill"] == "#0000ff"
-    tree.render(box(key="card", height=10, fill=second))
-    assert tree.find("card").own["fill"] == "#ffffff"
+    assert same_as(tree, box(height=10, background="#0000ff"))
+    tree.render(box(key="card", height=10, background="#0000ff"))
+    assert moved(tree, lambda: second.set("#ffffff")) == (0, 0) and tree.find("card").own["background"] == "#0000ff"
+    tree.render(box(key="card", height=10, background=second))
+    assert tree.find("card").own["background"] == "#ffffff"
 
 
 @pytest.mark.parametrize("take", [
-    lambda tree, value: tree.render(box(key="card", height=10, fill=value)),
-    lambda tree, value: tree.find("card").set(fill=value),
+    lambda tree, value: tree.render(box(key="card", height=10, background=value)),
+    lambda tree, value: tree.find("card").set(background=value),
 ])
 @pytest.mark.parametrize("value", ["#0000ff", None])
 def test_a_plain_value_takes_the_place_of_a_live_one_written_since_the_last_paint(take, value):
     fill = signal("#ff0000")
-    tree = shown(box(key="card", height=10, fill=fill))
+    tree = shown(box(key="card", height=10, background=fill))
     tree.paint()
     fill.set("#00ff00")
     take(tree, value)
-    assert same_as(tree, box(height=10, fill=value)) and tree.bounds("card") == (0, 0, 40, 10)
+    assert same_as(tree, box(height=10, background=value)) and tree.bounds("card") == (0, 0, 40, 10)
     tree.update(1)
     fill.set("#ffffff")
-    assert same_as(tree, box(height=10, fill=value))
+    assert same_as(tree, box(height=10, background=value))
 
 
 @pytest.mark.parametrize("give", [
     lambda tree, **declared: tree.render([box(key="card", height=10, **declared), box(key="other", height=4)]),
-    lambda tree, **declared: tree.find("card").set(**{"fill": None, "width": None, **declared}),
+    lambda tree, **declared: tree.find("card").set(**{"background": None, "width": None, **declared}),
 ])
 def test_a_signal_written_and_given_for_another_declaration_shows_what_it_holds_now(give):
     value = signal("#ff0000")
-    tree = shown([box(key="card", height=10, fill=value), box(key="other", height=4)])
+    tree = shown([box(key="card", height=10, background=value), box(key="other", height=4)])
     tree.paint()
     value.set(12)
     give(tree, width=value)
     assert tree.bounds("card") == (0, 0, 12, 10)
     value.set("#00ff00")
-    give(tree, fill=value)
-    assert same_as(tree, [box(height=10, fill="#00ff00"), box(height=4)])
+    give(tree, background=value)
+    assert same_as(tree, [box(height=10, background="#00ff00"), box(height=4)])
 
 
 def test_an_element_described_otherwise_is_stated_once_with_values_of_one_moment():
@@ -413,31 +414,31 @@ def test_an_element_described_otherwise_is_stated_once_with_values_of_one_moment
 
 def test_a_set_that_is_refused_leaves_a_write_before_it_to_be_shown():
     fill = signal("#ff0000")
-    tree = shown(box(key="card", height=10, fill=fill))
+    tree = shown(box(key="card", height=10, background=fill))
     tree.paint()
     fill.set("#00ff00")
     with pytest.raises(ValueError, match="'nonsense'"):
         tree.find("card").set(width="nonsense")
-    assert same_as(tree, box(height=10, fill="#00ff00"))
+    assert same_as(tree, box(height=10, background="#00ff00"))
     fill.set("#0000ff")
-    assert same_as(tree, box(height=10, fill="#0000ff"))
+    assert same_as(tree, box(height=10, background="#0000ff"))
 
 
 def test_set_gives_an_element_a_live_value_and_takes_one_back():
     fill, width = signal("#ff0000"), signal(10)
-    tree = shown(box(key="card", height=10, fill=fill))
+    tree = shown(box(key="card", height=10, background=fill))
     card = tree.find("card")
     card.set(width=width)
     fill.set("#00ff00")
     width.set(20)
-    assert same_as(tree, box(height=10, fill="#00ff00", width=20))
-    card.set(fill="#0000ff")
+    assert same_as(tree, box(height=10, background="#00ff00", width=20))
+    card.set(background="#0000ff")
     assert moved(tree, lambda: fill.set("#ffffff")) == (0, 0)
-    assert same_as(tree, box(height=10, fill="#0000ff", width=20))
+    assert same_as(tree, box(height=10, background="#0000ff", width=20))
     card.set(width=None)
     assert moved(tree, lambda: width.set(30)) == (0, 0) and tree.bounds("card")[2] == 40
-    tree.render(box(key="card", height=10, fill=fill))
-    assert same_as(tree, box(height=10, fill="#ffffff"))
+    tree.render(box(key="card", height=10, background=fill))
+    assert same_as(tree, box(height=10, background="#ffffff"))
 
 
 def test_set_gives_a_text_a_live_content_and_takes_it_back():
@@ -455,7 +456,7 @@ def test_set_gives_a_text_a_live_content_and_takes_it_back():
 def test_an_element_that_leaves_is_kept_alive_by_nothing_and_a_write_does_nothing():
     fill, runs = signal("#ff0000"), []
     opacity = computed(lambda: runs.append(fill()) or 1)
-    tree = shown(box(box(key="card", fill=fill, opacity=opacity)))
+    tree = shown(box(box(key="card", background=fill, opacity=opacity)))
     gone = weakref.ref(tree.find("card"))
     tree.render(box())
     gc.collect()
@@ -466,7 +467,7 @@ def test_an_element_that_leaves_is_kept_alive_by_nothing_and_a_write_does_nothin
 @pytest.mark.parametrize("let_go", ["emptied", "dropped"])
 def test_a_tree_let_go_is_kept_alive_by_nothing_it_followed(let_go):
     fill, runs = signal("#ff0000"), []
-    tree = shown(box(key="card", fill=fill, opacity=computed(lambda: runs.append(fill()) or 1)))
+    tree = shown(box(key="card", background=fill, opacity=computed(lambda: runs.append(fill()) or 1)))
     gone = weakref.ref(tree.find("card") if let_go == "emptied" else tree)
     if let_go == "emptied":
         tree.render(None)
@@ -482,7 +483,7 @@ def test_an_element_on_its_way_out_leaves_as_it_was_and_follows_again_when_it_co
     fill = signal("#ff0000")
 
     def described():
-        return box(box(box(key="inside", fill=fill, height=10), key="card", ending_style={"opacity": 0},
+        return box(box(box(key="inside", background=fill, height=10), key="card", ending_style={"opacity": 0},
                        transition="opacity 1s linear"))
 
     tree = shown(described())
@@ -493,9 +494,9 @@ def test_an_element_on_its_way_out_leaves_as_it_was_and_follows_again_when_it_co
     tree.update(0.25)
     fill.set("#00ff00")
     tree.paint()
-    assert inside.own["fill"] == "#ff0000"
+    assert inside.own["background"] == "#ff0000"
     tree.render(described())
-    assert tree.find("inside") is inside and inside.own["fill"] == "#00ff00"
+    assert tree.find("inside") is inside and inside.own["background"] == "#00ff00"
     fill.set("#0000ff")
     tree.update(5)
     tree.update(9)
@@ -517,7 +518,8 @@ def test_what_a_tree_measures_it_does_not_follow(instrument):
 
 
 @pytest.mark.parametrize("name, good, bad, kind", [
-    ("fill", "#ff0000", "nonsense", ValueError), ("opacity", 1, "x", TypeError), ("width", 10, "nonsense", ValueError),
+    ("background", "#ff0000", "nonsense", ValueError), ("opacity", 1, "x", TypeError),
+    ("width", 10, "nonsense", ValueError),
     ("font_size", 10, "x", ValueError), ("classes", "a", 3, TypeError), ("content", "a", object(), TypeError),
     ("border", "1px solid red", "1px nonsense", ValueError), ("variables", {}, 4, TypeError),
 ])
@@ -525,7 +527,7 @@ def test_a_value_an_element_cannot_take_is_refused_when_it_is_stated_and_leaves_
     value, fill = signal(good), signal("#101010")
     given = {} if name == "content" else {name: value}
     described = box(text(value if name == "content" else "a", key="card", height=10, **given),
-                    box(key="other", fill=fill))
+                    box(key="other", background=fill))
     tree = shown(described)
     before = pixels(tree)
     value.set(bad)
@@ -534,7 +536,7 @@ def test_a_value_an_element_cannot_take_is_refused_when_it_is_stated_and_leaves_
     assert pixels(tree) == before
     fill.set("#202020")
     tree.lay_out()
-    assert tree.find("other").own["fill"] == "#202020"
+    assert tree.find("other").own["background"] == "#202020"
     value.set(good)
     tree.paint()
     value.set(bad)
@@ -571,12 +573,12 @@ def test_what_a_kind_of_a_sketchs_own_cannot_show_is_refused_as_what_an_image_ca
 
 def test_one_value_refused_does_not_keep_another_from_showing():
     fill, width = signal("#ff0000"), signal(10)
-    tree = shown(box(key="card", fill=fill, width=width, height=10))
+    tree = shown(box(key="card", background=fill, width=width, height=10))
     fill.set("nonsense")
     width.set(20)
-    with pytest.raises(ValueError, match="'fill' follows"):
+    with pytest.raises(ValueError, match="'background' follows"):
         tree.lay_out()
-    assert tree.bounds("card")[2] == 20 and tree.find("card").own["fill"] == "#ff0000"
+    assert tree.bounds("card")[2] == 20 and tree.find("card").own["background"] == "#ff0000"
 
 
 def test_a_computed_that_raises_is_refused_naming_the_element_and_leaves_what_there_was():
@@ -595,27 +597,28 @@ def test_a_refusal_at_the_mount_leaves_the_tree_to_be_described_again():
     count, runs = signal(0), []
     tree = Tree(40, 20)
     with pytest.raises(RuntimeError, match="'width' follows.*ZeroDivisionError"):
-        tree.render(box(box(key="card", fill="#ff0000", height=10, width=computed(lambda: runs.append(1) or 10 / count()))))
+        tree.render(box(box(key="card", background="#ff0000", height=10,
+                            width=computed(lambda: runs.append(1) or 10 / count()))))
     assert tree.root is None
     count.set(1)
     assert runs == [1]
-    tree.render(box(box(key="card", fill="#ff0000", height=10, width=count)))
-    assert same_as(tree, box(box(fill="#ff0000", height=10, width=1)))
+    tree.render(box(box(key="card", background="#ff0000", height=10, width=count)))
+    assert same_as(tree, box(box(background="#ff0000", height=10, width=1)))
 
 
 def test_a_set_that_is_refused_follows_nothing_new():
     fill, bad = signal("#ff0000"), signal("nonsense")
-    tree = shown(box(key="card", height=10, fill=fill))
-    with pytest.raises(ValueError, match="'fill' follows"):
-        tree.find("card").set(fill=bad)
+    tree = shown(box(key="card", height=10, background=fill))
+    with pytest.raises(ValueError, match="'background' follows"):
+        tree.find("card").set(background=bad)
     assert moved(tree, lambda: bad.set("#0000ff")) == (0, 0)
     fill.set("#00ff00")
-    assert same_as(tree, box(height=10, fill="#00ff00"))
+    assert same_as(tree, box(height=10, background="#00ff00"))
 
 
 def test_a_signal_in_a_signal_is_refused_naming_the_declaration():
-    with pytest.raises(TypeError, match="'fill' follows.*not another signal"):
-        shown(box(fill=signal(signal("#ff0000"))))
+    with pytest.raises(TypeError, match="'background' follows.*not another signal"):
+        shown(box(background=signal(signal("#ff0000"))))
 
 
 def test_a_computed_that_asks_the_tree_that_follows_it_to_render_is_refused():
@@ -632,17 +635,18 @@ def test_a_computed_that_asks_the_tree_that_follows_it_to_render_is_refused():
 
 def test_a_tree_shown_inside_another_shows_a_live_value_as_it_is_now():
     fill = signal("#ff0000")
-    guest = shown(box(fill=fill, height=20), 20, 20)
-    host = shown(row(image(guest, key="guest"), box(width=5, height=5, fill="#808080")))
+    guest = shown(box(background=fill, height=20), 20, 20)
+    host = shown(row(image(guest, key="guest"), box(width=5, height=5, background="#808080")))
     first = pixels(host)
     fill.set("#00ff00")
     assert pixels(host) != first
-    assert same_as(host, row(image(shown(box(fill="#00ff00", height=20), 20, 20)), box(width=5, height=5, fill="#808080")))
+    assert same_as(host, row(image(shown(box(background="#00ff00", height=20), 20, 20)),
+                             box(width=5, height=5, background="#808080")))
 
 
 def test_a_tree_worn_by_a_world_shows_a_live_value_as_it_is_now(needs_device):
     fill = signal("#ff0000")
-    tree = shown(box(fill=fill, height=64, width=64), 64, 64)
+    tree = shown(box(background=fill, height=64, width=64), 64, 64)
     worn = world.World(64, 64)
 
     @sketch(size=(64, 64))
@@ -663,7 +667,7 @@ def test_what_setup_describes_shows_what_update_writes():
     class Described:
         def setup(self):
             self.fill = signal("#ff0000")
-            return box(fill=self.fill, key="card")
+            return box(background=self.fill, key="card")
 
         def update(self):
             if self.context.clock.time >= 1:
@@ -751,22 +755,23 @@ class Lanes(Layout):
 def test_a_kind_that_follows_a_value_has_its_element_painted_again_when_it_changes_and_not_otherwise():
     level = signal(5)
     kind = Followed(level)
-    tree = shown(box(Element(kind, height=10), box(height=5, fill="#0000ff")))
+    tree = shown(box(Element(kind, height=10), box(height=5, background="#0000ff")))
     assert tree.paint() is tree.paint() and kind.painted == 1
     assert moved(tree, lambda: level.set(20)) == (0, 0) and kind.painted == 2
-    assert same_as(tree, box(Element(Followed(signal(20)), height=10), box(height=5, fill="#0000ff")))
+    assert same_as(tree, box(Element(Followed(signal(20)), height=10), box(height=5, background="#0000ff")))
     level.set(8)
     level.set(9)
-    assert same_as(tree, box(Element(Followed(signal(9)), height=10), box(height=5, fill="#0000ff")))
+    assert same_as(tree, box(Element(Followed(signal(9)), height=10), box(height=5, background="#0000ff")))
 
 
 def test_a_measured_kind_that_follows_a_value_is_measured_again_when_it_changes():
     level = signal(5)
-    tree = shown(row(Element(Followed(level, True), key="bar"), box(key="next", width=3, height=3, fill="#0000ff")))
+    tree = shown(row(Element(Followed(level, True), key="bar"),
+                     box(key="next", width=3, height=3, background="#0000ff")))
     assert tree.bounds("next")[0] == 5
     assert moved(tree, lambda: level.set(20)) == (0, 1)
     assert tree.bounds("bar") == (0, 0, 20, 10) and tree.bounds("next")[0] == 20
-    assert same_as(tree, row(Element(Followed(signal(20), True)), box(width=3, height=3, fill="#0000ff")))
+    assert same_as(tree, row(Element(Followed(signal(20), True)), box(width=3, height=3, background="#0000ff")))
     level.set(7)
     assert tree.bounds("next")[0] == 7
 
@@ -774,11 +779,11 @@ def test_a_measured_kind_that_follows_a_value_is_measured_again_when_it_changes(
 def test_a_layout_that_follows_a_value_places_anew_when_it_changes_in_every_tree_it_is_given_to():
     gap = signal(6)
     layout = Lanes(gap)
-    trees = [shown([box(key="a"), box(key="b", fill="#ff0000")], layout=layout) for _ in range(2)]
+    trees = [shown([box(key="a"), box(key="b", background="#ff0000")], layout=layout) for _ in range(2)]
     assert [tree.bounds("b")[0] for tree in trees] == [6, 6]
     for tree in trees:
         assert moved(tree, lambda: gap.set(gap.peek() + 6)) == (0, 1)
-        assert same_as(tree, [box(), box(fill="#ff0000")], layout=Lanes(signal(gap.peek())))
+        assert same_as(tree, [box(), box(background="#ff0000")], layout=Lanes(signal(gap.peek())))
     assert moved(trees[0], lambda: None) == (0, 0)
 
 
@@ -803,7 +808,7 @@ def test_an_element_asked_to_be_painted_again_while_it_is_painted_is_at_the_next
     kind = Written(level)
     tree = shown(Element(kind, height=10))
     tree.paint()
-    assert same_as(tree, box(box(width=20, height=10, fill="#ff0000"))) and kind.painted == 2
+    assert same_as(tree, box(box(width=20, height=10, background="#ff0000"))) and kind.painted == 2
     assert tree.paint() is tree.paint() and kind.painted == 2
 
 

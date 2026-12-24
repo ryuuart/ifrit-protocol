@@ -34,8 +34,8 @@ STYLESHEET = [
     rule(".stage", padding=(48, 48, 24)),
     rule(".header", gap=8),
     rule(".title", font_variation_settings="'opsz' 20"),
-    rule(".paper", fill=PAPER, color=INK, padding=10, gap=16, line_height="normal", font_variation_settings=""),
-    rule(".rule", height=1, fill=FAINT),
+    rule(".paper", background=PAPER, color=INK, padding=10, gap=16, line_height="normal", font_variation_settings=""),
+    rule(".rule", height=1, background=FAINT),
     rule(".figure", gap=9, align_items="flex-start"),
     rule(".label", font_family=SANS, font_size=17, letter_spacing=0.6, color=MARK),
     rule(".code", font_family=SANS, font_size=12.5, color=FAINT, width=MEASURE, margin_bottom=4),
@@ -60,7 +60,7 @@ def leading():
         lines = text(words, classes="body", font_size=size, line_margin=(pitch - natural, 0))
         return specimen(call, box(behind, lines, position="relative", width=HALF), width=HALF)
 
-    rules = (box(position="absolute", left=0, right=0, top=GRID * line - 1, height=1, fill=RULE)
+    rules = (box(position="absolute", left=0, right=0, top=GRID * line - 1, height=1, background=RULE)
              for line in range(1, 5))
     return kit.figure(
         kit.comparison(
@@ -183,8 +183,8 @@ def seating():
     lines = [words[line.start:line.end] for line in layout(words, width=width, **type_).lines]
 
     def seated(call: str, *body, **declared):
-        edges = (box(position="absolute", left=0, right=0, height=1, fill=MARK, top=0),
-                 box(position="absolute", left=0, right=0, height=1, fill=FAINT, bottom=0))
+        edges = (box(position="absolute", left=0, right=0, height=1, background=MARK, top=0),
+                 box(position="absolute", left=0, right=0, height=1, background=FAINT, bottom=0))
         return specimen(call, box(edges, body, position="relative", height=depth, width=width, **type_, **declared),
                         width=width)
 

@@ -73,7 +73,7 @@ def test_a_timelines_marks_stand_at_their_shares_with_each_name_centred_on_its_t
 def test_a_legend_shows_a_colour_as_a_swatch_and_an_element_as_it_is():
     tree = mounted(kit.legend([("#ff0000", "hot"), (box(key="own", width=30, height=4), "line")]))
     swatch, = every(tree.root, "swatch")
-    assert (swatch.own["fill"], tree.bounds("own")[2:]) == ("#ff0000", (30, 4))
+    assert (swatch.own["background"], tree.bounds("own")[2:]) == ("#ff0000", (30, 4))
 
 
 def test_a_console_shows_its_last_rows_each_in_the_colour_of_its_level():
@@ -94,8 +94,8 @@ def painted(tree: Tree) -> list[int]:
 
 def test_a_ticker_repeats_what_it_holds_across_its_window_and_comes_round_after_its_own_width_and_gap():
     def edges(scrolled, count=1, **options):
-        tree = Tree(100, 10, fill="#000000", stylesheet=kit.STYLESHEET)
-        tree.render(kit.ticker(*[box(width=20, height=10, fill="#ffffff")] * count, scrolled=scrolled, **options))
+        tree = Tree(100, 10, background="#000000", stylesheet=kit.STYLESHEET)
+        tree.render(kit.ticker(*[box(width=20, height=10, background="#ffffff")] * count, scrolled=scrolled, **options))
         return painted(tree)
 
     assert edges(-5) == [5, 25, 35, 55, 65, 85, 95]
@@ -121,8 +121,8 @@ def test_pieces_given_equal_values_are_equal_so_a_tree_states_nothing_again():
 
 
 def test_a_rule_restyles_a_part_of_a_piece_and_a_keyword_one_bar():
-    tree = Tree(200, 200, stylesheet=[kit.STYLESHEET, rule(".bar", fill="#00ff00"), rule(".track", height=3)])
+    tree = Tree(200, 200, stylesheet=[kit.STYLESHEET, rule(".bar", background="#00ff00"), rule(".track", height=3)])
     tree.render([kit.meter(0.5), kit.meter(0.5, bar="#ff0000")])
     tree.lay_out()
-    assert [bar.own["fill"] for bar in every(tree.root, "bar")] == ["#00ff00", "#ff0000"]
+    assert [bar.own["background"] for bar in every(tree.root, "bar")] == ["#00ff00", "#ff0000"]
     assert [track.bounds[3] for track in every(tree.root, "track")] == [3, 3]

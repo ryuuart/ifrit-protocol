@@ -35,7 +35,8 @@ def pixels(made, target="cpu", scale=1.0):
 
 
 def badge(*held, **declared):
-    return box(*held, **{"position": "absolute", "left": 20, "top": 20, "width": 40, "height": 40, "fill": "#ff0000",
+    return box(*held,
+               **{"position": "absolute", "left": 20, "top": 20, "width": 40, "height": 40, "background": "#ff0000",
                   **declared})
 
 
@@ -54,7 +55,7 @@ def test_blur_drop_shadow_and_opacity_filter_an_element_as_layers_and_need_no_de
 
 
 def test_a_filter_is_what_the_filters_module_makes_of_the_element_and_all_it_holds(needs_device):
-    held = box(width=10, height=10, fill="#00ff00")
+    held = box(width=10, height=10, background="#00ff00")
     plain = tree(badge())
     for declared, made in (
             ("hue-rotate(90deg) saturate(0.5)", lambda drawing: filters.css(drawing, "hue-rotate(90deg) saturate(0.5)")),
@@ -62,24 +63,24 @@ def test_a_filter_is_what_the_filters_module_makes_of_the_element_and_all_it_hol
              lambda drawing: filters.glow(filters.invert(drawing), radius=6, color="gold")),
             (filters.glow, filters.glow)):
         whole = tree(box(position="absolute", inset=0))
-        described = box(held, position="absolute", left=20, top=20, width=40, height=40, fill="#ff0000")
+        described = box(held, position="absolute", left=20, top=20, width=40, height=40, background="#ff0000")
         plain.render(described)
         expected = Graphics(SIZE, SIZE)
         expected.image(made(plain), 0, 0, SIZE, SIZE)
-        whole.render(box(held, position="absolute", left=20, top=20, width=40, height=40, fill="#ff0000",
+        whole.render(box(held, position="absolute", left=20, top=20, width=40, height=40, background="#ff0000",
                          filter=declared))
         assert alike(pixels(whole, "device"), pixels(expected, "device")), declared
 
 
 def test_a_backdrop_filter_filters_what_was_painted_beneath_within_the_outline(needs_device):
     shown = pixels(tree(badge(), box(position="absolute", left=30, top=0, width=50, height=80, border_radius=20,
-                                     backdrop_filter="invert(1)", key="glass"), fill="#ffffff"), "device")
+                                     backdrop_filter="invert(1)", key="glass"), background="#ffffff"), "device")
     assert tuple(shown[40, 25]) == (255, 0, 0, 255) and tuple(shown[40, 45]) == (0, 255, 255, 255)
     # Past its rounded corner, and over what is painted after it, nothing is filtered.
     assert tuple(shown[1, 31]) == (255, 255, 255, 255) and tuple(shown[5, 55]) == (0, 0, 0, 255)
     # A turned element filters what is beneath where it is painted.
     turned = pixels(tree(badge(), box(position="absolute", left=30, top=0, width=20, height=80, rotate="90deg",
-                                      backdrop_filter="invert(1)"), fill="#ffffff"), "device")
+                                      backdrop_filter="invert(1)"), background="#ffffff"), "device")
     assert tuple(turned[40, 25]) == (0, 255, 255, 255) and tuple(turned[25, 40]) == (255, 0, 0, 255)
 
 
@@ -103,7 +104,7 @@ def test_a_mask_shows_an_element_where_it_is_opaque_or_light(needs_device):
         "none": (dict(mask_image="none"), "1111"),
     }
     for name, (declared, quarters) in found.items():
-        shown = pixels(tree(badge(**declared), fill="#0000ff"), "device")
+        shown = pixels(tree(badge(**declared), background="#0000ff"), "device")
         colours = [tuple(shown[25, 25 + 10 * index]) for index in range(4)]
         assert colours == [(255, 0, 0, 255) if each == "1" else (0, 0, 255, 255) for each in quarters], name
     # It is cut to the box, as CSS clips a mask to it, so a shadow outside goes.
@@ -124,7 +125,7 @@ def test_effects_are_stated_by_a_rule_and_refused_by_name():
 
 
 def test_a_filter_that_changes_records_nothing_of_the_element_again(needs_device):
-    held = [text("held"), box(width=9, height=9, fill="#00ff00")]
+    held = [text("held"), box(width=9, height=9, background="#00ff00")]
     made = tree()
     for amount in (0.1, 0.2):
         made.render(box(*held, key="a", width=40, height=40, filter=f"invert({amount})"))
@@ -145,20 +146,20 @@ def test_a_filter_that_changes_records_nothing_of_the_element_again(needs_device
 def described(number):
     """Effects beside, inside and over parts that rest while one box changes."""
     ink = f"rgb({40 * number % 255} 90 160)"
-    card = [box(text(f"{name} steady " * 3, font_size=6), key=name, width=36, height=30, padding=4, fill="#c08040",
-                color="#ffffff", border_radius=6, box_shadow=Shadow(0, 1, 4)) for name in "ab"]
-    return [box(width=10, height=10, fill=ink), row(*card, gap=4),
+    card = [box(text(f"{name} steady " * 3, font_size=6), key=name, width=36, height=30, padding=4,
+                background="#c08040", color="#ffffff", border_radius=6, box_shadow=Shadow(0, 1, 4)) for name in "ab"]
+    return [box(width=10, height=10, background=ink), row(*card, gap=4),
             row(box(*card[:1], key="blurred", filter="blur(1.5px)"), box(*card[:1], key="grey", filter="grayscale(1)"),
                 box(*card[:1], key="masked", mask_image=linear("black", "transparent")), gap=4),
             box(position="absolute", left=10, top=20, width=60, height=30, key="glass",
-                backdrop_filter="blur(3px) brightness(1.2)", border_radius=8, fill="#ffffff22")]
+                backdrop_filter="blur(3px) brightness(1.2)", border_radius=8, background="#ffffff22")]
 
 
 def test_a_tree_with_effects_shown_live_is_the_still_of_it(needs_device):
     @sigil.sketch(size=(140, 120))
     class Live:
         def setup(self):
-            self.tree = Tree(140, 120, fill="#304050", gap=4, padding=4)
+            self.tree = Tree(140, 120, background="#304050", gap=4, padding=4)
 
         def draw(self):
             self.tree.render(described(Live.at))
@@ -169,7 +170,7 @@ def test_a_tree_with_effects_shown_live_is_the_still_of_it(needs_device):
         for number in range(8):
             Live.at = number
             shown = live.frame(number / 60).draw("live", scale).image()
-            fresh = Tree(140, 120, fill="#304050", gap=4, padding=4)
+            fresh = Tree(140, 120, background="#304050", gap=4, padding=4)
             fresh.render(described(number))
             still = pixels(fresh, "device", scale)
             shown = numpy.frombuffer(bytes(shown.rgba8()), dtype=numpy.uint8).reshape(still.shape).astype(int)
@@ -182,24 +183,24 @@ def test_a_gradient_repeats_and_reflects_past_its_first_and_last_stops():
     red, blue = (255, 0, 0, 255), (0, 0, 255, 255)
 
     def across(fill, *places):
-        shown = pixels(tree(box(width=SIZE, height=SIZE, fill=fill)))
+        shown = pixels(tree(box(width=SIZE, height=SIZE, background=fill)))
         return [tuple(shown[y, x]) for x, y in places]
 
     stripes = linear("to right", ("#f00", "4px"), ("#f00", "8px"), ("#00f", "8px"), ("#00f", "12px"),
                      spread_method="repeat")
     assert across(stripes, (1, 5), (5, 5), (9, 5), (14, 5), (18, 5)) == [blue, red, blue, red, blue]
-    assert stripes == box(fill="repeating-linear-gradient(to right, #f00 4px 8px, #00f 8px 12px)").own["fill"]
+    assert stripes == box(background="repeating-linear-gradient(to right, #f00 4px 8px, #00f 8px 12px)").own["background"]
     rings = across("repeating-radial-gradient(circle at left top, #f00 4px 8px, #00f 8px 12px)",
                    (1, 1), (6, 0), (10, 0), (14, 0), (18, 0))
     assert rings == [blue, red, blue, red, blue]
     turns = "repeating-conic-gradient(from 0deg, #f00 0deg 45deg, #00f 45deg 90deg)"
     assert across(turns, (50, 5), (75, 30), (75, 50), (50, 75), (5, 30)) == [red, blue, red, blue, red]
-    assert box(fill="conic-gradient(red, blue)").own["fill"] == sweep("red", "blue")
+    assert box(background="conic-gradient(red, blue)").own["background"] == sweep("red", "blue")
     back = across(linear("to right", ("#f00", 0), ("#00f", 0.25), spread_method="reflect"), (0, 0), (20, 0), (39, 0))
     assert [max(abs(a - b) for a, b in zip(one, other)) < 12 for one, other in zip(back, (red, blue, red))] == [True] * 3
     for wrong, message in (("linear-gradient(red)", "at least two stops"), ("radial-gradient(9 at x, red, blue)", "9")):
         with pytest.raises(ValueError, match=message):
-            box(fill=wrong)
+            box(background=wrong)
 
 
 def test_an_images_pattern_fills_an_element():
@@ -207,7 +208,7 @@ def test_an_images_pattern_fills_an_element():
     dot.no_stroke()
     dot.fill("#00ff00")
     dot.rect(0, 0, 2, 4)
-    shown = pixels(tree(badge(fill=sigil.render_cpu(dot.finish(), 4, 4).pattern())))
+    shown = pixels(tree(badge(background=sigil.render_cpu(dot.finish(), 4, 4).pattern())))
     assert [tuple(shown[30, x]) for x in (21, 23, 57)] == [(0, 255, 0, 255), (0, 0, 0, 0), (0, 255, 0, 255)]
 
 
@@ -228,7 +229,7 @@ def test_everything_that_follows_an_outline_follows_the_shape_its_corners_are_cu
     # A border is as wide round the corner as along the sides, and what the element holds is cut inside it.
     edged = quarter(corner_shape="bevel", border_width=4, border_color="#000000")
     assert edged[9] == black and edged[13] == red
-    held = pixels(tree(badge(box(width=40, height=40, fill="#0000ff"), border_radius=16, corner_shape="bevel",
+    held = pixels(tree(badge(box(width=40, height=40, background="#0000ff"), border_radius=16, corner_shape="bevel",
                              border_width=4, border_color="#000000", overflow="hidden")))
     assert tuple(held[29, 29]) == black and tuple(held[34, 34]) == (0, 0, 255, 255)
     # A shadow is cast by the shape, and an outline and a stroke run along it.
@@ -274,7 +275,7 @@ def test_an_element_stands_on_a_path_drawn_from_the_box_it_is_in():
     made = tree()
     for number in range(4):
         before = made.counts
-        made.render(box(key="on", width=9, height=9, fill="#ff0000", offset_path=path, offset_distance=number))
+        made.render(box(key="on", width=9, height=9, background="#ff0000", offset_path=path, offset_distance=number))
         made.paint()
     assert (made.counts - before).recorded == 0
     for wrong in (dict(offset_path="M0 0"), dict(offset_rotate="up"), dict(offset_distance="far")):
@@ -345,9 +346,9 @@ def test_a_filter_and_a_mask_that_change_nothing_are_as_sharp_as_no_filter_at_an
     }
     for scale in (1.0, 1.25, 1.5, 2.0):
         for where, described in placed.items():
-            plain = pixels(tree(described(), size=96, fill="#102030"), "device", scale)
+            plain = pixels(tree(described(), size=96, background="#102030"), "device", scale)
             for name, declared in nothing.items():
-                shown = pixels(tree(described(**declared), size=96, fill="#102030"), "device", scale)
+                shown = pixels(tree(described(**declared), size=96, background="#102030"), "device", scale)
                 assert alike(shown, plain, 4), (scale, where, name)
 
 
@@ -357,7 +358,7 @@ def test_a_still_is_painted_for_the_scale_it_is_drawn_at(needs_device):
         effect = {}
 
         def draw(self):
-            return tree(badge(width=33, height=33, **self.effect), fill="#102030")
+            return tree(badge(width=33, height=33, **self.effect), background="#102030")
 
     def drawn(**effect):
         Still.effect = effect
@@ -369,7 +370,7 @@ def test_a_still_is_painted_for_the_scale_it_is_drawn_at(needs_device):
 
 
 def test_a_backdrop_filter_filters_in_the_first_frame_that_shows_it(needs_device):
-    made = Tree(100, 60, fill="#101820")
+    made = Tree(100, 60, background="#101820")
     for opacity in (0, 0, 1):
         made.render(box(box(height=40, backdrop_filter="invert(1)"), key="a", opacity=opacity))
         shown = pixels(made, "device")[20, 50]
@@ -382,7 +383,7 @@ def test_a_filter_covers_the_same_room_in_a_trees_first_drawing_as_in_every_late
     def shadowed(**declared):
         cast = row(text("hello"), filter="drop-shadow(2px 2px 2px #000)")
         return tree(text("hello"), row(row(cast, **declared), font_size=11),
-                    fill="#101820", color="#e0e0e0", font_family=instrument)
+                    background="#101820", color="#e0e0e0", font_family=instrument)
 
     made = shadowed(filter="saturate(1)")
     first, *later = [pixels(made, "device") for _ in range(3)]
@@ -396,16 +397,16 @@ def test_a_filter_covers_the_same_room_in_a_trees_first_drawing_as_in_every_late
 def test_an_effect_that_showed_nothing_where_it_stood_shows_where_what_holds_it_is_moved(needs_device, effect, hidden,
                                                                                          shown):
     def described(placed):
-        return box(box(box(width=30, height=30, fill="#ff000080", **effect), width=40, height=40), key="held",
+        return box(box(box(width=30, height=30, background="#ff000080", **effect), width=40, height=40), key="held",
                    position="absolute", **placed)
 
-    made = tree(described(hidden), fill="#ffffff")
+    made = tree(described(hidden), background="#ffffff")
     for _ in range(3):
         pixels(made, "device")
     made.render(described(shown))
-    new = pixels(tree(described(shown), fill="#ffffff"), "device")
+    new = pixels(tree(described(shown), background="#ffffff"), "device")
     assert alike(pixels(made, "device"), new, 0)
-    assert not alike(new, pixels(tree(fill="#ffffff"), "device"))
+    assert not alike(new, pixels(tree(background="#ffffff"), "device"))
 
 
 def test_a_blur_is_the_same_blur_however_it_is_written():

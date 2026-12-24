@@ -6,14 +6,14 @@ name with its width and height, answered as a tuple too. A gradient, an
 image, an image's pattern and a composition are painted as written, and
 the text of a CSS gradient is the fill it states. A fill laid against the
 box, made by :mod:`sigil.elements.fill` or a function of the box's size,
-is taken by ``fill`` and ``stroke`` alone, since a border, an outline and
-a text's glyphs are not laid against a box. ``"currentcolor"`` is the
+is taken by ``background`` and ``stroke`` alone, since a border, an outline
+and a text's glyphs are not laid against a box. ``"currentcolor"`` is the
 ``color`` of the element, and as a ``color`` that of the element it is in,
 as CSS has it; a stop of a gradient laid against the box may be it too,
 where that is no gradient and no image. Anything else is refused, naming the
 declaration.
 
-A ``fill`` is one of these or a list of them, the first on top, and CSS
+A ``background`` is one of these or a list of them, the first on top, and CSS
 text may name several gradients with commas between them.
 """
 
@@ -32,8 +32,8 @@ from . import fill as laid
 
 __all__ = ["CURRENT", "fills", "parts", "read", "several"]
 
-# The declarations whose paint may be laid against the box.
-_LAID = frozenset({"fill", "stroke"})
+# What takes a paint laid against the box: two declarations, and the step that fills an outline.
+_LAID = frozenset({"background", "stroke", "fill"})
 _PAINTS_ARE = ("a colour is CSS colour text or three or four numbers; a paint is a Gradient, an Image, an "
                "image's pattern, a composition, or a surface's name with its width and height, such as "
                "('feed', 640, 360)")
@@ -83,18 +83,18 @@ def read(name: str, value):
         raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: an element follows a signal given it for a "
                         f"declaration, itself or in a list or a dictionary, and none held by a value of another kind")
     if isinstance(value, laying.Laid) or callable(value):
-        raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: a fill laid against the box is a fill's or a "
-                        f"stroke's alone, since a border and a text's glyphs are not laid against a box")
+        raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: a fill laid against the box is a "
+                        f"background's or a stroke's alone, since a border and a text's glyphs are not laid against a box")
     raise TypeError(f"'{name}' takes {_takes(name)}, not {value!r}: {_PAINTS_ARE}")
 
 
 def several(value) -> bool:
-    """Whether what a ``fill`` states is a list of fills: a tuple or a list that holds no number, as a colour and a surface do."""
+    """Whether what a ``background`` states is a list of fills: a tuple or a list that holds no number, as a colour and a surface do."""
     return isinstance(value, (tuple, list)) and not any(hasattr(each, "__float__") for each in value)
 
 
 def fills(name: str, value):
-    """What ``fill`` was given: one fill as painting takes it, or a tuple of them in the order they were listed."""
+    """What ``background`` was given: one fill as painting takes it, or a tuple of them in the order they were listed."""
     if isinstance(value, str) and "gradient(" in value:
         listed = laid.listed(value)
         if len(listed) > 1:

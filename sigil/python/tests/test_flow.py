@@ -207,7 +207,7 @@ def test_nothing_is_set_again_while_no_text_and_no_box_it_runs_round_changes(tre
                         lambda paragraph, extent=None, flow=None: (settings.append(1), set_at(paragraph, extent, flow))[1])
 
     def described(fill, stone, gap=0):
-        return box(floated(fill=fill), text(WORDS, key="text"), text(WORDS, key="columns", column_count=2),
+        return box(floated(background=fill), text(WORDS, key="text"), text(WORDS, key="columns", column_count=2),
                    text(WORDS, flow_into="story"), text(flow_from="story", height=20), text(flow_from="story"),
                    box(key="stone", position="absolute", left=stone, top=0, width=20, height=20, wrap_flow="both"),
                    position="relative")

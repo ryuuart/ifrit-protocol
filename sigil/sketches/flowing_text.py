@@ -17,8 +17,8 @@ STORY = (
 
 RULES = (
     rule(".body", font_size=12, line_height=1.45, color=PALETTE.ash),
-    rule(".stone", fill=PALETTE.warm, border_radius="999px"),
-    rule(".frame", fill=PALETTE.cell, padding=10),
+    rule(".stone", background=PALETTE.warm, border_radius="999px"),
+    rule(".frame", background=PALETTE.cell, padding=10),
     rule(".held", width="100%"),
 )
 
@@ -30,7 +30,7 @@ def stone(**declared):
 @sketch(size=(1200, 720), capture_at=1.0)
 class FlowingText:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], fill=PALETTE.background)
+        self.tree = Tree(*self.context.size, stylesheet=[kit.STYLESHEET, *RULES], background=PALETTE.background)
 
     def draw(self):
         across = 20 + 100 * (1 + sin(self.context.clock.time * tau / 8))

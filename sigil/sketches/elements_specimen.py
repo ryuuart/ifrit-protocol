@@ -27,7 +27,7 @@ COLUMNS = 6
 
 def tile(**declared) -> Element:
     """The tile a cell restates: a declaration given here replaces the tile's own."""
-    return box(**{"width": 64, "height": 44, "fill": PALETTE.sky, **declared})
+    return box(**{"width": 64, "height": 44, "background": PALETTE.sky, **declared})
 
 
 def dial() -> Graphics:
@@ -62,19 +62,22 @@ SPECIMENS = [
     ("a shadow's spread", tile(border_radius=8, box_shadow=Shadow(spread=6, color=PALETTE.warm))),
     ("two shadows", tile(border_radius=8, box_shadow=[Shadow(4, 4, color=PALETTE.warm), Shadow(8, 8, color=PALETTE.cool)])),
     ("an inset shadow", tile(border_radius=8, box_shadow=Shadow(0, 4, 6, color="#00000099", inset=True))),
-    ("under a see-through fill", tile(fill="#9fb6e855", border_radius=8, box_shadow=Shadow(6, 6, 6, color=PALETTE.warm))),
+    ("under a see-through fill",
+     tile(background="#9fb6e855", border_radius=8, box_shadow=Shadow(6, 6, 6, color=PALETTE.warm))),
     ("round and into uneven corners", tile(border_radius=(20, 0), box_shadow=[SOFT, Shadow(blur=8, color="#ffffffaa", inset=True)])),
 
-    ("linear", tile(fill=linear(PALETTE.warm, PALETTE.sky))),
-    ("linear 135deg, a stop at 0.6", tile(fill=linear("135deg", (PALETTE.warm, 0.6), PALETTE.sky))),
-    ("linear to top right, any shape", row(tile(width=30, fill=linear("to top right", PALETTE.rose, PALETTE.cool)),
-                                           tile(height=22, fill=linear("to top right", PALETTE.rose, PALETTE.cool)),
+    ("linear", tile(background=linear(PALETTE.warm, PALETTE.sky))),
+    ("linear 135deg, a stop at 0.6", tile(background=linear("135deg", (PALETTE.warm, 0.6), PALETTE.sky))),
+    ("linear to top right, any shape",
+     row(tile(width=30, background=linear("to top right", PALETTE.rose, PALETTE.cool)),
+                                           tile(height=22,
+                                                background=linear("to top right", PALETTE.rose, PALETTE.cool)),
                                            gap=6, align_items="center")),
-    ("radial", tile(fill=radial(PALETTE.foreground, PALETTE.sky, PALETTE.background), border_radius=10)),
-    ("radial circle at left top", tile(fill=radial(PALETTE.warm, PALETTE.rule, at="left top", shape="circle",
+    ("radial", tile(background=radial(PALETTE.foreground, PALETTE.sky, PALETTE.background), border_radius=10)),
+    ("radial circle at left top", tile(background=radial(PALETTE.warm, PALETTE.rule, at="left top", shape="circle",
                                                    size="farthest-side"))),
     ("sweep from 90deg", tile(width=44, border_radius=22,
-                              fill=sweep(PALETTE.rose, PALETTE.warm, PALETTE.sky, PALETTE.rose, start="90deg"))),
+                              background=sweep(PALETTE.rose, PALETTE.warm, PALETTE.sky, PALETTE.rose, start="90deg"))),
 
     ("rotate 20deg", tile(rotate="20deg")),
     ("scale 0.6", tile(scale=0.6)),
@@ -83,21 +86,22 @@ SPECIMENS = [
     ("translate_x 50%", tile(translate_x="50%")),
     ("rotate about a corner", tile(rotate=pi / 8, transform_origin=(0, 0))),
 
-    ("blend multiply", box(tile(), tile(fill=PALETTE.warm, blend="multiply", margin_top=-22, margin_left=30))),
-    ("blend screen", box(tile(), tile(fill=PALETTE.warm, blend="screen", margin_top=-22, margin_left=30))),
+    ("blend multiply", box(tile(), tile(background=PALETTE.warm, blend="multiply", margin_top=-22, margin_left=30))),
+    ("blend screen", box(tile(), tile(background=PALETTE.warm, blend="screen", margin_top=-22, margin_left=30))),
     ("blur 3", tile(blur=3)),
-    ("z_index 1 on the first", row(tile(z_index=1, fill=PALETTE.warm), tile(margin_left=-30))),
+    ("z_index 1 on the first", row(tile(z_index=1, background=PALETTE.warm), tile(margin_left=-30))),
     ("overflow hidden", box(tile(width=90, margin_left=-20, margin_top=-10, rotate="15deg"),
-                            width=64, height=44, overflow="hidden", border_radius=12, fill=PALETTE.rule)),
-    ("display none on the middle", row(tile(width=20), tile(display="none"), tile(width=20, fill=PALETTE.warm), gap=4)),
+                            width=64, height=44, overflow="hidden", border_radius=12, background=PALETTE.rule)),
+    ("display none on the middle",
+     row(tile(width=20), tile(display="none"), tile(width=20, background=PALETTE.warm), gap=4)),
 
     ("an image fills", image(DIAL, width=64, height=64)),
-    ("fit contain", image(DIAL, width=64, height=64, fit="contain", fill=PALETTE.rule)),
+    ("fit contain", image(DIAL, width=64, height=64, fit="contain", background=PALETTE.rule)),
     ("fit cover", image(DIAL, width=64, height=64, fit="cover")),
     ("fit none", image(DIAL, width=64, height=64, fit="none")),
     ("cut to round corners", image(DIAL, width=64, height=64, fit="cover", border_radius=32)),
     ("inside padding and a border", image(DIAL, width=80, height=64, fit="cover", border_radius=16, padding=6,
-                                          border_width=2, border_color=PALETTE.foreground, fill=PALETTE.rule)),
+                                          border_width=2, border_color=PALETTE.foreground, background=PALETTE.rule)),
 
     ("text_shadow", text("Shadow", font_size=22, font_weight=700, text_shadow=Shadow(2, 2, color=PALETTE.rose))),
     ("a blurred text_shadow",
@@ -106,7 +110,8 @@ SPECIMENS = [
                               text_shadow=[Shadow(2, 2, color=PALETTE.rose), Shadow(4, 4, color=PALETTE.cool)])),
     ("text_shadow, inherited",
      box(text("One"), text("Two"), text_shadow=Shadow(1.5, 1.5, color=PALETTE.rose), font_size=18)),
-    ("text in a turned box", box(text("Turned", font_size=16), padding=(4, 10), fill=PALETTE.rule, border_radius=6,
+    ("text in a turned box",
+     box(text("Turned", font_size=16), padding=(4, 10), background=PALETTE.rule, border_radius=6,
                                  rotate="-12deg")),
     ("a canvas", canvas(disc, width=64, height=44)),
 
@@ -127,14 +132,14 @@ SPECIMENS = [
 def cell(label: str, shown: Element) -> Element:
     return box(box(shown, flex_grow=1, align_items="center", justify_content="center"),
                text(label, font_size=11, color=PALETTE.ash, align="center"),
-               gap=8, padding=10, fill=PALETTE.cell, border_radius=8)
+               gap=8, padding=10, background=PALETTE.cell, border_radius=8)
 
 
 @sketch(size=(1200, 1020))
 class ElementsSpecimen:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, color=PALETTE.foreground,
-                         font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=20, gap=12, background=PALETTE.background,
+                         color=PALETTE.foreground, font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([

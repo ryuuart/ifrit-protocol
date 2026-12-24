@@ -115,7 +115,7 @@ def wall(laying: int):
 class Zellige:
     def setup(self):
         grit = fills.dots(GRIT, spacing=96 / sqrt(60), radius=(0.4, 1.1), jitter=1)
-        self.tree = Tree(*self.context.size, padding=(44, 50), gap=14, fill=[grit, PLASTER], color=INK,
+        self.tree = Tree(*self.context.size, padding=(44, 50), gap=14, background=[grit, PLASTER], color=INK,
                          font_family="Helvetica, sans-serif")
         self.laying = None
 

@@ -37,7 +37,7 @@ STYLESHEET = [
     rule(".title", font_weight=400),
     rule(".subtitle", font_size=12),
     rule(".comparison", width=1160, gap=40),
-    rule(".well", height=HEIGHT, fill=GROUND, border_radius=0),
+    rule(".well", height=HEIGHT, background=GROUND, border_radius=0),
 ]
 
 
@@ -84,7 +84,8 @@ class NoiseSheet:
                 kit.figure(kit.well(self.draw_curve), label="A CURVE", code="motion.noise(x) · motion.random(x)",
                            caption="The noise curve drifts as one line; the random one jumps at every vertex and "
                                    "rerolls three times a second."),
-                kit.figure(kit.well(fill=MAP), label="A MAP", code="fills.turbulence(…, num_octaves=4) · one fill",
+                kit.figure(kit.well(background=MAP), label="A MAP",
+                           code="fills.turbulence(…, num_octaves=4) · one fill",
                            caption="The same idea over a plane, evaluated per pixel by one material rather than a "
                                    "rect per cell."),
                 kit.figure(kit.well(self.draw_walk), label="A WALK",

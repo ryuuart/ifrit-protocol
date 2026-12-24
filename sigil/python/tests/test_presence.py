@@ -44,7 +44,7 @@ def test_each_kind_of_value_is_mixed_and_what_has_nothing_between_changes_at_onc
         "scale": (None, 3, 2.0),
         "transform_origin": (("0%", "0%"), ("100%", "50%"), ((0.5, True), (0.25, True))),
         "border_radius": (0, (8, 4, 0, 0), (4.0, 2.0, 0.0, 0.0)),
-        "fill": ("#000000", "#ffffff", (0.5, 0.5, 0.5, 1.0)),
+        "background": ("#000000", "#ffffff", (0.5, 0.5, 0.5, 1.0)),
         "border_color": (None, "white", (0.5, 0.5, 0.5, 1.0)),
         "box_shadow": (None, shadow, (Shadow(0, 4, blur=2, color=(0, 0, 0, 0.5)),)),
         "stroke_dasharray": ((0, 4), (4, 8), (2.0, 6.0)),
@@ -86,8 +86,8 @@ def test_a_value_with_nothing_between_changes_half_way_where_it_is_allowed_to():
 def test_a_colour_that_comes_from_transparent_is_the_colour_all_the_way():
     tree = Tree(100, 100)
     for fill, at in ((None, 0.0), ("#ff0000", 0.0), ("#ff0000", 0.5)):
-        shown(tree, box(key="a", fill=fill, transition="fill 1s linear"), at)
-    assert own(tree, "fill") == pytest.approx((1.0, 0.0, 0.0, 0.5))
+        shown(tree, box(key="a", background=fill, transition="background 1s linear"), at)
+    assert own(tree, "background") == pytest.approx((1.0, 0.0, 0.0, 0.5))
 
 
 def test_the_properties_are_lists_and_the_shorthand_states_them_all():
@@ -272,7 +272,7 @@ def test_a_tree_painted_with_no_clock_shows_what_is_stated():
 
 def test_nothing_is_stated_or_painted_again_once_nothing_changes():
     tree = Tree(100, 100)
-    description = box(box(key="a", fill="#ff0000", width=10, height=10, transition="opacity 1s",
+    description = box(box(key="a", background="#ff0000", width=10, height=10, transition="opacity 1s",
                           starting_style=dict(opacity=0)))
     tree.render(description)
     moving = [Painter(at).paint(tree) for at in (0.0, 0.5, 1.0)]
@@ -309,19 +309,19 @@ def test_what_changes_and_what_leaves_go_on_in_a_part_described_again_as_it_was(
 
 
 def test_what_was_given_beside_an_element_that_leaves_is_each_known_as_what_it_was_given_to():
-    red, blue = box(fill="#ff0000"), box(fill="#0000ff")
+    red, blue = box(background="#ff0000"), box(background="#0000ff")
 
     def described(leaves, *held):
         return box(leaves and box(key="b", opacity=1, transition="opacity 1s", ending_style=dict(opacity=0)), *held,
                    key="inner")
 
     tree = Tree(100, 100)
-    tree.render(described(True, box(fill="#ff0000"), box(fill="#0000ff")))
-    tree.render(described(False, box(fill="#ff0000"), box(fill="#0000ff")))
+    tree.render(described(True, box(background="#ff0000"), box(background="#0000ff")))
+    tree.render(described(False, box(background="#ff0000"), box(background="#0000ff")))
     tree.render(described(False, red, blue))
     # Neither has a key, so the one left is the first of the two, and is blue.
     tree.render(described(False, blue))
-    assert [(child.leaving, child.own.get("fill")) for child in tree.find("inner").children] == [
+    assert [(child.leaving, child.own.get("background")) for child in tree.find("inner").children] == [
         (True, None), (False, "#0000ff")]
 
 
@@ -333,7 +333,7 @@ def test_a_sketch_shows_its_transitions_on_its_own_clock():
 
         def draw(self):
             present = self.context.clock.time >= 0.5
-            self.tree.render(present and box(key="a", width=40, height=40, fill="#ffffff",
+            self.tree.render(present and box(key="a", width=40, height=40, background="#ffffff",
                                              transition="opacity 1s linear", starting_style=dict(opacity=0)))
             return self.tree
 
@@ -345,7 +345,7 @@ def test_a_sketch_shows_its_transitions_on_its_own_clock():
 def _described(chance, depth=0):
     """A description drawn by chance, whose elements change, enter, leave and turn back."""
     values = {"opacity": (0, 0.5, 1), "width": (10, 40, "50%"), "height": (8, 20), "translate_x": (0, 10, "50%"),
-              "fill": ("#ff0000", "transparent", None), "font_size": (8, "2em"), "color": ("#ffffff", "#00ff00"),
+              "background": ("#ff0000", "transparent", None), "font_size": (8, "2em"), "color": ("#ffffff", "#00ff00"),
               "padding": (0, "4px 8px"), "z_index": (0, 3), "margin_top": (2, "1em"), "rotate": (0, "90deg"),
               "position": (None, "relative", "absolute"), "border_width": (0, 2)}
 
@@ -403,7 +403,8 @@ def test_a_value_on_its_way_is_painted_at_every_moment_of_the_way():
                 for cut in (None, "bevel"):
                     tree = Tree(100, 100)
                     element = lambda value: box(text("a"), key="a", **{
-                        "width": 40, "fill": "red", "corner_shape": cut, "transition": f"1s {easing}", name: value})
+                        "width": 40, "background": "red", "corner_shape": cut, "transition": f"1s {easing}",
+                        name: value})
                     shown(tree, element(start), 0.0)
                     tree.render(element(end))
                     for moment in range(21):

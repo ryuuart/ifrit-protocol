@@ -20,7 +20,7 @@ BLENDS = ("multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "
 
 def stylesheet(family):
     return [rule(":root", font_family=family, font_size=12, color="#e6edf3"),
-            rule(".card", width=60, height=48, padding=4, fill="#2d4a66", border_width=1,
+            rule(".card", width=60, height=48, padding=4, background="#2d4a66", border_width=1,
                  border_color="#8fb0d0", border_radius=6)]
 
 
@@ -41,7 +41,7 @@ def cards(first=None, beside=None, second=None, last=None):
 
 
 def tree(family, fill="#101820"):
-    return Tree(WIDTH, HEIGHT, padding=4, gap=4, fill=fill, stylesheet=stylesheet(family))
+    return Tree(WIDTH, HEIGHT, padding=4, gap=4, background=fill, stylesheet=stylesheet(family))
 
 
 def scenes(family):
@@ -49,65 +49,65 @@ def scenes(family):
     inner = tree(family)
 
     def nested(number):
-        inner.render(cards(first={"fill": ink(number)}))
+        inner.render(cards(first={"background": ink(number)}))
         return [row(image(inner, width=120, height=80), card("b"), gap=4), row(card("d"), card("e"), gap=4)]
 
     def overlapping(number):
         # Four translucent parts over one place, beside one that changes.
-        held = [box(text("Wg kept"), text("over it"), key=f"over {index}", width=60, height=48, fill="#c080401a",
+        held = [box(text("Wg kept"), text("over it"), key=f"over {index}", width=60, height=48, background="#c080401a",
                     color="#f0e0d01a", border_width=1, border_color="#8fb0d01a", translate_x=-56 * index)
                 for index in range(4)]
-        return [row(box(width=10, height=10, fill=ink(number)), *held)]
+        return [row(box(width=10, height=10, background=ink(number)), *held)]
 
     def stacked(number):
         # As many translucent parts over one place as may lie there, each of
         # antialiased text over a fill in a soft shadow, and one more.
         held = [box(text("Wg kept"), text("over it"), key=f"over {index}", width=60, height=48,
-                    fill=("#c080401a", "#40c08033", "#8040c080", "#c0c04033")[index],
+                    background=("#c080401a", "#40c08033", "#8040c080", "#c0c04033")[index],
                     color=("#f0e0d033", "#f0e0d080", "#20304080", "#f0e0d01a")[index], border_width=1,
                     border_color="#8fb0d033", border_radius=6, translate_x=-56 * index, translate_y=2 * index,
                     box_shadow=Shadow(0, 2, 12, color="#00000080"))
                 for index in range(4)]
-        return [row(box(width=10, height=10, fill=ink(number)), *held, padding=20)]
+        return [row(box(width=10, height=10, background=ink(number)), *held, padding=20)]
 
     def filtered(blur, moved):
         """A part that holds something blurred, a text and a round that cast soft shadows, moved by ``moved(number)``."""
         def described(number):
-            held = [box(width=20, height=10, fill="#e0a030cc", blur=blur),
+            held = [box(width=20, height=10, background="#e0a030cc", blur=blur),
                     text("glow", text_shadow=Shadow(1, 1, blur, color="#ff8800")),
-                    box(width=14, height=10, shape=Path.circle(0, 0, 1), fill="#40c080",
+                    box(width=14, height=10, shape=Path.circle(0, 0, 1), background="#40c080",
                         box_shadow=Shadow(1, 2, 2 * blur, color="#000000c0"))]
-            return [box(width=10, height=10, fill=ink(number)),
+            return [box(width=10, height=10, background=ink(number)),
                     box(*held, text("steady " * 6, font_size=5), key="blurred", width=70, height=56, padding=4,
-                        fill="#2d4a66cc",
+                        background="#2d4a66cc",
                         margin_left=60, margin_top=30, box_shadow=Shadow(0, 2, 2 * blur, color="#00000080"),
                         translate_x=moved(number))]
         return described
 
     def wide(number):
         # A part far wider than the surface, holding a blur, partly on it.
-        blurred = box(text("blurred"), width=40, height=20, fill="#e0a030", blur=2)
-        return [*cards(first={"fill": ink(number)}),
-                box(blurred, text("wide"), key="wide", width=5000, height=30, fill="#405060", border_width=1,
+        blurred = box(text("blurred"), width=40, height=20, background="#e0a030", blur=2)
+        return [*cards(first={"background": ink(number)}),
+                box(blurred, text("wide"), key="wide", width=5000, height=30, background="#405060", border_width=1,
                     border_color="#8fb0d0")]
 
     found = {
-        "a fill": (lambda number: cards(first={"fill": ink(number)}), False),
+        "a fill": (lambda number: cards(first={"background": ink(number)}), False),
         "a fade": (lambda number: cards(first={"opacity": 0.3 + 0.1 * (number % 5)}), False),
         "a move by whole units": (lambda number: cards(first={"translate_x": number}), False),
         "a move by a fraction": (lambda number: [box(*cards(), translate_x=0.37 * number)], True),
         "a turn": (lambda number: [box(*cards(), rotate=f"{7 * number}deg")], True),
         "a scale": (lambda number: [box(*cards(), scale=1 + 0.05 * number)], True),
         "a blur": (lambda number: cards(first={"blur": 0.5 * (number % 3)}), False),
-        "a blur inside a part": (lambda number: cards(first={"fill": ink(number)},
+        "a blur inside a part": (lambda number: cards(first={"background": ink(number)},
                                                       beside=[box(text("x"), width=16, height=16,
-                                                                  fill="#e0a030", blur=1.5)]), False),
+                                                                  background="#e0a030", blur=1.5)]), False),
         "a part wider than the surface holding a blur": (wide, False),
         "a shadow": (lambda number: cards(first={"box_shadow": Shadow(0, number % 4, 2 + number % 3,
                                                                      color="#000000aa")}), False),
-        "an overflow clip": (lambda number: [box(*cards(first={"fill": ink(number)}), overflow="hidden",
+        "an overflow clip": (lambda number: [box(*cards(first={"background": ink(number)}), overflow="hidden",
                                                  height=80)], False),
-        "a part partly off the surface": (lambda number: cards(first={"fill": ink(number)},
+        "a part partly off the surface": (lambda number: cards(first={"background": ink(number)},
                                                                last={"translate_x": 60, "translate_y": 40}),
                                           False),
         "a nested tree": (nested, False),
@@ -121,22 +121,22 @@ def scenes(family):
         found[f"a blur of {blur} inside a part moved aside"] = (filtered(blur, lambda number: 2 * (number // 5)),
                                                                 False)
     for blend in BLENDS:
-        isolated = box(width=12, height=12, fill="#e0a030", blend=blend)
+        isolated = box(width=12, height=12, background="#e0a030", blend=blend)
         found[f"{blend} inside a part"] = (
-            lambda number, isolated=isolated: cards(first={"fill": ink(number)}, beside=[isolated]), False)
+            lambda number, isolated=isolated: cards(first={"background": ink(number)}, beside=[isolated]), False)
         # A mix of something blurred, which the part's edge cuts.
-        blurred = box(box(width=50, height=20, fill="#8f8a8fc8", blur=6), width=50, height=20, fill="#8c958c",
-                      blend=blend)
+        blurred = box(box(width=50, height=20, background="#8f8a8fc8", blur=6), width=50, height=20,
+                      background="#8c958c", blend=blend)
         found[f"{blend} of a blur inside a part"] = (
-            lambda number, blurred=blurred: [box(width=10, height=10, fill=ink(number)), row(card("b"), gap=4),
-                                             box(box(blurred, width=50, height=50, fill="#64bcfe", scale=2),
+            lambda number, blurred=blurred: [box(width=10, height=10, background=ink(number)), row(card("b"), gap=4),
+                                             box(box(blurred, width=50, height=50, background="#64bcfe", scale=2),
                                                  key="cut", position="absolute", left=100, top=10, width=100,
                                                  height=100, overflow="hidden")], False)
         # Translucent ink, antialiased text and rounded corners over a dark gradient, blended as a group.
         found[f"{blend} around a part"] = (
-            lambda number, blend=blend: [*cards(first={"fill": ink(number)}),
-                                         box(card("g", fill="#c0804080", color="#f8f0e0", blend=blend),
-                                             padding=4, fill=linear("#000000", "#303030"))], False)
+            lambda number, blend=blend: [*cards(first={"background": ink(number)}),
+                                         box(card("g", background="#c0804080", color="#f8f0e0", blend=blend),
+                                             padding=4, background=linear("#000000", "#303030"))], False)
     return found
 
 
@@ -198,14 +198,15 @@ def test_letters_of_whole_pixels_are_the_same_shown_from_a_texture_as_painted(ne
     @sketch(size=(WIDTH, HEIGHT))
     class Shown:
         def setup(self):
-            self.tree, self.number = Tree(WIDTH, HEIGHT, font_family=instrument, font_size=10, fill="#101820",
+            self.tree, self.number = Tree(WIDTH, HEIGHT, font_family=instrument, font_size=10, background="#101820",
                                           color="#ffffff"), 0
 
         def draw(self):
             self.number += 1
             letters = box(text("WWW iiii Ragged x", font_smooth="never", line_height=1.3),
                           text("and one more line of it", font_smooth="never"), position="absolute", left=2, top=3)
-            self.tree.render([letters, box(position="absolute", left=0, top=80, width=self.number, height=5, fill="red")])
+            self.tree.render([letters,
+                              box(position="absolute", left=0, top=80, width=self.number, height=5, background="red")])
             return self.tree
 
     session, seen = Session(Shown), set()
@@ -229,9 +230,10 @@ def cut(*parts):
     blurs, where the first of them stands in it, its opacity and the
     colour of the second.
     """
-    return [box(box(width=100, height=80, left=x, top=y, position="absolute", fill=one, blur=deviation),
-                box(width=60, height=40, left=x + 30, top=y + 20, position="absolute", fill=other, blur=deviation),
-                key=index, position="absolute", left=left, top=top, width=120, height=100, fill=fill,
+    return [box(box(width=100, height=80, left=x, top=y, position="absolute", background=one, blur=deviation),
+                box(width=60, height=40, left=x + 30, top=y + 20, position="absolute", background=other,
+                    blur=deviation),
+                key=index, position="absolute", left=left, top=top, width=120, height=100, background=fill,
                 overflow="hidden", opacity=opacity)
             for index, (left, top, fill, one, deviation, x, y, opacity, other) in enumerate(parts)]
 
@@ -239,7 +241,7 @@ def cut(*parts):
 def test_blurs_around_parts_and_over_one_another_leave_a_frame_within_four_levels(needs_device, instrument):
     """Arrangements in which the rounding of textures adds up: under a wide blur, and where parts holding blurs lie."""
     arrangements = [
-        (1.0, soft(instrument, "one two three four", 20, 17.46, 64, 27, "#40c0ff", fill="#2d4a66")),
+        (1.0, soft(instrument, "one two three four", 20, 17.46, 64, 27, "#40c0ff", background="#2d4a66")),
         (2.0, soft(instrument, "one two three four", 35, 4.25, 88, 84, "#40c0ff")),
         (3.0, soft(instrument, "signal steady", 20 / 3, 8.54 / 3, 84, 65, "#ffffff")),
         (1.0, cut((78, 41, "#5c2e781e", "#0cf6caff", 13, 50, -10, 1, "#0968f91e"),
@@ -261,7 +263,7 @@ def test_blurs_around_parts_and_over_one_another_leave_a_frame_within_four_level
             def draw(self):
                 self.number += 1
                 self.tree.render([*arranged, box(position="absolute", left=2, top=2, width=8, height=8,
-                                                 fill=ink(self.number))])
+                                                 background=ink(self.number))])
                 return self.tree
 
         live, never = Session(Arranged), Session(Arranged)
@@ -289,21 +291,21 @@ def painted(described, family, frames=8, scale=1.0, live=True, read="by the fram
 
 
 def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
-    multiply = box(width=12, height=12, fill="#e0a030", blend="multiply")
+    multiply = box(width=12, height=12, background="#e0a030", blend="multiply")
 
     def beside(**declared):
         """The first card changes; the card beside it, a part of its own, declares ``declared``."""
         held = declared.pop("holding", ())
-        return lambda number: cards(first={"fill": ink(number)}, beside=held, second=declared)
+        return lambda number: cards(first={"background": ink(number)}, beside=held, second=declared)
 
     def over(others):
         """A card changes beside ``others`` cards and one more, all in one place."""
-        return lambda number: [card("a", fill=ink(number)),
+        return lambda number: [card("a", background=ink(number)),
                                *(card(f"{index}", position="absolute", left=80, top=60) for index in range(others + 1))]
 
     def small(word="b", **declared):
         """The first card changes; the others are as small as ``declared`` makes them."""
-        return lambda number: [row(card("a", fill=ink(number)),
+        return lambda number: [row(card("a", background=ink(number)),
                                    *(box(text(word), text("ok"), key=f"{index}", classes="card", **declared)
                                      for index in range(4)), gap=4, flex_wrap="wrap")]
 
@@ -321,17 +323,17 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
         ("partly off the surface", beside(translate_x=150), {}, 3),
         ("faded and blurred", beside(opacity=0.5, blur=1), {}, 3),
         ("blended", beside(blend="screen"), {}, 2),
-        ("inside a blended group", lambda number: [box(*cards(first={"fill": ink(number)}), blend="screen")], {},
+        ("inside a blended group", lambda number: [box(*cards(first={"background": ink(number)}), blend="screen")], {},
          0),
-        ("clipped by what holds it", lambda number: [box(*cards(first={"fill": ink(number)}), overflow="hidden",
+        ("clipped by what holds it", lambda number: [box(*cards(first={"background": ink(number)}), overflow="hidden",
                                                          height=80, gap=4)], {}, 3),
         ("holding a blend", beside(holding=[multiply]), {}, 2),
         ("holding a blend inside a group of its own", beside(holding=[box(multiply, opacity=0.9)]), {}, 3),
         ("holding a blend inside a cut of its own", beside(holding=[box(multiply, overflow="hidden")]), {}, 3),
-        ("holding a blur", beside(holding=[box(width=8, height=8, fill="#e0a030", blur=1)]), {}, 3),
+        ("holding a blur", beside(holding=[box(width=8, height=8, background="#e0a030", blur=1)]), {}, 3),
         ("holding a blur and cut by the surface's edge",
-         beside(holding=[box(width=8, height=8, fill="#e0a030", blur=1)], translate_x=150), {}, 2),
-        ("whose ink reaches everywhere", beside(holding=[box(box(width=8, height=8, fill="#e0a030",
+         beside(holding=[box(width=8, height=8, background="#e0a030", blur=1)], translate_x=150), {}, 2),
+        ("whose ink reaches everywhere", beside(holding=[box(box(width=8, height=8, background="#e0a030",
                                                                  blend="destination-in"), opacity=0.5)]), {}, 2),
         ("under two parts shown before it", over(2), {}, 3),
         ("under three parts shown before it", over(3), {}, 3),
@@ -353,7 +355,7 @@ def test_a_part_is_shown_from_a_texture_exactly_when_it_may_be(instrument):
          beside(width=140, height=100, holding=[held, multiply]), {"frames": 12}, 3),
         ("holding a blur beside a part and a mix of colours in a group",
          beside(width=140, height=100,
-                holding=[held, box(box(width=8, height=8, fill="#e0a030", blur=1), multiply, opacity=0.9)]),
+                holding=[held, box(box(width=8, height=8, background="#e0a030", blur=1), multiply, opacity=0.9)]),
          {"frames": 12}, 3),
         ("moved a unit at one and a half pixels a unit", beside(translate_x=-1), {"scale": 1.5}, 2),
         ("moved two units at one and a half pixels a unit", beside(translate_x=-2), {"scale": 1.5}, 3),
@@ -382,7 +384,7 @@ def test_the_parts_that_become_textures_in_one_paint_are_few_beside_what_the_pai
         return shown_each_paint(Tree(size, size, gap=8, stylesheet=stylesheet(instrument)), described, paints)
 
     def boxes(number, count, width, height, word="signal"):
-        return [card("a", fill=ink(number)),
+        return [card("a", background=ink(number)),
                 *(box(text(word), text("ok"), key=f"{index}", classes="card", width=width, height=height, flex_shrink=0)
                   for index in range(count))]
 
@@ -404,7 +406,7 @@ def test_the_parts_that_become_textures_in_one_paint_are_few_beside_what_the_pai
 def test_a_part_whose_textures_go_before_they_save_what_they_cost_waits_longer_for_the_next(instrument):
     def described(number):
         # The first card changes in every paint, and the one beside it in every eighth.
-        return cards(first={"fill": ink(number)}, second={"fill": ink(number // 8)})
+        return cards(first={"background": ink(number)}, second={"background": ink(number // 8)})
 
     # Two parts beside them never change. The third is shown for fewer paints
     # each time it rests, until it changes again before it is made a texture.
@@ -414,7 +416,7 @@ def test_a_part_whose_textures_go_before_they_save_what_they_cost_waits_longer_f
 
 def test_no_part_becomes_a_texture_while_the_surface_looks_as_it_did(instrument):
     def described(number, still):
-        return [box(key=number, width=10, height=10, fill="#406080" if number > still else ink(number)),
+        return [box(key=number, width=10, height=10, background="#406080" if number > still else ink(number)),
                 *cards()]
 
     # A box is mounted anew in each paint, so each is painted, and from the second on it looks the same.
@@ -426,7 +428,7 @@ def test_the_parts_of_a_tree_not_shown_for_a_frame_become_textures_again_a_few_i
     names, shown = Names(), tree(instrument)
     found = []
     for number in range(1, 16):
-        shown.render(cards(first={"fill": ink(number)}))
+        shown.render(cards(first={"background": ink(number)}))
         before = shown.counts
         if number != 8:
             Painter(names=names, live=True).composition(shown)
@@ -450,7 +452,7 @@ def test_a_long_list_scrolled_by_is_painted_from_its_recording(instrument, monke
     def scrolled(step, rows, *beside, words="steady and level", paints=40):
         """How often a list scrolled ``step`` units in each paint was looked into for parts, and those laid on the
         surface, with nothing recorded again from the third paint on."""
-        held = [box(text(f"{index}"), text(words), key=index, height=24, flex_shrink=0, padding=2, fill="#2d4a66")
+        held = [box(text(f"{index}"), text(words), key=index, height=24, flex_shrink=0, padding=2, background="#2d4a66")
                 for index in range(rows)]
         shown, names = tree(instrument), Names()
         laid.clear(), looked.clear()
@@ -476,7 +478,7 @@ def test_a_long_list_scrolled_by_is_painted_from_its_recording(instrument, monke
     assert scrolled(0.37, 12) == scrolled(0.2, 12) == whole
     # One that holds a mix of colours tells nothing of what it is worth, so
     # it is looked into, and not again for a while when its rows are worth nothing.
-    mixed = box(width=8, height=8, fill="#e0a030", blend="multiply", key="mixed")
+    mixed = box(width=8, height=8, background="#e0a030", blend="multiply", key="mixed")
     times, places = scrolled(1, 12, mixed, words="ok")
     assert times < 5 and places == 0
 
@@ -488,9 +490,9 @@ def test_a_part_that_costs_less_than_a_texture_is_asked_of_once(instrument, monk
     show = Showing._show
     monkeypatch.setattr(Showing, "_show", lambda showing, placed, *rest: (asked.append(placed), show(showing, placed, *rest))[1])
     shown, names = tree(instrument), Names()
-    small = [box(key=index, width=8, height=8, flex_shrink=0, fill="#8fb0d0") for index in range(50)]
+    small = [box(key=index, width=8, height=8, flex_shrink=0, background="#8fb0d0") for index in range(50)]
     for number in range(12):
-        shown.render([box(key="changing", width=8, height=8, flex_shrink=0, fill=ink(number)), *small])
+        shown.render([box(key="changing", width=8, height=8, flex_shrink=0, background=ink(number)), *small])
         Painter(names=names, live=True).composition(shown)
         names.turn()
     assert len(asked) == 50
@@ -507,7 +509,7 @@ def test_the_textures_of_parts_no_longer_shown_are_let_go(needs_device, instrume
         def draw(self):
             self.number += 1
             turned = f"{self.number}deg" if self.number > 6 else "0deg"
-            self.tree.render([box(*cards(first={"fill": ink(min(self.number, 6))}), rotate=turned)])
+            self.tree.render([box(*cards(first={"background": ink(min(self.number, 6))}), rotate=turned)])
             return self.tree
 
     session = Session(Turning)
@@ -524,7 +526,7 @@ def test_the_textures_of_parts_no_longer_shown_are_let_go(needs_device, instrume
 def test_a_part_never_shown_from_a_texture_holds_no_copy_of_its_recording(instrument):
     shown, names = tree(instrument), Names()
     for number in range(1, 4):
-        shown.render([box(*cards(first={"fill": ink(number)}), translate_x=0.37)])
+        shown.render([box(*cards(first={"background": ink(number)}), translate_x=0.37)])
         Painter(names=names, live=True).composition(shown)
     parts = [placed._part for placed in shown._mounted.values() if placed._part is not None]
     assert parts and all(part.sized is None for part in parts)
@@ -551,7 +553,7 @@ def test_a_tree_that_stops_changing_keeps_showing_its_parts_from_textures(needs_
             return self.tree
 
     def described(number):
-        return cards(first={"fill": ink(min(number, 6))})
+        return cards(first={"background": ink(min(number, 6))})
 
     session = Session(Stopping)
     textured = []
@@ -576,7 +578,7 @@ def test_a_frame_painted_live_is_drawn_from_vectors_wherever_it_is_not_drawn_as_
 
         def draw(self):
             self.number += 1
-            self.tree.render(cards(first={"fill": ink(self.number)}))
+            self.tree.render(cards(first={"background": ink(self.number)}))
             return self.tree
 
     live, never = Session(Changing), Session(Changing)
@@ -606,7 +608,7 @@ def test_a_tree_a_world_wears_at_a_density_of_its_own_is_drawn_from_vectors_ther
 
         def draw(self):
             self.number += 1
-            self.tree.render(cards(first={"fill": ink(self.number)}))
+            self.tree.render(cards(first={"background": ink(self.number)}))
             worn = material(texture=texture(self.tree, density=1.5), unlit=True)
             self.world.render(scene(plane(WIDTH / HEIGHT * 2, 2, material=worn), camera(orthographic=2.0),
                                     tonemap="none"))
@@ -626,7 +628,7 @@ def test_a_still_of_a_session_shown_live_is_the_still_of_one_that_never_was(need
             self.tree = tree(instrument)
 
         def draw(self):
-            self.tree.render(cards(first={"fill": ink(int(self.context.clock.time * 60))}))
+            self.tree.render(cards(first={"background": ink(int(self.context.clock.time * 60))}))
             return self.tree
 
     shown = Session(Changing)
@@ -649,7 +651,7 @@ def test_the_frames_after_one_the_device_refused_are_those_of_a_session_none_was
 
             def draw(self):
                 self.number += 1
-                self.tree.render(cards(first={"fill": ink(self.number)}))
+                self.tree.render(cards(first={"background": ink(self.number)}))
                 return stack(self.tree, shader("this is no program")) if self.number == refused else self.tree
 
         return Session(Refused)

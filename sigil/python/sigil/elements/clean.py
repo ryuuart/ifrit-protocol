@@ -35,7 +35,7 @@ PLACED = (GROUP - effect.EFFECTS) | TRANSFORM
 
 #: The parts each declaration reaches, by its name.
 REACHED = {
-    **dict.fromkeys({"fill", "fill_blend", "box_shadow"} | border.NAMES, _PARTS.BOX),
+    **dict.fromkeys({"background", "background_blend_mode", "box_shadow"} | border.NAMES, _PARTS.BOX),
     # What an element shows and holds is cut to its outline too.
     **dict.fromkeys(outlines.DECLARED, EVERY),
     **dict.fromkeys(stroke.NAMES | border.OUTLINE, _PARTS.OVER),

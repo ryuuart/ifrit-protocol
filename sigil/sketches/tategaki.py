@@ -59,7 +59,7 @@ def short(*words, size: float = 28, ink=SHELL):
 @sketch(size=(WIDTH, HEIGHT), capture_at=2.4)
 class Tategaki:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, font_family="Helvetica", color=SHELL, fill=linear("#161412", "#0e0d0c"))
+        self.tree = Tree(WIDTH, HEIGHT, font_family="Helvetica", color=SHELL, background=linear("#161412", "#0e0d0c"))
 
     def draw(self):
         since = self.context.clock.time - START
@@ -76,7 +76,7 @@ class Tategaki:
             vertical(*PASSAGE, size=SIZE, paint=settling, position="absolute", top=92, right=56, height=DEPTH),
             column(
                 label("縦組み", 46, font_family=MINCHO, lang="ja"),
-                box(width=120, height=1, fill=INDIGO),
+                box(width=120, height=1, background=INDIGO),
                 label("VERTICAL-RL", 15, INDIGO, 4),
                 label("UTR#50 orientation, 'vert' forms,\ntate-chu-yoko digits, rotated Latin", 14, tracking=0.5,
                       width=240),

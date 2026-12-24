@@ -5,11 +5,11 @@ surface's units, measured from the box's top left corner. A fill made here
 is laid against the box itself: it is worked out when the box is painted,
 from the size layout gave it, the way CSS lays a gradient::
 
-    box(fill=linear("#ff5a4e", "#5ad1ff"))                    # down the box
-    box(fill=linear("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
-    box(fill=linear("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
-    box(fill=radial("#ffffff", "#101820"))                    # out from the centre to the corners
-    box(fill=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
+    box(background=linear("#ff5a4e", "#5ad1ff"))                    # down the box
+    box(background=linear("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
+    box(background=linear("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
+    box(background=radial("#ffffff", "#101820"))                    # out from the centre to the corners
+    box(background=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
 
 A stop is a colour, ``"currentcolor"`` being the colour of the element, or
 ``(colour, place)`` with the place a number, 0 where the colours start and
@@ -25,7 +25,7 @@ in SVG's words: ``"pad"`` carries their colours on, ``"repeat"`` begins
 the stops again, as CSS's repeating gradients do, and ``"reflect"`` runs
 them back and forth::
 
-    box(fill=linear("45deg", "#ff5a4e", ("#ff5a4e", "8px"), ("#101820", "8px"), ("#101820", "16px"),
+    box(background=linear("45deg", "#ff5a4e", ("#ff5a4e", "8px"), ("#101820", "8px"), ("#101820", "16px"),
                     spread_method="repeat"))
 
 :func:`css` reads the same fills from CSS's own text, such as
@@ -35,7 +35,7 @@ fill is given that text as it is.
 Beneath these is one seam: a fill may be any function of the box's width
 and height that returns what a graphics fills with::
 
-    box(fill=lambda width, height: Gradient.linear(0, 0, width, 0, stops))
+    box(background=lambda width, height: Gradient.linear(0, 0, width, 0, stops))
 """
 
 from __future__ import annotations

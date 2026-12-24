@@ -13,7 +13,7 @@ def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_sp
     def inks(**stated):
         """How much of the picture is of the letters' own colour and of the outline, on a tree kept and on a new one."""
         [shown] = each_shown([box(text("O", span("O", color="#ff0000"), font_size=40), **stated)], 80, 60,
-                             font_family=instrument, color="#ff0000", fill="#000000")
+                             font_family=instrument, color="#ff0000", background="#000000")
         channels = numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(-1, 4).astype(int)
         return channels[:, 0].sum() // 255, channels[:, 2].sum() // 255
 
@@ -34,7 +34,7 @@ def test_a_text_is_outlined_over_its_fill_or_under_it_and_what_it_holds_and_a_sp
     def cast(**stated):
         [shown] = each_shown([text("O", font_size=40, color="#ff0000", text_shadow=Shadow(40, 0, color="#0000ff"),
                                    **stated)],
-                             90, 60, font_family=instrument, fill="#000000")
+                             90, 60, font_family=instrument, background="#000000")
         return numpy.frombuffer(bytes(shown.rgba8()), numpy.uint8).reshape(60, 90, 4)[:, 42:]
 
     assert cast()[..., 2].sum() < cast(text_stroke="4px #00ff00")[..., 2].sum()

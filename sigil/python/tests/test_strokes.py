@@ -12,7 +12,7 @@ ROUND = Path.circle(0, 0, 1)
 
 def shown(*elements, size=60, padding=10, **stated):
     """What a tree of these elements looks like, a unit a pixel on black: a function of a point."""
-    tree = Tree(size, size, fill="#000000", padding=padding, **stated)
+    tree = Tree(size, size, background="#000000", padding=padding, **stated)
     tree.render(list(elements))
     image = _native.render_cpu(tree.paint(), size, size, 1.0, None, True)
     return lambda *points: [image.pixel(*point) for point in points]
@@ -135,14 +135,14 @@ def test_a_border_round_a_shape_has_every_style_and_is_alike_all_the_way():
 
 
 def test_an_outline_takes_no_room_and_lies_over_everything_the_element_holds():
-    held = box(width=40, height=40, fill="#0000ff", flex_shrink=0)
+    held = box(width=40, height=40, background="#0000ff", flex_shrink=0)
     at = shown(box(held, key="a", width=20, height=20, outline=(2, "solid", "#ff0000"), outline_offset=3))
     # The element is 20 a side at (10, 10): what it holds runs over it, and the outline is 3 to 5 outside it.
     assert at((8, 8), (5, 5), (6, 20), (20, 34), (20, 32), (33, 33)) == [BLACK, RED, RED, RED, BLUE, RED]
     assert placed(outline="thick solid red", outline_offset=9).inner == (0, 0, 40, 40)
 
     # Inside it stands no further in than the middle; round corners are rounded as much more as it stands outside.
-    at = shown(box(width=40, height=40, outline="4px solid #ff0000", outline_offset=-10, fill="#0000ff"))
+    at = shown(box(width=40, height=40, outline="4px solid #ff0000", outline_offset=-10, background="#0000ff"))
     assert at((15, 30), (18, 30), (22, 30)) == [BLUE, RED, BLUE]
     at = shown(box(width=20, height=20, border_radius=10, outline="4px solid #ff0000"), padding=20)
     assert at((30, 17), (17, 17), (17, 30), (30, 30)) == [RED, BLACK, RED, BLACK]
@@ -274,7 +274,7 @@ def test_an_elements_strokes_and_outline_are_painted_last_or_where_its_steps_say
 
     declared = dict(width=40, height=40, stroke="#ff0000", stroke_width=8, stroke_alignment="inside",
                     outline="4px solid #0000ff", outline_offset=-8)
-    held = box(width=40, height=40, fill="#ffffff")
+    held = box(width=40, height=40, background="#ffffff")
     points = [(12, 30), (16, 30), (30, 30)]
     assert shown(box(held, **declared))(*points) == [RED, BLUE, WHITE]
     assert shown(box(held, paint=[over], **declared))(*points) == [RED, BLUE, WHITE]

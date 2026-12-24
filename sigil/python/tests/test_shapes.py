@@ -295,7 +295,7 @@ def test_what_no_shape_can_be_is_refused_by_name():
 def test_an_element_takes_a_shape_and_a_layer_is_cut_to_one():
     def outline(shape):
         tree = Tree(200, 100)
-        tree.render(box(key="it", width=200, height=100, fill="white", shape=shape))
+        tree.render(box(key="it", width=200, height=100, background="white", shape=shape))
         return tree.find("it").outline
 
     # A path is stretched over the box, an inset is written for it, and a
@@ -417,7 +417,7 @@ def test_corner_shapes_are_read_alike_by_a_shape_and_by_an_element():
         assert drawn.to_svg() == shapes.xywh(0, 0, 40, 30, corner_radius=8, corner_shape=shapes._four(
             "corner_shape", shapes.corner_shapes("corner_shape", shape))).to_svg()
         tree = Tree(40, 30)
-        tree.render(box(width=40, height=30, border_radius=8, corner_shape=shape, fill="black"))
+        tree.render(box(width=40, height=30, border_radius=8, corner_shape=shape, background="black"))
         painted = tree.paint()
         by_hand = Graphics(40, 30)
         by_hand.no_stroke()

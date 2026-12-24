@@ -56,7 +56,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def draw_content(width: float, height: float) -> Tree:
     """A ramp of three colours, corner to corner, under a word."""
     tree = Tree(width, height, align_items="center", justify_content="center", font_family=kit.SANS,
-                fill=linear("to bottom right", (1, 0.85, 0.2), (0.95, 0.32, 0.42), (0.35, 0.4, 0.98)))
+                background=linear("to bottom right", (1, 0.85, 0.2), (0.95, 0.32, 0.42), (0.35, 0.4, 0.98)))
     tree.render(text("MATTE", font_size=30, color=(1, 1, 1, 0.92)))
     return tree
 
@@ -89,7 +89,7 @@ banded = mask(draw_content(*STRIP), shader(REC_601, bands))
 
 def panel(drawing, width: float = PANEL, height: float = PANEL):
     """A drawing on the checkerboard, in a hairline."""
-    return image(drawing, width=width, height=height, fill=checker("#1a1c24", "#282c38"),
+    return image(drawing, width=width, height=height, background=checker("#1a1c24", "#282c38"),
                  paint=[paint.box, paint.content, paint.border(FRAME, 1)])
 
 

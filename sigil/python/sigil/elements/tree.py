@@ -64,9 +64,9 @@ class Tree:
     :class:`~sigil.elements.Layout`; with none it is a
     :class:`~sigil.elements.BoxLayout`, CSS's boxes. ``declared`` are
     declarations of the surface itself, which is a box holding the
-    described elements: its ``fill``, the ``color`` and type everything is
-    set in unless it says otherwise, and whatever settings the layout
-    takes, such as a box layout's ``padding``. Its size is the tree's,
+    described elements: its ``background``, the ``color`` and type
+    everything is set in unless it says otherwise, and whatever settings the
+    layout takes, such as a box layout's ``padding``. Its size is the tree's,
     and the ``font_size`` of its type is what a length in rems is times.
     ``stylesheet`` among them is a :class:`~sigil.elements.Stylesheet`, or
     rules and stylesheets, that applies to everything described; ``:root``

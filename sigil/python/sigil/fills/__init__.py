@@ -2,9 +2,9 @@
 
 A fill is what :func:`sigil.compositor.shader` answers, so it goes
 wherever that does: the pen's ``fill`` and ``stroke``, for shapes,
-outlines and text; ``graphics.image``; the ``fill`` of an element; a layer
-of a ``stack``, where a see-through fill lies over another; and the input
-of a shader of the sketch's own::
+outlines and text; ``graphics.image``; the ``background`` of an element; a
+layer of a ``stack``, where a see-through fill lies over another; and the
+input of a shader of the sketch's own::
 
     canvas.fill(stripes("gold", "navy", size=8, angle="45deg"))
     canvas.fill(turbulence("#0b1e26", "#8bd0bd", type="fractalNoise", base_frequency=0.01, num_octaves=4))

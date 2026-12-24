@@ -44,17 +44,17 @@ STYLESHEET = [
 CARD = [
     rule(".label", letter_spacing=1.3),
     rule(".number", font_size=48, letter_spacing=-0.6),
-    rule(".panel", fill=PANEL, padding=var("gutter"), border_width=0, border_radius=0),
+    rule(".panel", background=PANEL, padding=var("gutter"), border_width=0, border_radius=0),
 ]
 
 
 def property_row(words, **stated):
-    return row(box(width=24, height=24, fill="currentcolor"), text(words), classes="panel", color=var("accent"), gap=12,
-               align_items="center", variables=stated)
+    return row(box(width=24, height=24, background="currentcolor"), text(words), classes="panel",
+               color=var("accent"), gap=12, align_items="center", variables=stated)
 
 
 def relative(size):
-    return box(text("1 em"), font_size=size, padding="1em", fill=PANEL)
+    return box(text("1 em"), font_size=size, padding="1em", background=PANEL)
 
 
 def card(ink):
@@ -64,7 +64,7 @@ def card(ink):
             box(text("units / second", font_size=16), text("same inherited ink"), gap=5),
             box(flex_grow=1),
             box(width=42, height=42, stroke="currentcolor", stroke_width=1.5),
-            box(width=42, height=42, fill="currentcolor"),
+            box(width=42, height=42, background="currentcolor"),
             gap=18, align_items="center"),
         text("The base inherits. ", span("This run changes only color. ", color=TEAL),
              span("A whole style stands alone.", font_family="Helvetica", font_size=12, color=PALE)),
@@ -78,7 +78,7 @@ def reading():
     values = {"Base type": "14 px", "Number class": "48 px", "Parent ink": "warm → cool", "Transition": "900 ms",
               "Gutter property": "12 px", "Relative type": "21 px"}
     lines = [part for name, value in values.items()
-             for part in (box(height=1, fill=kit.PALETTE.rule), kit.output({name: value}))]
+             for part in (box(height=1, background=kit.PALETTE.rule), kit.output({name: value}))]
     return kit.well(
         text("WHAT THE CARD INHERITS", classes="eyebrow"),
         box(lines[1:], gap=5),
@@ -89,7 +89,7 @@ def reading():
 
 def adoption():
     built_first = box(text("Built before its parent"), text("Adopted into this tree"), gap=12)
-    swatch = box(width=38, height=38, fill=var("figure"))
+    swatch = box(width=38, height=38, background=var("figure"))
     return kit.well(
         built_first,
         row(swatch, text("The figure color is read where it lands.", font_size=13), gap=14, align_items="center"),
@@ -98,7 +98,7 @@ def adoption():
 
 def nesting():
     def line(words, **stated):
-        return row(box(width=36, height=22, margin=3, fill=var("accent", UNBOUND)), text(words), gap=16,
+        return row(box(width=36, height=22, margin=3, background=var("accent", UNBOUND)), text(words), gap=16,
                    align_items="center", variables=stated)
 
     return kit.well(
@@ -145,7 +145,7 @@ class Cascade:
                            caption="A property set above reaches every box under it; one set nearer shadows it."),
             ),
             kit.comparison(
-                kit.figure(canvas(scopes, height=HEIGHT, fill=PANEL, font_size=14, color=TEAL),
+                kit.figure(canvas(scopes, height=HEIGHT, background=PANEL, font_size=14, color=TEAL),
                            label="DRAW AGAIN", code="canvas(scopes)",
                            caption="Fresh shapes inherit the node's type and ink; the final dot shows the restored "
                                    "scope."),

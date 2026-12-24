@@ -37,7 +37,7 @@ def furthest(one, other) -> int:
 
 
 def test_what_a_layer_enlarges_is_as_sharp_on_the_device_as_in_a_still(needs_device, instrument):
-    tree = Tree(50, 25, fill="white", color="black", font_family=instrument)
+    tree = Tree(50, 25, background="white", color="black", font_family=instrument)
     tree.render(text("Rag", font_size=15))
     larger, twice = Transform.scale(4), Transform.scale(2)
     ways = {
@@ -57,7 +57,7 @@ def test_what_a_layer_enlarges_is_as_sharp_on_the_device_as_in_a_still(needs_dev
 
 
 def test_what_a_layer_enlarges_is_sharp_in_a_composition_a_drawing_shows_and_one_a_shader_reads(needs_device, instrument):
-    tree = Tree(50, 25, fill="white", color="black", font_family=instrument)
+    tree = Tree(50, 25, background="white", color="black", font_family=instrument)
     tree.render(text("Rag", font_size=15))
     enlarged = stack(layer(tree, transform=Transform.scale(4)))
     still = shown(lambda _: enlarged).frame(0).render("cpu")
@@ -72,7 +72,7 @@ def test_what_a_layer_enlarges_is_sharp_in_a_composition_a_drawing_shows_and_one
 def test_an_enlarged_tree_shown_live_follows_its_description_and_draws_what_a_fresh_one_does(needs_device, instrument):
     def described(step):
         return [box(text("Rag", font_size=9), key=str(index), width=12, height=20,
-                    fill="#ffd0d0" if index == step else "#ffffff") for index in range(4)]
+                    background="#ffd0d0" if index == step else "#ffffff") for index in range(4)]
 
     def picture(tree, step):
         tree.render(described(step))
@@ -107,7 +107,7 @@ def test_a_frame_drawn_on_the_device_is_let_go_once_nothing_holds_it(needs_devic
 
 
 def test_a_layer_returned_from_draw_is_the_stack_of_it_and_what_draw_refuses_is_told_what_it_takes():
-    tree = Tree(20, 20, fill="#ff0000")
+    tree = Tree(20, 20, background="#ff0000")
     tree.render(())
     placed = layer(tree, opacity=0.5, transform=Transform.translate(5, 0))
     alone = shown(lambda _: placed, (40, 20)).frame(0)
@@ -163,7 +163,7 @@ def test_a_box_layout_extended_with_a_setting_takes_it_as_written_beside_those_o
 
 def test_a_setting_a_box_layout_was_extended_with_is_placed_by_anew_when_it_alone_changes():
     def described(lean, fill="#ff0000"):
-        return box(key="a", width=10, height=10, lean=lean, fill=fill)
+        return box(key="a", width=10, height=10, lean=lean, background=fill)
 
     kept = leaning(described(3))
     for lean in (3, 20, None, 4):

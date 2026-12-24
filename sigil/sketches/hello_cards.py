@@ -37,7 +37,7 @@ STYLESHEET = [
 
 
 def card(step, title, note, colour, **declared):
-    return box(text(step, classes="eyebrow"), text(title, font_size=28), text(note), classes="card", fill=colour,
+    return box(text(step, classes="eyebrow"), text(title, font_size=28), text(note), classes="card", background=colour,
                **declared)
 
 
@@ -68,7 +68,7 @@ class Hello:
         self.tree.render(kit.stage(
             row(card(*make), card(*attempt, translate_y=-3 * sin(time * SPEED)), card(*play), gap=18),
             row(
-                kit.figure(kit.well(wave(time), fill=DARK), label="A line with a little life.",
+                kit.figure(kit.well(wave(time), background=DARK), label="A line with a little life.",
                            caption="Draw every frame with the pen.", flex_grow=1),
                 kit.figure(kit.well(text(25 * int(time), font_size=64), text("and counting", classes="eyebrow")),
                            label="A value that changes.", caption="Update only when data changes.", width=240),

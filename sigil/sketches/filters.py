@@ -79,11 +79,11 @@ FILTERS = [
 @sketch(size=(1500, 860))
 class Filters:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
-                         font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=24, gap=16, background=PALETTE.background,
+                         color=PALETTE.foreground, font_family=kit.SANS)
 
     def specimen(self, call):
-        return box(box(image(call(), width=WIDTH, height=HEIGHT), fill=PALETTE.cell, border_radius=10,
+        return box(box(image(call(), width=WIDTH, height=HEIGHT), background=PALETTE.cell, border_radius=10,
                        align_items="center"),
                    text(kit.source(call), font_size=10.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 

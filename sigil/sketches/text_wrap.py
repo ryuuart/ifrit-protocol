@@ -38,8 +38,8 @@ STYLESHEET = [
     rule(".content", gap=44),
     rule(".comparison", grid_auto_columns=MEASURE + 20),
     rule(".code", color=kit.PALETTE.foreground),
-    rule(".well", fill=PAPER, padding=10),
-    rule(".passage", color=INK, fill=TINT, width=MEASURE, **TYPE),
+    rule(".well", background=PAPER, padding=10),
+    rule(".passage", color=INK, background=TINT, width=MEASURE, **TYPE),
 ]
 
 

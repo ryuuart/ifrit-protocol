@@ -2,9 +2,9 @@
 
 A :class:`Shadow` is a value in CSS's words. ``box_shadow`` takes one, or
 a list whose first is painted over the rest, and paints them with the
-element's own box: a shadow cast outward lies beneath the fill and shows
-only outside the box, so a box whose fill is see-through has no shadow
-behind it; one cast ``inset`` lies over the fill, inside the border, and
+element's own box: a shadow cast outward lies beneath the background and shows
+only outside the box, so a box whose background is see-through has no shadow
+behind it; one cast ``inset`` lies over the background, inside the border, and
 under whatever the element holds. An element whose outline is a shape
 casts the shape, outward and inward alike, with no spread: only a box is
 grown or shrunk. ``text_shadow`` takes the same value and

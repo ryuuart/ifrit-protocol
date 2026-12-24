@@ -33,7 +33,7 @@ def card(title: str, detail: str, accent: str, entered: float) -> Element:
         text(title, font_size=26, font_weight=600),
         text(detail, font_size=14, color="#dce6e9", line_height=1.4),
         key=title, gap=14, padding=24, height=172, flex_grow=1, flex_basis=0,
-        border_radius=16, fill=accent, color="#ffffff", opacity=entered,
+        border_radius=16, background=accent, color="#ffffff", opacity=entered,
     )
 
 
@@ -41,7 +41,7 @@ def card(title: str, detail: str, accent: str, entered: float) -> Element:
 class HelloElements:
     def setup(self):
         self.tree = Tree(*self.context.size, padding=(36, 44), gap=10,
-                                 fill=kit.PALETTE.background, color=kit.PALETTE.foreground, font_family=kit.SANS)
+                                 background=kit.PALETTE.background, color=kit.PALETTE.foreground, font_family=kit.SANS)
 
     def draw(self):
         time = self.context.clock.time

@@ -59,7 +59,7 @@ def draw_subject() -> Graphics:
 def with_room(fill) -> Tree:
     """A map as large as the picture, with the room round it that the blur spreads into."""
     tree = Tree(SIDE + 2 * ROOM, SIDE + 2 * ROOM, padding=ROOM)
-    tree.render(box(fill=fill, flex_grow=1))
+    tree.render(box(background=fill, flex_grow=1))
     return tree
 
 
@@ -99,7 +99,7 @@ class BlurFalloff:
                     text("The stripes reveal lost detail. Every output uses this same picture and a maximum sigma of "
                          "14 pixels. The narrow map above each result shows where that blur is applied.",
                          classes="caption"),
-                    box(height=42, fill=linear("to right", "black", "white")),
+                    box(height=42, background=linear("to right", "black", "white")),
                     row((text(words, classes="caption", width=320)
                          for words in ("BLACK  ·  sigma 0", "WHITE  ·  sigma 14")), gap=20),
                     note="Dark means sharp; light means blurred.", width=660, gap=18,
@@ -109,7 +109,7 @@ class BlurFalloff:
             kit.section(
                 "FOUR FALLOFFS",
                 kit.comparison(
-                    kit.figure(box(height=74, fill=fill, margin_bottom=4),
+                    kit.figure(box(height=74, background=fill, margin_bottom=4),
                                image(call(rack), width=SIDE + 2 * ROOM, height=SIDE + 2 * ROOM, margin=-ROOM),
                                label=label, code=kit.source(call), caption=caption)
                     for label, fill, call, caption in FALLOFFS),

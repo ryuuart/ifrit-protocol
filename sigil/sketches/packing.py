@@ -34,7 +34,7 @@ STYLESHEET = [
     rule(".header", gap=8),
     rule(".title", letter_spacing=-0.4),
     rule(".comparison", gap=40),
-    rule(".well", height=HEIGHT, fill="rgb(10 11 15)"),
+    rule(".well", height=HEIGHT, background="rgb(10 11 15)"),
 ]
 
 

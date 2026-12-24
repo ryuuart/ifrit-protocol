@@ -80,7 +80,7 @@ def relief(word: str, poses: list, **moved) -> Element:
     return box(
         text(word, color="transparent", text_stroke=(1.1, REST), **WORD),
         box(lettering(word, SLAB, poses),
-            box(position="absolute", left="-6%", top="70%", width="112%", height="36%", fill=FLOOR),
+            box(position="absolute", left="-6%", top="70%", width="112%", height="36%", background=FLOOR),
             translate_x=2.5, translate_y=4, **over),
         lettering(word, FACE, poses, **over),
         position="relative", width=COLUMN, align_items="start")
@@ -136,7 +136,7 @@ def chart(lane: Lane) -> list[Element]:
              x=(0, 1), y=lane.domain, position="absolute", inset=0, font_size=9, letter_spacing=0.3),
         # A number is knocked out of the hairline it names.
         *(text(reading, position="absolute", right=6, top=LANE_HEIGHT * (high - value) / (high - low),
-               translate_y="-50%", padding=(0, 4), fill=PAPER, font_size=9.5, letter_spacing=0.4)
+               translate_y="-50%", padding=(0, 4), background=PAPER, font_size=9.5, letter_spacing=0.4)
           for value, reading in lane.readings.items()),
     ]
 
@@ -156,7 +156,7 @@ def panel(lane: Lane, drawn: list[Element], time: float) -> Element:
 @sketch(size=(WIDTH, HEIGHT), capture_at=0.52)
 class ElasticType:
     def setup(self):
-        self.tree = Tree(WIDTH, HEIGHT, padding=(40, MARGIN), gap=18, fill=GROUND, color=LABEL, font_size=11.5,
+        self.tree = Tree(WIDTH, HEIGHT, padding=(40, MARGIN), gap=18, background=GROUND, color=LABEL, font_size=11.5,
                          font_weight=500,
                          letter_spacing=0.2, font_family=".SF NS, SF Pro Text, Helvetica Neue, system-ui")
 
@@ -165,7 +165,7 @@ class ElasticType:
         self.tree.render([
             box(text("Elastic type", font_size=28, letter_spacing=0.4, color=INK, **SPECIMEN),
                 text("Animate.css · rubberBand, then jello", font_size=12, letter_spacing=0.3), gap=5),
-            box(height=1, fill=FAINT),
+            box(height=1, background=FAINT),
             row(text(f"Per letter · each glyph on its own beat, {EACH * 1000:.0f} ms apart", width=COLUMN),
                 text("One body · the class on the element, as a browser runs it", width=COLUMN),
                 gap=GAP, font_size=13, color=INK),

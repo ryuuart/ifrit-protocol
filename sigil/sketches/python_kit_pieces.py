@@ -36,7 +36,7 @@ SANS = "system-ui"
 STYLESHEET = [
     kit.stylesheet(spacious=False, plain=True),
     rule(".well", width=368, height=196, padding=12),
-    rule(".track", fill=COLORS.cell),
+    rule(".track", background=COLORS.cell),
 ]
 
 
@@ -64,7 +64,7 @@ def scrolling(at: float):
 
 def specimens(time: float):
     level = 0.5 + 0.4 * sin(time * 1.7)
-    disc = box(width=80, height=80, margin=(50, 0, 0, 120), border_radius=40, fill=GOLD)
+    disc = box(width=80, height=80, margin=(50, 0, 0, 120), border_radius=40, background=GOLD)
     return [
         ("CHART", "plot, axes, rules, area, trace, marks, label", CHART),
         ("LEGEND", "the key to a picture", kit.legend(KEY)),
@@ -79,7 +79,7 @@ def specimens(time: float):
         ("CONSOLE", "a ring of rows in one voice",
          kit.console(LOG, visible=5, levels={"warn": GOLD, "fail": RUST}, height=120)),
         ("INSTRUMENT", "a picture beside its readings", kit.instrument(
-            kit.thumbnail(disc, size=(320, 180), width=160, fill=TEAL), "revision 12", "dropped 0",
+            kit.thumbnail(disc, size=(320, 180), width=160, background=TEAL), "revision 12", "dropped 0",
             picture_label="PICTURE", readings_label="READINGS")),
         ("PANEL", "a region with its heading", kit.panel(
             "A region of the sheet, in its own well.",

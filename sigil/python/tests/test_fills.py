@@ -234,7 +234,7 @@ def test_a_fill_paints_shapes_outlines_text_and_elements(needs_device, instrumen
         pixels = shown(canvas)
         assert (pixels == (255, 0, 0)).all(axis=1).sum() > 100 and (pixels == (0, 0, 255)).all(axis=1).sum() > 100
     tree = Tree(WIDTH, HEIGHT)
-    tree.render(box(width=40, height=40, fill=paint))
+    tree.render(box(width=40, height=40, background=paint))
     pixels = shown(tree)
     assert (pixels == (255, 0, 0)).all(axis=1).sum() == (pixels == (0, 0, 255)).all(axis=1).sum() == 800
 

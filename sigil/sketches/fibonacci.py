@@ -33,7 +33,7 @@ STYLESHEET = [
     rule(".header", margin_bottom=12.5),
     rule(".content", padding=(12.5, 0), border_width=(1, 0), border_color=kit.PALETTE.rule),
     rule(".footer", margin_top=12.5),
-    rule(".well", border_radius=0, fill=GROUND),
+    rule(".well", border_radius=0, background=GROUND),
 ]
 
 

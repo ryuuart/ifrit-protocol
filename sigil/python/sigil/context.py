@@ -17,7 +17,7 @@ from .size import Size
 __all__ = ["Context"]
 
 # What the surface of the sketch's tree is: one cell as large as itself, so
-# that the element described fills the frame, as a tree's own fill does,
+# that the element described fills the frame, as a tree's own background does,
 # whatever the element holds and unless it says how large it is.
 _ONE_CELL = {"display": "grid", "grid_template_columns": "100%", "grid_template_rows": "100%"}
 
@@ -43,7 +43,7 @@ class Context:
         It is made the first time it is asked for and is the same one from
         then on. The one element it is given fills the frame unless it
         says how large it is, and states what is so of everything: the
-        fill, the colour and the type, the stylesheet, the variables.
+        background, the colour and the type, the stylesheet, the variables.
         """
         if self._tree is None:
             self._tree = Tree(*self.size, **_ONE_CELL)

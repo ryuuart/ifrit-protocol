@@ -106,9 +106,9 @@ def test_two_colours_in_a_name_a_kind_declares_pass_through_the_colours_a_fill_d
                 graphics.fill(tint)
                 graphics.rect(*placed.inner)
 
-    placed = shown_between(Bar(), dict(tint=start, tints=[start, "#ffffff"], fill=start),
-                           dict(tint=end, tints=[end, "#000000"], fill=end), share=0.3, color="#804020")
-    assert placed.own["tint"] == placed.own["fill"] == placed.own["tints"][0]
+    placed = shown_between(Bar(), dict(tint=start, tints=[start, "#ffffff"], background=start),
+                           dict(tint=end, tints=[end, "#000000"], background=end), share=0.3, color="#804020")
+    assert placed.own["tint"] == placed.own["background"] == placed.own["tints"][0]
     assert all(0.0 <= channel <= 1.0 for channel in placed.own["tint"])
 
 

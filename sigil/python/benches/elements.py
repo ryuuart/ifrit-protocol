@@ -73,7 +73,7 @@ from sigil.signals import signal
 
 STYLESHEET = [
     rule(":root", font_size="10pt", color="#e6edf3"),
-    rule(".card", width="9rem", padding="0.75em", gap="0.25rem", fill="#203040",
+    rule(".card", width="9rem", padding="0.75em", gap="0.25rem", background="#203040",
          border_width=1, border_color="#5a6b7d", border_radius=8),
     rule(".raised", box_shadow=Shadow(0, 4, 12, color="#00000066")),
     rule(".title", font_size="1.25em", font_weight=700),
@@ -94,7 +94,8 @@ def cards(rows, columns, label=lambda line, column: f"{line}.{column}", first=No
 
 def boxes(rows, columns):
     """Rows of small boxes with a square in each."""
-    return [row((box(box(width=5, height=5, fill="#8fb0d0"), key=column, width=14, height=12, padding=2, fill="#203040")
+    return [row((box(box(width=5, height=5, background="#8fb0d0"), key=column, width=14, height=12, padding=2,
+                     background="#203040")
                  for column in range(columns)), key=f"row {line}", gap=2)
             for line in range(rows)]
 
@@ -102,7 +103,7 @@ def boxes(rows, columns):
 def lines(rows, columns):
     """A list of rows of two texts, in one element that is moved to scroll it."""
     return box((row((text(f"Row {line}.{column}, signal steady") for column in range(columns)), key=f"row {line}",
-                    padding=8, gap=8, fill=f"#{40 + line * 37 % 60:02x}3a50", border_radius=8, flex_shrink=0)
+                    padding=8, gap=8, background=f"#{40 + line * 37 % 60:02x}3a50", border_radius=8, flex_shrink=0)
                 for line in range(rows)), key="list", position="absolute", left=100, top=0, width=600, gap=10,
                flex_direction="column")
 
@@ -110,7 +111,7 @@ def lines(rows, columns):
 def panels(rows, columns):
     """Rows of panels of small print."""
     return [row((box(text("signal steady and level " * 13, font_size=8), key=column, width=148, height=132, padding=6,
-                     fill=f"#{40 + (line * columns + column) * 37 % 60:02x}3a50")
+                     background=f"#{40 + (line * columns + column) * 37 % 60:02x}3a50")
                  for column in range(columns)), key=f"row {line}", gap=6)
             for line in range(rows)]
 
@@ -166,7 +167,7 @@ def live_fill():
 
     def case(number, first):
         if number == 0:
-            first.set(fill=fill)
+            first.set(background=fill)
         fill.set(ink(number))
     return case
 
@@ -193,7 +194,7 @@ def cases(scene, rows, columns):
         return {doing: lambda number, first, step=step: first.parent.parent.set(translate_y=-step * number)
                 for doing, step in (("scrolled", 1), ("scrolled between", 0.37))}
     if scene in (boxes, panels):
-        return {"set a fill": lambda number, first: first.set(fill=ink(number)),
+        return {"set a fill": lambda number, first: first.set(background=ink(number)),
                 "a live fill": live_fill()}
 
     if scene is labels:
@@ -214,16 +215,16 @@ def cases(scene, rows, columns):
            for name, step in (("one by one", one_by_one), ("under a stroke", under_a_stroke))},
         "one text": lambda number, first: cards(rows, columns, one_text(number)),
         "remembered parts": lambda number, first: cards(rows, columns, one_text(number), card=remembered),
-        "one fill": lambda number, first: cards(rows, columns, first={"fill": ink(number)}),
+        "one fill": lambda number, first: cards(rows, columns, first={"background": ink(number)}),
         "one turned and faded": lambda number, first: cards(
             rows, columns, first={"rotate": number / 100, "opacity": 0.5 + number % 10 / 25}),
         "one width": lambda number, first: cards(rows, columns, first={"width": 96 + number % 8, "flex_shrink": 0}),
         "every text": lambda number, first: cards(rows, columns, lambda line, column: f"{line}.{column} {number}"),
-        "set a fill": lambda number, first: first.set(fill=ink(number)),
+        "set a fill": lambda number, first: first.set(background=ink(number)),
         "a live fill": live_fill(),
         "a live text": live_text(),
         "an offset": lambda number, first: setattr(first, "offset", (1 + number % 5, 0.0)),
-        "each in turn": lambda number, first: in_turn(first, number % (rows * columns)).set(fill=ink(number)),
+        "each in turn": lambda number, first: in_turn(first, number % (rows * columns)).set(background=ink(number)),
     }
 
 
@@ -258,7 +259,7 @@ WIDTH, HEIGHT = 1280, 720
 
 
 def scene_tree(scene, rows, columns):
-    tree = Tree(WIDTH, HEIGHT, padding=16, gap=8, fill="#101820", stylesheet=STYLESHEET)
+    tree = Tree(WIDTH, HEIGHT, padding=16, gap=8, background="#101820", stylesheet=STYLESHEET)
     tree.render(scene(rows, columns))
     return tree
 

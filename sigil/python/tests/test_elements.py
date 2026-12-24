@@ -55,7 +55,8 @@ def test_a_declaration_is_read_as_the_css_the_layout_takes():
 def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_under():
     tree = Tree(100, 50)
     with pytest.raises(TypeError, match="'colour' is not something a box declares under BoxLayout. "
-                                        "BoxLayout takes align_content, .*; a box itself declares backdrop_filter, blend, .*border_color, "):
+                                        "BoxLayout takes align_content, .*; a box itself declares backdrop_filter, "
+                                        "background, background_blend_mode, blend, .*border_color, "):
         tree.render(box(colour="red"))
     with pytest.raises(ValueError, match="on a row under BoxLayout: 'sideways' is not a value of 'flex-direction'"):
         tree.render(row(flex_direction="sideways"))
@@ -127,10 +128,10 @@ def test_a_child_is_an_element_text_or_a_list_of_them_and_none_true_and_false_ar
 
 
 def test_an_element_refuses_to_change_once_it_is_made_however_it_was_made():
-    card = box(text("a"), key="card", width=20, fill="#ff0000")
+    card = box(text("a"), key="card", width=20, background="#ff0000")
     tree = Tree(40, 40, stylesheet=[rule("box", padding=1)])
     tree.render(card)
-    made = {"described": card, "restated": card.restated(fill="#0000ff"), "text": text("a", wrap="pretty"),
+    made = {"described": card, "restated": card.restated(background="#0000ff"), "text": text("a", wrap="pretty"),
             "stated by the rules": tree.find("card")._styled}
     for how, element in made.items():
         for name in ("children", "key", "own", "inherited", "settings", "options", "content", "kind", "_unresolved"):
@@ -147,7 +148,7 @@ def test_an_element_refuses_to_change_once_it_is_made_however_it_was_made():
 
 
 def test_two_elements_are_equal_only_where_they_paint_alike_under_any_sheet():
-    stylesheet = [rule("*", fill="#ff0000", width=20, height=10)]
+    stylesheet = [rule("*", background="#ff0000", width=20, height=10)]
 
     def picture(element):
         tree = Tree(40, 20, stylesheet=stylesheet)
@@ -155,10 +156,10 @@ def test_two_elements_are_equal_only_where_they_paint_alike_under_any_sheet():
         return tree.paint()
 
     alike = [(box(width=20), box(layout=BoxLayout.Settings(width=20))), (box(font_size=12), box(font_size="9pt")),
-             (box(box(fill="#0000ff")), box(box(fill="#0000ff"))),
+             (box(box(background="#0000ff")), box(box(background="#0000ff"))),
              # A name given None says nothing, so a rule's stands under it.
-             (box(fill=None), box()), (box(width=None), box()), (box(box(fill=None)), box(box()))]
-    unlike = [(box(fill="transparent"), box()), (box(width=10), box()), (box(box(height=0)), box(box()))]
+             (box(background=None), box()), (box(width=None), box()), (box(box(background=None)), box(box()))]
+    unlike = [(box(background="transparent"), box()), (box(width=10), box()), (box(box(height=0)), box(box()))]
     assert [one == other and picture(one) == picture(other) for one, other in alike] == [True] * len(alike)
     assert [one != other and picture(one) != picture(other) for one, other in unlike] == [True] * len(unlike)
 
@@ -200,7 +201,7 @@ def test_a_place_is_a_tuple_with_names():
 
 def test_a_chain_of_elements_as_deep_as_a_sketch_nests_them_is_rendered_laid_out_and_painted():
     def chain(fill):
-        element = box(key="leaf", width=4, height=4, fill=fill)
+        element = box(key="leaf", width=4, height=4, background=fill)
         for depth in range(250):
             element = box(element, padding=0)
         return element
@@ -209,7 +210,7 @@ def test_a_chain_of_elements_as_deep_as_a_sketch_nests_them_is_rendered_laid_out
     tree.render(chain("#ff0000"))
     tree.paint()
     tree.render(chain("#00ff00"))
-    tree.find("leaf").set(fill="#0000ff")
+    tree.find("leaf").set(background="#0000ff")
     tree.paint()
     afresh = Tree(20, 20)
     afresh.render(chain("#0000ff"))
@@ -217,10 +218,10 @@ def test_a_chain_of_elements_as_deep_as_a_sketch_nests_them_is_rendered_laid_out
 
 
 def test_each_element_paints_at_its_rectangle():
-    tree = Tree(100, 60, fill="#000000")
+    tree = Tree(100, 60, background="#000000")
     tree.render(row(
-        box(key="a", width=20, height=20, fill="#ff0000"),
-        box(key="b", width=20, height=20, fill="#00ff00", border_width=2, border_color="#0000ff"),
+        box(key="a", width=20, height=20, background="#ff0000"),
+        box(key="b", width=20, height=20, background="#00ff00", border_width=2, border_color="#0000ff"),
         canvas(lambda graphics: graphics.clear("#ffffff"), key="c", width=20, height=20, padding=5),
         gap=10, padding=10,
     ))
@@ -258,8 +259,8 @@ def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
         graphics.rect(0, 0, 4, 4)
 
     tree = Tree(100, 40)
-    described = row(box(key="a", width=20, height=20, fill="#ff0000"),
-               box(key="b", width=20, height=20, fill="#00ff00", paint=marked))
+    described = row(box(key="a", width=20, height=20, background="#ff0000"),
+               box(key="b", width=20, height=20, background="#00ff00", paint=marked))
     tree.render(described)
     still = tree.paint()
 
@@ -278,9 +279,9 @@ def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
 
 def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
     tree = Tree(100, 60)
-    described = row(box(key="a", width=20, height=10, fill="#ff0000", rotate="90deg"),
-                    box(key="b", width=20, height=10, fill="#00ff00", translate_x="50%", translate_y=30),
-                    box(key="c", width=20, height=10, fill="#0000ff", scale_x=2, transform_origin="left top"),
+    described = row(box(key="a", width=20, height=10, background="#ff0000", rotate="90deg"),
+                    box(key="b", width=20, height=10, background="#00ff00", translate_x="50%", translate_y=30),
+                    box(key="c", width=20, height=10, background="#0000ff", scale_x=2, transform_origin="left top"),
                     align_items="start")
     tree.render(described)
     # Layout never hears of a transform: the boxes stand as if none were stated.
@@ -341,9 +342,9 @@ def test_a_point_of_a_box_is_written_as_css_writes_one():
 
 
 def test_a_box_casts_its_shadows_round_itself_and_into_itself():
-    tree = Tree(60, 40, fill="#000000", padding=10)
+    tree = Tree(60, 40, background="#000000", padding=10)
     # A see-through box, a green shadow to its right over a wider white one, and a blue one four units into it.
-    tree.render(box(key="a", width=20, height=20, fill="#ff000080", box_shadow=[
+    tree.render(box(key="a", width=20, height=20, background="#ff000080", box_shadow=[
         Shadow(10, 0, color="#00ff00"), Shadow(16, 0, color="#ffffff"), Shadow(spread=4, color="#0000ff", inset=True)]))
     image = pixels(tree)
     ground, see_through, blue, green, white = (0, 0, 0, 255), (128, 0, 0, 255), (0, 0, 255, 255), (0, 255, 0, 255), (255, 255, 255, 255)
@@ -375,18 +376,18 @@ def test_corners_are_rounded_together_or_one_by_one():
     }
     assert {given: box(border_radius=given).own["border_radius"] for given in read} == read
 
-    tree.render(box(width=40, height=40, fill="#ffffff", border_radius=(20, 0, 0, 0)))
+    tree.render(box(width=40, height=40, background="#ffffff", border_radius=(20, 0, 0, 0)))
     image = pixels(tree)
     # The top left corner is cut away and the other three are square.
     assert [image.pixel(x, y)[3] for x, y in ((1, 1), (38, 1), (38, 38), (1, 38), (20, 20))] == [0, 255, 255, 255, 255]
 
     # Radii too large for the box are scaled down together.
-    tree.render(box(key="pill", width=40, height=20, fill="#ffffff", border_radius=(100, 100, 0, 0)))
+    tree.render(box(key="pill", width=40, height=20, background="#ffffff", border_radius=(100, 100, 0, 0)))
     assert pixels(tree).pixel(20, 1)[3] == 255 and pixels(tree).pixel(1, 1)[3] == 0
 
     # A border wider on one side follows the corners on both its edges: the
     # inner edge is rounded by what the widths beside a corner leave of its radius.
-    tree.render(box(width=40, height=40, fill="#0000ff", border_radius=12, border_width=(4, 12, 4, 4),
+    tree.render(box(width=40, height=40, background="#0000ff", border_radius=12, border_width=(4, 12, 4, 4),
                     border_color="#ff0000"))
     image = pixels(tree)
     red, blue = (255, 0, 0, 255), (0, 0, 255, 255)
@@ -407,13 +408,14 @@ def test_a_border_lies_between_the_outline_and_the_edge_inside_it_whatever_its_w
     green, red = (0, 255, 0, 255), (255, 0, 0, 255)
     tree = Tree(60, 60)
     # A border wider than twice the radius keeps the outline's corner outside and is square inside.
-    tree.render(box(width=40, height=40, fill="#ff0000", border_radius=4, border_width=10, border_color="#00ff00"))
+    tree.render(box(width=40, height=40, background="#ff0000", border_radius=4, border_width=10,
+                    border_color="#00ff00"))
     image = pixels(tree)
     assert [image.pixel(x, y) for x, y in ((0, 0), (20, 5), (10, 10), (20, 20))] == [(0, 0, 0, 0), green, red, red]
 
     # Inside, each corner gives up the width of the side beside it in each direction: with radius 20, a right
     # border of 16 and a top border of 4, the inner top right corner is 4 across and 16 down.
-    tree.render(box(width=60, height=60, fill="#ff0000", border_radius=20, border_width=(4, 16, 4, 4),
+    tree.render(box(width=60, height=60, background="#ff0000", border_radius=20, border_width=(4, 16, 4, 4),
                     border_color="#00ff00"))
     image = pixels(tree)
     assert [image.pixel(x, y) for x, y in ((42, 5), (43, 8), (42, 14), (43, 30))] == [green, green, red, red]
@@ -431,8 +433,8 @@ def test_a_border_lies_between_the_outline_and_the_edge_inside_it_whatever_its_w
 def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions_its_overflow_says():
     green, blue = (0, 255, 0, 255), (0, 0, 255, 255)
     tree = Tree(100, 80)
-    tree.render(box(box(width=200, height=200, fill="#0000ff"), width=100, height=80, border_radius=20, border_width=6,
-                    border_color="#00ff00", overflow="hidden"))
+    tree.render(box(box(width=200, height=200, background="#0000ff"), width=100, height=80, border_radius=20,
+                    border_width=6, border_color="#00ff00", overflow="hidden"))
     image = pixels(tree)
     # The border stays over what runs past it, round the corner too, and inside it the child shows.
     assert [image.pixel(x, y) for x, y in ((97, 40), (50, 77), (8, 8), (50, 40))] == [green, green, green, blue]
@@ -440,7 +442,7 @@ def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions
     # 'clip' cuts in its own direction alone; 'hidden' or 'scroll' in either direction cuts in both.
     def cut(**overflow):
         tree = Tree(100, 100)
-        tree.render(box(box(key="held", width=200, height=200, fill="#0000ff", flex_shrink=0),
+        tree.render(box(box(key="held", width=200, height=200, background="#0000ff", flex_shrink=0),
                         key="frame", width=50, height=50, **overflow))
         image = pixels(tree)
         return tuple(image.pixel(x, y)[3] == 0 and tree.hit(x, y) is None for x, y in ((75, 25), (25, 75)))
@@ -460,7 +462,7 @@ def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions
 
     # Cut across alone, what runs far below the box is painted and hit along all its length.
     tree = Tree(100, 200)
-    tree.render(box(box(box(key="tall", width=20, height=150, fill="#ff0000", flex_shrink=0), width=40, height=40,
+    tree.render(box(box(box(key="tall", width=20, height=150, background="#ff0000", flex_shrink=0), width=40, height=40,
                         overflow_x="clip"), padding=10))
     image = numpy.frombuffer(pixels(tree).rgba8(), numpy.uint8).reshape(200, 100, 4)
     assert (int((image[..., 3] > 128).sum()), tree.hit(20, 155).key) == (3000, "tall")
@@ -469,7 +471,7 @@ def test_what_a_box_holds_is_cut_to_the_room_inside_its_border_in_the_directions
     # holds would cut it.
     def drawn(**overflow):
         tree = Tree(200, 200)
-        tree.render(box(box(box(width=300, height=300, fill="#ff0000", margin_left=-100, margin_top=-100,
+        tree.render(box(box(box(width=300, height=300, background="#ff0000", margin_left=-100, margin_top=-100,
                                 flex_shrink=0), width=60, height=60, rotate="30deg", margin_left=70, margin_top=70,
                             **overflow)))
         return numpy.frombuffer(_native.render_cpu(tree.paint(), 200, 200, 4.0, None, True).rgba8(), numpy.uint8)
@@ -491,7 +493,7 @@ def test_a_box_shadow_fades_as_one_gaussian_of_half_its_blur_whatever_its_corner
 
     def edge(radius):
         tree = Tree(180, 240, padding=40)
-        tree.render(box(width=100, height=160, fill="#ffffff", border_radius=radius,
+        tree.render(box(width=100, height=160, background="#ffffff", border_radius=radius,
                         box_shadow=Shadow(0, 0, 2 * sigma, color="#000000")))
         image = pixels(tree)
         return [image.pixel(x, 120)[3] for x in range(15, 40)]
@@ -529,7 +531,7 @@ def test_a_fill_is_laid_against_the_box_it_fills():
 
     def colours(fill, points, width=100, height=40, **declared):
         tree = Tree(width, height)
-        tree.render(box(width=width, height=height, fill=fill, **declared))
+        tree.render(box(width=width, height=height, background=fill, **declared))
         image = pixels(tree)
         return [image.pixel(x, y)[:3] for x, y in points]
 
@@ -547,7 +549,7 @@ def test_a_fill_is_laid_against_the_box_it_fills():
     # A fill is a value: the same words are the same fill.
     assert linear("90deg", "#f00", "#00f") == linear("to right", "#f00", "#00f") == Linear(math.pi / 2, stops=(
         (0.0, "#f00"), (1.0, "#00f")))
-    assert box(fill=linear("#f00", "#00f")) == box(fill=linear("to bottom", "#f00", "#00f"))
+    assert box(background=linear("#f00", "#00f")) == box(background=linear("to bottom", "#f00", "#00f"))
 
     ends = ((0, 20), (50, 20), (99, 20))
     assert near(colours(linear("to right", "#ff0000", "#0000ff"), ends), [red, half, blue])
@@ -603,52 +605,58 @@ def test_several_fills_lie_the_first_on_top_each_blended_with_those_beneath_it()
 
     def both(**declared):
         """The colours of the two halves of a box over a blue ground."""
-        picture = each_shown([box(width=40, height=20, **declared)], fill="#0000ff")[0]
+        picture = each_shown([box(width=40, height=20, **declared)], background="#0000ff")[0]
         return picture.pixel(10, 10)[:3], picture.pixel(30, 10)[:3]
 
-    assert both(fill=[half, red]) == ((0, 255, 0), (255, 0, 0)) == both(paint=paint.fill([half, red]))
-    assert both(fill=[red, half]) == ((255, 0, 0),) * 2
+    assert both(background=[half, red]) == ((0, 255, 0), (255, 0, 0)) == both(paint=paint.fill([half, red]))
+    assert both(background=[red, half]) == ((255, 0, 0),) * 2
     # A blend is with the fills beneath alone: the ground under the element is no part of it.
-    assert both(fill=[half, red], fill_blend=["screen"]) == ((255, 255, 0), (255, 0, 0))
-    assert both(fill=[red], fill_blend="screen") == ((255, 0, 0),) * 2
-    assert both(fill=[half, "transparent"], fill_blend="screen") == ((0, 255, 0), (0, 0, 255))
+    assert both(background=[half, red], background_blend_mode=["screen"]) == ((255, 255, 0), (255, 0, 0))
+    assert both(background=[red], background_blend_mode="screen") == ((255, 0, 0),) * 2
+    assert both(background=[half, "transparent"], background_blend_mode="screen") == ((0, 255, 0), (0, 0, 255))
     # One for each, or repeated where there are fewer.
-    assert both(fill=["#0000ff", half, red], fill_blend="screen, normal") == ((0, 255, 255), (255, 0, 255))
-    assert both(fill=["#0000ff", half, red], fill_blend="screen") == ((255, 255, 255), (255, 0, 255))
-    assert both(fill=[]) == ((0, 0, 255),) * 2
+    assert both(background=["#0000ff", half, red],
+                background_blend_mode="screen, normal") == ((0, 255, 255), (255, 0, 255))
+    assert both(background=["#0000ff", half, red], background_blend_mode="screen") == ((255, 255, 255), (255, 0, 255))
+    assert both(background=[]) == ((0, 0, 255),) * 2
 
     text_of_two = "linear-gradient(to right, #0f0 50%, #0000 50%), linear-gradient(#f00, #f00)"
-    assert both(fill=text_of_two) == ((0, 255, 0), (255, 0, 0)) == both(paint=paint.fill(text_of_two))
-    assert box(fill=text_of_two).own["fill"] == box(fill=text_of_two.split(", l")[0:1] + ["linear-gradient(#f00, #f00)"]).own["fill"]
+    assert both(background=text_of_two) == ((0, 255, 0), (255, 0, 0)) == both(paint=paint.fill(text_of_two))
+    listed = [text_of_two.split(", l")[0], "linear-gradient(#f00, #f00)"]
+    assert box(background=text_of_two).own["background"] == box(background=listed).own["background"]
     # A colour is no list, nor is a surface's name with its size.
-    assert (box(fill=[1, 0, 0]).own["fill"], box(fill=["feed", 64, 36]).own["fill"]) == ((1, 0, 0), ("feed", 64, 36))
-    for wrong in (dict(fill=[red, "nothing"]), dict(fill_blend="overly"), dict(fill_blend=[])):
-        with pytest.raises(ValueError, match="'fill"):
+    assert (box(background=[1, 0, 0]).own["background"],
+            box(background=["feed", 64, 36]).own["background"]) == ((1, 0, 0), ("feed", 64, 36))
+    for wrong in (dict(background=[red, "nothing"]), dict(background_blend_mode="overly"),
+                  dict(background_blend_mode=[])):
+        with pytest.raises(ValueError, match="'background"):
             box(**wrong)
 
     each_shown([box(width=20, height=20, **declared) for declared in (
-        dict(fill=[half, red]), dict(fill=[half, red], fill_blend="screen"), dict(fill=[red, half], fill_blend="screen"),
-        dict(fill=red, fill_blend="screen"), dict(fill=[half, "currentcolor"], color="#ffff00"), {})])
+        dict(background=[half, red]), dict(background=[half, red], background_blend_mode="screen"),
+        dict(background=[red, half], background_blend_mode="screen"),
+        dict(background=red, background_blend_mode="screen"),
+        dict(background=[half, "currentcolor"], color="#ffff00"), {})])
 
     # As many colours as before are mixed each with its own; any other list takes the place of the one before.
     tree = Tree(40, 20)
     for now, fill, shown in ((0.0, [red, "#00ff00"], None), (1.0, ["#0000ff", "#00ff00"], None),
                              (1.5, None, ((0.5, 0, 0.5, 1), (0, 1, 0, 1))), (9.0, [half] * 4, None), (9.5, None, (Linear,) * 4)):
         if fill is not None:
-            tree.render(box(key="it", width=40, height=20, fill=fill, transition="1s linear"))
+            tree.render(box(key="it", width=40, height=20, background=fill, transition="1s linear"))
         tree.update(now)
         if shown is not None:
-            painted = tree.find("it").own["fill"]
+            painted = tree.find("it").own["background"]
             assert (tuple(map(type, painted)) if shown[0] is Linear else painted) == shown
-    tree.render(box(key="it", width=40, height=20, fill=red, transition="1s linear"))
+    tree.render(box(key="it", width=40, height=20, background=red, transition="1s linear"))
     tree.update(10.0)
-    assert tree.find("it").own["fill"] == red
+    assert tree.find("it").own["background"] == red
 
 
 def test_stops_outside_zero_and_one_stand_where_they_are_written_as_css_lays_them():
     def colours(fill, points, **declared):
         tree = Tree(100, 60)
-        tree.render(box(width=100, height=60, fill=fill, **declared))
+        tree.render(box(width=100, height=60, background=fill, **declared))
         image = pixels(tree)
         return [image.pixel(x, y)[:3] for x, y in points]
 
@@ -672,7 +680,8 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
     tree = Tree(100, 100, font_size=10)
     sides = {f"border_{side}_{what}": value for side in ("top", "right", "bottom", "left")
              for what, value in (("color", "#0f0"), ("style", "double"))}
-    every = dict(fill=[linear("#f00", "#00f"), "currentcolor"], fill_blend="screen, normal", border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
+    every = dict(background=[linear("#f00", "#00f"), "currentcolor"], background_blend_mode="screen, normal",
+                 border_radius=("1em", 2), box_shadow=Shadow(1, 2, 3),
                  border_color=("#0f0", (1, 0, 0), "currentcolor"), border_style="solid dashed", **sides,
                  outline_color="currentcolor", outline_style="dotted", outline_width="0.1em", outline_offset="-1em",
                  stroke=[Stroke("#f00", width="1em", dasharray=("1em", 2)), "currentcolor"], stroke_width="0.2em",
@@ -694,9 +703,9 @@ def test_what_a_placed_element_holds_of_its_paint_is_taken_back_as_a_declaration
 
 
 def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():
-    tree = Tree(40, 40, fill="#808080")
-    tree.render(box(box(width=10, height=10, fill="#ffffff"), key="group", width=20, height=20, fill="#ff0000",
-                    opacity=0.5, blend="multiply", blur=2))
+    tree = Tree(40, 40, background="#808080")
+    tree.render(box(box(width=10, height=10, background="#ffffff"), key="group", width=20, height=20,
+                    background="#ff0000", opacity=0.5, blend="multiply", blur=2))
     expected = Graphics(40, 40)
     expected.no_stroke()
     expected.fill("#808080")
@@ -709,12 +718,12 @@ def test_an_element_and_what_it_holds_meet_the_picture_as_one_group():
     assert tree.paint().transcript() == expected.finish().transcript()
 
     # Multiplied into mid grey, red keeps half its red and nothing else.
-    tree.render(box(width=20, height=20, fill="#ff0000", blend="multiply"))
+    tree.render(box(width=20, height=20, background="#ff0000", blend="multiply"))
     assert pixels(tree).pixel(10, 10) == (128, 0, 0, 255) and pixels(tree).pixel(30, 30) == (128, 128, 128, 255)
 
     # An element faded to nothing is not painted, and neither is what it holds.
-    tree.render(box(box(width=10, height=10, fill="#ffffff"), opacity=0))
-    plain = Tree(40, 40, fill="#808080")
+    tree.render(box(box(width=10, height=10, background="#ffffff"), opacity=0))
+    plain = Tree(40, 40, background="#808080")
     plain.render([])
     assert tree.paint().transcript() == plain.paint().transcript()
 
@@ -728,8 +737,8 @@ def test_siblings_are_painted_and_hit_in_the_order_of_their_z_index():
     tree = Tree(40, 20)
 
     def described(lifted):
-        return row(box(key="a", width=20, height=20, fill="#ff0000", z_index=lifted),
-                   box(key="b", width=20, height=20, fill="#00ff00", margin_left=-10))
+        return row(box(key="a", width=20, height=20, background="#ff0000", z_index=lifted),
+                   box(key="b", width=20, height=20, background="#00ff00", margin_left=-10))
 
     tree.render(described(None))
     assert pixels(tree).pixel(15, 10) == (0, 255, 0, 255) and tree.hit(15, 10) is tree.find("b")
@@ -745,15 +754,15 @@ def test_siblings_are_painted_and_hit_in_the_order_of_their_z_index():
 
 def test_what_layout_leaves_out_or_a_box_cuts_off_is_neither_painted_nor_hit(instrument):
     tree = Tree(60, 20, font_family=instrument, font_size=10)
-    tree.render(row(box(text("abc"), key="gone", width=20, height=20, fill="#ff0000", display="none"),
-                    box(key="shown", width=20, height=20, fill="#00ff00")))
+    tree.render(row(box(text("abc"), key="gone", width=20, height=20, background="#ff0000", display="none"),
+                    box(key="shown", width=20, height=20, background="#00ff00")))
     assert tree.bounds("shown") == (0, 0, 20, 20) and tree.hit(5, 5) is tree.find("shown")
     shown = tree.paint().transcript()
     assert "#ff0000" not in shown and "glyph" not in shown
 
     # What a box holds is cut to the box when it says so, and is then hit only inside it.
     def described(overflow):
-        return box(box(key="inside", width=40, height=10, fill="#ff0000"),
+        return box(box(key="inside", width=40, height=10, background="#ff0000"),
                    key="frame", width=20, height=20, overflow=overflow)
 
     tree.render(described("visible"))
@@ -848,10 +857,10 @@ def test_a_tree_is_a_maker_a_session_shows():
     @sketch(size=(64, 32))
     class Shown:
         def setup(self):
-            self.tree = Tree(64, 32, fill="#102030")
+            self.tree = Tree(64, 32, background="#102030")
 
         def draw(self):
-            self.tree.render(box(width=10, height=10, fill="#ffffff"))
+            self.tree.render(box(width=10, height=10, background="#ffffff"))
             return self.tree
 
     frame = Session(Shown).run_to(0.0)
@@ -887,7 +896,7 @@ def test_a_sketch_writes_a_kind_of_its_own_against_the_same_interface():
         return Element(METER, level=level, **declared)
 
     tree = Tree(200, 50, color="#00ff00")
-    tree.render(box(meter(0.5, key="half", fill="#222222", padding=2), meter(0.25, key="quarter"),
+    tree.render(box(meter(0.5, key="half", background="#222222", padding=2), meter(0.25, key="quarter"),
                         align_items="start"))
     assert tree.bounds("half") == (0, 0, 54, 8)
     assert tree.find("half").inner == (2, 2, 50, 4)
@@ -952,7 +961,7 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
 
     fan = Fan((10, 5))
     tree = Tree(100, 50, layout=fan, font_family=instrument, font_size=10, line_height=1.0)
-    tree.render([box(text("abc", key="label"), key="a", width=20, height=20, fill="#ff0000"),
+    tree.render([box(text("abc", key="label"), key="a", width=20, height=20, background="#ff0000"),
                      box(key="b", width=20, height=20)])
     assert tree.bounds("a") == (0, 0, 20, 20)
     assert tree.bounds("b") == (10, 5, 20, 20)
@@ -981,8 +990,8 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
         Tree(100, 50, layout=Sized())
 
     # The nearer of two that overlap is painted last and is the one a point hits.
-    tree.render([box(key="near", width=20, height=20, lift=1, fill="#00ff00"),
-                 box(key="far", width=20, height=20, fill="#0000ff")])
+    tree.render([box(key="near", width=20, height=20, lift=1, background="#00ff00"),
+                 box(key="far", width=20, height=20, background="#0000ff")])
     assert tree.hit(15, 10) is tree.find("near")
     painted = tree.paint().transcript()
     assert painted.index("#0000ff") < painted.index("#00ff00")
@@ -995,8 +1004,9 @@ ROUND = _native.Path.circle(0, 0, 1)
 def test_an_elements_shape_is_the_outline_its_painting_and_its_clip_follow():
     # A box forty units a side at (10, 10) whose shape is a circle: its
     # corner at (12, 12) lies in the box and outside the circle.
-    tree = Tree(60, 60, fill="#000000", padding=10)
-    tree.render(box(key="a", width=40, height=40, fill="#ff0000", border_width=4, border_color="#00ff00", shape=ROUND))
+    tree = Tree(60, 60, background="#000000", padding=10)
+    tree.render(box(key="a", width=40, height=40, background="#ff0000", border_width=4, border_color="#00ff00",
+                    shape=ROUND))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((30, 30), (17, 30), (12, 30), (30, 12), (12, 12), (47, 47))] == [
         RED, RED, GREEN, GREEN, GROUND, GROUND]
@@ -1011,7 +1021,7 @@ def test_an_elements_shape_is_the_outline_its_painting_and_its_clip_follow():
     assert [image.pixel(*point) for point in ((53, 30), (30, 30), (13, 30), (12, 12))] == [WHITE, GROUND, BLUE, GROUND]
 
     # What the element holds is cut to the shape where the element cuts off what runs over.
-    held = box(width=40, height=40, fill="#0000ff")
+    held = box(width=40, height=40, background="#0000ff")
     tree.render(box(held, width=40, height=40, shape=ROUND, overflow="hidden"))
     assert [pixels(tree).pixel(*point) for point in ((30, 30), (12, 12))] == [BLUE, GROUND]
     tree.render(box(held, width=40, height=40, shape=ROUND))
@@ -1027,9 +1037,9 @@ def test_an_elements_shape_is_the_outline_its_painting_and_its_clip_follow():
 
 
 def test_a_shape_is_a_path_stretched_over_the_box_or_a_function_of_its_size():
-    tree = Tree(60, 60, fill="#000000", padding=10)
+    tree = Tree(60, 60, background="#000000", padding=10)
     # A triangle written two units by one covers the half of the box above its falling diagonal.
-    tree.render(box(width=40, height=40, fill="#ff0000", shape=_native.Path.polygon([(3, 7), (5, 7), (3, 8)])))
+    tree.render(box(width=40, height=40, background="#ff0000", shape=_native.Path.polygon([(3, 7), (5, 7), (3, 8)])))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((15, 15), (45, 45))] == [RED, GROUND]
 
@@ -1039,22 +1049,22 @@ def test_a_shape_is_a_path_stretched_over_the_box_or_a_function_of_its_size():
         asked.append((width, height))
         return _native.Path.rect(0, 0, width / 2, height)
 
-    tree.render(box(width=40, height=20, fill="#ff0000", shape=left_half))
+    tree.render(box(width=40, height=20, background="#ff0000", shape=left_half))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((20, 20), (40, 20))] == [RED, GROUND]
     assert set(asked) == {(40, 20)}
 
     with pytest.raises(TypeError, match="'shape' takes a path, which is stretched over the box, or a function"):
         box(shape="circle")
-    tree.render(box(width=40, height=20, fill="#ff0000", shape=lambda width, height: (width, height)))
+    tree.render(box(width=40, height=20, background="#ff0000", shape=lambda width, height: (width, height)))
     with pytest.raises(TypeError, match="a shape answers a path for a box's width and height"):
         tree.paint()
 
 
 def test_an_element_is_painted_by_the_steps_it_states():
     def usual(**stated):
-        tree = Tree(60, 60, fill="#000000", padding=10, color="#ffffff")
-        tree.render(box(text("7"), key="a", width=40, height=40, fill="#ff0000", border_width=4,
+        tree = Tree(60, 60, background="#000000", padding=10, color="#ffffff")
+        tree.render(box(text("7"), key="a", width=40, height=40, background="#ff0000", border_width=4,
                         border_color="#00ff00", box_shadow=Shadow(4, 4, color="#0000ff"), **stated))
         return tree
 
@@ -1062,7 +1072,7 @@ def test_an_element_is_painted_by_the_steps_it_states():
     assert bytes(pixels(usual(paint=[paint.box, paint.content])).rgba8()) == bytes(pixels(usual()).rgba8())
 
     # The steps it states are all that paints it, each over the one before:
-    # here the fill it declares is not among them.
+    # here the background it declares is not among them.
     order = []
 
     def mark(graphics, placed):
@@ -1077,7 +1087,7 @@ def test_an_element_is_painted_by_the_steps_it_states():
     assert order == ["a"]
 
     # A border of a stated width is painted inside the outline and takes no room.
-    tree = Tree(60, 60, fill="#000000", padding=10)
+    tree = Tree(60, 60, background="#000000", padding=10)
     tree.render(box(key="a", width=40, height=40, paint=[paint.fill("#ff0000"), paint.border("#00ff00", 4)]))
     image = pixels(tree)
     assert [image.pixel(*point) for point in ((12, 30), (15, 30))] == [GREEN, RED]
@@ -1090,7 +1100,7 @@ def test_an_element_is_painted_by_the_steps_it_states():
     assert [image.pixel(*point) for point in ((53, 30), (30, 30), (13, 30))] == [WHITE, GROUND, BLUE]
 
     # What an element holds is painted over its steps, unless the list says where: a step after that lies over it.
-    held = box(width=40, height=40, fill="#0000ff")
+    held = box(width=40, height=40, background="#0000ff")
     tree.render(box(held, key="a", width=40, height=40, paint=[paint.fill("#ff0000"), mark]))
     assert [pixels(tree).pixel(*point) for point in ((12, 12), (30, 30))] == [BLUE, BLUE]
     tree.render(box(held, key="a", width=40, height=40, paint=[paint.fill("#ff0000"), paint.children, mark]))
@@ -1157,7 +1167,7 @@ def test_a_layer_of_steps_is_painted_apart_and_laid_down_as_one_blended_faded_or
     assert painted(paint.layer(square), at=(2, 2), border_radius=20) == (255, 0, 0, 255)
 
     # What the element holds, painted in a layer, is not painted again after it, nor are its strokes.
-    held = [box(width=40, height=40, fill="#0000ff")]
+    held = [box(width=40, height=40, background="#0000ff")]
     assert painted(red, paint.layer(paint.children, opacity=0.0), held=held) == (255, 0, 0, 255)
     assert painted(red, paint.layer(paint.layer(paint.strokes), opacity=0.0), at=(1, 20), stroke="#0000ff",
                    stroke_width=8) == (255, 0, 0, 255)
@@ -1181,7 +1191,7 @@ def test_a_bevel_lights_the_edge_of_an_outline_toward_the_light_and_shades_the_o
     assert turned == [0, 128, 255, 128, 128]
     # It is two shadows an element may declare, and follows a shape it is handed.
     assert edges(paint=[paint.fill("#808080"), paint.bevel(depth=3, size=4, azimuth="90deg")]) == edges(
-        fill="#808080", box_shadow=[Shadow(0, 3, 4, color="#00000080", inset=True),
+        background="#808080", box_shadow=[Shadow(0, 3, 4, color="#00000080", inset=True),
                                     Shadow(0, -3, 4, color="#ffffffb3", inset=True)])
     inner = lambda width, height: Path.rect(10, 10, 20, 20)
     assert edges(paint=[paint.fill("#808080"), paint.bevel(shape=inner)]) == [128] * 5
@@ -1589,13 +1599,13 @@ def test_the_surface_is_the_trees_width_by_height_at_its_corner_whatever_it_or_a
 
 def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_length_in_units():
     tree = Tree(200, 100, font_size=20)
-    tree.render([box(key="relative", width="1rem", height=10, font_size=10, translate_x="1em", fill="#ff0000"),
-                 box(key="plain", width=20, height=10, translate_x=10, fill="#ff0000")])
+    tree.render([box(key="relative", width="1rem", height=10, font_size=10, translate_x="1em", background="#ff0000"),
+                 box(key="plain", width=20, height=10, translate_x=10, background="#ff0000")])
     relative, plain = tree.find("relative"), tree.find("plain")
     # The element is the description as it was written.
-    assert relative.element.own == {"translate_x": ("1em", False), "fill": "#ff0000"}
+    assert relative.element.own == {"translate_x": ("1em", False), "background": "#ff0000"}
     assert relative.element.settings == {"width": "1rem", "height": 10}
-    assert (relative.own, relative.settings.width) == ({"translate_x": (10.0, False), "fill": "#ff0000"}, "20px")
+    assert (relative.own, relative.settings.width) == ({"translate_x": (10.0, False), "background": "#ff0000"}, "20px")
     # An element that states no em or rem is placed with its own declarations, not a copy of them.
     assert plain.own is plain.element._own
     assert relative.transform == plain.transform == Transform.translate(10, 0)
@@ -1604,9 +1614,9 @@ def test_a_placed_element_holds_its_declarations_as_the_tree_made_them_every_len
     def painted(**declared):
         return Tree(100, 100, font_size=20).picture(box(**declared)).transcript()
 
-    assert painted(width="2.5rem", height="30pt", font_size=10, fill="#ffffff", border_radius="1em", blur="0.1rem",
-                   box_shadow=Shadow("0.5em", "6pt", "1em")) == \
-        painted(width=50, height=40, font_size=10, fill="#ffffff", border_radius=10, blur=2,
+    assert painted(width="2.5rem", height="30pt", font_size=10, background="#ffffff", border_radius="1em",
+                   blur="0.1rem", box_shadow=Shadow("0.5em", "6pt", "1em")) == \
+        painted(width=50, height=40, font_size=10, background="#ffffff", border_radius=10, blur=2,
                 box_shadow=Shadow(5, 8, 10))
 
 
@@ -1744,7 +1754,8 @@ def test_what_is_read_where_it_is_written_is_read_once_while_each_frame_asks_for
 
     def described(frame):
         return row([box(width=f"{(index + frame) % count / 100:.2f}%", height=2,
-                        fill=f"#{index:06x}", classes=f"cell{index}") for index in range(count)], flex_wrap="wrap")
+                        background=f"#{index:06x}", classes=f"cell{index}") for index in range(count)],
+                   flex_wrap="wrap")
 
     # Each frame describes as many colours, widths and classes as there are cells, each again the next frame.
     for frame in range(3):
@@ -1758,7 +1769,7 @@ def test_what_is_read_where_it_is_written_is_read_once_while_each_frame_asks_for
 
 def test_a_declaration_written_again_reads_as_it_did_and_a_number_never_as_another_that_equals_it(monkeypatch):
     written = {"font_size": ["1.25em", "12pt", 16], "font_weight": [700],
-               "fill": ["#ff0000", "linear-gradient(red, blue)"],
+               "background": ["#ff0000", "linear-gradient(red, blue)"],
                "border_color": ["red blue", "currentcolor"], "rotate": ["45deg", 1], "line_height": ["normal", 2],
                "translate_x": ["50%", "1em", 4], "opacity": [1, 0], "blend": ["multiply"], "mask_image": ["none"]}
     pairs = [(name, value) for name, values in written.items() for value in values]
@@ -1800,7 +1811,7 @@ def test_what_an_element_does_not_state_is_empty_and_takes_nothing_that_would_sh
 
 
 def test_what_an_element_states_refuses_to_be_written_into_and_a_tree_that_mounted_it_shows_what_a_new_one_does():
-    element = box(key="b", width=8, height=8, fill="#ff0000", color="#00ff00", starting_style=dict(opacity=0.0))
+    element = box(key="b", width=8, height=8, background="#ff0000", color="#00ff00", starting_style=dict(opacity=0.0))
     chart = Element(GAUGE, level=1, options={"marks": [1, 2]})
     tree = Tree(40, 40)
     tree.render(element)
@@ -1836,8 +1847,8 @@ def _with_a_list_to_edit():
 
     padding, fill, corners = [4, 12], [1.0, 0.0, 0.0], [2, 4]
     way("a setting", dict(padding=padding), lambda: padding.__setitem__(1, 20))
-    way("a colour", dict(fill=fill), lambda: fill.__setitem__(slice(3), [0.0, 0.0, 1.0]))
-    way("radii", dict(border_radius=corners, fill="#ff0000"), lambda: corners.append(9))
+    way("a colour", dict(background=fill), lambda: fill.__setitem__(slice(3), [0.0, 0.0, 1.0]))
+    way("radii", dict(border_radius=corners, background="#ff0000"), lambda: corners.append(9))
     sides, side = [], [1.0, 0.0, 0.0]
     sides += [side, "#00ff00"]
     way("a colour in a list of sides", dict(border_width=3, border_color=sides), lambda: side.__setitem__(2, 1.0))
@@ -1850,15 +1861,15 @@ def _with_a_list_to_edit():
     inside = [4, 12]
     way("a layout's settings", dict(layout=BoxLayout.Settings(padding=inside)), lambda: inside.__setitem__(1, 20))
     starting, room = {}, [4, 12]
-    starting.update(padding=room, fill="#ff0000")
+    starting.update(padding=room, background="#ff0000")
     way("a starting style", dict(padding=8, transition="all 1s", starting_style=starting),
-        lambda: (room.__setitem__(1, 20), starting.update(fill="#0000ff")))
+        lambda: (room.__setitem__(1, 20), starting.update(background="#0000ff")))
     outline = Path.rect(0, 0, 20, 30)
-    way("a path", dict(shape=outline, fill="#ff0000"), lambda: outline.extend(Path.rect(40, 50, 20, 30)))
+    way("a path", dict(shape=outline, background="#ff0000"), lambda: outline.extend(Path.rect(40, 50, 20, 30)))
     kinds = {"a dictionary": dict, "a chain of dictionaries": ChainMap, "a dictionary of a class of its own": UserDict}
     for kind, made in kinds.items():
         accents = made({"accent": "#ff0000"})
-        way(f"variables in {kind}", dict(variables=accents, fill=var("accent")),
+        way(f"variables in {kind}", dict(variables=accents, background=var("accent")),
             lambda accents=accents: accents.__setitem__("accent", "#0000ff"))
     return ways
 
@@ -1878,7 +1889,8 @@ def test_a_list_edited_after_it_is_given_changes_no_element_and_a_kept_tree_show
         return tree.bounds("inside"), pixels(tree).rgba8()
 
     def holding(**declared):
-        return box(box(key="inside", width=8, height=8, fill="#808080"), key="held", width=40, height=30, **declared)
+        return box(box(key="inside", width=8, height=8, background="#808080"), key="held", width=40,
+                   height=30, **declared)
 
     stylesheet = [rule(".ruled", **given)] if stated == "ruled" else None
     element = holding(classes="ruled") if stated == "ruled" else holding() if stated == "set" else holding(**given)
@@ -1939,18 +1951,18 @@ def test_a_layouts_settings_object_a_sketch_can_edit_is_copied_and_one_it_cannot
 
 def test_a_list_and_the_tuple_of_the_same_describe_equal_elements_and_the_same_element_again_is_passed_over():
     padding = [4, 12]
-    element = box(box(key="inside", width=8, height=8), padding=padding, fill=[1, 0, 0])
-    assert element == box(box(key="inside", width=8, height=8), padding=(4, 12), fill=(1, 0, 0))
-    assert element.settings == {"padding": (4, 12)} and element.declared["fill"] == (1, 0, 0)
+    element = box(box(key="inside", width=8, height=8), padding=padding, background=[1, 0, 0])
+    assert element == box(box(key="inside", width=8, height=8), padding=(4, 12), background=(1, 0, 0))
+    assert element.settings == {"padding": (4, 12)} and element.declared["background"] == (1, 0, 0)
     tree = Tree(60, 60)
     tree.render(element)
     mounted, before = tree.root.children[0].element, tree.counts
     tree.render(element)
-    tree.render(box(box(key="inside", width=8, height=8), padding=padding, fill=[1, 0, 0]))
+    tree.render(box(box(key="inside", width=8, height=8), padding=padding, background=[1, 0, 0]))
     assert tree.counts - before == Counts() and tree.root.children[0].element is mounted is element
     # The list edited, an element made of it is another.
     padding[1] = 20
-    tree.render(box(box(key="inside", width=8, height=8), padding=padding, fill=[1, 0, 0]))
+    tree.render(box(box(key="inside", width=8, height=8), padding=padding, background=[1, 0, 0]))
     assert (tree.counts - before).stated == 1 and tree.bounds("inside")[:2] == (20, 4)
 
 
@@ -2085,13 +2097,14 @@ def test_a_selector_is_kinds_star_classes_and_root_and_any_other_form_is_refused
 
 def test_a_matching_rule_is_written_beneath_the_elements_own_keywords_and_over_what_its_kind_starts_from():
     tree = Tree(100, 100,
-                stylesheet=[rule(".t", font_size=32, fill="#ff0000", padding=4), rule("row", flex_direction="column"),
+                stylesheet=[rule(".t", font_size=32, background="#ff0000", padding=4),
+                            rule("row", flex_direction="column"),
                                  rule("image", fit="cover")])
     tree.render([text("a", key="own", classes="t", font_size=10, padding=2), text("a", key="ruled", classes="t"),
-                 text("a", key="unsaid", classes="t", fill=None, padding=None, font_size=None),
+                 text("a", key="unsaid", classes="t", background=None, padding=None, font_size=None),
                  row(key="row"), image(Graphics(2, 2), key="image")])
     found = {key: tree.find(key) for key in ("own", "ruled", "unsaid", "row", "image")}
-    assert {key: (placed.inherited["font_size"], placed.own.get("fill"), placed.settings.padding)
+    assert {key: (placed.inherited["font_size"], placed.own.get("background"), placed.settings.padding)
             for key, placed in found.items() if key in ("own", "ruled", "unsaid")} == {
         "own": (10, "#ff0000", "2px"), "ruled": (32, "#ff0000", "4px"), "unsaid": (32, "#ff0000", "4px")}
     # The kind starts a row running across; a rule beats that, and is sorted by the kind as its own keywords are.
@@ -2107,8 +2120,9 @@ def test_a_rule_that_states_a_normal_line_height_takes_the_place_of_the_one_the_
 
 
 def test_none_in_a_rule_takes_a_name_back_from_the_rules_weaker_than_it():
-    under = [rule(".t", color="#ff0000", fill="#00ff00", padding=4, border_left_color="#0000ff", border_left_width=2)]
-    over = [rule(".t", color=None, fill=None, padding=None, border=None)]
+    under = [rule(".t", color="#ff0000", background="#00ff00", padding=4, border_left_color="#0000ff",
+                  border_left_width=2)]
+    over = [rule(".t", color=None, background=None, padding=None, border=None)]
 
     def described(*rules, **declared):
         return box(text("a", key="t", classes="t", **declared), color="#253b40", stylesheet=rules)
@@ -2129,7 +2143,8 @@ def test_none_in_a_rule_takes_a_name_back_from_the_rules_weaker_than_it():
     assert tree.bounds("second")[0] == 10
 
     each_shown([described(*under), described(*under, *over), described(*under, rule(".t")), described(*over, *under)])
-    assert rule(".t", fill=None) != rule(".t") and repr(rule(".t", fill=None)) == "rule('.t', fill=None)"
+    assert rule(".t",
+                background=None) != rule(".t") and repr(rule(".t", background=None)) == "rule('.t', background=None)"
     with pytest.raises(TypeError, match="'key' is given to an element itself"):
         rule(".t", key=None)
 
@@ -2140,10 +2155,11 @@ def test_currentcolor_is_the_color_in_force_as_a_fill_and_that_of_the_element_it
     def described(around, **declared):
         return box(box(width=10, height=10, **declared), color=around)
 
-    shown = each_shown([described("#ff0000", fill="currentcolor"), described("#0000ff", fill="currentcolor"),
-                        described("#ff0000", fill="currentColor", color="#00ff00"),
+    shown = each_shown([described("#ff0000", background="currentcolor"),
+                        described("#0000ff", background="currentcolor"),
+                        described("#ff0000", background="currentColor", color="#00ff00"),
                         described("#ff0000", paint=paint.fill("currentcolor")),
-                        described(Gradient.linear(0, 0, 1, 0, [(0, "#00f"), (1, "#00f")]), fill="currentcolor")])
+                        described(Gradient.linear(0, 0, 1, 0, [(0, "#00f"), (1, "#00f")]), background="currentcolor")])
     assert [picture.pixel(5, 5) for picture in shown] == [red, blue, green, red, blue]
 
     # It stands over the ``color`` a rule states, and a rule that says it over a weaker one's.
@@ -2152,13 +2168,14 @@ def test_currentcolor_is_the_color_in_force_as_a_fill_and_that_of_the_element_it
     tree.render(box(text("a", key="ruled", classes="label"), box(key="own", classes="label", color="currentcolor"),
                     box(box(key="far", color="currentcolor"), classes="label")))
     assert [tree.find(key).color for key in ("ruled", "own", "far")] == ["#ff0000", "#ff0000", "#00ff00"]
-    assert Tree(10, 10, color="currentcolor").picture(box(width=10, height=10, fill="currentcolor")).transcript() == \
-        Tree(10, 10).picture(box(width=10, height=10, fill="#000000")).transcript()
+    assert Tree(10, 10,
+                color="currentcolor").picture(box(width=10, height=10, background="currentcolor")).transcript() == \
+        Tree(10, 10).picture(box(width=10, height=10, background="#000000")).transcript()
 
     # On its way from one size to another, and from a colour of its own to the element's, it is what the element's is.
     def moving(size, fill):
         return box(box(key="it", color="currentcolor", font_size=size, letter_spacing="1em", width=10, height=10,
-                       fill=fill, transition="1s linear"), color="#ff0000")
+                       background=fill, transition="1s linear"), color="#ff0000")
 
     tree = Tree(40, 20)
     for now, description in ((0.0, moving(10, "#0000ff")), (1.0, moving(20, "currentcolor")), (1.5, None)):
@@ -2167,7 +2184,7 @@ def test_currentcolor_is_the_color_in_force_as_a_fill_and_that_of_the_element_it
         tree.update(now)
     placed = tree.find("it")
     assert (placed.color, placed.inherited["font_size"], placed.inherited["letter_spacing"]) == ("#ff0000", 15, 15)
-    assert placed.own["fill"] == pytest.approx((0.5, 0, 0.5, 1))
+    assert placed.own["background"] == pytest.approx((0.5, 0, 0.5, 1))
 
 
 def test_a_stop_of_a_gradient_may_be_the_elements_color_wherever_that_is_a_colour():
@@ -2179,22 +2196,22 @@ def test_a_stop_of_a_gradient_may_be_the_elements_color_wherever_that_is_a_colou
     same = [f"{kind}-gradient(currentcolor, currentColor)" for kind in ("linear", "radial", "conic")]
     same += [make("currentcolor", ("currentcolor", 1)) for make in (linear, radial, sweep)]
     same += [radial(("currentcolor", -0.5), "currentcolor"), linear("currentcolor", ("#00ff00", "4px"))]
-    shown = each_shown([described("#00ff00", fill=fill) for fill in same]
+    shown = each_shown([described("#00ff00", background=fill) for fill in same]
                        + [described((0, 1, 0), stroke=fill, stroke_width=20) for fill in same])
     assert [picture.pixel(5, 5) for picture in shown] == [lime] * (2 * len(same))
-    clear = each_shown([described("#00ff00", fill="lime", mask_image=linear("currentcolor", "currentcolor")),
-                        described("#00ff0000", fill="lime", mask_image=linear("currentcolor", "currentcolor"))])
+    clear = each_shown([described("#00ff00", background="lime", mask_image=linear("currentcolor", "currentcolor")),
+                        described("#00ff0000", background="lime", mask_image=linear("currentcolor", "currentcolor"))])
     assert [picture.pixel(5, 5) for picture in clear] == [lime, (0, 0, 0, 0)]
 
     # Kept from one frame to the next, it follows the element's colour.
     fading = linear("currentcolor", "#0000ff")
     kept = Tree(10, 10)
     for ink in ("#ff0000", "#00ff00", "#00ff0080", "#ff0000"):
-        assert kept.picture(described(ink, fill=fading)).transcript() == \
-            Tree(10, 10).picture(described(ink, fill=fading)).transcript(), ink
+        assert kept.picture(described(ink, background=fading)).transcript() == \
+            Tree(10, 10).picture(described(ink, background=fading)).transcript(), ink
 
     with pytest.raises(ValueError, match="a stop 'currentcolor', and the element's 'color' is no colour but"):
-        Tree(10, 10).picture(described(Gradient.linear(0, 0, 1, 0, [(0, "red"), (1, "blue")]), fill=fading))
+        Tree(10, 10).picture(described(Gradient.linear(0, 0, 1, 0, [(0, "red"), (1, "blue")]), background=fading))
     with pytest.raises(ValueError, match="there is no element here whose 'color' that is"):
         mask(Graphics(10, 10), fading)
     with pytest.raises(TypeError, match="a stop is a colour"):
@@ -2208,38 +2225,39 @@ def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
         return tree.find(key)
 
     def swatch(**declared):
-        return box(key="it", **{"fill": var("accent", "#808080"), **declared})
+        return box(key="it", **{"background": var("accent", "#808080"), **declared})
 
     warm, cool = dict(accent="#ff8000"), dict(accent="#0080ff")
-    assert found(swatch()).own["fill"] == "#808080"
-    assert found(box(box(swatch())), variables=warm).own["fill"] == "#ff8000"
-    assert found(box(swatch(), variables=cool), variables=warm).own["fill"] == "#0080ff"
-    assert found(swatch(variables=cool), variables=warm).own["fill"] == "#0080ff"
+    assert found(swatch()).own["background"] == "#808080"
+    assert found(box(box(swatch())), variables=warm).own["background"] == "#ff8000"
+    assert found(box(swatch(), variables=cool), variables=warm).own["background"] == "#0080ff"
+    assert found(swatch(variables=cool), variables=warm).own["background"] == "#0080ff"
     # Others stated further out are still in force, and None has the name take no value here.
     both = found(box(swatch(width=var("wide")), variables=cool), variables=dict(warm, wide=30))
-    assert (both.own["fill"], both.bounds[2]) == ("#0080ff", 30)
-    assert found(box(swatch(), variables=dict(accent=None)), variables=warm).own["fill"] == "#808080"
+    assert (both.own["background"], both.bounds[2]) == ("#0080ff", 30)
+    assert found(box(swatch(), variables=dict(accent=None)), variables=warm).own["background"] == "#808080"
     # With neither a value nor a fallback it is as if taken back, from a rule too.
-    assert "fill" not in found(swatch(fill=var("accent"), classes="lit"), stylesheet=[rule(".lit", fill="#fff")]).own
+    assert "background" not in found(swatch(background=var("accent"), classes="lit"),
+                                     stylesheet=[rule(".lit", background="#fff")]).own
 
     # Wherever a value is written, of every group, and in a list; read where it is taken, so an em is times the type there.
-    placed = found(box(key="it", padding=(var("gutter"), 8), fill=[var("accent"), "#000"], color=var("accent"),
+    placed = found(box(key="it", padding=(var("gutter"), 8), background=[var("accent"), "#000"], color=var("accent"),
                        border=(2, "solid", var("accent")), box_shadow=var("lift"), font_size=var("size"), height=10,
                        border_radius=var("gutter")),
                    font_size=10, variables=dict(warm, gutter="1em", size="2em", lift=[Shadow(0, 1, 2)]))
     assert placed.padding == (20, 8, 20, 8)
     assert placed.inherited["font_size"] == 20 and placed.own["border_radius"] == 20
-    assert (placed.own["fill"], placed.color, placed.own["border_color"], placed.own["box_shadow"]) == (
+    assert (placed.own["background"], placed.color, placed.own["border_color"], placed.own["box_shadow"]) == (
         ("#ff8000", "#000"), "#ff8000", "#ff8000", (Shadow(0, 1, 2),))
     # Not drawn, a side has no width, though what says so is a variable.
     assert found(box(key="it", border_width=4, border_style=var("edge")), variables=dict(edge="none")).border == (0,) * 4
 
     # A variable may take others of its own element, and one that comes round to itself has no value.
     taken = dict(accent=var("warm"), warm="#ff8000", one=var("other", "#111"), other=var("one", "#222"), alone=var("far"))
-    fills = [found(swatch(fill=var(name, "#333"), variables=taken), variables=dict(far="#444")).own["fill"]
+    fills = [found(swatch(background=var(name, "#333"), variables=taken), variables=dict(far="#444")).own["background"]
              for name in ("accent", "one", "other", "alone")]
     assert fills == ["#ff8000", "#333", "#333", "#444"]
-    assert found(swatch(fill=var("no", var("accent"))), variables=warm).own["fill"] == "#ff8000"
+    assert found(swatch(background=var("no", var("accent"))), variables=warm).own["background"] == "#ff8000"
     # What an element paints itself reads those in force where it stands.
     assert dict(found(swatch(), variables=warm).inherited["variables"]) == warm
 
@@ -2247,8 +2265,8 @@ def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
     stylesheet = [rule(".card", variables=dict(warm, gutter=4)),
                   rule("box.card", variables=cool, padding=var("gutter"))]
     card = found(swatch(classes="card"), stylesheet=stylesheet)
-    assert (card.own["fill"], card.padding) == ("#0080ff", (4,) * 4)
-    with pytest.raises(ValueError, match="'fill' takes a colour"):
+    assert (card.own["background"], card.padding) == ("#0080ff", (4,) * 4)
+    with pytest.raises(ValueError, match="'background' takes a colour"):
         found(swatch(), variables=dict(accent="nothing"))
     with pytest.raises(ValueError, match="'nothing' is not a value of 'padding'"):
         found(swatch(padding=var("gutter")), variables=dict(gutter="nothing"),
@@ -2256,7 +2274,7 @@ def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
     for wrong in (lambda: var("--accent"), lambda: var(3), lambda: box(variables={"a b": 1})):
         with pytest.raises(ValueError, match="takes the name of a variable"):
             wrong()
-    assert box(fill=var("a")) == box(fill=var("a")) != box(fill=var("a", "red"))
+    assert box(background=var("a")) == box(background=var("a")) != box(background=var("a", "red"))
 
 
 def test_among_matching_rules_the_more_specific_wins_then_the_nearer_stylesheet_then_the_later():
@@ -2323,8 +2341,8 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
     written = {
         lambda: rule(".x", opacity="x"): "in the rule '.x': 'opacity' takes a number, not 'x'",
         lambda: rule(".x", blend="overly"): "in the rule '.x': 'blend' takes the name of a blend",
-        lambda: rule(".x", fill="#ff000"): "in the rule '.x': 'fill' takes a colour",
-        lambda: rule(".x", fill=5): "in the rule '.x': 'fill' takes a colour",
+        lambda: rule(".x", background="#ff000"): "in the rule '.x': 'background' takes a colour",
+        lambda: rule(".x", background=5): "in the rule '.x': 'background' takes a colour",
         lambda: rule(".x", border_color=(1, 0)): "in the rule '.x': 'border_color' takes a colour",
         lambda: rule(".x", color="nope"): "in the rule '.x': 'color' takes a colour",
         lambda: rule(".x", font_size="big"): "in the rule '.x': 'big' is not a length for 'font_size'",
@@ -2357,14 +2375,15 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
     # An element's own colour or blend is refused where it is written, as a rule's is.
     for declared, sentence in {(("blend", "overly"),): "'blend' takes the name of a blend, such as 'multiply', "
                                                       "not 'overly': ",
-                               (("fill", "#ff000"),): "'fill' takes a colour, a paint or a fill laid against the box, "
+                               (("background", "#ff000"),
+                                ): "'background' takes a colour, a paint or a fill laid against the box, "
                                                       "not '#ff000'"}.items():
         with pytest.raises(ValueError, match=re.escape(sentence)):
             box(**dict(declared))
     with pytest.raises(ValueError, match="a shadow's color is a colour, not '#12'"):
         Shadow(color="#12")
     # A colour that is not text or numbers, such as a gradient or a function of the box's size, is a paint as written.
-    assert box(fill=Gradient.linear(0, 0, 1, 0, [(0, "#f00"), (1, "#00f")])).own["fill"] is not None
+    assert box(background=Gradient.linear(0, 0, 1, 0, [(0, "#f00"), (1, "#00f")])).own["background"] is not None
 
     # How an image fits its box is refused where it is written, as every other declaration is.
     picture = _native.Image.from_rgba8(1, 1, bytes(4))
@@ -2379,10 +2398,10 @@ def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_oth
     picture = _native.Image.from_rgba8(1, 1, bytes(4))
     maker = Graphics(4, 4)
     # Colours in every form, a surface named with its size, a gradient, an image and a composition are
-    # painted by all three; a fill laid against the box is the fill's alone.
+    # painted by all three; a fill laid against the box is the background's alone.
     colours = ["#ff0000", (1, 0, 0), [1, 0, 0], (1.0, 0.0, 0.0, 0.5), [numpy.float32(1), Fraction(0), 0, 1]]
     paints = colours + [("feed", 40, 40), ["feed", 40.0, 40.0], gradient, picture, maker]
-    taken = {"fill": paints + [linear("#f00", "#00f"), lambda width, height: "#ff0000"],
+    taken = {"background": paints + [linear("#f00", "#00f"), lambda width, height: "#ff0000"],
              "border_color": paints, "color": paints}
     for name, values in taken.items():
         for value in values:
@@ -2394,7 +2413,7 @@ def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_oth
             assert box(**{name: value}) == box(**{name: value}), (name, value)
 
     # Anything else is refused where it is written, on an element, in a rule and through set, naming it.
-    refused = {"fill": [(1, 2), ("feed", "x", 40), [1, "a", 0], (True, 0, 0), object(), 5],
+    refused = {"background": [(1, 2), ("feed", "x", 40), [1, "a", 0], (True, 0, 0), object(), 5],
                "border_color": [linear("#f00", "#00f"), lambda width, height: "#ff0000", (1, 2), object()],
                "color": [radial("#f00", "#00f"), lambda width, height: "#ff0000", ("feed", 40, -1), object()]}
     for name, values in refused.items():
@@ -2411,13 +2430,13 @@ def test_a_fill_border_color_or_color_taken_where_written_is_painted_and_any_oth
 
 def test_placed_rules_are_the_rules_that_matched_weakest_first_and_the_placed_element_holds_what_was_written():
     kind, title = rule("text", color="#000001"), rule(".title", font_size=32, padding=4)
-    both = rule("text.title", fill="#ff0000")
+    both = rule("text.title", background="#ff0000")
     tree = Tree(100, 100, stylesheet=[both, title, kind, rule(".other", font_size=1)])
     tree.render(text("a", key="t", classes="title"))
     placed = tree.find("t")
     assert placed.rules == (kind, title, both)
     assert (placed.own, placed.inherited["font_size"], placed.inherited["color"], placed.settings.padding) == \
-        ({"fill": "#ff0000"}, 32, "#000001", "4px")
+        ({"background": "#ff0000"}, 32, "#000001", "4px")
     assert (placed.element.own, placed.element.inherited, placed.element.settings) == ({}, {}, {})
     tree.render(text("a", key="t"))
     assert placed.rules == (kind,)

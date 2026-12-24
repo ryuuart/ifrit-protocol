@@ -68,7 +68,7 @@ def reserved(before, after):
     """The paragraph on its tint, with room ``before`` and ``after`` every line; none is left under the last."""
     setting = layout(RESERVE, width=MEASURE, line_margin=(before, after), **TYPE)
     return canvas(lambda graphics: graphics.text(setting, 0, setting.baseline), width=MEASURE,
-                  height=ceil(setting.height), fill=BAND, color=INK)
+                  height=ceil(setting.height), background=BAND, color=INK)
 
 
 def object_case(title, note, width, height, drop):

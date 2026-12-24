@@ -41,7 +41,7 @@ STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(".comparison", gap=24),
     rule(".well", height=290, padding=14, gap=4),
-    rule(".track", width=112, fill=FIGURE + "40"),
+    rule(".track", width=112, background=FIGURE + "40"),
     rule(".readout", font_size=11, letter_spacing=0.5, color=FIGURE),
 ]
 

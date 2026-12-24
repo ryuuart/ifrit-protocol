@@ -26,8 +26,8 @@ class Hello:
         return box(
             text("Signal", font_size=32),
             text(f"{time:.1f} seconds"),
-            box(width=280 + 200 * sin(time), height=12, fill="#efb87e"),
-            fill="#101820", color="#e6edf3", padding=40, gap=16,
+            box(width=280 + 200 * sin(time), height=12, background="#efb87e"),
+            background="#101820", color="#e6edf3", padding=40, gap=16,
         )
 ```
 
@@ -101,17 +101,17 @@ time as the frame is painted, so a `transition` runs on the sketch's clock.
 
 **The outermost element is the ground of the frame.** It fills the frame,
 unless it says how large it is, and what is so of everything is stated on
-it: `fill` is the background, `color` and the type (`font_family`, `font_size`
-and the rest) are what text is set in unless it says otherwise, `stylesheet`
-is the stylesheet, whose `:root` is that element, and `variables` are the
-values its declarations take by name.
+it: `background` is what fills it, `color` and the type (`font_family`,
+`font_size` and the rest) are what text is set in unless it says otherwise,
+`stylesheet` is the stylesheet, whose `:root` is that element, and
+`variables` are the values its declarations take by name.
 
 ```python
 from sigil import sketch
 from sigil.elements import box, rule, text, var
 
 STYLESHEET = [
-    rule(":root", fill="#101820", color="#e6edf3", padding=40, gap=12, variables=dict(accent="#61d9cc")),
+    rule(":root", background="#101820", color="#e6edf3", padding=40, gap=12, variables=dict(accent="#61d9cc")),
     rule(".title", font_size=32),
     rule(".card", padding=12, border=(1, "solid", var("accent")), transition="opacity 300ms"),
 ]
@@ -140,7 +140,7 @@ from sigil.elements import box, text
 @sketch(size=(640, 360))
 class Counting:
     def setup(self):
-        return box(text("Steps", font_size=32), text("0", key="count"), fill="#101820", color="#e6edf3", padding=40)
+        return box(text("Steps", font_size=32), text("0", key="count"), background="#101820", color="#e6edf3", padding=40)
 
     def update(self):
         self.context.tree.find("count").set(content=str(round(self.context.clock.time / self.context.clock.step)))
@@ -162,7 +162,7 @@ def meter(name, level):
     reading = computed(lambda: f"{level():.0%}")
     return box(
         row(text(name), text(reading), justify_content="space-between"),
-        box(height=8, width=reading, fill=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
+        box(height=8, width=reading, background=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
         gap=6,
     )
 
@@ -172,7 +172,7 @@ class Levels:
         self.left, self.right = signal(0.0), signal(0.0)
         louder = computed(lambda: max(self.left(), self.right()))
         return box(meter("Left", self.left), meter("Right", self.right), meter("Louder", louder),
-                   fill="#101820", color="#e6edf3", padding=40, gap=24)
+                   background="#101820", color="#e6edf3", padding=40, gap=24)
 
     def update(self):
         time = self.context.clock.time
@@ -861,17 +861,18 @@ so `condition and child` is a child or nothing; `0` and `""` are text. A
 dict, a set and bytes are refused: the first two hold no children in an
 order, and bytes are not text. Two elements are equal when they hold
 equal children and state the same, each declaration as it is read:
-`box(font_size=12) == box(font_size="9pt")`, and `box(fill=None) == box()`,
-since `None` for a declaration says nothing, so a component hands on what it
-was given or was not. A component is any function from data to an element:
+`box(font_size=12) == box(font_size="9pt")`, and
+`box(background=None) == box()`, since `None` for a declaration says
+nothing, so a component hands on what it was given or was not. A component
+is any function from data to an element:
 
 ```python
 from sigil.elements import Tree, box, row, text
 
 def channel(label):
-    return row(text(label), key=label, padding=12, fill="#203040")
+    return row(text(label), key=label, padding=12, background="#203040")
 
-tree = Tree(480, 180, padding=24, gap=12, fill="#101820", color="#e6edf3")
+tree = Tree(480, 180, padding=24, gap=12, background="#101820", color="#e6edf3")
 tree.render([text("Signal", font_size=24), box((channel(label) for label in ("Red", "Green")), gap=8)])
 ```
 
@@ -917,18 +918,18 @@ Keyword arguments are declarations, of three groups:
   box holds first; an element with no text in it stands on its bottom edge.
   Each box is on a whole unit still, so two lines agree to within one.
 - **Paint** (`sigil.elements.PAINT`) is how the element is painted, and
-  layout hears none of it. Its own box: `fill`, anything a graphics fills
-  with (a colour, a `Gradient`, an `Image` or its `pattern()`, a composition, or a surface a
-  device is handed, as its name with its width and height), a fill
-  laid against the box, or a list of any of these, with `fill_blend`, below; `border_color`, any of those but a fill
-  laid against the box, and `border_style`, with `border_width`;
-  `outline` and `stroke` with what goes with each, below;
-  `border_radius`, and `corner_shape`, below; `box_shadow`; and `shape`, the
-  outline all of those follow in place of the box.
-  The group it makes with what is in it: `opacity` fades them as one,
-  from 0 to 1, a number beyond either read as that end, as CSS reads it;
-  `blend` names how they meet what is beneath, by the names
-  `Graphics.layer` takes, `blur` blurs them by a Gaussian of that
+  layout hears none of it. Its own box: `background`, anything a graphics
+  fills with (a colour, a `Gradient`, an `Image` or its `pattern()`, a
+  composition, or a surface a device is handed, as its name with its width
+  and height), a fill laid against the box, or a list of any of these, with
+  `background_blend_mode`, below; `border_color`, any of those but a fill
+  laid against the box, and `border_style`, with `border_width`; `outline`
+  and `stroke` with what goes with each, below; `border_radius`, and
+  `corner_shape`, below; `box_shadow`; and `shape`, the outline all of those
+  follow in place of the box. The group it makes with what is in it:
+  `opacity` fades them as one, from 0 to 1, a number beyond either read as
+  that end, as CSS reads it; `blend` names how they meet what is beneath, by
+  the names `Graphics.layer` takes, `blur` blurs them by a Gaussian of that
   sigma, and `filter`, `backdrop_filter` and `mask_image`, below, are
   CSS's. Where they are painted: the transform declarations below.
 - **Type** (`sigil.elements.INHERITED`) is what text is set in: `color`,
@@ -997,8 +998,8 @@ that is when its layout is known: the refusal names the layout, the kind
 of element, and every name that would have been taken. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
-font_size="big")` is refused by `text`. So is a `fill`, `border_color` or
-`color` that is not a colour or a paint (`fill="#ff000"`), a fill laid
+font_size="big")` is refused by `text`. So is a `background`, `border_color` or
+`color` that is not a colour or a paint (`background="#ff000"`), a fill laid
 against the box given as a `border_color` or a `color`, which are not
 laid against a box, a `blend` no layer has (`blend="overly"`), a
 `font_family`, `font_variation_settings` or `font_feature_settings` that is
@@ -1043,11 +1044,11 @@ stylesheet applies to the element it is given to and everything in it:
 ```python
 from sigil.elements import Tree, box, row, rule, text
 
-tree = Tree(480, 180, fill="#101820", stylesheet=[
+tree = Tree(480, 180, background="#101820", stylesheet=[
     rule(":root", font_family="Inter", font_size="16pt", color="#e6edf3"),
     rule(".title", font_size=32),
     rule("text.title", color="#ff5a4e"),
-    rule(".lit", fill="#203040"),
+    rule(".lit", background="#203040"),
 ])
 tree.render(box(text("Signal", classes="title"),
                 row(text("A"), text("B", font_size=10), classes="lit", padding=8,
@@ -1069,8 +1070,8 @@ kind and read as its own are. The element's keywords beat every rule, a
 rule beats what the element's kind starts from. `None` on an element is as
 if the name were not written, so what a rule says of it shows, and an
 element that is to have none of what a rule gives states that:
-`fill="transparent"`, `padding=0`. `None` in a rule takes the name back from
-the rules weaker than that one. As in CSS, what a stronger level
+`background="transparent"`, `padding=0`. `None` in a rule takes the name
+back from the rules weaker than that one. As in CSS, what a stronger level
 states of every side takes the place of what a weaker one says of one of
 them: with `padding=10` on an element a rule's `padding_left` says nothing,
 and `padding=None` in a stronger rule takes that back too. So do `margin`, `inset`, `gap`,
@@ -1139,7 +1140,7 @@ from sigil.elements import Tree, box, row, rule, text, var
 
 tree = Tree(480, 180, variables=dict(accent="#61d9cc", gutter=12), stylesheet=[
     rule(".warm", variables=dict(accent="#efb87e")),       # what is in it takes the nearer one
-    rule(".card", fill="#203040", padding=(var("gutter"), 24), border=(1, "solid", var("accent"))),
+    rule(".card", background="#203040", padding=(var("gutter"), 24), border=(1, "solid", var("accent"))),
 ])
 tree.render(row(box(text("Signal", color=var("accent")), classes="card"),
                 box(text("Noise", color=var("accent")), classes="card warm"), gap=var("gutter", 8)))
@@ -1160,7 +1161,7 @@ itself changes at once, whatever a `transition` names; a declaration that
 takes one moves to its new value as to any other.
 
 An element is painted in one order, each step over the one before: the
-shadows its box casts outward, its fill, the shadows cast into it, its
+shadows its box casts outward, its background, the shadows cast into it, its
 border, its own content (text, an image, a canvas), what it holds, its
 strokes, then its outline.
 What it holds is painted in the order described, except that under the
@@ -1245,11 +1246,11 @@ when it is painted, as CSS lays `linear-gradient`, `radial-gradient` and
 `conic-gradient`:
 
 ```python
-box(fill=linear("#ff5a4e", "#5ad1ff"))                    # down the box
-box(fill=linear("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
-box(fill=linear("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
-box(fill=radial("#ffffff", "#101820", at="left top", shape="circle", size="farthest-side"))
-box(fill=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e", start="90deg"))
+box(background=linear("#ff5a4e", "#5ad1ff"))                    # down the box
+box(background=linear("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
+box(background=linear("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
+box(background=radial("#ffffff", "#101820", at="left top", shape="circle", size="farthest-side"))
+box(background=sweep("#ff5a4e", "#5ad1ff", "#ff5a4e", start="90deg"))
 ```
 
 A stop is a colour, or `(colour, place)` with the place a number, 0
@@ -1274,43 +1275,44 @@ on, `"repeat"`, the stops again, or `"reflect"`, back and forth. CSS's own
 text states the same fills, repeating ones among them:
 
 ```python
-box(fill="repeating-linear-gradient(45deg, #ff5a4e 0 8px, #101820 8px 16px)")
-box(fill=linear("45deg", "#ff5a4e", ("#101820", "16px"), spread_method="repeat"))
+box(background="repeating-linear-gradient(45deg, #ff5a4e 0 8px, #101820 8px 16px)")
+box(background=linear("45deg", "#ff5a4e", ("#101820", "16px"), spread_method="repeat"))
 ```
 
-A box may have several fills, a list with the first on top, or CSS text of
-several gradients. `fill_blend` says how each meets those beneath it, by
-the names of CSS's `background-blend-mode`: one for all of them, or a list
-that is repeated where it is shorter. They are blended with one another and
-never with what is beneath the element, which `blend` is for.
+A background may be several fills, a list with the first on top, or CSS text
+of several gradients. `background_blend_mode` says how each meets those
+beneath it, by the names of CSS's `background-blend-mode`: one for all of
+them, or a list that is repeated where it is shorter. They are blended with
+one another and never with what is beneath the element, which `blend` is for.
 
 ```python
-box(fill=[linear("to right", "#ffffff66", "transparent"), "#8a3b2e"], fill_blend="overlay")
+box(background=[linear("to right", "#ffffff66", "transparent"), "#8a3b2e"], background_blend_mode="overlay")
 ```
 
-`fill="currentcolor"` is the `color` in force where the element stands, and
-`color="currentcolor"` that of the element it is in, which takes a rule's
-colour back. A span's `color` and the colour of a `Shadow` are colours, and
-refuse the word. A stop of a gradient laid against the box takes it, in a
-`fill`, a `stroke` and a `mask_image`, and follows that `color` from frame to
-frame: `fill=linear("currentcolor", "transparent")`. It is refused where the
-`color` is itself a gradient or an image, and where a gradient is laid over no
-element, as by `sigil.masks.mask`.
+`background="currentcolor"` is the `color` in force where the element
+stands, and `color="currentcolor"` that of the element it is in, which takes
+a rule's colour back. A span's `color` and the colour of a `Shadow` are
+colours, and refuse the word. A stop of a gradient laid against the box
+takes it, in a `background`, a `stroke` and a `mask_image`, and follows that
+`color` from frame to frame:
+`background=linear("currentcolor", "transparent")`. It is refused where the
+`color` is itself a gradient or an image, and where a gradient is laid over
+no element, as by `sigil.masks.mask`.
 
-Beneath them is one seam: `fill`
+Beneath them is one seam: `background`
 takes any function of the box's width and height that returns what a
-graphics fills with, `fill=lambda width, height: Gradient.linear(0, 0,
+graphics fills with, `background=lambda width, height: Gradient.linear(0, 0,
 width, 0, stops)`. It is a function of those two alone: the tree asks it
 when it draws the element's box, and paints its answer again while nothing
-about the element or in it changes, so a fill that changes over time is described
+about the element or in it changes, so one that changes over time is described
 anew, or set, with what it is then.
 
 A `sigil.elements.Shadow` is a shadow in CSS's words: `Shadow(x, y,
 blur, spread, color, inset=False)`. `box_shadow` takes one, or a list
 whose first lies over the rest. A shadow cast outward lies beneath the
-fill and shows only outside the box, so a see-through box has none behind
-it; one cast `inset` lies over the fill, inside the border and under the
-content. A shadow's edge fades as a Gaussian of half its `blur`, as
+background and shows only outside the box, so a see-through box has none
+behind it; one cast `inset` lies over the background, inside the border and
+under the content. A shadow's edge fades as a Gaussian of half its `blur`, as
 CSS's does, whatever corners the box has. Its `spread` grows the box's
 corners with it, a corner rounder than the spread by the spread, a
 sharper one by less, as CSS grows them, so a square corner stays square;
@@ -1321,20 +1323,20 @@ states it.
 
 ```python
 box(text("Signal", text_shadow=Shadow(0, 1, 2, color="#00000080")),
-    padding=16, fill="#203040", border_radius=(12, 12, 0, 0),
+    padding=16, background="#203040", border_radius=(12, 12, 0, 0),
     box_shadow=[Shadow(0, 8, 24, color="#00000066"), Shadow(0, 1, 0, color="#ffffff22", inset=True)])
 ```
 
 `corner_shape` is what a corner of a `border_radius` is cut to, by CSS's
 words: `"round"`, `"squircle"`, `"bevel"`, `"notch"`, `"scoop"`,
 `"square"`, or the number of its `superellipse()`; one for every corner,
-or two to four clockwise from the top left. The fill, the border, the
+or two to four clockwise from the top left. The background, the border, the
 shadows, the strokes and what `overflow` cuts all follow it, with a
 `spread` and with sides that differ: `box(border_radius=14,
 corner_shape="bevel square", border_width=2, border_color="#f1ead9")`.
 
 An element's outline is its box with the corners rounded, until it
-declares a `shape`. Its fill, border and shadows then follow the shape,
+declares a `shape`. Its background, border and shadows then follow the shape,
 an image it shows is cut to it, and so is what it holds where `overflow`
 cuts. A shape is a `sigil.Path`, stretched until its own bounds lie on
 the box, so a path written at any size and in any place is the shape of
@@ -1346,7 +1348,7 @@ whichever way it was said.
 
 ```python
 image(portrait, width=96, height=96, shape=Path.circle(0, 0, 1))       # a circle, stretched over the box
-box(text("7"), width=96, height=96, fill="#c8743a", border_width=3, border_color="#f1ead9",
+box(text("7"), width=96, height=96, background="#c8743a", border_width=3, border_color="#f1ead9",
     box_shadow=Shadow(0, 4, 12), shape=lambda width, height: star(width, height))
 ```
 
@@ -1362,7 +1364,7 @@ shown.
 ```python
 box(text("Signal"), filter="blur(4px) saturate(1.4)")
 box(text("Signal"), filter=functools.partial(filters.glow, radius=12, color="gold"))
-box(position="absolute", inset="0 0 auto", height=48, fill="#ffffff44", backdrop_filter="blur(12px)")
+box(position="absolute", inset="0 0 auto", height=48, background="#ffffff44", backdrop_filter="blur(12px)")
 box(text("Signal"), mask_image=linear("to right", "black", "transparent"))
 ```
 
@@ -1595,7 +1597,7 @@ from sigil.elements import Tree, box, text
 
 @functools.lru_cache(maxsize=512)
 def card(name, level):
-    return box(text(name), text(f"{level:.0%}"), key=name, padding=12, fill="#203040")
+    return box(text(name), text(f"{level:.0%}"), key=name, padding=12, background="#203040")
 
 tree = Tree(480, 320, gap=8, color="#e6edf3")
 levels = {"Intake": 0.42, "Review": 0.18, "Archive": 0.9}
@@ -1618,11 +1620,11 @@ Painting keeps what did not change too. `tree.paint()` answers the very
 picture it answered before while nothing the picture shows has changed
 since and the surface is the same size. Otherwise only what changed is
 drawn again. A tree keeps what it painted of each element in parts, each a
-recording from the element's own top left corner: its box (the fill, border
-and shadow), its content, its strokes and outline, and the edge what it
+recording from the element's own top left corner: its box (the background,
+border and shadow), its content, its strokes and outline, and the edge what it
 holds is cut to. A change draws the parts it reaches and no other: another
-fill draws the box, other words the text, a border radius everything that
-follows the element's outline, and another type, colour, size, padding or
+background draws the box, other words the text, a border radius everything
+that follows the element's outline, and another type, colour, size, padding or
 border layout all of the element. How an element stands in what holds it is
 in none of them, so one moved (by its offset, by layout, or by
 `translate_x`, `rotate` and the rest of its transform), put in another
@@ -1632,9 +1634,9 @@ recordings are put together anew along the way from the change up to the
 surface, by the engine. A part is let go when its element is, and when a
 render that raises leaves nothing mounted.
 
-Four things are drawn more often than that. An element whose fill, shape or
-stroke is a function or of a class of your own has it asked again whenever
-anything in the element changes. An element of a kind of your own is
+Four things are drawn more often than that. An element whose background,
+shape or stroke is a function or of a class of your own has it asked again
+whenever anything in the element changes. An element of a kind of your own is
 painted again whenever anything it states is another, its opacity and its
 transform too, and whenever anything it holds changes, since it may read
 all of these. Where a step or a kind paints what an element holds under
@@ -1645,8 +1647,8 @@ painted as they are kept. And what can paint otherwise with nothing about it
 changed is asked every time: an element's own `paint=` steps, a canvas, a kind that
 says it is `volatile`, an image of anything but an `Image` (a maker, which
 makes anew, or a composition), and any part that shows a composition, as a
-fill or a colour or otherwise. Where it paints the same as before, nothing
-that holds it is put together again.
+background or a colour or otherwise. Where it paints the same as before,
+nothing that holds it is put together again.
 
 A tree that never
 changes answers its one picture. That picture is the tree's own, so a
@@ -1785,7 +1787,7 @@ so a sketch can stand between any two:
   stroke is black.
 
 The usual painting is two steps of `sigil.elements.paint`: `paint.box`,
-the element's shadows, fill and border as it declares them, then
+the element's shadows, background and border as it declares them, then
 `paint.content`, what its kind shows. The parts of `paint.box` are steps
 too, each given what it paints: `paint.shadow(*shadows)`,
 `paint.fill(paint)` and
@@ -1818,10 +1820,10 @@ def hatch(graphics, placed):                       # a step is any function of t
         for along in range(-int(height), int(width), 13):
             graphics.line(along, 0, along + height, height)
 
-box(text("7"), fill="#2a2f3a", paint=[paint.box, hatch, paint.content])    # between the box and what it shows
+box(text("7"), background="#2a2f3a", paint=[paint.box, hatch, paint.content])    # between the box and what it shows
 box(text("7"), paint=[paint.fill("#2a2f3a"), paint.fill("#c8743a", Path.circle(0, 0, 1)),
                       paint.border("#f1ead9", 3), paint.content])          # a square box with a round fill
-box(text("7"), fill="#2a2f3a", border_radius=12,
+box(text("7"), background="#2a2f3a", border_radius=12,
     paint=[paint.box, paint.layer(paint.fill("#ffffff", Path.circle(0, 0, 1)), opacity=0.2, blur=8, clip=True),
            paint.bevel(depth=1, size=3), paint.content])                   # a soft light within it, and a raised edge
 ```
@@ -1898,8 +1900,8 @@ its `settings`, `inherited`, `own` and `shows` are those now in force.
 `False` says the statement moves nothing; anything else, `None` as the
 base class answers, says any place may have changed. The box layout
 answers `False` when the element's settings are the ones it already
-holds, so a new description or a `set` that changes only paint, a fill or
-a colour, leaves every place as it was and arranges nothing. An arrange
+holds, so a new description or a `set` that changes only paint, a background
+or a colour, leaves every place as it was and arranges nothing. An arrange
 that raises is asked again by the next question that needs places. So is
 one that gives an element what is not a `Place` of finite numbers, or
 answers what is not a placed element, which is refused naming the layout
@@ -1930,7 +1932,7 @@ class Lanes(Layout):
 
 gap = signal(30)
 tree = Tree(480, 180, layout=Lanes(gap))
-tree.render([box(fill="#58a6ff"), box(key="second", fill="#58a6ff")])
+tree.render([box(background="#58a6ff"), box(key="second", background="#58a6ff")])
 assert tree.bounds("second")[0] == 30
 gap.set(50)
 assert tree.bounds("second")[0] == 50
@@ -1998,7 +2000,7 @@ class Ring(Layout):
             self.cover(inner)
 
 tree = Tree(480, 480, layout=Ring())
-tree.render([box(text("I"), span=60, lift=1, fill="#e6edf3"), box(fill="#58a6ff"), box(fill="#58a6ff")])
+tree.render([box(text("I"), span=60, lift=1, background="#e6edf3"), box(background="#58a6ff"), box(background="#58a6ff")])
 ```
 
 `box(padding=8)` on that tree is refused: "'padding' is not something a
@@ -2036,7 +2038,7 @@ class Leaning(BoxLayout):
         self.stood.pop(placed, None)
 
 tree = Tree(480, 480, layout=Leaning(), gap=8)
-tree.render([box(width=60, height=20, lean=12, fill="#58a6ff"), box(width=60, height=20, fill="#58a6ff")])
+tree.render([box(width=60, height=20, lean=12, background="#58a6ff"), box(width=60, height=20, background="#58a6ff")])
 ```
 
 What an element is belongs to its `sigil.elements.Kind`, and the set is
@@ -2283,19 +2285,20 @@ no longer stated changes to what the declaration for every side gives it.
   changes to when a description leaves it out. Until it has, it stays
   mounted among its siblings, in the flow, as an element whose
   `display: none` waits for a transition does in CSS, so
-  `dict(opacity=0, height=0)` closes the gap it leaves and `dict(fill=None)`
-  fades its fill away. With `position="absolute"` in it, the element stands
-  where it stood, out of the flow, and the others take its place at once.
-  That is so under the box layout; a layout of a sketch's own that has a
-  `position` is told it, and places what leaves as it sees fit.
-  What it holds stays as it was. A `transition`, or a `transition_delay`
-  alone, in it is how the element changes as it leaves, in place of the one
-  it states, so the last of a list may be the first to go. `placed.leaving`
-  says that one is; `tree.find`, `tree.bounds` and `tree.hit` pass it over.
-  Described again before it has gone, an element with a `key` is the same
-  one and turns back; one without is another. Nothing stated, or nothing
-  that takes time, and an element is let go in the render that leaves it
-  out: its `parent` is `None`, as a node's taken out of a document is.
+  `dict(opacity=0, height=0)` closes the gap it leaves and
+  `dict(background=None)` fades its background away. With
+  `position="absolute"` in it, the element stands where it stood, out of the
+  flow, and the others take its place at once. That is so under the box
+  layout; a layout of a sketch's own that has a `position` is told it, and
+  places what leaves as it sees fit. What it holds stays as it was. A
+  `transition`, or a `transition_delay` alone, in it is how the element
+  changes as it leaves, in place of the one it states, so the last of a list
+  may be the first to go. `placed.leaving` says that one is; `tree.find`,
+  `tree.bounds` and `tree.hit` pass it over. Described again before it has
+  gone, an element with a `key` is the same one and turns back; one without
+  is another. Nothing stated, or nothing that takes time, and an element is
+  let go in the render that leaves it out: its `parent` is `None`, as a
+  node's taken out of a document is.
 
 A change begins at the first time the tree is told after the description
 that made it, so between `tree.render` and the frame's painting a tree
@@ -2321,11 +2324,11 @@ from sigil.signals import computed, signal
 
 level = signal(0.2)
 
-tree = Tree(480, 180, padding=24, gap=12, fill="#101820", color="#e6edf3")
+tree = Tree(480, 180, padding=24, gap=12, background="#101820", color="#e6edf3")
 tree.render([
     text("Level ", computed(lambda: f"{level():.0%}"), key="reading"),
     box(key="bar", height=12, width=computed(lambda: 400 * level()),
-        fill=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
+        background=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
 ])
 level.set(0.9)
 assert tree.bounds("bar")[2] == 360
@@ -2335,8 +2338,8 @@ assert tree.find("reading").shows == "Level 90%"
 **Where one may go:**
 
 - for any declaration: a layout setting (`width`, `padding`), the paint
-  (`fill`, `opacity`, `rotate`), the type and colour (`font_size`, `color`),
-  and a name that a kind of the sketch's own declares;
+  (`background`, `opacity`, `rotate`), the type and colour (`font_size`,
+  `color`), and a name that a kind of the sketch's own declares;
 - inside a list, a tuple or a dictionary of one: `border=(1, "solid",
   colour)`, `padding=(gap, 0)`, `variables={"accent": colour}`;
 - for `classes`, or among the names in a list of them, where one that is
@@ -2346,10 +2349,11 @@ assert tree.find("reading").shows == "Level 90%"
   and the `content` of a kind of the sketch's own, or a part of a list, a tuple
   or a dictionary given as that, where the kind then finds a tuple or a
   read-only dictionary of plain values;
-- in `placed.set(fill=colour)`, for an element already mounted.
+- in `placed.set(background=colour)`, for an element already mounted.
 
-A rule takes one through a variable, `rule(".card", fill=var("accent"))`,
-whose value the outermost element gives as `variables={"accent": colour}`.
+A rule takes one through a variable,
+`rule(".card", background=var("accent"))`, whose value the outermost element
+gives as `variables={"accent": colour}`.
 
 **What happens when it changes.** The write only marks the element, and runs
 no function of the sketch's. Before the tree next lays out or paints, or is
@@ -2380,12 +2384,13 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
 
 **What is not live:**
 
-- *A function given for a value.* `fill=lambda width, height: ...` is a paint
-  worked out from the box's size, as a `shape` may be, and a text's `move` is
-  asked how each piece is drawn. None is run again because something it read
-  has changed. Wrap what is to be followed: `fill=computed(lambda: ...)`. A
-  step of `paint=` is not given for a value: it is run at every painting of
-  the tree, so one that calls a signal itself shows what it holds then.
+- *A function given for a value.* `background=lambda width, height: ...` is
+  a paint worked out from the box's size, as a `shape` may be, and a text's
+  `move` is asked how each piece is drawn. None is run again because
+  something it read has changed. Wrap what is to be followed:
+  `background=computed(lambda: ...)`. A step of `paint=` is not given for a
+  value: it is run at every painting of the tree, so one that calls a signal
+  itself shows what it holds then.
 - *Children.* A signal is not a child, and `box(items)` for a signal of a
   list is refused. A list that grows is described again, with each child
   keyed, and its children may follow signals.
@@ -2394,7 +2399,7 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
   fields of a `layout=` object, the stops of a gradient and the parts of a
   `Stroke` or a `Shadow`, and what a `Tree` is made with. A computed that
   answers the whole gradient or shadow is followed:
-  `fill=computed(lambda: linear(low(), "#000000"))`.
+  `background=computed(lambda: linear(low(), "#000000"))`.
 
 ### The house's pieces: `sigil.kit`
 
@@ -2542,7 +2547,7 @@ from sigil.plot import area, axis, bars, dots, line, plot, rules
 
 trials = [{"dose": 2, "response": 11}, {"dose": 90, "response": 24}, {"dose": 4000, "response": 61}]
 
-tree = Tree(900, 260, padding=20, gap=20, fill="#0e1013", color="#ede9e0", font_size=11)
+tree = Tree(900, 260, padding=20, gap=20, background="#0e1013", color="#ede9e0", font_size=11)
 tree.render([
     plot(axis("x"), axis("y", grid=True), area([3, 5, 4, 7]), line([3, 5, 4, 7]), flex_grow=1),
     plot(axis("x"), axis("y"), bars({"Staghorn": 45, "Holly": 41}, corner_radius=2), flex_grow=1),
@@ -2570,7 +2575,7 @@ tree.render([
 - A `width`, a `stroke_width`, a `radius` or a `corner_radius` below 0 and
   `samples` below 1 are refused where the layer is written
 
-`fill=` on a `label` or an `axis` is a ground behind its words, which hides
+`background=` on a `label` or an `axis` is laid behind its words and hides
 what is drawn before them, and `padding=` the room it has round them. An
 axis that stands over the data, by `at=`, comes after what it covers.
 
@@ -3612,7 +3617,7 @@ Each function answers a `sigil.Path`, which the pen draws with
 
 ```python
 graphics.path(shapes.star(5, x=200, y=120, radius=80))                 # the pen says where and how large
-box(width=96, height=96, fill="#c8743a", shape=shapes.star(5))         # an element stretches it over its box
+box(width=96, height=96, background="#c8743a", shape=shapes.star(5))         # an element stretches it over its box
 ```
 
 CSS's basic shapes come first: `circle`, `ellipse`, `polygon`, and three
@@ -3680,10 +3685,10 @@ own bounds, or by any other `view_box`, as SVG writes one.
 ```python
 PLATE = functools.partial(shapes.inset, corner_radius=14, corner_shape="bevel")
 
-box(text("Armed"), padding=16, fill="#203040", shape=PLATE)
-box(width=120, height=80, fill="#8bd0bd",
+box(text("Armed"), padding=16, background="#203040", shape=PLATE)
+box(width=120, height=80, background="#8bd0bd",
     shape=shapes.inscribed(shapes.sector(start=2.4, stop=7, inner=0.8)))
-box(width=96, height=96, fill="#8bd0bd", shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
+box(width=96, height=96, background="#8bd0bd", shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
 ```
 
 ## Brushes: `sigil.brush`
@@ -3999,7 +4004,7 @@ Fills that are worked out and not drawn: patterns, noise, grain, and
 colours laid by how far a shape is. Each function answers what `shader`
 answers, a composition, so a fill goes wherever one does: the pen's
 `fill` and `stroke`, for shapes, outlines and text, `graphics.image`, an
-element's `fill`, a text's `color`, a layer of a `stack`:
+element's `background`, a text's `color`, a layer of a `stack`:
 
 ```python
 from sigil import Graphics, fills, shapes
@@ -4219,7 +4224,8 @@ graphics.image(masks.mask(leaves, linear("to right", "black", "transparent")), 2
 - what depends on the room there is (`"space"`, `"round"`, percentages)
   reads the rectangle `image` shows the tile in, and as a fill the whole
   graphics or tree. An element's own box is stated:
-  `fill=lambda width, height: fills.tile(leaf, repeat="round", room=(width, height))`
+  `background=lambda width, height: fills.tile(leaf, repeat="round",
+  room=(width, height))`
 - a region is one picture of a sheet of them, in whole pixels. It is
   copied once and kept, so it may be asked for in every frame, and nothing
   of its neighbours shows at its edges. For a window that slides over an
@@ -4533,19 +4539,19 @@ with what is published on the machine now.
   the transcript of a tree that holds an `image` of such a graphics has no
   `layer` in it.
 - An element with `overflow="hidden"` draws what it holds as one group,
-  which is then laid on its own fill, so a blend inside it does not meet
-  that fill: what is painted `"add"` there adds to nothing. A clip was meant
-  only to cut. A test should assert that `box(canvas(plain, width=100,
-  height=100), overflow="hidden", fill="#221166")`, where `plain` draws a
-  black circle in `graphics.layer(blend="add")`, is `(34, 17, 102)` in the
+  which is then laid on its own background, so a blend inside it does not meet
+  that background: what is painted `"add"` there adds to nothing. A clip was
+  meant only to cut. A test should assert that `box(canvas(plain, width=100,
+  height=100), overflow="hidden", background="#221166")`, where `plain` draws
+  a black circle in `graphics.layer(blend="add")`, is `(34, 17, 102)` in the
   middle, as it is without `overflow`; it is `(0, 0, 0)`. Until then state
-  the fill on what is inside.
+  the background on what is inside.
 - A text along a path is drawn by the pen, in a `canvas` or a paint step,
   and is no element of its own. A text whose pieces `move` has no line
   under it or through it.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
-- A composition that is an element's `fill` is made at the size of the
+- A composition that is an element's `background` is made at the size of the
   tree and laid from the box's corner, not at the size of the box, so a
   pattern that is to fit the box is a function of its width and height.
 - A uniform of a `shader` is a number or two to four of them, never a

@@ -58,12 +58,12 @@ def arrowhead(graphics, place) -> None:
 def panel(caption: str, *shown, **declared):
     return box(box(*shown, position="relative", height=150, **declared),
                text(caption, font_size=10.5, color=PALETTE.ash, font_family=kit.MONO),
-               gap=12, padding=(8, 12, 14), min_width=0, fill=PALETTE.cell, border_radius=8)
+               gap=12, padding=(8, 12, 14), min_width=0, background=PALETTE.cell, border_radius=8)
 
 
 def end(key: tuple[int, str], **place):
     """One of the two boxes a wire joins."""
-    return box(key=key, position="absolute", width=62, height=28, fill=PALETTE.rule, border_radius=4, **place)
+    return box(key=key, position="absolute", width=62, height=28, background=PALETTE.rule, border_radius=4, **place)
 
 
 def pen(graphics, color: str) -> None:
@@ -110,8 +110,8 @@ def marked(graphics):
 @sketch(size=(1200, 922))
 class Wires:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, color=PALETTE.foreground,
-                         font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=20, gap=12, background=PALETTE.background,
+                         color=PALETTE.foreground, font_family=kit.SANS)
 
     def wired(self, index: int, options: dict):
         """A panel of two boxes, painted with the wire between them."""

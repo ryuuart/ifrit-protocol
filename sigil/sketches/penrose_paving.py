@@ -82,7 +82,7 @@ SPLIT = dict(bed_length=90, bed_depth=0.3, grain_scale=0.45, grain_contrast=0.26
 STYLESHEET = [
     rule(":root", font_family="Optima, 'Gill Sans', 'Avenir Next'", font_weight=500, color="#ede6d6"),
     rule(".cartouche", position="absolute", left=56, top=1010, width=760, height=150, padding=23, gap=10,
-         fill="#15171ae6", border=(1, "solid", "#8c857780"), box_shadow=Shadow(0, 6, 22, color="#0000008c")),
+         background="#15171ae6", border=(1, "solid", "#8c857780"), box_shadow=Shadow(0, 6, 22, color="#0000008c")),
     rule(".title", font_size=24, letter_spacing=6),
     rule(".tiling", font_size=11.5, letter_spacing=1.8, color="#a59d8e"),
     rule(".tally", position="absolute", left=80, top=1100, font_size=12.5, letter_spacing=1.6),

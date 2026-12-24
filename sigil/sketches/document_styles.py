@@ -79,7 +79,7 @@ TECHNICAL = voice("'Helvetica Neue', Arial, sans-serif", 1.193, 30, "#22333c", "
 
 
 def column(label: str, setting: str, paper: str, stylesheet: list):
-    return kit.figure(kit.well(article(), height=768, padding=28, fill=paper, stylesheet=stylesheet), label=label,
+    return kit.figure(kit.well(article(), height=768, padding=28, background=paper, stylesheet=stylesheet), label=label,
                       code=setting)
 
 

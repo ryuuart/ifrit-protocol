@@ -150,9 +150,9 @@ def test_the_plain_stylesheet_squares_a_well_holds_its_content_at_the_top_left_a
 
 
 def test_a_later_rule_restyles_every_piece_of_a_class_and_a_keyword_or_a_class_one_of_them():
-    pieces = [kit.well(height=10), kit.well(height=10, fill="#ff0000"), kit.well(height=10, classes="lit")]
-    tree = mounted(box(pieces), rule(".well", fill="#00ff00"), rule(".lit", fill="#0000ff"))
-    assert [each.own["fill"] for each in every(tree.root, "well")] == ["#00ff00", "#ff0000", "#0000ff"]
+    pieces = [kit.well(height=10), kit.well(height=10, background="#ff0000"), kit.well(height=10, classes="lit")]
+    tree = mounted(box(pieces), rule(".well", background="#00ff00"), rule(".lit", background="#0000ff"))
+    assert [each.own["background"] for each in every(tree.root, "well")] == ["#00ff00", "#ff0000", "#0000ff"]
 
 
 def test_a_stylesheet_in_another_palette_changes_the_colours_and_no_distance():
@@ -160,11 +160,11 @@ def test_a_stylesheet_in_another_palette_changes_the_colours_and_no_distance():
     tree = Tree(300, 200, stylesheet=kit.stylesheet(paper))
     tree.render(kit.well(height=100))
     well, = every(tree.root, "well")
-    assert (tree.root.own["fill"], well.own["fill"]) == (paper.background, paper.cell)
+    assert (tree.root.own["background"], well.own["background"]) == (paper.background, paper.cell)
 
     def distances(stylesheet):
         return [{name: value for name,
-                 value in each.declared.items() if name not in ("fill", "color")} for each in stylesheet]
+                 value in each.declared.items() if name not in ("background", "color")} for each in stylesheet]
 
     assert distances(kit.stylesheet(paper)) == distances(kit.STYLESHEET)
 

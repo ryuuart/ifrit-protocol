@@ -104,15 +104,15 @@ FIGURES = [
 def figure(call):
     """What a call answers, over the call, on a ground that shows where it is clear."""
     shown = image(call(), width=WIDTH, height=HEIGHT, fit="contain")
-    return box(box(shown, height=HEIGHT, fill=PALETTE.cell, overflow="hidden"),
+    return box(box(shown, height=HEIGHT, background=PALETTE.cell, overflow="hidden"),
                text(kit.source(call), font_size=9.5, color=PALETTE.ash, font_family=kit.MONO), gap=8, min_width=0)
 
 
 @sketch(size=(1160, 712))
 class MasksAndTiles:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
-                         font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=24, gap=16, background=PALETTE.background,
+                         color=PALETTE.foreground, font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([

@@ -30,8 +30,9 @@ def boxes(monkeypatch):
     return drawn
 
 
-STYLESHEET = [rule(".card", padding=6, gap=2, fill="#203040", border_width=1, border_color="#5a6b7d", border_radius=8),
-         rule(".raised", box_shadow=Shadow(0, 4, 12, color="#00000066")), rule(".lit", fill="#804020")]
+STYLESHEET = [rule(".card", padding=6, gap=2, background="#203040", border_width=1, border_color="#5a6b7d",
+                   border_radius=8),
+         rule(".raised", box_shadow=Shadow(0, 4, 12, color="#00000066")), rule(".lit", background="#804020")]
 
 
 def card(words, **declared):
@@ -56,7 +57,8 @@ def test_a_box_is_drawn_no_more_while_only_what_is_in_it_changes_and_again_once_
         tree.render(box(card(f"words {number}", width=100)))
         assert shown(tree) == shown(tree_of(box(card(f"words {number}", width=100))))
     del boxes[:]
-    for number, declared in enumerate((dict(fill="#ff0000"), dict(classes="card lit"), dict(width=110), dict(height=60),
+    for number, declared in enumerate((dict(background="#ff0000"), dict(classes="card lit"), dict(width=110),
+                                       dict(height=60),
                                        dict(height=60, border_width=3), dict(border_radius=2), dict(border_color="currentcolor"),
                                        dict(border_color="currentcolor", color="#ff0000"),
                                        dict(box_shadow=Shadow(2, 2, 3)), dict(corner_shape="bevel"))):
@@ -71,7 +73,7 @@ def test_a_box_is_drawn_no_more_while_only_what_is_in_it_changes_and_again_once_
 
 def test_a_color_from_the_element_round_it_repaints_a_box_that_takes_it():
     def described(number, ink):
-        return box(card(f"words {number}", fill=linear("currentcolor", "#00000000"), border_color="currentcolor"),
+        return box(card(f"words {number}", background=linear("currentcolor", "#00000000"), border_color="currentcolor"),
                    color=ink)
 
     tree = tree_of(*(described(number, "#ff0000") for number in range(4)))
@@ -95,10 +97,10 @@ def test_what_may_draw_otherwise_with_nothing_stated_otherwise_is_asked_at_every
 
     wedge = Wedge()
     stated = {
-        "a function": dict(fill=lambda width, height: shade[0]),
-        "a fill of an author's own class": dict(fill=Shaded(0.0, ((0.0, "#000000"), (1.0, "#000000")))),
-        "one of several": dict(fill=["#ffffff20", lambda width, height: shade[0]]),
-        "a shape": dict(fill="#ff0000", shape=wedge),
+        "a function": dict(background=lambda width, height: shade[0]),
+        "a fill of an author's own class": dict(background=Shaded(0.0, ((0.0, "#000000"), (1.0, "#000000")))),
+        "one of several": dict(background=["#ffffff20", lambda width, height: shade[0]]),
+        "a shape": dict(background="#ff0000", shape=wedge),
     }
     for name, declared in stated.items():
         shade[0] = "#ff0000"
@@ -115,11 +117,11 @@ def test_a_fill_made_from_a_list_that_is_edited_later_stays_as_it_was_made(make)
     red, at = [1.0, 0.0, 0.0], [[0.5, True], [0.5, True]]
     stops = [[0.0, red], (1.0, "#00ff00")]
     fill, as_made = make(stops, at), make(((0.0, (1.0, 0.0, 0.0)), (1.0, "#00ff00")), ((0.5, True), (0.5, True)))
-    tree = tree_of(*(box(card(f"words {number}", fill=fill)) for number in range(4)))
+    tree = tree_of(*(box(card(f"words {number}", background=fill)) for number in range(4)))
     red[2], stops[1], at[0][0] = 1.0, (1.0, "#0000ff"), 0.0
     assert fill == as_made and hash(fill) == hash(as_made)
-    tree.render(box(card("words 5", fill=fill)))
-    assert shown(tree) == shown(tree_of(box(card("words 5", fill=fill)))) == shown(tree_of(box(card("words 5", fill=as_made))))
+    tree.render(box(card("words 5", background=fill)))
+    assert shown(tree) == shown(tree_of(box(card("words 5", background=fill)))) == shown(tree_of(box(card("words 5", background=as_made))))
 
 
 def test_a_box_whose_layout_gives_its_border_in_a_list_is_drawn_with_what_the_list_holds_now():
@@ -140,7 +142,7 @@ def test_a_box_whose_layout_gives_its_border_in_a_list_is_drawn_with_what_the_li
                 waiting += placed.children
 
     def described(number):
-        return box(box(text(f"words {number}"), key="card", border_color="#ff0000", fill="#203040"))
+        return box(box(text(f"words {number}"), key="card", border_color="#ff0000", background="#203040"))
 
     tree = tree_of(*map(described, range(4)), layout=Edged(), stylesheet=None)
     widths[:] = [6.0] * 4
@@ -149,7 +151,7 @@ def test_a_box_whose_layout_gives_its_border_in_a_list_is_drawn_with_what_the_li
 
 
 @pytest.mark.parametrize("declared",
-                         ({"fill": Lamp("#ff0000")}, {"color": Lamp("#ff0000"), "border_color": "currentcolor"}))
+                         ({"background": Lamp("#ff0000")}, {"color": Lamp("#ff0000"), "border_color": "currentcolor"}))
 def test_a_box_that_shows_what_a_maker_makes_is_drawn_at_every_painting(declared, boxes):
     tree = tree_of(*(box(card(f"words {number}", **declared)) for number in range(4)))
     tree.paint()
@@ -170,10 +172,10 @@ def test_steps_that_draw_a_box_draw_it_every_time_and_a_kind_that_says_it_is_vol
     restless = Restless()
 
     def described(number):
-        return [Element(restless, (text(f"words {number}"),), key="restless", fill="#ff0000"),
-                box(text(f"words {number}"), key="stepped", fill="#00ff00",
+        return [Element(restless, (text(f"words {number}"),), key="restless", background="#ff0000"),
+                box(text(f"words {number}"), key="stepped", background="#00ff00",
                     paint=lambda graphics, placed: paint.box(graphics, placed)),
-                box(text(f"words {number}"), key="usual", fill="#0000ff")]
+                box(text(f"words {number}"), key="usual", background="#0000ff")]
 
     tree = tree_of(*map(described, range(6)))
     assert (boxes.count("restless"), boxes.count("stepped"), boxes.count("usual"), restless.painted) == (1, 6, 1, 6)
@@ -222,7 +224,7 @@ def test_a_box_whose_own_drawing_settings_differ_is_drawn_under_those_in_force()
 def test_a_box_on_its_way_to_another_paint_is_what_a_replay_painted_whole_at_every_frame_shows():
     """The same history on two trees, one of which has every element repainted at every frame."""
     def described(number, fill, width):
-        return box(card(f"words {number}", fill=fill, width=width, transition="fill 1s linear, width 0.5s"),
+        return box(card(f"words {number}", background=fill, width=width, transition="background 1s linear, width 0.5s"),
                    color="#ffffff")
 
     kept, whole = tree_of(), tree_of()
@@ -239,7 +241,7 @@ def test_a_box_on_its_way_to_another_paint_is_what_a_replay_painted_whole_at_eve
 def test_an_element_on_its_way_to_another_opacity_has_its_box_drawn_only_once_it_is_another(boxes):
     tree, drawn = tree_of(), []
     for number in range(12):
-        declared = dict(fill="#ff0000", opacity=1.0) if number < 2 else dict(fill="#0000ff", opacity=0.2)
+        declared = dict(background="#ff0000", opacity=1.0) if number < 2 else dict(background="#0000ff", opacity=0.2)
         tree.render(box(card(f"words {number}", transition="opacity 0.25s linear 0.5s", **declared)))
         tree.update(number / 8)
         tree.paint()
@@ -289,7 +291,7 @@ def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(
     def described(number):
         words = f"words {number}"
         return box(text(words, key="plain"), card(words), text(words, key="loud", classes="loud wide", indent="1em"),
-                   text(words, key="own", fill="#404040", color="currentcolor", width=50, padding="0.25rem"),
+                   text(words, key="own", background="#404040", color="currentcolor", width=50, padding="0.25rem"),
                    text(words, key="shifted", variables={"loud": 9}, classes="loud", align="end"),
                    text("steady", key="steady"), variables={"loud": 12})
 
@@ -307,11 +309,11 @@ def test_a_text_that_says_something_else_holds_all_that_one_stated_in_full_does(
 
 
 def test_what_is_another_beside_the_words_is_stated_too(reworded, instrument):
-    first = dict(classes="card", fill="#202020", align="start")
-    others = (dict(classes="lit"), dict(fill="#ff0000"), dict(align="end"), dict(font_size=20), dict(width=40),
+    first = dict(classes="card", background="#202020", align="start")
+    others = (dict(classes="lit"), dict(background="#ff0000"), dict(align="end"), dict(font_size=20), dict(width=40),
               dict(stylesheet=[rule("text", color="#ff0000")]), dict(opacity=0.5),
               dict(paint=lambda graphics, placed: None),
-              dict(text_shadow=Shadow(1, 1, 0)), dict(variables={"a": 1}), dict(fill=None), dict(classes=None),
+              dict(text_shadow=Shadow(1, 1, 0)), dict(variables={"a": 1}), dict(background=None), dict(classes=None),
               dict(max_lines=1), dict(indent=5), dict(writing_mode="vertical-rl"), dict(move=lambda piece: {"tint": "#ff0000"}),
               dict(layout=BoxSettings(padding=5)), dict(transition="color 1s"), dict(flow_into="story"))
     for other in others:
@@ -341,8 +343,9 @@ class Tinted:
 def test_a_text_that_states_more_than_words_do_is_stated_in_full_whatever_it_says(reworded, instrument):
     live = signal("#ff0000")
     colors = ("#ff0000", "#00ff00", "#0000ff")
-    for name, declared in (("live", lambda color: dict(fill=live)), ("classes", lambda color: dict(classes=[signal("card")])),
-                           ("a function", lambda color: dict(fill=Tinted(color))),
+    for name, declared in (("live", lambda color: dict(background=live)),
+                           ("classes", lambda color: dict(classes=[signal("card")])),
+                           ("a function", lambda color: dict(background=Tinted(color))),
                            ("a stylesheet", lambda color: dict(stylesheet=[rule("text", color="#ff0000")])),
                            ("a transition", lambda color: dict(transition="color 1s")),
                            ("a flow", lambda color: dict(flow_into="story")), ("a part", lambda color: dict(flow_from="story")),
@@ -459,7 +462,7 @@ def test_a_kind_of_an_authors_own_that_shows_a_string_is_stated_in_full(reworded
 
 def test_a_text_that_holds_elements_describes_them_with_its_words(reworded, instrument):
     def described(number):
-        return Element(text("").kind, (box(key="inside", width=number, height=4, fill="#ff0000"),), key="text",
+        return Element(text("").kind, (box(key="inside", width=number, height=4, background="#ff0000"),), key="text",
                        content=f"words {number}", options=text("").options)
 
     tree = tree_of(*(described(number) for number in range(3)), font_family=instrument)
@@ -517,7 +520,7 @@ class Reworded(Description):
         self.describe(tree)
         if change > 0.95:
             # One stated anew where it is mounted, by itself.
-            names = ["fill", "color", *(["border_color", "padding_left"] if self.layout is BoxLayout else [])]
+            names = ["background", "color", *(["border_color", "padding_left"] if self.layout is BoxLayout else [])]
             key, stated = pick.choice(nodes).key, self.restated(names, None)
             if tree.find(key) is not None:
                 action = lambda tree: tree.find(key).set(**stated)

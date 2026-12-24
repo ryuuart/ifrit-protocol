@@ -33,7 +33,7 @@ def column(words, depth: float, **declared):
 
 def paired(before, after, depth: float):
     def sample(label: str, body):
-        measure = box(position="absolute", left=8, top=depth, width=116, height=1, fill=kit.PALETTE.figure)
+        measure = box(position="absolute", left=8, top=depth, width=116, height=1, background=kit.PALETTE.figure)
         return box(text(label, classes="caption"), box(measure, body, position="relative", height=156),
                    width=132, gap=16)
 

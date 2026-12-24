@@ -102,7 +102,7 @@ def specimen(label, note, *settings):
 
 def differences():
     rows = [part for pair in PAIRS for part in (
-        box(height=1, fill=kit.PALETTE.rule), kit.output({pair: f"{difference(pair):+.2f} px"}))]
+        box(height=1, background=kit.PALETTE.rule), kit.output({pair: f"{difference(pair):+.2f} px"}))]
     return kit.figure(
         kit.well(
             box(rows[1:], gap=8),

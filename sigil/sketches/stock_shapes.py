@@ -82,22 +82,22 @@ def clipped(graphics):
 
 
 USED = [
-    ("box(shape=star())", box(width=108, height=78, fill=PALETTE.warm, shape=star())),
-    ("box(shape=contain(star()))", box(width=108, height=78, fill=PALETTE.warm, shape=contain(star()))),
+    ("box(shape=star())", box(width=108, height=78, background=PALETTE.warm, shape=star())),
+    ("box(shape=contain(star()))", box(width=108, height=78, background=PALETTE.warm, shape=contain(star()))),
     ("layer(clip=star(radius=39, x=54, y=43))", canvas(clipped, width=108, height=78)),
 ]
 
 
 def cell(label: str, shown):
     return box(shown, text(label, font_size=10.5, color=PALETTE.ash, align="center", font_family=kit.MONO),
-               gap=12, padding=(14, 8, 10), min_width=0, align_items="center", fill=PALETTE.cell, border_radius=8)
+               gap=12, padding=(14, 8, 10), min_width=0, align_items="center", background=PALETTE.cell, border_radius=8)
 
 
 @sketch(size=(1200, 1072))
 class StockShapes:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=20, gap=12, fill=PALETTE.background, color=PALETTE.foreground,
-                         font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=20, gap=12, background=PALETTE.background,
+                         color=PALETTE.foreground, font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([

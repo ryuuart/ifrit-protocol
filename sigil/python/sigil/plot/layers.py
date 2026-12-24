@@ -458,7 +458,7 @@ class _Label(Layer):
     vertical: str
     offset: tuple[float, float]
     color: Any
-    fill: Any
+    background: Any
     padding: tuple
     type: dict
 
@@ -476,7 +476,7 @@ class _Label(Layer):
                place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.horizontal],
                place[1] + self.offset[1]
                - {"baseline": baseline, "top": 0.0, "center": high / 2, "bottom": high}[self.vertical],
-               self.padding, self.fill, field.color if self.color is None else self.color)
+               self.padding, self.background, field.color if self.color is None else self.color)
 
 
 def _coordinates(data: Any, x: Channel | None, y: Channel | None, base: Any) -> tuple:
@@ -569,19 +569,19 @@ def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float =
 
 
 def label(words: str, x: Any, y: Any, *, horizontal: str = "center", vertical: str = "center",
-          offset: tuple[float, float] = (0.0, 0.0), color: Any = None, fill: Any = None, padding: Padding = 0.0,
+          offset: tuple[float, float] = (0.0, 0.0), color: Any = None, background: Any = None, padding: Padding = 0.0,
           **type: Any) -> Layer:
     """Words at a value of x and of y.
 
     ``horizontal`` and ``vertical`` are the point of the words that stands
     there, as ``Graphics.text_align`` takes them, ``offset`` moves them by
     units, and ``type`` is any of the text style, such as ``font_size=14``,
-    where the words are not set in the plot's own. ``fill`` is a ground
+    where the words are not set in the plot's own. ``background`` is laid
     behind the words, which hides what is drawn there before them, and
     ``padding`` the room it has round them; it is the padded box whose
     side or corner is placed.
     """
-    return _Label(str(words), x, y, horizontal, vertical, tuple(offset), color, fill, _padding(padding), type)
+    return _Label(str(words), x, y, horizontal, vertical, tuple(offset), color, background, _padding(padding), type)
 
 
 # The sides of the field an axis stands on, by what it measures, the first where none is stated.
@@ -606,7 +606,7 @@ class _Axis(Layer):
     room: float | None
     stroke: Any
     color: Any
-    fill: Any
+    background: Any
     padding: tuple
 
     def values(self, of, x, y):
@@ -711,7 +711,7 @@ class _Axis(Layer):
         reach = self.tick_size + self.tick_padding
         written = [(tick, field.set_text(text)) for tick, text in marked if text]
         for tick, words in written:
-            write(words, scale.center(tick), reach, self.padding, self.fill)
+            write(words, scale.center(tick), reach, self.padding, self.background)
         if not self.label:
             return
         named, bare = field.set_text(self.label), (0.0,) * 4
@@ -729,7 +729,7 @@ class _Axis(Layer):
 def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "right"] | None = None, at: Any = None,
          ticks: int | Iterable | None = None, tick_format: Format | None = None, tick_size: float = 5.0,
          tick_padding: float = 4.0, line: bool = True, grid: bool = False, label: str | None = None,
-         room: float | None = None, stroke: Any = None, color: Any = None, fill: Any = None,
+         room: float | None = None, stroke: Any = None, color: Any = None, background: Any = None,
          padding: Padding = 0.0) -> Layer:
     """The axis of ``"x"`` or of ``"y"``: its line, its ticks and the words for them.
 
@@ -739,7 +739,7 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     has room for unless stated, or the values to mark. ``tick_format``
     says how each is written, as :meth:`sigil.scales.Scale.tick_format`
     takes it. ``grid`` draws a line across the plot at every tick, and
-    ``label`` says what the axis measures. ``fill`` is a ground behind the
+    ``label`` says what the axis measures. ``background`` is laid behind the
     words of each tick and ``padding`` the room it has round them, so an
     axis stood over the data with ``at`` has its numbers clear of what is
     drawn before it.
@@ -754,4 +754,4 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     if anchor not in _SIDES[of]:
         raise ValueError(f"an axis of {of} stands at the {' or the '.join(_SIDES[of])}, not at {anchor!r}")
     return _Axis(of, anchor, at, ticks if ticks is None or isinstance(ticks, int) else tuple(ticks), tick_format,
-                 tick_size, tick_padding, line, grid, label, room, stroke, color, fill, _padding(padding))
+                 tick_size, tick_padding, line, grid, label, room, stroke, color, background, _padding(padding))

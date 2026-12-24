@@ -27,7 +27,7 @@ STYLESHEET = [
     rule(".title", letter_spacing=-0.4),
     rule(".content", gap=24),
     rule(".well", border_radius=6),
-    rule(".track", height=4, fill=kit.PALETTE.cell),
+    rule(".track", height=4, background=kit.PALETTE.cell),
     rule(".heading, .code", font_family="Menlo"),
     rule(".readout", font_size=46, letter_spacing=0.5, color=kit.PALETTE.figure),
 ]
@@ -44,7 +44,7 @@ def report(count: int):
 
 def instrument(name: str, value: int, detail: str, accent: str, *, time: float, delay: float):
     return kit.well(
-        row(box(width=7, height=7, border_radius=3.5, fill=accent), text(name, classes="label"),
+        row(box(width=7, height=7, border_radius=3.5, background=accent), text(name, classes="label"),
             gap=8, align_items="center"),
         row(text(f"{value:02d}", classes="readout"), text("/ 100", classes="code"), gap=12, align_items="baseline"),
         kit.meter(value / 100, bar=accent),
@@ -57,7 +57,7 @@ def instrument(name: str, value: int, detail: str, accent: str, *, time: float, 
 
 def envelope(time: float):
     bars = (
-        box(height=124 * sample + 8, flex_grow=1, border_radius=3, fill=MINT if index < 32 else AMBER,
+        box(height=124 * sample + 8, flex_grow=1, border_radius=3, background=MINT if index < 32 else AMBER,
             transform_origin=("50%", "100%"),
             scale_y=tween(time, 0.03, 1, 0.7, stagger(index, 0.01, start=0.2), "cubic-out"))
         for index, sample in enumerate(ENVELOPE)

@@ -52,10 +52,10 @@ STYLESHEET = [
     rule(".comparison", gap=18, width=4 * WIDTH + 3 * 18),
     rule(".well", border_radius=0, position="relative"),
     # The list is filled with the rules' colour, which shows in the gaps between its readings.
-    rule(".readings", width=501, margin_top=-5, gap=1, fill=PALETTE.rule),
-    rule(".reading", padding=(5, 0), fill=PALETTE.background),
+    rule(".readings", width=501, margin_top=-5, gap=1, background=PALETTE.rule),
+    rule(".reading", padding=(5, 0), background=PALETTE.background),
     rule(".output", font_family=kit.SANS, letter_spacing=0.5),
-    rule(".card", **TYPE, color=PALETTE.figure, fill="#2b2e36", padding=PAD),
+    rule(".card", **TYPE, color=PALETTE.figure, background="#2b2e36", padding=PAD),
     rule(".placed", position="absolute", inset=INSET),
 ]
 
@@ -84,7 +84,7 @@ def on_rules():
         return box(card(index, translate_y=PITCH - baseline), height=PITCH, align_items="start")
 
     return [
-        box((box(height=1, margin_top=PITCH - 1, flex_shrink=0, fill=PALETTE.rule) for _ in range(CARDS + 1)),
+        box((box(height=1, margin_top=PITCH - 1, flex_shrink=0, background=PALETTE.rule) for _ in range(CARDS + 1)),
             classes="placed"),
         box(map(lowered, range(CARDS)), classes="placed"),
     ]

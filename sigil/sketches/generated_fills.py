@@ -49,7 +49,7 @@ def label(call):
 
 
 def swatch(call):
-    return box(box(height=120, fill=call(), border_radius=10), label(call), gap=8, min_width=0)
+    return box(box(height=120, background=call(), border_radius=10), label(call), gap=8, min_width=0)
 
 
 # The fills that stand where a colour would: the ink of a word, and a stroke.
@@ -67,8 +67,8 @@ def stroked(graphics):
 @sketch(size=(1160, 900))
 class GeneratedFills:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=24, gap=16, fill=PALETTE.background, color=PALETTE.foreground,
-                         font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=24, gap=16, background=PALETTE.background,
+                         color=PALETTE.foreground, font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([

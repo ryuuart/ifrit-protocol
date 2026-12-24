@@ -1,6 +1,6 @@
 """An element's shape, and the steps that paint it.
 
-Every badge is one element. Its shadow, fill and border follow its
+Every badge is one element. Its shadow, background and border follow its
 outline, which is its box until it declares a shape, and its painting is
 a list of steps that a badge states for itself where it wants another.
 
@@ -17,7 +17,7 @@ CLAY, BONE, SLATE = "#c8743a", "#f1ead9", "#2a2f3a"
 SHADOW = Shadow(0, 9, 14, color="#000000d0")
 ROUND = Path.circle(0, 0, 1)
 BADGE = dict(width=150, height=150, align_items="center", justify_content="center",
-             fill=CLAY, border_width=5, border_color=BONE, box_shadow=SHADOW,
+             background=CLAY, border_width=5, border_color=BONE, box_shadow=SHADOW,
              color=BONE, font_size=58, font_weight=700)
 
 
@@ -45,7 +45,8 @@ def badge(caption: str, element):
 @sketch(size=(1140, 330))
 class Shapes:
     def setup(self):
-        self.tree = Tree(*self.context.size, padding=(40, 45), gap=26, fill="#14161b", color=BONE, font_family=kit.SANS)
+        self.tree = Tree(*self.context.size, padding=(40, 45), gap=26, background="#14161b", color=BONE,
+                         font_family=kit.SANS)
 
     def draw(self):
         self.tree.render([

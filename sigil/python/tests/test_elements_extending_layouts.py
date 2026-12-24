@@ -31,7 +31,7 @@ def painted(tree):
 
 @pytest.mark.parametrize("answers", [lambda root: [None], lambda root: 3, lambda root: [root, "a"]])
 def test_an_arrange_that_answers_what_is_no_placed_element_is_refused_naming_the_layout_and_is_asked_again(answers):
-    described = [box(key="a", fill="#ff0000"), box(key="b", fill="#00ff00")]
+    described = [box(key="a", background="#ff0000"), box(key="b", background="#00ff00")]
     layout = Placing(answers=answers)
     tree = Tree(60, 60, layout=layout)
     tree.render(described)
@@ -52,7 +52,7 @@ def test_an_arrange_that_answers_what_is_no_placed_element_is_refused_naming_the
     (Place(0, 0, 5, 5, border=(1, 1)), ValueError), (Place(0, 0, 5, 5, padding=(0, 0, math.nan, 0)), ValueError)])
 @pytest.mark.parametrize("answers", [None, lambda root: root.children])
 def test_a_place_that_is_not_one_of_finite_numbers_is_refused_naming_the_layout_and_the_element(place, error, answers):
-    described = [box(key="a"), box(key="b", fill="#00ff00"), box(key="c")]
+    described = [box(key="a"), box(key="b", background="#00ff00"), box(key="c")]
     layout = Placing({"a": Place(1, 2, 3, 4), "b": place, "c": Place(5, 6, 7, 8)}, answers)
     tree = Tree(60, 60, layout=layout)
     tree.render(described)
@@ -81,15 +81,15 @@ def test_what_an_arrange_placed_before_it_raised_stands_there_once_it_has_arrang
 
     layout = Changed({"a": Place(1, 1, 5, 5)})
     tree = Tree(60, 60, layout=layout)
-    tree.render([box(key="a", fill="#ff0000")])
+    tree.render([box(key="a", background="#ff0000")])
     tree.paint()
     layout.places["a"] = Place(20, 20, 5, 5)
-    tree.render([box(key="a", fill="#00ff00")])
+    tree.render([box(key="a", background="#00ff00")])
     with pytest.raises(RuntimeError):
         tree.bounds("a")
     assert tree.bounds("a") == (20, 20, 5, 5)
     fresh = Tree(60, 60, layout=Placing(layout.places))
-    fresh.render([box(key="a", fill="#00ff00")])
+    fresh.render([box(key="a", background="#00ff00")])
     assert painted(tree) == painted(fresh)
 
 
@@ -126,7 +126,7 @@ def test_a_tree_that_draws_its_own_picture_is_refused_as_one_that_shows_itself_a
             tree.paint()
         fresh = Tree(100, 50)
         for each in (tree, fresh):
-            each.render(box(width=10, height=10, fill="#ff0000"))
+            each.render(box(width=10, height=10, background="#ff0000"))
         assert painted(tree) == painted(fresh)
     # A picture of another tree is drawn like any other.
     tree.render(canvas(lambda graphics: graphics.draw(fresh.paint()), width=10, height=10))
@@ -244,7 +244,8 @@ def test_text_runs_round_an_outline_that_is_another_by_any_of_what_makes_it(inst
 def test_a_change_of_paint_beside_an_outline_in_ems_that_text_runs_round_arranges_nothing(instrument):
     tree = Tree(200, 200, font_family=instrument, font_size=10)
     for fill in ("red", "blue", "green"):
-        tree.render(box(box(float="left", width=40, height=40, shape_outside="border-box", border_radius="1em", fill=fill),
+        tree.render(box(box(float="left", width=40, height=40, shape_outside="border-box", border_radius="1em",
+                            background=fill),
                         text("aaa " * 30)))
         tree.lay_out()
     assert tree.counts.arranged == 1
@@ -280,7 +281,8 @@ def test_an_element_leaves_out_of_the_flow_under_a_layout_that_has_a_position_an
                 across += stated.span
 
     def described(keys):
-        return [box(key=key, fill="#ff0000", transition="1s linear", ending_style=dict(position="absolute", opacity=0))
+        return [box(key=key, background="#ff0000", transition="1s linear",
+                    ending_style=dict(position="absolute", opacity=0))
                 for key in keys]
 
     tree = Tree(200, 200, layout=Shelf())
@@ -359,8 +361,8 @@ def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_
 
 
 def test_a_layout_with_a_setting_every_element_takes_for_itself_is_refused_by_the_tree_naming_both():
-    for name in ("rotate", "fill", "opacity", "font_size", "color", "key", "paint", "content", "classes", "stylesheet",
-                 "layout",
+    for name in ("rotate", "background", "opacity", "font_size", "color", "key", "paint", "content", "classes",
+                 "stylesheet", "layout",
                  "options", "border", "border_left", "border_color", "outline", "transition", "starting_style"):
         class Fan(Placing):
             Settings = make_dataclass("Settings", [(name, object, None), ("span", float, 1.0)], frozen=True)
@@ -502,7 +504,7 @@ def test_a_layout_reads_an_elements_settings_again_only_where_one_of_them_is_ano
     tree.render(box(key="box", across=5))
     placed = tree.find("box")
     asked.clear()
-    placed.set(fill="#ff0000")
+    placed.set(background="#ff0000")
     placed.set(across=5, opacity=0.5)
     assert (asked, placed.bounds) == ([], (5, 0, 10, 10))
     placed.set(across=20)

@@ -15,7 +15,7 @@ Filters are mixed where the two lists run the same functions in the same
 order, the shorter filled up with functions that change nothing.
 
 A value an element does not state is mixed as the one it then has: an
-``opacity`` as 1, a ``fill`` as transparent. An easing may carry a value
+``opacity`` as 1, a ``background`` as transparent. An easing may carry a value
 past either end, and one with a range is held in it. A count, such as
 ``column_count``, passes through whole numbers.
 
@@ -46,7 +46,7 @@ _CENTRE = ((0.5, True), (0.5, True))
 _NOTHING = (0.0, 0.0, 0.0, 0.0)
 
 # The declarations whose value is a colour, or one for each side.
-_COLOURS = frozenset({"fill", "color", "outline_color", "border_color", "border_top_color", "border_right_color",
+_COLOURS = frozenset({"background", "color", "outline_color", "border_color", "border_top_color", "border_right_color",
                       "border_bottom_color", "border_left_color"})
 
 # What an element that states none of these has.
@@ -56,7 +56,7 @@ _UNSTATED = {
     "scale_y": 1.0, "skew_x": 0.0, "skew_y": 0.0, "transform_origin": _CENTRE,
     "offset_distance": (0.0, False), "offset_rotate": (True, 0.0), "filter": (), "backdrop_filter": (),
     "object_position": _CENTRE,
-    "fill": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
+    "background": _NOTHING, "border_color": CURRENT, "outline_color": CURRENT, "outline_offset": 0.0,
     "letter_spacing": 0.0, "word_spacing": 0.0, "font_weight": 400.0, "font_stretch": 1.0,
     "stroke_width": 1.0, "stroke_dashoffset": 0.0, "stroke_start": 0.0, "stroke_end": 1.0,
     "margin": "0px", "padding": "0px", "border_width": "0px", "gap": "0px", "row_gap": "0px", "column_gap": "0px",
@@ -99,7 +99,7 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
     start, end = (_unstated(name) if value is None else value for value in (start, end))
     if start is None or end is None:
         return None
-    if name == "fill" and (several(start) or several(end)):
+    if name == "background" and (several(start) or several(end)):
         if not (several(start) and several(end) and len(start) == len(end)):
             return None
         return _together([_colours(one, other, inks) for one, other in zip(start, end)])

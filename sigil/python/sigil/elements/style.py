@@ -69,7 +69,8 @@ __all__ = ["BOX", "GROUP", "INHERITED", "PAINT", "READ", "SETTING", "TAKEN", "TE
 #: with and how its fills blend, its border's colours and styles, how its corners are rounded or cut, the
 #: shadows it casts, the strokes along its edge and the outline round it,
 #: and the shape all of those follow in place of the box.
-BOX = frozenset({"fill", "fill_blend", "border_radius", "corner_shape", "box_shadow", "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
+BOX = frozenset({"background", "background_blend_mode", "border_radius", "corner_shape", "box_shadow",
+                 "shape"}) | border.NAMES | border.OUTLINE | stroke.NAMES
 
 #: The declarations that say how an element and everything in it meet what
 #: is beneath them, as one group: faded, blended, blurred, filtered, masked.
@@ -351,8 +352,8 @@ def _blends(name: str, value) -> tuple[str, ...]:
 #: reader is given the name and the value as written, and answers the
 #: value painting takes.
 READ = {
-    "fill": ink.fills,
-    "fill_blend": _blends,
+    "background": ink.fills,
+    "background_blend_mode": _blends,
     "color": ink.read,
     **{name: border.style if name.endswith("_style") else border.color for name in border.NAMES},
     "outline_color": ink.read,

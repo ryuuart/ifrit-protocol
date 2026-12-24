@@ -77,23 +77,23 @@ class PaintShelf:
         self.sheet = kit.stage(
             kit.section("MOVE THE FOCUS, KEEP THE EDGE", kit.comparison(
                 cell("RADIAL REFERENCE", "Gradient.radial(x, y, 92, ember)",
-                     "The hot spot and the outer circle share a centre.", fill=radial()),
+                     "The hot spot and the outer circle share a centre.", background=radial()),
                 cell("FOCUS · LEFT", "…, focus=(x - 44, y - 26.4)",
-                     "Move the focus while keeping the outer circle fixed.", fill=radial(-FOCUS, -0.6 * FOCUS)),
+                     "Move the focus while keeping the outer circle fixed.", background=radial(-FOCUS, -0.6 * FOCUS)),
                 cell("FOCUS · RIGHT", "…, focus=(x + 57.2, y + 35.2)",
-                     "Move the focus across the same fixed circle.", fill=radial(1.3 * FOCUS, 0.8 * FOCUS)),
+                     "Move the focus across the same fixed circle.", background=radial(1.3 * FOCUS, 0.8 * FOCUS)),
             ), note="Read the outer circle as well as the bright centre."),
             row(
                 kit.section("AN ANGULAR WINDOW", kit.comparison(
                     cell("FULL TURN", "Gradient.sweep(x, y, 0, tau, wheel)", "The colour ramp completes a full turn.",
-                         fill=sweep()),
+                         background=sweep()),
                     cell("CLAMPED WINDOW", "sweep(x, y, radians(45), radians(315), wheel)",
-                         "Angles outside 45°–315° clamp to the nearest stop.", fill=sweep(*WINDOW)),
+                         "Angles outside 45°–315° clamp to the nearest stop.", background=sweep(*WINDOW)),
                 ), width=2 * CELL + 18),
                 kit.section("THE SKETCH'S OWN PIXELS", cell(
                     "REPEATED RASTER", "Image.from_rgba8(120, 90, pixels).pattern()",
                     "Drawn once, and laid again and again.",
-                    fill=raster().pattern()), width=CELL),
+                    background=raster().pattern()), width=CELL),
                 gap=18,
             ),
             text("An image holds its own copy of the pixels it was made from: showing new ones takes another image.",

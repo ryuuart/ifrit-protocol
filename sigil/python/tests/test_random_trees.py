@@ -21,10 +21,10 @@ FILLS = ["#203040", "#80202099", "#2080201a", "#c0c0f033", "#ffcc0080", linear("
 INKS = ["#e0e0e0", "#10101080", "#ff8800", "currentcolor", var("accent"), var("word", "#ff00ff")]
 VARIABLES = [{"accent": "#40c0a0"}, {"accent": "#c04080", "gutter": 6}, {"accent": None, "gutter": "0.5em"},
              {"accent": var("word", "#2060c0"), "word": "#f0e060"}, {"word": var("accent"), "faded": 0.6}, {}]
-STYLESHEETS = [[rule(".lit", fill="#405060", border_color="#c0d0e0"), rule("text", color="#e0e0e0")],
-          [rule(".lit", fill="#a0506080", font_size="1.2em"), rule(".dim", opacity=0.5)],
-          [rule(".lit", fill=None, border_color=None), rule(".dim.lit", fill=var("accent"), color=None)],
-          [rule(".dim", variables={"accent": "#e0c040"}, fill="currentcolor"), rule("text", color=None),
+STYLESHEETS = [[rule(".lit", background="#405060", border_color="#c0d0e0"), rule("text", color="#e0e0e0")],
+          [rule(".lit", background="#a0506080", font_size="1.2em"), rule(".dim", opacity=0.5)],
+          [rule(".lit", background=None, border_color=None), rule(".dim.lit", background=var("accent"), color=None)],
+          [rule(".dim", variables={"accent": "#e0c040"}, background="currentcolor"), rule("text", color=None),
            rule("text.lit", color="currentcolor")]]
 MOVES = [None, None, lambda piece: glyphs.Move((0, 3 * piece.index % 5), opacity=0.8 if piece.index == 2 else 1.0),
          lambda piece: dict(move=glyphs.Move(rotate="9deg"), tint="#80ff80") if piece.index % 2 else None]
@@ -87,8 +87,9 @@ class Description:
         Stacked: {"tall": [12, 40, 60, 90.5], "border_left_style": ["none", "dotted", "double"],
                   "display": ["none"]},
     }
-    PAINT = {"overflow": ["hidden"], "z_index": [1, -1, 2], "fill": FILLS,
-             "fill_blend": ["multiply", ["screen", "normal"], "difference, multiply"], "variables": VARIABLES,
+    PAINT = {"overflow": ["hidden"], "z_index": [1, -1, 2], "background": FILLS,
+             "background_blend_mode": ["multiply", ["screen", "normal"], "difference, multiply"],
+             "variables": VARIABLES,
              "border_color": ["#808080", "#ffff0080", "currentcolor", ("#ff0000", "#00ff00"), var("accent")],
              "border_left_color": ["#00ffff", var("word")], "border_style": ["solid", "dashed solid"],
              "border_radius": [3, "0.5em", (2, 4)],
@@ -137,7 +138,7 @@ class Description:
         if kind == "text":
             found.shows, found.move = pick.choice(WORDS), pick.choice(MOVES)
         elif kind in ("box", "row"):
-            found.declared.setdefault("fill", pick.choice(FILLS))
+            found.declared.setdefault("background", pick.choice(FILLS))
             found.held = [self.node(depth + 1) for _ in range(pick.randrange(0, 4))]
         return found
 
@@ -201,8 +202,8 @@ class Description:
             # Most changes are to one element for a while, beside which the others stand still.
             key = self.restless if chance < 0.7 else self.key()
             if chance < 0.8:
-                stated = self.restated(["fill", "color", "opacity", "border_color", "border_left_color", "fill_blend",
-                                        "variables", "translate_x"], None)
+                stated = self.restated(["background", "color", "opacity", "border_color", "border_left_color",
+                                        "background_blend_mode", "variables", "translate_x"], None)
                 if self.layout is BoxLayout and pick.random() < 0.3:
                     stated = self.restated(self.OVERLAPPING, None)
                 action = lambda tree: tree.find(key).set(**stated)
@@ -224,7 +225,7 @@ class Description:
 
     def tree(self, family):
         """A new tree, given the description and everything done since."""
-        made = Tree(*self.size, layout=self.layout(), font_family=family, font_size=10, fill="#101820",
+        made = Tree(*self.size, layout=self.layout(), font_family=family, font_size=10, background="#101820",
                     stylesheet=STYLESHEETS[0])
         self.describe(made)
         for action in self.done:

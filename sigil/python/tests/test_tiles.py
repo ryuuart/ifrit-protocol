@@ -137,7 +137,7 @@ def test_a_tile_looks_the_same_at_any_scale_and_against_the_box_it_fills(needs_d
     assert abs(halved - coarse).mean() < 3
     tree = Tree(WIDTH, HEIGHT)
     tree.render(box(width=40, height=40, margin=(0, 0, 0, 20),
-                    fill=lambda width, height: tile(leaf(), repeat="space", room=(width, height))))
+                    background=lambda width, height: tile(leaf(), repeat="space", room=(width, height))))
     row = drawn(tree)[3]
     assert starts(row) == [20, 44] and row[60:, 3].max() == 0
 

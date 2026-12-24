@@ -70,6 +70,6 @@ class P5MixedForms:
             box(text("a card the tree keeps"),
                 text(f"frame {self.context.clock.frame + 1}", font_size=12),
                 position="absolute", left=210, top=360, width=300, height=80, padding=14, gap=4,
-                border_radius=12, fill=(0.16, 0.20, 0.34, 0.92), font_size=15),
+                border_radius=12, background=(0.16, 0.20, 0.34, 0.92), font_size=15),
         ])
         return stack(solid(GROUND), previous().faded(40 / 255, GROUND), self.tree)

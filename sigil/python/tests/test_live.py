@@ -150,7 +150,8 @@ DESCRIBED = """
     @sketch(size=({side}, 10))
     class Described:
         def {method}(self):
-            return box(box(key="card", width={width}, flex_grow=1, fill="{ink}"), fill="#000000")
+            return box(box(key="card", width={width}, flex_grow=1,
+                       background="{ink}"), background="#000000")
 """
 
 

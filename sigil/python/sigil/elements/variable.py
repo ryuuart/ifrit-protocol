@@ -4,7 +4,7 @@ An element or a rule states ``variables``, a dictionary of names and
 values, and a declaration of that element or of anything in it takes one
 by :func:`var` wherever it takes a value::
 
-    box(row(box(width=12, height=12, fill=var("accent")), text("Signal", color=var("accent"))),
+    box(row(box(width=12, height=12, background=var("accent")), text("Signal", color=var("accent"))),
         variables=dict(accent="#61d9cc", gutter=12), padding=var("gutter"))
 
 As in CSS a variable is inherited, one stated nearer stands over the same
@@ -63,8 +63,8 @@ def var(name: str, fallback=None) -> Var:
     """The value of the variable ``name`` where a declaration takes it, or ``fallback`` where no element states one.
 
     It is written where a declaration's value is, or a part of a list or a
-    dictionary that is one: ``fill=var("accent", "#58a6ff")``, ``padding=(var("gutter"), 8)``.
-    The fallback may be a variable too.
+    dictionary that is one: ``background=var("accent", "#58a6ff")``,
+    ``padding=(var("gutter"), 8)``. The fallback may be a variable too.
     """
     return Var(name, fallback)
 
