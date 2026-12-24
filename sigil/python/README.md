@@ -2085,7 +2085,9 @@ from sigil.world import World, facing, scene, sheet, sphere, sun
   `inner_cone_angle` and gone at its `outer_cone_angle`, half the width of
   each cone, in radians or as `"22deg"`: an inner one of 0 is soft from the
   middle on, one as wide as the outer a hard edge, and one not stated four
-  fifths of the outer
+  fifths of the outer. An amount of light under 0 or that is no number, a
+  place that is not three finite numbers and a colour that is none are refused
+  where the light is made
 - cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
   `sigil.world.facing(height)` stands where that many units fill the frame.
   What is nearer than `near` is not seen. With a perspective nothing past
@@ -2271,7 +2273,8 @@ An environment takes the place of the ambient light, so one given beside
 `background` too, the same panorama is seen where no object is, through the
 `exposure` and the `tonemap` as its reflections are. A panorama given as the
 `background` alone is refused, and so is one that is not the scene's
-`environment`. A camera with no perspective looks one way everywhere, and
+`environment`: two compositions that look alike are two panoramas, so make
+one and hand it to both. A camera with no perspective looks one way everywhere, and
 sees a panorama as one flat colour.
 
 `sketches/area_lights.py` shows a rectangle, a lamp with a radius, a sky over

@@ -314,7 +314,7 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.
 - Opaque surfaces that lie in one plane are seen in the order the renderer
-  holds them in, which is not the scene's: one that is painted anew may come
+  holds them in, which is not always the scene's: one that is painted anew may come
   to lie over another or under it, and stay there, and a world that has just
   been made shows it otherwise. A kept world was meant to show what a new one
   does. A test should assert that of three overlapping sheets in one plane,
