@@ -4434,6 +4434,13 @@ with what is published on the machine now.
   that a span refuses to be written to, and that a list given as content
   and edited leaves what both trees show unchanged. Until then make
   another span, and give such a kind a new list or a tuple.
+- A signal in a `span` is followed where a text shows the span, and nowhere
+  else: a kind of a sketch's own given `content=[span(level)]`, or
+  `labels=[span(level)]` for a name it declares, is handed the span with the
+  signal in it, and nothing is said. It was meant to find plain values there
+  as everywhere. A test should assert that such a kind reads the present
+  value and is painted again when it changes. Until then give it one computed
+  of the whole list: `content=computed(lambda: [span(level())])`.
 - The fills of `sigil.fills` are drawn for no element, so they have no ink to
   take and refuse `"currentcolor"`.
 - What Python counts equal is one value to a tree, so `True` given where
