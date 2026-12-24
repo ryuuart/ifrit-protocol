@@ -1,0 +1,44 @@
+{
+  "clock": "T+ 0y, 0d, 00:05:10",
+  "clock icons": ["◉", "▮▮", "▼", "◍", "◈"],
+  "toolbar": ["◉", "◆", "▤", "✱", "▲", "◍"],
+  "vessel": {
+    "name": "Kerbal X",
+    "tab": "Info",
+    "heading": "Vessel classification",
+    "ship": {"Ship:": "Rocket", "Partcount:": "71", "Total mass:": "130.54 t"},
+    "sections": {
+      "": {"Sphere of influence": "Kerbin", "Situation": "ORBITING", "Flight time": "T+ 00:05:10"},
+      "Orbital Characteristics": {
+        "Velocity": "2276.9 m/s",
+        "Altitude": "90,834 m",
+        "Apoapsis": "213,904 m",
+        "Periapsis": "88,012 m",
+        "Inclination": "6.4 °"
+      },
+      "Craft Stats": {"Max. Acceleration": "21.4 m/s²", "Thrust / Weight": "1.63"}
+    }
+  },
+  "altimeter": {"digits": "002113", "suffix": "K", "tape": "ATMOSPHERE", "depth": 0.76, "vertical speed": 0.43},
+  "navball": {
+    "mode": "Orbit", "speed": "1140.0m/s", "heading": "280°",
+    "yaw": 1.74, "pitch": 0.14, "roll": 0.03,
+    "throttle": 0.67, "g force": 0.43,
+    "bands": [
+      [150, 210, "#23282b"], [143, 151, "#c0392b"], [210, 216, "#2e7d32"],
+      [-30, 30, "#23282b"], [-38, -29, "#c0392b"], [30, 37, "#2e7d32"]
+    ],
+    "words": [
+      ["THROTTLE", "50%", "right", 8.5, 3], ["G FORCE", "0%", "left", 8.5, 3],
+      ["100", "42.5%", "auto", 7, -8], ["0", "57.5%", "auto", 7, -8],
+      ["+15", "7.5%", "auto", 7, -8], ["0", "92.5%", "auto", 7, -8]
+    ]
+  },
+  "burn": {"change": "164.9", "lines": ["Est. Burn: 40s", "Node in T + 44m, 20s"]},
+  "stages": [
+    {"number": 0, "parts": [["▤", 4, null]]},
+    {"number": 1, "parts": [["▥", 4, 1.0], ["▥", 3, 0.76], ["▥", 2, 0.51], ["▥", 1, 0.27]]}
+  ],
+  "stage": {"digits": "001", "roll": 0.54, "yaw": 0.77},
+  "crew": "Bill Kerman"
+}
