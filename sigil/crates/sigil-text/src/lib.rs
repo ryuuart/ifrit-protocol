@@ -38,6 +38,7 @@ mod mojikumi;
 mod narrowing;
 mod outline;
 mod paragraph;
+mod pieces;
 mod place;
 mod raising;
 mod registered;

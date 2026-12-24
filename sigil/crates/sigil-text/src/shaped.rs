@@ -27,8 +27,8 @@ use crate::adjust::Adjustments;
 use crate::annotation::ruby::{Base, Reading};
 use crate::initial::Initial;
 use crate::paragraph::Ink;
+use crate::pieces::{Piece, pieces};
 use crate::rewriting::Rewritten;
-use crate::wrap::{Piece, pieces};
 use crate::{Align, Direction, Flow, FontStyle, Fonts, InlineBox, Layout, LineHeight, Paragraph, Partial, Span, Style, TabSize, TextDecorationThickness, TextJustify, TextUnderlineOffset, VerticalAlign};
 
 /// How much the texts that lie idle in one [`Fonts`] may weigh together, in
