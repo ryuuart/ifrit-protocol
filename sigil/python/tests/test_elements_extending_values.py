@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import pytest
 
-from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box, var
+from sigil.elements import PAINT, Element, Kind, Layout, Place, Tree, box, text, var
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,3 +207,47 @@ def test_a_dictionary_that_takes_a_variable_follows_it_where_the_element_is_not_
     for accent in ("#ff0000", "#00ff00"):
         tree.render(box(Element(dial, key="a", marks=dict(low=var("accent"))), variables=dict(accent=accent)))
         assert tree.find("a").own["marks"]["low"] == accent
+
+
+def test_a_kind_that_shares_its_name_with_text_is_laid_out_as_any_other():
+    def laid_out(name):
+        kind = of_kind()
+        kind.name = name
+        tree = Tree(100, 60, size=10)
+        for width in (20, 30):
+            tree.render(box(box(float="left", width=width, height=40), Element(kind, key="own", gap=width),
+                            text("words", key="words")))
+            tree.paint()
+        with pytest.raises(TypeError, match=f"on a {name} under BoxLayout: 'column_count' says how a text is set"):
+            Tree(100, 60).render(box(Element(kind, column_count=2)))
+        return tree.bounds("own"), tree.bounds("words")
+
+    assert laid_out("text") == laid_out("track")
+
+
+def test_a_paint_step_with_a_number_that_moves_is_carried_by_a_kind_that_declares_the_number():
+    seen = []
+
+    def needle(graphics, placed):
+        seen.append(placed.own["level"])
+
+    kind = of_kind("level")
+    tree = Tree(100, 40)
+    for start, level in ((0.0, 8.0), (2.0, 4.0)):
+        tree.render(Element(kind, key="dial", level=level, paint=needle, transition="level 1s linear",
+                            starting_style=dict(level=0)))
+        for time in (0.0, 0.5, 1.0):
+            tree.update(start + time)
+            tree.paint()
+    assert seen == [0.0, 4.0, 8.0, 8.0, 6.0, 4.0]
+
+
+def test_a_variable_changes_at_once_and_the_declaration_that_takes_it_moves():
+    tree = Tree(100, 40)
+    for level in (0.0, 1.0):
+        tree.render(box(box(key="a", opacity=var("level"), transition="1s linear"),
+                        variables=dict(level=level), transition="variables 1s"))
+        tree.update(0.0)
+    tree.update(0.5)
+    placed = tree.find("a")
+    assert (placed.own["opacity"], placed.inherited["variables"]["level"]) == (0.5, 1.0)

@@ -21,6 +21,7 @@ from __future__ import annotations
 from sigil import _length as lengths
 from . import border, ink
 from . import standoff
+from .kind import TEXT
 
 __all__ = ["COLUMNS", "NAMES", "WRAPS", "read"]
 
@@ -49,7 +50,7 @@ def read(name: str, value, kind, em: float, rem: float):
     rem in the value are times. A value that is CSS's initial one is read
     as ``None``, as if it were not stated.
     """
-    if name in _TEXT_ONLY and kind.name != "text":
+    if name in _TEXT_ONLY and kind is not TEXT:
         raise TypeError(f"'{name}' says how a text is set, and is stated on the text itself")
     if name in _KEYWORDS:
         names = _KEYWORDS[name]

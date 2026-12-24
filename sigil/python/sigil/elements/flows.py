@@ -23,6 +23,7 @@ from .columns import Area
 from .containing import _position
 from .floats import Floats, side
 from .flowing import COLUMNS
+from .kind import TEXT
 from .thread import AREAS, SETTINGS, THREAD, Left, Thread, inner
 
 __all__ = ["Flows"]
@@ -98,7 +99,7 @@ class Flows:
         if (self._flowing or self._floats) and _differ(_ORDERING, before, settings):
             self._unordered.update(each for each in (placed, placed.parent) if each is not None)
             moved = True
-        if before is not None and placed.element.kind.name == "text" and _differ(_SET, before, settings):
+        if before is not None and placed.element.kind is TEXT and _differ(_SET, before, settings):
             self._anew(placed)
             for thread in self._threads.values():
                 if thread.source is placed:
@@ -334,9 +335,8 @@ def _texts(placed, beside: bool) -> list:
     ``beside`` leaves out those a float before the element does not reach:
     in a box that is laid out apart, which is any but a plain block.
     """
-    kind = placed.element.kind
-    if kind.name == "text":
-        return [] if kind.vertical(placed) else [placed]
+    if placed.element.kind is TEXT:
+        return [] if TEXT.vertical(placed) else [placed]
     if beside and (placed.settings.display not in (None, "block") or _position(placed) in ("absolute", "fixed")):
         return []
     return [text for child in placed.children if not (beside and side(child)) for text in _texts(child, beside)]
