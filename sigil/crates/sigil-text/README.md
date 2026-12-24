@@ -8,8 +8,8 @@ picture records, and that keeps what Parley found within an author's
 reach: every glyph, the cluster and the word it belongs to, its outline,
 and where each line may go. Beside the adapter the crate has a caller's own
 rules for the ends of a line, a `Kinsoku`, and what it asks of Unicode
-itself: where text standing in a column may break and what is one character
-of it. The places a word may be hyphenated are the `hyphenation` crate's.
+itself: where text standing in a column may break, what is one character
+of it, and what a letter's capital is. The places a word may be hyphenated are the `hyphenation` crate's.
 
 - **`Fonts`** is the fonts installed on this machine, searched when it
   is made, and those an author registers. `families` lists them and `has`
@@ -268,6 +268,25 @@ default. A digit, `#` or `*` with U+FE0F and no keycap is text. A style's
 `font_variant_emoji` says the same of every such character that has no selector:
 `Text`, `Emoji`, or with `Unicode` what each is by default. An emoji written with
 several characters, as a flag or a family is, stays as it is.
+
+## The letters a text is set in
+
+A style's `text_transform` has the text set in other letters than it is
+written in, by the names of the CSS property: `TextCase::Uppercase`,
+`Lowercase` or `Capitalize`, which is the first letter of each word alone and
+leaves the rest as written, and beside it `full_width`, which sets every
+character that has a form as wide as a Han character in it, a space too, and
+`full_size_kana`, which sets a small kana as the whole one. The rules are those
+of the text's `lang`: a Turkish `i` keeps its dot as a capital, a Greek capital
+loses its accent, a Dutch `ij` is one letter, and a sigma at the end of a word
+is the one for there. A word is one of Unicode's, parted besides at a full stop
+and a colon, as in browsers.
+
+The text stays as its author wrote it. A span is over the bytes it was given,
+a word is transformed as one wherever a span within it ends, and what a layout
+says is said of the text as written: where `ß` is set as `SS` both glyphs are of
+its one byte and of one cluster. White space collapses before it, and an
+ellipsis is set as it is given.
 
 ## Outlines
 

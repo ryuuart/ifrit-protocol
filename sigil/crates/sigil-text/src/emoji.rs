@@ -58,7 +58,7 @@ fn takes_a_selector(before: Option<char>, character: char, after: Option<char>) 
 impl Paragraph {
     /// `written` with a selector after each character that the style of the
     /// text it stands for has shown one way or the other.
-    pub(crate) fn with_selectors(&self, written: Written) -> Written {
+    pub(crate) fn with_selectors(&self, written: &Written) -> Written {
         let whole = self.style.font_variant_emoji;
         let stated = stretches(
             &self.spans,
@@ -67,22 +67,22 @@ impl Paragraph {
             |partial| partial.font_variant_emoji.is_some(),
             |stated, _, partial: &Partial| *stated = partial.font_variant_emoji.unwrap_or(*stated),
         );
-        let mut selected = Written::default();
+        let mut selectors = Vec::new();
         let mut before = None;
-        let mut characters = written.characters(self.text.len()).peekable();
-        while let Some((at, character)) = characters.next() {
-            selected.keep(character, at);
+        let mut characters = written.text().char_indices().peekable();
+        while let Some((here, character)) = characters.next() {
             let after = characters.peek().map(|(_, after)| *after);
             if takes_a_selector(before, character, after) {
+                let at = written.authored(here, self.text.len());
                 let next = stated.partition_point(|(range, _)| range.end <= at);
                 let shown = stated.get(next).filter(|(range, _)| range.contains(&at)).map_or(whole, |(_, shown)| *shown);
                 if let Some(selector) = shown.selector(character) {
-                    selected.put(selector);
+                    selectors.push((here + character.len_utf8(), selector));
                 }
             }
             before = Some(character);
         }
-        selected
+        written.with(&selectors)
     }
 
     /// Whether a character of the text may be shown one way or the other by

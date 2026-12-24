@@ -1,5 +1,6 @@
 //! Text that is set otherwise than its author wrote it: with characters left
-//! out, as white space that collapses is, and others put in.
+//! out, as white space that collapses is, with others put in, and with others
+//! in the place of some, as capitals are of small letters.
 //!
 //! The paragraph that is set holds the text as it is set, with the spans and
 //! the boxes that go with it, and what the layout says of bytes, clusters and
@@ -14,54 +15,105 @@ use crate::{Layout, Paragraph, Span};
 #[derive(Debug, Default)]
 pub(crate) struct Written {
     text: String,
-    /// Where each stretch of characters that follow one another in both texts
-    /// starts in this one, and the bytes it has in the author's.
-    kept: Vec<(usize, Range<usize>)>,
+    /// What stands for some of the author's text, in the order of both.
+    kept: Vec<Stretch>,
+}
+
+/// A stretch of the text that is set, and what it stands for.
+#[derive(Clone, Debug)]
+struct Stretch {
+    /// The bytes it has in this text.
+    here: Range<usize>,
+    /// The bytes of the author's text it stands for.
+    own: Range<usize>,
+    /// Whether each byte stands for the one as far into those, and not all of
+    /// them for all of those.
+    each: bool,
 }
 
 impl Written {
     /// Writes `character`, which stands for the author's from the byte `at`.
     pub(crate) fn keep(&mut self, character: char, at: usize) {
-        let end = at + character.len_utf8();
-        match self.kept.last_mut() {
-            Some((start, own)) if own.end == at && *start + own.len() == self.text.len() => own.end = end,
-            _ => self.kept.push((self.text.len(), at..end)),
-        }
-        self.text.push(character);
+        self.stand(character.encode_utf8(&mut [0; 4]), at..at + character.len_utf8());
     }
 
-    /// Writes `character`, which stands for nothing of the author's.
-    pub(crate) fn put(&mut self, character: char) {
-        self.text.push(character);
+    /// Writes `text`, which stands for the bytes of the author's in `own`.
+    pub(crate) fn stand(&mut self, text: &str, own: Range<usize>) {
+        let here = self.text.len()..self.text.len() + text.len();
+        self.text.push_str(text);
+        let each = here.len() == own.len() && text.chars().nth(1).is_none();
+        self.add(Stretch { here, own, each });
+    }
+
+    fn add(&mut self, stretch: Stretch) {
+        match self.kept.last_mut() {
+            _ if stretch.here.is_empty() => {}
+            Some(last)
+                if last.each
+                    && stretch.each
+                    && (last.here.end, last.own.end) == (stretch.here.start, stretch.own.start) =>
+            {
+                (last.here.end, last.own.end) = (stretch.here.end, stretch.own.end);
+            }
+            _ => self.kept.push(stretch),
+        }
+    }
+
+    /// Writes what `other` has in the bytes of `part`, for what it stands for
+    /// there.
+    fn append(&mut self, other: &Self, part: Range<usize>) {
+        let start = self.text.len();
+        self.text.push_str(&other.text[part.clone()]);
+        let first = other.kept.partition_point(|stretch| stretch.here.end <= part.start);
+        for stretch in other.kept[first..].iter().take_while(|stretch| stretch.here.start < part.end) {
+            let (from, to) = (stretch.here.start.max(part.start), stretch.here.end.min(part.end));
+            let into = stretch.own.start + (from - stretch.here.start);
+            let own = if stretch.each { into..into + (to - from) } else { stretch.own.clone() };
+            self.add(Stretch { here: from - part.start + start..to - part.start + start, own, each: stretch.each });
+        }
     }
 
     /// The author's text as it is.
     fn whole(text: &str) -> Self {
-        Self { text: text.to_owned(), kept: vec![(0, 0..text.len())] }
+        Self { text: text.to_owned(), kept: vec![Stretch { here: 0..text.len(), own: 0..text.len(), each: true }] }
     }
 
-    /// The characters written so far, each with the byte of the author's text,
-    /// which is `length` long, that it stands for.
-    pub(crate) fn characters(&self, length: usize) -> impl Iterator<Item = (usize, char)> {
-        self.text.char_indices().map(move |(at, character)| (self.authored(at, length), character))
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// This text with one character more before each byte `at` names, in
+    /// order, which stands for nothing of the author's.
+    pub(crate) fn with(&self, at: &[(usize, char)]) -> Self {
+        let mut own = Self::default();
+        let mut from = 0;
+        for (at, character) in at {
+            own.append(self, from..*at);
+            own.text.push(*character);
+            from = *at;
+        }
+        own.append(self, from..self.text.len());
+        own
     }
 
     /// The byte of the author's text that the byte `at` of this one stands
     /// for, where the author's is `length` long.
-    fn authored(&self, at: usize, length: usize) -> usize {
-        let next = self.kept.partition_point(|(start, _)| *start <= at);
-        let following = self.kept.get(next).map_or(length, |(_, own)| own.start);
+    pub(crate) fn authored(&self, at: usize, length: usize) -> usize {
+        let next = self.kept.partition_point(|stretch| stretch.here.start <= at);
         match next.checked_sub(1).map(|index| &self.kept[index]) {
-            Some((start, own)) if at < start + own.len() => own.start + (at - start),
-            _ => following,
+            Some(stretch) if at < stretch.here.end && stretch.each => stretch.own.start + (at - stretch.here.start),
+            Some(stretch) if at < stretch.here.end => stretch.own.start,
+            _ => self.kept.get(next).map_or(length, |stretch| stretch.own.start),
         }
     }
 
     /// Where the byte `at` of the author's text is, or what follows it where
     /// it is left out.
     fn written(&self, at: usize) -> usize {
-        let index = self.kept.partition_point(|(_, own)| own.end <= at);
-        self.kept.get(index).map_or(self.text.len(), |(start, own)| start + at.saturating_sub(own.start))
+        let index = self.kept.partition_point(|stretch| stretch.own.end <= at);
+        self.kept.get(index).map_or(self.text.len(), |stretch| {
+            stretch.here.start + if stretch.each { at.saturating_sub(stretch.own.start) } else { 0 }
+        })
     }
 }
 
@@ -78,9 +130,14 @@ impl Paragraph {
     /// This paragraph as it is set, where that is otherwise than it is
     /// written. What is set so is set as it is written.
     pub(crate) fn rewritten(&self) -> Option<Rewritten> {
+        // White space collapses first, so that a space made as wide as a
+        // character stays, and what is put in for the font library is last.
         let mut written = self.collapsed();
+        if self.transforms() {
+            written = Some(self.transformed(&written.unwrap_or_else(|| Written::whole(&self.text))));
+        }
         if self.has_selectors() {
-            written = Some(self.with_selectors(written.unwrap_or_else(|| Written::whole(&self.text))));
+            written = Some(self.with_selectors(&written.unwrap_or_else(|| Written::whole(&self.text))));
         }
         let written = written?;
         if written.text == self.text {

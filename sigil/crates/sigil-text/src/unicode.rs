@@ -3,11 +3,13 @@
 //! stands in a vertical column, and whether one is white space or ends its
 //! line. Positions are byte offsets into the text.
 
+use std::ops::Range;
+
 use icu_properties::{CodePointMapData, CodePointSetData};
 use icu_properties::props::{EmojiPresentation, GeneralCategory, LineBreak, Script, VerticalOrientation};
 use icu_properties::script::ScriptWithExtensions;
-use icu_segmenter::options::LineBreakOptions;
-use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
+use icu_segmenter::options::{LineBreakOptions, WordBreakInvariantOptions};
+use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter, WordSegmenter};
 
 /// Every place in `text` a line may end, in order: the byte offset just
 /// past the last character the line would hold. The end of the text is the
@@ -32,6 +34,14 @@ pub(crate) fn line_breaks(text: &str) -> impl Iterator<Item = usize> + '_ {
 /// an emoji joined by zero-width joiners.
 pub(crate) fn grapheme_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
     GraphemeClusterSegmenter::new().segment_str(text)
+}
+
+/// The words of `text` and what stands between them, in order, each by its
+/// bytes. A script written without spaces is not parted into its words.
+pub(crate) fn words(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut from = 0;
+    let ends = WordSegmenter::new_for_non_complex_scripts(WordBreakInvariantOptions::default()).segment_str(text).skip(1);
+    ends.map(move |end| std::mem::replace(&mut from, end)..end)
 }
 
 /// How a character stands in a vertical column.

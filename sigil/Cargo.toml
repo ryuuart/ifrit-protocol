@@ -48,7 +48,11 @@ parley = { git = "https://github.com/ryuuart/parley", rev = "a380c24e7d44390d3f7
 skrifa = { version = "0.50", default-features = false, features = ["std"] }
 hyphenation = { version = "0.8.4", features = ["embed_all"] }
 # What Unicode says of a text before any font is involved: the properties of
-# a character, where a line may break and what is one cluster.
+# a character, where a line may break and what is one cluster; and its
+# capitals and its small letters by the rules of a language, which a locale
+# names.
+icu_casemap = { version = "2.4", features = ["compiled_data"] }
+icu_locale_core = "2.4"
 icu_properties = { version = "2.4", features = ["compiled_data"] }
 icu_segmenter = { version = "2.4", features = ["compiled_data"] }
 

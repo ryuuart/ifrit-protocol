@@ -208,8 +208,9 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         features,
         text_spacing_trim,
         font_variant_position,
-        // It is written into the text that is shaped.
+        // Both are written into the text that is shaped.
         font_variant_emoji: _,
+        text_transform: _,
         lang,
         line_break,
         word_break,
@@ -259,8 +260,9 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         features,
         text_spacing_trim,
         font_variant_position,
-        // It is written into the text that is shaped.
+        // Both are written into the text that is shaped.
         font_variant_emoji: _,
+        text_transform: _,
         lang,
         line_break,
         word_break,

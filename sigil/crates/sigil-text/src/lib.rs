@@ -44,6 +44,7 @@ mod standing;
 mod synthesis;
 #[cfg(test)]
 mod testing;
+mod transform;
 mod trim;
 mod tabs;
 mod unicode;
@@ -78,6 +79,7 @@ pub use shaped::ShapedParagraph;
 pub use smoothing::FontSmooth;
 pub use spacing::SpacingTrim;
 pub use standing::{TextCombineUpright, TextOrientation};
+pub use transform::{TextCase, TextTransform};
 pub use trim::{OverEdge, TextBoxEdge, TextBoxTrim, UnderEdge};
 pub use vertical::WritingMode;
 pub use synthesis::{FontStyle, FontSynthesis};
