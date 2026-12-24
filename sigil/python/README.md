@@ -4989,6 +4989,13 @@ with what is published on the machine now.
   as everywhere. A test should assert that such a kind reads the present
   value and is painted again when it changes. Until then give it one computed
   of the whole list: `content=computed(lambda: [span(level())])`.
+- `placed.set` states an element under what the elements around it last passed
+  down, though a signal one of them follows was written since. With
+  `variables={"size": size}` on a page where `size` held `"red"`, `size.set(20)`
+  and then `card.set(height=var("size"))` in one frame is refused, since "red"
+  is no height. It was meant to be taken, as both writes are right together. A
+  test should assert that after the two `tree.bounds("card")[3]` is 20. Until
+  then ask `tree.lay_out()` between the two.
 - The fills of `sigil.fills` are drawn for no element, so they have no
   `color` to take and refuse `"currentcolor"`.
 - What Python counts equal is one value to a tree, so `True` given where
