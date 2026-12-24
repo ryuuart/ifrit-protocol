@@ -391,7 +391,9 @@ a word is transformed as one wherever a span within it ends, and what a layout
 says is said of the text as written: where `ß` is set as `SS` both glyphs are of
 its one byte and of one cluster. They are two letters to be set, as in browsers,
 so spacing goes after each and a line justified between its letters opens between
-them. White space collapses before it, and an ellipsis is set as it is given.
+them. A line may end between them too where one may end between any two letters,
+and `Line::text` of either line then holds the one byte. White space collapses
+before it, and an ellipsis is set as it is given.
 
 ## The forms a face has
 

@@ -119,6 +119,17 @@ impl Written {
         }
     }
 
+    /// How far into the author's text, which is `length` long, what is before
+    /// the byte `at` of this one goes: to the end of a letter that is set as
+    /// several of which only some are before it.
+    fn authored_end(&self, at: usize, length: usize) -> usize {
+        let index = self.kept.partition_point(|stretch| stretch.here.end <= at);
+        match self.kept.get(index) {
+            Some(stretch) if stretch.here.start < at && !stretch.each => stretch.own.end,
+            _ => self.authored(at, length),
+        }
+    }
+
     /// Where the byte `at` of the author's text is, or what follows it where
     /// it is left out.
     fn written(&self, at: usize) -> usize {
@@ -199,6 +210,7 @@ impl Rewritten {
     /// `layout`, which is of the text as it is set, said of the author's.
     pub(crate) fn authored(&self, mut layout: Layout) -> Layout {
         let own = |at: usize| self.written.authored(at, self.text.len());
+        let own_end = |at: usize| self.written.authored_end(at, self.text.len());
         layout.units = match layout.units.asked() {
             None => Units::of(&self.text),
             Some(numbered) => Units::numbered(&self.text, self.numbered(numbered, layout.overflow)),
@@ -207,13 +219,13 @@ impl Rewritten {
             // What is left out before the first character that is set is of
             // the line that starts with it.
             let start = if line.text.start == 0 { 0 } else { own(line.text.start) };
-            line.text = start..own(line.text.end).max(start);
+            line.text = start..own_end(line.text.end).max(start);
         }
         for byte in layout.runs.iter_mut().flat_map(|run| &mut run.text) {
             *byte = own(*byte);
         }
         for annotation in &mut layout.annotations {
-            annotation.text = own(annotation.text.start)..own(annotation.text.end);
+            annotation.text = own(annotation.text.start)..own_end(annotation.text.end);
             for byte in annotation.runs.iter_mut().flat_map(|run| &mut run.text) {
                 *byte = own(*byte);
             }

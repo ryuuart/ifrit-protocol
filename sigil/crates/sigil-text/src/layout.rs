@@ -20,7 +20,8 @@ use crate::{Annotation, Decoration, DecorationLine, FontSmooth, PlacedBox, hyphe
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
-    /// The bytes of the paragraph's text this line holds.
+    /// The bytes of the paragraph's text this line holds, those of a letter
+    /// that is set as several of which it holds only some included.
     pub text: Range<usize>,
     /// Where the line's glyphs sit vertically, from the layout's top.
     pub baseline: f32,
@@ -120,8 +121,9 @@ pub struct Layout {
     pub annotations: Vec<Annotation>,
     /// Where the paragraph's boxes stand, for those in lines that are set.
     pub boxes: Vec<PlacedBox>,
-    /// The byte of the paragraph's text from which it is not set, for
-    /// want of room in its flow or of lines. `None` when all of it is.
+    /// The byte of the paragraph's text from which it is not set, for want of
+    /// room in its flow or of lines, or of room for its last line where it has an
+    /// ellipsis. `None` when all of it is.
     pub overflow: Option<usize>,
     /// Whether the lines are columns that read downward. A column's
     /// `left` and `width` are then where it stands and how thick it is,

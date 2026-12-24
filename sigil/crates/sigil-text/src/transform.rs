@@ -366,6 +366,20 @@ mod tests {
     }
 
     #[test]
+    fn a_line_that_ends_within_a_letter_set_as_two_holds_that_letter_and_so_does_the_next() {
+        let mut own = Paragraph { width: Some(8.0), ..paragraph("ßa", "", TextTransform::UPPERCASE) };
+        own.style.word_break = WordBreak::BreakAll;
+        let layout = own.layout(&mut fonts());
+        assert_eq!(layout.lines.iter().map(|line| line.text.clone()).collect::<Vec<_>>(), [0..2, 0..2, 2..3]);
+        for run in &layout.runs {
+            assert!(run.text.iter().all(|byte| layout.lines[run.line].text.contains(byte)), "{run:?}");
+        }
+        // Where a line ends before a letter it does not hold it.
+        let layout = Paragraph { width: Some(14.0), ..own }.layout(&mut fonts());
+        assert_eq!(layout.lines.iter().map(|line| line.text.clone()).collect::<Vec<_>>(), [0..2, 2..3]);
+    }
+
+    #[test]
     fn a_span_lands_on_its_letters_and_may_have_others_of_its_own() {
         let big = |range| Span { range, style: Partial { size: Some(20.0), ..Partial::default() } };
         let sizes = |own: &Paragraph| -> Vec<(f32, Vec<usize>)> {
