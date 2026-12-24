@@ -1,12 +1,14 @@
 """Extending elements where they are painted, laid out and shown: the steps, the box layout, and a tree in a frame."""
 
+import re
 from dataclasses import dataclass
 
 import pytest
 
+from conftest import pixels
 from sigil import Session, sketch
 from sigil.compositor import layer, shader, solid, stack
-from sigil.elements import BoxLayout, BoxSettings, Tree, box, rule, text
+from sigil.elements import BoxLayout, BoxSettings, Tree, box, linear, paint, rule, text
 from sigil.geometry import Transform
 
 PASSED_ON = "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv); }"
@@ -165,3 +167,59 @@ def test_a_box_layout_whose_settings_are_not_those_of_a_box_is_refused_where_it_
 
     with pytest.raises(TypeError, match="Bare.Settings leaves out settings of a box, .*extend BoxSettings"):
         Bare()
+
+
+# -- the steps an element is painted by ----------------------------------
+
+
+def test_a_step_reads_its_lengths_and_its_opacity_as_a_declaration_does():
+    def drawn(*steps, **declared):
+        tree = Tree(60, 60)
+        tree.render(box(width=40, height=40, paint=[paint.fill("#808080"), *steps], **declared))
+        return tree.paint().transcript()
+
+    red = paint.fill("#ff0000")
+    alike = [
+        (lambda width: paint.border("#ff0000", width), [3, "3px", "2.25pt", "medium"]),
+        (lambda blur: paint.layer(red, blur=blur), [4, "4px", "3pt"]),
+        (lambda depth: paint.bevel(depth=depth), [4, "4px", "3pt"]),
+        (lambda depth: paint.bevel(depth=depth), [-4, "-4px", "-3pt"]),
+        (lambda size: paint.bevel(size=size), [4, "4px", "3pt"]),
+        (lambda opacity: paint.layer(red, opacity=opacity), [1, 1.0, 7]),
+    ]
+    for step, written in alike:
+        assert len({drawn(step(value)) for value in written}) == 1, written
+        assert drawn(step(written[0])) != drawn(step(0.5))
+    # A border's colour is any its declaration takes, the element's ink among them.
+    assert drawn(paint.border("currentcolor", 3), ink="#ff0000") == drawn(paint.border("#ff0000", 3))
+
+
+@pytest.mark.parametrize("step, named", [
+    (lambda: paint.border("#ff000", 3), "'border_color' takes a colour or a paint, not '#ff000'"),
+    (lambda: paint.border(linear("red", "blue"), 3), "'border_color' takes a colour or a paint, not Linear"),
+    (lambda: paint.border("red", "wide"), "'wide' is not a length for 'border_width'"),
+    (lambda: paint.border("red", -1), "'border_width' takes a width of zero or more"),
+    (lambda: paint.border("red", True), "'border_width' takes a length"),
+    (lambda: paint.border("red", "1em"), "'1em' is not a length for 'border_width': an em or a rem"),
+    (lambda: paint.layer(paint.box, blur="soft"), "'soft' is not a length for 'blur'"),
+    (lambda: paint.layer(paint.box, blur=-1), "'blur' takes a blur of zero or more"),
+    (lambda: paint.layer(paint.box, blur="1em"), "'1em' is not a length for 'blur': an em or a rem"),
+    (lambda: paint.layer(paint.box, opacity="half"), "'opacity' takes a number, not 'half'"),
+    (lambda: paint.bevel(depth="deep"), "'deep' is not a length for 'depth'"),
+    (lambda: paint.bevel(size=-1), "'size' takes a length of zero or more"),
+    (lambda: paint.bevel(size=(1, 2)), "'size' takes a length"),
+    (lambda: paint.bevel(highlight="#ff000"), "'highlight' takes a colour, not '#ff000'"),
+    (lambda: paint.bevel(shadow=3), "'shadow' takes a colour, not 3"),
+])
+def test_what_a_step_cannot_paint_with_is_refused_where_it_is_written_by_the_name_it_was_given_by(step, named):
+    with pytest.raises((TypeError, ValueError), match=f"^{re.escape(named)}"):
+        step()
+
+
+def test_a_border_step_takes_its_style_and_its_shape_by_name_alone():
+    with pytest.raises(TypeError, match="positional argument"):
+        paint.border("red", 3, "dashed")
+    stepped, declared = Tree(40, 40), Tree(40, 40)
+    stepped.render(box(width=40, height=40, paint=paint.border("#ff0000", 6, style="double")))
+    declared.render(box(width=40, height=40, border_width=6, border_color="#ff0000", border_style="double"))
+    assert bytes(pixels(stepped).rgba8()) == bytes(pixels(declared).rgba8())

@@ -66,6 +66,7 @@ from sigil import _angle as angles
 from sigil import _laid as laying
 from sigil import _length as lengths
 from sigil import _native
+from sigil import color as colors
 from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, coefficients
 from . import clean, edging, effect, filtering, ink
@@ -503,19 +504,32 @@ def fill(paint, shape=None) -> Step:
     return step
 
 
-def border(color, width: float | None = None, shape=None, style: str = "solid") -> Step:
+def _units(name: str, value, takes: str | None = None) -> float:
+    """A length a step is given, in units; where ``takes`` says what it is, one of zero or more.
+
+    An em or a rem is times the type of the element that declares it, and
+    a step declares nothing, so one is refused.
+    """
+    amount = lengths.read(name, value, relative=False)
+    return amount if takes is None else lengths.ranged(name, amount, takes, value, least=0.0)
+
+
+def border(color, width: float | str | None = None, *, shape=None, style: str = "solid") -> Step:
     """A step that paints a border in ``color`` just inside the element's outline, in any style ``border_style`` has.
 
-    With no ``width`` the border is as wide on each side as layout made
-    it; a ``width`` is one width on every side, and takes no room in
-    layout. Given a ``shape`` the border runs inside that in the
-    element's box. Round a shape that is not the box a border is one
-    width on every side.
+    ``color`` is a colour or a paint, as ``border_color`` takes one. With
+    no ``width`` the border is as wide on each side as layout made it; a
+    ``width`` is one width on every side, in units, px or pt or by a name
+    such as ``"thin"``, and takes no room in layout. Given a ``shape`` the
+    border runs inside that in the element's box. Round a shape that is
+    not the box a border is one width on every side.
     """
+    color = ink.read("border_color", color)
+    if width is not None:
+        width = _units("border_width", borders.WIDTHS.get(width, width) if isinstance(width, str) else width,
+                       "a width of zero or more")
     if shape is not None:
         outlines.shape("shape", shape)
-    if width is not None and (isinstance(width, bool) or not isinstance(width, (int, float)) or width < 0):
-        raise TypeError(f"a border's width is a number of zero or more, not {width!r}")
     style = borders.style("border_top_style", style)
 
     def step(graphics: Graphics, placed) -> None:
@@ -581,7 +595,7 @@ def shadow(*cast: shadows.Shadow, shape=None) -> Step:
 _shadow = shadow
 
 
-def bevel(*, depth: float = 1.0, size: float = 2.0, azimuth: float | str = "225deg", highlight="#ffffffb3",
+def bevel(*, depth: float | str = 1.0, size: float | str = 2.0, azimuth: float | str = "225deg", highlight="#ffffffb3",
           shadow="#00000080", shape=None) -> Step:
     """A step that lights the edge of the element's outline from one side, as if it were raised.
 
@@ -589,19 +603,29 @@ def bevel(*, depth: float = 1.0, size: float = 2.0, azimuth: float | str = "225d
     edge toward the light is drawn in ``highlight`` and the one away from
     it in ``shadow``. The light comes from ``azimuth``, clockwise from the
     right, so ``"225deg"`` is the top left. ``depth`` is how far in each
-    is cast and ``size`` how far its edge fades, as a shadow's ``blur``.
+    is cast and ``size`` how far its edge fades, as a shadow's ``blur``,
+    both in units, px or pt.
     Nothing but the outline is read, so what the element holds has no
     edge of its own: :func:`sigil.filters.bevel` raises that too.
     """
     turned = angles.read("azimuth", azimuth)
+    depth, size = _units("depth", depth), _units("size", size, "a length of zero or more")
+    for name, color in (("highlight", highlight), ("shadow", shadow)):
+        try:
+            colors.rgba(color)
+        except (TypeError, ValueError) as problem:
+            raise type(problem)(f"'{name}' takes a colour, not {color!r}: {problem}") from None
     across, down = depth * math.cos(turned), depth * math.sin(turned)
     return _shadow(shadows.Shadow(across, down, size, color=shadow, inset=True),
                    shadows.Shadow(-across, -down, size, color=highlight, inset=True), shape=shape)
 
 
-def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float | None = None, clip=None) -> Step:
+def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float | str | None = None,
+          clip=None) -> Step:
     """A step that paints others apart, then composites them as one, each option that of :meth:`sigil.Graphics.layer`.
 
+    ``opacity`` and ``blur`` are as an element declares them: an opacity
+    is held to 0 to 1, and a blur is a length, in units, px or pt.
     ``blend`` is how they meet what the steps before painted. ``clip``
     cuts them: ``True`` to the element's outline, and a shape, as
     ``shape`` takes one, to that in the element's box.
@@ -611,7 +635,10 @@ def layer(*steps: Step, opacity: float = 1.0, blend: str = "normal", blur: float
             raise TypeError(f"a layer holds steps, each a function of a graphics and the placed element, not {one!r}")
     if clip is not None and clip is not True:
         outlines.shape("clip", clip)
-    # A layer takes the options there are: one it does not take is refused where it is written.
+    opacity = min(1.0, max(0.0, lengths.number("opacity", opacity)))
+    if blur is not None:
+        blur = _units("blur", blur, "a blur of zero or more")
+    # A layer blends the ways there are: another is refused where it is written.
     _native.Picture().push(opacity=opacity, blend=blend, blur=blur)
 
     def step(graphics: Graphics, placed) -> None:
@@ -694,7 +721,7 @@ def _border(graphics: Graphics, placed, colors: tuple, styles: tuple, width, sha
     _, _, across, down = placed.bounds
     if across <= 0 or down <= 0:
         return
-    widths = placed.border if width is None else (float(width),) * 4
+    widths = placed.border if width is None else (width,) * 4
     if max(widths) <= 0.0:
         return
     paints = tuple(placed.ink if color == ink.CURRENT else color for color in colors)
