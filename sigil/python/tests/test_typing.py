@@ -7,7 +7,6 @@ import json
 import os
 import pathlib
 import pkgutil
-import re
 import shutil
 import subprocess
 import sys
@@ -20,9 +19,10 @@ import pytest
 import sigil
 from sigil import _native
 
+from test_readme import programs
+
 PACKAGE = pathlib.Path(sigil.__file__).parent
 TYPED = pathlib.Path(__file__).with_name("typed.py")
-README = pathlib.Path(__file__).resolve().parents[1] / "README.md"
 
 #: What a class has whether or not its author wrote it. A constructor is not
 #: among them: a class of the module that has none cannot be made by calling it.
@@ -89,7 +89,10 @@ def test_a_class_of_the_native_module_is_a_class_in_its_stub():
 
 @pytest.fixture(scope="module")
 def reported(tmp_path_factory):
-    """What a type checker finds wrong with the guide's first sketch and with ``typed.py``, a list for each."""
+    """What a type checker finds wrong with the guide's programs it is to read and with ``typed.py``, a list for each file.
+
+    The guide's are its first sketch and every program that takes a name from ``sigil.signals``.
+    """
     scripts = os.pathsep.join([sysconfig.get_path("scripts"), os.environ.get("PATH", "")])
     pyright = shutil.which("pyright", path=scripts)
     if pyright is None:
@@ -98,24 +101,29 @@ def reported(tmp_path_factory):
     folder = tmp_path_factory.mktemp("typed")
     (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(PACKAGE.parent)]}))
     shutil.copy(TYPED, folder)
-    guide = re.search(r"^```python\n(.*?)^```", README.read_text(encoding="utf-8"), re.S | re.M)[1]
-    (folder / "guide.py").write_text(guide, encoding="utf-8")
+    first, *others = ((where, source) for where, source in programs() if where.startswith("python/README.md:"))
+    found = {"typed.py": []}
+    for where, source in [first, *(each for each in others if "from sigil.signals import" in each[1])]:
+        name = f"guide_{where.rpartition(':')[2]}.py"
+        (folder / name).write_text(source, encoding="utf-8")
+        found[name] = []
     ran = subprocess.run([pyright, "--pythonpath", sys.executable, "--outputjson"], cwd=folder, text=True,
                          capture_output=True, env={**os.environ, "PYRIGHT_PYTHON_IGNORE_WARNINGS": "1"})
     try:
         answer = json.loads(ran.stdout)
     except ValueError:
         pytest.fail(f"pyright did not run: {ran.stdout}{ran.stderr}")
-    assert answer["summary"]["filesAnalyzed"] == 2
-    found = {"guide.py": [], "typed.py": []}
+    assert answer["summary"]["filesAnalyzed"] == len(found) > 10
     for each in answer["generalDiagnostics"]:
         name = pathlib.Path(each["file"]).name
         found[name].append(f"{name}:{each['range']['start']['line'] + 1}: {each['message']}")
     return found
 
 
-def test_a_sketch_as_the_guide_writes_it_has_no_error_in_an_editor(reported):
-    assert not reported["guide.py"], "\n".join(reported["guide.py"])
+def test_the_guides_first_sketch_and_its_programs_with_signals_have_no_error_in_an_editor(reported):
+    # Each is named for the line of the guide its block begins on, and counts its own lines.
+    problems = [problem for name, found in reported.items() if name != "typed.py" for problem in found]
+    assert not problems, "\n".join(problems)
 
 
 def test_each_line_of_the_typed_file_has_the_type_it_states_or_is_refused_where_it_says_so(reported):

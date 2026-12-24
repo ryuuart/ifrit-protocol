@@ -9,6 +9,7 @@ checker does not refuse it.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable, Collection
 from math import sin
 from typing import Any, assert_type
@@ -134,6 +135,14 @@ assert_type(when(louder, lambda: text("Loud")), Computed[Computed[Any] | None])
 box(each(names, lambda name: text(name.upper())), each({"Red": 1}.items(), lambda item: text(item[0].upper(), item[1] + 1)))
 each(computed(lambda: range(3)), lambda index: box(width=index * 2), key=lambda index: index + 1)
 each(names, lambda name: text(name.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each({"Red": 1}, track)
+each({"Red": 1}.keys(), track)
+each({1: "Red"}.values(), track)
+each(computed(lambda: {"Red": 1}.items()), lambda item: text(item[0].upper(), item[1] + 1), key=lambda item: item[0])
+each(signal(deque(["Red"])), track)
+each(("Red", "Green"), track)
+each({"Red", "Green"}, track)  # pyright: ignore[reportArgumentType]
+each(signal({"Red", "Green"}), track)  # pyright: ignore[reportArgumentType]
 each(count, track)  # pyright: ignore[reportArgumentType]
 each(range(3), track)  # pyright: ignore[reportArgumentType]
 each(lambda: ["Red"], track)  # pyright: ignore[reportArgumentType]

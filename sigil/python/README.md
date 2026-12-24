@@ -165,7 +165,7 @@ then a plain function that runs once. It holds what it works out as
 computeds of its own, and answers a description:
 
 ```python
-from sigil import motion, sketch
+from sigil import Context, motion, sketch
 from sigil.elements import box, row, text
 from sigil.signals import Readable, computed, signal
 
@@ -180,6 +180,8 @@ def meter(name: str, level: Readable[float]):
 
 @sketch(size=(640, 360))
 class Levels:
+    context: Context
+
     def setup(self):
         self.left, self.right = signal(0.0), signal(0.0)
         louder = computed(lambda: max(self.left(), self.right()))
@@ -2023,9 +2025,9 @@ class Lanes(Layout):
 gap = signal(30)
 tree = Tree(480, 180, layout=Lanes(gap))
 tree.render([box(background="#58a6ff"), box(key="second", background="#58a6ff")])
-assert tree.bounds("second")[0] == 30
+assert tree.bounds("second") == (30, 0, 20, 20)
 gap.set(50)
-assert tree.bounds("second")[0] == 50
+assert tree.bounds("second") == (50, 0, 20, 20)
 ```
 
 A layout that places by another rule (a ring, a packing, a solver of
@@ -2466,8 +2468,9 @@ tree.render([
         background=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
 ])
 level.set(0.9)
-assert tree.bounds("bar")[2] == 360
-assert tree.find("reading").shows == "Level 90%"
+bar, reading = tree.find("bar"), tree.find("reading")
+assert bar and bar.bounds[2] == 360
+assert reading and reading.shows == "Level 90%"
 ```
 
 **Where one may go:**
@@ -2565,7 +2568,8 @@ tree.render(box(text("Drums"), key="drums",
                 classes=["meter", {"loud": computed(lambda: level() > 0.8), "muted": muted}]))
 level.set(0.9)
 tree.lay_out()
-assert tree.find("drums").element.classes == {"meter", "loud"}
+drums = tree.find("drums")
+assert drums and drums.element.classes == {"meter", "loud"}
 ```
 
 Only whether the condition holds is asked, so a count that goes from 4 to 5
@@ -2596,7 +2600,8 @@ tree.render(box(box(text("Last ferry"), classes="card"), key="page", height="100
                 stylesheet=[DAY, computed(lambda: NIGHT if is_night() else None)]))
 is_night.set(True)
 tree.lay_out()
-assert tree.find("page").color == "#dfe6f5"
+page = tree.find("page")
+assert page and page.color == "#dfe6f5"
 ```
 
 When it changes, the element it is given to and everything in it are stated again
@@ -2641,11 +2646,11 @@ tree.render(box(
     text("Master"),
     key="page",
 ))
-kick = tree.find("Kick")
+page, kick = tree.find("page"), tree.find("Kick")
 names.set(["Hat", "Kick", "Snare"])
 clipping.set(True)
 assert tree.find("alarm") and tree.find("Kick") is kick
-assert [child.key for child in tree.find("page").children] == [None, "Hat", "Kick", "Snare", "alarm", None]
+assert page and [child.key for child in page.children] == [None, "Hat", "Kick", "Snare", "alarm", None]
 ```
 
 **What happens when it changes.** The write only marks the child, and runs
@@ -2782,7 +2787,8 @@ def bar(index):
 tree = Tree(480, 240)
 tree.render(row(each(range(3), bar), gap=4, align_items="flex-end"))
 levels.set([0.5, 0.5, 0.1])
-assert tree.find(1).bounds[3] == 100
+second = tree.find(1)
+assert second and second.bounds[3] == 100
 ```
 
 Things that move are objects that hold signals, and are the items themselves:

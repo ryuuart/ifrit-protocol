@@ -20,7 +20,7 @@ knows what the components answer.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Hashable, Iterable, Iterator
+from collections.abc import Callable, Hashable, Iterable, Iterator, Reversible
 from functools import partial
 from typing import Any, NamedTuple, TypeVar
 from weakref import WeakKeyDictionary
@@ -64,7 +64,8 @@ def _computed(function: Callable[[], Any], made: Made) -> Computed[Any]:
 
 
 def each(
-    items: Readable[Collection[Item]] | Collection[Item],
+    # What has an order: of the collections a set alone cannot be gone through backwards.
+    items: Readable[Reversible[Item]] | Reversible[Item],
     component: Callable[[Item], object],
     key: Callable[[Item], Hashable] | None = None,
 ) -> Computed[list[Computed[Any]]]:
