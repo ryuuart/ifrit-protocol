@@ -48,10 +48,13 @@ from __future__ import annotations
 
 import sys
 from collections import deque
+from functools import partial
 from reprlib import Repr
 from types import BuiltinMethodType, MemberDescriptorType
 from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
 from weakref import ref
+
+from . import owner as owners
 
 __all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "signal"]
 
@@ -331,6 +334,8 @@ class Signal(Readable[Value]):
         """The value, noted as read by the computed whose function is running."""
         if _reads is not None:
             _reads[self] = self._version
+        elif owners._place is owners.BODY:
+            owners.read_in_body(self)
         return self._value
 
     def peek(self) -> Value:
@@ -350,10 +355,17 @@ class Signal(Readable[Value]):
         if _reads is not None:
             if _reads is _REFUSAL:
                 _refuse()
+            if owners._place is owners.DRAWING:
+                raise RuntimeError(
+                    f"Signal({_brief.repr(self._value)}) is written inside a drawing, which only reads: write the "
+                    "signal where what happened is known, and have the drawing read it"
+                )
             raise RuntimeError(
                 f"Signal({_brief.repr(self._value)}) is written while a computed works out "
                 "its value; a computed only reads, so write the signal outside it"
             )
+        if owners._place is owners.BODY:
+            owners.written_in_body(self)
         # Held to the end, since letting a value go may run code of its own.
         before = self._value
         if self._length is not None and _length(before) != self._length:
@@ -451,6 +463,8 @@ class Computed(Readable[Answer]):
             self._refresh()
         if _reads is not None:
             _reads[self] = self._version
+        elif owners._place is owners.BODY:
+            owners.read_in_body(self)
         if self._error is not None:
             raise _again(self._error)
         return self._value
@@ -500,7 +514,9 @@ class Computed(Readable[Answer]):
                 if source is None:
                     reads: dict[_Source, int] = {}
                     _reads = reads
-                    raising = _apart(step._function)
+                    raising = _apart(step._function if owners._owner is None else partial(
+                        owners.run, owners.COMPUTED if step._made is None or step._made.row is None else owners.ROW,
+                        step._function))
                     value, error = next(raising)
                     changed = (
                         error is not None

@@ -51,7 +51,7 @@ from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
 from .drawing import Drawing
-from .element import Element, _Following as _Followed, box, opened
+from .element import Element, _box, _Following as _Followed, opened
 from .following import FOLLOWED, Following, brief, failed, refusal, refused
 from .ink import CURRENT
 from .keyed import Keyed
@@ -93,7 +93,7 @@ class Tree:
         # Whether what an element does not state for the layout holds an em or a rem.
         self._relative = any(map(lengths.unresolved, self.layout._unstated().values()))
         # Refused here, where they were written, if the layout does not take them.
-        surface = box(**declared)
+        surface = _box(**declared)
         if surface.__class__ is _Followed:
             source, names = next(iter(surface._followed().items()))
             raise TypeError(f"'{next(iter(names))}' is stated of a tree's surface, which stays as it was made, and does "
@@ -164,6 +164,9 @@ class Tree:
         self._live: tuple[_native.Picture, _native.Picture, dict] | None = None
         # The tree of its own an element is measured on, once one was asked for.
         self._measuring: Tree | None = None
+        # Whether a function that draws what an element shows is asked again only once something it read has changed,
+        # as in the tree of a sketch that is a function, and not in every paint.
+        self._follows_drawings = False
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
@@ -219,7 +222,7 @@ class Tree:
         self._busy = "rendering"
         try:
             self._wordless = None
-            surface = box(description, **self._declared)
+            surface = _box(description, **self._declared)
             self._rem = self._size
             # What was refused is not what its signal holds, so it is read again wherever this description comes to it.
             self._try_again()
@@ -263,6 +266,7 @@ class Tree:
         self._mounted, self._root, self._keyed, self._offsets, self._stale = {}, None, Keyed(), set(), True
         self._unlocated, self._watched, self._live, self._moving = {}, set(), None, {}
         self._counts = self.counts
+        self._drawing.close()
         self._drawing = Drawing(self)
         for refused in self._refused.values():
             refused.close()
@@ -1638,7 +1642,7 @@ class Tree:
         alone.resize(self.width, self.height)
         # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
         # with everything a rule for every box may state taken back.
-        alone.render(box(element, stylesheet=_BARE, position="absolute", left=0, top=0, width=width))
+        alone.render(_box(element, stylesheet=_BARE, position="absolute", left=0, top=0, width=width))
         # With no time told, what changes is what it changes to.
         alone._advance(None)
         measured = alone._root.children[0].children

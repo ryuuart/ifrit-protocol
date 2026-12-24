@@ -575,7 +575,7 @@ class _Canvas(Kind):
             raise TypeError("canvas takes a function of a graphics")
 
     def volatile(self, placed: Placed) -> bool:
-        """A canvas's function is called every time it is painted, and may draw otherwise each time."""
+        """A canvas's function may draw otherwise each time, so it is called whenever it is painted, unless its tree follows it."""
         return True
 
     def paint(self, graphics: Graphics, placed: Placed) -> None:

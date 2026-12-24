@@ -598,3 +598,134 @@ def test_the_loop_keeps_its_pace_through_frames_that_end_late(tmp_path, monkeypa
     host.show = show
     run(live, host, fps=60, until=lambda: clock.now >= 1.5)
     assert 59 <= host.shown <= 62
+
+
+PAGE = """
+    from sigil import on_cleanup, sketch, use_time
+    from sigil.elements import box, canvas
+    HISTORY = []
+    @sketch(size=(20, 20))
+    def page():
+        time = use_time()
+        HISTORY.append(time.peek())
+        on_cleanup(lambda: open({log!r}, "a").write("{name} ended\\n"))
+        def draw(pen):
+            open({log!r}, "a").write("{name} drew\\n")
+            pen.no_stroke(); pen.fill("{ink}"); pen.rect(0, 0, 20, {height})
+        return box(canvas(draw, height=20), background="#000000")
+"""
+
+
+def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path):
+    log = tmp_path / "log"
+
+    def page(name, ink, height="20"):
+        return PAGE.format(name=name, ink=ink, height=height, log=str(log))
+
+    path = write(tmp_path / "page.py", page("first", "#ff0000"))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    assert live.step(0.0).image().pixel(5, 5) == (255, 0, 0, 255)
+    live.step(0.2)
+    write(path, page("second", "#00ff00"), later=2)
+    assert live.poll() and live.generation == 2
+    # The version before goes on until the new one has drawn, and ends then.
+    assert log.read_text().splitlines() == ["first drew"]
+    assert live.step(0.2).image().pixel(5, 5) == (0, 255, 0, 255)
+    assert log.read_text().splitlines() == ["first drew", "second drew", "first ended"]
+    assert live.namespace["HISTORY"] == [0.2] and live.playback.time == pytest.approx(0.4)
+
+    # A version that is replaced before it drew ends then, and the one that last drew once the next has.
+    write(path, page("third", "#0000ff"), later=4)
+    live.poll()
+    write(path, page("fourth", "#ffffff"), later=6)
+    live.poll()
+    assert log.read_text().splitlines()[3:] == ["third ended"]
+    live.step(0.1)
+    assert log.read_text().splitlines()[4:] == ["fourth drew", "second ended"]
+    live.restart()
+    assert log.read_text().splitlines()[6:] == ["fourth ended"]
+    assert live.playback.time == 0.0 and live.namespace["HISTORY"][-1] == 0.0
+    assert reports == []
+
+
+@pytest.mark.parametrize("failing, said", [
+    (lambda source: source.replace("def page():", "def page(:"), "SyntaxError"),
+    (lambda source: source.replace("return box", "1 / 0; return box"), "ZeroDivisionError"),
+    (lambda source: source.replace("return box", "return [box").replace('"#000000")', '"#000000")]'), "put it in one"),
+    (lambda source: source.replace("HISTORY = []", "HISTORY = []; BAR = box()"), "at the top of the file"),
+    (lambda source: source.replace("pen.no_stroke()", "1 / 0"), "ZeroDivisionError"),
+], ids=["reading", "body", "return", "top", "drawing"])
+def test_a_function_that_fails_leaves_the_version_before_it_running(tmp_path, failing, said):
+    log = tmp_path / "log"
+    source = PAGE.format(name="first", ink="#ff0000", height="20 if time() < 0.5 else 0", log=str(log))
+    path = write(tmp_path / "page.py", source)
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.0)
+    running = live.session
+    write(path, failing(source.replace("first", "second")), later=2)
+    live.poll()
+    live.step(0.1)
+    # What the new version asked to have closed is, and what draws goes on, on the same clock.
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255) and live.session is running
+    assert "first ended" not in log.read_text()
+    assert said in live.error and said in reports[0] and len(reports) == 1
+    # Of the lines the failure went through, the author's own are told.
+    assert os.sep + os.path.join("sigil", "live.py") not in reports[0] and "signals" not in reports[0]
+    assert ("second ended" in log.read_text()) == (said in ("ZeroDivisionError", "put it in one"))
+    live.step(0.2)
+    live.step(0.2)
+    assert live.image.pixel(5, 5) == (0, 0, 0, 255)
+
+    write(path, source.replace("#ff0000", "#00ff00").replace(" if time() < 0.5 else 0", ""), later=4)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
+    assert live.error is None and log.read_text().splitlines()[-1] == "first ended"
+
+
+def test_a_class_saved_as_a_function_and_a_function_as_a_class_take_each_others_place(tmp_path):
+    path = write(tmp_path / "page.py", COUNTER.format(step=1, ink="#ff0000"))
+    live = Live(path, target="cpu")
+    live.step(0.1)
+    finished = live.namespace["FINISHED"]
+    write(path, PAGE.format(name="page", ink="#00ff00", height=20, log=str(tmp_path / "log")), later=2)
+    live.poll()
+    assert finished == []
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255) and finished == [1]
+    write(path, COUNTER.format(step=1, ink="#0000ff"), later=4)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 0, 255, 255)
+    assert (tmp_path / "log").read_text().endswith("page ended\n")
+
+
+def test_a_cleanup_that_raises_at_a_save_is_reported_and_the_new_version_runs(tmp_path):
+    source = PAGE.format(name="page", ink="#ff0000", height=20, log=str(tmp_path / "log"))
+    path = write(tmp_path / "page.py", source.replace("lambda: open", "lambda: 1 / 0 and open"))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.0)
+    write(path, source.replace("#ff0000", "#00ff00"), later=2)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
+    assert len(reports) == 1 and "ending the version before failed" in reports[0] and "ZeroDivisionError" in reports[0]
+    assert live.step(0.1) is not None and live.error is None
+
+
+def test_a_function_declared_at_the_prompt_takes_over_and_one_that_fails_does_not():
+    reports = []
+    live = Live(target="cpu", report=reports.append)
+    declared = """
+        from sigil import sketch
+        from sigil.elements import box
+        @sketch(size=(10, 10))
+        def page():
+            return {}
+    """
+    exec(textwrap.dedent(declared.format("box(width=10, height=10, background='#ff0000')")), live.namespace)
+    assert live.adopt()
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+    exec(textwrap.dedent(declared.format("1 / 0")), live.namespace)
+    assert not live.adopt()
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+    assert "starting page failed" in live.error and len(reports) == 1

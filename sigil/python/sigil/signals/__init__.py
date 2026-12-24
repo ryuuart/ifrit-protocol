@@ -7,6 +7,10 @@ them, what both are, :class:`Readable`, and how anything that is no signal
 follows one, a :class:`Watcher`. :mod:`sigil.signals.components` has
 :func:`each` and :func:`when`, which answer a computed of what a function
 makes of every item of a list, or while a condition holds.
+
+:mod:`sigil.signals.owner` has whose the running code is, which a sketch that
+is a function goes by, and :mod:`sigil.signals.run` follows what one run of a
+function read.
 """
 
 from .components import each, when

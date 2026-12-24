@@ -15,8 +15,8 @@ from math import sin
 from typing import Any, assert_type
 
 import sigil
-from sigil import Context, sketch
-from sigil.elements import Element, box, rule, text
+from sigil import Context, Graphics, on_cleanup, sketch, use_time
+from sigil.elements import Element, box, canvas, rule, text
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
 
 
@@ -52,7 +52,7 @@ class Seconds:
         )
 
 
-# The decorator hands back the class it was given, with its settings or bare.
+# The decorator hands back what it was given, a class or a function, with its settings or bare.
 assert_type(Seconds(), Seconds)
 assert_type(Seconds().seconds, Computed[int])
 
@@ -63,6 +63,28 @@ class Bare:
 
 
 assert_type(Bare().count, int)
+
+
+@sketch(size=(640, 360))
+def page() -> Element:
+    time = use_time()
+    assert_type(time, Readable[float])
+    assert_type(time(), float)
+    on_cleanup(lambda: None)
+
+    @on_cleanup
+    def close() -> None:
+        pass
+
+    def swing(pen: Graphics) -> None:
+        pen.circle(pen.width / 2 + 140 * sin(time()), 60, 30)
+
+    time.set(0.0)  # pyright: ignore[reportAttributeAccessIssue]
+    on_cleanup(3)  # pyright: ignore[reportArgumentType]
+    return box(text("Hello", font_size=32), canvas(swing, height=120), rotate=time)
+
+
+assert_type(page(), Element)
 
 
 @sigil.sketch(time_step=1 / 30, duration=None, name="named")

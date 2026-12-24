@@ -13,6 +13,7 @@ import os
 import sys
 import types
 
+from sigil.signals import owner as owners
 from . import sketch as declaring
 from .sketch import Sketch
 
@@ -30,6 +31,9 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
     With ``source``, the sketch that text would declare were it the file's:
     the file is not opened and need not exist, and what the text imports
     from beside itself is looked for in the file's directory.
+
+    Where the sketch is a function, a thing made as the file runs is
+    refused: it is made in the body, or it would belong to nothing.
     """
     path = os.path.abspath(os.fspath(path))
     if source is None:
@@ -55,8 +59,10 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
     added = directory not in sys.path
     if added:
         sys.path.insert(0, directory)
+    top = owners.TopOfFile()
     try:
-        exec(code, module.__dict__)
+        with owners.At(top, None):
+            exec(code, module.__dict__)
     finally:
         if added and directory in sys.path:
             sys.path.remove(directory)
@@ -65,7 +71,10 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
         name for name in set(sys.modules) - before
         if _inside(getattr(sys.modules[name], "__file__", None), directory)
     }
-    return declaring._from_namespace(module.__dict__, path)
+    sketch = declaring._from_namespace(module.__dict__, path)
+    if sketch._is_function:
+        top.refuse()
+    return sketch
 
 
 def empty(**settings) -> Sketch:

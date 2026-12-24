@@ -14,6 +14,12 @@ never come to, and one that only moved is not drawn.
 An author's own code, a step, a kind or a canvas's function, runs with
 nothing of the engine in use, and may ask for what an element holds
 through :func:`~sigil.elements.paint.children`.
+
+A canvas's function is asked in every paint, since it may draw otherwise
+each time. In the tree of a sketch that is a function it is followed: what
+it read as it drew says when it is to be asked again, by a
+:class:`~sigil.signals.run.Run`, and so for the function that moves the
+pieces of a text.
 """
 
 from __future__ import annotations
@@ -25,15 +31,18 @@ from itertools import count
 from sigil import _native
 from sigil.draw import _UNPAINTED, Graphics, _State
 from sigil.geometry import IDENTITY, Transform
+from sigil.signals import owner as owners
+from sigil.signals.run import Run
 from . import effect, filtering
 from . import paint as painting
 from . import border as borders
 from . import fill as laid
 from . import shadow as shadows
 from . import stroke as strokes
+from . import thread as threads
 from . import transform as transforming
 from .kind import BOX as _CONTAINER
-from .kind import TEXT, Kind
+from .kind import CANVAS, TEXT, Kind
 from .style import BOX as _DECLARED
 
 __all__ = ["Drawing"]
@@ -142,6 +151,10 @@ class Drawing:
         self.picture: _native.Picture | None = None
         # A picture as it was last named, with it as it was and the names.
         self._named: tuple | None = None
+        # What each function that is followed read as it last drew, by the element it drew for, and the elements for
+        # which some of that may be another since.
+        self._runs: dict[object, Run] = {}
+        self._told: dict[object, None] = {}
         # Whether the last paint found nothing to draw, so that one before which nothing is noted finds the same.
         self._still = False
         #: How many elements had a part drawn, a paint each.
@@ -180,7 +193,14 @@ class Drawing:
         self._moved.pop(placed, None)
         self._unsettled.pop(placed, None)
         self._takes.pop(placed._node, None)
+        self._unfollow(placed)
         self._unname(placed, _EVERY)
+
+    def close(self) -> None:
+        """Follows nothing any more, the whole of the tree being let go."""
+        for run in self._runs.values():
+            run.close()
+        self._runs, self._told = {}, {}
 
     def mark(self, placed, parts: int) -> None:
         """Parts of an element would now be drawn otherwise. Said while the tree is painted, it is of the next paint."""
@@ -226,6 +246,44 @@ class Drawing:
         if marks:
             engine.mark([(placed._node, parts) for placed, parts in marks.items()])
         self._marks, self._stated, self._moved = {}, {}, {}
+
+    def _asked_again(self) -> None:
+        """Marks what a followed function drew where something it read is another, and not only written."""
+        told, self._told = self._told, {}
+        try:
+            for placed in told:
+                run = self._runs.get(placed)
+                if run is not None and run.is_over():
+                    self.mark(placed, _CONTENT)
+        except BaseException:
+            self._told = {**told, **self._told}
+            raise
+
+    def _follow(self, placed, draw) -> None:
+        """Has a function draw what an element shows, to be asked again once something it reads is another."""
+        run = Run(draw, partial(self._hear, placed))
+        try:
+            run.first()
+        except BaseException:
+            run.close()
+            raise
+        self._runs[placed] = run
+
+    def _hear(self, placed) -> None:
+        """Notes, inside the write that did it, that something a function read may be another."""
+        self._told[placed] = None
+
+    def _unfollow(self, placed) -> None:
+        run = self._runs.pop(placed, None)
+        if run is not None:
+            run.close()
+            self._told.pop(placed, None)
+
+    def _is_followed(self, placed) -> bool:
+        """Whether what an element shows is drawn by a function that is asked again only once what it read is another."""
+        kind = placed.element.kind
+        return self._tree._follows_drawings and (kind is CANVAS or kind is TEXT and (
+            placed.element.options["move"] is not None or threads.of(placed) is not None))
 
     def _about(self, reached) -> list:
         """The unsettled elements among some and those they are in."""
@@ -278,6 +336,8 @@ class Drawing:
 
     def whole(self) -> _native.Picture:
         """The whole tree as it stands, everything that is another drawn: the picture last answered while nothing is."""
+        if self._told:
+            self._asked_again()
         if self._still and not (self._marks or self._stated or self._moved):
             return self.picture
         self._tell()
@@ -386,14 +446,19 @@ class Drawing:
             self._authors.append(placed)
             try:
                 if part == _CONTENT:
-                    painting.content(graphics, placed)
-                    volatile = kind.__class__ not in _STEADY and bool(kind.volatile(placed))
+                    kept = state is None
+                    if kept and self._runs:
+                        self._unfollow(placed)
+                    if not self._is_followed(placed):
+                        owners.run(owners.DRAWING, painting.content, graphics, placed)
+                        volatile = kind.__class__ not in _STEADY and bool(kind.volatile(placed))
+                    elif kept:
+                        self._follow(placed, partial(owners.run, owners.DRAWING, painting.content, graphics, placed))
+                    else:
+                        # What is drawn for one reading alone is asked for again by whoever read it.
+                        owners.run(owners.DRAWING, painting.content, graphics, placed)
                 else:
-                    for step in placed.element.painters:
-                        # What one step leaves the graphics set to is not the next one's.
-                        with graphics.state():
-                            painting.started(graphics, placed)
-                            step(graphics, placed)
+                    owners.run(owners.DRAWING, self._step, graphics, placed)
             finally:
                 self._authors.pop()
         picture = graphics.finish()
@@ -408,6 +473,15 @@ class Drawing:
                 graphics._state = _State()
             self._pen = graphics
         return picture, volatile
+
+    @staticmethod
+    def _step(graphics: Graphics, placed) -> None:
+        """Runs the steps of an element's ``paint``."""
+        for step in placed.element.painters:
+            # What one step leaves the graphics set to is not the next one's.
+            with graphics.state():
+                painting.started(graphics, placed)
+                step(graphics, placed)
 
     def _name(self, placed, part: int, graphics: Graphics, passing: bool) -> None:
         """Keeps what each composition a part shows is, by its name.
@@ -484,6 +558,8 @@ class Drawing:
         """Has the engine know what is mounted as it is, outside a paint too, and everything drawn so far."""
         if not self._frames:
             self._tree.lay_out()
+            if self._told:
+                self._asked_again()
             self._tell()
             self._begin()
         self._hand_over()

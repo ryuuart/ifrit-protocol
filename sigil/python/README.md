@@ -11,7 +11,9 @@ the package by `tests/test_readme.py`.
 
 ## A sketch
 
-A sketch is a class under `@sketch` whose `draw` returns what is shown:
+A sketch is a class or a function under `@sketch`. A class is asked for
+the whole of what is shown in every frame, by its `draw`; a function runs
+once, as *A sketch that is a function* below tells. A class:
 
 ```python
 from math import sin
@@ -79,9 +81,99 @@ takes an argument:
 A class that defines `describe`, `world`, `compose`, `pointer` or `key`
 is refused where it is declared, with what to write instead.
 
+### A sketch that is a function
+
+A function under `@sketch` takes no argument and returns the one element that
+fills the frame. Its body runs once. It makes the elements and the functions
+that belong to them, and from then on only what follows something that changed
+runs again:
+
+```python
+from math import sin
+
+from sigil import Graphics, sketch, use_time
+from sigil.elements import box, canvas, text
+
+@sketch(size=(640, 360))
+def hello():
+    time = use_time()
+
+    def swing(pen: Graphics):
+        pen.no_stroke()
+        pen.fill("#efb87e")
+        pen.circle(pen.width / 2 + 140 * sin(time()), 60, 30)
+
+    return box(
+        text("Hello", font_size=32),
+        canvas(swing, height=120),
+        background="#101820", color="#e6edf3", padding=40, gap=16,
+    )
+```
+
+A function that makes elements is a *component*. One that is called in the body
+is part of the body, and may use whatever the body may.
+
+`sigil.use_time()` is asked once, in the body, and answers the time on the
+sketch's clock as a live value: `time()` is another in every frame. It goes
+wherever a signal goes, `box(rotate=time)`, and is read in the function of a
+canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
+*Values that change* tells of.
+
+| What | Runs |
+| --- | --- |
+| the top of the file | once, when it is opened, and once at each save |
+| the body | once, before the first frame, and once at each save |
+| the function of a computed | when its value is asked for, if something it read has changed |
+| the function of a `canvas`, and a text's `move` | before the first picture, then when something it read has changed, or its size has, or the colour or type it starts in; if it shows a maker or a composition, in every picture |
+| a step of `paint=` | in every picture, as in a class |
+| a function given to `on_cleanup` | once, when the sketch ends |
+
+So a drawing that reads nothing is run once and costs nothing while it
+stands, and one that reads `time()` is run in every frame. A drawing follows
+signals, computeds and the time, by calling them, and nothing else: a plain
+list or a name of the file that is altered is not seen. A drawing always
+starts on a clean sheet, and only reads: a signal written in one is refused.
+
+**A thing is made in the body.** One made at the top of the file, in a
+computed, in a drawing, or in a cleanup would belong to nothing or be made
+again and again, and is refused with where to write it. What is there only
+while a condition holds is given by `when(condition, component)`, and what is
+there for every item of a list by `each(items, component)`, whose components
+make things too.
+
+**A signal read in the body is read once.** `text(f"{count()} pressed")`
+there shows what `count` was when the body ran, and never another, so it is
+warned of with its line. Give the signal, `text(count, " pressed")`, or a
+computed, `text(computed(lambda: f"{count()} pressed"))`; and where one reading
+is meant, `count.peek()` says so. A function called in the body that reads a
+signal in order to write it, `names.set([*names(), "Hat"])`, is not warned of.
+
+**What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
+of no arguments called once when the sketch ends: when it is closed or started
+again, when a saved version of it has taken its place, and also when the body
+raises after that line. It is for the body of the sketch and what that calls: in
+a component given to `each` or `when` it is refused. The last one given is called first, and one that
+raises stops none of the others.
+
+```python
+from sigil import on_cleanup, sketch
+from sigil.elements import box, text
+
+@sketch
+def notes():
+    file = open("notes.txt", "a+")
+    on_cleanup(file.close)
+    file.seek(0)
+    return box(text(file.read() or "Nothing written"), padding=40)
+```
+
+The decorator takes the same settings as over a class but `time_step`, since a
+function has no `update`. `sketches/hello_function.py` is the sketch above to
+start from.
+
 ### What a sketch is given
 
-Before `setup` runs, the instance finds `self.context`, a
+Before `setup` runs, the instance of a class finds `self.context`, a
 `sigil.context.Context`. The context only holds its parts, and each part
 is a class that works with no sketch at all:
 
@@ -860,7 +952,8 @@ assert label() == "level 6"           # runs it once more, and not again until l
 - **What a computed depends on is what it read the last time it ran**, so a
   branch not taken is not depended on. `level.peek()` reads without
   depending.
-- **A computed only reads.** Writing a signal inside its function is
+- **A computed only reads.** In a sketch that is a function an element made
+  inside it is refused too. Writing a signal inside its function is
   refused, and so is one that reads itself. What its function raises, each
   read raises, until something it read changes.
 - **Nothing holds those that read it.** A computed is let go when its
@@ -2537,9 +2630,11 @@ notes.
   a paint worked out from the box's size, as a `border_shape` may be, and a
   text's `move` is asked how each piece is drawn. None is run again because
   something it read has changed. Wrap what is to be followed:
-  `background=computed(lambda: ...)`. A step of `paint=` is not given for a
-  value: it is run at every painting of the tree, so one that calls a signal
-  itself shows what it holds then.
+  `background=computed(lambda: ...)`. Two are not given for a value: a step of
+  `paint=` and the function of a `canvas` are run at every painting of the
+  tree, so one that calls a signal itself shows what it holds then. In a sketch
+  that is a function, a `canvas` and a `move` are run again only once what they
+  read is another.
 - *What is said once*: a `key`, a rule's own declarations, a `Stylesheet`,
   which steps `paint=` lists, the options of a text (`text_wrap`, `move`), the
   fields of a `layout=` object, the stops of a gradient and the parts of a
@@ -2799,8 +2894,10 @@ level that goes from 4 to 5 runs nothing, where
 `computed(lambda: panel() if level() else None)` would make the panel anew. What
 the component answers comes and goes with its stylesheet, and turns back when it
 comes back while it is leaving. The component runs each time the condition comes to
-hold, then too, so what it is to remember is a signal made outside it. For one of two, or a component the value chooses,
-write the computed: `computed(lambda: day() if is_day() else night())`.
+hold, then too, so what it is to remember is a signal made outside it. For one of two, write two:
+`when(is_day, day)` and `when(computed(lambda: not is_day()), night)`. In a tree of
+your own or a sketch that is a class, `computed(lambda: day() if is_day() else
+night())` says it too, and has a component the value chooses.
 
 **What is refused**, two rows of one key or a component that raises or answers
 what is no child, changes nothing of the list, and the error names the list and
@@ -4855,17 +4952,25 @@ of the file's helper classes take their new methods too and stay
 instances of the class the file names. Only a restart (the preview's
 button, `restart()` at the prompt) runs `finish`, makes a new instance
 and runs `setup`. A file that fails to load, or a new version that raises
-in `update` or `draw` (a panic in native code among what it raises),
-leaves the last code that worked running, with the error under the frame
-until a version that draws is saved; time carries on across reloads. Only
+in `update` or `draw`, or in a function's body or a drawing (a panic in
+native code among what it raises), leaves the last code that worked running,
+with the error under the frame until a version that draws is saved; time carries on across reloads. Only
 an interrupt or an exit stops the loop. Frames are due a period of `fps`
 apart, so a frame that ends late shortens the wait for the next rather
 than putting every later one back.
 
+A sketch that is a function is saved otherwise: its body runs again, with the
+clock going on from where it is, so what it had written into its signals
+begins anew. The version before goes on until the new one has drawn a frame,
+and its cleanups run then, after the new body has. A new version that fails
+to be read, in its body or in its first frame ends, its cleanups run, and the
+one before it never stopped. A restart ends the running one first, and its
+clock begins at zero.
+
 `python -m sigil repl [SKETCH]` does the same with a prompt in the
 terminal. Statements run between frames, inside the sketch's own
 namespace, so changing a name the sketch reads, or the running instance,
-shows in the next frame, and declaring a new sketch class runs it in its
+shows in the next frame, and declaring a new sketch runs it in its
 place. The prompt also knows `self` (the running instance, as its own
 methods name it), `session`,
 `seek(t)`, `pause()`, `play()`, `restart()` and `save(path)`, which

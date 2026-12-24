@@ -44,13 +44,13 @@ def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
     assert calls[-2:] == [("finish",), ("setup", (100.0, 50.0), 0.0)]
 
 
-def test_a_sketch_is_a_class_whose_settings_are_checked():
+def test_the_settings_of_a_sketch_and_what_the_decorator_goes_over_are_checked():
     with pytest.raises(TypeError, match="sise is not a sketch setting"):
         sketch(sise=(1, 1))
     with pytest.raises(TypeError, match="background is not a sketch setting"):
         sketch(background="#000")
-    with pytest.raises(TypeError, match="sketch\\(\\) goes over a class"):
-        sketch(size=(10, 10))(lambda: None)
+    with pytest.raises(TypeError, match="sketch\\(\\) goes over a function"):
+        sketch(size=(10, 10))("a page")
     with pytest.raises(TypeError, match=r"draw\(\) takes no argument but self"):
         @sketch(size=(10, 10))
         class Argued:

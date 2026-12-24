@@ -43,7 +43,8 @@ element stands is in none of them, so one that is moved, turned or faded
 is not drawn again, nor is what stands beside or round one that changed.
 Steps of an author's own are run in every paint, and so is the content of
 an element whose kind says it is volatile and a part that shows a
-composition. :mod:`~sigil.elements.drawing` has the parts drawn and keeps
+composition; in a sketch that is a function, the function of a canvas is run
+again only once something it read is another. :mod:`~sigil.elements.drawing` has the parts drawn and keeps
 them; the steps here draw.
 """
 

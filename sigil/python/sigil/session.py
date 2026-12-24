@@ -1,11 +1,12 @@
 """A sketch being run.
 
-A :class:`Session` owns one sketch's instance, its context and its clock,
-and turns a moment of it into a :class:`ComposedFrame`: what ``draw`` returned,
-painted into named surfaces and the composition that joins them. A frame
-is still a description; :meth:`ComposedFrame.draw` draws one, which on the
-graphics device leaves it a texture there, and :meth:`ComposedFrame.render`
-gives its pixels.
+A :class:`Session` owns one sketch's instance, its context and its clock.
+Of a sketch that is a class the instance is one of it, and of a function a
+:class:`~sigil.component.Component`. The session turns a moment of it into a
+:class:`ComposedFrame`: what ``draw`` returned, painted into named surfaces
+and the composition that joins them. A frame is still a description;
+:meth:`ComposedFrame.draw` draws one, which on the graphics device leaves it
+a texture there, and :meth:`ComposedFrame.render` gives its pixels.
 
 The clock is the caller's. Nothing here reads the time of day, so the
 same calls give the same frames on any machine. The session owns the
@@ -27,10 +28,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from sigil.signals import owner as owners
 from . import _native
 from . import compositor as composition
 from ._device import device, forget, has_device
 from .clock import Clock
+from .component import Component
 from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
@@ -315,7 +318,7 @@ class Session:
         self.sketch: Sketch = as_sketch(sketch)
         self.settings = self.sketch.settings
         self.context = self._context()
-        #: The instance of the sketch's class, once :meth:`start` made it.
+        #: The instance of the sketch's class, once :meth:`start` made it; of a function, the one run of it.
         self.instance = None
         # The description ``setup`` returned, for a sketch with no ``draw`` to be shown again
         # where a description that was refused has left its tree with none; until the first
@@ -353,16 +356,37 @@ class Session:
         """Makes the sketch's instance, gives it the context and runs ``setup``; done on the first frame if not before.
 
         A description ``setup`` returns is rendered into the context's tree.
+        Of a sketch that is a function this runs its body, and renders the
+        element that returns. One that raises has ended all it had made, and
+        its body runs again when it is next started.
         """
         if self.instance is not None:
             return
-        instance = self.sketch.make()
+        make = self.sketch.make
+        instance = Component(make) if self.sketch._is_function else make()
         instance.context = self.context
         self.instance = instance
         if self._fewer_collections:
             _fewer_collections.hold()
             self._release = weakref.finalize(self, _fewer_collections.release)
-        returned = self._call("setup")
+        try:
+            with self._at_work():
+                self._set_out()
+        except BaseException as error:
+            if self.sketch._is_function:
+                try:
+                    self.finish()
+                except Exception as problem:
+                    error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
+            raise
+
+    def _at_work(self) -> owners.At:
+        """What is open while the sketch's code may run: it says whose it is, a function's or that of none."""
+        return self.instance.at_work() if self.sketch._is_function else owners.At(None, None)
+
+    def _set_out(self) -> None:
+        """Runs ``setup``, and renders what it describes."""
+        instance, returned = self.instance, self._call("setup")
         self._set_up = returned if isinstance(returned, Element) else None
         if self._set_up is not None:
             self.context.tree.render(self._set_up)
@@ -375,7 +399,8 @@ class Session:
         """Runs ``finish`` and lets the instance go."""
         if self.instance is not None:
             try:
-                self._call("finish")
+                with self._at_work():
+                    self._call("finish")
             finally:
                 self.instance = self._set_up = None
                 if self._release is not None:
@@ -416,9 +441,11 @@ class Session:
     def frame(self, time: float | None = None, pixel_ratio: float | None = None) -> ComposedFrame:
         """The frame at a time on the sketch's clock, or at the present time.
 
-        A description ``draw`` returns is rendered into the context's tree
-        and the tree is shown. A sketch with no ``draw`` shows that tree
-        while a description stands in it, and the canvas otherwise.
+        A sketch that is a function is told the time, and shows what its
+        body made as it is then. Of a class, a description ``draw`` returns
+        is rendered into the context's tree and the tree is shown. A sketch
+        with no ``draw`` shows that tree while a description stands in it,
+        and the canvas otherwise.
 
         Moving the clock runs ``update`` once for every whole step passed,
         each with input edges that arrived since the step before; then
@@ -433,6 +460,10 @@ class Session:
     def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None) -> ComposedFrame:
         """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``."""
         self.start()
+        with self._at_work():
+            return self._composed(time, live, pixel_ratio)
+
+    def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None) -> ComposedFrame:
         context = self.context
         clock = context.clock
         for _ in clock.steps_to(clock.time if time is None else time):

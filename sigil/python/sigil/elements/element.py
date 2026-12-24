@@ -15,6 +15,7 @@ from typing import Any, Callable, Iterable, Iterator, Literal, Mapping, Sequence
 
 from sigil.glyphs import Move, Piece
 from sigil.signals import Computed, Signal
+from sigil.signals import owner as owners
 from . import border, covering, following, style, transition, variable
 from . import span as spans
 from . import stylesheet as stylesheets
@@ -109,6 +110,8 @@ class Element:
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
                  paint: Step | Sequence[Step] | None = None,
                  content=None, options: dict | None = None, layout=None, classes=None, stylesheet=None, **declared):
+        if owners._place is not None:
+            owners._place.making(type(self).__name__)
         follows = content is not None and _is_live(content)
         if follows:
             content = held(content)
@@ -749,7 +752,8 @@ def _gather(children, gathered: list, read: bool = False) -> None:
         elif child is None or child is True or child is False:
             continue
         elif isinstance(child, (str, int, float, Span)):
-            gathered.append(text(child))
+            gathered.append(_undeclared(TEXT, (), child, _TEXT_AS_UNASKED, None, None) if child.__class__ is str
+                            else _spanned(Span(child), _TEXT_AS_UNASKED, {}))
         elif isinstance(child, _UNORDERED):
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: {_unordered(child)}")
         elif isinstance(child, Iterable):
@@ -767,6 +771,8 @@ def _gather(children, gathered: list, read: bool = False) -> None:
 
 def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children stack downward."""
+    if owners._place is not None:
+        owners._place.making("box")
     if (not declared and paint is None and (classes is None or classes.__class__ is str)
             and (key is None or key.__class__ is str or key.__class__ is int)):
         for child in children:
@@ -777,17 +783,26 @@ def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None =
     return _described(_new(Element), BOX, children, None, None, declared, paint, key, None, classes)
 
 
+def _box(*children, **declared) -> Element:
+    """A box a tree makes for itself, as its surface is: it is no component's, so it is made wherever the tree is asked."""
+    return _described(_new(Element), BOX, children, None, None, declared)
+
+
 #: A box whose children stack downward, named for what it does.
 column = box
 
 
 def row(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children run across."""
+    if owners._place is not None:
+        owners._place.making("row")
     return _described(_new(Element), ROW, children, None, None, declared, paint, key, None, classes)
 
 
 def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
     """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
+    if owners._place is not None:
+        owners._place.making("grid")
     return _described(_new(Element), GRID, children, None, None, declared, paint, key, None, classes)
 
 
@@ -832,6 +847,8 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
     is described: the same function, or the same method, is taken to
     answer what it did, and is not asked again.
     """
+    if owners._place is not None:
+        owners._place.making("text")
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (text_wrap == "wrap" and max_lines is None and text_overflow == "clip"
                                     and text_indent == 0.0 and text_indent is not False
@@ -845,7 +862,11 @@ def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int
                 and (key is None or key.__class__ is str or key.__class__ is int)):
             return _undeclared(TEXT, (), parts[0], options, key, classes)
         return _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
-    content = Span(*parts)
+    return _spanned(Span(*parts), options, declared, key, classes)
+
+
+def _spanned(content: Span, options, declared: dict, key=None, classes=None) -> Element:
+    """A text of what a span gathers."""
     if content._follows:
         return _following(_described(_new(Element), TEXT, None, content, options, declared, None, key, None, classes))
     return _described(_new(Element), TEXT, None, _worded(content), options, declared, None, key, None, classes)
@@ -870,7 +891,14 @@ def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Ste
     The graphics starts in the type and colour of the element: its fill is
     that colour, and it sets text in the family, the size and the rest that a
     text there would have. Everything else is as a new graphics has it.
+
+    In a sketch that is a function, ``draw`` is called before the first
+    picture and then only when a signal, a computed or the time it called
+    has changed, or its size or that colour or type has. In one that is a
+    class, and in a tree of your own, it is called for every picture.
     """
+    if owners._place is not None:
+        owners._place.making("canvas")
     if draw.__class__ in following.LIVE:
         return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes))
     CANVAS.check_content(draw)
@@ -890,6 +918,8 @@ def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None
     element declares. A file or an array is read with
     :func:`sigil.io.image`, and anything else is refused here.
     """
+    if owners._place is not None:
+        owners._place.making("image")
     if source.__class__ in following.LIVE:
         return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
     IMAGE.check_content(source)

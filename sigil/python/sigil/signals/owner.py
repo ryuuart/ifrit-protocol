@@ -1,0 +1,255 @@
+"""The component whose body is running, and what ends with it.
+
+A component is a function that makes things, and its body runs once. What it
+made belongs to its :class:`Owner`, and so do the functions it gave to be
+called later: when the owner ends, all of it does. A function that makes
+things and is called in a body is part of that body and belongs to the same
+owner.
+
+Code of a sketch runs in other places too, and a thing made in one of those
+would belong to nothing: at the top of the file, before any component runs,
+and in what is run again and again, the function of a computed and a drawing.
+Where such code is running is a :class:`Place`, which refuses what is not to
+be done there and says where it goes.
+
+All of this is of a sketch that is a function. In one that is a class, and in
+a program that runs no sketch, no place is known and nothing is refused.
+
+Like the reading of signals, what is running is kept for the whole module,
+for the one thread that runs the sketch.
+"""
+
+from __future__ import annotations
+
+import linecache
+import os
+import sys
+import warnings
+from collections.abc import Callable
+from types import CodeType, FrameType
+from typing import Any, TypeVar
+
+__all__ = ["Owner", "Place", "on_cleanup"]
+
+Function = TypeVar("Function", bound=Callable[[], object])
+
+# The directory of the package, whose own frames are passed over to find the author's.
+_PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
+
+
+class Place:
+    """Where code of a sketch is running: ``where`` says it in an error, and ``instead`` what to write in its stead.
+
+    One that ``makes`` is a place where things are made.
+    """
+
+    __slots__ = ("where", "instead", "makes")
+
+    def __init__(self, where: str, instead: str = "", makes: bool = False) -> None:
+        self.where, self.instead, self.makes = where, instead, makes
+
+    def making(self, what: str) -> None:
+        """Refuses a thing made here by the call of ``what``, where it would belong to nothing."""
+        if not self.makes:
+            raise RuntimeError(f"{what}(...) is called {self.where}, where what it makes would belong to no component: "
+                               f"{self.instead}")
+
+
+#: The body of a component.
+BODY = Place("in the body of a component", makes=True)
+#: The component of a row of ``each`` or ``when``, which runs again where something it read has changed.
+ROW = Place("in a component given to each or when", makes=True)
+#: The function of a computed.
+COMPUTED = Place("inside the function of a computed, which runs again whenever something it read has changed",
+                 "call it in the body of the component; what is there only while a condition holds is given by "
+                 "when(condition, component), and what is there for every item of a list by each(items, component)")
+#: What draws with the pen.
+DRAWING = Place("inside a drawing, which runs again whenever something it read has changed",
+                "call it in the body of the component, and draw here with the pen")
+#: A function given to :func:`on_cleanup`.
+CLEANUP = Place("inside a function given to on_cleanup, which runs as its component ends",
+                "call it in the body of the component")
+
+
+class TopOfFile(Place):
+    """The top of a file that is being read, whose sketch is not known yet.
+
+    What is made there is noted and not refused, since a sketch that is a
+    class may well keep it.
+    """
+
+    __slots__ = ("made",)
+
+    def __init__(self) -> None:
+        super().__init__("at the top of the file, which runs before any component does",
+                         "call it in the body of the component")
+        #: What was called first of all that made a thing, and the file and the line of the statement it was called for.
+        self.made: tuple[str, str, int] | None = None
+
+    def making(self, what: str) -> None:
+        if self.made is None:
+            frame: FrameType | None = sys._getframe(1)
+            while frame is not None and frame.f_code.co_name != "<module>":
+                frame = frame.f_back
+            # What a module of the package keeps of its own is no sketch's.
+            if frame is not None and not frame.f_code.co_filename.startswith(_PACKAGE):
+                self.made = what, frame.f_code.co_filename, frame.f_lineno
+
+    def refuse(self) -> None:
+        """Refuses what was made, now that the sketch turned out to be a function."""
+        if self.made is not None:
+            what, file, line = self.made
+            raise RuntimeError(f"{what}(...) is called {self.where}, where what it makes would belong to no "
+                               f"component: {self.instead} ({os.path.basename(file)}, line {line})")
+
+
+# The owner of the sketch that is being run, and where its code is running: ``None`` where no sketch that is a
+# function runs, and of the place where it is the package itself that is at work for one.
+_owner: Owner | None = None
+_place: Place | None = None
+
+
+class At:
+    """While it is open, code runs at a place, and for the sketch of an owner."""
+
+    __slots__ = ("place", "owner", "_outer")
+
+    def __init__(self, place: Place | None, owner: Owner | None) -> None:
+        self.place, self.owner = place, owner
+
+    def __enter__(self) -> None:
+        global _owner, _place
+        self._outer = _owner, _place
+        _owner, _place = self.owner, self.place
+
+    def __exit__(self, *raised: object) -> None:
+        global _owner, _place
+        _owner, _place = self._outer
+
+
+def run(place: Place, function: Callable[..., Any], *given: Any) -> Any:
+    """Runs ``function`` at ``place``, for the sketch that is being run; as it is where none that is a function is."""
+    if _owner is None:
+        return function(*given)
+    with At(place, _owner):
+        return function(*given)
+
+
+class Owner:
+    """What a component holds, all of which ends with it.
+
+    ``name`` is the component's, for an error to say, and ``time`` the time
+    of the sketch it is part of, as a live value. ``cleanups`` are the
+    functions it gave to :func:`on_cleanup`, as they were given.
+    """
+
+    __slots__ = ("name", "time", "cleanups", "_reads", "_writes")
+
+    def __init__(self, name: str, time: Any) -> None:
+        self.name, self.time = name, time
+        self.cleanups: list[Callable[[], object]] = []
+        # What the body read itself, by the code and the line that did, and what it wrote, by the code.
+        self._reads: dict[tuple[CodeType, int, object], None] = {}
+        self._writes: set[tuple[CodeType, object]] = set()
+
+    def run(self, component: Callable[[], Any]) -> Any:
+        """Runs the body of the component, and answers what it does."""
+        try:
+            with At(BODY, self):
+                answered = component()
+            self._warn()
+            return answered
+        finally:
+            self._reads, self._writes = {}, set()
+
+    def end(self) -> None:
+        """Ends the component: runs its cleanups, the last one given first, each whatever the ones before it raised."""
+        errors: list[Exception] = []
+        with At(CLEANUP, self):
+            while self.cleanups:
+                try:
+                    self.cleanups.pop()()
+                except Exception as error:
+                    errors.append(error)
+        if len(errors) == 1:
+            raise errors[0]
+        if errors:
+            raise ExceptionGroup(f"several cleanups of {self.name} raised as it ended", errors)
+
+    def _warn(self) -> None:
+        """Warns of each line that read a signal while the body ran, which reads it once and never again.
+
+        A function that writes the signal too, as one that adds to a list
+        does, reads it in order to, and is passed over.
+        """
+        lines = {(code.co_filename, line): None for code, line, source in self._reads
+                 if (code, source) not in self._writes}
+        for file, line in lines:
+            # The line is shown with the warning, as it was last saved.
+            linecache.checkcache(file)
+            warnings.warn_explicit(
+                f"a signal is read here in the body of {self.name}, which runs once, so what is made of the value "
+                "never changes: give the signal itself, as in text(count, \" pressed\"), or a computed, as in "
+                "text(computed(lambda: f\"{count()} pressed\")); count.peek() says that one reading is meant",
+                UserWarning, file, line)
+
+
+def read_in_body(source: object) -> None:
+    """Notes that a body reads a signal by calling it, which nothing follows."""
+    author = _author(sys._getframe(2))
+    if _owner is not None and author is not None:
+        _owner._reads[author.f_code, author.f_lineno, source] = None
+
+
+def written_in_body(source: object) -> None:
+    """Notes that a body writes a signal."""
+    author = _author(sys._getframe(2))
+    if _owner is not None and author is not None:
+        _owner._writes.add((author.f_code, source))
+
+
+def _author(frame: FrameType | None) -> FrameType | None:
+    """The nearest frame that is not the package's own."""
+    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE):
+        frame = frame.f_back
+    return frame
+
+
+def running(called: str, instead: str) -> Owner:
+    """The owner of the component whose body is running, or a refusal of ``called``, which is for a body alone.
+
+    ``instead`` is what a sketch that is a class writes.
+    """
+    if _owner is not None and _place is not None and _place.makes:
+        return _owner
+    where = "outside the body of a component" if _place is None else _place.where
+    raise RuntimeError(f"{called} is called {where}: call it in the body, which is the function under @sketch or one "
+                       f"that it calls. {instead}")
+
+
+def on_cleanup(function: Function) -> Function:
+    """Has ``function`` called once, when the component whose body is running ends.
+
+    It is for closing what the component opened and the package knows
+    nothing of, such as a file or a task. A component ends when the sketch
+    is closed or started again, when a new version of it that was saved has
+    drawn, and also when its body raises after this was called. Of
+    several functions the last one given is called first::
+
+        @sketch
+        def log():
+            file = open("log.txt", "a")
+            on_cleanup(file.close)
+
+    It is called in the body and nowhere else. The function is answered, so
+    this serves as a decorator.
+    """
+    if not callable(function):
+        raise TypeError(f"on_cleanup() takes a function of no arguments, not {function!r}: give it without calling it, "
+                        "as in on_cleanup(file.close)")
+    owner = running("on_cleanup()", "A sketch that is a class closes what it opened in finish(self)")
+    if _place is ROW:
+        raise RuntimeError(f"on_cleanup() is called {ROW.where}, which runs again where something it read has changed "
+                           "and is not ended by itself: call it in the body of the sketch")
+    owner.cleanups.append(function)
+    return function

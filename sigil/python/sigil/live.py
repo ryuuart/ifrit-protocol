@@ -4,7 +4,9 @@
 or anything it imported from beside itself changes. Reading it again does
 not start it again: the running instance keeps its data and its clock and
 takes the new code, and ``setup`` does not run; only :meth:`Live.restart`
-finishes the instance and starts a new one. A version that fails to load
+finishes the instance and starts a new one. A sketch that is a function has
+no instance to give new code to: the body of its new version runs, on the
+same clock, and once that has drawn the version before it ends. A version that fails to load
 or to draw never replaces one that worked: the last good code runs on,
 the last good frame stays up, and the failure is reported once.
 
@@ -76,6 +78,8 @@ class Live:
         self._dirty = True
         # What puts the code that last drew back, while a new version has not drawn yet.
         self._undo = None
+        # The session that last drew, while another that takes its place has not.
+        self._outgoing: Session | None = None
         # Whether the error is of a version that was put back: it stands
         # while the code before it draws, until another version is taken.
         self._rejected = False
@@ -90,16 +94,57 @@ class Live:
     # -- versions ---------------------------------------------------------
 
     def _start(self, sketch: Sketch) -> None:
-        """Runs a sketch from its ``setup``, on a clock that starts where the live clock is."""
+        """Runs a sketch from its ``setup``, on a clock that starts where the live clock is.
+
+        One that takes the place of another ends that first. Where either is
+        a function, the other goes on until the new one has drawn, and stays
+        where that fails.
+        """
         session = Session(sketch)
         session.context.clock.jump(self.playback.time)
         if self.session is not None:
             session.context.pointer = self.session.context.pointer
             session.context.keys = self.session.context.keys
+            if sketch._is_function or self.session.sketch._is_function:
+                session.start()
+                self._replace(session)
+                return
+            self._settle()
             self.session.finish()
         session.start()
         self.session = session
         self._taken()
+
+    def _replace(self, session: Session) -> None:
+        """Has a session that started draw from now on, and ends the one before it once it has."""
+        undrawn, self.session = self.session, session
+        if self._outgoing is None:
+            self._outgoing = undrawn
+        else:
+            self._end(undrawn)
+
+        def revert() -> None:
+            self.session, self._outgoing = self._outgoing, None
+            self._end(session)
+
+        self._undo = revert
+        self._taken()
+
+    def _settle(self) -> None:
+        """Holds on to the version that runs: nothing of the one before it is needed any more."""
+        self._undo = None
+        if self._outgoing is not None:
+            outgoing, self._outgoing = self._outgoing, None
+            self._end(outgoing)
+
+    def _end(self, session: Session) -> None:
+        """Ends a session that is shown no more. What that raises is reported, and stops nothing."""
+        try:
+            session.finish()
+        except _STOPPING:
+            raise
+        except BaseException:
+            self._report(self._problem("ending the version before"))
 
     def _taken(self) -> None:
         self.generation += 1
@@ -110,6 +155,9 @@ class Live:
     def _reload(self, sketch: Sketch) -> None:
         """Gives the running instance a new version's code, keeping its data and its clock."""
         session = self.session
+        if sketch._is_function or session.sketch._is_function:
+            self._start(sketch)
+            return
         undo = reload.patch(session.sketch.namespace, sketch.namespace)
         # The declared class is now the running one where the two share a name.
         sketch = _from_namespace(sketch.namespace, sketch.path)
@@ -143,26 +191,43 @@ class Live:
         self._stamps = {file: _stamp(file) for file in watched}
 
     def adopt(self) -> bool:
-        """Runs a sketch class declared at the prompt in place of the one running; says whether it did."""
+        """Runs a sketch declared at the prompt in place of the one running; says whether it did.
+
+        A function whose body raises is reported, and what was running runs on.
+        """
         try:
             declared = _from_namespace(self.namespace)
         except LookupError:
             return False
         if declared.make is self.session.sketch.make:
             return False
-        self._start(declared)
+        try:
+            self._start(declared)
+        except _STOPPING:
+            raise
+        except BaseException:
+            if not declared._is_function:
+                raise
+            self._fail("starting " + declared.name)
+            self._rejected = True
+            return False
         return True
 
     def _fail(self, doing: str) -> None:
-        kind, problem, trace = sys.exc_info()
-        # The frames of this package are of no use to someone fixing a sketch.
-        frames = [frame for frame in traceback.extract_tb(trace)
-                  if os.path.dirname(frame.filename) != os.path.dirname(__file__)]
-        lines = traceback.format_list(frames) + traceback.format_exception_only(kind, problem)
-        message = f"{doing} failed:\n" + "".join(lines).rstrip()
+        message = self._problem(doing)
         if message != self.error:
             self._report(message)
         self.error = message
+
+    @staticmethod
+    def _problem(doing: str) -> str:
+        """What the exception being handled says to someone writing a sketch."""
+        kind, problem, trace = sys.exc_info()
+        # The frames of this package are of no use to someone fixing a sketch.
+        frames = [frame for frame in traceback.extract_tb(trace)
+                  if not frame.filename.startswith(os.path.dirname(__file__) + os.sep)]
+        lines = traceback.format_list(frames) + traceback.format_exception_only(kind, problem)
+        return f"{doing} failed:\n" + "".join(lines).rstrip()
 
     def poll(self) -> bool:
         """Reads the sketch again if a file it is made of changed; says whether it did."""
@@ -181,17 +246,22 @@ class Live:
         """
         path = os.path.abspath(os.fspath(path))
         sketch = loader.load(path)
+        before = self.path, self.playback.time
         self.path = path
         self.playback.time = 0.0
-        self._undo = None
-        self._start(sketch)
+        try:
+            self._start(sketch)
+        except BaseException:
+            if sketch._is_function:
+                self.path, self.playback.time = before
+            raise
         watched = loader.files(sketch) | {path}
         self._stamps = {file: _stamp(file) for file in watched}
 
     def restart(self) -> None:
         """Finishes the running instance and starts a new one from ``setup``, at time zero."""
         self.playback.time = 0.0
-        self._undo = None
+        self._settle()
         self.session.restart()
         self._taken()
 
@@ -235,7 +305,7 @@ class Live:
                 self._rejected = True
                 self._dirty = True
             return None
-        self._undo = None
+        self._settle()
         if self.error is not None and not self._rejected and not self.error.startswith("reading"):
             self.error = None
         return self.drawn
