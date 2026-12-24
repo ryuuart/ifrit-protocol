@@ -1,7 +1,7 @@
 """Layouts of a sketch's own: what a tree tells one, what it takes from one, and what it refuses of one."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy
 import pytest
@@ -239,3 +239,43 @@ def test_an_element_leaves_out_of_the_flow_under_a_layout_that_has_a_position_an
     fresh = Tree(200, 200, layout=Shelf())
     fresh.render(described("ac"))
     assert painted(tree) == painted(fresh)
+
+
+def test_a_settings_object_states_the_fields_that_are_not_what_they_are_when_unstated_as_keywords_would():
+    class Ring(Placing):
+        @dataclass(frozen=True)
+        class Settings:
+            span: float = 40.0
+            turn: float = 0.0
+            steps: list = field(default_factory=list)
+            data: object = None
+
+    class Turned(Kind):
+        name = "turned"
+        layout = {"turn": 3.0}
+
+    turned = Turned()
+    tree = Tree(100, 100, layout=Ring(), sheet=[rule(".x", turn=1.0, steps=[1, 2])])
+    for stated in (dict(span=10), dict(turn=2.0), dict(steps=[4]), dict(data=numpy.array([1, 2])), dict()):
+        for make in (box, lambda **given: Element(turned, **given)):
+            for classes in (None, "x"):
+                tree.render([make(key="keywords", classes=classes, **stated),
+                             make(key="object", classes=classes, layout=Ring.Settings(**stated))])
+                keywords, given = (vars(tree.find(key).settings) for key in ("keywords", "object"))
+                assert keywords.pop("data") is given.pop("data")
+                assert tuple(keywords.pop("steps")) == tuple(given.pop("steps"))
+                assert keywords == given
+    # A value that is the one unstated is stated over a rule by its keyword, beside the object or without one.
+    tree.render([box(key="a", classes="x", turn=0.0), box(key="b", classes="x", turn=0.0, layout=Ring.Settings(span=10)),
+                 box(key="c", classes="x", layout=Ring.Settings(turn=0.0))])
+    assert [tree.find(key).settings.turn for key in "abc"] == [0.0, 0.0, 1.0]
+
+    # A field with no value of its own is always stated.
+    class Marked(Placing):
+        @dataclass(frozen=True)
+        class Settings:
+            mark: str
+
+    tree = Tree(100, 100, layout=Marked(), mark="surface", sheet=[rule(".x", mark="rule")])
+    tree.render(box(key="a", classes="x", layout=Marked.Settings("object")))
+    assert tree.find("a").settings.mark == "object"

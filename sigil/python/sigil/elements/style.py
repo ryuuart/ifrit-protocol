@@ -505,8 +505,10 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     ``kind`` is the element's :class:`~sigil.elements.Kind`: its
     ``declares`` are the names the element may state of its own, a type
     or ink name is inherited, and every other name is a setting of the
-    layout. ``typed`` is a layout's settings object, whose stated fields
-    are settings too. Each value in ``given`` is put back into it as
+    layout. ``typed`` is a layout's settings object, whose fields that
+    are not what they are when unstated are settings too: one that is says
+    nothing, as an object holds a value for every field whether or not
+    its author wrote one. Each value in ``given`` is put back into it as
     :func:`~sigil.elements.held.held` has it, and own and inherited
     declarations are read by :func:`read` on the way, unless ``reading``
     is false because ``given`` was held and read already, as a rule's
@@ -521,7 +523,7 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
     if typed is not None:
         for field in dataclasses.fields(typed):
             value = getattr(typed, field.name)
-            if value is not None:
+            if value is not None and not _unstated(field, value):
                 if settings is NOTHING:
                     settings = {}
                 settings[field.name] = value
@@ -566,6 +568,22 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 relative = _unresolved(name, value)
         declared[name] = value
     return settings, own, inherited, relative, simple, varies
+
+
+def _unstated(field: dataclasses.Field, value) -> bool:
+    """Whether a field of a layout's settings object holds the value it has when it is not stated."""
+    default = field.default
+    if default is None:
+        return False
+    if default is dataclasses.MISSING:
+        if field.default_factory is dataclasses.MISSING:
+            return False
+        # A list among them is a tuple in what an element holds.
+        default = held(field.default_factory())
+    try:
+        return value is default or bool(value == default)
+    except Exception:
+        return False
 
 
 def bound(declared: dict, find) -> tuple[dict, bool]:
