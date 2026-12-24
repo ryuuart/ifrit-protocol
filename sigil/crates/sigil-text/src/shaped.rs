@@ -201,14 +201,15 @@ fn exact_style(style: &Style) -> impl Hash + Eq + '_ {
         text_combine_upright: _,
         font_smooth,
         color,
-        underline,
-        strikethrough,
+        // Lines are drawn under and through text that is set already.
+        underline: _,
+        strikethrough: _,
     } = style;
     (
         (family.as_str(), size.to_bits(), weight.to_bits(), *italic, stretch.to_bits()),
         (exact_line_height(*line_height), letter_spacing.to_bits(), word_spacing.to_bits()),
         (variations.as_str(), *font_optical_sizing, *font_kerning, features.as_str(), *text_spacing_trim),
-        (lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color), *underline, *strikethrough),
+        (lang.as_str(), *line_break, *text_orientation, *font_smooth, exact_color(*color)),
     )
 }
 
@@ -236,8 +237,9 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         text_combine_upright: _,
         font_smooth,
         color,
-        underline,
-        strikethrough,
+        // Lines are drawn under and through text that is set already.
+        underline: _,
+        strikethrough: _,
     } = &span.style;
     (
         (span.range.start, span.range.end),
@@ -245,7 +247,7 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         (line_height.map(exact_line_height), letter_spacing.map(f32::to_bits), word_spacing.map(f32::to_bits)),
         (variations.as_deref(), *font_optical_sizing, *font_kerning, features.as_deref()),
         (*text_spacing_trim, lang.as_deref(), *line_break, *text_orientation, *font_smooth),
-        (color.map(exact_color), *underline, *strikethrough),
+        color.map(exact_color),
     )
 }
 
@@ -492,7 +494,7 @@ impl ShapedParagraph {
 
     /// The paragraph set into `flow`, as [`Paragraph::layout_in`] sets it.
     pub fn layout_in(&mut self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        self.paragraph.clamped(&mut self.hand, fonts, Some(flow))
+        self.paragraph.layout_in_held(&mut self.hand, fonts, flow)
     }
 
     /// The width and the height [`ShapedParagraph::layout`] would answer at
@@ -769,6 +771,13 @@ mod tests {
             ..base.clone()
         };
         assert_eq!(built(kept, &mut fonts), 7);
+        // A line under the text and one through it shape nothing of the text,
+        // and once between them the space of the face that says where they
+        // stand.
+        let mut lined = base;
+        (lined.style.underline, lined.style.strikethrough) = (true, true);
+        assert_eq!(lined.layout(&mut fonts).decorations.len(), 2);
+        assert_eq!(fonts.kept.built, 8);
     }
 
     /// A text that weighs a quarter of the budget.

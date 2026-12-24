@@ -131,13 +131,6 @@ impl Layout {
             let clusters = &clusters[from..from + run.text.len()];
             from += run.text.len();
             let mut starts = run.starts().into_owned();
-            let end = starts.iter().zip(&run.advances).map(|(start, advance)| start + advance);
-            let end = end.fold(f32::MIN, f32::max);
-            let before_end = units.partition_point(|(from, _)| *from < end - 0.001).saturating_sub(1);
-            for (bar, _) in &mut run.decorations {
-                bar.x0 += f64::from(moved(bar.x0 as f32));
-                bar.x1 += f64::from(start + gap * (before_end + 1).min(gaps) as f32);
-            }
             for index in 0..starts.len() {
                 // A mark goes with its letter, whichever side of the letter
                 // its face has it start from.
@@ -305,7 +298,7 @@ mod tests {
         assert_eq!(places(&layout), [0.0, 24.0]);
         assert_eq!(layout.boxes[0].x, 11.0);
         let bars: Vec<(f64, f64)> =
-            layout.runs.iter().flat_map(|run| &run.decorations).map(|(bar, _)| (bar.x0, bar.x1)).collect();
+            layout.decorations.iter().map(|decoration| (decoration.rect.x0, decoration.rect.x1)).collect();
         assert_eq!(bars, [(0.0, 11.0), (24.0, 30.0)]);
     }
 }

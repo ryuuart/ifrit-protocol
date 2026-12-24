@@ -34,13 +34,17 @@ of it. The places a word may be hyphenated are the `hyphenation` crate's.
   not, while decorations stay smooth.
 - A **`Layout`** is the result: `Line`s with their baselines, and how far
   their faces reach above and below them; `Run`s the picture records as
-  glyph runs; `glyphs()`, each glyph's position, advance, cluster and
-  word; and `rooms()`, where along its line the room of each starts and ends,
-  the spacing and what justifying adds after it included. A line's `left`
+  glyph runs; the `Decoration`s drawn under and through them; `glyphs()`,
+  each glyph's position, advance, cluster and word; and `rooms()`, where along
+  its line the room of each starts and ends, the spacing and what justifying
+  adds after it included. A line's `left`
   and `width` are those of its letters, whichever way it reads: white space
   that hangs off its end is in neither.
 
-`Layout::draw` records the whole layout into a picture under a transform.
+`Layout::draw` records the whole layout into a picture under a transform:
+the underlines, the letters over them, and the lines through the letters last.
+`Layout::draw_in` records it in a paint of the caller's own, with the letters
+filled or stroked.
 Each run is in the colour its style gave it, and `Run::colored_by` says
 which span stated that colour, or that the paragraph's own style did, so a
 caller that paints the text in a paint of its own can leave what a span
@@ -90,7 +94,7 @@ Limits:
 
 - Text that changes every frame is shaped every frame, and each version
   is kept until newer texts push it out.
-- A changed colour, underline or strikethrough is a changed style, and
+- A changed colour is a changed style, and
   shapes again; a caller that changes only the colours spans state can
   recolour a layout with `Layout::with_span_colors` instead.
 - Each text the ellipsis is tried with is a text of its own, shaped and
@@ -133,6 +137,34 @@ curve is the first subpath of the path. A closed one is gone round again by
 text longer than it, where SVG stops after one round. The lines are those of
 text set across: a column runs down the page and not along a curve, and
 `sigil.text` refuses one.
+
+## Underlines and lines through
+
+A `Style` or a span asks for an `underline` or a `strikethrough`, and
+`Layout::decorations` holds what comes of it: one **`Decoration`** for each
+unbroken stretch of a line it is asked for over, with the `rect` it runs over
+from end to end and the `bars` of it that are painted. They are worked out
+once the letters are where they stay, so a style that asks for one, or no
+longer does, shapes nothing again.
+
+A line belongs to what asked for it. Its height, its thickness and its colour
+are those of the paragraph's own style, or of the text the span is in with what
+the span itself states, so it runs level and in one colour under a larger word,
+a coloured one, or a character from another face. The height and the thickness
+are what the face that draws the space there says; a face that gives a line no
+thickness has it an eighteenth of the size thick, that far under the baseline
+or half the ascent over it. A span that asks for a line within a text that has
+one gets another in its own size, drawn over the first, and none more where the
+two would be the same line; a span that says `false` leaves a gap.
+
+A stretch ends where the text is no longer what asked, at a box in the line,
+and at the last letter of the line: white space at either end of a line has no
+line under it, and that within it has. An underline is broken round the ink of
+the letters that reach into it, with as much room left as the line is thick, as
+the CSS `text-decoration-skip-ink` property has it by default. Characters
+that stand upright in a column, such as Han characters and kana, do not break
+one wherever they stand, and nothing breaks a line through. In a column the
+line under the text is to its left.
 
 ## What a family has no face for
 
@@ -396,6 +428,11 @@ crate's `src/installed.rs`.
   is a layout placed with `Layout::along`.
 - Decorations are drawn with whole lines only: glyphs placed one by one
   carry no underline.
+- An underline is always broken for the letters that reach into it: nothing
+  asks for one that runs through them. Its thickness, its height, its colour
+  and its style cannot be stated either, and there is no line over a text.
+- A span within an underlined text that says `false` takes the line off, where
+  on the web a line runs on through whatever is within what asked for it.
 - A span that starts or ends inside a character is not applied, and is
   reported once.
 - A weight two hundred or less above that of the nearest face is set in that

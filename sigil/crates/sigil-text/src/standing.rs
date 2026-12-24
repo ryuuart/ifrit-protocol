@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use icu_properties::CodePointSetData;
 use icu_properties::props::DefaultIgnorableCodePoint;
-use sigil_picture::kurbo::{Affine, Rect};
+use sigil_picture::kurbo::Affine;
 
 use crate::{Fonts, InlineBox, Kerning, Layout, LineBreak, OBJECT, Paragraph, Partial, PlacedBox, Run, Span};
 use crate::shaped::Hand;
@@ -612,11 +612,6 @@ impl Room<'_> {
         };
         if turn != Affine::IDENTITY {
             stood.glyphs.glyph_transform = Some(run.glyphs.glyph_transform.as_ref().map_or(turn, |slant| turn * **slant).into());
-        }
-        // A bar under a line lies to the left of a column, the room long.
-        for (bar, _) in &mut stood.decorations {
-            let across = |y: f64| f64::from(line.baseline) - (y - f64::from(own.baseline));
-            *bar = Rect::new(across(bar.y1), f64::from(top), across(bar.y0), f64::from(foot));
         }
         stood
     }

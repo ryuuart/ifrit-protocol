@@ -34,6 +34,7 @@ impl Paragraph {
         let mut layout =
             if self.writing_mode.is_vertical() { self.columns(hand, fonts) } else { self.clamped(hand, fonts, None) };
         self.trim_box(&mut layout, fonts);
+        self.decorate(&mut layout, fonts);
         layout
     }
 
@@ -67,7 +68,14 @@ impl Paragraph {
     /// whatever its `writing_mode`. The text is shaped once in `fonts` and
     /// kept, as [`Paragraph::layout`] keeps it.
     pub fn layout_in(&self, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
-        self.clamped(&mut Hand::default(), fonts, Some(flow))
+        self.layout_in_held(&mut Hand::default(), fonts, flow)
+    }
+
+    /// [`Paragraph::layout_in`] of the text in `hand`.
+    pub(crate) fn layout_in_held(&self, hand: &mut Hand, fonts: &mut Fonts, flow: &mut dyn Flow) -> Layout {
+        let mut layout = self.clamped(hand, fonts, Some(flow));
+        self.decorate(&mut layout, fonts);
+        layout
     }
 
     /// The text set whole, however many lines that takes.

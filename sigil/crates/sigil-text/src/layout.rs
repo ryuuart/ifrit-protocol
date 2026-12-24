@@ -6,12 +6,12 @@ use std::ops::Range;
 
 use parley::PositionedLayoutItem;
 use sigil_core::Color;
-use sigil_picture::kurbo::{Affine, Rect};
+use sigil_picture::kurbo::{Affine, Stroke};
 use sigil_picture::{GlyphRun, Paint, Picture};
 
 use crate::paragraph::Ink;
 use crate::units::Units;
-use crate::{FontSmooth, PlacedBox, hyphen, synthesis};
+use crate::{Decoration, DecorationLine, FontSmooth, PlacedBox, hyphen, synthesis};
 
 /// One line of a layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -60,8 +60,7 @@ pub struct Glyph {
     pub advance: f32,
 }
 
-/// Glyphs of one face, size and colour on one line, with the decoration
-/// drawn beneath or through them.
+/// Glyphs of one face, size and colour on one line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub line: usize,
@@ -75,8 +74,6 @@ pub struct Run {
     /// stand off that, as a mark over a letter does. `None` where each
     /// glyph's own x is where its room starts, as in most lines across.
     pub(crate) starts: Option<Vec<f32>>,
-    /// The underline and strikethrough bars, when the style asks for them.
-    pub decorations: Vec<(Rect, Color)>,
     /// The span that stated the colour the run is in, by its place among
     /// the paragraph's spans, or `None` where the paragraph's own style
     /// gave it. A run a span coloured keeps its colour where the rest of
@@ -96,6 +93,10 @@ pub struct Layout {
     pub height: f32,
     pub lines: Vec<Line>,
     pub runs: Vec<Run>,
+    /// The lines under the text and through it, in the order they are
+    /// painted within each [`DecorationLine`](crate::DecorationLine): one for
+    /// each stretch a style or a span asks for one over, on each line.
+    pub decorations: Vec<Decoration>,
     /// Where the paragraph's boxes stand, for those in lines that are set.
     pub boxes: Vec<PlacedBox>,
     /// The byte of the paragraph's text from which it is not set, for
@@ -116,9 +117,9 @@ pub struct Layout {
 impl PartialEq for Layout {
     fn eq(&self, other: &Self) -> bool {
         // Every field is named, so one added is not forgotten.
-        let Self { width, height, lines, runs, boxes, overflow, vertical, units: _ } = self;
+        let Self { width, height, lines, runs, decorations, boxes, overflow, vertical, units: _ } = self;
         (width, height, overflow, vertical) == (&other.width, &other.height, &other.overflow, &other.vertical)
-            && (lines, boxes, runs) == (&other.lines, &other.boxes, &other.runs)
+            && (lines, boxes, runs, decorations) == (&other.lines, &other.boxes, &other.runs, &other.decorations)
             && self.numbered() == other.numbered()
     }
 }
@@ -224,30 +225,6 @@ impl Layout {
                 text.resize(glyphs.len(), run.text_range().start);
                 walked = Some((run.index(), taken));
 
-                let mut decorations = Vec::new();
-                let metrics = run.font_metrics();
-                let left = f64::from(glyph_run.offset());
-                let right = left + f64::from(glyph_run.advance());
-                let baseline = f64::from(glyph_run.baseline());
-                let mut bar = |offset: f32, size: f32, color: Color| {
-                    let top = baseline - f64::from(offset);
-                    decorations.push((Rect::new(left, top, right, top + f64::from(size)), color));
-                };
-                if let Some(underline) = &style.underline {
-                    bar(
-                        underline.offset.unwrap_or(metrics.underline_offset),
-                        underline.size.unwrap_or(metrics.underline_size),
-                        underline.brush.color,
-                    );
-                }
-                if let Some(strikethrough) = &style.strikethrough {
-                    bar(
-                        strikethrough.offset.unwrap_or(metrics.strikethrough_offset),
-                        strikethrough.size.unwrap_or(metrics.strikethrough_size),
-                        strikethrough.brush.color,
-                    );
-                }
-
                 layout.runs.push(Run {
                     line: line_index,
                     glyphs: GlyphRun {
@@ -266,7 +243,6 @@ impl Layout {
                     text,
                     advances,
                     starts,
-                    decorations,
                     colored_by: style.brush.span,
                     upright,
                 });
@@ -340,33 +316,64 @@ impl Layout {
     }
 
     /// Records the whole layout into `picture` with its top-left corner
-    /// where `transform` puts the origin.
+    /// where `transform` puts the origin: what is drawn under the letters,
+    /// the letters, and what is drawn through them.
     pub fn draw(&self, picture: &mut Picture, transform: Affine) {
+        self.draw_in(picture, transform, None, false, None);
+    }
+
+    /// [`Layout::draw`] in `paint`, whose coordinates are the layout's own,
+    /// where it is given. What a span coloured, a run or a decoration, keeps
+    /// its colour, unless the paint goes `over_spans`. With a `stroke` the
+    /// letters' outlines are stroked instead of filled; decorations are
+    /// filled either way.
+    pub fn draw_in(
+        &self,
+        picture: &mut Picture,
+        transform: Affine,
+        paint: Option<&Paint>,
+        over_spans: bool,
+        stroke: Option<&Stroke>,
+    ) {
+        let paint_of = |colored_by: Option<usize>| paint.filter(|_| over_spans || colored_by.is_none());
+        let decorate = |picture: &mut Picture, kind: DecorationLine| {
+            for decoration in self.decorations.iter().filter(|decoration| decoration.kind == kind) {
+                let paint = paint_of(decoration.colored_by).cloned().unwrap_or(Paint::Solid(decoration.color));
+                for bar in &decoration.bars {
+                    picture.fill(bar, paint.clone(), transform);
+                }
+            }
+        };
+        decorate(picture, DecorationLine::Underline);
         for run in &self.runs {
             let mut glyphs = run.glyphs.clone();
             glyphs.transform = transform * glyphs.transform;
-            picture.glyphs(glyphs);
-            for (bar, color) in &run.decorations {
-                picture.fill(bar, *color, transform);
+            if let Some(paint) = paint_of(run.colored_by) {
+                glyphs.paint = paint.clone();
             }
+            if let Some(stroke) = stroke {
+                glyphs.stroke = Some(stroke.clone());
+            }
+            picture.glyphs(glyphs);
         }
+        decorate(picture, DecorationLine::LineThrough);
     }
 
-    /// This layout with each run a span coloured, and its decorations, in
+    /// This layout with each run and each decoration a span coloured in
     /// the colour `colors` gives that span, by the span's place among the
-    /// paragraph's spans. A run whose span `colors` gives no colour keeps
+    /// paragraph's spans. What a span `colors` gives no colour coloured keeps
     /// its own. Nothing is set again: a span whose colour alone changed
     /// needs no other lines.
     pub fn with_span_colors(&self, colors: &[Option<Color>]) -> Layout {
         let mut layout = self.clone();
+        let given = |colored_by: Option<usize>| colored_by.and_then(|span| colors.get(span).copied().flatten());
         for run in &mut layout.runs {
-            let Some(color) = run.colored_by.and_then(|span| colors.get(span).copied().flatten()) else {
-                continue;
-            };
-            run.glyphs.paint = Paint::Solid(color);
-            for (_, bar) in &mut run.decorations {
-                *bar = color;
+            if let Some(color) = given(run.colored_by) {
+                run.glyphs.paint = Paint::Solid(color);
             }
+        }
+        for decoration in &mut layout.decorations {
+            decoration.color = given(decoration.colored_by).unwrap_or(decoration.color);
         }
         layout
     }
@@ -384,8 +391,8 @@ impl Run {
 
 /// Joins the last run of a line, which holds the soft hyphen at byte
 /// `soft`, to the run before it, when both are in one face, size, paint, slant
-/// and boldness, lie across, and the second starts where the first ends, its
-/// decorations included. `first` is the line's first run.
+/// and boldness, lie across, and the second starts where the first ends.
+/// `first` is the line's first run.
 fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
     let [.., before, end] = &runs[first..] else {
         return;
@@ -401,12 +408,7 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
         && match (a.glyphs.last().zip(before.advances.last()), b.glyphs.first()) {
             (Some((last, advance)), Some(next)) => adjoining(last.x + advance, next.x) && last.y == next.y,
             _ => false,
-        }
-        && before.decorations.len() == end.decorations.len()
-        && before.decorations.iter().zip(&end.decorations).all(|((left, colour), (right, other))| {
-            let level = left.y0 == right.y0 && left.y1 == right.y1;
-            colour == other && level && adjoining(left.x1 as f32, right.x0 as f32)
-        });
+        };
     if !joins {
         return;
     }
@@ -422,9 +424,6 @@ fn join_line_end(runs: &mut Vec<Run>, first: usize, soft: usize) {
     before.glyphs.glyphs.extend(end.glyphs.glyphs);
     before.text.extend(end.text);
     before.advances.extend(end.advances);
-    for ((bar, _), (other, _)) in before.decorations.iter_mut().zip(&end.decorations) {
-        bar.x1 = other.x1;
-    }
 }
 
 #[cfg(test)]
@@ -527,8 +526,8 @@ mod tests {
             paints,
             [&Paint::Solid(Color::BLACK), &Paint::Solid(red), &Paint::Solid(blue), &Paint::Solid(Color::BLACK)]
         );
-        assert_eq!(recolored.runs[2].decorations[0].1, blue);
-        assert_eq!(recolored.runs[1].decorations[0].1, red);
+        let bars: Vec<Color> = recolored.decorations.iter().map(|decoration| decoration.color).collect();
+        assert_eq!(bars, [red, blue]);
         assert_eq!(recolored.glyphs(), layout.glyphs());
     }
 
@@ -547,8 +546,8 @@ mod tests {
         let transcript = picture.transcript();
         let lines: Vec<&str> = transcript.lines().collect();
         assert_eq!(lines.len(), 2, "{transcript}");
-        assert!(lines[0].starts_with("glyphs 2 size 10 from (0, "), "{transcript}");
-        assert!(lines[0].ends_with("#000000 at (100, 50)"), "{transcript}");
-        assert!(lines[1].starts_with("fill rect (0, "), "{transcript}");
+        assert!(lines[0].starts_with("fill rect (0, "), "{transcript}");
+        assert!(lines[1].starts_with("glyphs 2 size 10 from (0, "), "{transcript}");
+        assert!(lines[1].ends_with("#000000 at (100, 50)"), "{transcript}");
     }
 }

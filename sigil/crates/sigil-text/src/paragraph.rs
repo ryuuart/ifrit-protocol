@@ -139,6 +139,9 @@ pub struct Style {
     /// Whether the edges of the letters are smoothed.
     pub font_smooth: FontSmooth,
     pub color: Color,
+    /// Whether a line is drawn under the text, and through it. A span that
+    /// asks for one has a line of its own, in the face, the size and the
+    /// colour the span is in, whatever is within it.
     pub underline: bool,
     pub strikethrough: bool,
 }
@@ -535,8 +538,6 @@ fn push_style<'a>(style: &'a Style, mut push: impl FnMut(StyleProperty<'a, Ink>)
     push(StyleProperty::Locale(Language::parse(&style.lang).ok()));
     push(style.line_break.property());
     push(StyleProperty::Brush(Ink { color: style.color, span: None, smooth: style.font_smooth }));
-    push(StyleProperty::Underline(style.underline));
-    push(StyleProperty::Strikethrough(style.strikethrough));
 }
 
 /// Pushes what `partial` states, as the span at `index` among the
@@ -581,12 +582,6 @@ fn push_partial<'a>(
     }
     if let Some(color) = partial.color {
         push(StyleProperty::Brush(Ink { color, span: Some(index), smooth }));
-    }
-    if let Some(underline) = partial.underline {
-        push(StyleProperty::Underline(underline));
-    }
-    if let Some(strikethrough) = partial.strikethrough {
-        push(StyleProperty::Strikethrough(strikethrough));
     }
 }
 
@@ -685,7 +680,7 @@ mod tests {
         };
         let layout = paragraph.layout(&mut fonts());
         let stated: Vec<(usize, Option<usize>)> = layout.runs.iter().map(|run| (run.text[0], run.colored_by)).collect();
-        assert_eq!(stated, [(0, None), (1, Some(0)), (2, None), (3, None), (4, None)]);
+        assert_eq!(stated, [(0, None), (1, Some(0)), (2, None)]);
         assert!(layout.runs.iter().all(|run| run.glyphs.paint == Paint::Solid(Color::BLACK)));
     }
 

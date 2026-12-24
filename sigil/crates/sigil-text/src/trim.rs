@@ -2,7 +2,7 @@
 //! letters, so that a box holds the type and not the line it stands in.
 
 use parley::PositionedLayoutItem;
-use sigil_picture::kurbo::{Shape, Vec2};
+use sigil_picture::kurbo::Shape;
 
 use crate::{Fonts, Layout, Paragraph, WritingMode};
 
@@ -178,9 +178,6 @@ impl Layout {
             for glyph in &mut run.glyphs.glyphs {
                 glyph.x += across;
                 glyph.y += down;
-            }
-            for (bar, _) in &mut run.decorations {
-                *bar = *bar + Vec2::new(f64::from(across), f64::from(down));
             }
         }
         for placed in &mut self.boxes {

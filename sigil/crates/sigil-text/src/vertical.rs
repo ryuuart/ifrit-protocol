@@ -10,7 +10,7 @@
 
 use icu_properties::CodePointMapData;
 use icu_properties::props::VerticalOrientation;
-use sigil_picture::kurbo::{Affine, Rect};
+use sigil_picture::kurbo::Affine;
 use skrifa::instance::{LocationRef, NormalizedCoord, Size};
 use skrifa::{FontRef, MetadataProvider};
 
@@ -115,7 +115,6 @@ impl Layout {
             let stands = |index: usize| run.upright.is_some() && lying[index].is_none();
 
             let mut from = 0;
-            let mut first = true;
             while from < run.glyphs.glyphs.len() {
                 let upright = stands(from);
                 let to = from + (from..run.glyphs.glyphs.len()).take_while(|index| stands(*index) == upright).count();
@@ -125,7 +124,6 @@ impl Layout {
                     text: run.text[from..to].to_vec(),
                     advances: run.advances[from..to].to_vec(),
                     starts: Some(starts[from..to].to_vec()),
-                    decorations: Vec::new(),
                     colored_by: run.colored_by,
                     upright: None,
                 };
@@ -149,19 +147,6 @@ impl Layout {
                         Some(slant) => Box::new(quarter * **slant),
                         None => quarter.into(),
                     });
-                }
-                if first {
-                    // A bar under a line lies to the left of a column.
-                    part.decorations = run
-                        .decorations
-                        .iter()
-                        .map(|(bar, color)| {
-                            let near = f64::from(baseline) - (bar.y1 - f64::from(across_baseline));
-                            let far = f64::from(baseline) - (bar.y0 - f64::from(across_baseline));
-                            (Rect::new(near, bar.x0, far, bar.x1), *color)
-                        })
-                        .collect();
-                    first = false;
                 }
                 runs.push(part);
                 from = to;
@@ -199,6 +184,7 @@ impl Layout {
             height: lines.iter().map(|line| line.bottom).fold(0.0, f32::max),
             lines,
             runs,
+            decorations: Vec::new(),
             boxes,
             overflow: self.overflow,
             vertical: true,

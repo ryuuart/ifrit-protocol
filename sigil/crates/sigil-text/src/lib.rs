@@ -12,6 +12,7 @@
 mod along;
 mod band;
 mod clamp;
+mod decoration;
 mod fill;
 mod flow;
 mod fonts;
@@ -42,6 +43,7 @@ mod vertical;
 mod wrap;
 
 pub use along::{Along, Distance, LengthAdjust, Side, TextAnchor};
+pub use decoration::{Decoration, DecorationLine};
 pub use flow::{Block, Exclusions, Flow, Interval};
 pub use fonts::Fonts;
 pub use frames::Frames;
