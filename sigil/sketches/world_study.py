@@ -79,7 +79,7 @@ class WorldStudy:
         glazes = [station[3] for station in STATIONS]
         # The forms are made once; each frame only turns them.
         self.forms = (
-            lathe(PROFILE, segments=64, material=material(glazes[0], roughness=0.45, double_sided=True)),
+            lathe(PROFILE, material=material(glazes[0], roughness=0.45, double_sided=True)),
             parametric(knot, width_segments=180, height_segments=22,
                        material=material(glazes[1], roughness=0.45, double_sided=True)),
             dodecahedron(0.52, material=material(glazes[2], roughness=0.45)),

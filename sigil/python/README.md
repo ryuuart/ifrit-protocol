@@ -2707,7 +2707,8 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
 
 - shapes: `plane`, `box`, `sphere`, `cylinder`, `torus`, `curved_plane` (a
   plane rolled about a vertical axis), `heightfield` (a plane pushed toward
-  the viewer by a function), `lathe` (a profile turned about y),
+  the viewer by a function), `lathe` (a profile turned about y,
+  as `sigil.solids.lathe` turns it, which needs NumPy),
   `parametric` (a surface through a function of two parameters),
   `polyhedron`, `dodecahedron`, and `model` over any `sigil.world.Mesh`;
   a mesh of triangles keeps its points as it was given them and is read
@@ -3017,7 +3018,8 @@ world.render(scene(star, vase, directional_light(), fit_camera(3)))
   of the depth, round in `bevel_segments` steps or with one a chamfer
 - `sigil.solids.lathe(profile)` turns a path drawn to the right of the
   axis, or pairs of a radius and a height, round y; `start=` and `end=`
-  turn it part of the way, and a few `segments` give it flat sides
+  turn it part of the way, and a few `segments` give it flat sides.
+  `sigil.world.lathe(profile)` is that mesh as an object already
 - `sigil.solids.superellipsoid(radii, exponent)` is a solid between a ball
   and a box, reaching `radii` from its middle along x, y and z: 2 is an
   ellipsoid, a higher exponent a box with its edges rounded over, and 1 has

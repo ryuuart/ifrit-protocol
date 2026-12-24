@@ -3,7 +3,7 @@ import math
 import pytest
 
 import sigil
-from sigil import Graphics, Session, kit, sketch
+from sigil import Graphics, Path, Session, kit, sketch, solids
 from sigil.page import Page, div, image
 from sigil.compositor import shader, solid, stack
 from sigil.painter import Painter
@@ -88,12 +88,12 @@ def test_turns_and_shapes_are_what_their_words_say():
     with pytest.raises(ValueError, match="whole triangles over its 3 points"):
         Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 5])
 
-    # A lathe sweeps its profile about y with the outside away from the
-    # axis; a surface faces the side from which u runs right and v down;
-    # a solid's faces are flat and face outward.
-    positions, normals, uvs, indices = lathe([(1, 0), (1, 2)], segments=4).mesh.measures
-    assert positions[0] == pytest.approx((1, 0, 0)) and positions[1] == pytest.approx((0, 0, 1))
-    assert normals[0] == pytest.approx((1, 0, 0)) and uvs[0] == (0.0, 1.0) and len(indices) == 4 * 6
+    # A profile turned in a scene is the mesh solids makes of it, a path's as
+    # much as that of pairs; a surface faces the side from which u runs right
+    # and v down; a solid's faces are flat and face outward.
+    for profile in ([(1, 0), (1, 2)], Path.from_svg("M 1 0 L 1 -2")):
+        assert lathe(profile).mesh is solids.lathe(profile)
+        assert lathe(profile, segments=4, position=(1, 0, 0)).mesh is solids.lathe(profile, segments=4)
     positions, normals, _, _ = parametric(lambda u, v: (u, -v, 0.0), width_segments=2, height_segments=2).mesh.measures
     assert all(normal == pytest.approx((0, 0, 1)) for normal in normals)
     # Where a side of the plane is drawn together to a point, as at a ball's

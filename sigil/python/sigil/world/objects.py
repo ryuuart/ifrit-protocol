@@ -8,9 +8,10 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Callable, Iterable, Sequence
 
 from sigil import _instances as many
-from sigil import _native
+from sigil import _native, solids
 from sigil._checked import Vector, _vector
 from sigil._mesh import Mesh
+from sigil._native import Path
 from sigil._numpy import numpy as np
 from sigil.color import Color
 from .materials import Material, _is_drawing
@@ -277,45 +278,30 @@ def heightfield(width: float, height: float, depth: Callable[[float, float], flo
                  material=material)
 
 
-def _unit(x: float, y: float, z: float, otherwise: Vector = (0.0, 0.0, 1.0)) -> Vector:
+def _unit(x: float, y: float, z: float) -> Vector:
     length = math.sqrt(x * x + y * y + z * z)
-    return (x / length, y / length, z / length) if length > 1e-12 else otherwise
+    return (x / length, y / length, z / length) if length > 1e-12 else (0.0, 0.0, 1.0)
 
 
 def _cross(a: Vector, b: Vector) -> Vector:
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
-def lathe(profile: Sequence[Sequence[float]], *, segments: int = 48, position: Sequence[float] = (0.0, 0.0, 0.0),
-          rotation: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
-          material: Material | None = None) -> Object:
-    """A shape turned on a lathe: ``profile`` is radius and height pairs from foot to lip, swept about y.
+def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64,
+          position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None,
+          scale: float | Sequence[float] = 1.0, key: str | None = None, material: Material | None = None) -> Object:
+    """A shape turned on a lathe: pairs of a radius and a height, or a path drawn to the right of the axis, turned about y.
 
-    The outside is the side away from the axis as the profile climbs.
-    The texture wraps once around, its top at the profile's last pair.
+    Its mesh is the one :func:`sigil.solids.lathe` makes, which needs
+    NumPy. The outside is the side away from the axis, whichever end the
+    profile begins at, and there is an edge where the profile turns by
+    more than 30 degrees. The texture wraps once around, its middle toward
+    the viewer and its top at the top of the profile. An edge elsewhere or
+    a part of a turn is asked of :func:`sigil.solids.lathe` itself, and
+    :func:`model` places what it answers.
     """
-    profile = [(float(radius), float(height)) for radius, height in profile]
-    if len(profile) < 2 or segments < 3:
-        raise ValueError("a lathe turns a profile of at least two pairs through at least three segments")
-    last = len(profile) - 1
-    positions, normals, uvs, indices = [], [], [], []
-    for index, (radius, height) in enumerate(profile):
-        before, after = profile[max(index - 1, 0)], profile[min(index + 1, last)]
-        # The profile's own normal, in the plane of the axis: its
-        # direction of travel turned a quarter turn away from the axis.
-        out, up, _ = _unit(after[1] - before[1], before[0] - after[0], 0.0, (1.0, 0.0, 0.0))
-        for segment in range(segments + 1):
-            swept = segment / segments * 2.0 * math.pi
-            positions.append((radius * math.cos(swept), height, radius * math.sin(swept)))
-            normals.append((out * math.cos(swept), up, out * math.sin(swept)))
-            uvs.append((segment / segments, 1.0 - index / last))
-    for index in range(last):
-        for segment in range(segments):
-            corner = index * (segments + 1) + segment
-            above = corner + segments + 1
-            indices += [corner, above, corner + 1, above, above + 1, corner + 1]
-    return model(Mesh.triangles(positions, indices, normals, uvs),
-                 position=position, rotation=rotation, scale=scale, key=key, material=material)
+    return model(solids.lathe(profile, segments=segments), position=position, rotation=rotation, scale=scale, key=key,
+                 material=material)
 
 
 def parametric(point: Callable[[float, float], Sequence[float]], *, width_segments: int = 64, height_segments: int = 24,
