@@ -30,7 +30,7 @@ TRAVEL = (2.5, 24.0)
 # from its middle, and `pixel` is how much of one a pixel covers: what is finer than that is drawn as its average.
 PASSAGE = """
 const ROLL = vec2<f32>(8.5, 11.3);              // begins to turn, has turned
-const ARRIVAL = vec3<f32>(17.0, 20.2, 24.0);    // the doorway begins to show, stands alone, is wide open
+const ARRIVAL = vec3<f32>(17.0, 20.2, 24.0);    // the doorway begins to show, has taken over, is wide open
 const LEFT = array(vec3<f32>(0.23, 0.024, 0.53), vec3<f32>(1.0, 0.043, 0.22));
 const RIGHT = array(vec3<f32>(1.0, 0.29, 0.034), vec3<f32>(0.73, 0.067, 0.033));
 const CYAN = vec3<f32>(0.10, 0.73, 0.93);
@@ -105,7 +105,8 @@ fn walls(at: vec2<f32>, pixel: f32) -> vec3<f32> {
     let place = vec2<f32>(height, run * 0.63 + side * 1.97);
     let covered = vec2<f32>(pixel * depth * 0.42, pixel * depth * depth * 0.74);
     let aperture = vec2<f32>(0.0032, 0.0032 * 0.31);
-    let seen = (artwork(place - aperture, covered) + artwork(place, covered) + artwork(place + aperture, covered)) / 3.0;
+    let seen = (artwork(place - aperture, covered) + artwork(place, covered)
+        + artwork(place + aperture, covered)) / 3.0;
 
     let broad = noise(vec2<f32>(height * 1.37, run * 0.19 + side * 7.3));
     let band = noise(vec2<f32>(floor(height * 4.3) * 0.31, run * 0.067));
