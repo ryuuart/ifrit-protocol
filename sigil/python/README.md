@@ -2646,7 +2646,7 @@ no function of the sketch's. Before the tree next lays out or paints, is
 told the time or is asked where something is or for a key, each marked child
 is read once, those nearest the root first, and one in an element that goes
 with that is not read. What it answers is described as `tree.render`
-describes the whole: an element that is another is stated, what has come is
+describes the whole, under what the elements it is in pass down at that moment: an element that is another is stated, what has come is
 mounted and plays its `starting_style`, and what has gone plays its
 `ending_style` first. A value that is the very same object, and an item of a
 list that is the very one it held at its start or its end, is not looked

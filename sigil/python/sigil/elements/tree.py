@@ -25,7 +25,7 @@ import dataclasses
 import math
 from contextlib import suppress
 from functools import partial
-from typing import Iterator
+from typing import Iterable, Iterator
 
 from sigil import _native
 from sigil import text as typesetting
@@ -373,7 +373,7 @@ class Tree:
                         placed.shows = element.content
                     if placed._styled is before:
                         placed._styled = element
-                elif (placed._following is not None
+                elif (placed._following is not None and placed not in self._heard
                         and (still := placed._following.redescribed(element)) is not None):
                     # It follows what it did, whose values are stated as they change.
                     placed.element = still
@@ -699,11 +699,12 @@ class Tree:
         answers the one to mount.
 
         That is ``element`` itself where it is given none. What
-        both follow is read again only where it was told of since: the
-        element is stated here, and with values that belong together.
+        both follow is read again only where it was told of since, and is
+        then: the element is stated here, with values that belong together,
+        and what it holds is described under them.
         """
         before, follows = placed._following, element.__class__ is _Followed
-        if before is not None and follows:
+        if before is not None and follows and placed not in self._heard:
             still = before.redescribed(element)
             if still is not None:
                 return still
@@ -749,7 +750,8 @@ class Tree:
         Those nearest the root come first, so one in what is let go on the
         way is never read. What was refused before is among them. Then the
         elements marked are measured anew. With ``elements`` false only the
-        live children are brought up, which say what elements there are.
+        live children are brought up, which say what elements there are, and
+        the elements each of those is in, whose values reach what comes.
 
         One that is refused what it follows keeps what it had, and does not
         keep the others from showing what they follow. That is raised at the
@@ -765,8 +767,9 @@ class Tree:
         try:
             if self._heard:
                 self._try_again()
+            around = None if elements else _around(each.owner for each in self._heard if each.__class__ is Stretch)
             for each in self._nearest_first():
-                if each.__class__ is Placed and not elements:
+                if each.__class__ is Placed and around is not None and each not in around:
                     continue
                 holding = each.owner if each.__class__ is Stretch else None
                 if self._unordered and holding not in self._unordered:
@@ -1786,6 +1789,16 @@ def _note_beside(error: BaseException, others: list[Exception]) -> BaseException
     for problem in others:
         error.add_note(f"and {type(problem).__name__}: {problem}")
     return error
+
+
+def _around(some: Iterable[Placed]) -> set[Placed]:
+    """Some elements and every element they are in."""
+    found: set[Placed] = set()
+    for placed in some:
+        while placed is not None and placed not in found:
+            found.add(placed)
+            placed = placed.parent
+    return found
 
 
 def _in_one_of(placed: Placed, some) -> bool:

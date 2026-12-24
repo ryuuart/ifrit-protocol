@@ -312,6 +312,48 @@ def test_what_reaches_a_live_childs_elements_from_the_element_they_are_in_reache
     assert leaves.leaving and leaves.bounds[3] == 10
 
 
+@pytest.mark.parametrize("live", [True, False])
+def test_an_element_described_again_takes_what_it_was_told_of_before_what_it_holds_is_described(live):
+    """Its new children are never put under a value its signal no longer has, nor glide from it."""
+    size, step = signal("red"), signal(0)
+
+    def card():
+        coming = [bar("c", 5, background=var("size")),
+                  bar("c", var("size")),
+                  [bar("c", var("size")), bar("new", var("size"), transition="height 1s linear")]][step()]
+        return box(coming, key="card", variables={"size": size})
+
+    def described():
+        return box(computed(card) if live else card(), key="page")
+
+    kept = described()
+    tree = shown(kept)
+    tree.update(0)
+    size.set(20)
+    step.set(1)
+    if not live:
+        tree.render(described())
+    assert tree.bounds("c")[3] == 20
+    size.set(50)
+    step.set(2)
+    if not live:
+        tree.render(described())
+    tree.update(1)
+    assert (tree.bounds("c")[3], tree.bounds("new")[3]) == (50, 50)
+
+
+def test_what_a_live_child_brings_is_under_the_present_values_around_it_however_the_tree_is_asked():
+    size, is_open = signal(10), signal(False)
+    tree = shown(box(box(when(is_open, lambda: bar("new", var("size"), transition="height 1s linear"))),
+                     key="page", variables={"size": size}))
+    tree.update(0)
+    size.set(50)
+    is_open.set(True)
+    assert tree.find("new")
+    tree.update(1)
+    assert tree.bounds("new")[3] == 50
+
+
 # -- a stylesheet that comes and goes ---------------------------------------------------
 
 
