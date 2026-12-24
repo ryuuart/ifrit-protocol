@@ -1,0 +1,655 @@
+"""Values that know who read them, so that a change reaches only those.
+
+A :class:`Signal` holds a value that is written; a :class:`Computed` is a
+value worked out from others by a function, kept until something the
+function read has changed. Both are read by calling them, and reading one
+inside the function of a computed is all it takes to depend on it::
+
+    level = signal(2)
+    doubled = computed(lambda: level() * 2)
+    doubled()       # 4
+    level.set(5)    # runs nothing
+    doubled()       # 10
+
+A write works nothing out. It marks what depends on the signal as out of
+date, and a computed that is out of date is brought up to date when it is
+next read, after whatever it reads, so no reader sees two values that do
+not belong together.
+
+A value equal to the one before is no change. Equal is the same object, or
+an ``==`` that answers ``True`` itself: where it raises, or answers
+something else as an array does, the value counts as changed. An object
+altered in place and written again is the same object, and so no change.
+
+A computed holds what it read; nothing holds those that read it. One that
+its author lets go is let go here too.
+
+Signals are used from the one thread that runs the sketch. What is being
+read is kept for the whole module and guarded by no lock. An interruption
+on that thread may come between any two steps: what a run gave and what a
+write changes are then taken whole before it goes on, and a run it cut
+short is as if it had not begun.
+"""
+
+from __future__ import annotations
+
+import sys
+from reprlib import Repr
+from types import BuiltinMethodType, MemberDescriptorType
+from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar
+from weakref import ref
+
+__all__ = ["Computed", "Signal", "computed", "signal"]
+
+Value = TypeVar("Value")
+#: What a computed answers, which it only ever gives out: a computed of
+#: whole numbers serves where one of numbers is asked for.
+Answer = TypeVar("Answer", covariant=True)
+
+_Source: TypeAlias = "Signal[Any] | Computed[Any]"
+_Reader: TypeAlias = "Computed[Any] | _Watcher[Any]"
+
+# How a computed stands. Whatever reads a stale one is stale itself, or was
+# told, so a write goes no further than the stale. While one is being
+# brought up to date it is running, whether its own function runs or that
+# of something it reads; it is overtaken where something it read is written
+# meanwhile, and is stale once it is done.
+_CURRENT = 0
+_STALE = 1
+_RUNNING = 2
+_OVERTAKEN = 3
+
+# Noted for a read that got no value, in place of the version read. No
+# source ever has it, so the reader's function runs again when next asked.
+_NO_VERSION = -1
+
+_brief = Repr()
+_brief.maxother = 80
+
+
+def _refuse() -> NoReturn:
+    raise RuntimeError(
+        "a value is read or written while watchers are being told of a change; "
+        "what is told only marks what to read, and reads it later"
+    )
+
+
+class _Refusal(dict[_Source, int]):
+    """Stands where reads are noted while watchers are told, and refuses them."""
+
+    def __setitem__(self, source: _Source, version: int) -> None:
+        _refuse()
+
+
+_REFUSAL = _Refusal()
+
+# What the function that is running has read so far, each with the version
+# it had: None when no function runs, and the refusal while watchers are
+# told. A read outside any function costs one look at this name.
+_reads: dict[_Source, int] | None = None
+
+
+def _same(before: object, after: object) -> bool:
+    """Whether a value is no change from the one before it."""
+    if before is after:
+        return True
+    try:
+        answer: Any = before == after
+        if answer is True or answer is False:
+            return answer
+        # Array libraries compare two numbers of theirs to a boolean of
+        # theirs, which has no dimensions and gives the plain one it holds.
+        return getattr(answer, "shape", None) == () and answer.item() is True
+    except Exception:
+        return False
+
+
+def _mark(changed: _Source, every: bool = False) -> list[ref[_Reader]]:
+    """Marks as out of date all that depends on a source, and answers the watchers to tell.
+
+    With ``every`` it goes on through what is stale already, which makes
+    good a marking that was interrupted.
+    """
+    watchers: list[ref[_Reader]] = []
+    sources: list[_Source] = [changed]
+    seen: set[_Source] = set()
+    # The list grows as it is walked, which reaches the nearest first and
+    # needs no deeper a stack for a longer chain.
+    for source in sources:
+        # A copy, since a reader may be collected, and so leave, at any moment.
+        for reference in list(source._readers):
+            reader = reference()
+            if isinstance(reader, _Watcher):
+                watchers.append(reference)
+            elif reader is not None:
+                if reader._state == _CURRENT:
+                    reader._state = _STALE
+                elif reader._state == _RUNNING:
+                    reader._state = _OVERTAKEN
+                elif not every or reader in seen:
+                    continue
+                else:
+                    seen.add(reader)
+                sources.append(reader)
+    return watchers
+
+
+def _tell(watchers: list[ref[_Reader]]) -> None:
+    """Tells those of the watchers that are still there and still listen, each once."""
+    global _reads
+    outer = _reads
+    errors: list[BaseException] = []
+    try:
+        _reads = _REFUSAL
+        for reference in watchers:
+            watcher = reference()
+            # One told before it may have closed this one, or let it go.
+            if isinstance(watcher, _Watcher) and watcher._listening:
+                error = watcher._hear()
+                if error is not None:
+                    errors.append(error)
+        _reads = outer
+    except BaseException:
+        _reads = outer
+        raise
+    if len(errors) == 1:
+        raise errors[0]
+    if errors:
+        raise BaseExceptionGroup("several watchers raised when told of a change", errors)
+
+
+def _apart(function: Callable[[], Answer]) -> Iterator[tuple[Answer | None, Exception | None]]:
+    """Runs a function and yields its value and nothing, or nothing and what it raised.
+
+    The frames of an error hold those that called them. They end at this
+    one, since a generator that waits has no caller: as long as it is kept
+    waiting, the error holds nothing of who asked for the value.
+    """
+    outcome: list[tuple[Answer | None, Exception | None]] = []
+    try:
+        outcome.append((function(), None))
+    except (RecursionError, MemoryError):
+        raise
+    except Exception as error:
+        outcome.append((None, error))
+    # Taken out of the list, so that this frame does not hold the error.
+    yield outcome.pop()
+
+
+def _part(error: Exception, handled: BaseException | None) -> None:
+    """Parts an error from what its reader was handling when it was raised."""
+    if handled is None:
+        return
+    waiting: list[BaseException] = [error]
+    seen = {id(handled)}
+    while waiting:
+        raised = waiting.pop()
+        seen.add(id(raised))
+        if raised.__context__ is handled:
+            raised.__context__ = None
+        for beneath in (raised.__cause__, raised.__context__):
+            if beneath is not None and id(beneath) not in seen:
+                waiting.append(beneath)
+
+
+def _again(error: Exception) -> Exception:
+    """A copy of a kept error to raise, so that the kept one gathers no frames of its readers.
+
+    The constructor is not called: an author's own may take other arguments
+    than the error holds. An error that cannot be made without it is
+    raised itself.
+    """
+    kind = type(error)
+    try:
+        make = next(
+            vars(base)["__new__"] for base in kind.__mro__
+            if isinstance(vars(base).get("__new__"), BuiltinMethodType)
+        )
+        again = make(kind, *error.args)
+        vars(again).update(vars(error))
+        notes = getattr(error, "__notes__", None)
+        if isinstance(notes, list):
+            again.__notes__ = list(notes)
+        again.__cause__ = error.__cause__
+        again.__context__ = error.__context__
+        for base in kind.__mro__:
+            for member in vars(base).values():
+                if isinstance(member, MemberDescriptorType):
+                    try:
+                        held = member.__get__(error, kind)
+                        # One never set reads as None, and is not one set to it.
+                        if held is not None:
+                            member.__set__(again, held)
+                    except (AttributeError, TypeError):
+                        pass  # Not set, or only to be read.
+        return again.with_traceback(error.__traceback__)
+    except Exception:
+        return error
+
+
+class Signal(Generic[Value]):
+    """A value that is written, and that knows who read it.
+
+    Calling it answers the value and, inside the function of a computed,
+    makes that computed depend on it. A copy of a signal is the signal
+    itself, so what holds one may be copied and still follows it.
+    """
+
+    __slots__ = ("_value", "_version", "_readers", "__weakref__")
+
+    # Stands beside a computed's own, so that either is asked alike.
+    _state: ClassVar[int] = _CURRENT
+
+    def __init__(self, value: Value) -> None:
+        self._value = value
+        # Counts the changes, so that a reader can tell whether what it
+        # read is still what is here.
+        self._version = 1
+        # Those that read this, in the order they came. A dictionary for
+        # its order; the values mean nothing.
+        self._readers: dict[ref[_Reader], None] = {}
+
+    def __call__(self) -> Value:
+        """The value, noted as read by the computed whose function is running."""
+        if _reads is not None:
+            _reads[self] = self._version
+        return self._value
+
+    def peek(self) -> Value:
+        """The value, without the read being noted."""
+        if _reads is _REFUSAL:
+            _refuse()
+        return self._value
+
+    def set(self, value: Value) -> None:
+        """Writes the value. One equal to the present value is no change, and is not taken.
+
+        Raises :class:`RuntimeError` inside the function of a computed,
+        which only reads.
+        """
+        if _reads is not None:
+            if _reads is _REFUSAL:
+                _refuse()
+            raise RuntimeError(
+                f"Signal({_brief.repr(self._value)}) is written while a computed works out "
+                "its value; a computed only reads, so write the signal outside it"
+            )
+        # Held to the end, since letting a value go may run code of its own.
+        before = self._value
+        if _same(before, value):
+            return
+        try:
+            self._version += 1
+            self._value = value
+            if self._readers:
+                _tell(_mark(self))
+        except BaseException:
+            # Interrupted, or raised by a watcher. What is left is done, and
+            # nothing is where all were told.
+            self._version += 1
+            self._value = value
+            _tell(_mark(self, every=True))
+            raise
+
+    def __copy__(self) -> Signal[Value]:
+        return self
+
+    def __deepcopy__(self, copied: dict[int, Any]) -> Signal[Value]:
+        return self
+
+    def __repr__(self) -> str:
+        return f"Signal({self._value!r})"
+
+
+class Computed(Generic[Answer]):
+    """A value worked out from others by a function, and kept.
+
+    The function takes no arguments. It runs at the first read, and again
+    only at a read after something it read has changed. What it read is
+    found anew at each run, so a branch not taken is not depended on. A
+    run that answers a value equal to the one before disturbs nobody.
+
+    What the function raises is kept as a value is: every reader is given
+    a copy of the error, without another run, until something the function
+    had read changes. It is kept with its traceback, and so with what the
+    frames of the function hold. What only cut the run short says nothing
+    of the value and is not kept: an interruption, and the stack or the
+    memory running out. The next read runs the function again, and so it
+    does for a computed that caught such an error out of one it read.
+
+    A computed read for the first time inside the function of another is
+    worked out within it, so a chain of some hundreds that no one has read
+    yet is deeper than the stack: read it from its near end first. Once
+    read, a chain of any length is brought up to date from its far end.
+
+    One that reads itself, directly or through others, raises
+    :class:`RuntimeError`. A copy of a computed is the computed itself.
+    """
+
+    __slots__ = (
+        "_function", "_value", "_error", "_raising", "_state", "_version",
+        "_sources", "_readers", "_reference", "__weakref__",
+    )
+
+    def __init__(self, function: Callable[[], Answer]) -> None:
+        if not callable(function):
+            raise TypeError(
+                f"a computed takes a function of no arguments, not {_brief.repr(function)}"
+            )
+        self._function = function
+        self._value: Any = None
+        self._error: Exception | None = None
+        # What ran the function when it raised, kept waiting with the error.
+        self._raising: Iterator[Any] | None = None
+        self._state = _STALE
+        # Counts the changes of the value; 0 before the first run ends.
+        self._version = 0
+        self._readers: dict[ref[_Reader], None] = {}
+        self._reference: ref[_Reader] = ref(self)
+        # A reference takes its hash from what it leads to, and keeps it.
+        # It is looked for among the readers once that is gone.
+        hash(self._reference)
+        self._sources: dict[_Source, int] = {}
+
+    def __call__(self) -> Answer:
+        """The function's value, noted as read by the computed whose function is running."""
+        if self._state != _CURRENT:
+            self._refresh()
+        if _reads is not None:
+            _reads[self] = self._version
+        if self._error is not None:
+            raise _again(self._error)
+        return self._value
+
+    def peek(self) -> Answer:
+        """The function's value, without the read being noted."""
+        if _reads is _REFUSAL:
+            _refuse()
+        if self._state != _CURRENT:
+            self._refresh()
+        if self._error is not None:
+            raise _again(self._error)
+        return self._value
+
+    def _refresh(self) -> None:
+        """Brings the value up to date, running the function if something it read has changed.
+
+        What the function raises is kept and not raised here. What cuts the
+        run short is raised, and leaves this one as out of date as it was.
+        """
+        global _reads
+        outer = _reads
+        if outer is _REFUSAL:
+            _refuse()
+        if self._state >= _RUNNING:
+            # Noted even so, and even for a peek: the error this ends in
+            # must go once this one no longer leads back to its reader.
+            if outer is not None:
+                outer[self] = _NO_VERSION
+            raise RuntimeError(f"{self!r} reads itself, directly or through others")
+
+        handled = sys.exception()
+        # Each waits for the one after it. A list in place of calls within
+        # calls, so that a chain worked out before may be of any length.
+        steps: list[tuple[Computed[Any], Iterator[Computed[Any] | None]]] = [
+            (self, self._changes())
+        ]
+        # What the last step's run gave, until the step has taken it.
+        settling: tuple[dict[_Source, int], bool, Any, Exception | None, Iterator[Any]] | None
+        settling = None
+        try:
+            self._state = _RUNNING
+            while steps:
+                step, changes = steps[-1]
+                # The step itself stands for nothing left to ask of it.
+                source = next(changes, step)
+                if source is None:
+                    reads: dict[_Source, int] = {}
+                    _reads = reads
+                    raising = _apart(step._function)
+                    value, error = next(raising)
+                    changed = (
+                        error is not None
+                        or step._error is not None
+                        or step._version == 0
+                        or not _same(step._value, value)
+                    )
+                    _reads = outer
+                    if error is not None:
+                        _part(error, handled)
+                    settling = reads, changed, value, error, raising
+                    step._settle(*settling)
+                    # Let go here, where no function runs that would seem to read
+                    # what letting them go reads.
+                    settling = value = error = raising = None
+                elif source is step:
+                    step._state = _CURRENT if step._state == _RUNNING else _STALE
+                else:
+                    steps.append((source, source._changes()))
+                    source._state = _RUNNING
+                    continue
+                if step._state == _STALE and step._readers:
+                    # One that read this while it ran may count as current.
+                    _tell(_mark(step))
+                steps.pop()
+        except BaseException as cut:
+            _reads = outer
+            if settling is not None:
+                steps[-1][0]._settle(*settling)
+            for step, _ in steps:
+                if step._state >= _RUNNING:
+                    step._state = _STALE
+            if outer is not None:
+                # Whoever reads this may catch the error and answer without it.
+                outer[self] = _NO_VERSION
+            elif isinstance(cut, RecursionError):
+                cut.add_note(
+                    f"Raised while {self!r} was read. A computed read for the first time by "
+                    "another is worked out within it: read a long chain of them from its "
+                    "near end first."
+                )
+            for step, _ in steps:
+                if step._state == _STALE and step._readers:
+                    _tell(_mark(step))
+            raise
+
+    def _changes(self) -> Iterator[Computed[Any] | None]:
+        """Yields what must be brought up to date to know whether the function must run.
+
+        Each is up to date when the next is asked for. None comes last where
+        the function must run: it never has, or something it read has changed.
+
+        What it read is asked in the order it was read, and no further
+        than the first change. What comes later may be read only because
+        of what came before, and so may not be wanted any more.
+        """
+        if self._version == 0:
+            yield None
+            return
+        for source, version in self._sources.items():
+            if (
+                isinstance(source, Computed) and source._state == _STALE
+                # No version is to be found the same as none.
+                and version != _NO_VERSION
+            ):
+                yield source
+            if source._version != version or source._state >= _RUNNING:
+                yield None
+                return
+
+    def _settle(
+        self, reads: dict[_Source, int], changed: bool,
+        value: Any, error: Exception | None, raising: Iterator[Any],
+    ) -> None:
+        """Takes what a run read and gave, in place of what the run before did.
+
+        Called again after it was interrupted, it does what was left.
+        """
+        # Held to the end, since letting them go may run code of their own,
+        # which finds this one whole.
+        before = self._sources
+        dropped = self._value, self._error, self._raising
+        reference = self._reference
+        state = _CURRENT
+        for source in reads:
+            if source not in before:
+                source._readers[reference] = None
+            # Out of date already where its own run was cut short.
+            if source._state == _STALE:
+                state = _STALE
+        for source in before:
+            if source not in reads:
+                source._readers.pop(reference, None)
+        if changed:
+            self._version += 1
+            self._value = value
+            self._error = error
+            self._raising = None if error is None else raising
+        self._sources = reads
+        self._state = state if self._state == _RUNNING else _STALE
+        del dropped
+
+    def __del__(self) -> None:
+        # Nothing was read where the constructor raised.
+        for source in getattr(self, "_sources", ()):
+            source._readers.pop(self._reference, None)
+
+    def __copy__(self) -> Computed[Answer]:
+        return self
+
+    def __deepcopy__(self, copied: dict[int, Any]) -> Computed[Answer]:
+        return self
+
+    def __repr__(self) -> str:
+        name = getattr(self._function, "__name__", None) or _brief.repr(self._function)
+        if self._state >= _RUNNING:
+            stands = "being worked out"
+        elif self._state == _STALE:
+            stands = "not worked out"
+        elif self._error is not None:
+            stands = f"raises {self._error!r}"
+        else:
+            stands = repr(self._value)
+        return f"Computed({name}: {stands})"
+
+
+class _Watcher(Generic[Answer]):
+    """Watches one signal or computed for what lies outside the graph.
+
+    This is how the element tree follows a live value it was given, and it
+    is for the library's own modules only. ``_Watcher(source, tell)`` is
+    told of nothing until it has read. :meth:`read` answers the source's
+    value and listens from then on; at the next write that may have
+    changed the value, ``tell`` is called, once, with no arguments, and
+    not again until the watcher has read again. It says *may*: a computed
+    is not worked out by a write, and may turn out to be as it was.
+
+    ``tell`` is called inside the write, once everything that depends on
+    the signal has been marked, so it only marks something of its own. In
+    it any read of a signal or a computed, a peek included, and any write
+    raises :class:`RuntimeError`; closing watchers, this one or others, is
+    allowed. What it raises comes out of the write, after every other
+    watcher was told. One that is interrupted is called once more.
+
+    The watcher holds its source and ``tell``, and nothing in the graph
+    holds the watcher: whoever made it keeps it, and one let go is as good
+    as closed.
+    """
+
+    __slots__ = ("_source", "_tell", "_listening", "_reference", "__weakref__")
+
+    def __init__(
+        self, source: Signal[Answer] | Computed[Answer], tell: Callable[[], object]
+    ) -> None:
+        if not isinstance(source, (Signal, Computed)):
+            raise TypeError(f"a watcher takes a signal or a computed, not {_brief.repr(source)}")
+        if not callable(tell):
+            raise TypeError(
+                f"a watcher tells a function of no arguments, not {_brief.repr(tell)}"
+            )
+        self._reference: ref[_Reader] = ref(self)
+        # Kept by the reference, as for a computed.
+        hash(self._reference)
+        self._listening = False
+        self._tell: Callable[[], object] | None = tell
+        self._source: Signal[Answer] | Computed[Answer] | None = source
+
+    def read(self) -> Answer:
+        """The source's value, listening for its next change.
+
+        A computed that raises does so here, and is listened to all the
+        same. The read is this watcher's alone: a computed whose function
+        it is made in does not depend on it.
+
+        Where the value is not one to keep, ``tell`` is called before the
+        read ends: the stack or the memory ran out, or the computed caught
+        such an error out of one it read. So whoever marks something in
+        ``tell`` clears the mark before reading, not after, and marks it
+        again where an interruption comes out of the read.
+        """
+        source = self._source
+        if source is None:
+            raise RuntimeError("a watcher is read after it was closed")
+        if _reads is _REFUSAL:
+            _refuse()
+        # First, since the function about to run may close this watcher, and
+        # since a refresh that ends out of date tells those that listen.
+        source._readers[self._reference] = None
+        self._listening = True
+        if isinstance(source, Computed) and source._state != _CURRENT:
+            source._refresh()
+        if isinstance(source, Computed) and source._error is not None:
+            raise _again(source._error)
+        return source._value
+
+    def close(self) -> None:
+        """Stops listening for good, and lets go of the source and of ``tell``.
+
+        Closing a closed watcher does nothing.
+        """
+        self._rest()
+        self._source = None
+        self._tell = None
+
+    def _hear(self) -> BaseException | None:
+        """Calls ``tell`` and listens no more, and answers what ``tell`` raised."""
+        tell = self._tell
+        assert tell is not None, "a watcher that listens is not closed"
+        raised: BaseException | None = None
+        try:
+            tell()
+        except Exception as error:
+            raised = error
+        except BaseException as error:
+            raised = error
+            # An interruption may have come before anything was marked.
+            try:
+                tell()
+            except BaseException:
+                pass
+        self._rest()
+        return raised
+
+    def _rest(self) -> None:
+        """Leaves the source's readers until the next read, so that a write passes it by."""
+        self._listening = False
+        if self._source is not None:
+            self._source._readers.pop(self._reference, None)
+
+    def __del__(self) -> None:
+        # Not there where the constructor raised.
+        if getattr(self, "_source", None) is not None:
+            self.close()
+
+    def __repr__(self) -> str:
+        return "_Watcher(closed)" if self._source is None else f"_Watcher({self._source!r})"
+
+
+def signal(value: Value) -> Signal[Value]:
+    """A signal holding ``value``."""
+    return Signal(value)
+
+
+def computed(function: Callable[[], Answer]) -> Computed[Answer]:
+    """A computed of ``function``, which takes no arguments. Serves as a decorator."""
+    return Computed(function)
