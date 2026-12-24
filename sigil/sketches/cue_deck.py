@@ -22,6 +22,7 @@ EDIT THESE FIRST
 import json
 import struct
 from collections import deque
+from copy import deepcopy
 from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
@@ -40,20 +41,20 @@ BAR = 16
 WIDTH, SIDE, PADDING = 1184, 300, 24
 BEAT = (WIDTH - 2 * PADDING) / BAR  # how wide one beat of the bar is
 
-WAITING, LIVE, TROUBLE = "#e2bb74", "#87cfb5", "#d09476"
+AMBER, GREEN, RED = "#e2bb74", "#87cfb5", "#d09476"  # waiting, all well, in trouble
 NAMELESS = "A SHOW WITH NO NAME"
 
 STYLESHEET = [
     kit.PLAIN_STYLESHEET,
     rule(":root", font_family=f"SF Pro Text, {kit.SANS}", font_size=11, line_height=1.18),
-    rule(".header.ruled", gap=8, margin_bottom=12),
+    rule(".header.ruled", gap=8, padding=(1, 0, 12), margin_bottom=12),
     rule(".title", letter_spacing=-0.4),
     rule(".subtitle", line_height=1.2),
     rule(".footer.ruled", padding_top=12),
     rule(".well", border_radius=6, padding=PADDING),
     rule(".output", font_family=f"SF Pro Text, {kit.SANS}", letter_spacing=0.5),
-    rule(".code", font_family="Menlo, monospace"),
-    rule(".show", font_size=54, letter_spacing=4),
+    rule(".code", font_family="Menlo, monospace", line_height=1, translate_y=-0.5),
+    rule(".show", font_size=54, letter_spacing=4, padding_top=3),
     rule(".flag", letter_spacing=1.5),
 ]
 
@@ -90,7 +91,10 @@ def from_values(values):
 
 
 class Gathered:
-    """The cue that OSC messages add up to, each with one value under the address that names it."""
+    """The cue that OSC messages add up to, each with one value under the address that names it.
+
+    Every packet is answered with the cue as it then is, which later ones leave alone.
+    """
 
     def __init__(self):
         self.cue = Cue()
@@ -109,11 +113,19 @@ class Gathered:
                     self.cue.markers[str(name)] = number(beat)
                 case ["cue", "beat"], (beat,):
                     self.cue.beat = number(beat)
-        return self.cue
+        return deepcopy(self.cue)
+
+
+# The fields of the tables in `cue_deck/cue.fbs`, in the order it declares them, which is all their bytes tell them by.
+SHOW, CHANNELS, COLOR, MARKERS, BEATS = range(5)  # of a Cue
+NAME, VALUE = range(2)  # of a Channel, whose value is a level, and of a Marker, whose value is a beat
 
 
 class Table:
-    """A table in a FlatBuffer, whose fields are asked for by their place in the schema."""
+    """A table in a FlatBuffer, whose fields are asked for by their place in the schema.
+
+    It is read here offset by offset, since `sigil.feed` decodes JSON and OSC and nothing by a schema.
+    """
 
     def __init__(self, raw, at):
         self.raw, self.at = raw, at
@@ -149,17 +161,18 @@ class Table:
 
     def pairs(self, index):
         """A list of tables that are each a name and a number."""
-        return {each.text(0): each.numbers(1)[0] for each in self.tables(index)}
+        return {each.text(NAME): each.numbers(VALUE)[0] for each in self.tables(index)}
 
 
 def from_buffer(raw):
-    """A cue from the bytes of a FlatBuffer, whose fields `cue_deck/cue.fbs` gives in order."""
+    """A cue from the bytes of a FlatBuffer that `cue_deck/cue.fbs` describes."""
     cue = Table(raw, struct.unpack_from("<I", raw)[0])
-    return Cue(cue.text(0, NAMELESS), cue.pairs(1), cue.numbers(2, (1, 1, 1)), cue.pairs(3), cue.numbers(4)[0])
+    return Cue(show=cue.text(SHOW, NAMELESS), levels=cue.pairs(CHANNELS), color=cue.numbers(COLOR, (1, 1, 1)),
+               markers=cue.pairs(MARKERS), beat=cue.numbers(BEATS)[0])
 
 
 class Door:
-    """A feed of cues, with a count of those that came and of what came and was none."""
+    """A feed of cues that counts them as it reads them, and counts apart what came and was none."""
 
     def __init__(self, url, read):
         self.read = read
@@ -168,13 +181,16 @@ class Door:
 
     def decode(self, raw):
         try:
-            yield self.read(raw)
+            cue = self.read(raw)
         except (AttributeError, KeyError, TypeError, ValueError, struct.error):
             self.undecodable += 1
+        else:
+            self.revision += 1
+            yield cue
 
     @property
     def ink(self):
-        return TROUBLE if self.feed.error else LIVE if self.revision else WAITING
+        return RED if self.feed.error else GREEN if self.revision else AMBER
 
 
 # What is shown.
@@ -185,7 +201,7 @@ def show_name(show, lit, time):
     return kit.well(
         kit.ticker(text(show, classes="show"), box(width=10, height=10, border_radius=5, background=lit),
                    scrolled=SPEED * time, gap=48, flex_grow=1),
-        height=91, padding=0, color=lit,
+        height=92, padding=0, color=lit,
     )
 
 
@@ -226,24 +242,21 @@ class CueDeck:
         reads = [lambda raw: from_values(json.loads(raw)), Gathered(), from_buffer]
         self.doors = {name: Door(url, read) for (name, url), read in zip(DOORS.items(), reads, strict=True)}
         self.recording = deque(json.loads(line) for line in RECORDING.read_text().splitlines())
-        self.live = False  # whether anything has arrived, which ends the recording
+        self.replayed = 0  # how many cues of the recording were shown
+        self.replaying = True  # until something arrives
         self.cue = None
         self.newest = "JSON"  # the door the cue came through
         self.origin = ""
 
     def update(self):
         arrived = [(message, name) for name, door in self.doors.items() for message in door.feed.read()]
-        if arrived and not self.live:
-            self.live = True
-            self.doors["JSON"].revision = 0
-        for message, name in sorted(arrived, key=lambda each: each[0].time_stamp):
-            self.take(message.data, name, message.origin)
-        while not self.live and self.recording and self.recording[0]["time"] <= self.context.clock.time:
-            self.take(from_values(self.recording.popleft()["cue"]), "JSON")
-
-    def take(self, cue, name, origin=""):
-        self.cue, self.newest, self.origin = cue, name, origin
-        self.doors[name].revision += 1
+        if arrived:
+            self.replaying = False
+            message, self.newest = sorted(arrived, key=lambda each: each[0].time_stamp)[-1]
+            self.cue, self.origin = message.data, message.origin
+        while self.replaying and self.recording and self.recording[0]["time"] <= self.context.clock.time:
+            self.cue = from_values(self.recording.popleft()["cue"])
+            self.replayed += 1
 
     def draw(self):
         cue = self.cue or Cue("WAITING FOR A CUE")
@@ -258,15 +271,14 @@ class CueDeck:
                         flex_direction="row", align_items="flex-end", flex_grow=1,
                     ),
                     self.door_panel(lit),
-                    height=359, gap=18,
+                    gap=18, min_height=0,
                 ),
                 kit.well(
                     row(text("THE BAR", classes="label"), text(f"BEAT {cue.beat:04.1f} / {BAR}", classes="code"),
-                        justify_content="space-between"),
+                        justify_content="space-between", align_items="center"),
                     beats(cue.markers, cue.beat, lit),
-                    height=135,
                 ),
-                width=WIDTH, gap=18,
+                width=WIDTH, gap=18, min_height=0,  # what is too tall for the page is pressed together
             ),
             title="The cue deck.",
             subtitle="A show's cues from a TouchDesigner patch, as JSON, OSC or a FlatBuffer over UDP",
@@ -278,16 +290,17 @@ class CueDeck:
         """What the door of the newest cue answers, then the other doors, and the colour the cue is lit in."""
         door = self.doors[self.newest]
         status, ink, remark = self.status()
+        trouble = {"error": door.feed.error} if door.feed.error else {"sender": self.origin or "-"}
         return kit.well(
             text("THE DOORS", classes="label"),
             box(
                 readings(
-                    door=door.feed.url if self.live else self.newest,
+                    door=self.newest if self.replaying else door.feed.url,
                     state="open" if door.feed.open else "closed",
-                    revision=door.revision,
-                    dropped="-",  # a feed does not tell how many it let go
+                    revision=self.replayed if self.replaying else door.revision,
+                    dropped=0 if self.replaying else "-",  # a feed does not tell what it let go
                     undecodable=door.undecodable,
-                    sender=self.origin or "-",
+                    **trouble,
                 ),
                 (readings(other.ink, **{name.lower(): other.revision})
                  for name, other in self.doors.items() if other is not door),
@@ -303,11 +316,18 @@ class CueDeck:
     def status(self):
         """How the doors stand in a word, the ink it is written in and a line about it."""
         if errors := [door.feed.error for door in self.doors.values() if door.feed.error]:
-            return "UNAVAILABLE", TROUBLE, errors[0]
+            return "UNAVAILABLE", RED, errors[0]
         if self.cue is None:
-            return "WAITING", WAITING, "Waiting on all three doors: nothing has arrived."
-        remark = f"The newest cue came through the {self.newest} door, {DOORS[self.newest]}."
-        return "LISTENING" if self.live else "REPLAY", LIVE, remark
+            remark = "Waiting on all three doors: nothing has arrived."
+        else:
+            remark = f"The newest cue came through the {self.newest} door, {DOORS[self.newest]}."
+        if self.replaying:
+            if undecodable := sum(door.undecodable for door in self.doors.values()):
+                remark = f"{undecodable} arrivals were no cue."
+            return "REPLAY", GREEN if self.cue else AMBER, remark
+        if not any(door.feed.open for door in self.doors.values()):
+            return "CLOSED", RED, remark
+        return "LISTENING", GREEN, remark
 
     def finish(self):
         for door in self.doors.values():
