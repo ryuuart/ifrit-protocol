@@ -87,17 +87,17 @@ def test_a_feed_is_closed_with_the_sketch_and_with_the_row_or_the_part_that_open
                       error_boundary(failing, lambda: text("fallback")))
 
     with showing(body) as page:
-        assert all(feed.open for feed in opened.values()) and len(threads()) == 5
+        assert all(feed.open() for feed in opened.values()) and len(threads()) == 5
         for feed, end in (("one", lambda: names.set(["two"])), ("condition", lambda: is_there.set(False)),
                           ("part", lambda: send(opened["part"], b"1"))):
             end()
-            until(lambda: page.advance() is not None and not opened[feed].open, f"{feed} being closed")
-        assert opened["two"].open and opened["body"].open and len(threads()) == 2 and page.find("fallback")
+            until(lambda: page.advance() is not None and not opened[feed].open(), f"{feed} being closed")
+        assert opened["two"].open() and opened["body"].open() and len(threads()) == 2 and page.find("fallback")
         for name in ("two", "body"):
             send(opened[name], b"5")
         heard_by(page, log, 2)
         assert sorted(log) == [("body", 5), ("two", 5)]
-    assert not any(feed.open for feed in opened.values()) and not threads()
+    assert not any(feed.open() for feed in opened.values()) and not threads()
 
 
 def test_a_row_on_its_way_out_hears_nothing_and_hears_what_waited_where_it_is_back():
@@ -113,7 +113,7 @@ def test_a_row_on_its_way_out_hears_nothing_and_hears_what_waited_where_it_is_ba
         send(opened[0], b"1")
         until(lambda: opened[0]._line.arrived, "the message arriving")
         page.advance(3)
-        assert log == [] and opened[0].open
+        assert log == [] and opened[0].open()
         names.set(["one"])
         page.advance(2)
         assert log == [1] and len(opened) == 1
@@ -122,7 +122,7 @@ def test_a_row_on_its_way_out_hears_nothing_and_hears_what_waited_where_it_is_ba
         until(lambda: len(opened[0]._line.arrived) == 2, "two messages arriving")
         opened[0]._heard.listeners[0].function = lambda message: (log.append(message.data), names.set([]))
         page.advance(20)
-        assert log == [1, 2] and not opened[0].open
+        assert log == [1, 2] and not opened[0].open()
 
 
 def test_a_message_whose_function_raises_costs_that_message_alone_and_is_told_once_by_the_authors_line():
@@ -172,7 +172,55 @@ def test_what_the_function_of_a_message_raises_is_handed_to_the_error_boundary_r
             until(lambda: len(feed._line.arrived) == 2, "two messages arriving")
         page.advance()
         assert page.find("refused 1") and log == [1] and others == [1, 2]
-        assert opened[0].open and not opened[1].open
+        assert opened[0].open() and not opened[1].open()
+
+
+def test_the_state_of_a_feed_is_live_and_what_follows_it_is_brought_up_where_it_is_another_and_only_then():
+    opened, ran = [], []
+
+    def body():
+        feed = Feed(LOOPBACK, decode=json.loads)
+        opened.append(feed)
+
+        def newest():
+            ran.append(feed.latest())
+            return "nothing yet" if feed.latest() is None else f"newest {feed.latest().data}"
+
+        return column(text(computed(newest)), when(feed.open, lambda: text("open")),
+                      text(computed(lambda: "well" if feed.error() is None else "not read")))
+
+    with showing(body) as page:
+        feed, = opened
+        assert page.find("nothing yet") and page.find("open") and page.find("well") and ran == [None]
+        assert page.advance(5) == 0
+        send(feed, b"1", b"{oops")
+        until(lambda: len(feed._line.arrived) == 2, "two messages arriving")
+        assert page.advance(5) == 1 and page.find("newest 1") and page.find("not read") and len(ran) == 2
+        send(feed, b"2")
+        until(lambda: feed._line.arrived, "the message arriving")
+        assert page.advance(5) == 1 and page.find("newest 2") and page.find("well")
+        assert repr(feed.latest) == f"<Feed({LOOPBACK!r}).latest>" and repr(feed) == f"Feed({feed.url!r}, open=True)"
+        with pytest.raises(AttributeError, match="has no attribute 'set'"):
+            feed.latest.set(None)
+        feed.close()
+        page.advance()
+        assert not page.find_all("open") and page.find("newest 2")
+
+
+def test_a_thousand_messages_in_a_frame_bring_what_follows_the_latest_up_once_and_are_each_heard():
+    opened, ran, log = [], [], []
+
+    def body():
+        feed = Feed(LOOPBACK, on_message=lambda message: log.append(message.data))
+        opened.append(feed)
+        return text(computed(lambda: ran.append(feed.latest()) or f"{len(ran)}"))
+
+    with showing(body) as page:
+        ran.clear()
+        for number in range(1000):
+            opened[0]._line.deliver(b"%d" % number, "udp://here")
+        page.advance()
+        assert log == [*range(1000)] and len(ran) == 1 and ran[0].data == 999
 
 
 def test_a_message_that_cannot_be_read_costs_only_itself_and_is_warned_of_once_at_the_line_that_reads_it():

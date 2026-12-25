@@ -5894,6 +5894,14 @@ def meter():
 - **The feed belongs to the component that opened it,** and is closed as that ends: with
   the sketch, with the row of an `each` or a `when`, with the part of an `error_boundary` that
   failed. Nothing is heard after that. It needs no name and no `close()`, which closes it earlier.
+- **Its state is live.** `feed.open` says whether messages can arrive, `feed.error` why not, or why
+  the last message could not be read, and `None` while all is well, and `feed.latest` is the newest
+  message, or `None` until one comes. Each is a live value, read by calling it,
+  `computed(lambda: feed.error() or "Listening")`, or handed to what is to follow it,
+  `when(feed.open, dial)` or `text(feed.error)`. They are told at the start of a frame, before the
+  messages are heard, and what follows them is brought up in the frames in which they are another and
+  in no other: a thousand messages that came since the last frame bring a follower of `feed.latest` up
+  once. What needs every message has `on_message`.
 - **A row on its way out hears nothing.** What arrives meanwhile waits, and is heard if the
   row comes back.
 - **A message whose function raises costs that message alone.** The next one is heard, the
@@ -5909,7 +5917,8 @@ def meter():
 
 A feed that is opened anywhere else, in a sketch that is a class, a program or a function given to
 `effect`, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
-read. In a class that is done in `update`:
+read, and its `open`, `error` and `latest` are the plain values there are at that moment, asked with no
+call: `if self.feed.error:`. In a class that is done in `update`:
 
 ```python
 from sigil import sketch
@@ -6011,7 +6020,8 @@ started again on an address its last run still held gets the address.
 its component is Solid's `onCleanup`, and what `createWS` of its library solid-primitives does. A
 message is heard in the next frame and not as it arrives, since a frame is what a turn of the
 event loop is there; and every one is heard, in order, as `wsMessageIterable` of that library has
-it, where a signal made of a source keeps the latest alone.
+it, where a signal made of a source keeps the latest alone. That one is `feed.latest`, as
+`createWSMessage` has it, and `feed.open` and `feed.error` are what `createWSState` tells.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time

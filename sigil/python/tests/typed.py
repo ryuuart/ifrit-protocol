@@ -22,6 +22,7 @@ from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, spa
 from sigil.elements.computed_style import ComputedStyle
 from sigil.elements.keywords import PieceKeywords
 from sigil.events import PointerEvent, WheelEvent
+from sigil.feed import Feed, Message
 from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, error_boundary, signal, untrack, when
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop, TextLayout
@@ -104,6 +105,17 @@ class Bare:
 assert_type(Bare().count, int)
 
 
+@sketch
+class Reads:
+    def setup(self) -> None:
+        self.feed = Feed("udp://:9000")
+
+    def update(self) -> None:
+        if self.feed.error:
+            print(self.feed.latest.origin if self.feed.latest else self.feed.url)
+        assert_type(self.feed.read(), list[Message])
+
+
 @sketch(size=(640, 360))
 def page() -> Element:
     time = use_time()
@@ -148,6 +160,12 @@ def page() -> Element:
         pass
 
     on_mount(lambda now: None)  # pyright: ignore[reportArgumentType]
+
+    feed = Feed("udp://:9000", on_message=lambda message: assert_type(message, Message).data)
+    assert_type(feed.latest(), Message | None)
+    assert_type(feed.open(), bool)
+    text(feed.error)
+    Feed("udp://:9000", on_message=lambda one, two: None)  # pyright: ignore[reportArgumentType]
     return box(text("Hello", font_size=32), canvas(swing, height=120), rotate=time)
 
 

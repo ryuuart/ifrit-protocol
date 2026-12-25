@@ -37,12 +37,12 @@ import weakref
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Any, NamedTuple, TypeAlias
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
 from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
 from sigil._reports import Site, noted, raised_at
 from sigil.signals import owner as owners
-from sigil.signals.values import Readable, _brief
+from sigil.signals.values import Computed, Readable, Signal, _brief
 from ._lines import _Datagrams, _line
 
 __all__ = ["Feed", "Message", "OscMessage", "json_lines", "osc"]
@@ -203,6 +203,22 @@ def _osc_text(raw: bytes, at: int) -> tuple[str, int]:
     return raw[at:end].decode("utf-8"), end + 4 - (end - at) % 4
 
 
+# -- its state ------------------------------------------------------------
+
+Answer = TypeVar("Answer", covariant=True)
+
+if TYPE_CHECKING:
+
+    class State(Readable[Answer]):
+        """What a feed says of itself: in a component a live value, read by calling it, and anywhere else the value there is now.
+
+        An editor cannot tell which of the two a line is about, so it knows what a call answers and lets the rest by.
+        """
+
+        def __bool__(self) -> bool: ...  # pyright: ignore[reportIncompatibleMethodOverride]
+        def __getattr__(self, name: str) -> Any: ...
+
+
 # -- who hears ------------------------------------------------------------
 
 #: A function that hears a message: it takes that, or nothing.
@@ -260,18 +276,40 @@ class _Listener:
 
 
 class _Heard:
-    """The messages of a ``feed`` handed on in the frames of the sketch whose component, ``owner``, opened it."""
+    """The messages of a ``feed`` handed on in the frames of the sketch whose component, ``owner``, opened it.
 
-    __slots__ = ("feed", "owner", "site", "listeners")
+    ``open``, ``error`` and ``latest`` are what the feed says of itself, as
+    live values. They are written once in a frame, however much arrived.
+    """
+
+    __slots__ = ("feed", "owner", "site", "listeners", "open", "error", "latest", "_open", "_error", "_latest")
 
     def __init__(self, feed: Feed, owner: owners.Owner) -> None:
         self.feed, self.owner, self.site = feed, owner, owners.nearest()
         #: Those that hear, in the order they were given.
         self.listeners: list[_Listener] = []
+        self._open: Signal[bool] = Signal(False)
+        self._error: Signal[str | None] = Signal(None)
+        self._latest: Signal[Message | None] = Signal(None)
+        # What is handed out is not to be written.
+        self.open, self.error, self.latest = (self._told(name) for name in ("open", "error", "latest"))
+
+    def _told(self, name: str) -> Computed[Any]:
+        value: Computed[Any] = Computed(getattr(self, f"_{name}"))
+        value._called = f"{self.feed._named}.{name}"
+        return value
 
     def begin(self) -> None:
         self.owner.cleanups.append(self.feed.close)
         self.owner.work.feeds[self] = None
+        self._tell()
+
+    def _tell(self) -> None:
+        """Writes what the feed says of itself now, where that is another."""
+        feed = self.feed
+        self._open.set(feed._is_open)
+        self._error.set(feed._wrong)
+        self._latest.set(feed._latest)
 
     def hear(self) -> list[Exception]:
         """Has what arrived since the last frame heard, message by message, and answers what was raised that no boundary took.
@@ -283,6 +321,7 @@ class _Heard:
             return problems
         with owners.At(_HEARING, self.owner):
             arrived = self.feed._take(lambda said, problem: self._warn(said, problem, problems))
+            self._tell()
         for message in arrived:
             for each in [*self.listeners]:
                 if self in self.owner.work.feeds:
@@ -300,6 +339,8 @@ class _Heard:
 
     def end(self) -> None:
         self.owner.work.feeds.pop(self, None)
+        if self._open.peek():
+            self._open._hold(False)
 
 
 # -- the feed -------------------------------------------------------------
@@ -320,8 +361,12 @@ class Feed:
         level = signal(0.0)
         Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
 
+    :attr:`open`, :attr:`error` and :attr:`latest` are live values there. Each
+    is read by calling it, as ``feed.latest()`` in a computed, or handed to
+    what is to follow it, ``text(feed.error)``.
+
     Anywhere else, as in a sketch that is a class, a feed is read with
-    :meth:`read`. The address says where the messages come from:
+    :meth:`read`, and these three are the values there are at that moment. The address says where the messages come from:
 
     ``udp://0.0.0.0:9000``
         what is sent to a port of this machine, each datagram a message.
@@ -362,13 +407,13 @@ class Feed:
                            "A sketch that is a class reads the messages in update(self), as in self.feed.read()")
         owner = owners._owner if owners._place is owners.BODY else None
         self._line = _line(address, delimiter, capacity)
+        self._latest: Message | None = None
+        self._unreadable: str | None = None
         self._heard = None if owner is None else _Heard(self, owner)
         if self._heard is not None and on_message is not None:
             self._heard.listeners.append(_Listener(on_message, owner, f"the on_message of {self._named}"))
         self._decode = decode or _plain
-        self._latest: Message | None = None
         self._unread: deque[Message] = deque(maxlen=capacity)
-        self._unreadable: str | None = None
         self._warned = False
         # A sketch started again may have left the feed it had in a cycle,
         # which holds the address until the cycle is collected.
@@ -393,20 +438,32 @@ class Feed:
         return self._line.url
 
     @property
-    def open(self) -> bool:
+    def open(self) -> State[bool]:
         """Whether messages can arrive: the port is held, the server answered, the file is there."""
+        return self._is_open if self._heard is None else self._heard.open
+
+    @property
+    def _is_open(self) -> bool:
         return self._line.open and not self._line._closing
 
     @property
-    def error(self) -> str | None:
+    def error(self) -> State[str | None]:
         """Why the feed is not open, or why the last message could not be read; ``None`` while all is well."""
+        return self._wrong if self._heard is None else self._heard.error
+
+    @property
+    def _wrong(self) -> str | None:
         return self._line.error or self._unreadable
 
     @property
-    def latest(self) -> Message | None:
-        """The newest message, read or not; ``None`` until one arrives."""
+    def latest(self) -> State[Message | None]:
+        """The newest message, read or not; ``None`` until one arrives.
+
+        In a component that is the last of those that a frame has heard: a
+        thousand that came since the frame before are one change of it.
+        """
         self._take_unheard()
-        return self._latest
+        return self._latest if self._heard is None else self._heard.latest
 
     def read(self) -> list[Message]:
         """Every message since the last read, oldest first.
@@ -428,6 +485,7 @@ class Feed:
     def _take_unheard(self) -> None:
         """Takes what has arrived as it is asked for, where no frame does."""
         if self._heard is None:
+            # Of the calls there are, the fifth out is the author's.
             self._take(lambda said, problem: warnings.warn(said, stacklevel=5))
 
     def _take(self, warn: Callable[[str, Exception], object]) -> list[Message]:
@@ -466,4 +524,4 @@ class Feed:
         self.close()
 
     def __repr__(self) -> str:
-        return f"Feed({self.url!r}, open={self.open})"
+        return f"Feed({self.url!r}, open={self._is_open})"
