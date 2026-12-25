@@ -6499,17 +6499,16 @@ with what is published on the machine now.
   parts of all of them were meant to stand level. A test should assert that the
   wells of two figures, one with a name of two lines, have one top.
 - Some sketches lay their own colours over the kit's stylesheet and were drawn for a
-  dark ground, so on paper their words are too pale to read, or a panel of theirs is lost
-  against the sheet: `cjk_rules`, `live_settling`, `rich_slot_reserve`, `cascade`,
+  dark ground, so on paper words of theirs, or lines, are too pale to read or are dark
+  on a dark panel: `cjk_rules`, `live_settling`, `rich_slot_reserve`, `cascade`,
   `cue_deck`, `ember_decode`, `python_market_tape`, `mesh_codecs`, `text_on_path`,
   `text_paints`, `grid_layouts`, `surface_components`, `resource_hub`, `border_weave`,
-  `routers_straight`, `place_repeat_tiles`, `fibonacci`, `noise_shelf`, `noise_sheet`,
-  `live_values`, `shapes`, `page_of_time`, `contour_poses`, `area_lights`, `filters`,
-  `web_panel`, `page_stamps`, `paragraph_sheet`, `bound_lane`, `motion_engine`,
-  `decay_step`, `frame_grid`, `optical_kerning`, `coverage_boundary`,
-  `python_instrument_board`, `plots` and `instances`. Each was meant to be read as
-  the rest are. A look at its still, and no test, says when it is. Until one is laid out
-  anew, `kit.stylesheet(kit.DARK)` in place of `kit.STYLESHEET` gives it a dark ground.
+  `routers_straight`, `live_values`, `shapes`, `contour_poses` and `paragraph_sheet`.
+  In `pattern_sequence`, `kinetic_card` and `mesh_codecs` the last captions run over the
+  footer, under a header that is taller than the one they were laid out for. Each
+  was meant to be read whole. A look at its still, and no test, says when it is.
+  Until one is laid out anew, `kit.stylesheet(kit.DARK)` in place of
+  `kit.STYLESHEET` gives it a dark ground, and `spacious=False` a lower header.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has
