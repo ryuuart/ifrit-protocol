@@ -19,7 +19,7 @@ import ast
 import dis
 import gc
 import types
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from enum import Enum
 from functools import partial
 from typing import Any
@@ -40,15 +40,17 @@ class _BodyRunsAgain(Exception):
 
 
 def take_in_place(edits: Edits, file: str, owner: Owner, body: Callable[[], object], running: dict,
-                  saved: dict) -> Callable[[], None] | None:
+                  saved: dict, held: Mapping[types.CodeType, types.CodeType]) -> Callable[[], None] | None:
     """Gives the new code of a sketch's file to what is running, and answers what undoes it.
 
     ``running`` is the namespace the sketch runs in, which stays that, and
-    ``saved`` the one its new version was read into. ``None`` is answered,
+    ``saved`` the one its new version was read into. ``held`` are the codes
+    to put in for those of the new version, where some are to hold the
+    variables of the ones they replace. ``None`` is answered,
     and nothing changed, where the ``body`` of the sketch, whose ``owner`` is
     given, or that of a row ran something that was edited.
     """
-    taking = _Taking(edits, file, running, saved)
+    taking = _Taking(edits, file, running, saved, held)
     try:
         ran = _Ran(owner, body, edits.tops(file)[0])
         taking.look(ran)
@@ -115,8 +117,9 @@ def _read_by(code: types.CodeType) -> tuple[set[str], set[str]]:
 class _Taking:
     """What is to be put in the place of what is running, looked for as a whole before any of it is."""
 
-    def __init__(self, edits: Edits, file: str, running: dict, saved: dict) -> None:
-        self._edits, self._file, self._running, self._saved = edits, file, running, saved
+    def __init__(self, edits: Edits, file: str, running: dict, saved: dict,
+                 held: Mapping[types.CodeType, types.CodeType]) -> None:
+        self._edits, self._file, self._running, self._saved, self._held = edits, file, running, saved, held
         self._names: dict[str, Any] = {}
         self._classes: list[tuple[type, type]] = []
         self._defaults: list[tuple[types.FunctionType, types.FunctionType]] = []
@@ -127,10 +130,15 @@ class _Taking:
         if self._edits.does_otherwise(self._file):
             raise _BodyRunsAgain
         for scope in before.all():
-            if scope.is_function and scope.code in ran.codes and self._edits.is_other(scope):
+            if scope.is_function and scope.code in ran.codes and (
+                    scope.other is None or scope.other.code is None or _own(scope.code) != _own(self._code(scope.other))):
                 raise _BodyRunsAgain
         for name in before.begun.keys() | after.begun.keys():
             self._look_at(name, before, after, ran)
+
+    def _code(self, scope: Scope) -> types.CodeType:
+        """The code of a scope of the new version as it is put in."""
+        return self._held.get(scope.code, scope.code)
 
     def _look_at(self, name: str, before: Scope, after: Scope, ran: _Ran) -> None:
         then, now = self._running.get(name), self._saved.get(name)
@@ -147,7 +155,9 @@ class _Taking:
         anew = name not in after.begun or name not in before.begun or self._edits.begins_anew(after, name)
         if both and isinstance(new.node, ast.ClassDef) and isinstance(then, type) and isinstance(now, type) and not (
                 issubclass(then, Enum)):
-            others = _others(old, new)
+            others = _others(old, new) | {
+                method.name for method in old.inner if method.other is not None and None not in (method.code, method.other.code)
+                and method.code.co_freevars != self._code(method.other).co_freevars}
             if anew or others:
                 self._refuse(anew and name in ran.reads or any(ran.runs(new, method) for method in others))
                 self._check(now)
@@ -214,7 +224,8 @@ class _Taking:
 
     def _grafted(self, function: types.FunctionType) -> types.FunctionType:
         """A function of the new version that reads the names of the running one."""
-        grafted = types.FunctionType(function.__code__, self._running, function.__name__, function.__defaults__,
+        code = self._held.get(function.__code__, function.__code__)
+        grafted = types.FunctionType(code, self._running, function.__name__, function.__defaults__,
                                      function.__closure__)
         grafted.__kwdefaults__, grafted.__qualname__ = function.__kwdefaults__, function.__qualname__
         grafted.__doc__, grafted.__module__ = function.__doc__, self._running.get("__name__")
@@ -240,7 +251,7 @@ class _Taking:
         undo: list[Callable[[], object]] = []
         paired = {scope.code: scope for scope in self._edits.tops(self._file)[0].all()
                   if scope.other is not None and None not in (scope.code, scope.other.code)}
-        codes = {code: scope.other.code for code, scope in paired.items() if scope.is_function}
+        codes = {code: self._code(scope.other) for code, scope in paired.items() if scope.is_function}
         functions = [each for each in gc.get_objects() if type(each) is types.FunctionType
                      and each.__globals__ is self._running and each.__code__ in codes]
 
@@ -251,7 +262,7 @@ class _Taking:
 
         try:
             self._put(functions, codes, undo)
-            self._lead(owners, {code: scope.other.code for code, scope in paired.items()}, undo)
+            self._lead(owners, {code: self._code(scope.other) for code, scope in paired.items()}, undo)
             _work_out_again(functions)
         except BaseException:
             revert()
@@ -265,7 +276,7 @@ class _Taking:
         undo.append(lambda: (self._running.clear(), self._running.update(before)))
         for function in functions:
             code = codes[function.__code__]
-            # Where one holds other variables, whatever makes it was edited, and makes the next one so.
+            # Where one holds others still, whatever makes it was edited, and makes the next one so.
             if code.co_freevars == function.__code__.co_freevars:
                 undo.append(partial(setattr, function, "__code__", function.__code__))
                 function.__code__ = code
@@ -315,6 +326,21 @@ def _is_plain(scope: Scope) -> bool:
         if (called.id if isinstance(called, ast.Name) else getattr(called, "attr", None)) != "sketch":
             return False
     return True
+
+
+def _own(code: types.CodeType) -> tuple:
+    """What a code does itself: that of the functions within it is left out, and so are the lines it stands on."""
+    return (code.co_code, code.co_names, code.co_varnames, code.co_freevars, code.co_cellvars, code.co_flags,
+            code.co_argcount, code.co_posonlyargcount, code.co_kwonlyargcount, code.co_exceptiontable,
+            tuple(_constant(each) for each in code.co_consts))
+
+
+def _constant(value: object) -> object:
+    if isinstance(value, types.CodeType):
+        return "code", value.co_name
+    if isinstance(value, (tuple, frozenset)):
+        return type(value).__name__, tuple(sorted(map(repr, value)) if isinstance(value, frozenset) else map(_constant, value))
+    return type(value).__name__, repr(value)
 
 
 def _others(old: Scope, new: Scope) -> set[str]:

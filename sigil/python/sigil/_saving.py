@@ -52,14 +52,17 @@ class Save:
         if beside[0] != beside[1]:
             # The functions of a file beside the sketch may be held by anything.
             return None
-        undo = take_in_place(self._edits, path, session.instance.owner, running.make, running.namespace, saved.namespace)
+        held = self._edits.holding_as_before(path)
+        undo = take_in_place(self._edits, path, session.instance.owner, running.make, running.namespace, saved.namespace, held)
         if undo is None:
             return None
         marked = vars(running.make)[_MARK]
         setattr(running.make, _MARK, vars(saved.make)[_MARK])
         # What was imported from beside the sketch goes on being what the running code has.
         before.bring_back()
-        session.take_settings(replace(running, settings=saved.settings, _read=replace(after, modules=before.modules)))
+        # What runs has the codes that were put in, which the next save is compared with.
+        read = replace(after, modules=before.modules, code=held.get(after.code, after.code))
+        session.take_settings(replace(running, settings=saved.settings, _read=read))
         session.context._renew()
 
         def revert() -> None:

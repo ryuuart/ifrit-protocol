@@ -6,7 +6,8 @@ that it became, by where it is written, its name and the order of those of
 one name; and each call in it with the call it became, by how the two read.
 From that :class:`Edits` answers these questions:
 
-- which code a function has now, and whether that is other code than it had
+- which code a function has now, and one that does the same and holds the
+  variables that it held before
 - which call of the other version one that ran is
 - whether a variable begins otherwise than it did: whether the statements
   that begin it read otherwise, or anything that they read begins otherwise
@@ -17,18 +18,20 @@ what it holds, and the loops and conditions that they stand in. What a
 variable holds is also changed by a name that stands for a part of it, as
 ``first = dots[0]`` and ``for dot in dots`` make one, and by a statement that
 is a call of a function which does so, or a function or class decorated with
-one. A parameter
-begins with what the call of its function has for it, and with its default
-where that leaves it out.
+one. A parameter begins with what the call of its function has for it, and with
+its default where that leaves it out.
 """
 
 from __future__ import annotations
+
+import __future__
 
 import ast
 import builtins
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from difflib import SequenceMatcher
+from functools import partial
 from itertools import islice
 from types import CodeType
 from typing import NamedTuple, TypeAlias
@@ -145,6 +148,29 @@ class _Reader:
         self._block(self.top, tree.body, ())
         # A module that was imported was compiled apart from whatever imported it.
         self._give_codes(code or compile(text, file, "exec", dont_inherit=True))
+
+    def holding(self, further: Mapping[Scope, set[str]]) -> dict[CodeType, CodeType]:
+        """Each code of the file, with what it is where some functions hold ``further`` variables that they do not read."""
+        added: list[Callable[[], object]] = []
+        for scope, names in further.items():
+            # Never run, and left out of the code, but a name that is written in a function is one it holds.
+            read: ast.expr = ast.Tuple([ast.Name(name, ast.Load()) for name in sorted(names)], ast.Load())
+            node = scope.node
+            if isinstance(node, ast.Lambda):
+                added.append(partial(setattr, node, "body", node.body))
+                node.body = ast.copy_location(ast.IfExp(ast.Constant(True), node.body, read), node.body)
+                ast.fix_missing_locations(node)
+            elif isinstance(node, _FUNCTIONS):
+                added.append(node.body.pop)
+                node.body.append(ast.copy_location(ast.If(ast.Constant(False), [ast.Expr(read)], []), node.body[-1]))
+                ast.fix_missing_locations(node)
+        code = self.top.code
+        try:
+            held = compile(self.top.node, self.top.file, "exec", code.co_flags & __future__.annotations.compiler_flag, True)
+        finally:
+            for each in added:
+                each()
+        return dict(zip((code, *codes(code)), (held, *codes(held))))
 
     # -- the statements of a scope ---------------------------------------------
 
@@ -381,21 +407,6 @@ def _without_methods(node: ast.ClassDef) -> ast.ClassDef:
     return ast.ClassDef(**{**_fields(node), "body": kept or [ast.Pass()]})
 
 
-def _own(code: CodeType) -> tuple:
-    """What a code does itself: that of the functions within it is left out, and so are the lines it stands on."""
-    return (code.co_code, code.co_names, code.co_varnames, code.co_freevars, code.co_cellvars, code.co_flags,
-            code.co_argcount, code.co_posonlyargcount, code.co_kwonlyargcount, code.co_exceptiontable,
-            tuple(_constant(each) for each in code.co_consts))
-
-
-def _constant(value: object) -> object:
-    if isinstance(value, CodeType):
-        return "code", value.co_name
-    if isinstance(value, (tuple, frozenset)):
-        return type(value).__name__, tuple(sorted(map(repr, value)) if isinstance(value, frozenset) else map(_constant, value))
-    return type(value).__name__, repr(value)
-
-
 class Edits:
     """What was edited between the files ``before`` and ``after``, each the text of every file by its path.
 
@@ -559,11 +570,26 @@ class Edits:
         """What stands at the top of a file, as it was and as it is."""
         return self._before[file].top, self._after[file].top
 
-    @staticmethod
-    def is_other(scope: Scope) -> bool:
-        """Whether a function does itself otherwise than the one it was, or became."""
-        other = scope.other
-        return other is None or scope.code is None or other.code is None or _own(scope.code) != _own(other.code)
+    def holding_as_before(self, file: str) -> dict[CodeType, CodeType]:
+        """The codes of a file as they are now, each with one that does the same and holds the variables the one before did.
+
+        A function that is running can be given no code that holds others.
+        Where all hold what they did, or what one held is there no more,
+        nothing is answered for them.
+        """
+        before, after = self.tops(file)
+        further = {}
+        for old in before.all():
+            new = old.other
+            if new is None or old.code is None or new.code is None or not old.is_function:
+                continue
+            names = {name for name in set(old.code.co_freevars) - set(new.code.co_freevars) if new.binding(name) is not new}
+            if names:
+                further[new] = names
+        try:
+            return self._after[file].holding(further) if further else {}
+        except SyntaxError:
+            return {}
 
     def begins_anew(self, scope: Scope, name: str, led: Led = {}) -> bool:
         """Whether a name bound in a scope of the new version begins otherwise than it did.

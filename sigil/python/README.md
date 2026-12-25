@@ -5169,7 +5169,10 @@ edited:
   drawing, the function of a computed, or something at the top of the file that
   only those use, is put in the place of the code that runs. The body is not run
   again: every variable, signal and thing goes on as it is, what is drawn is
-  drawn anew, and a computed is worked out again.
+  drawn anew, and a computed is worked out again. A function that no longer reads
+  a variable of the body is one of these edits. One that now reads a variable of
+  the body that it did not is not: the run there was kept nothing for it to read,
+  so the body runs again.
 - *What the body ran*, a line of its own or of a component, a function it
   called, or a name at the top of the file that it read, such as the stylesheet
   it gave or a table that `@kind` puts functions in, has the body run again, with the clock going on, so that the edit

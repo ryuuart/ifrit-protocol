@@ -138,6 +138,61 @@ def test_an_edit_of_code_that_runs_later_is_taken_in_place_and_all_goes_on_as_it
     assert page.log[:2] == ["ended", "body"]
 
 
+HOLDING = """
+    class Base:
+        def rate(self): return 1
+
+    class Ball(Base):
+        def __init__(self): self.x = 0
+        def rate(self): return super().rate() + 1
+        def plain(self): return 1
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        note("body")
+        speed, heat, ball = 5, 2, Ball()
+        turns = signal(0)
+        twice = computed(lambda: turns() * heat)
+        dot = box(width=3, height=3)
+
+        @use_frame
+        def turn(frame):
+            turns.set(turns.peek() + 1)
+            def by():
+                return speed
+            dot.rotate += by()
+            note((turns.peek(), twice.peek(), dot.rotate, ball.rate(), ball.plain()))
+
+        return box(dot)
+"""
+
+
+@pytest.mark.parametrize("edits", [
+    [("return speed", "return 6"), (4, 8, 21, 2, 1), ("return 6", "return 7"), (5, 10, 28, 2, 1),
+     ("return 7", "return speed"), (6, 12, 33, 2, 1)],
+    [("dot.rotate += by()", "dot.rotate += 0"), (4, 8, 15, 2, 1), ("+= 0", "+= 1"), (5, 10, 16, 2, 1)],
+    [("turns() * heat", "turns() * 10"), (4, 40, 20, 2, 1), ("turns() * 10", "turns() * heat * 3"), (5, 30, 25, 2, 1)],
+    [("return super().rate() + 1", "return 7"), (4, 8, 20, 7, 1), ("return 7", "return super().rate() + 7"), (5, 10, 25, 8, 1)],
+    [("def plain(self): return 1", "def plain(self): return super().rate() * 9"), (4, 8, 20, 2, 9)],
+], ids=["a function within", "all of a function", "a lambda", "super", "super taken up"])
+def test_an_edit_of_a_later_function_that_drops_a_variable_is_taken_in_place(tmp_path, edits):
+    page = Saved(tmp_path, HOLDING).step(2)
+    page.log
+    for edit, noted in zip(edits[::2], edits[1::2]):
+        page.save(edit)
+        page.step()
+        assert page.log == [noted] and page.reports == []
+
+
+def test_a_later_function_that_takes_up_a_variable_has_the_body_run_again(tmp_path):
+    page = Saved(tmp_path, HOLDING.replace("return speed", "return 5")).step(2)
+    page.log
+    page.save(("return 5", "return speed"))
+    page.step()
+    # What was assigned to the dot is not carried on by a new run, and the variables are.
+    assert page.log == ["body", (4, 8, 5, 2, 1)] and page.reports == []
+
+
 def test_an_edited_cleanup_is_what_runs_at_the_end(tmp_path):
     page = Saved(tmp_path, COUNTS)
     page.save(('note("ended")', 'note("closed")'))

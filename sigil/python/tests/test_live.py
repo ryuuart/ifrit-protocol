@@ -884,7 +884,7 @@ def test_a_function_that_fails_leaves_the_version_before_it_running(tmp_path, fa
     live.step(0.2)
     assert live.image.pixel(5, 5) == (0, 0, 0, 255)
 
-    write(path, source.replace("#ff0000", "#00ff00").replace(" if time() < 0.5 else 0", ""), later=4)
+    write(path, source.replace("#ff0000", "#00ff00").replace(" if time() < 0.5 else 0", "").replace("#000000", "#000001"), later=4)
     live.poll()
     assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
     assert live.error is None and log.read_text().splitlines()[-1] == "first ended"
