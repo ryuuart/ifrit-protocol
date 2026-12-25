@@ -128,6 +128,13 @@ class Element(Attributes):
         @property
         def bounds(self) -> tuple[float, float, float, float]: ...
         def repaint(self) -> None: ...
+    else:
+        # The same, for what asks the class what its slots hold.
+        kind: Kind
+        children: tuple[Element | Signal | Computed, ...]
+        key: Any
+        options: Mapping[str, Any]
+        painters: tuple[Step, ...] | None
 
     def __new__(cls, *given, **declared):
         place = owners._place
