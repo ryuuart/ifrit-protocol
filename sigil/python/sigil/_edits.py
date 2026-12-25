@@ -369,6 +369,41 @@ class Edits:
             known = self._anew[asked] = self._reaches_an_edit([(scope, name)], led)
         return known
 
+    def is_bound_anew(self, given: Call, scope: Scope, count: int, which: int | str, led: Led) -> bool:
+        """Whether an argument bound to a function with ``partial`` is another expression than it was, or reads what begins otherwise.
+
+        ``given`` is the call that the function was given by, ``count`` how
+        many arguments are bound by their order and ``which`` the place or
+        the name of the one meant. Where that is not written there, nor in
+        one other place, it is not known and answered with ``False``.
+        """
+        def binds(call: Call) -> bool:
+            bound = call.node.args[0] if call.node.args else None
+            return len(call.node.args) == count + 1 and (
+                bound is scope.node or getattr(bound, "id", None) == scope.name)
+
+        within = {id(node) for node in ast.walk(given.node)}
+        calls = [call for call in given.scope.calls if binds(call)]
+        calls = [call for call in calls if id(call.node) in within] or calls
+        return len(calls) == 1 and self._reads_otherwise(calls[0], lambda node: node.args[which + 1] if isinstance(
+            which, int) else next((each.value for each in node.keywords if each.arg == which), node), led)
+
+    def is_asked_anew(self, given: Call, method: str, led: Led) -> bool | None:
+        """Whether the object that a method given in a call is asked of is another than it was; ``None`` where none is written there."""
+        def asked(node: ast.Call) -> ast.expr:
+            return next((each.value for part in (*node.args, *(each.value for each in node.keywords)) for each in ast.walk(part)
+                         if isinstance(each, ast.Attribute) and each.attr == method), node)
+
+        return None if asked(given.node) is given.node else self._reads_otherwise(given, asked, led)
+
+    def _reads_otherwise(self, call: Call, part: Callable[[ast.Call], ast.expr], led: Led) -> bool:
+        """Whether a part of a call was edited, or reads what begins otherwise."""
+        now = part(call.node)
+        if call.other is None or len(call.node.args) != len(call.other.node.args) or (
+                ast.dump(now) != ast.dump(part(call.other.node))):
+            return True
+        return self._reaches_an_edit(self._bindings(call.scope, _statement([now], ()).reads), led)
+
     def is_known(self, scope: Scope, name: str, led: Led) -> bool:
         """Whether it is written what a parameter is given, or that it is given nothing."""
         if scope in led and led[scope] is None:

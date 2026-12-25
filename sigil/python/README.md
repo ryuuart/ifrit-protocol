@@ -5176,9 +5176,9 @@ edited:
   shows. Things are made anew then, and what was assigned to them is not, so they
   start as the body has them and come in as they did at first. A signal
   takes up the value it had, and so does a plain variable that a later function
-  holds, and a name at the top of the file. The rows of a list are run for the
-  list as it had become, and each goes on with what it had. The steps of a
-  `time_step` are counted on. What a component built up belongs to the call of it:
+  holds, by its name, as a default argument or bound with `partial`, and a name at
+  the top of the file. The rows of a list are run for the list as it had become,
+  and each goes on with what it had. The steps of a `time_step` are counted on. What a component built up belongs to the call of it:
   another put before that, or one taken out, changes nothing for the others. Those
   that one call in a loop makes are known by their order, and one whose call was moved
   into another function begins anew.
@@ -5529,9 +5529,9 @@ with what is published on the machine now.
   that runs later, and one it asked for by a text, `getattr(self, name)`, is not
   seen. What the body made of either then stands until a restart.
 - Where the body runs again, an object that is none of the sketch's own classes
-  and whose method was itself given to be called later, `canvas(chart.draw)`, or
-  that was bound with `partial`, begins anew; one that a function reads by the
-  name of its variable goes on.
+  and whose method was itself given to be called later, `canvas(chart.draw)`, begins
+  anew, since that method is of the new one; one that a function reads by the name
+  of its variable, has as a default argument or is bound to with `partial` goes on.
 - The live preview sends each frame to a browser or a window through
   the CPU: it shows a sketch as it is edited, not at the pace of a
   window that shares the sketch's device.

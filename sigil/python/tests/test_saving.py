@@ -1,6 +1,7 @@
 """What a save of a sketch that is a function changes, and what goes on as it was."""
 
 import os
+import random
 import textwrap
 
 import pytest
@@ -385,6 +386,66 @@ def test_a_parameter_that_a_function_changes_goes_on_where_nothing_gives_it_anot
     page.save(("by=1", "by=5"))
     page.step()
     assert page.log == [("a", 8), ("b", 8)]
+
+
+HELD = {
+    "closure": "use_frame(lambda frame: turn(count, dice, frame))",
+    "partial": "use_frame(partial(turn, count, dice))",
+    "keyword of a partial": "use_frame(partial(lambda frame, count, dice: turn(count, dice, frame), dice=dice, count=count))",
+    "partial with a name": "step = partial(turn, count, dice)\n    use_frame(step)",
+    "default argument": "use_frame(lambda frame, count=count, *, dice=dice: turn(count, dice, frame))",
+}
+
+
+@pytest.mark.parametrize("held", HELD.values(), ids=HELD)
+def test_a_variable_goes_on_or_begins_anew_however_a_later_function_holds_it(tmp_path, held):
+    source = """
+        from functools import partial
+        def turn(count, dice, frame):
+            count.set(count.peek() + 1)
+            note((count.peek(), dice.random()))
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            pad = 1
+            count = signal(0)
+            dice = random.Random(3)
+            HELD
+            return box(text(count), padding=pad)
+    """.replace("HELD", held.replace("\n", "\n        "))
+    page = Saved(tmp_path, source).step(2)
+    page.save(("pad = 1", "pad = 2"))
+    page.step()
+    dice = random.Random(3)
+    drawn = [dice.random() for _ in range(4)]
+    # What is of no class of the sketch's goes on too, as the very same one.
+    assert page.log == [(index + 1, value) for index, value in enumerate(drawn)]
+    page.save(("signal(0)", "signal(100)"))
+    page.step()
+    assert page.log == [(101, dice.random())]
+    page.save(("Random(3)", "Random(4)"))
+    page.step()
+    assert page.log == [(102, random.Random(4).random())] and page.reports == []
+
+
+def test_an_argument_bound_with_partial_is_what_is_written_now(tmp_path):
+    page = Saved(tmp_path, """
+        from functools import partial
+        def turn(count, by, frame):
+            count.append(by)
+            note([*count])
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            first, other = [1], [2]
+            use_frame(partial(turn, first, 5))
+            return box()
+    """).step()
+    page.log
+    page.save(("first, 5", "first, 6"))
+    page.step()
+    assert page.log == [[1, 5, 5, 6]]
+    page.save(("first, 6", "other, 6"))
+    page.step()
+    assert page.log == [[2, 6]]
 
 
 def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):

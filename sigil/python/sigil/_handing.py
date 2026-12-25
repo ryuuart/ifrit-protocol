@@ -93,8 +93,8 @@ class Handing:
         # What is to be written once all that a variable holds is known to be handed on, and what was noted since then.
         self._writes: list[Callable[[], object]] = []
         self._noted: list[int] = []
-        # The cells of the new version that were dealt with.
-        self._dealt: set[int] = set()
+        # What holds a variable of the new version and was dealt with, a cell or a function with the name or the place there.
+        self._dealt: dict[tuple[int, int | str | None], object] = {}
         self._owners: dict[Owner, Owner] = {}
         # The calls each site was, by the codes and the offsets that make it.
         self._sites: dict[tuple, tuple[Call | None, ...]] = {}
@@ -127,8 +127,8 @@ class Handing:
         self._owners[after] = before
         code = code_of(component)
         body = None if code is None else self._edits.after(code)
-        variables: dict[int, tuple] = {}
-        anchors: list[tuple[object, object]] = []
+        variables: list[tuple] = []
+        anchors: list[tuple[object, object, bool | None]] = []
         # A variable of the body itself is known by its name, whichever functions hold it.
         old = {name: cell for function, _ in _held(before) for scope, name, cell in self._cells(function, self._edits.before)
                if body is not None and scope is body.other}
@@ -141,8 +141,8 @@ class Handing:
         pairs = []
         for then, now in self._pairs(*([(each, each) for each in _held(owner)] for owner in (before, after))):
             pairs.append((then.function, now.function))
-            self._functions(then.function, now.function, variables, anchors, self._led(now.site))
-        self._hand(list(variables.values()), anchors)
+            self._functions(then.function, now, variables, anchors)
+        self._hand(variables, anchors)
         frames = {id(called.function): called for called in before.frames}
         for then, now in pairs:
             called = frames.get(id(then))
@@ -227,35 +227,51 @@ class Handing:
                     yield bound, name, cell
                 waiting.append(content)
 
-    def _variable(self, variables: dict[int, tuple], scope: Scope, name: str, old: Any, new: Any, led: Led) -> None:
+    def _variable(self, variables: list[tuple], scope: Scope, name: str, old: Any, new: Any, led: Led) -> None:
         """Notes the cell of a variable of the new version, with what it held in the one before."""
         then, now = _content(old), _content(new)
-        if id(new) in self._dealt or then is _NOTHING or now is _NOTHING:
+        if then is _NOTHING or now is _NOTHING:
             return
-        self._dealt.add(id(new))
         # A parameter that something else than the sketch gives, as each gives the item of a row, has what it was given.
         anew = (name in scope.parameters and not self._edits.is_known(scope, name, led)
                 or self._edits.begins_anew(scope, name, led))
-        variables[id(new)] = partial(setattr, new, "cell_contents"), then, now, anew
+        self._once(variables, new, None, partial(setattr, new, "cell_contents"), then, now, anew)
 
-    def _functions(self, before: Any, after: Any, variables: dict[int, tuple], anchors: list, led: Led) -> None:
-        """Pairs what two functions hold that are one: their variables, and the object that a method is of."""
-        waiting, seen = [(before, after)], set()
+    def _once(self, variables: list[tuple], holder: object, which: int | str | None, *variable: Any) -> None:
+        """Notes a variable once: what writes it, what it held, what it holds now and whether it begins anew."""
+        if (id(holder), which) not in self._dealt:
+            self._dealt[id(holder), which] = holder
+            variables.append(variable)
+
+    def _functions(self, before: Any, given: Given, variables: list[tuple], anchors: list) -> None:
+        """Pairs what two functions hold that are one: their variables, what is bound to them, and the object a method is of."""
+        led = self._led(given.site)
+        call = self._edits.call(*given.site[-1]) if given.site else None
+        waiting, seen = [(before, given.function)], set()
         while waiting:
             then, now = waiting.pop()
             if id(now) in seen or not self._are_one(then, now):
                 continue
             seen.add(id(now))
             if isinstance(then, partial) and isinstance(now, partial):
-                anchors += zip(then.args, now.args)
-                anchors += [(then.keywords[name], now.keywords[name]) for name in then.keywords.keys() & now.keywords.keys()]
+                scope = self._edits.after(code_of(now.func))
+                for which in (*range(min(len(then.args), len(now.args))), *(then.keywords.keys() & now.keywords.keys())):
+                    old, new = ((each.args if isinstance(which, int) else each.keywords)[which] for each in (then, now))
+                    anew = call is not None and self._edits.is_bound_anew(call, scope, len(now.args), which, led)
+                    self._once(variables, now, which, partial(_bind, now, which), old, new, anew)
+                    waiting.append((old, new))
                 waiting.append((then.func, now.func))
             elif isinstance(then, types.MethodType) and isinstance(now, types.MethodType):
-                anchors.append((then.__self__, now.__self__))
+                anchors.append((then.__self__, now.__self__, None if call is None else self._edits.is_asked_anew(
+                    call, now.__name__, led)))
                 waiting.append((then.__func__, now.__func__))
             elif isinstance(then, types.FunctionType) and isinstance(now, types.FunctionType):
-                anchors += zip(then.__defaults__ or (), now.__defaults__ or ())
                 scope = self._edits.after(now.__code__)
+                before, after = _defaults(then), _defaults(now)
+                for name in before.keys() & after.keys():
+                    self._once(variables, now, name, partial(_set_default, now, name), before[name], after[name],
+                               self._edits.begins_anew(scope, name, {**led, scope: None}))
+                    waiting.append((before[name], after[name]))
                 cells = dict(zip(then.__code__.co_freevars, then.__closure__ or ()))
                 for name, cell in zip(now.__code__.co_freevars, now.__closure__ or ()):
                     if name in cells and name != "__class__":
@@ -264,20 +280,27 @@ class Handing:
                         if bound is not None and bound.other is not None:
                             self._variable(variables, bound, name, cells[name], cell, led)
             elif type(then) is type(now) and self._is_own(type(now)):
-                anchors.append((then, now))
+                anchors.append((then, now, None))
 
     # -- values ----------------------------------------------------------------------
 
-    def _hand(self, variables: list[tuple], anchors: Iterable[tuple[object, object]] = ()) -> None:
-        """Hands on variables, each what writes it, what it held, what it holds now and whether it begins anew."""
+    def _hand(self, variables: list[tuple], anchors: Iterable[tuple[object, object, bool | None]] = ()) -> None:
+        """Hands on variables, each what writes it, what it held, what it holds now and whether it begins anew.
+
+        ``anchors`` are the objects that a method was given of, each what it
+        was, what it is and whether it begins anew, where that is known.
+        """
         for _, old, new, anew in variables:
             if anew and type(old) is type(new) and not isinstance(old, _PLAIN):
                 # What holds the old one as well is to hold the new.
                 self._note(old, new)
-        for old, new in anchors:
-            # What a function is bound to is not another, so that takes over what the old one held.
+        for old, new, anew in anchors:
+            # What a method is of is not another, so that takes over what the old one held.
             if id(old) not in self._stands and old is not new and not isinstance(old, _PLAIN):
-                self._handed(self._anchor, old, new)
+                if self._is_made_otherwise(type(new)) if anew is None else anew:
+                    self._note(old, new)
+                else:
+                    self._handed(self._anchor, old, new)
         # Signals first, since those are known by themselves wherever else one is held.
         for write, old, new, anew in sorted(variables, key=lambda each: not isinstance(each[1], Signal)):
             if not anew:
@@ -307,16 +330,10 @@ class Handing:
         self._stands[id(old)] = old, new
 
     def _anchor(self, old: Any, new: Any) -> Any:
-        if isinstance(old, Signal):
-            return self._value(old, new)
-        kind = type(new)
-        if type(old) is not kind or self._is_own(kind) and self._is_made_otherwise(kind):
+        if type(old) is not type(new):
             self._note(old, new)
         elif self._holds(old) & _RUN:
             raise _Left
-        elif getattr(old, "dtype", None) is not None and getattr(old, "shape", None) == new.shape and old.dtype == new.dtype:
-            self._note(old, new)
-            self._writes.append(partial(new.__setitem__, ..., old))
         elif not self._taken_over(old, new):
             self._note(old, new)
         return new
@@ -450,6 +467,28 @@ def _content(cell: Any) -> Any:
         return cell.cell_contents
     except ValueError:
         return _NOTHING
+
+
+def _bind(function: partial, which: int | str, value: Any) -> None:
+    """Puts another argument in the place of one that is bound to a function."""
+    args, keywords = list(function.args), dict(function.keywords)
+    (args if isinstance(which, int) else keywords)[which] = value
+    function.__setstate__((function.func, tuple(args), keywords, vars(function)))
+
+
+def _defaults(function: types.FunctionType) -> dict[str, Any]:
+    """The default of each parameter that has one."""
+    named, given = function.__code__.co_varnames[:function.__code__.co_argcount], function.__defaults__ or ()
+    return {**dict(zip(named[len(named) - len(given):], given)), **(function.__kwdefaults__ or {})}
+
+
+def _set_default(function: types.FunctionType, name: str, value: Any) -> None:
+    if name in (function.__kwdefaults__ or ()):
+        function.__kwdefaults__[name] = value
+    else:
+        given = _defaults(function) | {name: value}
+        named = function.__code__.co_varnames[:function.__code__.co_argcount]
+        function.__defaults__ = tuple([given[each] for each in named if each in given])
 
 
 def _attributes(value: Any) -> Iterator[tuple[str, Any]]:
