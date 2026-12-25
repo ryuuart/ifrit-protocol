@@ -474,7 +474,7 @@ def cell(label, code, caption, shown):
     return kit.figure(shown, label=label, code=code, caption=caption)
 
 
-@sketch(size=(1440, 2040), capture_at=0.05, tags=("Geometry/Paths",))
+@sketch(size=(1440, 2022), capture_at=0.05, tags=("Geometry/Paths",))
 class ContourPoses:
     def setup(self):
         return kit.stage(
