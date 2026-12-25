@@ -359,7 +359,8 @@ is, so it is asked as it was until the next frame. What shows another maker is a
 large as that is now.
 
 **It is asked in a function under `@use_frame`,** or in a step of `paint=`, which
-runs in every picture. A computed and the drawing of a `canvas` are run again as a
+runs in every picture. A handler asks too, and is told where the last picture had the
+thing, with what was written since. A computed and the drawing of a `canvas` are run again as a
 signal they read is another, and a thing that moves is none, so one that asks there
 says nothing of where the thing goes next: that is warned of, once for each line,
 and `use_bounds` is what to write. Where the answer of that moment is meant, `untrack`
@@ -7447,10 +7448,7 @@ the sketch's own lines, and the command answers 2.
 - In a page, CSS `backdrop-filter`, masks and filters other than blur and
   drop shadow are not drawn; see `crates/sigil-page`. An element of
   `sigil.elements` takes all three.
-- Input is the pointer and keys as a host reports them, and no function is called
-  for a thing the pointer is over: one under `@use_frame` asks what is there, by
-  `page.elements_from_point(x, y)` of the elements and `scene.raycast(x, y)` of the
-  bodies of a scene. Nothing answers it of a `sigil.page.Page` or of a scene that a
+- Nothing says what is under the pointer in a `sigil.page.Page` or in a scene that a
   `World` renders, and what is met on a body is a point of space, not one of the
   drawing the body wears.
 - A press that is let go before the next frame is seen by no function under
@@ -7458,7 +7456,8 @@ the sketch's own lines, and the command answers 2.
   It was meant to be seen in one frame, as `pointer.just_pressed` has it in a
   class. A test should assert that after `page.pointer(5, 5, True)`,
   `page.pointer(5, 5, False)` and `page.advance()` one frame function was told of a
-  press. Until then a sketch that is to miss none is a class. The keys are alike.
+  press. Until then a function given by `on_pointer_down` misses none. The keys are alike,
+  by `on_key_down`.
 - A function given for a `background` or a `border_shape` that asks another thing
   where it is, `dot.bounds`, is not run again as that moves, and nothing is said.
   It was meant to be warned of, as a `canvas` that asks is. A test should assert

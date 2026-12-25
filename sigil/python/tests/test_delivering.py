@@ -6,8 +6,8 @@ import pytest
 from conftest import SKETCHES
 
 import sigil
-from sigil import on_cleanup, sketch, use_frame
-from sigil.elements import box, measuring, rule, selector, text
+from sigil import on_cleanup, sketch, use_bounds, use_frame, use_time
+from sigil.elements import box, canvas, measuring, rule, selector, text
 from sigil.events import KeyboardEvent, PointerEvent, WheelEvent
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
@@ -1215,6 +1215,105 @@ def test_a_piece_that_is_pressed_goes_with_the_pointer_until_the_button_is_let_g
         page.advance(3)
         across = bar.shape.bounds()[0] - let_go[0]
         assert 0 < across < 5
+
+
+# -- with the rest of a frame -----------------------------------------------------------
+
+
+def test_a_frame_hands_on_what_happened_before_it_tells_the_time_steps_calls_lays_out_and_draws():
+    ran = []
+
+    def moving():
+        shown, along, time = signal(True), signal(0.0), use_time()
+        card = box(width=50, height=50, translate_x=along, display=computed(lambda: "flex" if shown() else "none"),
+                   on_click=lambda: (ran.append(("handler", time.peek(), card.bounds.x)), shown.set(False)))
+        at = use_bounds(card)
+
+        @use_frame(time_step=0.1)
+        def step(frame):
+            ran.append(("step", time.peek(), card.bounds.x))
+
+        @use_frame
+        def move(frame):
+            along.set(10 * frame.time)
+            ran.append(("frame", time.peek(), card.bounds.x))
+
+        def drawn(pen):
+            ran.append(("drawing", time.peek(), at().width))
+
+        return box(card, canvas(drawn, width=10, height=10))
+
+    with mount(moving, size=(100, 100), fps=10) as page:
+        page.advance()
+        ran.clear()
+        page.click(20, 20)
+        page.advance()
+        # The card is where the last picture had it as it is clicked, and is hidden in the picture of that frame.
+        assert ran == [("handler", 0.1, 1.0), ("step", 0.2, 0.0), ("frame", 0.2, 0.0), ("drawing", 0.2, 0.0)]
+
+
+def test_a_row_that_failed_or_is_on_its_way_out_hears_nothing_and_the_others_do(heard):
+    names = []
+
+    def rows():
+        listed = signal(["a", "bad", "c"])
+        names.append(listed)
+
+        def card(name):
+            made = box(width=100, height=30, transition="opacity 1s", ending_style={"opacity": 0}, **heard.by(name, "on_click"))
+            if name == "bad" and len(names) > 1:
+                raise ValueError("no such card")
+            return made
+
+        return box(each(listed, card), flex_direction="column", width=100, height=100)
+
+    with mount(rows, size=(100, 100)) as page:
+        names[0].set(["a", "c"])
+        page.advance(2)
+        page.click(20, 45)
+        page.click(20, 5)
+        page.advance()
+        assert heard.taken() == ["a click"] and len(page.leaving()) == 1
+        page.advance(seconds=2)
+        names.append(None)
+        names[0].set(["a", "bad", "c"])
+        with pytest.raises(ValueError, match="no such card"):
+            page.advance()
+        page.click(20, 5)
+        page.click(20, 45)
+        page.advance()
+        assert heard == ["a click", "c click"]
+
+
+def test_a_thing_held_again_is_lit_and_hears_where_it_stands_then(heard):
+    where = []
+
+    def moved():
+        first = signal(True)
+        where.append(first)
+        card = box(width=40, height=40, classes="card", key="card", **heard.by("card", "on_click", *COMES))
+
+        def left():
+            return box(card, position="absolute", left=0, top=0)
+
+        def right():
+            return box(card, position="absolute", left=200, top=0)
+
+        return box(when(first, left), when(computed(lambda: not first()), right), width=400, height=200,
+                   stylesheet=[rule(".card:hover", opacity=0.5)])
+
+    with mount(moved, size=(400, 200)) as page:
+        card = page.find(key="card")
+        page.pointer(20, 20)
+        page.advance()
+        assert card.computed_style.opacity == 0.5 and heard.taken() == ["card pointer_enter"]
+        where[0].set(False)
+        page.advance(3)
+        assert page.find(key="card") is card and card.bounds.x == 200 and card.computed_style.opacity == 1
+        heard.clear()
+        page.click(220, 20)
+        page.advance()
+        assert card.computed_style.opacity == 0.5 and heard == ["card pointer_enter", "card click"]
 
 
 def test_what_the_handler_of_a_body_raises_says_where_the_body_was_made_or_the_handler_assigned():
