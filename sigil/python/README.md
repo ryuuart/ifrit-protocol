@@ -199,10 +199,16 @@ def orbit():
 **An editor knows the words.** After `dot.` it offers every declaration and
 what a thing can do, after `box(` every keyword, and between the quotes of
 `align_items=""` or `dot.display = ""` the words that go there. It marks
-`box(colour="red")` and `dot.widht = 3`, which are the names of nothing, and an
-attribute given what it does not take, `dot.opacity = "half"`. A keyword given
-such a value is refused when the line runs, or as the element is mounted where
-it is the layout that reads it, and is not marked before. In a
+`box(colour="red")` and `dot.widht = 3`, which are the names of nothing, an
+assignment to what is only given where an element is made, `dot.key = "one"`, and an
+attribute given a value of a kind it does not take, `dot.opacity = "half"`. A text it
+marks only where a closed list of words is all there is, `dot.position = "absolut"`.
+Where a text may say more than one of those words, as a length, a colour or
+`"safe center"` does, a wrong one, `dot.width = "wide"` or
+`dot.align_items = "centre"`, is not marked, and neither is `del dot.width`, a name in
+a dictionary such as `starting_style`, or a keyword given what it does not take,
+`box(opacity="half")`. Each of these is refused when the line runs, or as the element is
+mounted where it is the layout that reads it. In a
 class, whose elements are not changed, the keywords are completed and marked
 alike. A function of your own that hands its keywords on says so, and is
 completed as `box` is:

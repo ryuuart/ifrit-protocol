@@ -108,13 +108,19 @@ class Element(Attributes):
                  "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole",
                  "_opens")
 
-    kind: Kind
-    children: tuple[Element | Signal | Computed, ...]
-    key: Any
-    options: Mapping[str, Any]
-    painters: tuple[Step, ...] | None
-
     if TYPE_CHECKING:
+        # Given where an element is made, and only read of it afterwards.
+        @property
+        def kind(self) -> Kind: ...
+        @property
+        def children(self) -> tuple[Element | Signal | Computed, ...]: ...
+        @property
+        def key(self) -> Any: ...
+        @property
+        def options(self) -> Mapping[str, Any]: ...
+        @property
+        def painters(self) -> tuple[Step, ...] | None: ...
+
         # One made in the body of a component is changed by assigning to these and to each of its declarations.
         classes: Attribute[Any, Classes]
         stylesheet: Attribute[Any, Styles]

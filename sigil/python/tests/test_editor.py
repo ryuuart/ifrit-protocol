@@ -179,6 +179,11 @@ def test_an_editor_marks_a_keyword_that_is_no_declaration(server, line):
     ("card.position = 'absolut'", "'absolut'", "reportAttributeAccessIssue"),
     ("card.classes = 3", "3", "reportAttributeAccessIssue"),
     ("card.bounds = 3", "3", "reportAttributeAccessIssue"),
+    ("card.kind = card.kind", "card.kind", "reportAttributeAccessIssue"),
+    ("card.children = ()", "()", "reportAttributeAccessIssue"),
+    ("card.key = 'one'", "'one'", "reportAttributeAccessIssue"),
+    ("card.options = card.options", "card.options", "reportAttributeAccessIssue"),
+    ("card.painters = ()", "()", "reportAttributeAccessIssue"),
     ("frame.tine", "tine", "reportAttributeAccessIssue"),
 ])
 def test_an_editor_marks_a_misspelt_attribute_and_a_value_it_does_not_take(server, line, under, rule):
@@ -193,6 +198,7 @@ def test_an_editor_marks_a_misspelt_attribute_and_a_value_it_does_not_take(serve
     'card.translate_x += 5 * frame.delta; card.width = card.width / 2 + 3; card.classes = ["card", {"lit": level}]',
     'text("One ", span("two", color="red"), 3, text_wrap="balance", column_count=2, paint=[])',
     'rule(".card", color="red", column_count=2, starting_style={"opacity": 0}, transition="opacity 1s")',
+    'print(card.kind.name, card.key, len(card.children), card.options.get("move"), card.painters)',
 ])
 def test_an_editor_marks_nothing_in_a_line_that_is_right(server, line):
     assert server.marked(line) == []
