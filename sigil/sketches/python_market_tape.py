@@ -6,7 +6,11 @@ room for, over a line of the last trades and how many were struck at each
 price, how much each of them was and what was sold and bought, beside a list of
 the newest. Then come how fast the trades arrive, the temperature and the wind
 in Chicago, and what each source says of itself over the lines that read it.
-Red is what was sold, and a price lower than the first of those shown.
+Red is a price lower than the first of those shown, the place of a reading on
+its scale, and a source in trouble.
+What was sold is told from what was bought by its form: a filled dot and
+plain words for the one, a ring and bold words for the other. Until the first
+trade lands the whole page stands there empty, and nothing moves when it does.
 
 `websockets` is pushed every trade by Binance's public stream and `httpx` asks
 Open-Meteo for the weather once a minute. Both run as asyncio tasks on an event
@@ -29,12 +33,14 @@ import asyncio
 import json
 from collections import Counter, deque
 from datetime import UTC, datetime
+from math import ceil, log10
 from pathlib import Path
 from typing import NamedTuple
 
 from sigil import kit, scales, sketch
-from sigil.elements import box, row, rule, text
+from sigil.elements import box, row, rule, span, text
 from sigil.plot import area, axis, dots, label, line, plot, rules
+from sigil.text import layout
 
 LIVE = False
 
@@ -51,20 +57,21 @@ KEPT = 20 * HISTORY  # trades held on to, for counting them by the second
 RATE_WINDOW = 5  # seconds of trades the rate is counted over
 SECONDS = 12  # seconds of trades counted one by one
 
-INK, RED, GREY, HAIR, PAPER = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "rule", "background"))
-SIDES = {"buy": INK, "sell": RED}
+INK, RED, GREY, PAPER = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "background"))
+WEIGHTS = {"sell": 400, "buy": 700}
+STEPS = (0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 25, 50, 100, 250)  # how far apart the prices counted together may be
+WELL = ("open", "ok", "replaying")  # the states of a source that brings what it should
 
 STYLESHEET = [
     kit.STYLESHEET,
     rule(".title", font_size=72),
     rule(".plot", font_size=10.5, font_variant_numeric="tabular-nums"),
-    rule(".strip", display="grid", grid_template_columns=f"repeat({NEWEST}, minmax(0px, 1fr))", gap=2, height=54,
+    rule(".tape", display="grid", grid_template_columns=f"repeat({NEWEST}, minmax(0px, 1fr))", gap=2, height=54,
          font_variant_numeric="tabular-nums"),
     rule(".trade", background=kit.PALETTE.cell, padding=(9, 12), gap=3, font_size=12),
     rule(".trade.newest", background=INK, color=PAPER),
     rule(".struck", font_size=16, font_weight=700, line_height=1.1),
     rule(".chart", display="grid", grid_template_columns="minmax(0px, 1fr) 208px", gap=(18, 20)),
-    rule(".waiting", color=GREY),
     rule(".compass", position="relative", width=108, height=108, flex_shrink=0),
     rule(".point", position="absolute", font_size=10.5, width=16, text_align="center", line_height=1.2),
 ]
@@ -111,38 +118,39 @@ def sky(code):
     return SKIES.get(code) or next(ranged, f"code {code}")
 
 
-def waiting(words, height=208):
-    """What stands in a part of the page until there is something to show, as high as that will be."""
-    return box(text(words), classes="waiting", height=height)
-
-
-def strip(trades):
+def tape(trades):
     """The newest trades side by side, the last of them at the right."""
     newest = trades[-NEWEST:]
     empty = [box(classes="trade") for _ in range(NEWEST - len(newest))]
     return box(empty, [
         box(text(f"{trade.price:,.2f}", classes="struck"),
             text(f"{trade.side} {trade.size:.5f}",
-                 color=SIDES[trade.side] if place else {"sell": kit.DARK.warm, "buy": PAPER}[trade.side]),
+                 font_weight=WEIGHTS[trade.side]),
             classes=["trade", {"newest": not place}])
-        for place, trade in zip(reversed(range(len(newest))), newest)], classes="strip")
+        for place, trade in zip(reversed(range(len(newest))), newest)], classes="tape")
 
 
 def price(trades):
     """The newest price, how it stands to the trades before it, and those trades drawn four ways."""
-    if len(trades) < 2:
-        return waiting("The line is drawn from the second trade.", height=729)
     prices = [trade.price for trade in trades]
-    first, last, low, high = prices[0], prices[-1], min(prices), max(prices)
-    fallen = RED if last < first else INK
+    fallen = RED if prices and prices[-1] < prices[0] else INK
+    said = f"{prices[-1]:,.2f}" if prices else "––,–––.––"
+    # The figure is as large as the eight columns are wide, whatever the price has come to.
+    apart = -0.02 if prices else 0.08
+    broad = layout(said, font_family=kit.SANS, font_size=1000, font_weight=700, letter_spacing=1000 * apart,
+                   font_variant_numeric="tabular-nums").width / 1000
+
+    def least(amount, caption, unit=None, **declared):
+        return kit.numeral(amount if prices else "–", unit if prices else None, caption=caption, minor=True, **declared)
+
     return [
-        # Nine characters fill the column at the larger size, and a longer price is set smaller to fit it.
-        kit.numeral(f"{last:,.2f}", font_size=min(210, 1890 / len(f"{last:,.2f}")), letter_spacing="-0.02em", margin_bottom=20, color=fallen),
+        kit.numeral(said, font_size=min(213, 903 / broad), letter_spacing=f"{apart}em", height=180, justify_content="center",
+                    margin_bottom=20, color=fallen if prices else kit.PALETTE.rule),
         kit.comparison(
-            kit.numeral(f"{last - first:+,.2f}", caption=f"against the first of these {len(trades)}, red below it", minor=True, color=fallen),
-            kit.numeral(f"{high:,.2f}", caption="the highest of them", minor=True),
-            kit.numeral(f"{low:,.2f}", caption="the lowest of them", minor=True),
-            kit.numeral(f"{trades[-1].seconds - trades[0].seconds:.2f}", "s", caption="from the first to the newest", minor=True),
+            least(f"{prices[-1] - prices[0]:+,.2f}" if prices else "", f"against the first of {f'these {len(trades)}' if trades else 'them'}, red below it", color=fallen),
+            least(f"{max(prices, default=0):,.2f}", "the highest of them"),
+            least(f"{min(prices, default=0):,.2f}", "the lowest of them"),
+            least(f"{trades[-1].seconds - trades[0].seconds:.2f}" if prices else "", "from the first to the newest", "s"),
         ),
         box(*lines(trades, prices, fallen), classes="chart"),
     ]
@@ -150,120 +158,147 @@ def price(trades):
 
 def lines(trades, prices, fallen):
     """The trades in the order they came, by price and by size, each beside what it adds up to."""
-    first, last, count = prices[0], prices[-1], len(trades)
-    margin = max(0.12 * (max(prices) - min(prices)), 0.5)
-    along = (0, count - 1)
-    up = (min(prices) - margin, max(prices) + margin)
-    back = tuple(place for place in range(count - 1, -1, -60))
-    struck = Counter(prices)
+    count, low, high = len(trades), min(prices, default=0), max(prices, default=0)
+    margin = max(0.12 * (high - low), 0.5)
+    up = (low - margin, high + margin)
+    along = (0, max(count - 1, 1))
+    ticks = tuple(range(count - 1, -1, -60)) if trades else ()
+
+    def ago(place):
+        return f"{place - count + 1:+.0f}".replace("-", "−") if place < count - 1 else "newest"
 
     decimals = 0 if up[1] - up[0] > 4 else 2
-    tagged = [(last, fallen)] if abs(last - first) < 0.1 * (up[1] - up[0]) else [(first, INK), (last, fallen)]
+    tagged = [(prices[0], INK), (prices[-1], fallen)] if trades else []
+    if trades and abs(prices[-1] - prices[0]) < 0.1 * (up[1] - up[0]):
+        tagged = tagged[1:]
 
     def named(price):
         """A price of the scale in words, but where one that is tagged stands."""
-        return "" if any(abs(price - other) < 0.09 * (up[1] - up[0]) for other, _ in tagged) else f"{price:,.{decimals}f}"
+        near = any(abs(price - other) < 0.09 * (up[1] - up[0]) for other, _ in tagged)
+        return "" if near or not trades else f"{price:,.{decimals}f}"
 
     def tag(price, fill):
         return label(f"{price:,.2f}", along[1], price, text_align="left", offset=(6, 0), color=PAPER, background=fill,
                      padding=(2, 5), font_weight=700)
 
-    def profile(graphics, field):
-        """A stroke at each price as long as the number of trades struck there."""
-        graphics.no_stroke()
-        graphics.fill(INK)
-        for price, times in struck.items():
-            graphics.rect(field.left, field.y(price) - 1, field.x(times) - field.left, 2)
-
     yield kit.figure(plot(
         axis("y", anchor="right", ticks=6, tick_format=named, grid=True, line=False, tick_size=0, tick_padding=11, margin=66),
-        axis("x", ticks=back, tick_format=lambda place: f"{place - count + 1:+.0f}".replace("-", "\N{MINUS SIGN}") if place < count - 1 else "newest"),
-        area(prices, base=first, fill=kit.PALETTE.rose if last < first else HAIR, curve="step-after"),
-        rules(y=first, stroke=INK),
-        line(prices, stroke=fallen, stroke_width=2, curve="step-after"),
-        dots([(count - 1, last)], radius=4.5, fill=fallen),
+        axis("x", ticks=ticks, tick_format=ago, margin=24),
+        [area(prices, base=prices[0], fill=kit.PALETTE.rose if fallen == RED else kit.PALETTE.cell, curve="step-after"),
+         rules(y=prices[0], stroke=INK),
+         line(prices, stroke=fallen, stroke_width=2, curve="step-after"),
+         dots([(count - 1, prices[-1])], radius=4.5, fill=fallen)] if trades else None,
         [tag(*each) for each in tagged],
         x=along, y=up, height=226), label="Trade by trade, from the first in black to the newest")
+    step = next((step for step in STEPS if up[1] - up[0] <= 26 * step), STEPS[-1])
+    yield kit.figure(plot(axis("x", ticks=(), line=False, margin=24), tally(Counter(round(price / step) for price in prices), step),
+                          x=(0, 1), y=up, height=226),
+                     label=f"How many in each {step:g} USDT" if trades else "How many at each price")
+    # Each line is ten times the one under it, up to the first that no trade shown is over.
+    most = max(0, ceil(log10(max((trade.size for trade in trades), default=1))))
     yield kit.figure(plot(
-        axis("x", ticks=(0, max(struck.values()))), profile, x=(0, max(struck.values())), y=up, height=226), label="How many at each price")
-    yield kit.figure(plot(
-        axis("y", anchor="right", ticks=(0.0001, 0.001, 0.01, 0.1, 1), tick_format="g", grid=True, line=False, tick_size=0,
-             tick_padding=11, margin=66),
-        axis("x", ticks=back, tick_format=lambda place: f"{trades[-1].seconds - trades[int(place)].seconds:.3f} s ago" if place < count - 1 else "now"),
-        dots(enumerate(trades), x=0, y=lambda each: each[1].size, radius=2.2, fill=lambda each: SIDES[each[1].side]),
-        x=along, y=scales.log((0.00001, 1.5)), height=144), label="How much each was, in bitcoin, each line ten times the one under it")
+        axis("y", anchor="right", ticks=[10 ** power for power in range(-4, most + 1)], tick_format="g", grid=True, line=False,
+             tick_size=0, tick_padding=11, margin=66),
+        axis("x", ticks=ticks, tick_format=ago, margin=24),
+        *(dots([(place, trade.size) for place, trade in enumerate(trades) if trade.side == side], **look)
+          for side, look in (("sell", dict(radius=2.2, fill=INK)), ("buy", dict(radius=3, fill=PAPER, stroke=INK)))),
+        x=along, y=scales.log((0.00001, 1.5 * 10 ** most)), height=144),
+        label="How much each was, in bitcoin, a ring for each that was bought. Each line is ten times the one under it")
     yield kit.figure(split(trades), label="Sold and bought")
+
+
+def tally(struck, step):
+    """A bar at each price as long as the number of trades struck near it, over a line from none to the most."""
+    most = max(struck.values(), default=0)
+
+    def draw(graphics, field):
+        foot, wide = field.bottom, field.right - field.left
+        graphics.no_stroke()
+        graphics.fill(INK)
+        for place, times in struck.items():
+            graphics.rect(field.left, round(field.y(place * step)) - 3, max(2, wide * times / most), 6)
+        graphics.rect(field.left, foot, wide, 1)
+        graphics.rect(field.left, foot, 1, 6)
+        graphics.rect(field.right - 1, foot, 1, 6)
+        graphics.fill(GREY)
+        for words, x, align in (("0", field.left, "left"), (f"{most}" if most else "", field.right, "right")):
+            graphics.text_align(align)
+            graphics.text(words, x, foot + 20)
+
+    return draw
 
 
 def split(trades):
     """What was sold and what was bought, as one bar of two parts over the numbers."""
-    amounts = {side: [trade.size for trade in trades if trade.side == side] for side in ("sell", "buy")}
-    whole = sum(trade.size for trade in trades)
+    amounts = {side: [trade.size for trade in trades if trade.side == side] for side in WEIGHTS}
+    whole = sum(trade.size for trade in trades) or 1
     return box(
-        row([box(width=f"{100 * sum(sizes) / whole}%", background=SIDES[side]) for side, sizes in amounts.items()], height=14),
-        kit.table([(text(name, color=SIDES[side]), len(amounts[side]), f"{sum(amounts[side]):.5f}")
+        row(box(width=f"{100 * sum(amounts['sell']) / whole}%", background=INK), box(flex_grow=1),
+            height=14, border=(1.5, "solid", INK)),
+        kit.table([(text(name, font_weight=WEIGHTS[side]), len(amounts[side]), f"{sum(amounts[side]):.5f}")
                    for name, side in (("sold", "sell"), ("bought", "buy"))], heads=("", "trades", "bitcoin")),
         gap=12)
 
 
 def listed(trades):
-    """The newest trades, the last first."""
+    """The newest trades, the last first, over the rows that are still to come."""
     return kit.table([
         (datetime.fromtimestamp(trade.seconds, tz=UTC).isoformat(timespec="milliseconds")[11:23],
-         text(trade.side, color=SIDES[trade.side]), f"{trade.price:,.2f}", f"{trade.size:.5f}", f"{trade.price * trade.size:,.2f}")
-        for trade in reversed(trades[-ROWS:])
-    ], heads=("Time, UTC", "side", "price", "bitcoin", "worth"), grid_template_columns="86px 0.7fr 1.2fr 1fr 1fr")
+         text(trade.side, font_weight=WEIGHTS[trade.side]), f"{trade.price:,.2f}", f"{trade.size:.5f}", f"{trade.price * trade.size:,.2f}")
+        for trade in reversed(trades)
+    ], heads=("Time, UTC", "side", "price", "bitcoin", "worth"), min_rows=ROWS, grid_template_columns="86px 0.7fr 1.2fr 1fr 1fr")
 
 
 def arriving(trades):
     """How many trades landed in each of the last seconds, by their own clocks."""
-    if not trades:
-        return waiting("Waiting for the first trade.")
-    now = int(trades[-1].seconds)
     counted = Counter(int(trade.seconds) for trade in trades)
-    seconds = [(second, counted[second]) for second in range(now - SECONDS + 1, now + 1)]
+    now = max(counted, default=0)
+    seconds = range(now - SECONDS + 1, now + 1)
+    most = max((counted[second] for second in seconds), default=0) or 1
     return [
-        kit.numeral(f"{rate(trades):.1f}", "a second", minor=True, font_size=64,
+        kit.numeral(f"{rate(trades):.1f}" if trades else "–", "a second", minor=True, font_size=64,
                     caption=f"over the last {RATE_WINDOW} seconds; under it, the trades of each second"),
-        row([box(text(count or "", font_size=10.5), box(height=max(1, 60 * count / max(times for _, times in seconds)), background=INK),
-                 text(f"{second % 60:02}", font_size=10.5, color=GREY), gap=4, flex_grow=1, flex_basis=0, align_items="stretch",
-                 text_align="center") for second, count in seconds], gap=4, align_items="flex-end", height=94),
+        row([box(text(counted[second] or "", font_size=10.5), box(height=max(1, 60 * counted[second] / most), background=INK),
+                 text(f"{second % 60:02}" if trades else "–", font_size=10.5, color=GREY), gap=4, flex_grow=1, flex_basis=0,
+                 align_items="stretch", text_align="center") for second in seconds], gap=4, align_items="flex-end", height=94),
     ]
 
 
 def temperature(weather):
-    if weather is None:
-        return waiting("Waiting for the first reading.")
-    observed = datetime.fromisoformat(weather["time"])
+    degrees, said = weather and weather["temperature"], {"sky": "–", "observed": "–"}
+    if weather:
+        observed = datetime.fromisoformat(weather["time"])
+        said = {"sky": f"{sky(weather['weathercode'])}, by {'day' if weather['is_day'] else 'night'}",
+                "observed": f"{observed:%H:%M} UTC, {observed.day} {observed:%B %Y}"}
     return [
-        kit.numeral(f"{weather['temperature']:.1f}", "°C", minor=True, font_size=64, caption="the temperature, from −20 to 40"),
-        kit.timeline([((degrees + 20) / 60, f"{degrees}".replace("-", "−")) for degrees in range(-20, 41, 10)],
-                     at=(weather["temperature"] + 20) / 60),
-        kit.output({"sky": f"{sky(weather['weathercode'])}, by {'day' if weather['is_day'] else 'night'}",
-                    "observed": f"{observed:%H:%M} UTC, {observed.day} {observed:%B %Y}"}),
+        kit.numeral(f"{degrees:.1f}" if weather else "–", "°C", minor=True, font_size=64,
+                    caption="the temperature, from −20 to 40"),
+        kit.timeline([((mark + 20) / 60, f"{mark}".replace("-", "−")) for mark in range(-20, 41, 10)],
+                     at=(degrees + 20) / 60 if weather else None),
+        kit.output(said),
     ]
 
 
 def wind(weather):
-    if weather is None:
-        return waiting("Waiting for the first reading.")
-    speed, heading = weather["windspeed"], weather["winddirection"]
+    speed, heading = (weather["windspeed"], weather["winddirection"]) if weather else (None, 0)
     return [
-        row(kit.numeral(f"{speed:.0f}", "km/h", minor=True, font_size=64, caption="the wind, from 0 to 60"),
-            box(kit.dial(f"{heading - 90}deg", ticks=36, width=80, height=80, margin=14),
+        row(kit.numeral(f"{speed:.0f}" if weather else "–", "km/h", minor=True, font_size=64, caption="the wind, from 0 to 60"),
+            box(kit.dial(f"{heading - 90}deg", ticks=36, hand=None if weather else "transparent", width=80, height=80, margin=14),
                 [text(name, classes="point", left=left, top=top) for name, left, top in
                  (("N", 46, -2), ("E", 95, 47), ("S", 46, 96), ("W", -3, 47))], classes="compass"),
             justify_content="space-between", height=82),
-        kit.timeline([(mark / 60, f"{mark}") for mark in range(0, 61, 10)], at=speed / 60, width="70%"),
-        kit.output({"from, where the hand points": COMPASS[round(heading / 22.5) % 16], "clockwise from north": f"{heading}°"}),
+        kit.timeline([(mark / 60, f"{mark}") for mark in range(0, 61, 10)], at=speed / 60 if weather else None, width="70%"),
+        kit.output({"from, where the hand points": COMPASS[round(heading / 22.5) % 16] if weather else "–",
+                    "clockwise from north": f"{heading}°" if weather else "–"}),
     ]
 
 
 def account(source, name, how, code, *lines, marked):
     """What state a source is in and how much it has brought, over the lines that read it."""
+    state = source.state if source.state in WELL else span(source.state, color=RED)
     return kit.section(name, row(
         kit.listing(*lines, marked=marked, font_size=12, flex_grow=1),
-        kit.output({"state": source.state, "arrivals": source.count}, width=208), gap=20),
+        kit.output({"state": state, "arrivals": source.count}, width=208), gap=20),
         text(source.address, classes="code"), note=how, code=code)
 
 
@@ -333,14 +368,15 @@ class PythonMarketTape:
 
     def draw(self):
         trades = list(self.trades)
-        shown = trades[-HISTORY:]
+        shown, newest = trades[-HISTORY:], trades[-ROWS:]
         return kit.stage(
-            kit.section("The tape", strip(shown), note="A price over how much bitcoin went at it, the newest at the right. Each new trade pushes the oldest out.",
+            kit.section("The tape", tape(shown), note="A price over how much bitcoin went at it, the newest at the right. Each new trade pushes the oldest out.",
                         code="trades[-NEWEST:]"),
             kit.columns(
                 kit.section("The price of one bitcoin", price(shown), note="In USDT, a token held at a dollar.",
                             code="shown[-1].price", gap=18),
-                kit.section(f"The last {ROWS}", listed(shown), note="Newest first, worth in USDT.", code="reversed(trades[-ROWS:])"),
+                kit.section(f"The last {len(newest)}" if newest else "No trade yet", listed(newest), note="Newest first, worth in USDT.",
+                            code="reversed(trades[-ROWS:])"),
                 spans=(8, 4)),
             kit.columns(
                 kit.section("How fast they come", arriving(trades), code="rate(trades)", gap=18),
