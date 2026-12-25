@@ -4820,10 +4820,14 @@ behind through it, mixed as a see-through mark on a page is, but with a
 metal. `relief` is a drawing of heights: white is raised `relief_depth`
 units of the drawing above black, with sharp edges rounded over
 `relief_shoulder`, and the surface is lit as raised. The `roughness` or
-the `metallic` beside a drawing is what its white stands for: `material()`
-takes one left out as 1, and a variant has the number its material had, so
-one that was no metal is given
-`replace(made, metallic=1, metallic_texture=drawing)`. Painting one page
+the `metallic` beside a drawing is what its white stands for. One that is
+left out goes by the drawing: it is 1 where there is one, and what it is on
+a plain surface where there is none. That holds of a variant,
+`replace(made, metallic_texture=drawing)`, and of an assignment to a
+material that is kept: `steel.metallic_texture = drawing` has it be metal
+where the drawing is white in the next picture, `None` takes that away
+again, and a signal of a drawing or `None` does both. A number that was
+said stays what it was said to be. Painting one page
 under several looks, once in its colours and once for each map, makes
 lettering that is raised metal on stone (`sketches/plaque.py`).
 
@@ -4907,8 +4911,8 @@ picture = world.image()
 **A layer takes a drawing as a colour or a roughness does.** The words are
 glTF's, each beside the number or the colour it goes with, and a drawing is
 whatever another map is: a graphics, a page, an image, a composition. White
-is the whole of the number beside it, which `material()` takes as 1, or
-white, when it is left out:
+is the whole of the number beside it, which is 1, or white, where it is left
+out, as beside a `metallic_texture`:
 
 - `clearcoat_texture` is where the coat is, and `clearcoat_roughness_texture`
   how rough it is there
@@ -6819,8 +6823,8 @@ title.fill("#efb87e")
 title.text("Relief", 90, 150, font_size=100, font_weight=800)
 
 # What is drawn is metal, and smoother than what it is drawn on.
-plated = replace(relief(title, background="#6f6a5e"), metallic=1, metallic_texture=amount(title),
-                 roughness=1, roughness_texture=amount(title, outside=0.9, inside=0.4))
+plated = replace(relief(title, background="#6f6a5e"), metallic_texture=amount(title),
+                 roughness_texture=amount(title, outside=0.9, inside=0.4))
 
 world = World(480, 240)
 world.render(scene(

@@ -140,10 +140,9 @@ def test_a_number_beside_a_map_is_what_its_white_stands_for():
     metal = surface.amount(square())
     plated = material(metallic_texture=metal, roughness_texture=metal, roughness=0.4)
     assert (plated.metallic, plated.roughness) == (1.0, 0.4)
-    # A variant has the number its material had, until it is given another.
     raised = surface.relief(square())
-    assert replace(raised, metallic_texture=metal).metallic == 0.0
-    assert replace(raised, metallic=1, metallic_texture=metal).metallic == 1.0
+    assert raised.metallic == 0.0 and replace(raised, metallic_texture=metal).metallic == 1.0
+    assert replace(raised, metallic=0.5, metallic_texture=metal).metallic == 0.5
 
 
 def test_a_map_whose_numbers_move_is_the_same_composition():

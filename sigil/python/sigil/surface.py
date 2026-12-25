@@ -12,10 +12,10 @@ it::
 
 The others make one map each, for a material put together by hand or for a
 variant of one: what is drawn is metal, and smoother than what it is drawn
-on, where the numbers beside the maps are what white in them stands for::
+on::
 
-    plated = dataclasses.replace(relief(title), metallic=1, metallic_texture=amount(title),
-                                 roughness=1, roughness_texture=amount(title, outside=0.9, inside=0.3))
+    plated = dataclasses.replace(relief(title), metallic_texture=amount(title),
+                                 roughness_texture=amount(title, outside=0.9, inside=0.3))
 
 A drawing is a maker (a graphics, a page, a tree, a world), an image or a
 composition, a generated fill among them. A map is a composition too: it

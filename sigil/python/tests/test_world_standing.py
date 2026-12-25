@@ -521,6 +521,61 @@ def test_what_a_layer_wears_is_drawn_and_dialled_as_a_signal_says(needs_device):
     assert len({bytes(each) for each in seen}) == 5 and seen[5] == seen[1]
 
 
+def test_a_drawing_given_to_a_kept_material_later_is_one_given_at_once_and_one_taken_away_was_never_given(needs_device):
+    half = Graphics(64, 64)
+    half.no_stroke()
+    half.fill("#ffffff")
+    half.rect(0, 0, 32, 64)
+    around = Graphics(64, 32)
+    around.clear("#9999aa")
+
+    def things(look):
+        return sphere(1, material=look), point_light((1, 1, 3), intensity=20_000), camera((0, 0, 4), fov=0.6)
+
+    settings = dict(environment=environment(around, intensity=400))
+    plain = dict(color="#882222", roughness=0.6)
+    bare = afresh(*things(material(**plain)), **settings)
+    for word in ("emissive_texture", "metallic_texture", "clearcoat_texture", "transmission_texture", "sheen_color_texture",
+                 "iridescence_texture", "iridescence_thickness_texture", "anisotropy_texture"):
+        whole, worn = afresh(*things(material(**plain, **{word: half})), **settings), signal(None)
+
+        looks = []
+
+        def page():
+            looks[:] = material(**plain), material(**plain, **{word: half}), material(**plain, **{word: worn})
+            return row(scene(*things(look), **settings, width=SIZE, height=SIZE) for look in looks)
+
+        session = standing(page, (3 * SIZE, SIZE))
+
+        def seen():
+            pixels = drawn(session)
+            return [b"".join(pixels[4 * SIZE * (3 * line + at):][:4 * SIZE] for line in range(SIZE)) for at in range(3)]
+
+        before = seen()
+        given, taken, _ = looks
+        assert [alike(each, other) for each, other in zip(before, (bare, whole, bare))] == [True] * 3, word
+        setattr(given, word, half), setattr(taken, word, None), worn.set(half)
+        assert [alike(each, other) for each, other in zip(seen(), (whole, bare, whole))] == [True] * 3, word
+        worn.set(None)
+        assert alike(seen()[2], bare) and not alike(whole, bare, 8), word
+
+
+def test_an_amount_left_out_is_read_as_what_it_comes_to_and_is_said_once_it_is_assigned():
+    half = Graphics(8, 8)
+
+    def page():
+        plain, plated = material(), material(metallic_texture=half)
+        assert (plain.metallic, plain.roughness, plain.sheen_color, plated.metallic) == (0, 0.5, "black", 1)
+        plain.metallic_texture = half
+        assert plain.metallic == 1 and dataclasses.replace(plain, metallic_texture=None).metallic == 0
+        plain.metallic_texture = None
+        plain.metallic, plain.roughness = plated.metallic, plain.roughness * 0.5
+        assert (plain.metallic, plain.roughness) == (1, 0.25)
+        return scene(sphere(1, material=plain))
+
+    standing(page).frame()
+
+
 # -- what comes and goes -----------------------------------------------------------
 
 

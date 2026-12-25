@@ -71,10 +71,11 @@ GIVEN = {
     "dispersion": 4, "iridescence": 1, "iridescence_ior": 1.33, "iridescence_thickness": 300,
 }
 
-#: The number, or the colour, that the white of each drawing stands for, where one stands beside it.
+#: The number, or the colour, that the white of each drawing stands for where none is given beside it.
 BESIDE = {f"{name}_texture": {name: 1} for name in (
     "metallic", "roughness", "clearcoat", "clearcoat_roughness", "transmission", "anisotropy", "iridescence")}
-BESIDE |= {"sheen_color_texture": {"sheen_color": "white"}, "iridescence_thickness_texture": {"iridescence": 1}}
+BESIDE |= {"emissive_texture": {"emissive": "white"}, "sheen_color_texture": {"sheen_color": "white"},
+           "iridescence_thickness_texture": {"iridescence": 1}}
 
 
 def told(made):
@@ -86,15 +87,19 @@ def told(made):
 def test_a_variant_of_a_material_is_the_one_material_would_make():
     assert set(GIVEN) == {field.name for field in fields(Material)}
     for name, value in GIVEN.items():
-        # The number beside a drawing is the one the material had, where material() takes one left out as 1.
-        beside = BESIDE.get(name, {})
-        made = material(**{name: value}, **beside)
+        made = material(**{name: value})
         assert told(made) != told(material())
-        assert told(replace(material(), **{name: value}, **beside)) == told(made)
-        assert told(Material(**{name: value}, **beside)) == told(made)
-    drawing = GIVEN["metallic_texture"]
-    assert replace(material(), metallic_texture=drawing).metallic == 0.0
-    assert replace(material(roughness=0.3), roughness_texture=drawing).roughness == 0.3
+        assert told(replace(material(), **{name: value})) == told(Material(**{name: value})) == told(made)
+        # Taken back out of a variant it leaves what it would be had it never been given.
+        if name.endswith("_texture"):
+            assert told(replace(made, **{name: None})) == told(material())
+            for beside, white in BESIDE.get(name, {}).items():
+                assert getattr(made, beside) == white != getattr(material(), beside)
+                said = {beside: "navy" if white == "white" else 0.25}
+                assert getattr(replace(material(**said), **{name: value}), beside) == said[beside]
+    # What was read of one material and given to another is said there, whatever it wears.
+    metal = material(metallic_texture=GIVEN["metallic_texture"])
+    assert material(metallic=metal.metallic, sheen_color=metal.sheen_color).metallic == 1.0
 
 
 def test_a_material_is_refused_in_the_same_words_however_it_is_made():
@@ -396,7 +401,7 @@ def test_a_coat_is_drawn_on_half_a_surface_and_shines_there_alone(needs_device):
     for size in (64, 16):
         # A drawing lies over the whole surface whatever size it is, beside one of another size too.
         half = columns(replace(coated, clearcoat_texture=texture(left_half(size=size)),
-                               transmission_texture=texture(left_half())))
+                               transmission=0, transmission_texture=texture(left_half())))
         assert half[:30] == pytest.approx(whole[:30], abs=2) and half[35:] == pytest.approx(bare[35:], abs=2)
     assert whole[31] > bare[31] + 30
 

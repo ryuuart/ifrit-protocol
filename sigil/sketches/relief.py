@@ -35,9 +35,9 @@ class Relief:
         title = Graphics(WIDTH, HEIGHT)
         draw_title(title)
         self.title = texture(title, density=2)
-        # What is drawn is metal, and smoother than what it is drawn on. White in each drawing stands for 1.
-        self.metal = dict(metallic=1, metallic_texture=amount(title),
-                          roughness=1, roughness_texture=amount(title, outside=0.9, inside=0.4))
+        # What is drawn is metal, and smoother than what it is drawn on.
+        self.metal = dict(metallic_texture=amount(title),
+                          roughness_texture=amount(title, outside=0.9, inside=0.4))
         self.worlds = [World(WIDTH, HEIGHT) for _ in range(4)]
         self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
 

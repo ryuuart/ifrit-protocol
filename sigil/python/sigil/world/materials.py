@@ -109,6 +109,38 @@ def texture(source: Texture | Drawing, width: float | None = None, height: float
     raise TypeError(f"a texture is a maker, a composition, an image or a picture, not {source!r}")
 
 
+class _Number(float):
+    """A number of a material that was left out, at what it comes to, which goes on being left out in a variant of it."""
+
+    __slots__ = ()
+
+
+class _Shade(str):
+    """A colour of a material that was left out, as :class:`_Number` is a number."""
+
+    __slots__ = ()
+
+
+def _outright(value: Any) -> Any:
+    """A value as an author gives it, who may have read it of a material that left it out: it is said from then on."""
+    return float(value) if value.__class__ is _Number else str(value) if value.__class__ is _Shade else value
+
+
+#: Each word that a drawing goes with: what it is where it is left out and none of
+#: its drawings is there, what it is where one is, and those drawings.
+_LEFT_OUT: dict[str, tuple[Any, Any, tuple[str, ...]]] = {
+    "emissive": (None, _Shade("white"), ("emissive_texture",)),
+    "metallic": (_Number(0.0), _Number(1.0), ("metallic_texture",)),
+    "roughness": (_Number(0.5), _Number(1.0), ("roughness_texture",)),
+    "clearcoat": (_Number(0.0), _Number(1.0), ("clearcoat_texture",)),
+    "clearcoat_roughness": (_Number(0.0), _Number(1.0), ("clearcoat_roughness_texture",)),
+    "transmission": (_Number(0.0), _Number(1.0), ("transmission_texture",)),
+    "anisotropy": (_Number(0.0), _Number(1.0), ("anisotropy_texture",)),
+    "sheen_color": (_Shade("black"), _Shade("white"), ("sheen_color_texture",)),
+    "iridescence": (_Number(0.0), _Number(1.0), ("iridescence_texture", "iridescence_thickness_texture")),
+}
+
+
 @dataclass(frozen=True, eq=False)
 class Material:
     """What a surface is made of, as :func:`material` makes one.
@@ -119,22 +151,27 @@ class Material:
 
         dull = replace(made, roughness=0.9)
 
-    What is not named there stays as it was, the number beside a drawing
-    among it: a surface that was no metal is given ``metallic=1`` beside its
-    ``metallic_texture``, so that the drawing's white stands for metal.
+    What is not named there stays as it was. An amount that no one has said
+    goes by the drawing beside it, in a variant too: a plain surface given a
+    ``metallic_texture`` is all metal where that is white, and one that has
+    it taken away is no metal again.
     """
 
     #: The surface's colour, multiplied with ``color_texture`` where there is one.
     color: object = "white"
     color_texture: Texture | None = None
     #: The colour of the light the surface gives off, or ``None`` for none.
+    #: Left out, it is white where there is an ``emissive_texture``.
     emissive: object | None = None
     #: How strongly it gives that light off; past one is what a bloom spreads.
     emissive_strength: float = 1.0
     #: Where the surface gives off light: bright where the texture is.
     emissive_texture: Texture | None = None
-    metallic: float = 0.0
-    roughness: float = 0.5
+    #: How much of a metal the surface is, and how rough. Left out, they are 0
+    #: and a half, or 1 where there is a drawing of them, as is each amount
+    #: below that a drawing goes with.
+    metallic: float = None  # type: ignore[assignment]
+    roughness: float = None  # type: ignore[assignment]
     #: A drawing of how rough the surface is: white is ``roughness``,
     #: black is mirror smooth.
     roughness_texture: Texture | None = None
@@ -173,9 +210,9 @@ class Material:
     #: through it. 1.5 is glass and most plastics, 1.33 water.
     ior: float = 1.5
     #: How much there is of a clear layer over the surface, as lacquer is.
-    clearcoat: float = 0.0
+    clearcoat: float = None  # type: ignore[assignment]
     #: How rough that layer is, apart from the surface under it.
-    clearcoat_roughness: float = 0.0
+    clearcoat_roughness: float = None  # type: ignore[assignment]
     #: Drawings of how much of the layer there is and of how rough it is:
     #: white is the number above, black none of it.
     clearcoat_texture: Texture | None = None
@@ -185,7 +222,7 @@ class Material:
     clearcoat_normal_texture: Texture | None = None
     #: How much of the light that is not mirrored goes through, so that
     #: what is behind the surface is seen, bent and blurred by its roughness.
-    transmission: float = 0.0
+    transmission: float = None  # type: ignore[assignment]
     #: A drawing of where it does: white is ``transmission``, black lets none through.
     transmission_texture: Texture | None = None
     #: How much of the light on the back of the surface is scattered out of
@@ -203,7 +240,7 @@ class Material:
     #: over the Abbe number of the glass, so 0 is none, and heavy flint is 0.8.
     dispersion: float = 0.0
     #: How far the shine is drawn out along one direction, as on brushed metal.
-    anisotropy: float = 0.0
+    anisotropy: float = None  # type: ignore[assignment]
     #: That direction, in radians anticlockwise from the way the surface's
     #: texture runs across it.
     anisotropy_rotation: float = 0.0
@@ -214,7 +251,7 @@ class Material:
     anisotropy_texture: Texture | None = None
     #: The colour of the soft shine of fibres seen along the surface, as on
     #: velvet; black is none.
-    sheen_color: object = "black"
+    sheen_color: object = None
     #: How widely that shine spreads from the edge of what is seen.
     sheen_roughness: float = 1.0
     #: A drawing of that colour, multiplied with ``sheen_color``. Where nothing is drawn there is no sheen.
@@ -222,7 +259,7 @@ class Material:
     #: How much there is of a film over the surface about as thick as a wave
     #: of light is long, whose colours turn with the angle it is seen at, as
     #: on a soap bubble, on oil or on heated steel.
-    iridescence: float = 0.0
+    iridescence: float = None  # type: ignore[assignment]
     #: The film's index of refraction. 1.33 is water, and 1.3 glTF's.
     iridescence_ior: float = 1.3
     #: How thick the film is, in nanometres.
@@ -239,6 +276,9 @@ class Material:
             # A material is made for every object of a frame, and most of its fields are left as they are.
             if value is not left:
                 object.__setattr__(self, name, read(name, value))
+        for name, (plain, drawn, drawings) in _LEFT_OUT.items():
+            if given[name] is None:
+                object.__setattr__(self, name, plain if all(given[each] is None for each in drawings) else drawn)
         if self.relief is not None and self.normal_texture is not None:
             raise ValueError("a surface is shaped by its relief or by its normal_texture: give one of the two")
 
@@ -265,7 +305,7 @@ class Material:
             }
         if self.anisotropy != 0.0:
             layers["anisotropy"] = {"strength": self.anisotropy, "rotation": self.anisotropy_rotation}
-        if self.sheen_color is not Material.sheen_color and _tint(self.sheen_color) != (0.0, 0.0, 0.0):
+        if self.sheen_color != "black" and _tint(self.sheen_color) != (0.0, 0.0, 0.0):
             layers["sheen"] = {"color": _color(self.sheen_color), "roughness": self.sheen_roughness}
         if self.iridescence != 0.0:
             layers["iridescence"] = {
@@ -319,12 +359,9 @@ class Material:
 
     def _glow(self) -> Vector:
         """The light given off, in linear red, green and blue."""
-        emissive = self.emissive
-        if emissive is None:
-            if self.emissive_texture is None:
-                return (0.0, 0.0, 0.0)
-            emissive = "white"
-        red, green, blue, _ = _color(emissive)
+        if self.emissive is None:
+            return (0.0, 0.0, 0.0)
+        red, green, blue, _ = _color(self.emissive)
         return tuple(_linear(part) * self.emissive_strength for part in (red, green, blue))
 
     def describe(self) -> str:
@@ -374,15 +411,19 @@ def _alpha_mode(name: str, mode: str) -> str:
     return mode
 
 
+def _if_said(read):
+    """Reads what was said, and has what was left out be so still."""
+    return lambda name, value: None if value is None or value.__class__ in (_Number, _Shade) else read(name, value)
+
+
 def _worn(name: str, source) -> Texture | None:
     return None if source is None else texture(source)
 
 
 #: How each field of a material is read, by its name.
 _READ = {
-    **dict.fromkeys(("color", "specular_color", "attenuation_color", "sheen_color"),
+    **dict.fromkeys(("color", "emissive", "specular_color", "attenuation_color", "sheen_color"),
                     lambda _, color: _read_color(color)),
-    "emissive": lambda _, color: None if color is None else _read_color(color),
     "emissive_strength": lambda name, times: _brightness(name, times, "times its colour"),
     **dict.fromkeys(("color_texture", "emissive_texture", "roughness_texture", "metallic_texture", "relief",
                      "normal_texture", "clearcoat_texture", "clearcoat_roughness_texture", "clearcoat_normal_texture",
@@ -401,6 +442,7 @@ _READ = {
     "attenuation_distance": _attenuation,
     "anisotropy_rotation": angles.read,
 }
+_READ |= {name: _if_said(_READ[name]) for name in _LEFT_OUT}
 
 #: Each field of a material with what it is when it is left as it is, and how it is read when it is not.
 _FIELDS = tuple((field.name, field.default, _READ[field.name]) for field in fields(Material))
@@ -414,6 +456,16 @@ class MaterialThing(SceneThing, Material):
     _stands = False
     _together = frozenset({"relief", "normal_texture"})
     _called = "material"
+
+    def _assign(self, name: str, value: Any) -> None:
+        super()._assign(name, _outright(value))
+
+    def _read(self, name: str) -> Any:
+        said = super()._read(name)
+        if said is not None or name not in _LEFT_OUT:
+            return said
+        # What it comes to with the drawings beside it as they are at this moment.
+        return getattr(Material(**{each: self._now(each) for each in _LEFT_OUT[name][2]}), name)
 
     if TYPE_CHECKING:
         color: Shade
@@ -488,7 +540,8 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
     drawing says how much there is of something, the number beside it is what
     the drawing's white stands for, and is one unless given: of
     ``roughness_texture`` and ``metallic_texture``, and of each drawing of
-    the layers below.
+    the layers below. It is so of a drawing that a variant or an assignment
+    gives later too, and one that is taken away takes its white with it.
 
     ``alpha_mode`` is how the alpha of the colour is read: ``opaque`` leaves
     it unread, ``blend`` shows what is behind through it, and ``mask`` cuts
@@ -541,36 +594,20 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
     on: each word takes a signal or a computed, and is assigned to. Worn by
     several bodies it is one, and a change of it shows on them all.
     """
-    if metallic is None:
-        metallic = 0.0 if metallic_texture is None else 1.0
-    if roughness is None:
-        roughness = 0.5 if roughness_texture is None else 1.0
-    if clearcoat is None:
-        clearcoat = 0.0 if clearcoat_texture is None else 1.0
-    if clearcoat_roughness is None:
-        clearcoat_roughness = 0.0 if clearcoat_roughness_texture is None else 1.0
-    if transmission is None:
-        transmission = 0.0 if transmission_texture is None else 1.0
-    if anisotropy is None:
-        anisotropy = 0.0 if anisotropy_texture is None else 1.0
-    if sheen_color is None:
-        sheen_color = "black" if sheen_color_texture is None else "white"
-    if iridescence is None:
-        iridescence = 0.0 if iridescence_texture is None and iridescence_thickness_texture is None else 1.0
     return (MaterialThing if owners._place is owners.BODY else Material)(
-        color=color, color_texture=color_texture, emissive=emissive, emissive_strength=emissive_strength,
-        emissive_texture=emissive_texture, metallic=metallic, roughness=roughness,
+        color=color, color_texture=color_texture, emissive=_outright(emissive), emissive_strength=emissive_strength,
+        emissive_texture=emissive_texture, metallic=_outright(metallic), roughness=_outright(roughness),
         roughness_texture=roughness_texture, metallic_texture=metallic_texture, relief=relief,
         relief_depth=relief_depth, relief_shoulder=relief_shoulder, normal_texture=normal_texture, unlit=unlit,
         double_sided=double_sided, alpha_mode=alpha_mode, alpha_cutoff=alpha_cutoff, specular=specular,
-        specular_color=specular_color, ior=ior, clearcoat=clearcoat, clearcoat_roughness=clearcoat_roughness,
+        specular_color=specular_color, ior=ior, clearcoat=_outright(clearcoat), clearcoat_roughness=_outright(clearcoat_roughness),
         clearcoat_texture=clearcoat_texture, clearcoat_roughness_texture=clearcoat_roughness_texture,
-        clearcoat_normal_texture=clearcoat_normal_texture, transmission=transmission,
+        clearcoat_normal_texture=clearcoat_normal_texture, transmission=_outright(transmission),
         transmission_texture=transmission_texture, diffuse_transmission=diffuse_transmission, thickness=thickness,
-        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, dispersion=dispersion, anisotropy=anisotropy,
-        anisotropy_rotation=anisotropy_rotation, anisotropy_texture=anisotropy_texture, sheen_color=sheen_color,
+        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, dispersion=dispersion, anisotropy=_outright(anisotropy),
+        anisotropy_rotation=anisotropy_rotation, anisotropy_texture=anisotropy_texture, sheen_color=_outright(sheen_color),
         sheen_roughness=sheen_roughness, sheen_color_texture=sheen_color_texture,
-        iridescence=iridescence, iridescence_ior=iridescence_ior, iridescence_thickness=iridescence_thickness,
+        iridescence=_outright(iridescence), iridescence_ior=iridescence_ior, iridescence_thickness=iridescence_thickness,
         iridescence_texture=iridescence_texture, iridescence_thickness_texture=iridescence_thickness_texture)
 
 
