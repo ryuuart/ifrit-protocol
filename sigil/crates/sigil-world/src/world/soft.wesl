@@ -13,16 +13,17 @@
 //! filter, are told by whoever calls them how wide to look, and they are what the
 //! shadow of a lamp, a spot and a sun is made of here. Each looks in eight places
 //! that lie on a disc and holds all of them against one depth, so they are asked
-//! many times over, each time turned or widened, and for a depth as much nearer to
-//! the light as the surface may lean over that width. A rectangle is no
-//! disc, and is looked at in places of its own, each held against the plane of the
-//! surface.
+//! many times over: the one that looks for what is in the way on discs each wider
+//! than the last, and the one that filters on small discs that lie all over the
+//! large one, each held against the plane of the surface where it is. A rectangle
+//! is no disc, and is looked at in places of its own, each held against that plane.
 //!
 //! A map says how far off the nearest body is, seen from the middle of the
 //! light. What is seen from a point toward every part of the light is worked
 //! out from that: first how far off what stands in the way is, by looking
 //! for bodies in the cone from the point to the light, and then how much of
-//! the light it covers, taken to be all that far off.
+//! the light it covers, taken to be all that far off. Where some of it is much
+//! lower than the rest, as at the foot of a body, the two are filtered apart.
 //!
 //! The renderer darkens the foot of a body in one more way, `ContactShadows`,
 //! which walks from a surface toward a light over the depths of the frame. It
@@ -88,12 +89,28 @@ fn lifted(normal_bias: f32, N: vec3<f32>, toward: vec3<f32>) -> f32 {
 /// How many times what is in the way of a round light is looked for, each time
 /// in eight places on a disc wider than the last. With fewer the foot of a body
 /// has gaps in its shadow, which lie between one disc and the next.
-const LOOKS: u32 = 12;
+const LOOKS: u32 = 16;
 
 /// How wide a disc of eight places is to the light's cone, where what was found
 /// on it is, at the most. The places lie from two fifths of the way out to a
 /// little past its rim.
 const WITHIN: f32 = 0.7;
+
+/// How many of the looks no wider than the cone is at what is in the way find it,
+/// as a share, where there is no doubt. The looks all go the same eight ways, so
+/// those that find the last of a body stop at a line, and the shadow is to have
+/// come to nothing there.
+const CERTAIN: f32 = 0.4;
+
+/// How much wider than an even disc the eight places of a filter are laid, which
+/// lie at one eighth of the way out, at two and so on to the rim, and so crowd its
+/// middle: that far out they are as far from it, by the mean of the squares.
+const SPREAD: f32 = 1.12;
+
+/// The turn from one sample to the next, which is the golden part of a whole
+/// one: however many there are, they fill a disc or a square without a row or a
+/// spoke.
+const TURN: mat2x2<f32> = mat2x2(-0.73736887, 0.67549030, -0.67549030, -0.73736887);
 
 /// The cone from a point of a surface to the whole of a round light, as a shadow
 /// map sees it. How far something is on the way to the light is a share of it for
@@ -103,20 +120,28 @@ struct Cone {
     /// Whether the map is one of the cubes the lamps have, or a flat one.
     cube: bool,
     layer: i32,
-    /// Where the point is seen in the map: which way it is from the lamp, or a
-    /// place from 0 to 1.
+    /// The way from a lamp or a spot to the point, and where a flat map sees it,
+    /// from 0 to 1.
     way: vec3<f32>,
     place: vec2<f32>,
+    /// The ways aside: the two a flat map runs along, or two across the way from a
+    /// lamp.
+    across: vec3<f32>,
+    up: vec3<f32>,
     /// How far the point is from a lamp, and how much of a flat map one unit is
     /// where the point is.
     distance: f32,
     scale: f32,
-    /// What the map would hold of the point, and how much more for each unit
-    /// toward a sun.
+    /// What a flat map would hold of the point, or a cube of what is one unit deep
+    /// in it, and how much more a sun's holds for each unit toward it.
     held: f32,
     unit: f32,
     /// Half as wide as the light is, for a sun at one unit off.
     size: f32,
+    /// Which way the surface faces, and how far the point is from the light along
+    /// that, for a sun at one unit off. It is under 0.
+    N: vec3<f32>,
+    height: f32,
     /// How far on the way to the light the surface may come to be for each unit
     /// aside.
     leans: f32,
@@ -124,6 +149,33 @@ struct Cone {
     texel: f32,
     /// How far on the way to the light bodies are looked for.
     furthest: f32,
+}
+
+/// Somewhere beside the point, as far from the light as it is.
+struct Beside {
+    way: vec3<f32>,
+    place: vec2<f32>,
+    /// What the map would hold of it, and how much more for a body a little on the
+    /// way to the light, for each part of the way.
+    held: f32,
+    more: f32,
+    /// What it would hold of the surface there, or of the place itself where the
+    /// surface is behind it.
+    surface: f32,
+}
+
+fn beside(cone: Cone, aside: vec2<f32>) -> Beside {
+    let off = cone.across * aside.x + cone.up * aside.y;
+    var there: Beside;
+    there.way = cone.way + off;
+    there.place = cone.place + vec2(aside.x, -aside.y) * cone.scale;
+    there.held = cone.held;
+    if cone.cube {
+        there.held /= dot(there.way, side_of(there.way));
+    }
+    there.more = select(there.held, cone.unit, cone.sun);
+    there.surface = there.held + there.more * max(dot(cone.N, off) / cone.height, 0.0);
+    return there;
 }
 
 /// How wide the cone is so far on the way to the light, carried back to the
@@ -134,106 +186,125 @@ fn width(cone: Cone, passed: f32) -> f32 {
 
 /// What the map holds of a body so far on the way to the light, and how far on
 /// it a body is of which the map holds that.
-fn holds(cone: Cone, passed: f32) -> f32 {
+fn holds(cone: Cone, there: Beside, passed: f32) -> f32 {
     if cone.sun {
-        return cone.held + passed * cone.unit;
+        return there.held + passed * there.more;
     }
-    return cone.held / (1.0 - min(passed, NEAREST));
+    return there.held / (1.0 - min(passed, NEAREST));
 }
 
-fn passed(cone: Cone, held: f32) -> f32 {
+fn passed(cone: Cone, there: Beside, held: f32) -> f32 {
     if cone.sun {
-        return (held - cone.held) / cone.unit;
+        return (held - there.held) / there.more;
     }
-    return min(1.0 - cone.held / held, NEAREST);
+    return min(1.0 - there.held / held, NEAREST);
 }
 
 /// What the map holds on average of what is nearer to the light than `held`, in
-/// eight places so `wide` about the point, and 0 where nothing is.
-fn blocked(cone: Cone, held: f32, wide: f32) -> f32 {
+/// eight places so `wide` about a place, and 0 where nothing is.
+fn blocked(cone: Cone, there: Beside, held: f32, wide: f32) -> f32 {
     if cone.cube {
         return shadow_sampling::search_for_blockers_in_shadow_cubemap(
-            cone.way, held, wide / cone.distance, cone.distance, u32(cone.layer),
+            in_cube(there.way), held, wide / cone.distance, cone.distance, u32(cone.layer),
         );
     }
     let size = f32(textureDimensions(view_bindings::directional_shadow_textures).x);
     return shadow_sampling::search_for_blockers_in_shadow_map(
-        cone.place, held, cone.layer, 1.0, wide * cone.scale * size,
+        there.place, held, cone.layer, 1.0, wide * cone.scale * size,
     );
 }
 
-/// How many of eight places so `wide` about the point have nothing nearer to the
+/// How many of eight places so `wide` about a place have nothing nearer to the
 /// light than `held`, as a share, turned by `turn` of a whole turn.
-fn open(cone: Cone, held: f32, wide: f32, turn: f32) -> f32 {
+fn open(cone: Cone, there: Beside, held: f32, wide: f32, turn: f32) -> f32 {
     // The renderer turns the eight by the noise of a pixel. This is the
     // place in a frame whose noise is `turn`.
     let noisy = vec2(turn / (52.9829189 * 0.06711056), 0.0) - 5.588238;
     if cone.cube {
         let scale = wide / (cone.distance * shadow_sampling::POINT_SHADOW_TEMPORAL_OFFSET_SCALE);
         return shadow_sampling::sample_shadow_cubemap_jittered(
-            cone.way, held, noisy, scale, cone.distance, u32(cone.layer), false,
+            in_cube(there.way), held, noisy, scale, cone.distance, u32(cone.layer), false,
         );
     }
     // Any texel serves that its function has a width for, since that is undone.
     let texel = 0.00390625;
     let blur = wide * cone.scale / shadow_sampling::calculate_uv_offset_scale_jimenez_fourteen(texel, 1.0).x;
     return shadow_sampling::sample_shadow_map_jimenez_fourteen(
-        cone.place, held, cone.layer, noisy, texel, blur, false,
+        there.place, held, cone.layer, noisy, texel, blur, false,
     );
 }
 
-/// The same of as many times eight places as `times`, each turned on from the
-/// last, where what is in the way is `blocker` of the way to the light. A surface
-/// that leans is let be as near to the light as it comes to be within that width,
-/// but no nearer than halfway to what is in the way, which would be lost from its
-/// shadow.
-fn open_all_round(cone: Cone, wide: f32, blocker: f32, times: u32, chance: f32) -> f32 {
-    let held = holds(cone, min(wide * cone.leans, 0.5 * blocker));
-    var lit = 0.0;
+/// How much of the light is hidden, as a share, by what is `above` some part of the
+/// way to it and `below` another, which is 0 for all there is. It is taken to be
+/// `blocker` of the way, and is looked at in as many times eight places as `times`,
+/// on discs that lie all over the cone there. What of the surface is on such a disc
+/// is let be as near to the light as it comes to be within it, but no nearer than
+/// halfway to what is in the way, which would be lost from its shadow.
+fn hidden(cone: Cone, above: f32, below: f32, blocker: f32, times: u32, chance: vec2<f32>) -> f32 {
+    let wide = max(width(cone, blocker), NARROWEST * cone.texel);
+    // Discs so wide, so far about the middle, are as wide as one in all.
+    let small = SPREAD * wide / sqrt(f32(times));
+    let about = wide * sqrt(1.0 - 1.0 / f32(times));
+    let over = min(small * cone.leans, 0.5 * blocker);
+    var turn = vec2(cos(chance.x * PI_2), sin(chance.x * PI_2));
+    var hides = 0.0;
     for (var i = 0u; i < times; i++) {
-        lit += open(cone, held, wide, (f32(i) + chance) / f32(times));
+        turn = TURN * turn;
+        let there = beside(cone, turn * about * sqrt((f32(i) + chance.y) / f32(times)));
+        let turned = fract(chance.y + f32(i) * 0.618034);
+        let clear = there.surface + over * there.more;
+        hides -= open(cone, there, max(clear, holds(cone, there, above)), small, turned);
+        if below == 0.0 {
+            hides += 1.0;
+        } else {
+            hides += open(cone, there, max(clear, holds(cone, there, below)), small, turned);
+        }
     }
-    return lit / f32(times);
+    return hides / f32(times);
 }
 
 /// How much of a round light is seen from a point, as what is nearest to the
 /// light tells, in eight places at a time till there are `count`.
 fn seen_through(cone: Cone, count: u32, frag_coord: vec2<f32>) -> f32 {
     let chance = chances(frag_coord);
-    let least = NARROWEST * cone.texel;
+    let middle = beside(cone, vec2(0.0));
     var found = 0.0;
-    var between = 0.0;
-    var lowest = 1.0e30;
-    var logarithms = 0.0;
+    var sum = 0.0;
+    var nearest = 0.0;
     for (var i = 0u; i < LOOKS; i++) {
         let part = (f32(i) + chance.y) / f32(LOOKS);
-        let wide = max(width(cone, cone.furthest * part * part), least);
-        let held = blocked(cone, holds(cone, wide * cone.leans), wide);
+        let wide = max(width(cone, cone.furthest * part * part), NARROWEST * cone.texel);
+        let held = blocked(cone, middle, holds(cone, middle, wide * cone.leans), wide);
         if held == 0.0 {
             continue;
         }
-        let here = passed(cone, held);
+        let here = passed(cone, middle, held);
         // What is beside the cone there is not in the way of the light.
-        if WITHIN * wide <= max(width(cone, here), least) {
+        if WITHIN * wide <= max(width(cone, here), NARROWEST * cone.texel) {
             found += 1.0;
-            between += here;
-            lowest = min(lowest, here);
-            logarithms += log(max(here, 1.0e-9));
+            sum += here;
+            nearest += pow(max(here / cone.furthest, 1.0e-6), -4.0);
         }
     }
     if found == 0.0 {
         return 1.0;
     }
-    // At the outline of a body its depth and that of what lies behind it are
-    // mixed, so what is lowest of all may be nothing that is there.
-    let usual = exp(logarithms / found);
-    let low = sqrt(lowest * usual);
+    let mean = sum / found;
+    // The mean of a high power is all but the lowest of them, and is less moved by
+    // one: at the outline of a body its depth is mixed with that of what lies
+    // behind it, and may be found anywhere between the two.
+    let low = cone.furthest * pow(nearest / found, -0.25);
+    // What is lower than most has a narrower shadow, which is lost from that of the
+    // rest: the foot of a body under the wide shadow of its top.
+    let apart = saturate(3.0 - 3.0 * low / mean);
+    let between = apart * sqrt(low * mean);
     let times = (count + 7u) / 8u;
-    let lit = open_all_round(cone, max(width(cone, between / found), least), usual, times, chance.x);
-    // What is lower than most is lost from that, and has a narrower shadow: the
-    // foot of a body under the wide shadow of the rest of it.
-    let lit_low = open_all_round(cone, max(width(cone, low), least), low, (times + 3u) / 4u, chance.x);
-    return min(lit, lit_low);
+    var hides = hidden(cone, between, 0.0, mean, times, chance);
+    if apart > 0.0 {
+        hides += hidden(cone, 0.0, between, low, max(times / 2u, 1u), chance);
+    }
+    let could = max(f32(LOOKS) * sqrt(mean / cone.furthest), 1.0);
+    return 1.0 - saturate(hides) * saturate(found / (CERTAIN * could));
 }
 
 /// How much of a lamp or of a spot is seen from a point of a surface.
@@ -280,21 +351,30 @@ fn cone_to_lamp(light_id: u32, spot: bool, P: vec3<f32>, N: vec3<f32>) -> Cone {
     let axis = select(side_of(bare), -turned[2], spot);
     let way = bare + N * lifted((*light).shadow_normal_bias, N, toward) * dot(bare, axis);
     let deep = dot(way, axis);
+    cone.way = way;
     cone.distance = length(way);
-    cone.held = (*light).shadow_map_near_z / deep;
+    cone.held = (*light).shadow_map_near_z / select(1.0, deep, spot);
+    cone.N = N;
+    cone.height = min(dot(N, way), -0.05 * cone.distance);
     cone.texel = 2.0 * tangent * deep / size;
-    // The renderer's cubes are left-handed.
-    cone.way = way * vec3(1.0, 1.0, -1.0);
+    let ways = orthonormalize(way / cone.distance);
+    cone.across = select(ways[0], turned[0], spot);
+    cone.up = select(ways[1], turned[1], spot);
     let within = way * turned;
     cone.place = within.xy / (tangent * deep) * vec2(0.5, -0.5) + 0.5;
     cone.scale = 0.5 / (tangent * deep);
     // How deep the plane of the surface is changes along what is looked over:
     // the sheet a spot's map is, or one that faces the lamp.
-    var changes = axis / deep - N / min(dot(N, way), -0.05 * cone.distance);
+    var changes = axis / deep - N / cone.height;
     let faced = select(way / cone.distance, axis, spot);
     changes -= faced * dot(changes, faced);
     cone.leans = length(changes);
     return cone;
+}
+
+/// A direction as the renderer's cubes have it, which are left-handed.
+fn in_cube(way: vec3<f32>) -> vec3<f32> {
+    return way * vec3(1.0, 1.0, -1.0);
 }
 
 /// Which way the side of a cube faces that a direction from its middle meets.
@@ -331,7 +411,11 @@ fn of_sun_in(light_id: u32, cascade: u32, P: vec3<f32>, N: vec3<f32>, count: u32
     cone.unit = length(vec3(into[0].z, into[1].z, into[2].z));
     cone.furthest = (1.0 - start.z) / cone.unit;
     cone.size = tan((*light).sun_disk_angular_size * 0.5);
+    cone.across = normalize(vec3(into[0].x, into[1].x, into[2].x));
+    cone.up = normalize(vec3(into[0].y, into[1].y, into[2].y));
     let facing = saturate(dot(N, toward));
+    cone.N = N;
+    cone.height = -max(facing, 0.05);
     cone.leans = sqrt(1.0 - facing * facing) / max(facing, 0.05);
     return seen_through(cone, count, frag_coord);
 }
@@ -359,10 +443,6 @@ fn of_sun(light_id: u32, P: vec3<f32>, N: vec3<f32>, view_z: f32, frag_coord: ve
     let seen_there = of_sun_in(light_id, cascade + 1u, P, N, count, frag_coord);
     return mix(seen_here, seen_there, (-view_z - near) / (far - near));
 }
-
-/// The turn from one sample to the next, which is the golden part of a whole
-/// one: however many there are, they fill a square without a row or a spoke.
-const TURN: mat2x2<f32> = mat2x2(-0.73736887, 0.67549030, -0.67549030, -0.73736887);
 
 /// How many texels with a body in the way, for each look, leave no doubt.
 const SURE: f32 = 0.35;
@@ -413,11 +493,10 @@ fn seen(layer: i32, way: vec3<f32>, size: f32) -> Texels {
     texels.weight = vec4(rest.x * within.y, within.x * within.y, within.x * rest.y, rest.x * rest.y);
     texels.aside = (vec4(0.0, 1.0, 1.0, 0.0) - within.x) * (2.0 / size);
     texels.below = (vec4(1.0, 1.0, 0.0, 0.0) - within.y) * (2.0 / size);
-    // The renderer's cubes are left-handed.
     texels.held = textureGather(
         view_bindings::point_shadow_textures,
         view_bindings::point_shadow_textures_linear_sampler,
-        way * vec3(1.0, 1.0, -1.0),
+        in_cube(way),
         layer,
     );
     return texels;

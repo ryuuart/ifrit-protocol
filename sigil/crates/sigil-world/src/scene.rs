@@ -101,7 +101,7 @@ pub struct Environment {
 pub struct Shadows {
     /// How many places of a light that has a size are asked whether they are
     /// seen, for each point it lights. More make a wide shadow smoother, and
-    /// cost as much more. All but a rectangle are asked eight at a time, so
+    /// cost more. All but a rectangle are asked eight at a time, so
     /// for them it is the next number that eight goes into. In a frame of
     /// [`Samples::Sixteen`], where four points make a pixel, each has half as
     /// many. A light with no size asks for none of them.

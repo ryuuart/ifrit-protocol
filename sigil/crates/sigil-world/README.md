@@ -356,11 +356,14 @@ renders, so of several worlds on a device the one at fault is refused.
   (`sample_shadow_cubemap_jittered` and `sample_shadow_map_jimenez_fourteen`).
   Each of them looks in eight places that lie one way, and holds all eight against
   one depth, so that by itself it leaves grain, and has a wide shadow lie over
-  every surface that leans. So they are asked many times over, on discs each
-  wider than the last and each turned on from the last, and for a depth as much
-  nearer the light as the surface comes to be within the disc, but never past
-  halfway to what is in the way. What is lower than most of that is filtered once
-  more by itself, so that a body's foot is dark under the wide shadow of the rest.
+  every surface that leans. So they are asked many times over. Those that look for
+  what is in the way go over the same sixteen discs, each wider than the last,
+  whatever `samples` is; those that filter go over an eighth as many small discs
+  as `samples`, which lie all over the light's cone, each held against the plane of
+  the surface where it is. Where some of what is in the way is much lower than the
+  rest, the low part is filtered by itself, no wider than its own shadow, so that a
+  body's foot is dark under the wide shadow of its top. A shadow that only a few of
+  the discs found the body of is thinned by how few, so that it ends evenly.
 - Bevy's finished soft shadows, made of the same functions, are not as wide as the
   light's size asks for: a lamp's (`sample_shadow_cubemap_pcss`) is a small
   constant share of that, a spot's (`sample_shadow_map_pcss`) is counted in
@@ -651,23 +654,23 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   that only the rim of the light is hidden by, behind another that hides it from
   the middle, shades nothing, and where bodies at two heights shade one point
   the edge is as wide as the mean of the two would have it. So the ground under
-  the near side of a ball that stands on it is lighter under a large light than it
-  should be. A test of a better
-  one should assert that two boards one over the other shade the floor as the
-  sum over a hundred points of light does.
+  the near side of a ball that stands on it, and close behind the foot of a box, is
+  lighter under a large light than it should be. A test of a better one should
+  assert that two boards one over the other shade the floor as the sum over a
+  hundred points of light does.
 - Bodies are looked for up to three quarters of the way from a surface to a light
   that has a size, so the shadow of one held closer to a large light than that
   ends in a faint rim where it was meant to fall off to nothing. A test should
   assert that a board a tenth of the way before a window as wide as it is far
   shades the floor as the sum over a hundred points of light does.
-- Under a very wide sun or lamp that comes in low, the ground close behind a body
-  that curves up from it, such as a ring that lies on a floor, is a little
-  lighter in a wedge at its foot than the shadow round it, and where the shadow
-  of a small body has all but come to nothing a fine line is left at the outline
-  the middle of the light would give it. All eight places the renderer's filter
-  looks in are held against one depth, and its search mixes the depths of a body
-  and of what lies behind it. A test should find neither under a sun of an
-  `angular_size` of 0.28, against the sum of sharp suns.
+- Where a wide shadow of a small body lies in that of a larger one, or has all but
+  come to nothing, it ends in a faint edge, with a short row of dots along it
+  where it is darkest. The renderer looks for bodies in the same eight ways from
+  every point, and mixes the depth of a body with that of what lies behind it at
+  its outline, so what is found changes at a line. It was meant to fade evenly. A
+  test should assert, of a ball beside a board under a lamp with a `radius` of a
+  quarter of its distance, that parts of the floor two pixels wide lie no further
+  from the sum of sharp lamps than their neighbours do.
 - A shadow is as soft as the light is large only down to a texel and a half of
   its map, and a very wide one shows a fine grain, which more `samples` thin.
 - There is no round light but the ball of a `radius`: no disc.

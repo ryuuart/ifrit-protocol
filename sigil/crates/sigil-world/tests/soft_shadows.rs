@@ -5,12 +5,12 @@
 
 mod common;
 
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_1_SQRT_2, PI};
 
 use common::{SIZE, WHITE, Opened, flat, light, object, pixel};
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Anisotropy, Clearcoat, Light, Material, Mesh, Object, Scene, Shadows, Sheen, Transmission,
+    Ambient, Anisotropy, Clearcoat, Light, Material, Mesh, Object, Scene, Shadows, Sheen, Transmission, World,
 };
 
 /// How far over the sheet every light here stands.
@@ -170,29 +170,174 @@ fn low(kind: usize, radius: f32, aside: [f32; 2]) -> Scene {
     scene
 }
 
+/// How much light a grey frame shows at each pixel.
+fn lit(frame: &[u8]) -> Vec<f32> {
+    frame.chunks(4).map(|pixel| light([pixel[0]; 4])[0]).collect()
+}
+
+/// The light of a scene under many lights with no size that lie all over a disc
+/// so large, each told how far across and up it is from the middle.
+fn summed(world: &mut World, radius: f32, sharp: impl Fn([f32; 2]) -> Scene) -> Vec<f32> {
+    const PARTS: usize = 80;
+    let mut summed = vec![];
+    for part in 0..PARTS {
+        let out = radius * ((part as f32 + 0.5) / PARTS as f32).sqrt();
+        let (down, along) = (part as f32 * 2.399_963).sin_cos();
+        let shown = lit(&world.render(&sharp([out * along, out * down])).unwrap());
+        summed.resize(shown.len(), 0.0);
+        for (sum, lit) in summed.iter_mut().zip(shown) {
+            *sum += lit / PARTS as f32;
+        }
+    }
+    summed
+}
+
 #[test]
 fn a_soft_shadow_is_the_sum_of_sharp_ones_from_all_over_a_light_that_comes_in_low() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
     for (kind, what) in ["a sun", "a lamp", "a spot"].into_iter().enumerate() {
-        let shown = world.render(&low(kind, 0.4, [0.0; 2])).unwrap();
-        const PARTS: usize = 80;
-        let mut summed = vec![0.0; shown.len() / 4];
-        for part in 0..PARTS {
-            let out = 0.4 * ((part as f32 + 0.5) / PARTS as f32).sqrt();
-            let (down, along) = (part as f32 * 2.399_963).sin_cos();
-            let sharp = world.render(&low(kind, 0.0, [out * along, out * down])).unwrap();
-            for (sum, pixel) in summed.iter_mut().zip(sharp.chunks(4)) {
-                *sum += light([pixel[0]; 4])[0] / PARTS as f32;
-            }
-        }
-        let apart: Vec<_> = shown.chunks(4).zip(&summed).map(|(pixel, sum)| light([pixel[0]; 4])[0] - sum).collect();
+        let shown = lit(&world.render(&low(kind, 0.4, [0.0; 2])).unwrap());
+        let summed = summed(&mut world, 0.4, |aside| low(kind, 0.0, aside));
+        let apart: Vec<_> = shown.iter().zip(&summed).map(|(lit, sum)| lit - sum).collect();
         // A surface that leaned into its own shadow would be darker all over.
         let mean = apart.iter().sum::<f32>() / apart.len() as f32;
         assert!(mean.abs() < 0.004, "under {what} the scene is {mean} off as bright as it should be");
         let spread = (apart.iter().map(|apart| apart * apart).sum::<f32>() / apart.len() as f32).sqrt();
         assert!(spread < 0.016, "the shadows of {what} are {spread} off the sum of those from all over it");
     }
+}
+
+/// The lights that are round, over the sheet, as `sized` has them, but so far
+/// `aside` of its middle.
+fn round(kind: usize, radius: f32, aside: [f32; 2]) -> Light {
+    let from = [aside[0], aside[1], HIGH];
+    match sized(radius, casting())[kind].1.clone() {
+        Light::Directional { color, illuminance, angular_size, shadows, .. } => {
+            Light::Directional { direction: from.map(|part| -part), color, illuminance, angular_size, shadows }
+        }
+        Light::Point { color, intensity, range, radius, shadows, .. } => {
+            Light::Point { position: from, color, intensity, range, radius, shadows }
+        }
+        Light::Spot { target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows, .. } => {
+            Light::Spot { position: from, target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows }
+        }
+        Light::Rect { .. } => unreachable!("a rectangle is not round"),
+    }
+}
+
+#[test]
+fn the_shadows_of_a_row_of_slats_run_into_each_other_as_under_the_sum_of_sharp_lights() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    // Seen from under them, with gaps half as wide as they are.
+    let slats: Vec<_> = (0..17)
+        .map(|at| Object {
+            translation: [(at as f32 - 8.0) * 0.36, 0.0, 2.0],
+            ..object(&format!("slat {at}"), Mesh::Box { size: [0.24, 6.0, 0.02], radius: 0.0 }, matte())
+        })
+        .collect();
+    let scene = |light| {
+        let mut scene = sheet(matte(), slats.clone(), vec![light]);
+        scene.camera.position = [0.0, 0.0, 1.5];
+        scene
+    };
+    // How much light each column has, so that grain is no part of it.
+    let across = |lit: &[f32]| -> Vec<f32> {
+        (0..SIZE as usize).map(|x| lit.iter().skip(x).step_by(SIZE as usize).sum::<f32>() / SIZE as f32).collect()
+    };
+    for (kind, what) in ["a sun", "a lamp", "a spot"].into_iter().enumerate() {
+        let shown = across(&lit(&world.render(&scene(round(kind, 0.8, [0.0; 2]))).unwrap()));
+        let sum = across(&summed(&mut world, 0.8, |aside| scene(round(kind, 0.0, aside))));
+        let off = (shown.iter().zip(&sum).map(|(lit, sum)| (lit - sum).powi(2)).sum::<f32>() / SIZE as f32).sqrt();
+        assert!(off < 0.03, "under {what} the light is {off} off what it should be");
+    }
+}
+
+#[test]
+fn more_samples_bring_a_soft_shadow_nearer_to_what_it_should_be() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    for (kind, what) in ["a sun", "a lamp", "a spot"].into_iter().enumerate() {
+        let sum = summed(&mut world, 0.8, |aside| low(kind, 0.0, aside));
+        let mut off = |samples| {
+            let mut scene = low(kind, 0.8, [0.0; 2]);
+            for light in &mut scene.lights {
+                let (Light::Directional { shadows, .. }
+                | Light::Point { shadows, .. }
+                | Light::Spot { shadows, .. }
+                | Light::Rect { shadows, .. }) = light;
+                *shadows = Some(Shadows { samples, ..Shadows::default() });
+            }
+            let shown = lit(&world.render(&scene).unwrap());
+            (shown.iter().zip(&sum).map(|(lit, sum)| (lit - sum).powi(2)).sum::<f32>() / sum.len() as f32).sqrt()
+        };
+        let (few, most) = (off(8), off(Shadows::MOST_SAMPLES));
+        assert!(few > 1.3 * most, "under {what} the light is {few} off with eight samples and {most} with the most");
+    }
+}
+
+/// How much two parts of a frame that lie side by side, each four pixels wide and
+/// high, differ in how far off they are from what they should be, at the most.
+fn step(shown: &[f32], sum: &[f32]) -> f32 {
+    const PART: usize = 4;
+    let (wide, parts) = (SIZE as usize, SIZE as usize / PART);
+    let off = |x: usize, y: usize| {
+        let within = (0..PART * PART).map(|at| (y * PART + at / PART) * wide + x * PART + at % PART);
+        within.map(|at| shown[at] - sum[at]).sum::<f32>() / (PART * PART) as f32
+    };
+    let mut most = 0.0_f32;
+    for y in 0..parts {
+        for x in 1..parts {
+            most = most.max((off(x, y) - off(x - 1, y)).abs()).max((off(y, x) - off(y, x - 1)).abs());
+        }
+    }
+    most
+}
+
+#[test]
+fn a_wide_shadow_has_no_edge_in_it_that_the_sum_of_sharp_ones_has_not() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    // The sheet seen from straight above, from under all that is high.
+    let seen = |over: Vec<Object>, light, [x, y]: [f32; 2], wide| {
+        let mut scene = sheet(matte(), over, vec![light]);
+        scene.camera.position = [x, y, 1.5];
+        scene.camera.target = [x, y, 0.0];
+        scene.camera.orthographic = Some(wide);
+        scene
+    };
+    // Behind a ring that lies on the sheet, under a low sun.
+    let ring = Object {
+        translation: [0.0, 0.0, 0.12],
+        rotation: [FRAC_1_SQRT_2, 0.0, 0.0, FRAC_1_SQRT_2],
+        ..object("ring", Mesh::Torus { minor: 0.12, major: 0.5 }, matte())
+    };
+    let behind = |angular_size, aside: [f32; 2]| {
+        let direction = [6.0 - 0.2 * aside[1], -aside[0], -1.3 - 0.98 * aside[1]];
+        let light = Light::Directional { direction, color: Color::WHITE, illuminance: 2.0 * WHITE * PI, angular_size, shadows: casting() };
+        seen(vec![ring.clone()], light, [1.1, 0.0], 0.9)
+    };
+    let shown = lit(&world.render(&behind(0.28, [0.0; 2])).unwrap());
+    let sum = summed(&mut world, 6.1 * 0.14_f32.tan(), |aside| behind(0.0, aside));
+    let step_behind = step(&shown, &sum);
+    assert!(step_behind < 0.08, "the shadow behind a ring has a step of {step_behind} in it");
+    // Beside a ball under a board, under a very large lamp.
+    let high = vec![
+        Object { translation: [0.0, 0.0, 1.8], ..object("board", Mesh::Box { size: [2.4, 1.6, 0.05], radius: 0.0 }, matte()) },
+        Object { translation: [-0.4, -0.3, 0.3], ..object("ball", Mesh::Sphere { radius: 0.3 }, matte()) },
+    ];
+    let beside = |radius, aside: [f32; 2]| {
+        // The ways across and up the lamp, seen from the middle of the sheet.
+        let (across, up) = ([0.707, -0.707, 0.0], [0.6, 0.6, 0.53]);
+        let position = [0, 1, 2].map(|part| [-2.0, -2.0, 4.5][part] + across[part] * aside[0] + up[part] * aside[1]);
+        let light = Light::Point { position, color: Color::WHITE, intensity: 1.5 * LUMENS, range: None, radius, shadows: casting() };
+        seen(high.clone(), light, [-0.8, -0.95], 0.8)
+    };
+    let shown = lit(&world.render(&beside(1.4, [0.0; 2])).unwrap());
+    let sum = summed(&mut world, 1.4, |aside| beside(0.0, aside));
+    let step_beside = step(&shown, &sum);
+    assert!(step_beside < 0.08, "the shadow beside a ball has a step of {step_beside} in it");
 }
 
 #[test]
