@@ -16,7 +16,7 @@ from sigil.elements.style import PAINT
 from sigil.elements.thing import over
 from sigil.painter import Painter
 from sigil.signals import Readable
-from .measuring import ANSWERS
+from .measuring import ANSWERS, raycast
 from .setting import READ, UNSTATED, settled
 from .stage import Stage
 from .surroundings import Environment
@@ -109,6 +109,13 @@ class _Scene(Kind):
     def _given_to_hold(self, element: Element) -> tuple[Any, ...]:
         # They are no elements, so the element has no children of its own.
         return element.content.children
+
+    def _met(self, placed: Placed, x: float, y: float) -> list[tuple[tuple[Any, ...], Intersection]]:
+        return [(tuple(each.thing for each in met.body._place.outward()), met)
+                for met in raycast(placed._thing, x, y)]
+
+    def _stand_in(self, placed: Placed) -> list[Any]:
+        return [each.thing for each in placed.element.content.every()]
 
     def volatile(self, placed: Placed) -> bool:
         return True

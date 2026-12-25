@@ -3,11 +3,11 @@
 import pytest
 
 from sigil import sketch, use_frame
-from sigil.elements import Element, box, measuring, text
+from sigil.elements import box, measuring, text
 from sigil.events import KeyEvent, PointerEvent, WheelEvent
 from sigil.signals import each, signal, when
 from sigil.testing import mount
-from sigil.world import World, camera, cuboid, group, instances, scene
+from sigil.world import camera, cuboid, group, instances, scene
 
 WORDS = ("on_click", "on_pointer_down", "on_pointer_up")
 COMES = ("on_pointer_enter", "on_pointer_leave")
@@ -448,6 +448,145 @@ def test_a_second_press_in_a_frame_meets_what_the_first_one_left(heard):
         page.click(20, 20)
         page.advance()
         assert heard == ["below click"]
+
+
+# -- a scene ------------------------------------------------------------------------------
+
+
+def space(*things, **more):
+    """A scene of 200 by 200 units at the corner of the page, seen from 10 units off, whose bodies are of one unit."""
+    return scene(*things, camera((0, 0, 10)), position="absolute", left=0, top=0, width=200,
+                 height=200, **more)
+
+
+def test_two_cubes_in_a_line_of_sight_both_hear_a_click_the_nearest_first_until_it_ends_it(heard):
+    for stops, after in (((), ["near click", "far click"]), (("on_click",), ["near click"])):
+        with showing(lambda: space(cuboid(1, 1, 1, position=(0, 0, -3), **heard.by("far", "on_click")),
+                                   cuboid(1, 1, 1, **heard.by("near", "on_click", stops=stops)))) as page:
+            page.click(100, 100)
+            page.advance()
+            assert heard.taken() == after
+
+
+def test_a_body_is_heard_by_its_groups_the_scene_and_what_holds_that(heard):
+    with showing(lambda: box(space(group(group(cuboid(1, 1, 1, **heard.by("body", "on_click")), **heard.by("inner", "on_click")),
+                                         **heard.by("outer", "on_click")), **heard.by("scene", "on_click")),
+                             width=300, height=200, **heard.by("page", "on_click"))) as page:
+        page.click(100, 100)
+        page.advance()
+        assert heard.taken() == ["body click", "inner click", "outer click", "scene click", "page click"]
+        page.click(5, 5)
+        page.advance()
+        assert heard == ["scene click", "page click"]
+
+
+def test_a_group_hears_once_for_each_of_its_bodies_under_the_pointer(heard):
+    with showing(lambda: space(group(cuboid(1, 1, 1), cuboid(1, 1, 1, position=(0, 0, -3)), **heard.by("group", "on_click")),
+                               **heard.by("scene", "on_click"))) as page:
+        page.click(100, 100)
+        page.advance()
+        assert heard == ["group click", "scene click"] * 2
+
+
+def test_a_press_on_one_body_and_a_release_on_another_is_a_click_of_their_group_alone(heard):
+    with showing(lambda: space(group(cuboid(1, 1, 1, position=(-2, 0, 0), key="left", **heard.by("left", "on_click")),
+                                     cuboid(1, 1, 1, position=(2, 0, 0), key="right", **heard.by("right", "on_click")),
+                                     **heard.by("group", "on_click")))) as page:
+        stage = page.find(selector="scene")
+        for key, pressed in (("left", True), ("right", False)):
+            x, y, _ = stage.project(page.find(key=key).position)
+            page.pointer(x, y, pressed)
+        page.advance()
+        assert heard == ["group click"]
+
+
+def test_a_box_over_a_scene_and_one_behind_it_hear_in_the_order_they_are_seen(heard):
+    with showing(lambda: place(0, 0, 200, 200, **heard.by("behind", "on_click")),
+                 lambda: space(cuboid(1, 1, 1, **heard.by("body", "on_click"))),
+                 lambda: place(0, 0, 200, 200, **heard.by("over", "on_click"))) as page:
+        page.click(100, 100)
+        page.advance()
+        assert heard == ["over click", "body click", "behind click"]
+
+
+def test_the_event_of_a_body_says_where_it_is_met_as_the_question_of_the_scene_does():
+    seen = []
+    with showing(lambda: space(group(cuboid(1, 1, 1, on_pointer_down=seen.append), on_pointer_down=seen.append)),
+                 lambda: place(300, 0, 50, 50, on_pointer_down=seen.append)) as page:
+        met, = page.find(selector="scene").raycast(95, 90)
+        page.click(95, 90)
+        page.click(320, 20)
+        page.advance()
+        for event in seen[:2]:
+            assert (event.x, event.y, event.target) == (95, 90, met.body)
+            assert (event.point, event.normal, event.distance, event.instance) == met[1:2] + met[2:3] + met[:1] + met[4:5]
+        assert [event.current_target is met.body for event in seen] == [True, False, False]
+        assert (seen[2].point, seen[2].normal, seen[2].distance, seen[2].instance) == (None,) * 4
+
+
+def test_each_place_of_many_of_one_body_is_come_over_and_left_by_itself():
+    seen = []
+    def hear(event):
+        seen.append((event.type, event.instance))
+
+    with showing(lambda: space(instances(cuboid(1, 1, 1), [(-2, 0, 0), (2, 0, 0)], on_pointer_enter=hear, on_pointer_leave=hear,
+                                         on_click=hear))) as page:
+        stage = page.find(selector="scene")
+        for place_of in ((-2, 0, 0), (2, 0, 0)):
+            x, y, _ = stage.project(place_of)
+            page.pointer(x, y)
+            page.advance()
+        page.click(x, y)
+        page.advance()
+        assert seen == [("pointer_enter", 0), ("pointer_leave", 0), ("pointer_enter", 1), ("click", 1)]
+
+
+def test_a_body_moved_under_a_resting_pointer_hears_one_coming(heard):
+    def moving():
+        body = cuboid(1, 1, 1, position=(4, 0, 0), **heard.by("body", *COMES))
+
+        @use_frame
+        def move(frame):
+            body.position.x = 0 if 0.1 < frame.time < 0.5 else 4
+
+        return space(body)
+
+    with showing(moving) as page:
+        page.pointer(100, 100)
+        page.advance()
+        assert heard == []
+        page.advance(seconds=0.3)
+        assert heard == ["body pointer_enter"]
+        page.advance(seconds=0.5)
+        assert heard == ["body pointer_enter", "body pointer_leave"]
+
+
+def test_every_body_that_listens_hears_every_key(heard):
+    with showing(lambda: space(group(cuboid(1, 1, 1, **heard.by("body", "on_key_down")), **heard.by("group", "on_key_down")),
+                               **heard.by("scene", "on_key_down"))) as page:
+        page.key("a")
+        page.advance()
+        assert heard == ["scene key_down", "group key_down", "body key_down"]
+
+
+def test_a_body_that_a_handler_takes_away_hears_no_more(heard):
+    shows = signal(True)
+    with showing(lambda: space(when(shows, lambda: cuboid(1, 1, 1, on_pointer_down=lambda: shows.set(False),
+                                                          **heard.by("body", "on_pointer_up", "on_pointer_leave", "on_click"))),
+                               **heard.by("scene", "on_click"))) as page:
+        page.click(100, 100)
+        page.advance()
+        assert heard == ["scene click"]
+
+
+def test_a_click_on_a_body_goes_to_its_middle_and_one_that_is_not_seen_there_is_refused(heard):
+    with showing(lambda: space(cuboid(1, 1, 1, position=(2, 1, 0), key="seen", **heard.by("seen", "on_click")),
+                               cuboid(1, 1, 1, position=(40, 0, 0), key="beside"))) as page:
+        page.click(page.find(key="seen"))
+        page.advance()
+        assert heard == ["seen click"]
+        with pytest.raises(LookupError, match="is not where the pointer meets it"):
+            page.click(page.find(key="beside"))
 
 
 # -- a sketch that is a class ------------------------------------------------------------

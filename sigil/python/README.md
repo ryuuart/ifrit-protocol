@@ -574,6 +574,47 @@ def page() -> Element:
 - **No thing has the keyboard to itself**, so each that has `on_key_down` hears
   every key, once when it goes down however long it is held.
 
+**A body of a scene is a thing among the others.** Where a scene is under the
+pointer the bodies there hear, the nearest to the camera first, each followed by the groups it is
+in, the scene, and what holds that on the page. A box laid over the scene hears before
+all of them, and one behind the scene after them. A component of a body is written
+as one of a box is:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import Element
+from sigil.signals import computed, signal
+from sigil.world import Body, camera, cuboid, directional_light, material, scene
+
+def cube(x: float) -> Body:
+    hovered, active = signal(False), signal(False)
+    body = cuboid(1, 1, 1, position=(x, 0, 0),
+                  scale=computed(lambda: 1.5 if active() else 1),
+                  material=material(computed(lambda: "hotpink" if hovered() else "orange")),
+                  on_click=lambda: active.set(not active()),
+                  on_pointer_enter=lambda: hovered.set(True), on_pointer_leave=lambda: hovered.set(False))
+
+    @use_frame
+    def turn(frame: Frame) -> None:
+        body.rotation.x += frame.delta
+
+    return body
+
+@sketch(size=(640, 360))
+def cubes() -> Element:
+    return scene(cube(-1.2), cube(1.2), directional_light(direction=(-1, -2, -2)), camera((0, 0, 5)))
+```
+
+- **The event says where the body was met**, as `scene.raycast(x, y)` does, to the
+  body and to all that holds it: `event.point` and `event.normal` in the scene, and
+  `event.distance` from the camera. They are `None` of what lies on the page, and once
+  a thing is left.
+- **Many of one body**, `instances(...)`, have one handler, and `event.instance` is which
+  of the places it was. Each place is come over and left by itself. The body given to
+  `instances` takes no handler.
+- **A light and a camera hear nothing**, and a page that a body wears is not
+  reached through the body: the body is what hears.
+
 | When | What runs |
 | --- | --- |
 | something happens | nothing yet: it waits for the next frame |

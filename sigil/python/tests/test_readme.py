@@ -159,3 +159,19 @@ def test_the_note_of_the_guide_closes_by_a_click_that_goes_no_further():
         page.click(page.find("Click to close"))
         page.advance()
         assert page.find_all("Click to close") == []
+
+
+def test_the_first_example_clicked_by_the_place_of_one_cube_finds_it_grown_and_the_other_not():
+    from sigil.testing import mount
+
+    with mount(shown("cubes", "def cube(x: float)")) as page:
+        left, right = page.find_all(selector="cuboid")
+        x, y, _ = page.find(selector="scene").project(right.position)
+        page.click(x, y)
+        page.advance()
+        assert (left.scale.x, right.scale.x) == (1, 1.5)
+        assert (left.material.color(), right.material.color()) == ("orange", "hotpink")
+        page.click(right)
+        page.pointer(0, 0)
+        page.advance()
+        assert (left.scale.x, right.scale.x) == (1, 1) and right.material.color() == "orange"
