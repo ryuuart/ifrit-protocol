@@ -226,7 +226,7 @@ def _warn_of_misspelt(rule: Rule) -> None:
                                                           for moment in ("starting_style", "ending_style")))
              for name, near in naming.misspelt(stated).items()]
     if found and first_of(rule._site):
-        warn(f"in the rule '{rule.selector}': {' '.join(found)}", rule._site)
+        warn(f"in the rule '{rule.selector}': {' '.join(found)}", rule._site, "the rule is written here")
 
 
 def _flattened(given: Iterable) -> Iterator:

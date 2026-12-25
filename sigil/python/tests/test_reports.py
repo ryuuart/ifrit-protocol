@@ -3,6 +3,7 @@
 import re
 import sys
 import textwrap
+import warnings
 from dataclasses import dataclass
 
 import pytest
@@ -14,7 +15,7 @@ from sigil.live import Live
 from sigil.signals import computed, each, owner, signal
 from sigil.testing import mount
 
-HEAD = """from sigil import sketch, use_frame
+HEAD = """from sigil import sketch, use_bounds, use_frame
 from sigil.elements import box, canvas, image, row, rule, span, text
 from sigil.signals import computed, each, signal, when
 from sigil.world import camera, cuboid, group, material, scene
@@ -712,6 +713,33 @@ def test_elements_and_rules_written_alike_on_two_lines_are_equal():
     before = tree.counts
     tree.render(other)
     assert (tree.counts - before).stated == 0
+
+
+def test_a_warning_made_an_error_names_the_line_where_none_of_the_sketchs_was_running(tmp_path):
+    loop = """
+        def chased():
+            card = box(width=10, height=10)
+            at = use_bounds(card)  #1
+            card.width = computed(lambda: at().width + 1)
+            return card
+
+        @sketch
+        def page():
+            return box(chased())  #2
+    """
+    misspelt = """
+        SHEET = [rule(".never", widht=3)]  #1
+
+        @sketch
+        def page():
+            return box(stylesheet=SHEET)
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        told = Told(tmp_path, loop, said="had not come to rest")
+        assert "asked for here:" in told.text and told.names((2, "page"), (1, "chased"))
+        told = Told(tmp_path, misspelt, said="did you mean 'width'?")
+        assert "the rule is written here:" in told.text and told.names((1, "<module>"))
 
 
 # -- where it is told ---------------------------------------------------------------------------
