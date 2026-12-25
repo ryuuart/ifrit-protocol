@@ -1,82 +1,29 @@
-"""Pieces of any shape that react as they touch, in a sketch that measures them and keeps no sizes of its own.
+"""Pieces of any shape that turn red as they touch: `one.intersects(other)`, asked of the pieces themselves.
 
-Seven pieces drift and turn in a field. Which of them touch is asked of the
-pieces themselves, `one.intersects(other)`, by the outlines they are seen
-with: what passes through the hole of the ring meets nothing. While two touch
-they are red, and what they have in common is drawn over them in black. The
-upright box round each is a hairline, and what two boxes have in common is
-shaded, so the field shows what a test of boxes would have taken for a
-meeting. What stands where the two dashed lines cross is asked of the field,
-front first, and is ringed. The lines are the pointer's place while that is on
-the frame, and go their own way until then.
+The sketch keeps how fast a piece goes and nothing else of it. Where it is, how
+large and how it lies is read of the piece, by the outline it is seen with, so
+what passes through the hole of the ring meets nothing.
 
-The sketch says how fast a piece goes and nothing else of it: where it is,
-how large and how it lies is read of the piece, after it was moved.
-
-HOW IT IS WRITTEN
-  drift() moves the pieces, asks which touch, and notes when that began and ended.
-  look() reads each piece as it stands, once for every picture, and writes what it read into signals.
-  All below look() only shows those signals: the field, what touches now, the pairs, the table and the score.
-
-EDIT THESE FIRST
-  pieces, in collisions(): each with its name, how fast it goes across, down and round, and its look.
-  SECONDS: how much of the past the score shows.
-  STYLESHEET: what each condition looks like. The page is a grid of twelve columns, and a class says how many a part has.
+EDIT THESE FIRST: the pieces, in collisions(), each with how fast it goes across, down and round, and its look.
 """
 
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass
 from itertools import combinations, product
-from math import ceil, cos, degrees, inf, sin
+from math import cos, degrees, inf, sin
 
-from sigil import Frame, Graphics, Path, paths, shapes, sketch, use_frame, use_time
+from sigil import Frame, Graphics, Path, brush, paths, shapes, sketch, use_frame, use_time
 from sigil.elements import Element, box, canvas, grid, row, rule, text
-from sigil.signals import Signal, computed, signal
+from sigil.signals import Readable, Signal, computed, signal
 
-INK, RED, PAPER, FIELD, CELL, GREY = "#141410", "#e4002b", "#f4f2ed", "#dedad0", "#e6e2d9", "#66625a"
-HAIR = "#c9c4b8"
-SECONDS = 12
-ROW, LANES = 38, (15, 4, 26)  # the height of a row of the score, and where in it the first, second and third lane are
-
-RING = paths.subtract(shapes.circle(radius=100), shapes.circle(radius=68))
-WEDGE = Path.polygon([(0, 0), (100, 100), (0, 100)])
-
-STYLESHEET = [
-    rule(":root", background=PAPER, color=INK, font_family="Helvetica Neue", font_size=13,
-         line_height=1.35, font_variant_numeric="tabular-nums", padding=(32, 40)),
-    rule(".page", grid_template_columns="repeat(12, 1fr)", column_gap=24, row_gap=20),
-    rule(".quarters", grid_template_columns="repeat(4, 1fr)", column_gap=24),
-    *(rule(f".span{columns}", grid_column=f"span {columns}") for columns in (2, 3, 4, 5, 7, 8)),
-    rule(".title", font_size=72, font_weight=700, letter_spacing=-3, line_height=0.9),
-    rule(".lead", font_size=14, line_height=1.4),
-    rule(".large", font_size=30, font_weight=700, letter_spacing=-0.6, line_height=1.05),
-    rule(".numeral", font_size=212, font_weight=700, letter_spacing=-10, line_height=0.74),
-    rule(".heading", font_weight=700),
-    rule(".code", font_family="Menlo", font_size=11, color=GREY),
-    rule(".section", border_top=(3, "solid", INK), padding_top=8),
-    rule(".apart", justify_content="space-between"),
-    rule(".titles", gap=8, align_items="baseline", margin_bottom=12),
-    rule(".line", height=25, align_items="center", border_top=(1, "solid", HAIR)),
-    rule(".total", font_weight=700, border_top=(1, "solid", INK)),
-    rule(".field", width=860, height=520, margin_top=28, background=FIELD, position="relative", overflow="hidden"),
+INK, RED = "#141410", "#e4002b"
+LOOKS = [
+    rule(".room", position="absolute", inset=0, overflow="hidden"),
     rule(".piece", position="absolute", background=INK),
     rule(".piece.touching", background=RED),
-    rule(".piece.pointed", outline=(2, "solid", INK), outline_offset=5),
-    rule(".cell", height=44, background=CELL, align_items="center", justify_content="center", font_weight=500),
-    rule(".cell.crossed", border=(1.5, "solid", INK)),
-    rule(".cell.touching", background=RED, border=(1.5, "solid", RED)),
-    rule(".cell.self", background=INK, color=PAPER, font_weight=700),
-    rule(".matrix", grid_template_columns="repeat(7, 1fr)", gap=2),
-    rule(".key", height=76, padding_top=6, border_top=(1, "solid", HAIR)),
-    rule(".swatch", width=16, height=16),
-    rule(".entry", grid_template_columns="142px repeat(4, 44px) 58px 66px 62px 48px", height=ROW,
-         align_items="center", border_top=(1, "solid", HAIR)),
-    rule(".entry.pointed", background=CELL, margin=(0, -8), padding=(0, 8)),
-    rule(".columns", height=41, align_items="flex-start", border_top="none"),
-    rule(".name", align_items="center", font_weight=700),
-    rule(".number", text_align="right", font_weight=500),
-    rule(".bracket", grid_column="span 4", margin=(-1, 0, 0, 16), border_top=(1, "solid", INK), text_align="center"),
-    rule(".met", color=RED),
 ]
+RING = paths.subtract(shapes.circle(radius=100), shapes.circle(radius=68))
+WEDGE = Path.polygon([(0, 0), (100, 100), (0, 100)])
 
 
 @dataclass(eq=False)
@@ -89,9 +36,6 @@ class Piece:
     down: float
     turning: float
     face: Element
-    shape: Signal[Path] = field(default_factory=lambda: signal(Path()))
-    turn: Signal[float] = field(default_factory=lambda: signal(0.0))
-    corner: int = 0  # the corner of its box that its number is at
 
     def drift(self, room: Element, seconds: float):
         """Moves it on, and turns it back from the sides of the room it was seen to pass."""
@@ -104,7 +48,79 @@ class Piece:
         self.down = abs(self.down) if top < y else -abs(self.down) if top + height > y + high else self.down
 
 
-@dataclass
+@sketch(size=(1440, 1186), capture_at=16.0)
+def collisions():
+    pieces = [
+        Piece("01", "Ring", -37, 18, 0, box(left=490, top=230, width=216, height=216, border_shape=RING)),
+        Piece("02", "Bar", 43, 26, 0.16, box(left=60, top=190, width=270, height=26, rotate=-0.55)),
+        Piece("03", "Square", -41, -47, -0.3, box(left=410, top=110, width=104, height=104, rotate=0.3)),
+        Piece("04", "Pill", -51, -19, 0, box(left=250, top=0, width=148, height=52, border_radius=26)),
+        Piece("05", "Wedge", -28, -30, 0.22, box(left=690, top=240, width=128, height=128, border_shape=WEDGE)),
+        Piece("06", "Disc", -17, -18, 0, box(left=90, top=150, width=64, height=64, border_radius=32)),
+        Piece("07", "Leaf", 57, 17, 0.4, box(left=550, top=240, width=96, height=96, border_radius=(0, 96, 0, 96))),
+    ]
+    room = box((piece.face for piece in pieces), classes="room")
+    touching = signal([])  # the pairs whose outlines overlap
+
+    @use_frame(time_step=1 / 120)
+    def drift(frame: Frame):
+        for piece in pieces:
+            piece.drift(room, frame.delta)
+        touching.set([(one, other) for one, other in combinations(pieces, 2) if one.face.intersects(other.face)])
+
+    for piece in pieces:
+        piece.face.classes = ["piece", {"touching": touches(piece, touching)}]
+    return page(room, pieces, touching)
+
+
+def touches(piece: Piece, touching: Signal[list]) -> Readable[bool]:
+    return computed(lambda: any(piece in pair for pair in touching()))
+
+
+# The page around it: nothing below is needed for pieces that meet.
+
+PAPER, FIELD, CELL, GREY, HAIR = "#f4f2ed", "#dedad0", "#e6e2d9", "#66625a", "#c9c4b8"
+SECONDS = 12                         # how much of the past the timeline shows
+ROW, AXIS, BAR = 50, 30, 13          # its rows, the axis over them, and a bar
+LANES = (18.5, 2.5, 34.5)            # where in a row the first, second and third of the bars at one time are
+
+STYLESHEET = [
+    *LOOKS,
+    rule(":root", background=PAPER, color=INK, font_family="Helvetica Neue", font_size=13,
+         line_height=1.35, font_variant_numeric="tabular-nums", padding=(36, 40)),
+    rule(".page", grid_template_columns="repeat(12, 1fr)", column_gap=24, row_gap=22),
+    *(rule(f".span{columns}", grid_column=f"span {columns}") for columns in (2, 4, 8)),
+    rule(".head", height=62, justify_content="flex-end"),
+    rule(".title", font_size=72, font_weight=700, letter_spacing=-3, line_height=0.72, margin_left=-2),
+    rule(".large", font_size=30, font_weight=700, letter_spacing=-0.6, line_height=0.72),
+    rule(".numeral", font_size=212, font_weight=700, letter_spacing=-10, line_height=0.74),
+    rule(".heading", font_weight=700),
+    rule(".code", font_family="Menlo", font_size=11, color=GREY),
+    rule(".section", border_top=(3, "solid", INK), padding_top=8),
+    rule(".apart", justify_content="space-between"),
+    rule(".titles", gap=8, align_items="baseline", height=30),
+    rule(".halves", grid_template_columns="1fr 1fr", column_gap=24),
+    rule(".line", height=25, align_items="center", border_top=(1, "solid", HAIR)),
+    rule(".total", font_weight=700, border_top=(1, "solid", INK)),
+    rule(".field", position="relative", width=860, height=520, margin_top=26, background=FIELD),
+    rule(".matrix", grid_template_columns="repeat(7, 1fr)", grid_template_rows="repeat(7, 44px)", gap=2),
+    rule(".cell", background=CELL, align_items="center", justify_content="center", font_weight=500),
+    # The stripes of brush.hatch() in ground(), so that one sign says the same in both places.
+    rule(".cell.crossed", background=f"repeating-linear-gradient(45deg, #8d887c 0 1.4px, {FIELD} 1.4px 5px)"),
+    rule(".count.crossed", background=FIELD, padding=(0, 5)),
+    rule(".cell.touching", background=RED, color=PAPER, font_weight=700),
+    rule(".cell.self", background=INK, color=PAPER, font_weight=700),
+    rule(".key", grid_column="4 / 8", margin_left=42, align_items="center", gap=10, border_top=(1, "solid", HAIR)),
+    rule(".entry", grid_template_columns="33px repeat(4, 46px) 52px 62px 60px 46px", height=ROW,
+         align_items="center", border_top=(1, "solid", HAIR)),
+    rule(".entry.pointed", background=CELL),
+    rule(".columns", height=AXIS, align_items="flex-start", border_top="none"),
+    rule(".number", text_align="right", font_weight=500),
+    rule(".met", color=RED),
+]
+
+
+@dataclass(eq=False)
 class Meeting:
     """Two pieces that touched, from when until when, and the lane it has in the row of each."""
 
@@ -114,299 +130,318 @@ class Meeting:
     end: float = inf
 
 
+class Readings:
+    """What the page shows, read of the pieces once for every picture. Lengths are counted from the field's corner."""
+
+    def __init__(self, room: Element, pieces: list[Piece], touching: Signal[list]):
+        self.pieces, self.touching = pieces, touching
+        self.pairs = list(combinations(pieces, 2))
+        self.shapes, self.turns = signal(dict.fromkeys(pieces, Path())), signal(dict.fromkeys(pieces, 0.0))
+        self.shared, self.crossed = signal({}), signal({})  # what the shapes, and what the boxes, of each pair share
+        self.point, self.held = signal((0.0, 0.0)), signal(False)  # where the lines cross, and whether by the pointer
+        self.under = signal([])  # the pieces at that point, front first
+        self.met, self.meetings = signal(Counter()), []  # how often each pair met, and what the timeline shows
+        self.time = use_time()
+
+        @use_frame
+        def look(frame: Frame):
+            x, y, inside, _ = frame.pointer
+            if not inside:
+                x, y = room.to_global(430 + 353 * cos(0.5 * frame.time + 0.51),
+                                      260 + 192 * sin(0.7 * frame.time + 5.01))
+            self.point.set(room.to_local(x, y))
+            self.held.set(inside)
+            found = room.elements_from_point(x, y)
+            self.under.set([piece for thing in found for piece in pieces if piece.face is thing])
+            left, top, _, _ = room.shape.bounds()
+            outlines = {piece: piece.face.shape.transformed((1, 0, 0, 1, -left, -top)) for piece in pieces}
+            self.shapes.set(outlines)
+            self.turns.set({piece: piece.face.rotate for piece in pieces})
+            self.shared.set({pair: paths.intersect(*(outlines[piece] for piece in pair)) for pair in touching()})
+            boxes = {pair: paths.intersect(*(box_round(outlines[piece]) for piece in pair)) for pair in self.pairs}
+            self.crossed.set({pair: common for pair, common in boxes.items() if common.area() > 0})
+            self.note(frame.time)
+
+    def note(self, now: float):
+        """Writes down which meetings began and which ended."""
+        going = {meeting.pair: meeting for meeting in self.meetings if meeting.end == inf}
+        for pair in going.keys() - set(self.touching()):
+            going[pair].end = now
+        for pair in self.touching():
+            if pair not in going:
+                self.meetings[:] = [meeting for meeting in self.meetings if meeting.end > now - SECONDS]
+                self.meetings.append(Meeting(pair, tuple(self.free_lane(piece, now) for piece in pair), now))
+                self.met.set(self.met() + Counter([pair]))
+
+    def free_lane(self, piece: Piece, now: float) -> int:
+        """The first lane in the row of a piece that no meeting is in, nor was a moment ago, or the first of all."""
+        taken = [meeting.lanes[meeting.pair.index(piece)] for meeting in self.meetings
+                 if piece in meeting.pair and meeting.end > now - 0.4]
+        return next((lane for lane in range(len(LANES)) if lane not in taken), 0)
+
+
 def box_round(shape: Path) -> Path:
     """The upright box round a shape."""
     return Path.rect(*shape.bounds())
 
 
-@sketch(size=(1440, 1092), capture_at=16.0)
-def collisions():
-    pieces = [
-        Piece("01", "Ring", -37, 18, 0, box(left=70, top=60, width=216, height=216, border_shape=RING)),
-        Piece("02", "Bar", 43, 26, 0.16, box(left=470, top=90, width=270, height=26, rotate=-0.55)),
-        Piece("03", "Square", -41, -47, -0.3, box(left=400, top=380, width=104, height=104, rotate=0.3)),
-        Piece("04", "Pill", -51, -19, 0, box(left=690, top=420, width=148, height=52, border_radius=26)),
-        Piece("05", "Wedge", -28, -30, 0.22, box(left=650, top=200, width=128, height=128, border_shape=WEDGE)),
-        Piece("06", "Disc", -17, -18, 0, box(left=134, top=136, width=64, height=64, border_radius=32)),
-        Piece("07", "Leaf", 57, 17, 0.4, box(left=60, top=390, width=96, height=96, border_radius=(0, 96, 0, 96))),
-    ]
-    pairs = list(combinations(pieces, 2))
-    going, meetings = {}, []  # the meeting of each pair that touches, and all that the score shows
-    met = signal(dict.fromkeys(pairs, 0))  # how often each pair has met
-    shared, crossed = signal({}), signal({})  # what the shapes, and what the boxes, of each pair have in common
-    point, under = signal((0.0, 0.0)), signal([])  # where the two lines cross, and the pieces there, front first
-    held = signal(False)  # whether that is the pointer's place
-    edges = signal((0.0, 0.0, 0.0, 0.0))  # the field, on the page
-    time = use_time()
+def page(room: Element, pieces: list[Piece], touching: Signal[list]) -> Element:
+    seen = Readings(room, pieces, touching)
+    return grid(
+        box(text("Collisions", classes="title"), classes="head span4"),
+        reading("The clock", "", "use_time()", lambda: f"{seen.time():.2f} s"),
+        reading(computed(lambda: "The pointer" if seen.held() else "The point"),
+                computed(lambda: "over " + (", ".join(piece.name for piece in seen.under()) or "nothing")),
+                "elements_from_point(x, y)", lambda: "{:.0f}, {:.0f}".format(*seen.point())),
+        box(text("Seven pieces drift and turn. The sketch keeps how fast each one goes and nothing else: where a piece "
+                 "is, how it lies and what it touches is asked of it after it was moved.", margin_bottom=-5),
+            classes="head span4"),
+        box(titles("The field", "Black is what two shapes share, hatched what their boxes do.",
+                   "paths.intersect(one, other)"),
+            box(canvas(ground(seen), position="absolute", inset=0), room,
+                canvas(annotations(seen), position="absolute", inset=(-26, -39, -10, -10)), classes="field"),
+            classes="section span8"),
+        box(touching_now(seen), all_pairs(seen), gap=22, classes="span4"),
+        timeline(seen), table(seen),
+        classes="page", stylesheet=STYLESHEET,
+    )
 
-    def free_lane(piece: Piece, now: float) -> int:
-        """The first lane in the row of a piece that no meeting is in, nor was a moment ago."""
-        taken = [meeting.lanes[meeting.pair.index(piece)] for meeting in meetings
-                 if piece in meeting.pair and meeting.end > now - 0.4]
-        return next((lane for lane in range(len(LANES)) if lane not in taken), 0)
 
-    @use_frame(time_step=1 / 120)
-    def drift(frame: Frame):
-        for piece in pieces:
-            piece.drift(room, frame.delta)
-        now = [pair for pair in pairs if pair[0].face.intersects(pair[1].face)]
-        for pair in now:
-            if pair not in going:
-                going[pair] = Meeting(pair, tuple(free_lane(piece, frame.time) for piece in pair), frame.time)
-                meetings[:] = [*(old for old in meetings if old.end > frame.time - SECONDS), going[pair]]
-                met.set({**met(), pair: met()[pair] + 1})
-        for pair in [pair for pair in going if pair not in now]:
-            going.pop(pair).end = frame.time
+def reading(name, says, code: str, value) -> Element:
+    return box(row(text(name, classes="heading"), text(says), gap=5), text(code, classes="code", margin_bottom=9),
+               text(computed(value), classes="large"), classes="head span2")
 
-    @use_frame
-    def look(frame: Frame):
-        left, top, width, height = room.shape.bounds()
-        x, y, inside, _ = frame.pointer
-        if not inside:
-            x = left + width * (0.5 + 0.41 * cos(0.5 * frame.time + 0.25))
-            y = top + height * (0.5 + 0.37 * sin(0.7 * frame.time + 2.28))
-        point.set((x, y))
-        held.set(inside)
-        found = room.elements_from_point(x, y)
-        under.set([piece for thing in found for piece in pieces if piece.face is thing])
-        edges.set((left, top, width, height))
-        for piece in pieces:
-            piece.shape.set(piece.face.shape)
-            piece.turn.set(piece.face.rotate)
-        boxes = {(one, other): paths.intersect(box_round(one.shape()), box_round(other.shape()))
-                 for one, other in pairs}
-        crossed.set({pair: common for pair, common in boxes.items() if common.area() > 0})
-        shared.set({(one, other): paths.intersect(one.shape(), other.shape()) for one, other in going})
 
-    # The field.
+def titles(words: str, says: str, code: str) -> Element:
+    return row(text(words, classes="heading"), text(says, flex_grow=1), text(code, classes="code"), classes="titles")
 
-    def touching(piece: Piece):
-        return computed(lambda: any(piece in pair for pair in shared()))
 
-    def in_front(piece: Piece):
-        return computed(lambda: piece in under()[:1])
+def touching_now(seen: Readings) -> Element:
+    """The number of pairs that touch, and what the first four have in common, or the first three and the rest."""
+    def lines() -> list[tuple[str, int]]:
+        every = [(f"{one.number} {one.name} and {other.number} {other.name}", round(part.area()))
+                 for (one, other), part in seen.shared().items()]
+        rest = every[3:]
+        return every if len(rest) < 2 else [*every[:3], (f"and {len(rest)} more", sum(area for _, area in rest))]
 
-    def ground(pen: Graphics):
-        """Under the pieces: a line at every hundred units of the page, and shaded what two boxes have in common."""
-        x, y, width, height = edges()
-        pen.translate(-x, -y)
-        pen.stroke("#cdc8bc")
-        for unit in range(ceil(x / 100) * 100, int(x + width), 100):
-            pen.line(unit, y, unit, y + height)
-        for unit in range(ceil(y / 100) * 100, int(y + height), 100):
-            pen.line(x, unit, x + width, unit)
-        pen.no_stroke()
-        pen.fill("#14141026")
-        for common in crossed().values():
-            pen.path(common)
+    def line(place: int) -> Element:
+        return row(text(computed(lambda: "".join(words for words, _ in lines()[place:place + 1]))),
+                   text(computed(lambda: "".join(f"{area:,}" for _, area in lines()[place:place + 1]))),
+                   classes="line apart")
 
-    def tag(pen: Graphics, words: object, x: float, y: float, width: float = 28):
-        """White words on a black field with an edge of paper, so that it is parted from what is black under it."""
-        with pen.state():
-            pen.no_stroke()
-            pen.fill(PAPER)
-            pen.rect(x - width / 2 - 1, y - 9, width + 2, 18)
-            pen.fill(INK)
-            pen.rect(x - width / 2, y - 8, width, 16)
-            pen.fill(PAPER)
-            pen.text(words, x, y)
-
-    def number_places() -> list[tuple[float, float]]:
-        """Where the number of each piece stands: at the corner of its box that covers least, and it does not move for little."""
-        x, y, width, height = edges()
-        covered, places = paths.union(*(piece.shape() for piece in pieces)), []
-        for piece in pieces:
-            left, top, wide, high = piece.shape().bounds()
-            corners = [(left, top - 16), (left + wide - 22, top - 16), (left, top + high), (left + wide - 22, top + high)]
-
-            def cost(corner: int) -> float:
-                across, down = corners[corner]
-                outside = not (x <= across <= x + width - 22 and y <= down <= y + height - 16)
-                others = sum(abs(across - a) < 24 and abs(down - b) < 18 for a, b in places)
-                on = paths.intersect(covered, Path.rect(across, down, 22, 16)).area()
-                return on + 400 * (outside + others) + 120 * (corner != piece.corner)
-
-            piece.corner = min(range(4), key=cost)
-            places.append(corners[piece.corner])
-        return places
-
-    def annotate(pen: Graphics):
-        """Over the pieces: black what two have in common, the box and the number of each, a scale and the point."""
-        x, y, width, height = edges()
-        across, down = point()
-        pen.no_stroke()
-        pen.fill(INK)
-        for part in shared().values():
-            pen.path(part)
-        pen.no_fill()
-        pen.stroke("#14141073")
-        for piece in pieces:
-            pen.path(box_round(piece.shape()))
-        pen.stroke(GREY)
-        pen.stroke_dasharray((5, 4))
-        pen.line(across, y, across, y + height)
-        pen.line(x, down, x + width, down)
-        pen.stroke_dasharray(None)
-        pen.text_style("Helvetica Neue", 11, font_weight=700)
-        pen.text_align("center", "middle")
-        for piece, (left, top) in zip(pieces, number_places()):
-            tag(pen, piece.number, left + 11, top + 8, 22)
-        pen.stroke(INK)
-        pen.fill(GREY)
-        for unit in range(ceil(x / 20) * 20, int(x + width), 20):
-            pen.line(unit, y - (4 if unit % 100 else 7), unit, y)
-            if unit % 100 == 0 and abs(unit - across) > 30:
-                pen.text(unit, unit, y - 15)
-        for unit in range(ceil(y / 20) * 20, int(y + height), 20):
-            pen.line(x + width, unit, x + width + (4 if unit % 100 else 7), unit)
-            if unit % 100 == 0 and abs(unit - down) > 24:
-                pen.text(unit, x + width + 22, unit)
-        tag(pen, round(across), across, y - 15)
-        tag(pen, round(down), x + width + 22, down)
-
-    for piece in pieces:
-        piece.face.classes = ["piece", {"touching": touching(piece), "pointed": in_front(piece)}]
-    room = box(canvas(ground, position="absolute", inset=0), (piece.face for piece in pieces), classes="field")
-
-    # Beside it: what touches now, and every pair.
-
-    def titles(words: str, says: str, code: str) -> Element:
-        return row(text(words, classes="heading"), text(says, flex_grow=1), text(code, classes="code"), classes="titles")
-
-    def meets(place: int) -> Element:
-        """A line for the pair that touches at this place of the list, empty while there are fewer."""
-        def words() -> str:
-            return "".join(f"{one.number} {one.name} and {other.number} {other.name}"
-                           for one, other in [*shared()][place:place + 1])
-        area = computed(lambda: "".join(f"{part.area():,.0f}" for part in [*shared().values()][place:place + 1]))
-        return row(text(computed(words)), text(area), classes="line apart")
-
-    def cell(down: int, across: int) -> Element:
-        if down == across:
-            return box(text(pieces[down].number), classes="cell self")
-        pair = (pieces[min(down, across)], pieces[max(down, across)])
-        if across > down:
-            return box(text(computed(lambda: met()[pair] or "")), classes="cell")
-        return box(classes=["cell", {"crossed": computed(lambda: pair in crossed()),
-                                     "touching": computed(lambda: pair in shared())}])
-
-    def key(words: str, count, **swatch) -> Element:
-        return box(row(box(classes="swatch", **swatch), text(computed(count), classes="large"), classes="apart",
-                       align_items="center"), text(words), classes="key")
-
-    now = box(
+    touch = computed(lambda: bool(seen.shared()))
+    together = computed(lambda: f"{sum(area for _, area in lines()):,}")
+    return box(
         titles("Touching now", "", "one.intersects(other)"),
-        grid(text(computed(lambda: len(shared())), classes=["numeral", "span2", {"met": computed(lambda: shared())}]),
-             box(row(text("In common"), text("square units"), classes="apart", height=25),
-                 map(meets, range(4)),
-                 row(text("Together"), text(computed(lambda: f"{sum(part.area() for part in shared().values()):,.0f}")),
-                     classes="line total apart"), classes="span2"),
-             classes="quarters"),
-        classes="section", height=228)
-    matrix = box(
-        titles(f"All {len(pairs)} pairs", "", "combinations(pieces, 2)"),
-        grid(grid((cell(*place) for place in product(range(len(pieces)), repeat=2)), classes="matrix span3"),
-             box(key("outlines meet", lambda: len(shared()), background=RED),
-                 key("only boxes do", lambda: len(crossed().keys() - shared().keys()), border=(1.5, "solid", INK)),
-                 key("apart", lambda: len(pairs) - len(crossed().keys() | shared().keys()), background=CELL),
-                 box(text("Above the diagonal, how often the two have met."), classes="key")),
-             classes="quarters"),
+        grid(text(computed(lambda: len(seen.shared())), classes=["numeral", {"met": touch}]),
+             box(row(text("In common"), text("square units"), classes="apart", height=25), map(line, range(4)),
+                 row(text("Together"), text(together), classes="line total apart")),
+             classes="halves"),
+        classes="section", height=204)
+
+
+def all_pairs(seen: Readings) -> Element:
+    """A cell where the row of one piece crosses the column of another, as distances stand in a road atlas."""
+    def cell(down: int, across: int) -> Element:
+        place = {"grid_row": down + 1, "grid_column": across + 1}
+        if down == across:
+            return box(text(seen.pieces[down].number), classes="cell self", **place)
+        pair = seen.pieces[across], seen.pieces[down]
+        crossed = computed(lambda: pair in seen.crossed() and pair not in seen.shared())
+        return box(text(computed(lambda: seen.met()[pair]), classes=["count", {"crossed": crossed}]), **place,
+                   classes=["cell", {"crossed": crossed, "touching": computed(lambda: pair in seen.shared())}])
+
+    def key(place: int, words: str, state: str, count) -> Element:
+        return row(box(classes=f"cell {state}", width=16, height=16), text(words, flex_grow=1),
+                   text(computed(count), classes="large"), classes="key", grid_row=place)
+
+    return box(
+        titles(f"All {len(seen.pairs)} pairs", "and how often each has met", "combinations(pieces, 2)"),
+        grid((cell(down, across) for down, across in product(range(len(seen.pieces)), repeat=2) if across <= down),
+             key(1, "outlines meet", "touching", lambda: len(seen.shared())),
+             key(2, "only boxes do", "crossed", lambda: len(seen.crossed().keys() - seen.shared().keys())),
+             key(3, "apart", "", lambda: len(seen.pairs) - len(seen.crossed().keys() | seen.shared().keys())),
+             classes="matrix"),
         classes="section")
 
-    # Under it: a row for each piece, and its meetings.
 
-    def outline(piece: Piece) -> Element:
-        def drawn(pen: Graphics):
-            left, top, wide, high = piece.shape().bounds()
-            pen.no_stroke()
-            pen.translate(pen.width / 2, pen.height / 2)
-            pen.scale(26 / max(wide, high, 1))
-            pen.translate(-left - wide / 2, -top - high / 2)
-            pen.path(piece.shape())
-        return canvas(drawn, width=28, height=28)
+def table(seen: Readings) -> Element:
+    def number(value) -> Element:
+        return text(computed(value), classes="number")
 
     def entry(piece: Piece) -> Element:
-        def number(value) -> Element:
-            return text(computed(value), classes="number")
+        def shape() -> Path:
+            return seen.shapes()[piece]
 
         return grid(
-            row(text(piece.number, width=28), outline(piece), text(piece.name, padding_left=16),
-                classes=["name", {"met": touching(piece)}]),
-            (number(lambda index=index: f"{piece.shape().bounds()[index]:.0f}") for index in range(4)),
-            number(lambda: f"{degrees(piece.turn()) % 360:.0f}°"),
-            number(lambda: f"{piece.shape().area():,.0f}"),
-            number(lambda: f"{piece.shape().area() / (box_round(piece.shape()).area() or 1):.0%}"),
-            number(lambda: sum(count for pair, count in met().items() if piece in pair)),
-            classes=["entry", {"pointed": in_front(piece)}])
+            text(piece.number, classes=["heading", {"met": touches(piece, seen.touching)}]),
+            (number(lambda index=index: f"{shape().bounds()[index]:.0f}") for index in range(4)),
+            number(lambda: f"{degrees(seen.turns()[piece]) % 360:.0f}°"),
+            number(lambda: f"{shape().area():,.0f}"),
+            number(lambda: f"{shape().area() / (box_round(shape()).area() or 1):.0%}"),
+            number(lambda: sum(count for pair, count in seen.met().items() if piece in pair)),
+            classes=["entry", {"pointed": computed(lambda: piece in seen.under()[:1])}])
 
-    def score(pen: Graphics):
-        """A row for each piece, and in it its meetings of the last seconds, each with the number of the other."""
-        start, left_edge = time() - SECONDS, 28
-        unit, foot = (pen.width - left_edge) / SECONDS, ROW * len(pieces)
+    words = ("x", "y", "wide", "high", "turn", "area", "of box", "met")
+    return box(
+        titles("The pieces", "as they answer", "piece.face.shape.bounds()"),
+        grid(box(), (text(word, classes="heading", text_align="right") for word in words), classes="entry columns"),
+        map(entry, seen.pieces), classes="section span4")
+
+
+def timeline(seen: Readings) -> Element:
+    """A row for each piece, and in it its meetings of the last seconds, each with the other piece."""
+    left_edge = 115.3  # a column of the page and the gap after it
+
+    def outline(pen: Graphics, piece: Piece, x: float, y: float):
+        left, top, wide, high = seen.shapes()[piece].bounds()
+        with pen.state():
+            pen.translate(x, y)
+            pen.scale(26 / max(wide, high, 1))
+            pen.translate(-left - wide / 2, -top - high / 2)
+            pen.path(seen.shapes()[piece])
+
+    def drawn(pen: Graphics):
+        now = seen.time()
+        start, unit = max(0.0, now - SECONDS), (pen.width - left_edge) / SECONDS
+        tag_place = min(left_edge + (now - start) * unit, pen.width - 16)
 
         def across(second: float) -> float:
             return left_edge + (max(second, start) - start) * unit
 
-        pen.no_stroke()
-        pen.fill(CELL)
-        for piece in under()[:1]:
-            pen.rect(0, pieces.index(piece) * ROW, pen.width, ROW)
         pen.text_style("Helvetica Neue", 11, font_weight=700)
         pen.text_align("center", "middle")
-        for second in range(max(0, ceil(start / 2) * 2), int(time()) + 1, 2):
+        for piece in seen.under()[:1]:
+            pen.no_stroke()
+            pen.fill(CELL)
+            pen.rect(0, AXIS + seen.pieces.index(piece) * ROW, pen.width, ROW)
+        for second in range(int(start), int(start) + SECONDS + 1):
+            if start <= second <= start + SECONDS:
+                pen.stroke(HAIR)
+                pen.line(across(second), AXIS - 6, across(second), pen.height)
+                pen.fill(GREY)
+                if abs(across(second) - tag_place) > 26 and second < start + SECONDS:
+                    pen.text(second, across(second), AXIS - 14)
+        for index, piece in enumerate(seen.pieces):
+            top = AXIS + index * ROW
             pen.stroke(HAIR)
-            pen.line(across(second), 0, across(second), foot + 4)
-            pen.fill(GREY)
-            pen.text(second, across(second), foot + 12)
-        pen.text_align("left", "middle")
-        for index, piece in enumerate(pieces):
-            pen.stroke("#a39e92")
-            pen.line(0, index * ROW + 0.5, pen.width, index * ROW + 0.5)
-            pen.fill(RED if touching(piece)() else INK)
-            pen.text(piece.number, 0, (index + 0.5) * ROW, font_size=13)
-        pen.no_stroke()
-        for meeting in meetings:
-            left, right = across(meeting.start), across(min(meeting.end, time()))
+            pen.line(0, top + 0.5, pen.width, top + 0.5)
+            pen.no_stroke()
+            pen.fill(RED if any(piece in pair for pair in seen.touching()) else INK)
+            outline(pen, piece, 40, top + ROW / 2)
+            pen.text_align("left", "middle")
+            pen.text(piece.number, 0, top + ROW / 2, font_size=13)
+            pen.text(piece.name, 60, top + ROW / 2, font_size=13)
+        for meeting in seen.meetings:
+            left, right = across(meeting.start), across(min(meeting.end, now))
             for piece, other, lane in zip(meeting.pair, meeting.pair[::-1], meeting.lanes):
-                top = pieces.index(piece) * ROW + LANES[lane]
+                top = AXIS + seen.pieces.index(piece) * ROW + LANES[lane]
                 if meeting.end > start:
                     pen.fill(RED if meeting.end == inf else INK)
-                    pen.rect(left, top, max(right - left, 1), 9)
+                    pen.rect(left, top, max(right - left, 1), BAR)
                     # A bar too short for the number has it beside it, on the side where there is room.
-                    inside = right - left > 18
+                    inside, beside = right - left > 20, right + 3 if right + 18 < pen.width else left - 15
                     pen.fill(PAPER if inside else INK)
-                    beside = right + 3 if right + 16 < pen.width else left - 15
-                    pen.text(other.number, left + 3 if inside else beside, top + 4.5, font_size=10)
+                    words = f"{other.number} {other.name}" if right - left > 70 else other.number
+                    pen.text(words, left + 4 if inside else beside, top + BAR / 2)
+        pen.text_align("center", "middle")
+        pen.fill(INK)
+        pen.rect(across(now) - 0.75, AXIS - 6, 1.5, pen.height - AXIS + 6)
+        tag(pen, f"{now:.1f}", tag_place, AXIS - 14, 32)
 
-    table = box(
-        grid(text("Pieces", classes="heading"),
-             (text(word, classes="heading", text_align="right") for word in ("x", "y", "wide", "high", "turn", "area", "of box", "met")),
-             text("piece.shape", classes="code"), text(".bounds()", classes="code bracket"),
-             text(".rotate", classes="code number"), text(".area()", classes="code number"), classes="entry columns"),
-        map(entry, pieces), classes="section span5")
-    lately = box(
-        titles(f"Meetings of the last {SECONDS} seconds", "", "Meeting(pair, lanes, start, end)"),
-        canvas(score, height=ROW * len(pieces) + 20), classes="section span7")
+    return box(titles(f"Meetings of the last {SECONDS} seconds", "A bar names the other piece.",
+                      "Meeting(pair, lanes, start, end)"),
+               canvas(drawn, height=AXIS + ROW * len(seen.pieces)), classes="section span8")
 
-    # The page.
 
-    def reading(value, name, says, code: str) -> Element:
-        return box(text(computed(value), classes="large"), text(name, classes="heading"), text(says),
-                   text(code, classes="code"), classes="span2")
+def ground(seen: Readings):
+    """Under the pieces: a line at every hundred units, and hatched what two boxes have in common."""
+    def drawn(pen: Graphics):
+        pen.stroke("#cdc8bc")
+        for unit in range(100, 860, 100):
+            pen.line(unit, 0, unit, 520)
+        for unit in range(100, 520, 100):
+            pen.line(0, unit, 860, unit)
+        for common in seen.crossed().values():
+            pen.no_stroke()
+            pen.fill("#14141018")
+            pen.path(common)
+            pen.no_fill()
+            pen.stroke("#1414108c")
+            pen.path(brush.hatch(common, 5, angle="45deg"))
+    return drawn
 
-    return grid(
-        text("Collisions", classes="title span4"),
-        reading(lambda: f"{time():.2f} s", "The clock", "seconds of the sketch", "use_time()"),
-        reading(lambda: "{:.0f}, {:.0f}".format(*point()),
-                computed(lambda: "The pointer" if held() else "The point, until a pointer comes"),
-                computed(lambda: "over " + (", then ".join(piece.name for piece in under()) or "nothing")),
-                "elements_from_point(x, y)"),
-        text("Seven pieces drift and turn. The sketch keeps how fast each one goes and nothing else: where a piece "
-             "is, how it lies and what it touches is asked of it after it was moved.", classes="lead span4"),
-        box(titles("The field", "Black is what two shapes share, grey what two boxes do.",
-                   "paths.intersect(one, other)"), room, classes="section span8"),
-        box(now, matrix, classes="span4"),
-        table, lately,
-        canvas(annotate, position="absolute", inset=0),
-        classes="page", stylesheet=STYLESHEET,
-    )
+
+def tag(pen: Graphics, words: object, x: float, y: float, width: float = 28):
+    """White words on a black field with an edge of paper, so that it is parted from what is black under it."""
+    with pen.state():
+        pen.no_stroke()
+        pen.fill(PAPER)
+        pen.rect(x - width / 2 - 1, y - 9, width + 2, 18)
+        pen.fill(INK)
+        pen.rect(x - width / 2, y - 8, width, 16)
+        pen.fill(PAPER)
+        pen.text(words, x, y)
+
+
+def annotations(seen: Readings):
+    """Over the pieces: black what two have in common, the box and the number of each, the scales and the point."""
+    corners = dict.fromkeys(seen.pieces, 0)  # the corner of its box that the number of each is at
+
+    def drawn(pen: Graphics):
+        shapes, (across, down) = seen.shapes(), seen.point()
+        pen.translate(10, 26)
+        pen.no_stroke()
+        pen.fill(INK)
+        for part in seen.shared().values():
+            pen.path(part)
+        pen.no_fill()
+        pen.stroke("#14141073")
+        for shape in shapes.values():
+            pen.path(box_round(shape))
+        pen.stroke(INK)
+        pen.stroke_width(2)
+        for piece in seen.under()[:1]:
+            pen.path(paths.offset(shapes[piece], 6))
+        pen.stroke_width(1)
+        pen.stroke(GREY)
+        pen.stroke_dasharray((5, 4))
+        pen.line(across, 0, across, 520)
+        pen.line(0, down, 860, down)
+        pen.stroke_dasharray(None)
+        pen.text_style("Helvetica Neue", 11, font_weight=700)
+        pen.text_align("center", "middle")
+        for piece, (left, top) in number_places(shapes, corners).items():
+            tag(pen, piece.number, left + 11, top + 8, 22)
+        pen.stroke(INK)
+        pen.fill(GREY)
+        for unit in range(0, 861, 20):
+            pen.line(unit, -(4 if unit % 100 else 7), unit, 0)
+            if unit % 100 == 0 and abs(unit - across) > 30:
+                pen.text(unit, unit, -15)
+        for unit in range(0, 521, 20):
+            pen.line(860, unit, 860 + (4 if unit % 100 else 7), unit)
+            if unit % 100 == 0 and abs(unit - down) > 20:
+                pen.text(unit, 882, unit)
+        tag(pen, round(across), across, -15)
+        tag(pen, round(down), 882, down)
+    return drawn
+
+
+def number_places(shapes: dict[Piece, Path], corners: dict[Piece, int]) -> dict[Piece, tuple[float, float]]:
+    """Where the number of each piece stands: at the corner of its box that covers least, and not moved for little."""
+    covered, places = paths.union(*shapes.values()), {}
+    for piece, shape in shapes.items():
+        left, top, wide, high = shape.bounds()
+        choices = [(left, top - 16), (left + wide - 22, top - 16), (left, top + high), (left + wide - 22, top + high)]
+
+        def cost(corner: int) -> float:
+            across, down = choices[corner]
+            outside = not (0 <= across <= 838 and 0 <= down <= 504)
+            others = sum(abs(across - a) < 24 and abs(down - b) < 18 for a, b in places.values())
+            on = paths.intersect(covered, Path.rect(across, down, 22, 16)).area()
+            return on + 400 * (outside + others) + 120 * (corner != corners[piece])
+
+        corners[piece] = min(range(4), key=cost)
+        places[piece] = choices[corners[piece]]
+    return places
