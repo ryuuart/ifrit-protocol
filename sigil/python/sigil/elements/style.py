@@ -61,6 +61,7 @@ from sigil import text as typesetting
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, covering, effect, ink, lettering
 from . import outline, shadow, shorthand, stroke, transform, transition, variable
+from .handlers import NAMES as _HANDLERS
 from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
@@ -96,9 +97,10 @@ SETTING = frozenset({"text_align", "text_align_last", "text_justify", "text_box_
 #: The declarations text is set by, which an element takes from the one it
 #: is in when it states none: its type, the colour it is painted in, the line
 #: round its letters and whether that is over them, how its lines are set and
-#: the shadows its glyphs cast; how the pixels of images are shown; and the
-#: variables a declaration takes by name.
-INHERITED = TYPE | SETTING | frozenset(lettering.READ) | {"color", "text_shadow", "image_rendering", "variables"}
+#: the shadows its glyphs cast; how the pixels of images are shown; whether
+#: the pointer passes over it; and the variables a declaration takes by name.
+INHERITED = TYPE | SETTING | frozenset(lettering.READ) | {"color", "text_shadow", "image_rendering", "pointer_events",
+                                                              "variables"}
 
 # What an element is given beside its declarations, which no rule states,
 # each with what it is.
@@ -112,6 +114,7 @@ _GIVEN = {
               "such as width=120",
     "classes": "they are the names a selector matches the element by",
     "stylesheet": "it is the rules that apply to the element and everything in it",
+    **dict.fromkeys(sorted(_HANDLERS), "it is a function that is called when that happens to the one thing it is given to"),
 }
 
 #: The names an element of any kind takes for itself, so that nothing it
@@ -447,6 +450,16 @@ def _rendering(name: str, value) -> str:
     return value
 
 
+#: The words ``pointer_events`` takes.
+PASSINGS = ("auto", "none")
+
+
+def _passed_over(name: str, value) -> str:
+    if value not in PASSINGS:
+        raise ValueError(f"'{name}' takes 'auto', or 'none' for the pointer to pass over it, not {value!r}")
+    return value
+
+
 def _blend(name: str, value) -> str:
     if not isinstance(value, str):
         raise TypeError(f"'{name}' takes the name of a blend, such as 'multiply', not {value!r}")
@@ -528,7 +541,7 @@ READ = {
     "text_align": _align,
     "object_fit": _fit,
     "object_position": positions.origin,
-    "image_rendering": _rendering,
+    "image_rendering": _rendering, "pointer_events": _passed_over,
     "variables": variable.stated,
 }
 

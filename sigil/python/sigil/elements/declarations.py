@@ -348,6 +348,7 @@ class OfElements:
     no_line_end: Text
     no_line_start: Text
     paint_order: Live[Literal["normal", "fill", "stroke"] | str]
+    pointer_events: Word[Literal["auto", "none"]]
     tab_stops: Stops
     text_align: Word[Literal["start", "center", "end", "left", "right", "justify"]]
     text_align_last: Word[Literal["auto", "start", "center", "end", "left", "right", "justify"]]

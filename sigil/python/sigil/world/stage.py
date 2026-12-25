@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 from array import array
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from functools import partial
 from itertools import count
@@ -190,12 +190,14 @@ class _Standing(_Reading):
 
     def is_in(self, other: _Reading | _Holder | _Worn) -> bool:
         """Whether it is ``other``, or in it, however deep."""
+        return any(each is other or each.within is other for each in self.outward())
+
+    def outward(self) -> Iterator[_Standing]:
+        """It and each group it is in, from the inside out."""
         each: _Standing | None = self
         while each is not None:
-            if each is other or each.within is other:
-                return True
+            yield each
             each = None if each.within is None else each.within.of
-        return False
 
     def stands_by(self, refused: _Refused) -> bool:
         """Whether what was refused is of where it is."""
@@ -446,6 +448,10 @@ class Stage:
         """What stands in the scene now, or in a group of it, in order: the things of the rows that show in place of these."""
         holder = self._root if group is None else getattr(group._place, "holds", None)
         return [] if holder is None else [*holder.things]
+
+    def every(self) -> Iterable[_Standing]:
+        """Everything that stands in the scene, each group before what is in it."""
+        return self._every(self._root)
 
     def end(self) -> None:
         """Follows nothing more, and lets go of everything in it."""

@@ -29,8 +29,12 @@ sigil-window --connect URL
 The frame is fitted inside the window with its proportions kept, and the
 window opens at the sketch's own size. The pointer and the keys go to the
 sketch: the pointer in the sketch's units from its top left corner, with
-the left button as its press, and each key under the name a browser's
+each button by the number a browser's `MouseEvent.button` gives it (0 the main
+one, 2 the second), the wheel in pixels as its `WheelEvent` has them, more
+than 0 to the right and down, and each key under the name a browser's
 `KeyboardEvent.key` gives it (`"a"`, `"Enter"`, `"ArrowLeft"`, `" "`).
+A button let go beyond the edge of the window is told too, where the pointer
+was last known to be, so a drag always ends.
 Two chords are the window's own and are not passed on: Ctrl+R starts the
 sketch again from its `setup`, and Ctrl+Space pauses or plays its clock.
 When the sketch fails to load, the failure is written over the bottom of
@@ -88,17 +92,18 @@ frame stays up and the window asks for pixels again.
   changed. With `pixels=none` in place of `pixels=rgba8` the answer
   never has a body, which is how the window follows the status of a
   sketch whose frames it reads as textures.
-- `POST /event` takes one JSON object: a pointer position with `pressed`
-  and `inside`, a key with `pressed`, or a command, `toggle` or
-  `restart`.
+- `POST /event` takes one JSON object: a pointer position with `inside`,
+  the `button` that went down or came up there and `pressed` for which of
+  the two, `null` for a move; a `wheel` with `delta_x` and `delta_y`; a key
+  with `pressed`; or a command, `toggle` or `restart`.
 
 ## The pieces
 
 - `src/link.rs` is the line to the sketch: one thread asks for frames
   and one posts input, so the window's loop never waits on the sketch.
   Of the frames that arrived since it last looked, the window takes the
-  newest. Of a run of pointer positions with the same button state, the
-  last is posted.
+  newest. Of a run of moves the last is posted, and every press, release
+  and turn of the wheel is, where it was.
 - `src/backend.rs` starts the sketch's process and ends it. The sketch
   is started with `--until-eof` and this program holds the other end of
   its input, so the sketch stops when this program is gone however it
@@ -124,8 +129,8 @@ frame stays up and the window asks for pixels again.
   same on both routes.
 - The window shows one sketch and has no controls beyond its two chords:
   it does not list the sketchbook, pick a sketch or edit one.
-- Only the left button and the pointer's position cross; the wheel,
-  touch and gamepads do not.
+- The pointer, its buttons, the wheel and the keys cross; touch, a pen's
+  pressure and gamepads do not.
 
 ## Tests
 

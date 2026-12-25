@@ -29,7 +29,7 @@ from sigil import _native
 from sigil._checked import Vector, _vector
 from sigil._length import number
 from sigil.color import Color
-from sigil.elements import Element, following
+from sigil.elements import Element, following, handlers
 from sigil.elements.clean import same
 from sigil.signals import Readable
 from sigil.signals import owner as owners
@@ -57,6 +57,8 @@ else:
     Numbers = Size = Shade = Switch = Any
 
 _AXES = ("x", "y", "z")
+# Where functions run that are called once a thing may stand, and that may just have written what brings it.
+_RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 
 
 def is_following(value: object) -> bool:
@@ -245,6 +247,8 @@ class SceneThing:
     _held: bool
     #: What it holds itself, which only a group does.
     _holds: tuple[Any, ...] = ()
+    #: Each handler it was given, by its word, which only what is met by the pointer is.
+    _hears: dict[str, Any] | None = None
 
     def __init__(self, **given: Any) -> None:
         own = self.__dict__
@@ -292,8 +296,10 @@ class SceneThing:
             if name[0] == "_" or isinstance(getattr(type(self), name, None), (_Word, property)):
                 object.__setattr__(self, name, value)
                 return
-            near = get_close_matches(name, [*self._unsaid], 1)
-            raise AttributeError(f"{self!r} takes no '{name}'" + (f": did you mean '{near[0]}'?" if near else
+            if (said := handlers.way(name)) is not None:
+                raise AttributeError(f"{self!r} takes no '{name}': {said}")
+            near = handlers.meant(name) or next(iter(get_close_matches(name, [*self._unsaid], 1)), None)
+            raise AttributeError(f"{self!r} takes no '{name}'" + (f": did you mean '{near}'?" if near else
                                  f": what is assigned to it is {', '.join(self._unsaid)}"))
 
     def __delattr__(self, name: str) -> None:
@@ -395,7 +401,7 @@ class SceneThing:
         stands nowhere, or where something written was that says where it is
         or, with ``whole``, how large.
         """
-        if self._place is None and owners._place is owners.FRAME:
+        if self._place is None and owners._place in _RUNS_LATER:
             # A signal written in this function may be what brings it.
             for shows in [*owners._owner.work.shows][:1]:
                 shows.find()

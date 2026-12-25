@@ -140,11 +140,11 @@ class Live:
         if self._outgoing is None:
             self._outgoing = undrawn
         else:
-            self._end(undrawn)
+            self._end(undrawn.finish)
 
         def revert() -> None:
             self.session, self._outgoing = self._outgoing, None
-            self._end(session)
+            self._end(session.finish)
 
         self._undo = revert
         self._taken()
@@ -160,20 +160,21 @@ class Live:
         self._patches.clear()
         if self._outgoing is not None:
             outgoing, self._outgoing = self._outgoing, None
-            self._end(outgoing)
+            self._end(outgoing.finish)
             del outgoing
             gc.collect()
 
-    def _end(self, session: Session) -> None:
-        """Ends a session that is shown no more. What that raises is reported, and stops nothing."""
+    def _end(self, ending: Callable[[], None]) -> None:
+        """Calls what ends a session, or begins to. What that raises is reported, and stops nothing."""
         try:
-            session.finish()
+            ending()
         except _STOPPING:
             raise
         except BaseException:
             self._report(self._problem("ending the version before"))
 
     def _taken(self) -> None:
+        self.session._forget()
         self.generation += 1
         self.error = None
         self._rejected = False
@@ -216,6 +217,7 @@ class Live:
             self._patches.append(undo)
             self._taken()
             return
+        self._end(self.session._leave)
         undo = save.patch()
         handing = save.handing()
         try:
@@ -395,11 +397,13 @@ class Live:
             if frame is None:
                 # The last frame stands, and where something in that stands in for a picture on its way, it is looked for.
                 self._dirty = self.drawn is not None and self.drawn._behind
+                self._tell()
                 return None
             self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
             raise
         except BaseException:
+            self._tell()
             took = self._took
             if took is not None:
                 self._put_back()
@@ -424,9 +428,18 @@ class Live:
         self.session._running = True
         if self.drawn._behind:
             self._dirty = True
-        if self.error is not None and not self._rejected and not self.error.startswith("reading"):
+        if not self._tell() and self.error is not None and not self._rejected and not self.error.startswith("reading"):
             self.error = None
         return self.drawn
+
+    def _tell(self) -> bool:
+        """Reports what handlers raised in this frame, which goes on and is shown all the same; says whether any did."""
+        try:
+            self.session._tell()
+        except Exception:
+            self._fail("calling a handler")
+            return True
+        return False
 
     def status(self) -> dict:
         width, height = self.session.settings.size
@@ -502,7 +515,10 @@ def _deliver(live: Live, event: dict) -> None:
     try:
         if kind == "pointer":
             live.session.pointer(event.get("x", 0.0), event.get("y", 0.0), event.get("pressed"),
-                                 event.get("inside", True))
+                                 event.get("inside", True), int(event.get("button", 0)))
+            live._dirty = True
+        elif kind == "wheel":
+            live.session.wheel(event.get("delta_x", 0.0), event.get("delta_y", 0.0))
             live._dirty = True
         elif kind == "key":
             name = str(event.get("key", ""))

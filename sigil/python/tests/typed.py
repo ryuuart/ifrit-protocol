@@ -20,6 +20,7 @@ from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame,
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
+from sigil.events import PointerEvent, WheelEvent
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop
@@ -27,6 +28,34 @@ from sigil.world import (
     Body, Box3, Group, Intersection, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances,
     material, point_light, scene, sphere,
 )
+
+
+# What a thing hears
+
+
+@sketch
+def heard() -> Element:
+    count = signal(0)
+
+    def press(event: PointerEvent) -> None:
+        event.stop_propagation()
+
+    def turn(event: WheelEvent) -> None:
+        count.set(int(event.delta_y))
+
+    button = box(on_click=lambda: count.set(0), on_pointer_down=press, on_wheel=turn, on_key_down=lambda event: print(event.key))
+    box(on_click=lambda event: assert_type(event, PointerEvent), on_wheel=lambda event: assert_type(event, WheelEvent))
+    box(on_click=lambda event: event.wide)  # pyright: ignore[reportAttributeAccessIssue]
+    cuboid(1, 1, 1, on_click=lambda event: assert_type(event.point, tuple[float, float, float] | None))
+    group(on_pointer_enter=press)
+    button.on_click = lambda event: assert_type(event, PointerEvent)
+    button.on_click = None
+    button.on_click = 3  # pyright: ignore[reportAttributeAccessIssue]
+    button.on_clicked = press  # pyright: ignore[reportAttributeAccessIssue]
+    ball = sphere(1)
+    ball.on_wheel = turn
+    ball.on_key_down = turn  # pyright: ignore[reportAttributeAccessIssue]
+    return button
 
 
 # A sketch

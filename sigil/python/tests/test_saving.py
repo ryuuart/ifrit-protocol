@@ -1364,3 +1364,156 @@ def test_only_the_settings_of_the_sketch_may_be_edited(tmp_path):
     page.save(("size=(20, 20)", "size=(30, 20)"))
     page.step()
     assert page.log == [(4, 4, 4, 104, 8)] and page.live.image.width == 30
+
+
+# -- handlers -----------------------------------------------------------------------------
+
+
+CLICKED = """
+    BY = 1
+
+    @sketch(size=(40, 40), fps=10)
+    def page():
+        note("body")
+        count = signal(0)
+
+        def add():
+            count.set(count() + 1)
+            note(count())
+
+        return box(box(width=20, height=20, background="#ff0000", on_click=add))
+    """
+
+
+def test_a_save_that_edits_a_handler_alone_has_the_next_click_call_the_new_one_on_the_same_values(tmp_path):
+    page = Saved(tmp_path, CLICKED)
+    click(page)
+    page.step()
+    assert page.log == ["body", 1]
+    page.save(("count() + 1", "count() + 10"))
+    click(page)
+    page.step()
+    assert page.log == [11]
+    page.save(('"#ff0000"', '"#0000ff"'))
+    click(page)
+    page.step()
+    assert page.log == ["body", 21]
+
+
+@pytest.mark.parametrize("edit", [("count() + 1", "count() + 10"), ('"#ff0000"', '"#0000ff"')], ids=["the handler", "the body"])
+def test_a_press_queued_before_a_save_reaches_nothing_of_the_new_version(tmp_path, edit):
+    page = Saved(tmp_path, CLICKED)
+    page.live.session.pointer(5, 5, True)
+    page.step()
+    assert page.log == ["body"]
+    page.live.session.pointer(5, 5, False)
+    page.save(edit)
+    page.step(2)
+    assert [each for each in page.log if each != "body"] == []
+    click(page)
+    page.step()
+    assert len(page.log) == 1
+
+
+HOVERED = """
+    @sketch(size=(40, 40), fps=10)
+    def page():
+        hovered = signal(False)
+
+        @use_frame
+        def look(frame):
+            note(hovered())
+
+        return box(box(width=20, height=20, margin_left=0, background="#ff0000",
+                       on_pointer_enter=lambda: hovered.set(True), on_pointer_leave=lambda: hovered.set(False)))
+    """
+
+
+def test_what_was_under_the_pointer_and_is_moved_from_there_by_a_save_is_left(tmp_path):
+    page = Saved(tmp_path, HOVERED)
+    page.live.session.pointer(5, 5)
+    page.step()
+    assert page.log == [False, True]
+    page.save(("margin_left=0", "margin_left=18"))
+    assert page.step(3).log == [False] * 3
+    page.live.session.pointer(30, 5)
+    assert page.step().log == [True]
+    # What is there still is come over again.
+    page.save(('"#ff0000"', '"#0000ff"'))
+    assert page.step(3).log[-1] is True and page.reports == []
+
+
+@pytest.mark.parametrize("edit", [("hovered.set(False)", "hovered.set(0)"), ('"#ff0000"', '"#0000ff"')], ids=["the handler", "the body"])
+@pytest.mark.parametrize("gone", [{"x": 30, "y": 30}, {"x": 5, "y": 5, "inside": False}], ids=["moved", "left the window"])
+def test_a_pointer_that_went_away_as_the_sketch_was_saved_is_over_nothing_after(tmp_path, edit, gone):
+    page = Saved(tmp_path, HOVERED)
+    page.live.session.pointer(5, 5)
+    page.step()
+    page.live.session.pointer(**gone)
+    page.save(edit)
+    assert not page.step(3).log[-1]
+
+
+def test_a_version_put_back_has_the_pointer_over_what_it_was_over(tmp_path):
+    page = Saved(tmp_path, HOVERED)
+    page.live.session.pointer(5, 5)
+    page.step()
+    page.save(("width=20,", "width=nothing,"))
+    assert "NameError" in page.reports[-1]
+    page.log
+    assert page.step(2).log == [True, True]
+    page.live.session.pointer(30, 30)
+    assert page.step().log == [False]
+
+
+def test_a_handler_that_raises_is_reported_once_while_the_sketch_is_shown_going_on(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(40, 40), fps=10)
+        def page():
+            def fail():
+                raise ValueError("no such piece")
+
+            @use_frame
+            def look(frame):
+                note(frame.pointer.x)
+
+            return box(on_pointer_move=fail, background="#ff0000", rotate=use_time())
+        """)
+    page.log
+    for x in (3, 4, 5):
+        page.live.session.pointer(x, 5)
+        assert page.live.step(0.1) is not None and "no such piece" in page.live.error
+    report, = page.reports
+    assert report.startswith("calling a handler failed") and "on_pointer_move" in report
+    assert page.log == [3, 4, 5]
+    page.step()
+    assert page.live.error is None
+
+
+def test_a_drag_goes_on_where_the_body_ran_again_while_the_button_was_held(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(40, 40), fps=10)
+        def page():
+            def move(event):
+                if event.pressed and not event.has_pointer_capture():
+                    event.set_pointer_capture()
+                note(event.x)
+
+            return box(box(width=20, height=20, background="#ff0000", on_pointer_move=move))
+        """)
+    page.live.session.pointer(5, 5, True)
+    page.step()
+    page.save(('"#ff0000"', '"#0000ff"'))
+    page.step()
+    page.log
+    for x, held in ((6, None), (30, None), (31, False), (32, None)):
+        page.live.session.pointer(x, 5, held)
+        page.step()
+        if x == 6:
+            page.save(("note(event.x)", "note(0 + event.x)"))
+    assert page.log == [6, 30, 31] and page.reports == []
+
+
+def click(page):
+    for pressed in (True, False):
+        page.live.session.pointer(5, 5, pressed)

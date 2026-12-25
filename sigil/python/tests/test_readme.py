@@ -130,3 +130,60 @@ def test_the_ring_a_layout_of_its_own_places_every_element_it_holds():
         assert (placed.place.width, placed.place.height) == (placed.settings.span,) * 2
     held = root.children[0].children[0]
     assert held.place == held.place._replace(x=0, y=0, width=60, height=60)
+
+
+def shown(name, *has):
+    """The program of the guide that has all of these in it, run, and what it calls ``name``."""
+    (where, source), = [(where, source) for where, source in programs() if all(each in source for each in has)]
+    return run(where, source)[name]
+
+
+def test_the_two_counters_of_the_guide_count_their_own_clicks():
+    from sigil.testing import mount
+
+    with mount(shown("page", "return box(counter(), counter(), stylesheet=SHEET")) as page:
+        first, second = page.find_all(selector=".button")
+        page.click(second)
+        page.click(second)
+        page.advance()
+        assert (page.words(first), page.words(second)) == ("0 clicks", "2 clicks")
+
+
+def test_the_note_of_the_guide_closes_by_a_click_that_goes_no_further():
+    from sigil.testing import mount
+
+    with mount(shown("page", "def note()", "event.stop_propagation()")) as page:
+        page.click(300, 150)
+        page.advance()
+        assert page.find("opened at 300, 150")
+        page.click(page.find("Click to close"))
+        page.advance()
+        assert page.find_all("Click to close") == []
+
+
+def test_the_first_example_clicked_by_the_place_of_one_cube_finds_it_grown_and_the_other_not():
+    from sigil.testing import mount
+
+    with mount(shown("cubes", "def cube(x: float)")) as page:
+        left, right = page.find_all(selector="cuboid")
+        x, y, _ = page.find(selector="scene").project(right.position)
+        page.click(x, y)
+        page.advance()
+        assert (left.scale.x, right.scale.x) == (1, 1.5)
+        assert (left.material.color(), right.material.color()) == ("orange", "hotpink")
+        page.click(right)
+        page.pointer(0, 0)
+        page.advance()
+        assert (left.scale.x, right.scale.x) == (1, 1) and right.material.color() == "orange"
+
+
+def test_the_piece_of_the_guide_goes_as_far_as_it_is_dragged():
+    from sigil.testing import mount
+
+    with mount(shown("page", "def piece(left: float)")) as page:
+        one, other = page.children(page.children()[0])
+        for x, y, held in ((150, 150, True), (330, 160, True), (600, 20, True), (600, 20, False), (100, 100, False)):
+            page.pointer(x, y, held)
+            page.advance()
+        assert (one.translate_x, one.translate_y) == (450, -130)
+        assert (other.translate_x, other.translate_y) == (0, 0)

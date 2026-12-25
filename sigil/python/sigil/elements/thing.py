@@ -27,7 +27,7 @@ from sigil import io
 from sigil import text as typesetting
 from sigil._checked import numbers
 from sigil.signals import owner as owners
-from . import border, covering, element as elements, flowing, following, measuring, shorthand, style, stylesheet, transition, variable
+from . import border, covering, element as elements, flowing, following, handlers, measuring, shorthand, style, stylesheet, transition, variable
 from .clean import same
 from .element import Element
 from .held import held
@@ -57,6 +57,9 @@ _MEASURED = frozenset({"bounds", "shape", "place", "parent"})
 # state several.
 _JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
            | shorthand.JOINED | border.OUTLINE)
+_NO_STATES: frozenset[str] = frozenset()
+# Where functions run that are called once the thing may stand, and that may just have written what brings it.
+_RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 # What stands where nothing is stated.
 _ABSENT = object()
 
@@ -88,9 +91,17 @@ class Thing(Element):
 
     A thing stands in one place. Assigning to one that stands nowhere, not
     yet or no longer, shows nothing until it stands somewhere.
+
+    What is to be done when something happens to it is a function given by a
+    word of its own, ``on_click`` and those beside it, with the call or
+    assigned later. ``None`` takes it away, nothing is stated or painted for
+    another, and it is called with the :class:`~sigil.events.PointerEvent`,
+    or with nothing where it asks for nothing::
+
+        circle.on_click = lambda: count.set(count() + 1)
     """
 
-    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "__weakref__")
+    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "_states", "__weakref__")
 
     #: What it states, as the element a tree mounts, without what was assigned since.
     _element: Element
@@ -123,6 +134,8 @@ class Thing(Element):
             if name in Thing.__slots__ or name[:2] == "__":
                 raise AttributeError(f"'Thing' has no attribute '{name}'")
             return getattr(self._settled(), name)
+        if name in handlers.NAMES:
+            return (self._hears or {}).get(name)
         written = self._written
         if name in _GIVEN:
             return written[name] if name in written else getattr(self._element, name)
@@ -296,7 +309,7 @@ class Thing(Element):
 
         It is where it is on its way out too, unless it stands in another place already.
         """
-        if self._placed is None and owners._place is owners.FRAME and owners._owner.work.stand is not None:
+        if self._placed is None and owners._place in _RUNS_LATER and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
         placed = self._last if self._placed is None else self._placed
@@ -332,7 +345,10 @@ class Thing(Element):
                                "@use_frame, or give it a signal or a computed to follow")
         if place is owners.BODY:
             _give_functions((value,))
-        if name in _GIVEN:
+        if name in handlers.NAMES:
+            # It says nothing of what is seen, so no tree is told.
+            self._hears = {**(self._hears or {}), name: handlers.checked(name, value, self)}
+        elif name in _GIVEN:
             self._note(name, self._give(name, value))
         elif name in shorthand.NAMES and not following.holds(value):
             self._know(name, "assigned")
@@ -393,8 +409,11 @@ class Thing(Element):
         if name in typesetting.SPAN_STYLE:
             raise AttributeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it: a span "
                                  f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
-        near = get_close_matches(name, [*kind.declares, *LAYOUT, *style.INHERITED, *transition.NAMES, *_GIVEN], 1)
-        raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near[0]}'?" if near else
+        if (said := handlers.way(name)) is not None:
+            raise AttributeError(f"a {kind.name} declares no '{name}': {said}")
+        near = handlers.meant(name) or next(iter(get_close_matches(
+            name, [*kind.declares, *LAYOUT, *style.INHERITED, *transition.NAMES, *_GIVEN], 1)), None)
+        raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near}'?" if near else
                              ": what it takes is what it could be given where it is made"))
 
     def _taken(self, name: str, value: Any) -> Any:
@@ -504,7 +523,12 @@ def _stand(thing: Thing, element: Element) -> Element:
                     raise ValueError(f"{child!r} is given to {element!r}, and stands in another already: a thing "
                                      "stands in one place, so call its component again for another")
                 child._given = True
+    handlers.refused([name for name in element._settings if name not in LAYOUT], element.kind.name)
     thing._element, thing._written, thing._placed, thing._last, thing._given = element, {}, None, None, False
+    #: Each handler it was given, by its word.
+    thing._hears = element._hears
+    #: Of ``"hover"`` and ``"active"``, those that hold for it.
+    thing._states = _NO_STATES
     return thing
 
 
