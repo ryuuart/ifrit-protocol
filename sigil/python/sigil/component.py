@@ -20,7 +20,7 @@ from collections.abc import Callable
 from contextlib import suppress
 
 from sigil.arrange import Rectangle
-from sigil.elements.element import Element
+from sigil.elements.element import Element, check_answer
 from sigil.elements.observed import observe
 from sigil.elements.thing import Thing
 from sigil.elements.tree import Tree
@@ -47,6 +47,7 @@ class Component:
         #: What the body made, and what it gave to be called later.
         self.owner = owners.Owner(function.__name__, self._time)
         self.owner.work.stand, self.owner.work.rows = self._stand, self._bring_rows
+        self.owner.work.check = check_answer
         #: What hands on the values of a version before, where there was one, once the body has run.
         self.handing: Handing | None = None
         # What the body returned, once it has.
@@ -74,15 +75,17 @@ class Component:
     def _bring_up_first(self) -> None:
         """Runs the components of the rows there are from the start, with every value handed on before one is run."""
         work, handing, self.handing = self.owner.work, self.handing, None
-        if handing is None:
-            rows.bring_up(work)
-            return
-        handing.body(self.owner, self._function)
-        work.begin = handing.row
+        if handing is not None:
+            handing.body(self.owner, self._function)
+            work.begin = handing.row
         try:
             rows.bring_up(work)
         finally:
             work.begin = None
+        # A sketch does not start without a row it is to have from the start, but where the version before went on so.
+        failed = [each.error for each in self.failures() if handing is None or not handing.went_without(each)]
+        if failed:
+            raise rows.joined(failed)
 
     def turn(self) -> None:
         """Tells whatever follows the time what it is now, calls what is to be called in a frame, and has rows come and go.
@@ -113,6 +116,10 @@ class Component:
         """Has the rows just made stand in the tree, where they may be asked where they are, and calls what they gave to be called."""
         self._stand()
         frame.call(self.owner.work, self.context)
+
+    def failures(self) -> list[rows.Failure]:
+        """What keeps rows out that are listed now, while all the others go on, or a list from being shown as it is now."""
+        return rows.failures(self.owner.work)
 
     def _stand(self) -> None:
         """Has every element there is to be stand in its tree, and what is not to be let go, but in the middle of its work."""

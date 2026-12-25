@@ -40,6 +40,7 @@ from warnings import WarningMessage
 from . import _bound
 from ._checked import numbers
 from ._native import Image
+from ._reports import beside
 from .elements import Element, Placed
 from .elements.counts import Counts
 from .elements.kind import TEXT
@@ -83,7 +84,9 @@ class _Watched(Live):
 
     def _fail(self, doing: str) -> None:
         super()._fail(doing)
-        self.problem = sys.exception()
+        problem = sys.exception()
+        assert problem is not None, "an exception is being handled"
+        self.problem = problem if self.problem is None else beside(self.problem, [problem])
 
 
 class Mounted(Generic[Found]):
@@ -94,7 +97,8 @@ class Mounted(Generic[Found]):
 
     An error of the component's own, raised in a function under
     :func:`~sigil.use_frame`, in a drawing or in a row that comes, is raised
-    by the call of a method here that led to it, as it is.
+    by the call of a method here that led to it, as it is. That of a row is
+    raised once, and the frame it was raised in is drawn with the others.
     """
 
     #: The warnings raised since the component was mounted, those of its body the first, whoever raised them: the

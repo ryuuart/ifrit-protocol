@@ -32,6 +32,7 @@ from ._native import Image
 from ._reports import told
 from ._saving import Save, goes_on
 from .session import Drawn, Session
+from .signals.rows import Failure, joined, newly
 from .sketch import Sketch, _from_namespace
 
 __all__ = ["CATCH_UP", "Live", "Playback", "run"]
@@ -95,6 +96,9 @@ class Live:
         self._outgoing: Session | None = None
         # The version that took up the values of the one before and has not drawn yet, to begin anew where it cannot.
         self._took: Sketch | None = None
+        # What keeps rows of the running function out, and the same as an error says it.
+        self._failures: list[Failure] = []
+        self._without: str | None = None
         # Whether the error is of a version that was put back: it stands
         # while the code before it draws, until another version is taken.
         self._rejected = False
@@ -150,6 +154,8 @@ class Live:
 
         self._undo = revert
         self._taken()
+        # What it started without, the one before was without as well, and it was told of there.
+        self._take_failures()
 
     def _settle(self) -> None:
         """Holds on to the version that runs: nothing of the one before it is needed any more.
@@ -392,7 +398,11 @@ class Live:
         self._dirty = False
         try:
             frame = self.session._next(self.playback.time, self.pixel_ratio, self._owed)
+            added = self._take_failures()
+            if added:
+                self._tell(added)
             if frame is None:
+                self._is_well()
                 # The last frame stands, and where something in that stands in for a picture on its way, it is looked for.
                 self._dirty = self.drawn is not None and self.drawn._behind
                 return None
@@ -416,6 +426,8 @@ class Live:
             if self._put_back():
                 self._rejected = True
                 self._dirty = True
+            # What the error is of may have said them too, and they are told once.
+            self._take_failures()
             self._owed = True
             return None
         self._owed = False
@@ -424,9 +436,34 @@ class Live:
         self.session._running = True
         if self.drawn._behind:
             self._dirty = True
-        if self.error is not None and not self._rejected and not self.error.startswith("reading"):
-            self.error = None
+        self._is_well()
         return self.drawn
+
+    def _is_well(self) -> None:
+        """Lets go of the error of a frame before this one, but for what keeps rows out, which stands for as long as it does."""
+        if not self._rejected and (self.error is None or not self.error.startswith("reading")):
+            self.error = self._without
+
+    def _take_failures(self) -> list[Failure]:
+        """Takes what keeps rows of the running function out now, and answers what of it is new."""
+        before, self._failures = self._failures, self.session._failures()
+        added = newly(self._failures, {each.said for each in before})
+        if added or len(self._failures) != len(before):
+            self._without = (f"making a row failed:\n{told(joined([each.error for each in self._failures]))}"
+                             if self._failures else None)
+        return added
+
+    def _tell(self, added: list[Failure]) -> None:
+        """Reports what has come to keep rows out, or raises it where a version has not drawn yet, which then is not taken."""
+        problem = joined([each.error for each in added])
+        if self._undo is not None or self._patches:
+            raise problem
+        stands = self.error
+        try:
+            raise problem
+        except Exception:
+            self._fail("making a row")
+        self.error = stands
 
     def status(self) -> dict:
         width, height = self.session.settings.size

@@ -247,7 +247,7 @@ def test_a_word_that_an_error_only_quotes_is_not_blamed(tmp_path):
 
 
 @pytest.mark.parametrize("items, said", [
-    ("['a', 'a']", "ValueError: two items are equal, 'a'"), ("[['a']]", "TypeError: ['a'] cannot be hashed"),
+    ("['a', ['a']]", "TypeError: ['a'] cannot be hashed"), ("'aa'", "TypeError: each takes a collection of items, not 'aa'"),
     ("{'a', 'b'}", "TypeError: each takes a collection of items, not {'a', 'b'}"),
     ("max", "TypeError: each takes a collection of items, not <built-in function max>")])
 def test_what_is_wrong_with_a_list_names_the_line_of_its_each_at_the_start_and_later(tmp_path, items, said):
@@ -341,13 +341,13 @@ def test_two_lists_that_are_wrong_in_one_frame_each_name_their_line(tmp_path):
     told = Told(tmp_path, """
         @sketch
         def page():
-            names = signal(["a", "a"])
+            names = signal(["a", ["a"]])
             return box(
                 each(names, text),  #1
                 each(computed(lambda: [*names(), "b"]), text),  #2
             )
     """)
-    assert told.names((1, "page"), (2, "page")) and told.text.count("two items are equal") == 2, told.text
+    assert told.names((1, "page"), (2, "page")) and told.text.count("['a'] cannot be hashed") == 2, told.text
 
 
 def test_a_thing_of_a_row_names_the_list_that_the_row_is_of(tmp_path):

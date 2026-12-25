@@ -10,7 +10,9 @@ import pytest
 from sigil import Graphics, Session, kit, on_cleanup, sketch, use_frame, use_time
 from sigil import world as space
 from sigil.elements import box, linear_gradient, row, text
+from sigil.live import Live
 from sigil.signals import computed, each, signal, when
+from sigil.testing import mount
 from sigil.world.values import _turned
 from sigil.world import (
     Body, Group, Object, Scene, World, camera, cuboid, cylinder, directional_light, environment, fit_camera, group,
@@ -786,6 +788,23 @@ def refused(body, error, match):
         standing(body).frame()
 
 
+@pytest.mark.parametrize("wrong, says", [(lambda ball: text("bad"), "an element is beside a scene and not in it"),
+                                         (lambda ball: [ball, ball], "is twice in scene")])
+def test_a_list_of_a_scene_that_cannot_be_shown_is_told_of_for_as_long_as_that_has_the_one_before(wrong, says):
+    names, reports = signal(["a"]), []
+    page = lambda: scene(each(names, lambda name: wrong(sphere(1)) if name == "bad" else sphere(1, key=name)), camera())
+    live = Live(sketch=sketch(size=(SIZE, SIZE), fps=10)(page), report=reports.append)
+    live.step(0.1)
+    names.set(["a", "bad"])
+    for _ in range(10):
+        live.step(0.1)
+        assert says in live.error and len(reports) == 1
+    names.set(["a", "c"])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
 def test_what_cannot_be_is_refused_where_it_is_written_with_what_to_write():
     refused(lambda: sphere(1), TypeError, r"returns the one element .* not sphere\(\): .*stand in a scene, scene\(\.\.\.\)")
     refused(lambda: box(sphere(1)), TypeError, r"not sphere\(\): .*stand in a scene, scene\(\.\.\.\)")
@@ -798,7 +817,7 @@ def test_what_cannot_be_is_refused_where_it_is_written_with_what_to_write():
         yield directional_light()
 
     refused(lambda: scene(each(signal([1]), one_by_one)), TypeError,
-            r"scene\(\.\.\.\) was answered <generator .*: return a list of the things, and do not yield them")
+            r"a component answered <generator .*: return a list of the things, and do not yield them")
     refused(lambda: scene(sphere(1, material="red")), TypeError, r"give material=material\(color=\.\.\.\)")
     refused(lambda: scene(environment=Graphics(4, 2), ambient_intensity=5), ValueError, "drop ambient_intensity")
     refused(lambda: scene(tonemap="film"), ValueError, "'film' is not a tonemap")
@@ -954,6 +973,88 @@ def lamps(told, around=()):
         carried = _turned(tuple(part * each.scale for part in place), quaternion(*each.rotation))
         place = tuple(part + by for part, by in zip(carried, each.place))
     return [point_light(place, color=told.color, intensity=40_000)]
+
+
+def test_a_group_that_opens_and_closes_holds_the_same_bodies_again_with_what_was_assigned_meanwhile(needs_device):
+    is_open, made = signal(True), []
+
+    def fold(*things):
+        return group(when(is_open, lambda: group(*things, position=(0.5, 0, 0))))
+
+    around = lambda: (directional_light((-1, -2, -1.5)), camera((0, 0, 8)))
+
+    def page():
+        made.extend(shape(kind, material=material("#c33", roughness=0.5)) for kind in ("ball", "block"))
+        return scene(fold(*made), *around(), background="#556")
+
+    session = standing(page)
+    session.frame()
+    for turn in (1, 2):
+        is_open.set(False)
+        assert alike(drawn(session), afresh(*around(), background="#556"), 3)
+        made[1].position = (turn, 1, 0)
+        is_open.set(True)
+        expected = afresh(group([shape("ball", material=material("#c33", roughness=0.5)),
+                                 shape("block", material=material("#c33", roughness=0.5), position=(turn, 1, 0))],
+                                position=(0.5, 0, 0)), *around(), background="#556")
+        assert alike(drawn(session), expected, 3)
+
+
+def test_a_group_that_opens_before_another_with_its_body_shuts_holds_that_in_the_frame_it_does():
+    first, second = signal(True), signal(False)
+
+    def page():
+        ball = sphere(1, key="ball")
+        return scene(*(when(is_open, lambda key=key: group(ball, key=key))
+                       for is_open, key in ((first, "one"), (second, "other"))))
+
+    with mount(page, size=(SIZE, SIZE), fps=10) as mounted:
+        second.set(True)
+        with pytest.raises(ValueError, match="stands in another already"):
+            mounted.advance()
+        mounted.advance()
+        assert mounted.children(mounted.find(key="one")) == [mounted.find(key="ball")] and not mounted.find_all(key="other")
+        first.set(False)
+        mounted.advance()
+        assert mounted.children(mounted.find(key="other")) == [mounted.find(key="ball")] and not mounted.find_all(key="one")
+
+
+def test_a_row_whose_body_stands_in_another_group_is_told_of_until_it_has_that():
+    first, second = signal(True), signal(False)
+
+    def page():
+        ball = sphere(1, key="ball")
+        return scene(*(group(when(is_open, lambda: ball), key=key) for is_open, key in ((first, "one"), (second, "other"))))
+
+    with mount(page, size=(SIZE, SIZE), fps=10) as mounted:
+        second.set(True)
+        with pytest.raises(ValueError, match=r"comes into group\(.*stands in another already"):
+            mounted.advance()
+        for _ in range(10):
+            mounted.advance()
+            assert "stands in another already" in mounted._live.error and "raised for the row of when(" in mounted._live.error
+        first.set(False)
+        mounted.advance()
+        mounted.advance()
+        assert mounted.children(mounted.find(key="other")) == [mounted.find(key="ball")] and mounted._live.error is None
+
+
+def test_equal_items_are_bodies_of_their_own_in_a_scene(needs_device):
+    colors, made = signal(["#c33", "#36c", "#c33"]), []
+
+    def ball(color):
+        made.append(color)
+        return shape("ball", material=material(color, roughness=0.5), position=(2 * len(made) - 4, 0, 0))
+
+    around = lambda: (directional_light((-1, -2, -1.5)), camera((0, 0, 8)))
+    session = standing(lambda: scene(each(colors, ball), *around(), background="#556"))
+    session.frame()
+    for listed, places in ((["#36c", "#c33"], (0, 2)), (["#c33", "#36c"], (2, 0))):
+        colors.set(listed)
+        session.frame()
+        expected = afresh(*(shape("ball", material=material(color, roughness=0.5), position=(place, 0, 0))
+                            for color, place in zip(listed, places)), *around(), background="#556")
+        assert alike(drawn(session), expected, 3) and len(made) == 3
 
 
 @pytest.mark.filterwarnings("ignore:.*followed a signal")

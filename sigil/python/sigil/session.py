@@ -29,11 +29,12 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sigil.signals import owner as owners
+from sigil.signals.rows import Failure, joined, newly
 from . import _files, _native
 from . import compositor as composition
 from ._device import device, forget, has_device
 from ._handing import Handing
-from ._reports import begins, blame
+from ._reports import begins, blame, told, warn
 from .clock import Clock
 from .component import Component
 from .compositor import is_maker
@@ -337,6 +338,8 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        # What kept rows of a function out in the last frame, as was warned of.
+        self._failed: list[Failure] = []
         # The pixels a unit its last frame was drawn at, live on the
         # graphics device; ``None`` when it was drawn otherwise.
         self._live: float | None = None
@@ -438,6 +441,7 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        self._failed = []
         self._live = None
         self._running = False
         # A sketch whose tree calls back into it is in a cycle with its context, which only the collector undoes,
@@ -479,6 +483,9 @@ class Session:
         ``pixel_ratio`` is the pixels a unit the frame is to be drawn at, the
         sketch's own when left out: it draws at any, and what in it is
         made of pixels lands on whole ones at that.
+
+        A row of a list whose component raises is left out of the frame, and
+        is warned of once, at the line that raised.
         """
         return self._frame(time, self._live, pixel_ratio, waits=self._waits())
 
@@ -521,10 +528,28 @@ class Session:
         return self._exact or self._live is None and not self._running
 
     def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None, waits: bool) -> ComposedFrame:
-        self._turn(time)
-        composed = self._compose(live, pixel_ratio, waits)
-        self._settle()
+        try:
+            self._turn(time)
+            composed = self._compose(live, pixel_ratio, waits)
+            self._settle()
+        except Exception:
+            # What is raised tells of what keeps a list from being shown, which then is not warned of too.
+            self._failed = self._failures()
+            raise
+        self._warn_of_failures()
         return composed
+
+    def _failures(self) -> list[Failure]:
+        """What keeps rows out of the lists of a function: a component that raised, or a list that was refused."""
+        return self.instance.failures() if self.instance is not None and self.sketch._is_function else []
+
+    def _warn_of_failures(self) -> None:
+        """Warns of what has come to keep rows out, at the line that the first of it was raised at."""
+        before, self._failed = self._failed, self._failures()
+        added = newly(self._failed, {each.said for each in before})
+        if added:
+            warn(f"making a row failed:\n{told(joined([each.error for each in added]))}\n"
+                 "The sketch goes on with the rows it has.", added[0].site)
 
     def _settle(self) -> None:
         """Ends what has left the picture, now that this is as it is."""

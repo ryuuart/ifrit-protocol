@@ -241,11 +241,13 @@ class _Holder:
     that it ends once they do not. The scene is at a ``depth`` of 0 and a
     group one deeper than what holds it. ``awaits`` are the things it is
     given too that stand elsewhere, each of which tells it once it has left
-    there. One that is ``closed`` holds and follows nothing any more.
+    there. ``refused`` are the lists and the rows whose things it could not
+    take, each of which is told so for as long as it is. One that is
+    ``closed`` holds and follows nothing any more.
     """
 
     __slots__ = ("stage", "given", "name", "site", "depth", "number", "things", "follows", "shown", "ordered", "awaits",
-                 "closed")
+                 "refused", "closed")
 
     def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, site: Site, depth: int = 0) -> None:
         self.stage, self.given, self.name, self.site, self.depth = stage, given, name, site, depth
@@ -257,31 +259,39 @@ class _Holder:
         #: The numbers in the order the engine has them.
         self.ordered: list[int] = []
         self.awaits: dict[SceneThing, None] = {}
+        self.refused: dict[Any, None] = {}
         self.closed = False
         self.tell()
 
     def tell(self) -> None:
         self.stage._lists[self] = None
 
-    def opened(self) -> dict[SceneThing, None]:
-        """The things it is to hold now, once every signal among what it was given is read."""
-        found: dict[SceneThing, None] = {}
+    def opened(self) -> dict[SceneThing, Any]:
+        """The things it is to hold now, once every signal among what it was given is read, each with the row it is of, if any."""
+        found: dict[SceneThing, Any] = {}
         rows: set[Any] = set()
         values: dict[Any, Any] = {}
+        self._refuse_none()
 
-        def take(things: Iterable[Any]) -> None:
+        def take(things: Iterable[Any], row: Any = None) -> None:
             for each in things:
                 if each.__class__ in following.FOLLOWED:
                     # Read here, so that one a list no longer has is not read again.
                     values[each] = self._value(each)
                     if is_row(each):
                         rows.add(each)
-                    take(gathered((values[each],), self.name, read=True))
+                    try:
+                        take(gathered((values[each],), self.name, read=True), each if is_row(each) else row)
+                    except Exception as problem:
+                        # The innermost alone is told.
+                        if not self.refused:
+                            self.refuse(each, problem)
+                        raise
                 elif each in found:
                     raise each._blamed(ValueError(f"{each!r} is twice in {self.name}: a thing stands in one place, so "
                                                   "call its component again for another"))
                 else:
-                    found[each] = None
+                    found[each] = row
 
         take(self.given)
         for source in [source for source in self.follows.watchers if source not in values]:
@@ -292,6 +302,17 @@ class _Holder:
             row._made.shown.add(self.number)
         self.shown = rows
         return found
+
+    def refuse(self, source: Any, problem: Exception) -> None:
+        """Tells a list or a row that things of it are not taken, which are taken or refused again as this is next opened."""
+        if source._made is not None and source._made.refuse is not None:
+            self.refused[source] = None
+            source._made.refuse((self.number, source), blame(problem, "made here", self.site))
+
+    def _refuse_none(self) -> None:
+        for source in self.refused:
+            source._made.refuse((self.number, source), None)
+        self.refused = {}
 
     def _value(self, source: Any) -> Any:
         watcher = self.follows.watchers.get(source)
@@ -314,6 +335,7 @@ class _Holder:
 
     def close(self) -> None:
         self.closed = True
+        self._refuse_none()
         self.wait({})
         self.follows.close()
         for row in self.shown:
@@ -444,7 +466,7 @@ class Stage:
         standing.close()
         self._settled = False
 
-    def _take(self, holder: _Holder, things: dict[SceneThing, None]) -> None:
+    def _take(self, holder: _Holder, things: dict[SceneThing, Any]) -> None:
         held: dict[SceneThing, _Standing] = {}
         elsewhere: dict[SceneThing, None] = {}
         for thing in things:
@@ -452,10 +474,13 @@ class Stage:
             if standing is None:
                 if thing._place is not None:
                     elsewhere[thing] = None
+                    problem = thing._blamed(ValueError(
+                        f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one place, so "
+                        "call its component again for another"))
                     if thing not in holder.awaits:
-                        self._problems.append(thing._blamed(ValueError(
-                            f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
-                            "place, so call its component again for another")))
+                        self._problems.append(problem)
+                    if things[thing] is not None:
+                        holder.refuse(things[thing], problem)
                     continue
                 standing = thing._place = _Standing(self, thing, holder.depth)
                 self._told[standing] = None
@@ -739,7 +764,7 @@ def _catch_up(stages: list[Stage]) -> None:
             here.append(stage)
     changed: dict[Stage, None] = {}
     while told := [holder for stage in here for holder in stage._lists]:
-        found: list[tuple[_Holder, dict[SceneThing, None]]] = []
+        found: list[tuple[_Holder, dict[SceneThing, Any]]] = []
         # What goes from anywhere goes first, so that it may come anywhere else. The outermost are asked before those in
         # them, since one in a group that goes is closed with it and is not to be asked or filled.
         for holder in sorted(told, key=lambda holder: holder.depth):

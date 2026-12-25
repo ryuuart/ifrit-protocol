@@ -1,14 +1,17 @@
 """The rows of a list and of a condition in a body: when a component runs, and when what it made rests and ends."""
 
+import functools
 import gc
 import random
 import weakref
 
 import pytest
 
-from sigil import on_cleanup, use_frame, use_time
-from sigil.elements import box, canvas, column, text
-from sigil.signals import computed, each, signal, when
+from sigil import on_cleanup, sketch, use_frame, use_time
+from sigil.elements import box, canvas, column, row, text
+from sigil.live import Live
+from sigil.session import Session
+from sigil.signals import Readable, computed, each, signal, when
 from sigil.testing import mount
 
 RED, BLACK = (255, 0, 0, 255), (0, 0, 0, 255)
@@ -509,6 +512,329 @@ def test_what_a_row_made_is_let_go_once_the_row_has_ended():
         assert made["a"]() is None and made["b"]() is not None
 
 
+# -- the place of a row ----------------------------------------------------------------------
+
+
+def test_a_component_that_takes_two_is_handed_its_place_and_a_new_order_tells_only_the_rows_that_moved():
+    names, ran, told = signal([*"abcd"]), [], []
+
+    def placed(name, place):
+        ran.append((name, place.peek()))
+
+        def where():
+            told.append((name, place()))
+            return f"{name}{place()}"
+        return text(computed(where))
+
+    with listed(names, placed) as mounted:
+        page, = mounted.children()
+        assert ran == [("a", 0), ("b", 1), ("c", 2), ("d", 3)] and mounted.words(page) == "a0 b1 c2 d3"
+        told.clear()
+        names.set([*"acbd"])
+        mounted.advance()
+        assert sorted(told) == [("b", 2), ("c", 1)] and mounted.words(page) == "a0 c1 b2 d3" and len(ran) == 4
+        told.clear()
+        names.set([*"acbdx"])
+        mounted.advance()
+        assert told == [("x", 4)] == ran[4:]
+        names.set([*"cbdx"])
+        mounted.advance()
+        assert mounted.words(page) == "c0 b1 d2 x3" and len(ran) == 5
+
+
+def test_the_place_of_equal_items_is_that_of_each():
+    letters = signal([*"hello"])
+    with listed(letters, lambda name, place: text(name, computed(lambda: str(place())))) as mounted:
+        letters.set([*"helo"])
+        mounted.advance()
+        assert mounted.words(mounted.children()[0]) == "h0 e1 l2 o3"
+
+
+def test_a_row_on_its_way_out_keeps_the_place_it_had_and_is_told_another_as_it_comes_back():
+    names = signal([*"abc"])
+
+    def placed(name, place):
+        return box(key=name, height=4, translate_x=computed(lambda: 10 * place()), **LEAVING)
+
+    with listed(names, placed) as mounted:
+        gone = mounted.find(key="b")
+        names.set([*"xyc"])
+        mounted.advance(2)
+        assert gone in mounted.leaving() and gone.bounds[0] == 10
+        names.set([*"xycb"])
+        mounted.advance()
+        assert mounted.leaving() and gone not in mounted.leaving() and gone.bounds[0] == 30
+
+
+def test_a_place_is_read_as_any_live_value_is_and_is_not_written():
+    names, read = signal([*"ab"]), []
+
+    def placed(name, place):
+        assert isinstance(place, Readable) and not hasattr(place, "set")
+
+        @use_frame
+        def look(frame):
+            read.append((name, place()))
+        return text(name, " at ", place)
+
+    with listed(names, placed) as mounted:
+        page, = mounted.children()
+        assert mounted.words(page) == "a at 0 b at 1"
+        read.clear()
+        names.set([*"ba"])
+        mounted.advance()
+        # A frame function runs before the lists are brought up, and so has the place of before.
+        assert read == [("a", 0), ("b", 1)] and mounted.words(page) == "b at 0 a at 1"
+        read.clear()
+        mounted.advance()
+        assert read == [("a", 1), ("b", 0)]
+
+
+def test_a_component_with_a_default_second_argument_or_only_one_is_handed_the_item_alone():
+    class Track:
+        def __init__(self, name):
+            self.name = name
+
+        def shown(self, note):
+            return text(f"{note}{self.name}")
+
+    handed = []
+
+    def note(*given):
+        handed.append(given)
+        return box()
+
+    def page():
+        return column(each(["a"], lambda name, height=20: note(name, height)), each(["b"], note), each(["c"], Track("!").shown),
+                      each(["d"], lambda name, *, height=1: note(name, height)), each(["e"], lambda name, *rest: note(name, rest)),
+                      each([1], text), each([], lambda name, place: box(), fallback=lambda: note("none")))
+
+    with mount(page, **SMALL):
+        assert handed == [("a", 20), ("b",), ("d", 1), ("e", ()), ("none",)]
+
+
+def test_a_decorator_round_a_component_hands_its_place_on_where_it_says_what_that_takes():
+    def framed(component):
+        @functools.wraps(component)
+        def shown(*given):
+            return box(component(*given))
+        return shown
+
+    def unsaid(component):
+        return lambda *given: box(component(*given))
+
+    def star(name, place):
+        return text(name, computed(lambda: str(place())))
+
+    names = signal(["a", "b"])
+    with listed(names, framed(star)) as mounted:
+        names.set(["b", "a"])
+        mounted.advance()
+        assert mounted.words() == "b0 a1"
+    with pytest.raises(TypeError, match="missing 1 required positional argument: 'place'"), listed(names, unsaid(star)):
+        pass
+
+
+# -- equal items ---------------------------------------------------------------------------
+
+
+def numbered(ran):
+    """A component whose rows are told apart: each is a thing of its own number, which it notes with its item and as it ends."""
+    def component(name):
+        number = len(ran)
+        ran.append((name, "is there"))
+        on_cleanup(lambda: ran.__setitem__(number, (name, "ended")))
+        return text(name, key=str(number))
+    return component
+
+
+def numbers(mounted):
+    page, = mounted.children()
+    return [int(row.key) for row in mounted.children(page)]
+
+
+def test_each_of_several_equal_items_is_a_row_of_its_own_and_one_that_goes_ends_one_row():
+    letters, ran = signal([*"hello"]), []
+    with listed(letters, numbered(ran)) as mounted:
+        assert numbers(mounted) == [0, 1, 2, 3, 4] and [name for name, _ in ran] == [*"hello"]
+        letters.set([*"helo"])
+        mounted.advance()
+        assert numbers(mounted) == [0, 1, 2, 4] and [name for name, how in ran if how == "ended"] == ["l"]
+        letters.set([*"olleh"])
+        mounted.advance()
+        assert numbers(mounted) == [4, 2, 5, 1, 0] and len(ran) == 6
+
+
+@pytest.mark.parametrize("before, after, kept", [
+    # What the list begins and ends with stays by its place.
+    ("aba", "abba", [0, 1, None, 2]), ("aa", "aaa", [0, 1, None]), ("ab", "bab", [None, 0, 1]),
+    # A list that has only lost some keeps the rest in their order, so the first of two equal ones that goes is the one that ends.
+    ("aba", "ba", [1, 2]), ("aba", "ab", [0, 1]), ("abcabc", "bcab", [1, 2, 3, 4]), ("abab", "bb", [1, 3]),
+    # Any other pairs equal ones in the order they occur.
+    ("aab", "baa", [2, 0, 1]), ("abba", "baab", [1, 0, 3, 2]), ("aabc", "caa", [3, 0, 1]), ("aab", "ccc", [None] * 3),
+])
+def test_which_of_several_equal_rows_an_item_keeps_is_as_solid_has_it(before, after, kept):
+    letters, ran = signal([*before]), []
+    with listed(letters, numbered(ran)) as mounted:
+        letters.set([*after])
+        mounted.advance()
+        assert [number if number < len(before) else None for number in numbers(mounted)] == kept
+        assert [number for number, (_, how) in enumerate(ran) if how == "ended"] == [
+            number for number in range(len(before)) if number not in kept]
+
+
+class OfItsKind:
+    """An item that is compared with none but its kind."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __eq__(self, other):
+        return self.name == other.name
+
+    def __hash__(self):
+        return hash(self.name)
+
+
+class ByItself:
+    """An item that is known by itself, whose == answers no truth value."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __eq__(self, other):
+        class Several:
+            def __bool__(self):
+                raise ValueError("the truth value of several is ambiguous")
+        return Several()
+
+    __hash__ = object.__hash__
+
+
+@pytest.mark.parametrize("items", [(OfItsKind("a"), None), (ByItself("a"), ByItself("b")), (OfItsKind("a"), "b", 3)])
+def test_items_are_asked_whether_they_are_equal_only_where_their_hashes_are_as_the_keys_of_a_dict_are(items):
+    names, ran = signal([*items]), []
+
+    def component(item):
+        ran.append(item)
+        return box(key=getattr(item, "name", item))
+
+    with listed(names, component) as mounted:
+        page, = mounted.children()
+        for order in (items[::-1], items, items[1:], items[::-1]):
+            names.set([*order])
+            mounted.advance()
+            assert [row.key for row in mounted.children(page)] == [getattr(item, "name", item) for item in order]
+        assert len(ran) == len(items) + 1
+
+
+def test_an_equal_item_that_is_new_takes_the_first_row_of_it_that_is_on_its_way_out_and_never_one_that_stays():
+    names, told = signal([*"aab"]), []
+
+    def square(name):
+        told.append(name)
+        return box(key=f"{name}{len(told)}", width=10, height=10, **LEAVING)
+
+    with listed(names, square) as mounted:
+        first, second = mounted.find(key="a1"), mounted.find(key="a2")
+        names.set(["b"])
+        mounted.advance(2)
+        assert mounted.leaving() == [first, second]
+        names.set([*"ba"])
+        mounted.advance(2)
+        assert mounted.leaving() == [second] and first in mounted.children(mounted.children()[0])
+        # The one that stays is not taken from its place by another that comes.
+        names.set([*"baa"])
+        mounted.advance()
+        names.set([*"baaa"])
+        mounted.advance(12)
+        assert [thing.key for thing in mounted.children(mounted.children()[0])] == ["b3", "a1", "a2", "a4"]
+
+
+def test_a_live_value_of_one_of_two_equal_rows_rests_from_the_change_that_leaves_that_one_out():
+    letters, asked = signal([*"aba"]), []
+
+    def letter(name):
+        number = len(asked)
+        asked.append(0)
+
+        def look():
+            letters()
+            asked[number] += 1
+            return name
+        return text(computed(look), key=str(number), **LEAVING)
+
+    with listed(letters, letter) as mounted:
+        asked[:] = [0, 0, 0]
+        letters.set([*"ba"])
+        mounted.advance()
+        assert asked == [0, 1, 1] and [thing.key for thing in mounted.leaving()] == ["0"]
+
+
+# -- the list that is empty -------------------------------------------------------------------
+
+
+def nobody(told, **declared):
+    """A fallback that notes when its body runs, when its frame function does and when it ends."""
+    def fallback():
+        return noting(told, **declared)("nobody")
+    return fallback
+
+
+@pytest.mark.parametrize("empty", [[], None, {}, ()])
+def test_the_fallback_of_a_list_is_there_while_that_is_empty_and_its_body_runs_each_time_it_comes_to_be(empty):
+    names, told = signal(empty), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told))), **SMALL) as mounted:
+        assert told == [("made", "nobody"), ("nobody", 0, 0)] and mounted.find(key="nobody")
+        told.clear()
+        names.set(["a"])
+        mounted.advance()
+        assert told == [("made", "a"), ("a", 0.1, 0), ("ended", "nobody")] and not mounted.find_all(key="nobody")
+        told.clear()
+        names.set(["a", "b"])
+        mounted.advance()
+        assert not [what for what in told if what[1] == "nobody"]
+        names.set(empty)
+        told.clear()
+        mounted.advance()
+        assert told == [("made", "nobody"), ("nobody", 0.3, 0), ("ended", "a"), ("ended", "b")]
+
+
+def test_a_fallback_leaves_with_its_ending_style_beside_the_first_row_and_its_cleanup_runs_as_it_has_gone():
+    names, told = signal([]), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told, **LEAVING))), **SMALL) as mounted:
+        gone = mounted.find(key="nobody")
+        names.set(["a"])
+        mounted.advance(5)
+        assert mounted.find(key="a") and mounted.leaving() == [gone] and ("ended", "nobody") not in told
+        assert [what for what in told if what[0] == "nobody"] == [("nobody", 0, 0)]
+        mounted.advance(6)
+        assert told.count(("ended", "nobody")) == 1 and mounted.leaving() == []
+
+
+def test_a_list_emptied_while_its_fallback_still_leaves_has_the_same_one_back():
+    names, told = signal([]), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told, **LEAVING))), **SMALL) as mounted:
+        had = mounted.find(key="nobody")
+        names.set(["a"])
+        mounted.advance(3)
+        names.set([])
+        mounted.advance(12)
+        assert mounted.find(key="nobody") is had
+        assert told.count(("made", "nobody")) == 1 and ("ended", "nobody") not in told
+
+
+def test_a_list_that_is_refused_is_not_an_empty_one_and_brings_no_fallback():
+    names, told = signal(["a"]), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told))), **SMALL) as mounted:
+        for wrong in ([["a"]], 7):
+            names.set(wrong)
+            with pytest.raises(TypeError):
+                mounted.advance()
+        mounted.advance()
+        assert ("made", "nobody") not in told
+
+
 # -- a condition ------------------------------------------------------------------------------
 
 
@@ -550,36 +876,269 @@ def test_a_condition_that_turns_back_while_its_panel_leaves_shows_the_panel_it_h
         assert mounted.find(key="panel") is shown and ran == ["panel"]
 
 
+# -- a thing that is held again ------------------------------------------------------------------
+
+
+def fold(is_open, *children, **declared):
+    """A wrapper that shows what it is given while a signal is true."""
+    return box(when(is_open, lambda: box(*children, key="open", **declared)), key="fold")
+
+
+@pytest.mark.parametrize("declared", [{}, LEAVING])
+def test_a_wrapper_opened_closed_and_opened_again_shows_the_same_things_with_what_was_assigned_meanwhile(declared):
+    is_open, made, ran = signal(True), {}, []
+
+    def page():
+        for name in "ab":
+            made[name] = box(key=name, width=10, height=10, background="#ff0000")
+        use_frame(lambda frame: ran.append(1))
+        return column(fold(is_open, *made.values(), **declared), background="#000000")
+
+    with mount(page, pixel_ratio=1, **SMALL) as mounted:
+        for turn in range(1, 4):
+            is_open.set(False)
+            mounted.advance(12)
+            assert not mounted.find_all(key="a") and mounted.children(mounted.find(key="fold")) == []
+            made["b"].width = 10 * turn + 10
+            is_open.set(True)
+            mounted.advance(12)
+            assert mounted.children(mounted.find(key="open")) == [made["a"], made["b"]]
+            assert made["b"].bounds == (0, 10, 10 * turn + 10, 10) and mounted.image().pixel(10 * turn + 5, 15) == RED
+
+
+def test_what_is_in_a_wrapper_goes_on_and_a_list_among_it_is_up_to_date_as_it_opens():
+    is_open, names, told = signal(True), signal(["a"]), []
+    with mount(lambda: fold(is_open, each(names, noting(told)), text("words")), **SMALL) as mounted:
+        first = mounted.find(key="a")
+        is_open.set(False)
+        mounted.advance()
+        names.set(["b", "a"])
+        mounted.advance()
+        is_open.set(True)
+        mounted.advance()
+        inside, = mounted.children(mounted.find(key="fold"))
+        assert mounted.children(inside) == [mounted.find(key="b"), first, mounted.find("words")]
+        assert [what for what in told if what[0] in ("made", "ended")] == [("made", "a"), ("made", "b")]
+
+
+def test_a_list_given_to_a_shut_wrapper_has_rows_that_run_and_one_made_inside_the_condition_has_none_until_it_opens():
+    is_open, names, given, inside = signal(False), signal(["a"]), [], []
+
+    def page():
+        return row(fold(is_open, each(names, noting(given))), when(is_open, lambda: box(each(names, noting(inside)))))
+
+    with mount(page, **SMALL) as mounted:
+        names.set(["b"])
+        mounted.advance(2)
+        assert given == [("made", "a"), ("a", 0.0, 0.0), ("made", "b"), ("b", 0.1, 0.0), ("ended", "a"),
+                         ("b", 0.2, 0.1)] and not inside
+        for _ in range(2):
+            inside.clear()
+            is_open.set(True)
+            mounted.advance()
+            assert inside[0] == ("made", "b") and len(mounted.find_all(key="b")) == 2
+            is_open.set(False)
+            mounted.advance()
+            assert inside[-1] == ("ended", "b") and not mounted.find_all(key="b")
+        assert [what for what in given if "made" in what] == [("made", "a"), ("made", "b")]
+
+
+def test_the_two_sides_of_a_condition_may_hold_the_same_things_in_turn():
+    is_wide = signal(True)
+
+    def page():
+        made.extend(box(key=name, width=10, height=10) for name in "ab")
+        return box(when(is_wide, lambda: row(*made, key="wide"), fallback=lambda: column(*made, key="tall")))
+
+    made = []
+    with mount(page, **SMALL) as mounted:
+        for wide in (False, True, False, True):
+            is_wide.set(wide)
+            mounted.advance()
+            holder = mounted.find(key="wide" if wide else "tall")
+            assert mounted.children(holder) == made and made[1].bounds == ((10, 0, 10, 10) if wide else (0, 10, 10, 10))
+
+
+def test_a_side_on_its_way_out_is_seen_as_it_was_while_the_other_holds_its_things_and_has_them_again_as_it_turns_back():
+    is_wide, made = signal(True), []
+
+    def page():
+        made.append(box(key="a", width=10, height=10, background="#ff0000"))
+        return column(when(is_wide, lambda: row(*made, key="wide", **LEAVING),
+                           fallback=lambda: column(*made, key="tall", padding_left=30)), background="#000000")
+
+    with mount(page, pixel_ratio=1, **SMALL) as mounted:
+        wide = mounted.find(key="wide")
+        is_wide.set(False)
+        mounted.advance(2)
+        assert mounted.leaving() == [wide] and mounted.children(mounted.find(key="tall")) == made
+        assert 0 < mounted.image().pixel(5, 5)[0] < 255 and mounted.image().pixel(35, 15) == RED
+        is_wide.set(True)
+        mounted.advance(12)
+        assert mounted.find(key="wide") is wide and mounted.children(wide) == made and mounted.image().pixel(5, 5) == RED
+
+
+def test_two_wrappers_open_at_one_time_are_refused_the_same_thing_and_one_after_the_other_are_not():
+    which = signal("one")
+
+    def page():
+        shared = box(key="shared", width=10, height=10)
+        return box(*(box(when(computed(lambda name=name: which() in (name, "both")), lambda: box(shared)), key=name)
+                     for name in ("one", "other")))
+
+    with mount(page, **SMALL) as mounted:
+        for name in ("other", "one", "other"):
+            which.set(name)
+            mounted.advance()
+            inside, = mounted.children(mounted.find(key=name))
+            assert mounted.children(inside) == [mounted.find(key="shared")]
+        which.set("both")
+        with pytest.raises(ValueError, match="<box key='shared'.* is given to <box .*, and stands in another already.*call its component again"):
+            mounted.advance()
+        mounted.advance()
+        assert mounted.find(key="shared")
+
+
+@pytest.mark.parametrize("order", [["b", "a"], ["a", "b"]])
+def test_a_row_that_turns_back_has_its_things_still_and_a_new_one_of_the_same_change_is_refused_them(order):
+    names, made = signal(["a"]), []
+
+    def page():
+        made.append(box(key="shared", width=10, height=10))
+        return column(each(names, lambda name: box(*made, key=name, **LEAVING)), key="page")
+
+    with mount(page, **SMALL) as mounted:
+        first = mounted.find(key="a")
+        names.set([])
+        mounted.advance(2)
+        names.set(order)
+        with pytest.raises(ValueError, match="stands in another already"):
+            mounted.advance()
+        for _ in range(12):
+            mounted.advance()
+            assert mounted.children(mounted.find(key="page")) == [first] and mounted.children(first) == made
+            assert "row 'b' of each(" in mounted._live.error and "stands in another already" in mounted._live.error
+
+
+@pytest.mark.parametrize("declared", [{}, LEAVING])
+@pytest.mark.parametrize("sides", [("left", "right"), ("right", "left")])
+def test_a_row_refused_a_thing_another_holds_is_made_in_the_frame_that_lets_go_of_it(declared, sides):
+    lists, ran = {"left": signal(["card", "a"]), "right": signal(["b"])}, []
+
+    def page():
+        cards = {name: text(name) for name in ("card", "a", "b")}
+
+        def shown(name):
+            ran.append(name)
+            return box(cards[name], key=name, **declared)
+        return row(*(box(each(lists[side], shown), key=side) for side in sides))
+
+    with mount(page, **SMALL) as mounted:
+        for giving, taking in (("left", "right"), ("right", "left"), ("left", "right")):
+            lists[taking].set([*lists[taking](), "card"])
+            with pytest.raises(ValueError, match="stands in another already"):
+                mounted.advance()
+            mounted.advance(3)
+            assert "stands in another already" in mounted._live.error and mounted.find("card").bounds
+            ran.clear()
+            lists[giving].set([name for name in lists[giving]() if name != "card"])
+            mounted.advance()
+            held, = [holder for holder in mounted.children(mounted.find(key=taking)) if holder.key == "card"]
+            assert mounted.children(held) == [mounted.find("card")] and ran == ["card"]
+            # What let go of it has gone by then.
+            mounted.advance(12)
+            assert mounted._live.error is None
+
+
+def test_a_row_waits_for_a_thing_that_is_held_in_a_row_inside_another():
+    outer, inner, second = signal(["o"]), signal(["i"]), signal(False)
+
+    def page():
+        shared = box(key="shared", width=10, height=10)
+        return box(box(when(second, lambda: box(shared)), key="other"),
+                   each(outer, lambda _: box(each(inner, lambda _: box(shared)))))
+
+    for lets_go, comes_back in ((outer, ["o"]), (inner, ["i"])):
+        with mount(page, **SMALL) as mounted:
+            second.set(True)
+            with pytest.raises(ValueError, match="stands in another already"):
+                mounted.advance()
+            lets_go.set([])
+            mounted.advance()
+            inside, = mounted.children(mounted.find(key="other"))
+            assert mounted.children(inside) == [mounted.find(key="shared")]
+            second.set(False)
+            lets_go.set(comes_back)
+            mounted.advance()
+            assert mounted.find(key="shared") and not mounted.children(mounted.find(key="other"))
+
+
+def test_a_panel_that_turns_back_while_another_has_its_thing_is_named_until_it_has_that_again():
+    first, second = signal(True), signal(False)
+
+    def page():
+        shared = box(key="shared", width=10, height=10)
+        return row(*(box(when(is_open, lambda: box(shared, **LEAVING)), key=name)
+                     for is_open, name in ((first, "one"), (second, "other"))))
+
+    with mount(page, **SMALL) as mounted:
+        first.set(False)
+        second.set(True)
+        mounted.advance(2)
+        first.set(True)
+        with pytest.raises(ValueError, match="is shown in two places"):
+            mounted.advance()
+        for _ in range(10):
+            mounted.advance()
+            assert mounted.children(mounted.find(key="one")) == [] and mounted.children(mounted.find(key="other"))
+            assert "is shown in two places" in mounted._live.error and "raised for the row of when(" in mounted._live.error
+        second.set(False)
+        mounted.advance()
+        inside, = mounted.children(mounted.find(key="one"))
+        assert mounted.children(inside) == [mounted.find(key="shared")] and mounted._live.error is None
+
+
+def test_a_thing_whose_holder_failed_may_be_held_by_the_next():
+    wrong, names = [True], signal([])
+
+    def page():
+        shared = box(key="shared")
+
+        def holds(name):
+            held = box(shared)
+            if wrong.pop() if wrong else False:
+                raise ValueError("not this time")
+            return held
+        return box(each(names, holds))
+
+    with mount(page, **SMALL) as mounted:
+        names.set(["a"])
+        with pytest.raises(ValueError, match="not this time"):
+            mounted.advance()
+        names.set(["b"])
+        mounted.advance()
+        assert mounted.find(key="shared")
+
+
 # -- refused ------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("wrong, says, kept", [
-    (["a", "b", "a"], "two items are equal, 'a'", "ab"), (["b", "b"], "two items are equal, 'b'", "b"),
+    ([["b"], "a", "b", "a"], r"\['b'\] cannot be hashed", "ab"), (["b", ["b"], "b"], r"\['b'\] cannot be hashed", "b"),
     (["a", ["b"]], r"\['b'\] cannot be hashed", "a"), ("ab", "it is one text", "ab"),
-    (["bad", "b"], "no such row", "b"), (["c", "bad"], "no such row", ""),
 ])
 def test_a_list_that_is_refused_keeps_the_rows_it_still_lists_and_is_read_again_once_it_has_changed(wrong, says, kept):
     names, told = signal(["a", "b"]), []
-
-    def component(name):
-        shown = noting(told)(name)
-        if name == "bad":
-            raise ValueError("no such row")
-        return shown
-
-    with listed(names, component) as mounted:
+    with listed(names, noting(told)) as mounted:
         told.clear()
         names.set(wrong)
-        with pytest.raises((TypeError, ValueError), match=says) as raised:
+        with pytest.raises((TypeError, ValueError), match=says):
             mounted.advance()
-        if "bad" in wrong:
-            assert "row 'bad' of each(" in raised.value.__notes__[0]
-        # What was made for the list that was refused has ended, and the rows before it go on where it has their items.
-        made = [name for what, *name in told if what == "made"]
-        assert sorted(made) == sorted(name for what, *name in told if what == "ended")
+        # None is made, and the rows before it go on where it has their items.
+        assert told == [*((name, 0.1, 0.1) for name in kept), *(("ended", name) for name in "ab" if name not in kept)]
         told.clear()
         mounted.advance()
-        assert told == [*(("ended", name) for name in "ab" if name not in kept), *((name, 0.2, 0.1) for name in kept)]
+        assert told == [(name, 0.2, 0.1) for name in kept]
         told.clear()
         names.set(["b", "c"])
         mounted.advance()
@@ -588,7 +1147,7 @@ def test_a_list_that_is_refused_keeps_the_rows_it_still_lists_and_is_read_again_
 
 
 @pytest.mark.parametrize("after, says", [({"b": 2}, "the mistake in b"), ({"b": 2, "c": 2}, "the mistake in b"),
-                                         ({}, "two items are equal")])
+                                         ({}, "cannot be hashed")])
 def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_component_raises(after, says):
     data, more, asked = signal({"a": 1}), signal([]), []
 
@@ -606,8 +1165,8 @@ def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_co
     with listed(computed(lambda: [*data(), *more()]), component) as mounted:
         asked.clear()
         data.set(after)
-        more.set([] if after else ["c", "c"])
-        with pytest.raises(ValueError, match=says):
+        more.set([] if after else ["c", ["c"]])
+        with pytest.raises((ValueError, TypeError), match=says):
             mounted.advance()
         # Nothing more is raised, and the row that was there leaves as any does.
         mounted.advance()
@@ -616,7 +1175,257 @@ def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_co
         data.set({"a": 5})
         more.set([])
         mounted.advance()
-        assert mounted.find(key="a") and set(asked) == {"a"}
+        assert mounted.find(key="a") and "a" in asked
+
+
+# -- a row whose component raises ----------------------------------------------------------------
+
+
+def failing(ran, wrong=("bad",)):
+    """A component that notes what it is given and raises for some of it."""
+    def star(name, place):
+        ran.append(name)
+        if name in wrong:
+            raise ValueError(f"no star is called {name}")
+        return box(key=name, width=10, height=10, translate_x=computed(lambda: 10 * place()), background="#ff0000")
+    return star
+
+
+def test_a_row_whose_component_raises_keeps_no_other_out_and_is_named_with_its_line_for_as_long_as_it_is_listed():
+    names, ran, reports = signal(["a"]), [], []
+    star = failing(ran)
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, star), background="#000000")),
+                target="cpu", pixel_ratio=1, report=reports.append)
+    assert live.step(0.1) and live.error is None
+    names.set(["a", "bad", "c"])
+    picture = live.step(0.1)
+    assert picture is not None and [picture.image().pixel(x, y) for x, y in ((5, 5), (25, 15), (15, 15))] == [RED, RED, BLACK]
+    for _ in range(10):
+        live.step(0.1)
+    where = f'line {star.__code__.co_firstlineno + 3}, in star'
+    for said in (live.error, live.status()["error"], *reports):
+        assert "row 'bad' of each(" in said and "no star is called bad" in said and where in said and "/signals/" not in said
+    # It ran once, and is told once: the list has not changed.
+    assert len(reports) == 1 and ran == ["a", "bad", "c"]
+    names.set(["a", "c"])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
+@pytest.mark.parametrize("answer, says", [
+    (lambda: {"name": "bad"}, "a dict or a set holds nothing in an order"), (lambda: [text("bad"), text], "call it"),
+    (lambda: object(), "a child is an element, text or a list of them"),
+    (lambda: (text(letter) for letter in "bad"), "return a list of the things, and do not yield them"),
+])
+def test_a_row_that_answers_what_is_no_child_keeps_no_other_out_and_is_named_for_as_long_as_it_is_listed(answer, says):
+    names, told, reports = signal(["a"]), [], []
+
+    def star(name):
+        shown = noting(told)(name)
+        return answer() if name == "bad" else shown
+
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, star), key="page")), target="cpu",
+                report=reports.append)
+    live.step(0.1)
+    names.set(["a", "bad", "c"])
+    for _ in range(10):
+        live.step(0.1)
+        assert [row.key for row in live.session.context.tree.find("page").children] == ["a", "c"]
+        assert says in live.error and "answered by the component of row 'bad' of each(" in live.error
+        assert f"it is written here:\n  File \"{__file__}\", line {star.__code__.co_firstlineno}, in star\n" in live.error
+    assert len(reports) == 1 and says in reports[0] and ("ended", "bad") in told and "bad" not in {what[0] for what in told}
+    names.set(["a", "c"])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
+def test_a_list_kept_back_by_a_live_value_of_a_new_row_is_told_of_for_as_long_as_it_shows_the_one_before():
+    names, cities, reports = signal(["a"]), signal({"a": "Rome", "c": "Oslo"}), []
+    live = Live(sketch=sketch(size=(200, 90), fps=10)(
+        lambda: column(each(names, lambda name: text(computed(lambda: cities()[name]))), text(use_time()), key="page")),
+        target="cpu", report=reports.append)
+    live.step(0.1)
+    names.set(["a", "bad", "c"])
+    for _ in range(10):
+        live.step(0.1)
+        assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["Rome"]
+        assert "row 'bad' of each(" in live.error and "KeyError: 'bad'" in live.error and live.status()["error"] == live.error
+    assert len(reports) == 1
+    cities.set({**cities(), "bad": "Bergen"})
+    live.step(0.1)
+    assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["Rome", "Bergen", "Oslo"]
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
+def test_a_row_kept_out_since_its_thing_stands_elsewhere_is_told_of_until_it_has_that():
+    left, right = signal(["card"]), signal([])
+
+    def page():
+        cards = {"card": text("card")}
+        return row(box(each(left, cards.get), key="left"), box(each(right, cards.get), key="right"))
+
+    with mount(page, **SMALL) as mounted:
+        right.set(["card"])
+        with pytest.raises(ValueError, match="is shown in two places"):
+            mounted.advance()
+        for _ in range(10):
+            mounted.advance()
+            assert "is shown in two places" in mounted._live.error
+            assert "raised for row 'card' of each(Signal(['card']), get), which is left out" in mounted._live.error
+        left.set([])
+        mounted.advance()
+        assert mounted.children(mounted.find(key="right")) == [mounted.find("card")] and mounted._live.error is None
+
+
+def test_a_row_that_failed_is_tried_again_as_the_list_changes_and_told_of_again_only_where_it_says_another_thing():
+    names, ran, wrong, reports = signal([]), [], ["bad", "worse"], []
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, failing(ran, wrong)))),
+                target="cpu", report=reports.append)
+    live.step(0.1)
+    for listed_now, told in ((["bad"], 1), (["a", "bad"], 1), (["bad", "worse"], 2), (["worse"], 2), (["worse", "b"], 2)):
+        names.set(listed_now)
+        live.step(0.1)
+        assert len(reports) == told and [f"called {name}" in live.error for name in ("bad", "worse")] == [
+            name in listed_now for name in ("bad", "worse")], listed_now
+    assert "no star is called worse" in reports[1]
+    wrong.clear()
+    names.set(["worse", "c"])
+    live.step(0.1)
+    assert live.error is None and ran[-2:] == ["worse", "c"] and live.session.context.tree.find("worse")
+
+
+@pytest.mark.parametrize("wrong", [
+    lambda shared: 1 / 0, lambda shared: {}, lambda shared: box(shared), lambda shared: text(computed(lambda: {}["bad"])),
+])
+def test_a_list_that_goes_on_changing_beside_a_row_that_cannot_be_there_keeps_nothing_of_those_that_have_gone(wrong):
+    names, made = signal([]), []
+
+    class Kept:
+        pass
+
+    def page():
+        shared = text("shared")
+
+        def component(name):
+            kept = Kept()
+            made.append(weakref.ref(kept))
+            on_cleanup(lambda: kept)
+            return wrong(shared) if name == "bad" else text(name)
+        return column(box(shared), each(names, component))
+
+    with mount(page, **SMALL) as mounted:
+        for turn in range(12):
+            names.set(["bad", str(turn)])
+            try:
+                mounted.advance()
+            except Exception:
+                pass
+        assert mounted._live.error is not None
+        gc.collect()
+        assert len(made) > 12 and sum(kept() is not None for kept in made) <= 4
+
+
+def test_a_test_is_told_once_of_a_row_that_failed_and_goes_on_with_the_others():
+    names, ran = signal(["a"]), []
+    with listed(names, failing(ran, ("bad", "worse"))) as mounted:
+        names.set(["bad", "c", "worse"])
+        with pytest.raises(ValueError, match="no star is called bad") as raised:
+            mounted.advance()
+        assert raised.value.__notes__[0].startswith("raised by the component of row 'bad' of each(")
+        assert raised.value.__notes__[1].startswith("and ValueError: no star is called worse\nraised here:\n")
+        mounted.advance(10)
+        page, = mounted.children()
+        # Its place is kept for it.
+        assert [(row.key, row.bounds[0]) for row in mounted.children(page)] == [("c", 10)]
+
+
+def test_a_still_has_the_other_rows_and_warns_once_of_the_one_that_failed_at_its_line():
+    ran = []
+    star = failing(ran)
+
+    def page():
+        names = signal(["a"])
+        use_frame(lambda frame: names.set(["a", "bad", "c"]) if frame.time else None)
+        return column(each(names, star), background="#000000")
+
+    with pytest.warns(UserWarning) as warned:
+        image = Session(sketch(size=(60, 30), fps=10)(page)).render(1.0, target="cpu", pixel_ratio=1)
+    one, = warned
+    assert "no star is called bad" in str(one.message) and "row 'bad' of each(" in str(one.message)
+    assert (one.filename, one.lineno) == (__file__, star.__code__.co_firstlineno + 3)
+    assert image.pixel(25, 15) == RED
+
+
+def test_a_list_that_cannot_be_shown_is_raised_by_the_frame_it_comes_in_and_the_next_ones_warn_of_nothing(recwarn):
+    names = signal(["a"])
+    session = Session(sketch(size=(60, 30), fps=10)(
+        lambda: box(each(names, lambda name: text(computed(lambda: {"a": "Rome"}[name]))))))
+    session.frame()
+    names.set(["bad"])
+    with pytest.raises(RuntimeError, match="KeyError: 'bad'"):
+        session.frame()
+    session.frame()
+    session.frame()
+    assert not recwarn
+
+
+def test_a_list_that_is_refused_is_warned_of_at_the_line_it_is_made_at():
+    names = signal([])
+    session = Session(sketch(size=(60, 30), fps=10)(lambda: box(each(names, text))))
+    session.frame()
+    names.set([["a"]])
+    with pytest.warns(UserWarning, match=r"cannot be hashed[^\0]*the list of each\(Signal\(\[\['a'\]\]\), text\), which is given here") as warned:
+        session.frame()
+        session.frame()
+    one, = warned
+    assert (one.filename, one.lineno) == (__file__, session.sketch.make.__code__.co_firstlineno)
+
+
+def test_a_row_that_failed_in_a_row_that_leaves_is_no_longer_named_and_what_it_had_made_has_ended():
+    names, inner, told, reports = signal(["a"]), signal([]), [], []
+
+    def nested(name):
+        shown = noting(told)(name)
+        if name == "bad":
+            raise ValueError("no such row")
+        return shown
+
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(
+        lambda: box(each(names, lambda name: box(each(inner, nested), key=name, **LEAVING)))), target="cpu", report=reports.append)
+    live.step(0.1)
+    inner.set(["bad", "b"])
+    live.step(0.1)
+    assert told[:2] == [("made", "bad"), ("ended", "bad")] and ("made", "b") in told and "row 'bad'" in live.error
+    names.set([])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None
+    names.set(["a"])
+    live.step(0.1)
+    assert "row 'bad'" in live.error and len([what for what in told if what == ("made", "bad")]) == 1
+
+
+@pytest.mark.parametrize("shown", [
+    lambda names, wrong: each(names, box, fallback=wrong), lambda names, wrong: when(computed(lambda: not names()), wrong),
+    lambda names, wrong: when(names, lambda: box(), fallback=wrong)])
+def test_a_fallback_and_the_component_of_a_condition_that_raise_leave_the_rest_as_it_is(shown):
+    names = signal(["a"])
+
+    def wrong():
+        raise ValueError("nothing to say")
+
+    with mount(lambda: box(shown(names, wrong), each(names, lambda name: text(name), fallback=lambda: text("none"))),
+               **SMALL) as mounted:
+        names.set([])
+        with pytest.raises(ValueError, match="nothing to say") as raised:
+            mounted.advance()
+        assert raised.value.__notes__[0].startswith(("raised by the component of the fallback of", "raised by the component of the row of"))
+        assert mounted.find("none")
+        names.set(["a"])
+        mounted.advance()
 
 
 def test_what_a_component_raised_is_told_before_what_a_frame_function_then_raises():
@@ -773,6 +1582,88 @@ def test_a_list_of_equal_names_written_in_every_frame_runs_no_row_and_asks_for_n
 
     with mount(page, **SMALL) as mounted:
         assert mounted.advance(5) == 0 and made == ["a", "b"]
+
+
+def test_a_list_of_many_equal_items_after_any_history_shows_what_a_new_page_of_it_does():
+    """Items come, go, change places and are all gone; some leave with a transition and are met by an equal one that is new."""
+    def shown(names, alive):
+        def bar(name):
+            me = object()
+            alive[me] = name
+            on_cleanup(lambda: alive.pop(me))
+            return box(width=8 * "abc".index(name) + 8, height=3, background="#ff0000", transition="opacity 0.3s linear",
+                       starting_style={"opacity": 0}, ending_style={"opacity": 0} if name != "c" else None)
+        return mount(lambda: column(each(names, bar, fallback=lambda: box(width=100, height=2, background="#00ff00", **LEAVING)),
+                                    background="#000000"), **SMALL)
+
+    equal = 0
+    for seed in range(20):
+        pick, names, alive = random.Random(seed), signal([]), {}
+        with shown(names, alive) as kept:
+            for _ in range(20):
+                listing = list(names() or [])
+                for _ in range(pick.randrange(4)):
+                    chance = pick.random()
+                    if chance < 0.5:
+                        listing.insert(pick.randrange(len(listing) + 1), pick.choice("abc"))
+                    elif listing and chance < 0.8:
+                        del listing[pick.randrange(len(listing))]
+                    elif chance < 0.95:
+                        pick.shuffle(listing)
+                    else:
+                        listing = []
+                equal += len(listing) - len({*listing})
+                names.set(listing or pick.choice([[], None]))
+                kept.advance()
+                page, = kept.children()
+                assert [bar.width for bar in kept.children(page)] == ([8 * "abc".index(name) + 8 for name in listing] or [100])
+            with shown(signal(names()), {}) as fresh:
+                fresh.advance(12)
+                kept.advance(12)
+                assert bytes(kept.image().rgba8()) == bytes(fresh.image().rgba8())
+                assert sorted(alive.values()) == sorted(names() or [])
+    assert equal > 300
+
+
+def test_lists_in_wrappers_that_open_and_close_show_after_any_history_what_a_new_page_does():
+    """Equal items, other orders, empty lists and their fallbacks, in folds of things that are assigned to open or shut."""
+    fills = {"a": "#ff0000", "b": "#00ff00", "c": "#0000ff"}
+
+    def shown(names, is_open, widths, made):
+        def bar(name, place):
+            moves = LEAVING if name == "b" else {}
+            return box(height=3, background=fills[name], width=computed(lambda: 10 + 5 * place()), **moves)
+
+        def page():
+            made.extend(box(width=width, height=2, background="#ffffff") for width in widths)
+            lists = [each(each_names, bar, fallback=lambda: box(width=60, height=2, background="#ffff00", **LEAVING))
+                     for each_names in names]
+            return column(fold(is_open[0], made[0], lists[0]), fold(is_open[1], fold(is_open[2], *made[1:], lists[1]), **LEAVING),
+                          background="#000000")
+        return mount(page, **SMALL)
+
+    for seed in range(15):
+        pick = random.Random(seed)
+        names, is_open, made = [signal([]), signal(None)], [signal(pick.random() < 0.5) for _ in range(3)], []
+        with shown(names, is_open, [20, 30, 40], made) as kept:
+            for _ in range(20):
+                chance = pick.random()
+                if chance < 0.4:
+                    changed = pick.choice(is_open)
+                    changed.set(not changed.peek())
+                elif chance < 0.6:
+                    pick.choice(made).width = pick.randrange(5, 60)
+                else:
+                    listing = [name for name in pick.choice(names).peek() or [] if pick.random() < 0.7]
+                    listing += pick.choices("abc", k=pick.randrange(4))
+                    pick.shuffle(listing)
+                    pick.choice(names).set(listing or None)
+                kept.advance(pick.choice([1, 1, 4]))
+            with shown([signal(each_names.peek()) for each_names in names], [signal(each_open.peek()) for each_open in is_open],
+                       [thing.width for thing in made], []) as fresh:
+                fresh.advance(12)
+                kept.advance(12)
+                assert bytes(kept.image().rgba8()) == bytes(fresh.image().rgba8()), seed
 
 
 def test_a_list_that_stands_asks_for_no_picture_and_one_that_changed_does():

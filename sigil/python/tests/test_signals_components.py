@@ -82,12 +82,48 @@ def test_a_refused_list_leaves_the_rows_as_they_were():
     values(rows)
     before = rows()
     ran.clear()
-    for wrong in (["b", "x", "b"], ["x", ["unhashable"]], iter("ab"), {"a", "b"}, 7):
+    for wrong in (["b", "x", ["b"]], [["unhashable"]], iter("ab"), {"a", "b"}, 7):
         items.set(wrong)
         with pytest.raises((TypeError, ValueError)):
             rows()
     items.set(["b", "a"])
     assert rows() == before[::-1] and values(rows) and ran == []
+
+
+def test_two_equal_items_are_two_rows_each_of_which_stays_the_one_it_was():
+    items = signal([*"hello"])
+    rows, ran = listing(items)
+    assert values(rows) == [f"<{letter}>" for letter in "hello"] and len({*rows()}) == 5 == len(ran)
+    before = rows()
+    items.set([*"helo"])
+    assert rows() == [before[0], before[1], before[2], before[4]]
+    items.set([*"lleh"])
+    after = rows()
+    # The row of the letter that went is another again, since nothing shows it.
+    assert after[0] is before[2] and after[2:] == [before[1], before[0]] and after[1] not in before
+    items.set([1, True, 1.0])
+    assert values(rows) == ["<1>", "<True>", "<1.0>"]
+
+
+def test_a_component_that_takes_two_is_handed_its_place_and_only_the_rows_that_moved_are_told_of_another():
+    items, ran = signal([*"abc"]), []
+
+    def placed(name, place):
+        return computed(lambda: ran.append(name) or f"{name}{place()}")
+
+    rows = each(items, placed)
+    shown = [row()() for row in rows()]
+    assert shown == ["a0", "b1", "c2"] == [row()() for row in rows()] and ran == [*"abc"]
+    held, ran[:] = rows()[2], []
+    items.set([*"bac"])
+    assert [row()() for row in rows()] == ["b0", "a1", "c2"] and sorted(ran) == ["a", "b"]
+    items.set(["b", ["c"]])
+    with pytest.raises(TypeError):
+        rows()
+    assert held()() == "c2"
+    items.set([*"b"])
+    assert [row()() for row in rows()] == ["b0"] and held()() == "c2"
+    assert [row()() for row in each("xy".split() + ["z"], placed)()] == ["xy0", "z1"]
 
 
 def row(name):
@@ -109,6 +145,8 @@ class Drawn:
     (lambda: each(b"Bass", row), r"give a list, such as \[\*items\]"),
     (lambda: each(7, row), "give a list, or a signal or a computed that holds one"),
     (lambda: each(["a"], Drawn()), "given one item.*give the function itself, without calling it"),
+    (lambda: each(["a"], row, fallback=Drawn()), "for its fallback=.*given nothing.*give the function itself"),
+    (each(signal(False), row), "give a list, or a signal or a computed that holds one"),
     (lambda: when(lambda: True, row), r"to have what it answers followed wrap it, computed\(\.\.\.\)"),
     (lambda: when(True, row), "write component\\(\\) if value else None"),
     (lambda: when(signal(True), Drawn()), "given nothing.*give the function itself, without calling it"),
@@ -117,7 +155,6 @@ class Drawn:
     (each(signal({"a"}), row), "a set has no order"),
     (each(signal(lambda: ["a"]), row), r"wrap it, computed\(\.\.\.\)"),
     (each([["a"]], row), r"\['a'\] cannot be hashed.*the keys of a dictionary.*computed\(lambda: cards\(\)\[name\]"),
-    (each(signal(["a", "b", "a"]), row), r"two items are equal, 'a'.*by position, each\(range\(count\), component\)"),
 ])
 def test_what_is_no_list_no_condition_or_no_component_is_refused_with_what_to_write(wrong, says):
     with pytest.raises((TypeError, ValueError), match=says):
@@ -151,6 +188,20 @@ def test_the_fallback_of_a_condition_runs_as_it_ceases_to_hold_and_at_the_start_
     level.set(3)
     level.set(0)
     assert panel()() == "none" and panel() is not shown and ran == ["none", "panel", "none"]
+
+
+def test_the_fallback_of_a_list_is_its_one_row_while_that_is_empty_and_runs_as_it_comes_to_be():
+    items, ran = signal(None), []
+    rows = each(items, lambda item: ran.append(item) or item, fallback=lambda: ran.append("none") or "nothing")
+    shown, = rows()
+    assert shown() == "nothing" and repr(shown).startswith("the fallback of each(Signal(None), ")
+    items.set([])
+    assert rows() == [shown] and values(rows) and ran == ["none"]
+    items.set(["a", None])
+    assert values(rows) == ["a", None] and ran == ["none", "a", None]
+    items.set([])
+    assert values(rows) == ["nothing"] and rows() != [shown] and ran == ["none", "a", None, "none"]
+    assert each(None, row)() == [] == each(signal(None), row)() == each([], row)()
 
 
 def test_a_condition_that_raises_brings_nothing_anew_once_it_holds_again():

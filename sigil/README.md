@@ -486,6 +486,7 @@ world holds it and returns it.
 | `collisions.py` | elements that react to each other, described once: discs that bounce off one another, each counting its collisions, warming as the count rises, flashing when struck, ringed while another is close and while none has been struck as often |
 | `collisions_function.py` | pieces of several shapes that drift and turn as a function has them, each asked where it is seen and what it touches: red while two outlines overlap, what they share drawn in black and what only their boxes share hatched, a count of the pairs touching, a table of all the pairs, the meetings of the last seconds as bars, and a ring round the front one under a point that travels |
 | `rows_function.py` | a list whose rows come, go and change places by the clock, each a component that runs once, turns its own mark and rests on its way out |
+| `fold_function.py` | two lists that fold open and shut and say so where they are empty, their rows numbered by the place they have, with equal tracks, and one whose component raises while the others go on |
 | `tracks_function.py` | a list of tracks that grows as it plays, to be edited while it does: a save keeps every track there is |
 | `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
@@ -637,5 +638,10 @@ and drops their machinery:
   the publication.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
+- The marks of `sketches/rows_function.py` do not turn at the pace of the
+  turns counted beside them: it assigns `360 * turns()` to `rotate`, which
+  is an angle in radians. They were meant to have turned as often as is
+  counted. A test should assert that a mark at a whole number of turns
+  stands upright. Its still is another once that is mended.
 - Audio and capture devices are not adapted yet, and a video written of a
   sketch has no sound.

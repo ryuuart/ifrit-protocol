@@ -223,8 +223,8 @@ def _warn_of_equals(equals: Callable[[Any, Any], object], error: Exception) -> N
         return
     code = site[-1][0]
     # Not a line of what the function calls in another package.
-    raised = [frame for frame in authored(error) if frame.filename == code.co_filename]
-    place = raised[-1] if raised else shown(*site[-1])
+    raised = [call for call in authored(error) if call[0].co_filename == code.co_filename]
+    place = shown(*(raised or site)[-1])
     warn(f"the function of equals= raised {type(error).__name__}: {error}: what is new counts as a change until it "
          "answers whether the value before and the new one are the same", site, place=place)
 
@@ -409,6 +409,10 @@ class Readable(Generic[Answer]):
 
     def __call__(self) -> Answer:
         """The value, noted as read by the computed whose function is running."""
+        raise NotImplementedError
+
+    def peek(self) -> Answer:
+        """The value, without the read being noted: one reading, which nothing follows."""
         raise NotImplementedError
 
     if not TYPE_CHECKING:

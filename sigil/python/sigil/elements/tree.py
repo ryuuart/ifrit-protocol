@@ -297,9 +297,9 @@ class Tree:
         self._counts = self.counts
         self._drawing.close()
         self._drawing = Drawing(self)
-        for refused in self._refused.values():
-            refused.close()
-        self._heard, self._refused, self._marked, self._unordered = {}, {}, {}, {}
+        for each in [*self._refused]:
+            self._taken(each)
+        self._heard, self._marked, self._unordered = {}, {}, {}
         self._written, self._moved, self._unshown = {}, [], set()
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
@@ -899,8 +899,12 @@ class Tree:
 
         ``awaited`` are signals that the refused change had begun to follow.
         Nothing mounted follows those, so nobody else would tell of them.
+        A list and a row are told too, for that to be known for as long as it
+        is so.
         """
         self._taken(each)
+        if each.__class__ is Stretch and each.source._made is not None and each.source._made.refuse is not None:
+            each.source._made.refuse(each.number, next(iter(problems.values())))
         self._refused[each] = refused = Refused({source: str(problem) for source, problem in problems.items()}, [])
         for source in dict.fromkeys(awaited):
             watcher = Watcher(source, partial(self._hear_again, each, tuple(problems)))
@@ -913,6 +917,8 @@ class Tree:
         refused = self._refused.pop(each, None)
         if refused is not None:
             refused.close()
+            if each.__class__ is Stretch and each.source._made is not None and each.source._made.refuse is not None:
+                each.source._made.refuse(each.number, None)
 
     def _follow(self, placed: Placed, element: Element) -> Element:
         """Has an element follow, once the change is accepted, the signals of ``element`` in place of its own, and
@@ -1076,6 +1082,8 @@ class Tree:
             self._heard.pop(stretch, None)
             named = problem if problem is change.named else self._blamed(
                 _in_a_child(owner, stretch.source, problem), owner)
+            if named is not problem:
+                named.__cause__ = problem
             self._refuse(stretch, {stretch.source: named}, change.awaited)
             if named is problem:
                 raise

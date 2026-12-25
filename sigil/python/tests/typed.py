@@ -307,10 +307,39 @@ def track(name: str) -> Element:
 
 
 assert_type(each(names, track), Computed[list[Computed[Any]]])
+each(names, lambda name, place: text(name.upper(), computed(lambda: place() + 1)))
+each(names, lambda name, place: text(place.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each(names, lambda name, place, more: text(name))  # pyright: ignore[reportArgumentType]
+
+
+def numbered(name: str, place: Readable[int], height: float = 20) -> Element:
+    return text(name, translate_y=computed(lambda: height * place()))
+
+
+def coloured(name: str, place: Readable[int]) -> Element:
+    return text(name, color=["red", "green"][assert_type(place.peek(), int) % 2])
+
+
+each(names, coloured)
+
+
+def scaled(name: str, height: float = 20) -> Element:
+    return text(name, height=height)
+
+
+each(names, numbered)
+each(names, scaled)
+each(names, each)  # pyright: ignore[reportArgumentType]
 assert_type(when(louder, lambda: text("Loud")), Computed[Computed[Any] | None])
 box(each(names, lambda name: text(name.upper())), each({"Red": 1}.items(), lambda item: text(item[0].upper(), item[1] + 1)))
 each(computed(lambda: range(3)), lambda index: box(width=index * 2))
 each(names, lambda name: text(name.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each(names, track, fallback=lambda: text("Nothing"))
+each(names, track, fallback=text("Nothing"))  # pyright: ignore[reportArgumentType]
+awaited: Signal[list[str] | None] = signal(None)
+each(awaited, track)
+each(awaited, lambda name: text(name.upper()))
+each(None, track)
 each({"Red": 1}, track)
 each({"Red": 1}.keys(), track)
 each({1: "Red"}.values(), track)

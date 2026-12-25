@@ -790,9 +790,18 @@ def opened(value) -> tuple:
     return tuple(gathered)
 
 
-def _gather(children, gathered: list, read: bool = False) -> None:
+def check_answer(answered) -> None:
+    """Refuses what a component answered that is no child of an element and nothing that stands in a scene."""
+    if isinstance(answered, Iterator):
+        raise TypeError(f"a component answered {answered!r}, whose code runs only as that is gone through, after the "
+                        "component: return a list of the things, and do not yield them")
+    _gather((answered,), [], True, True)
+
+
+def _gather(children, gathered: list, read: bool = False, anywhere: bool = False) -> None:
     """Adds children as given to ``gathered``: lists and generators opened, ``None``, ``True`` and ``False`` dropped,
-    text made a text. With ``read`` they are the value of a live child, where a generator would run too late."""
+    text made a text. With ``read`` they are the value of a live child, where a generator would run too late, and with
+    ``anywhere`` what stands in a scene is passed over."""
     for child in children:
         if child.__class__ is _Made or child.__class__ in following.FOLLOWED or child.__class__ is _Following:
             gathered.append(child)
@@ -810,7 +819,9 @@ def _gather(children, gathered: list, read: bool = False) -> None:
                 raise TypeError(f"a signal or a computed that is a child answers an element, text or a list of them, "
                                 f"not {child!r}, which runs after the function has finished, so that nothing it reads "
                                 f"is followed: answer a list, such as [text(name) for name in names]")
-            _gather(child, gathered, read)
+            _gather(child, gathered, read, anywhere)
+        elif anywhere and getattr(child, "_stands", False):
+            continue
         elif callable(child):
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: call it, or to have what it "
                             f"answers followed wrap it, computed(...)")

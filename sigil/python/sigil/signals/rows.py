@@ -5,13 +5,23 @@ In the body of a component :func:`~sigil.signals.each` and
 as keys, and has one :class:`Row` for each: what the component answered, and
 the owner of all its body made. A row whose key is no longer listed is on its
 way out and rests. It ends once nothing that shows it does so any more, and
-is the row it was where its key is listed again before then.
+is the row it was where its key is listed again before then. Equal keys are
+rows of their own: :mod:`sigil.signals.pairing` says which is which as the
+list changes.
 
 A change of the list only marks it. Components run in :func:`bring_up`, which
 is called at one moment of a frame, outside every computed and while no tree
 is at work, so that a body may write signals and make whatever it likes. What
 a body writes may bring others about, so it goes round until none is to be
 made.
+
+A row whose component raises, or answers what nothing can show, is left out and
+keeps no other from coming. What was raised is a :class:`Failure`, which
+:func:`failures` answers for as long as the list is as it was then: the
+component is run again once that changes, and where another held what it was to
+hold, in the frame in which that lets go of it. What shows a list may refuse it too,
+as where a live value in a new row raises. It goes on showing the list as it was
+before, and that is a failure for as long as it does.
 """
 
 from __future__ import annotations
@@ -21,16 +31,19 @@ from functools import partial
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
-from sigil._reports import Raised, beside, blame, lines
+from sigil._reports import Raised, Site, begins, beside, blame, is_blamed, lines, raised_at, unraised
 from . import owner as owners
+from .pairing import paired
 from .values import Computed, Readable, Signal, Watcher, _again, _brief
 
-__all__ = ["Made", "Row", "Rows", "bring_up", "let_go"]
+__all__ = ["Failure", "Made", "Row", "Rows", "bring_up", "failures", "joined", "let_go", "newly"]
 
 #: How often rows may bring others about in one frame.
 MOST = 100
 
 _numbers = count()
+
+Said: TypeAlias = "tuple[int, tuple[Hashable] | None, type[Exception], str]"
 
 # The keys of a list, and what is wrong with it.
 Known: TypeAlias = "tuple[Sequence[Any], Exception | None]"
@@ -48,10 +61,13 @@ class Made(NamedTuple):
     row: tuple[Hashable] | None = None
     #: What each place says that shows the row, from when it shows it until all it shows of it has gone.
     shown: set[Hashable] | None = None
-    #: Whether it is what stands there while a condition does not hold.
+    #: Whether it is what stands there while a condition does not hold, or a list is empty.
     fallback: bool = False
     #: For a row whose component is run once a number of its own, since no other is ever that row.
     number: int | None = None
+    #: Where a component is run once, what a place that shows it calls, by a number of its own, with what keeps it from
+    #: being shown there as it is now, and with ``None`` once nothing does.
+    refuse: Callable[[Hashable, Exception | None], None] | None = None
 
     @property
     def alike(self) -> tuple[object, ...]:
@@ -60,8 +76,8 @@ class Made(NamedTuple):
 
     def __repr__(self) -> str:
         # The key comes first, since a long text is cut short in its middle.
-        row = ("" if self.row is None else f"row {_brief.repr(self.row[0])} of " if self.function == "each"
-               else "the fallback of " if self.fallback else "the row of ")
+        row = ("" if self.row is None else "the fallback of " if self.fallback
+               else f"row {_brief.repr(self.row[0])} of " if self.function == "each" else "the row of ")
         return f"{row}{self.function}({_brief.repr(self.given)}, {called(self.component)})"
 
 
@@ -70,34 +86,66 @@ def called(component: object) -> str:
     return getattr(component, "__name__", None) or _brief.repr(component)
 
 
+class Failure(NamedTuple):
+    """What keeps a row of a list out, or a change of it from being taken or shown."""
+
+    #: What the component of the row raised, what is wrong with the list, or what refused to show it.
+    error: Exception
+    #: The author's calls it was raised in, or those that led to the list.
+    site: Site
+    #: The item of the row in a tuple, or none where it is of the list itself.
+    row: tuple[Hashable] | None
+    #: A number of the list's own.
+    of: int
+
+    @property
+    def said(self) -> Said:
+        """What it says of which row of which list: equal for one that is the same again."""
+        return self.of, self.row, type(self.error), str(self.error)
+
+
 class Row:
     """One row: the ``key`` it is of, the ``owner`` of what its body made, and ``child``, a computed of what that answered.
 
-    ``component`` is the function its body is, as the author gave it.
+    ``component`` is the function its body is, as the author gave it, and
+    ``place`` what holds the row's place in the list for a component that is
+    given it, else ``None``.
 
     ``leaving`` says that its key is no longer listed.
     """
 
-    __slots__ = ("rows", "key", "owner", "component", "child", "leaving")
+    __slots__ = ("rows", "key", "owner", "component", "place", "child", "leaving")
 
-    def __init__(self, rows: Rows, key: Hashable, made: Made, component: Callable[[], object]) -> None:
-        self.rows, self.key, self.component, self.leaving = rows, key, made.component, False
+    def __init__(self, rows: Rows, key: Hashable, made: Made, component: Callable[[], object],
+                 place: Signal[int] | None = None) -> None:
+        self.rows, self.key, self.component, self.place, self.leaving = rows, key, made.component, place, False
         self.owner = owners.Owner(called(made.component), rows.owner.time, rows.owner, self)
+        said = "raised"
         try:
             answered = self.owner.run(component)
+            if self.owner.work.check is not None:
+                try:
+                    self.owner.work.check(answered)
+                except Exception as error:
+                    said = "answered"
+                    raise blame(error, "it is written here", begins(made.component))
             if self.owner.work.begin is not None:
                 self.owner.work.begin(self)
         except BaseException as error:
-            error.add_note(f"raised by the component of {made!r}, which is given here:\n{lines((*rows.owner.called, *rows.site))}")
+            error.add_note(f"{said} by the component of {made!r}, which is given here:\n{lines(rows.called)}")
             for problem in self.owner.ended():
                 error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
             raise
         self.child: Computed[Any] = Computed(lambda: answered)
-        self.child._made = made._replace(shown=set(), number=next(_numbers))
+        self.child._made = made._replace(shown=set(), number=next(_numbers), refuse=self.refuse)
+
+    def refuse(self, place: Hashable, error: Exception | None) -> None:
+        """Notes what keeps a place from showing it, or with ``None`` that nothing does."""
+        self.rows.refuse(place, error, self)
 
     def is_leaving(self) -> bool:
         """Whether it is on its way out, or will be once a change of the list is taken."""
-        return self.leaving or self.rows._lacks(self.key)
+        return self.leaving or self.rows._lacks(self)
 
     def has_left(self) -> bool:
         """Whether it is on its way out and nothing of it is shown any more, so that it ends with this frame."""
@@ -108,31 +156,44 @@ class Rows:
     """The rows of one ``each`` or ``when`` in the body of ``owner``'s component.
 
     ``known`` answers, for what ``made`` was given, the keys listed now, in
-    order and no two equal, and
-    what is wrong with the list, or ``None``; where the keys cannot be told it
-    raises. It is run as the function of a computed is. ``row`` answers, for a key, what its row says of itself
-    and the component to run for it. ``components`` are those there are, as
-    the author gave them, and ``site`` the calls that led to the list.
+    order, and what is wrong with the list, or ``None``; where the keys
+    cannot be told it raises. It is run as the function of a computed is.
+    ``row`` answers, for a key and its place in the list, what its row says
+    of itself, the component to run for it and, where that is given its
+    place, the signal that holds it. ``components`` are those there are, as the author gave
+    them, and ``site`` the calls that led to the list. ``failures`` are what
+    keeps rows out that are listed, and ``refused`` what each place that is to
+    show the list, or a row of it, does not.
     """
 
-    __slots__ = ("made", "owner", "components", "site", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
+    __slots__ = ("made", "owner", "components", "site", "failures", "refused", "_number", "_known", "_row", "_watcher",
+                 "_listed", "_left", "_children", "_stays", "__weakref__")
 
     def __init__(self, made: Made, known: Callable[[Any], Known],
-                 row: Callable[[Any], tuple[Made, Callable[[], object]]],
+                 row: Callable[[Any, int], tuple[Made, Callable[[], object], Signal[int] | None]],
                  components: tuple[Callable[..., object], ...]) -> None:
         owner = owners._owner
         assert owner is not None, "rows are made in the body of a component"
         self.made, self.owner, self.components, self.site = made, owner, components, owners.here()
+        self.failures: list[Failure] = []
+        self.refused: dict[Hashable, Failure] = {}
+        self._number = next(_numbers)
         self._known: Computed[Known] = Computed(lambda: known(self.made.given))
         self._row = row
         self._watcher: Watcher[Known] = Watcher(self._known, self._hear)
-        # Each row by its key, those on their way out among them.
-        self._rows: dict[Hashable, Row] = {}
+        # The rows there are in the order of the list, and those on their way out in the order they left.
+        self._listed: list[Row] = []
+        self._left: list[Row] = []
         self._children: Signal[tuple[Computed[Any], ...]] = Signal(())
-        # The keys last looked through for one that is missing, and the same as a set.
-        self._seen: tuple[object, frozenset[Hashable]] = (None, frozenset())
+        # Which rows a change that is still to be taken leaves as they are, and what was listed when that was worked out.
+        self._stays: tuple[object, frozenset[Row]] = (None, frozenset())
         owner.lists.append(self)
         self._hear()
+
+    @property
+    def called(self) -> Site:
+        """The calls that led to the list, those that led to the row it is in before them."""
+        return *self.owner.called, *self.site
 
     def go_through(self, given: object) -> None:
         """Has another collection, or another signal or computed, listed in the place of what was given."""
@@ -141,11 +202,11 @@ class Rows:
 
     def listed(self) -> list[Row]:
         """The rows there are but for those on their way out."""
-        return [row for row in self._rows.values() if not row.leaving]
+        return [*self._listed]
 
     def owners(self) -> list[owners.Owner]:
         """The owner of each row there is, those on their way out among them."""
-        return [row.owner for row in self._rows.values()]
+        return [row.owner for row in (*self._listed, *self._left)]
 
     @property
     def children(self) -> Readable[tuple[Computed[Any], ...]]:
@@ -156,58 +217,114 @@ class Rows:
         self.owner.work.told[self] = None
 
     def bring_up(self) -> None:
-        """Makes a row for each key that has none and has those rest whose key is gone.
+        """Has those rows rest whose key is gone, and makes one for each key that has none.
 
-        Where something is wrong with the list, or a component raises, that is
-        raised, and those whose key is gone rest and leave all the same,
-        since what they read may be gone too. The others stay as they are.
+        A key that has none takes the row of an equal one that is on its way
+        out, the first that left, where there is one, and has it before any
+        new one is made, which so is refused what the one that is back holds.
+        Once all are there, those that are at another place than they were
+        are told so.
+
+        A row whose component raises is left out, and keeps the place it
+        would have. Where something is wrong with the list none is made, and
+        those whose key is gone rest and leave all the same, since what they
+        read may be gone too. The others stay as they are.
         """
         self.owner.work.told.pop(self, None)
+        self.owner.work.awaiting.pop(self, None)
         try:
             keys, wrong = self._watcher.read()
         except Exception as error:
-            raise self._blamed(error)
-        listed: dict[Hashable, Row] = {}
+            self._fail([self._failure(error)])
+            return
+        except BaseException:
+            self._hear()
+            raise
+        returning: dict[Hashable, list[Row]] = {}
+        for row in reversed(self._left):
+            returning.setdefault(row.key, []).append(row)
+        rows = [self._listed[place] if place is not None else returning[key].pop() if returning.get(key) else None
+                for key, place in zip(keys, paired([row.key for row in self._listed], keys))]
+        staying = set(rows)
+        leaving = self.owner.work.leaving
+        for row in self._listed:
+            if row not in staying:
+                row.leaving = True
+                leaving[row] = None
+                self._left.append(row)
+        self._show([row for row in self._listed if not row.leaving])
+        if wrong is not None:
+            self._fail([self._failure(_again(wrong))])
+            return
+        for row in rows:
+            if row is not None and row.leaving:
+                row.leaving = False
+                del leaving[row]
+                self._left.remove(row)
+        self._show([row for row in rows if row is not None])
         made: list[Row] = []
+        failed: list[Failure] = []
         try:
-            if wrong is not None:
-                raise self._blamed(_again(wrong))
-            for key in keys:
-                row = self._rows.get(key)
-                if row is None:
-                    row = Row(self, key, *self._row(key))
-                    made.append(row)
-                listed[key] = row
+            for place, key in enumerate(keys):
+                if rows[place] is None:
+                    try:
+                        rows[place] = row = Row(self, key, *self._row(key, place))
+                    except Exception as error:
+                        failed.append(self._failure(error, (key,)))
+                    else:
+                        made.append(row)
         except BaseException as error:
+            # It is only cut short, and what it was to do is still to be done.
             for row in reversed(made):
                 for problem in row.owner.ended():
                     error.add_note(f"ending {row.child!r}, {type(problem).__name__}: {problem}")
-            self._leave_out(frozenset(keys))
+            self._hear()
             raise
-        leaving = self.owner.work.leaving
-        for key, row in self._rows.items():
-            row.leaving = key not in listed
-            if row.leaving:
-                leaving[row] = None
-            else:
-                leaving.pop(row, None)
-        self._rows.update(listed)
-        self._children.set(tuple(row.child for row in listed.values()))
+        self._fail(failed)
+        self._show([row for row in rows if row is not None])
+        for place, row in enumerate(rows):
+            if row is not None and row.place is not None:
+                row.place.set(place)
 
     def _blamed(self, error: Raised) -> Raised:
         """An error of what is listed, or of what decides, with the line that the list or the condition is given on."""
         what = "list" if self.made.function == "each" else "condition"
-        return blame(error, f"raised by the {what} of {self.made!r}, which is given here", (*self.owner.called, *self.site))
+        return blame(error, f"raised by the {what} of {self.made!r}, which is given here", self.called)
 
-    def _leave_out(self, keys: frozenset[Hashable]) -> None:
-        """Has the rows of all other keys rest and leave, and no other row come or go."""
-        gone = set()
-        for key, row in self._rows.items():
-            if key not in keys and not row.leaving:
-                row.leaving = True
-                self.owner.work.leaving[row] = None
-                gone.add(row.child)
-        self._children.set(tuple(child for child in self._children.peek() if child not in gone))
+    def _failure(self, error: Exception, row: tuple[Hashable] | None = None) -> Failure:
+        return Failure(self._blamed(error) if row is None else error, raised_at(error) or self.called, row, self._number)
+
+    def _fail(self, failed: list[Failure]) -> None:
+        """Takes what keeps rows out now."""
+        self.failures = failed
+        self._note_failing()
+
+    def refuse(self, place: Hashable, error: Exception | None, row: Row | None = None) -> None:
+        """Notes what keeps a place from showing the list, or one ``row`` of it, as it is now, or with ``None`` that nothing does."""
+        if error is None:
+            self.refused.pop(place, None)
+        else:
+            kept = _again(error)
+            if row is not None:
+                said = f"raised for {row.child!r}, which is left out"
+                if is_blamed(kept):
+                    kept.add_note(said)
+                blame(kept, f"{said} and is given here", self.called)
+            # What was being shown is held by the frames of the error itself, and by those of what it comes from.
+            self.refused[place] = self._failure(unraised(error, kept), None if row is None else (row.key,))
+        self._note_failing()
+
+    def _note_failing(self) -> None:
+        if self.failures or self.refused:
+            self.owner.work.failing[self] = None
+        else:
+            self.owner.work.failing.pop(self, None)
+
+    def _show(self, listed: list[Row]) -> None:
+        """Has these rows be those there are, in this order."""
+        self._listed = listed
+        self._stays = None, frozenset()
+        self._children.set(tuple(row.child for row in listed))
 
     def pass_over(self) -> None:
         """Leaves the rows as they are until the list is another once more."""
@@ -218,30 +335,34 @@ class Rows:
             # It is raised to whoever asks once the list has changed.
             pass
 
-    def _lacks(self, key: Hashable) -> bool:
-        """Whether a change of the list that is still to be taken leaves out a key; not where its keys cannot be told."""
+    def _lacks(self, row: Row) -> bool:
+        """Whether a change of the list that is still to be taken leaves out a row; not where its keys cannot be told."""
         if self not in self.owner.work.told:
             return False
         try:
             known = self._known.peek()
         except Exception:
             return False
-        if self._seen[0] is not known:
-            self._seen = known, frozenset(known[0])
-        return key not in self._seen[1]
+        if self._stays[0] is not known:
+            self._stays = known, frozenset(self._listed[place] for place in paired([row.key for row in self._listed], known[0])
+                                           if place is not None)
+        return row not in self._stays[1]
 
     def drop(self, row: Row) -> list[Exception]:
         """Ends a row of which nothing is shown any more, and answers what its cleanups raised."""
-        del self._rows[row.key]
+        self._left.remove(row)
         return row.owner.ended()
 
     def ended(self) -> list[Exception]:
         """Ends all the rows and follows the list no more, and answers what cleanups raised."""
         self._watcher.close()
+        self.refused.clear()
+        self._fail([])
         work, errors = self.owner.work, []
         work.told.pop(self, None)
-        while self._rows:
-            _, row = self._rows.popitem()
+        work.awaiting.pop(self, None)
+        while self._left or self._listed:
+            row = (self._listed or self._left).pop()
             work.leaving.pop(row, None)
             errors += row.owner.ended()
         return errors
@@ -253,23 +374,20 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
     ``made`` is called after each round, and once more round it goes while
     a list has changed since. A list on its way out waits until it is back, and
     is brought up in the round the row it is in comes back in, before anything
-    that row shows is worked out again. One
-    that is refused, or whose component raises, keeps the rows it had that
-    are still listed, and does not keep the others from theirs: what it raised is
-    raised at the end, before what ``made`` did, and it is read again once it
-    has changed.
+    that row shows is worked out again. What keeps a row out is no error
+    here: :func:`failures` answers it. Where ``made`` raises, that is raised
+    at the end, after what has come to keep rows out since the call.
     """
     problems: list[Exception] = []
+    # Not the failures themselves: an error to come holds what is held here, by its frames, for as long as it is kept.
+    before = {each.said for each in _failing(work, lambda rows: rows.failures)}
     for _ in range(MOST):
         if not _told(work):
             break
         for rows in _outermost_first(work.told):
             # One before it may have ended it, have it rest or have it back.
             if rows in work.told and not rows.owner.rests():
-                try:
-                    rows.bring_up()
-                except Exception as error:
-                    problems.append(error)
+                rows.bring_up()
         if made is not None:
             try:
                 made()
@@ -285,11 +403,42 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
                 f"component of {going[0].made!r}, is still to be run for others. A component that holds a list of itself, "
                 "or adds to the list it is a row of, comes to an end only where some item makes no further one"))
     if problems:
-        raise beside(problems[0], problems[1:])
+        # What refused to show a list raised that itself.
+        now = _failing(work, lambda rows: rows.failures)
+        raise joined([*(each.error for each in newly(now, before)), *problems])
+
+
+def failures(work: owners.Work) -> list[Failure]:
+    """What keeps rows out of the lists that are shown, or these from being shown, those of the outermost component first."""
+    return _failing(work, lambda rows: [*rows.failures, *rows.refused.values()])
+
+
+def _failing(work: owners.Work, of: Callable[[Rows], list[Failure]]) -> list[Failure]:
+    if not work.failing:
+        return []
+    return [failure for rows in _outermost_first(work.failing) if not rows.owner.rests() for failure in of(rows)]
+
+
+def newly(now: list[Failure], before: set[Said]) -> list[Failure]:
+    """Those of ``now`` that say what was not said ``before``."""
+    return [each for each in now if each.said not in before]
+
+
+def joined(errors: list[Exception]) -> Exception:
+    """The first of some errors as another to raise, which says the others in its notes, each with its lines."""
+    return beside(_again(errors[0]), errors[1:])
 
 
 def _told(work: owners.Work) -> list[Rows]:
-    """The lists that are to be brought up now, each after those it is in a row of."""
+    """The lists that are to be brought up now, each after those it is in a row of.
+
+    Among them is one that lacks a row since another held what that was to
+    hold, once this has let go of it.
+    """
+    for rows, having in [*work.awaiting.items()]:
+        if any((owner := each()) is None or owner.has_ended or owner.rests() for each in having):
+            del work.awaiting[rows]
+            work.told[rows] = None
     if not work.told:
         return []
     return _outermost_first(rows for rows in work.told if not rows.owner.rests())

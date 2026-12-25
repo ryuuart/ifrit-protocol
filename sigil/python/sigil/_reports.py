@@ -26,8 +26,8 @@ from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
 __all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
-           "line_of", "lines", "names_a_line", "ran", "renewed", "restated", "shown", "stated_anew", "told", "unfollowed", "warn",
-           "written"]
+           "line_of", "lines", "names_a_line", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
+           "unfollowed", "unraised", "warn", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -58,6 +58,8 @@ _ABOUT = "_sigil_about"
 # How a note of these begins its lines, and one of another error that was raised along with the one it is on.
 _FILE = ':\n  File "'
 _BESIDE = "and "
+# What an error says of the lines it was raised on, where whoever shows it knows nothing of these.
+_RAISED = "raised here:\n"
 # How an error of the package says a name that is meant, and how Python adds another to one of a missing attribute.
 _MENDED = "did you mean '"
 _GUESSED = re.compile(r"\. Did you mean: '[^'\n]*'\?(?=\n?$)")
@@ -261,38 +263,52 @@ def beside(error: Raised, others: Iterable[BaseException]) -> Raised:
 
 def _said(error: BaseException) -> tuple[str, ...]:
     """What an error says beside another: itself, the lines it was raised on where those are an author's, and its notes."""
-    frames, _ = _raised_on(error)
-    raised = ("raised here:\n" + "".join(traceback.format_list(frames)).rstrip("\n"),) if frames else ()
+    site, _ = _raised_on(error)
+    raised = (_RAISED + lines(site),) if site else ()
     return f"{type(error).__name__}: {error}", *raised, *getattr(error, "__notes__", ())
 
 
-def authored(error: BaseException) -> list[traceback.FrameSummary]:
-    """The author's lines among those an error came through, the one it was raised on last."""
-    frames, link = [], error.__traceback__
+def unraised(error: BaseException, kept: Raised) -> Raised:
+    """Has a copy of an error, ``kept`` for longer than that, hold no frame and no cause, and say in its notes the lines of those."""
+    site, _ = _raised_on(error)
+    kept.__traceback__ = kept.__cause__ = kept.__context__ = None
+    if site:
+        kept.__notes__ = [_RAISED + lines(site), *getattr(kept, "__notes__", ())]
+    return kept
+
+
+def authored(error: BaseException) -> Site:
+    """The author's calls among those an error came through, the one it was raised in last."""
+    calls, link = [], error.__traceback__
     while link is not None:
         code = link.tb_frame.f_code
         if not code.co_filename.startswith((PACKAGE, "<frozen ")):
-            frames.append(shown(code, link.tb_lasti))
+            calls.append((code, link.tb_lasti))
         link = link.tb_next
-    return frames
+    return tuple(calls)
 
 
-def _raised_on(error: BaseException) -> tuple[list[traceback.FrameSummary], BaseException | None]:
-    """The author's lines that an error came through, and what caused it.
+def raised_at(error: BaseException) -> Site:
+    """The calls of a sketch that an error, or what caused it, came through, with none of what Python's own library did in them."""
+    return tuple(call for call in _raised_on(error)[0] if not call[0].co_filename.startswith(_LIBRARY))
+
+
+def _raised_on(error: BaseException) -> tuple[Site, BaseException | None]:
+    """The author's calls that an error came through, and what caused it.
 
     Where the package says of an error what it is of, the two are one: the
-    lines are those the first came through.
+    calls are those the first came through.
     """
-    frames, cause = authored(error), error.__cause__
-    while cause is not None and not frames and str(cause) in str(error):
-        frames, cause = authored(cause), cause.__cause__
-    return frames, cause
+    site, cause = authored(error), error.__cause__
+    while cause is not None and not site and str(cause) in str(error):
+        site, cause = authored(cause), cause.__cause__
+    return site, cause
 
 
 def names_a_line(error: BaseException) -> bool:
     """Whether a report of an error has a line of the author's to name."""
     return (is_blamed(error) or isinstance(error, SyntaxError)
-            or any(not frame.filename.startswith(_LIBRARY) for frame in authored(error))
+            or any(not code.co_filename.startswith(_LIBRARY) for code, _ in authored(error))
             or error.__cause__ is not None and names_a_line(error.__cause__))
 
 
@@ -304,10 +320,10 @@ def _itself(error: BaseException) -> list[str]:
 
 def told(error: BaseException) -> str:
     """An error as someone writing a sketch is told it: the lines of theirs it came through, and what it says."""
-    (frames, cause), before = _raised_on(error), ""
+    (site, cause), before = _raised_on(error), ""
     if cause is not None:
         before = f"{told(cause)}\n\nThe above exception was the direct cause of the following exception:\n\n"
-    said = "".join([*traceback.format_list(frames), *_itself(error)]).rstrip()
+    said = "".join([*((lines(site), "\n") if site else ()), *_itself(error)]).rstrip()
     if isinstance(error, BaseExceptionGroup):
         said += "".join(f"\n\n{told(each)}" for each in error.exceptions)
     return before + said

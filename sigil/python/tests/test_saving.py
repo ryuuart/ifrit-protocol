@@ -3,10 +3,13 @@
 import os
 import random
 import textwrap
+import time
 
 import pytest
 
 from sigil.live import Live
+
+from conftest import SKETCHES
 
 
 class Saved:
@@ -538,6 +541,147 @@ def test_rows_that_were_added_are_there_after_a_save_and_one_more_has_no_name_tw
     page.save(("made < 2", "made < 3"))
     page.step(2)
     assert [each for each in page.log if isinstance(each, str)] == ["made Track 3"] and page.reports == []
+
+
+FAILING = """
+    LISTED = ["a", "bad", "c"]
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        names = signal(["a"])
+
+        def row(name):
+            size = {"a": 1, "c": 3}[name]
+            turns = 0
+
+            @use_frame
+            def turn(frame):
+                nonlocal turns
+                turns += 1
+                note((name, turns))
+            return box(width=size, height=2)
+
+        @use_frame
+        def grow(frame):
+            if frame.time > 0.15: names.set(LISTED)
+        return box(each(names, row))
+"""
+
+
+def test_a_save_that_mends_the_component_of_a_row_that_failed_brings_it_and_the_others_go_on(tmp_path):
+    page = Saved(tmp_path, FAILING).step(3)
+    assert page.log == [("a", 1), ("a", 2), ("a", 3), ("c", 1), ("a", 4), ("c", 2)]
+    assert "KeyError: 'bad'" in page.live.error and "size = {" in page.live.error and len(page.reports) == 1
+    page.save(('"c": 3}', '"c": 3, "bad": 2}'))
+    page.step()
+    assert page.log == [("a", 5), ("bad", 1), ("c", 3)] and page.live.error is None and len(page.reports) == 1
+
+
+def test_a_save_that_mends_a_component_that_has_only_ever_failed_brings_its_row(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            names = signal([])
+
+            def row(name):
+                height = {"a": 1}[name]
+                return box(width=5, height=height)
+
+            @use_frame
+            def grow(frame):
+                if frame.time > 0.15: names.set(["bad"])
+            return box(each(names, row))
+    """).step(3)
+    assert "KeyError: 'bad'" in page.live.error
+    page.save(('{"a": 1}[name]', '3'))
+    page.step()
+    assert page.live.error is None and len(page.live.session.context.tree.root.children[0].children) == 1
+
+
+def test_the_track_without_a_length_of_the_sketch_that_folds_comes_as_it_is_given_one(tmp_path):
+    source = (SKETCHES / "fold_function.py").read_text()
+    path = tmp_path / "fold.py"
+    path.write_text(source)
+    reports = []
+    live = Live(path, target="cpu", pixel_ratio=1, report=reports.append)
+    while live.playback.time < 2.5:
+        live.step(0.05)
+    assert "LENGTHS[name], signal(0.0)" in live.error and "KeyError: 'Untitled'" in live.error and len(reports) == 1
+    assert live.session.context.tree.find("Untitled") is None and live.session.context.tree.find("Drift")
+    path.write_text(source.replace('"Ember": 5,', '"Ember": 5, "Untitled": 3,'))
+    os.utime(path, (time.time() + 9, time.time() + 9))
+    assert live.poll() and live.step(0.05)
+    assert live.error is None and live.session.context.tree.find("Untitled") and len(reports) == 1
+
+
+def test_a_save_that_leaves_the_mistake_in_a_row_that_failed_is_taken_without_that_row(tmp_path):
+    page = Saved(tmp_path, FAILING).step(3)
+    page.log
+    page.save(("height=2", "height=4"))
+    page.step(2)
+    assert "KeyError: 'bad'" in page.live.error and page.log == [("a", 5), ("c", 3), ("a", 6), ("c", 4)]
+    # It was told of already, and goes on being named.
+    assert len(page.reports) == 1
+
+
+def test_a_version_whose_row_fails_in_its_first_frame_is_put_back(tmp_path):
+    page = Saved(tmp_path, FAILING.replace('"bad"', '"c"')).step(3)
+    page.log
+    page.save(('LISTED = ["a", "c", "c"]', 'LISTED = ["a", "c", "c", "worse"]'))
+    page.step(2)
+    assert "KeyError: 'worse'" in page.live.error and page.log[-3:] == [("a", 5), ("c", 3), ("c", 3)]
+
+
+def test_rows_of_equal_items_each_go_on_with_what_the_one_in_their_place_had(tmp_path):
+    page = Saved(tmp_path, """
+        INK = "#ff0000"
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            names, made = signal(["a", "b", "a", "a"]), [0]
+
+            def row(name):
+                made[0] += 1
+                number = made[0]
+
+                @use_frame
+                def turn(frame):
+                    note((name, number))
+                return box(width=5, height=2, background=INK)
+
+            @use_frame
+            def lose(frame):
+                if frame.time > 0.15: names.set(["b", "a", "a"])
+            return box(each(names, row), background=INK)
+    """).step()
+    assert page.log == [("a", 1), ("b", 2), ("a", 3), ("a", 4)] * 2
+    page.step()
+    assert page.log == [("b", 2), ("a", 3), ("a", 4)]
+    page.save(('INK = "#ff0000"', 'INK = "#00ff00"'))
+    page.step()
+    assert page.log == [("b", 2), ("a", 3), ("a", 4)] and page.reports == []
+
+
+def test_the_place_of_a_row_after_a_save_is_that_in_the_list_there_is_then(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            names = signal(["a", "b"])
+
+            def row(name, place):
+                turns = 0
+                @use_frame
+                def turn(frame):
+                    nonlocal turns
+                    turns += 1
+                    note((name, place(), turns))
+                return box(width=5, height=2)
+            return box(each(names, row))
+    """).step()
+    assert page.log == [("a", 0, 1), ("b", 1, 1), ("a", 0, 2), ("b", 1, 2)]
+    page.save(('signal(["a", "b"])', 'signal(["x", "b", "a"])'))
+    page.step()
+    assert page.log == [("x", 0, 1), ("b", 1, 3), ("a", 2, 3)] and page.reports == []
 
 
 def test_what_begins_anew_in_one_component_leaves_the_others_as_they_were(tmp_path):

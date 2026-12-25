@@ -26,8 +26,8 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from types import CodeType, FrameType
-from typing import Any, NamedTuple, TypeVar
-from weakref import WeakSet
+from typing import Any, NamedTuple, TypeAlias, TypeVar
+from weakref import WeakSet, ref
 
 from sigil._reports import PACKAGE, Site, blame, line_of, warn
 from .reading import ReadOnceWarning, read_once
@@ -39,6 +39,10 @@ Function = TypeVar("Function", bound=Callable[[], object])
 # How many of the author's calls are noted for a thing: the one that made it, and those that led there. A thing may be
 # made a hundred calls deep, and noting it is to cost no more there.
 MOST = 4
+
+
+# The components whose bodies gave a thing to what holds it.
+Holders: TypeAlias = "tuple[ref[Owner], ...]"
 
 
 class Given(NamedTuple):
@@ -163,13 +167,18 @@ class Work:
     were given, as :mod:`sigil.frame` keeps them. ``told`` are the lists and
     conditions that may have changed since their rows were last made, and
     ``leaving`` the rows on their way out, both as
-    :mod:`sigil.signals.rows` keeps them. ``warned`` has each line that was
+    :mod:`sigil.signals.rows` keeps them, and ``failing`` the lists that
+    are without a row, or as they were, since something raised. ``awaiting``
+    are those of them without one since what its body was to hold is held by
+    others, with the owners of these. ``warned`` has each line that was
     warned of, by the kind of warning and its file, so that the many rows of one component say it
     once. ``shows`` are what holds the things rows answered and is no tree,
     as a scene does, each with a ``catch_up`` that lets go of what has left.
     ``begin`` is called with each row as it is made, once its body has
-    run, or is ``None``. ``stand`` has each element that a signal written
-    since brought or took be mounted or let go, for one to be asked where it
+    run, or is ``None``. ``check`` is called before that with what the body
+    answered, and raises where nothing can show it, or is ``None``. ``stand``
+    has each element that a signal written since brought or took be mounted or
+    let go, for one to be asked where it
     is, or is ``None`` where nothing is mounted for the sketch, and
     ``trees`` are those the bodies made themselves. ``observed``
     are the live values of where things are, as :mod:`sigil.elements.observed`
@@ -179,16 +188,20 @@ class Work:
     what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "trees", "observed", "cut_off", "rows")
+    __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
+                 "stand", "trees", "observed", "cut_off", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
         self.calls: dict[Any, None] = {}
         self.told: dict[Any, None] = {}
         self.leaving: dict[Any, None] = {}
+        self.failing: dict[Any, None] = {}
+        self.awaiting: dict[Any, list[ref[Owner]]] = {}
         self.warned: set[tuple[type[Warning], str, int]] = set()
         self.shows: dict[Any, None] = {}
         self.begin: Callable[[Any], object] | None = None
+        self.check: Callable[[Any], object] | None = None
         self.stand: Callable[[], object] | None = None
         self.trees: WeakSet[Any] = WeakSet()
         self.observed: dict[Any, None] = {}
@@ -214,7 +227,8 @@ class Owner:
     ``depth`` owners deep. ``called`` are the calls that led to that list.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "called", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended", "_reads")
+    __slots__ = ("name", "time", "outer", "row", "called", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended",
+                 "_reads", "__weakref__")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
@@ -295,6 +309,23 @@ class Owner:
         for source, site in lines.values():
             # It is raised once the body has run, and so on none of its lines, where whoever has it be an error.
             warn_once(self.work, lambda: read_once(source, site, self.name), site, "read here", ReadOnceWarning)
+
+
+def held_by_one_more(holders: Holders) -> Holders | None:
+    """The bodies that gave a thing to something, now that the one running does, or ``None`` where another has it still.
+
+    One that has ended has it no more, and neither has one on its way out,
+    whose things may come into what is shown in its stead. A row that is
+    refused it is made once the other has it no more.
+    """
+    assert _owner is not None and _place is BODY, "a thing is given in the body of a component"
+    standing = [each for each in holders if (owner := each()) is not None and not owner.has_ended]
+    having = [each for each in standing if (owner := each()) is not None and not owner.rests()]
+    if having:
+        if _owner.row is not None:
+            _owner.work.awaiting.setdefault(_owner.row.rows, []).extend(having)
+        return None
+    return (*standing, ref(_owner))
 
 
 def raise_all(errors: list[Exception], several: str) -> None:
