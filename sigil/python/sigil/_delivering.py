@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
 from functools import partial
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
 
 from .elements import handlers, selector
 from .elements.element import Element
@@ -64,22 +64,27 @@ class _Report(NamedTuple):
     key: str = ""
 
 
+#: Something the pointer may be over: a thing, and of many of one body which of them it is.
+_Over: TypeAlias = "tuple[Any, int | None]"
+
+
 class _Hit(NamedTuple):
     """A thing under the pointer and what holds it, inside first, and where it was met if it is a body."""
 
     path: tuple[Any, ...]
     met: Intersection | None
 
-    @property
-    def instance(self) -> int | None:
-        return None if self.met is None else self.met.instance
+    def overs(self) -> list[_Over]:
+        """Each thing of the path, and which of many of one body it is where it is what was met."""
+        met = self.met
+        return [(thing, met.instance if met is not None and met.body is thing else None) for thing in self.path]
 
 
 class _Click(NamedTuple):
     time: float
     x: float
     y: float
-    things: dict[Any, tuple[Any, ...]]
+    things: dict[_Over, tuple[Any, ...]]
 
 
 class _Way:
@@ -139,14 +144,14 @@ class Delivery:
         self._last = self._report("pointer_move")
         # Whether a picture was made since it was last asked what is under the pointer, so that it may be something else.
         self._seen = False
-        # Each thing the pointer is over, the nearest first, with what holds it; one of many of a body by which of them it is.
-        self._over: dict[tuple[Any, int | None], tuple[Any, ...]] = {}
+        # Each thing the pointer is over, the nearest first, with what holds it.
+        self._over: dict[_Over, tuple[Any, ...]] = {}
         # Those of them that hide what comes after them, as the handler said that was told the pointer came.
-        self._hiding: set[tuple[Any, int | None]] = set()
+        self._hiding: set[_Over] = set()
         # What was under the pointer as each button that is held went down, each thing with what holds it.
-        self._pressed: dict[int, dict[Any, tuple[Any, ...]]] = {}
+        self._pressed: dict[int, dict[_Over, tuple[Any, ...]]] = {}
         # Those of them that the press of the main button came to, before a handler ended it.
-        self._active: set[Any] = set()
+        self._active: set[_Over] = set()
         # The elements a stylesheet's ":hover" and ":active" hold for now.
         self._shown: dict[Element, frozenset[str]] = {}
         # What keeps the pointer, with what holds it.
@@ -259,7 +264,7 @@ class Delivery:
             if word != "on_wheel":
                 self._come_and_go(hits, report)
             if word == "on_pointer_down":
-                self._pressed[report.button] = {thing: hit.path[index:] for hit in hits for index, thing in enumerate(hit.path)}
+                self._pressed[report.button] = _with_holders(hits)
             pressed = self._pressed.pop(report.button, {}) if word == "on_pointer_up" else {}
             reached = self._send(word, hits, report)
             if word == "on_pointer_down" and report.button == 0:
@@ -275,13 +280,12 @@ class Delivery:
         released = word == "on_pointer_up"
         # Where a body is met is known only by asking, and whether the pointer is over what keeps it at the end.
         hits = self._met(report) if released or not isinstance(keeper, Element) else []
-        over = next((hit for hit in hits if keeper in hit.path), None)
-        alone = [_Hit((keeper,), None if over is None else over.met)]
+        over = [_Hit((keeper,), hit.met) for hit in hits if keeper in hit.path]
         pressed = self._pressed.pop(report.button, {}) if released else {}
-        self._send(word, alone, report)
-        if pressed and report.button == 0 and over is not None:
+        self._send(word, over[:1] or [_Hit((keeper,), None)], report)
+        if pressed and report.button == 0:
             self._bring_up()
-            self._press_and_release(_under_both(alone, _standing(pressed)), report)
+            self._press_and_release(_under_both(over, _standing(pressed))[:1], report)
         if released and not self._pressed:
             self._kept = ()
             self._bring_up()
@@ -292,8 +296,7 @@ class Delivery:
         if not hits:
             return
         self._send("on_click", hits, report)
-        things = {thing: hit.path[index:] for hit in hits for index, thing in enumerate(hit.path)}
-        before, self._click = self._click, _Click(report.time, report.x, report.y, things)
+        before, self._click = self._click, _Click(report.time, report.x, report.y, _with_holders(hits))
         if (before is not None and 0.0 <= report.time - before.time <= TWICE_WITHIN
                 and max(abs(report.x - before.x), abs(report.y - before.y)) <= TWICE_ACROSS):
             self._bring_up()
@@ -316,11 +319,11 @@ class Delivery:
         come over, and is left where it was.
         """
         self._seen = False
-        met: dict[tuple[Any, int | None], tuple[_Hit, int]] = {}
+        met: dict[_Over, tuple[_Hit, int]] = {}
         for hit in hits:
-            for index, thing in enumerate(hit.path):
+            for index, over in enumerate(hit.overs()):
                 # What holds several is met where the nearest of them is.
-                met.setdefault((thing, None if index else hit.instance), (hit, index))
+                met.setdefault(over, (hit, index))
         self._hiding &= met.keys()
         found = [*met]
         end = next((place for place, over in enumerate(found, 1) if over in self._hiding), len(found))
@@ -341,7 +344,7 @@ class Delivery:
         self._over = {over: self._over[over] for over in found if over in self._over}
         self._look()
 
-    def _hide(self, over: tuple[Any, int | None], behind: list[tuple[Any, int | None]], report: _Report) -> None:
+    def _hide(self, over: _Over, behind: list[_Over], report: _Report) -> None:
         """Has one thing hide those that come after it, each of which is left where it was come over."""
         self._hiding.add(over)
         for each in behind:
@@ -352,9 +355,8 @@ class Delivery:
     def _look(self) -> None:
         """Has ``:hover`` hold for the elements the pointer is over, and ``:active`` for those a press of the main button came to."""
         held: dict[Element, set[str]] = {}
-        for state, things in (("hover", (thing for thing, _ in self._over)),
-                              ("active", self._active.intersection(self._pressed.get(0, ())))):
-            for thing in things:
+        for state, overs in (("hover", self._over), ("active", self._active.intersection(self._pressed.get(0, ())))):
+            for thing, _ in overs:
                 if isinstance(thing, Element) and thing._placed is not None:
                     held.setdefault(thing, set()).add(state)
         before, self._shown = self._shown, {thing: frozenset(states) for thing, states in held.items()}
@@ -363,7 +365,7 @@ class Delivery:
             if states != before.get(thing, frozenset()):
                 self._context.tree._put_in_state(thing, states)
 
-    def _tell(self, word: str, over: tuple[Any, int | None], met: Intersection | None, report: _Report, way: _Way) -> None:
+    def _tell(self, word: str, over: _Over, met: Intersection | None, report: _Report, way: _Way) -> None:
         """Tells one thing alone that the pointer came over it or left it."""
         thing, instance = over
         if (thing._hears or {}).get(word) is not None:
@@ -372,7 +374,7 @@ class Delivery:
             event.instance = instance if met is None else met.instance
             self._call(word, thing, event)
 
-    def _send(self, word: str, hits: list[_Hit], report: _Report) -> set[Any]:
+    def _send(self, word: str, hits: list[_Hit], report: _Report) -> set[_Over]:
         """Calls the handlers for a word along the way of an event: of each thing that was met and then of what holds it.
 
         Answers what it came to, whether or not that has a handler. A move
@@ -381,8 +383,9 @@ class Delivery:
         way, reached = _Way(self), set()
         for hit in hits:
             way.path = hit.path
-            for index, thing in enumerate(hit.path):
-                reached.add(thing)
+            for over in hit.overs():
+                thing, _ = over
+                reached.add(over)
                 if (thing._hears or {}).get(word) is not None:
                     if word == "on_wheel":
                         event = self._event(WheelEvent, word, thing, hit.path[0], hit.met, report, way)
@@ -393,7 +396,7 @@ class Delivery:
                         if word == "on_pointer_move":
                             event.movement_x, event.movement_y = report.across, report.down
                     self._call(word, thing, event)
-                if way.stopped or word == "on_pointer_move" and (thing, None if index else hit.instance) in self._hiding:
+                if way.stopped or word == "on_pointer_move" and over in self._hiding:
                     return reached
         return reached
 
@@ -494,7 +497,12 @@ def _outward(placed: Any) -> Iterator[Any]:
         placed = placed.parent
 
 
-def _under_both(hits: Iterable[_Hit], before: dict[Any, tuple[Any, ...]]) -> list[_Hit]:
+def _with_holders(hits: Iterable[_Hit]) -> dict[_Over, tuple[Any, ...]]:
+    """Each thing that was met or holds one that was, with what holds it in turn."""
+    return {over: hit.path[index:] for hit in hits for index, over in enumerate(hit.overs())}
+
+
+def _under_both(hits: Iterable[_Hit], before: dict[_Over, tuple[Any, ...]]) -> list[_Hit]:
     """What of ``hits`` was among the things ``before`` too.
 
     A thing that was not is left out of the way. What holds it was, and is
@@ -502,17 +510,18 @@ def _under_both(hits: Iterable[_Hit], before: dict[Any, tuple[Any, ...]]) -> lis
     holds that was.
     """
     hits = [*hits]
-    reached = {thing for hit in hits if hit.path[0] in before for thing in hit.path}
+    reached = {thing for hit in hits if hit.overs()[0] in before for thing in hit.path}
     found = []
     for hit in hits:
-        path = tuple(thing for thing in hit.path if thing in before)
-        if path and (hit.path[0] in before or path[0] not in reached):
+        overs = hit.overs()
+        path = tuple(over[0] for over in overs if over in before)
+        if path and (overs[0] in before or path[0] not in reached):
             reached.update(path)
             found.append(_Hit(path, hit.met))
     return found
 
 
-def _standing(things: dict[Any, tuple[Any, ...]]) -> dict[Any, tuple[Any, ...]]:
+def _standing(things: dict[_Over, tuple[Any, ...]]) -> dict[_Over, tuple[Any, ...]]:
     return {thing: path for thing, path in things.items() if _stand(path)}
 
 

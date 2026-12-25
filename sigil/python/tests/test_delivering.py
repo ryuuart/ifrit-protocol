@@ -693,6 +693,29 @@ def test_each_place_of_many_of_one_body_is_come_over_and_left_by_itself():
         assert seen == [("pointer_enter", 0), ("pointer_leave", 0), ("pointer_enter", 1), ("click", 1)]
 
 
+@pytest.mark.parametrize("keeps", [False, True])
+def test_a_press_on_one_place_of_many_and_a_release_on_another_is_a_click_of_neither(heard, keeps):
+    clicked = []
+
+    def press(event):
+        if keeps:
+            event.set_pointer_capture()
+
+    with showing(lambda: space(group(instances(cuboid(1, 1, 1), [(-2, 0, 0), (2, 0, 0), (2, 0, -3)], on_pointer_down=press,
+                                               on_click=lambda event: clicked.append(event.instance)),
+                                     **heard.by("group", "on_click")))) as page:
+        stage = page.find(selector="scene")
+        left, right = (stage.project((x, 0, 0)) for x in (-2, 2))
+        page.pointer(left.x, left.y, True)
+        page.advance()
+        page.pointer(right.x, right.y, False)
+        page.advance()
+        assert clicked == [] and heard.taken() == ([] if keeps else ["group click"])
+        page.click(right.x, right.y)
+        page.advance()
+        assert clicked[0] == 1 and bool(heard) is not keeps
+
+
 def test_a_body_moved_under_a_resting_pointer_hears_one_coming(heard):
     def moving():
         body = cuboid(1, 1, 1, position=(4, 0, 0), **heard.by("body", *COMES))

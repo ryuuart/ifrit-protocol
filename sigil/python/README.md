@@ -618,7 +618,8 @@ page that lists what heard the last move and the last click.
   `event.distance` from the camera. They are `None` of what lies on the page, and once
   a thing is left.
 - **Many of one body**, `instances(...)`, have one handler, and `event.instance` is which
-  of the places it was. Each place is come over and left by itself. The body given to
+  of the places it was. Each place is come over, left and clicked by itself: pressed on one and
+  let go over another, neither is clicked, and the group that holds them is. The body given to
   `instances` takes no handler.
 - **A light and a camera hear nothing**, and a page that a body wears is not
   reached through the body: the body is what hears.
