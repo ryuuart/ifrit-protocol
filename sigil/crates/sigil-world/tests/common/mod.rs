@@ -6,6 +6,8 @@
 use sigil_core::Color;
 use sigil_world::{Camera, Material, Mesh, Object, Scene, Tonemap, World};
 
+pub mod histories;
+
 pub const SIZE: u32 = 64;
 
 /// A graphics device opened here, as whoever shares one with a world
