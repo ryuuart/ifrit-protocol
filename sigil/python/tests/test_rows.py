@@ -954,6 +954,52 @@ def test_two_wrappers_open_at_one_time_are_refused_the_same_thing_and_one_after_
         assert mounted.find(key="shared")
 
 
+@pytest.mark.parametrize("order", [["b", "a"], ["a", "b"]])
+def test_a_row_that_turns_back_has_its_things_still_and_a_new_one_of_the_same_change_is_refused_them(order):
+    names, made = signal(["a"]), []
+
+    def page():
+        made.append(box(key="shared", width=10, height=10))
+        return column(each(names, lambda name: box(*made, key=name, **LEAVING)), key="page")
+
+    with mount(page, **SMALL) as mounted:
+        first = mounted.find(key="a")
+        names.set([])
+        mounted.advance(2)
+        names.set(order)
+        with pytest.raises(ValueError, match="stands in another already"):
+            mounted.advance()
+        for _ in range(12):
+            mounted.advance()
+            assert mounted.children(mounted.find(key="page")) == [first] and mounted.children(first) == made
+            assert "row 'b' of each(" in mounted._live.error and "stands in another already" in mounted._live.error
+
+
+def test_a_panel_that_turns_back_while_another_has_its_thing_is_named_until_it_has_that_again():
+    first, second = signal(True), signal(False)
+
+    def page():
+        shared = box(key="shared", width=10, height=10)
+        return row(*(box(when(is_open, lambda: box(shared, **LEAVING)), key=name)
+                     for is_open, name in ((first, "one"), (second, "other"))))
+
+    with mount(page, **SMALL) as mounted:
+        first.set(False)
+        second.set(True)
+        mounted.advance(2)
+        first.set(True)
+        with pytest.raises(ValueError, match="is shown in two places"):
+            mounted.advance()
+        for _ in range(10):
+            mounted.advance()
+            assert mounted.children(mounted.find(key="one")) == [] and mounted.children(mounted.find(key="other"))
+            assert "is shown in two places" in mounted._live.error and "raised for the row of when(" in mounted._live.error
+        second.set(False)
+        mounted.advance()
+        inside, = mounted.children(mounted.find(key="one"))
+        assert mounted.children(inside) == [mounted.find(key="shared")] and mounted._live.error is None
+
+
 def test_a_thing_whose_holder_failed_may_be_held_by_the_next():
     wrong, names = [True], signal([])
 

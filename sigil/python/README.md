@@ -602,8 +602,13 @@ that body gave to `use_frame` are called as ever; what is assigned to them meanw
 seen as it opens. Each opening runs the component of the `when` and puts the very
 same things in a new box, or turns the old one back where that is still leaving. In
 Solid children are made as they are read, so anew at each opening, but where
-`children(...)` keeps them, which is what this is like. Two that are open at one time
-cannot hold the same thing.
+`children(...)` keeps them, which is what this is like.
+
+Two that are open at one time cannot hold the same thing: the later one is left out,
+and is named as a row whose component raises is, below. One that is on its way out has
+let go of what it held. Where it turns back while another has that, it is the one that is
+left out and named, until the other lets go; and where a row of a list turns back in the
+very change that brings another, it has its things still and the new one is left out.
 
 **A row is a component of its own.** What is given to `each` or `when` has a body
 that runs once, as the sketch's has, and may do whatever that may: make things,

@@ -217,8 +217,10 @@ class Rows:
         """Has those rows rest whose key is gone, and makes one for each key that has none.
 
         A key that has none takes the row of an equal one that is on its way
-        out, the first that left, where there is one. Once all are there,
-        those that are at another place than they were are told so.
+        out, the first that left, where there is one, and has it before any
+        new one is made, which so is refused what the one that is back holds.
+        Once all are there, those that are at another place than they were
+        are told so.
 
         A row whose component raises is left out, and keeps the place it
         would have. Where something is wrong with the list none is made, and
@@ -250,6 +252,12 @@ class Rows:
         if wrong is not None:
             self._fail([self._failure(wrong)])
             return
+        for row in rows:
+            if row is not None and row.leaving:
+                row.leaving = False
+                del leaving[row]
+                self._left.remove(row)
+        self._show([row for row in rows if row is not None])
         made: list[Row] = []
         failed: list[Failure] = []
         try:
@@ -269,13 +277,7 @@ class Rows:
             self._hear()
             raise
         self._fail(failed)
-        listed = [row for row in rows if row is not None]
-        for row in listed:
-            if row.leaving:
-                row.leaving = False
-                del leaving[row]
-                self._left.remove(row)
-        self._show(listed)
+        self._show([row for row in rows if row is not None])
         for place, row in enumerate(rows):
             if row is not None and row.place is not None:
                 row.place.set(place)
