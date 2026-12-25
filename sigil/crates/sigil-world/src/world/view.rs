@@ -1,7 +1,7 @@
 //! From where a scene is seen, how, and what surrounds it, told to the
 //! renderer.
 
-use bevy::camera::{ClearColorConfig, Exposure, Hdr, ScalingMode};
+use bevy::camera::{ClearColorConfig, Exposure, Hdr};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::ShadowFilteringMethod;
 use bevy::post_process::bloom::Bloom;
@@ -29,24 +29,10 @@ impl World {
 
         let mut entity = world.entity_mut(self.camera);
         if moved {
-            let transform = Transform::from_translation(Vec3::from(camera.position));
-            entity.insert(transform.looking_at(Vec3::from(camera.target), Vec3::from(camera.up)));
+            entity.insert(camera.transform());
         }
         if refocused {
-            entity.insert(match camera.orthographic {
-                Some(height) => Projection::Orthographic(OrthographicProjection {
-                    near: camera.near,
-                    far: camera.far,
-                    scaling_mode: ScalingMode::FixedVertical { viewport_height: height },
-                    ..OrthographicProjection::default_3d()
-                }),
-                None => Projection::Perspective(PerspectiveProjection {
-                    fov: camera.fov,
-                    near: camera.near,
-                    far: camera.far,
-                    ..default()
-                }),
-            });
+            entity.insert(camera.projection());
         }
         world.insert_resource(Sight { camera: Some(camera), deep });
     }

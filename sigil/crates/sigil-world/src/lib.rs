@@ -23,10 +23,12 @@
 //! and renders into its own texture to be read back or into a texture of
 //! that device another library reads.
 
+mod camera;
 mod error;
 mod exchange;
 mod instances;
 mod kept;
+mod mesh;
 mod placing;
 mod refusals;
 mod scene;
