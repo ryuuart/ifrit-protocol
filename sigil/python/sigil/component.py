@@ -67,6 +67,7 @@ class Component:
         """Runs the body, and the components of the rows its lists have from the start, and answers the element it returned."""
         self._time.set(self.context.clock.time)
         self.events = Delivery(self.context, self.owner)
+        self.owner.work.handing = self.handing
         shown = self.owner.run(self._function)
         if not isinstance(shown, Element):
             problem = TypeError(f"{self._function.__name__}() returns the one element that fills the frame, such as "
@@ -93,15 +94,19 @@ class Component:
     def _bring_up_first(self) -> None:
         """Runs the components of the rows there are from the start, with every value handed on before one is run."""
         work, handing, self.handing = self.owner.work, self.handing, None
-        if handing is not None:
+        if handing is not None and handing.hands_values:
             handing.body(self.owner, self._function)
-            work.begin = handing.row
+            work.begin, self._before = handing.row, handing
         try:
             rows.bring_up(work)
         finally:
-            work.begin = None
-        self._before = handing
+            work.begin = work.handing = None
         self.stood()
+
+    def take_lines(self, before: Component) -> None:
+        """Has the feeds take over the lines of a version before, now that this one goes on in the place of that."""
+        for each in self.owner.work.feeds:
+            each.feed._take_line(before.owner.work)
 
     def turn(self) -> None:
         """Hands on what happened, tells what follows the time what it is, has messages heard, calls what is to be called in a

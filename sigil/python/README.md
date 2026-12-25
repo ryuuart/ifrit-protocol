@@ -780,8 +780,8 @@ all others as they are. As an error it keeps out every row that does so. A readi
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
 
-**What the body opened, it closes,** but for a feed, which closes itself: *Messages from
-outside*. `sigil.on_cleanup(function)` has a function
+**What the body opened, it closes,** but for a feed, which is closed by itself, and goes on over a
+save: *Messages from outside*. `sigil.on_cleanup(function)` has a function
 of no arguments called once when its component ends. The body of the sketch ends
 when that is closed or started again, when a save has had it run again and that
 new run has drawn, and also when it raises after that line. A row ends when it is
@@ -5925,6 +5925,14 @@ def meter():
 - **An address that changes** is that of a row: `each(addresses, line)`, or
   `each(computed(lambda: [address()]), line)`, with the feed opened in the body of `line`, which is
   closed and opened anew as the address is another.
+- **A save loses no message and hears none twice.** An edit of code that runs later, `on_message` and
+  what `listen` was given with it, leaves the feed as it is. Where the body runs again the new version
+  opens no second line: once it has drawn, the line of the one before is handed to it, with whatever had
+  arrived and nobody had heard, what `read()` has yet to answer, and `latest`. Until then the one before
+  has it, so a version that fails costs nothing. Which feed goes on as which is told by the component,
+  the row by the item it is of, and by the address, first at the same place in the body and else anywhere in it. One
+  whose address was edited, and one the new version opens no more, is closed once that has drawn. A
+  restart closes every feed and opens them anew.
 - While a host is paused no frame is, so nothing is heard: the messages wait, as many as `capacity`
   says.
 
@@ -6027,6 +6035,11 @@ alone, so it gives nothing to `use_frame` and makes no things; what it needs of 
 sketch it is handed by something made for that, as a `queue.Queue` that a function of the frame puts into.
 An `async def` is run on such a thread, by `asyncio.run`.
 
+Over a save a source goes on as an address does, where it is given at the same place and nothing of
+it was edited, nor of what it reads. An edited one is started anew, and the one before stopped once the new version has
+drawn, so for a frame both run. A queue the two take from is the same one: stop each by an `Event` of its own, as
+above, and not by something put into the queue, which the other may take.
+
 A feed of an address listens on a thread of its own, so a frame never waits for a
 message, and it keeps trying: a server that is not up yet or went away, a
 file that is not there and a port another program holds are tried again
@@ -6063,8 +6076,8 @@ has stood still for half a second.
 Up to `capacity` messages, 1024 unless it is said, wait to be heard or read, and past it the
 oldest are let go.
 
-Saving a sketch that is a class keeps its feed open. There a feed is closed by `feed.close()`,
-which belongs in `finish`, and otherwise once nothing holds it: a sketch
+Saving keeps a feed open: a sketch that is a class goes on with the one it has, and a function as
+told above. In a class a feed is closed by `feed.close()`, which belongs in `finish`, and otherwise once nothing holds it: a sketch
 started again on an address its last run still held gets the address.
 
 `on_message` is the web's `onmessage`, written as every handler here is. That a feed ends with
@@ -7324,7 +7337,9 @@ whatever those statements read: with `names = signal(START)` an edited `START` b
 the names anew. So does an edited `__init__` or field what the class made. A parameter begins with what its call gives
 for it, and with its default where that gives nothing. A variable that holds a thing the
 body made, a maker such as a `Graphics`, or what is open until it is closed, such
-as a file, always has what the new run gave it.
+as a file, always has what the new run gave it. A `Feed` is made anew too, and takes over the line
+of the one before with what had arrived, as *Messages from outside* tells. A lock and a
+`queue.Queue` are the ones they were, since a thread may be waiting on them.
 
 The version before goes on until the new one has drawn a frame, and its cleanups
 run then, once, after the new body has. A new version that raises, in a row or in
@@ -7820,6 +7835,11 @@ the sketch's own lines, and the command answers 2.
   enumeration in the file that names the same members with the same values
   stays the one it was, its methods too; of one that names others, a member
   held from before the save is none.
+- A feed that a saved version opens only as a frame of it is made, in a row that a function
+  under `@use_frame` brought about, is handed no line, since those are matched as the body has run. On an address that
+  the version before still holds it warns that it did not open, and opens within a second
+  once that has ended. It was meant to take the line over. A test should assert that
+  of messages sent all the while each is heard once where such a row was there before the save too.
 - In a sketch that is a function the classes of a module beside it are changed
   in place too, but any edit of such a module has the body run again, though
   only code that runs later was edited. A class written inside a function or

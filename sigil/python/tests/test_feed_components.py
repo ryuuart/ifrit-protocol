@@ -1,8 +1,11 @@
 """A feed that a component opens: who hears its messages, when in a frame, and what becomes of it as the component ends."""
 
+import gc
 import json
 import threading
+import tracemalloc
 import warnings
+from collections import Counter
 
 import pytest
 
@@ -541,3 +544,37 @@ def test_messages_that_no_function_hears_are_read_in_a_function_of_the_frame():
         heard_by(page, log, 2)
         page.advance()
         assert log == [1, 2]
+
+
+def test_ten_thousand_frames_that_each_hear_a_message_grow_nothing():
+    sender, opened = Sender(), []
+
+    def body():
+        width = signal(1)
+        opened.append(Feed(sender, on_message=lambda message: width.set(1 + message.data % 7), capacity=8))
+        opened[0].listen(lambda: None)
+        return box(width=width, height=computed(lambda: 1 if opened[0].latest() is None else 1 + opened[0].latest().data % 5))
+
+    def counted():
+        gc.collect()
+        kinds = Counter(type(each).__name__ for each in gc.get_objects())
+        return threading.active_count(), {name: kinds[name] for name in ("Owner", "Feed", "Message", "Signal", "Computed", "Watcher")}
+
+    with showing(body) as page:
+        def run(frames):
+            for number in range(frames):
+                sender.arrive(number)
+                page.advance()
+
+        run(100)
+        before = counted()
+        tracemalloc.start()
+        run(500)
+        gc.collect()
+        there, _ = tracemalloc.get_traced_memory()
+        run(9_500)
+        gc.collect()
+        grown = tracemalloc.get_traced_memory()[0] - there
+        tracemalloc.stop()
+        assert counted() == before and grown < 50_000
+        assert len(opened[0]._line.arrived) == 0 and len(opened[0].read()) == 8 and len(opened[0]._heard.listeners) == 2

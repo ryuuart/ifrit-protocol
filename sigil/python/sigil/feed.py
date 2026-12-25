@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
 from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
-from sigil._reports import Site, noted, raised_at
+from sigil._reports import Site, blame, noted, raised_at
 from sigil.signals import owner as owners
 from sigil.signals.values import Computed, Readable, Signal, _brief
 from ._lines import _Datagrams, _Line, _line, _Source
@@ -203,6 +203,44 @@ def _osc_text(raw: bytes, at: int) -> tuple[str, int]:
     return raw[at:end].decode("utf-8"), end + 4 - (end - at) % 4
 
 
+# -- a line handed over ---------------------------------------------------
+
+
+class _Awaited:
+    """The line of another ``feed``, as one has it that is to take it over once that has ended, or as one that gave it away.
+
+    It says of itself what the line does. The messages of that are none of
+    this, and it is not this that closes it.
+    """
+
+    def __init__(self, feed: Feed, line: _Line | _Source) -> None:
+        self.feed, self._line = feed, line
+        self.arrived: deque[tuple[Any, float, str]] = deque()
+        self._closing = False
+
+    @property
+    def url(self) -> str:
+        return self._line.url
+
+    @property
+    def place(self) -> object:
+        return self._line.place
+
+    @property
+    def open(self) -> bool:
+        return self._line.open
+
+    @property
+    def error(self) -> str | None:
+        return self._line.error
+
+    def start(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self._closing = True
+
+
 # -- its state ------------------------------------------------------------
 
 Answer = TypeVar("Answer", covariant=True)
@@ -289,14 +327,19 @@ class _Listener:
 class _Heard:
     """The messages of a ``feed`` handed on in the frames of the sketch whose component, ``owner``, opened it.
 
+    ``address`` is what the feed was given, which with the calls that led to
+    it says which feed of another version of the sketch it is.
+
     ``open``, ``error`` and ``latest`` are what the feed says of itself, as
     live values. They are written once in a frame, however much arrived.
     """
 
-    __slots__ = ("feed", "owner", "site", "listeners", "open", "error", "latest", "_open", "_error", "_latest")
+    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error", "_latest")
 
-    def __init__(self, feed: Feed, owner: owners.Owner) -> None:
-        self.feed, self.owner, self.site = feed, owner, owners.nearest()
+    def __init__(self, feed: Feed, address: str | Source, owner: owners.Owner) -> None:
+        self.feed, self.address, self.owner, self.site = feed, address, owner, owners.nearest()
+        #: All the calls within the body that led to it.
+        self.calls: Site = owners.here()
         #: Those that hear, in the order they were given.
         self.listeners: dict[_Listener, None] = {}
         self._open: Signal[bool] = Signal(False)
@@ -309,6 +352,14 @@ class _Heard:
         value: Computed[Any] = Computed(getattr(self, f"_{name}"))
         value._called = f"{self.feed._named}.{name}"
         return value
+
+    def begin_source(self, before: Feed | None) -> None:
+        """Starts the source that the feed was given, or has it await the line of one of the version before."""
+        try:
+            self.feed._begin(before)
+        except Exception as error:
+            raise blame(error, "raised by the source that is given to a feed here", self.site)
+        self._tell()
 
     def begin(self) -> None:
         self.owner.cleanups.append(self.feed.close)
@@ -456,7 +507,9 @@ class Feed:
             owners.running("Feed(..., on_message=...)",
                            "A sketch that is a class reads the messages in update(self), as in self.feed.read()")
         owner = owners._owner if owners._place is owners.BODY else None
-        self._line: _Line | _Source
+        self._delimiter, self._capacity = delimiter, capacity
+        self._is_of_an_address = isinstance(address, str)
+        self._line: _Line | _Source | _Awaited
         if isinstance(address, str):
             self._line, self._named = _line(address, delimiter, capacity), f"Feed({address!r})"
         else:
@@ -464,19 +517,22 @@ class Feed:
             self._line, self._named = _Source(address, called, capacity), f"Feed({called})"
         self._latest: Message | None = None
         self._unreadable: str | None = None
-        self._heard = None if owner is None else _Heard(self, owner)
+        self._warned = False
+        self._heard = None if owner is None else _Heard(self, address, owner)
         if self._heard is not None and on_message is not None:
             _Listener(on_message, owner, f"the on_message of {self._named}", self._heard.listeners)
         self._decode = decode or (_plain if isinstance(address, str) else _as_it_is)
         self._unread: deque[Message] = deque(maxlen=capacity)
-        self._warned = False
         # A sketch started again may have left the feed it had in a cycle,
         # which holds the address until the cycle is collected.
         if any(feed._line.place == self._line.place for feed in list(_feeds) if feed._heard is None and not feed._line._closing):
             gc.collect()
-        owners.run(_STARTING, self._line.start)
-        _feeds.add(self)
         self._letting_go = weakref.finalize(self, self._line.close)
+        handing = None if owner is None else owner.work.handing
+        # What a source holds is handed on once the body has run, and only then is it known whether it is as it was.
+        if handing is None or isinstance(address, str) or not handing.hands_values:
+            self._begin(None if handing is None else handing.feed_before(self._heard))
+        _feeds.add(self)
         if self._heard is not None:
             self._heard.begin()
             owner.give(*(each for each in (on_message, decode) if each is not None))
@@ -572,6 +628,41 @@ class Feed:
             self._heard.end()
         self._letting_go()
 
+    def _begin(self, before: Feed | None) -> None:
+        """Starts listening, or awaits the line of a feed of the version ``before``, and says until then what that says."""
+        if before is None:
+            owners.run(_STARTING, self._line.start)
+            return
+        # One that has not drawn itself awaits the line of the version before that.
+        awaited = before._line.feed if isinstance(before._line, _Awaited) else before
+        self._listen_by(_Awaited(awaited, awaited._line))
+        self._latest, self._unreadable, self._warned = before._latest, before._unreadable, before._warned
+
+    def _listen_by(self, line: _Line | _Source | _Awaited) -> None:
+        """Has another line in the place of the one there was, which this feed is not to close."""
+        self._letting_go.detach()
+        self._line, self._letting_go = line, weakref.finalize(self, line.close)
+
+    def _take_line(self, work: owners.Work) -> None:
+        """Takes the line that it awaits over from the feed of the version of a sketch before, if ``work`` is of that.
+
+        What nobody has heard or read there is heard and read here.
+        """
+        awaited = self._line
+        if not isinstance(awaited, _Awaited) or awaited.feed._heard is None or awaited.feed._heard.owner.work is not work:
+            return
+        before = awaited.feed
+        line = before._line
+        assert not isinstance(line, _Awaited), "a line is awaited of the feed that has it"
+        before._listen_by(_Awaited(self, line))
+        if line.arrived.maxlen != self._capacity:
+            line.keep(self._capacity)
+        if isinstance(line, _Line):
+            line.delimiter = self._delimiter
+        self._unread += before._unread
+        before._unread.clear()
+        self._listen_by(line)
+
     def _take_unheard(self) -> None:
         """Takes what has arrived as it is asked for, where no frame does."""
         if self._heard is None:
@@ -610,5 +701,4 @@ class Feed:
         self.close()
 
     def __repr__(self) -> str:
-        named = repr(self.url) if isinstance(self._line, _Line) else self.url
-        return f"Feed({named}, open={self._is_open})"
+        return f"Feed({repr(self.url) if self._is_of_an_address else self.url}, open={self._is_open})"

@@ -29,7 +29,7 @@ from sigil.signals import Computed
 from sigil.signals.owner import Owner, Site
 from . import reload
 from ._edits import Edits, Scope
-from ._handing import code_of
+from ._handing import _content, code_of
 
 __all__ = ["take_in_place"]
 
@@ -81,6 +81,8 @@ class _Ran:
             later |= {code_of(function) for function, _ in each.given}
             waiting += [code_of(component) for rows in each.lists for component in rows.components]
             self.owners += [row for rows in each.lists for row in rows.owners()]
+        # A source started what may be running still, on a thread, and that is any function within it or that it holds.
+        waiting += [code for each in owner.work.feeds if callable(each.address) for code in _within(each.address)]
         while waiting:
             code = waiting.pop()
             if code is None or code in self.codes or code.co_filename != top.file:
@@ -102,6 +104,30 @@ class _Ran:
     def runs(self, scope: Scope, method: str) -> bool:
         """Whether a method of a class may have been run, by its name."""
         return method in self.asks or scope.name in self.reads and method.startswith("__")
+
+
+def _within(function: Any) -> set[types.CodeType]:
+    """The codes of a function, of those written in it and of those it holds."""
+    found: set[types.CodeType] = set()
+    waiting, seen = [function], set()
+    while waiting:
+        each = waiting.pop()
+        if id(each) in seen:
+            continue
+        seen.add(id(each))
+        if isinstance(each, types.CodeType):
+            if each.co_flags & 0x02:
+                found.add(each)
+            waiting += [inner for inner in each.co_consts if isinstance(inner, types.CodeType)]
+        elif isinstance(each, partial):
+            waiting += [each.func, *each.args, *each.keywords.values()]
+        elif isinstance(each, types.MethodType):
+            waiting.append(each.__func__)
+        elif isinstance(each, types.FunctionType):
+            waiting += [each.__code__, *(_content(cell) for cell in each.__closure__ or ())]
+        elif each is function:
+            waiting.append(code_of(each))
+    return found
 
 
 def _read_by(code: types.CodeType) -> tuple[set[str], set[str]]:

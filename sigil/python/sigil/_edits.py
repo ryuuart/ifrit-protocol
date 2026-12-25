@@ -648,6 +648,10 @@ class Edits:
 
         return given is None or self._reads_otherwise(given, first, led)
 
+    def is_given_anew(self, given: Call, led: Led) -> bool:
+        """Whether what a call is given first is another than it was."""
+        return self._reads_otherwise(given, lambda node: node.args[0] if node.args else node, led)
+
     def _reads_otherwise(self, call: Call, part: Callable[[ast.Call], ast.expr], led: Led) -> bool:
         """Whether a part of a call was edited, or reads what begins otherwise."""
         now = part(call.node)

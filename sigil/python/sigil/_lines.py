@@ -46,21 +46,40 @@ class _Closed(Exception):
     """Raised on a line's thread when its feed was closed."""
 
 
-class _Line:
+class _Arrivals:
+    """What has arrived and was not taken yet, the newest ``capacity`` of it.
+
+    ``arrived`` is all that two threads share: any adds at its end, and the
+    one that made this takes from its front.
+    """
+
+    def __init__(self, capacity: int):
+        #: What each message was sent as, when it arrived and where from.
+        self.arrived: deque[tuple[Any, float, str]] = deque(maxlen=capacity)
+        self._adding = threading.Lock()
+
+    def add(self, sent: Any, origin: str) -> None:
+        with self._adding:
+            self.arrived.append((sent, time.time(), origin))
+
+    def keep(self, capacity: int) -> None:
+        """Keeps so many from now on, with nothing that is added meanwhile lost."""
+        with self._adding:
+            self.arrived = deque(self.arrived, capacity)
+
+
+class _Line(_Arrivals):
     """An address being listened to, on a thread of its own.
 
     It knows nothing of the feed it listens for, so a feed nobody holds
-    any more is let go of, and closes the line as it goes. ``arrived``
-    is all the two threads share: one adds at its end, the other takes
-    from its front.
+    any more is let go of, and closes the line as it goes.
     """
 
     def __init__(self, parts: SplitResult, delimiter: bytes | None, capacity: int):
+        super().__init__(capacity)
         self.parts = parts
         self.url = parts.geturl()
         self.delimiter = delimiter
-        #: Each message's bytes, when it arrived and where from.
-        self.arrived: deque[tuple[bytes, float, str]] = deque(maxlen=capacity)
         self.open = False
         self.error: str | None = None
         self._rest = bytearray()
@@ -138,7 +157,7 @@ class _Line:
     def deliver(self, raw: bytes, origin: str) -> None:
         if self._closing:
             raise _Closed
-        self.arrived.append((raw, time.time(), origin))
+        self.add(raw, origin)
 
     def split(self, chunk: bytes, origin: str) -> None:
         """Delivers what a stream carries between one delimiter and the next, keeping what is not ended yet."""
@@ -375,16 +394,15 @@ class _File(_Line):
             self.wait(seconds=_LOOK)
 
 
-class _Source:
+class _Source(_Arrivals):
     """A function of an author's own, which is given ``arrive`` and answers what stops it, as something to listen to.
 
-    ``arrived`` is as a line's, with what was handed to ``arrive`` in the
-    place of bytes. ``url`` is what the function is called.
+    ``url`` is what the function is called.
     """
 
     def __init__(self, source: Callable[[Callable[[Any], None]], Callable[[], object]], called: str, capacity: int):
+        super().__init__(capacity)
         self.url = called
-        self.arrived: deque[tuple[Any, float, str]] = deque(maxlen=capacity)
         self.open = False
         self.error: str | None = None
         self._closing = False
@@ -406,7 +424,7 @@ class _Source:
     def arrive(self, value: Any, /) -> None:
         """Has a value be heard as a message on the sketch's thread; called from any thread, and in vain once the feed is closed."""
         if not self._closing:
-            self.arrived.append((value, time.time(), self.url))
+            self.add(value, self.url)
 
     def close(self) -> None:
         self._closing, self.open = True, False

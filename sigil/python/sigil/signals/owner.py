@@ -204,12 +204,15 @@ class Work:
     and go and effects act by what was written meanwhile, or is ``None``.
     ``feeds`` are what brings messages from outside, in the order the bodies
     opened them, each with a ``hear`` that has those heard which came since the
-    last frame, and answers what was raised.
+    last frame, and answers what was raised. ``handing`` is asked by its
+    ``feed_before``, while the bodies are run in the place of those of a
+    version before, for the feed whose line one of these is to take over, and
+    is ``None`` otherwise.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
                  "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
-                 "has_boundaries", "caught", "has_returned", "is_painting", "settle", "feeds")
+                 "has_boundaries", "caught", "has_returned", "is_painting", "settle", "feeds", "handing")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -233,6 +236,7 @@ class Work:
         self.caught: list[Any] = []
         self.settle: Callable[[], object] | None = None
         self.feeds: dict[Any, None] = {}
+        self.handing: Any = None
 
 
 class BrokenOff(BaseException):

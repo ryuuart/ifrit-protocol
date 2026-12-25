@@ -429,6 +429,11 @@ class Session:
                     self._release()
                     self._release = None
 
+    def _take_lines(self, before: Session) -> None:
+        """Has the feeds of a function take over the lines that those of the version before listen on, which is to end."""
+        if self.sketch._is_function and before.sketch._is_function and None not in (self.instance, before.instance):
+            self.instance.take_lines(before.instance)
+
     def restart(self, sketch: Sketch | None = None) -> None:
         """Finishes the instance and starts a new one, of ``sketch`` if given, on a clock at zero.
 
