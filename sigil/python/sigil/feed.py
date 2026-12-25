@@ -36,6 +36,7 @@ import warnings
 import weakref
 from collections import deque
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
@@ -209,30 +210,32 @@ def _osc_text(raw: bytes, at: int) -> tuple[str, int]:
 class _Awaited:
     """The line of another ``feed``, as one has it that is to take it over once that has ended, or as one that gave it away.
 
-    It says of itself what the line does. The messages of that are none of
-    this, and it is not this that closes it.
+    It says of itself what the line does, or where the other is of the same
+    run of a sketch, and so ``beside`` it, that this is not open: two may be
+    there at once then, of which one hears. The messages of the line are none
+    of this, and it is not this that closes it.
     """
 
-    def __init__(self, feed: Feed, line: _Line | _Source) -> None:
-        self.feed, self._line = feed, line
+    def __init__(self, feed: Feed, line: _Line | _Source, beside: bool = False) -> None:
+        self.feed, self.line, self.beside = feed, line, beside
         self.arrived: deque[tuple[Any, float, str]] = deque()
         self._closing = False
 
     @property
     def url(self) -> str:
-        return self._line.url
+        return self.line.url
 
     @property
     def place(self) -> object:
-        return self._line.place
+        return self.line.place
 
     @property
     def open(self) -> bool:
-        return self._line.open
+        return self.line.open and not self.beside
 
     @property
     def error(self) -> str | None:
-        return self._line.error
+        return "another feed of this sketch is listening there" if self.beside else self.line.error
 
     def start(self) -> None:
         pass
@@ -334,7 +337,7 @@ class _Heard:
     live values. They are written once in a frame, however much arrived.
     """
 
-    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error", "_latest")
+    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error", "_latest", "_is_warned")
 
     def __init__(self, feed: Feed, address: str | Source, owner: owners.Owner) -> None:
         self.feed, self.address, self.owner, self.site = feed, address, owner, owners.nearest()
@@ -342,6 +345,7 @@ class _Heard:
         self.calls: Site = owners.here()
         #: Those that hear, in the order they were given.
         self.listeners: dict[_Listener, None] = {}
+        self._is_warned = False
         self._open: Signal[bool] = Signal(False)
         self._error: Signal[str | None] = Signal(None)
         self._latest: Signal[Message | None] = Signal(None)
@@ -381,6 +385,8 @@ class _Heard:
         problems: list[Exception] = []
         if self.owner.rests():
             return problems
+        if self.feed._waits_beside():
+            self._warn_of_another(problems)
         with owners.At(_HEARING, self.owner):
             arrived = self.feed._take(lambda said, problem: self._warn(said, problem, problems))
             self._tell()
@@ -393,8 +399,28 @@ class _Heard:
     def _warn(self, said: str, problem: Exception, problems: list[Exception]) -> None:
         """Warns of a message that could not be read, by the line of the author's that was to read it."""
         raised = raised_at(problem)
-        try:
+        with self._warning(problems):
             owners.warn_once(self.owner.work, lambda: said, raised or self.site, "raised here" if raised else "opened here")
+
+    def _warn_of_another(self, problems: list[Exception]) -> None:
+        """Warns, once, that another feed of the sketch hears what is sent where this one listens."""
+        if not self._is_warned:
+            self._is_warned = True
+            with self._warning(problems):
+                self.warn_of_another()
+
+    def warn_of_another(self) -> None:
+        self._is_warned = True
+        owners.warn_once(self.owner.work, lambda: (
+            f"{self.feed.url} is where another feed of this sketch listens, which hears what is sent there alone for as long "
+            "as its component goes on: open one feed in the body round both, give it to them, and have each hear by "
+            "feed.listen(function)"), self.site, "opened here")
+
+    @contextmanager
+    def _warning(self, problems: list[Exception]) -> Iterator[None]:
+        """Adds a warning to ``problems`` where whoever runs the sketch has it be an error, but for what a boundary takes."""
+        try:
+            yield
         except Warning as error:
             if not self.owner.handed(error):
                 problems.append(error)
@@ -536,7 +562,9 @@ class Feed:
         if self._heard is not None:
             self._heard.begin()
             owner.give(*(each for each in (on_message, decode) if each is not None))
-        if isinstance(self._line, _Datagrams) and not self._line.open:
+        if self._heard is not None and self._waits_beside():
+            self._heard.warn_of_another()
+        elif isinstance(self._line, _Datagrams) and not self._line.open:
             said = f"{address} did not open, and is tried again until it does: {self._line.error}"
             if self._heard is None:
                 warnings.warn(said, stacklevel=2)
@@ -626,15 +654,30 @@ class Feed:
         """Stops listening and lets the address go; what has arrived can still be read, and is heard no more."""
         if self._heard is not None:
             self._heard.end()
+            waiting = [each for each in self._heard.owner.work.feeds if each.feed._awaits(self)]
+            if waiting:
+                # One that hears before one on its way out.
+                min(waiting, key=lambda each: each.owner.rests()).feed._take_over(self, True)
         self._letting_go()
 
     def _begin(self, before: Feed | None) -> None:
-        """Starts listening, or awaits the line of a feed of the version ``before``, and says until then what that says."""
+        """Starts listening, or awaits the line of a feed of the version ``before``, and says until then what that says.
+
+        Where another feed of the sketch listens there already it is the line
+        of that which is awaited, since a port is held once.
+        """
         if before is None:
+            for each in self._heard.owner.work.feeds if self._heard is not None and isinstance(self._line, _Datagrams) else ():
+                line = each.feed._line.line if isinstance(each.feed._line, _Awaited) else each.feed._line
+                if isinstance(line, _Datagrams) and line.has_port_of(self._line):
+                    self._listen_by(_Awaited(each.feed, line, True))
+                    return
             owners.run(_STARTING, self._line.start)
             return
         # One that has not drawn itself awaits the line of the version before that.
-        awaited = before._line.feed if isinstance(before._line, _Awaited) else before
+        awaited = before
+        while isinstance(awaited._line, _Awaited):
+            awaited = awaited._line.feed
         self._listen_by(_Awaited(awaited, awaited._line))
         self._latest, self._unreadable, self._warned = before._latest, before._unreadable, before._warned
 
@@ -652,16 +695,54 @@ class Feed:
         if not isinstance(awaited, _Awaited) or awaited.feed._heard is None or awaited.feed._heard.owner.work is not work:
             return
         before = awaited.feed
+        if isinstance(before._line, _Awaited):
+            # Two of the version before listened at one port, and the other of this one that did has the line now.
+            self._listen_by(_Awaited(before._line.feed, awaited.line, True))
+            return
+        self._unread += before._unread
+        before._unread.clear()
+        self._take_over(before, False)
+
+    def _take_over(self, before: Feed, beside: bool) -> None:
+        """Takes the line of another feed, with what nobody has heard yet, which then awaits it in turn."""
         line = before._line
-        assert not isinstance(line, _Awaited), "a line is awaited of the feed that has it"
-        before._listen_by(_Awaited(self, line))
+        if isinstance(line, _Awaited):
+            # It is still with the version before, and this one is to have it from that.
+            before._listen_by(_Awaited(self, line.line, beside))
+            self._listen_by(line)
+            return
+        before._listen_by(_Awaited(self, line, beside))
         if line.arrived.maxlen != self._capacity:
             line.keep(self._capacity)
         if isinstance(line, _Line):
             line.delimiter = self._delimiter
-        self._unread += before._unread
-        before._unread.clear()
         self._listen_by(line)
+
+    def _holder(self) -> Feed:
+        """The feed of the same run of the sketch that has the line this one awaits, or is to have it, or this one itself."""
+        feed = self
+        while isinstance(feed._line, _Awaited) and feed._line.beside:
+            feed = feed._line.feed
+        return feed
+
+    def _awaits(self, other: Feed) -> bool:
+        """Whether it awaits what another feed of the sketch has."""
+        return self is not other and self._holder() is other
+
+    def _waits_beside(self) -> bool:
+        """Whether another feed of the sketch listens where this one is to, and has the line of one that rests taken over.
+
+        So a component that takes the place of another goes on where that
+        left off, and that does in turn where it is back before it ended.
+        """
+        holder = self._holder()
+        if holder is self or isinstance(holder._line, _Awaited):
+            # Where it is awaited too the version before has it, until this one has drawn.
+            return False
+        if not holder._heard.owner.rests():
+            return True
+        self._take_over(holder, True)
+        return False
 
     def _take_unheard(self) -> None:
         """Takes what has arrived as it is asked for, where no frame does."""

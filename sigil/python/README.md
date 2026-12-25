@@ -5926,6 +5926,12 @@ def meter():
 - **An address that changes** is that of a row: `each(addresses, line)`, or
   `each(computed(lambda: [address()]), line)`, with the feed opened in the body of `line`, which is
   closed and opened anew as the address is another.
+- **Two components that take turns at one port** each open it for themselves, as the two of a
+  `when` do that both hear `udp://0.0.0.0:9000`. A port is held once, so the one that comes takes the open
+  line over from the one that goes, on its way out or gone, with whatever nobody had heard yet, and hears
+  from the next frame on; where the first is back before it ended, it takes that over in turn. Two that are to
+  hear at the same time are given one feed and hear by `listen`: where the body opens a second
+  at the port of a first the first alone hears, the second says so by `error`, and its line is warned of.
 - **A save loses no message and hears none twice.** An edit of code that runs later, `on_message` and
   what `listen` was given with it, leaves the feed as it is. Where the body runs again the new version
   opens no second line: once it has drawn, the line of the one before is handed to it, with whatever had

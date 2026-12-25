@@ -2,6 +2,7 @@
 
 import gc
 import json
+import random
 import re
 import threading
 import tracemalloc
@@ -18,7 +19,7 @@ from sigil.signals import computed, each, error_boundary, signal, when
 from sigil.testing import mount
 
 from conftest import SKETCHES
-from test_feed import LOOPBACK, nothing_is_left_running, send, threads, until  # noqa: F401
+from test_feed import LOOPBACK, free_port, nothing_is_left_running, post, send, threads, until  # noqa: F401
 
 SMALL = {"size": (200, 100), "fps": 10, "target": "cpu"}
 
@@ -455,6 +456,84 @@ def test_a_port_that_is_held_is_warned_of_at_the_line_that_opens_the_feed():
         with showing(body) as page:
             warned, = page.warnings
             assert "did not open, and is tried again" in str(warned.message) and warned.filename == __file__
+
+
+def test_a_component_that_takes_the_place_of_another_at_its_port_hears_each_message_from_there_on():
+    port, is_first, items, log = free_port(), signal(True), signal(["left"]), []
+
+    def listening(name):
+        Feed(f"udp://127.0.0.1:{port}", on_message=lambda message: log.append((name, message.data)))
+        return text(name)
+
+    with showing(lambda: column(when(is_first, lambda: listening("first"), fallback=lambda: listening("second")))) as page:
+        thread, = threads()
+        page.advance()
+        post(port, 0, 1)
+        page.advance()
+        is_first.set(False)
+        # Heard by nobody yet as the one goes, so it is the other that hears it.
+        post(port, 2)
+        page.advance()
+        post(port, 3)
+        page.advance()
+        is_first.set(True)
+        page.advance()
+        post(port, 4)
+        page.advance()
+        assert log == [("first", 0), ("first", 1), ("second", 2), ("second", 3), ("first", 4)]
+        assert page.warnings == [] and threads() == [thread]
+    log.clear()
+    with showing(lambda: column(each(items, listening))) as page:
+        items.set(["right"])
+        page.advance()
+        post(port, 5)
+        page.advance()
+        assert log == [("right", 5)] and page.warnings == [] and len(threads()) == 1
+    assert not threads()
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_of_two_that_come_and_go_at_one_port_in_any_order_one_hears_each_message_and_no_other_does(seed):
+    port, chance, names, log, sent = free_port(), random.Random(seed), signal(["a"]), [], []
+
+    def listening(name):
+        Feed(f"udp://127.0.0.1:{port}", on_message=lambda message: log.append(message.data))
+        return box(width=5, height=5, transition="opacity 0.5s linear" if name in "ab" else None, ending_style={"opacity": 0})
+
+    with showing(lambda: column(each(names, listening))) as page:
+        page.advance()
+        for _ in range(60):
+            names.set([chance.choice("abc")])
+            for _ in range(chance.randrange(3)):
+                sent.append(len(sent))
+                post(port, sent[-1])
+            page.advance(chance.randrange(1, 4))
+        # One that came in the last of these frames hears in the next.
+        page.advance()
+        assert log == sent and page.warnings == [] and len(threads()) == 1
+    assert not threads()
+
+
+def test_two_that_listen_at_one_port_at_once_are_warned_of_with_listen_and_the_other_hears_once_the_first_is_closed():
+    port, opened, log = free_port(), [], []
+
+    def body():
+        for name in "ab":
+            opened.append(Feed(f"udp://127.0.0.1:{port}", on_message=lambda message, name=name: log.append((name, message.data))))
+        return text(computed(lambda: f"{opened[1].open()} {opened[1].error()}"))
+
+    with showing(body) as page:
+        page.advance(3)
+        warned, = page.warnings
+        assert "have each hear by feed.listen(function)" in str(warned.message) and warned.filename == __file__
+        assert page.find("False another feed of this sketch is listening there")
+        post(port, 1)
+        page.advance()
+        post(port, 2)
+        opened[0].close()
+        assert not opened[0].open.peek()
+        page.advance()
+        assert log == [("a", 1), ("b", 2)] and page.find("True None") and len(threads()) == 1
 
 
 def test_a_message_makes_no_things_and_a_function_that_cannot_hear_one_is_refused_where_it_is_given():

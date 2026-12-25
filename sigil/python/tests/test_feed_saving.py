@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import random
-import socket
 
 import pytest
 
 from conftest import SKETCHES
-from test_feed import send, threads, until
+from test_feed import free_port, post, send, threads, until
 from test_saving import NOTED, Saved, nothing_noted  # noqa: F401
 
 #: The ``arrive`` of each source a sketch of these tests started, in the order they were.
@@ -71,12 +70,6 @@ ADDRESS = """
 """
 
 
-def free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
-        one.bind(("127.0.0.1", 0))
-        return one.getsockname()[1]
-
-
 def test_messages_sent_before_during_and_after_a_save_are_each_heard_exactly_once_by_an_address(played):
     page = played(ADDRESS.replace("PORT", str(free_port()))).step()
     first, = page.log
@@ -103,6 +96,36 @@ def test_messages_sent_before_during_and_after_a_save_are_each_heard_exactly_onc
     page.step(2)
     assert [each for each in page.log if isinstance(each, int)] == [*range(7)]
     assert not first.open() and page.reports == [] and len(threads()) == 1
+
+
+def test_two_feeds_at_one_port_are_handed_on_with_the_line_that_one_of_them_has_and_the_other_waits_for(played):
+    port = free_port()
+    page = played("""
+        from sigil.feed import Feed
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            is_first = signal(True)
+
+            def listening(name):
+                Feed("udp://127.0.0.1:PORT", on_message=lambda message: note((name, message.data)))
+                return box(height=5)
+
+            @use_frame
+            def turn(frame):
+                is_first.set(int(frame.time * 10 + 0.5) % 4 < 2)
+
+            return box(when(is_first, lambda: listening("one"), lambda: listening("other")), width=5)
+    """.replace("PORT", str(port))).step()
+    for number in range(24):
+        post(port, number)
+        if number % 3 == 2:
+            page.save((f"width={5 + number // 3}", f"width={6 + number // 3}"))
+        page.step()
+    page.step(2)
+    log = page.log
+    assert [number for _, number in log] == [*range(24)] and {name for name, _ in log} == {"one", "other"}
+    assert page.reports == [] and len(threads()) == 1
 
 
 def test_a_source_goes_on_over_a_save_and_what_it_sends_is_heard_exactly_once(played):

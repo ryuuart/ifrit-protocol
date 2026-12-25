@@ -84,9 +84,7 @@ class _Line(_Arrivals):
         self.error: str | None = None
         self._rest = bytearray()
         self._closing = False
-        # Closing one end is what wakes a thread that waits on the other.
-        self._bell, self._heard = socket.socketpair()
-        self._thread = threading.Thread(target=self._run, name=f"sigil feed {self.url}", daemon=True)
+        self._thread: threading.Thread | None = None
 
     @property
     def place(self) -> str:
@@ -98,10 +96,15 @@ class _Line(_Arrivals):
             self.prepare()
         except (OSError, ValueError) as problem:
             self.error = _reason(problem)
+        # Closing one end is what wakes a thread that waits on the other.
+        self._bell, self._heard = socket.socketpair()
+        self._thread = threading.Thread(target=self._run, name=f"sigil feed {self.url}", daemon=True)
         self._thread.start()
 
     def close(self) -> None:
         self._closing = True
+        if self._thread is None:
+            return
         self._bell.close()
         if self._thread.is_alive() and self._thread is not threading.current_thread():
             self._thread.join(_LET_GO)
@@ -189,6 +192,13 @@ class _Datagrams(_Line):
     @property
     def place(self) -> str:
         return f"udp:{self.parts.port}"
+
+    def has_port_of(self, other: _Line) -> bool:
+        """Whether this one listens where ``other`` is to: at the same port by the same address of this machine."""
+        if not isinstance(other, _Datagrams) or not self.open:
+            return False
+        host, port = ([each.hostname or "0.0.0.0" for each in (self.parts, other.parts)], [urlsplit(self.url).port, other.parts.port])
+        return host[0] == host[1] and port[0] == port[1]
 
     def prepare(self) -> None:
         host, port = self.parts.hostname or "0.0.0.0", self.parts.port
