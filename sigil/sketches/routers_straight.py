@@ -19,7 +19,7 @@ EDIT THESE FIRST
   CHAMFER — how much of each run the cut corner takes.
 """
 
-from math import dist
+from math import dist, sqrt
 from typing import NamedTuple
 
 from sigil import Path, kit, route, sketch
@@ -92,6 +92,12 @@ def wired(label, caption, marked, measure, others, **settings):
                [({"code": written(other)}, wire(**{**settings, **other}), ()) for other in others])
 
 
+def squared(length, start, corner, end, *said):
+    """The two sides that a slant is the long side of, in one line, and how long each is where it is said."""
+    return [path(Path.polygon([start, corner, end], closed=False), stroke=RED, stroke_width=2, shape_rendering="crisp-edges"),
+            [label(f"{length:.0f}", x, y, **placed, **SAID) for x, y, placed in said]]
+
+
 CROSSINGS = [
     wired("Direct", f"A chord from middle to middle, cut by a gap of {GAP} units round each.", "gap",
           [[path(Path.rect(x - GAP, y - GAP, 2 * GAP, 2 * GAP), stroke=RED),
@@ -108,19 +114,21 @@ CROSSINGS = [
 TURNS = [
     wired("Round an L", "Across first, and the corner rounded at the target's column.", "corner_radius",
           [path(Path.circle(RIGHT - RADIUS, HIGH + RADIUS, RADIUS), stroke=RED),
-           path(Path.line(RIGHT - RADIUS, HIGH + RADIUS, RIGHT - RADIUS, HIGH), stroke=RED),
+           path(Path.line(RIGHT - RADIUS, HIGH + RADIUS, RIGHT - RADIUS * (1 - sqrt(0.5)), HIGH + RADIUS * (1 - sqrt(0.5))), stroke=RED),
            label(RADIUS, RIGHT - 2 * RADIUS, HIGH + RADIUS, text_align="right", offset=(-8, 6), **SAID)],
           [{"corner_radius": radius} for radius in (0, 40, 100)],
           source_side="right", target_side="top", corner_radius=RADIUS, gap=GAP),
     Way("Chamfer an L", f"Down first, and the corner cut at 45°, {CHAMFER} units off each run.", bent(CHAMFER),
         f"points = bent(chamfer={CHAMFER})\nroute.through(points)", "chamfer",
-        [dimension(CHAMFER, (LEFT, LOW - CHAMFER), (LEFT, LOW), anchor="left", **SAID),
-         dimension(CHAMFER, (LEFT, LOW), (LEFT + CHAMFER, LOW), anchor="bottom", **SAID)],
+        squared(CHAMFER, (LEFT, LOW - CHAMFER), (LEFT, LOW), (LEFT + CHAMFER, LOW),
+                (LEFT, LOW - CHAMFER / 2, dict(text_align="right", offset=(-8, 0))),
+                (LEFT + CHAMFER / 2, LOW, dict(text_baseline="top", offset=(0, 7)))),
         [({"code": f"chamfer={cut}"}, bent(cut), ()) for cut in (0, 40, 100)]),
     Way("Follow an anchor run", "A leg at 45° until it is level with the next stop, and straight on from there.", octilinear(STOPS),
         f"stops = {STOPS}\n".replace(".0,", ",") + 'route.through(stops, kind="octilinear", corner_radius=8)', '"octilinear"',
-        [dimension(f"{LEG:.0f}", STOPS[0], (STOPS[0][0] + LEG, STOPS[0][1]), **SAID),
-         dimension(f"{LEG:.0f}", (STOPS[0][0] + LEG, STOPS[0][1]), (STOPS[0][0] + LEG, STOPS[1][1]), **SAID)],
+        squared(LEG, STOPS[0], (STOPS[0][0] + LEG, STOPS[0][1]), (STOPS[0][0] + LEG, STOPS[1][1]),
+                (STOPS[0][0] + LEG * 0.6, STOPS[0][1], dict(text_baseline="bottom", offset=(0, -3))),
+                (STOPS[0][0] + LEG, STOPS[0][1] + LEG / 2, dict(text_align="left", offset=(8, 0)))),
         [({"code": "stops[::-1]"}, octilinear(STOPS[::-1]), ()),
          ({"caption": "Through ({:g}, {:g})".format(*THIRD)}, octilinear(threaded(THIRD)), (THIRD,)),
          ({"caption": "And ({:g}, {:g}) too".format(*FOURTH)}, octilinear(threaded(THIRD, FOURTH)), (THIRD, FOURTH))]),
@@ -139,9 +147,9 @@ def field(*layers, named=True, under=(), font_size=10, **declared):
     half, tall = 33, 14
     boxes = [(path(Path.rect(x - half, y - tall, 2 * half, 2 * tall), fill=PAPER),
               named and label(name, x + side * half, y + side * tall, text_align="left" if side < 0 else "right",
-                              text_baseline="top" if side < 0 else "bottom", offset=(-7 * side, -4 * side)))
+                              text_baseline="top" if side < 0 else "bottom", offset=(-7 * side, -4 * side), font_size=font_size))
              for name, (x, y, *_), side in (("source", SOURCE, -1), ("target", TARGET, 1))]
-    return kit.well(plot(under, boxes, *layers, view_box=(0, 6, 328, 170)), place="stretch", font_size=font_size, **declared)
+    return kit.well(plot(under, boxes, *layers, view_box=(0, 6, 328, 170)), place="stretch", font_size=11, **declared)
 
 
 def specimen(index, way):
@@ -156,7 +164,7 @@ def specimen(index, way):
 
 def together():
     """The six over one another, on the units they are given in, the chord in red."""
-    ground, tens = kit.PALETTE.cell, dict(line=False, tick_size=0, tick_padding=0, background=kit.PALETTE.cell, padding=(0, 12))
+    ground, tens = kit.PALETTE.cell, dict(line=False, tick_size=0, tick_padding=0, background=kit.PALETTE.cell, padding=(0, 16))
     tag = dict(background=INK, color=PAPER, padding=(2, 5), font_size=10.5, font_weight=700)
     return field(
         [path(way.line, stroke=RED if way is WAYS[0] else INK, stroke_width=6 if way is WAYS[0] else 2.5) for way in reversed(WAYS)],
@@ -166,7 +174,7 @@ def together():
         under=[rules(x=range(10, 328, 10), y=range(10, 176, 10), stroke=kit.PALETTE.rule),
                rules(x=range(50, 328, 50), y=range(50, 176, 50), stroke=kit.PALETTE.sky),
                rules(y=176, stroke=ground, stroke_width=18),
-               axis("x", at=170, ticks=range(50, 328, 50), **tens), axis("y", at=13, ticks=range(50, 176, 50), **tens)],
+               axis("x", at=169, ticks=range(50, 328, 50), **tens), axis("y", at=13.5, ticks=range(50, 176, 50), **tens)],
         height=468, font_size=12)
 
 
@@ -187,8 +195,6 @@ class RoutersStraight:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=[
             kit.STYLESHEET, rule(".call", font_size=11, line_height=1.3, white_space="pre-wrap")])
-
-    def draw(self):
         self.tree.render(kit.stage(
             kit.columns(
                 kit.section("Six wires, one pair of boxes", together(), note="On the units they are given in, the chord in red.",
@@ -207,4 +213,6 @@ class RoutersStraight:
             footer="A wire between two nodes consumes their two endpoint rectangles. "
                    "A wire along a run consumes every stop in it.",
         ))
+
+    def draw(self):
         return self.tree
