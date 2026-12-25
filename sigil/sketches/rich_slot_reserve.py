@@ -140,14 +140,14 @@ def enlarged(paragraph, size=TIMES):
     for depth, name, color in [(above, "height − drop" if above > ASCENT else "ascent", INK), (DESCENT, "descent", INK),
                                (opened, "room made", RED), (ASCENT, "ascent", INK), (DESCENT, "descent", INK), (opened, "room made", RED)]:
         marks += [dimension(f"{depth:.1f}", (0, edge), (0, edge + depth), anchor="left", offset=24, color=color, font_size=17, font_weight=500),
-                  label(name, 0, edge + depth / 2, text_align="left", offset=(14 - left, 0), color=color)]
+                  label(name, 0, edge + depth / 2, text_align="left", offset=(14 - left, 2), color=color)]
         edge += depth
     return kit.well(plot(
         lines, marks,
         label(f"{wide:.0f} × {high:.0f}", x + wide / 2, y + high / 2, offset=(0, -8), color=PAPER, font_size=34, font_weight=500,
               letter_spacing=-0.7),
         label(f"drop {drop}", x + wide / 2, paragraph.baselines[0], offset=(0, 9), color=PAPER, font_weight=500),
-        view_box=(-left / size, -top / size, 740 / size, 370 / size), font_size=11), height=370, place="stretch")
+        origin=(left, top), unit=size, font_size=11), height=370, place="stretch")
 
 
 def by_drop(least=-8, most=22):
