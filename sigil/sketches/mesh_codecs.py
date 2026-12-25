@@ -36,7 +36,7 @@ from sigil.color import rgba
 from sigil.elements import box, canvas, image, row, rule, span, text
 from sigil.world import Mesh, World, camera, instances, material, model, sphere
 
-INK, RED, GREY, HAIR = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.rule
+INK, RED, GREY, PAPER = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.sky, kit.PALETTE.background
 MAJOR, MINOR = 62, 23
 AROUND, ACROSS = 48, 24
 MOTES = 2600
@@ -45,7 +45,8 @@ RING_RADIUS, RING_WIDTH = 120, 34
 TWIST, LIFT = radians(35), 30  # what is done to the group alone
 FITTED = 120  # the longest extent a mesh is asked for
 
-APART, UNIT = 196, 1.5  # between the middles of the three rings, and how much of the page a unit of them is
+UNIT = 1.3  # how much of the page a unit of the three rings is
+FIELD, INSET = 900, 16  # the width of the field they stand on, and how far each is in from the edge of its column
 ABOVE = camera((0, 380, 440), (0, 0, 12), fov=radians(40))
 
 # What a lane of several numbers is called in a PLY, one property a number. Any other lane keeps its own name.
@@ -210,23 +211,10 @@ def dots(cloud, radius):
                      color=cloud["tint"])
 
 
-def across(*lengths, unit):
-    """Lines with an end at each side, each ``(from the middle, up from the foot, how long)`` in units, and its length over it."""
-    def draw(pen: Graphics):
-        pen.translate(pen.width / 2, pen.height)
-        pen.text_style(kit.SANS, 12, font_weight=500)
-        pen.text_align("center", "bottom")
-        for middle, up, length in lengths:
-            left, right, y = (middle - length / 2) * unit, (middle + length / 2) * unit, -up
-            pen.stroke(INK)
-            pen.line(left, y, right, y)
-            for end in (left, right):
-                pen.line(end, y - 4, end, y + 4)
-            pen.no_stroke()
-            pen.fill(INK)
-            pen.text(f"{length:.2f}", middle * unit, y - 4)
-
-    return canvas(draw, position="absolute", inset=0, height="auto")
+def measured(length, *, middle=0.0, up, unit, wide):
+    """A length marked in a picture so wide, so far from its middle in units and so far up from its foot."""
+    return kit.dimension(f"{length:.2f}", font_size=12, font_weight=500, position="absolute", bottom=up,
+                         left=wide / 2 + (middle - length / 2) * unit, width=length * unit)
 
 
 def longest(mesh):
@@ -234,48 +222,53 @@ def longest(mesh):
     return np.ptp(lanes_of(mesh)[0]["position"], axis=0).max()
 
 
-def tagged(index, name):
-    return row(text(index, classes="index"), text(name), gap=8, align_items="baseline")
-
-
 def parts_of(files):
-    """The files one over the other, each as long as it is large: its points, and its triangles paler."""
+    """The files one over the other, each as long as it is large: its points, and in grey its triangles."""
     largest = max(sum(map(len, parts)) for parts in files)
 
     def draw(pen: Graphics):
         pen.no_stroke()
-        for place, (parts, color, pale) in enumerate(zip(files, (INK, RED), (GREY, kit.PALETTE.rose))):
+        pen.text_style(kit.SANS, 12, font_weight=500, font_variant_numeric="tabular-nums")
+        for place, (name, parts, color) in enumerate(zip(("Text", "Bytes"), files, (INK, RED))):
             head, points, faces = (len(part) / largest * pen.width for part in parts)
+            top, end = 26 * place, head + points + faces
             pen.fill(color)
-            pen.rect(0, 24 * place, head + points - 1, 16)
-            pen.fill(pale)
-            pen.rect(head + points, 24 * place, faces, 16)
+            pen.rect(0, top, head + points - 1, 20)
+            pen.fill(GREY)
+            pen.rect(head + points, top, faces, 20)
+            for words, across, side, over in ((name, 7, "left", PAPER), (f"{sum(map(len, parts)) / 1024:.1f} KiB", end - 7, "right", INK)):
+                pen.fill(over)
+                pen.text_align(side, "middle")
+                pen.text(words, across, top + 10)
 
-    return canvas(draw, height=40)
+    return canvas(draw, height=46)
 
 
 def mesh_row(source, files, returned):
     """A ring beside the two files it was written to, each as it is read back, and what those files weigh."""
     meshes = [source, *returned]
-    stuffs = [dict(color="#f4f2ed", roughness=0.45), dict(color="#1d1d19", roughness=0.3), dict(color=RED, roughness=0.4)]
-    places = [-APART, 0, APART]
+    stuffs = [dict(color=PAPER, roughness=0.45), dict(color=INK, roughness=0.3), dict(color=RED, roughness=0.4)]
+    # Each starts as far in as the words over them, which leaves its shadow room before the edge.
+    places = [((FIELD + 20) / 3 * place + INSET - FIELD / 2) / UNIT + longest(source) / 2 for place in range(3)]
     sizes = [[len(part) for part in parts] for parts in files]
     made = lanes_of(source)[0]["position"]
     counts = []
     for index, (name, mesh) in enumerate(zip(("As made", "From text", "From bytes"), meshes), 1):
         lanes, triangles = lanes_of(mesh)
         moved = np.linalg.norm(lanes["position"] - made, axis=1).max()
-        counts.append((tagged(index, name), f"{len(lanes['position']):,}", f"{len(triangles):,}", f"{moved:.6f}" if moved else "0"))
+        counts.append((kit.tag(index, name), f"{len(lanes['position']):,}", f"{len(triangles):,}", f"{moved:.6f}" if moved else "0"))
     weights = [(name, f"{head:,} B", *(f"{part / 1024:.1f} KiB" for part in (points, faces, head + points + faces)))
                for name, (head, points, faces) in zip(("Text", "Bytes"), sizes)]
     return kit.columns(
         kit.section(
             "One ring, two files",
-            kit.well(pictured(900, 392, *(model(mesh, position=(x, 0, 0), material=material(**stuff))
+            kit.well(pictured(FIELD, 392, *(model(mesh, position=(x, 0, 0), material=material(**stuff))
                                           for x, mesh, stuff in zip(places, meshes, stuffs)), floor=-MINOR, reach=160, unit=UNIT),
-                     across(*((x, 58, longest(mesh)) for x, mesh in zip(places, meshes)), unit=UNIT),
+                     *((measured(longest(mesh), middle=x, up=54, unit=UNIT, wide=FIELD),
+                         kit.tag(index, position="absolute", left=FIELD / 2 + (x - longest(mesh) / 2) * UNIT, bottom=68))
+                       for index, (x, mesh) in enumerate(zip(places, meshes), 1)),
                      text("A PLY says nothing of what a mesh is made of, so each ring is given its own colour here. "
-                          "The one from bytes is red, as its numbers are.", font_size=12, position="absolute", left=16, top=14,
+                          "The one from bytes is red, as its numbers are.", font_size=12, position="absolute", left=INSET, top=14,
                           width=262),
                      position="relative"),
             kit.comparison(
@@ -289,7 +282,7 @@ def mesh_row(source, files, returned):
         kit.section(
             "Its size as bytes",
             kit.numeral(f"{sum(sizes[1]) / sum(sizes[0]):.0%}",
-                        caption="of the file of text. Below, what each has in points and, paler, in triangles."),
+                        caption="of the file of text. Below, what each has in points and, in grey, in triangles."),
             parts_of(files),
             kit.table(weights, heads=("", "head", "points", "triangles", "file"), marked=1),
             kit.section("What came back", kit.table(counts, heads=("", "points", "triangles", "furthest moved")),
@@ -302,7 +295,7 @@ def point_row(lanes, files, returned):
     """The point of the ring that text moves furthest, as it was made and as it stands in either file."""
     moved = np.linalg.norm(lanes_of(returned[0])[0]["position"] - lanes["position"], axis=1)
     point = int(moved.argmax())
-    values = [float(column[point]) for column in properties_of(lanes).values()]
+    values = [float(value) for lane in lanes.values() for value in lane[point]]
     written = files[0][1].decode().splitlines()[point]
     wide = 4 * len(values)
     held = files[1][1][point * wide:][:wide]
@@ -310,18 +303,20 @@ def point_row(lanes, files, returned):
     def digits(value, words):
         """A number as it was made, in ink as far as the text has it."""
         whole = repr(value)
-        kept = len(commonprefix([whole, words]))
-        return text(whole[:kept], span(whole[kept:], color=kit.PALETTE.sky))
+        # t is counted from the other end in a file, and there is another number.
+        kept = len(commonprefix([whole, words])) if abs(value - float(words)) < 0.001 else len(whole)
+        return text(whole[:kept], span(whole[kept:], color=GREY))
 
     return kit.section(
         "One point, three ways",
         kit.table(
-            [(tagged(1, "As made"), *map(digits, values, written.split()), "64"),
-             (tagged(2, "As text"), *written.split(), f"{len(written) + 1}"),
-             (tagged(3, "As bytes"), *(held[at:at + 4].hex(" ") for at in range(0, wide, 4)), f"{len(held)}")],
+            [(kit.tag(1, "As made"), *map(digits, values, written.split()), "64"),
+             (kit.tag(2, "As text"), *written.split(), f"{len(written) + 1}"),
+             (kit.tag(3, "As bytes"), *(held[at:at + 4].hex(" ") for at in range(0, wide, 4)), f"{len(held)}")],
             heads=("", *properties_of(lanes), "bytes"), classes="code_table",
             grid_template_columns=f"110px repeat({len(values)}, 1fr) 50px"),
-        note=f"Point {point:,}, the one that text moves furthest. In grey, the digits that text rounds off.",
+        note=f"Point {point:,}, the one that text moves furthest. In grey, the digits that text rounds off. "
+             "A mesh counts t from the top of a texture, a PLY from its foot.",
         code='f"{value:g}" or value.tobytes()')
 
 
@@ -334,19 +329,19 @@ def cloud_row(motes, head, ring):
     said = {
         "position": ("where it stands", None),
         "normal": ("which way it faces", None),
-        "tint": ("its colour, a byte a channel", [tuple(tint) for tint in cloud["tint"][upward]]),
-        "size": (f"how large it is, {least:.2f} to {most:.2f}", [(INK, size / most) for size in cloud["size"][upward]]),
+        "tint": ("its colour, a byte a channel, from the foot of the ring to its top", [tuple(tint) for tint in cloud["tint"][upward]]),
+        "size": (f"how large it is, {least:.2f} to {most:.2f}, from foot to top", [(INK, size / most) for size in cloud["size"][upward]]),
         "t": ("its place in the count", None),
     }
 
     def written(first, end):
         return text("\n".join(lines[first:end]), classes="code written")
 
-    table, at = [(written(0, 4), text(f"{len(cloud['position']):,} points", text_align="left"), "")], 4
+    table, at = [(written(0, 4), f"{len(cloud['position']):,} points", "")], 4
     for lane, values in cloud.items():
         words, marks = said[lane]
         many = values[0].size
-        table.append((written(at, at + many), box(text(lane, font_weight=700), text(words, classes="caption"), text_align="left"),
+        table.append((written(at, at + many), box(text(lane, font_weight=700), text(words, classes="caption")),
                       kit.strip(marks, height=20) if marks else f"{values.min():.2f} to {values.max():.2f}"))
         at += many
     table.append((written(at, at + 1), "", ""))
@@ -356,20 +351,23 @@ def cloud_row(motes, head, ring):
     corners = lanes_of(before)[0]["position"]
     low, high = (" ".join(f"{value:.0f}" for value in end).replace("-", "\N{MINUS SIGN}")
                  for end in (corners.min(axis=0), corners.max(axis=0)))
-    black = material("#1d1d19", roughness=0.3)
+    black, unit = material(INK, roughness=0.3), 1.5
     smaller = MINOR * longest(after) / longest(before)
     return kit.columns(
-        kit.section("Points with no faces", pictured(555, 436, dots(cloud, 1.5), floor=-MINOR - 2, unit=2.7),
+        kit.section("Points with no faces", kit.figure(
+            pictured(555, 391, dots(cloud, 1.5), floor=-MINOR - 2, unit=2.7),
+            caption=f"{MOTES:,} points strewn over ring 1, the larger and the redder the higher they lie."),
                     note="Colour and size are read from the file.", code="read_points(file)"),
         kit.section("The file's header", kit.table(
-            table, heads=("as written", text("the lane it becomes", text_align="left"), "from and to"),
-            grid_template_columns="auto 1fr 104px"), note="The bars go from the foot of the ring to its top."),
+            table, heads=("as written", "the lane it becomes", "from and to"), left=[1],
+            grid_template_columns="auto 1fr 104px")),
         kit.section(
             "Brought to a size",
             kit.figure(
                 kit.well(pictured(325, 391, model(before, position=(0, 0, -175), material=black),
-                                  model(after, position=(0, smaller - MINOR, 141), material=black), floor=-MINOR, reach=150, unit=UNIT),
-                         across((0, 196, longest(before)), (0, 34, longest(after)), unit=UNIT), position="relative"),
+                                  model(after, position=(0, smaller - MINOR, 141), material=black), floor=-MINOR, reach=150, unit=unit),
+                         *(measured(longest(mesh), up=up, unit=unit, wide=325) for mesh, up in ((before, 192), (after, 30))),
+                         position="relative"),
                 code=f"solids.read(file, size={FITTED})", caption=f"Ring 2, which reaches from ({low}) to ({high}).")),
         spans=(5, 4, 3))
 
@@ -386,7 +384,7 @@ def group_row(houdini):
         pen.no_stroke()
         cell = pen.width / SIDE
         for place, inside in enumerate(ring):
-            pen.fill(RED if inside else HAIR)
+            pen.fill(RED if inside else kit.PALETTE.cell)
             pen.rect(place // SIDE * cell, place % SIDE * cell, cell - 1, cell - 1)
 
     return kit.columns(
@@ -394,7 +392,7 @@ def group_row(houdini):
             kit.figure(pictured(440, 330, dots(enlarged, 2.6), ABOVE, floor=-6, reach=260), label="Enlarged",
                        code='1 + 1.2 * group["ring"]', caption="The colour is the file's, and the size follows the group."),
             kit.figure(pictured(440, 330, dots(enlarged | {"position": lifted(group)}, 2.6), ABOVE, floor=-6, reach=260),
-                       label="Turned and lifted", code='np.where(group["ring"] > 0.5, turned, position)',
+                       label="Turned and lifted", code='np.where(group["ring"][:, None] > 0.5, turned, position)',
                        caption=f"By {np.degrees(TWIST):.0f}° and {LIFT} units, and only where the lane is 1."),
         ), note=f"{len(ring)} points from {houdini.stat().st_size / 1024:.1f} KiB of Houdini's JSON.", code="read_geo(file)"),
         kit.section(
@@ -405,12 +403,12 @@ def group_row(houdini):
                     flex_grow=1, justify_content="space-between"),
                 gap=20),
             kit.table([(name, ATTRIBUTES.get(name, name), kinds[values[0].size], f"{len(values)}") for name, values in group.items()],
-                      heads=("What came back", "in the file", "kind", "points"), marked=list(group).index("ring")),
+                      heads=("Lanes read back", "in the file", "kind", "points"), marked=list(group).index("ring")),
             code='group["ring"]'),
         spans=(8, 4))
 
 
-@sketch(size=(1440, 1834), tags=("Geometry/Meshes", "Media/Models"))
+@sketch(size=(1440, 1824), tags=("Geometry/Meshes", "Media/Models"))
 class MeshCodecs:
     def setup(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -436,7 +434,7 @@ class MeshCodecs:
             title="Geometry through a file",
             subtitle="A mesh, a cloud of points and a group, each written to a file and shown as it is read back.",
             footer="solids.read chooses its reader from the file's suffix. A .ply is written here as text or little-endian bytes, "
-                   "and a .geo, which read_geo reads, as JSON",
+                   "and a .geo, which read_geo reads, as JSON.",
             stylesheet=[kit.STYLESHEET, rule(".title", font_size=72),
                         rule(".code_table", font_family=kit.MONO, font_size=11),
                         rule(".written", line_height="17px")],
