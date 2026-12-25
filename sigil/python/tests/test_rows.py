@@ -217,9 +217,9 @@ def test_the_functions_of_a_row_on_its_way_out_rest_and_it_ends_once_it_has_gone
         told.clear()
         names.set([])
         mounted.advance(10)
-        assert told == [] and not mounted.find_all(key="a") and len(mounted.children()[0]._placed.children) == 1
+        assert told == [] and not mounted.find_all(key="a") and [thing.key for thing in mounted.leaving()] == ["a"]
         mounted.advance()
-        assert told == [("ended", "a")] and mounted.children()[0]._placed.children == []
+        assert told == [("ended", "a")] and mounted.leaving() == []
 
 
 def test_an_item_that_comes_back_while_it_leaves_has_the_row_it_had_and_its_functions_go_on():
@@ -339,7 +339,7 @@ def test_a_drawing_that_was_never_shown_is_not_run_for_a_row_on_its_way_out():
         assert drawn == []
         names.set([])
         mounted.advance(3)
-        assert mounted.children()[0]._placed.children and drawn == []
+        assert mounted.leaving() and drawn == []
         names.set(["a"])
         mounted.advance()
         assert drawn == ["a"]
@@ -611,7 +611,7 @@ def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_co
             mounted.advance()
         # Nothing more is raised, and the row that was there leaves as any does.
         mounted.advance()
-        assert not mounted.find_all(key="a") and len(mounted.children()[0]._placed.children) == 1
+        assert not mounted.find_all(key="a") and [thing.key for thing in mounted.leaving()] == ["a"]
         assert "a" not in asked
         data.set({"a": 5})
         more.set([])
@@ -751,8 +751,8 @@ def test_a_list_after_any_history_shows_what_a_new_page_of_that_list_does_and_ha
                 names.set(listing)
                 kept.advance()
                 page, = kept.children()
-                assert {placed.key for placed in page._placed.children} == set(alive)
                 assert [square.key for square in kept.children(page)] == listing
+                assert sorted(square.key for square in [*kept.children(page), *kept.leaving()]) == sorted(alive)
             with shown(signal(names()), {}) as fresh:
                 fresh.advance(25 + 7)
                 kept.advance(7)

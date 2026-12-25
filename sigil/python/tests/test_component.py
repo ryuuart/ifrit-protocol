@@ -266,7 +266,9 @@ def test_rows_and_conditions_make_their_things_as_they_are_needed():
         names.set(["a", "b", "c"])
         shown.set(True)
         mounted.advance()
-        assert [thing.kind.name for thing in mounted.children(mounted.children()[0])] == ["text", "text", "text", "box"]
+        assert mounted.outline().split("\n") == [
+            "  box", "    text key='a' 'a'", "    text key='b' 'b'", "    text key='c' 'c'", "    box"]
+        assert mounted.leaving() == []
 
 
 # -- what is refused, and where it goes ------------------------------------------------

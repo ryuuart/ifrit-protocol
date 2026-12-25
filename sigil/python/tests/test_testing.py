@@ -314,16 +314,20 @@ def test_what_a_signal_brings_is_found_before_the_next_frame_and_a_new_row_with_
         assert shown.find("b")
 
 
-def test_what_is_on_its_way_out_is_not_found_until_it_is_back():
+def test_what_is_on_its_way_out_is_said_to_leave_and_not_found_until_it_is_back():
     names = signal(["a"])
-    with mount(lambda: box(each(names, lambda name: text(name, key=name, **LEAVING)))) as shown:
-        thing = shown.find("a")
+    with mount(lambda: box(each(names, lambda name: box(text(name), key=name, **LEAVING)))) as shown:
+        thing = shown.find(key="a")
+        assert shown.leaving() == []
         names.set([])
         shown.advance()
-        assert thing.shape and not shown.find_all("a") and not shown.find_all(key="a") and "'a'" not in shown.outline()
+        assert shown.leaving() == [thing] and thing.shape and not shown.find_all("a") and not shown.find_all(key="a") and "'a'" not in shown.outline()
         names.set(["a"])
         shown.advance()
-        assert shown.find("a") is thing
+        assert shown.find(key="a") is thing and shown.leaving() == []
+        names.set([])
+        shown.advance(seconds=1.1)
+        assert shown.leaving() == shown.find_all(key="a") == []
 
 
 def test_the_things_of_a_scene_are_found_by_the_function_that_makes_them_and_by_their_place(needs_device):

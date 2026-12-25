@@ -5785,12 +5785,14 @@ To change what is seen there, change what the class reads.
 
 `find` raises for none, and for more than one, and shows what stands with those
 it found marked. `find_all` answers every one, in the order they stand, or an
-empty list. What is on its way out is not found. `page.children(thing)` is what
-stands in an element, a scene or a group now, in order, with the rows of a list
-in place of the list: `page.children(page.find(selector="scene"))[0]` is the
-first body. `page.words(thing)` is the words one shows now, where it was found by
-something else: `page.words(page.find(selector=".reading")) == "4 beats"`; of what
-holds several texts, the words of each in turn. `page.outline()` is what stands, as text, to print or to compare.
+empty list. `page.children(thing)` is what stands in an element, a scene or a group
+now, in order, with the rows of a list in place of the list:
+`page.children(page.find(selector="scene"))[0]` is the first body.
+`page.words(thing)` is the words one shows now, where it was found by something
+else: `page.words(page.find(selector=".reading")) == "4 beats"`; of what holds
+several texts, the words of each in turn. `page.outline()` is what stands, as text,
+to print or to compare. What is on its way out, by its `transition` to its
+`ending_style`, is in none of these: `page.leaving()` is a list of it until it has gone.
 
 What a signal brings to a thing that stands is found as soon as it is written. A
 new row of a list comes with the next frame, as it does in a window.

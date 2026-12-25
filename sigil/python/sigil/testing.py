@@ -226,7 +226,8 @@ class Mounted(Generic[Found]):
         name of the function that makes them, as in ``"cuboid"`` and
         ``"point_light"``. Of several of the three, all hold of what is found.
 
-        What is on its way out is passed over. None, or more than one, is a
+        What is on its way out is passed over, and :meth:`leaving` answers
+        it. None, or more than one, is a
         :class:`LookupError` that shows what stands. In a sketch that is a
         class, whose elements are values made anew for every frame, the
         answer is the :class:`~sigil.elements.Placed` of the element: it is
@@ -281,6 +282,24 @@ class Mounted(Generic[Found]):
             first, second = page.children(page.find(selector="scene"))[:2]
         """
         return [*{id(found): found for found in map(_thing, _held(self._stands(thing))) if found is not thing}.values()]
+
+    def leaving(self) -> list[Any]:
+        """What is on its way out, in the order it stands: a list or a condition let go of it, and it is still seen.
+
+        It is what goes out by its ``transition`` to its ``ending_style``,
+        and may be asked where it is until it has gone::
+
+            names.set([])
+            page.advance(seconds=0.5)
+            assert page.leaving() == [row] and page.find_all(key="a") == []
+        """
+        def walk(holder: Placed) -> Iterator[Any]:
+            for each in holder.children:
+                if not each.leaving:
+                    yield from walk(each)
+                else:
+                    yield each if each._left is None else each._left
+        return [*walk(self._root())]
 
     def words(self, thing: Any = None) -> str:
         """The words a thing shows now, as :meth:`find` would find it by them; of the frame, all that are shown.
