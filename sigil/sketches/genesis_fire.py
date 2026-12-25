@@ -15,11 +15,12 @@ the last row of the census counts what burns now. The words are in
 `content.json`, beside this file.
 
 The drawing round the figures is that of real instruments, a few things that
-each mean one. A picture has corners, and over the great one lie the 25
-crosses of a camera's measuring plate, which its light burns out. A panel has
-a legend: a rule that turns down at both ends, broken by its name. A scale is
-ticks alone and can be read to a number. Cyan is what runs, and the present
-frame is the one value in a box. Whatever is warm is fire or lit by it.
+each mean one. A picture has corners, and over the great one lie the crosses
+of a camera's measuring plate, which its light burns out. A panel has a
+legend: a rule that turns down at both ends, broken by its name. A panel over
+the picture hangs its dark ground from that rule. A scale is ticks alone and
+can be read to a number. Cyan is what runs, and the present frame is the one
+value in a box. Whatever is warm is fire or lit by it.
 
 EDIT THESE FIRST
   SEED, DECAY — the light of one spark, and how much of it is gone after a frame.
@@ -30,7 +31,7 @@ EDIT THESE FIRST
 
 import json
 import re
-from math import cos, log10, radians, sin, tau
+from math import log10, radians, sin, tau
 from pathlib import Path as File
 
 import numpy as np
@@ -39,7 +40,7 @@ import sigil.io
 from sigil import Frame, Gradient, Graphics, Path, motion, physics, sketch, use_frame, use_time
 from sigil.color import with_alpha
 from sigil.compositor import layer, shader, stack
-from sigil.elements import Element, box, canvas, column, grid, image, row, rule, span, text, var
+from sigil.elements import Element, Stroke, box, canvas, column, grid, image, row, rule, span, text, var
 from sigil.glyphs import Move, enter
 from sigil.signals import Readable, computed, signal
 
@@ -69,11 +70,12 @@ DIPPER = [                                              # name, where, magnitude
 ]
 SUN = 602, 69
 #: The crosses of the measuring plate, across by down, which no panel covers: those under the fire, and on the ground.
-IN_SKY = [(148, 37), (296, 37), (444, 37), (592, 37), (740, 37), (296, 185), (444, 185), (592, 185), (740, 185),
-          (148, 333), (296, 333), (444, 333), (592, 333), (740, 333), (740, 481)]
-ON_GROUND = [(444, 481), (592, 481), (444, 629), (592, 629), (740, 629)]
+IN_SKY = [(296, 37), (444, 37), (592, 37), (740, 37), (296, 185), (444, 185), (592, 185), (740, 185),
+          (148, 333), (296, 333), (444, 333), (592, 333), (740, 333), (148, 481), (740, 481)]
+ON_GROUND = [(296, 481), (444, 481), (592, 481), (444, 629), (592, 629), (740, 629)]
 
 INK, BONE, CYAN = "#050508", "#f1f2f5", "#5cc3e2"
+EDGE = with_alpha(INK, 0.6)                             # lies two pixels wide round what must be read over the fire
 FACE, PANEL = "Helvetica Neue, Helvetica, Arial", "Futura, Helvetica Neue, Arial"
 
 
@@ -90,16 +92,17 @@ STYLESHEET = [
     rule(".head, .label", color=var("bone"), font_family=PANEL, font_size=10.5, font_weight=500, letter_spacing=0.7,
          text_transform="uppercase", white_space="nowrap"),
     rule(".label", color=var("dim"), font_size=8.5),
+    rule(".legend", gap=6, text_stroke=Stroke(EDGE, 4, linejoin="round"), paint_order="stroke"),
     rule(".scale", font_family=PANEL, font_size=9),
     rule(".figures", font_variant_numeric="tabular-nums"),
     rule(".bone", color=var("bone")), rule(".dim", color=var("dim")), rule(".cyan", color=var("cyan")),
+    rule(".inset", variables=dict(dim="#aab1c0")),
     rule(".strong", font_weight=700), rule(".small", font_size=9),
     rule(".law", font_family="Times New Roman, Times", font_style="italic", font_size=17.5, line_height=1.42,
          color=var("bone")),
     rule(".section", gap=8, transition="500ms ease-out",
          starting_style=dict(opacity=0, translate_y=10)),
     rule(".late", transition="opacity 500ms 1200ms", starting_style=dict(opacity=0)),
-    rule(".inset", background=with_alpha(INK, 0.88), padding=12),
     rule(".cell", background="#000", height=62, position="relative"),
 ]
 
@@ -289,9 +292,16 @@ def legend(name, source="") -> Element:
         return box(height=6, margin_top=7, border_top=(1, "solid", line(0.45)), **style)
 
     end = dict(border_right=(1, "solid", line(0.45)))
-    whence = [ruled(flex_grow=1), text(source, classes="small dim"), ruled(width=12, **end)]
+    whence = [ruled(flex_grow=1), text(source, classes="small dim", margin_top=1), ruled(width=12, **end)]
     return row(ruled(width=12, border_left=(1, "solid", line(0.45))), text(name, classes="head"),
-               *(whence if source else [ruled(flex_grow=1, **end)]), gap=6)
+               *(whence if source else [ruled(flex_grow=1, **end)]), classes="legend")
+
+
+def inset(name, source, *children, **place) -> Element:
+    """A panel over the picture: its dark ground hangs from the rule of its legend, and is as wide."""
+    return box(box(classes="place", inset=(7, 0, 0), z_index=-1, background=with_alpha(INK, 0.88)),
+               legend(name, source), column(*children, padding=(0, 12, 12)), classes="place late small inset",
+               z_index=0, **place)
 
 
 def corners(arm, share, weight=1) -> Element:
@@ -305,17 +315,30 @@ def corners(arm, share, weight=1) -> Element:
     return box(classes="place", inset=0, border_shape=cut, stroke=line(share), stroke_width=weight)
 
 
+def lettered(pen: Graphics, word, x, y, share=0.8):
+    """A word of a scale, on its edge."""
+    with pen.state():
+        pen.no_fill()
+        pen.stroke(EDGE)
+        pen.stroke_width(4)
+        pen.stroke_linejoin("round")
+        pen.text(word, x, y)
+        pen.fill(line(share))
+        pen.text(word, x, y)
+
+
 def ticks(pen: Graphics, places, out, words, long=None):
     """A tick outward from each place, and beyond it its word; a tick is long and bright where it has one."""
     out, long = np.array(out), np.array([bool(word) for word in words] if long is None else long)
-    places = np.floor(places) + (out == 0) / 2
-    pen.lines(np.hstack([places, places + out * np.where(long, 8, 4)[:, None]]),
-              stroke=[line(0.7 if each else 0.35) for each in long])
-    pen.no_stroke()
+    places, reach = np.floor(places) + (out == 0) / 2, out * np.where(long, 8, 4)[:, None]
+    with pen.state():
+        pen.stroke(EDGE)
+        pen.stroke_width(5)
+        pen.lines(np.hstack([places, places + reach + 2 * out]))
+    pen.lines(np.hstack([places, places + reach]), stroke=[line(0.7 if each else 0.35) for each in long])
     pen.text_align("right" if out[0] else "center")
     for (x, y), word, bright in zip(places + out * 11.5 + (0, 3.2 + 3.2 * out[1]), words, long):
-        pen.fill(line(0.8 if bright else 0.5))
-        pen.text(word, x, y)
+        lettered(pen, word, x, y, 0.8 if bright else 0.5)
 
 
 def readout(name, *figures) -> Element:
@@ -377,14 +400,14 @@ def dipper() -> list[Element]:
             stroke_width=1, transition="stroke_end 900ms 900ms", starting_style=dict(stroke_end=0)),
         *(text(name, classes="place scale", left=x + across, top=y + down)
           for name, x, y, _, across, down in DIPPER),
-        column(text("Sol", classes="scale bone"), *map(text, WORDS["sun"]),
-               classes="place small", left=x + 18, top=y - 35),
+        column(*map(text, WORDS["sun"]), text("Sol", classes="scale bone"),
+               classes="place small", left=x + 17, top=y - 28, line_height=1.15),
     ]
 
 
 def plan(front: Readable[float]) -> Element:
     """The planet from above: a ring for a system that waits, and a light for one the front has passed, which cools."""
-    size, tilt = 82, 1.02                               # the disc's radius, and how far round from the blow we stand
+    size, tilt = 92, 1.02                               # the disc's radius, and how far round from the blow we stand
     toward, across, down = over_ground(RADIUS * tilt), over_ground(RADIUS * (tilt + tau / 4)), np.array([0, 0, 1])
     shown = np.random.default_rng(2).choice(SYSTEMS, len(SYSTEMS) // PLAN, replace=False)
     shown = shown[shown[:, :3] @ toward > 0.05]
@@ -395,15 +418,12 @@ def plan(front: Readable[float]) -> Element:
 
     dots, turns = seen(shown[:, :3]), np.linspace(0, tau, 181)
     cooled, hot = np.array([0.55, 0.27, 0.08]), np.array(overlap(16))
-    bezel = np.array([(sin(radians(at)), -cos(radians(at)), 9 if at % 30 == 0 else 5) for at in range(50, 311, 10)])
-    bezel = np.hstack([bezel[:, :2] * (size + 3), bezel[:, :2] * (size + 3 + bezel[:, 2:])])
 
     def draw(pen: Graphics):
-        pen.translate(pen.width / 2, pen.height - size - 13)
+        pen.translate(pen.width / 2, pen.height - size - 1)
         pen.no_fill()
         pen.stroke(line(0.5))
         pen.circle(0, 0, size)
-        pen.lines(bezel)
         since = front() - distances
         lit = since >= 0
         pen.stroke(line(0.3))
@@ -423,9 +443,8 @@ def plan(front: Readable[float]) -> Element:
         pen.text_on_path("Impact · Keti Bandar · ε Indi", Path.circle(0, 0, size + 6), start_offset="75%",
                          text_anchor="middle")
 
-    return column(legend("Particle systems", WORDS["plan"][0]), canvas(draw, height=192, margin=(8, 0, 6)),
-                  text(WORDS["plan"][1].format(PLAN), text_wrap="pretty"),
-                  classes="place late small inset", left=20, top=20, width=212)
+    return inset("Particle systems", WORDS["plan"][0], canvas(draw, height=203, margin=(8, 0)),
+                 text(WORDS["plan"][1].format(PLAN), text_wrap="pretty"), left=20, top=20, width=212)
 
 
 def bloom(drawing):
@@ -463,9 +482,8 @@ def picture(streaks: Readable, film: Readable[int]) -> Element:
         lines = np.arange(20, 500, 20)
         ticks(pen, np.column_stack([np.full(len(lines), STAGE[0]), lines * STAGE[1] / 500]), (-1, 0),
               [str(each) if each % 100 == 0 else "" for each in lines])
-        pen.fill(line(0.8))
-        pen.text("0", STAGE[0] - 11.5, 14)                  # the first line and the last are the picture's own corners
-        pen.text("500 lines", STAGE[0] - 11.5, STAGE[1] - 8)
+        lettered(pen, "0", STAGE[0] - 11.5, 14)             # the first line and the last are the picture's own corners
+        lettered(pen, "500 lines", STAGE[0] - 11.5, STAGE[1] - 8)
 
     whole = dict(classes="place", inset=0, width=STAGE[0], height=STAGE[1])
     return box(
@@ -596,24 +614,31 @@ def blur(film: Readable[int]) -> Element:
         pen.lines(np.hstack([places, halves])[:8], stroke=[overlap(20 if at == now else 5) for at in range(8)])
 
     words = WORDS["blur"]
-    return column(legend(words["head"], words["source"]), canvas(draw, height=56, margin=(6, 0, 4)),
-                  *(text(each, font_size=10, classes="bone") for each in words["lines"]),
-                  text(words["caution"], classes="small", margin_top=4, text_wrap="pretty"),
-                  classes="place late inset", left=20, bottom=20, width=300)
+    return inset(words["head"], words["source"], canvas(draw, height=56, margin=(6, 0, 4)),
+                 *(text(each, font_size=10, classes="bone") for each in words["lines"]),
+                 text(words["caution"], margin_top=4, text_wrap="pretty"), left=20, bottom=20, width=300)
 
 
 def tape(film: Readable[int]) -> Element:
     """The frames of the shot, a long tick to each second, with an index that ends in a box at the present one."""
     edge, frame, marks = 20, STAGE[0] / LOOP, np.arange(0, LOOP + 1, 6)
 
+    def left_of_box():
+        return motion.clamp(np.floor(film() * frame) - 16.5, -5.5, STAGE[0] - 24.5)   # at the ends, over the numeral
+
+    def clear(numeral):
+        """Whether the box leaves a numeral whole: it stands there whole or not at all."""
+        return abs(int(numeral) * frame - left_of_box() - 17) > 17 + 3 + 2.6 * len(numeral)
+
+    numerals = [str(each) if each % FILM == 0 else "" for each in marks]
+    shown = computed(lambda: tuple(each if each and clear(each) else "" for each in numerals))
+
     def draw_marks(pen: Graphics):
         pen.translate(edge, 0)
-        ticks(pen, np.column_stack([marks * frame, 0 * marks]), (0, 1),
-              [str(each) if each % FILM == 0 else "" for each in marks])
+        ticks(pen, np.column_stack([marks * frame, 0 * marks]), (0, 1), shown(), long=marks % FILM == 0)
 
     def draw_index(pen: Graphics):
-        x = np.floor(film() * frame) + 0.5
-        left = motion.clamp(x - 17, -5.5, STAGE[0] - 24.5)     # over the first and the last numeral
+        x, left = np.floor(film() * frame) + 0.5, left_of_box()
         pen.translate(edge, 0)
         pen.stroke(CYAN)
         pen.fill(INK)
