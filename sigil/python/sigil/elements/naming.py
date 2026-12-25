@@ -47,8 +47,11 @@ def _known(*names: Iterable[str]) -> set[str]:
 
 def misspelt(names: Iterable[str]) -> dict[str, str]:
     """Those of some names that nothing there is declares and that are like one that something does, each with that."""
+    unknown = [name for name in names if name not in SETTINGS and name not in DECLARED]
+    if not unknown:
+        return {}
     known = _known(DECLARED, SETTINGS)
-    return {name: near for name in names if name not in known and (near := _nearest(name, known)) is not None}
+    return {name: near for name in unknown if name not in known and (near := _nearest(name, known)) is not None}
 
 
 def refuse_unknown(kind, names: Iterable[str]) -> None:

@@ -69,12 +69,12 @@ from functools import partial
 from inspect import signature
 from numbers import Number
 from reprlib import Repr
-from types import BuiltinMethodType, CodeType, FunctionType, MemberDescriptorType, MethodType
+from types import BuiltinMethodType, FunctionType, MemberDescriptorType, MethodType
 from typing import (
     TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, cast, overload)
 from weakref import ref
 
-from sigil._reports import authored, begins, shown
+from sigil._reports import authored, begins, first_of, shown
 from . import owner as owners
 
 __all__ = ["Computed", "Readable", "Signal", "Watcher", "access", "computed", "signal", "untrack"]
@@ -212,20 +212,13 @@ def _answers_same(equals: Callable[[Any, Any], object], before: object, after: o
     return False
 
 
-# The codes that raised where a function of equals= was asked, by their identity: each is told of once, and anew as
-# another version of the sketch runs.
-_WARNED: dict[int, ref[CodeType]] = {}
-
-
 def _warn_of_equals(equals: Callable[[Any, Any], object], error: Exception) -> None:
     """Warns that a function given for ``equals=`` raised, on the line of the author's that is to blame."""
     # What it answers may be what cannot be asked whether it is true, and it may be no function of Python's.
     site = begins(equals) or owners.nearest()
-    code = site[-1][0]
-    told = _WARNED.get(id(code))
-    if told is not None and told() is code:
+    if not first_of(site):
         return
-    _WARNED[id(code)] = ref(code)
+    code = site[-1][0]
     # Not a line of what the function calls in another package.
     raised = [frame for frame in authored(error) if frame.filename == code.co_filename]
     place = raised[-1] if raised else shown(*site[-1])

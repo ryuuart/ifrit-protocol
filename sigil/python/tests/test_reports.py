@@ -71,21 +71,31 @@ def test_a_misspelt_keyword_and_a_wrong_value_name_the_component_and_the_line_th
 
 
 @pytest.mark.parametrize("word", ["widht=3", "backgroud='red'", "starting_style=dict(opactiy=0)"])
-def test_a_misspelt_word_of_a_rule_is_told_by_the_line_of_the_rule_though_nothing_matches_it(tmp_path, word):
-    told = Told(tmp_path, f"""
-        SHEET = [
-            rule(".shown", width=3),
-            rule(".never", {word}),  #1
-        ]
+def test_a_misspelt_word_of_a_rule_is_warned_of_once_by_the_line_of_the_rule_though_nothing_matches_it(tmp_path, word):
+    path, reports = tmp_path / "page.py", []
+    path.write_text(HEAD + textwrap.dedent(f"""
+        def sheet(wide):
+            return [
+                rule(".shown", width=wide),
+                rule(".never", {word}),
+            ]
 
         @sketch
-        def page():
-            return box(box(classes="shown"), stylesheet=SHEET)
-    """)
-    assert "in the rule '.never': " in told.text and "did you mean '" in told.text, told.text
-    assert told.names((1, "<module>")), told.text
+        class Page:
+            def draw(self):
+                return box(box(classes="shown"), stylesheet=sheet(self.context.clock.frame_count))
+    """))
+    with pytest.warns(UserWarning, match="in the rule '.never': .*did you mean '") as given:
+        live = Live(path, target="cpu", report=reports.append)
+        for _ in range(3):
+            live.step(0.1)
+    assert reports == []
+    [warning] = given
+    line = next(number for number, line in enumerate(path.read_text().splitlines(), 1) if "never" in line)
+    assert (warning.filename, warning.lineno) == (str(path), line)
 
 
+@pytest.mark.filterwarnings("error")
 def test_a_rule_may_state_what_a_kind_or_a_layout_written_below_it_takes():
     sheet = [rule(".dial", needel_width=3), rule(".fan", colum_gaps=4), rule(".other", quite_unlike_anything=5)]
 

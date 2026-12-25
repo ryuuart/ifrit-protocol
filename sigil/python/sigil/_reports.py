@@ -16,6 +16,7 @@ from __future__ import annotations
 import linecache
 import os
 import traceback
+import warnings
 from collections.abc import Iterable
 from functools import partial
 from itertools import islice
@@ -23,8 +24,9 @@ from types import BuiltinFunctionType, CodeType, FunctionType, MethodType
 from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
-__all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "is_blamed",
-           "lines", "names_a_line", "ran", "renewed", "restated", "shown", "stated_anew", "told", "unfollowed", "written"]
+__all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
+           "lines", "names_a_line", "ran", "renewed", "restated", "shown", "stated_anew", "told", "unfollowed", "warn",
+           "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -66,6 +68,8 @@ _RENEWED: WeakKeyDictionary[CodeType, CodeType] = WeakKeyDictionary()
 # The lines each code of a sketch was compiled from, by its identity. What runs is shown by those and not by what was
 # saved since, which may be another version or none that runs.
 _FROM: dict[int, tuple[ref[CodeType], list[str]]] = {}
+# The offsets of the lines that were asked of once, by the identity of the code they are in.
+_ASKED: dict[int, tuple[ref[CodeType], set[int]]] = {}
 
 
 def ran(text: str, codes: Iterable[CodeType]) -> None:
@@ -130,6 +134,29 @@ def shown(code: CodeType, offset: int) -> traceback.FrameSummary:
 def lines(site: Site) -> str:
     """The calls of a site as Python shows those of a traceback."""
     return "".join(traceback.format_list([shown(code, offset) for code, offset in site])).rstrip("\n")
+
+
+def first_of(site: Site) -> bool:
+    """Whether it is the first time this is asked of a line of a sketch, as before a warning that is given of it once.
+
+    Another version of the sketch is asked of anew.
+    """
+    if not site:
+        return False
+    code, offset = site[-1]
+    asked = _ASKED.setdefault(id(code), (ref(code, lambda gone, key=id(code): _ASKED.pop(key, None)), set()))[1]
+    if offset in asked:
+        return False
+    asked.add(offset)
+    return True
+
+
+def warn(said: str, site: Site) -> None:
+    """Warns of a line of a sketch, with the line."""
+    shown_at = shown(*site[-1])
+    # The line is shown with the warning, as it was last saved.
+    linecache.checkcache(shown_at.filename)
+    warnings.warn_explicit(said, UserWarning, shown_at.filename, shown_at.lineno or 1)
 
 
 def is_blamed(error: BaseException) -> bool:
