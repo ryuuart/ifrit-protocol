@@ -226,7 +226,9 @@ def effect(source: Any, function: Any = None, /, *, defer: bool = False) -> Any:
         effect(computed(lambda: level() > 0.8), lambda is_loud: print("loud" if is_loud else "calm"), defer=True)
 
     The function is given the new value and the one before, which is
-    ``None`` the first time, or the new one alone, or nothing, as it asks. It
+    ``None`` the first time, or the new one alone, or nothing, as it asks. A
+    parameter with a default is not given, so ``lambda now, name=name: ...``
+    in a loop keeps its name, and ``before=None`` stays ``None``. It
     acts first before the first picture, and with ``defer=True`` not until
     the source is another than it was then. After that it acts once in a
     frame in which the source changed, however often it was written, and not

@@ -293,8 +293,9 @@ def test_a_fallback_is_given_what_it_asks_for():
         return text("two")
 
     with mount(lambda: column(error_boundary(failing, one), error_boundary(failing, two),
-                              error_boundary(failing, lambda: text("none"))), **SMALL) as page:
-        assert page.find("one") and page.find("two") and page.find("none")
+                              error_boundary(failing, lambda: text("none")),
+                              error_boundary(failing, lambda error, try_again="kept": text(try_again))), **SMALL) as page:
+        assert page.find("one") and page.find("two") and page.find("none") and page.find("kept")
         assert type(given[0]) is LookupError and given[0].args == ("gone",) and given[0].__traceback__ is None
         assert callable(given[1][1])
 

@@ -198,7 +198,7 @@ def error_boundary(component: Callable[[], object], fallback: _Fallback) -> Comp
 
     The fallback is a component too. It is given the error and a function of
     no arguments that has the part tried again, or the error alone, or
-    nothing, as it asks. That runs ``component`` once more, from the
+    nothing, as it asks; a parameter with a default is not given. That runs ``component`` once more, from the
     beginning, and ends the fallback. A handler, an effect or a function of a
     frame calls it, and not the body of the fallback itself. The part is
     tried once in a frame at the most: asked for in the very frame in which

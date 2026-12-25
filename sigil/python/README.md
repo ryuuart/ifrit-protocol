@@ -881,6 +881,9 @@ def line():
   one before is `None`; with `defer=True` that first call is left out, and the value
   the source has then is the one before of the next. A function that takes one
   value is given the new one, and one that takes none is given nothing.
+- **A parameter with a default is not given,** so that `lambda now, name=name: tell(name, now)`,
+  written in a loop, keeps its name. To hear of the value before write `def listen(now, before)`:
+  in `def listen(now, before=None)` it is `None` each time.
 - **An equal value is no change,** as anywhere: a signal that is written and
   written back within a frame calls nothing. A list that is another counts, though it is
   equal; a computed that comes to an equal one is no other. So the condition goes into a
@@ -970,7 +973,8 @@ def meters() -> Element:
 - **It takes a component and a fallback,** as `when` does, and is written where the part is to
   stand, on a page or in a scene. Both run once, as any component does. The fallback
   is given the error and a function that tries again, or the error alone, or
-  nothing, by how many arguments it has.
+  nothing, by how many arguments it has. One with a default is not given, as in `effect`: write
+  `def broken(error, try_again)`, since with `try_again=None` it has nothing to call.
 - **It covers what is of the part:** the body, a computed or another value shown in it, a
   drawing and a step of `paint=`, a function under `@use_frame`, one given to `effect` or
   `on_mount`, and a handler of a thing in it. So it is for the components called in its

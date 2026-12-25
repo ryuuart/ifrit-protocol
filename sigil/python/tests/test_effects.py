@@ -146,10 +146,12 @@ def test_it_is_given_as_much_as_it_asks_for():
             effect(level, lambda name=name: acted.append(name))
         effect(level, acted.append)
         effect(level, lambda *given: acted.append(given))
+        # What has a default keeps it, as in a loop, by whatever name.
+        effect(level, lambda now, before="kept": acted.append((now, before)))
         return box()
 
     with showing(body):
-        assert acted == ["one", "two", 1, (1, None)]
+        assert acted == ["one", "two", 1, (1, None), (1, "kept")]
 
 
 # -- when in a frame ------------------------------------------------------------------------
