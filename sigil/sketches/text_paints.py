@@ -5,13 +5,13 @@ line and from the top of the first line's capitals to the baseline of the
 last. So a chrome horizon crosses a wordmark's capitals at every size, the
 same ramp spreads thin down a paragraph, and the top of a long run shows
 only the top slice of its field. The square is ruled over the wordmarks, and
-an ink stands bare beside each passage it paints, as high as the passage.
-Eight inks are then proved, bare, on a display word and on body type at once,
-the darker four on a light field and the paler four on a dark one.
+an ink stands bare beside each passage it paints, as high as what is seen of
+the passage. Eight inks are then proved, bare, on a display word and on body
+type at once, those with a pale part on a dark field and the rest on a light one.
 Nothing moves.
 
 EDIT THESE FIRST
-  DARK_INKS, LIGHT_INKS — the eight inks, shown as they are written.
+  INKS — the eight inks, shown as they are written, and the field each stands on.
   MOMENT — the second every field is held at.
   SHOWN  — how many lines of the long run its window shows. The run itself stands at the end of the file.
 """
@@ -199,19 +199,17 @@ def ramp(stops):
     return lambda x, y, width, height: Gradient.linear(0, y, 0, y + height, stops)
 
 
-# What each ink is called, the call that makes it, and what it does to type: the darker four, then the paler.
-DARK_INKS = [
-    ("Water", lambda: field(WATER), "Fine highlights in a blue field; at body size they read as grain."),
-    ("Mesh", lambda: field(MESH), "Four colour regions, crossed by the word and by the column alike."),
-    ("Stars", lambda: field(STARS), "Layers of point stars over a violet haze; small type keeps its colour."),
-    ("Tunnel", lambda: field(TUNNEL), "A high-contrast field; its bright rings break up whole words."),
-]
-LIGHT_INKS = [
+# What each ink is called, the call that makes it, what it does to type, and whether its field is dark.
+INKS = [
+    ("Water", lambda: field(WATER), "Fine highlights in a blue field; at body size they read as grain.", False),
+    ("Stars", lambda: field(STARS), "Layers of point stars over a violet haze; small type keeps its colour.", False),
+    ("Tunnel", lambda: field(TUNNEL), "A high-contrast field; its bright rings break up whole words.", False),
+    ("Mesh", lambda: field(MESH), "Four colour regions, crossed by the word and by the column alike.", True),
     ("Sparkle over a base", lambda: field(SPARKLE, base="#5a74ad"),
-     "Points of light across the word, each cell a share of the type."),
-    ("Clouds", lambda: field(CLOUDS), "Broad, soft changes of value that hold an even grey."),
-    ("Sunset chrome", lambda: ramp(SUNSET), "A hard horizon at half cap height; a column takes one band of it."),
-    ("Silver chrome", lambda: field(SILVER), "Folded silver reflects a studio across the shaped text."),
+     "Points of light across the word. Each is cut off at the edge of a cell of its own.", True),
+    ("Clouds", lambda: field(CLOUDS), "Broad, soft changes of value that hold an even grey.", True),
+    ("Sunset chrome", lambda: ramp(SUNSET), "A hard horizon at half cap height; a column takes one band of it.", True),
+    ("Silver chrome", lambda: field(SILVER), "Folded silver reflects a studio across the shaped text.", True),
 ]
 
 PARAGRAPH = """\
@@ -304,19 +302,18 @@ def four_sizes(pen):
         said(pen, f"{share:g}", 33, top + height * share + 4, color)
         said(pen, name, pen.width, top + height * share - 5, color, "right")
     smalls = [(size, wordmark(size)) for size in (28, 48, 72)]
-    foot, x = pen.height - 26, start
-    between = (large.square[2] - sum(small.square[2] for _, small in smalls)) / 2
-    for size, small in smalls:
+    foot = pen.height - 26
+    for place, (size, small) in enumerate(smalls):
+        x = start + place * (pen.width - start) / len(smalls)
         ruled(pen, x, x + small.square[2], foot - small.capital, small.capital)
         inked(pen, ink, small, x, foot - small.capital)
         said(pen, f"{size} px, {small.capital:.0f} high", x, foot + 18, kit.DARK.ash)
-        x += small.square[2] + between
 
 
 WORD = passage(text="PAGE", font_family=BOOK, font_size=52)
 
 
-def page_proof(ink, paragraph, run, look):
+def page_proof(ink, paragraph, run):
     """One ink across a word, a paragraph, and the top of a run far longer than its window, each beside the ink bare."""
     start = 69
 
@@ -324,10 +321,10 @@ def page_proof(ink, paragraph, run, look):
         def draw(pen):
             bare(pen, ink, 13, 1, 34, height)
             inked(pen, ink, words, start, 1)
-            pen.fill(look.warm)
+            pen.fill(kit.DARK.warm)
             pen.rect(50, 1, 3, height * seen)
-            said(pen, "0", 0, 9, look.ash)
-            said(pen, "1", 0, height + 1, look.ash)
+            said(pen, "0", 0, 9, kit.DARK.ash)
+            said(pen, "1", 0, height + 1, kit.DARK.ash)
 
         return draw
 
@@ -341,7 +338,7 @@ def page_proof(ink, paragraph, run, look):
     ]
     return kit.well((kit.section(name, box(canvas(draw, height=height), overflow="hidden"), index=index, note=size, code=high,
                                  minor=True, gap=11) for index, name, size, high, draw, height in parts),
-                    dark=look is kit.DARK, padding=14, gap=18, align_items="stretch")
+                    dark=True, padding=14, gap=18, align_items="stretch")
 
 
 def ink_proof(ink, dark):
@@ -356,12 +353,12 @@ def ink_proof(ink, dark):
     return kit.well(draw, dark=dark, height=236, padding=14)
 
 
-def proofs(inks, dark):
+def proofs(inks):
     return kit.comparison(kit.figure(ink_proof(call(), dark), label=name, code=kit.source(call), caption=note)
-                          for name, call, note in inks)
+                          for name, call, note, dark in inks)
 
 
-@sketch(size=(1200, 1822))
+@sketch(size=(1200, 1798))
 class TextPaints:
     def setup(self):
         paragraph, run = body(PARAGRAPH, 13, 453), body(LONG_RUN, 9, 453)
@@ -370,28 +367,28 @@ class TextPaints:
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.columns(
-                kit.section("The unit square of an ink", kit.well(four_sizes, dark=True, height=348),
+                kit.section("The unit square of an ink", kit.well(four_sizes, dark=True, height=330),
                             note="Bare at the left; in red, its top and its foot.", code="ramp(SUNSET)"),
                 kit.section("What one line gets of it", kit.numeral(
                     f"{shares[2]:.1%}", font_size=160,
                     caption="of the ink falls on a line of the long run, from cap top to baseline"),
-                    kit.table([(name, f"{len(each.setting.lines)}", f"{each.square[3]:.0f} px", f"{share:.1%}")
-                               for name, each, share in zip(("1  A word", "2  A paragraph", "3  A long run"),
-                                                            (WORD, paragraph, run), shares)],
+                    kit.table([(kit.tag(index, name), f"{len(each.setting.lines)}", f"{each.square[3]:.0f} px", f"{share:.1%}")
+                               for index, (name, each, share) in enumerate(zip(("A word", "A paragraph", "A long run"),
+                                                                               (WORD, paragraph, run), shares), 1)],
                               heads=("passage", "lines", "height", "one line"), marked=2),
                     kit.listing("top = lines[0].baseline - capital", "bottom = lines[-1].baseline", marked=("top", "bottom")), gap=14),
                 spans=(8, 4)),
             kit.columns(
-                kit.section("A hard horizon", page_proof(ramp(SUNSET), paragraph, run, kit.DARK),
+                kit.section("A hard horizon", page_proof(ramp(SUNSET), paragraph, run),
                             text("The word shows the whole horizon; a paragraph spreads it over its lines; the run's top slice never "
                                  "reaches it.", classes="caption"),
                             note="In red, how much of the ink is seen.", code="ramp(SUNSET)"),
-                kit.section("A broad colour field", page_proof(field(MESH), paragraph, run, kit.PALETTE),
+                kit.section("A broad colour field", page_proof(field(MESH), paragraph, run),
                             text("The same four regions cover every run. A long passage samples them far more slowly "
                                  "down the page.", classes="caption"),
                             note="In red, how much of the ink is seen.", code="field(MESH)")),
-            kit.section("Eight inks, bare, on a word and on body type", proofs(DARK_INKS, False), proofs(LIGHT_INKS, True),
-                        note="The darker four stand on a light field, the paler four on a dark one.", gap=20),
+            kit.section("Eight inks, bare, on a word and on body type", proofs(INKS[:4]), proofs(INKS[4:]),
+                        note="An ink with a pale part stands on a dark field, where that reads, and the rest on a light one.", gap=20),
             title="Paint that follows the type",
             subtitle="An ink runs from the first cap top to the last baseline: a horizon follows the size of a word, and a "
                      "column stretches it.",
@@ -483,10 +480,10 @@ first time anyone looks.
 Paper is a participant, not a backdrop. A dark ground under light letters thickens them optically: the pale strokes \
 bleed outward into the surrounding dark, and the same face reads half a weight heavier than it does black on white. \
 Printers compensated by choosing a lighter cut for reversed setting, and screens have the same problem for the same \
-reason. It matters here because every panel stands on one ground while the fills that cross the letters range from \
-near-white to near-black, so a single passage can look under-set at the top of a panel and over-inked at the bottom \
-without a single glyph having changed. Judging the ink means judging it against the paper it was pulled on, which is \
-why the ground is stated once for the whole sheet and never varied per panel.
+reason. It matters here because the fills that cross the letters range from near-white to near-black, so a single \
+passage can look under-set at the top of a panel and over-inked at the bottom without a single glyph having changed. \
+Judging the ink means judging it against the paper it was pulled on, which is why an ink with a pale end to it is \
+pulled on a dark ground here, and one that is dark from end to end on a light one.
 Leading is the quietest of the controls and the one a fill notices most. The space between the lines is where the \
 ground shows through, and a column set tight offers the paint fewer and thinner windows onto the page beneath it \
 than the same column set open. Open the leading and the block grows taller, which stretches whatever square the fill \
