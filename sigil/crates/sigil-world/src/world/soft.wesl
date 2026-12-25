@@ -24,6 +24,15 @@
 //! for bodies in the cone from the point to the light, and then how much of
 //! the light it covers, taken to be all that far off.
 //!
+//! The renderer darkens the foot of a body in one more way, `ContactShadows`,
+//! which walks from a surface toward a light over the depths of the frame. It
+//! walks to the middle of the light alone, so what it adds to a soft shadow has a
+//! hard edge, and it starts on the surface itself, at a place moved by the pixel,
+//! so that a lit surface seen aslant is strewn with dark points that only the
+//! frames after it would smooth. Walked to all over the light, from a little
+//! off the surface, it is even, and costs several times what all the rest of a
+//! frame does. It is also told how thick every body is, by one length for all.
+//!
 //! A light with no size has the shadow the renderer gives it. A scene with no
 //! light that has one is drawn by a shader that has none of the rest.
 

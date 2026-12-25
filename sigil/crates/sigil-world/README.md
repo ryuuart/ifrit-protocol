@@ -366,6 +366,10 @@ renders, so of several worlds on a device the one at fault is refused.
   constant share of that, a spot's (`sample_shadow_map_pcss`) is counted in
   texels of its map, and a sun's goes by how far off the far side of its map is.
   A light with no size keeps Bevy's own shadow untouched.
+- Bevy's `ContactShadows`, which would darken the foot of a body, stay off. They
+  go by the middle of a light and one length for how thick every body is, lay a
+  hard edge into a soft shadow and leave dark points all over what is lit aslant,
+  for frames that follow to smooth.
 - A rectangle of light is no disc, so its shadow is looked for in places of this
   crate's own, laid evenly over the rectangle and each held against the plane of the
   surface.
@@ -646,7 +650,9 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - A soft shadow is worked out from what the middle of the light sees. A body
   that only the rim of the light is hidden by, behind another that hides it from
   the middle, shades nothing, and where bodies at two heights shade one point
-  the edge is as wide as the mean of the two would have it. A test of a better
+  the edge is as wide as the mean of the two would have it. So the ground under
+  the near side of a ball that stands on it is lighter under a large light than it
+  should be. A test of a better
   one should assert that two boards one over the other shade the floor as the
   sum over a hundred points of light does.
 - Bodies are looked for up to three quarters of the way from a surface to a light
