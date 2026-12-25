@@ -164,22 +164,29 @@ def orbit():
     return box(reading, dot, background="#101820", color="#e6edf3", padding=40)
 ```
 
-- **Every declaration is an attribute**, and so are `content`, `classes` and
-  `stylesheet`. A name the thing does not declare, and a value it cannot take,
+- **Every declaration is an attribute**, those of the type among them
+  (`reading.text_transform = "uppercase"`), and so are `content`, `classes` and
+  `stylesheet`. What a span alone states, `vertical_align` and `initial_letter`,
+  is said by a span in the content:
+  `reading.content = ["x", span("2", vertical_align="super")]`. A name the thing does not declare, and a value it cannot take,
   are refused at the line that wrote them. `None` takes a declaration back. Two
   things are known only once the thing is mounted, and refused then: what a
   variable comes to, and what the layout reads, such as `display` and `float`,
   of a thing that stands nowhere yet. What is refused so late is let go of alone;
   what else was assigned shows.
 - **Reading one gives what was written**, or CSS's initial value where nothing
-  was: `dot.opacity` is 1. It is never what a rule states, what is handed
+  was: `dot.opacity` is 1. Of a word of the type that Sigil has otherwise than CSS
+  where nobody stated it, it is what Sigil has: `reading.white_space` is
+  `"pre-wrap"`. It is never what a rule states, what is handed
   down or what a transition is on its way through. Where the layout put the
   thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
   all that was assigned before; a thing that stands nowhere has none, and in
   the body none stands yet. A few are read as what their text says and not as
   the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
-  `border`, `outline` and one side's border as `(width, style, colour)`, and
-  `transition` with every part spelled out. So ask `"wide" in card.classes`, not
+  `border`, `outline` and one side's border as `(width, style, colour)`,
+  `transition` with every part spelled out, and `text_decoration`, `text_emphasis`
+  and `white_space` with the parts that say anything, `"underline red"`. While one
+  part of these three follows a signal each is read by its parts alone. So ask `"wide" in card.classes`, not
   `card.classes == "wide"`. Written back, each is no change.
 - **An assignment is noted, and shown in the next picture** with every other.
   One made in a function under `@use_frame` is in that very picture. A value
@@ -1228,8 +1235,8 @@ def setup(self):
 font, or a collection of them, as the path of its file or as its bytes, and
 returns the family names it is found by: the `family` it is given, or the one
 each of its faces states for itself. A sketch finds a file of its own by
-`Path(__file__).parent`, and registers it in `setup`, or where its module is
-read. From then on the family is a `font_family` like any other, in every
+`Path(__file__).parent`, and registers it in `setup`, in the body of a sketch
+that is a function, or where its module is read. From then on the family is a `font_family` like any other, in every
 graphics, layout and element of the program, on every thread, for as long as
 the program runs, and stands in place of one of its name that the machine has.
 Several fonts registered under one family are its weights, its widths and its
@@ -4191,8 +4198,8 @@ size. `previous()` in one is that composition the frame before.
 
 ## A video file: `sigil.video`
 
-`sigil.video.Video(path)` is a video file, made in `setup` and kept, whose
-picture is the frame of the sketch's present time. `sigil.video.save`
+`sigil.video.Video(path)` is a video file, made in `setup` and kept, or in
+the body of a sketch that is a function, whose picture is the frame of the sketch's present time. `sigil.video.save`
 writes frames as such a file, so this program needs none to begin with:
 
 ```python
@@ -4262,7 +4269,8 @@ The frames stay on the graphics device from the decoder to the frame they
 are shown in, so a video needs one, and a frame that shows one is not
 drawn by `render("cpu")`. The file is opened when the video is made, stays
 open as long as something holds the video, through an edit of a live
-sketch that keeps its state too, and is closed after.
+sketch that keeps its state too, and is closed after: that of a function whose
+body runs again once the new run has drawn.
 
 Which files can be read: `.mp4`, `.mov` and `.m4v` on a Mac by the system
 itself, and every other, `.webm` and `.gif` among them, by the program
@@ -4289,7 +4297,7 @@ video shown in one frame, a still shows each exactly, by a seek for each
 past the eighth, and a live frame shows some of them as the nearest time
 that is read. A video that runs backward seeks for every frame, so live it
 may show fewer of them. A live
-sketch loaded again for a changed `setup` opens its files again. A file
+sketch started again, or a function whose body runs again, opens its files again. A file
 that `save` or anything else replaces while it is open goes on as it was
 until it is opened again, though a live frame then shows no more times of it
 at once than it did before; one that a program writes over in place is
