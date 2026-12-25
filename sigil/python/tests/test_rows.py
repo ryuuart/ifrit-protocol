@@ -1359,6 +1359,19 @@ def test_a_still_has_the_other_rows_and_warns_once_of_the_one_that_failed_at_its
     assert image.pixel(25, 15) == RED
 
 
+def test_a_list_that_cannot_be_shown_is_raised_by_the_frame_it_comes_in_and_the_next_ones_warn_of_nothing(recwarn):
+    names = signal(["a"])
+    session = Session(sketch(size=(60, 30), fps=10)(
+        lambda: box(each(names, lambda name: text(computed(lambda: {"a": "Rome"}[name]))))))
+    session.frame()
+    names.set(["bad"])
+    with pytest.raises(RuntimeError, match="KeyError: 'bad'"):
+        session.frame()
+    session.frame()
+    session.frame()
+    assert not recwarn
+
+
 def test_a_list_that_is_refused_is_warned_of_at_the_line_it_is_made_at():
     names = signal([])
     session = Session(sketch(size=(60, 30), fps=10)(lambda: box(each(names, text))))

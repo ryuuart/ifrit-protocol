@@ -528,9 +528,14 @@ class Session:
         return self._exact or self._live is None and not self._running
 
     def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None, waits: bool) -> ComposedFrame:
-        self._turn(time)
-        composed = self._compose(live, pixel_ratio, waits)
-        self._settle()
+        try:
+            self._turn(time)
+            composed = self._compose(live, pixel_ratio, waits)
+            self._settle()
+        except Exception:
+            # What is raised tells of what keeps a list from being shown, which then is not warned of too.
+            self._failed = self._failures()
+            raise
         self._warn_of_failures()
         return composed
 
