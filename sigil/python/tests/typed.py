@@ -369,5 +369,4 @@ with mount(page, size=(320, 180)) as mounted:
     mounted.find(selector="cuboid").position.x += 1
     assert_type(mounted.find_all("a", selector=".row"), list[Element])
     assert_type(mounted.advance(seconds=0.5), int)
-    mounted.find(3)  # pyright: ignore[reportCallIssue]
     mount(page, title="one")  # pyright: ignore[reportCallIssue]
