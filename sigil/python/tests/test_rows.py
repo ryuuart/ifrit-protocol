@@ -1262,6 +1262,25 @@ def test_a_list_kept_back_by_a_live_value_of_a_new_row_is_told_of_for_as_long_as
     assert live.error is None and len(reports) == 1
 
 
+def test_a_value_that_the_layout_refuses_in_a_new_row_keeps_the_list_as_it_was_and_is_told_of_for_as_long():
+    names, reports = signal(["a", "b"]), []
+    live = Live(sketch=sketch(size=(200, 90), fps=10)(
+        lambda: column(each(names, lambda name: text(name, width="wide" if name == "bad" else 20)), text(use_time()), key="page")),
+        target="cpu", report=reports.append)
+    live.step(0.1)
+    names.set(["a", "bad", "c"])
+    for _ in range(10):
+        live.step(0.1)
+        assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["a", "b"]
+        assert "row 'bad' of each(" in live.error and "'wide' is not a value of 'width'" in live.error
+    assert len(reports) == 1
+    names.set(["a", "c"])
+    live.step(0.1)
+    live.step(0.1)
+    assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["a", "c"]
+    assert live.error is None and len(reports) == 1
+
+
 def test_a_row_kept_out_since_its_thing_stands_elsewhere_is_told_of_until_it_has_that():
     left, right = signal(["card"]), signal([])
 

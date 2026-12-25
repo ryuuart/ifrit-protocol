@@ -719,11 +719,13 @@ def watches():
   another row fails is not taken. In Solid the error goes up to the boundary round
   the list, which shows its own fallback in the place of all of it; there is no
   boundary here.
-- **A live value of a new row that raises keeps the list as it was.** The body of
+- **A live value of a new row that raises keeps the list as it was,** and so does a value
+  that only the layout refuses, as `text(name, width="wide")`. The body of
   `flight` has run by the time `text(computed(lambda: flights()[number]))` is first
-  worked out, so where that raises nothing of the change is shown, neither the other new
-  rows nor that some have gone. A host reports it once and names the row and what was
-  raised, by the line of the value, for as long as it is so, and the change is shown once
+  worked out, or a width is laid out, so where that is refused nothing of the change is
+  shown, neither the other new rows nor that some have gone. A host reports it once and
+  names the row and what was raised, by the line of the value or of the thing that has it,
+  for as long as it is so, and the change is shown once
   the value can be worked out, or the list has changed to one where all can. What may be
   missing is asked for so that it does not raise, `flights().get(number, "")`. A row that
   is there already goes on showing the last value it had.
@@ -3986,8 +3988,8 @@ page there is, and once more as another comes.
 **What is refused**, an item that cannot be hashed or a component that raises or answers
 what is no child, changes nothing of the list where no body holds it, and the error
 names the list and the item. In a body a row whose component raises or answers what is
-no child keeps no other out, and a live value in a new row that raises keeps the list as
-it was, as *A sketch that is a function* tells. Given to either, a function that is not a computed is refused,
+no child keeps no other out, and a live value that raises in a new row, or a value that the
+layout refuses there, keeps the list as it was, as *A sketch that is a function* tells. Given to either, a function that is not a computed is refused,
 `each(lambda: ..., card)`, and so is an element where the component goes, which is
 given without calling it.
 
@@ -6683,12 +6685,13 @@ the sketch's own lines, and the command answers 2.
   by the line that made the body. It was meant to be refused where it is written. A
   test should assert that the assignment itself raises.
 - In a sketch that is a function, a live value that raises as it is first worked out
-  in a new row of an `each` holds back the whole change of the list: one that becomes
+  in a new row of an `each`, or a value that the layout refuses in one, such as
+  `width="wide"`, holds back the whole change of the list: one that becomes
   `a, bad, c` goes on showing `a` alone, and says why for as long as it does. It was
   meant to leave that row out and no other, as where the component itself raises. A
-  test should assert that `a` and `c` are shown, that `bad` is named with what was
-  raised, and that it comes once the value can be worked out. Until then have the
-  value answer something where its item is missing, as `flights().get(number, "")` does.
+  test should assert for either that `a` and `c` are shown, that `bad` is named with what was
+  raised, and that it comes once a live value can be worked out. Until then have the
+  live value answer something where its item is missing, as `flights().get(number, "")` does.
 - A change that jumps as it begins, one with a delay below 0 or an easing such as
   `steps(4, start)`, is asked in the function that stated it as it was before the
   jump, which the picture of that frame shows already. It was meant to be where
