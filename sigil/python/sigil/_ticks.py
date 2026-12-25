@@ -9,9 +9,10 @@ tick is the nearest number there is to the one it is written as: 0.3, not
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Iterable
 
-__all__ = ["decimals", "nice", "ticks", "written"]
+__all__ = ["decimals", "nice", "signed", "ticks", "written"]
 
 # Where a step's leading digits pass from 1 to 2, to 5 and to 10: halfway between them, as ratios go.
 _TEN, _FIVE, _TWO = math.sqrt(50), math.sqrt(10), math.sqrt(2)
@@ -75,6 +76,11 @@ def decimals(values: Iterable[float]) -> int:
             digits = f"{value:.{_FINEST}f}".rstrip("0")
             most = max(most, len(digits) - digits.index(".") - 1)
     return most
+
+
+def signed(words: str) -> str:
+    """Words with the sign of a number below nought in them as wide as a figure, where a hyphen is a stroke."""
+    return re.sub(r"(?<![\w.)])-(?=\.?\d)", "\N{MINUS SIGN}", words)
 
 
 def written(among: Iterable[float], places: int | None = None) -> Callable[[float], str]:

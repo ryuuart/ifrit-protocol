@@ -4062,8 +4062,8 @@ well give it all its room.
 
 What shows code. `sigil.kit.source(call)` is the words a `lambda` is written
 in, so a specimen is labelled by the call that made it and the two never part. Of a
-function or a method with a name it is the lines, from the margin on and without the
-sentence that documents it.
+function or a method with a name it is the lines, from the margin on, without the
+sentence that documents it and without what decorates it.
 `sigil.kit.listing(*lines, marked=)` is lines of code with the words that
 do the work in the accent, which is `accent=kit.DARK.warm` where the lines stand
 in a dark well:
@@ -4168,7 +4168,8 @@ tree.render([
 - Data is pairs, values alone (at 0, 1, 2 and on), a mapping, a NumPy
   array, or records with `x=` and `y=` naming what is read from each: a
   key, an attribute, a place in a sequence, or a function. A `line` and an
-  `area` also take a function of x. `None` and a number that is not finite
+  `area` also take a function of x, read once for as long as the x scale is the
+  same. `None` and a number that is not finite
   leave a gap, and stretch no scale
 - `x=` and `y=` are scales or domains: `(0, 100)`, two dates, or a list of
   names. The range is the plot's box, whatever the scale says. One left out
@@ -4203,7 +4204,9 @@ unless `clip=True`.
 **A drawing to measure** is a plot whose units are its own. `view_box=(left, top,
 width, height)` takes the place of `x` and `y`, as SVG's `viewBox` does: y runs down,
 one unit is as long across as down, and what it names is as large as there is room
-for, in the middle of it. `path(outline)` draws a `sigil.Path` in those units,
+for, in the middle of it. A drawing as large as it is told, or laid over a picture
+that has a size already, says instead where 0, 0 stands in its box and how many units
+of the page one of its own is: `origin=(164, 34), unit=4.5`. `path(outline)` draws a `sigil.Path` in those units,
 `dimension(length, start, end)` marks a length from one place to another, and every
 other layer is as it was: `label` sets words at a place, `dots` marks one, `rules`
 is a grid and `axis` numbers its edge:
@@ -4231,15 +4234,27 @@ kit.well(plot(
 - The width of a line, its dashes, a radius and the size of type are units of the
   page there too, so a small thing drawn large has no thicker an outline
 - `path` is a line, or filled where `fill=` is stated and drawn round only where
-  `stroke=` is too. It needs linear scales, and no `view_box`: in a plot of data its
-  points are values
+  `stroke=` is too. As a drawing it has a `view_box`, or an `origin` and a `unit`:
+  `plot(path(outline), view_box=outline.bounds())` is the whole of it. In a plot of
+  data its points are values, on linear scales and y upward, and each scale is
+  stretched apart from the other. `shape_rendering="crisp-edges"` lays what is level or
+  upright in it on whole units, for a ruler, a tick or a guide
 - `dimension` has its words over it, and at the right of one that is upright, or on
   the side `anchor=` says, `"top"`, `"bottom"`, `"left"` or `"right"`. `offset=` stands
   it that far off the two places to that side, clear of what it measures. Words along
-  a line that slants lie along it, and with `None` there are none. `color=` and any of
-  the text style are its own
+  a line that slants lie along it, and with `None` there are none. A number is written
+  to four places at most, below 0 with a minus sign. `color=` and any of the text style
+  are its own. Two that meet share the tick between them, and one between two places
+  that are one is that tick. A place may be a date or a name, where the scale is
+- `origin` is a length or a share either way, `("50%", 40)`, the corner at the top left
+  unless stated, and `unit` is 1 unless stated: `plot(dimension("40", (20, 9), (60, 9)),
+  origin=(0, 0), position="absolute", inset=0)` marks a picture in units of the page
+- A layer holds values. A length that changes is a layer made again, which the plot
+  follows: `computed(lambda: dimension(wide(), (0, 0), (wide(), 0)))`
 - What none of these draws is a function of the graphics and the field, where
-  `field.at(x, y)` is a place of the page. A plot of its own laid over a picture made
+  `field.at(x, y)` is a place of the page. Such a function may draw otherwise each
+  time, so a plot with one is painted in every frame, and a still sheet says as much as
+  it can by the other layers. A plot of its own laid over a picture made
   of elements (`position="absolute", inset=0`) marks that one
 
 Layers hold what they read and not the list they read it from, so a plot

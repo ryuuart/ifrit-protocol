@@ -30,9 +30,10 @@ a plot is 300 by 150, as a picture with no size of its own is on a page.
 The layers are :func:`line`, :func:`area`, :func:`bars` and :func:`dots`
 for the data, and :func:`axis`, :func:`rules` and :func:`label` for what it
 is read against. A drawing to measure is a plot too: a ``view_box`` in place
-of the two scales gives it units of its own, :func:`path` draws an outline in
-them and :func:`dimension` marks a length. Any function of a graphics and the plot's :class:`Field`
-is a layer too.
+of the two scales gives it units of its own, or an ``origin`` and a ``unit``
+do, :func:`path` draws an outline in them and :func:`dimension` marks a
+length. Any function of a graphics and the plot's :class:`Field` is a layer
+too, and a plot with one is painted in every frame.
 
 :func:`paint` draws the same plot on a graphics, for a sketch with no tree.
 """

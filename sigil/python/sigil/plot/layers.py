@@ -33,11 +33,13 @@ from numbers import Real
 from typing import Any, Literal, NamedTuple, TypeAlias
 
 from sigil._checked import count, number
-from sigil._length import read as _units
+from sigil._length import read as _units, written as _figures
 from sigil._native import Path
+from sigil._ticks import signed
 from sigil.color import rgba, with_alpha
 from sigil.elements import variable
 from sigil.scales import Band, Format, Scale
+from sigil.signals import Readable
 
 __all__ = ["Channel", "Curve", "Field", "Layer", "ShapeRendering", "area", "axis", "bars", "dots", "label", "line", "rules"]
 
@@ -178,6 +180,20 @@ def _pairs(data: Iterable, x: Channel | None, y: Channel | None) -> list[tuple]:
 def _each(given: Any, record: Any) -> Any:
     """An option that is one value for every record, or a function of the record."""
     return given(record) if callable(given) else given
+
+
+def _held(layer: str, given: Any) -> Any:
+    """What a layer is given to say or to stand at, which is a value: a layer never changes, and a signal does."""
+    if isinstance(given, Readable):
+        raise TypeError(f"{layer}() takes a value, not {given!r}: for one that changes, give the plot "
+                        f"computed(lambda: {layer}(\N{HORIZONTAL ELLIPSIS})), which is made again when what it reads does")
+    return given
+
+
+def _words(layer: str, given: Any) -> str:
+    """What a layer says: words as they are, and a number to four places at most, with a minus sign and not a hyphen."""
+    number = isinstance(_held(layer, given), Real) and not isinstance(given, bool)
+    return signed(_figures(given)) if number else str(given)
 
 
 # Painting.
@@ -337,16 +353,20 @@ class _Series(Layer):
     samples: int
     curve: str
     base: Any = None
-    #: Its paths by what traced each, with the scales they were traced for. What it holds never changes, so a plot that is
-    #: painted again because another layer of it moved goes through the data again only where a scale did.
-    _traced: dict = attribute(default_factory=dict, init=False, repr=False, compare=False)
+    #: What was last made of it: each path, by the method that traced it, with the two scales it was traced for, and the
+    #: series a function was read into, with the x scale it was read along. What a series holds never changes, so an entry
+    #: is stale only where its scales are others, and is then replaced. All of it goes with the series.
+    _made: dict = attribute(default_factory=dict, init=False, repr=False, compare=False)
 
     def _kept(self, trace: Callable[[Field], Path | None], field: Field) -> Path | None:
         """What a method of its own traces in a field, from the last time where the scales are the same."""
-        scales = (field.x, field.y)
-        kept = self._traced.get(trace.__name__)
+        return self._once(trace.__name__, (field.x, field.y), lambda: trace(field))
+
+    def _once(self, name: str, scales: Any, make: Callable[[], Any]) -> Any:
+        """What was made by a name for these scales, or what is made of them now."""
+        kept = self._made.get(name)
         if kept is None or kept[0] != scales:
-            kept = self._traced[trace.__name__] = (scales, trace(field))
+            kept = self._made[name] = (scales, make())
         return kept[1]
 
     @property
@@ -357,10 +377,14 @@ class _Series(Layer):
     def over(self, x: Scale) -> "_Series":
         if self.function is None:
             return self
-        if isinstance(x, Band):
-            along = x.domain
+        unit = x.replace(range=(0.0, 1.0))
+        return self._once("over", unit, lambda: self._along(unit))
+
+    def _along(self, unit: Scale) -> "_Series":
+        """The series its function comes to along an x scale that runs from 0 to 1."""
+        if isinstance(unit, Band):
+            along = unit.domain
         else:
-            unit = x.replace(range=(0.0, 1.0))
             along = [unit.invert(index / self.samples) for index in range(self.samples + 1)]
         data = tuple((value, self.function(value), _each(self.base, value)) for value in along)
         return replace(self, data=data, function=None, base=None)
@@ -586,11 +610,18 @@ class _Label(Layer):
         wide, high = _extent(words, self.padding)
         # Columns have no baseline to stand on: their top is what is placed.
         baseline = 0.0 if words.vertical else self.padding[0] + words.baseline
-        _write(graphics, words,
-               place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.text_align],
-               place[1] + self.offset[1]
-               - {"alphabetic": baseline, "top": 0.0, "middle": high / 2, "bottom": high}[self.text_baseline],
-               self.padding, None if self.background is None else field.paint(self.background), field.paint(self.color))
+        left = place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.text_align]
+        top = (place[1] + self.offset[1]
+               - {"alphabetic": baseline, "top": 0.0, "middle": high / 2, "bottom": high}[self.text_baseline])
+        if self.background is not None:
+            # Its sides are on whole units, as a rule is, and the words stay in the middle of it.
+            graphics.no_stroke()
+            graphics.fill(field.paint(self.background))
+            broad, tall = round(wide), round(high)
+            left, top = round(left + (wide - broad) / 2), round(top + (high - tall) / 2)
+            graphics.rect(left, top, broad, tall)
+            left, top = left + (broad - wide) / 2, top + (tall - high) / 2
+        _write(graphics, words, left, top, self.padding, None, field.paint(self.color))
 
 
 def _coordinates(data: Any, x: Channel | None, y: Channel | None, base: Any) -> tuple:
@@ -630,6 +661,8 @@ def line(data: Iterable | Callable, *, x: Channel | None = None, y: Channel | No
 
     ``shape_rendering="crisp-edges"`` moves what is level in it, and the
     rises of one that goes in steps, by less than a unit onto whole ones.
+    A function is read once for as long as the x scale is the same, so one
+    that comes to answer otherwise is given as another function.
     """
     given = callable(data)
     return _Line(None if given else _coordinates(data, x, y, None), data if given else None,
@@ -695,7 +728,7 @@ def rules(*, x: Any = (), y: Any = (), stroke: Any = None, stroke_width: float =
     return _Rules(listed(x), listed(y), stroke, _sized("stroke_width", stroke_width), _dashes(stroke_dasharray))
 
 
-def label(text: str, x: Any, y: Any, *, text_align: str = "center", text_baseline: str = "middle",
+def label(text: str | float, x: Any, y: Any, *, text_align: str = "center", text_baseline: str = "middle",
           offset: tuple[float, float] = (0.0, 0.0), color: Any = None, background: Any = None, padding: Padding = 0.0,
           **type: Any) -> Layer:
     """Words at a value of x and of y.
@@ -706,9 +739,9 @@ def label(text: str, x: Any, y: Any, *, text_align: str = "center", text_baselin
     ``font_size=14``, where the words are not set in the plot's own.
     ``background`` is laid behind the words, which hides what is drawn there
     before them, and ``padding`` the room it has round them; it is the
-    padded box whose side or corner is placed.
+    padded box whose side or corner is placed, its edges on whole units.
     """
-    return _Label(str(text), x, y, text_align, text_baseline, tuple(offset), color, background,
+    return _Label(_words("label", text), _held("label", x), _held("label", y), text_align, text_baseline, tuple(offset), color, background,
                   _padding(padding), type)
 
 

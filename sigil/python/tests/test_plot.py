@@ -519,7 +519,7 @@ def test_a_dimension_lies_on_the_two_places_or_off_them_to_the_side_its_words_ar
     # Whichever end comes first, and with a tick across each.
     for ends in (((2, 5), (8, 5)), ((8, 5), (2, 5))):
         red = drawn(dimension(None, *ends), view_box=(0, 0, 10, 10))
-        assert red(20, 47) > 120 and red(79, 47) > 120 and red(50, 47) == 0
+        assert red(20, 47) > 120 and red(80, 47) > 120 and red(50, 47) == 0
 
 
 def test_the_words_of_a_dimension_are_over_a_level_one_at_the_right_of_an_upright_one_or_where_they_are_told():
@@ -564,3 +564,155 @@ def test_a_line_and_an_area_are_traced_again_only_where_a_scale_changed(monkeypa
     top.set(20)
     tree.paint()
     assert len(traced) == 4
+
+
+def test_a_function_is_read_and_traced_once_however_often_a_mark_moves_over_it(monkeypatch):
+    asked, traced = [], []
+    read = layers._runs
+    monkeypatch.setattr(layers, "_runs", lambda places: traced.append(1) or read(places))
+
+    def square(x):
+        asked.append(x)
+        return x * x
+
+    now, end = signal(0.5), signal(1)
+    tree = Tree(200, 100, font_size=10)
+    tree.render(plot(line(square, samples=20), computed(lambda: rules(x=[now()])), x=computed(lambda: (0, end())), y=(0, 4)))
+    tree.paint()
+    assert (len(asked), len(traced)) == (21, 1)
+    for moved in (0.6, 0.7):
+        now.set(moved)
+        tree.paint()
+    assert (len(asked), len(traced)) == (21, 1)
+    end.set(2)
+    tree.paint()
+    assert (len(asked), len(traced)) == (42, 2)
+
+
+@pytest.mark.parametrize("changed", ["width", "domain", "mark"])
+def test_a_path_that_was_kept_is_the_one_a_plot_made_anew_would_draw(changed):
+    data = [(0, 3), (1, 5), (2, None), (3, 4), (4, 1)]
+    now = {"width": signal(200), "domain": signal(6), "mark": signal(1.0)}
+
+    def shown(width, top, mark):
+        return plot(area(data, curve="step"), area(lambda x: x / 2), line(data, curve="step", shape_rendering="crisp-edges"),
+                    line(lambda x: x, samples=9), mark, x=(0, 4), y=top, width=width, height=80)
+
+    def picture(tree):
+        return bytes(render_cpu(tree.paint(), 220, 90).rgba8())
+
+    kept, fresh = Tree(220, 90, color="white"), Tree(220, 90, color="white")
+    kept.render(shown(now["width"], computed(lambda: (0, now["domain"]())), computed(lambda: rules(x=[now["mark"]()]))))
+    was = picture(kept)
+    now[changed].set({"width": 150, "domain": 9, "mark": 2.5}[changed])
+    fresh.render(shown(now["width"](), (0, now["domain"]()), rules(x=[now["mark"]()])))
+    assert picture(kept) == picture(fresh) != was
+
+
+def test_an_origin_and_a_unit_lay_a_plot_over_a_picture_that_is_as_large_as_they_say():
+    field = fields(origin=(100, 50), unit=4)
+    assert field.at(0, 0) == (100, 50) and field.at(10, 20) == (140, 130)
+    assert field.x.domain == (-25, 75) and field.y.domain == (37.5, -12.5)
+    # A share is of the plot's own box, and what is left out is the corner at the top left and one unit of the page.
+    assert fields(origin=("50%", "100%")).at(0, 0) == (200, 200)
+    assert fields(unit=2).at(10, 20) == (20, 40)
+    # An axis takes its room from what is seen and moves nothing, and a function is read along what is left.
+    field = fields(axis("y", margin=40), line(lambda x: x), origin=(100, 50), unit=4)
+    assert field.at(0, 0) == (100, 50) and field.x.domain == (-15, 75)
+
+
+def test_an_origin_and_a_unit_may_be_signals_and_are_refused_beside_what_else_makes_the_scales():
+    wide = signal(2)
+    shown = plot(path(Outline.rect(0, 0, 10, 10), fill="#ff0000"), origin=(0, 0), unit=wide)
+    tree = Tree(100, 40)
+    tree.render(shown)
+    was = tree.paint()
+    wide.set(3)
+    assert tree.paint() != was
+    for beside in ({"view_box": (0, 0, 1, 1)}, {"x": (0, 1)}):
+        with pytest.raises(ValueError, match="not two of them"):
+            plot(origin=(0, 0), **beside)
+    with pytest.raises(ValueError, match="'unit' is a length above 0"):
+        plot(unit=0)
+
+
+def shades(*layers, **stated):
+    """Which rows and which columns of a small plot hold red that is neither all there nor gone."""
+    red = drawn(*layers, **stated)
+    soft = [(x, y) for x in range(100) for y in range(100) if 0 < red(x, y) < 255]
+    return {y for _, y in soft}, {x for x, _ in soft}
+
+
+def test_a_dimension_that_is_level_or_upright_covers_whole_units_wherever_its_ends_fall():
+    for ends in (((1.23, 5.17), (8.41, 5.17)), ((5.17, 1.23), (5.17, 8.41))):
+        assert shades(dimension(None, *ends), view_box=(0, 0, 10, 10)) == (set(), set())
+
+
+def test_two_dimensions_that_meet_share_the_tick_between_them():
+    red = drawn(dimension(None, (1, 5), (4.37, 5)), dimension(None, (4.37, 5), (9, 5)), view_box=(0, 0, 10, 10))
+    assert [x for x in range(100) if red(x, 47)] == [10, 43, 90]
+
+
+def test_a_dimension_writes_a_number_to_be_read_and_one_below_nought_with_a_minus():
+    said = [dimension(length, (0, 0), (1, 0)).words for length in (40, 40 / 3, -12, 2.0, "y -27.9", "a-b", None)]
+    assert said == ["40", "13.3333", "\u221212", "2", "y \u221227.9", "a-b", None]
+    # A label's words are as they are given, since they may be of code, and its numbers are written as a dimension's.
+    assert [label(words, 0, 0).words for words in (-0.5, "offset(-4)")] == ["\u22120.5", "offset(-4)"]
+
+
+def test_a_layer_given_a_signal_says_how_one_that_changes_is_made():
+    wide = signal(4.0)
+    for refused in (lambda: dimension(wide, (0, 0), (4, 0)), lambda: dimension("4", (0, 0), (wide, 0)), lambda: label(wide, 0, 0)):
+        with pytest.raises(TypeError, match=r"computed\(lambda: (dimension|label)"):
+            refused()
+    tree = Tree(100, 40, font_size=10)
+    tree.render(plot(computed(lambda: dimension(wide(), (0, 0), (wide(), 0))), view_box=(0, -4, 10, 8)))
+    was = tree.paint()
+    wide.set(6.0)
+    assert tree.paint() != was
+
+
+def test_a_dimension_stands_between_dates_and_names_and_is_a_tick_where_its_ends_are_one():
+    days = datetime.date(2026, 1, 1), datetime.date(2026, 1, 10)
+    assert fields(dimension("9 days", (days[0], 1), (days[1], 1))).x.domain == tuple(datetime.datetime(day.year, day.month, day.day) for day in days)
+    assert drawn(dimension(None, ("a", 5), ("b", 5)), x=["a", "b"], y=(0, 10))(50, 50) == 255
+    red = drawn(dimension(None, (5, 5), (5, 5)), view_box=(0, 0, 10, 10))
+    assert [(x, y) for x in range(100) for y in range(100) if red(x, y)] == [(50, y) for y in range(46, 55)]
+    red = drawn(dimension("0", (5, 5), (5, 5)), view_box=(0, 0, 10, 10))
+    assert any(red(x, y) > 120 for x in range(40, 60) for y in range(30, 45))
+    with pytest.raises(ValueError, match="'x'"):
+        dimension("8", (math.nan, 0), (1, 0))
+
+
+def test_a_path_that_is_crisp_has_its_level_and_upright_lines_on_whole_units_and_stays_whole():
+    outline = Outline.rect(1.23, 1.23, 7.11, 6.37)
+    for stated in ({"stroke_width": 1}, {"stroke_width": 2}, {"fill": "#ff0000"}):
+        assert shades(path(outline, **stated), view_box=(0, 0, 10, 10)) != (set(), set())
+        assert shades(path(outline, shape_rendering="crisp-edges", **stated), view_box=(0, 0, 10, 10)) == (set(), set())
+    # What slopes or bends meets the lines that were moved, and nothing of it goes further than they do.
+    round_one = Outline.rounded_rect(1.23, 1.23, 7.11, 6.37, 2)
+    (moved,) = moves(path(round_one, shape_rendering="crisp-edges"), view_box=(0, 0, 10, 10))
+    (still,) = moves(path(round_one), view_box=(0, 0, 10, 10))
+    assert moved.is_closed() and len(moved.subpaths()) == 1
+    assert 0 < max(math.dist(one, other) for one, other in zip(moved.points(), still.points())) < 1
+    with pytest.raises(ValueError, match="'shape_rendering'"):
+        path(outline, shape_rendering="crisp")
+
+
+def moves(*layers, **stated):
+    """The paths a plot draws on a graphics, where they came to."""
+    found = []
+
+    class Kept(Graphics):
+        def path(self, outline, *rest, **more):
+            found.append(outline)
+            return super().path(outline, *rest, **more)
+
+    paint(Kept(100, 100), *layers, **stated)
+    return found
+
+
+def test_the_ground_of_a_label_has_its_edges_on_whole_units():
+    for text_align in ("left", "center"):
+        assert shades(label("", 5.17, 5.23, background="#ff0000", padding=(2.3, 5), text_align=text_align),
+                      view_box=(0, 0, 10, 10)) == (set(), set())

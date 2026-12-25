@@ -11,11 +11,11 @@ of ``.marked``, and one of a further column of words ``.measured.left``. A
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Hashable, Iterable, Sequence
 from functools import lru_cache
 from typing import Any, Unpack
 
+from sigil import _ticks
 from sigil.elements import Element, box, row, text
 from sigil.elements.keywords import PieceKeywords, Words
 from sigil.signals import Readable, computed, each
@@ -160,7 +160,7 @@ def signed(words: Any) -> Any:
     if isinstance(words, bool) or not isinstance(words, (str, int, float)):
         return words
     given = str(words)
-    shown = re.sub(r"(?<![\w.)])-(?=\.?\d)", "\N{MINUS SIGN}", given)
+    shown = _ticks.signed(given)
     return words if shown == given else shown
 
 

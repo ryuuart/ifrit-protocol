@@ -6,11 +6,11 @@ import datetime
 import itertools
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from numbers import Real
 from typing import Any, Unpack
 
-from sigil import scales
+from sigil import _position, scales
 from sigil import text as typesetting
 from sigil._checked import number
 from sigil._native import Path
@@ -39,10 +39,21 @@ class _Plot:
     clip: bool
     #: How wide and how high it is in units of its own, one of which is as long across as down.
     size: tuple[float, float] | None = None
+    #: Where the origin of its units stands in its box, and how long one of them is, for one whose scales are of the box.
+    origin: tuple | None = None
+    unit: float = 1.0
 
     @staticmethod
-    def of(layers: Iterable, x: Any, y: Any, clip: bool, view_box: Any) -> "_Plot":
+    def of(layers: Iterable, x: Any, y: Any, clip: bool, view_box: Any, origin: Any, unit: Any) -> "_Plot":
         layers, size = tuple(_opened(layers)), None
+        if origin is not None or unit is not None:
+            if x is not None or y is not None or view_box is not None:
+                raise ValueError("a plot has an 'origin' and a 'unit', or a 'view_box', or an 'x' and a 'y', and not two of them")
+            unit = 1.0 if unit is None else number("unit", unit)
+            if unit <= 0:
+                raise ValueError(f"'unit' is a length above 0, not {unit:g}")
+            return _Plot(layers, scales.linear(), scales.linear(), clip, None,
+                         _position.origin("origin", (0, 0) if origin is None else origin, relative=False), unit)
         if view_box is not None:
             if x is not None or y is not None:
                 raise ValueError("a plot has a 'view_box' or an 'x' and a 'y', not both")
@@ -60,6 +71,8 @@ class _Plot:
     def paint(self, graphics, width: float, height: float, color: Any, set_text: Callable,
               variables: Mapping = variable.NONE) -> None:
         """Draws the plot from the graphics' origin, ``width`` by ``height``, in the type the graphics is set in."""
+        if self.origin is not None:
+            self = self._within(width, height)
         field = self._field(width, height, color, set_text, variables)
         if field.right <= field.left or field.bottom <= field.top:
             return
@@ -70,6 +83,13 @@ class _Plot:
                     _paint(graphics, layers, field)
             else:
                 _paint(graphics, layers, field)
+
+    def _within(self, width: float, height: float) -> "_Plot":
+        """This plot with the scales its origin and its unit come to in a box, and what is read along them read."""
+        across, down = (_position._along(place, length) for place, length in zip(self.origin, (width, height)))
+        x = scales.linear((-across / self.unit, (width - across) / self.unit))
+        y = scales.linear(((height - down) / self.unit, -down / self.unit))
+        return replace(self, x=x, y=y, layers=tuple(layer.over(x) if isinstance(layer, Layer) else layer for layer in self.layers))
 
     def _field(self, width: float, height: float, color: Any, set_text: Callable, variables: Mapping) -> Field:
         """The room the layers leave the data, in whole units, and the scales carried to it."""
@@ -87,6 +107,12 @@ class _Plot:
             unit = max(0.0, min((right - left) / wide, (bottom - top) / high))
             across, down = (right - left - unit * wide) / 2, (bottom - top - unit * high) / 2
             left, top, right, bottom = left + across, top + down, right - across, bottom - down
+        if self.origin is not None:
+            # What an axis takes is cut from what is seen, and moves nothing.
+            x, y = self.x.replace(range=(0.0, width)), self.y.replace(range=(height, 0.0))
+            return Field(x.replace(domain=(x.invert(left), x.invert(right)), range=(left, right)),
+                         y.replace(domain=(y.invert(bottom), y.invert(top)), range=(bottom, top)), left, top, right, bottom,
+                         color, set_text, variables)
         return Field(self.x.replace(range=(left, right)), self.y.replace(range=(bottom, top)), left, top, right,
                      bottom, color, set_text, variables)
 
@@ -210,8 +236,8 @@ _TYPE = frozenset(typesetting.STYLE) - {"color"}
 _PLOT = _PlotKind()
 
 
-def plot(*layers: Any, x: Any = None, y: Any = None, view_box: Any = None, clip: bool = False,
-         **declared: Unpack[PieceKeywords]) -> Element:
+def plot(*layers: Any, x: Any = None, y: Any = None, view_box: Any = None, origin: Any = None, unit: Any = None,
+         clip: bool = False, **declared: Unpack[PieceKeywords]) -> Element:
     """An element that draws ``layers`` over one another, the first beneath, by an x and a y scale.
 
     Each of ``x`` and ``y`` is a scale or a domain, or is made from the
@@ -222,18 +248,27 @@ def plot(*layers: Any, x: Any = None, y: Any = None, view_box: Any = None, clip:
 
         plot(path(outline), dimension("40", (0, 0), (40, 0)), view_box=(-10, -10, 60, 60))
 
+    ``origin`` and ``unit`` make both too, for a drawing as large as it is
+    told: where 0, 0 stands in the plot's box, across and down, each a length
+    or a share such as ``"50%"``, the corner at the top left unless stated,
+    and how many units of the page one of the drawing's is, 1 unless stated.
+    A plot laid over a picture has its units so::
+
+        plot(dimension("40", (0, 0), (40, 0)), origin=(164, 34), unit=4.5, position="absolute", inset=0)
+
     ``clip`` cuts what is drawn of the data to
     the room inside the axes; without it a mark at the edge is whole, and
     data past the end of a domain is drawn outside. A layer, or a list of
-    them, a scale or a domain may be a signal or a computed, which the plot
-    follows. The rest are an element's declarations.
+    them, a scale, a domain or what stands in place of them may be a signal
+    or a computed, which the plot follows. The rest are an element's
+    declarations.
     """
     classes = declared.pop("classes", None)
     classes = "plot" if classes is None else f"plot {classes}" if isinstance(classes, str) else ("plot", *classes)
-    if any(isinstance(given, Readable) for given in (*layers, x, y, view_box)):
-        content = computed(lambda: _Plot.of(map(_now, layers), _now(x), _now(y), clip, _now(view_box)))
+    if any(isinstance(given, Readable) for given in (*layers, x, y, view_box, origin, unit)):
+        content = computed(lambda: _Plot.of(map(_now, layers), _now(x), _now(y), clip, _now(view_box), _now(origin), _now(unit)))
     else:
-        content = _Plot.of(layers, x, y, clip, view_box)
+        content = _Plot.of(layers, x, y, clip, view_box, origin, unit)
     return Element(_PLOT, content=content, classes=classes, **declared)
 
 
@@ -247,8 +282,8 @@ def _now(given: Any) -> Any:
     return given() if isinstance(given, Readable) else given
 
 
-def paint(graphics, *layers: Any, x: Any = None, y: Any = None, view_box: Any = None, clip: bool = False,
-          within: Sequence[float] | None = None) -> None:
+def paint(graphics, *layers: Any, x: Any = None, y: Any = None, view_box: Any = None, origin: Any = None, unit: Any = None,
+          clip: bool = False, within: Sequence[float] | None = None) -> None:
     """Draws a plot on a graphics, in its fill and its type, over all of it or ``within`` a rectangle.
 
     The rectangle is its left, top, width and height, such as a
@@ -266,4 +301,4 @@ def paint(graphics, *layers: Any, x: Any = None, y: Any = None, view_box: Any = 
                 kept[words, width] = _set(words, width, typed)
             return kept[words, width]
 
-        _Plot.of(layers, x, y, clip, view_box).paint(graphics, width, height, "#ffffff" if color is None else color, set_text)
+        _Plot.of(layers, x, y, clip, view_box, origin, unit).paint(graphics, width, height, "#ffffff" if color is None else color, set_text)
