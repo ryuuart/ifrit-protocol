@@ -511,6 +511,9 @@ made here:
 - What a row's component raises, or a thing in it is refused, names the `each` or the
   `when` too, and so does what is wrong with the list itself: two items that are equal,
   or a computed of the list or the condition that raises.
+- A word of a rule that is like one that something declares, as `widht`, names the line of
+  the rule as its stylesheet comes into force, though no element matches it yet. One that is
+  like none is told of once the rule matches an element that does not take it.
 - One mistake that many things show, as a signal of a wrong value that each of a
   hundred boxes follows, is told once, with how many others it is of.
 - A sketch that returns no element, as where its `return` was forgotten, names the line

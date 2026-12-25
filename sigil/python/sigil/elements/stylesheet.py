@@ -41,8 +41,9 @@ from itertools import groupby
 from types import MappingProxyType
 from typing import Iterable, Iterator, Mapping, Unpack
 
+from sigil._reports import blame
 from sigil.signals import owner as owners
-from . import border, covering, following, shorthand, style, transition
+from . import border, covering, following, naming, shorthand, style, transition
 from ._declared import RuleDeclarations
 from .asked import changeable, live
 from .clean import same
@@ -196,6 +197,7 @@ class Stylesheet:
         by_root: list = []
         universal: list = []
         for order, each in enumerate(self.rules):
+            _refuse_misspelt(each)
             for compound in each._compounds:
                 entry = (order, each, compound)
                 if compound.classes:
@@ -209,6 +211,20 @@ class Stylesheet:
         index = (by_class, by_kind, by_root, universal)
         object.__setattr__(self, "_index", index)
         return index
+
+
+def _refuse_misspelt(rule: Rule) -> None:
+    """Refuses a name in a rule that is like one that some element or layout declares, where none declares that itself.
+
+    It is asked as the rules come into force and not as one is written,
+    since what declares a name of its own may be written below them. So a
+    rule that matches nothing yet is told of too.
+    """
+    for where, stated in (("", rule.declared), *((f"'{moment}': ", rule.declared.get(moment, {}))
+                                                 for moment in ("starting_style", "ending_style"))):
+        for name, near in naming.misspelt(stated).items():
+            raise blame(TypeError(f"in the rule '{rule.selector}': {where}'{name}' is not something an element declares: did "
+                                  f"you mean '{near}'?"), "the rule is written here", rule._site)
 
 
 def _flattened(given: Iterable) -> Iterator:

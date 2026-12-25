@@ -2,11 +2,13 @@
 
 import sys
 import textwrap
+from dataclasses import dataclass
 
 import pytest
 
-from sigil import _reports, cli, plates
-from sigil.elements import Layout, Place, Rule, Tree, box, rule, text
+from sigil import _reports, cli, plates, sketch
+from sigil.elements import Kind, Layout, Place, Rule, Tree, box, rule, span, text
+from sigil.elements import naming
 from sigil.live import Live
 from sigil.signals import computed, each, owner, signal
 from sigil.testing import mount
@@ -65,6 +67,51 @@ def test_a_misspelt_keyword_and_a_wrong_value_name_the_component_and_the_line_th
                 return box(card("Drums"))  #2
         """)
         assert said in told.text and told.names((2, "page"), (1, "card")), told.text
+
+
+@pytest.mark.parametrize("word", ["widht=3", "backgroud='red'", "starting_style=dict(opactiy=0)"])
+def test_a_misspelt_word_of_a_rule_is_told_by_the_line_of_the_rule_though_nothing_matches_it(tmp_path, word):
+    told = Told(tmp_path, f"""
+        SHEET = [
+            rule(".shown", width=3),
+            rule(".never", {word}),  #1
+        ]
+
+        @sketch
+        def page():
+            return box(box(classes="shown"), stylesheet=SHEET)
+    """)
+    assert "in the rule '.never': " in told.text and "did you mean '" in told.text, told.text
+    assert told.names((1, "<module>")), told.text
+
+
+def test_a_rule_may_state_what_a_kind_or_a_layout_written_below_it_takes():
+    sheet = [rule(".dial", needel_width=3), rule(".fan", colum_gaps=4), rule(".other", quite_unlike_anything=5)]
+
+    class Dial(Kind):
+        name = "dial"
+        declares = Kind.declares | {"needel_width"}
+
+    @dataclass
+    class FanSettings:
+        colum_gaps: float = 0.0
+
+    class Fan(Layout):
+        Settings = FanSettings
+
+    assert Dial.declares >= {"needel_width"} and Fan.Settings is FanSettings
+    assert {"needel_width", "colum_gaps"} <= naming.DECLARED | naming.SETTINGS
+
+    tree = Tree(20, 20)
+    tree.render(box(box(classes="shown"), stylesheet=sheet))
+    assert tree.lay_out() is None
+
+
+def test_a_misspelt_setting_of_a_sketch_and_a_word_of_a_span_say_the_nearest():
+    with pytest.raises(TypeError, match=r"^sise is not a sketch setting: did you mean size\?$"):
+        sketch(sise=(320, 160))
+    with pytest.raises(TypeError, match="'vertical_algn' is neither: did you mean 'vertical_align'\\?$"):
+        span("2", vertical_algn="super")
 
 
 def test_a_computed_that_raises_in_a_text_names_its_own_line_and_the_texts(tmp_path):

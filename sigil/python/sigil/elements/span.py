@@ -28,6 +28,7 @@ brings them to units once the tree knows those sizes.
 from __future__ import annotations
 
 from collections.abc import Mapping, Set
+from difflib import get_close_matches
 from typing import Iterable, Iterator, Unpack
 
 from sigil import color as colors
@@ -82,8 +83,10 @@ class Span:
                 raise TypeError(f"'{name}' is of a whole text and its lines: the text or an element round it states "
                                 f"it, and a span does not")
             if name not in STATES and name not in _SHORTHANDS:
-                raise TypeError(f"a span states type and its colour, and '{name}' is neither: "
-                                f"use one of {', '.join(sorted(STATES | _SHORTHANDS.keys()))}")
+                known = STATES | _SHORTHANDS.keys()
+                near = get_close_matches(name, sorted(known), 1)
+                raise TypeError(f"a span states type and its colour, and '{name}' is neither: " + (
+                    f"use one of {', '.join(sorted(known))}" if not near else f"did you mean '{near[0]}'?"))
             if value.__class__ is Var:
                 raise TypeError(f"a span takes no variable, and its '{name}' was given {value!r}: the text or an element "
                                 f"round it takes one")

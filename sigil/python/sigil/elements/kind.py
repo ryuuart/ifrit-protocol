@@ -44,6 +44,7 @@ from . import breaks
 from . import columns as columned
 from . import decorating
 from . import lettering
+from . import naming
 from . import paint as painting
 from . import thread as threads
 from .placed import Placed
@@ -85,6 +86,12 @@ class Kind:
     _reads: Mapping[str, Callable[[str, Any], Any]] = {}
     # What each declaration that only the kind has is where nothing is said of it.
     _unsaid: Mapping[str, Any] = {}
+
+    def __init_subclass__(cls, **settings: Any) -> None:
+        super().__init_subclass__(**settings)
+        for names in (cls.declares, cls._given):
+            if isinstance(names, (frozenset, set)):
+                naming.DECLARED.update(names)
 
     def check_content(self, content: Any) -> None:
         """Raises for content that an element of the kind cannot show, saying what it takes.

@@ -14,12 +14,13 @@ from difflib import get_close_matches
 from sigil import text as typesetting
 from sigil.signals import owner as owners
 from . import shorthand, style, transition
-from .kind import Kind
 
-__all__ = ["SETTINGS", "near", "refuse", "refuse_unknown"]
+__all__ = ["DECLARED", "SETTINGS", "misspelt", "near", "refuse", "refuse_unknown"]
 
 #: Every setting that a layout takes, of the layouts there are: each names its own as its class is made.
 SETTINGS: set[str] = set()
+#: Every declaration that an element of some kind takes: each kind names its own as its class is made.
+DECLARED: set[str] = set()
 
 # How alike two names are to be, of 1, for one to be taken for the other: below it a name of another meaning is offered.
 _LIKE = 0.7
@@ -27,16 +28,30 @@ _LIKE = 0.7
 _LISTED = 12
 
 
-def near(kind: Kind, name: str, settings: Collection[str]) -> str | None:
+def near(kind, name: str, settings: Collection[str]) -> str | None:
     """The name an element of ``kind`` takes that is most like one it does not, or ``None`` where none is."""
+    return _nearest(name, _known(kind.declares, settings, kind._given))
+
+
+def _nearest(name: str, known: Iterable[str]) -> str | None:
+    """The one of the names there are that is most like one that is not among them, or ``None`` where none is."""
     # In order, so that of two as near the same one is always answered.
-    known = sorted({*kind.declares, *settings, *style.INHERITED, *transition.NAMES, *shorthand.NAMES, *style._GIVEN,
-                    *kind._given})
-    found = get_close_matches(name, known, 1, _LIKE)
+    found = get_close_matches(name, sorted(known), 1, _LIKE)
     return found[0] if found else None
 
 
-def refuse_unknown(kind: Kind, names: Iterable[str]) -> None:
+def _known(*names: Iterable[str]) -> set[str]:
+    """What any element may state beside these: type, what is said to a change, and what several are stated by at once."""
+    return set().union(*names, style.INHERITED, transition.NAMES, shorthand.NAMES, style._GIVEN)
+
+
+def misspelt(names: Iterable[str]) -> dict[str, str]:
+    """Those of some names that nothing there is declares and that are like one that something does, each with that."""
+    known = _known(DECLARED, SETTINGS)
+    return {name: near for name in names if name not in known and (near := _nearest(name, known)) is not None}
+
+
+def refuse_unknown(kind, names: Iterable[str]) -> None:
     """Refuses, where an element is written, a setting among ``names`` that no layout takes.
 
     At the top of a file it is let be, since a layout that takes it may be
@@ -47,7 +62,7 @@ def refuse_unknown(kind: Kind, names: Iterable[str]) -> None:
         refuse(kind, unknown, SETTINGS)
 
 
-def refuse(kind: Kind, unknown: Iterable[str], settings: Collection[str], layout: str | None = None) -> None:
+def refuse(kind, unknown: Iterable[str], settings: Collection[str], layout: str | None = None) -> None:
     """Refuses what an element of ``kind`` states and nothing takes, with the nearest name that is taken.
 
     ``settings`` are what the layout takes, which is called ``layout`` where
