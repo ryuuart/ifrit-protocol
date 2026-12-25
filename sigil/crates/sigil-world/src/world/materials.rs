@@ -77,21 +77,10 @@ fn head_on(material: &scene::Material) -> LinearRgba {
     LinearRgba::rgb(part(tint.red), part(tint.green), part(tint.blue))
 }
 
-/// Whether a material needs to know which way its texture runs across a
-/// surface at every point.
-pub(super) fn oriented(material: &scene::Material) -> bool {
-    material.normal_texture.is_some() || turned(material)
-}
-
-/// Whether a material's shine is drawn out along one direction.
-pub(super) fn turned(material: &scene::Material) -> bool {
-    material.anisotropy.is_some_and(|anisotropy| anisotropy.strength > 0.0)
-}
-
 /// Has the light that comes through a body from behind blocked by what
 /// stands in its way, where the body's material lets such light through.
 pub(super) fn shade_from_behind(world: &mut bevy::ecs::world::World, body: Entity, material: &scene::Material) {
-    let through = material.transmission.as_ref().is_some_and(|transmission| transmission.diffuse > 0.0);
+    let through = material.lit_from_behind();
     let mut body = world.entity_mut(body);
     if through != body.contains::<TransmittedShadowReceiver>() {
         if through {

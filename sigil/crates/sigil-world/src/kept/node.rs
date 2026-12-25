@@ -3,7 +3,7 @@ use std::fmt;
 use bitflags::bitflags;
 use slotmap::{Key, KeyData, new_key_type};
 
-use crate::scene::{Camera, Light, Material, Mesh};
+use crate::scene::{Camera, Light, Mesh};
 use crate::{Instances, Placing};
 
 new_key_type! {
@@ -13,30 +13,45 @@ new_key_type! {
     pub struct NodeId;
 }
 
-impl From<NodeId> for u64 {
-    fn from(node: NodeId) -> Self {
-        node.data().as_ffi()
-    }
+new_key_type! {
+    /// Names a material of a [`KeptScene`](crate::KeptScene). It converts to a
+    /// number and back, one apart from those of the things that stand in the
+    /// scene. The name of a material that was let go never means another one.
+    pub struct MaterialId;
 }
 
-impl From<u64> for NodeId {
-    fn from(number: u64) -> Self {
-        KeyData::from_ffi(number).into()
-    }
+/// Has a name be a number to whoever cannot hold it.
+macro_rules! numbered {
+    ($name:ident) => {
+        impl From<$name> for u64 {
+            fn from(name: $name) -> Self {
+                name.data().as_ffi()
+            }
+        }
+
+        impl From<u64> for $name {
+            fn from(number: u64) -> Self {
+                KeyData::from_ffi(number).into()
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(formatter, "{}", u64::from(*self))
+            }
+        }
+    };
 }
 
-impl fmt::Display for NodeId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", u64::from(*self))
-    }
-}
+numbered!(NodeId);
+numbered!(MaterialId);
 
 /// What is mounted in a scene.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Thing {
     /// Things placed as one: each stands in the group's own space.
     Group(Vec<Thing>),
-    Body(Box<Body>),
+    Body(Body),
     /// A light says itself where it is and what it is turned to, in the space
     /// of what holds it. How large it is, how far it reaches and how wide it
     /// spreads are in the scene's own units, whatever scale it is held at.
@@ -50,7 +65,8 @@ pub enum Thing {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Body {
     pub mesh: Mesh,
-    pub material: Material,
+    /// What it wears, which other bodies may wear too.
+    pub material: MaterialId,
     /// With these the body is drawn once at each of their places, every one
     /// in the body's own space, and not where the body itself is.
     pub instances: Option<Instances>,
@@ -61,7 +77,8 @@ pub struct Body {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Property {
     Mesh(Mesh),
-    Material(Material),
+    /// Another of the scene's materials to wear.
+    Material(MaterialId),
     Instances(Option<Instances>),
     Light(Light),
     Camera(Camera),
@@ -90,6 +107,7 @@ bitflags! {
         /// What holds it.
         const HELD = 1 << 2;
         const MESH = 1 << 3;
+        /// Which material it wears, or what that asks of it.
         const MATERIAL = 1 << 4;
         const INSTANCES = 1 << 5;
         const LIGHT = 1 << 6;
@@ -116,7 +134,7 @@ pub(crate) struct Node {
 pub(crate) enum Kind {
     /// What it holds, in order.
     Group(Vec<NodeId>),
-    Body(Box<Body>),
+    Body(Body),
     Light(Light),
     Camera(Camera),
 }

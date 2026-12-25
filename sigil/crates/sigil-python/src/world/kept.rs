@@ -7,7 +7,7 @@ use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
-use sigil_world::{Body, NodeId, Placing, Property, Rotation, Thing};
+use sigil_world::{Body, MaterialId, NodeId, Placing, Property, Rotation, Thing};
 
 use super::{read_camera, read_light, read_material, read_mesh, read_places, read_setting};
 use crate::convert::rows;
@@ -18,7 +18,8 @@ use crate::convert::rows;
 const DEEPEST: usize = 200;
 
 /// The bodies, groups, lights and cameras of a scene, each mounted once and
-/// named by a number. A world shows it once it is readied with it.
+/// named by a number, and the materials its bodies wear, each added once and
+/// named by a number apart from those. A world shows it once it is readied with it.
 #[pyclass(module = "sigil._native", frozen)]
 pub(crate) struct KeptScene {
     /// Shared with each world that is readied to render it.
@@ -68,9 +69,10 @@ impl KeptScene {
     }
 
     /// Adds things, the last of those the group `parent` holds or of those
-    /// the scene itself does. A body is `(mesh, material, instances)`, each
-    /// as an object described to `World.stage` has it, and a group is a list
-    /// of things; both are on the origin of what holds them. A light is
+    /// the scene itself does. A body is `(mesh, material, instances)`, its
+    /// mesh and instances as an object described to `World.stage` has them and
+    /// its material the number of one that was added, and a group is a list of
+    /// things; both are on the origin of what holds them. A light is
     /// `("light", light)` and a camera `("camera", camera)`, each a dictionary
     /// as `World.stage` takes it, whose points are in the space of what holds
     /// it. Answers a number for every one, a group's before those of what it
@@ -94,6 +96,29 @@ impl KeptScene {
         held(&self.inner).release(&nodes(things)).map_err(refused)
     }
 
+    /// Adds materials for bodies to wear, each a dictionary as an object
+    /// described to `World.stage` has it, and answers a number for each.
+    fn add_materials(&self, materials: Vec<Bound<'_, PyDict>>) -> PyResult<Vec<u64>> {
+        let materials = materials.iter().map(read_material).collect::<PyResult<_>>()?;
+        held(&self.inner).add_materials(materials).map(numbers).map_err(refused)
+    }
+
+    /// Makes materials others, on every body that wears them, as
+    /// `(material, dictionary)`. Answers the numbers of those that were let go,
+    /// which stop no other.
+    fn set_materials(&self, writes: Vec<(u64, Bound<'_, PyDict>)>) -> PyResult<Vec<u64>> {
+        let writes = writes.iter().map(|(material, given)| Ok(((*material).into(), read_material(given)?)));
+        let writes = writes.collect::<PyResult<_>>()?;
+        held(&self.inner).set_materials(writes).map(numbers).map_err(refused)
+    }
+
+    /// Lets go of materials. One that bodies wear stays as it is for as long
+    /// as any does, and takes no writes and no other wearers.
+    fn release_materials(&self, materials: Vec<u64>) -> PyResult<()> {
+        let materials: Vec<MaterialId> = materials.into_iter().map(Into::into).collect();
+        held(&self.inner).release_materials(&materials).map_err(refused)
+    }
+
     /// Names the camera the scene is seen through, or none with `None`. The
     /// only camera of a scene needs no name, and a scene with none is seen
     /// from where one that says nothing is.
@@ -101,10 +126,10 @@ impl KeptScene {
         held(&self.inner).look_through(camera.map(Into::into)).map_err(refused)
     }
 
-    /// Says where bodies and groups are in what holds them. `nodes` is a buffer of
-    /// 64-bit whole numbers, the things, and `rows` one of 64-bit numbers
-    /// with a row for each: where it is (x, y, z), its rotation, and its scale
-    /// along each axis. The rotation is three angles, in radians, about x, then
+    /// Says where bodies and groups are in what holds them. `nodes` is a
+    /// buffer of 64-bit whole numbers, the things, and `rows` one of 64-bit
+    /// numbers with a row for each: where it is (x, y, z), its rotation, and
+    /// its scale along each axis. The rotation is three angles, in radians, about x, then
     /// y, then z, or four numbers, a quaternion (x, y, z, w), the same for
     /// every row. Answers the numbers of those that were let go, which stop
     /// no other.
@@ -124,7 +149,7 @@ impl KeptScene {
         let writes = writes.into_iter().map(|(node, property, value)| {
             let property = match property.as_str() {
                 "mesh" => Property::Mesh(read_mesh(value.cast()?)?),
-                "material" => Property::Material(read_material(value.cast()?)?),
+                "material" => Property::Material(value.extract::<u64>()?.into()),
                 "instances" => Property::Instances(read_places(&value)?),
                 "light" => Property::Light(read_light(value.cast()?)?),
                 "camera" => Property::Camera(read_camera(value.cast()?)?),
@@ -141,8 +166,8 @@ impl KeptScene {
     }
 }
 
-fn numbers(nodes: Vec<NodeId>) -> Vec<u64> {
-    nodes.into_iter().map(Into::into).collect()
+fn numbers<Name: Into<u64>>(names: Vec<Name>) -> Vec<u64> {
+    names.into_iter().map(Into::into).collect()
 }
 
 fn nodes(numbers: Vec<u64>) -> Vec<NodeId> {
@@ -164,7 +189,7 @@ fn read_things(from: &Bound<'_, PyList>, depth: usize) -> PyResult<Vec<Thing>> {
                 other => Err(PyValueError::new_err(format!("'{other}' is not a thing to mount: use light or camera"))),
             };
         }
-        let Ok((mesh, material, instances)) = thing.extract::<(Bound<'_, PyTuple>, Bound<'_, PyDict>, Bound<'_, PyAny>)>()
+        let Ok((mesh, material, instances)) = thing.extract::<(Bound<'_, PyTuple>, u64, Bound<'_, PyAny>)>()
         else {
             return Err(PyTypeError::new_err(format!(
                 "a thing to mount is a body, (mesh, material, instances), a light, ('light', light), a camera, \
@@ -172,11 +197,7 @@ fn read_things(from: &Bound<'_, PyList>, depth: usize) -> PyResult<Vec<Thing>> {
                 thing.repr()?
             )));
         };
-        Ok(Thing::Body(Box::new(Body {
-            mesh: read_mesh(&mesh)?,
-            material: read_material(&material)?,
-            instances: read_places(&instances)?,
-        })))
+        Ok(Thing::Body(Body { mesh: read_mesh(&mesh)?, material: material.into(), instances: read_places(&instances)? }))
     });
     things.collect()
 }

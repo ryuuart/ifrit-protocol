@@ -44,7 +44,7 @@ use lights::ForgetPlugin;
 use meshes::Meshes;
 use shadows::{DepthPlugin, Measured};
 use sky::SkyPlugin;
-use stand::Standing;
+use stand::{Painted, Standing};
 use surroundings::Surroundings;
 use textures::{Pixels, Worn};
 use turns::TurnsPlugin;
@@ -121,6 +121,7 @@ pub struct World {
     /// The number of the scene that was last shown, whose things these are.
     shows: Option<u64>,
     standing: Standing,
+    painted: Painted,
     meshes: Meshes,
     /// The setting of the scene that was last shown.
     setting: Option<Setting>,
@@ -142,7 +143,8 @@ pub struct Counts {
     pub lights: u64,
     /// Meshes made or written.
     pub meshes: u64,
-    /// Materials of bodies made or written.
+    /// Materials made or written, each once however many bodies wear it. What
+    /// is made of one for the colours of places is not counted apart.
     pub painted: u64,
     /// Times how deep the scene is was worked out, which goes through every
     /// body.
@@ -265,6 +267,7 @@ impl World {
             number: kept::number(),
             shows: None,
             standing: Standing::new(),
+            painted: Painted::new(),
             meshes: Meshes::default(),
             setting: None,
             shown: 0,

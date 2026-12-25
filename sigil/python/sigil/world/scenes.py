@@ -129,7 +129,8 @@ class Scene:
             if texture is None:
                 return None
             if isinstance(texture.source, _native.Image):
-                name = "image of " + names[texture._identity()]
+                # Named for itself: which objects wear it says nothing of what it shows.
+                name = f"image {id(texture.source)}"
                 wears[name] = texture.source
                 return name
             return surface(source(texture), texture)

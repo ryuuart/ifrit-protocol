@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::NodeId;
+use crate::{MaterialId, NodeId};
 
 /// What a [`KeptScene`](crate::KeptScene) refuses. A call that is refused
 /// has changed nothing.
@@ -8,6 +8,8 @@ use crate::NodeId;
 pub enum Error {
     /// The thing was let go, or stands in another scene.
     Unknown(NodeId),
+    /// The material was let go, or is another scene's.
+    UnknownMaterial(MaterialId),
     /// Something would be held by what is no group.
     HoldsNothing { node: NodeId, is: &'static str },
     /// A thing was given what one of its kind has not.
@@ -36,6 +38,9 @@ impl fmt::Display for Error {
         match self {
             Self::Unknown(node) => {
                 write!(formatter, "node {node} does not stand in this scene: it was let go, or is another scene's")
+            }
+            Self::UnknownMaterial(material) => {
+                write!(formatter, "material {material} is not of this scene: it was let go, or is another scene's")
             }
             Self::HoldsNothing { node, is } => {
                 write!(formatter, "node {node} is {is} and holds nothing: mount a group, and what goes together in it")

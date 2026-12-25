@@ -7,17 +7,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use slotmap::SlotMap;
 
 use crate::error::{Error, Result};
-use crate::refusals::{check_camera, check_light, check_material, check_mesh, check_setting, check_suns};
+use crate::refusals::{check_camera, check_light, check_mesh, check_setting, check_suns};
 use crate::scene::{Setting, worn};
 use crate::{Placing, Texel};
 
 mod changes;
+mod materials;
 mod node;
 mod sight;
 
+use materials::Paint;
+
 pub(crate) use changes::Changes;
 pub(crate) use node::{Changed, Kind, Node};
-pub use node::{Body, NodeId, Property, Thing};
+pub use node::{Body, MaterialId, NodeId, Property, Thing};
 
 /// Numbers for scenes and for the worlds that show them, no two alike.
 static NUMBERED: AtomicU64 = AtomicU64::new(1);
@@ -45,6 +48,7 @@ pub struct KeptScene {
     nodes: SlotMap<NodeId, Node>,
     /// What the scene itself holds, in order.
     held: Vec<NodeId>,
+    materials: SlotMap<MaterialId, Paint>,
     lights: BTreeSet<NodeId>,
     cameras: BTreeSet<NodeId>,
     /// The camera that is named to see the scene through.
@@ -72,6 +76,7 @@ impl KeptScene {
             number: number(),
             nodes: SlotMap::with_key(),
             held: Vec::new(),
+            materials: SlotMap::with_key(),
             lights: BTreeSet::new(),
             cameras: BTreeSet::new(),
             through: None,
@@ -127,7 +132,7 @@ impl KeptScene {
         let mut count = 0;
         let mut suns = self.suns();
         for thing in &things {
-            check(thing, &mut count, &mut suns)?;
+            self.check(thing, &mut count, &mut suns)?;
         }
         check_suns(suns)?;
         let mut named = Vec::with_capacity(count);
@@ -157,9 +162,10 @@ impl KeptScene {
         self.held_mut(parent).push(node);
         named.push(node);
         match self.nodes[node].kind {
+            Kind::Body(Body { material, .. }) => self.put_on(material, node),
             Kind::Light(_) => _ = self.lights.insert(node),
             Kind::Camera(_) => _ = self.cameras.insert(node),
-            Kind::Group(_) | Kind::Body(_) => {}
+            Kind::Group(_) => {}
         }
         self.note(node, Changed::NEW);
         self.note_sheer(node);
@@ -233,7 +239,7 @@ impl KeptScene {
                     let _ = self.cameras.remove(&id);
                     self.through = self.through.filter(|through| *through != id);
                 }
-                Kind::Body(_) => {}
+                Kind::Body(body) => self.take_off(body.material, id),
             }
         }
         for parent in holding {
@@ -292,7 +298,7 @@ impl KeptScene {
             match (&node.kind, property) {
                 (Kind::Body(body), Property::Mesh(mesh)) if *mesh == body.mesh => {}
                 (Kind::Body(_), Property::Mesh(mesh)) => check_mesh(mesh, whose)?,
-                (Kind::Body(_), Property::Material(material)) => check_material(material, whose)?,
+                (Kind::Body(_), Property::Material(material)) => _ = self.known_material(*material)?,
                 (Kind::Body(_), Property::Instances(_)) => {}
                 (Kind::Light(_), Property::Light(light)) => check_light(light, whose)?,
                 (Kind::Camera(_), Property::Camera(camera)) => check_camera(camera, whose)?,
@@ -316,11 +322,14 @@ impl KeptScene {
                 (Kind::Light(kept), Property::Light(light)) => written(kept, light, Changed::LIGHT),
                 (Kind::Camera(kept), Property::Camera(camera)) => written(kept, camera, Changed::CAMERA),
                 (Kind::Body(body), Property::Material(material)) => {
-                    let before = &body.material;
-                    if !(before.colors().eq(material.colors()) && before.data().eq(material.data())) {
+                    let before = body.material;
+                    let changed = written(&mut body.material, material, Changed::MATERIAL);
+                    if !changed.is_empty() {
+                        self.take_off(before, id);
+                        self.put_on(material, id);
                         self.textures = None;
                     }
-                    written(&mut body.material, material, Changed::MATERIAL)
+                    changed
                 }
                 _ => unreachable!("each was looked at before any was written"),
             };
@@ -333,16 +342,33 @@ impl KeptScene {
         Ok(gone)
     }
 
-    /// The name of every texture the scene wears, and what it is read as.
+    /// The name of every texture the scene wears, and what it is read as. What
+    /// a material wears that no body does is not among them.
     pub fn textures(&mut self) -> Result<&HashMap<String, Texel>> {
         let textures = match self.textures.take() {
             Some(textures) => textures,
-            None => {
-                let materials = self.nodes.values().filter_map(Node::body).map(|body| &body.material);
-                worn(materials, self.setting.environment.as_ref())?
-            }
+            None => worn(self.worn_materials(), self.setting.environment.as_ref())?,
         };
         Ok(self.textures.insert(textures))
+    }
+
+    /// Refuses a thing that cannot stand in the scene, by its place among all
+    /// that are mounted with it, counted from 1, and counts the suns.
+    fn check(&self, thing: &Thing, count: &mut usize, suns: &mut usize) -> Result<()> {
+        *count += 1;
+        let whose = format_args!("thing {count} of those mounted");
+        match thing {
+            Thing::Group(things) => things.iter().try_for_each(|thing| self.check(thing, count, suns)),
+            Thing::Body(body) => {
+                check_mesh(&body.mesh, whose)?;
+                self.known_material(body.material).map(|_| ())
+            }
+            Thing::Light(light) => {
+                *suns += usize::from(light.is_sun());
+                check_light(light, whose)
+            }
+            Thing::Camera(camera) => check_camera(camera, whose),
+        }
     }
 
     fn known(&self, node: NodeId) -> Result<&Node> {
@@ -385,23 +411,4 @@ fn written<T: PartialEq>(kept: &mut T, value: T, how: Changed) -> Changed {
     }
     *kept = value;
     how
-}
-
-/// Refuses a thing that cannot stand in a scene, by its place among all that
-/// are mounted with it, counted from 1, and counts the suns.
-fn check(thing: &Thing, count: &mut usize, suns: &mut usize) -> Result<()> {
-    *count += 1;
-    let whose = format_args!("thing {count} of those mounted");
-    match thing {
-        Thing::Group(things) => things.iter().try_for_each(|thing| check(thing, count, suns)),
-        Thing::Body(body) => {
-            check_mesh(&body.mesh, whose)?;
-            check_material(&body.material, whose)
-        }
-        Thing::Light(light) => {
-            *suns += usize::from(light.is_sun());
-            check_light(light, whose)
-        }
-        Thing::Camera(camera) => check_camera(camera, whose),
-    }
 }

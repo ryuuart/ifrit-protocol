@@ -45,8 +45,8 @@ this crate's: whoever makes them hands them over as numbers.
 ## A scene that is kept
 
 In a `KeptScene` a body, a group, a light and a camera are each mounted once
-and named by a `NodeId`, and a frame costs what was written since the one
-before.
+and named by a `NodeId`, a material is added once and named by a `MaterialId`,
+and a frame costs what was written since the one before.
 
 | `KeptScene` | Does |
 | --- | --- |
@@ -54,7 +54,10 @@ before.
 | `order` | states the whole of what a group or the scene holds, in order; one that another held goes over with all it holds |
 | `release` | lets go of things, each with all it holds |
 | `place` | says where bodies and groups are: a list of names, each with a `Placing` |
-| `set` | gives things a property each: a list of names with a `Property`, a mesh, a material or instances for a body, the whole of a light or a camera for one of those |
+| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those |
+| `add_materials` | adds a list of `Material`s for bodies to wear, and answers a name for each |
+| `set_materials` | makes materials others: a list of their names, each with a `Material` |
+| `release_materials` | lets go of materials |
 | `look_through` | names the camera the scene is seen through |
 | `set_setting` | states the `Setting`: what surrounds the scene and how it is shown |
 | `textures` | tells the textures the scene wears, each with how it is read |
@@ -65,6 +68,15 @@ the thing. The rotation is a `Rotation::Turns`, the three angles about x, then
 y, then z as they were written, so that one that is turned further and further
 goes on turning, or a `Rotation::Quaternion`. A thing that goes to another
 holder keeps the placing it has, so it stands elsewhere.
+
+A `Body` wears a material by its name, and any number of bodies may wear one.
+What is written to it is written once, and is seen on all of them with all that
+follows from it: how fine their meshes are to be, whether shadows fall on their
+backs, when they are drawn. Bodies with colours of their own at their places
+take all of it but the colour. A material that is let go stays as it is on the
+bodies that wear it, and goes with the last of them; till then it is written to
+no more and no other body takes it up. One that no body wears costs a frame
+nothing, and the textures it names are not asked for.
 
 A light and a camera have no placing. Each says itself where it is and what it
 is turned to, and those points and directions are in the space of what holds
@@ -77,13 +89,14 @@ A scene is seen through its camera. With several, one is named, or the scene is
 not drawn; the name goes with the camera when that is let go. A scene with none
 is seen as `Camera::default()` sees it.
 
-A name is never given twice. In `place` and `set` the name of a thing that was
-let go is passed over and answered, and every other write goes through, so a
-write that comes too late stops no other. Every other mistake refuses the whole
+A name is never given twice. In `place`, `set` and `set_materials` the name of
+a thing or a material that was let go is passed over and answered, and every
+other write goes through, so a write that comes too late stops no other. Every other mistake refuses the whole
 call and leaves the scene as it was: a place that is no number, a mesh, a
 material, a light or a camera that cannot be drawn, more suns than the renderer
-draws, a property that a thing of that kind has not; and in `mount`,
-`order` and `release`, which say how things are held, an unknown name too.
+draws, a property that a thing of that kind has not, a material to wear that
+is not there; and in `mount`, `order`, `release` and `release_materials`, which
+say what there is and how it is held, any unknown name.
 Each is an `Error` that tells what is wrong with which.
 
 A kept scene holds nothing of the renderer's. `World::render_kept` makes what
@@ -289,6 +302,11 @@ renders, so of several worlds on a device the one at fault is refused.
   with the last (`world/meshes.rs`). A body whose shape changes takes another
   and leaves its equals alone; one that changes in two frames running is taken
   to go on changing, and has a mesh of its own that is written in place.
+- A material is one asset of the renderer's, made when a body first wears it and
+  written in place (`world/stand.rs`), so all that wear it follow with nothing
+  written to them; only those whose mesh, shadows or turn it has a say in, or
+  that have colours of their own, are gone over. An object of a described scene
+  has one to itself.
 - How deep the scene is goes by where its bodies are in the world, so it is
   worked out in Bevy's own schedule, after they are placed and before the
   shadows and the lights are laid out (`world/shadows.rs`). It is worked out

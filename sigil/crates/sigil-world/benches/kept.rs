@@ -1,6 +1,7 @@
 //! What a frame costs of a kept scene of a thousand bodies: with nothing
 //! written, with one of them moved, with all of them moved and with its light
-//! turned, with and without the shadows of a sun.
+//! turned, with and without the shadows of a sun; and of one whose bodies all
+//! wear one material, with that written.
 //!
 //! `cargo bench -p sigil-world` prints the middle of many frames, a row for
 //! each. A number tells something only on a machine that does nothing else.
@@ -9,7 +10,7 @@ use std::time::Instant;
 
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Body, Camera, KeptScene, Light, Material, Mesh, NodeId, Placing, Property, Setting, Thing, World,
+    Ambient, Body, Camera, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Placing, Property, Setting, Thing, World,
 };
 
 const BODIES: usize = 1000;
@@ -24,6 +25,8 @@ enum Written {
     Moved(usize),
     /// The sun is turned.
     Turned,
+    /// The one material of all the bodies becomes another.
+    Painted,
 }
 
 impl std::fmt::Display for Written {
@@ -31,6 +34,7 @@ impl std::fmt::Display for Written {
         match self {
             Self::Moved(bodies) => write!(formatter, "{bodies} moved"),
             Self::Turned => write!(formatter, "the sun turned"),
+            Self::Painted => write!(formatter, "their one material written"),
         }
     }
 }
@@ -48,12 +52,13 @@ fn main() {
         ..wgpu::DeviceDescriptor::default()
     }))
     .expect("a device from the adapter");
-    println!("{:<34}{:>14}{:>14}", "one frame of 1000 bodies", "handed over", "drawn");
+    println!("{:<46}{:>14}{:>14}", "one frame of 1000 bodies", "handed over", "drawn");
     for shadows in [false, true] {
-        for written in [Written::Moved(0), Written::Moved(1), Written::Moved(BODIES), Written::Turned] {
+        for written in [Written::Moved(0), Written::Moved(1), Written::Moved(BODIES), Written::Turned, Written::Painted] {
             let world = World::on(instance.clone(), adapter.clone(), device.clone(), queue.clone(), 256, 256);
             let mut world = world.expect("a world on the device");
-            let (mut scene, light, nodes) = scene(shadows);
+            let one = matches!(written, Written::Painted);
+            let (mut scene, light, materials, nodes) = scene(shadows, one);
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("frame"),
                 size: wgpu::Extent3d { width: 256, height: 256, depth_or_array_layers: 1 },
@@ -78,6 +83,10 @@ fn main() {
                         let turned = vec![(light, Property::Light(sun(shadows, frame)))];
                         let _ = scene.set(turned).expect("a sun that shines");
                     }
+                    Written::Painted => {
+                        let painted = vec![(materials[0], paint(frame % BODIES))];
+                        let _ = scene.set_materials(painted).expect("a material that can be drawn");
+                    }
                 }
                 world.render_kept_into(&mut scene, &target).expect("a frame");
                 handed.push(start.elapsed());
@@ -91,7 +100,7 @@ fn main() {
             });
             let row = format!("{written}, {}", if shadows { "a sun's shadows" } else { "no shadows" });
             let [handed, drawn] = middle.map(|taken: std::time::Duration| format!("{:.3} ms", taken.as_secs_f64() * 1e3));
-            println!("{row:<34}{handed:>14}{drawn:>14}");
+            println!("{row:<46}{handed:>14}{drawn:>14}");
         }
     }
 }
@@ -102,23 +111,27 @@ fn sun(shadows: bool, frame: usize) -> Light {
     Light::Directional { direction: [across, -2.0, -1.5], color: Color::WHITE, illuminance: 5_000.0, shadows }
 }
 
-/// Balls in a square, each of a material of its own, under a sun.
-fn scene(shadows: bool) -> (KeptScene, NodeId, Vec<NodeId>) {
+fn paint(index: usize) -> Material {
+    Material { color: Color::rgb(index as f32 / BODIES as f32, 0.5, 0.5), ..Material::default() }
+}
+
+/// Balls in a square under a sun, each of a material of its own or all of `one`.
+fn scene(shadows: bool, one: bool) -> (KeptScene, NodeId, Vec<MaterialId>, Vec<NodeId>) {
     let mut scene = KeptScene::new();
     let ambient = Ambient { brightness: 300.0, ..Ambient::default() };
     scene.set_setting(Setting { ambient, ..Setting::default() }).expect("a setting that can be shown");
     let camera = Camera { position: [0.0, 0.0, 60.0], ..Camera::default() };
     let sight = vec![Thing::Camera(camera), Thing::Light(sun(shadows, 0))];
     let light = scene.mount(None, sight).expect("a camera and a sun")[1];
-    let bodies = (0..BODIES).map(|index| {
-        let color = Color::rgb(index as f32 / BODIES as f32, 0.5, 0.5);
-        let material = Material { color, ..Material::default() };
-        Thing::Body(Box::new(Body { mesh: Mesh::Sphere { radius: 0.4 }, material, instances: None }))
+    let materials = (0..if one { 1 } else { BODIES }).map(paint).collect();
+    let materials = scene.add_materials(materials).expect("materials that can be drawn");
+    let bodies = materials.iter().cycle().take(BODIES).map(|material| {
+        Thing::Body(Body { mesh: Mesh::Sphere { radius: 0.4 }, material: *material, instances: None })
     });
     let nodes = scene.mount(None, bodies.collect()).expect("bodies that can be shown");
     let places: Vec<_> = nodes.iter().enumerate().map(|(index, node)| (*node, stands(index, 0))).collect();
     let _ = scene.place(&places).expect("every body stands");
-    (scene, light, nodes)
+    (scene, light, materials, nodes)
 }
 
 /// Where a body is in a frame.

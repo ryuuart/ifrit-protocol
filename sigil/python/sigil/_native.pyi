@@ -1221,13 +1221,14 @@ class Instances:
     def __len__(self) -> int: ...
 
 _Mesh = tuple[Any, ...]
-_KeptBody = tuple[_Mesh, dict[str, Any], Instances | None]
+_KeptBody = tuple[_Mesh, int, Instances | None]
 _KeptThing = _KeptBody | tuple[Literal["light", "camera"], dict[str, Any]] | list["_KeptThing"]
 
 @final
 class KeptScene:
     """The bodies, groups, lights and cameras of a scene, each mounted once and
-    named by a number. A world shows it once it is readied with it.
+    named by a number, and the materials its bodies wear, each added once and
+    named by a number apart from those. A world shows it once it is readied with it.
     """
     def __new__(cls) -> KeptScene: ...
     def __len__(self) -> int: ...
@@ -1239,9 +1240,10 @@ class KeptScene:
 
     def mount(self, parent: int | None, things: list[_KeptThing]) -> list[int]:
         """Adds things, the last of those the group `parent` holds or of those
-        the scene itself does. A body is `(mesh, material, instances)`, each
-        as an object described to `World.stage` has it, and a group is a list
-        of things; both are on the origin of what holds them. A light is
+        the scene itself does. A body is `(mesh, material, instances)`, its
+        mesh and instances as an object described to `World.stage` has them and
+        its material the number of one that was added, and a group is a list of
+        things; both are on the origin of what holds them. A light is
         `("light", light)` and a camera `("camera", camera)`, each a dictionary
         as `World.stage` takes it, whose points are in the space of what holds
         it. Answers a number for every one, a group's before those of what it
@@ -1258,6 +1260,22 @@ class KeptScene:
     def release(self, things: Sequence[int]) -> None:
         """Lets go of things, each with all it holds."""
 
+    def add_materials(self, materials: Sequence[dict[str, Any]]) -> list[int]:
+        """Adds materials for bodies to wear, each a dictionary as an object
+        described to `World.stage` has it, and answers a number for each.
+        """
+
+    def set_materials(self, writes: Sequence[tuple[int, dict[str, Any]]]) -> list[int]:
+        """Makes materials others, on every body that wears them, as
+        `(material, dictionary)`. Answers the numbers of those that were let go,
+        which stop no other.
+        """
+
+    def release_materials(self, materials: Sequence[int]) -> None:
+        """Lets go of materials. One that bodies wear stays as it is for as long
+        as any does, and takes no writes and no other wearers.
+        """
+
     def look_through(self, camera: int | None) -> None:
         """Names the camera the scene is seen through, or none with `None`. The
         only camera of a scene needs no name, and a scene with none is seen
@@ -1265,16 +1283,16 @@ class KeptScene:
         """
 
     def place(self, nodes: Buffer, rows: Buffer) -> list[int]:
-        """Says where bodies and groups are in what holds them. `nodes` is a buffer of
-        64-bit whole numbers, the things, and `rows` one of 64-bit numbers
-        with a row for each: where it is (x, y, z), its rotation, and its
-        scale along each axis. The rotation is three angles, in radians, about
+        """Says where bodies and groups are in what holds them. `nodes` is a
+        buffer of 64-bit whole numbers, the things, and `rows` one of 64-bit
+        numbers with a row for each: where it is (x, y, z), its rotation, and
+        its scale along each axis. The rotation is three angles, in radians, about
         x, then y, then z, or four numbers, a quaternion (x, y, z, w), the same
         for every row. Answers the numbers of those that were let go, which
         stop no other.
         """
 
-    def set(self, writes: Sequence[tuple[int, str, _Mesh | dict[str, Any] | Instances | None]]) -> list[int]:
+    def set(self, writes: Sequence[tuple[int, str, _Mesh | int | dict[str, Any] | Instances | None]]) -> list[int]:
         """Gives things a property each, as `(node, property, value)` with the
         value as `mount` takes it. A body's property is `"mesh"`, `"material"`
         or `"instances"`, a light's is `"light"` and a camera's `"camera"`,

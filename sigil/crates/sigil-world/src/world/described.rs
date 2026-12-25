@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::error::{Error, Result};
-use crate::kept::{Body, KeptScene, NodeId, Property, Thing};
+use crate::kept::{Body, KeptScene, MaterialId, NodeId, Property, Thing};
 use crate::placing::{Placing, Rotation};
 use crate::refusals::{check_camera, check_light, check_material, check_mesh, check_setting, check_suns};
 use crate::scene::{Object, Scene};
@@ -20,14 +20,14 @@ pub(super) struct Described {
     camera: Option<NodeId>,
 }
 
-/// The body each key names.
+/// The body each key names, and the material it has to itself.
 #[derive(Default)]
-pub(super) struct Keys(HashMap<String, NodeId>);
+pub(super) struct Keys(HashMap<String, (NodeId, MaterialId)>);
 
 impl Keys {
     /// How a body is named in what a render is refused with.
     pub(super) fn named(&self, node: NodeId) -> String {
-        let key = self.0.iter().find(|(_, named)| **named == node).map(|(key, _)| named(key));
+        let key = self.0.iter().find(|(_, (named, _))| *named == node).map(|(key, _)| named(key));
         key.unwrap_or_else(|| format!("node {node}"))
     }
 }
@@ -44,39 +44,43 @@ impl Described {
         let mut nodes = Vec::with_capacity(1 + scene.lights.len() + scene.objects.len());
         nodes.extend(self.camera);
         nodes.extend(&self.lights);
-        let (mut places, mut writes) = (Vec::new(), Vec::new());
+        let (mut places, mut writes, mut painted) = (Vec::new(), Vec::new(), Vec::new());
         for object in &scene.objects {
-            let (key, node) = match self.keys.0.remove_entry(&object.key) {
-                Some((key, node)) => {
+            let (key, node, material) = match self.keys.0.remove_entry(&object.key) {
+                Some((key, (node, material))) => {
                     let body = self.body(node);
                     if body.mesh != object.mesh {
                         writes.push((node, Property::Mesh(object.mesh.clone())));
                     }
-                    if body.material != object.material {
-                        writes.push((node, Property::Material(object.material.clone())));
+                    if *self.kept.material(material) != object.material {
+                        painted.push((material, object.material.clone()));
                     }
                     if body.instances != object.instances {
                         writes.push((node, Property::Instances(object.instances.clone())));
                     }
-                    (key, node)
+                    (key, node, material)
                 }
                 None => {
+                    let material = self.kept.add_materials(vec![object.material.clone()])?[0];
                     let body = Body {
                         mesh: object.mesh.clone(),
-                        material: object.material.clone(),
+                        material,
                         instances: object.instances.clone(),
                     };
-                    (object.key.clone(), self.kept.mount(None, vec![Thing::Body(Box::new(body))])?[0])
+                    (object.key.clone(), self.kept.mount(None, vec![Thing::Body(body)])?[0], material)
                 }
             };
             places.push((node, placing(object)));
             nodes.push(node);
-            let _ = keys.insert(key, node);
+            let _ = keys.insert(key, (node, material));
         }
-        let gone: Vec<NodeId> = std::mem::replace(&mut self.keys.0, keys).into_values().collect();
+        let gone = std::mem::replace(&mut self.keys.0, keys).into_values();
+        let (gone, unworn): (Vec<NodeId>, Vec<MaterialId>) = gone.unzip();
         self.kept.release(&gone)?;
+        self.kept.release_materials(&unworn)?;
         let _ = self.kept.place(&places)?;
         let _ = self.kept.set(writes)?;
+        let _ = self.kept.set_materials(painted)?;
         self.kept.order(None, &nodes)
     }
 
@@ -119,11 +123,11 @@ impl Described {
                 return Err(Error::Value(format!("the placing of {} takes {what}", named(key))));
             }
             // What the object is made of already was checked when it was.
-            let body = self.keys.0.get(key).map(|node| self.body(*node));
-            if body.is_none_or(|body| body.mesh != object.mesh) {
+            let stood = self.keys.0.get(key);
+            if stood.is_none_or(|(node, _)| self.body(*node).mesh != object.mesh) {
                 check_mesh(&object.mesh, named(key))?;
             }
-            if body.is_none_or(|body| body.material != object.material) {
+            if stood.is_none_or(|(_, material)| *self.kept.material(*material) != object.material) {
                 check_material(&object.material, named(key))?;
             }
         }

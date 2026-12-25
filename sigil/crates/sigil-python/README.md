@@ -78,11 +78,12 @@ every frame hands the renderer the same lists without reading them.
 
 A `KeptScene` is a scene whose things exist from one frame to the next.
 `mount` adds bodies, groups, lights and cameras and answers a number for each,
-`look_through` names the camera of several, and what is
-written to them crosses in two calls a frame however many are written to:
-`place` takes a buffer of the numbers and one of rows, a position, a rotation
-and a scale each, and `set` one list of `(node, property, value)`. Each answers
-the numbers of things that were let go, which stop no other. `World.stage_kept`
+`add_materials` adds what the bodies wear and answers a number for each of
+those, and `look_through` names the camera of several. What is written crosses
+in three calls a frame however much it is: `place` takes a buffer of the numbers
+and one of rows, a position, a rotation and a scale each, `set` one list of
+`(node, property, value)` and `set_materials` one of `(material, value)`. Each
+answers the numbers of those that were let go, which stop no other. `World.stage_kept`
 readies a world with it, and `World.counts` tells what the world then did. The
 scene is shared with the world, not copied, so it is readied once a frame,
 after the writes.

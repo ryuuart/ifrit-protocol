@@ -35,7 +35,7 @@ mod world;
 
 pub use error::Error;
 pub use instances::{Instances, Place};
-pub use kept::{Body, KeptScene, NodeId, Property, Thing};
+pub use kept::{Body, KeptScene, MaterialId, NodeId, Property, Thing};
 pub use placing::{Placing, Rotation};
 pub use texel::Texel;
 pub use scene::{

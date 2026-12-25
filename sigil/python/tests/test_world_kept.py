@@ -32,8 +32,9 @@ def staged(lowered):
     return kept, seen
 
 
-def body(lowered_object):
-    return lowered_object["mesh"], lowered_object["material"], lowered_object["instances"]
+def body(kept, lowered_object):
+    """A body to mount, in a material of its own."""
+    return lowered_object["mesh"], *kept.add_materials([lowered_object["material"]]), lowered_object["instances"]
 
 
 def row(position=(0, 0, 0), rotation=(0, 0, 0), scale=(1, 1, 1)):
@@ -72,11 +73,11 @@ def test_a_kept_scene_is_drawn_as_the_described_one_it_comes_to(world):
 
     kept, seen = staged(lowered)
     # The last is mounted first, in a group of its own, and all of it is put right afterwards.
-    group, last = kept.mount(None, [[body(objects[2])]])
-    first, second = kept.mount(None, [body(objects[1]), body(objects[1])])
+    group, last = kept.mount(None, [[body(kept, objects[2])]])
+    first, second = kept.mount(None, [body(kept, objects[1]), body(kept, objects[1])])
     assert len(kept) == 7
     kept.order(None, [*seen, first, second, group])
-    writes = [(first, "mesh", objects[0]["mesh"]), (first, "material", objects[0]["material"]),
+    writes = [(first, "mesh", objects[0]["mesh"]), (first, "material", body(kept, objects[0])[1]),
               (last, "instances", None), (last, "instances", objects[2]["instances"])]
     assert kept.set(writes) == []
     # Three turns are the rotation a quaternion of the same three is, and a group carries what it holds.
@@ -93,7 +94,7 @@ def test_a_kept_scene_is_drawn_as_the_described_one_it_comes_to(world):
 def test_a_frame_of_a_kept_scene_costs_what_was_written(world):
     lowered = described(*(sphere(0.2, key=str(index)) for index in range(100)))
     kept, _ = staged(lowered)
-    nodes = kept.mount(None, [body(item) for item in lowered["objects"]])
+    nodes = kept.mount(None, [body(kept, item) for item in lowered["objects"]])
     assert place(kept, *((node, row((index % 10 - 4.5, index // 10 - 4.5, 0))) for index, node in enumerate(nodes))) == []
     before = shown_kept(world, kept)
     counts = world.counts()
@@ -109,7 +110,7 @@ def test_a_frame_of_a_kept_scene_costs_what_was_written(world):
 def test_a_thing_let_go_is_told_and_stops_no_other(world):
     lowered = described(sphere(0.5), sphere(0.5))
     kept, _ = staged(lowered)
-    gone, stays = kept.mount(None, [body(item) for item in lowered["objects"]])
+    gone, stays = kept.mount(None, [body(kept, item) for item in lowered["objects"]])
     kept.release([gone])
     assert place(kept, (gone, row()), (stays, row((1, 0, 0)))) == [gone]
     assert kept.set([(gone, "mesh", ("sphere", 1.0)), (stays, "mesh", ("sphere", 1.0))]) == [gone]
@@ -123,13 +124,14 @@ def test_what_a_kept_scene_wears_is_given_as_a_described_one_s_is(world):
     red = _native.Image.from_rgba8(1, 1, bytes((255, 0, 0, 255)))
     lowered = described(plane(30, 30, material=material(unlit=True)))
     kept, _ = staged(lowered)
-    mesh, made, spots = body(lowered["objects"][0])
-    node, = kept.mount(None, [(mesh, {**made, "texture": "page"}, spots)])
+    made = lowered["objects"][0]["material"]
+    node, = kept.mount(None, [body(kept, {**lowered["objects"][0], "material": {**made, "texture": "page"}})])
     with pytest.raises(ValueError, match=f"node {node} is textured with 'page', which has been given no pixels"):
         shown_kept(world, kept)
     world.stage_kept(kept, {"page": red}, SIZE, SIZE)
     assert shown(world).rgba8()[:4] == bytes((255, 0, 0, 255))
-    kept.set([(node, "material", {**made, "texture": "page", "normal_texture": "page"})])
+    both, = kept.add_materials([{**made, "texture": "page", "normal_texture": "page"}])
+    kept.set([(node, "material", both)])
     with pytest.raises(ValueError, match="the texture 'page' is worn both as colour and as a map of numbers"):
         world.stage_kept(kept, {"page": red}, SIZE, SIZE)
 
@@ -137,7 +139,7 @@ def test_what_a_kept_scene_wears_is_given_as_a_described_one_s_is(world):
 def test_what_cannot_be_is_refused_whole_and_says_what():
     kept = _native.KeptScene()
     lowered = described(sphere(1))
-    ball = body(lowered["objects"][0])
+    ball = body(kept, lowered["objects"][0])
     group, held, alone = kept.mount(None, [[ball], ball])
     with pytest.raises(ValueError, match=f"node {held} takes a position"):
         place(kept, (alone, row((1, 0, 0))), (held, row((math.nan, 0, 0))))
@@ -145,8 +147,11 @@ def test_what_cannot_be_is_refused_whole_and_says_what():
         kept.place(array("Q", [alone]), array("d", [0.0] * 8))
     with pytest.raises(ValueError, match="'colour' is not a property of a thing: use mesh, material, instances, light or camera"):
         kept.set([(alone, "colour", "red")])
-    with pytest.raises(ValueError, match="a roughness of 2"):
-        kept.set([(alone, "material", {**ball[1], "roughness": 2.0})])
+    made = lowered["objects"][0]["material"]
+    with pytest.raises(ValueError, match=f"material {ball[1]} has a roughness of 2"):
+        kept.set_materials([(ball[1], {**made, "roughness": 2.0})])
+    with pytest.raises(ValueError, match="material 2 of those added has a roughness of 2"):
+        kept.add_materials([made, {**made, "roughness": 2.0}])
     with pytest.raises(ValueError, match=f"node {alone}"):
         kept.mount(alone, [ball])
     with pytest.raises(ValueError, match=f"node {alone}"):
@@ -168,6 +173,48 @@ def test_what_cannot_be_is_refused_whole_and_says_what():
     assert len(kept) == 1
 
 
+def test_a_material_is_written_once_for_all_that_wear_it(world):
+    lowered = described(*(sphere(0.4, position=(index - 1.5, 0, 0)) for index in range(4)))
+    kept, _ = staged(lowered)
+    objects = lowered["objects"]
+    made = objects[0]["material"]
+    shared, = kept.add_materials([made])
+    nodes = kept.mount(None, [(item["mesh"], shared, None) for item in objects])
+    place(kept, *((node, row(item["translation"])) for node, item in zip(nodes, objects)))
+    shown_kept(world, kept)
+    counts = world.counts()
+    assert counts["painted"] == 1
+
+    red = {**made, "color": (1.0, 0.0, 0.0, 1.0), "roughness": 0.2}
+    assert kept.set_materials([(shared, red)]) == []
+    found = shown_kept(world, kept)
+    assert world.counts() == {**counts, "painted": counts["painted"] + 1}
+    world.stage({**lowered, "objects": [{**item, "material": red} for item in objects]}, {}, SIZE, SIZE)
+    assert shown(world).rgba8() == found
+
+    # Let go of, it stays on those that wear it, and is no longer one to write or to wear.
+    kept.release_materials([shared])
+    assert shown_kept(world, kept) == found
+    assert kept.set_materials([(shared, made)]) == [shared]
+    with pytest.raises(ValueError, match=f"material {shared} is not of this scene"):
+        kept.mount(None, [(objects[0]["mesh"], shared, None)])
+    assert shown_kept(world, kept) == found
+
+
+def test_an_image_goes_on_being_worn_when_the_first_to_wear_it_leaves(world):
+    red = _native.Image.from_rgba8(1, 1, bytes((255, 0, 0, 255)))
+
+    def stage(*keys):
+        made = scene(*(plane(2, 2, key=key, material=material(color_texture=red, unlit=True)) for key in keys), camera((0, 0, 5)))
+        world.stage(*made._staged(Painter()), SIZE, SIZE)
+        return shown(world).rgba8()
+
+    both = stage("first", "second")
+    counts = world.counts()
+    assert stage("second") == both
+    assert world.counts() == counts
+
+
 def test_a_light_and_a_camera_are_mounted_and_written_as_a_body_is(world):
     def lowered(turn, height):
         # A point of the group's space, which is turned about y, in the scene's.
@@ -179,7 +226,7 @@ def test_a_light_and_a_camera_are_mounted_and_written_as_a_body_is(world):
 
     first = lowered(0.0, 1.0)
     kept, (eye, lamp) = staged(first)
-    kept.mount(None, [body(first["objects"][0])])
+    kept.mount(None, [body(kept, first["objects"][0])])
     rig, = kept.mount(None, [[]])
     kept.order(rig, [eye, lamp])
     before = shown_kept(world, kept)

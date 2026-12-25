@@ -9,7 +9,6 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 
-use super::materials::{oriented, turned};
 use crate::scene;
 
 /// What tells one mesh of the renderer from another: the shape, and what
@@ -25,11 +24,11 @@ pub(super) struct Shape {
 }
 
 impl Shape {
-    pub(super) fn of(body: &crate::Body) -> Self {
+    pub(super) fn of(mesh: &scene::Mesh, material: &scene::Material) -> Self {
         Self {
-            mesh: body.mesh.clone(),
-            oriented: oriented(&body.material),
-            turned: turned(&body.material),
+            mesh: mesh.clone(),
+            oriented: material.oriented(),
+            turned: material.turned(),
         }
     }
 

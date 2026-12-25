@@ -409,6 +409,28 @@ impl Material {
         self.colors().chain(self.data())
     }
 
+    /// Whether another wears the same textures, read alike.
+    pub(crate) fn wears_as(&self, other: &Self) -> bool {
+        self.colors().eq(other.colors()) && self.data().eq(other.data())
+    }
+
+    /// Whether the material needs to know which way its texture runs across a
+    /// surface at every point.
+    pub(crate) fn oriented(&self) -> bool {
+        self.normal_texture.is_some() || self.turned()
+    }
+
+    /// Whether the material's shine is drawn out along one direction.
+    pub(crate) fn turned(&self) -> bool {
+        self.anisotropy.is_some_and(|anisotropy| anisotropy.strength > 0.0)
+    }
+
+    /// Whether light that falls on the back of a surface of this comes out of
+    /// its front.
+    pub(crate) fn lit_from_behind(&self) -> bool {
+        self.transmission.as_ref().is_some_and(|transmission| transmission.diffuse > 0.0)
+    }
+
     /// Whether the frame behind a surface of this is seen through it.
     pub(crate) fn seen_through(&self) -> bool {
         !self.unlit && self.transmission.as_ref().is_some_and(|transmission| transmission.factor > 0.0)

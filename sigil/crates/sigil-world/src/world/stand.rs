@@ -14,8 +14,8 @@ use super::materials::{build_material, shade_from_behind};
 use super::meshes::{Shape, Worn};
 use super::shadows::Reach;
 use super::turns::Turns;
-use crate::kept::{Changed, KeptScene, Kind, NodeId};
-use crate::scene::Light;
+use crate::kept::{Changed, KeptScene, Kind, MaterialId, NodeId};
+use crate::scene::{Light, Material};
 use crate::Body;
 
 /// How many times at most the frame is copied for what is seen through a
@@ -28,6 +28,12 @@ const LAYERS: usize = 4;
 /// and let go with it.
 pub(super) type Standing = SecondaryMap<NodeId, Stands>;
 
+/// What the materials of the scene a world shows are to the renderer, each one
+/// asset however many bodies wear it. One is made when a body first wears it,
+/// written when it becomes another, and let go with the material, or when it
+/// becomes another that no body wears.
+pub(super) type Painted = SecondaryMap<MaterialId, Handle<Finish>>;
+
 pub(super) struct Stands {
     entity: Entity,
     /// What a body is drawn in. A group is only where things stand, and a
@@ -37,6 +43,7 @@ pub(super) struct Stands {
 
 struct Dress {
     mesh: Worn,
+    /// The one asset of its material, which others may wear too.
     material: Handle<Finish>,
     /// The bodies it is drawn as, where it is drawn at many places.
     bodies: Option<Bodies>,
@@ -75,11 +82,16 @@ impl World {
             taken.gone.iter().filter_map(|id| self.standing.remove(*id)).collect()
         };
 
+        self.paint(kept, &taken.materials, taken.whole, taken.fewer_materials);
+
         let mut carried = false;
         for (id, changed) in &taken.nodes {
             let node = kept.node(*id);
             match &node.kind {
-                Kind::Body(body) => self.stand_body(*id, body, node.placing.transform(), *changed),
+                Kind::Body(body) => {
+                    let material = kept.material(body.material);
+                    self.stand_body(*id, body, material, node.placing.transform(), *changed);
+                }
                 Kind::Group(_) => {
                     carried |= changed.intersects(Changed::PLACED | Changed::HELD);
                     self.stand_group(*id, node.placing.transform(), *changed);
@@ -128,12 +140,14 @@ impl World {
 
     /// Refuses a scene that wears a texture given no pixels.
     fn check_worn(&mut self, kept: &KeptScene, named: &dyn Fn(NodeId) -> String) -> Result<()> {
-        let missing = |body: &Body| body.material.textures().find(|name| !self.textures.contains_key(*name)).map(str::to_owned);
+        let missing = |material: &Material| {
+            material.textures().find(|name| !self.textures.contains_key(*name)).map(str::to_owned)
+        };
         // What a thing wears that did not change was there when it was shown,
         // and is unless some texture was forgotten since.
         let all = self.forgot || !kept.shown_by(self.number, self.shows);
-        if (all || kept.changed().any(|body| missing(body).is_some()))
-            && let Some((id, name)) = kept.bodies().find_map(|(id, body)| Some((id, missing(body)?)))
+        if (all || kept.unseen_materials().any(|material| missing(material).is_some()))
+            && let Some((id, name)) = kept.bodies().find_map(|(id, body)| Some((id, missing(kept.material(body.material))?)))
         {
             return Err(Error::new(format!(
                 "{} is textured with '{name}', which has been given no pixels",
@@ -150,6 +164,25 @@ impl World {
         }
         self.forgot = false;
         Ok(())
+    }
+
+    /// Writes the materials that became others, once each for all the bodies
+    /// that wear them.
+    fn paint(&mut self, kept: &KeptScene, others: &[(MaterialId, bool)], whole: bool, fewer: bool) {
+        if whole {
+            self.painted.clear();
+        } else if fewer {
+            self.painted.retain(|id, _| kept.has_material(id));
+        }
+        for (id, worn) in others {
+            if !worn {
+                let _ = self.painted.remove(*id);
+            } else if let Some(handle) = self.painted.get(*id) {
+                self.counts.painted += 1;
+                let made = build_material(kept.material(*id), &self.textures);
+                let _ = self.apps.main.world_mut().resource_mut::<Assets<Finish>>().insert(handle.id(), made);
+            }
+        }
     }
 
     fn stand_group(&mut self, id: NodeId, transform: Transform, changed: Changed) {
@@ -189,47 +222,46 @@ impl World {
         let _ = self.standing.insert(id, Stands { entity, dress: None });
     }
 
-    fn stand_body(&mut self, id: NodeId, body: &Body, transform: Transform, changed: Changed) {
-        let Self { apps, standing, meshes, textures, counts, .. } = self;
+    fn stand_body(&mut self, id: NodeId, body: &Body, of: &Material, transform: Transform, changed: Changed) {
+        let Self { apps, standing, painted, meshes, textures, counts, .. } = self;
         let world = apps.main.world_mut();
-        let new = changed.contains(Changed::NEW);
-
-        // The material says whether the mesh is to tell which way its texture runs.
-        let shape = changed.intersects(Changed::NEW | Changed::MESH | Changed::MATERIAL).then(|| Shape::of(body));
-        let painted = changed.intersects(Changed::NEW | Changed::MATERIAL);
-        let material = painted.then(|| {
-            counts.painted += 1;
-            build_material(&body.material, textures)
-        });
-
-        let before = standing.remove(id);
-        let (stood, mut dress) = match before {
-            Some(Stands { entity, dress: Some(dress) }) => (Some(entity), dress),
-            _ => {
-                let shape = shape.clone().unwrap_or_else(|| Shape::of(body));
-                let mesh = meshes.wear(&mut world.resource_mut(), shape);
-                let made = material.clone().unwrap_or_else(|| build_material(&body.material, textures));
-                let material = world.resource_mut::<Assets<Finish>>().add(made);
-                (None, Dress { mesh, material, bodies: None })
+        let material = match painted.get(body.material) {
+            Some(handle) => handle.clone(),
+            None => {
+                counts.painted += 1;
+                let handle = world.resource_mut::<Assets<Finish>>().add(build_material(of, textures));
+                let _ = painted.insert(body.material, handle.clone());
+                handle
             }
         };
-        if !new {
+        let repainted = changed.intersects(Changed::NEW | Changed::MATERIAL);
+
+        let (stood, mut dress) = match standing.remove(id) {
+            Some(Stands { entity, dress: Some(dress) }) => (Some(entity), dress),
+            _ => {
+                let mesh = meshes.wear(&mut world.resource_mut(), Shape::of(&body.mesh, of));
+                (None, Dress { mesh, material: material.clone(), bodies: None })
+            }
+        };
+        // The material says whether the mesh is to tell which way its texture runs.
+        if let Some(entity) = stood
+            && changed.intersects(Changed::MESH | Changed::MATERIAL)
+        {
             let was = dress.mesh.handle.id();
-            if let Some(shape) = shape {
-                meshes.reshape(&mut world.resource_mut(), &mut dress.mesh, shape, self.shown);
-            }
-            if let Some(material) = material {
-                let _ = world.resource_mut::<Assets<Finish>>().insert(dress.material.id(), material);
-            }
-            if let Some(entity) = stood
-                && dress.mesh.handle.id() != was
-            {
+            meshes.reshape(&mut world.resource_mut(), &mut dress.mesh, Shape::of(&body.mesh, of), self.shown);
+            if dress.mesh.handle.id() != was {
                 match &dress.bodies {
                     Some(bodies) => bodies.wear(world, &dress.mesh.handle),
                     None => {
                         world.entity_mut(entity).insert(Mesh3d(dress.mesh.handle.clone()));
                     }
                 }
+            }
+            if dress.material != material {
+                if dress.bodies.is_none() {
+                    world.entity_mut(entity).insert(MeshMaterial3d(material.clone()));
+                }
+                dress.material = material;
             }
         }
 
@@ -268,17 +300,17 @@ impl World {
                     object: entity,
                     mesh: &dress.mesh.handle,
                     material: &dress.material,
-                    made_of: &body.material,
+                    made_of: of,
                     textures,
                 };
-                if painted {
+                if repainted {
                     bodies.repaint(world, &within);
                 }
                 if respawned || changed.contains(Changed::INSTANCES) {
                     bodies.place(world, instances, &within);
                 }
             }
-            _ if painted || respawned => shade_from_behind(world, entity, &body.material),
+            _ if repainted || respawned => shade_from_behind(world, entity, of),
             _ => {}
         }
         let _ = standing.insert(id, Stands { entity, dress: Some(dress) });
@@ -304,7 +336,9 @@ impl World {
         let world = self.apps.main.world_mut();
         let drawn = sheer.iter().flat_map(|id| self.standing[*id].drawn()).copied();
         world.insert_resource(Turns(drawn.collect()));
-        let glasses = sheer.iter().filter(|id| kept.node(**id).body().is_some_and(|body| body.material.seen_through()));
+        let glasses = sheer.iter().filter(|id| {
+            kept.node(**id).body().is_some_and(|body| kept.material(body.material).seen_through())
+        });
         let steps = glasses.map(|id| self.standing[*id].drawn().len()).sum::<usize>().min(LAYERS);
         let mut camera = world.entity_mut(self.camera);
         if steps == camera.get::<ScreenSpaceTransmission>().map_or(0, |through| through.steps) {

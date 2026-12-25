@@ -53,13 +53,20 @@ impl Bodies {
         }
     }
 
-    /// Makes the materials again from what the object is now made of.
+    /// Has the bodies wear the object's material, and makes those of the ones
+    /// with colours of their own again from it.
     pub(super) fn repaint(&mut self, world: &mut bevy::ecs::world::World, body: &Within<'_>) {
         let mut assets = world.resource_mut::<Assets<Finish>>();
         for (shade, handle) in &self.materials {
             let _ = assets.insert(handle.id(), material(*shade, body));
         }
-        for entity in &self.entities {
+        for (entity, shade) in self.entities.iter().zip(&self.shades) {
+            if shade.is_none() {
+                let worn = MeshMaterial3d(body.material.clone());
+                if world.get::<MeshMaterial3d<Finish>>(*entity) != Some(&worn) {
+                    let _ = world.entity_mut(*entity).insert(worn);
+                }
+            }
             shade_from_behind(world, *entity, body.made_of);
         }
     }

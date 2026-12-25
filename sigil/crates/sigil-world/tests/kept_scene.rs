@@ -9,8 +9,8 @@ use common::{Opened, SIZE, unlit};
 use fastrand::Rng;
 use sigil_core::Color;
 use sigil_world::{
-    Alpha, Ambient, Body, Camera, Counts, Error, Instances, KeptScene, Light, Material, Mesh, NodeId, Object, Place,
-    Placing, Property, Rotation, Scene, Setting, Texel, Thing, Transmission,
+    Alpha, Ambient, Anisotropy, Body, Camera, Counts, Error, Instances, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Object,
+    Place, Placing, Property, Rotation, Scene, Setting, Texel, Thing, Transmission, World,
 };
 
 /// Under a sky.
@@ -43,20 +43,63 @@ fn sun(direction: [f32; 3]) -> Light {
 
 /// A camera, a lamp that casts no shadows and, where it is asked for, a sun
 /// that does.
-fn sight(sunny: bool) -> Vec<Thing> {
-    let mut things = vec![Thing::Camera(EYE), Thing::Light(lamp([3.0, 4.0, 5.0], 60_000.0))];
+fn sight(sunny: bool) -> Vec<Said> {
+    let mut things = vec![Said::Camera(EYE), Said::Light(lamp([3.0, 4.0, 5.0], 60_000.0))];
     if sunny {
-        things.push(Thing::Light(sun([-1.0, -2.0, -1.5])));
+        things.push(Said::Light(sun([-1.0, -2.0, -1.5])));
     }
     things
 }
 
-fn ball(radius: f32, color: Color) -> Body {
-    Body { mesh: Mesh::Sphere { radius }, material: Material { color, ..Material::default() }, instances: None }
+fn ball(radius: f32, color: Color) -> Look {
+    Look { mesh: Mesh::Sphere { radius }, material: Material { color, ..Material::default() }, instances: None }
 }
 
-fn thing(body: Body) -> Thing {
-    Thing::Body(Box::new(body))
+/// A body with its material as it is, and not by the name a scene has for it.
+#[derive(Clone)]
+struct Look {
+    mesh: Mesh,
+    material: Material,
+    instances: Option<Instances>,
+}
+
+/// What is to be mounted, said without a scene.
+#[derive(Clone)]
+enum Said {
+    Group(Vec<Said>),
+    Body(Box<Look>),
+    Light(Light),
+    Camera(Camera),
+}
+
+fn thing(look: Look) -> Said {
+    Said::Body(Box::new(look))
+}
+
+fn one_material(scene: &mut KeptScene, material: Material) -> MaterialId {
+    scene.add_materials(vec![material]).unwrap()[0]
+}
+
+/// Mounts things, each body in a material of its own that goes with it.
+fn mount(scene: &mut KeptScene, parent: Option<NodeId>, things: Vec<Said>) -> Vec<NodeId> {
+    fn stands(said: Said, scene: &mut KeptScene, worn: &mut Vec<MaterialId>) -> Thing {
+        match said {
+            Said::Group(held) => Thing::Group(held.into_iter().map(|said| stands(said, scene, worn)).collect()),
+            Said::Body(look) => {
+                let Look { mesh, material, instances } = *look;
+                let material = one_material(scene, material);
+                worn.push(material);
+                Thing::Body(Body { mesh, material, instances })
+            }
+            Said::Light(light) => Thing::Light(light),
+            Said::Camera(camera) => Thing::Camera(camera),
+        }
+    }
+    let mut worn = Vec::new();
+    let things = things.into_iter().map(|said| stands(said, scene, &mut worn)).collect();
+    let nodes = scene.mount(parent, things).unwrap();
+    scene.release_materials(&worn).unwrap();
+    nodes
 }
 
 fn at(position: [f32; 3]) -> Placing {
@@ -67,14 +110,14 @@ fn at(position: [f32; 3]) -> Placing {
 fn stage(sunny: bool) -> KeptScene {
     let mut scene = KeptScene::new();
     scene.set_setting(setting()).unwrap();
-    let _ = scene.mount(None, sight(sunny)).unwrap();
+    let _ = mount(&mut scene, None, sight(sunny));
     scene
 }
 
 /// A kept scene with a ball at each of some places, and the names of them.
 fn balls(sunny: bool, places: &[[f32; 3]]) -> (KeptScene, Vec<NodeId>) {
     let mut scene = stage(sunny);
-    let nodes = scene.mount(None, vec![thing(ball(0.4, Color::WHITE)); places.len()]).unwrap();
+    let nodes = mount(&mut scene, None, vec![thing(ball(0.4, Color::WHITE)); places.len()]);
     let placed: Vec<_> = nodes.iter().copied().zip(places.iter().map(|place| at(*place))).collect();
     assert_eq!(scene.place(&placed).unwrap(), []);
     (scene, nodes)
@@ -94,13 +137,16 @@ fn since(before: Counts, after: Counts) -> Counts {
 /// group is told as one that holds nothing: what it holds is told apart.
 #[derive(Default)]
 struct Told {
-    things: HashMap<NodeId, (Option<NodeId>, Placing, Thing)>,
+    things: HashMap<NodeId, (Option<NodeId>, Placing, Said)>,
+    /// The material each body wears, and those there are to wear.
+    wears: HashMap<NodeId, MaterialId>,
+    materials: Vec<(MaterialId, Material)>,
     held: HashMap<Option<NodeId>, Vec<NodeId>>,
     through: Option<NodeId>,
 }
 
-fn is_group(thing: &Thing) -> bool {
-    matches!(thing, Thing::Group(_))
+fn is_group(thing: &Said) -> bool {
+    matches!(thing, Said::Group(_))
 }
 
 impl Told {
@@ -114,7 +160,7 @@ impl Told {
         std::iter::once(node).chain(held).collect()
     }
 
-    fn mounted(&mut self, parent: Option<NodeId>, node: NodeId, thing: Thing) {
+    fn mounted(&mut self, parent: Option<NodeId>, node: NodeId, thing: Said) {
         let _ = self.things.insert(node, (parent, Placing::default(), thing));
         self.held.entry(parent).or_default().push(node);
     }
@@ -125,28 +171,37 @@ impl Told {
         for gone in self.all_in(node) {
             let _ = self.things.remove(&gone);
             let _ = self.held.remove(&Some(gone));
+            let _ = self.wears.remove(&gone);
             self.through = self.through.filter(|through| *through != gone);
         }
     }
 
-    fn thing(&self, node: NodeId) -> Thing {
+    fn thing(&self, node: NodeId) -> Said {
         match &self.things[&node].2 {
-            Thing::Group(_) => {
-                Thing::Group(self.within(Some(node)).into_iter().map(|child| self.thing(child)).collect())
+            Said::Group(_) => {
+                Said::Group(self.within(Some(node)).into_iter().map(|child| self.thing(child)).collect())
             }
             other => other.clone(),
         }
     }
 
-    /// A scene made anew, in which all this is mounted at once.
+    fn look(&mut self, node: NodeId) -> &mut Look {
+        match &mut self.things.get_mut(&node).unwrap().2 {
+            Said::Body(look) => look,
+            _ => panic!("a body wears a material"),
+        }
+    }
+
+    /// A scene made anew, in which all this is mounted at once, each body in a
+    /// material that no other wears.
     fn afresh(&self) -> KeptScene {
         let mut scene = KeptScene::new();
         scene.set_setting(setting()).unwrap();
         let top = self.within(None);
-        let nodes = scene.mount(None, top.iter().map(|node| self.thing(*node)).collect()).unwrap();
+        let nodes = mount(&mut scene, None, top.iter().map(|node| self.thing(*node)).collect());
         let before: Vec<NodeId> = top.iter().flat_map(|node| self.all_in(*node)).collect();
         let anew: HashMap<NodeId, NodeId> = before.into_iter().zip(nodes).collect();
-        let placed = self.things.iter().filter(|(_, (_, _, thing))| matches!(thing, Thing::Group(_) | Thing::Body(_)));
+        let placed = self.things.iter().filter(|(_, (_, _, thing))| matches!(thing, Said::Group(_) | Said::Body(_)));
         let places: Vec<_> = placed.map(|(node, (_, placing, _))| (anew[node], *placing)).collect();
         assert_eq!(scene.place(&places).unwrap(), []);
         scene.look_through(self.through.map(|through| anew[&through])).unwrap();
@@ -236,6 +291,27 @@ fn some_camera(chance: &mut Rng) -> Camera {
     Camera { position, fov: 0.6 + 0.4 * chance.f32(), orthographic: chance.bool().then_some(5.0), ..EYE }
 }
 
+/// A material that bodies may wear already, or another.
+fn material_to_wear(chance: &mut Rng, scene: &mut KeptScene, told: &mut Told) -> (MaterialId, Material) {
+    if !told.materials.is_empty() && chance.u8(0..3) > 0 {
+        return told.materials[chance.usize(..told.materials.len())].clone();
+    }
+    let material = some_material(chance);
+    told.materials.push((one_material(scene, material.clone()), material));
+    told.materials[told.materials.len() - 1].clone()
+}
+
+/// Mounts a body somewhere.
+fn come(chance: &mut Rng, scene: &mut KeptScene, told: &mut Told, parent: Option<NodeId>) {
+    let (id, material) = material_to_wear(chance, scene, told);
+    let look = Look { mesh: some_mesh(chance), material, instances: some_instances(chance) };
+    let body = Body { mesh: look.mesh.clone(), material: id, instances: look.instances.clone() };
+    let node = scene.mount(parent, vec![Thing::Body(body)]).unwrap()[0];
+    told.mounted(parent, node, thing(look));
+    let _ = told.wears.insert(node, id);
+    move_somewhere(chance, scene, told, node);
+}
+
 /// Does one thing to a scene, and to what was told of it.
 fn happen(chance: &mut Rng, scene: &mut KeptScene, told: &mut Told) {
     let mut nodes: Vec<NodeId> = told.things.keys().copied().collect();
@@ -245,19 +321,12 @@ fn happen(chance: &mut Rng, scene: &mut KeptScene, told: &mut Told) {
         .collect();
     let parent = groups[chance.usize(..groups.len())];
     let some = (!nodes.is_empty()).then(|| nodes[chance.usize(..nodes.len())]);
-    match (chance.u8(0..14), some) {
-        (0..=2, _) | (_, None) => {
-            let body = Body { mesh: some_mesh(chance), material: some_material(chance), instances: some_instances(chance) };
-            let node = scene.mount(parent, vec![thing(body.clone())]).unwrap()[0];
-            told.mounted(parent, node, thing(body));
-            move_somewhere(chance, scene, told, node);
-        }
+    match (chance.u8(0..18), some) {
+        (0..=2, _) | (_, None) => come(chance, scene, told, parent),
         (3, _) => {
-            let body = Body { mesh: some_mesh(chance), material: some_material(chance), instances: None };
-            let named = scene.mount(parent, vec![Thing::Group(vec![thing(body.clone())])]).unwrap();
-            told.mounted(parent, named[0], Thing::Group(Vec::new()));
-            told.mounted(Some(named[0]), named[1], thing(body));
-            move_somewhere(chance, scene, told, named[1]);
+            let group = scene.mount(parent, vec![Thing::Group(Vec::new())]).unwrap()[0];
+            told.mounted(parent, group, Said::Group(Vec::new()));
+            come(chance, scene, told, Some(group));
         }
         (4, Some(node)) => {
             scene.release(&[node]).unwrap();
@@ -275,37 +344,54 @@ fn happen(chance: &mut Rng, scene: &mut KeptScene, told: &mut Told) {
             told.things.get_mut(&node).unwrap().0 = into;
         }
         (6, _) => {
-            let light = Thing::Light(some_light(chance));
-            let node = scene.mount(parent, vec![light.clone()]).unwrap()[0];
-            told.mounted(parent, node, light);
+            let light = some_light(chance);
+            let node = scene.mount(parent, vec![Thing::Light(light.clone())]).unwrap()[0];
+            told.mounted(parent, node, Said::Light(light));
         }
         (7, _) => {
-            let camera = Thing::Camera(some_camera(chance));
-            let node = scene.mount(parent, vec![camera.clone()]).unwrap()[0];
-            told.mounted(parent, node, camera);
+            let camera = some_camera(chance);
+            let node = scene.mount(parent, vec![Thing::Camera(camera.clone())]).unwrap()[0];
+            told.mounted(parent, node, Said::Camera(camera));
             scene.look_through(Some(node)).unwrap();
             told.through = Some(node);
         }
+        (14..=16, _) if !told.materials.is_empty() => {
+            let place = chance.usize(..told.materials.len());
+            let (id, material) = (told.materials[place].0, some_material(chance));
+            assert_eq!(scene.set_materials(vec![(id, material.clone())]).unwrap(), []);
+            told.materials[place].1 = material.clone();
+            let wearing: Vec<NodeId> = told.wears.iter().filter(|(_, worn)| **worn == id).map(|(node, _)| *node).collect();
+            for node in wearing {
+                told.look(node).material = material.clone();
+            }
+        }
+        (17, _) if !told.materials.is_empty() => {
+            let (id, material) = told.materials.swap_remove(chance.usize(..told.materials.len()));
+            scene.release_materials(&[id]).unwrap();
+            assert_eq!(scene.set_materials(vec![(id, material)]).unwrap(), [id]);
+        }
+        (11 | 12, Some(node)) if told.wears.contains_key(&node) => {
+            let (id, material) = material_to_wear(chance, scene, told);
+            assert_eq!(scene.set(vec![(node, Property::Material(id))]).unwrap(), []);
+            told.look(node).material = material;
+            let _ = told.wears.insert(node, id);
+        }
         (kind, Some(node)) => {
             let property = match &mut told.things.get_mut(&node).unwrap().2 {
-                Thing::Group(_) => return move_somewhere(chance, scene, told, node),
-                Thing::Light(light) => {
+                Said::Group(_) => return move_somewhere(chance, scene, told, node),
+                Said::Light(light) => {
                     *light = some_light(chance);
                     Property::Light(light.clone())
                 }
-                Thing::Camera(camera) => {
+                Said::Camera(camera) => {
                     *camera = some_camera(chance);
                     Property::Camera(camera.clone())
                 }
-                Thing::Body(body) => match kind {
+                Said::Body(body) => match kind {
                     8 | 9 => return move_somewhere(chance, scene, told, node),
                     10 => {
                         body.mesh = some_mesh(chance);
                         Property::Mesh(body.mesh.clone())
-                    }
-                    11 | 12 => {
-                        body.material = some_material(chance);
-                        Property::Material(body.material.clone())
                     }
                     _ => {
                         body.instances = some_instances(chance);
@@ -328,7 +414,7 @@ fn over_random_histories_a_kept_scene_is_drawn_as_one_made_afresh_from_where_it_
         world.set_texture("lean", 2, 2, lean(), Texel::Data).unwrap();
         let (mut scene, mut told) = (KeptScene::new(), Told::default());
         scene.set_setting(setting()).unwrap();
-        for (node, thing) in scene.mount(None, sight(seed % 2 == 0)).unwrap().into_iter().zip(sight(seed % 2 == 0)) {
+        for (node, thing) in mount(&mut scene, None, sight(seed % 2 == 0)).into_iter().zip(sight(seed % 2 == 0)) {
             told.mounted(None, node, thing);
         }
         for frame in 0..8 {
@@ -341,7 +427,7 @@ fn over_random_histories_a_kept_scene_is_drawn_as_one_made_afresh_from_where_it_
                 assert!(world.render_kept(&mut scene).unwrap_err().to_string().contains("cameras"));
                 let mut nodes: Vec<NodeId> = told.things.keys().copied().collect();
                 nodes.sort();
-                told.through = nodes.into_iter().find(|node| matches!(told.things[node].2, Thing::Camera(_)));
+                told.through = nodes.into_iter().find(|node| matches!(told.things[node].2, Said::Camera(_)));
                 scene.look_through(told.through).unwrap();
             }
             let kept = world.render_kept(&mut scene).unwrap();
@@ -361,7 +447,7 @@ fn a_kept_scene_and_a_described_one_of_the_same_things_are_one_frame() {
     let (mut kept, _) = balls(true, &places);
     let Setting { background, ambient, environment, exposure, bloom, tonemap } = setting();
     let (camera, lights) = (EYE, vec![lamp([3.0, 4.0, 5.0], 60_000.0), sun([-1.0, -2.0, -1.5])]);
-    let Body { mesh, material, instances } = ball(0.4, Color::WHITE);
+    let Look { mesh, material, instances } = ball(0.4, Color::WHITE);
     let objects = places.iter().enumerate().map(|(index, place)| Object {
         key: index.to_string(),
         mesh: mesh.clone(),
@@ -423,8 +509,8 @@ fn how_deep_a_scene_is_is_worked_out_only_where_a_light_asks_and_something_moved
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let mut scene = KeptScene::new();
     scene.set_setting(setting()).unwrap();
-    let lights = scene.mount(None, sight(true)).unwrap()[1..].to_vec();
-    let nodes = scene.mount(None, vec![thing(ball(0.4, Color::WHITE)); 3]).unwrap();
+    let lights = mount(&mut scene, None, sight(true))[1..].to_vec();
+    let nodes = mount(&mut scene, None, vec![thing(ball(0.4, Color::WHITE)); 3]);
     let _ = world.render_kept(&mut scene).unwrap();
     let mut measured = |scene: &mut KeptScene| {
         let before = world.counts().measured;
@@ -432,7 +518,8 @@ fn how_deep_a_scene_is_is_worked_out_only_where_a_light_asks_and_something_moved
         world.counts().measured - before
     };
     assert_eq!(measured(&mut scene), 0);
-    let painted = Property::Material(Material { color: Color::BLACK, ..Material::default() });
+    let painted = one_material(&mut scene, Material { color: Color::BLACK, ..Material::default() });
+    let painted = Property::Material(painted);
     let _ = scene.set(vec![(nodes[0], painted)]).unwrap();
     assert_eq!(measured(&mut scene), 0, "a body was painted");
     let _ = scene.set(vec![(nodes[0], Property::Mesh(Mesh::Sphere { radius: 2.0 }))]).unwrap();
@@ -442,26 +529,27 @@ fn how_deep_a_scene_is_is_worked_out_only_where_a_light_asks_and_something_moved
     scene.release(&lights).unwrap();
     let _ = scene.place(&[(nodes[1], at([0.0, 0.0, -400.0]))]).unwrap();
     assert_eq!(measured(&mut scene), 0, "there was no light");
-    let lights = scene.mount(None, sight(true)[1..].to_vec()).unwrap();
+    let lights = mount(&mut scene, None, sight(true)[1..].to_vec());
     assert_eq!(measured(&mut scene), 1, "lights came, and a body had moved before them");
     let turned = Property::Light(sun([1.0, -2.0, -1.5]));
     let _ = scene.set(vec![(lights[1], turned)]).unwrap();
     assert_eq!(measured(&mut scene), 0, "a sun turned");
-    let _ = scene.mount(None, vec![Thing::Light(sun([1.0, -2.0, 1.5]))]).unwrap();
+    let _ = mount(&mut scene, None, vec![Said::Light(sun([1.0, -2.0, 1.5]))]);
     assert_eq!(measured(&mut scene), 1, "another sun came");
 }
 
 #[test]
 fn a_name_of_a_thing_let_go_is_refused_and_stops_no_other() {
     let mut scene = KeptScene::new();
-    let nodes = scene.mount(None, vec![thing(ball(1.0, Color::WHITE)); 3]).unwrap();
+    let nodes = mount(&mut scene, None, vec![thing(ball(1.0, Color::WHITE)); 3]);
     scene.release(&nodes[..1]).unwrap();
     let (gone, stays) = (nodes[0], nodes[1]);
     let revision = scene.revision();
 
     assert_eq!(scene.place(&[(gone, at([1.0; 3])), (stays, at([1.0; 3]))]).unwrap(), [gone]);
     assert_eq!(scene.revision(), revision + 1, "the other was not placed");
-    let red = || Property::Material(Material { color: Color::rgb(1.0, 0.0, 0.0), ..Material::default() });
+    let red = one_material(&mut scene, Material { color: Color::rgb(1.0, 0.0, 0.0), ..Material::default() });
+    let red = || Property::Material(red);
     assert_eq!(scene.set(vec![(gone, red()), (stays, red())]).unwrap(), [gone]);
     assert_eq!(scene.revision(), revision + 2, "the other was not painted");
 
@@ -472,7 +560,7 @@ fn a_name_of_a_thing_let_go_is_refused_and_stops_no_other() {
     assert_eq!((scene.len(), scene.revision()), (2, revision + 2));
 
     // The name never comes to mean another thing.
-    let later = scene.mount(None, vec![thing(ball(1.0, Color::WHITE)); 8]).unwrap();
+    let later = mount(&mut scene, None, vec![thing(ball(1.0, Color::WHITE)); 8]);
     assert!(!later.contains(&gone));
     assert!(Error::Unknown(gone).to_string().contains(&gone.to_string()));
 }
@@ -480,8 +568,9 @@ fn a_name_of_a_thing_let_go_is_refused_and_stops_no_other() {
 #[test]
 fn what_cannot_be_is_refused_whole() {
     let mut scene = KeptScene::new();
-    let named = scene.mount(None, vec![Thing::Group(vec![Thing::Group(Vec::new())]), thing(ball(1.0, Color::WHITE))]);
-    let [outer, inner, body] = named.unwrap()[..] else { panic!("three things were mounted") };
+    let named = mount(&mut scene, None, vec![Said::Group(vec![Said::Group(Vec::new())]), thing(ball(1.0, Color::WHITE))]);
+    let [outer, inner, body] = named[..] else { panic!("three things were mounted") };
+    let material = one_material(&mut scene, Material::default());
     let revision = scene.revision();
     let refused = |refused: Result<Vec<NodeId>, Error>, says: &str| {
         let refused = refused.unwrap_err().to_string();
@@ -495,13 +584,21 @@ fn what_cannot_be_is_refused_whole() {
     let endless = Placing { rotation: Rotation::Turns([f64::INFINITY, 0.0, 0.0]), ..Placing::default() };
     refused(scene.place(&[(body, endless)]), "radians");
 
-    let rough = Material { roughness: 2.0, ..Material::default() };
+    let torn = || Mesh::Triangles {
+        positions: vec![[0.0; 3]; 3].into(),
+        normals: vec![[0.0, 0.0, 1.0]; 3].into(),
+        uvs: vec![[0.0; 2]; 3].into(),
+        indices: vec![0, 1, 3].into(),
+    };
     let small = Property::Mesh(Mesh::Sphere { radius: 0.1 });
-    refused(scene.set(vec![(body, small.clone()), (body, Property::Material(rough.clone()))]), "a roughness of 2");
+    let writes = vec![(body, small.clone()), (body, Property::Mesh(torn()))];
+    refused(scene.set(writes), &format!("the mesh of node {body} has indices"));
     assert_eq!(scene.set(vec![(body, small.clone()), (outer, small)]), Err(Error::Unfit { node: outer, is: "a group", what: "a mesh" }));
-    let broken = Body { material: rough, ..ball(1.0, Color::WHITE) };
-    let group = Thing::Group(vec![thing(ball(1.0, Color::WHITE)), thing(broken)]);
-    refused(scene.mount(None, vec![group]), "thing 3 of those mounted has a roughness");
+    let group = Thing::Group(vec![
+        Thing::Group(Vec::new()),
+        Thing::Body(Body { mesh: torn(), material, instances: None }),
+    ]);
+    refused(scene.mount(None, vec![group]), "the mesh of thing 3 of those mounted has indices");
 
     assert_eq!(scene.mount(Some(body), Vec::new()), Err(Error::HoldsNothing { node: body, is: "a body" }));
     assert_eq!(scene.order(None, &[outer]), Err(Error::LeftOut(body)));
@@ -515,13 +612,13 @@ fn what_cannot_be_is_refused_whole() {
 fn a_thing_that_is_not_there_to_wear_is_named_and_the_scene_shown_once_it_is() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
-    let sheet = Body {
+    let sheet = Look {
         mesh: Mesh::Rectangle { width: 20.0, height: 20.0 },
         material: Material { texture: Some("paint".to_owned()), ..unlit(Color::WHITE) },
         instances: None,
     };
     let mut scene = KeptScene::new();
-    let node = scene.mount(None, vec![thing(sheet)]).unwrap()[0];
+    let node = mount(&mut scene, None, vec![thing(sheet)])[0];
     assert_eq!(scene.textures().unwrap().get("paint"), Some(&Texel::Color));
     for color in [[255, 0, 0, 255], [0, 255, 0, 255]] {
         let refused = world.render_kept(&mut scene).unwrap_err().to_string();
@@ -531,6 +628,8 @@ fn a_thing_that_is_not_there_to_wear_is_named_and_the_scene_shown_once_it_is() {
         world.retain_textures(|_| false);
     }
     let both = Material { texture: Some("paint".to_owned()), normal_texture: Some("paint".to_owned()), ..unlit(Color::WHITE) };
+    let both = one_material(&mut scene, both);
+    assert!(scene.textures().is_ok(), "no body wears it");
     let _ = scene.set(vec![(node, Property::Material(both))]).unwrap();
     assert!(scene.textures().unwrap_err().to_string().contains("both as colour and as a map of numbers"));
 }
@@ -556,9 +655,9 @@ fn a_place_is_in_the_space_of_what_holds_it() {
     let mut scene = KeptScene::new();
     // Eight units from bottom to top, so eight pixels a unit.
     let camera = Camera { orthographic: Some(8.0), ..Camera::default() };
-    let camera = scene.mount(None, vec![Thing::Camera(camera)]).unwrap()[0];
-    let dot = Body { material: unlit(Color::WHITE), ..ball(0.3, Color::WHITE) };
-    let named = scene.mount(None, vec![Thing::Group(vec![thing(dot)])]).unwrap();
+    let camera = mount(&mut scene, None, vec![Said::Camera(camera)])[0];
+    let dot = Look { material: unlit(Color::WHITE), ..ball(0.3, Color::WHITE) };
+    let named = mount(&mut scene, None, vec![Said::Group(vec![thing(dot)])]);
     let (arm, dot) = (named[0], named[1]);
     let mut shows = |scene: &mut KeptScene, x: f32, y: f32| {
         let [across, down] = middle(&world.render_kept(scene).unwrap());
@@ -604,8 +703,8 @@ fn turns_are_made_about_x_then_y_then_z() {
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let mut shown = |rotation: Rotation| {
         let mut scene = stage(false);
-        let body = Body { mesh: Mesh::Box { size: [1.0, 2.0, 3.0] }, ..ball(1.0, Color::WHITE) };
-        let node = scene.mount(None, vec![thing(body)]).unwrap()[0];
+        let body = Look { mesh: Mesh::Box { size: [1.0, 2.0, 3.0] }, ..ball(1.0, Color::WHITE) };
+        let node = mount(&mut scene, None, vec![thing(body)])[0];
         let _ = scene.place(&[(node, Placing { rotation, ..Placing::default() })]).unwrap();
         world.render_kept(&mut scene).unwrap()
     };
@@ -634,10 +733,10 @@ fn a_shape_that_changes_leaves_its_equals_alone_and_one_that_goes_on_changing_ha
 }
 
 /// Draws a scene in which some things were mounted and some groups placed.
-fn drawn(opened: &Opened, things: Vec<Thing>, places: &[(usize, Placing)]) -> Vec<u8> {
+fn drawn(opened: &Opened, things: Vec<Said>, places: &[(usize, Placing)]) -> Vec<u8> {
     let mut scene = KeptScene::new();
     scene.set_setting(setting()).unwrap();
-    let nodes = scene.mount(None, things).unwrap();
+    let nodes = mount(&mut scene, None, things);
     let places: Vec<_> = places.iter().map(|(place, placing)| (nodes[*place], *placing)).collect();
     let _ = scene.place(&places).unwrap();
     opened.world(SIZE, SIZE).unwrap().render_kept(&mut scene).unwrap()
@@ -687,11 +786,11 @@ fn a_light_in_a_group_shines_from_where_the_group_takes_it_and_toward_a_target_i
         },
     ];
     let shining = |light: Light| {
-        let body = Body { mesh: Mesh::Box { size: [1.0, 1.0, 1.0] }, ..ball(1.0, color) };
-        let polished = Body { material: Material { roughness: 0.1, metallic: 1.0, ..Material::default() }, ..ball(0.8, color) };
-        vec![Thing::Camera(EYE), Thing::Group(vec![Thing::Light(light)]), thing(body), Thing::Group(vec![thing(polished)])]
+        let body = Look { mesh: Mesh::Box { size: [1.0, 1.0, 1.0] }, ..ball(1.0, color) };
+        let polished = Look { material: Material { roughness: 0.1, metallic: 1.0, ..Material::default() }, ..ball(0.8, color) };
+        vec![Said::Camera(EYE), Said::Group(vec![Said::Light(light)]), thing(body), Said::Group(vec![thing(polished)])]
     };
-    let dark = drawn(&opened, vec![Thing::Camera(EYE)], &[]);
+    let dark = drawn(&opened, vec![Said::Camera(EYE)], &[]);
     for (kind, light) in kinds.into_iter().enumerate() {
         let held = shining(light([-1.5, 0.5, 1.0], [0.0, -1.0, -0.5], [0.5, -1.0, -0.5]));
         let freely = shining(light([3.0, 3.0, 3.0], [0.0; 3], [-1.0, -2.0, -1.0]));
@@ -715,8 +814,8 @@ fn a_rectangle_of_light_is_rolled_with_its_group() {
             intensity: 60_000.0,
             range: None,
         };
-        let ball = Body { material: Material { roughness: 0.1, metallic: 1.0, ..Material::default() }, ..ball(1.0, Color::WHITE) };
-        let things = vec![Thing::Camera(EYE), Thing::Group(vec![Thing::Light(light)]), thing(ball)];
+        let ball = Look { material: Material { roughness: 0.1, metallic: 1.0, ..Material::default() }, ..ball(1.0, Color::WHITE) };
+        let things = vec![Said::Camera(EYE), Said::Group(vec![Said::Light(light)]), thing(ball)];
         drawn(&opened, things, &[(1, Placing { rotation: Rotation::Turns([0.0, 0.0, roll]), ..Placing::default() })])
     };
     let rolled = mirrored(4.0, 0.5, std::f64::consts::FRAC_PI_2);
@@ -730,9 +829,9 @@ fn a_group_that_moves_takes_its_lights_and_camera_with_it_frame_by_frame() {
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let mut scene = KeptScene::new();
     scene.set_setting(setting()).unwrap();
-    let rig = || Thing::Group(vec![Thing::Group(vec![Thing::Light(sun([-1.0, -2.0, -1.5]))]), Thing::Camera(EYE)]);
-    let body = || thing(Body { mesh: Mesh::Box { size: [1.0, 2.0, 1.0] }, ..ball(1.0, Color::WHITE) });
-    let nodes = scene.mount(None, vec![rig(), body()]).unwrap();
+    let rig = || Said::Group(vec![Said::Group(vec![Said::Light(sun([-1.0, -2.0, -1.5]))]), Said::Camera(EYE)]);
+    let body = || thing(Look { mesh: Mesh::Box { size: [1.0, 2.0, 1.0] }, ..ball(1.0, Color::WHITE) });
+    let nodes = mount(&mut scene, None, vec![rig(), body()]);
     let mut before = world.render_kept(&mut scene).unwrap();
     for step in 1..4 {
         let turned = Placing { rotation: Rotation::Turns([0.0, 0.3 * f64::from(step), 0.0]), ..Placing::default() };
@@ -764,8 +863,8 @@ fn a_scale_of_what_holds_a_light_or_a_camera_moves_it_and_leaves_its_measures() 
             shadows: true,
         };
         let camera = Camera { position: near(EYE.position), ..EYE };
-        let polished = Body { material: Material { roughness: 0.2, ..Material::default() }, ..ball(1.0, Color::WHITE) };
-        let things = vec![Thing::Group(vec![Thing::Light(light), Thing::Camera(camera)]), thing(polished)];
+        let polished = Look { material: Material { roughness: 0.2, ..Material::default() }, ..ball(1.0, Color::WHITE) };
+        let things = vec![Said::Group(vec![Said::Light(light), Said::Camera(camera)]), thing(polished)];
         drawn(&opened, things, &[(0, Placing { scale: [scale; 3], ..Placing::default() })])
     };
     assert!(alike(&seen(1.0, 1.0), &seen(4.0, 4.0)));
@@ -776,9 +875,9 @@ fn one_light_that_is_dimmed_writes_one_light_and_one_that_moves_one_transform() 
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let mut scene = KeptScene::new();
-    let lamps: Vec<Thing> = (0..3).map(|index| Thing::Light(lamp([index as f32, 2.0, 3.0], 60_000.0))).collect();
-    let nodes = scene.mount(None, lamps).unwrap();
-    let _ = scene.mount(None, vec![thing(ball(1.0, Color::WHITE))]).unwrap();
+    let lamps: Vec<Said> = (0..3).map(|index| Said::Light(lamp([index as f32, 2.0, 3.0], 60_000.0))).collect();
+    let nodes = mount(&mut scene, None, lamps);
+    let _ = mount(&mut scene, None, vec![thing(ball(1.0, Color::WHITE))]);
     let bright = world.render_kept(&mut scene).unwrap();
     let stood = world.counts();
     assert_eq!(stood.lights, 3);
@@ -802,20 +901,20 @@ fn one_light_that_is_dimmed_writes_one_light_and_one_that_moves_one_transform() 
 fn a_scene_is_seen_through_its_only_camera_or_the_one_that_is_named() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
-    let body = || thing(Body { mesh: Mesh::Torus { minor: 0.4, major: 1.0 }, ..ball(1.0, Color::WHITE) });
-    let through = |camera: Camera| drawn(&opened, vec![Thing::Camera(camera), body()], &[]);
+    let body = || thing(Look { mesh: Mesh::Torus { minor: 0.4, major: 1.0 }, ..ball(1.0, Color::WHITE) });
+    let through = |camera: Camera| drawn(&opened, vec![Said::Camera(camera), body()], &[]);
     let above = Camera { position: [0.0, 8.0, 0.1], fov: 0.4, ..EYE };
 
     let mut scene = KeptScene::new();
     scene.set_setting(setting()).unwrap();
-    let node = scene.mount(None, vec![body()]).unwrap()[0];
+    let node = mount(&mut scene, None, vec![body()])[0];
     assert_eq!(scene.camera(), Ok(None));
     assert!(world.render_kept(&mut scene).unwrap() == through(Camera::default()), "no camera");
-    let first = scene.mount(None, vec![Thing::Camera(EYE)]).unwrap()[0];
+    let first = mount(&mut scene, None, vec![Said::Camera(EYE)])[0];
     assert_eq!(scene.camera(), Ok(Some(first)));
     assert!(world.render_kept(&mut scene).unwrap() == through(EYE), "the only one");
 
-    let second = scene.mount(None, vec![Thing::Camera(above.clone())]).unwrap()[0];
+    let second = mount(&mut scene, None, vec![Said::Camera(above.clone())])[0];
     assert_eq!(scene.camera(), Err(Error::Cameras(2)));
     assert!(world.render_kept(&mut scene).unwrap_err().to_string().contains("2 cameras"));
     scene.look_through(Some(second)).unwrap();
@@ -830,7 +929,7 @@ fn a_scene_is_seen_through_its_only_camera_or_the_one_that_is_named() {
 #[test]
 fn a_light_or_a_camera_that_cannot_be_is_refused_whole() {
     let mut scene = KeptScene::new();
-    let nodes = scene.mount(None, vec![Thing::Light(lamp([0.0; 3], 1.0)), Thing::Camera(EYE)]).unwrap();
+    let nodes = mount(&mut scene, None, vec![Said::Light(lamp([0.0; 3], 1.0)), Said::Camera(EYE)]);
     let (light, camera) = (nodes[0], nodes[1]);
     let revision = scene.revision();
     let says = |refused: Error, says: String| assert!(refused.to_string().contains(&says), "{refused}");
@@ -853,4 +952,186 @@ fn a_light_or_a_camera_that_cannot_be_is_refused_whole() {
     assert_eq!(scene.revision(), revision);
     let _ = scene.mount(None, suns(10)).unwrap();
     says(scene.set(vec![(light, Property::Light(sun([1.0; 3])))]).unwrap_err(), "11 suns".to_owned());
+}
+
+/// Two balls and a sheet of glass before each.
+fn glazed(worn: impl Fn(usize) -> Material) -> Vec<Said> {
+    let ball = |place: usize| thing(Look { material: worn(place), ..ball(0.7, Color::WHITE) });
+    let sheet = Look {
+        mesh: Mesh::Rectangle { width: 2.0, height: 1.0 },
+        material: Material { color: Color::rgba(0.2, 0.4, 1.0, 0.5), alpha: Alpha::Blend, ..Material::default() },
+        instances: None,
+    };
+    vec![Said::Camera(EYE), Said::Light(sun([0.0, -1.0, -1.0])), ball(0), ball(1), thing(sheet)]
+}
+
+const BESIDE: [(usize, Placing); 3] = [
+    (2, Placing { position: [-1.0, 0.0, 0.0], rotation: Rotation::Quaternion([0.0, 0.0, 0.0, 1.0]), scale: [1.0; 3] }),
+    (3, Placing { position: [1.0, 0.0, 0.5], rotation: Rotation::Quaternion([0.0, 0.0, 0.0, 1.0]), scale: [1.0; 3] }),
+    (4, Placing { position: [0.0, 0.0, 2.0], rotation: Rotation::Quaternion([0.0, 0.0, 0.0, 1.0]), scale: [1.0; 3] }),
+];
+
+#[test]
+fn a_material_that_many_bodies_wear_is_written_once_and_becomes_another_on_all_of_them() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let lean = || [128, 60, 230, 255].repeat(4);
+    world.set_texture("lean", 2, 2, lean(), Texel::Data).unwrap();
+    let mut scene = KeptScene::new();
+    scene.set_setting(setting()).unwrap();
+    let nodes = mount(&mut scene, None, glazed(|_| Material::default()));
+    let shared = one_material(&mut scene, Material::default());
+    let _ = scene.set(nodes[2..4].iter().map(|node| (*node, Property::Material(shared))).collect()).unwrap();
+    let _ = scene.place(&BESIDE.map(|(place, placing)| (nodes[place], placing))).unwrap();
+    let _ = world.render_kept(&mut scene).unwrap();
+
+    // Each asks something else of a body than the one before: its colour alone, its mesh, the shadows on it, that it is
+    // drawn after what is behind it, that the frame is seen through it.
+    let color = Color::rgb(0.9, 0.3, 0.2);
+    let plain = Material { color, ..Material::default() };
+    let becomes = [
+        (plain.clone(), 0),
+        (Material { normal_texture: Some("lean".to_owned()), ..plain.clone() }, 1),
+        (Material { anisotropy: Some(Anisotropy { strength: 0.8, rotation: 0.5 }), ..plain.clone() }, 1),
+        (Material { transmission: Some(Transmission { factor: 0.0, diffuse: 0.7, ..Transmission::default() }), ..plain.clone() }, 1),
+        (Material { color: Color::rgba(0.9, 0.3, 0.2, 0.4), alpha: Alpha::Blend, ..plain.clone() }, 0),
+        (Material { transmission: Some(Transmission::default()), ..plain.clone() }, 0),
+        (plain.clone(), 0),
+    ];
+    for (step, (material, meshes)) in becomes.into_iter().enumerate() {
+        let before = world.counts();
+        assert_eq!(scene.set_materials(vec![(shared, material.clone())]).unwrap(), []);
+        let kept = world.render_kept(&mut scene).unwrap();
+        let written = since(before, world.counts());
+        assert_eq!(written, Counts { painted: 1, meshes: written.meshes, ..Counts::default() }, "step {step}");
+        assert_eq!(written.meshes > 0, meshes > 0, "step {step}");
+
+        let mut afresh = KeptScene::new();
+        afresh.set_setting(setting()).unwrap();
+        let anew = mount(&mut afresh, None, glazed(|_| material.clone()));
+        let _ = afresh.place(&BESIDE.map(|(place, placing)| (anew[place], placing))).unwrap();
+        let mut new = opened.world(SIZE, SIZE).unwrap();
+        new.set_texture("lean", 2, 2, lean(), Texel::Data).unwrap();
+        assert!(kept == new.render_kept(&mut afresh).unwrap(), "step {step}");
+    }
+}
+
+#[test]
+fn bodies_with_colours_of_their_own_take_all_but_the_colour_of_a_material_they_share() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let place = |x: f32| Place { translation: [x, 0.0, 0.0], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
+    let colors = vec![Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 1.0, 0.0)];
+    let spots = Instances::new(vec![place(-1.5), place(1.5)], Some(colors)).unwrap();
+    let mut scene = stage(true);
+    let shared = one_material(&mut scene, Material::default());
+    let body = |instances: Option<Instances>| Thing::Body(Body { mesh: Mesh::Sphere { radius: 0.6 }, material: shared, instances });
+    let _ = scene.mount(None, vec![body(Some(spots.clone())), body(None)]).unwrap();
+    let _ = world.render_kept(&mut scene).unwrap();
+    for material in [
+        Material { roughness: 0.2, metallic: 1.0, ..Material::default() },
+        Material { transmission: Some(Transmission { factor: 0.0, diffuse: 0.7, ..Transmission::default() }), ..Material::default() },
+    ] {
+        let _ = scene.set_materials(vec![(shared, material.clone())]).unwrap();
+        let look = |instances| thing(Look { mesh: Mesh::Sphere { radius: 0.6 }, material: material.clone(), instances });
+        let mut afresh = stage(true);
+        let _ = mount(&mut afresh, None, vec![look(Some(spots.clone())), look(None)]);
+        assert!(world.render_kept(&mut scene).unwrap() == opened.world(SIZE, SIZE).unwrap().render_kept(&mut afresh).unwrap());
+    }
+}
+
+#[test]
+fn a_material_that_is_let_go_stays_on_those_that_wear_it_and_is_worn_by_no_other() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut scene = stage(false);
+    let red = one_material(&mut scene, Material { color: Color::rgb(1.0, 0.0, 0.0), ..Material::default() });
+    let body = |material: MaterialId| Thing::Body(Body { mesh: Mesh::Sphere { radius: 1.0 }, material, instances: None });
+    let nodes = scene.mount(None, vec![body(red), body(red)]).unwrap();
+    let before = world.render_kept(&mut scene).unwrap();
+    scene.release_materials(&[red]).unwrap();
+    let revision = scene.revision();
+    assert!(world.render_kept(&mut scene).unwrap() == before);
+    scene.release(&nodes[..1]).unwrap();
+    assert!(world.render_kept(&mut scene).unwrap() == before, "one that wore it went");
+
+    let blue = one_material(&mut scene, Material { color: Color::rgb(0.0, 0.0, 1.0), ..Material::default() });
+    assert_eq!(scene.set_materials(vec![(red, unlit(Color::WHITE)), (blue, unlit(Color::BLACK))]).unwrap(), [red]);
+    assert_eq!(scene.set(vec![(nodes[1], Property::Material(red))]), Err(Error::UnknownMaterial(red)));
+    assert_eq!(scene.mount(None, vec![body(blue), body(red)]), Err(Error::UnknownMaterial(red)));
+    assert_eq!(scene.release_materials(&[blue, red]), Err(Error::UnknownMaterial(red)));
+    assert!(Error::UnknownMaterial(red).to_string().contains(&red.to_string()));
+    assert_eq!((scene.len(), scene.revision()), (3, revision + 1));
+
+    // The last wearer goes, and a material that takes the place of it is another.
+    let _ = scene.set(vec![(nodes[1], Property::Material(blue))]).unwrap();
+    let black = world.render_kept(&mut scene).unwrap();
+    assert!(black != before);
+    let green = one_material(&mut scene, unlit(Color::rgb(0.0, 1.0, 0.0)));
+    assert_ne!(green, red);
+    let _ = scene.set(vec![(nodes[1], Property::Material(green))]).unwrap();
+    let shown = world.render_kept(&mut scene).unwrap();
+    assert_eq!(common::pixel(&shown, SIZE / 2, SIZE / 2), [0, 255, 0, 255]);
+}
+
+#[test]
+fn a_material_that_no_body_wears_costs_no_frame_and_is_shown_as_it_was_last_written() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut scene = stage(false);
+    let node = mount(&mut scene, None, vec![thing(ball(1.0, Color::WHITE))])[0];
+    let _ = world.render_kept(&mut scene).unwrap();
+    let (stood, revision) = (world.counts(), scene.revision());
+    let aside = one_material(&mut scene, unlit(Color::rgb(1.0, 0.0, 0.0)));
+    let _ = scene.set_materials(vec![(aside, unlit(Color::rgb(0.0, 1.0, 0.0)))]).unwrap();
+    let _ = world.render_kept(&mut scene).unwrap();
+    assert_eq!((world.counts(), scene.revision()), (stood, revision));
+
+    // Worn, taken off, written while it is off, and worn again.
+    let white = one_material(&mut scene, unlit(Color::WHITE));
+    let middle = |scene: &mut KeptScene, world: &mut World| common::pixel(&world.render_kept(scene).unwrap(), SIZE / 2, SIZE / 2);
+    let _ = scene.set(vec![(node, Property::Material(aside))]).unwrap();
+    assert_eq!(middle(&mut scene, &mut world), [0, 255, 0, 255]);
+    let _ = scene.set(vec![(node, Property::Material(white))]).unwrap();
+    assert_eq!(middle(&mut scene, &mut world), [255, 255, 255, 255]);
+    let _ = scene.set_materials(vec![(aside, unlit(Color::rgb(0.0, 0.0, 1.0)))]).unwrap();
+    assert_eq!(middle(&mut scene, &mut world), [255, 255, 255, 255]);
+    let _ = scene.set(vec![(node, Property::Material(aside))]).unwrap();
+    assert_eq!(middle(&mut scene, &mut world), [0, 0, 255, 255]);
+}
+
+#[test]
+fn a_picture_painted_anew_is_seen_on_every_body_of_the_materials_that_wear_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    world.set_texture("paint", 1, 1, vec![255, 0, 0, 255], Texel::Color).unwrap();
+    let mut scene = stage(false);
+    let painted = one_material(&mut scene, Material { texture: Some("paint".to_owned()), ..unlit(Color::WHITE) });
+    let sheet = Body { mesh: Mesh::Rectangle { width: 20.0, height: 20.0 }, material: painted, instances: None };
+    let _ = scene.mount(None, vec![Thing::Body(sheet.clone()), Thing::Body(sheet)]).unwrap();
+    let _ = world.render_kept(&mut scene).unwrap();
+    let before = world.counts();
+    // Of another size, so it is another texture that the material is to be given.
+    world.set_texture("paint", 2, 1, [0, 255, 0, 255].repeat(2), Texel::Color).unwrap();
+    let shown = world.render_kept(&mut scene).unwrap();
+    assert_eq!(common::pixel(&shown, SIZE / 2, SIZE / 2), [0, 255, 0, 255]);
+    assert_eq!(since(before, world.counts()), Counts { painted: 1, ..Counts::default() });
+}
+
+#[test]
+fn a_material_that_cannot_be_drawn_is_refused_whole() {
+    let mut scene = KeptScene::new();
+    let rough = || Material { roughness: 2.0, ..Material::default() };
+    let refused = scene.add_materials(vec![Material::default(), rough()]).unwrap_err().to_string();
+    assert!(refused.contains("material 2 of those added has a roughness of 2"), "{refused}");
+    let one = one_material(&mut scene, Material::default());
+    let node = scene
+        .mount(None, vec![Thing::Body(Body { mesh: Mesh::Sphere { radius: 1.0 }, material: one, instances: None })])
+        .unwrap()[0];
+    let revision = scene.revision();
+    let refused = scene.set_materials(vec![(one, unlit(Color::BLACK)), (one, rough())]).unwrap_err().to_string();
+    assert!(refused.contains(&format!("material {one} has a roughness of 2")), "{refused}");
+    let another = KeptScene::new().add_materials(vec![Material::default(); 2]).unwrap()[1];
+    assert_eq!(scene.set(vec![(node, Property::Material(another))]), Err(Error::UnknownMaterial(another)));
+    assert_eq!(scene.revision(), revision);
 }
