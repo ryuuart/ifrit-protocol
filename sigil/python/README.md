@@ -5900,6 +5900,9 @@ def meter():
 - **The feed belongs to the component that opened it,** and is closed as that ends: with
   the sketch, with the row of an `each` or a `when`, with the part of an `error_boundary` that
   failed. Nothing is heard after that. It needs no name and no `close()`, which closes it earlier.
+  It is closed, read and listened to on the sketch's own thread, and refuses another, as a signal does. A
+  thread that knows that all is over says so by a message, and the feed is closed where that is heard:
+  `on_message=lambda message: feed.close() if message.data is None else level.set(message.data)`.
 - **Its state is live.** `feed.open` says whether messages can arrive, `feed.error` why not, or why
   the last message could not be read, and `None` while all is well, and `feed.latest` is the newest
   message, or `None` until one comes. Each is a live value, read by calling it,

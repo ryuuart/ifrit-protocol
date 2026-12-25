@@ -38,6 +38,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from threading import current_thread, get_ident
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
 from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
@@ -366,7 +367,7 @@ class _Heard:
         self._tell()
 
     def begin(self) -> None:
-        self.owner.cleanups.append(self.feed.close)
+        self.owner.cleanups.append(self.feed._end)
         self.owner.work.feeds[self] = None
         self._tell()
 
@@ -425,9 +426,15 @@ class _Heard:
             if not self.owner.handed(error):
                 problems.append(error)
 
+    def refuse_thread(self, called: str, instead: str) -> None:
+        """Refuses what is asked of the feed on another thread than the sketch's, which may be in the middle of hearing it."""
+        if get_ident() != self.owner.work.thread:
+            raise RuntimeError(f"{called}() of {self.feed._named} is called on the thread '{current_thread().name}', and a feed that "
+                               f"a component opened is of the thread that runs the sketch alone: {instead}")
+
     def end(self) -> None:
         self.owner.work.feeds.pop(self, None)
-        if self._open.peek():
+        if self._open._value:
             self._open._hold(False)
 
 
@@ -610,6 +617,8 @@ class Feed:
         Of a feed that a body opened they are those that came by the start of
         this frame, heard by a function or not.
         """
+        if self._heard is not None:
+            self._heard.refuse_thread("read", "read it in a function under @use_frame, or have on_message hear each message")
         self._take_unheard()
         unread = list(self._unread)
         self._unread.clear()
@@ -640,6 +649,8 @@ class Feed:
 
         The feed is one that a body opened.
         """
+        if self._heard is not None:
+            self._heard.refuse_thread("listen", "call it in the body of the component that is to hear")
         owner = owners.running("listen() of a feed", "A sketch that is a class goes through the messages in update(self), as in "
                                "self.feed.read()")
         if self._heard is None:
@@ -651,7 +662,19 @@ class Feed:
         return listener.stop
 
     def close(self) -> None:
-        """Stops listening and lets the address go; what has arrived can still be read, and is heard no more."""
+        """Stops listening and lets the address go; what has arrived can still be read, and is heard no more.
+
+        One that a body opened is closed on the thread that runs the sketch.
+        Where another knows that it is over, a message says so: a source hands
+        ``arrive`` one that has the function given as ``on_message`` close the feed.
+        """
+        if self._heard is not None:
+            self._heard.refuse_thread("close", "send a message that says it is over, as arrive(None) in a source, and close the "
+                                      "feed where that is heard, in the function given as on_message; it closes by itself as "
+                                      "its component ends")
+        self._end()
+
+    def _end(self) -> None:
         if self._heard is not None:
             self._heard.end()
             waiting = [each for each in self._heard.owner.work.feeds if each.feed._awaits(self)]

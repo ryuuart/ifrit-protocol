@@ -332,6 +332,36 @@ def test_what_listen_answers_stops_it_and_a_feed_no_component_opened_is_not_list
             pass
 
 
+def test_a_feed_is_closed_read_and_listened_to_on_the_thread_of_the_sketch_and_refuses_another_by_name_as_it_was():
+    sender, opened, log, refused = Sender(), [], [], {}
+
+    def body():
+        feed = Feed(sender, on_message=lambda message: feed.close() if message.data is None else log.append(message.data))
+        opened.append(feed)
+        return text(computed(lambda: f"open {feed.open()}"))
+
+    def elsewhere():
+        for called, given in (("close", ()), ("read", ()), ("listen", (print,))):
+            try:
+                getattr(opened[0], called)(*given)
+            except RuntimeError as error:
+                refused[called] = str(error)
+
+    with showing(body) as page:
+        ending = threading.Thread(target=elsewhere, name="desk")
+        ending.start()
+        ending.join()
+        assert [*refused] == ["close", "read", "listen"]
+        assert "is called on the thread 'desk'" in refused["close"] and "send a message that says it is over" in refused["close"]
+        sender.send(1)
+        page.advance()
+        assert log == [1] and page.find("open True") and sender.stopped == 0
+        sender.send(None, 2)
+        page.advance(2)
+        assert log == [1] and page.find("open False") and sender.stopped == 1
+    assert sender.stopped == 1
+
+
 # -- a source of one's own ------------------------------------------------------------------
 
 

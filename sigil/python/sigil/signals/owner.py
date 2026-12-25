@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from threading import get_ident
 from types import CodeType, FrameType
 from typing import Any, NamedTuple, TypeAlias, TypeVar
 from weakref import WeakSet, ref
@@ -207,12 +208,13 @@ class Work:
     last frame, and answers what was raised. ``handing`` is asked by its
     ``feed_before``, while the bodies are run in the place of those of a
     version before, for the feed whose line one of these is to take over, and
-    is ``None`` otherwise.
+    is ``None`` otherwise. ``thread`` is the one that runs the sketch.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
                  "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
-                 "has_boundaries", "caught", "has_returned", "is_painting", "settle", "feeds", "handing")
+                 "has_boundaries", "caught", "has_returned", "is_painting", "settle", "feeds", "handing",
+                 "thread")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -237,6 +239,7 @@ class Work:
         self.settle: Callable[[], object] | None = None
         self.feeds: dict[Any, None] = {}
         self.handing: Any = None
+        self.thread = get_ident()
 
 
 class BrokenOff(BaseException):
