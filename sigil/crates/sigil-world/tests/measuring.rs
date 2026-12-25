@@ -140,6 +140,19 @@ fn a_point_is_seen_by_how_high_and_wide_the_frame_is_and_is_in_front_or_not() {
 }
 
 #[test]
+fn a_point_exactly_beside_the_camera_is_told_as_off_the_frame_on_the_side_it_is_on() {
+    let mut scene = KeptScene::new();
+    let _ = mount(&mut scene, None, vec![Said::Camera(Camera { position: [0.0, 0.0, 5.0], ..Camera::default() })]);
+    for (point, right, down) in [([0.0, 1.0, 5.0], None, Some(false)), ([0.0, -1.0, 5.0], None, Some(true)), ([1.0, 0.0, 5.0], Some(true), None),
+        ([-1.0, 0.0, 5.0], Some(false), None), ([2.0, 1.0, 5.0], Some(true), Some(false)), ([0.0, 0.0, 5.0], None, None)] {
+        let Projected { at: [x, y], in_front } = scene.project(point, [640.0, 360.0]).unwrap();
+        assert!(!in_front && x.is_finite() && y.is_finite());
+        assert!(!(0.0..=640.0).contains(&x) || !(0.0..=360.0).contains(&y), "{point:?} at {x}, {y}");
+        assert!(right.is_none_or(|right| right == (x > 640.0)) && down.is_none_or(|down| down == (y > 360.0)), "{point:?} at {x}, {y}");
+    }
+}
+
+#[test]
 fn a_point_is_seen_on_the_pixels_where_a_body_there_is_drawn() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();

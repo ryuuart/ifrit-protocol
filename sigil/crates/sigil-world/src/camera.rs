@@ -20,8 +20,8 @@ use crate::scene::Camera;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Projected {
     /// Counted from the frame's upper left corner, across and down. It is
-    /// past the edges where the point is seen beside the frame, and says
-    /// nothing of one that is not in front.
+    /// past the edges where the point is seen beside the frame, and where it
+    /// is beside the camera, and says nothing else of one that is not in front.
     pub at: [f32; 2],
     /// Whether the point is before the camera, and no nearer than its `near`.
     pub in_front: bool,
@@ -103,9 +103,12 @@ impl View {
     pub(crate) fn project(&self, point: [f32; 3]) -> Projected {
         let point = Vec3::from(point);
         let before = self.stands.affine().inverse().transform_point3(point);
-        // One beside the camera is seen nowhere, and one just before or
-        // behind it further off than there are numbers for.
-        let seen = self.sees.world_to_ndc(&self.stands, point).unwrap_or(Vec3::ZERO);
+        // One just before or behind the camera is seen further off than there
+        // are numbers for, and one beside it nowhere: the renderer has no answer
+        // for one that is level with it or straight above, which is told as past
+        // the frame too, on the side it is on.
+        let beside = || Vec3::INFINITY.copysign(before);
+        let seen = self.sees.world_to_ndc(&self.stands, point).unwrap_or_else(beside);
         let at = (Vec2::new(seen.x, -seen.y) + 1.0) / 2.0 * self.size;
         let at = at.clamp(Vec2::splat(f32::MIN), Vec2::splat(f32::MAX));
         Projected { at: at.to_array(), in_front: -before.z >= self.near }

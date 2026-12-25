@@ -4635,7 +4635,8 @@ hides for as long as it is there.
   that a body stands before.
 - **`scene.ray(x, y)`** is the way back, and a point of the page is all that lies
   behind it: an `origin`, where the camera is, and a `direction` one unit long. With a
-  camera that has no perspective it starts on the plane the camera is on.
+  camera that has no perspective it starts on the plane the camera is on, or on that
+  of its `near` where that is under 0 and so behind it.
 
 What is there, on that ray or on any other, is the third question:
 
