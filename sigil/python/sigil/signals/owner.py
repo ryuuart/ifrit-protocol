@@ -55,13 +55,15 @@ class Given(NamedTuple):
 class Place:
     """Where code of a sketch is running: ``where`` says it in an error, and ``instead`` what to write in its stead.
 
-    One that ``makes`` is a place where things are made.
+    One that ``makes`` is a place where things are made. One that is
+    ``later`` runs once a body has, when what that made may stand, and may
+    write what brings and takes things.
     """
 
-    __slots__ = ("where", "instead", "makes")
+    __slots__ = ("where", "instead", "makes", "later")
 
-    def __init__(self, where: str, instead: str = "", makes: bool = False) -> None:
-        self.where, self.instead, self.makes = where, instead, makes
+    def __init__(self, where: str, instead: str = "", *, makes: bool = False, later: bool = False) -> None:
+        self.where, self.instead, self.makes, self.later = where, instead, makes, later
 
     def making(self, what: str) -> None:
         """Refuses a thing made here by the call of ``what``, where it would belong to nothing."""
@@ -83,9 +85,14 @@ DRAWING = Place("inside a drawing, which runs again whenever something it read h
 FRAME = Place("inside a function under @use_frame, which runs in every frame",
               "call it in the body of the component, and change what it made here by assigning to it, as in "
               "circle.translate_x = 5; what is there only while a condition holds is given by when(condition, "
-              "component), and what is there for every item of a list by each(items, component)")
-#: A function given to :func:`on_cleanup`.
-CLEANUP = Place("inside a function given to on_cleanup, which runs as its component ends",
+              "component), and what is there for every item of a list by each(items, component)", later=True)
+#: A function given to :func:`~sigil.signals.effects.effect`.
+EFFECT = Place("inside a function given to effect, which runs once what the body made stands",
+               "call it in the body of the component, and have the function here write a signal: what is there only "
+               "while a condition holds is given by when(condition, component), and what is there for every item of a "
+               "list by each(items, component)", later=True)
+#: A function given to :func:`on_cleanup`, or answered by that of an effect.
+CLEANUP = Place("inside a cleanup, which runs as what it is to end does",
                 "call it in the body of the component")
 
 
@@ -186,11 +193,14 @@ class Work:
     ``cut_off`` is the last frame, as ``turn`` counts them, in which those
     had not come to rest, and ``rows`` brings the rows of lists and conditions up to
     what was written among them, or is ``None``. ``heard`` are the words a
-    handler was ever given by to a thing of the sketch.
+    handler was ever given by to a thing of the sketch. ``acting`` are the
+    effects whose source may be another since they last acted, as
+    :mod:`sigil.signals.effects` keeps them, and ``has_effects`` says
+    whether there ever was one.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
-                 "stand", "trees", "observed", "cut_off", "rows", "heard")
+                 "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -209,6 +219,8 @@ class Work:
         self.cut_off = 0
         self.rows: Callable[[], object] | None = None
         self.heard: set[str] = set()
+        self.acting: dict[Any, None] = {}
+        self.has_effects = False
 
 
 class Owner:
@@ -469,6 +481,9 @@ def on_cleanup(function: Function) -> Function:
     if not callable(function):
         raise TypeError(f"on_cleanup() takes a function of no arguments, not {function!r}: give it without calling it, "
                         "as in on_cleanup(file.close)")
+    if _place is EFFECT:
+        raise RuntimeError("on_cleanup() is called inside a function given to effect, whose cleanup is what it "
+                           "answers: write return file.close, or return a function that ends all it began")
     owner = running("on_cleanup()", "A sketch that is a class closes what it opened in finish(self)")
     owner.cleanups.append(function)
     owner.give(function)

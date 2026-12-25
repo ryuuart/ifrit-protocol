@@ -67,8 +67,6 @@ _OF_POINTS = frozenset({"to_local", "to_global"})
 _JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
            | shorthand.JOINED | border.OUTLINE)
 _NO_STATES: frozenset[str] = frozenset()
-# Where functions run that are called once the thing may stand, and that may just have written what brings it.
-_RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 # What stands where nothing is stated.
 _ABSENT = object()
 
@@ -434,7 +432,7 @@ class Thing(Element):
                "or where it is turned or scaled " if name in _OF_POINTS else
                "ask in the body for at = use_bounds(thing) and read at() here, or ")
             + "ask in a function under @use_frame and hand the answer on by a signal")
-        if self._placed is None and owners._place in _RUNS_LATER and owners._owner.work.stand is not None:
+        if self._placed is None and owners._place is not None and owners._place.later and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
         placed = self._mounted

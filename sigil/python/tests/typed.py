@@ -16,7 +16,7 @@ from math import sin
 from typing import Any, Unpack, assert_type
 
 import sigil
-from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_bounds, use_frame, use_time
+from sigil import Context, Frame, Graphics, Path, effect, on_cleanup, sketch, use_bounds, use_frame, use_time
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.computed_style import ComputedStyle
@@ -120,6 +120,17 @@ def page() -> Element:
 
     time.set(0.0)  # pyright: ignore[reportAttributeAccessIssue]
     on_cleanup(3)  # pyright: ignore[reportArgumentType]
+
+    @effect(time)
+    def act(now: float, before: float | None) -> Callable[[], None]:
+        return close
+
+    assert_type(act(1.0, None), Callable[[], None])
+    effect(time, lambda now, before: assert_type(now, float) and assert_type(before, float | None), defer=True)
+    effect(time, lambda now: print(now))
+    effect(time, close)
+    effect(time, lambda one, two, three: None)  # pyright: ignore[reportArgumentType]
+    effect(3, print)  # pyright: ignore[reportArgumentType]
     return box(text("Hello", font_size=32), canvas(swing, height=120), rotate=time)
 
 

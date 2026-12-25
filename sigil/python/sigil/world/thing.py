@@ -59,8 +59,6 @@ else:
     Numbers = Size = Shade = Switch = Any
 
 _AXES = ("x", "y", "z")
-# Where functions run that are called once a thing may stand, and that may just have written what brings it.
-_RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 
 
 def is_following(value: object) -> bool:
@@ -432,7 +430,7 @@ class SceneThing:
         or, with ``whole``, how large.
         """
         reading._warn_of_passing(partial(reading._asked_once, name, self))
-        if self._place is None and owners._place in _RUNS_LATER:
+        if self._place is None and owners._place is not None and owners._place.later:
             # A signal written in this function may be what brings it.
             for shows in [*owners._owner.work.shows][:1]:
                 shows.find()

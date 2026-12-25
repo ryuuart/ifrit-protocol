@@ -6,7 +6,7 @@ import pytest
 from conftest import SKETCHES
 
 import sigil
-from sigil import on_cleanup, sketch, use_bounds, use_frame, use_time
+from sigil import effect, on_cleanup, sketch, use_bounds, use_frame, use_time
 from sigil.elements import box, canvas, measuring, rule, selector, text
 from sigil.events import KeyboardEvent, PointerEvent, WheelEvent
 from sigil.signals import computed, each, signal, when
@@ -1277,7 +1277,7 @@ def test_a_piece_that_is_pressed_goes_with_the_pointer_until_the_button_is_let_g
 # -- with the rest of a frame -----------------------------------------------------------
 
 
-def test_a_frame_hands_on_what_happened_before_it_tells_the_time_steps_calls_lays_out_and_draws():
+def test_a_frame_hands_on_what_happened_before_it_tells_the_time_steps_calls_lays_out_acts_and_draws():
     ran = []
 
     def moving():
@@ -1295,6 +1295,8 @@ def test_a_frame_hands_on_what_happened_before_it_tells_the_time_steps_calls_lay
             along.set(10 * frame.time)
             ran.append(("frame", time.peek(), card.bounds.x))
 
+        effect(shown, lambda now: ran.append(("effect", time.peek(), at().width)), defer=True)
+
         def drawn(pen):
             ran.append(("drawing", time.peek(), at().width))
 
@@ -1306,7 +1308,7 @@ def test_a_frame_hands_on_what_happened_before_it_tells_the_time_steps_calls_lay
         page.click(20, 20)
         page.advance()
         # The card is where the last picture had it as it is clicked, and is hidden in the picture of that frame.
-        assert ran == [("handler", 0.1, 1.0), ("step", 0.2, 0.0), ("frame", 0.2, 0.0), ("drawing", 0.2, 0.0)]
+        assert ran == [("handler", 0.1, 1.0), ("step", 0.2, 0.0), ("frame", 0.2, 0.0), ("effect", 0.2, 0.0), ("drawing", 0.2, 0.0)]
 
 
 def test_a_function_of_the_frame_finds_the_row_of_a_scene_that_a_handler_brought_and_not_yet_one_that_a_function_did():

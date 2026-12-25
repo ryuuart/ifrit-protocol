@@ -1865,11 +1865,20 @@ class Tree:
         self._bring_to(time)
         return bool(self._moving) or self._drawing.wants(time)
 
-    def _bring_to(self, now: float | None) -> None:
-        """Has all that is mounted stand as the picture of a time shows it, and what follows where things are seen with it."""
+    def _stand_before(self, time: float) -> None:
+        """Has all that is mounted stand as the picture of a time will show it, for what is called then and may state it otherwise."""
+        if self._told():
+            self._catch_up()
+        self._bring_to(time, before_the_picture=True)
+
+    def _bring_to(self, now: float | None, before_the_picture: bool = False) -> None:
+        """Has all that is mounted stand as the picture of a time shows it, and what follows where things are seen with it.
+
+        ``before_the_picture`` is as for :meth:`_advance`.
+        """
         work = self._work
         if work is None or not work.observed or self._busy not in (None, "painting"):
-            self._advance(now)
+            self._advance(now, before_the_picture)
             self._watch()
             self.lay_out()
             return
@@ -1885,7 +1894,8 @@ class Tree:
             observed.settle(self, work, now, lay_out)
         finally:
             self._busy = busy
-            self._unshown.clear()
+            if not before_the_picture:
+                self._unshown.clear()
 
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         if self._root is None:

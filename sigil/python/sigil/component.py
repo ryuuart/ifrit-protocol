@@ -5,8 +5,8 @@ returns the one element that fills the frame. A :class:`Component` is one
 run of it. It has the methods a session calls of a sketch that is a class,
 so either is run by one session: its ``setup`` runs the body, its ``turn``
 hands on what the pointer and the keys did, tells the time, calls what the
-components gave to be called in a frame and
-brings the rows of lists and conditions up to them, its ``draw`` shows what
+components gave to be called in a frame,
+brings the rows of lists and conditions up to them and has the effects act, its ``draw`` shows what
 the body returned, and its ``finish`` ends all that was made. ``wants`` says
 whether a picture would show anything new, and ``let_go``, called once that is
 settled, ends the rows of which nothing is shown any more.
@@ -26,9 +26,8 @@ from sigil.elements.handlers import Hears
 from sigil.elements.observed import observe
 from sigil.elements.thing import Thing
 from sigil.elements.tree import Tree
-from sigil.signals import Readable, Signal
+from sigil.signals import Readable, Signal, effects, rows
 from sigil.signals import owner as owners
-from sigil.signals import rows
 from . import frame
 from ._delivering import Delivery
 from ._handing import Handing
@@ -94,7 +93,8 @@ class Component:
             raise rows.joined(failed)
 
     def turn(self) -> None:
-        """Hands on what happened, tells what follows the time what it is, calls what is to be called in a frame, and has rows come and go.
+        """Hands on what happened, tells what follows the time what it is, calls what is to be called in a frame, has rows come and
+        go, and then the effects act.
 
         What a transition is moving is told the time too before anything is
         called, so that whatever asks where it is is answered as the picture
@@ -115,6 +115,22 @@ class Component:
                 self.context.tree.render(self._shown)
         frame.run(self.owner.work, self.context)
         self._bring_rows()
+        self._act()
+
+    def _act(self) -> None:
+        """Has the effects act whose sources are others, once all stands as this frame shows it, until none is left to.
+
+        What they write is brought up after each round: rows come and go,
+        and the page is laid out again before the next.
+        """
+        if self.owner.work.has_effects and self.context._described() is not None:
+            effects.act(self.owner.work, self._stand_before, self._bring_rows)
+
+    def _stand_before(self) -> None:
+        """Has all stand as the picture of this frame will show it, for what is called before that."""
+        described = self.context._described()
+        assert described is not None, "what is described stays so until something of it is refused, which is raised"
+        described._stand_before(self.context.clock.time)
 
     def _bring_rows(self) -> None:
         """Has rows come and go as what their lists and conditions follow was written, and calls what the new ones gave to be called."""

@@ -133,7 +133,9 @@ where a thing is seen: *What is to follow a thing*, below.
 | the function of a computed | when its value is asked for, if something it read has changed |
 | the function of a `canvas`, and a text's `move` | before the first picture, then when something it read has changed, or its size has, or the colour or type it starts in; if it shows a maker or a composition, in every picture |
 | a step of `paint=` | in every picture, as in a class |
+| a function given to `effect` | before the first picture its component is in, then once in every frame in which its source is another, before the drawings |
 | a function given to `on_cleanup` | once, when its component ends: the body when the sketch does, a row when it is gone |
+| the function that one given to `effect` answered | once: before that one is called again, and when its component ends |
 
 So a drawing that reads nothing is run once and costs nothing while it
 stands, and one that reads `time()` is run in every frame. A drawing follows
@@ -276,8 +278,11 @@ every whole step the clock has passed since the body ran, with that for
 7. What `use_bounds` answered is told where its thing is now, what follows that is
    brought up, rows of lists and conditions with it, and the page is laid out
    again, until nothing is told of another.
-8. The drawings that read something which is another now.
-9. The picture, where anything it shows is another.
+8. The functions given to `effect` whose sources are others, in the order they were
+   written. Where that wrote or assigned
+   anything, 5 to 8 are gone through again for it, before anything is drawn.
+9. The drawings that read something which is another now.
+10. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -358,7 +363,8 @@ way at half its time; one that is given another value there begins from where it
 is, so it is asked as it was until the next frame. What shows another maker is as
 large as that is now.
 
-**It is asked in a function under `@use_frame`,** or in a step of `paint=`, which
+**It is asked in a function under `@use_frame`,** in one given to `effect`,
+which is called once all of this frame stands, or in a step of `paint=`, which
 runs in every picture. A handler asks too, and is told where the last picture had the
 thing, with what was written since. A computed and the drawing of a `canvas` are run again as a
 signal they read is another, and a thing that moves is none, so one that asks there
@@ -836,6 +842,83 @@ made here:
 `plates` print it, and `sigil.testing.mount` raises the error with those lines
 among its `__notes__`, where pytest shows them. A thing notes its line as it is
 made, four calls at the most, and holds nothing of what those calls held.
+
+**What is to be done once a value is another** is given to `sigil.effect`, by the
+signal or the computed that it goes by. A line is opened by its address, and closed
+where the address is another; a sound is played as a level is crossed:
+
+```python
+from sigil import effect, sketch
+from sigil.elements import box, column, text
+from sigil.signals import computed, signal
+
+@sketch(size=(640, 360))
+def line():
+    address, level, notes = signal("studio"), signal(0.2), signal([])
+
+    @effect(address)
+    def listen(now):
+        notes.set([*notes(), f"{now} opened"])
+        return lambda: print(f"{now} closed")     # called before the next is opened, and at the end
+
+    is_loud = computed(lambda: level() > 0.8)
+
+    @effect(is_loud, defer=True)                  # not for what it is at the start
+    def tell(now, before):
+        print("loud" if now else "calm")
+
+    return column(text(computed(lambda: ", ".join(notes()))), box("hall", on_click=lambda: address.set("hall")),
+                  background="#101820", color="#e6edf3", padding=40)
+```
+
+- **It is called once in a frame, with the new value and the one before,** whatever
+  number of writes there were between. The first time, before the first picture, the
+  one before is `None`; with `defer=True` that first call is left out, and the value
+  the source has then is the one before of the next. A function that takes one
+  value is given the new one, and one that takes none is given nothing.
+- **An equal value is no change,** as anywhere: a signal that is written and
+  written back within a frame calls nothing. A list that is another counts, though it is
+  equal; a computed that comes to an equal one is no other. So the condition goes into a
+  computed, as `is_loud` above, which is another only where the level is crossed.
+- **Only the source is followed.** What the function reads beside it is read as it
+  is, and calls nothing when it changes. For two sources take one of both,
+  `effect(computed(lambda: (address(), port())), listen)`.
+- **It answers what ends what it began:** a function of no arguments, as
+  `return file.close`. That is called before the function is called again, and at the end
+  of the component, among what `on_cleanup` was given there, the last first.
+  Anything else it answers is let go of, but for a coroutine, which would never run,
+  and a thing with a `close` that was not called for: those are refused.
+- **Everything stands when it is called:** rows have come and gone, the page is laid
+  out as this picture has it, and nothing is drawn. So `card.bounds` in it is where this
+  picture shows the card, and `use_bounds(card)` is a source too. What it writes and
+  assigns is in this picture: rows, live values and the layout are brought up for
+  it, and the functions whose sources are others by that are called too. In the first
+  picture nothing that it assigns takes a transition.
+- **Two that write each other's source** are called until neither is another. Those that
+  still are after 100 rounds are left as they are by then, go on in the next frame, and
+  are warned of once, with the line of each. A value that comes from another is a computed,
+  which can have no such round.
+- **It is of the component whose body it is in.** One of a row rests while the row is on
+  its way out, and acts for what changed meanwhile if that is back; it ends as the row does.
+- What it raises is told with its line and with that of the `effect`, all others of that
+  frame are called all the same, and the next frame goes on. It makes nothing, as a
+  function under `@use_frame` makes nothing. A save that alters it alone goes on
+  with the new one from the next change; one that runs the body again calls it afresh.
+
+**Which to write.** What is shown and follows from a value is a signal or a computed,
+where it is shown, and is no function of a frame at all. What moves by the clock is
+under `@use_frame`; what adds up over time, as a simulation does, is under
+`@use_frame(time_step=)`. Both run in every frame before anything is laid out, and decide
+what this frame shows. An `effect` runs only in a frame in which its value is another, after
+the layout: it is for what is outside the picture, a file, a line, a sound, a
+program, and for what has to be measured to be placed. What a click does is in its
+handler, which knows of the click.
+
+It is Solid 2's `createEffect`, which takes the source and the function apart as this
+does, with `defer` from Solid's `on`. There what the source is made of runs the function
+again though it comes to something equal; here an equal value does not.
+It differs from React's `useEffect` in that no list of what it reads is kept, and that it is
+called before the picture and not after.
 
 The decorator takes the same settings as over a class but `time_step`, since a
 function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is the sketch above to
@@ -6936,8 +7019,9 @@ than putting every later one back.
 else; a restart begins everything over.** What becomes of a save goes by what was
 edited:
 
-- *Code that runs later*, a function under `@use_frame` or `on_cleanup`, a
-  drawing, a function given for a declaration such as `background`, the function
+- *Code that runs later*, a function under `@use_frame` or given to `effect` or
+  `on_cleanup`, a drawing, a function given for a declaration such as
+  `background`, the function
   of a computed, or something at the top of the file that only those use, is put in the place of the code that runs. The body is not run
   again: every variable, signal and thing goes on as it is, what is drawn is
   drawn anew, a computed is worked out again, and what `functools.cache` kept of a
