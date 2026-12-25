@@ -13,7 +13,7 @@ EDIT THESE FIRST
 
 from cmath import rect
 from inspect import getsource
-from math import cos, floor, hypot, pi, sin, sqrt, tau
+from math import cos, floor, hypot, pi, sin, tau
 
 from sigil import Gradient, Graphics, Path, curves, shapes, sketch, use_time
 from sigil.elements import Element, box, canvas, row, rule, span, text
@@ -59,7 +59,8 @@ def arms():
         ),
         foot(), ground(), trail(time),
         # A key with a soft shadow, a window for the edges to mirror, and a room for the rest.
-        soft_light((-5, 15, -2.5), illuminance=2450, size=2.6),
+        spot_light((-5, 15, -2.5), radius=2.6, intensity=lumens(2450, 16), inner_cone_angle=0.2, outer_cone_angle=0.85,
+                   shadows=True),
         rect_light((-3.6, 8, -8.4), width=4, height=4, intensity=lumens(420, 12.4, width=4, height=4)),
         seen,
         environment=environment(room(), intensity=420), tonemap="neutral",
@@ -67,7 +68,7 @@ def arms():
     return page(space, seen, time)
 
 
-# What the scene is made of: turned joints, bevelled bars, a floor that is drawn on, and a light as large as a window.
+# What the scene is made of: turned joints, bevelled bars, a floor that is drawn on, and a room round it.
 
 
 def joint():
@@ -136,14 +137,6 @@ def trail(time):
 
     return instances(cylinder(1, 0.008, material=material(roughness=1, specular=0)), computed(behind),
                      scale=[(0.062 - 0.001 * step, 1, 0.062 - 0.001 * step) for step in range(40)])
-
-
-def soft_light(position: tuple[float, float, float], illuminance: float, size: float, count: int = 16) -> list:
-    """A disc of lamps that share the light of one, so that a shadow is soft at its edge, and softer the further it falls."""
-    x, y, z = position
-    places = [size * sqrt((index + 0.5) / count) * rect(1, pi * (3 - sqrt(5)) * index) for index in range(count)]
-    return [spot_light((x + place.real, y, z + place.imag), intensity=lumens(illuminance / count, hypot(*position)),
-                       inner_cone_angle=0.2, outer_cone_angle=0.85, radius=size / 3, shadows=True) for place in places]
 
 
 def room() -> Graphics:
