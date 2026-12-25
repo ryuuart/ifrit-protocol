@@ -12,7 +12,7 @@ from sigil.world.materials import Material
 
 #: Each amount of a material that is from 0 to 1.
 SHARES = ("clearcoat", "clearcoat_roughness", "transmission", "diffuse_transmission", "anisotropy", "sheen_roughness",
-          "specular", "roughness", "metallic")
+          "iridescence", "specular", "roughness", "metallic")
 
 
 def crossed(**look):
@@ -28,6 +28,12 @@ def test_a_materials_numbers_are_refused_by_name_where_they_describe_nothing():
                 material(**{name: refused})
     with pytest.raises(ValueError, match="'ior' takes an index of refraction, 1 or more, and 0.9 is below 1"):
         material(ior=0.9)
+    with pytest.raises(ValueError, match="'iridescence_ior' takes an index of refraction, 1 or more"):
+        material(iridescence_ior=0.9)
+    with pytest.raises(ValueError, match="'iridescence_thickness' takes a number of nanometres, 0 or more"):
+        material(iridescence_thickness=-1)
+    with pytest.raises(ValueError, match="'dispersion' takes 20 over the Abbe number of a glass, 0 or more"):
+        material(dispersion=-1)
     with pytest.raises(ValueError, match="'thickness' takes a number of units, 0 or more"):
         material(thickness=-1)
     for refused in (0, -1, -math.inf, math.nan):
@@ -61,13 +67,14 @@ GIVEN = {
     "anisotropy": 1, "anisotropy_rotation": "45deg", "sheen_color": "red", "sheen_roughness": 0,
     **{name: Graphics(20, 10) for name in (
         "clearcoat_texture", "clearcoat_roughness_texture", "clearcoat_normal_texture", "transmission_texture",
-        "anisotropy_texture", "sheen_color_texture")},
+        "anisotropy_texture", "sheen_color_texture", "iridescence_texture", "iridescence_thickness_texture")},
+    "dispersion": 4, "iridescence": 1, "iridescence_ior": 1.33, "iridescence_thickness": 300,
 }
 
 #: The number, or the colour, that the white of each drawing stands for, where one stands beside it.
-BESIDE = {f"{name}_texture": 1 for name in (
-    "metallic", "roughness", "clearcoat", "clearcoat_roughness", "transmission", "anisotropy")}
-BESIDE["sheen_color_texture"] = "white"
+BESIDE = {f"{name}_texture": {name: 1} for name in (
+    "metallic", "roughness", "clearcoat", "clearcoat_roughness", "transmission", "anisotropy", "iridescence")}
+BESIDE |= {"sheen_color_texture": {"sheen_color": "white"}, "iridescence_thickness_texture": {"iridescence": 1}}
 
 
 def told(made):
@@ -80,7 +87,7 @@ def test_a_variant_of_a_material_is_the_one_material_would_make():
     assert set(GIVEN) == {field.name for field in fields(Material)}
     for name, value in GIVEN.items():
         # The number beside a drawing is the one the material had, where material() takes one left out as 1.
-        beside = {name.removesuffix("_texture"): BESIDE[name]} if name in BESIDE else {}
+        beside = BESIDE.get(name, {})
         made = material(**{name: value}, **beside)
         assert told(made) != told(material())
         assert told(replace(material(), **{name: value}, **beside)) == told(made)
@@ -164,6 +171,8 @@ def test_a_material_tells_what_it_has_and_nothing_of_what_it_has_not():
         # An alpha says nothing in these colours.
         (dict(sheen_color="#0000ff80", specular_color="#ff000080"), "mirroring #ff0000, sheen #0000ff roughness 1"),
         (dict(transmission=1, attenuation_color="#ff000080", attenuation_distance=3), "transmission 1, #ff0000 through 3"),
+        (dict(transmission=1, thickness=1, dispersion=4), "transmission 1, 1 thick, dispersion 4"),
+        (dict(iridescence=0.5), "iridescence 0.5 in a film 400nm thick of ior 1.3"),
         (dict(specular=0.5, specular_color="#ff0000", ior=1.33), "specular 0.5, mirroring #ff0000, ior 1.33"),
     ):
         assert material(**look).describe() == f"{plain}, {told}"
@@ -198,9 +207,10 @@ def test_a_plain_material_crosses_with_none_of_the_layers():
         (dict(clearcoat=0.5), {"clearcoat": {"factor": 0.5, "roughness": 0.0}}),
         (dict(diffuse_transmission=0.5), {"transmission": {
             "factor": 0.0, "diffuse": 0.5, "thickness": 0.0, "attenuation_distance": math.inf,
-            "attenuation_color": white}}),
+            "attenuation_color": white, "dispersion": 0.0}}),
         (dict(anisotropy=1, anisotropy_rotation=2), {"anisotropy": {"strength": 1.0, "rotation": 2.0}}),
         (dict(sheen_color="red"), {"sheen": {"color": red, "roughness": 1.0}}),
+        (dict(iridescence=0.5, iridescence_ior=1.4), {"iridescence": {"factor": 0.5, "ior": 1.4, "thickness": 400.0}}),
         (dict(specular=0, specular_color="red", ior=2), {"specular": 0.0, "specular_color": red, "ior": 2.0}),
     ):
         assert crossed(**look) == {**crossed(), **layer}
@@ -215,6 +225,8 @@ def test_the_drawings_of_a_materials_layers_are_named_only_where_it_wears_them()
         (dict(clearcoat=1, clearcoat_normal_texture=drawing), {"clearcoat"}, {"clearcoat_normal_texture"}),
         (dict(anisotropy_texture=drawing), {"anisotropy"}, {"anisotropy_texture"}),
         (dict(sheen_color_texture=drawing), {"sheen"}, {"sheen_texture"}),
+        (dict(iridescence_texture=drawing), {"iridescence"}, {"iridescence_texture"}),
+        (dict(iridescence_thickness_texture=drawing), {"iridescence"}, {"iridescence_texture"}),
         # Three amounts are one map, whichever of them are drawn.
         (dict(clearcoat_texture=drawing, clearcoat_roughness_texture=drawing, transmission_texture=drawing),
          {"clearcoat", "transmission"}, {"layer_texture"}),
@@ -239,6 +251,9 @@ def test_a_material_tells_what_is_drawn_of_its_layers():
         (dict(transmission_texture=drawing), f"transmission 1, seen through where {said} is white"),
         (dict(anisotropy_texture=drawing), f"anisotropy 1, along the ways {said} says"),
         (dict(sheen_color_texture=drawing), f"sheen #ffffff roughness 1, its sheen coloured by {said}"),
+        (dict(iridescence_texture=drawing, iridescence_thickness=320, iridescence_thickness_texture=drawing),
+         f"iridescence 1 in a film 320nm thick of ior 1.3, its film where {said} is white, "
+         f"its film thick as {said} is white"),
         # Of a layer it has not it says nothing.
         (dict(clearcoat_normal_texture=drawing), ""),
     ):
@@ -399,3 +414,26 @@ def test_two_amounts_of_one_map_are_drawn_at_any_two_sizes(needs_device):
         for x in (1, 12, 24, 40, 52, 62):
             for y in (1, 30, 62):
                 assert other.pixel(x, y) == pytest.approx(alike.pixel(x, y), abs=2)
+
+
+def test_a_film_turns_its_colour_with_its_thickness_as_it_is_drawn(needs_device):
+    kept = World(SIZE, SIZE)
+    around = Graphics(64, 32)
+    around.clear("white")
+
+    def seen(x, **film):
+        """The colour of a mirror before white surroundings, which is that of its film."""
+        look = material("#d0d0d0", metallic=1, roughness=0.05, iridescence_ior=1.33, **film)
+        for each in (kept, World(SIZE, SIZE)):
+            each.render(scene(plane(2, 2, material=look), camera(orthographic=2.0), background="#000000", tonemap="none",
+                              environment=around))
+        assert kept.image().rgba8() == each.image().rgba8()
+        return kept.image().pixel(x, 32)[:3]
+
+    thick, thin = (seen(8, iridescence=1, iridescence_thickness=each) for each in (560, 280))
+    assert max(abs(one - other) for one, other in zip(thick, thin)) > 25
+    halves = left_half()
+    halves.fill("#808080")
+    halves.rect(32, 0, 32, 64)
+    for x, want in ((8, thick), (56, thin)):
+        assert seen(x, iridescence_thickness=560, iridescence_thickness_texture=halves) == pytest.approx(want, abs=3)

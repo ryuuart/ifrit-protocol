@@ -11,7 +11,6 @@
 import bevy_pbr::{
     render::{
         mesh_view_bindings as view_bindings,
-        pbr_functions::calculate_F0_dielectric,
         pbr_lighting as lighting,
         pbr_types::{PbrInput, STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT},
     },
@@ -19,6 +18,9 @@ import bevy_pbr::{
         fetch_transmissive_background, fetch_transmissive_background_non_rough, ior_corrected_roughness,
     },
 };
+
+@if(DISPERSED)
+import package::world::layers;
 
 @if(DEPTH_PREPASS)
 import bevy_pbr::prepass::utils::prepass_depth;
@@ -51,12 +53,12 @@ fn straight(surface: PbrInput) -> vec2<f32> {
 }
 
 /// Where in the frame the light that leaves the surface toward the viewer
-/// went into the body behind it.
-fn entered(surface: PbrInput) -> vec2<f32> {
+/// went into the body behind it, which bends it by an index of refraction.
+fn entered(surface: PbrInput, ior: f32) -> vec2<f32> {
     if surface.material.thickness == 0.0 {
         return straight(surface);
     }
-    let bent = refract(-surface.V, surface.N, 1.0 / surface.material.ior);
+    let bent = refract(-surface.V, surface.N, 1.0 / ior);
     let place = surface.world_position.xyz + bent * surface.material.thickness;
     let clip = view_bindings::view.clip_from_world * vec4(place, 1.0);
     let viewport = view_bindings::view.viewport;
@@ -104,12 +106,13 @@ fn uncovered(surface: PbrInput) -> vec2<f32> {
     return place;
 }
 
-/// How much of the light behind the surface comes through it.
-fn share(surface: PbrInput) -> vec3<f32> {
+/// How much of the light behind the surface comes through it, where it is not
+/// a metal and mirrors so much `head_on`.
+fn share(surface: PbrInput, head_on: vec3<f32>) -> vec3<f32> {
     let material = surface.material;
     let NdotV = saturate(dot(surface.N, surface.V));
     var share = material.specular_transmission * (1.0 - material.metallic) * material.base_color.rgb
-        * (1.0 - lighting::fresnel(calculate_F0_dielectric(material.reflectance), NdotV));
+        * (1.0 - lighting::fresnel(head_on, NdotV));
     @if(STANDARD_MATERIAL_CLEARCOAT)
     share *= 1.0 - material.clearcoat * lighting::F_Schlick(0.04, 1.0, saturate(dot(surface.clearcoat_N, surface.V)));
     if (material.flags & STANDARD_MATERIAL_FLAGS_ATTENUATION_ENABLED_BIT) != 0u {
@@ -118,16 +121,17 @@ fn share(surface: PbrInput) -> vec3<f32> {
     return share;
 }
 
-/// What is seen through a surface, of which what lies over it leaves `under`.
+/// What of the frame is seen through a surface that bends it by an index of
+/// refraction, and how far it is covered there.
 ///
 /// What stands before the surface is in the frame too. Light bent to a place
 /// where something does comes from what that hides, which the frame does not
 /// have, and what is straight behind the surface, or beside what hides that at
 /// its edge, is seen there instead.
-fn seen(surface: PbrInput, under: f32) -> Through {
-    let roughness = ior_corrected_roughness(surface.material.perceptual_roughness, surface.material.ior);
+fn found(surface: PbrInput, ior: f32) -> vec4<f32> {
+    let roughness = ior_corrected_roughness(surface.material.perceptual_roughness, ior);
     let at = surface.frag_coord.xyz;
-    var place = entered(surface);
+    var place = entered(surface, ior);
     var behind: vec4<f32>;
     if roughness == 0.0 {
 @if(DEPTH_PREPASS) {
@@ -172,7 +176,24 @@ fn seen(surface: PbrInput, under: f32) -> Through {
         }
 }
     }
-    let share = share(surface) * under;
+    return behind;
+}
+
+/// What is seen through a surface that mirrors so much `head_on` where it is not
+/// a metal, and of which what lies over it leaves `under`.
+fn seen(surface: PbrInput, head_on: vec3<f32>, under: f32, instance: u32) -> Through {
+    let ior = surface.material.ior;
+    let behind = found(surface, ior);
+    let share = share(surface, head_on) * under;
+@if(DISPERSED) {
+    // Glass bends blue further than red. Of a whole spectrum three colours are
+    // looked for, as far apart as the measure says.
+    let apart = (ior - 1.0) * 0.025 * layers::given_of(instance).film.w;
+    let red = found(surface, max(ior - apart, 1.0));
+    let blue = found(surface, ior + apart);
+    let covered = vec3(red.a, behind.a, blue.a);
+    return Through(share * vec3(red.r, behind.g, blue.b), dot(share, 1.0 - covered) / 3.0);
+}
     // A frame has one coverage for all of its colours.
     return Through(share * behind.rgb, dot(share, vec3(1.0 / 3.0)) * (1.0 - behind.a));
 }

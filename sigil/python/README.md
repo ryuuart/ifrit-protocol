@@ -4725,8 +4725,10 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   `clearcoat_roughness_texture`, `clearcoat_normal_texture`, `transmission`,
   `transmission_texture`, `diffuse_transmission`,
   `thickness`, `ior`, `attenuation_distance`, `attenuation_color`,
-  `anisotropy`, `anisotropy_rotation`, `anisotropy_texture`, `sheen_color`,
-  `sheen_roughness`, `sheen_color_texture`, `specular`, `specular_color`
+  `dispersion`, `anisotropy`, `anisotropy_rotation`, `anisotropy_texture`,
+  `sheen_color`, `sheen_roughness`, `sheen_color_texture`, `iridescence`,
+  `iridescence_ior`, `iridescence_thickness`, `iridescence_texture`,
+  `iridescence_thickness_texture`, `specular`, `specular_color`
 - lights: `directional_light`, whose `intensity` is in lux and of which a
   scene has ten at most, and `point_light`, `spot_light` and `rect_light`,
   whose `intensity` is in lumens;
@@ -4872,6 +4874,10 @@ picture = world.image()
   before a body of glass is left out of it where the scene has a `background`
   that covers; before one that is see-through, or not given, it may show in
   glass that bends or blurs.
+- `dispersion` has a body with a `thickness` bend blue further than red, so
+  that an edge seen through it is fringed with colour, as in a prism. It is
+  glTF's measure, 20 over the Abbe number of the glass: window glass is 0.3 and
+  heavy flint 0.8, and a sketch that is to show it asks for several.
 - `diffuse_transmission` lets the light on the back of a surface out at its
   front in the surface's own colour, with nothing seen through it: paper, a
   leaf.
@@ -4885,6 +4891,13 @@ picture = world.image()
 - `sheen_color` is the soft shine of fibres seen along the surface, as on
   velvet, black being none, and `sheen_roughness` how widely it spreads from
   the edge, 1 unless given, where glTF has 0.
+- `iridescence` is how much there is of a film over the surface about as thick
+  as a wave of light is long: soap, oil on water, heated steel, a beetle's
+  wing. What it mirrors has a colour that turns with how thick it is,
+  `iridescence_thickness` in nanometres, 400 unless given, and with the angle
+  it is seen at. `iridescence_ior` is the film's own index of refraction, 1.3
+  unless given. It shows in what a surface mirrors, so over a dark or a metal
+  one with something bright around it.
 - `specular`, `specular_color` and `ior` are how strongly and in what colour
   a surface that is not metal mirrors what it faces head on: 1, white and 1.5
   unless given, 1.5 being glass and most plastics and 1.33 water.
@@ -4907,6 +4920,10 @@ white, when it is left out:
   in red and green, and how far, in blue. `sigil.surface.brushed` makes one
   that follows what is drawn
 - `sheen_color_texture` is the sheen's colour, black where there is none
+- `iridescence_texture` is where a film is, and
+  `iridescence_thickness_texture` how thick it is: a drawing made with
+  `sigil.surface.amount(drawing, outside=0.3)` runs from three tenths of
+  `iridescence_thickness` to the whole of it
 
 ```python
 from sigil import Graphics

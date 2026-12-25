@@ -42,7 +42,7 @@ pub use kept::{Body, Bounds, Intersection, KeptScene, MaterialId, NodeId, Proper
 pub use placing::{Placing, Rotation};
 pub use texel::Texel;
 pub use scene::{
-    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Setting, Shadows, Sheen,
-    Tonemap, Transmission,
+    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Iridescence, Light, Material, Mesh, Object, Scene, Setting,
+    Shadows, Sheen, Tonemap, Transmission,
 };
 pub use world::{Counts, Samples, World};

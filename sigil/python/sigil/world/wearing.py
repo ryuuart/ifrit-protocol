@@ -53,6 +53,8 @@ class Wearing:
                 ("clearcoat_normal_texture", self._read_as_numbers(made.clearcoat_normal_texture)),
                 ("anisotropy_texture", self._read_as_numbers(made.anisotropy_texture)),
                 ("sheen_texture", self._drawing(made.sheen_color_texture)),
+                ("iridescence_texture", self._amounts(
+                    made.iridescence_texture, made.iridescence_thickness_texture)),
             ) if worn is not None},
         }
 
@@ -90,7 +92,7 @@ class Wearing:
         return self._surface(self._source(texture), texture)
 
     def _amounts(self, *drawn: Texture | None) -> str | None:
-        """The map of three amounts that three drawings are of, as fine as the finest of them; none of none."""
+        """The map of three amounts that two drawings or three are of, as fine as the finest of them; none of none."""
         sized = max(filter(None, drawn), key=_pixels, default=None)
         if sized is None:
             return None
@@ -113,7 +115,7 @@ class Wearing:
                 1.0 + 2.0 * pixel / own_width, 1.0 + 2.0 * pixel / own_height)
             return composition.stack(*(composition.layer(shown, transform=each) for each in (grown, fitted)))
 
-        return self._surface(composition.shader(_AMOUNTS, *map(over, drawn)), sized)
+        return self._surface(composition.shader(_AMOUNTS, *map(over, (*drawn, None)[:3])), sized)
 
     def _read_as_numbers(self, texture: Texture | None) -> str | None:
         # One drawing may be a colour elsewhere in the scene, and a texture is read as one or as numbers.

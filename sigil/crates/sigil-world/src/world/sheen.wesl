@@ -46,19 +46,9 @@ struct Sheen {
     color_roughness: vec4<f32>,
 }
 
-@if(BINDLESS) {
-@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage> sheens: array<Sheen>;
-}
-@else {
-@group(constants::MATERIAL_BIND_GROUP) @binding(50) var<uniform> sheen: Sheen;
-}
-
 /// The sheen of a body at a point of the drawings it wears.
 fn sheen_of(instance: u32, uv: vec2<f32>) -> Sheen {
-    @if(BINDLESS)
-    var stated = sheens[layers::places_of(instance).sheen];
-    @else
-    var stated = sheen;
+    var stated = Sheen(layers::given_of(instance).sheen);
     @if(SHEEN_COLORS)
     stated.color_roughness = vec4(stated.color_roughness.rgb * layers::sheen_color(instance, uv), stated.color_roughness.a);
     return stated;
@@ -418,7 +408,7 @@ fn cover(surface: PbrInput, instance: u32, uv: vec2<f32>, lit: vec4<f32>) -> vec
     bare.material.emissive = vec4(0.0);
     bare.material.specular_transmission = 0.0;
     bare.material.diffuse_transmission = 0.0;
-    over = lit::lit(bare).rgb;
+    over = lit::lit(bare, lit::head_on(bare)).rgb;
     under -= over;
     let coat_NdotV = max(dot(surface.clearcoat_N, surface.V), 0.0001);
     through_coat -= coat * lighting::F_Schlick(0.04, 1.0, coat_NdotV);

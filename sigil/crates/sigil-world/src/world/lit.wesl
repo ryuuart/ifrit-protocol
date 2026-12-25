@@ -25,6 +25,17 @@ import bevy_pbr::light_probe::environment_map;
 @if(STANDARD_MATERIAL_CLEARCOAT)
 import bevy_pbr::render::pbr_lighting::LAYER_CLEARCOAT;
 
+/// The light a surface mirrors head on, as a dielectric and as a metal: it is
+/// so much of the one and the other as it is metallic.
+struct HeadOn {
+    dielectric: vec3<f32>,
+    metallic: vec3<f32>,
+}
+
+fn head_on(surface: PbrInput) -> HeadOn {
+    return HeadOn(pbr_functions::calculate_F0_dielectric(surface.material.reflectance), surface.material.base_color.rgb);
+}
+
 /// Which lights reach the part of the frame a surface is seen in.
 fn reaching(surface: PbrInput) -> clustering::ClusterableObjectIndexRanges {
     let view_z = (view_bindings::view.view_from_world * surface.world_position).z;
@@ -32,8 +43,9 @@ fn reaching(surface: PbrInput) -> clustering::ClusterableObjectIndexRanges {
     return clustering::unpack_clusterable_object_index_ranges(cluster);
 }
 
-/// A surface as the renderer's lights are told of it, as rough as is said.
-fn described(surface: PbrInput, perceptual_roughness: f32) -> lighting::LightingInput {
+/// A surface that mirrors so much `head_on` as the renderer's lights are told
+/// of it, as rough as is said.
+fn described(surface: PbrInput, head_on: HeadOn, perceptual_roughness: f32) -> lighting::LightingInput {
     let material = surface.material;
     var input: lighting::LightingInput;
     input.P = surface.world_position.xyz;
@@ -45,8 +57,8 @@ fn described(surface: PbrInput, perceptual_roughness: f32) -> lighting::Lighting
         material.diffuse_transmission,
     );
     input.metallic = material.metallic;
-    input.F0_dielectric = pbr_functions::calculate_F0_dielectric(material.reflectance);
-    input.F0_metallic = material.base_color.rgb;
+    input.F0_dielectric = head_on.dielectric;
+    input.F0_metallic = head_on.metallic;
     let NdotV = max(dot(surface.N, surface.V), 0.0001);
     input.F_ab = lighting::F_AB(perceptual_roughness, NdotV);
     input.layers[LAYER_BASE].N = surface.N;
@@ -159,12 +171,10 @@ fn from_rectangles(
 
 /// How much a surface mirrors of the light that comes along it: all, but for
 /// one that is described as mirroring next to nothing.
-fn mirrored_along(surface: PbrInput) -> f32 {
-    let material = surface.material;
-    let dielectric = pbr_functions::calculate_F0_dielectric(material.reflectance);
-    let head_on = mix(dielectric, material.base_color.rgb, material.metallic);
+fn mirrored_along(surface: PbrInput, head_on: HeadOn) -> f32 {
+    let mirrored = mix(head_on.dielectric, head_on.metallic, surface.material.metallic);
     // As the renderer has it for every light but a rectangle.
-    return saturate(dot(head_on, vec3(50.0 * 0.33)));
+    return saturate(dot(mirrored, vec3(50.0 * 0.33)));
 }
 
 /// What a surface gets of its surroundings, with what it scatters and what it
@@ -213,22 +223,22 @@ fn from_surroundings(
     return light;
 }
 
-/// The light a surface sends to the viewer, exposed as the frame is, and how
-/// much it covers.
-fn lit(surface: PbrInput) -> vec4<f32> {
+/// The light a surface that mirrors so much `head_on` sends to the viewer,
+/// exposed as the frame is, and how much it covers.
+fn lit(surface: PbrInput, head_on: HeadOn) -> vec4<f32> {
     let material = surface.material;
     let ranges = reaching(surface);
     let takes = (surface.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u;
-    var input = described(surface, material.perceptual_roughness);
+    var input = described(surface, head_on, material.perceptual_roughness);
 
     var light = from_surroundings(surface, ranges, input);
-    light += from_rectangles(surface, ranges, input, surface.world_normal, takes, mirrored_along(surface));
+    light += from_rectangles(surface, ranges, input, surface.world_normal, takes, mirrored_along(surface, head_on));
     // workaround: the renderer squares a roughness into the width of a shine,
     // and squares it once more where the shine is drawn out, which leaves it a
     // hair wide. The root takes one square back for the lights whose shine is
     // drawn out, which what surrounds the scene and a rectangle are not among.
     @if(STANDARD_MATERIAL_ANISOTROPY)
-    input = described(surface, sqrt(material.perceptual_roughness));
+    input = described(surface, head_on, sqrt(material.perceptual_roughness));
     light += from_lamps(surface, ranges, &input, surface.world_normal, takes);
 
 @if(STANDARD_MATERIAL_DIFFUSE_TRANSMISSION) {

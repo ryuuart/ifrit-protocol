@@ -1,6 +1,6 @@
 //! The renderer's material with what it leaves out: a surface that is not
 //! lit is not taken through the scene's tone curve either, one that is may
-//! have a sheen, its layers can be drawn, what is seen through one keeps its colour, a body can
+//! have a sheen or a thin film, its layers can be drawn, what is seen through one keeps its colour, a body can
 //! have a colour of its own, and a frame that holds encoded colour is given it.
 
 use bevy::asset::uuid_handle;
@@ -26,6 +26,7 @@ const SOFT: Handle<Shader> = uuid_handle!("5e8a1c94-7f23-4d06-96be-2b7c0f4d8a65"
 /// The shader of a surface that is not lit.
 const UNLIT: Handle<Shader> = uuid_handle!("e2a6d8f1-4b7c-4c25-8d90-3f5b1e7a9c64");
 const COLORED: Handle<Shader> = uuid_handle!("97c3e5b0-1f8a-4d62-ae47-6b2d0c9f8315");
+const FILM: Handle<Shader> = uuid_handle!("47e0b8d2-6a35-4c9f-8d11-0f52c7a9e6b4");
 const LAYERS: Handle<Shader> = uuid_handle!("d9f27c06-5b8e-4e13-90c4-2a7d1b6f3e58");
 const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
 const SHEEN: Handle<Shader> = uuid_handle!("b1d7a5c2-93fe-4c39-8a0a-5a6f6c2e9d18");
@@ -44,6 +45,7 @@ impl Plugin for Finishing {
             (CAST, include_str!("cast.wesl"), "embedded://sigil_world/world/cast.wesl"),
             (UNLIT, include_str!("unlit.wesl"), "embedded://sigil_world/world/unlit.wesl"),
             (COLORED, include_str!("colored.wesl"), "embedded://sigil_world/world/colored.wesl"),
+            (FILM, include_str!("film.wesl"), "embedded://sigil_world/world/film.wesl"),
             (LAYERS, include_str!("layers.wesl"), "embedded://sigil_world/world/layers.wesl"),
             (LIT, include_str!("lit.wesl"), "embedded://sigil_world/world/lit.wesl"),
             (RECTANGLE, include_str!("rectangle.wesl"), "embedded://sigil_world/world/rectangle.wesl"),
@@ -71,11 +73,11 @@ impl Plugin for Finishing {
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 #[bind_group_data(Kind)]
 #[data(50, Given, binding_array(101))]
-#[bindless(index_table(range(50..55), binding(100)))]
+#[bindless(index_table(range(50..56), binding(100)))]
 pub(super) struct Added {
     lit: bool,
     /// How much there is of a clear coat, how rough it is and how much light the
-    /// surface lets through, at every point. Its sampler reads all three of
+    /// surface lets through, at every point. Its sampler reads all four of
     /// these, so where no amounts are drawn it is another of them.
     #[texture(51)]
     #[sampler(52)]
@@ -88,8 +90,15 @@ pub(super) struct Added {
     /// The colour of a sheen at every point.
     #[texture(54)]
     sheen_colors: Option<Handle<Image>>,
+    /// How much of a thin film there is and how thick it is at every point.
+    #[texture(55)]
+    film_drawn: Option<Handle<Image>>,
     /// A sheen that shows: linear red, green and blue, and how rough it is.
     sheen: Option<Vec4>,
+    /// A thin film that shows: how much of one there is, its index of refraction, and how thick it is in nanometres.
+    film: Option<Vec3>,
+    /// How far glass that bends what is seen through it splits its colours.
+    dispersion: f32,
     /// Whether the frame behind the surface is seen through it.
     through: bool,
     /// Whether each body has a colour of its own, which is its mesh tag, in
@@ -101,12 +110,14 @@ pub(super) struct Added {
 #[derive(Clone, Default, ShaderType)]
 struct Given {
     sheen: Vec4,
+    film: Vec4,
 }
 
 impl From<&Added> for Given {
     fn from(added: &Added) -> Self {
         Self {
             sheen: added.sheen.unwrap_or_default(),
+            film: added.film.unwrap_or_default().extend(added.dispersion),
         }
     }
 }
@@ -135,13 +146,19 @@ pub(super) fn finish(
     let amounts = texture(&material.layer_texture).filter(|_| coated || through);
     let coat_facing = texture(&material.clearcoat_normal_texture).filter(|_| coated);
     let sheen_colors = texture(&material.sheen_texture).filter(|_| sheen.is_some());
+    let film = material.iridescence.filter(|film| !material.unlit && film.factor > 0.0);
+    let film_drawn = texture(&material.iridescence_texture).filter(|_| film.is_some());
+    let glass = material.transmission.as_ref().filter(|glass| through && glass.thickness > 0.0);
     let extension = Added {
         lit: !material.unlit,
         weighed: amounts.is_some(),
-        amounts: amounts.or(coat_facing.clone()).or(sheen_colors.clone()),
+        amounts: amounts.or(coat_facing.clone()).or(sheen_colors.clone()).or(film_drawn.clone()),
         coat_facing,
         sheen_colors,
+        film_drawn,
         sheen,
+        film: film.map(|film| Vec3::new(film.factor, film.ior, film.thickness)),
+        dispersion: glass.map_or(0.0, |glass| glass.dispersion),
         through,
         colored,
     };
@@ -155,7 +172,10 @@ pub(super) struct Kind {
     weighed: bool,
     coat_facing: bool,
     sheen_colors: bool,
+    film_drawn: bool,
     sheen: bool,
+    film: bool,
+    dispersed: bool,
     through: bool,
     colored: bool,
 }
@@ -167,7 +187,10 @@ impl From<&Added> for Kind {
             weighed: added.weighed,
             coat_facing: added.coat_facing.is_some(),
             sheen_colors: added.sheen_colors.is_some(),
+            film_drawn: added.film_drawn.is_some(),
             sheen: added.sheen.is_some(),
+            film: added.film.is_some(),
+            dispersed: added.dispersion > 0.0,
             through: added.through,
             colored: added.colored,
         }
@@ -230,7 +253,10 @@ impl MaterialExtension for Added {
             (kind.weighed, "AMOUNTS"),
             (kind.coat_facing, "COAT_FACING"),
             (kind.sheen_colors, "SHEEN_COLORS"),
+            (kind.film_drawn, "FILM_DRAWN"),
             (kind.sheen, "SHEEN"),
+            (kind.film, "FILM"),
+            (kind.dispersed, "DISPERSED"),
             (kind.through, "THROUGH"),
             (kind.colored, "COLORED"),
         ] {
@@ -266,7 +292,7 @@ mod tests {
         // material has. A part that is not in the table while the other is
         // leaves the device a group of bindings it refuses.
         assert!(StandardMaterial::bindless_supported(device), "seven textures and their samplers");
-        assert!(Added::bindless_supported(device), "three textures and a sampler");
+        assert!(Added::bindless_supported(device), "four textures and a sampler");
         let most = device.limits().max_binding_array_sampler_elements_per_shader_stage;
         assert!(most / 64 >= 14, "a part of a material takes no more than {} textures and samplers", most / 64);
     }

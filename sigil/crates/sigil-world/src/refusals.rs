@@ -97,10 +97,12 @@ pub(crate) fn check_material(material: &scene::Material, whose: impl Display) ->
         ("transmission's diffuse", material.transmission.as_ref().map(|transmission| transmission.diffuse)),
         ("anisotropy's strength", material.anisotropy.map(|anisotropy| anisotropy.strength)),
         ("sheen's roughness", material.sheen.map(|sheen| sheen.roughness)),
+        ("iridescence's factor", material.iridescence.map(|film| film.factor)),
     ];
     for (what, share) in shares {
         if let Some(share) = share.filter(|share| !(0.0..=1.0).contains(share)) {
-            return Err(Error::Value(format!("{whose} has a {what} of {share}: it is a number from 0 to 1")));
+            let a = if what.starts_with(['a', 'i']) { "an" } else { "a" };
+            return Err(Error::Value(format!("{whose} has {a} {what} of {share}: it is a number from 0 to 1")));
         }
     }
     let colors = [
@@ -123,10 +125,18 @@ pub(crate) fn check_material(material: &scene::Material, whose: impl Display) ->
             "{whose} gives off light with a part of {part}: each part is a finite number of 0 or more"
         )));
     }
-    let scene::Material { ior, .. } = *material;
-    if !(ior >= 1.0 && ior.is_finite()) {
+    for (what, ior) in [("ior", Some(material.ior)), ("iridescence's ior", material.iridescence.map(|film| film.ior))] {
+        if let Some(ior) = ior.filter(|ior| !(*ior >= 1.0 && ior.is_finite())) {
+            return Err(Error::Value(format!(
+                "{whose} has an {what} of {ior}: it is a finite number of at least 1, which is air's"
+            )));
+        }
+    }
+    if let Some(scene::Iridescence { thickness, .. }) = material.iridescence
+        && !(thickness >= 0.0 && thickness.is_finite())
+    {
         return Err(Error::Value(format!(
-            "{whose} has an ior of {ior}: it is a finite number of at least 1, which is air's"
+            "{whose} has an iridescence's thickness of {thickness}: it is a finite number of nanometres, 0 or more"
         )));
     }
     if let Some(scene::Anisotropy { rotation, .. }) = material.anisotropy
@@ -136,10 +146,16 @@ pub(crate) fn check_material(material: &scene::Material, whose: impl Display) ->
             "{whose} has an anisotropy's rotation of {rotation}: it is a finite number of radians"
         )));
     }
-    if let Some(scene::Transmission { thickness, attenuation_distance, .. }) = material.transmission {
+    if let Some(scene::Transmission { thickness, attenuation_distance, dispersion, .. }) = material.transmission {
         if !(thickness >= 0.0 && thickness.is_finite()) {
             return Err(Error::Value(format!(
                 "{whose} has a transmission's thickness of {thickness}: it is a finite number of 0 or more"
+            )));
+        }
+        if !(dispersion >= 0.0 && dispersion.is_finite()) {
+            return Err(Error::Value(format!(
+                "{whose} has a transmission's dispersion of {dispersion}: it is a finite number of 0 or more, 20 \
+                 over the glass's Abbe number"
             )));
         }
         if attenuation_distance.is_nan() || attenuation_distance <= 0.0 {

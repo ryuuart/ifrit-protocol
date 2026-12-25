@@ -346,6 +346,10 @@ pub struct Material {
     pub anisotropy_texture: Option<String>,
     /// The name of the texture that colours the `sheen`.
     pub sheen_texture: Option<String>,
+    /// The name of the texture, of numbers and not colour, that says in its red
+    /// how much there is of the `iridescence` and in its green how thick its
+    /// film is, each multiplied with the number the layer states.
+    pub iridescence_texture: Option<String>,
     /// How strongly a surface that is not metal mirrors what it faces
     /// head on, as glTF's `KHR_materials_specular` counts it: 1 is what its
     /// `ior` gives, 0 a surface that mirrors nothing.
@@ -365,6 +369,9 @@ pub struct Material {
     pub anisotropy: Option<Anisotropy>,
     /// The soft shine of fibres seen along the surface, as on velvet.
     pub sheen: Option<Sheen>,
+    /// The colours of a thin film over the surface, as on a soap bubble or on
+    /// oil.
+    pub iridescence: Option<Iridescence>,
     /// An unlit surface shows its colour as it is, whatever the lights, the
     /// exposure and, where there is no bloom, the tonemap.
     pub unlit: bool,
@@ -416,6 +423,10 @@ pub struct Transmission {
     pub attenuation_distance: f32,
     /// The colour white light has after `attenuation_distance` of the body.
     pub attenuation_color: Color,
+    /// How far the body splits the colours of what is seen through it: 20 over
+    /// the Abbe number of the glass, as glTF's `KHR_materials_dispersion` counts
+    /// it. 0 splits nothing, and nothing does without a `thickness`.
+    pub dispersion: f32,
 }
 
 impl Default for Transmission {
@@ -426,6 +437,7 @@ impl Default for Transmission {
             thickness: 0.0,
             attenuation_distance: f32::INFINITY,
             attenuation_color: Color::WHITE,
+            dispersion: 0.0,
         }
     }
 }
@@ -452,6 +464,29 @@ pub struct Sheen {
     pub roughness: f32,
 }
 
+/// A film over a surface that is about as thick as a wave of light is long,
+/// and so mirrors a colour that turns with the angle it is seen at. The
+/// measures are glTF's `KHR_materials_iridescence`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Iridescence {
+    /// How much of a film there is, from 0 to 1.
+    pub factor: f32,
+    /// The film's index of refraction.
+    pub ior: f32,
+    /// How thick the film is, in nanometres.
+    pub thickness: f32,
+}
+
+impl Default for Iridescence {
+    fn default() -> Self {
+        Self {
+            factor: 1.0,
+            ior: 1.3,
+            thickness: 400.0,
+        }
+    }
+}
+
 impl Default for Material {
     fn default() -> Self {
         Self {
@@ -467,6 +502,7 @@ impl Default for Material {
             clearcoat_normal_texture: None,
             anisotropy_texture: None,
             sheen_texture: None,
+            iridescence_texture: None,
             specular: 1.0,
             specular_color: Color::WHITE,
             ior: 1.5,
@@ -474,6 +510,7 @@ impl Default for Material {
             transmission: None,
             anisotropy: None,
             sheen: None,
+            iridescence: None,
             unlit: false,
             double_sided: false,
             alpha: Alpha::Opaque,
@@ -495,6 +532,7 @@ impl Material {
             &self.layer_texture,
             &self.clearcoat_normal_texture,
             &self.anisotropy_texture,
+            &self.iridescence_texture,
         ]
         .into_iter()
         .flatten()

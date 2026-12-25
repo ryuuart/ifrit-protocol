@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use fastrand::Rng;
 use sigil_core::Color;
 use sigil_world::{
-    Alpha, Ambient, Anisotropy, Body, Camera, Clearcoat, Instances, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Place, Placing, Property,
-    Rotation, Setting, Shadows, Thing, Transmission,
+    Alpha, Ambient, Anisotropy, Body, Camera, Clearcoat, Instances, Iridescence, KeptScene, Light, Material, MaterialId, Mesh,
+    NodeId, Place, Placing, Property, Rotation, Setting, Shadows, Thing, Transmission,
 };
 
 /// Under a sky.
@@ -197,7 +197,7 @@ pub fn shading(node: NodeId, [casts, receives]: [Option<bool>; 2]) -> [(NodeId, 
 pub fn some_material(chance: &mut Rng) -> Material {
     let color = Color::rgba(chance.f32(), chance.f32(), chance.f32(), 0.6);
     let plain = Material { color, roughness: 0.2 + 0.8 * chance.f32(), ..Material::default() };
-    match chance.u8(0..7) {
+    match chance.u8(0..8) {
         0 => Material { alpha: Alpha::Blend, ..plain },
         1 => Material { transmission: Some(Transmission::default()), ..plain },
         2 => Material { normal_texture: Some("lean".to_owned()), ..plain },
@@ -211,6 +211,11 @@ pub fn some_material(chance: &mut Rng) -> Material {
         5 => Material {
             anisotropy: Some(Anisotropy { strength: 0.6, rotation: 0.3 }),
             anisotropy_texture: chance.bool().then(|| "lean".to_owned()),
+            ..plain
+        },
+        6 => Material {
+            iridescence: Some(Iridescence { thickness: chance.f32() * 800.0, ..Iridescence::default() }),
+            iridescence_texture: chance.bool().then(|| "lean".to_owned()),
             ..plain
         },
         _ => plain,

@@ -552,7 +552,16 @@ What the other layers wear is this crate's, in the added part of the material
 is lit. `Material::layer_texture` is a map of amounts, each multiplied with the
 number the material has: red the clearcoat, green its roughness, blue the
 transmission; `clearcoat_normal_texture` is the coat's own normals, and
-`sheen_texture` the colours of the sheen.
+`sheen_texture` the colours of the sheen. `iridescence_texture` is glTF's: red is
+how much there is of a film, and green how thick it is.
+
+Neither a thin film nor glass that splits colours is in Bevy: its glTF loader
+says of `KHR_materials_iridescence` and of `KHR_materials_dispersion` that it
+has neither. Both are here. `world/film.wesl` is the Khronos sample renderer's
+sum of the waves a film mirrors, answered as what the surface mirrors head on,
+which is what every light, every rectangle and the surroundings are told of it
+(`HeadOn` in `world/lit.wesl`) and what a glass keeps back. `world/through.wesl`
+looks through a body with a `dispersion` three times, at the index of each colour.
 
 Bevy has the first two of these for a clearcoat, under
 `pbr_multi_layer_material_textures`, and that is left off, since a table of
@@ -561,8 +570,8 @@ each sampler that a part of a material has, and a Mac's device takes 1024
 together, so a part has at most 16 of them. Bevy's has 14, seven textures and a
 sampler for each. The feature makes it 20: Bevy's part is then bound outside
 the table while the added part stays in it, the two layouts disagree, and the
-device refuses every frame. The added part is counted for itself, and its three
-textures and the one sampler that reads them are 4. What is refused is a tree, not a
+device refuses every frame. The added part is counted for itself, and its four
+textures and the one sampler that reads them are 5. What is refused is a tree, not a
 scene: no material of a scene wears more than there is room for, and
 `both_parts_of_a_material_are_bound_in_one_table` fails where one part of a
 material has grown past it. The next amount of a layer goes in the channel of
@@ -649,8 +658,16 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   and `render` answers as if it had been drawn once it has waited long enough.
   It was meant to answer an error that names the shader. A test should assert
   that a scene drawn with a pipeline that never comes is an error.
-- There is no iridescence (a thin film's colours) and no dispersion (glass
-  that splits colours): `Material` has no word for either.
+- Of the whole spectrum glass that splits colours is looked through at three
+  indices of refraction, one for each colour of the frame, so an edge seen
+  through much `dispersion` is three edges and not a band. It was meant to be
+  a band. A test should assert that a white line seen through glass with a
+  dispersion of 14 has no dark column between its red and its blue.
+- A film's colour is worked out for the angle a surface is seen at, and what it
+  mirrors of a light that comes from far aside takes its colour from that angle
+  too. glTF has each light in the colour of its own angle. A test should assert
+  that a rough sheet with a film, under one lamp far to its side, has the
+  colour the film gives halfway between the lamp and the camera.
 - A sheen smoother than 0.1 is drawn as one of 0.1, since under that the lobe
   is a line at the edge of a body thinner than a pixel. It was meant to be as
   smooth as it is stated. A test should assert that a sheen of 0.02, seen

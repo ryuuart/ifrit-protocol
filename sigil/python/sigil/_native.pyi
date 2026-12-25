@@ -1370,11 +1370,12 @@ class World:
         `lights`, `objects`, `exposure`, `bloom` and `tonemap`, and of an
         `environment` where it has one. What a material, a light or the
         ambient light has beyond the plain ones (a material's `specular`,
-        `specular_color`, `ior`, `clearcoat`, `transmission`, `anisotropy` and
-        `sheen`, and the textures its layers wear: `layer_texture`, whose red
+        `specular_color`, `ior`, `clearcoat`, `transmission`, `anisotropy`,
+        `sheen` and `iridescence`, and the textures its layers wear: `layer_texture`, whose red
         is of the clear coat, green of its roughness and blue of the
-        transmission, `clearcoat_normal_texture`, `anisotropy_texture` and
-        `sheen_texture`; a light's `radius`, the ambient light's `ground`) is
+        transmission, `clearcoat_normal_texture`, `anisotropy_texture`,
+        `sheen_texture` and `iridescence_texture`, whose red is of the film and
+        green of its thickness; a light's `radius`, the ambient light's `ground`) is
         in its dictionary only where it has it. `textures` maps every texture name
         the scene's materials wear, and its environment's, to an `Image`, or
         to the name of a surface of the frame the world is drawn in, which the

@@ -10,8 +10,8 @@ use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 use sigil_world::{
-    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Counts, Environment, Light, Material, Mesh, Object, Place, Samples, Scene,
-    Setting, Shadows, Sheen, Texel, Tonemap, Transmission,
+    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Counts, Environment, Iridescence, Light, Material, Mesh, Object, Place,
+    Samples, Scene, Setting, Shadows, Sheen, Texel, Tonemap, Transmission,
 };
 
 use crate::convert::{color, colors, failed, refused, rows};
@@ -216,11 +216,12 @@ impl World {
     /// `lights`, `objects`, `exposure`, `bloom` and `tonemap`, and of an
     /// `environment` where it has one. What a material, a light or the
     /// ambient light has beyond the plain ones (a material's `specular`,
-    /// `specular_color`, `ior`, `clearcoat`, `transmission`, `anisotropy` and
-    /// `sheen`, and the textures its layers wear: `layer_texture`, whose red
+    /// `specular_color`, `ior`, `clearcoat`, `transmission`, `anisotropy`,
+    /// `sheen` and `iridescence`, and the textures its layers wear: `layer_texture`, whose red
     /// is of the clear coat, green of its roughness and blue of the
-    /// transmission, `clearcoat_normal_texture`, `anisotropy_texture` and
-    /// `sheen_texture`; a light's `radius`, the ambient light's `ground`) is
+    /// transmission, `clearcoat_normal_texture`, `anisotropy_texture`,
+    /// `sheen_texture` and `iridescence_texture`, whose red is of the film and
+    /// green of its thickness; a light's `radius`, the ambient light's `ground`) is
     /// in its dictionary only where it has it. `textures` maps every texture name
     /// the scene's materials wear, and its environment's, to an `Image`, or
     /// to the name of a surface of the frame the world is drawn in, which the
@@ -629,6 +630,7 @@ fn read_material(from: &Bound<'_, PyDict>) -> PyResult<Material> {
         clearcoat_normal_texture: given(from, key!(from, "clearcoat_normal_texture"))?,
         anisotropy_texture: given(from, key!(from, "anisotropy_texture"))?,
         sheen_texture: given(from, key!(from, "sheen_texture"))?,
+        iridescence_texture: given(from, key!(from, "iridescence_texture"))?,
         unlit: field(from, key!(from, "unlit"))?,
         double_sided: field(from, key!(from, "double_sided"))?,
         specular: given(from, key!(from, "specular"))?.unwrap_or(plain.specular),
@@ -638,6 +640,7 @@ fn read_material(from: &Bound<'_, PyDict>) -> PyResult<Material> {
         transmission: layer(key!(from, "transmission"))?.map(|through| read_transmission(&through)).transpose()?,
         anisotropy: layer(key!(from, "anisotropy"))?.map(|drawn| read_anisotropy(&drawn)).transpose()?,
         sheen: layer(key!(from, "sheen"))?.map(|sheen| read_sheen(&sheen)).transpose()?,
+        iridescence: layer(key!(from, "iridescence"))?.map(|film| read_iridescence(&film)).transpose()?,
         alpha,
     })
 }
@@ -656,6 +659,7 @@ fn read_transmission(from: &Bound<'_, PyDict>) -> PyResult<Transmission> {
         thickness: field(from, key!(from, "thickness"))?,
         attenuation_distance: field(from, key!(from, "attenuation_distance"))?,
         attenuation_color: colored(from, key!(from, "attenuation_color"))?,
+        dispersion: field(from, key!(from, "dispersion"))?,
     })
 }
 
@@ -663,6 +667,14 @@ fn read_anisotropy(from: &Bound<'_, PyDict>) -> PyResult<Anisotropy> {
     Ok(Anisotropy {
         strength: field(from, key!(from, "strength"))?,
         rotation: field(from, key!(from, "rotation"))?,
+    })
+}
+
+fn read_iridescence(from: &Bound<'_, PyDict>) -> PyResult<Iridescence> {
+    Ok(Iridescence {
+        factor: field(from, key!(from, "factor"))?,
+        ior: field(from, key!(from, "ior"))?,
+        thickness: field(from, key!(from, "thickness"))?,
     })
 }
 

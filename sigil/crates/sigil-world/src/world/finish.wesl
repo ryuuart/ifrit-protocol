@@ -20,6 +20,9 @@ import package::world::layers;
 @if(COLORED)
 import package::world::colored;
 
+@if(FILM)
+import package::world::film;
+
 @if(ENCODED)
 import bevy_render::color_operations::linear_rgb_to_srgb;
 
@@ -113,7 +116,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     surface.V = seen_aside(surface.V, surface.clearcoat_N);
 }
 
-    var color = lit::lit(surface);
+    var head_on = lit::head_on(surface);
+    @if(FILM)
+    head_on = film::over(head_on, surface, in.instance_index, in.uv);
+    var color = lit::lit(surface, head_on);
 
     @if(SHEEN)
     color = sheen::cover(surface, in.instance_index, in.uv, color);
@@ -130,7 +136,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var under = 1.0;
     @if(SHEEN)
     under = sheen::left_under(surface, in.instance_index, in.uv);
-    let seen = through::seen(surface, under);
+    let seen = through::seen(surface, head_on.dielectric, under, in.instance_index);
     let mode = surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
     // One that is blended has its coverage from its own alpha.
     whole = mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE || mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK;

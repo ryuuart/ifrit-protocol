@@ -1,5 +1,6 @@
 //! What drawings say of the layers of a surface: how much there is of each at
-//! every point, which way its clear coat faces, and the colour of its sheen.
+//! every point, which way its clear coat faces, the colour of its sheen and
+//! the film over it. With them are the numbers that stand beside the drawings.
 
 import bevy_pbr::render::{
     forward_io::VertexOutput,
@@ -15,26 +16,46 @@ import bevy_render::bindless::{bindless_samplers_filtering, bindless_textures_2d
 /// Where what is added to a material is kept, in the order of the numbers it
 /// is bound at.
 struct Places {
-    sheen: u32,
+    given: u32,
     amounts: u32,
     read_as: u32,
     coat_facing: u32,
     sheen_colors: u32,
+    film: u32,
+}
+
+/// The numbers that are added to a material.
+struct Given {
+    /// The red, green and blue of a sheen, and how rough it is.
+    sheen: vec4<f32>,
+    /// How much there is of a thin film, its index of refraction, how thick it is
+    /// in nanometres, and last how far glass splits the colours seen through it.
+    film: vec4<f32>,
 }
 
 @if(BINDLESS) {
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<storage> places: array<Places>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage> givens: array<Given>;
 }
 @else {
+@group(constants::MATERIAL_BIND_GROUP) @binding(50) var<uniform> given: Given;
 @group(constants::MATERIAL_BIND_GROUP) @binding(51) var amounts_texture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(52) var read_as: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(53) var coat_facing_texture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(54) var sheen_colors_texture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(55) var film_texture: texture_2d<f32>;
 }
 
 @if(BINDLESS)
 fn places_of(instance: u32) -> Places {
     return places[mesh[instance].material_and_lightmap_bind_group_slot & 0xffffu];
+}
+
+fn given_of(instance: u32) -> Given {
+    @if(BINDLESS)
+    return givens[places_of(instance).given];
+    @else
+    return given;
 }
 
 /// A surface with as much of its coat, as rough, and with as much let through
@@ -90,4 +111,17 @@ fn sheen_color(instance: u32, uv: vec2<f32>) -> vec3<f32> {
     @else
     let drawn = textureSampleBias(sheen_colors_texture, read_as, uv, view.mip_bias);
     return drawn.rgb * drawn.a;
+}
+
+/// How much of a film there is at a point of its drawing, and how thick it is.
+@if(FILM_DRAWN)
+fn film_drawn(instance: u32, uv: vec2<f32>) -> vec2<f32> {
+    @if(BINDLESS)
+    let places = places_of(instance);
+    @if(BINDLESS)
+    return textureSampleBias(
+        bindless_textures_2d[places.film], bindless_samplers_filtering[places.read_as], uv, view.mip_bias,
+    ).rg;
+    @else
+    return textureSampleBias(film_texture, read_as, uv, view.mip_bias).rg;
 }

@@ -199,6 +199,9 @@ class Material:
     #: ``attenuation_color``, in the scene's units.
     attenuation_distance: float = math.inf
     attenuation_color: object = "white"
+    #: How far the body splits the colours of what is seen through it: 20
+    #: over the Abbe number of the glass, so 0 is none, and heavy flint is 0.8.
+    dispersion: float = 0.0
     #: How far the shine is drawn out along one direction, as on brushed metal.
     anisotropy: float = 0.0
     #: That direction, in radians anticlockwise from the way the surface's
@@ -216,6 +219,18 @@ class Material:
     sheen_roughness: float = 1.0
     #: A drawing of that colour, multiplied with ``sheen_color``. Where nothing is drawn there is no sheen.
     sheen_color_texture: Texture | None = None
+    #: How much there is of a film over the surface about as thick as a wave
+    #: of light is long, whose colours turn with the angle it is seen at, as
+    #: on a soap bubble, on oil or on heated steel.
+    iridescence: float = 0.0
+    #: The film's index of refraction. 1.33 is water, and 1.3 glTF's.
+    iridescence_ior: float = 1.3
+    #: How thick the film is, in nanometres.
+    iridescence_thickness: float = 400.0
+    #: Drawings of how much of a film there is and of how thick it is: white
+    #: is the number above, black none of it.
+    iridescence_texture: Texture | None = None
+    iridescence_thickness_texture: Texture | None = None
 
     def __post_init__(self):
         given = self.__dict__
@@ -246,12 +261,16 @@ class Material:
             layers["transmission"] = {
                 "factor": self.transmission, "diffuse": self.diffuse_transmission, "thickness": self.thickness,
                 "attenuation_distance": self.attenuation_distance,
-                "attenuation_color": _color(self.attenuation_color),
+                "attenuation_color": _color(self.attenuation_color), "dispersion": self.dispersion,
             }
         if self.anisotropy != 0.0:
             layers["anisotropy"] = {"strength": self.anisotropy, "rotation": self.anisotropy_rotation}
         if self.sheen_color is not Material.sheen_color and _tint(self.sheen_color) != (0.0, 0.0, 0.0):
             layers["sheen"] = {"color": _color(self.sheen_color), "roughness": self.sheen_roughness}
+        if self.iridescence != 0.0:
+            layers["iridescence"] = {
+                "factor": self.iridescence, "ior": self.iridescence_ior, "thickness": self.iridescence_thickness,
+            }
         return layers
 
     def _layers_described(self) -> list[str]:
@@ -277,6 +296,8 @@ class Material:
                 notes.append(f"{self.thickness:g} thick")
             if self.attenuation_distance < math.inf:
                 notes.append(f"{_hex(_tint(self.attenuation_color))} through {self.attenuation_distance:g}")
+            if self.dispersion > 0.0:
+                notes.append(f"dispersion {self.dispersion:g}")
         if "anisotropy" in layers:
             notes.append(f"anisotropy {self.anisotropy:g}" + (
                 f" turned {math.degrees(self.anisotropy_rotation):.6g}deg" if self.anisotropy_rotation else ""))
@@ -284,6 +305,11 @@ class Material:
         if "sheen" in layers:
             notes.append(f"sheen {_hex(_tint(self.sheen_color))} roughness {self.sheen_roughness:g}")
             notes += self._drawn("sheen_color_texture", "its sheen coloured by {}")
+        if "iridescence" in layers:
+            notes.append(f"iridescence {self.iridescence:g} in a film {self.iridescence_thickness:g}nm thick of ior "
+                         f"{self.iridescence_ior:g}")
+            notes += self._drawn("iridescence_texture", "its film where {} is white")
+            notes += self._drawn("iridescence_thickness_texture", "its film thick as {} is white")
         return notes
 
     def _drawn(self, name: str, said: str) -> list[str]:
@@ -360,13 +386,17 @@ _READ = {
     "emissive_strength": lambda name, times: _brightness(name, times, "times its colour"),
     **dict.fromkeys(("color_texture", "emissive_texture", "roughness_texture", "metallic_texture", "relief",
                      "normal_texture", "clearcoat_texture", "clearcoat_roughness_texture", "clearcoat_normal_texture",
-                     "transmission_texture", "anisotropy_texture", "sheen_color_texture"), _worn),
+                     "transmission_texture", "anisotropy_texture", "sheen_color_texture", "iridescence_texture",
+                     "iridescence_thickness_texture"), _worn),
     **dict.fromkeys(("metallic", "roughness", "specular", "clearcoat", "clearcoat_roughness", "transmission",
-                     "diffuse_transmission", "anisotropy", "sheen_roughness", "alpha_cutoff"), _share),
+                     "diffuse_transmission", "anisotropy", "sheen_roughness", "iridescence", "alpha_cutoff"), _share),
     **dict.fromkeys(("relief_depth", "relief_shoulder"), lambda _, units: float(units)),
     **dict.fromkeys(("unlit", "double_sided"), lambda _, said: bool(said)),
     "alpha_mode": _alpha_mode,
-    "ior": lambda name, ior: number(name, ior, "an index of refraction, 1 or more", least=1.0),
+    **dict.fromkeys(("ior", "iridescence_ior"),
+                    lambda name, ior: number(name, ior, "an index of refraction, 1 or more", least=1.0)),
+    "iridescence_thickness": lambda name, thick: number(name, thick, "a number of nanometres, 0 or more", least=0.0),
+    "dispersion": lambda name, split: number(name, split, "20 over the Abbe number of a glass, 0 or more", least=0.0),
     "thickness": lambda name, units: number(name, units, "a number of units, 0 or more", least=0.0),
     "attenuation_distance": _attenuation,
     "anisotropy_rotation": angles.read,
@@ -417,12 +447,18 @@ class MaterialThing(SceneThing, Material):
         thickness: Size
         attenuation_distance: Size
         attenuation_color: Shade
+        dispersion: Size
         anisotropy: Size
         anisotropy_rotation: Size
         anisotropy_texture: Any
         sheen_color: Shade
         sheen_roughness: Size
         sheen_color_texture: Any
+        iridescence: Size
+        iridescence_ior: Size
+        iridescence_thickness: Size
+        iridescence_texture: Any
+        iridescence_thickness_texture: Any
 
 
 def material(color: Tint = "white", *, color_texture: Drawn | None = None, emissive: Tint | None = None,
@@ -437,9 +473,12 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
              clearcoat_normal_texture: Drawn | None = None, transmission: Amount | None = None,
              transmission_texture: Drawn | None = None, diffuse_transmission: Amount = 0.0, thickness: Amount = 0.0,
              attenuation_distance: Amount = math.inf, attenuation_color: Tint = "white",
-             anisotropy: Amount | None = None, anisotropy_rotation: Amount | str = 0.0,
+             dispersion: Amount = 0.0, anisotropy: Amount | None = None, anisotropy_rotation: Amount | str = 0.0,
              anisotropy_texture: Drawn | None = None, sheen_color: Tint | None = None, sheen_roughness: Amount = 1.0,
-             sheen_color_texture: Drawn | None = None) -> MaterialThing:
+             sheen_color_texture: Drawn | None = None, iridescence: Amount | None = None,
+             iridescence_ior: Amount = 1.3, iridescence_thickness: Amount = 400.0,
+             iridescence_texture: Drawn | None = None,
+             iridescence_thickness_texture: Drawn | None = None) -> MaterialThing:
     """A material; every texture and ``relief`` take what :func:`texture` takes.
 
     ``relief`` is a drawing of heights and ``normal_texture`` one of the
@@ -472,7 +511,9 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
       ``thickness`` is how much of the body it goes through, in the units of
       the mesh, which bends it by the ``ior``; white light has become
       ``attenuation_color`` after ``attenuation_distance`` of the body, so a
-      body with no thickness colours nothing. ``diffuse_transmission`` lets the light
+      body with no thickness colours nothing. ``dispersion`` has such a body
+      bend blue further than red, by 20 over the Abbe number of its glass.
+      ``diffuse_transmission`` lets the light
       on its back out at its front in the surface's colour, with nothing seen
       through it, as paper does.
     - ``anisotropy`` draws the shine out along one direction, as on brushed
@@ -487,6 +528,12 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
       on velvet, spread as widely as ``sheen_roughness`` says, which is 1
       unless given, where glTF has 0. ``sheen_color_texture`` draws its
       colour, in place of ``sheen_color`` or multiplied with it.
+    - ``iridescence`` is a thin film over the surface, of an
+      ``iridescence_ior`` and as many nanometres thick as
+      ``iridescence_thickness`` says, whose colours turn with the angle:
+      soap, oil, heated steel. ``iridescence_texture`` draws where it is and
+      ``iridescence_thickness_texture`` how thick, white being the whole of
+      it.
     - ``specular``, ``specular_color`` and ``ior`` are how strongly and in
       what colour a surface that is not metal mirrors what it faces head on.
 
@@ -508,6 +555,8 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
         anisotropy = 0.0 if anisotropy_texture is None else 1.0
     if sheen_color is None:
         sheen_color = "black" if sheen_color_texture is None else "white"
+    if iridescence is None:
+        iridescence = 0.0 if iridescence_texture is None and iridescence_thickness_texture is None else 1.0
     return (MaterialThing if owners._place is owners.BODY else Material)(
         color=color, color_texture=color_texture, emissive=emissive, emissive_strength=emissive_strength,
         emissive_texture=emissive_texture, metallic=metallic, roughness=roughness,
@@ -518,9 +567,11 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
         clearcoat_texture=clearcoat_texture, clearcoat_roughness_texture=clearcoat_roughness_texture,
         clearcoat_normal_texture=clearcoat_normal_texture, transmission=transmission,
         transmission_texture=transmission_texture, diffuse_transmission=diffuse_transmission, thickness=thickness,
-        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, anisotropy=anisotropy,
+        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, dispersion=dispersion, anisotropy=anisotropy,
         anisotropy_rotation=anisotropy_rotation, anisotropy_texture=anisotropy_texture, sheen_color=sheen_color,
-        sheen_roughness=sheen_roughness, sheen_color_texture=sheen_color_texture)
+        sheen_roughness=sheen_roughness, sheen_color_texture=sheen_color_texture,
+        iridescence=iridescence, iridescence_ior=iridescence_ior, iridescence_thickness=iridescence_thickness,
+        iridescence_texture=iridescence_texture, iridescence_thickness_texture=iridescence_thickness_texture)
 
 
 def _tint(color) -> Vector:
