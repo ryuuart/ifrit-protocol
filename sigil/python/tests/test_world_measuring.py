@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from sigil import Session, sketch, use_frame
+from sigil import Graphics, Session, sketch, use_frame
 from sigil.elements import box
 from sigil.signals import computed, each, signal, when
 from sigil.world import camera, cuboid, group, instances, material, plane, quaternion, scene, sphere, torus
@@ -336,6 +336,128 @@ def test_a_scene_that_shows_nothing_refuses_to_say_where():
     assert asked
 
 
+# -- what a ray meets --------------------------------------------------------------
+
+
+def test_a_ray_answers_the_bodies_it_meets_the_nearest_first_and_passes_over_what_is_not_shown():
+    asked = []
+
+    def page():
+        shown = signal(True)
+        far = sphere(1, position=(0, 0, -6), key="far")
+        near_by = sphere(1, key="near")
+        block = cuboid(1, 1, 1, key="between")
+        between = group(block, position=(0, 0, -3))
+        stage = scene(far, near_by, computed(lambda: between if shown() else None), camera((0, 0, 5)), width=64, height=64)
+
+        def keys(*ray):
+            return [met.body.key for met in stage.raycast(*ray)]
+
+        @use_frame
+        def ask(frame):
+            met = stage.raycast((0, 0, 5), (0, 0, -1))
+            assert [each.body for each in met] == [near_by, block, far] and met[0].point == near((0, 0, 1))
+            assert (met[0].distance, met[0].normal, met[0].instance) == (near(4), near((0, 0, 1)), None)
+            assert keys(32, 32) == keys((0, 0, 5), (0, 0, -2)) == ["near", "between", "far"]
+            assert keys(*stage.ray(32, 32)) == ["near", "between", "far"]
+            near_by.position.x = 3
+            assert keys(32, 32) == ["between", "far"]
+            shown.set(False)
+            assert keys(32, 32) == ["far"]
+            far.scale = 0
+            assert keys(32, 32) == [] == keys((0, 0, 5), (0, 0, 1))
+            asked.append(True)
+
+        return box(stage)
+
+    standing(page)
+    assert asked
+
+
+def test_a_ray_names_which_of_many_it_meets_and_a_material_seen_from_both_sides_is_met_on_its_back():
+    asked = []
+
+    def page():
+        many = instances(sphere(0.5), [(-2, 0, 0), (0, 0, -4), (0, 0, 0)])
+        sheet = plane(4, 4, position=(0, 0, -9), rotation=(0, math.pi, 0), material=material("red"))
+        stage = scene(many, sheet)
+
+        @use_frame
+        def ask(frame):
+            met = stage.raycast((0, 0, 5), (0, 0, -1))
+            assert [(each.body, each.instance) for each in met] == [(many, 2), (many, 1)]
+            sheet.material.double_sided = True
+            back = stage.raycast((0, 0, 5), (0, 0, -1))[-1]
+            assert back.body is sheet and back.instance is None and back.normal == near((0, 0, 1))
+            sheet.material.double_sided = False
+            assert len(stage.raycast((0, 0, 5), (0, 0, -1))) == 2
+            asked.append(True)
+
+        return stage
+
+    standing(page).frame().render("device")
+    assert asked
+
+
+def test_at_a_point_of_the_page_only_what_the_scene_shows_there_is_met():
+    asked = []
+
+    def page():
+        wall = plane(50, 50)
+        stage = scene(wall, camera((0, 0, 5)), position="absolute", left=20, top=10, width=20, height=20, rotate=0.5)
+        hidden = scene(plane(50, 50), width=20, height=20)
+
+        @use_frame
+        def ask(frame):
+            met = stage.raycast(30, 20)
+            assert met[0].body is wall and met[0].point == near((0, 0, 0))
+            assert [len(stage.raycast(*point)) for point in ((21, 11), (30, 9), (60, 60), (31, 29.5))] == [0, 1, 0, 1]
+            stage.camera = None
+            wall.position.z = 4.95
+            # It is nearer than the camera shows anything, and is there all the same.
+            assert stage.raycast(30, 20) == [] and len(stage.raycast((0, 0, 5), (0, 0, -1))) == 1
+            assert len(hidden.raycast(10, 10)) == 1
+            hidden.display = "none"
+            assert hidden.raycast(10, 10) == []
+            hidden.display = "block"
+            hidden.scale = 0
+            assert hidden.raycast(10, 10) == []
+            for wrong in ((1, (0, 0, 1)), ((0, 0, 5), 2)):
+                with pytest.raises(TypeError, match=r"a point of the page, raycast\(x, y\), or a ray"):
+                    stage.raycast(*wrong)
+            with pytest.raises(ValueError, match="goes some way"):
+                stage.raycast((0, 0, 5), (0, 0, 0))
+            asked.append(True)
+
+        assert stage.raycast(1, 1) == []
+        with pytest.raises(ValueError, match="'raycast' is asked of .*stands nowhere on the frame"):
+            stage.raycast((0, 0, 0), (0, 0, 1))
+        return box(stage, hidden)
+
+    standing(page)
+    assert asked
+
+
+def test_a_question_before_the_first_picture_leaves_a_material_its_drawings(needs_device):
+    def page(asks):
+        drawing = Graphics(8, 8)
+        drawing.no_stroke()
+        drawing.fill("lime")
+        drawing.rect(0, 0, 8, 8)
+        wall = plane(9, 9, material=material("white", color_texture=drawing, unlit=True))
+        stage = scene(wall)
+
+        @use_frame
+        def ask(frame):
+            if asks:
+                assert stage.raycast(32, 32)[0].body is wall
+
+        return stage
+
+    asked, unasked = (bytes(standing(lambda: page(asks)).frame().render("device").rgba8()) for asks in (True, False))
+    assert asked == unasked and asked[:4] == bytes((0, 255, 0, 255))
+
+
 # -- after anything happened -------------------------------------------------------
 
 NAMES = ("ball", "box", "sheet", "ring", "dots")
@@ -362,6 +484,7 @@ def answers(stage, things):
             told[name] = "nowhere" if "stands in no scene" in str(problem) else str(problem)
     told["seen"] = stage.project((0.4, -0.3, 0.5))
     told["under"] = stage.ray(20, 30)
+    told["met"] = [(met.body.key, *met[:3], met.instance) for y in range(4, 64, 14) for met in stage.raycast(24, y)]
     return told
 
 

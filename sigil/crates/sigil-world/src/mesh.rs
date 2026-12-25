@@ -1,7 +1,9 @@
 //! The shapes of a scene as the points and triangles that are drawn of them.
 
+use std::borrow::Cow;
+
 use bevy::asset::RenderAssetUsages;
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 
 use crate::scene;
@@ -32,6 +34,38 @@ pub(crate) fn radius(mesh: &scene::Mesh) -> f32 {
             .fold(0.0, f32::max)
             .sqrt(),
     }
+}
+
+/// The triangles of a shape: its points, the way the surface faces at each,
+/// and three indices a triangle. Lists a scene was given are read where they
+/// are.
+pub(crate) struct Triangles<'mesh> {
+    pub(crate) positions: Cow<'mesh, [[f32; 3]]>,
+    pub(crate) normals: Cow<'mesh, [[f32; 3]]>,
+    pub(crate) indices: Cow<'mesh, [u32]>,
+}
+
+/// The very triangles that are drawn of a shape.
+pub(crate) fn triangles(mesh: &scene::Mesh) -> Triangles<'_> {
+    if let scene::Mesh::Triangles { positions, normals, indices, .. } = mesh {
+        return Triangles {
+            positions: Cow::Borrowed(positions),
+            normals: Cow::Borrowed(normals),
+            indices: Cow::Borrowed(indices),
+        };
+    }
+    let mut built = unoriented(mesh);
+    let mut points = |attribute| match built.remove_attribute(attribute) {
+        Some(VertexAttributeValues::Float32x3(points)) => points,
+        _ => unreachable!("a shape is built with three numbers a point"),
+    };
+    let (positions, normals) = (points(Mesh::ATTRIBUTE_POSITION), points(Mesh::ATTRIBUTE_NORMAL));
+    let indices = match built.remove_indices() {
+        Some(Indices::U32(indices)) => indices,
+        Some(Indices::U16(indices)) => indices.into_iter().map(u32::from).collect(),
+        None => (0..positions.len() as u32).collect(),
+    };
+    Triangles { positions: positions.into(), normals: normals.into(), indices: indices.into() }
 }
 
 /// A shape as the renderer draws it, which knows nothing of how a texture

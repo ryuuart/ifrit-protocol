@@ -89,7 +89,9 @@ scene is shared with the world, not copied, so it is readied once a frame,
 after the writes.
 
 What is asked of a `KeptScene` is one call a question: `to_global` and `to_local`
-take a number and a point, and `project` and `ray` a point and the size of the frame.
+take a number and a point, and `project` and `ray` a point and the size of the frame,
+and `raycast` and `raycast_from` answer all that is met in the one call, each as a tuple
+with the body's number.
 
 A picture tells the compositor whether it has changed, so that one that
 has not is not rasterised again. A `Picture` counts every time it is

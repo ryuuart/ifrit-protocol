@@ -7,7 +7,7 @@ use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
-use sigil_world::{Body, MaterialId, NodeId, Placing, Property, Rotation, Thing};
+use sigil_world::{Body, Intersection, MaterialId, NodeId, Placing, Property, Ray, Rotation, Thing};
 
 use super::{read_camera, read_light, read_material, read_mesh, read_places, read_setting};
 use crate::convert::rows;
@@ -191,6 +191,28 @@ impl KeptScene {
         let ray = held(&self.inner).ray([x, y], [width, height]).map_err(refused)?;
         Ok((ray.origin, ray.direction))
     }
+
+    /// The bodies a ray meets, the nearest first, each where it is met first:
+    /// `(distance, point, normal, body, instance)`, the last `None` for a body
+    /// with no instances, which is met once for each of its places otherwise.
+    fn raycast(&self, origin: [f32; 3], direction: [f32; 3]) -> PyResult<Vec<Met>> {
+        held(&self.inner).raycast(&Ray { origin, direction }).map(met).map_err(refused)
+    }
+
+    /// The bodies at a point of a frame of `width` by `height`, seen or behind
+    /// another, as `raycast` answers those on the ray through it, without what
+    /// the camera shows nothing of.
+    fn raycast_from(&self, x: f32, y: f32, width: f32, height: f32) -> PyResult<Vec<Met>> {
+        held(&self.inner).raycast_from([x, y], [width, height]).map(met).map_err(refused)
+    }
+}
+
+/// How far off a body is met, where, which way it faces there, which it is,
+/// and at which of its places.
+type Met = (f32, [f32; 3], [f32; 3], u64, Option<usize>);
+
+fn met(found: Vec<Intersection>) -> Vec<Met> {
+    found.into_iter().map(|met| (met.distance, met.point, met.normal, met.body.into(), met.instance)).collect()
 }
 
 fn numbers<Name: Into<u64>>(names: Vec<Name>) -> Vec<u64> {

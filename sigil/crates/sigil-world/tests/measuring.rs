@@ -4,13 +4,17 @@
 
 mod common;
 
+use std::cell::Cell;
+use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
 
 use common::histories::{Look, Said, Told, at, ball, happen, lamp, mount, thing};
-use common::{Opened, SIZE, middle, unlit};
+use common::{Opened, SIZE, middle, pixel, unlit};
 use fastrand::Rng;
 use sigil_core::Color;
-use sigil_world::{Camera, Error, KeptScene, NodeId, Placing, Projected, Ray, Rotation};
+use sigil_world::{
+    Camera, Error, Instances, Intersection, KeptScene, Material, Mesh, NodeId, Place, Placing, Projected, Ray, Rotation, Setting, Tonemap,
+};
 
 fn turned(position: [f32; 3], turns: [f64; 3], scale: [f32; 3]) -> Placing {
     Placing { position, rotation: Rotation::Turns(turns), scale }
@@ -136,6 +140,172 @@ fn a_point_is_seen_on_the_pixels_where_a_body_there_is_drawn() {
     }
 }
 
+/// A body to mount in a material of its own, seen from both sides or one.
+fn painted(mesh: Mesh, color: Color, double_sided: bool, instances: Option<Instances>) -> Said {
+    thing(Look { mesh, material: Material { double_sided, ..unlit(color) }, instances })
+}
+
+fn sheet() -> Mesh {
+    Mesh::Rectangle { width: 2.0, height: 2.0 }
+}
+
+/// Straight along z from a point.
+fn along_z(x: f32, y: f32, z: f32) -> Ray {
+    Ray { origin: [x, y, z], direction: [0.0, 0.0, -1.0] }
+}
+
+#[test]
+fn a_ray_meets_bodies_the_nearest_first_each_once_where_it_is_met_first() {
+    let mut scene = KeptScene::new();
+    let named = mount(&mut scene, None, vec![thing(ball(1.0, Color::WHITE)); 3]);
+    let _ = scene.place(&[(named[0], at([0.0, 0.0, -9.0])), (named[1], at([0.3, 0.0, 0.0])), (named[2], at([5.0, 0.0, 0.0]))]).unwrap();
+    let met = scene.raycast(&along_z(0.3, 0.0, 5.0)).unwrap();
+    assert_eq!(met.iter().map(|met| met.body).collect::<Vec<_>>(), [named[1], named[0]]);
+    near([met[0].distance, 0.0, 0.0], [4.0, 0.0, 0.0]);
+    near(met[0].point, [0.3, 0.0, 1.0]);
+    near(met[0].normal, [0.0, 0.0, 1.0]);
+    assert_eq!(met[0].instance, None);
+    // Nothing is met beside them, past where the ray starts, or by a ray that starts within one, whose back is not seen.
+    assert_eq!(scene.raycast(&along_z(0.0, 3.0, 5.0)).unwrap(), []);
+    assert_eq!(scene.raycast(&along_z(0.0, 0.0, -20.0)).unwrap(), []);
+    assert_eq!(scene.raycast(&along_z(0.3, 0.0, 0.0)).unwrap().len(), 1);
+    // How long the way was given says nothing of how far off a body is.
+    let long = Ray { origin: [0.3, 0.0, 5.0], direction: [0.0, 0.0, -20.0] };
+    assert_eq!(scene.raycast(&long).unwrap(), met);
+    let nowhere = Ray { origin: [0.0; 3], direction: [0.0; 3] };
+    assert!(scene.raycast(&nowhere).unwrap_err().to_string().contains("goes some way"));
+}
+
+#[test]
+fn a_ray_passes_over_what_is_not_seen_from_where_it_starts() {
+    let mut scene = KeptScene::new();
+    let single = mount(&mut scene, None, vec![Said::Group(vec![painted(sheet(), Color::WHITE, false, None)])]);
+    let double = mount(&mut scene, None, vec![painted(sheet(), Color::WHITE, true, None)])[0];
+    let _ = scene.place(&[(double, at([0.0, 0.0, -3.0]))]).unwrap();
+    let from_behind = Ray { origin: [0.1, 0.2, -9.0], direction: [0.0, 0.0, 1.0] };
+    let met = scene.raycast(&from_behind).unwrap();
+    assert_eq!(met.iter().map(|met| met.body).collect::<Vec<_>>(), [double]);
+    // The side that is met is the one the way it faces is told of.
+    near(met[0].normal, [0.0, 0.0, -1.0]);
+    let bodies = |scene: &KeptScene| scene.raycast(&along_z(0.1, 0.2, 5.0)).unwrap().iter().map(|met| met.body).collect::<Vec<_>>();
+    assert_eq!(bodies(&scene), [single[1], double]);
+    // One that is flattened is not there, and one that was let go is no more.
+    let _ = scene.place(&[(single[0], turned([0.0; 3], [0.0; 3], [1.0, 0.0, 1.0]))]).unwrap();
+    assert_eq!(bodies(&scene), [double]);
+    scene.release(&[double]).unwrap();
+    assert_eq!(bodies(&scene), []);
+}
+
+#[test]
+fn a_ray_names_the_place_at_which_it_meets_one_of_many() {
+    let mut scene = KeptScene::new();
+    let place = |x: f32, z: f32| Place { translation: [x, 0.0, z], rotation: [0.0, 0.0, 0.0, 1.0], scale: [0.5; 3] };
+    let many = Instances::new(vec![place(-3.0, 0.0), place(0.0, -4.0), place(0.0, 0.0)], None).unwrap();
+    let named = mount(&mut scene, None, vec![Said::Group(vec![thing(Look { instances: Some(many), ..ball(1.0, Color::WHITE) })])]);
+    let _ = scene.place(&[(named[0], turned([1.0, 0.0, 0.0], [0.0; 3], [2.0; 3]))]).unwrap();
+    let met = scene.raycast(&along_z(1.0, 0.0, 10.0)).unwrap();
+    assert_eq!(met.iter().map(|met| (met.body, met.instance)).collect::<Vec<_>>(), [(named[1], Some(2)), (named[1], Some(1))]);
+    near([met[0].distance, met[1].distance, 0.0], [9.0, 17.0, 0.0]);
+}
+
+#[test]
+fn the_way_a_leaning_surface_faces_stays_square_to_it_under_an_uneven_scale() {
+    let mut scene = KeptScene::new();
+    let sheet = mount(&mut scene, None, vec![Said::Group(vec![painted(sheet(), Color::WHITE, false, None)])]);
+    // A sheet that leans back by an eighth of a turn, drawn out to twice its depth, rises 1 for every 2 it goes back.
+    let _ = scene.place(&[(sheet[1], turned([0.0; 3], [-FRAC_PI_2 / 2.0, 0.0, 0.0], [1.0; 3]))]).unwrap();
+    let _ = scene.place(&[(sheet[0], turned([0.0; 3], [0.0; 3], [1.0, 1.0, 2.0]))]).unwrap();
+    let met = scene.raycast(&along_z(0.0, 0.0, 5.0)).unwrap();
+    near(met[0].normal, [0.0, 2.0 / 5.0_f32.sqrt(), 1.0 / 5.0_f32.sqrt()]);
+}
+
+#[test]
+fn a_ray_between_two_triangles_or_through_a_corner_meets_the_surface() {
+    let mut scene = KeptScene::new();
+    let _ = mount(&mut scene, None, vec![painted(sheet(), Color::WHITE, false, None)]);
+    let camera = Camera { position: [0.37, -0.21, 7.3], target: [0.37, -0.21, 0.0], ..Camera::default() };
+    let _ = mount(&mut scene, None, vec![Said::Camera(camera)]);
+    for step in 0..=1000 {
+        let across = step as f32 / 500.0 - 1.0;
+        // Both ways across the sheet, one of which is the side its two triangles share, and its corners.
+        for point in [[across, across, 0.0], [across, -across, 0.0]] {
+            let seen = scene.project(point, [900.0, 700.0]).unwrap().at;
+            let edge = step == 0 || step == 1000;
+            assert!(edge || scene.raycast_from(seen, [900.0, 700.0]).unwrap().len() == 1, "missed at {point:?}");
+            let straight = scene.raycast(&along_z(point[0], point[1], 3.0)).unwrap();
+            assert_eq!(straight.len(), 1, "missed at {point:?}");
+        }
+    }
+}
+
+#[test]
+fn what_is_met_at_each_pixel_is_what_is_drawn_there() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let colors = [Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 1.0, 0.0), Color::rgb(0.0, 0.0, 1.0), Color::rgb(1.0, 1.0, 0.0),
+        Color::rgb(0.0, 1.0, 1.0), Color::rgb(1.0, 0.0, 1.0)];
+    let place = |x: f32| Place { translation: [x, 0.3, 0.0], rotation: [0.2, 0.0, 0.3, 1.0], scale: [1.0, 1.6, 0.7] };
+    let many = Instances::new(vec![place(-0.8), place(0.6)], None).unwrap();
+    let point = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.3], [0.0, 1.0, -0.2]];
+    let triangle = Mesh::Triangles {
+        positions: point.into(),
+        normals: [[0.0, 0.0, 1.0]; 3].into(),
+        uvs: [[0.0; 2]; 3].into(),
+        indices: [0, 1, 2].into(),
+    };
+    let mut met_at = [0; 6];
+    for seed in 0..24 {
+        let mut chance = Rng::with_seed(seed);
+        let [red, green, blue, yellow, cyan, pink] = colors;
+        let bodies = vec![
+            painted(Mesh::Sphere { radius: 0.7 }, red, false, None),
+            painted(Mesh::Box { size: [1.4, 0.5, 0.9], radius: 0.1 }, green, false, Some(many.clone())),
+            painted(sheet(), blue, false, None),
+            painted(triangle.clone(), yellow, true, None),
+            painted(Mesh::Torus { minor: 0.2, major: 0.8 }, cyan, false, None),
+            painted(Mesh::Cylinder { radius: 0.4, height: 1.1 }, pink, true, None),
+        ];
+        let mut scene = KeptScene::new();
+        scene.set_setting(Setting { background: Color::BLACK, tonemap: Tonemap::None, ..Setting::default() }).unwrap();
+        // Of every other scene the camera is so near that some of it is cut off, and of one in three it has no perspective.
+        let camera = Camera {
+            position: [0.5, 0.8, 4.0],
+            near: if seed % 2 == 0 { 0.1 } else { 3.6 },
+            far: 4.6,
+            fov: 1.0,
+            orthographic: (seed % 3 == 0).then_some(4.0),
+            ..Camera::default()
+        };
+        let named = mount(&mut scene, None, vec![Said::Group(bodies), Said::Camera(camera)]);
+        let mut part = |most: f32| (2.0 * chance.f32() - 1.0) * most;
+        let mut places = vec![(named[0], turned([0.0; 3], [part(0.4).into(), part(0.4).into(), 0.0], [1.2, 0.8, 1.0]))];
+        for (index, body) in named[1..7].iter().enumerate() {
+            // Some are mirrored.
+            let side = if part(1.0) > 0.0 && index != 0 { -1.0 } else { 1.0 };
+            let turns = [part(3.0).into(), part(3.0).into(), part(3.0).into()];
+            places.push((*body, turned([part(1.1), part(1.1), part(1.1)], turns, [side, 1.0, 1.0])));
+        }
+        let _ = scene.place(&places).unwrap();
+        let frame = world.render_kept(&mut scene).unwrap();
+        let mut differs = 0;
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let shown = pixel(&frame, x, y);
+                let met = scene.raycast_from([x as f32 + 0.5, y as f32 + 0.5], [SIZE as f32; 2]).unwrap();
+                let body = met.first().map(|met| named[1..7].iter().position(|body| *body == met.body).unwrap());
+                let want = body.map_or(Color::BLACK, |body| colors[body]);
+                body.into_iter().for_each(|body| met_at[body] += 1);
+                // Where two meet a pixel is part of each, and is neither's colour.
+                let whole = shown[..3].iter().all(|part| *part < 8 || *part > 247);
+                let same = common::near(shown, [want.r, want.g, want.b, 1.0].map(|part| (part * 255.0) as u8));
+                differs += u32::from(whole && !same);
+            }
+        }
+        assert!(differs < 10, "scene {seed} is met otherwise than it is drawn at {differs} pixels");
+    }
+    assert!(met_at.iter().all(|met| *met > 500), "each is met somewhere: {met_at:?}");
+}
+
 /// Has anything happen to scenes, and compares what each answers with what
 /// one made afresh of the same things does, by the names in both.
 fn over_histories(compare: impl Fn(&mut Rng, &KeptScene, &KeptScene, &[(NodeId, NodeId)], &Told)) {
@@ -180,4 +350,23 @@ fn after_any_history_a_point_is_seen_where_a_scene_made_afresh_shows_it() {
         assert_eq!(scene.project(point, size), afresh.project(point, size));
         assert_eq!(scene.ray(at, size), afresh.ray(at, size));
     });
+}
+
+#[test]
+fn after_any_history_a_ray_meets_what_it_meets_in_a_scene_made_afresh() {
+    let met = Cell::new(0);
+    over_histories(|chance, scene, afresh, pairs, _| {
+        let names: HashMap<NodeId, NodeId> = pairs.iter().copied().collect();
+        for _ in 0..4 {
+            let mut point = || [0.0; 3].map(|_: f32| 3.0 * chance.f32() - 1.5);
+            let (start, end) = (point(), point());
+            let ray = Ray { origin: start.map(|part| part * 3.0), direction: [0, 1, 2].map(|axis| end[axis] - 3.0 * start[axis]) };
+            let here = scene.raycast(&ray).unwrap();
+            met.set(met.get() + here.len());
+            let there: Vec<_> = here.iter().map(|met| Intersection { body: names[&met.body], ..*met }).collect();
+            assert_eq!(there, afresh.raycast(&ray).unwrap());
+            assert_eq!(scene.raycast_from([30.0, 20.0], [90.0, 60.0]).unwrap().len(), afresh.raycast_from([30.0, 20.0], [90.0, 60.0]).unwrap().len());
+        }
+    });
+    assert!(met.get() > 100, "the rays met {}", met.get());
 }

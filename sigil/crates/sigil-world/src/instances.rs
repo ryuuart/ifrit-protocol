@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use bevy::math::{Quat, Vec3};
+use bevy::transform::components::Transform;
 use sigil_core::{Color, Error, Result};
 
 /// Where one of many bodies stands, in the coordinates of the object they
@@ -12,6 +14,16 @@ pub struct Place {
     /// A rotation as a quaternion: x, y, z, w.
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
+}
+
+impl Place {
+    pub(crate) fn transform(&self) -> Transform {
+        Transform {
+            translation: Vec3::from(self.translation),
+            rotation: Quat::from_array(self.rotation).normalize(),
+            scale: Vec3::from(self.scale),
+        }
+    }
 }
 
 /// The places an object's body is drawn at, and what colours it there.

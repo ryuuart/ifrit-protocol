@@ -349,6 +349,8 @@ class Stage:
         self._unworn: list[int] = []
         self._unstood: list[int] = []
         self._changed: dict[_Standing, None] = {}
+        # Each thing by its number there.
+        self._numbered: dict[int, SceneThing] = {}
         # What the scene states, as it was given, settled, and as the engine has it.
         self._stated: dict[str, Any] | None = None
         self._setting: dict[str, Any] = settled({})
@@ -399,6 +401,7 @@ class Stage:
             self._aside.close()
         self._told.clear()
         self._changed.clear()
+        self._numbered.clear()
         if self._owner is not None:
             self._owner.work.shows.pop(self, None)
 
@@ -440,6 +443,7 @@ class Stage:
             self._unstood.append(standing.number)
         for each in [standing, *(() if standing.holds is None else self._every(standing.holds))]:
             self._changed.pop(each, None)
+            self._numbered.pop(each.number, None)
         standing.close()
         self._settled = False
 
@@ -510,9 +514,8 @@ class Stage:
         """
         self._keep_up()
         others = not self._settled
-        if not (others or self._changed or self._unstood):
+        if not (self._put_on() or others or self._changed or self._unstood):
             return
-        self._put_on()
         self._write_things()
         if others:
             self._look()
@@ -527,15 +530,32 @@ class Stage:
             raise ValueError(self._blind)
         return self._kept
 
-    def _put_on(self) -> None:
-        """Adds the materials that are new, for what wears them to stand, and leaves them to be written."""
+    def thing(self, number: int) -> SceneThing:
+        """What goes by a number in the scene as the engine keeps it."""
+        return self._numbered[number]
+
+    def _put_on(self) -> bool:
+        """Has the engine hold what is asked of the materials, and says whether any was another.
+
+        Those that are new are added, without their drawings, for what wears
+        them to stand, and those that are seen from both sides now or no
+        more are written so. All else of them is left for the next picture.
+        """
+        wearing = Wearing(None)
         added = [worn for worn in self._repainted if worn.number is None]
+        turned = [worn for worn in self._repainted if worn.lowered is not None
+                  and worn.lowered["double_sided"] != worn.present.double_sided]
+        for worn in added:
+            worn.lowered = wearing.material(_bare(worn.present))
+        for worn in turned:
+            worn.lowered = {**worn.lowered, "double_sided": worn.present.double_sided}
         if added:
-            wearing = Wearing(None)
-            numbers = self._one_by_one(self._kept.add_materials,
-                                       [(worn.material, wearing.material(_bare(worn.present))) for worn in added])
+            numbers = self._one_by_one(self._kept.add_materials, [(worn.material, worn.lowered) for worn in added])
             for worn, number in zip(added, numbers):
                 worn.number = number
+        if turned:
+            self._one_by_one(self._kept.set_materials, [(worn.material, (worn.number, worn.lowered)) for worn in turned])
+        return bool(added or turned)
 
     def _wants(self, time: float) -> bool:
         """Whether a picture now would be another than the last: something changed, or a drawing worn in it may have."""
@@ -676,6 +696,8 @@ class Stage:
                                        [(standing.thing, self._mounted(standing)) for standing in come])
             for standing, number in zip(come, numbers):
                 standing.number = number
+                if number is not None:
+                    self._numbered[number] = standing.thing
                 # A thing comes with every other word than where it is, and at rest in what holds it.
                 standing.changed = {"position"} if standing.lowered is None and tuple(
                     standing.present[word] for word in _PLACED) != _AT_REST else set()

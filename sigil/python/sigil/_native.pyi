@@ -1222,6 +1222,7 @@ class Instances:
 
 _Mesh = tuple[Any, ...]
 _KeptBody = tuple[_Mesh, int, Instances | None]
+_Met = tuple[float, list[float], list[float], int, int | None]
 _KeptThing = _KeptBody | tuple[Literal["light", "camera"], dict[str, Any]] | list["_KeptThing"]
 
 @final
@@ -1319,6 +1320,18 @@ class KeptScene:
     def ray(self, x: float, y: float, width: float, height: float) -> tuple[list[float], list[float]]:
         """The ray through a point of a frame of `width` by `height`, as where it
         starts and which way it goes, one unit long: all that may be seen there.
+        """
+
+    def raycast(self, origin: Sequence[float], direction: Sequence[float]) -> list[_Met]:
+        """The bodies a ray meets, the nearest first, each where it is met first:
+        `(distance, point, normal, body, instance)`, the last `None` for a body
+        with no instances, which is met once for each of its places otherwise.
+        """
+
+    def raycast_from(self, x: float, y: float, width: float, height: float) -> list[_Met]:
+        """The bodies at a point of a frame of `width` by `height`, seen or behind
+        another, as `raycast` answers those on the ray through it, without what
+        the camera shows nothing of.
         """
 
 @final

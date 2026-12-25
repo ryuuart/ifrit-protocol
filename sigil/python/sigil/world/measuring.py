@@ -8,13 +8,14 @@ to the ray of space that is seen there.
 
 from __future__ import annotations
 
+import numbers
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from sigil import _native
 from sigil._checked import Vector
 from sigil._length import number
 from sigil.elements import measuring
+from sigil.signals import owner as owners
 from .thing import Vector3
 from .thing import point as a_point
 
@@ -23,8 +24,10 @@ if TYPE_CHECKING:
     from sigil.elements import Placed
     from sigil.elements.thing import Thing
     from sigil.geometry import Transform
+    from .objects import Body
+    from .stage import Stage
 
-__all__ = ["ANSWERS", "Projected", "Ray"]
+__all__ = ["ANSWERS", "Intersection", "Projected", "Ray"]
 
 
 class Projected(NamedTuple):
@@ -45,15 +48,28 @@ class Ray(NamedTuple):
     direction: Vector
 
 
-def _seen(scene: Thing, name: str) -> tuple[_native.KeptScene, Transform, Rectangle]:
-    """A scene as the engine keeps it with all that was written until now, how its element comes to the page, and the room
-    in that it is seen in."""
+class Intersection(NamedTuple):
+    """Where a ray meets a body, as ``scene.raycast(...)`` answers it."""
+
+    #: How far along the ray it is, in units of the scene.
+    distance: float
+    #: Where it is in the scene.
+    point: Vector
+    #: Which way the side that is met faces there, one unit long, as it is shaded.
+    normal: Vector
+    body: Body
+    #: Which of its places it is met at, counted from 0, where it is many of one body, and ``None`` otherwise.
+    instance: int | None
+
+
+def _seen(scene: Thing, name: str) -> tuple[Stage, Transform, Rectangle]:
+    """The stage of a scene, how its element comes to the page, and the room in that it is seen in."""
     placed: Placed = scene._where(name)
     stage, room = placed.element.kind._shows(placed)
     if room.width <= 0 or room.height <= 0:
         raise ValueError(f"'{name}' is asked of {scene!r}, which has no room on the page and shows nothing: give it, or what "
                          "holds it, a width and a height")
-    return stage.seen(), measuring.standing(placed), room
+    return stage, measuring.standing(placed), room
 
 
 def _within(scene: Thing, name: str, x: float, y: float, whole: Transform, room: Rectangle) -> tuple[float, float]:
@@ -73,8 +89,8 @@ def project(scene: Thing, point: Sequence[float] | Vector3) -> Projected:
     what is there. three.js has it as ``vector.project(camera)``, in a
     frame that goes from -1 to 1.
     """
-    kept, whole, room = _seen(scene, "project")
-    (x, y), in_front = kept.project(a_point(point), room.width, room.height)
+    stage, whole, room = _seen(scene, "project")
+    (x, y), in_front = stage.seen().project(a_point(point), room.width, room.height)
     return Projected(*whole.apply(room.x + x, room.y + y), in_front)
 
 
@@ -84,10 +100,40 @@ def ray(scene: Thing, x: float, y: float) -> Ray:
     It starts at the camera, or on the plane that is on where it has no
     perspective. three.js has it as ``raycaster.setFromCamera(point, camera)``.
     """
-    kept, whole, room = _seen(scene, "ray")
-    origin, direction = kept.ray(*_within(scene, "ray", x, y, whole, room), room.width, room.height)
+    stage, whole, room = _seen(scene, "ray")
+    origin, direction = stage.seen().ray(*_within(scene, "ray", x, y, whole, room), room.width, room.height)
     return Ray(tuple(origin), tuple(direction))
 
 
+def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Sequence[float] | Vector3, /) -> list[Intersection]:
+    """The bodies at a point ``x, y`` of the page, or those a ray meets, given as its ``origin`` and its ``direction``.
+
+    The nearest comes first, and a body comes once, where it is met first;
+    many of one body come once for each of their places that is met. At a
+    point of the page what the camera shows nothing of is passed over, and a
+    scene that is not seen there has none.
+    """
+    if isinstance(x, numbers.Real) and isinstance(y, numbers.Real):
+        placed: Placed | None = scene._standing()
+        if placed is None or measuring.flattened(placed) is not None or not measuring.displayed(placed):
+            return []
+        stage, room = placed.element.kind._shows(placed)
+        across, down = _within(scene, "raycast", x, y, measuring.standing(placed), room)
+        if not (0.0 <= across < room.width and 0.0 <= down < room.height):
+            return []
+        found = stage.seen().raycast_from(across, down, room.width, room.height)
+    elif isinstance(x, numbers.Real) or isinstance(y, numbers.Real):
+        raise TypeError(f"'raycast' takes a point of the page, raycast(x, y), or a ray, raycast(origin, direction), not {x!r} "
+                        f"and {y!r}")
+    else:
+        if owners._place is owners.BODY and scene._standing() is None:
+            scene._where("raycast")
+        stage = scene.content
+        stage.bring_up()
+        found = stage._kept.raycast(a_point(x), a_point(y))
+    return [Intersection(distance, tuple(point), tuple(normal), stage.thing(body), instance)
+            for distance, point, normal, body, instance in found]
+
+
 #: What a scene that is an element is asked, by name.
-ANSWERS: Mapping[str, Callable[..., Any]] = {"project": project, "ray": ray}
+ANSWERS: Mapping[str, Callable[..., Any]] = {"project": project, "ray": ray, "raycast": raycast}

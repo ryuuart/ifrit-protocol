@@ -16,7 +16,7 @@ use super::materials::{build_material, shade_from_behind};
 use super::textures::Worn;
 use super::view::color;
 use crate::scene;
-use crate::{Instances, Place};
+use crate::Instances;
 
 /// How a colour tells its material from the others: colours that a frame
 /// of a byte a channel shows alike are one.
@@ -92,7 +92,7 @@ impl Bodies {
             let shade = shades(index);
             let worn = || MeshMaterial3d(shade.map_or(body.material, |shade| &self.materials[&shade]).clone());
             let Some(entity) = self.entities.get(index) else {
-                let bundle = (Mesh3d(body.mesh.clone()), worn(), standing(place), ChildOf(body.object));
+                let bundle = (Mesh3d(body.mesh.clone()), worn(), place.transform(), ChildOf(body.object));
                 let entity = world.spawn(bundle).id();
                 shade_from_behind(world, entity, body.made_of);
                 self.entities.push(entity);
@@ -101,7 +101,7 @@ impl Bodies {
             };
             let mut entity = world.entity_mut(*entity);
             if let Some(mut transform) = entity.get_mut::<Transform>() {
-                transform.set_if_neq(standing(place));
+                transform.set_if_neq(place.transform());
             }
             if self.shades[index] != shade {
                 entity.insert(worn());
@@ -120,12 +120,4 @@ fn material(shade: Shade, body: &Within<'_>) -> Finish {
 
 fn shade(color: sigil_core::Color) -> Shade {
     [color.r, color.g, color.b, color.a].map(|part| (part.clamp(0.0, 1.0) * 255.0).round() as u8)
-}
-
-fn standing(place: &Place) -> Transform {
-    Transform {
-        translation: Vec3::from(place.translation),
-        rotation: Quat::from_array(place.rotation).normalize(),
-        scale: Vec3::from(place.scale),
-    }
 }

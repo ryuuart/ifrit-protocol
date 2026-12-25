@@ -24,8 +24,8 @@ from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, s
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop
 from sigil.world import (
-    Body, Group, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances, material,
-    point_light, scene, sphere,
+    Body, Group, Intersection, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances,
+    material, point_light, scene, sphere,
 )
 
 
@@ -350,6 +350,10 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     x, y, in_front = stage.project(ball.position)
     assert_type((x, y, in_front), tuple[float, float, bool])
     assert_type(stage.ray(x, y).direction, tuple[float, float, float])
+    assert_type(stage.raycast(x, y), list[Intersection])
+    assert_type(stage.raycast(*stage.ray(x, y))[0].body, Body)
+    assert_type(stage.raycast(ball.to_global(), (0, 0, -1))[0].instance, int | None)
+    stage.raycast(1, (0, 0, 1))  # pyright: ignore[reportCallIssue, reportArgumentType]
     stage.ray((x, y))  # pyright: ignore[reportCallIssue]
     stage.exposuer = 2  # pyright: ignore[reportAttributeAccessIssue]
     return box(stage, text("Beside it"))

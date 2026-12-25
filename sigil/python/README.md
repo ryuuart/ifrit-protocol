@@ -4330,6 +4330,52 @@ def labelled():
   behind it: an `origin`, where the camera is, and a `direction` one unit long. With a
   camera that has no perspective it starts on the plane the camera is on.
 
+What is there, on that ray or on any other, is the third question:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, text
+from sigil.signals import signal
+from sigil.world import cuboid, directional_light, scene, sphere, torus
+
+@sketch(size=(640, 360))
+def pointed():
+    bodies = [sphere(0.6, position=(-1.6, 0, 0), key="ball"), cuboid(1, 1, 1, key="block"),
+              torus(0.5, 0.2, position=(1.6, 0, 0), rotation=(1.2, 0, 0), key="ring")]
+    space = scene(*bodies, directional_light((-1, -1, -2), intensity=9000))
+    over = signal("Nothing")
+
+    @use_frame
+    def point(frame: Frame):
+        met = space.raycast(frame.pointer.x, frame.pointer.y) if frame.pointer.inside else []
+        for body in bodies:
+            body.material.color = "#e4002b" if met and met[0].body is body else "#c9c5ba"
+        over.set(f"{met[0].body.key}, {met[0].distance:.2f} off" if met else "Nothing")
+
+    return box(space, text(over, position="absolute", left=24, top=20), background="#f5f5f2")
+```
+
+- **`scene.raycast(x, y)`** is the bodies at a point of the page, those behind others
+  among them, the nearest first. **`scene.raycast(origin, direction)`** is those that a
+  ray from a point of the scene meets, which need not be a ray that is seen: what a
+  body is about to run into, or what it stands on. `scene.raycast(*scene.ray(x, y))` is
+  the first said as the second.
+- Each is an `Intersection`: `body`, `point`, where in the scene it is met, `distance`,
+  how far along the ray that is in units of the scene, `normal`, which way the side
+  that is met faces there, and `instance`, which of its places it is met at where it is
+  many of one body, counted from 0, and `None` otherwise. The surface at `point` lies
+  square to `normal`, so a ring turned that way lies on it.
+- **A body is met where it would be seen** from where the ray starts: on the triangles
+  that are drawn of it, on its front, and on its back where its material is
+  `double_sided`. It is met once, where it is met first, and many of one body once for
+  each of their places. What a material leaves out of the picture by its `alpha_mode`
+  or its alpha is met all the same.
+- **What is not shown is not met:** a body that a condition leaves out, or that a scale
+  of 0 flattens, and at a point of the page what is nearer than the camera's `near`. A
+  scene that is not on the page, not displayed or flattened there, and a point beside
+  the scene, answer an empty list. What of the page lies over the scene is not asked:
+  `page.elements_from_point(x, y)` says whether the scene is in front there.
+
 They answer in units of the page, as `frame.pointer` does and as `left` and `top` of
 what the outermost box holds do. In a box that stands elsewhere or is turned,
 `holder.to_local(x, y)` has them as that counts.
@@ -4361,7 +4407,11 @@ have for the same, where the scene is the page: three.js's `localToWorld` and
 `worldToLocal`, and `getWorldPosition` where no point is given. `project` is its
 `vector.project(camera)` and `ray` its `raycaster.setFromCamera(point, camera)`, which
 React Three Fiber's sketches use, but in the page's own units, where there a frame
-goes from -1 to 1 with y up.
+goes from -1 to 1 with y up. `raycast` is `raycaster.intersectObjects(scene.children)`
+and its answer the `intersection` of three.js, with its `distance`, `point` and
+`normal`, but that what is `object` there is `body` here, and `instanceId` is
+`instance`. three.js answers a body seen from both sides once for each side it is met
+on, and here it comes once.
 
 ## Solids: `sigil.solids`
 

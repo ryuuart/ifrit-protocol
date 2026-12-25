@@ -6,7 +6,7 @@ It is laid out, bordered, clipped and faded as any element is, and shows the
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, overload
 
 from sigil.elements import Element, Kind, following
 from sigil.elements import paint as painting
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from sigil.draw import Graphics
     from sigil.elements import Placed
     from sigil.elements._declared import Attribute
-    from .measuring import Projected, Ray
+    from .measuring import Intersection, Projected, Ray
     from .thing import Shade, Size, Vector3
 
     class SceneElement(Element):
@@ -53,6 +53,16 @@ if TYPE_CHECKING:
 
         def ray(self, x: float, y: float) -> Ray:
             """All of the scene that may be seen at a point of the page: its ``origin`` and its ``direction``."""
+            ...
+
+        @overload
+        def raycast(self, x: float, y: float, /) -> list[Intersection]:
+            """The bodies at a point of the page, seen or behind another, the nearest first."""
+            ...
+
+        @overload
+        def raycast(self, origin: Sequence[float] | Vector3, direction: Sequence[float] | Vector3, /) -> list[Intersection]:
+            """The bodies that a ray from a point of the scene meets, the nearest first."""
             ...
 
 __all__ = ["SCENE", "SceneElement", "standing"]

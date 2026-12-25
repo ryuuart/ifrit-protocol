@@ -15,6 +15,7 @@ mod changes;
 mod materials;
 mod measuring;
 mod node;
+mod raycast;
 mod sight;
 
 use materials::Paint;
@@ -22,6 +23,7 @@ use materials::Paint;
 pub(crate) use changes::Changes;
 pub(crate) use node::{Changed, Kind, Node};
 pub use node::{Body, MaterialId, NodeId, Property, Thing};
+pub use raycast::Intersection;
 
 /// Numbers for scenes and for the worlds that show them, no two alike.
 static NUMBERED: AtomicU64 = AtomicU64::new(1);

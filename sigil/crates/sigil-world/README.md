@@ -62,6 +62,7 @@ and a frame costs what was written since the one before.
 | `set_setting` | states the `Setting`: what surrounds the scene and how it is shown |
 | `to_global`, `to_local` | tell where a point of a body or a group is in the scene, and the way back |
 | `project`, `ray` | tell where a frame of a size shows a point of the scene, and what may be seen at a point of the frame, as a `Ray` |
+| `raycast`, `raycast_from` | tell the bodies a `Ray` meets, or those at a point of a frame, the nearest first, each as an `Intersection` |
 | `textures` | tells the textures the scene wears, each with how it is read |
 | `revision` | is a number that stays while the scene would be drawn as it was |
 
@@ -107,6 +108,11 @@ have no space of their own and refuse to be asked, and so does a thing that is
 flattened of the way back. What a frame shows where goes by the camera as it is now,
 not as the renderer last had it, and by the renderer's own matrices. `Projected`
 says besides whether the point is in front.
+
+A ray meets a body on the triangles that are drawn of it, on the side that would be
+seen, and so at each pixel of a frame what is met first is what is drawn there, but for
+what a material leaves out by its alpha. The whole scene is gone through for each
+question, and of a body the ray passes near every triangle.
 
 A kept scene holds nothing of the renderer's. `World::render_kept` makes what
 changed since that world last showed it; a scene that another world showed in
@@ -457,6 +463,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 ## Known limits
 
+- `KeptScene::raycast` tries every triangle of a body whose ball the ray goes through,
+  and builds the triangles of a shape with a name anew for each question. A mesh of a
+  million triangles asked every frame is slow: what is missing is a tree over the
+  triangles of a mesh, kept for as long as a body wears it. A test should then assert
+  that every answer equals that of going through them all.
 - A relief is lit, not displaced: its outline stays flat.
 - The shadows of a sun are shared out over the whole depth of the scene
   before the camera, so in a deep one those far off are coarser than those

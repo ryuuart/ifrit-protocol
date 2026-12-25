@@ -22,7 +22,7 @@ from . import paint as painting
 from . import transform as transforming
 from .placed import Placed
 
-__all__ = ["contains", "flattened", "from_point", "shape", "standing", "touch"]
+__all__ = ["contains", "displayed", "flattened", "from_point", "shape", "standing", "touch"]
 
 
 def standing(placed: Placed) -> Transform:
@@ -35,14 +35,14 @@ def standing(placed: Placed) -> Transform:
 
 def shape(placed: Placed) -> _native.Path:
     """An element's outline on the page, or a path with nothing in it where the element is not displayed."""
-    if not _displayed(placed):
+    if not displayed(placed):
         return _native.Path()
     return outlines.of(placed).transformed(standing(placed).coefficients)
 
 
 def contains(placed: Placed, x: float, y: float) -> bool:
     """Whether a point of the page is in an element's shape."""
-    if not _displayed(placed):
+    if not displayed(placed):
         return False
     point = _taken_back(standing(placed), x, y)
     return point is not None and _covers(placed, *point)
@@ -50,7 +50,7 @@ def contains(placed: Placed, x: float, y: float) -> bool:
 
 def touch(one: Placed, other: Placed) -> bool:
     """Whether the shapes of two elements of one page overlap."""
-    if one._tree is not other._tree or not (_displayed(one) and _displayed(other)):
+    if one._tree is not other._tree or not (displayed(one) and displayed(other)):
         return False
     # The boxes round them settle it for most pairs, and cost no path.
     if not _box(one).intersects(_box(other)):
@@ -113,7 +113,7 @@ def _around(placed: Placed) -> list[Placed]:
     return chain
 
 
-def _displayed(placed: Placed) -> bool:
+def displayed(placed: Placed) -> bool:
     """Whether an element is painted at all, which is so where neither it nor one round it is left out of the picture."""
     return all(map(painting.shown, _around(placed)))
 
