@@ -16,7 +16,6 @@ from __future__ import annotations
 import os
 import warnings
 from collections.abc import Iterable
-from difflib import get_close_matches
 from functools import partial
 from types import FunctionType, MethodType
 from typing import Any
@@ -27,7 +26,7 @@ from sigil import io
 from sigil import text as typesetting
 from sigil._checked import numbers
 from sigil.signals import owner as owners
-from . import border, covering, element as elements, flowing, following, measuring, shorthand, style, stylesheet, transition, variable
+from . import border, covering, element as elements, flowing, following, measuring, naming, shorthand, style, stylesheet, transition, variable
 from .clean import same
 from .element import Element
 from .held import held
@@ -388,8 +387,8 @@ class Thing(Element):
         if name in typesetting.SPAN_STYLE:
             raise AttributeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it: a span "
                                  f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
-        near = get_close_matches(name, [*kind.declares, *LAYOUT, *style.INHERITED, *transition.NAMES, *_GIVEN], 1)
-        raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near[0]}'?" if near else
+        near = naming.near(kind, name, LAYOUT if placed is None else placed._tree.layout.settings())
+        raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near}'?" if near else
                              ": what it takes is what it could be given where it is made"))
 
     def _taken(self, name: str, value: Any) -> Any:

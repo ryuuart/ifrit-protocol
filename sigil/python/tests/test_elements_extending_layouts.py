@@ -357,7 +357,7 @@ def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_
                  box(key="c", layout=Ring.Settings(turn=3.0), turn=5.0), box(key="d", layout=Ring.Settings(), classes="x")])
     assert [tree.find(key).settings.twice for key in "abcd"] == [6, 6, 10, 8]
     assert Ring.settings().keys() == {"turn"}
-    with pytest.raises(TypeError, match="'twice' is not something a box declares under Ring. Ring takes turn;"):
+    with pytest.raises(TypeError, match="'twice' is not something a box declares: each declaration has"):
         tree.render(box(twice=3.0))
 
 

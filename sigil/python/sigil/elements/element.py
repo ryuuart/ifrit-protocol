@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
 
 from sigil.signals import Computed, Signal
 from sigil.signals import owner as owners
-from . import border, covering, following, shorthand, style, variable
+from . import border, covering, following, naming, shorthand, style, variable
 from . import span as spans
 from . import stylesheet as stylesheets
 from ._declared import Attribute, Attributes
@@ -690,6 +690,8 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         element._unresolved = (content is not None and content.__class__ is not str
                                and isinstance(content, Span) and content._unresolved)
         element._varies = 0
+    if layout is None and not naming.SETTINGS.issuperset(element._settings):
+        naming.refuse_unknown(kind, element._settings)
     element._asked = asked
     # Everything the element states, as it was written, and the same of each
     # of its children. Two elements whose wholes are equal are alike, as

@@ -52,17 +52,60 @@ def test_a_declaration_is_read_as_the_css_the_layout_takes():
         boxes.set(handle, name.replace("_", "-"), length(name, 2.5))
 
 
+def test_a_misspelt_keyword_is_refused_where_it_is_written_with_the_nearest_name_and_no_list_of_them_all():
+    for make, said in ((lambda: box(widht=3), "'widht' is not something a box declares: did you mean 'width'?"),
+                       (lambda: row(alignitems="end"), "'alignitems' is not something a row declares: did you mean 'align_items'?"),
+                       (lambda: text("a", max_line=2), "'max_line' is not something a text declares: did you mean 'max_lines'?"),
+                       (lambda: box(clases="a"), "'clases' is not something a box declares: did you mean 'classes'?"),
+                       (lambda: box(widht=3, colour="red"), "'colour' and 'widht' are not something a box declares: "
+                                                            "did you mean 'color' for 'colour' and 'width' for 'widht'?"),
+                       (lambda: box(zzz=3), "'zzz' is not something a box declares: each declaration has the name CSS has "
+                                            "for it, in snake_case, as border_radius has")):
+        with pytest.raises(TypeError) as refused:
+            make()
+        assert str(refused.value) == said and len(said) < 300
+        assert refused.traceback[1].lineno + 1 == make.__code__.co_firstlineno
+
+    # Another layout there is may take it, which nobody knows before the element is mounted under one.
+    class Lifting(Layout):
+        @dataclass(frozen=True)
+        class Settings:
+            lift: float = 0.0
+
+    lifted = box(lift=3)
+    with pytest.raises(TypeError, match="'lift' is not something a box declares: each declaration"):
+        Tree(100, 50).render(lifted)
+
+
+def test_a_setting_written_at_the_top_of_a_file_over_the_layout_that_takes_it_is_taken():
+    sketch = {}
+    exec("from sigil.elements import Layout, Place, Tree, box\n"
+         "from dataclasses import dataclass\n"
+         "raised, misspelt = box(elevation=3), box(widht=3)\n"
+         "class Raising(Layout):\n"
+         "    @dataclass(frozen=True)\n"
+         "    class Settings:\n"
+         "        elevation: float = 0\n"
+         "    def arrange(self, root, width, height):\n"
+         "        for placed in (root, *root.children):\n"
+         "            placed.place = Place(0, 0, width, height, z_index=placed.settings.elevation)\n", sketch)
+    tree = Tree(100, 50, layout=sketch["Raising"]())
+    tree.render(sketch["raised"])
+    tree.lay_out()
+    assert tree.root.children[0].place.z_index == 3
+    with pytest.raises(TypeError, match="'widht' is not something a box declares: did you mean 'width'"):
+        Tree(100, 50).render(sketch["misspelt"])
+
+
 def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_under():
     tree = Tree(100, 50)
-    with pytest.raises(TypeError, match="'colour' is not something a box declares under BoxLayout. "
-                                        "BoxLayout takes align_content, .*; a box itself declares backdrop_filter, "
-                                        "background, background_blend_mode, .*border_color, .*mix_blend_mode, "):
-        tree.render(box(colour="red"))
+    with pytest.raises(TypeError, match="^'colour' is not something a box declares: did you mean 'color'\\?$"):
+        box(colour="red")
     with pytest.raises(ValueError, match="on a row under BoxLayout: 'sideways' is not a value of 'flex-direction'"):
         tree.render(row(flex_direction="sideways"))
     with pytest.raises(TypeError, match="'width' takes a number or CSS text"):
         tree.render(box(width=True))
-    with pytest.raises(TypeError, match="'margins' is not something a box declares under BoxLayout"):
+    with pytest.raises(TypeError, match="'margins' is not something a box declares: did you mean 'margin'"):
         Tree(100, 50, margins=4)
     with pytest.raises(TypeError, match="a child is an element, text or a list of them"):
         box(object())
@@ -71,8 +114,8 @@ def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_u
     tree.render(box(key="kept"))
     kept = tree.find("kept")
     kept.offset = (5, 5)
-    with pytest.raises(TypeError, match="'colour'"):
-        tree.render([box(key="kept"), box(box(colour="red"))])
+    with pytest.raises(ValueError, match="'sideways'"):
+        tree.render([box(key="kept"), box(row(flex_direction="sideways"))])
     assert (len(tree), tree.root, tree.find("kept"), len(tree.layout._boxes)) == (0, None, None, 1)
     before = tree.counts
     tree.render(box(key="kept"))
@@ -81,7 +124,7 @@ def test_what_an_element_cannot_declare_is_refused_by_the_layout_it_is_mounted_u
 
     # A refused restatement leaves the element as it was.
     tree.render(box(key="a", width=10, height=10))
-    with pytest.raises(TypeError, match="'depth' is not something a box declares under BoxLayout"):
+    with pytest.raises(TypeError, match="'depth' is not something a box declares"):
         tree.find("a").set(depth=3)
     assert tree.bounds("a") == (0, 0, 10, 10)
 
@@ -982,8 +1025,7 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
 
     # A layout's settings are its own: the box layout's are not this one's, and the refusal says what is.
     assert Fan.settings() == {"width": "float", "height": "float", "lift": "float"}
-    with pytest.raises(TypeError, match="'padding' is not something a box declares under Fan. "
-                                        "Fan takes height, lift, width; a box itself declares"):
+    with pytest.raises(TypeError, match="'padding' is not something a box declares under Fan: Fan takes height, lift, width$"):
         tree.render(box(padding=4))
 
     # A setting named as a declaration of type would never reach its layout, so the tree refuses the layout.
@@ -2429,7 +2471,7 @@ def test_a_rules_wrong_value_is_refused_where_an_elements_is_naming_the_selector
          "in the rule '.x': on a box under BoxLayout: '1ex' is not a value of 'padding'"),
         (rule("*", object_fit="cover"), box(), "in the rule '\\*': 'object_fit' is not something a box declares"),
         # The element's own setting is refused as it is without rules.
-        (rule(".x", padding=2), box(classes="x", padd=1), "^'padd' is not something a box declares"),
+        (rule(".x", padding=2), box(classes="x", padding="1ex"), "^on a box under BoxLayout: '1ex' is not a value of 'padding'"),
     ]
     for stated, element, sentence in refused:
         with pytest.raises((TypeError, ValueError), match=sentence):

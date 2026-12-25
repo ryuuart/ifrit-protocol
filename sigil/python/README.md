@@ -1828,10 +1828,13 @@ measures its content as that is not two finite numbers is refused when
 the tree is laid out, naming the kind, and a length it measures below
 zero is none.
 
-What an element cannot declare is refused when a tree mounts it, because
-that is when its layout is known: the refusal names the layout, the kind
-of element, and every name that would have been taken, or says of
-`vertical_align` and `initial_letter` that a span states them. A paint or type
+A keyword that nothing declares is refused where it is written, with the name
+it is nearest to: `box(widht=3)` is told "'widht' is not something a box declares:
+did you mean 'width'?". Of `vertical_align` and `initial_letter` it says that a span
+states them. A name that some layout takes is refused when a tree mounts the
+element under another, because that is when its layout is known, and so is any
+name of an element made at the top of a file, where the layout may be written
+further down. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
 font_size="big")` is refused by `text`. So is a `background`, `border_color` or
@@ -2861,8 +2864,9 @@ tree = Tree(480, 480, layout=Ring())
 tree.render([box(text("I"), span=60, lift=1, background="#e6edf3"), box(background="#58a6ff"), box(background="#58a6ff")])
 ```
 
-`box(padding=8)` on that tree is refused: "'padding' is not something a
-box declares under Ring. Ring takes lift, span; ...".
+`box(padding=8)` on that tree is refused as it is mounted: "'padding' is not
+something a box declares under Ring: Ring takes lift, span". A name that no layout
+there is takes is refused where the element is written.
 
 The box layout is extended the same way. A subclass of `BoxLayout` whose
 `Settings` extends `BoxSettings` takes the settings it adds beside those of

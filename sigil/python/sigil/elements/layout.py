@@ -38,7 +38,7 @@ from sigil import _length as lengths
 from sigil._bound import bind
 from . import baseline as baselines
 from . import clean, covering
-from . import flowing
+from . import flowing, naming
 from .asked import changeable
 from .containing import Containing
 from .element import Element
@@ -46,7 +46,7 @@ from .flows import Flows
 from .kept import Kept
 from .kind import TEXT
 from .placed import Place, Placed
-from .style import INHERITED, ROOT
+from .style import ROOT
 
 __all__ = ["BoxLayout", "BoxSettings", "LAYOUT", "Layout"]
 
@@ -117,21 +117,15 @@ class Layout:
         stated.update(element._settings)
         return self.Settings(**stated)
 
+    def __init_subclass__(cls, **options: Any) -> None:
+        super().__init_subclass__(**options)
+        if dataclasses.is_dataclass(cls.Settings):
+            naming.SETTINGS.update(cls.settings())
+
     def refuse(self, element: Element, unknown: Collection[str]) -> None:
-        """Raises for settings this layout does not take, naming the layout and everything the element may declare."""
-        if not unknown:
-            return
-        layout, kind = type(self).__name__, element.kind
-        for name in typesetting.SPAN_STYLE:
-            if name in unknown:
-                raise TypeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it under "
-                                f"{layout}: a span among the parts of a text does, such as text(span('a', {name}=...), 'b')")
-        names = sorted(self.settings())
-        takes = f"{layout} takes {', '.join(names)}" if names else f"{layout} takes no settings"
-        raise TypeError(f"{', '.join(repr(name) for name in sorted(unknown))} is not something a {kind.name} "
-                        f"declares under {layout}. {takes}; a {kind.name} itself declares "
-                        f"{', '.join(sorted(kind.declares)) or 'nothing'}; and any element may state what it "
-                        f"hands down ({', '.join(sorted(INHERITED))})")
+        """Raises for settings this layout does not take, with the nearest name that the element may declare."""
+        if unknown:
+            naming.refuse(element.kind, unknown, self.settings(), None if type(self) is BoxLayout else type(self).__name__)
 
     def mounted(self, placed: Placed) -> None:
         """An element was mounted. Its description is stated next."""
