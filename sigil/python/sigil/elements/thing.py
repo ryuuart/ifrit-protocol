@@ -330,7 +330,9 @@ class Thing(Element):
         Each is as tall as its line, or as wide as its column, and upright,
         so of words that are turned it is the rectangle round them. White
         space that a line was broken at takes no room, and a range of nothing
-        has no rectangle. Where words of the other direction part what was
+        has no rectangle. Letters drawn as one shape, as many a face has
+        ``fi``, have an equal share of it each, and an accent or a part of an
+        emoji has the whole of what it is seen in. Where words of the other direction part what was
         asked for on a line there is one for each part, from left to right.
         One that is not displayed has none, and one that stands nowhere is
         refused.

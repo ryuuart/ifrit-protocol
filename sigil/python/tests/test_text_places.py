@@ -170,6 +170,49 @@ def test_a_range_that_letters_of_the_other_direction_part_has_a_rectangle_for_ea
         assert len(words.text_rects(1, 6)) == len(words.text_rects(0, 9)) == 1
 
 
+@pytest.mark.parametrize("look", [{}, dict(writing_mode="vertical-rl")])
+def test_letters_drawn_as_one_shape_have_an_equal_share_of_it_each_and_an_accent_has_that_of_its_letter(look):
+    """The words are in a face that draws f and i as one shape, as it does with f, f and i."""
+    words = "ffi cafe\u0301 fi"
+    page, found = words_in(lambda: text(words, font_size=30, font_family="Hoefler Text", **look))
+    with mount(page):
+        thing, = found
+        glyphs = {glyph.character for glyph in thing.text.glyphs}
+        assert not glyphs & {1, 2, 8, 11}, "the face draws them as one shape"
+        # How far along the line each begins and ends.
+        along = [(spot.y, spot.y + spot.height) if look else (spot.x, spot.x + spot.width)
+                 for spot, in (thing.text_rects(at, at + 1) for at in range(len(words)))]
+        for before, after in ((0, 1), (1, 2), (10, 11)):
+            assert along[before][1] == pytest.approx(along[after][0])
+            assert along[before][1] - along[before][0] == pytest.approx(along[after][1] - along[after][0], abs=1e-3)
+            assert along[before][1] > along[before][0]
+        assert along[7] == along[8] and along[7][0] > along[6][0]
+        assert thing.text_rects(8, 8) == thing.text_rects(1, 1) == []
+        # A range that begins or ends in the middle of one goes from there.
+        spot, = thing.text_rects(2, 5)
+        whole = (spot.y, spot.y + spot.height) if look else (spot.x, spot.x + spot.width)
+        assert whole == pytest.approx((along[2][0], along[4][1]))
+
+
+def test_a_joined_pair_that_is_read_from_the_right_is_shared_from_the_right():
+    page, found = words_in(lambda: text("\u0633\u0644\u0627\u0645", font_size=30, direction="rtl"))
+    with mount(page):
+        thing, = found
+        assert len(thing.text.glyphs) == 3
+        spots = [thing.text_rects(at, at + 1)[0] for at in range(4)]
+        assert [spot.x for spot in spots] == sorted((spot.x for spot in spots), reverse=True)
+        assert spots[1].width == pytest.approx(spots[2].width) and spots[1].x == pytest.approx(spots[2].x + spots[2].width)
+
+
+@pytest.mark.parametrize("letter", ["\U0001f469\u200d\U0001f467", "\U0001f1eb\U0001f1f7", "\U0001f44d\U0001f3fd", "\u2764\ufe0f"])
+def test_what_is_seen_as_one_character_is_one_whichever_part_of_it_is_asked_for(letter):
+    page, found = words_in(lambda: text("a" + letter + "b", font_size=30))
+    with mount(page):
+        thing, = found
+        whole = thing.text_rects(1, 1 + len(letter))
+        assert len(whole) == 1 and all(thing.text_rects(at, at + 1) == whole for at in range(1, 1 + len(letter)))
+
+
 def test_a_range_of_nothing_has_no_rectangle_and_one_past_the_text_is_refused_with_how_long_that_is():
     page, found = words_in(lambda: text("four", font_size=20))
     with mount(page):

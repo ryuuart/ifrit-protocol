@@ -461,7 +461,10 @@ def marked():
   for each part where words of the other direction stand between. In
   columns that read downward it is one for each of those. Every transform is in
   them. White space a line was broken at takes no room, a range of nothing has no
-  rectangle, and a range past the text is refused. What is put there by `left` and
+  rectangle, and a range past the text is refused. Letters that the type draws as
+  one shape, as most do with `fi`, have an equal share of it each, so any letter that
+  is seen has a rectangle; an accent, or a part of an emoji, has the whole of what it
+  is seen in. What is put there by `left` and
   `top` in something else than the page is put at `holder.to_local(spot.x, spot.y)`.
 - **`thing.text`** is the `TextLayout` it is set as: its `lines`, each with its
   `start`, `end`, `baseline` and `width`, its `glyphs`, and `text`, all the
