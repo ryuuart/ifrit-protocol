@@ -1008,6 +1008,9 @@ handler: theirs is not, as a click that fails leaves a page as it was. Here
 a handler writes what the pictures are made from, and may have stopped between two
 writes that belong together. Where a click may fail and the part is to go on, write `try` in the handler.
 
+`sketches/effects_function.py` has an effect that opens and closes, one that tells of a crossing
+and a thing measured as it is mounted; `sketches/meters_function.py` a part that fails and is tried again.
+
 **Which to write.** What is shown and follows from a value is a signal or a computed,
 where it is shown, and is no function of a frame at all. What moves by the clock is
 under `@use_frame`; what adds up over time, as a simulation does, is under
