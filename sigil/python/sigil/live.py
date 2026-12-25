@@ -416,8 +416,8 @@ class Live:
             self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
             raise
-        except BaseException:
-            self._take_raised(drew=False)
+        except BaseException as problem:
+            self._take_raised(drew=False, known=problem)
             took = self._took
             if took is not None:
                 self._put_back()
@@ -479,11 +479,14 @@ class Live:
             self._fail("making a row")
         self.error = stands
 
-    def _take_raised(self, drew: bool) -> None:
-        """Reports what handlers raised in this frame, once while they go on raising it, and lets go of it at a picture without."""
+    def _take_raised(self, drew: bool, known: BaseException | None = None) -> None:
+        """Reports what handlers raised in this frame, once while they go on raising it, and lets go of it at a picture without.
+
+        What the frame itself failed by, which is ``known``, is told as that and not twice.
+        """
         stands, self.error = self.error, self._raised
         try:
-            self.session._tell()
+            self.session._tell(known)
         except Exception:
             self._fail("calling a handler")
             self._raised = self.error

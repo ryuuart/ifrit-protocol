@@ -1121,3 +1121,82 @@ def test_an_error_of_the_package_itself_is_no_sketchs():
     assert _reports.names_a_line(raised.value)
     raised.value.__traceback__ = None
     assert not _reports.names_a_line(raised.value) and _reports.told(raised.value).startswith("FileNotFoundError")
+
+
+# -- handlers --------------------------------------------------------------------------
+
+
+def clicked(folder, source, frames=4):
+    """A sketch file that is clicked at (5, 5) before each frame but the first, with its reports."""
+    path = folder / "page.py"
+    path.write_text(HEAD + textwrap.dedent(source))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.1)
+    for _ in range(frames):
+        live.session.pointer(5, 5, True)
+        live.session.pointer(5, 5, False)
+        live.step(0.1)
+    return live, reports
+
+
+def named(report):
+    """The lines a report names, as the text of each."""
+    return [line.strip() for before, line in zip(report.splitlines(), report.splitlines()[1:]) if before.startswith("  File ")]
+
+
+@pytest.mark.parametrize("made, where", [
+    ("card = box(width=50, height=50, on_click=lambda: grow())", ["card = box(width=50, height=50, on_click=lambda: grow())"]),
+    ("""card = box(width=50, height=50)
+            card.on_click = lambda: grow()""", ["card.on_click = lambda: grow()"]),
+], ids=["given", "assigned"])
+def test_what_a_handler_raises_is_told_once_by_its_own_line_and_that_of_the_thing_or_the_assignment(tmp_path, made, where):
+    live, reports = clicked(tmp_path, f"""
+        @sketch(size=(100, 100))
+        def page():
+            def grow():
+                raise ValueError("no such piece")
+
+            {made}
+            return box(card, width=100, height=100)
+        """)
+    report, = reports
+    assert report.startswith("calling a handler failed:") and report == live.error
+    assert named(report) == [*where, 'raise ValueError("no such piece")', *where]
+    assert "raised by the on_click of" in report and ("which was assigned here" in report) is where[0].startswith("card.on_click")
+
+
+def test_one_mistake_in_the_handler_of_many_things_is_told_once_with_how_many(tmp_path):
+    _, reports = clicked(tmp_path, """
+        @sketch(size=(100, 100))
+        def page():
+            def fail():
+                raise ValueError("no such piece")
+
+            return box(*[box(position="absolute", left=0, top=0, width=50, height=50, key=at, on_click=fail) for at in range(5)],
+                       width=100, height=100)
+        """)
+    report, = reports
+    assert report.count("ValueError: no such piece") == 1 and "and the same of 4 others" in report
+
+
+def test_what_a_handler_wrote_and_the_picture_refuses_is_told_once_as_the_picture_that_failed(tmp_path):
+    _, reports = clicked(tmp_path, """
+        @sketch(size=(100, 100))
+        def page():
+            wide = signal(20)
+            return box(box(width=wide, height=20), width=100, height=100, on_click=lambda: wide.set("wide"))
+        """)
+    report, = reports
+    assert report.startswith("drawing a frame failed:") and report.count("'wide' is not a value of 'width'") == 1
+
+
+def test_a_list_that_a_handler_wrote_and_that_is_refused_is_told_once_as_that_of_the_list(tmp_path):
+    live, reports = clicked(tmp_path, """
+        @sketch(size=(100, 100))
+        def page():
+            names = signal(["a"])
+            return box(each(names, text), width=100, height=100, on_click=lambda: names.set([{}]))
+        """)
+    report, = reports
+    assert report.startswith("making a row failed:") and "cannot be hashed" in report and live.error == report

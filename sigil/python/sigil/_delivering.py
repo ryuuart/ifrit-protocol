@@ -23,6 +23,7 @@ from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
 
+from ._reports import noted
 from .elements import handlers, selector
 from .elements.element import Element
 from .events import KeyboardEvent, PointerEvent, WheelEvent
@@ -238,7 +239,7 @@ class Delivery:
             self._come_and_go(self._met(self._last), self._last)
 
     def raised(self) -> list[Exception]:
-        """What handlers raised since this was last asked, each saying of which word and which thing it is."""
+        """What handlers raised since this was last asked, each saying of which word and which thing it is, with the line of that."""
         problems, self._problems = self._problems, []
         return problems
 
@@ -414,7 +415,14 @@ class Delivery:
             with owners.At(handlers.HANDLER, self._owner):
                 handlers.call(thing._hears[word], event)
         except Exception as problem:
-            problem.add_note(f"raised by the {word} of {thing!r}")
+            made = thing._element._site if isinstance(thing, Element) else thing._site
+            assigned = (thing._assigned or {}).get(word)
+            said = f"raised by the {word} of {thing!r}"
+            if assigned or made:
+                noted(problem, f"{said}, which was assigned here" if assigned else f"{said}, which is made here", assigned or made,
+                      repr(thing))
+            else:
+                problem.add_note(said)
             self._problems.append(problem)
 
     # -- keeping the pointer --------------------------------------------------------
@@ -450,7 +458,7 @@ class Delivery:
                 shows.catch_up()
             rows.bring_up(work, work.stand)
         except Exception as problem:
-            self._problems.append(problem)
+            self._hold(problem)
         for button, things in self._pressed.items():
             self._pressed[button] = _standing(things)
         self._over = {over: path for over, path in self._over.items() if _stand(path)}
@@ -479,11 +487,16 @@ class Delivery:
                     hits += found or [_Hit(path, None)]
                     holding.update(path)
         except Exception as problem:
-            # What cannot be asked, for something that a handler wrote, is raised with what the handlers did, and once
-            # though it is asked again for everything that happened.
-            if all(repr(problem) != repr(each) for each in self._problems):
-                self._problems.append(problem)
+            self._hold(problem)
         return hits
+
+    def _hold(self, problem: Exception) -> None:
+        """Keeps what cannot be asked or brought up, for something that a handler wrote, to be told with what the handlers raised.
+
+        It is told once, though it is met again for everything that happened.
+        """
+        if all(repr(problem) != repr(each) for each in self._problems):
+            self._problems.append(problem)
 
     def _every(self) -> Iterator[Any]:
         """Every thing that stands, each before what it holds."""

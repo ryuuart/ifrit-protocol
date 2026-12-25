@@ -251,7 +251,7 @@ class SceneThing:
     _holders: owners.Holders
     #: What it holds itself, which only a group does.
     _holds: tuple[Any, ...] = ()
-    #: Where it was made, and where each word was assigned whose value could not be told right or wrong there.
+    #: Where it was made, and where each word was assigned whose value could not be told right or wrong there, and each handler.
     _site: Site = ()
     _assigned: dict[str, Site] | None = None
     #: Each handler it was given, by its word, which only what is met by the pointer is.

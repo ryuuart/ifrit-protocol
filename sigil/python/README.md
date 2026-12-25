@@ -812,6 +812,8 @@ made here:
   `when` too, and so does what is wrong with the list itself: an item that cannot be
   hashed, or a computed of the list or the condition that raises. A component that answers
   what is no child names the line it begins on.
+- What a handler raises names its own line, and then where it was assigned or, given with
+  the call, where its thing was made.
 - A word of a rule that is like one that something declares, as `widht`, is warned of once,
   with the line of the rule, as its stylesheet comes into force, though no element matches it
   yet. An element that is matched and does not take it is what raises.
@@ -1071,8 +1073,9 @@ What a handler writes is in the picture of that frame. It changes what is there
 and makes nothing, as what runs in every frame does; what comes and goes is shown by a
 condition or a list. One that raises keeps none of the others from being called, and the frame
 goes on: the functions under `@use_frame` are called and the picture comes, with what the handler
-wrote until then. What it raised is reported after that, once while it goes on, and says
-which word of which thing it was. What was pressed, clicked or typed before a save and
+wrote until then. What it raised is reported after that, once while it goes on, by its own lines
+and then those of the thing: which word it was given by, and where that was assigned or else where
+the thing was made. Several that raise in one frame are one report. What was pressed, clicked or typed before a save and
 was not handed on yet reaches nothing of the new version. Where the pointer is does: as
 the body is about to run again what the pointer is over is told that it is left, and in the new version
 that it is come over, where it still is.

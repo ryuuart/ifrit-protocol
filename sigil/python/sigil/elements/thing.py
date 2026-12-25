@@ -125,7 +125,7 @@ class Thing(Element):
     _last: Placed | None
     #: The components whose bodies gave it to an element to hold.
     _holders: owners.Holders
-    #: Where each word was assigned whose value could not be told right or wrong there.
+    #: Where each word was assigned whose value could not be told right or wrong there, and each handler.
     _assigned: dict[str, Site] | None
     #: Of ``"hover"`` and ``"active"``, those that hold for it.
     _states: frozenset[str]
@@ -480,6 +480,7 @@ class Thing(Element):
         if name in handlers.NAMES:
             # It says nothing of what is seen, so no tree is told.
             self._hears = {**(self._hears or {}), name: handlers.checked(name, value, self)}
+            self._assigned = {**(self._assigned or {}), name: owners.nearest()}
         elif name in _GIVEN:
             self._note(name, self._give(name, value))
         elif name in shorthand.NAMES and not following.holds(value):

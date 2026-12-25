@@ -198,6 +198,7 @@ class _Placing(SceneThing, Hears):
         if owners._place is owners.BODY:
             handlers.noted(function)
         self._hears = {**(self._hears or {}), name: handlers.checked(name, function, self)}
+        self._assigned = {**(self._assigned or {}), name: owners.nearest()}
 
     def _as_three(self, name: str, value: Any) -> Any:
         # A rotation written as a quaternion is held as one, and read as the three turns that come to it.

@@ -537,7 +537,7 @@ class Session:
         except Exception as problem:
             # What is raised tells of what keeps a list from being shown, which then is not warned of too.
             self._failed = self._failures()
-            raise beside(problem, self._raised())
+            raise beside(problem, self._raised(problem))
         self._warn_of_failures()
         self._tell()
         return composed
@@ -554,13 +554,14 @@ class Session:
             warn(f"making a row failed:\n{told(joined([each.error for each in added]))}\n"
                  "The sketch goes on with the rows it has.", added[0].site)
 
-    def _raised(self) -> list[Exception]:
-        """What handlers raised since this was last asked."""
-        return [] if (events := self._events()) is None else events.raised()
+    def _raised(self, known: BaseException | None = None) -> list[Exception]:
+        """What handlers raised since this was last asked, but for what is ``known``, by which the frame itself failed."""
+        problems = [] if (events := self._events()) is None else events.raised()
+        return problems if known is None else [each for each in problems if repr(each) != repr(known)]
 
-    def _tell(self) -> None:
-        """Raises what handlers raised in this frame, which went on all the same."""
-        problems = self._raised()
+    def _tell(self, known: BaseException | None = None) -> None:
+        """Raises what handlers raised in this frame, which went on all the same, or failed by what is ``known``."""
+        problems = self._raised(known)
         if problems:
             raise beside(problems[0], problems[1:])
 

@@ -1215,3 +1215,21 @@ def test_a_piece_that_is_pressed_goes_with_the_pointer_until_the_button_is_let_g
         page.advance(3)
         across = bar.shape.bounds()[0] - let_go[0]
         assert 0 < across < 5
+
+
+def test_what_the_handler_of_a_body_raises_says_where_the_body_was_made_or_the_handler_assigned():
+    def fail():
+        raise ValueError("no such piece")
+
+    def held():
+        return scene(cuboid(1, 1, 1, key="given", position=(-1, 0, 0), on_click=fail), cuboid(1, 1, 1, key="assigned", position=(1, 0, 0)),
+                     camera((0, 0, 5)))
+
+    with mount(held, size=(400, 200)) as page:
+        page.find(key="assigned").on_click = fail
+        for key, said in (("given", "which is made here:"), ("assigned", "which was assigned here:")):
+            page.click(page.find(key=key))
+            with pytest.raises(ValueError, match="no such piece") as raised:
+                page.advance()
+            note, = raised.value.__notes__
+            assert f"raised by the on_click of {page.find(key=key)!r}, {said}\n  File \"{__file__}\"" in note
