@@ -4,7 +4,7 @@
     "title": "The Genesis Demo, 1982",
     "credit": ["W. T. Reeves · Lucasfilm, 1982", "Particle systems for the Genesis sequence in Star Trek II."]
   },
-  "plan": ["Fig. 2", "Distribution of particle systems on the planet’s surface"],
+  "plan": ["Fig. 2", "Distribution of particle systems on the planet’s surface, one in {} of them shown"],
   "sun": ["m = 2.63 from ε Indi (3.64 pc)", "“Our sun would appear as an extra star”"],
   "generation": {
     "head": "Generation law",
@@ -25,7 +25,7 @@
       ["6", "~200", "85,000", "425", 85000],
       ["7–8", "~400", ">750,000", ">1,875", 750000]
     ],
-    "note": "* Fig. 4 mixes one large system with twenty small ones. The last row is counted in this picture, whose sparks live 34 frames on average; no parameter set is published."
+    "note": "* Fig. 4 mixes one large system with twenty small ones. Fig. 6 gives 85,000 / 200 = 425 a system. The last row is counted in this picture as it burns: the systems with sparks in the air, whose lives are drawn from 34 ± 12 frames though most land or go dark sooner. No parameter set is published."
   },
   "ramp": {
     "head": "Colour is overlap count",
