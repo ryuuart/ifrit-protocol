@@ -177,12 +177,13 @@ class Work:
     is, or is ``None`` where nothing is mounted for the sketch, and
     ``trees`` are those the bodies made themselves. ``observed``
     are the live values of where things are, as :mod:`sigil.elements.observed`
-    keeps them, those of a component that has ended until they are told so,
-    and ``rows`` brings the rows of lists and conditions up to
+    keeps them, those of a component that has ended until they are told so.
+    ``cut_off`` is the last frame, as ``turn`` counts them, in which those
+    had not come to rest, and ``rows`` brings the rows of lists and conditions up to
     what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "trees", "observed", "rows")
+    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "trees", "observed", "cut_off", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -195,6 +196,7 @@ class Work:
         self.stand: Callable[[], object] | None = None
         self.trees: WeakSet[Any] = WeakSet()
         self.observed: dict[Any, None] = {}
+        self.cut_off = 0
         self.rows: Callable[[], object] | None = None
 
 

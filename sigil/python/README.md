@@ -417,9 +417,10 @@ def joined():
   that has ended. `on_cleanup(lambda: joined.remove(at))` takes it out of the list
   then, where many come and go.
 - **Two that move each other** as they follow one another are laid out until they
-  come to rest. Those that never do are shown as they are after 100 rounds, or one
-  more than there are of these values where that is more, and are warned of once, by
-  their names and the line that asked.
+  come to rest. Those that have not after 100 rounds, or one more than there are of
+  these values where that is more, are shown as they are by then and go on from there
+  in the next frame. They are warned of once, each by its name and the line that asked
+  for it.
 
 A class asks `self.context.tree.bounds(key)` in each frame in its place. The name is
 React's way of saying it, `use_` and what is given. What it does is what

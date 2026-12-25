@@ -175,9 +175,9 @@ def use_bounds(thing: Element, /) -> Readable[Rectangle]:
     It is counted from the corner of the page. What is put by it is in a box
     that begins there, or takes ``use_bounds(holder)`` of its own holder off.
 
-    Two that go on moving each other never come to rest. They are shown as
-    they are after 100 rounds, or one more than there are of these values
-    where that is more, and warned of once.
+    Two that go on moving each other are shown as they are after 100 rounds,
+    or one more than there are of these values where that is more. They go on
+    from there in the next frame, and are warned of once.
     """
     owner = owners.running("use_bounds()", "A sketch that is a class asks self.context.tree.bounds(key) in each frame")
     if not isinstance(thing, Thing):

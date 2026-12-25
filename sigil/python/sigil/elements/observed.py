@@ -12,6 +12,7 @@ known of it beforehand, and only what never comes to rest is cut off.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
@@ -28,6 +29,8 @@ NOWHERE = Rectangle(0.0, 0.0, 0.0, 0.0)
 
 # The most rounds a frame goes, or one more than there are values where that is more: every chain that ends does so by then.
 MOST = 100
+# The most values that are named where some never come to rest.
+_NAMED = 6
 
 
 class Observed:
@@ -80,6 +83,9 @@ def settle(tree: Any, work: owners.Work, time: float | None, lay_out: Callable[[
 
 def _go_round(tree: Any, work: owners.Work, time: float | None, lay_out: Callable[[], None]) -> None:
     lay_out()
+    if work.cut_off == work.turn:
+        # A frame is asked for its picture more than once, and goes round no further for that.
+        return
     if work.stand is not None and any(each.thing._mounted is None for each in work.observed):
         # A condition shown in another tree may bring it, and that tree is brought up only as it is painted.
         work.stand()
@@ -93,6 +99,7 @@ def _go_round(tree: Any, work: owners.Work, time: float | None, lay_out: Callabl
             late.update(dict.fromkeys(each for each, _ in moved))
         if rounds == most:
             # What was told last is what is shown, so that each value is of the layout that what follows it was in.
+            work.cut_off = work.turn
             _warn(work, [each for each in work.observed if each in late], rounds)
             return
         for each, now in moved:
@@ -103,9 +110,15 @@ def _go_round(tree: Any, work: owners.Work, time: float | None, lay_out: Callabl
 
 
 def _warn(work: owners.Work, going: list[Observed], rounds: int) -> None:
-    """Says once which values never come to rest."""
-    things = " and ".join(f"use_bounds({each.thing!r})" for each in going)
-    owners.warn_at(work, *going[0].line,
-                   f"{things} {'never comes' if len(going) == 1 else 'never come'} to rest: what follows it moves it "
-                   f"again, round and round, and after {rounds} rounds the picture shows what the last came to. Have it "
-                   "followed by nothing that its own place or size comes from")
+    """Says once which values were still moving one another, each with the line that asked for it."""
+    file, line = going[0].line
+    each_said = dict.fromkeys(f"use_bounds({each.thing!r}) on line {each.line[1]}"
+                              + (f" of {os.path.basename(each.line[0])}" if each.line[0] != file else "") for each in going)
+    said = list(each_said)
+    if len(said) > _NAMED:
+        said[_NAMED:] = [f"{len(said) - _NAMED} more"]
+    they = "it" if len(going) == 1 else "them"
+    owners.warn_at(work, file, line,
+                   f"{' and '.join(said)} had not come to rest after {rounds} rounds of one frame, and the picture shows what "
+                   f"the last came to: what follows {they} moves {they} again. Have {they} followed by nothing that "
+                   f"{'its' if len(going) == 1 else 'their'} own place or size comes from")

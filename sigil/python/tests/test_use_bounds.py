@@ -3,6 +3,7 @@
 import pathlib
 import random
 import warnings
+from itertools import pairwise
 
 import pytest
 
@@ -135,22 +136,62 @@ def test_two_that_move_each_other_and_come_to_rest_do_so_in_one_picture_and_say_
             assert width == 40 + other.bounds.width // 2 and other.bounds.width == width // 2 > 20
 
 
-def test_a_loop_that_never_comes_to_rest_ends_with_one_warning_that_names_the_two_where_they_were_asked_for():
+def line_of(warning, text):
+    """Whether a warning is of a line of this file with some text in it."""
+    return warning.filename == __file__ and text in pathlib.Path(__file__).read_text().split("\n")[warning.lineno - 1]
+
+
+def test_a_loop_that_never_comes_to_rest_ends_with_one_warning_that_names_each_with_the_line_that_asked_for_it():
     def body():
         still = box(width=10, height=10)
-        one, other = box(text("one"), width=10, height=10), box(text("two"), text("three"), height=10)
+        one, other = box(width=10, height=10), box(height=10)
         use_bounds(still)
-        at, to = use_bounds(one), use_bounds(other)
+        at = use_bounds(one)
+        to = use_bounds(other)
         one.width, other.width = computed(lambda: to().width + 1), computed(lambda: at().width + 1)
-        return row(still, one, other)
+        return box(still, one, other, align_items="flex-start")
 
     with pytest.warns(UserWarning) as warned, mounted(body) as page:
-        arranged = page.counts.arranged
-        page.advance(5)
+        arranged = [page.counts.arranged]
+        for _ in range(3):
+            page.advance()
+            page.image()
+            arranged.append(page.counts.arranged)
     said, = [str(each.message) for each in warned]
-    assert said.startswith("use_bounds(<box with 1 children>) and use_bounds(<box with 2 children>) never come to rest: ")
-    assert "after 100 rounds" in said and 100 <= arranged <= 105
-    assert warned[0].filename == __file__ and "use_bounds(one)" in open(__file__).read().split("\n")[warned[0].lineno - 1]
+    line = warned[0].lineno
+    assert said.startswith(f"use_bounds(<box with 0 children>) on line {line} and use_bounds(<box with 0 children>) on line {line + 1} "
+                           "had not come to rest after 100 rounds of one frame")
+    assert line_of(warned[0], "use_bounds(one)")
+    # It goes round once for each frame, however often that is asked for its picture.
+    assert 100 <= arranged[0] <= 105 and all(99 <= after - before <= 101 for before, after in pairwise(arranged))
+
+
+def test_a_chain_that_comes_to_rest_late_is_not_said_never_to_and_does_in_the_next_frame():
+    def body():
+        one, other = box(height=10), box(height=10)
+        at, to = use_bounds(one), use_bounds(other)
+        one.width, other.width = computed(lambda: 10 + to().width), computed(lambda: at().width * 0.95)
+        return box(one, other, align_items="flex-start")
+
+    with pytest.warns(UserWarning, match="had not come to rest after 100 rounds") as warned, mounted(body) as page:
+        assert page.advance() == 1
+        one, other = page.children()[0].children
+        assert one.bounds.width == 10 + other.bounds.width > 180
+        assert page.advance() == 0
+    assert "never" not in str(warned[0].message)
+
+
+def test_of_many_that_never_come_to_rest_the_first_are_named_and_the_others_counted():
+    def body():
+        links = [box(height=1, key=name) for name in "abcdefghi"]
+        places = [use_bounds(link) for link in links]
+        for link, before in zip(links, places[-1:] + places[:-1]):
+            link.width = computed(lambda before=before: before().width + 1)
+        return box(links, align_items="flex-start")
+
+    with pytest.warns(UserWarning, match="and 3 more had not come to rest") as warned, mounted(body):
+        pass
+    assert len(warned) == 1
 
 
 # -- lists, conditions and drawings that follow -----------------------------------------------
