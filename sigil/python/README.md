@@ -3832,8 +3832,10 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   how smooth the edge of a body is. There is no need to say it: it is 16 where
   the scene is drawn at fewer than two pixels a unit and 4 on a denser display,
   and is settled anew in every frame, so a window taken to another display
-  changes with it. At 16 each surface is lit four times a pixel. A scene that is
-  slow to draw takes `samples=4`, and one that is to show its pixels
+  changes with it. At 16 each surface is lit four times a pixel, and the frame
+  takes four times the graphics memory, so one of more than 4096 by 2048
+  pixels, a poster, is drawn at 4 as well: `samples=16` has it smoother where
+  there is the memory for it. A scene that is slow to draw takes `samples=4`, and one that is to show its pixels
   `samples=1`; in a component both may be assigned, `stage.samples = 4`, or
   follow a signal
 

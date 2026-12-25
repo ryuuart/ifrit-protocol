@@ -233,8 +233,10 @@ four. `Samples::Sixteen` has it draw a frame twice as fine each way with four a
 pixel, which `exchange.rs` gathers into the one that is handed on by the mean of
 its encoded numbers, as an edge is drawn in every other picture. Every surface
 is then lit four times a pixel, and a soft shadow is made of twice as many
-samples. A frame whose sides are over half of the longest texture the device
-has is drawn as with four.
+samples. It takes the device's memory for a frame four times as large, which is
+for the caller to weigh: a frame is refined whenever that is asked for, but one
+whose sides are over half of the longest texture the device has, which is drawn
+as with four.
 
 ## The device
 

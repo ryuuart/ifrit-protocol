@@ -684,7 +684,7 @@ class Stage:
         if self._renderer is None:
             self._renderer = _native.World(device(), *pixels)
             bind(self, self._renderer)
-        self._renderer.stage_kept(self._kept, wears, *pixels, samples_at(self._setting, scale))
+        self._renderer.stage_kept(self._kept, wears, *pixels, samples_at(self._setting, scale, *pixels))
         return self._renderer
 
     def describe(self) -> str:

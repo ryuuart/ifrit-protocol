@@ -259,5 +259,5 @@ class World:
             # drawn on, which is what lets each read the other's textures.
             self._renderer = _native.World(device(), *pixels)
             bind(self, self._renderer)
-        self._renderer.stage(lowered, wears, *pixels, samples_at(self.scene._setting, scale))
+        self._renderer.stage(lowered, wears, *pixels, samples_at(self.scene._setting, scale, *pixels))
         return self._renderer

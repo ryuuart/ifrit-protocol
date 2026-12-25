@@ -34,6 +34,10 @@ def _exposure(_: str, exposure: Any) -> float:
 #: In how many places of a pixel a scene may be looked at.
 SAMPLES = (1, 4, 16)
 
+#: The most pixels a frame may have to be looked at in sixteen places each without being told to, for it takes the
+#: device's memory for four frames of its size. A display four thousand pixels wide has fewer.
+_REFINED = 4096 * 2048
+
 
 def _samples(_: str, samples: Any) -> int:
     if samples not in SAMPLES or isinstance(samples, bool):
@@ -117,13 +121,14 @@ def lowered(setting: Mapping[str, Any], wearing: Wearing) -> dict[str, Any]:
     return stated
 
 
-def samples_at(setting: Mapping[str, Any], scale: float) -> int:
-    """In how many places each pixel of a scene, settled, is looked at where it is drawn at ``scale`` pixels a unit.
+def samples_at(setting: Mapping[str, Any], scale: float, width: int, height: int) -> int:
+    """In how many places each pixel of a scene, settled, is looked at in a frame of ``scale`` pixels a unit.
 
     Unless the scene says it is enough for a unit to be seen in sixteen:
-    where a unit is two pixels wide or more, four in each are that many.
+    where a unit is two pixels wide or more, four in each are that many. A
+    frame of too many pixels has four in each too.
     """
-    return setting["samples"] or (16 if scale < 2 else 4)
+    return setting["samples"] or (16 if scale < 2 and width * height <= _REFINED else 4)
 
 
 def setting_described(setting: Mapping[str, Any]) -> str:

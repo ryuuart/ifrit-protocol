@@ -403,6 +403,19 @@ def test_the_edge_of_a_body_is_smooth_at_one_pixel_a_unit_unless_the_scene_says_
             scene(samples=refused)
 
 
+def test_a_frame_of_very_many_pixels_is_not_refined_unless_the_scene_says_so(needs_device):
+    board = plane(4, 4, position=(-2, 0, 0), rotation=(0, 0, 1 / 32), material=material("black", unlit=True))
+
+    def steps(height, **settings):
+        """The greys between the board and what is behind it."""
+        shown = World(4096, height)
+        shown.render(scene(board, camera(orthographic=0.5), background="white", **settings))
+        return {*shown.image().rgba8()[::4]} - {0, 255}
+
+    assert len(steps(2048)) > 3 >= len(steps(2049)) > 0
+    assert len(steps(2049, samples=16)) > 3
+
+
 def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
     assert scene(exposure=0.5).describe().startswith("scene background none, ambient #ffffff 80, tonemap tony, "
                                                      "exposure 0.5")
