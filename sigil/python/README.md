@@ -5178,12 +5178,14 @@ edited:
   takes up the value it had, and so does a plain variable that a later function
   holds, by its name, as a default argument or bound with `partial`, and a name at
   the top of the file. The rows of a list are run for the list as it had become,
-  and each goes on with what it had. What was one object is one after the save, in
-  the list a frame function goes through, in the rows that show it and wherever
-  else it is held. The steps of a `time_step` are counted on. What a component built up belongs to the call of it:
-  another put before that, or one taken out, changes nothing for the others. Those
-  that one call in a loop makes are known by their order, and one whose call was moved
-  into another function begins anew.
+  and each goes on with what it had. The steps of a `time_step` are counted on.
+
+What was one object before a save is one after it, in the list a frame function goes
+through, in the rows that show it and wherever else it is held; and a row whose item
+is an object goes on as one whose item is a name does. What a component built up
+belongs to the call of it: another put before that, or one taken out, changes nothing
+for the others. Those that one call in a loop makes are known by their order, and one
+whose call was moved into another function begins anew.
 
 `python -m sigil watch sketches/tracks_function.py` is a list to try both on.
 

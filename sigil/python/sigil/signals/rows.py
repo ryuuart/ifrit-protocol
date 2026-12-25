@@ -134,10 +134,9 @@ class Rows:
         self.made = self.made._replace(given=given)
         self._known._run_again()
 
-    def row(self, key: Hashable) -> Row | None:
-        """The row of a key that is listed, or ``None`` where there is none."""
-        row = self._rows.get(key)
-        return None if row is None or row.leaving else row
+    def listed(self) -> list[Row]:
+        """The rows there are but for those on their way out."""
+        return [row for row in self._rows.values() if not row.leaving]
 
     def owners(self) -> list[owners.Owner]:
         """The owner of each row there is, those on their way out among them."""

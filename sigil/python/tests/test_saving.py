@@ -506,6 +506,64 @@ def test_objects_whose_beginning_was_edited_are_the_new_ones_everywhere(tmp_path
     assert page.log == [("one", True, True, "two", True), ("shown", 51), ("shown", 501)]
 
 
+ITEMS = {
+    "a list": ("[Disc('a'), Disc('b')]", "discs", "discs"),
+    "a signal": ("signal([Disc('a'), Disc('b')])", "discs", "discs.peek()"),
+    "a tuple of each and a word": ("[(Disc('a'), 'one'), (Disc('b'), 'two')]", "discs", "[disc for disc, _ in discs]"),
+    "values": ("{'a': Disc('a'), 'b': Disc('b')}", "discs.values()", "discs.values()"),
+    "a computed": ("[Disc('a'), Disc('b')]", "computed(lambda: [*discs])", "discs"),
+    "a list written there": ("None", "[Disc('a'), Disc('b')]", "()"),
+}
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["held by the list alone", "held by a frame function too"])
+@pytest.mark.parametrize("start", ["signal(0)", "0"], ids=["with a signal", "plain"])
+@pytest.mark.parametrize("made, listed, gone_through", ITEMS.values(), ids=ITEMS)
+def test_a_row_whose_item_is_an_object_goes_on_with_what_it_had(tmp_path, made, listed, gone_through, start, held):
+    source = """
+        class Disc:
+            def __init__(self, name): self.name, self.x = name, START
+            def move(self):
+                if isinstance(self.x, int): self.x += 1
+                else: self.x.set(self.x.peek() + 1)
+            def at(self): return self.x if isinstance(self.x, int) else self.x.peek()
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            pad = 1
+            discs = MADE
+
+            @use_frame
+            def look(frame):
+                if HELD: note([disc.at() for disc in GONE_THROUGH])
+
+            def show(disc):
+                disc = disc[0] if isinstance(disc, tuple) else disc
+                turns = 0
+                @use_frame
+                def turn(frame):
+                    nonlocal turns
+                    turns += 1
+                    disc.move()
+                    note((disc.name, turns, disc.at()))
+                return box(translate_x=disc.x)
+
+            return box(each(LISTED, show), padding=pad)
+    """
+    if not held:
+        source = source.replace("if HELD: note([disc.at() for disc in GONE_THROUGH])", "pass")
+    for name, text in {"START": start, "MADE": made, "LISTED": listed, "GONE_THROUGH": gone_through, "HELD": "True"}.items():
+        source = source.replace(name, text)
+    page = Saved(tmp_path, source).step(5)
+    page.log
+    for turns, edit in ((7, ("pad = 1", "pad = 2")), (8, ("pad = 2", "pad = 3"))):
+        page.save(edit)
+        page.step()
+        rows = [each for each in page.log if isinstance(each, tuple)]
+        assert rows == [("a", turns, turns), ("b", turns, turns)]
+    assert page.reports == []
+
+
 def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):
     page = Saved(tmp_path, DIALS.replace('dial("a", 1), dial("b", 100)', '*[dial(name, 1) for name in ("a", "b")]')).step(2)
     page.log

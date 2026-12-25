@@ -31,7 +31,7 @@ import gc
 import types
 import weakref
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Hashable, Iterable, Iterator
 from functools import partial
 from typing import Any, TypeVar
 
@@ -53,6 +53,8 @@ _SIGNALS, _OTHERS, _RUN = 1, 2, 4
 _PLAIN = (int, float, complex, str, bytes, bool, type(None), type(Ellipsis), range, slice, types.ModuleType,
           types.BuiltinFunctionType, weakref.ref)
 _GOING = (types.GeneratorType, types.CoroutineType, types.AsyncGeneratorType, types.FrameType)
+# The views of a dictionary, each with what makes one.
+_VIEWS = {type(view({})): view for view in (dict.keys, dict.values, dict.items)}
 _NOTHING = object()
 
 T = TypeVar("T")
@@ -107,6 +109,8 @@ class Handing:
         self._sites: dict[tuple, tuple[Call | None, ...]] = {}
         # The list each list of the new version was.
         self._lists: dict[Rows, Rows] = {}
+        # The rows of each list of the version before, by what each item is in the new one.
+        self._rows: dict[Rows, dict[Hashable, Row]] = {}
 
     # -- whose values ------------------------------------------------------------
 
@@ -126,9 +130,22 @@ class Handing:
     def row(self, row: Row) -> None:
         """Hands on what the later functions of a row hold, where the version before had a row of its key."""
         rows = self._lists.get(row.rows)
-        before = None if rows is None else rows.row(row.key)
+        if rows is None:
+            return
+        known = self._rows.get(rows)
+        if known is None:
+            known = self._rows[rows] = {self._now(each.key): each for each in rows.listed()}
+        before = known.get(row.key)
         if before is not None and self._are_one(before.component, row.component):
             self._owner(before.owner, row.owner, row.component)
+
+    def _now(self, key: Hashable) -> Hashable:
+        """What stands in the new version for the item a row was of."""
+        if isinstance(key, tuple):
+            parts = [self._now(each) for each in key]
+            return type(key)(*parts) if hasattr(key, "_fields") else tuple(parts)
+        known = self._stands.get(id(key))
+        return key if known is None else known[1]
 
     def _owner(self, before: Owner, after: Owner, component: Any) -> None:
         self._owners[after] = before
@@ -374,6 +391,11 @@ class Handing:
         if isinstance(old, tuple):
             items = self._items(old, new if alike else ())
             return type(old)(*items) if hasattr(old, "_fields") else type(old)(items)
+        if type(old) in _VIEWS:
+            # What it is a view of is all it refers to.
+            seen, there = gc.get_referents(old)[0], gc.get_referents(new)[0] if alike else _NOTHING
+            held = self._value(seen, there)
+            return new if held is there else _VIEWS[type(old)](held)
         if alike and self._taken_over(old, new):
             return new
         if new is not _NOTHING and self._stays(old, new):
