@@ -515,6 +515,8 @@ made here:
   hundred boxes follows, is told once, with how many others it is of.
 - A sketch that returns no element, as where its `return` was forgotten, names the line
   its function begins on, and a thing made at the top of the file that of its call.
+- While a save that does not run is on disk, what runs goes on being told by its own
+  lines, as they were read when it was run, and those of the file may be others.
 - In a class, an element named so is the one that `draw` or `setup` wrote, by its own
   line alone.
 

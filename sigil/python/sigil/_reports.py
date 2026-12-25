@@ -20,10 +20,10 @@ from collections.abc import Iterable
 from itertools import islice
 from types import CodeType
 from typing import TypeAlias, TypeVar
-from weakref import WeakKeyDictionary
+from weakref import WeakKeyDictionary, ref
 
-__all__ = ["PACKAGE", "Site", "about", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "renewed",
-           "restated", "told"]
+__all__ = ["PACKAGE", "Site", "about", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "ran",
+           "renewed", "restated", "told", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -51,6 +51,29 @@ _SHOWN = 4
 _RENEWED: WeakKeyDictionary[CodeType, CodeType] = WeakKeyDictionary()
 
 
+# The lines each code of a sketch was compiled from, by its identity. What runs is shown by those and not by what was
+# saved since, which may be another version or none that runs.
+_FROM: dict[int, tuple[ref[CodeType], list[str]]] = {}
+
+
+def ran(text: str, codes: Iterable[CodeType]) -> None:
+    """Notes the text that some codes, and every code in them, were compiled from."""
+    found, waiting = text.splitlines(keepends=True), [*codes]
+    for code in waiting:
+        key = id(code)
+        _FROM[key] = ref(code, lambda gone, key=key: _FROM.pop(key, None)), found
+        waiting += [held for held in code.co_consts if isinstance(held, CodeType)]
+
+
+def written(code: CodeType) -> list[str]:
+    """The lines of the file a code is in, as they were when it was run where that is known."""
+    kept = _FROM.get(id(code))
+    if kept is not None:
+        return kept[1]
+    linecache.checkcache(code.co_filename)
+    return linecache.getlines(code.co_filename)
+
+
 def renewed(codes: dict[CodeType, CodeType]) -> None:
     """Notes that each code is now written as another, whose lines are the ones to say."""
     for before, now in codes.items():
@@ -68,29 +91,33 @@ def begins(function: object) -> Site:
 
 def _line_of_def(code: CodeType) -> int:
     """The line that says ``def``, below the decorators a function begins with."""
-    for line in range(code.co_firstlineno, code.co_firstlineno + _DECORATED):
-        if linecache.getline(code.co_filename, line).lstrip().startswith(("def ", "async def ")):
+    first = code.co_firstlineno
+    for line, text in enumerate(written(code)[first - 1:first - 1 + _DECORATED], first):
+        if text.lstrip().startswith(("def ", "async def ")):
             return line
-    return code.co_firstlineno
+    return first
+
+
+def _shown(code: CodeType, offset: int) -> traceback.FrameSummary:
+    """A call as Python shows one of a traceback, on the lines that ran."""
+    seen = set()
+    while code in _RENEWED and code not in seen:
+        seen.add(code)
+        code = _RENEWED[code]
+    line, last, column, end = next(islice(code.co_positions(), offset // 2, None), (None, None, None, None))
+    if line is None or column == end:
+        # Where a function begins is no one place on its line.
+        line = last = _line_of_def(code)
+        column = end = None
+    last = last or line
+    text = "".join(f"{each.rstrip()}\n" for each in written(code)[line - 1:last])
+    return traceback.FrameSummary(code.co_filename, line, code.co_name, line=text, end_lineno=last, colno=column,
+                                  end_colno=end)
 
 
 def lines(site: Site) -> str:
     """The calls of a site as Python shows those of a traceback."""
-    shown = []
-    for code, offset in site:
-        seen = set()
-        while code in _RENEWED and code not in seen:
-            seen.add(code)
-            code = _RENEWED[code]
-        line, last, column, end = next(islice(code.co_positions(), offset // 2, None), (code.co_firstlineno, None, None, None))
-        linecache.checkcache(code.co_filename)
-        if column == end:
-            # Where a function begins is no one place on its line.
-            line = last = _line_of_def(code)
-            column = end = None
-        shown.append(traceback.FrameSummary(code.co_filename, line or code.co_firstlineno, code.co_name,
-                                            end_lineno=last, colno=column, end_colno=end))
-    return "".join(traceback.format_list(shown)).rstrip("\n")
+    return "".join(traceback.format_list([_shown(code, offset) for code, offset in site])).rstrip("\n")
 
 
 def is_blamed(error: BaseException) -> bool:
@@ -169,8 +196,13 @@ def _said(error: BaseException) -> tuple[str, ...]:
 
 def _own(error: BaseException) -> list[traceback.FrameSummary]:
     """The author's lines among those an error came through."""
-    return [frame for frame in traceback.extract_tb(error.__traceback__)
-            if not frame.filename.startswith((PACKAGE, "<frozen "))]
+    frames, link = [], error.__traceback__
+    while link is not None:
+        code = link.tb_frame.f_code
+        if not code.co_filename.startswith((PACKAGE, "<frozen ")):
+            frames.append(_shown(code, link.tb_lasti))
+        link = link.tb_next
+    return frames
 
 
 def _raised_on(error: BaseException) -> tuple[list[traceback.FrameSummary], BaseException | None]:

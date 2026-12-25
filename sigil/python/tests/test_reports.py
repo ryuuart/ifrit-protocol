@@ -597,6 +597,34 @@ def test_a_save_that_moves_the_lines_has_the_report_name_where_the_line_is_now(t
     assert f"line {number}, in page\n    return box(box(width=wide)" in report
 
 
+@pytest.mark.parametrize("saved_before", [False, True])
+@pytest.mark.parametrize("wrong", ["    return box(shown", "    return bix(shown)"])
+def test_while_a_save_that_fails_is_on_disk_a_report_shows_the_lines_that_run(tmp_path, saved_before, wrong):
+    from test_saving import Saved
+    page = Saved(tmp_path, """
+        def size(time):
+            return 3 if time < 1 else [][0]
+
+        @sketch
+        def page():
+            now = use_time()
+            shown = box(width=computed(lambda: size(now())))
+            return box(shown)
+    """)
+    if saved_before:
+        page.save(("3 if time", "4 if time"))
+        assert page.reports == []
+    ran = page.source
+    page.save(("def size(time):", "# One\n# two\n# three.\ndef size(time):"), ("    return box(shown)", wrong))
+    [failed] = page.reports
+    assert wrong.strip() in failed
+    page.step(20)
+    _, report = page.reports
+    for text, name in (("if time < 1 else [][0]", "size"), ("shown = box(width=", "page")):
+        number, line = next((number, line) for number, line in enumerate(ran.splitlines(), 1) if text in line)
+        assert f"line {number}, in {name}\n    {line.strip()}" in report, report
+
+
 @pytest.mark.parametrize("source, name, said", [
     ("@sketch\ndef page():  #1\n    box()\n", "page", "not None: is a return missing?"),
     ("@sketch(\n    size=(320, 160),\n)\ndef page():  #1\n    return box(), box()\n", "page", "the one element that fills"),

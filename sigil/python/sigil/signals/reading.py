@@ -10,11 +10,11 @@ any, once something is to be said and never before.
 from __future__ import annotations
 
 import ast
-import linecache
 from itertools import islice
+from types import CodeType
 from typing import Any
 
-from sigil._reports import Site
+from sigil._reports import Site, written
 
 __all__ = ["ReadOnceWarning", "read_once"]
 
@@ -67,7 +67,7 @@ def _use(site: Site) -> tuple[str | None, str]:
     """
     for code, offset in reversed(site):
         line, last, column, end = next(islice(code.co_positions(), offset // 2, None), (None, None, None, None))
-        way = _way(code.co_filename, (line, column, last, end))
+        way = _way(code, (line, column, last, end))
         for inner, outer in zip(way, way[1:]):
             use = _of(inner, outer)
             if use == "answered":
@@ -82,10 +82,10 @@ def _use(site: Site) -> tuple[str | None, str]:
     return None, "count"
 
 
-def _way(file: str, place: tuple[int | None, int | None, int | None, int | None]) -> list[Any]:
-    """The call at a place of a file and all that is round it, the nearest first; nothing where it is not as it was run."""
+def _way(code: CodeType, place: tuple[int | None, int | None, int | None, int | None]) -> list[Any]:
+    """The call at a place of the file a code is in and all that is round it, the nearest first; nothing where it is not as it was run."""
     try:
-        way: list[Any] = [ast.parse("".join(linecache.getlines(file)))]
+        way: list[Any] = [ast.parse("".join(written(code)))]
     except (SyntaxError, ValueError):
         return []
     while True:
