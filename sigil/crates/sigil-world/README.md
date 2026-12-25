@@ -359,7 +359,8 @@ renders, so of several worlds on a device the one at fault is refused.
   every surface that leans. So they are asked many times over, on discs each
   wider than the last and each turned on from the last, and for a depth as much
   nearer the light as the surface comes to be within the disc, but never past
-  halfway to what is in the way.
+  halfway to what is in the way. What is lower than most of that is filtered once
+  more by itself, so that a body's foot is dark under the wide shadow of the rest.
 - Bevy's finished soft shadows, made of the same functions, are not as wide as the
   light's size asks for: a lamp's (`sample_shadow_cubemap_pcss`) is a small
   constant share of that, a spot's (`sample_shadow_map_pcss`) is counted in
@@ -651,6 +652,14 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   ends in a faint rim where it was meant to fall off to nothing. A test should
   assert that a board a tenth of the way before a window as wide as it is far
   shades the floor as the sum over a hundred points of light does.
+- Under a very wide sun or lamp that comes in low, the ground close behind a body
+  that curves up from it, such as a ring that lies on a floor, is a little
+  lighter in a wedge at its foot than the shadow round it, and where the shadow
+  of a small body has all but come to nothing a fine line is left at the outline
+  the middle of the light would give it. All eight places the renderer's filter
+  looks in are held against one depth, and its search mixes the depths of a body
+  and of what lies behind it. A test should find neither under a sun of an
+  `angular_size` of 0.28, against the sum of sharp suns.
 - A shadow is as soft as the light is large only down to a texel and a half of
   its map, and a very wide one shows a fine grain, which more `samples` thin.
 - There is no round light but the ball of a `radius`: no disc.

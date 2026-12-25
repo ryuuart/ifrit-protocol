@@ -173,6 +173,20 @@ fn open(cone: Cone, held: f32, wide: f32, turn: f32) -> f32 {
     );
 }
 
+/// The same of as many times eight places as `times`, each turned on from the
+/// last, where what is in the way is `blocker` of the way to the light. A surface
+/// that leans is let be as near to the light as it comes to be within that width,
+/// but no nearer than halfway to what is in the way, which would be lost from its
+/// shadow.
+fn open_all_round(cone: Cone, wide: f32, blocker: f32, times: u32, chance: f32) -> f32 {
+    let held = holds(cone, min(wide * cone.leans, 0.5 * blocker));
+    var lit = 0.0;
+    for (var i = 0u; i < times; i++) {
+        lit += open(cone, held, wide, (f32(i) + chance) / f32(times));
+    }
+    return lit / f32(times);
+}
+
 /// How much of a round light is seen from a point, as what is nearest to the
 /// light tells, in eight places at a time till there are `count`.
 fn seen_through(cone: Cone, count: u32, frag_coord: vec2<f32>) -> f32 {
@@ -181,6 +195,7 @@ fn seen_through(cone: Cone, count: u32, frag_coord: vec2<f32>) -> f32 {
     var found = 0.0;
     var between = 0.0;
     var lowest = 1.0e30;
+    var logarithms = 0.0;
     for (var i = 0u; i < LOOKS; i++) {
         let part = (f32(i) + chance.y) / f32(LOOKS);
         let wide = max(width(cone, cone.furthest * part * part), least);
@@ -194,22 +209,22 @@ fn seen_through(cone: Cone, count: u32, frag_coord: vec2<f32>) -> f32 {
             found += 1.0;
             between += here;
             lowest = min(lowest, here);
+            logarithms += log(max(here, 1.0e-9));
         }
     }
     if found == 0.0 {
         return 1.0;
     }
-    let wide = max(width(cone, between / found), least);
-    // A surface that leans is let be as near to the light as it comes to be
-    // within that width, but no nearer than halfway to the lowest of what is in
-    // the way, which would be lost from its shadow.
-    let held = holds(cone, min(wide * cone.leans, 0.5 * lowest));
+    // At the outline of a body its depth and that of what lies behind it are
+    // mixed, so what is lowest of all may be nothing that is there.
+    let usual = exp(logarithms / found);
+    let low = sqrt(lowest * usual);
     let times = (count + 7u) / 8u;
-    var lit = 0.0;
-    for (var i = 0u; i < times; i++) {
-        lit += open(cone, held, wide, (f32(i) + chance.x) / f32(times));
-    }
-    return lit / f32(times);
+    let lit = open_all_round(cone, max(width(cone, between / found), least), usual, times, chance.x);
+    // What is lower than most is lost from that, and has a narrower shadow: the
+    // foot of a body under the wide shadow of the rest of it.
+    let lit_low = open_all_round(cone, max(width(cone, low), least), low, (times + 3u) / 4u, chance.x);
+    return min(lit, lit_low);
 }
 
 /// How much of a lamp or of a spot is seen from a point of a surface.
