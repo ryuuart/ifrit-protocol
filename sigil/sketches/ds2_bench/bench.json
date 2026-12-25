@@ -1,70 +1,120 @@
 {
-  "weapon": "CONTACT BEAM",
-  "bench": "[ BENCH ]",
-  "repair": "NANOCIRCUIT  ·  TIER III",
-  "nodes": 2,
-  "hints": ["[ENTER]  INSTALL", "[ESC]  EXIT"],
-
-  "board": {
-    "origin": [210, 118], "pitch": [98, 46],
-    "grid": [
-      ". o   DMG .   CAP . .   DMG",
-      "o o   CAP o   o   o o   o",
-      ". CHR o   REL .   o CHR CAP",
-      ". .   o   o   .   DMG . ."
-    ],
-    "traces": [
-      [[0, 1], [7, 1]],
-      [[1, 1], [1, 0], [2, 0]],
-      [[4, 1], [4, 0]],
-      [[7, 1], [7, 0]],
-      [[1, 2], [2, 2]],
-      [[2, 1], [2, 3], [5, 3]],
-      [[3, 1], [3, 3]],
-      [[5, 1], [5, 3]],
-      [[5, 2], [6, 2], [6, 1]],
-      [[7, 1], [7, 2]]
-    ],
-    "selected": [3, 1]
+  "words": {
+    "bench": "[ BENCH ]",
+    "repair": "NANOCIRCUIT  ·  TIER III",
+    "nodes": "POWER NODES",
+    "hints": ["[HOLD ENTER]  WELD", "[ESC]  EXIT"]
   },
 
-  "statistics": [
-    { "label": "DAMAGE",   "kind": "DMG", "filled": 5, "total": 7, "value": 100 },
-    { "label": "CAPACITY", "kind": "CAP", "filled": 3, "total": 7, "value": 44 },
-    { "label": "RELOAD",   "kind": "REL", "filled": 2, "total": 7, "value": 18 },
-    { "label": "CHARGE",   "kind": "CHR", "filled": 1, "total": 7, "value": 9 }
+  "held": 2,
+  "respec": 5000,
+
+  "circuits": {
+    "tool": {
+      "name": "CONTACT BEAM",
+      "grid": [
+        ".  o   ALT ALT CAP .   REL ALT",
+        "o  o   CAP o   o   o   o   o",
+        ".  CHR o   REL .   o   CHR CAP",
+        ".  REL o   o   REL ALT .   SPC"
+      ],
+      "traces": [
+        [[0, 1], [7, 1]],
+        [[1, 1], [1, 0], [2, 0]],
+        [[3, 0], [3, 3]],
+        [[4, 1], [4, 0]],
+        [[7, 0], [7, 3]],
+        [[6, 0], [6, 1]],
+        [[1, 2], [2, 2]],
+        [[2, 1], [2, 3], [5, 3]],
+        [[1, 3], [2, 3]],
+        [[5, 1], [5, 3]],
+        [[5, 2], [6, 2], [6, 1]]
+      ],
+      "welded": [[0, 1], [1, 1], [1, 0], [2, 0], [2, 1], [2, 2], [2, 3], [3, 3], [4, 3], [5, 3]],
+      "statistics": [
+        { "kind": "ALT", "name": "ALT DAMAGE", "base": 70,  "step": 15,    "unit": "PTS" },
+        { "kind": "CAP", "name": "CAPACITY",   "base": 4,   "step": 1,     "unit": "SHOTS" },
+        { "kind": "REL", "name": "RELOAD",     "base": 3.0, "step": -0.25, "unit": "SEC" },
+        { "kind": "CHR", "name": "CHARGE",     "base": 0.8, "step": -0.2,  "unit": "SEC" },
+        { "kind": "SPC", "name": "STASIS",     "base": 0,   "step": 1,     "unit": "COIL" }
+      ]
+    },
+
+    "rig": {
+      "name": "R.I.G.",
+      "grid": [
+        "o   HP  .   AIR",
+        "o   o   o   o",
+        "DMG .   HP  o",
+        ".   AIR o   o",
+        ".   .   o   HP",
+        ".   DMG AIR HP"
+      ],
+      "traces": [
+        [[0, 0], [0, 2]],
+        [[0, 1], [3, 1]],
+        [[1, 1], [1, 0]],
+        [[3, 0], [3, 3], [1, 3]],
+        [[2, 1], [2, 2]],
+        [[2, 3], [2, 5]],
+        [[2, 4], [3, 4], [3, 5]],
+        [[2, 5], [1, 5]]
+      ],
+      "welded": [[0, 0], [0, 1], [1, 1], [1, 0], [2, 1], [2, 2], [0, 2], [3, 1], [3, 0]],
+      "statistics": [
+        { "kind": "HP",  "name": "HIT POINTS", "base": 100, "step": 25, "unit": "PTS" },
+        { "kind": "AIR", "name": "AIR",        "base": 60,  "step": 30, "unit": "SEC" },
+        { "kind": "DMG", "name": "DAMAGE",     "base": 100, "step": 25, "unit": "%" }
+      ]
+    },
+
+    "stasis": {
+      "name": "STASIS MODULE",
+      "grid": [
+        "o   ENG .   DUR",
+        "o   o   CHR o",
+        "DUR .   ENG CHR",
+        ".   .   DUR ENG"
+      ],
+      "traces": [
+        [[0, 0], [0, 2]],
+        [[0, 1], [3, 1]],
+        [[1, 1], [1, 0]],
+        [[3, 0], [3, 3], [2, 3], [2, 1]]
+      ],
+      "welded": [[0, 0], [0, 1], [0, 2], [1, 1], [1, 0], [2, 1]],
+      "statistics": [
+        { "kind": "ENG", "name": "ENERGY",   "base": 3,  "step": 1,  "unit": "SHOTS" },
+        { "kind": "DUR", "name": "DURATION", "base": 8,  "step": 2,  "unit": "SEC" },
+        { "kind": "CHR", "name": "RECHARGE", "base": 22, "step": -6, "unit": "SEC" }
+      ]
+    }
+  },
+
+  "healthy": 0.7,
+
+  "parts": [
+    { "name": "RECEIVER",    "wide": 130, "outline": [[0, -60], [0, 70], [40, 95], [330, 95], [360, 70], [360, -60], [320, -80], [40, -80]] },
+    { "name": "GUIDE RAIL",  "wide": 144, "outline": [[60, 0], [300, 0], [300, 10], [60, 10]], "at": [0, 62], "apart": [0, -24], "raised": "REL", "count": 0 },
+    { "name": "ENERGY CELL", "wide": 92,  "outline": [[0, 0], [30, 0], [30, 48], [23, 58], [7, 58], [0, 48]], "at": [42, 95], "apart": [39, 0], "raised": "CAP", "count": 4 },
+    { "name": "REAR GRIP",   "wide": 42,  "outline": [[72, -80], [132, -80], [104, -205], [46, -205]] },
+    { "name": "FORE HANDLE", "wide": 40,  "outline": [[392, 60], [392, 128], [416, 150], [574, 150], [598, 128], [598, 60], [570, 60], [570, 122], [420, 122], [420, 60]] },
+    { "name": "TUBE",        "turned": [[360, 0], [360, 46], [620, 46], [620, 0]] },
+    { "name": "CHARGE COIL", "turned": [[0, 0], [0, 78], [26, 78], [26, 0]], "at": [386, 0], "apart": [48, 0], "raised": "CHR", "count": 2 },
+    { "name": "HEAD",        "turned": [[590, 0], [590, 60], [640, 108], [724, 108], [724, 0]] },
+    { "name": "STRIKE RING", "turned": [[0, 0], [0, 122], [13, 122], [13, 0]], "at": [724, 0], "apart": [19, 0], "raised": "ALT", "count": 0 },
+    { "name": "EMITTER",     "turned": [[724, 0], [724, 84], [744, 94], [756, 94], [756, 0]], "pushed": true },
+    { "name": "TINE",        "wide": 26,  "outline": [[756, -13], [756, 13], [866, 8], [866, -8]], "round": 80, "count": 3, "pushed": true },
+    { "name": "STASIS COIL", "turned": [[790, 62], [790, 104], [808, 104], [808, 62]], "raised": "SPC", "count": 0, "pushed": true }
   ],
 
-  "offer": {
-    "node": "[ NODE 07 ]",
-    "kind": "DMG",
-    "raise": "DAMAGE  +1",
-    "terms": [["DAMAGE", "100  ▸  115"], ["COST", "1 POWER NODE"]],
-    "schematic": [
-      "M40 40 L58 28 L150 28 L160 34 L214 34 L232 24 L286 24 L286 72 L232 72 L220 64 L160 64 L150 70 L58 70 L40 58 Z",
-      "M66 70 L54 96 L82 96 L94 70",
-      "M98 70 L102 84 L124 84 L130 70",
-      "M80 28 L88 15 L176 15 L190 34",
-      "M340 48 A28 28 0 1 1 284 48 A28 28 0 1 1 340 48 Z",
-      "M328 48 A16 16 0 1 1 296 48 A16 16 0 1 1 328 48 Z",
-      "M318 48 A6 6 0 1 1 306 48 A6 6 0 1 1 318 48 Z",
-      "M312 20 L312 32 M312 64 L312 76 M328 48 L352 48",
-      "M242 24 L242 72 M252 24 L252 72 M262 24 L262 72 M272 24 L272 72",
-      "M104 42 L200 42 M104 49 L200 49 M104 56 L200 56",
-      "M62 37 L88 37 L88 61 L62 61 Z",
-      "M40 102 L340 102 M40 98 L40 106 M286 98 L286 106 M340 98 L340 106"
-    ]
-  },
-
-  "rig": { "segments": 10, "healthy": 7, "stasis": [0.35, 1.0] },
-
-  "resting": [72, 167],
-  "choreography": {
-    "cursor":   [0.20, 1.00, 10.90, 11.70],
-    "brackets": [0.85, 1.15, 10.30, 10.60],
-    "widen":    [1.05, 1.35, 10.60, 10.90],
-    "open":     [1.30, 1.70, 10.35, 10.65],
-    "draw":     [1.60, 2.40, 10.20, 10.40],
-    "preview":  [2.20, 2.30, 10.20, 10.30]
-  }
+  "opens":  [0.1, 1.0],
+  "powers": [0.9, 2.7],
+  "folds":  [18.6, 19.6],
+  "resting": [150, 330],
+  "spends": [
+    { "socket": [3, 1], "leaves": 2.9, "lands": 3.6, "holds": 4.4, "welds": 5.2, "lets_go": 6.0 },
+    { "socket": [3, 0], "leaves": 6.0, "lands": 6.6, "holds": 7.6, "welds": 8.8, "lets_go": 12.0 }
+  ]
 }
