@@ -225,7 +225,7 @@ class LiveSettling:
             setting, costs = sweep(measure, budget)
             called = f"sweep({measure})" if budget is None else f"sweep({measure}, {budget})"
             lines = sum(weighed(at) for at, cost in zip((*SWELL, measure), costs) if cost == "weighed")
-            strips.append(kit.section(name, strip(costs), index=f"{index}", note=f"{lines:,} lines to weigh", code=called, minor=True))
+            strips.append(kit.section(name, strip(costs), index=f"{index}", note=f"{lines:,} lines weighed", code=called, minor=True))
             counts.append((f"{index}  {name}", costs.count("weighed"),
                            text(f"{costs.count('reused')}", color=RED if "reused" in costs else INK), costs.count("degraded")))
             frames.append(kit.figure(
