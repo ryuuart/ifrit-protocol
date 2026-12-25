@@ -384,7 +384,7 @@ renders, so of several worlds on a device the one at fault is refused.
   so where it is in the world is worked out by Bevy, for what moved. A body
   with instances is a parent whose bodies are its children.
 - Bodies of one shape share a mesh, made for the first of them and let go
-  with the last (`world/meshes.rs`). A body whose shape changes takes another
+  with the last by Bevy's own count of who holds it (`world/meshes.rs`). A body whose shape changes takes another
   and leaves its equals alone; one that changes in two frames running is taken
   to go on changing, and has a mesh of its own that is written in place.
 - A material is one asset of the renderer's, made when a body first wears it and

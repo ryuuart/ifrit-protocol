@@ -143,6 +143,7 @@ impl World {
             }
         }
         self.fell(gone);
+        self.meshes.forget();
         if let Some(sheer) = taken.sheer {
             self.take_turns(kept, &sheer);
         }
@@ -340,9 +341,6 @@ impl World {
             // One that was in a group went with it.
             if let Ok(entity) = world.get_entity_mut(fallen.entity) {
                 entity.despawn();
-            }
-            if let Some(dress) = fallen.dress {
-                self.meshes.undress(&dress.mesh);
             }
         }
     }

@@ -1,10 +1,10 @@
 //! The meshes the renderer draws, each shared by every body of its shape.
 
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
+use bevy::asset::StrongHandle;
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 
@@ -68,20 +68,15 @@ impl Hash for Shape {
 /// The meshes bodies share, by their shape. One is made for the first body
 /// of its shape and let go with the last.
 ///
-/// The bodies are counted here: the renderer lets go of a mesh once the last
-/// handle to it is gone, but a list that finds a mesh by its shape would hold
-/// one, and it tells nobody when the others are gone.
+/// The renderer counts who holds a mesh by its handle, and lets go of it once
+/// nobody does. What is kept here holds none and turns back into a handle while
+/// some body has one. `Assets::get_strong_handle` does that from the id of a
+/// mesh, but counts what it answered in sixteen bits, and a crowd can be larger.
 #[derive(Default)]
 pub(super) struct Meshes {
-    shared: HashMap<Shape, Shared>,
+    shared: HashMap<Shape, (Weak<StrongHandle>, f32)>,
     /// How many meshes were made or written.
     pub(super) built: u64,
-}
-
-struct Shared {
-    handle: Handle<Mesh>,
-    radius: f32,
-    bodies: usize,
 }
 
 /// The mesh of one body.
@@ -111,11 +106,10 @@ impl Meshes {
         if worn.shape == shape {
             return;
         }
-        let before = std::mem::replace(&mut worn.shape, shape);
+        worn.shape = shape;
         let running = worn.changed_in.replace(frame).is_some_and(|last| last + 1 == frame);
         if !(worn.own || running) {
             (worn.handle, worn.radius) = self.share(assets, &worn.shape);
-            self.let_go(&before);
             return;
         }
         worn.radius = radius(&worn.shape.mesh);
@@ -126,36 +120,27 @@ impl Meshes {
         } else {
             worn.handle = assets.add(mesh);
             worn.own = true;
-            self.let_go(&before);
         }
     }
 
-    /// Lets go of the mesh of a body that is gone.
-    pub(super) fn undress(&mut self, worn: &Worn) {
-        if !worn.own {
-            self.let_go(&worn.shape);
-        }
+    /// Forgets the shapes that no body has any more, and with them the lists
+    /// of points they were given.
+    pub(super) fn forget(&mut self) {
+        self.shared.retain(|_, (mesh, _)| mesh.strong_count() > 0);
     }
 
     fn share(&mut self, assets: &mut Assets<Mesh>, shape: &Shape) -> (Handle<Mesh>, f32) {
-        let shared = match self.shared.entry(shape.clone()) {
-            Entry::Occupied(shared) => shared.into_mut(),
-            Entry::Vacant(place) => {
-                self.built += 1;
-                place.insert(Shared { handle: assets.add(build_mesh(shape)), radius: radius(&shape.mesh), bodies: 0 })
-            }
-        };
-        shared.bodies += 1;
-        (shared.handle.clone(), shared.radius)
-    }
-
-    fn let_go(&mut self, shape: &Shape) {
-        if let Some(shared) = self.shared.get_mut(shape) {
-            shared.bodies -= 1;
-            if shared.bodies == 0 {
-                let _ = self.shared.remove(shape);
-            }
+        if let Some((mesh, radius)) = self.shared.get(shape)
+            && let Some(mesh) = mesh.upgrade()
+        {
+            return (Handle::Strong(mesh), *radius);
         }
+        self.built += 1;
+        let (handle, radius) = (assets.add(build_mesh(shape)), radius(&shape.mesh));
+        if let Handle::Strong(mesh) = &handle {
+            let _ = self.shared.insert(shape.clone(), (Arc::downgrade(mesh), radius));
+        }
+        (handle, radius)
     }
 }
 
@@ -188,5 +173,52 @@ fn lay_down(mesh: &mut Mesh) {
             let [x, y, z] = normal.any_orthonormal_vector().to_array();
             *tangent = [x, y, z, if side < 0.0 { -1.0 } else { 1.0 }];
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::prelude::{Assets, Mesh};
+
+    use crate::world::{World, on_a_device};
+    use crate::{Material, Mesh as Shape, Object, Scene};
+
+    fn body(key: &str, mesh: &Shape) -> Object {
+        Object {
+            key: key.to_owned(),
+            mesh: mesh.clone(),
+            material: Material::default(),
+            translation: [0.0; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+            instances: None,
+        }
+    }
+
+    /// Renders bodies, and tells how many meshes were made for it, how many the
+    /// renderer has and how many shapes are remembered.
+    fn shown(world: &mut World, objects: Vec<Object>) -> (u64, usize, usize) {
+        let before = world.meshes.built;
+        world.render(&Scene { objects, ..Scene::default() }).unwrap();
+        (world.meshes.built - before, world.apps.main.world().resource::<Assets<Mesh>>().len(), world.meshes.shared.len())
+    }
+
+    #[test]
+    fn a_mesh_is_made_for_the_first_body_of_its_shape_and_let_go_with_the_last() {
+        let Some(mut world) = on_a_device() else { return };
+        let points = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let given = Shape::triangles(points, None, vec![[0.0; 2]; 3], vec![0, 1, 2]).unwrap();
+        let (_, none, _) = shown(&mut world, Vec::new());
+        assert_eq!(shown(&mut world, vec![body("one", &given), body("other", &given)]), (1, none + 1, 1));
+        // Another of the shape takes the place of the last, and one of two goes.
+        assert_eq!(shown(&mut world, vec![body("third", &given)]), (0, none + 1, 1));
+        let ball = Shape::Sphere { radius: 1.0 };
+        assert_eq!(shown(&mut world, vec![body("third", &ball)]).0, 1);
+        assert_eq!(shown(&mut world, vec![body("third", &ball)]), (0, none + 1, 1));
+        assert_eq!(shown(&mut world, vec![body("fourth", &given)]).0, 1, "it was let go and is made again");
+        assert_eq!(shown(&mut world, Vec::new()).2, 0);
+        // The lists it was given are nobody's but the caller's.
+        let Shape::Triangles { positions, .. } = &given else { panic!("triangles are triangles") };
+        assert_eq!(std::sync::Arc::strong_count(positions), 1);
     }
 }
