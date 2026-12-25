@@ -90,7 +90,8 @@ def chain_from(level, length):
 
 
 def test_the_public_names_are_the_two_kinds_what_they_share_what_makes_them_and_what_follows_them():
-    assert signals.__all__ == ["Computed", "Readable", "Signal", "Watcher", "computed", "each", "signal", "untrack", "when"]
+    assert signals.__all__ == ["Computed", "ReadOnceWarning", "Readable", "Signal", "Watcher", "access", "computed", "each",
+                               "signal", "untrack", "when"]
     assert isinstance(signal(1), signals.Signal)
     assert isinstance(computed(lambda: 1), signals.Computed)
 

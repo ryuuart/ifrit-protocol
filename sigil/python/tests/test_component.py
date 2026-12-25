@@ -2,7 +2,9 @@
 
 import gc
 import random
+import warnings
 import weakref
+from pathlib import Path
 
 import numpy
 import pytest
@@ -11,7 +13,7 @@ from sigil import Session, loader, on_cleanup, sketch, use_time
 from sigil.compositor import shader
 from sigil.elements import Element, Kind, box, canvas, grid, image, row, text
 from sigil.glyphs import Move
-from sigil.signals import access, computed, each, signal, untrack, when
+from sigil.signals import ReadOnceWarning, access, computed, each, signal, untrack, when
 from sigil.testing import mount
 
 
@@ -429,6 +431,113 @@ def test_a_signal_read_in_a_function_the_body_calls_and_a_computed_are_warned_of
 
     with pytest.warns(UserWarning), mount(lambda: box(meter(computed(lambda: 3)))) as mounted:
         assert [one.lineno for one in mounted.warnings] == [meter.__code__.co_firstlineno + 1]
+
+
+def test_the_warning_names_the_function_that_read_and_the_way_to_it_from_the_body():
+    def dial(level):
+        return box(width=level())
+
+    def panel(level):
+        return box(dial(level))
+
+    def page():
+        level = signal(3)
+        return box(dial(level), dial(level), panel(signal(4)), text(level()))
+
+    with pytest.warns(ReadOnceWarning), mount(page) as mounted:
+        inner, own = mounted.warnings
+    assert "Signal(3) is read here in dial, called in the body of page, which runs once" in str(inner.message)
+    assert "Signal(3) is read here in the body of page, which runs once" in str(own.message)
+    with pytest.warns(ReadOnceWarning, match="in dial, called by panel, called in the body of page, which"), \
+         mount(named(lambda: box(panel(signal(4))), "page")):
+        pass
+
+
+def named(function, name):
+    function.__name__ = name
+    return function
+
+
+def test_a_reading_that_decides_is_told_of_when_with_the_authors_own_condition():
+    count = signal(3)
+
+    def tested():
+        if count() > 2:
+            return text("Many")
+
+    def chosen():
+        return box(text("Any") if count() else None)
+
+    def joined():
+        return box(not count() and text("None"))
+
+    def matched():
+        match count():
+            case 3:
+                return text("Three")
+
+    def many():
+        return count() > 2
+
+    def asked():
+        return box(text("Many") if many() else text("Few"))
+
+    for page, mend in ((tested, "when(computed(lambda: count() > 2), component)"), (chosen, "when(count, component)"),
+                       (joined, "when(computed(lambda: not count()), component)"), (matched, "when(count, component)"),
+                       (asked, "when(computed(lambda: many()), component)")):
+        with pytest.warns(ReadOnceWarning), mount(lambda: box(page())) as mounted:
+            [one] = mounted.warnings
+        assert mend in str(one.message) and "each(" not in str(one.message), page.__name__
+
+
+def test_a_reading_that_is_looped_over_is_told_of_each():
+    names, count = signal(["a", "b"]), signal(2)
+
+    def looped():
+        made = []
+        for name in names():
+            made.append(text(name))
+        return box(made)
+
+    def listed():
+        return box([text(name) for name in names()])
+
+    def generated():
+        return box(text(name) for name in names())
+
+    def counted():
+        return box([text(str(number)) for number in range(count())])
+
+    for page, mend in ((looped, "each(names, component)"), (listed, "each(names, component)"),
+                       (generated, "each(names, component)"), (counted, "each(computed(lambda: range(count())), component)")):
+        with pytest.warns(ReadOnceWarning), mount(page) as mounted:
+            [one] = mounted.warnings
+        assert mend in str(one.message) and "when(" not in str(one.message), page.__name__
+
+
+def test_the_warning_made_an_error_is_raised_at_the_line_and_a_plain_value_over_a_followed_one_only_warns():
+    def page():
+        return text(signal(3)())
+
+    def written():
+        shown = text(signal("a"))
+        shown.content = "b"
+        return shown
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ReadOnceWarning)
+        with pytest.raises(ReadOnceWarning) as raised, mount(page):
+            pass
+        assert f'File "{__file__}", line {page.__code__.co_firstlineno + 1}, in page' in raised.value.__notes__[0]
+        with pytest.warns(UserWarning, match="ends that"), mount(written):
+            pass
+
+
+@pytest.mark.parametrize("path", sorted((Path(__file__).parents[2] / "sketches").glob("*_function.py")), ids=lambda path: path.stem)
+def test_no_shipped_sketch_reads_a_signal_once(path):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ReadOnceWarning)
+        Session(loader.load(path)).run_to(0.5)
 
 
 def test_a_signal_read_after_the_body_wrote_it_is_warned_of():

@@ -446,10 +446,19 @@ which turns by itself.
 
 **A signal read in a body is read once,** in that of a row too. `text(f"{count()} pressed")`
 there shows what `count` was when the body ran, and never another, so it is
-warned of with its line. Give the signal, `text(count, " pressed")`, or a
-computed, `text(computed(lambda: f"{count()} pressed"))`; and where one reading
-is meant, `count.peek()` says so, and `untrack(function)` for all that a function
-reads. A reading in order to write,
+warned of with its line, once the body has run. The warning names the signal, the function that read it and
+the way there from the body, "in dial, called by panel, called in the body of
+page", and says what to write in its place:
+
+- a value that is shown: the signal, `text(count, " pressed")`, or a computed,
+  `text(computed(lambda: f"{count()} pressed"))`;
+- one that decides, as in `if is_open():`, `when(is_open, component)`;
+- one that is looped over, as in `for name in names():`, `each(names, component)`.
+
+Where one reading is meant, `count.peek()` says so, and `untrack(function)` for all
+that a function reads. The warning is a `sigil.signals.ReadOnceWarning`, so a test has
+it be an error with `warnings.simplefilter("error", ReadOnceWarning)` and leaves
+all others as they are. A reading in order to write,
 `names.set([*names(), "Hat"])`, is not warned of: that is any that comes before
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.

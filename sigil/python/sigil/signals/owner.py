@@ -29,19 +29,18 @@ import sys
 import warnings
 from collections.abc import Callable
 from types import CodeType, FrameType
-from typing import Any, NamedTuple, TypeAlias, TypeVar
+from typing import Any, NamedTuple, TypeVar
+
+from sigil._reports import PACKAGE, Site, blame
+from .reading import ReadOnceWarning, read_once
 
 __all__ = ["Given", "Owner", "Place", "Site", "on_cleanup"]
 
 Function = TypeVar("Function", bound=Callable[[], object])
 
-# The directory of the package, whose own frames are passed over to find the author's.
-_PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
-
-
-# The calls of the author's that were under way in a body, the outermost first: the code each is written in, and the
-# offset of the instruction there.
-Site: TypeAlias = "tuple[tuple[CodeType, int], ...]"
+# How many of the author's calls are noted for a thing: the one that made it, and those that led there. A thing may be
+# made a hundred calls deep, and noting it is to cost no more there.
+MOST = 4
 
 
 class Given(NamedTuple):
@@ -109,7 +108,7 @@ class TopOfFile(Place):
             while frame is not None and frame.f_code.co_name != "<module>":
                 frame = frame.f_back
             # What a module of the package keeps of its own is no sketch's.
-            if frame is not None and not frame.f_code.co_filename.startswith(_PACKAGE):
+            if frame is not None and not frame.f_code.co_filename.startswith(PACKAGE):
                 self.made = what, frame.f_code.co_filename, frame.f_lineno
 
     def refuse(self) -> None:
@@ -203,22 +202,25 @@ class Owner:
 
     The owner of a sketch has no other round it. That of a ``row`` is within
     ``outer``, that of the component whose body made the list, and is
-    ``depth`` owners deep.
+    ``depth`` owners deep. ``called`` are the calls that led to
+    that list.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "given", "_reads")
+    __slots__ = ("name", "time", "outer", "row", "called", "depth", "work", "cleanups", "frames", "lists", "given", "_reads")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
+        # The calls that led to the list or the condition it is a row of, as many as are noted.
+        self.called: Site = () if row is None or outer is None else (*outer.called, *row.rows.site)[-MOST:]
         self.depth: int = 0 if outer is None else outer.depth + 1
         self.work: Work = Work() if outer is None else outer.work
         self.cleanups: list[Callable[[], object]] = []
         self.frames: list[Any] = []
         self.lists: list[Any] = []
         self.given: list[Given] = []
-        # What the body read itself, by the code that did and the signal, each with its lines. Those that were read in
-        # order to write are let go of as the signal is written.
-        self._reads: dict[tuple[CodeType, object], dict[int, None]] = {}
+        # What the body read itself, by the code that did and the signal, each with its lines and the calls that led to
+        # the first reading there. Those that were read in order to write are let go of as the signal is written.
+        self._reads: dict[tuple[CodeType, object], dict[int, Site]] = {}
 
     def run(self, component: Callable[[], Any]) -> Any:
         """Runs the body of the component, and answers what it does."""
@@ -274,18 +276,21 @@ class Owner:
         A function that writes the signal after it read it, as one that adds
         to a list does, read it in order to, and that reading is passed over.
         """
-        lines = {(code.co_filename, line): None for (code, _), read in self._reads.items() for line in read}
-        for file, line in lines:
+        lines: dict[tuple[str, int], tuple[object, Site]] = {}
+        for (code, source), read in self._reads.items():
+            for line, site in read.items():
+                lines.setdefault((code.co_filename, line), (source, site))
+        for (file, line), (source, site) in lines.items():
             if (file, line) in self.work.warned:
                 continue
             self.work.warned.add((file, line))
             # The line is shown with the warning, as it was last saved.
             linecache.checkcache(file)
-            warnings.warn_explicit(
-                f"a signal is read here in the body of {self.name}, which runs once, so what is made of the value "
-                "never changes: give the signal itself, as in text(count, \" pressed\"), or a computed, as in "
-                "text(computed(lambda: f\"{count()} pressed\")); count.peek() says that one reading is meant",
-                UserWarning, file, line)
+            try:
+                warnings.warn_explicit(read_once(source, site, self.name), ReadOnceWarning, file, line)
+            except ReadOnceWarning as error:
+                # Whoever has it be an error is to find the line in that too.
+                raise blame(error, "read here", site)
 
 
 def raise_all(errors: list[Exception], several: str) -> None:
@@ -301,17 +306,46 @@ def here() -> Site:
     calls: list[tuple[CodeType, int]] = []
     frame: FrameType | None = sys._getframe(1)
     while frame is not None and frame.f_code is not Owner.run.__code__:
-        if not frame.f_code.co_filename.startswith(_PACKAGE):
+        if not frame.f_code.co_filename.startswith(PACKAGE):
             calls.append((frame.f_code, frame.f_lasti))
         frame = frame.f_back
     return tuple(reversed(calls))
+
+
+def nearest() -> Site:
+    """The author's calls that lead to what is being made or written now, the nearest :data:`MOST` in a body, else the one.
+
+    In a body they go on to those that led to the row it is of.
+    """
+    in_body = _place is BODY
+    most, calls = MOST if in_body else 1, []
+    frame: FrameType | None = sys._getframe(1)
+    while frame is not None:
+        code = frame.f_code
+        if not code.co_filename.startswith(PACKAGE):
+            calls.append((code, frame.f_lasti))
+            if len(calls) == most:
+                break
+        elif code is _BODY_RUNS:
+            break
+        frame = frame.f_back
+    calls.reverse()
+    if in_body and _owner is not None and _owner.called and len(calls) < most:
+        return (*_owner.called, *calls)[-most:]
+    return tuple(calls)
+
+
+# What every body is run by, round which no call of the author's is part of it.
+_BODY_RUNS = Owner.run.__code__
 
 
 def read_in_body(source: object) -> None:
     """Notes that a body reads a signal by calling it, which nothing follows."""
     author = _author(sys._getframe(2))
     if _owner is not None and author is not None:
-        _owner._reads.setdefault((author.f_code, source), {})[author.f_lineno] = None
+        read = _owner._reads.setdefault((author.f_code, source), {})
+        if author.f_lineno not in read:
+            read[author.f_lineno] = here()
 
 
 def written_in_body(source: object) -> None:
@@ -323,7 +357,7 @@ def written_in_body(source: object) -> None:
 
 def _author(frame: FrameType | None) -> FrameType | None:
     """The nearest frame that is not the package's own."""
-    while frame is not None and frame.f_code.co_filename.startswith(_PACKAGE):
+    while frame is not None and frame.f_code.co_filename.startswith(PACKAGE):
         frame = frame.f_back
     return frame
 
