@@ -80,7 +80,7 @@ impl KeptScene {
 }
 
 /// Whether what is transformed so is left with no room to be in.
-pub(super) fn flat(matrix: Mat3) -> bool {
+fn flat(matrix: Mat3) -> bool {
     let turned = matrix.determinant();
     turned == 0.0 || !turned.is_finite() || !matrix.inverse().is_finite()
 }

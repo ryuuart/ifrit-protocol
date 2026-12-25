@@ -1,15 +1,15 @@
 //! Which bodies of a scene a ray meets.
 //!
 //! The renderer's own picking goes over what a world last rendered, by meshes
-//! that world keeps a copy of, where these are the device's alone. So a ray is
-//! brought here into the space of each body and tried on the triangles that
-//! are drawn of it, in numbers of twice the length, by which it misses nothing
-//! between two of them.
+//! that world keeps a copy of, where these are the device's alone, and brings
+//! the ray into the space of each body, which one that is flattened has none
+//! of. So a ray is brought here into that space too, or the triangles that are
+//! drawn of a flattened body out into the scene, and tried on each of them, in
+//! numbers of twice the length, by which it misses nothing between two.
 
-use bevy::math::{DAffine3, DVec3};
+use bevy::math::{DAffine3, DMat3, DVec3};
 use bevy::transform::components::GlobalTransform;
 
-use super::measuring::flat;
 use super::{Body, KeptScene, Kind, NodeId};
 use crate::camera::View;
 use crate::error::{Error, Result};
@@ -18,6 +18,12 @@ use crate::{Ray, mesh};
 /// How far past a side of a triangle a ray still meets it, as a share of the
 /// triangle: one that goes along where two meet is to meet either.
 const SEAM: f64 = 1.0e-9;
+
+/// How thin what is scaled may be, as a share of its longest side, before it
+/// counts as a sheet, and one that is so two ways as a line. A place is said
+/// in numbers of seven digits, so a group that turns what it flattens leaves
+/// it about as thin as that and not of no depth.
+const THIN: f64 = 1.0e-6;
 
 /// Where a ray meets a body.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,7 +61,8 @@ impl KeptScene {
     ///
     /// What is met is what would be seen from where the ray starts: a surface
     /// is met on its front, and on its back where its material is
-    /// `double_sided`. One that a scale of 0 flattens is not met.
+    /// `double_sided`. One that a scale of 0 flattens to a sheet is seen, and
+    /// is met as any other; one that is left a line or a point is neither.
     pub fn raycast(&self, ray: &Ray) -> Result<Vec<Intersection>> {
         let (origin, direction) = (DVec3::from(ray.origin.map(f64::from)), DVec3::from(ray.direction.map(f64::from)));
         let Some(direction) = direction.try_normalize().filter(|_| origin.is_finite()) else {
@@ -103,14 +110,9 @@ impl KeptScene {
         let reach = f64::from(mesh::radius(&body.mesh));
         let mut built = None;
         let mut meet = |instance: Option<usize>, stands: GlobalTransform| {
-            if flat(stands.affine().matrix3.into()) {
+            let Some(within) = Within::new(cast, stands.affine().as_daffine3()).filter(|within| within.passes(reach)) else {
                 return;
-            }
-            let stands = stands.affine().as_daffine3();
-            let within = Within::new(cast, &stands);
-            if !within.passes(reach) {
-                return;
-            }
+            };
             let triangles = built.get_or_insert_with(|| mesh::triangles(&body.mesh));
             if let Some(Meeting { distance, normal }) = within.first(cast, triangles, both) {
                 found.push(Intersection {
@@ -133,41 +135,102 @@ impl KeptScene {
     }
 }
 
-/// A ray in the space of a body. Its way is as long there as one unit of the
+/// A ray and the triangles of a body in one space: that of the body, or, where
+/// it is so thin that a point of the scene is at no one place there, the
+/// scene's. The way of the ray is as long in the body's as one unit of the
 /// scene is, so that how far along it something is, is the same in both.
 struct Within {
     origin: DVec3,
     direction: DVec3,
-    from_scene: DAffine3,
-    /// Whether the body is mirrored, which has its front be its back.
+    /// How the triangles come to the scene, where that is what they are tried
+    /// in.
+    brought: Option<DAffine3>,
+    /// How the way a surface of the body faces is carried to the scene. That
+    /// is not how a point is, or one that leans would lean the wrong way.
+    facing: DMat3,
+    /// Whether the body is mirrored in the space it is tried in, which has its
+    /// front be its back.
     mirrored: bool,
 }
 
 impl Within {
-    fn new(cast: &Cast, stands: &DAffine3) -> Self {
-        let from_scene = stands.inverse();
-        Self {
-            origin: from_scene.transform_point3(cast.origin),
-            direction: from_scene.transform_vector3(cast.direction),
-            from_scene,
-            mirrored: stands.matrix3.determinant() < 0.0,
+    /// Nothing for a body that has no more than a length left.
+    fn new(cast: &Cast, stands: DAffine3) -> Option<Self> {
+        let DMat3 { x_axis: x, y_axis: y, z_axis: z } = stands.matrix3;
+        let facing = DMat3::from_cols(y.cross(z), z.cross(x), x.cross(y));
+        let longest = |matrix: DMat3| matrix.x_axis.length().max(matrix.y_axis.length()).max(matrix.z_axis.length());
+        let (length, volume) = (longest(stands.matrix3), x.dot(facing.x_axis));
+        if !stands.is_finite() || longest(facing) <= THIN * length.powi(2) {
+            return None;
         }
+        Some(if volume.abs() <= THIN * length.powi(3) {
+            Self { origin: cast.origin, direction: cast.direction, brought: Some(stands), facing, mirrored: false }
+        } else {
+            let from_scene = stands.inverse();
+            Self {
+                origin: from_scene.transform_point3(cast.origin),
+                direction: from_scene.transform_vector3(cast.direction),
+                brought: None,
+                facing,
+                mirrored: volume < 0.0,
+            }
+        })
     }
 
-    /// Whether the line of the ray comes as near to the body's origin as the
+    /// Whether the line of the ray comes as near to where the body is as the
     /// body reaches, without which it meets none of it.
     fn passes(&self, reach: f64) -> bool {
-        self.origin.cross(self.direction).length() <= reach * (1.0 + 1.0e-6) * self.direction.length()
+        let (from, reach) = match &self.brought {
+            None => (self.origin, reach),
+            Some(DAffine3 { matrix3, translation }) => {
+                let grown = [matrix3.x_axis, matrix3.y_axis, matrix3.z_axis].map(|axis| axis.length_squared()).iter().sum::<f64>();
+                (self.origin - translation, reach * grown.sqrt())
+            }
+        };
+        from.cross(self.direction).length() <= reach * (1.0 + 1.0e-6) * self.direction.length()
     }
 
     /// Where it first meets a triangle, on the front or, with `both`, on
     /// either side.
     fn first(&self, cast: &Cast, triangles: &mesh::Triangles<'_>, both: bool) -> Option<Meeting> {
-        let point = |index: u32| DVec3::from(triangles.positions[index as usize].map(f64::from));
+        let corners = |triangle: &[u32; 3]| triangle.map(|index| DVec3::from(triangles.positions[index as usize].map(f64::from)));
+        let (distance, triangle, shares) = match &self.brought {
+            None => self.nearest(cast, triangles, both, |triangle| Some(corners(triangle))),
+            Some(stands) => self.nearest(cast, triangles, both, |triangle| {
+                let [corner, second, third] = corners(triangle).map(|corner| stands.transform_point3(corner));
+                let (along, up) = (second - corner, third - corner);
+                // A side that ran the way the body is flattened has no more than an edge left.
+                let wide = along.cross(up).length() > SEAM * along.length() * up.length();
+                wide.then_some([corner, second, third])
+            }),
+        }?;
+        let [corner, second, third] = corners(triangle);
+        let facing = self.facing * (second - corner).cross(third - corner);
+        let shaded = || {
+            let normal = |index: u32| DVec3::from(triangles.normals[index as usize].map(f64::from));
+            let shaded: DVec3 = triangle.iter().zip(shares).map(|(index, share)| normal(*index) * share).sum();
+            (self.facing * shaded).try_normalize()
+        };
+        // A sheet faces one way all over, whatever it was before it was flattened.
+        let normal = if self.brought.is_some() { None } else { shaded() }.or_else(|| facing.try_normalize())?;
+        // From behind, it is the back that is seen.
+        Some(Meeting { distance, normal: if facing.dot(cast.direction) > 0.0 { -normal } else { normal } })
+    }
+
+    /// The triangle it meets first, how far along the ray, and what share each
+    /// corner has in the point. `corners` says where a triangle is in the
+    /// space it is tried in, or nothing for one that is not there.
+    fn nearest<'triangles>(
+        &self,
+        cast: &Cast,
+        triangles: &'triangles mesh::Triangles<'_>,
+        both: bool,
+        corners: impl Fn(&[u32; 3]) -> Option<[DVec3; 3]>,
+    ) -> Option<(f64, &'triangles [u32; 3], [f64; 3])> {
         let mut distance = cast.furthest;
         let mut nearest = None;
         for triangle in triangles.indices.as_chunks::<3>().0 {
-            let [corner, second, third] = triangle.map(point);
+            let Some([corner, second, third]) = corners(triangle) else { continue };
             let (along, up) = (second - corner, third - corner);
             // Möller and Trumbore's test, whose divisor is above 0 where the ray comes to the side that is wound
             // anticlockwise.
@@ -186,16 +249,9 @@ impl Within {
             let at = up.dot(across) / toward;
             if (cast.nearest..=distance).contains(&at) && (at < distance || nearest.is_none()) {
                 distance = at;
-                nearest = Some((triangle, [1.0 - second_share - third_share, second_share, third_share], along.cross(up)));
+                nearest = Some((triangle, [1.0 - second_share - third_share, second_share, third_share]));
             }
         }
-        let (triangle, shares, facing) = nearest?;
-        let normal = |index: u32| DVec3::from(triangles.normals[index as usize].map(f64::from));
-        let shaded: DVec3 = triangle.iter().zip(shares).map(|(index, share)| normal(*index) * share).sum();
-        // The way a surface faces is carried by the way back turned about, or one that leans would lean the wrong way.
-        let carried = |way: DVec3| (self.from_scene.matrix3.transpose() * way).try_normalize();
-        let normal = carried(shaded).or_else(|| carried(facing))?;
-        // From behind, it is the back that is seen.
-        Some(Meeting { distance, normal: if facing.dot(self.direction) > 0.0 { -normal } else { normal } })
+        nearest.map(|(triangle, shares)| (distance, triangle, shares))
     }
 }

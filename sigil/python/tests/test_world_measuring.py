@@ -403,6 +403,34 @@ def test_a_ray_names_which_of_many_it_meets_and_a_material_seen_from_both_sides_
     assert asked
 
 
+def test_a_body_that_a_scale_of_0_flattens_is_met_where_it_is_drawn_and_one_scaled_to_a_line_is_not(needs_device):
+    red = material("red", unlit=True)
+    made = []
+
+    def page():
+        bodies = [plane(1, 1, material=red), cuboid(1, 1, 1, material=red), sphere(0.6, material=red),
+                  instances(plane(1, 1, material=red), [(0, 0, 0)], scale=[(1, 1, 0)])]
+        within = group(plane(1, 1, material=red))
+        things = [*bodies[:3], within]
+        stage = scene(*bodies, within, camera((0, 0, 5)))
+        made[:] = stage, things, [*bodies, within]
+        return box(stage)
+
+    with mount(page, size=(SIZE, SIZE)) as held_page:
+        stage, scaled, every = made
+        for shown in every:
+            for thing in every:
+                thing.position.x = 0 if thing is shown else 50
+            for scale in ((1, 1, 0), 0, (1, 0, 0)):
+                if shown in scaled:
+                    shown.scale = scale
+                flat = shown not in scaled or scale == (1, 1, 0)
+                held_page.advance(1)
+                assert (held_page.image().pixel(32, 32)[0] > 200) is flat
+                met = stage.raycast(32, 32)
+                assert [each.normal for each in met] == ([near((0, 0, 1))] if flat else [])
+
+
 def test_at_a_point_of_the_page_only_what_the_scene_shows_there_is_met():
     asked = []
 

@@ -4377,7 +4377,9 @@ def pointed():
   each of their places. What a material leaves out of the picture by its `alpha_mode`
   or its alpha is met all the same.
 - **What is not shown is not met:** a body that a condition leaves out, or that a scale
-  of 0 flattens, and at a point of the page what is nearer than the camera's `near`. A
+  of 0 leaves no more than a line or a point of, and at a point of the page what is
+  nearer than the camera's `near`. A body that a scale of 0 flattens one way, as
+  `card.scale = (3, 2, 0)` does, is still drawn, and is met as any other. A
   scene that is not on the page, not displayed or flattened there, and a point beside
   the scene, answer an empty list. What of the page lies over the scene is not asked:
   `page.elements_from_point(x, y)` says whether the scene is in front there.

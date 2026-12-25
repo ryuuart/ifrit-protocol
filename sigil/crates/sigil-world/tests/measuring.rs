@@ -13,7 +13,7 @@ use common::{Opened, SIZE, middle, pixel, unlit};
 use fastrand::Rng;
 use sigil_core::Color;
 use sigil_world::{
-    Camera, Error, Instances, Intersection, KeptScene, Material, Mesh, NodeId, Place, Placing, Projected, Property, Ray, Rotation, Setting, Tonemap,
+    Camera, Error, Instances, Intersection, KeptScene, Material, Mesh, NodeId, Place, Placing, Projected, Property, Ray, Rotation, Setting, Tonemap, World,
 };
 
 fn turned(position: [f32; 3], turns: [f64; 3], scale: [f32; 3]) -> Placing {
@@ -222,7 +222,7 @@ fn a_ray_passes_over_what_is_not_seen_from_where_it_starts() {
     near(met[0].normal, [0.0, 0.0, -1.0]);
     let bodies = |scene: &KeptScene| scene.raycast(&along_z(0.1, 0.2, 5.0)).unwrap().iter().map(|met| met.body).collect::<Vec<_>>();
     assert_eq!(bodies(&scene), [single[1], double]);
-    // One that is flattened is not there, and one that was let go is no more.
+    // One that is flattened to a line is not there, and one that was let go is no more.
     let _ = scene.place(&[(single[0], turned([0.0; 3], [0.0; 3], [1.0, 0.0, 1.0]))]).unwrap();
     assert_eq!(bodies(&scene), [double]);
     scene.release(&[double]).unwrap();
@@ -271,12 +271,34 @@ fn a_ray_between_two_triangles_or_through_a_corner_meets_the_surface() {
     }
 }
 
+const COLORS: [Color; 6] = [Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 1.0, 0.0), Color::rgb(0.0, 0.0, 1.0), Color::rgb(1.0, 1.0, 0.0),
+    Color::rgb(0.0, 1.0, 1.0), Color::rgb(1.0, 0.0, 1.0)];
+
+/// At how many pixels of a frame another body is drawn than is met first, each
+/// known by its colour, with every body that is met told to `met_at`.
+fn drawn_otherwise(world: &mut World, scene: &mut KeptScene, bodies: &[NodeId], met_at: &mut [u32; 6]) -> u32 {
+    let frame = world.render_kept(scene).unwrap();
+    let mut differs = 0;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let shown = pixel(&frame, x, y);
+            let met = scene.raycast_from([x as f32 + 0.5, y as f32 + 0.5], [SIZE as f32; 2]).unwrap();
+            let body = met.first().map(|met| bodies.iter().position(|body| *body == met.body).unwrap());
+            let want = body.map_or(Color::BLACK, |body| COLORS[body]);
+            body.into_iter().for_each(|body| met_at[body] += 1);
+            // Where two meet a pixel is part of each, and is neither's colour.
+            let whole = shown[..3].iter().all(|part| *part < 8 || *part > 247);
+            let same = common::near(shown, [want.r, want.g, want.b, 1.0].map(|part| (part * 255.0) as u8));
+            differs += u32::from(whole && !same);
+        }
+    }
+    differs
+}
+
 #[test]
 fn what_is_met_at_each_pixel_is_what_is_drawn_there() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
-    let colors = [Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 1.0, 0.0), Color::rgb(0.0, 0.0, 1.0), Color::rgb(1.0, 1.0, 0.0),
-        Color::rgb(0.0, 1.0, 1.0), Color::rgb(1.0, 0.0, 1.0)];
     let place = |x: f32| Place { translation: [x, 0.3, 0.0], rotation: [0.2, 0.0, 0.3, 1.0], scale: [1.0, 1.6, 0.7] };
     let many = Instances::new(vec![place(-0.8), place(0.6)], None).unwrap();
     let point = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.3], [0.0, 1.0, -0.2]];
@@ -289,7 +311,7 @@ fn what_is_met_at_each_pixel_is_what_is_drawn_there() {
     let mut met_at = [0; 6];
     for seed in 0..24 {
         let mut chance = Rng::with_seed(seed);
-        let [red, green, blue, yellow, cyan, pink] = colors;
+        let [red, green, blue, yellow, cyan, pink] = COLORS;
         let bodies = vec![
             painted(Mesh::Sphere { radius: 0.7 }, red, false, None),
             painted(Mesh::Box { size: [1.4, 0.5, 0.9], radius: 0.1 }, green, false, Some(many.clone())),
@@ -319,24 +341,85 @@ fn what_is_met_at_each_pixel_is_what_is_drawn_there() {
             places.push((*body, turned([part(1.1), part(1.1), part(1.1)], turns, [side, 1.0, 1.0])));
         }
         let _ = scene.place(&places).unwrap();
-        let frame = world.render_kept(&mut scene).unwrap();
-        let mut differs = 0;
-        for y in 0..SIZE {
-            for x in 0..SIZE {
-                let shown = pixel(&frame, x, y);
-                let met = scene.raycast_from([x as f32 + 0.5, y as f32 + 0.5], [SIZE as f32; 2]).unwrap();
-                let body = met.first().map(|met| named[1..7].iter().position(|body| *body == met.body).unwrap());
-                let want = body.map_or(Color::BLACK, |body| colors[body]);
-                body.into_iter().for_each(|body| met_at[body] += 1);
-                // Where two meet a pixel is part of each, and is neither's colour.
-                let whole = shown[..3].iter().all(|part| *part < 8 || *part > 247);
-                let same = common::near(shown, [want.r, want.g, want.b, 1.0].map(|part| (part * 255.0) as u8));
-                differs += u32::from(whole && !same);
-            }
-        }
+        let differs = drawn_otherwise(&mut world, &mut scene, &named[1..7], &mut met_at);
         assert!(differs < 10, "scene {seed} is met otherwise than it is drawn at {differs} pixels");
     }
     assert!(met_at.iter().all(|met| *met > 500), "each is met somewhere: {met_at:?}");
+}
+
+#[test]
+fn a_body_that_a_scale_of_0_flattens_is_met_where_it_is_drawn() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let place = |x: f32| Place { translation: [x, 0.0, 0.0], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0, 1.0, 0.0] };
+    let many = Instances::new(vec![place(-1.2), place(1.2)], None).unwrap();
+    let mut met_at = [0; 6];
+    for seed in 0..12 {
+        let mut chance = Rng::with_seed(seed);
+        let [red, green, blue, yellow, cyan, pink] = COLORS;
+        let cube = Mesh::Box { size: [0.9; 3], radius: 0.0 };
+        let mut scene = KeptScene::new();
+        scene.set_setting(Setting { background: Color::BLACK, tonemap: Tonemap::None, ..Setting::default() }).unwrap();
+        let camera = Camera { position: [0.5, 0.8, 4.0], fov: 1.0, ..Camera::default() };
+        let named = mount(&mut scene, None, vec![
+            painted(Mesh::Sphere { radius: 0.6 }, red, false, None),
+            painted(cube.clone(), green, false, None),
+            painted(sheet(), blue, false, None),
+            painted(Mesh::Box { size: [0.5; 3], radius: 0.0 }, yellow, false, Some(many.clone())),
+            Said::Group(vec![painted(cube, cyan, false, None), painted(Mesh::Torus { minor: 0.2, major: 0.5 }, pink, true, None)]),
+            Said::Camera(camera),
+        ]);
+        let mut part = |most: f32| (2.0 * chance.f32() - 1.0) * most;
+        let mut somewhere = |scale| turned([part(1.0), part(1.0), part(1.0)], [part(1.2).into(), part(1.2).into(), part(1.2).into()], scale);
+        // Beside each other, since of two in one plane which is drawn over the other is the renderer's to say.
+        let mut beside = |x: f32| Placing { position: [x, 0.0, 0.0], ..somewhere([1.0; 3]) };
+        let (held_at, ring_at) = (beside(-0.8), beside(0.8));
+        let (ball, cube, sheet, dots, group, held, ring) = (named[0], named[1], named[2], named[3], named[4], named[5], named[6]);
+        let _ = scene.place(&[
+            (ball, somewhere([1.0, 1.0, 0.0])),
+            (cube, somewhere([1.0, 0.0, 1.0])),
+            // One that has no depth to lose, and is seen from the front for being mirrored twice.
+            (sheet, somewhere([-0.6, -0.6, 0.0])),
+            (dots, somewhere([1.0; 3])),
+            // What it holds is turned and then flattened, all in one plane.
+            (group, somewhere([1.0, 1.0, 0.0])),
+            (held, held_at),
+            (ring, ring_at),
+        ]).unwrap();
+        let differs = drawn_otherwise(&mut world, &mut scene, &[ball, cube, sheet, dots, held, ring], &mut met_at);
+        assert!(differs < 10, "scene {seed} is met otherwise than it is drawn at {differs} pixels");
+    }
+    assert!(met_at.iter().all(|met| *met > 200), "each is met somewhere: {met_at:?}");
+}
+
+#[test]
+fn a_body_with_no_depth_left_faces_as_its_sheet_does_and_one_with_no_width_either_is_not_met() {
+    let mut scene = KeptScene::new();
+    let shapes = [sheet(), Mesh::Box { size: [1.0; 3], radius: 0.0 }, Mesh::Sphere { radius: 0.5 }, Mesh::Torus { minor: 0.2, major: 0.4 }];
+    for shape in shapes {
+        for double_sided in [false, true] {
+            let body = mount(&mut scene, None, vec![painted(shape.clone(), Color::WHITE, double_sided, None)])[0];
+            let seen = |scene: &KeptScene, across: f32| scene.raycast(&along_z(across, 0.1, 5.0)).unwrap();
+            let across = 0.35;
+            for (turn, z) in [(0.0, 1.0), (0.7, 0.7_f32.cos())] {
+                let _ = scene.place(&[(body, turned([0.0; 3], [0.0, turn, 0.0], [1.0, 1.0, 0.0]))]).unwrap();
+                let met = seen(&scene, across);
+                assert_eq!(met.len(), 1, "{shape:?} turned by {turn}");
+                near(met[0].normal, [turn.sin() as f32, 0.0, z]);
+                near(met[0].point, [across, 0.1, -across * (turn as f32).tan()]);
+            }
+            for scale in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0; 3]] {
+                let _ = scene.place(&[(body, turned([across, 0.1, 0.0], [0.4, 0.7, 0.2], scale))]).unwrap();
+                assert_eq!(seen(&scene, across), []);
+            }
+            // However small, what has all its sides is met.
+            let _ = scene.place(&[(body, turned([across, 0.1, 0.0], [0.4, 0.7, 0.2], [1.0e-15; 3]))]).unwrap();
+            if !matches!(shape, Mesh::Torus { .. }) {
+                assert_eq!(seen(&scene, across).len(), 1, "{shape:?}");
+            }
+            scene.release(&[body]).unwrap();
+        }
+    }
 }
 
 /// Has anything happen to scenes, and compares what each answers with what

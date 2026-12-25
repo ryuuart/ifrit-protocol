@@ -112,7 +112,8 @@ says besides whether the point is in front.
 
 A ray meets a body on the triangles that are drawn of it, on the side that would be
 seen, and so at each pixel of a frame what is met first is what is drawn there, but for
-what a material leaves out by its alpha. The whole scene is gone through for each
+what a material leaves out by its alpha. A body that a scale of 0 flattens one way is a
+sheet, which is drawn and met; with two such scales nothing of it is either. The whole scene is gone through for each
 question, and of a body the ray passes near every triangle.
 
 A kept scene holds nothing of the renderer's. `World::render_kept` makes what
@@ -469,6 +470,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   million triangles asked every frame is slow: what is missing is a tree over the
   triangles of a mesh, kept for as long as a body wears it. A test should then assert
   that every answer equals that of going through them all.
+- A body that a scale of 0 flattens to a sheet is drawn with the light from all round
+  and none of a lamp's: the renderer carries the way a surface faces by the inverse of
+  where the body stands, and that has none. It was meant to be lit as a sheet that thin
+  is. A test should assert that a lit rectangle scaled by `[1.0, 1.0, 0.0]` has the
+  pixels of one scaled by `[1.0, 1.0, 1.0]`. Until then a scale of `1.0e-6` is lit.
 - A relief is lit, not displaced: its outline stays flat.
 - The shadows of a sun are shared out over the whole depth of the scene
   before the camera, so in a deep one those far off are coarser than those
