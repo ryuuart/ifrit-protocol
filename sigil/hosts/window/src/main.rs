@@ -31,7 +31,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::PrimaryWindow;
 
 use backend::Backend;
-use input::{keys, pointer};
+use input::input;
 use link::{Frame, Link, Status};
 use shared::{Shared, SharedPlugin};
 
@@ -99,8 +99,6 @@ struct Shown {
     status: Option<Status>,
     /// Why no frames are coming, when none are.
     lost: Option<String>,
-    /// Where the pointer was last known to be, in the sketch's units.
-    pointer: Option<Vec2>,
 }
 
 /// The sprite the frame is shown on.
@@ -151,9 +149,10 @@ fn main() -> ExitCode {
         .add_plugins(SharedPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(0x0b, 0x0d, 0x10)))
         .insert_resource(sketch)
+        .insert_resource(input::line())
         .init_resource::<Shown>()
         .add_systems(Startup, setup)
-        .add_systems(Update, (receive, (fit, notice, pointer, keys)).chain())
+        .add_systems(Update, (receive, (fit, notice, input)).chain())
         .add_systems(Update, ended)
         .run();
     // The sketch's process ends with the app's world, which holds it.

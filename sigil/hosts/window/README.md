@@ -33,8 +33,11 @@ each button by the number a browser's `MouseEvent.button` gives it (0 the main
 one, 2 the second), the wheel in pixels as its `WheelEvent` has them, more
 than 0 to the right and down, and each key under the name a browser's
 `KeyboardEvent.key` gives it (`"a"`, `"Enter"`, `"ArrowLeft"`, `" "`).
+All of it is told in the order it happened, so a press lands where it was made
+in the middle of a fast drag.
 A button let go beyond the edge of the window is told too, where the pointer
-was last known to be, so a drag always ends.
+was last known to be, so a drag always ends; and every key that is down is let
+go when another program takes the keyboard.
 Two chords are the window's own and are not passed on: Ctrl+R starts the
 sketch again from its `setup`, and Ctrl+Space pauses or plays its clock.
 When the sketch fails to load, the failure is written over the bottom of
@@ -117,7 +120,9 @@ frame stays up and the window asks for pixels again.
   turned over and divided through, so the sprite is given exactly what
   the pixels would have given it.
 - `src/input.rs` tells the sketch of the pointer, its buttons, the wheel
-  and the keys, each as a browser would.
+  and the keys, each as a browser would, from Bevy's one stream of
+  `WindowEvent`s. It holds which keys are down, so that each comes up by the
+  name it went down by.
 - `src/main.rs` is the Bevy app: a sprite that shows the frame, from
   whichever of the two images holds it, and a text node for a failure.
 
