@@ -13,6 +13,12 @@ work then. The part ends, whole and at once, when rows are next brought
 up, and before the fallback is made. What was being painted meanwhile is
 broken off with :class:`~sigil.signals.owner.BrokenOff`, and painted again
 once the fallback is there.
+
+The part is tried again once in a frame at the most, so that one which goes
+on failing ends in every frame with its fallback there. What asks for it in
+the frame the part failed in, as a function of the new fallback does that is
+called at once, is answered in the next: :func:`begin_frame` says which those
+are.
 """
 
 from __future__ import annotations
@@ -25,10 +31,10 @@ from sigil._called import takes
 from sigil._reports import beside, is_told_by, raised_at, told, unraised
 from . import owner as owners
 from .components import _check_component, _computed
-from .rows import MOST, Failure, Known, Made, Row, Rows
+from .rows import Failure, Known, Made, Row, Rows
 from .values import Computed, Signal, _again
 
-__all__ = ["error_boundary"]
+__all__ = ["begin_frame", "error_boundary"]
 
 # Given the error and what tries again, the error alone, or nothing.
 _Fallback = Callable[[Exception, Callable[[], None]], object] | Callable[[Exception], object] | Callable[[], object]
@@ -45,23 +51,37 @@ _PART = _Part()
 
 
 class _Caught:
-    """One time that the part failed, which the fallback made for it is known by: the ``error``, and what else was raised."""
+    """One time that the part failed, which the fallback made for it is known by: the ``error``, and what else was raised.
 
-    __slots__ = ("error", "others")
+    ``is_new`` says that the frame it failed in still goes on, and
+    ``is_asked`` that the part was asked for again in that.
+    """
 
-    def __init__(self, error: Exception) -> None:
-        self.error, self.others = error, [error]
+    __slots__ = ("error", "others", "is_new", "is_asked", "_boundary")
+
+    def __init__(self, error: Exception, boundary: Boundary) -> None:
+        self.error, self.others, self._boundary = error, [error], boundary
+        self.is_new, self.is_asked = True, False
+
+    def try_again(self) -> None:
+        """Has the part made once more, in this frame or, where it failed in this very one, in the next."""
+        if owners._place is not None and owners._place.makes:
+            raise RuntimeError("the function that tries again is called in the body of a component, where the part would fail "
+                               "and be tried without end: give it to what is to call it, as in on_click=try_again")
+        state = self._boundary._state
+        if state.peek() is self:
+            # What only reads is refused here too where the part is to wait.
+            state.set(self if self.is_new else None)
+            self.is_asked = True
 
 
 class Boundary(Rows):
     """The part that ``component`` makes, or once that failed what ``fallback`` does with the first ``taking`` of what it is given."""
 
-    __slots__ = ("_state", "_turn", "_times", "_said")
+    __slots__ = ("_state", "_said")
 
     def __init__(self, component: Callable[[], object], fallback: Callable[..., object], taking: int) -> None:
         self._state: Signal[_Caught | None] = Signal(None)
-        # How often the part failed in one frame, and which that was.
-        self._turn = self._times = 0
         # Warns of what was caught, once.
         self._said: Callable[[], None] | None = None
         part = Made("error_boundary", None, component, (None,))
@@ -73,7 +93,7 @@ class Boundary(Rows):
         def row(key: Any, place: int) -> tuple[Made, Callable[[], object], None]:
             if key is _PART:
                 return part, component, None
-            given = key.error, partial(self._try_again, key)
+            given = key.error, key.try_again
             return part._replace(component=fallback, fallback=True), partial(fallback, *given[:taking]), None
 
         super().__init__(part._replace(row=None), known, row, (component, fallback))
@@ -105,13 +125,9 @@ class Boundary(Rows):
         if self.owner.has_ended:
             return False
         work = self.owner.work
-        if self._turn != work.turn:
-            self._turn, self._times = work.turn, 0
-        self._times += 1
-        if self._times > MOST:
-            # The fallback has it tried again at once, and it fails at once.
-            return False
-        self._state._hold(_Caught(_as_raised(error)))
+        caught = _Caught(_as_raised(error), self)
+        work.caught.append(caught)
+        self._state._hold(caught)
         # What is said is said once the fallback is there, since whoever runs the sketch may have a warning be an error.
         self._said = partial(owners.warn_once, work, partial("{!r} shows its fallback, since the part failed:\n{}".format,
                              self.made, told(error)), raised_at(error) or self.site, "raised here")
@@ -136,12 +152,18 @@ class Boundary(Rows):
         if error is None or row is None or not row.owner.handed(error):
             super().refuse(place, error, row)
 
-    def _try_again(self, caught: _Caught) -> None:
-        if owners._place is not None and owners._place.makes:
-            raise RuntimeError("the function that tries again is called in the body of a component, where the part would fail "
-                               "and be tried without end: give it to what is to call it, as in on_click=try_again")
-        if self._state.peek() is caught:
-            self._state.set(None)
+
+def begin_frame(work: owners.Work) -> list[Callable[[], None]]:
+    """Begins another frame for the parts that failed in the last, and answers what tries those again that were asked for in it.
+
+    A part that failed as the sketch was started did so in its first frame.
+    """
+    if not work.caught or not work.turn:
+        return []
+    earlier, work.caught = work.caught, []
+    for each in earlier:
+        each.is_new = False
+    return [each.try_again for each in earlier if each.is_asked]
 
 
 def _as_raised(error: Exception) -> Exception:
@@ -177,8 +199,11 @@ def error_boundary(component: Callable[[], object], fallback: _Fallback) -> Comp
     The fallback is a component too. It is given the error and a function of
     no arguments that has the part tried again, or the error alone, or
     nothing, as it asks. That runs ``component`` once more, from the
-    beginning, and ends the fallback. It is not called in the body of the
-    fallback itself.
+    beginning, and ends the fallback. A handler, an effect or a function of a
+    frame calls it, and not the body of the fallback itself. The part is
+    tried once in a frame at the most: asked for in the very frame in which
+    it failed, as by ``on_mount(try_again)`` in the fallback, it is tried in
+    the next, and the fallback stands until then.
 
     What is raised in the fallback goes to the next boundary out, and with none
     is told as it is anywhere else. A row of ``each`` or ``when`` that fails as

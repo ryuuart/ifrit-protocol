@@ -988,8 +988,12 @@ def meters() -> Element:
   begin anew; what is to last is made outside. Where it fails again its fallback is
   made anew too. `try_again` is called by a handler, a function of a frame or an effect; in the body of
   the fallback it is refused, and once that fallback is gone it does nothing.
-  A part that is tried again at once and fails at once is left at that after 100 times
-  in one frame, and its error goes the way of one that no boundary takes.
+- **A part is tried once in a frame at the most.** One that is asked for in the very frame in which it
+  failed is tried in the next, and the fallback stands in the picture between. So a
+  fallback that waits for something may ask in every frame, `use_frame(lambda frame: try_again())`, or
+  by `on_mount(try_again)`: the part is run once a frame for as long as it fails,
+  and is there in the first in which it can be. What costs more than that is
+  tried as a clock says, `if frame.time > failed_at + 1: try_again()`, with `failed_at = time.peek()` in the body of the fallback.
 - **What the fallback raises goes to the next boundary out.** One boundary inside
   another takes what is of its own part, so the smallest part gives way. With none further out it is
   reported as anywhere else.

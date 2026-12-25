@@ -197,7 +197,8 @@ class Work:
     effects whose source may be another since they last acted, as
     :mod:`sigil.signals.effects` keeps them, and ``has_effects`` says
     whether there ever was one, as ``has_boundaries`` does of an error
-    boundary. ``has_returned`` says that a row which was left out is shown,
+    boundary. ``caught`` is what the boundaries caught in this frame, as
+    :mod:`sigil.signals.boundary` keeps it. ``has_returned`` says that a row which was left out is shown,
     whose functions of a frame are still to be called, and ``is_painting``
     that the picture of the sketch is being painted. ``settle`` has rows come
     and go and effects act by what was written meanwhile, or is ``None``.
@@ -205,7 +206,7 @@ class Work:
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
                  "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
-                 "has_boundaries", "has_returned", "is_painting", "settle")
+                 "has_boundaries", "caught", "has_returned", "is_painting", "settle")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -226,6 +227,7 @@ class Work:
         self.heard: set[str] = set()
         self.acting: dict[Any, None] = {}
         self.has_effects = self.has_boundaries = self.has_returned = self.is_painting = False
+        self.caught: list[Any] = []
         self.settle: Callable[[], object] | None = None
 
 

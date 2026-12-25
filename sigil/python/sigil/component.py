@@ -26,7 +26,7 @@ from sigil.elements.handlers import Hears
 from sigil.elements.observed import observe
 from sigil.elements.thing import Thing
 from sigil.elements.tree import Tree
-from sigil.signals import Readable, Signal, effects, rows
+from sigil.signals import Readable, Signal, boundary, effects, rows
 from sigil.signals import owner as owners
 from . import frame
 from ._delivering import Delivery
@@ -111,8 +111,11 @@ class Component:
         called, so that whatever asks where it is is answered as the picture
         of this frame shows it.
         """
+        tries = boundary.begin_frame(self.owner.work)
         # First, so that what was pressed is looked for where it was last seen.
         self.events.hand_on()
+        for try_again in tries:
+            try_again()
         self._time.set(self.context.clock.time)
         described = self.context._described()
         if described is not None:

@@ -378,21 +378,65 @@ def test_trying_again_may_be_called_by_a_function_of_a_frame_and_does_nothing_on
         assert page.advance(2) == 0 and len(kept) == 1
 
 
-def test_a_fallback_that_tries_again_at_once_for_ever_comes_to_an_end_and_is_told():
+def by_function(try_again):
+    use_frame(lambda frame: try_again())
+
+
+def by_effect(try_again):
+    effect(use_time(), try_again)
+
+
+@pytest.mark.parametrize("asks", [by_function, on_mount, by_effect])
+@pytest.mark.parametrize("fails", ["start", "later", "body"])
+def test_a_fallback_that_tries_again_at_once_has_the_part_run_once_a_frame_and_stands_until_that_can_be(asks, fails):
+    level, log = signal(0 if fails == "later" else 1), []
+
+    def part():
+        log.append("runs")
+        return in_body(level) if fails == "body" else in_content(level)
+
     def broken(error, try_again):
-        on_mount(try_again)
-        return text("fallback")
+        asks(try_again)
+        return text("waiting")
 
-    def failing():
-        raise LookupError("never there")
-
-    level = signal(0)
-    with mount(lambda: column(when(level, lambda: error_boundary(failing, broken)), text("rest")), **SMALL) as page:
+    with mount(lambda: column(error_boundary(part, broken), text("rest"), box(width=5, height=5, on_pointer_move=lambda: None)),
+               **SMALL) as page:
         level.set(1)
-        with pytest.raises(LookupError, match="never there"):
+        if fails == "later":
             page.advance()
+            assert log == ["runs"]
+            log.clear()
+        else:
+            assert log == ["runs"] and page.find("waiting")
+        for turn in range(1, 6):
+            # Rows may come and go for a handler too.
+            page.pointer(turn, 1)
+            page.advance()
+            assert len(log) == turn + (fails != "later") and page.find("waiting").bounds.width > 0 and page.find("rest")
+        assert page._live.error is None and page.warnings == []
+        level.set(0)
         page.advance(3)
-        assert page.find("rest") and page.find_all("fallback") == [] and "never there" in page._live.error
+        assert len(log) == 6 + (fails != "later") and page.find("1.0") and page.find_all("waiting") == []
+
+
+def test_a_click_on_a_fallback_has_the_part_back_in_the_picture_after_the_one_it_failed_in():
+    made = Page(in_content)
+    with mount(lambda: made.page(), **SMALL) as page:
+        made.level.set(1)
+        page.advance()
+        made.level.set(0)
+        page.click(page.find("Try again"))
+        page.advance()
+        assert page.find("1.0") and page.find_all("Try again") == []
+
+
+@pytest.mark.parametrize("asks, said", [
+    (lambda try_again: text(computed(lambda: try_again() or "waiting")), "a computed only reads"),
+    (lambda try_again: canvas(lambda pen: try_again(), width=5, height=5), "is written inside a drawing"),
+])
+def test_what_only_reads_may_not_try_again(asks, said):
+    with pytest.raises(RuntimeError, match=said), mount(lambda: box(error_boundary(lambda: 1 / 0, lambda error, again: asks(again)))):
+        pass
 
 
 def test_trying_again_in_the_body_of_a_fallback_is_refused_with_what_to_write():
