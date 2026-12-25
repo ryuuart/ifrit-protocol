@@ -2,6 +2,7 @@
 
 import gc
 import random
+import threading
 import warnings
 import weakref
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 import numpy
 import pytest
 
-from sigil import Session, loader, on_cleanup, sketch, use_time
+from sigil import Session, loader, on_cleanup, sketch, use_frame, use_time
 from sigil.compositor import shader
 from sigil.elements import Element, Kind, box, canvas, grid, image, row, text
 from sigil.glyphs import Move
@@ -533,6 +534,30 @@ def test_the_warning_made_an_error_is_raised_at_the_line_and_a_plain_value_over_
         assert f'File "{__file__}", line {page.__code__.co_firstlineno + 1}, in page' in raised.value.__notes__[0]
         with pytest.warns(UserWarning, match="ends that"), mount(written):
             pass
+
+
+def test_a_sketch_runs_on_another_thread_than_the_one_that_imported_the_package():
+    raised, shown = [], []
+
+    def body():
+        count = signal(0)
+        use_frame(lambda frame: count.set(count.peek() + 1))
+        return box(text(computed(lambda: f"{count()} frames")), each(computed(lambda: [count()]), lambda number: text(str(number))))
+
+    def run():
+        try:
+            with mount(body, target="cpu") as page:
+                page.advance(3)
+                shown.append(page.find("4 frames") is not None)
+        except Exception as error:
+            raised.append(str(error))
+
+    # What the extension made is let go of on the thread that it was made on: that of the tests before here, and this one's there.
+    gc.collect()
+    running = threading.Thread(target=lambda: (run(), gc.collect()))
+    running.start()
+    running.join()
+    assert raised == [] and shown == [True]
 
 
 @pytest.mark.parametrize("path", sorted((Path(__file__).parents[2] / "sketches").glob("*_function.py")), ids=lambda path: path.stem)

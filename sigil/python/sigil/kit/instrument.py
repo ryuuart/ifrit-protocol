@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any, Unpack
 
 from sigil.elements import Element, box
-from sigil.elements.keywords import PieceKeywords
+from sigil.elements.keywords import PieceKeywords, Words
 from .pieces import panel, piece, section
 
 __all__ = ["instrument", "thumbnail"]
 
 
-def instrument(picture: Any, *readings: Any, picture_label: str = "Picture", readings_label: str = "Readings",
+def instrument(picture: Any, *readings: Any, picture_label: Words = "Picture", readings_label: Words = "Readings",
                **declared: Unpack[PieceKeywords]) -> Element:
     """A picture beside a panel of what is read from it, each under a heading of its own.
 
@@ -21,7 +21,7 @@ def instrument(picture: Any, *readings: Any, picture_label: str = "Picture", rea
     """
     return piece("instrument", (
         section(picture_label, picture, minor=True, flex_shrink=0),
-        section(readings_label, panel(*readings, classes="code"), minor=True, flex_grow=1, flex_basis=0, min_width=0),
+        section(readings_label, panel(*readings), minor=True, flex_grow=1, flex_basis=0, min_width=0),
     ), {"flex_direction": "row", **declared})
 
 

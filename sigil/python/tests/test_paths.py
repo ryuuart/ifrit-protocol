@@ -420,3 +420,48 @@ def test_a_point_beside_a_cubic_that_loops_is_inside_where_it_is_filled():
                 alpha = drawn.pixel(x, y)[3]
                 if alpha in (0, 255):
                     assert path.contains(x + 0.5, y + 0.5) == (alpha == 255), (data, x, y)
+
+
+def test_a_corner_is_where_a_path_turns_by_more_than_an_angle_or_one_curve_joins_two_lines():
+    found = paths.corners(Path.rect(0, 0, 40, 20))
+    assert [(corner.point, corner.distance, corner.length) for corner in found] == [
+        ((0, 0), 0, 0), ((40, 0), 40, 0), ((40, 20), 60, 0), ((0, 20), 100, 0)]
+    assert all(corner.turn == pytest.approx(math.pi / 2) for corner in found)
+    assert (found[1].before, found[1].after) == pytest.approx((0, math.pi / 2))
+
+    # A rounded one is the whole of its curve, spoken of by the middle of that.
+    rounded = paths.corners(Path.rounded_rect(0, 0, 100, 100, 10))
+    assert len(rounded) == 4 and all(corner.length == pytest.approx(math.pi * 5, rel=1e-3) for corner in rounded)
+    assert all(corner.turn == pytest.approx(math.pi / 2) for corner in rounded)
+    assert paths.corners(Path.circle(0, 0, 10)) == []
+
+    # The ends of an open path are none, and one that turns to the left turns by less than 0.
+    open_path = Path.polygon([(0, 0), (10, 0), (10, -10)], closed=False)
+    assert [corner.turn for corner in paths.corners(open_path)] == [pytest.approx(-math.pi / 2)]
+
+
+def test_how_far_a_path_must_turn_for_a_corner_is_the_callers_to_say():
+    twelve = shapes.regular_polygon(12, radius=50)
+    assert paths.corners(twelve, threshold_angle="31deg") == [] and len(paths.corners(twelve, threshold_angle="29deg")) == 12
+    assert paths.around_corners(twelve, 2, threshold_angle="31deg") == []
+
+
+def test_the_stretches_near_a_corner_are_in_order_and_apart_and_two_round_the_start_of_a_closed_path():
+    square = Path.rect(0, 0, 40, 40)
+    assert paths.around_corners(square, 5) == [(0, 5), (35, 45), (75, 85), (115, 125), (155, 160)]
+    assert paths.around_corners(square, 20) == [(0, 160)]
+    assert paths.around_corners(Path.circle(0, 0, 10), 5) == []
+    # What follows the first of several subpaths is as far along as the whole path counts it.
+    both = Path.rect(0, 0, 40, 40)
+    both.extend(Path.polygon([(0, 0), (30, 0), (30, 30)], closed=False))
+    assert paths.around_corners(both, 5)[-1] == (185, 195) and paths.corners(both)[-1].point == (30, 0)
+    with pytest.raises(ValueError, match="'reach'"):
+        paths.around_corners(square, -1)
+
+
+def test_a_turn_that_is_nothing_is_no_corner_and_an_angle_no_turn_can_be_is_refused():
+    assert paths.corners(Path.circle(0, 0, 9), threshold_angle=0) == []
+    assert len(paths.corners(Path.rounded_rect(0, 0, 50, 50, 9), threshold_angle=0)) == 4
+    for refused in ("-10deg", 30):
+        with pytest.raises(ValueError, match="from 0 to half a turn"):
+            paths.corners(Path.circle(0, 0, 9), threshold_angle=refused)

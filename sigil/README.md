@@ -485,17 +485,19 @@ world holds it and returns it.
 | `text_vertical.py` | Japanese in columns that read downward, written on glyph by glyph, Latin lying on its side among characters that stand |
 | `hello_page.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
-| `live_values.py` | elements described once that follow signals: a dial of the sketch's own, its figure, a class that turns it warm, a line that names the loudest |
+| `live_values.py` | elements described once that follow signals: three dials of the sketch's own, each with its figure and a class that turns it warm, over its level through one round; the loudest at its largest with a line that names it, and all three on a ruler and in a table; in how many frames what each dial shows came out other than it was; and the functions that do it, those that run once and the one that runs in every frame, as they are written |
 | `collisions.py` | elements that react to each other, described once: discs that bounce off one another, each counting its collisions, warming as the count rises, flashing when struck, ringed while another is close and while none has been struck as often |
 | `collisions_function.py` | pieces of several shapes that drift and turn as a function has them, each asked where it is seen and what it touches: red while two outlines overlap, what they share drawn in black and what only their boxes share hatched, a count of the pairs touching, a table of all the pairs, the meetings of the last seconds as bars, and a ring round the front one under a point that travels; a piece that is pressed goes with the pointer until it is let go |
 | `rows_function.py` | a list whose rows come, go and change places by the clock, each a component that runs once, turns its own mark and rests on its way out |
 | `fold_function.py` | two lists that fold open and shut and say so where they are empty, their rows numbered by the place they have, with equal tracks, and one whose component raises while the others go on |
 | `effects_function.py` | a pretend line opened by its address and closed as that changes, a level that says so once as it is crossed, a rule as wide as the title it was measured by as the page was mounted, and a log of all that was done |
 | `meters_function.py` | four meters that move by themselves, one of which fails and gives way to a fallback that names the error and offers to try again, while the others go on |
+| `departures_function.py` | a board of departures fed by messages from a thread of the sketch's own, each a row that comes as it is heard and goes as others follow, with how many were heard and how many missed; one in a hundred cannot be read and costs itself alone, and the thread is told the time by the frames, so the picture is the same at every run |
+| `listeners_function.py` | one feed that three components listen to, one of which leaves and is back later, counting from none |
 | `tracks_function.py` | a list of tracks that grows as it plays, to be edited while it does: a save keeps every track there is; the one under the pointer is lit by a rule for `:hover` |
 | `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
-| `shapes.py` | an element's shape and the steps that paint it: a path stretched over the box, a function of its size, one step handed another shape, a step of the sketch's own |
+| `shapes.py` | an element's shape and the steps that paint it: a star taken apart into its shadow, its fill, a hatch of the sketch's own and its border; three ways to say an outline; a path and a function of the box's size measured in three boxes; one step handed another shape; and a word cut to its circle |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
 | `document.py` | one document tree in two voices it inherits from a stylesheet |
 | `kit_specimen.py` | six arrangements worked out in Python on one specimen sheet |
@@ -514,7 +516,7 @@ world holds it and returns it.
 | `stock_shapes.py` | every stock shape of `sigil.shapes` over the call that made it |
 | `signals.py` | every easing and signal of `sigil.motion`, plotted |
 | `arrangements.py` | marks set round a ring, along a curve and in cells by `sigil.arrange` |
-| `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, each a well and an output |
+| `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, and one level in every piece that shows a value, a chart among them |
 | `generated_fills.py` | the stock fills of `sigil.fills` on swatches, on text and on a stroke |
 | `wires.py` | boxes joined by each kind of wire, wires through runs of stops, and curves through points |
 | `wires_function.py` | the same wires between boxes that move, turn, grow and are scaled, each with its length and the boxes' sizes under it: all of it follows where the boxes are seen, and nothing is written in a frame |
@@ -526,7 +528,7 @@ world holds it and returns it.
 | `feed_meter.py` | numbers arriving on a UDP feed, the newest and a trail of the last hundred |
 | `flock.py` | a flock, a fountain and a cloth: points under forces, stepped from a seed |
 | `curves_in_space.py` | a curve through points in space as a tube, with bodies set along it by its frames |
-| `routers_straight.py` | six wires joining the same two boxes: a chord, an elbow, an arc and runs through stops |
+| `routers_straight.py` | six wires joining the same two boxes, a chord, an elbow, an arc and runs through stops: over one another on a grid with the length of each, then one by one with the setting each goes by measured in red and three variations of it |
 | `python_kit_pieces.py` | instruments built from the kit: a plot, a legend, meters, a ticker, a console, a panel |
 | `flocking.py` | three flocks, each led by one of separation, alignment and cohesion |
 | `noise_sheet.py` | noise against chance: a curve, a map and a walk |
@@ -534,15 +536,16 @@ world holds it and returns it.
 | `blur_falloff.py` | a blur whose strength a map decides, by four falloffs |
 | `matte_luma.py` | one matte read by its coverage and by its brightness |
 | `fibonacci.py` | a phyllotaxis and the spiral of squares |
-| `grid_layouts.py` | four ways to place twelve cards |
-| `text_paints.py` | paints that follow the type: ramps and fields on words and on paragraphs |
+| `grid_layouts.py` | the same twelve cards placed four ways: Gerstner's programme of 58 units stepping through its six divisions, a filled grid, a sheared stack and a baseline rhythm, each with the measure it goes by drawn and numbered |
+| `text_paints.py` | paints that follow the type: the unit square of an ink ruled over a wordmark at four sizes, what one line of a word, a paragraph and a long run gets of it, and eight ramps and fields bare, on a word and on body type |
 | `flow_fields.py` | one field of angles read four ways |
 | `nine_slice.py` | a frame cut in nine that keeps its corners at any size |
 | `plots.py` | a line over its area, bars on names and a scatter on a log axis, each one plot of layers |
 | `strokes.py` | borders by side and style, outlines, and strokes with caps, joins and dashes, part of the way round |
 | `layout_rules.py` | boxes placed out of the flow by their containing block, and texts stood on one baseline |
 | `repeats.py` | gradients that repeat and reflect, an image as a pattern, and hard pixels |
-| `border_weave.py` | a rule round a chamfered plaque: whole, at the corners, between them, and doubled |
+| `resource_hub.py` | a hub of the sketch's own asked for three files before and after they are written anew and after `poll()`, with what it holds at each step; and a picture on the network asked for under three policies, kept beforehand and not, each with the way its answer came |
+| `border_weave.py` | a rule round a chamfered plaque five ways: whole, at the corners, between them, doubled, and on a circle, which has no corner; one corner enlarged with its measures, the five laid out straight, and the corner rule at other reaches and on other outlines |
 | `data_scales.py` | eleven scales, each drawn as the curve it makes of its domain |
 | `data_sources.py` | one table of cities asked three questions, as bars |
 | `python_instrument_board.py` | three readings and an envelope of bars that enter on a stagger |
@@ -556,11 +559,12 @@ world holds it and returns it.
 | `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
 | `flowing_text_function.py` | the same words asked how they are set: a marker behind phrases as a stone drifts through them and in columns, a number and a rule for each line, a box that opens to the height of its words, and a ring and an ink that follow the colour a card has come to |
 | `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |
+| `mesh_codecs.py` | a ring written as PLY in text and in bytes, points with named properties and a Houdini group, each beside what its file holds and as it is read back |
 | `element_doors.py` | filters, a backdrop filter, masks, corner shapes and a motion path declared on elements |
 | `brushes.py` | the ten stock brushes of `sigil.brush` along one line, and a brush told the hand's pressure and speed, given a tip and a paper, its dabs spaced, scattered, timed and set off, and a hatching, a fill and a ribbon |
 | `path_operations.py` | a star and a circle under each operation of `sigil.paths`, edges moved out and in, lines woven over and under, and three waves plaited along one outline |
-| `cascade.py` | what is inherited: an ink that eases, variables a nearer element states again, a canvas in the type around it |
-| `surface_components.py` | one card on five grounds and contents, a pill of gel among them, its glow and highlight laid by `paint.layer` |
+| `cascade.py` | what is inherited: a card's color on its way from ink to red, a chart of that way, the card's parts as a tree with where each value is stated and how far it is taken, variables a nearer element states again, a canvas in the type around it |
+| `surface_components.py` | one card on five grounds and contents over the calls that made them, a live ground and a gel that is resized read as they go, and the pill of gel taken apart: its lengths as shares of its height, its seven steps of paint alone and together, and six heights in a row |
 | `paint_shelf.py` | a gradient whose focus is off its centre, a sweep between two angles, and a raster of the sketch's own repeated |
 | `pattern_sequence.py` | one striped sett as four patterns, moved, turned, enlarged and crossed with itself |
 | `noise_shelf.py` | five integer mixers written in the sketch, each shown as a field in two colours |
@@ -570,22 +574,23 @@ world holds it and returns it.
 | `frame_inputs.py` | one table of twelve values as six shader pictures |
 | `video.py` | one looping video file, written by the sketch, fitted by an element two ways, drawn by a pen at eight times at once and worn by half a drum in a lit scene |
 | `encode_write.py` | one picture put through PNG, WebP and JPEG and back, over the bytes each took |
-| `cjk_rules.py` | Japanese lines under a house prohibition, hung punctuation, trimmed brackets and tight setting |
+| `cjk_rules.py` | Japanese columns over em-square cells under a house prohibition, a hanging full stop and trimmed brackets, with the room each leaves in ems, and a line at four letter spacings over a ruler |
 | `optical_kerning.py` | one headline kerned by its face's table and by its letters' outlines |
-| `rich_slot_reserve.py` | a box standing in a line of text, and paragraphs with room kept about their lines |
+| `rich_slot_reserve.py` | a box standing in a line of text and room kept beside every line: six paragraphs with the room made in each, two lines over four times as large with what they measure, how deep a line is for every drop of the box, and a table of the depths |
 | `horizontal_flow.py` | lines that part round a star, and a paragraph opened by a large initial |
 | `python_text_fx.py` | a title that decodes, a word that flashes, a tint that sings along a line, letters that drop and squash, and a rolling wave |
-| `live_settling.py` | one passage at the end of four swells of its measure, over a count of the settings each kept and made again |
+| `live_settling.py` | what every frame of a moving measure costs in four runs of one passage, weighed, reused or degraded, over the last frame of each and the ways the passage breaks between its two measures |
+| `python_market_tape.py` | live data from two ordinary Python libraries, replayed from a recording: bitcoin's newest price across the page over its last trades by price and by size, a list of the newest, how many come each second, Chicago's temperature and wind, and each source over the lines that read it |
 | `decay_step.py` | a held clock, a step count, a decay and three springs, plotted over three seconds |
 | `set_stagger.py` | two rows of slabs dropping onto a lit floor, one from the left and one from both edges |
 | `l_systems.py` | a curve that fills its panel and a branching tree, each a word rewritten by a rule and walked by a turtle |
 | `packing.py` | circles grown until they touch one another or the wall, which is any path |
 | `p5_hello.py` | a ball that drags a trail over a ground that is never cleared |
 | `p5_mixed_forms.py` | balls adrift on a noise field over a fading trail, with type and a card |
-| `p5_fractal_garden.py` | six trunks that fork seven times round one centre, breathing |
+| `p5_fractal_garden.py` | a night garden on dark water: six trunks that fork seven times round one seed head, breathing, each limb a bundle of threads, with blossoms that open as the ink's current passes, pollen and ripples |
 | `brush_dynamics.py` | one wave drawn four times, by the pressure, the tilt, the barrel turn and the speed of a stylus |
 | `crossing_rule.py` | a star of chords, three rings and a braided plaque, each woven by four rules of who passes over |
-| `text_on_path.py` | type on a ring, an arc and a spiral: placed, set off, flipped, stood along the radius and fitted, and a ladder of angles against the exact tangent |
+| `text_on_path.py` | type on a ring, an arc and a spiral, each over its path pulled straight with a mark for every letter: placed by a share of the length, set off, flipped, stood along the radius and fitted; and a ladder of angles against the exact tangent, with the pixels that differ in red |
 | `tategaki.py` | a Japanese paragraph in columns, upright characters, Latin on its side and two-digit numbers set across, settling a character at a time |
 | `paragraph_sheet.py` | seven controls over a block of text: leading, room between blocks, indents, justification, tab stops, where a frame seats its lines, upright columns |
 | `lines_and_forms.py` | lines under, over and through type and whose they are, letters leant, narrowed and thickened by hand, a face's other forms, case, raised spans, and a grade that swells letter by letter |
@@ -595,7 +600,7 @@ world holds it and returns it.
 | `annotated_margin.py` | numbers, notes, a rule and meters placed beside a text from the type as it was laid out |
 | `elastic_type.py` | two elastic moves run letter by letter and on the whole word, over plots of their keyframes |
 | `karaoke_wipe.py` | a sung line whose colour crosses letter by letter while a ball hops word by word |
-| `zellige.py` | three courses of glazed eight-fold tiling, each built from one contact angle and laid again every few seconds |
+| `zellige.py` | a dado of cut and glazed tile: three panels of woven eight-fold strapwork, each built from one contact angle that its frieze says and a drawing under it sets out, laid again piece by piece every few seconds |
 | `rota_draconis.py` | a dragon on a turning paper wheel above a town that darkens at eclipse. Click a phase in the illuminated margin, drag the Moon, press E or L for an eclipse, or press S to turn the wheel over and pick one of 223 new moons. The blackletter font travels in the adjacent `rota_draconis/` folder |
 | `penrose_paving.py` | a Penrose paving cut generation by generation in limestone and slate, under a sun that crosses, with its matching rules over it |
 | `lantern_room.py` | pale bodies on a dark plinth under four coloured lanterns, a spot overhead and a faint sun |

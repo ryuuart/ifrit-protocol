@@ -1,163 +1,312 @@
 """What flows down a tree: one card whose number, outline and square all take their colour from the card.
 
-The card states a type and a colour, and what is in it states only what it
-changes. A third of a second in, the card's colour turns from warm to cool
-and all that inherits it eases over together. Under it words take the
-colour of the box they are put in, a swatch takes the accent nearest it,
-and two drawings stand side by side, one drawn afresh in every frame and
-one that keeps its pixels.
+The card states a colour, a type and two variables, and what is in it states
+only what it changes. A third of a second in, the card's colour turns from
+ink to red and all that inherits it eases over together; the number is how
+far it has come. A chart beside the card has every colour of that way, those
+still to come as a tint. Under it stand the parts of the card, each with what it states itself and what it
+takes from above, asked of the tree in every frame.
+
+Below, words take the colour of the box they are put in, a swatch takes the
+accent nearest it, and two drawings stand side by side, one drawn afresh in
+every frame and one that keeps its pixels.
 
 EDIT THESE FIRST
-  WARM, COOL — the card's colour before the change and after it.
-  SWITCH_AT, FADE — when the colour changes, and how it gets there.
-  STYLESHEET — the type each class of text is set in.
+  BEFORE, AFTER — the card's colour before the change and after it.
+  SWITCH_AT, FADE, EASING — when the colour changes, how long that takes in seconds, and how it gets there.
+  card() — what stands in the card; the key of each part names its row in the tree under it.
 """
 
 from math import cos, sin
 
 from sigil import Graphics, kit, sketch
-from sigil.color import with_alpha
+from sigil.color import css, mix, with_alpha
 from sigil.compositor import previous, solid, stack
-from sigil.elements import Tree, box, canvas, image, row, rule, span, text, var
+from sigil.elements import Tree, box, canvas, grid, image, row, rule, span, text, var
+from sigil.motion import ease
+from sigil.text import layout
 
-PALE = (0.90, 0.93, 0.97)
-TEAL = (0.38, 0.85, 0.80)
-WARM = (1.00, 0.67, 0.28)
-COOL = (0.44, 0.64, 1.00)
-UNBOUND = (0.42, 0.45, 0.52)
-PANEL = (0.05, 0.07, 0.10)
-SWITCH_AT = 0.30
-FADE = "900ms quad-out"
-WIDTH, HEIGHT = 501, 178
-SANS = "SF Pro Text, system-ui"
+INK, RED, GREY, SOFT, HAIR = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "sky", "rule"))
+FIELD, PAPER = kit.PALETTE.cell, kit.PALETTE.background
+BEFORE, AFTER = INK, RED
+GIVEN = {"BEFORE": BEFORE, "AFTER": AFTER}
+SWITCH_AT, FADE, EASING = 0.30, 0.9, "quad-out"
+FIGURE = dict(font_family=kit.SANS, font_size=160, font_weight=700, font_variant_numeric="tabular-nums")
+SHOWN = 1.5  # how many seconds the chart of the change runs over
+WIDTH, HEIGHT = 265, 196  # the fields at the foot
 
 STYLESHEET = [
-    kit.stylesheet(plain=True),
-    rule(":root", font_family=SANS, font_size=11, line_height=1.18),
-    rule(".header", gap=8),
-    rule(".title", line_height="normal", letter_spacing=-0.4),
-    rule(".comparison", gap=18),
-    rule(".label", color=kit.PALETTE.foreground),
-    rule(".eyebrow", color=kit.PALETTE.foreground),
-    rule(".output", font_family=SANS, letter_spacing=0.5),
+    kit.STYLESHEET,
+    rule(".panel", background=PAPER, padding=var("gutter")),
+    rule(".small", padding=18, gap=14, align_items="flex-start", height=HEIGHT, font_size=13),
 ]
-CARD = [
-    rule(".label", letter_spacing=1.3),
-    rule(".number", font_size=48, letter_spacing=-0.6),
-    rule(".panel", background=PANEL, padding=var("gutter"), border_width=0, border_radius=0),
-]
+
+
+def share_after(seconds):
+    """How far the card's colour has come from the one to the other, so long after it was given the other."""
+    return ease(EASING)(min(1.0, max(0.0, seconds / FADE)))
+
+
+def color_after(seconds):
+    return mix(BEFORE, AFTER, share_after(seconds), "srgb")
+
+
+def written(color):
+    """A colour as six digits: none here is seen through."""
+    return css(color)[:7]
 
 
 def property_row(words, **stated):
-    return row(box(width=24, height=24, background="currentcolor"), text(words), classes="panel",
-               color=var("accent"), gap=12, align_items="center", variables=stated)
+    return row(box(width=24, height=24, background="currentcolor", key=f"Square of {words.lower()}"), text(words), key=words,
+               classes="panel", color=var("accent"), gap=12, align_items="center", variables=stated)
 
 
 def relative(size):
-    return box(text("1 em"), font_size=size, padding="1em", background=PANEL)
+    return box(text("1 em"), key=f"1 em of {size}", font_size=size, padding="1em", background=PAPER)
 
 
-def card(color):
+def white_before(figure):
+    """How far the first stroke of a figure stands from where the figure starts: a 1 fills less of its width than a 6."""
+    return layout(figure[0], **FIGURE).outline().bounds()[0]
+
+
+def card(color, share, tags):
+    figure = f"{share:.0%}"
     return kit.well(
-        text("FLOW THROUGH A TREE", classes="label"),
-        row(text("18.4", classes="number"),
-            box(text("units / second", font_size=16), text("same inherited color"), gap=5),
-            box(flex_grow=1),
-            box(width=42, height=42, stroke="currentcolor", stroke_width=1.5),
-            box(width=42, height=42, background="currentcolor"),
-            gap=18, align_items="center"),
-        text("The base inherits. ", span("This run changes only color. ", color=TEAL),
-             span("A whole style stands alone.", font_family="Helvetica", font_size=12, color=PALE)),
-        row(property_row("Parent accent"), property_row("Nearer override", accent=WARM), gap=22),
-        row(relative(9), relative(17), text("1.5 em of 14 px", font_size="1.5em"), gap=20, align_items="center"),
-        width=660, height=328, padding=24, gap=18, font_size=14, color=color, transition=FADE, stylesheet=CARD,
-        variables={"accent": TEAL, "gutter": 12})
+        box(text(figure, **FIGURE, letter_spacing="-0.03em", line_height=0.75, translate_x=-white_before(figure), key="Number"),
+            text("of the way over, in the same inherited color", font_size=16, key="Words"),
+            text("The base inherits. ", span("This run changes only color. ", color=GREY),
+                 span("A whole style stands alone.", font_family=kit.MONO, font_size=12, color=INK), key="Sentence"),
+            row(property_row("Parent accent"), property_row("Nearer override", accent=INK), gap=16),
+            justify_content="space-between", height="100%"),
+        grid(box(width=116, height=116, stroke="currentcolor", stroke_width=3, stroke_align="inside", key="Outline"),
+             box(width=116, height=116, background="currentcolor", key="Square"),
+             relative(9), relative(17),
+             text("1.5 em of 14", font_size="1.5em", key="1.5 em", grid_column=2, align_self="end", white_space="nowrap"),
+             position="absolute", right=20, top=30, bottom=20, width=248, grid_template_columns="116px 116px",
+             grid_template_rows="auto auto 1fr", align_items="start", justify_items="start", column_gap=16, row_gap=41),
+        canvas(tags, position="absolute", inset=0),
+        key="Card", height=372, padding=(30, 20, 20), place="stretch", position="relative",
+        font_size=14, color=color, transition=f"{FADE}s {EASING}", variables={"accent": GREY, "gutter": 12})
 
 
-def reading():
-    values = {"Base type": "14 px", "Number class": "48 px", "Parent color": "warm → cool", "Transition": "900 ms",
-              "Gutter property": "12 px", "Relative type": "21 px"}
-    lines = [part for name, value in values.items()
-             for part in (box(height=1, background=kit.PALETTE.rule), kit.output({name: value}))]
-    return kit.well(
-        text("WHAT THE CARD INHERITS", classes="eyebrow"),
-        box(lines[1:], gap=5),
-        text("Watch the number, outline and filled square ease together. Their color comes from one ancestor.",
-             classes="caption"),
-        width=332, height=328, padding=22, gap=24)
+def said(pen, words, x, y, color=GREY, align="left", weight=400, size=11):
+    pen.no_stroke()
+    pen.fill(color)
+    pen.text_style(kit.SANS, size, font_weight=weight, font_variant_numeric="tabular-nums")
+    pen.text_align(align)
+    pen.text(words, x, y)
+
+
+def way(time, given_at):
+    """Every colour the card has on its way, under the share of the way it has then come, what is to come as a tint."""
+    def colors(pen, field):
+        pen.no_stroke()
+        for left in range(int(field.left), int(field.right)):
+            second = field.x.invert(left)
+            # They begin under the line, which is drawn before them.
+            color, top = color_after(second - given_at), field.y(share_after(second - given_at)) + 1
+            pen.fill(color if second <= time else mix(color, PAPER, 0.78, "srgb"))
+            pen.rect(left, top, 1, field.bottom - top)
+
+    return kit.chart(lambda second: share_after(second - given_at), colors, at=time, x=(0, SHOWN), y=(0, 1),
+                     x_ticks={0: "0", given_at: f"{given_at:.2f} s", given_at + FADE: f"{given_at + FADE:.2f} s"},
+                     y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=262, variables={"chart-marked": INK})
+
+
+def source_of(placed, name):
+    """The nearest element, from one outward, that states a declaration or a variable by this name, or has a rule that does."""
+    stated = (placed.element.declared, *(each.declared for each in placed.rules))
+    if any(name in declared or name in (declared.get("variables") or {}) for declared in stated):
+        return placed
+    return source_of(placed.parent, name)
+
+
+def value_of(placed, name):
+    """What a declaration or a variable comes to at an element: a colour, or a size as words."""
+    value = placed.inherited[name] if name in placed.inherited else placed.inherited["variables"][name]
+    return f"{value:g} px" if isinstance(value, (int, float)) else written(value)
+
+
+def parts_of(placed, depth=0):
+    """The parts of the card that have a name, in the order they stand, each with how deep it is among them."""
+    named = placed.key is not None
+    if named:
+        yield placed, depth
+    for child in placed.children:
+        yield from parts_of(child, depth + named)
 
 
 def adoption():
-    built_first = box(text("Built before its parent"), text("Adopted into this tree"), gap=12)
-    swatch = box(width=38, height=38, background=var("figure"))
+    """One element made here, before either of the two boxes it is then put in."""
+    built_first = row(box(width=34, height=34, background=var("figure")),
+                      box(text("Built before its parent"), text("Adopted into this tree"), gap=2), gap=14, align_items="center")
     return kit.well(
-        built_first,
-        row(swatch, text("The figure color is read where it lands.", font_size=13), gap=14, align_items="center"),
-        height=152, padding=24, gap=22, font_size=15, color=TEAL, variables={"figure": WARM})
+        box(built_first, color=RED, variables={"figure": INK}),
+        box(built_first, color=INK, variables={"figure": SOFT}),
+        classes="small", justify_content="space-evenly")
 
 
 def nesting():
     def line(words, **stated):
-        return row(box(width=36, height=22, margin=3, background=var("accent", UNBOUND)), text(words), gap=16,
-                   align_items="center", variables=stated)
+        return row(box(width=34, height=34, flex_shrink=0, background=var("accent", SOFT)),
+                   text(words, flex_grow=1, flex_basis=0), gap=14, align_items="center", width="100%", variables=stated)
 
     return kit.well(
         line("No property set: var() gives its fallback"),
-        line("A property set on the row reaches the swatch", accent=TEAL),
-        line("The next row sets the same property for itself", accent=WARM),
-        height=152, padding=20, gap=10, font_size=14, color=PALE)
+        line("A property set on the row reaches the swatch", accent=RED),
+        line("The next row sets the same property for itself", accent=INK),
+        classes="small", justify_content="space-evenly")
 
 
 def scopes(pen):
     """Draws in the colour and the type of the element it stands in, but for one state of its own."""
     pen.no_stroke()
-    pen.circle(48, 48, 19)
-    pen.text("The node supplies color and type", 84, 53)
+    pen.circle(35, 44, 17)
+    pen.text("The node supplies\ncolor and type", 68, 40)
     with pen.state():
-        pen.fill(WARM)
-        pen.circle(48, 120, 19)
-        pen.text("A push / pop gives one local scope", 84, 125)
-    pen.circle(455, 120, 12)
+        pen.fill(INK)
+        pen.circle(35, 98, 17)
+        pen.text("A push / pop gives\none local scope", 68, 94)
+    pen.circle(35, 152, 17)
+    pen.text("The state before it\nis back", 68, 148)
 
 
-@sketch(size=(1100, 1150), capture_at=0.70)
+# The card as it is written, and what stands at the end of each of its lines: the number of the part that the line is.
+WRITTEN = [
+    ("kit.well(", None), ("    text(…, font_size=160),", 1), ('    text("The base inherits. ", …),', 3),
+    ('    box(stroke="currentcolor"),', 6), ('    box(background="currentcolor"),', 7), ('    text(…, font_size="1.5em"),', 10),
+    ("    …,", None), ("    color=color,", "now"), ("    font_size=14,", None), (f'    transition="{FADE}s {EASING}",', None),
+    ('    variables={"accent": GREY,', None), ('               "gutter": 12},', None), (")", None)]
+
+
+def as_written(given):
+    """The card's own lines, each part's with its number, and the changing one with what it is given."""
+    ends = {None: None, "now": text(given, color=GIVEN[given], font_family=kit.MONO, font_size=14, font_weight=700)}
+    return row(kit.listing(*(line for line, _ in WRITTEN), marked="color=color", line_height="22px", flex_grow=1),
+               box(box(ends[end] if end in ends else kit.tag(end), height=22, justify_content="center", align_items="flex-end")
+                   for _, end in WRITTEN))
+
+
+@sketch(size=(1200, 1328), capture_at=0.70)
 class Cascade:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.dot = Graphics(WIDTH, HEIGHT)
+        self.given_at = None  # when the card was given its other color, which is at the first frame past SWITCH_AT
 
     def trail(self):
         angle = self.context.clock.time * 3
         self.dot.clear()
         self.dot.no_stroke()
-        self.dot.fill(TEAL)
+        self.dot.fill(RED)
         self.dot.circle(WIDTH / 2 + cos(angle) * 58, HEIGHT / 2 + sin(angle) * 58, 8)
-        return stack(previous(), solid(with_alpha(PANEL, 14 / 255)), self.dot)
+        return stack(solid(FIELD), previous(), solid(with_alpha(FIELD, 14 / 255)), self.dot)
+
+    def tags(self, pen):
+        """The number of each part of the card, over its top left corner."""
+        left, top = self.tree.find("Card").origin
+        numbered = (placed for placed, depth in parts_of(self.tree.find("Card")) if depth == 1)
+        for number, placed in enumerate(numbered, 1):
+            x, y = placed.origin
+            pen.no_stroke()
+            pen.fill(INK)
+            pen.rect(x - left, y - top - 19, 16, 15)
+            said(pen, f"{number}", x - left + 8, y - top - 7.5, PAPER, "center", 700, 10.5)
+
+    def lanes(self, pen):
+        """The card and its parts, a row for each, and down it a lane for each thing they hand on.
+
+        A dot is where one is stated and a line how far that reaches. What
+        states one again has a line of its own, a step to the right.
+        """
+        rows = [*parts_of(self.tree.find("Card"))]
+        pitch, first, wide = 22, 210, (pen.width - 210) / 4
+
+        def middle(at):
+            return 34 + pitch * at
+
+        said(pen, "part", 0, 11)
+        for at, (placed, depth) in enumerate(rows):
+            pen.stroke(HAIR)
+            pen.line(0, middle(at) - 11.5, pen.width, middle(at) - 11.5)
+            if depth == 1:
+                said(pen, f"{sum(deep == 1 for _, deep in rows[:at + 1])}", 0, middle(at) + 4, INK, weight=700, size=12)
+            said(pen, placed.key, 8 + 14 * depth if depth else 0, middle(at) + 4, INK, weight=400 if depth else 700, size=12)
+        for lane, name in enumerate(("color", "font_size", "accent", "gutter")):
+            x = first + lane * wide
+            said(pen, name if lane < 2 else f'var("{name}")', x + 26, 11)
+            sources = [source_of(placed, name) for placed, _ in rows]
+            for at, (placed, depth) in enumerate(rows):
+                value, reached = value_of(placed, name), [below for below, source in enumerate(sources) if source is placed]
+                said(pen, value, x + 26, middle(at) + 4, *((INK, "left", 700) if reached else (GREY,)), size=12)
+                if not reached:
+                    continue
+                color, own = value if value.startswith("#") else GREY, x + 4 + 10 * depth
+                with pen.state():
+                    pen.stroke(color)
+                    pen.stroke_width(2)
+                    pen.line(own, middle(at), own, middle(reached[-1]))
+                    for below in reached[1:]:
+                        pen.line(own, middle(below), x + 20, middle(below))
+                    pen.no_stroke()
+                    pen.fill(color)
+                    pen.circle(own, middle(at), 4.5)
+            stated = sum(source is placed for source, (placed, _) in zip(sources, rows))
+            said(pen, f"stated {stated}, taken {len(rows) - stated}", x + 26, middle(len(rows)) + 5, INK, size=12)
+        pen.stroke(INK)
+        pen.line(0, middle(len(rows)) - 11.5, pen.width, middle(len(rows)) - 11.5)
+        said(pen, f"{len(rows)} in all", 0, middle(len(rows)) + 5, INK, size=12)
 
     def draw(self):
+        time = self.context.clock.time
+        if time < SWITCH_AT:
+            self.given_at = None
+        elif self.given_at is None:
+            self.given_at = time
+        given, given_at = ("BEFORE", SWITCH_AT) if self.given_at is None else ("AFTER", self.given_at)
+        now = color_after(time - given_at)
         self.tree.render(kit.stage(
-            row(card(WARM if self.context.clock.time < SWITCH_AT else COOL), reading(), gap=28),
-            kit.comparison(
-                kit.figure(adoption(), label="THE TREE CARRIES THE COLOR", code="Build first, adopt later",
-                           caption="The words take their new parent's color, and the swatch the figure color its new "
-                                   "parent sets."),
-                kit.figure(nesting(), label="THE NEAREST PROPERTY WINS", code='var("accent", UNBOUND)',
-                           caption="A property set above reaches every box under it; one set nearer shadows it."),
-            ),
-            kit.comparison(
-                kit.figure(canvas(scopes, height=HEIGHT, background=PANEL, font_size=14, color=TEAL),
-                           label="DRAW AGAIN", code="canvas(scopes)",
-                           caption="Fresh shapes inherit the node's type and color; the final dot shows the restored "
-                                   "scope."),
-                kit.figure(image(self.trail(), height=HEIGHT), label="KEEP THE PIXELS",
-                           code="image(stack(previous(), ...))",
-                           caption="A translucent ground leaves a trail. This same retained surface survives the "
-                                   "card's color update."),
-            ),
-            title="What flows through a composition",
-            subtitle="One card, one parent voice · local declarations change only the fields they name",
+            kit.columns(
+                kit.section("One card", card(GIVEN[given], share_after(time - given_at), self.tags),
+                            note="It states a color. What is in it states only what it changes.", code="kit.well(…, color=color)"),
+                kit.section("The color on its way", way(time, given_at), kit.table(
+                    [[box(words, color=color if name == "Now" else INK, font_weight=700 if name == "Now" else 400)
+                      for words in (row(box(width=16, height=16, background=color), name, gap=8), at, color)]
+                     for name, at, color in (
+                         ("Before", f"until {given_at:.2f} s", written(BEFORE)), ("Now", f"{time:.2f} s", written(now)),
+                         ("After", f"from {given_at + FADE:.2f} s", written(AFTER)))],
+                    heads=("The card's color", "at", "comes to")),
+                            code=f'transition="{FADE}s {EASING}"'),
+                spans=(8, 4)),
+            kit.columns(
+                kit.section("Who states, and who takes", canvas(self.lanes, height=34 + 22 * 13 + 11),
+                            note="A dot is where a value is stated, a line how far it reaches."),
+                kit.section("What the card says", as_written(given),
+                            text("In red, the one line that is given another value. No part of the card is told.",
+                                 classes="caption")),
+                spans=(8, 4)),
+            kit.columns(
+                kit.section("Read where it lands", kit.comparison(
+                    kit.figure(adoption(), label="The tree carries the color", code="box(built_first, color=…)",
+                               caption="The words take their new parent's color, and the swatch the figure color its new "
+                                       "parent sets."),
+                    kit.figure(nesting(), label="The nearest property wins", code='var("accent", SOFT)',
+                               caption="A property set above reaches every box under it; one set nearer shadows it.")),
+                            note="Not where the code that built it ran."),
+                kit.section("Drawn in the tree", kit.comparison(
+                    kit.figure(canvas(scopes, height=HEIGHT, background=FIELD, font_size=13, color=RED),
+                               label="Draw again", code="canvas(scopes, color=RED, …)",
+                               caption="Fresh shapes inherit the node's type and color; the last shows the restored scope."),
+                    kit.figure(image(self.trail(), height=HEIGHT, background=FIELD), label="Keep the pixels",
+                               code="stack(solid(FIELD), previous(), …)",
+                               caption="A translucent ground leaves a trail. This same surface survives the card's color "
+                                       "update.")),
+                            note="One is drawn anew in every frame, one is drawn over."),
+                spans=(6, 6)),
+            title="What flows down a tree",
+            subtitle="One card, one parent voice: what is in it changes only the fields it names.",
             footer="Type, color, classes and properties resolve through the mounted tree, wherever the code that built "
                    "a node ran.",
-            ruled=True,
         ))
         return self.tree

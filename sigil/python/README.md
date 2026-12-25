@@ -130,6 +130,8 @@ where a thing is seen: *What is to follow a thing*, below.
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
 | the component given to `error_boundary` | once, as the body it is in runs, and once more each time that is tried again |
 | the fallback given to `error_boundary` | once each time that what it stands for has failed, in the frame in which it did |
+| the function given to a `Feed` as `on_message` | once for every message, at the start of a frame, before those under `@use_frame` |
+| a function given to `feed.listen` | the same, for as long as the component that gave it goes on |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
@@ -265,27 +267,32 @@ every whole step the clock has passed since the body ran, with that for
 2. The time is told. What a transition is moving is brought to where this frame shows it, and what
    has gone by then ends. A thing no picture has shown yet is left as it was
    stated, since nothing it is given before its first picture takes time.
-3. The steps that are due, of whatever lengths, in the order of their times;
+3. The messages that came from outside since the last frame are heard, feed by feed in
+   the order the bodies opened them and message by message in the order they came. It is
+   before the functions of the frame, so that those act on what arrived, and once the time
+   is told, so that a function that hears a message and asks where a thing is or what time it is
+   is answered as they are.
+4. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start. One
    is due up to 1/240 of a second before its time, and by no more than a quarter
    of the shortest length in use, so that at a step of a display's own pace each
    frame has one, though its frames come a little unevenly.
-4. The other functions under `@use_frame`, in the order they were written.
-5. Lists and conditions: rows whose item is gone rest, new ones are made, those that
+5. The other functions under `@use_frame`, in the order they were written.
+6. Lists and conditions: rows whose item is gone rest, new ones are made, those that
    moved are told their place, and the functions under `@use_frame` of the new ones
    are called, again until no more appear. Rows that nothing shows any more end after
    the picture. Solid 2 has the new made before the old end too, where Solid 1 ends
    the old first.
-6. What else was assigned and written since the last picture is brought up:
+7. What else was assigned and written since the last picture is brought up:
    live values, the transitions that begin in this frame, the layout.
-7. What `use_bounds` answered is told where its thing is now, what follows that is
+8. What `use_bounds` answered is told where its thing is now, what follows that is
    brought up, rows of lists and conditions with it, and the page is laid out
    again, until nothing is told of another.
-8. The functions given to `effect` whose sources are others, in the order they were
+9. The functions given to `effect` whose sources are others, in the order they were
    written, and those given to `on_mount` of what is new. Where that wrote or assigned
-   anything, 5 to 8 are gone through again for it, before anything is drawn.
-9. The drawings that read something which is another now.
-10. The picture, where anything it shows is another.
+   anything, 6 to 9 are gone through again for it, before anything is drawn.
+10. The drawings that read something which is another now.
+11. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -773,7 +780,8 @@ all others as they are. As an error it keeps out every row that does so. A readi
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
 
-**What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
+**What the body opened, it closes,** but for a feed, which is closed by itself, and goes on over a
+save: *Messages from outside*. `sigil.on_cleanup(function)` has a function
 of no arguments called once when its component ends. The body of the sketch ends
 when that is closed or started again, when a save has had it run again and that
 new run has drawn, and also when it raises after that line. A row ends when it is
@@ -2438,7 +2446,15 @@ None of the three is to be extended, and a class that does is refused where
 it is written. A class with more to it holds a signal or a computed, and
 gives that one: `box(width=dial.level)`.
 
-Signals belong to the thread that runs the sketch.
+**Signals belong to the thread that runs the sketch.** Read or written on another, a signal and a
+computed raise `RuntimeError` at that line and stay as they were, since a frame may be in the middle of
+reading them. They are known by the thread that made them, so one is made in the body or at the top of a file, and one that
+another thread made is refused where the sketch reads it. What another thread has to say is brought over by a feed:
+`Feed(source, on_message=lambda message: level.set(message.data))`, as *Messages from outside* tells, where
+`source` starts the thread. So `computed` takes no `async def`, which it refuses where it is given: what
+that answers is only to be waited for. The things of the tree, `label.content = "on air"`, are of the sketch's
+thread too, but nothing refuses it where another assigns to them: what a frame that is being drawn then
+shows is not said.
 
 Signals, computeds, `untrack` and `equals=` are Solid's, and `access` is the word of
 its companion library solid-primitives. What differs here from there, and why:
@@ -3969,7 +3985,8 @@ step in its `paint` list draws `placed.outline` with `sigil.brush`.
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame,
-`sigil.kit.three_point` for a light rig, whose `azimuth` and `elevation`
+`sigil.kit.studio` for a scene in soft light on a ground,
+`sigil.kit.three_point` for three bare lights, whose `azimuth` and `elevation`
 say where the key stands, and `sigil.kit.orbit_camera(time, radius, height)`
 for a camera that goes round a `target` once every `period` seconds, a number,
 the other way where that is negative.
@@ -4482,35 +4499,107 @@ def star(**corners):
 
 tree = Tree(900, 480, stylesheet=kit.STYLESHEET)
 tree.render(kit.stage(
-    kit.section("One star, two corners", kit.comparison(
-        kit.figure(kit.well(star(), height=200), label="Sharp", caption="The star as it is made."),
-        kit.figure(kit.well(star(corner_radius=0.12), height=200), label="Rounded", code="corner_radius=0.12"),
-    )),
-    kit.output({"Points": 5, "Outline": f"{shapes.star().length():.2f}"}, width=250),
+    kit.columns(
+        kit.section("One star, two corners", kit.comparison(
+            kit.figure(kit.well(star(), height=200), label="Sharp", caption="The star as it is made."),
+            kit.figure(kit.well(star(corner_radius=0.12), height=200), label="Rounded", code="corner_radius=0.12"),
+        ), note="The same five points.", code="shapes.star()"),
+        kit.section("Round the outline", kit.numeral(f"{shapes.star().length():.2f}", caption="units, for a radius of 1")),
+        spans=(8, 4),
+    ),
     title="Corner shapes",
+    subtitle="A corner is turned over by a radius, and says how by its shape.",
 ))
+```
+
+**The look** is ink on warm paper, set in Helvetica on twelve columns.
+
+- *Colour.* `sigil.kit.PALETTE` has them by name: the ground `background`, the
+  flat field `cell` a specimen stands on, the ink `foreground` of words and
+  `figure` of what is drawn, the grey `ash` of what is said beside, and the
+  hairline `rule`, which fills nothing but a track. `warm`, a red, is the one
+  accent: it is for what is live, what changed or what is being spoken of, and
+  everything else is ink or grey. `rose` is a tint to lay behind something in
+  the accent. `cool`, a dark grey, and `sky`, a middle one, are for further
+  bars, dots and shapes that a sheet must tell apart. A sheet has one very large
+  figure in the accent, and any other large number on it is ink
+  (`color=kit.PALETTE.foreground`, or `minor=True`): of two in red neither is the
+  one spoken of.
+- *Rules.* A heavy one lies over a section and under the title of a sheet that
+  opens with none, and a hairline between the rows of a table.
+- *Type.* A large tight title, one very large figure where a sheet is about a
+  value, a bold heading of 15 units, and small lines of 11 to 13 beside them: a
+  note, a label, a caption, and code in a face of one width. All of these are in
+  the look's own face, whatever face the sheet is set in. Figures in a table and
+  a figure that is live are all of one width.
+- *The title* keeps to one line over the first eight columns: it is 64 units
+  high, 48 where it is longer than 26 letters and 38 where it is longer than
+  34. Those are sizes for a sheet about 1200 wide, and a wider one has room for
+  `rule(".title", font_size=72)`, or `.title.long` where the title is that.
+- *A dark field* is for what gives off light, which paper cannot show:
+  `kit.well(..., dark=True)` is one dark module of a sheet that stays paper, and
+  what stands in it is set light on dark, in the colours of `sigil.kit.DARK`.
+  Type in a gradient or in colours of its own stands on whichever field keeps
+  clear of both ends of it, the palest part and the darkest. A colour that is
+  dark enough for paper on the whole may still have an orange in it that small
+  type is lost in there.
+- *A scene* stands in soft light on a ground of its own, one module of the
+  sheet: `sigil.kit.studio`, below.
+
+**What a piece says may be a signal** or a computed, its words and its values
+alike, so a sketch whose body runs once makes each piece once and the piece
+follows what it was given:
+
+```python
+from math import sin
+
+from sigil import kit, sketch, use_time
+from sigil.signals import computed
+
+@sketch(size=(480, 320))
+def loudness():
+    time = use_time()
+    level = computed(lambda: 0.5 + 0.4 * sin(time()))
+    reading = computed(lambda: f"{level():.0%}")
+    return kit.stage(
+        kit.numeral(reading, caption="of the loudest"),
+        kit.meter(level, "Load", reading),
+        kit.timeline([0, 0.25, (0.5, "half"), 0.75, (1, "whole")], at=level),
+        title="Loudness", stylesheet=kit.STYLESHEET,
+    )
 ```
 
 What frames a sheet:
 
 - `sigil.kit.stage(*content, title, subtitle, footer)` is the whole
-  surface: a title over content that takes the room left. `ruled=True`
-  draws a hairline under the title and over the footer.
-- `sigil.kit.section(heading, *content, note)` is content under a
-  heading, a hairline running on from the heading and a note under it,
-  before the content. `minor=True` sets the heading in a lesser register,
-  for a section inside a well.
+  surface: a title with its subtitle beside it, from the ninth column on or
+  under it where there is no room, over content that takes the
+  room left. A heavy rule lies under the title, or the rule of the section the
+  content opens with, and a hairline over the footer; `ruled=False` draws
+  neither.
+- `sigil.kit.columns(*parts, spans=(8, 4))` sets parts side by side on the
+  sheet's twelve columns, each as many of them wide as `spans` says, or all
+  of one width. What comes to more than twelve goes on in a further row.
+- `sigil.kit.section(heading, *content, index, note, code)` is content under a
+  rule and a heading, a sentence beside the heading and the words of code that
+  made it at the far edge. `index` is a number before the heading, light on ink. `minor=True` is the lesser register, under a thin
+  rule, for a part of a section or of a well.
 - `sigil.kit.comparison(*figures)` sets figures side by side in columns of
-  one width.
-- `sigil.kit.figure(*content, label, code, caption)` is content under its
-  name and the setting that made it, over its caption. A picture with a
-  name and a remark is a `figure` round a `well`.
-- `sigil.kit.well(*content)` is the ground a specimen is shown on. An
+  one width, all in one row, or `columns=3` to a row where there are more.
+- `sigil.kit.figure(*content, index, label, code, caption)` is content under its
+  name, with the setting that made it, over its caption. The setting stands
+  under a well, an image or a canvas, so the wells of a comparison start at one
+  height, and over content of any other sort. A specimen has both, the code first
+  and then a sentence of what that does. `index` is the number it
+  is spoken of by, light on ink. A picture with a name and a remark is a
+  `figure` round a `well`.
+- `sigil.kit.well(*content)` is the flat field a specimen is shown on. An
   element stands at its centre, or where `place` says (`"start"`,
   `"end stretch"`: down, then across, as CSS `place-items` reads them); a
   function of a graphics is a canvas over all the room inside its padding.
-- `sigil.kit.panel(*content, eyebrow, title, note)` is a bordered region
-  under a small line, a title and a note at the title's far edge, and
+  `dark=True` makes it a dark one.
+- `sigil.kit.panel(*content, eyebrow, title, note)` is a flat field with a
+  small line, a title and a note at the title's far edge, and
   `sigil.kit.title_card(title, eyebrow, subtitle, notes)` a title between
   its lines with notes ranged at the far edge. Both take `ruled=True`.
 - `sigil.kit.instrument(picture, *readings, picture_label, readings_label)`
@@ -4521,85 +4610,236 @@ What frames a sheet:
 What shows a value. A share is a number from 0 to 1, and one beyond
 either end is read as that end:
 
+- `sigil.kit.numeral(value, unit, label, caption)` is one figure as large as a
+  sheet has them, in the accent: the value the sheet is about. Three digits and
+  a sign fit four columns of a sheet 1200 wide, and more than four characters
+  are set smaller. Its first stroke starts at the edge of the column, and its
+  unit stands as far from a 1 as from an 8. `minor=True` is a smaller one in ink, for one of several. A
+  keyword of type (`font_size`, `letter_spacing`) is of the figure, `color` of the
+  figure and its unit, which with `"currentcolor"` are in the colour of the
+  words round them, and any other keyword is of the box round it all. A figure of
+  one digit or two leaves most of its columns empty: `aside=` is what stands in
+  that room, a small table of what was counted or a drawing of what was measured,
+  and ends level with the figure's foot.
+- `sigil.kit.table(rows, heads=, marked=, left=)` is rows under hairlines, the first
+  column at the left and the others ranged right, but for those whose places,
+  counted from 0, are in `left`: a column of words is ranged left with its head. A
+  cell is words, a number, a
+  signal or an element, and the row in the place `marked`, counted from 0, is
+  set in the accent, its code and its captions too; a place with no row is refused. `rows` may be a signal of
+  rows, and then the table has the rows it has now. `min_rows=` is how many
+  stand from the start, hairlines over nothing until they are filled, so that a
+  table that fills keeps its height; any other part that waits for its first
+  value holds the height of its full state by a `height=` of its own. The first
+  column takes the room the others leave, unless `grid_template_columns` says
+  otherwise.
+- `sigil.kit.chart(series)` is a line over an axis, with hairlines across it and
+  their numbers at the right. A series is values, pairs, a mapping of one number
+  to another or a function of x, and several are a mapping of a name to each,
+  whose names stand at the ends of the lines in place of a legend. It is told of
+  below.
+- `sigil.kit.tag(index, name)` is the number a figure or a section has as its
+  `index`, the same light on ink, before a name in the row of a table that
+  speaks of it, or by itself over a part of a picture. A length in a picture is
+  marked by `dimension` of `sigil.plot`, in a plot laid over it.
 - `sigil.kit.output(readings)` lists measured values from a dict, each
   name at the left and its value at the right. A value is shown as it is
   given, so Python's own format says how many digits:
-  `f"{seconds:.2f} s"`.
+  `f"{seconds:.2f} s"`. Here, in a table and in a numeral the hyphen before a
+  digit is drawn as a minus.
 - `sigil.kit.meter(share, label, reading)` is a bar over its track and
-  `sigil.kit.gauge(share, reading)` a dial, whose track runs from `start`
-  to `end` round a hole whose `inner_radius` is a share of its own. `bar=`
-  fills that one's bar.
+  `sigil.kit.gauge(share, reading)` an arc round one, whose track runs from
+  `start` to `end` round a hole whose `inner_radius` is a share of its own.
+  `bar=` fills that one's bar. A meter of several shares is one bar in as many
+  parts, laid end to end with the ground between them, in the accent, the ink and a
+  grey, and `bar=` is then a fill for each. The track says there is a whole that
+  could be filled, and `track=False` leaves it out where a bar is only as long as
+  what it stands for.
+- `sigil.kit.dial(angle, ticks=)` is a hand in a round of ticks, clockwise from
+  the right: which way something points, where a gauge is how much there is.
 - `sigil.kit.scrollbar(view=, content=, at=)` is a thumb as long as the
   share the view shows, `at` a share of its way along; `orientation` may
   be `"horizontal"`.
-- `sigil.kit.timeline(marks)` is a rail with a tick at each `(share, name)`
-  and a lesser one at each bare share, `sigil.kit.legend(entries)` a list
+- `sigil.kit.timeline(marks, at=)` is a rail with a tick at each `(share, name)`
+  and a lesser one at each bare share, marked across at the share `at` where it
+  stands now. A name is centred under its tick, and at either end of the rail
+  ranged to that end. A ruler is one too.
+- `sigil.kit.strip(marks)` is a mark for each of many items, a colour or
+  `(colour, share)` for one that stands as high as a share of the strip. The
+  marks lie on whole units with one between, so that hundreds of them are as
+  even as three.
+- `sigil.kit.legend(entries)` is a list
   of `(colour, name)` or `(colour, name, note)`, and
   `sigil.kit.console(rows, visible=)` the last rows of a list, each text or
-  `(text, level)`: the stylesheet colours `warn` and `fail`, and `levels=` any
-  other.
+  `(text, level)`: the stylesheet sets `warn` and `fail` in the accent, and
+  `levels=` colours any other. Either may be given a signal of its list.
+  A signal of rows here and in a table is followed as `each` follows its items:
+  `None` is no rows, two equal rows are two, and a row that cannot be hashed, as one
+  that holds a list, is refused.
 - `sigil.kit.ticker(*content, scrolled=, gap=)` is a row that runs past a
   window with no seam. `scrolled` is how many units it has run to the
   left, and the loop is as long as the row is laid out.
 
 ```python
 level = 0.5 + 0.4 * math.sin(time)
+kit.table([("01", 0.42, "12.5 px"), ("02", 1.08, "8.0 px")], heads=("ball", "speed", "radius"), marked=1)
+kit.table([(kit.tag(1, "Halo"), "under it", 0.14), (kit.tag(2, "Rim"), "within", 0.09)], heads=("", "where", "share"), left=[1])
+kit.numeral(3, aside=kit.table([("Ring, Bar", 552), ("Bar, Pill", 543), ("Pill, Ring", 81)], heads=("in common", "square units")))
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
+kit.meter((0.52, 0.21), "Text", "112.3 KiB", bar=(kit.PALETTE.figure, kit.PALETTE.ash))
 kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
-kit.timeline([(0, "start"), 0.25, (0.5, "cue"), 0.75, (1, "end")])
+kit.timeline([(unit / 4, f"{unit}") for unit in range(5)], at=level)    # a ruler from 0 to 4
+kit.strip([kit.PALETTE.warm if place % 7 == 0 else kit.PALETTE.figure for place in range(120)])
 kit.console(log, visible=5, levels={"cue": kit.PALETTE.sky})
 kit.ticker("DOOR OPEN", "REVISION 12", scrolled=40 * time, gap=18)
 ```
 
-`sigil.kit.source(call)` is the words a `lambda` is written in, so a
-specimen is labelled by the call that made it and the two never part:
+**A chart.** The shortest call is a whole one: a line in ink from the first datum
+to the last, a tick wherever there is room for its words, and nothing out past the
+ends of it. What it is told says what the sheet is about:
+
+```python
+from math import exp
+
+from sigil import kit, scales
+
+def falloff(radius):
+    return lambda distance: exp(-distance * distance / (2 * radius * radius))
+
+kit.chart([3, 5, 4, 7])
+kit.chart([36, 80, 36, 80], curve="step-after", at=3, marked=True, height=140)
+kit.chart({"near": falloff(2), "broad": falloff(14)}, x=(0, 40), marked="broad", names_at={"near": 2, "broad": 14})
+kit.chart({"thin": 3, "medium": 5, "wide": 9}, kind="bar", marked="wide")
+kit.chart(lambda size: 1 + size * size / 16, x=(0, 120), x_ticks={0: "0 px", 60: "60", 120: "120 px"},
+          y=scales.log((1, 1000)), y_ticks=(1, 10, 100, 1000), y_tick_format=",")
+```
+
+- `kind` is `"line"`, or `"bar"`, a bar for each datum of one series, from a line
+  at zero, with its value written at its end. Where the values would run into one
+  another, there are numbers beside the bars in their place, as there are where
+  `y_ticks` asks for them. Bars run across where the names come second,
+  `[(3, "thin"), (5, "wide")]`, the first of them topmost, and that is the way for
+  names that are long: under upright bars those there is no room for are left out.
+- `curve` is a plot's: `"linear"`, `"monotone-x"`, `"step"`, `"step-before"` or
+  `"step-after"`.
+- `marked` is what is spoken of, in the accent: the name of a series or of a bar,
+  or `True` for the only series. The other series are ink and then greys. A name
+  that none of them has is refused, here and in `names_at`.
+- `at` is where it stands now: a dot on every line, and an upright through it
+  where the lines go on. A series, `at` and `marked` may be signals.
+- `names_at` puts a name beside its line at that x, one for all or a mapping of
+  a name to its own. Left out, the names stand past the ends, clear of one another
+  and broken into lines where they are long, and the numbers at the left.
+- `x` and `y` are a plot's scales or domains, so `scales.log` goes by tens.
+  `x_ticks` and `y_ticks` are about how many, the values that have one, or a
+  mapping of a value to its words, and with `()` there is no axis.
+  `x_tick_format` and `y_tick_format` are how a number is written, and `y_margin`
+  the room the numbers beside the chart take, in units, for one that stands still
+  while they grow or ends where another does.
+
+What none of that says is said with `sigil.plot`, which it is made of. Layers, or
+functions of a graphics and the plot's field, come after the series and are drawn
+over it, under the names and the dots, and the chart is as wide as they and the
+series need; a layer given as a series is drawn as it is:
+
+```python
+from sigil import kit
+from sigil.plot import area, label, line, rules
+
+kit.chart(area([4, 9, 6, 8], fill=kit.PALETTE.rose), line([4, 9, 6, 8]), at=3)
+kit.chart([159, 180, 236], rules(y=300, stroke=kit.PALETTE.foreground),
+          label("budget", 0, 300, text_align="left", offset=(0, -6)))
+kit.chart({"held": [1, 2, 4], "asked for": line([2, 3, 4], stroke=kit.PALETTE.ash, stroke_dasharray=(3, 2))})
+```
+
+It fills the room it is given and is 300 by 150 where nothing decides its size. On
+a dark field it is light on dark, as the pieces are; there `place="stretch"` has a
+well give it all its room.
+
+What shows code. `sigil.kit.source(call)` is the words a `lambda` is written
+in, so a specimen is labelled by the call that made it and the two never part. Of a
+function or a method with a name it is the lines, from the margin on, without the
+sentence that documents it and without what decorates it. Both are the words that
+are running, though the file may have been saved with others since.
+`sigil.kit.listing(*lines, marked=)` is lines of code with the words that
+do the work in the accent, which is `accent=kit.DARK.warm` where the lines stand
+in a dark well:
 
 ```python
 CALLS = [lambda: blur(badge, 3), lambda: invert(badge)]
 
 kit.comparison(kit.figure(image(call(), width=200, height=120), code=kit.source(call)) for call in CALLS)
+kit.section("Ask the scene", kit.listing("met = scene.raycast(x, y)", "met[0].point", marked=("raycast", "point")))
+kit.section("The step, as it is written", kit.listing(kit.source(hatch), marked="clip"))
 ```
 
-A piece states no colour, size or distance. It carries a class: its own
-name (`.stage`, `.well`, `.title_card`, `.meter`), and for a line of text
+**A scene.** `sigil.kit.studio(*things, reach=, floor=)` is a `scene` in the
+look's light: a soft key from over the viewer's left shoulder, which shows a face
+turned to the viewer in its own colour, a window behind, and a pale room
+round it all that a smooth surface mirrors. `reach` is how far the subject comes
+from the middle of the scene, and the lamps stand off by it, so a subject of any
+size is lit alike. `floor` is how high a ground lies for it to throw its shadow
+on, and without it there is none. What else it is given is what `scene` takes:
+
+```python
+from sigil import kit
+from sigil.world import camera, material, sphere
+
+kit.studio(sphere(0.8, material=material("#1b1b18", roughness=0.3)), camera((0, 3, 6), fov=0.5),
+           reach=1.5, floor=-0.8)
+```
+
+`sigil.kit.three_point` is three bare lights from far off, for a scene that has
+no ground and no room, and `sigil.kit.orbit_camera` goes round a subject.
+
+**Restyling.** A piece states no colour, size or distance. It carries a class:
+its own name (`.stage`, `.well`, `.title_card`, `.meter`), and for a line of text
 the name of the keyword that gave it (`.title`, `.subtitle`, `.footer`,
-`.heading`, `.note`, `.label`, `.code`, `.caption`, `.eyebrow`). A measured
-value is `.output`, in a line that is `.reading`, in a list that is
-`.readings`. The parts are classes too: `.header`, a stage's title with its
-subtitle, `.content`, what a stage holds, and `.hairline`; `.titles`, the
+`.heading`, `.note`, `.label`, `.code`, `.caption`, `.eyebrow`, `.index`,
+`.unit`). A measured value is `.output`, in a line that is `.reading`, in a list
+that is `.readings`. The parts are classes too: `.header`, a stage's title with
+its subtitle in a `.title_row`, `.content`, what a stage holds, `.column`, one part of the columns,
+and `.head`, the line over a section or a numbered figure; `.titles`, the
 lines of a panel or a title card, `.titled`, a panel's title with its note,
-and `.notes`; the `.track` and `.bar` of a meter and a gauge, each an `.arc`
-in a gauge; a scrollbar's `.thumb`; a timeline's `.rail`, `.marks`, `.mark`
-and `.tick`; a legend's `.entry` and `.swatch`; a ticker's `.run`.
-`.minor`, `.ruled` and `.horizontal` stand beside another class, as in
-`.heading.minor`. A rule after the kit's
-restyles a piece wherever it stands, a keyword on a call restyles that
+and `.notes`; a numeral's `.number` and `.aside`; a table's `.cell`, with `.measured` after
+the first column, `.left` beside it in a column of words, `.heads` and `.marked`;
+the `.track` and `.bar` of a meter and a
+gauge, each an `.arc` in a gauge; the `.parts` of a meter of several shares, each a `.bar` and a `.part`, `.second`, `.third`, and the `.rest` of the whole; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
+`.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
+`.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
+`.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A
+`.chart` is drawn in its `color` and in variables its rule states: `chart-marked` for the accent,
+`chart-second` and `chart-third` for further series, `chart-words` for its numbers and `chart-axis`
+for its axis; `variables={"chart-marked": ...}` on a call is another for that one. A rule after
+the kit's restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:
 
 ```python
-stylesheet = [kit.STYLESHEET, rule(".well", border_radius=0), rule(".hairline", display="none")]
+stylesheet = [kit.STYLESHEET, rule(".well", background="#ffffff"), rule(".content", gap=40)]
 kit.well(draw, height=200, padding=24)
-kit.comparison(figures, grid_auto_flow="row", grid_template_columns="1fr 1fr")    # two to a row
+kit.comparison(figures, grid_template_columns="2fr 1fr 1fr")    # the first twice as wide
 ```
 
-`sigil.kit.PLAIN_STYLESHEET` is a plainer look, given in the place of
-`STYLESHEET`: wells with square corners that hold their content at the top
-left, a small monospaced heading and a title of regular weight.
-`sigil.kit.stylesheet(palette, spacious=False, plain=True)` is either in
-another `sigil.kit.Palette`, or with a smaller title and closer margins, and
-`sigil.kit.page_stylesheet(palette, spacious=False)` the same as CSS. A page
-that `sigil.kit.page` frames carries the same classes, `.stage`,
-`.title`, `.subtitle`, `.content` and `.footer`, and its CSS styles a
-`.label`, `.caption`, `.well` and `.output` a page writes itself. A line
-that wraps in one figure of a comparison moves what is under it in that
-figure alone, so settings to be compared are written to one length of
-lines.
+`sigil.kit.stylesheet(palette, spacious=False, plain=True)` is the same look in
+another `sigil.kit.Palette`, `sigil.kit.DARK` for a whole sheet that is dark; with a
+smaller title and closer margins, for a surface that is filled; or with what a
+well holds at its top left, which `sigil.kit.PLAIN_STYLESHEET` is by itself.
+`sigil.kit.page_stylesheet(palette, spacious=False)` is it as CSS. A page
+that `sigil.kit.page` frames carries the same classes, `.stage`, `.header`,
+`.title`, `.subtitle`, `.content` and `.footer`, and its CSS styles the
+`.section` with its `.head`, `.heading`, `.note` and `.code`, the `.label`,
+`.caption`, `.output`, `.index` and `.number`, and the `.well`, that a page
+writes itself. A heavy rule lies under its title unless the first thing in it is
+a `.section`, and `ruled=False` draws no rule. The palette is there as custom
+properties, `var(--warm)`. A name or a caption that wraps in one figure of a
+comparison moves what is under it in that figure alone, so what is to be
+compared is written to one length of lines.
 
 ## Plots: `sigil.plot`
 
 `sigil.plot` draws data by two scales, in whatever box layout gives it. It
-is an extra: nothing else in the package needs it, and it is imported by
-its own name. `plot(...)` is one element, made of the layers it is given,
+is an extra, imported by its own name: nothing else in the package needs it
+but `sigil.kit.chart`, which is a plot in the house's look. `plot(...)` is one element, made of the layers it is given,
 the first beneath:
 
 ```python
@@ -4625,7 +4865,8 @@ tree.render([
 - Data is pairs, values alone (at 0, 1, 2 and on), a mapping, a NumPy
   array, or records with `x=` and `y=` naming what is read from each: a
   key, an attribute, a place in a sequence, or a function. A `line` and an
-  `area` also take a function of x. `None` and a number that is not finite
+  `area` also take a function of x, read once for as long as the x scale is the
+  same. `None` and a number that is not finite
   leave a gap, and stretch no scale
 - `x=` and `y=` are scales or domains: `(0, 100)`, two dates, or a list of
   names. The range is the plot's box, whatever the scale says. One left out
@@ -4634,26 +4875,97 @@ tree.render([
 - `fill=` and `radius=` on `bars` and `dots` may be functions of the
   record. `base=` on `area` and `bars` is what they are measured from, so a
   function that answers the sum so far stacks one layer on another
+- `shape_rendering="crisp-edges"` on a `line` or `bars` lays what is level or
+  upright on whole units, so that every bar is as wide as the next and a flat
+  line is as dark as another. What slopes is where the data puts it
 - A `width`, a `stroke_width`, a `radius` or a `corner_radius` below 0 and
   `samples` below 1 are refused where the layer is written
 
-`background=` on a `label` or an `axis` is laid behind its words and hides
-what is drawn before them, and `padding=` the room it has round them. An
+`flush=True` on an `axis` keeps the words at its ends within them, so nothing
+stands out past the plot there. `background=` on a `label` or an `axis` is laid behind its words and hides
+what is drawn before them, and `padding=` the room it has round them.
+`offset=` stands an axis that many units off the edge of the plot it is at, and
+`text_align="right"` on an axis of y has its words end in one line. An
 axis that stands over the data, by `at=`, comes after what it covers.
 
 The axes find room inside the box for their own words, so the field moves
-as the words change; `axis("y", margin=40)` holds it still. Nothing states a
+as the words change; `axis("y", margin=40)` holds it still. However much they
+ask for, a fifth of the box is left to the data. Nothing states a
 colour or a size: a plot is drawn in the `color` and type of where it
 stands, behind the data more faintly, and carries the class `plot` for a
-rule to style. It shrinks and grows with its box, and is 300 by 150 where
+rule to style. A colour a layer is given may be `var("name", fallback)`, which
+has its value where the plot stands. It shrinks and grows with its box, and is 300 by 150 where
 nothing else decides its size. Where data leaves its domain it is drawn outside the axes
 unless `clip=True`.
+
+**A drawing to measure** is a plot whose units are its own. `view_box=(left, top,
+width, height)` takes the place of `x` and `y`, as SVG's `viewBox` does: y runs down,
+one unit is as long across as down, and what it names is as large as there is room
+for, in the middle of it. A drawing as large as it is told, or laid over a picture
+that has a size already, says instead where 0, 0 stands in its box and how many units
+of the page one of its own is: `origin=(164, 34), unit=4.5`. `path(outline)` draws a `sigil.Path` in those units,
+`dimension(length, start, end)` marks a length from one place to another, and every
+other layer is as it was: `label` sets words at a place, `dots` marks one, `rules`
+is a grid and `axis` numbers its edge:
+
+```python
+from sigil import Path, kit, shapes
+from sigil.plot import axis, dimension, dots, label, path, plot, rules
+
+plate = shapes.xywh(0, 0, 80, 50, corner_radius=14, corner_shape="bevel")
+
+plot(path(plate), view_box=(-10, -10, 100, 70))
+kit.well(plot(
+    rules(x=range(0, 81, 10), y=range(0, 51, 10), stroke=kit.PALETTE.rule),
+    axis("x", ticks=range(0, 81, 40), flush=True),
+    path(plate, fill=kit.PALETTE.background, stroke=kit.PALETTE.figure, stroke_width=3),
+    path(Path.line(0, 0, 80, 50), stroke=kit.PALETTE.ash, stroke_dasharray=(3, 3)),
+    dimension("80", (0, 0), (80, 0), offset=10),
+    dimension("14", (0, 0), (0, 14), anchor="left", offset=6, color=kit.PALETTE.warm, font_weight=700),
+    dots([(40, 25)], radius=4),
+    label("the middle", 40, 25, text_align="left", offset=(8, 0), background=kit.PALETTE.background, padding=(1, 4)),
+    view_box=(-12, -12, 104, 74),
+), height=260, place="stretch")
+```
+
+- The width of a line, its dashes, a radius and the size of type are units of the
+  page there too, so a small thing drawn large has no thicker an outline
+- `path` is a line, or filled where `fill=` is stated and drawn round only where
+  `stroke=` is too. As a drawing it has a `view_box`, or an `origin` and a `unit`:
+  `plot(path(outline), view_box=outline.bounds())` is the whole of it. In a plot of
+  data its points are values, on linear scales and y upward, and each scale is
+  stretched apart from the other. `shape_rendering="crisp-edges"` lays what is level or
+  upright in it on whole units, for a ruler, a tick or a guide
+- `dimension` has its words over it, and at the right of one that is upright, or on
+  the side `anchor=` says, `"top"`, `"bottom"`, `"left"` or `"right"`. `offset=` stands
+  it that far off the two places to that side, clear of what it measures. Words along
+  a line that slants lie along it, and with `None` there are none. A number is written
+  to four places at most, below 0 with a minus sign. `color=` and any of the text style
+  are its own. Two that meet share the tick between them, and one between two places
+  that are one is that tick. A place may be a date or a name, where the scale is
+- `origin` is a length or a share either way, `("50%", 40)`, the corner at the top left
+  unless stated, and `unit` is 1 unless stated: `plot(dimension("40", (20, 9), (60, 9)),
+  origin=(0, 0), position="absolute", inset=0)` marks a picture in units of the page
+- A layer holds values. A length that changes is a layer made again, which the plot
+  follows: `computed(lambda: dimension(wide(), (0, 0), (wide(), 0)))`. A signal or a function
+  given to `dimension` or `label` itself is refused
+- What none of these draws is a function of the graphics and the field, where
+  `field.at(x, y)` is a place of the page. Such a function may draw otherwise each
+  time, so a plot with one is painted in every frame, and a still sheet says as much as
+  it can by the other layers. A plot of its own laid over a picture made
+  of elements (`position="absolute", inset=0`) marks that one
 
 Layers hold what they read and not the list they read it from, so a plot
 made each frame from the same data equals the last and is painted from
 its recording. Any function of a graphics and the field, which has `x`,
 `y`, `left`, `top`, `right`, `bottom`, `color` and `at(x, y)`, is a layer
-too, and is called at every paint. `paint(graphics, *layers, within=)`,
+too, and is called at every paint. `field.paint(colour)` there is what a
+variable comes to. A layer that is to be equal when it is made again, as those
+here are, is a frozen dataclass on `Layer`, which says its values, its `paint`
+and the `margins` it asks for outside the field. A line's
+`place(field, x)` is where it stands at an x, and the angle it goes on at. The
+layers, one or a list, and the scales may be signals, and the plot follows them.
+`paint(graphics, *layers, within=)`,
 from the same module, draws a plot on a graphics with no tree, in its
 fill and its type.
 
@@ -5970,8 +6282,87 @@ what `wait` allows for. `python -m sigil info` prints the same list.
 ## Messages from outside: `sigil.feed`
 
 A controller, another program or a server sends messages while a sketch
-runs. A `sigil.feed.Feed` is opened on their address in `setup` and read
-in `update`:
+runs. A `sigil.feed.Feed` is opened on their address in the body of a component,
+with a function that hears them:
+
+```python
+from sigil import sketch
+from sigil.elements import box
+from sigil.feed import Feed
+from sigil.signals import computed, signal
+
+@sketch(size=(640, 360))
+def meter():
+    level = signal(0.0)
+    Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
+    return box(box(height=360, width=computed(lambda: 640 * level()), background="#efb87e"), background="#14161c")
+```
+
+- **Every message is heard once, in the order they came,** on the sketch's own thread, at
+  the start of a frame: after the time is told and before the functions under
+  `@use_frame`, as *A sketch that is a function* lists. What the function writes is in the
+  picture of that frame, and a message that comes in the middle of a frame is heard in the next.
+  The function is given the message, or nothing where it takes nothing. It makes no things, as
+  a handler makes none: it writes a signal. A frame hears up to `capacity` of them, 1024 unless `Feed(..., capacity=)`
+  says more: past it the oldest are let go, and the first time is warned of, at the line of the
+  feed, with how many were.
+- **The feed belongs to the component that opened it,** and is closed as that ends: with
+  the sketch, with the row of an `each` or a `when`, with the part of an `error_boundary` that
+  failed. Nothing is heard after that. It needs no name and no `close()`, which closes it earlier.
+  It is closed, read and listened to on the sketch's own thread, and refuses another, as a signal does. A
+  thread that knows that all is over says so by a message, and the feed is closed where that is heard:
+  `on_message=lambda message: feed.close() if message.data is None else level.set(message.data)`.
+- **Its state is live.** `feed.open` says whether messages can arrive, `feed.error` why not, or why
+  the last message could not be read, and `None` while all is well, and `feed.latest` is the newest
+  message, or `None` until one comes. Each is a live value, read by calling it,
+  `computed(lambda: feed.error() or "Listening")`, or handed to what is to follow it,
+  `when(feed.open, dial)` or `text(feed.error)`. They are told at the start of a frame, before the
+  messages are heard, and what follows them is brought up in the frames in which they are another and
+  in no other: a thousand messages that came since the last frame bring a follower of `feed.latest` up
+  once. What needs every message has `on_message`. Of a source of your own, below, `open` says no more than
+  that it was started and is not closed, and `error` only that a message could not be read.
+- **Several components hear one feed** by `feed.listen(function)`, each written in its own body, with
+  the feed given to it as any other argument is. A function hears for as long as the component that
+  gave it goes on, so that of a row whose item is gone hears nothing more, and what `listen` answers,
+  a function of no arguments, stops it earlier. Each message is heard by `on_message` and then by those
+  that listen, in the order they were given, before the next message is. One that begins to listen in
+  the middle of a frame hears from the next frame on. `sketches/listeners_function.py` has three, one
+  of which leaves and comes back.
+- **A row on its way out hears nothing.** What arrives meanwhile at a feed of its own waits, and is
+  heard if the row comes back. What it would have heard by `listen` was heard by the others, and is not
+  made up for.
+- **A message whose function raises costs that message alone.** The next one is heard, the
+  frame goes on, and it is told once, by the line that raised and the one that gave the function.
+  Inside an `error_boundary` it goes to that, as what a handler raises does.
+- **A message that cannot be read costs that message alone too.** It is passed over, and the
+  first of a feed is warned of, at the line of the function given as `decode` that raised.
+- **An address that changes** is that of a row: `each(addresses, line)`, or
+  `each(computed(lambda: [address()]), line)`, with the feed opened in the body of `line`, which is
+  closed and opened anew as the address is another.
+- **Two components that take turns at one port** each open it for themselves, as the two of a
+  `when` do that both hear `udp://0.0.0.0:9000`. A port is held once, so the one that comes takes the open
+  line over from the one that goes, on its way out or gone, with whatever nobody had heard yet, and hears
+  from the next frame on; where the first is back before it ended, it takes that over in turn. Two that are to
+  hear at the same time are given one feed and hear by `listen`: where the body opens a second
+  at the port of a first the first alone hears, the second says so by `error`, and its line is warned of.
+- **A save loses no message and hears none twice.** An edit of code that runs later, `on_message` and
+  what `listen` was given with it, leaves the feed as it is. Where the body runs again the new version
+  opens no second line: once it has drawn, the line of the one before is handed to it, with whatever had
+  arrived and nobody had heard, what `read()` has yet to answer, and `latest`. Until then the one before
+  has it, so a version that fails costs nothing. Which feed goes on as which is told by the component,
+  the row by the item it is of, and by the address, first at the same place in the body and else anywhere in it. One
+  whose address was edited, and one the new version opens no more, is closed once that has drawn. A
+  restart closes every feed and opens them anew.
+- While a host is paused no frame is, so nothing is heard: the messages wait, as many as `capacity`
+  says, and a warning says as it goes on that others were let go.
+
+A feed that is opened anywhere else, in a sketch that is a class, a program, a function given to
+`effect` or on another thread, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
+read, and its `open`, `error` and `latest` are the plain values there are at that moment, asked with no
+call: `if self.feed.error:`. A function given to `effect` answers what closes it, `return feed.close`.
+What is called again and again opens no feed: a function under `@use_frame`, a handler, a drawing, the
+function of a computed and one that hears a message refuse it by name, as they refuse a `box(...)`, since it
+would belong to nothing there. In a class it is read in `update`:
 
 ```python
 from sigil import sketch
@@ -5994,10 +6385,33 @@ class Meter:
         canvas.rect(0, 0, 640 * self.level, 360)
 ```
 
-`feed.read()` gives every message since the last read, oldest first, and
-`feed.latest` the newest, read or not, or `None` before the first. A
+`feed.read()` gives every message since the last read, oldest first, of a feed that a body
+opened those that came by the start of the frame. `feed.latest` is the newest, read or not, or `None` before the first. A
 `sigil.feed.Message` is its `data`, its `time_stamp` in seconds as
 `time.time()` counts them, and its `origin`, the address it came from.
+
+A message is known by itself: two that say the same are two. So messages are the items of a
+list as they are, whatever their data is, with nothing to tell them apart by:
+
+```python
+from sigil import sketch
+from sigil.elements import column, text
+from sigil.feed import Feed, Message
+from sigil.signals import each, signal
+
+@sketch(size=(640, 360))
+def log():
+    messages = signal([])
+
+    def heard(message: Message):
+        messages.set([*messages(), message][-8:])
+
+    def line(message: Message):
+        return text(str(message.data))
+
+    Feed("udp://0.0.0.0:9000", on_message=heard)
+    return column(each(messages, line), padding=20, gap=8)
+```
 
 | Address | What arrives |
 | --- | --- |
@@ -6006,7 +6420,65 @@ class Meter:
 | `ws://host/path`, `wss://host/path` | what a WebSocket server sends |
 | `file:path` | the lines a file holds, there before the first frame, then each line added to it; a file written anew is read again from its start |
 
-A feed listens on a thread of its own, so a frame never waits for a
+**Any other source** is a function that is written where an address would be: a controller, a library
+that calls back, a thread of your own. It is called once, as the feed is opened, with `arrive`, starts
+whatever sends, and answers a function of no arguments that stops that:
+
+```python
+from threading import Event, Thread
+
+from sigil import sketch
+from sigil.elements import text
+from sigil.feed import Feed
+from sigil.signals import signal
+
+def ticks(arrive):
+    ended = Event()
+
+    def run():
+        count = 0
+        while not ended.wait(0.5):
+            count += 1
+            arrive(count)
+
+    Thread(target=run, daemon=True).start()
+    return ended.set
+
+@sketch(size=(640, 360))
+def counting():
+    count = signal(0)
+    Feed(ticks, on_message=lambda message: count.set(message.data))
+    return text(count, " ticks")
+```
+
+`arrive(value)` may be called from any thread and answers at once. The value is the `data` of a message,
+as it is or as `decode` makes it, and the message's `origin` is what the source is called. The source is stopped once, as the feed is
+closed, and what it hands over after that is heard by nobody. The function itself is called that once
+alone, so it gives nothing to `use_frame` and makes no things; what it needs of the
+sketch it is handed by something made for that, as a `queue.Queue` that a function of the frame puts into.
+An `async def` is run on such a thread, by `asyncio.run`.
+
+What goes wrong in a source is for it to say, by a message too. A feed knows nothing of the thread or the
+controller behind it: where that ended `feed.open` stays true and `feed.error` is `None`, and an error on the thread is
+printed by Python and told to nobody else. So `run` catches what may be raised, `except OSError as error: arrive(error)`,
+and the function that hears it writes a signal that the page shows, or closes the feed.
+
+What a source sends depends on when its thread runs, so a sketch that is to draw the same picture
+at every run tells it the time: a function of the frame puts `frame.time` into a queue and waits until the thread
+answers in another that it has sent what is due, and the next frame hears it. `sketches/departures_function.py` does so.
+
+Over a save a source goes on as an address does, where it is given at the same place, nothing of
+it was edited nor of what it reads and calls, and what it holds is what the new version has too: a number, a queue, an
+object of a class of the sketch's that holds such things. A method is a source as a function is: `Feed(desk.open)` goes on
+where `Feed(lambda arrive: desk.open(arrive))` does. A signal and a computed are others in the new version,
+and so is an object that holds one, or a file, or that has given another of its methods to be called later.
+Whether it goes on is known only once the body has run: in the body that a save runs again the
+feed of a source is not open yet and its `latest` is `None`, where the feed of an address has both as they
+were; a computed, an effect and a function under `@use_frame` find them so for either. Any other source is
+started anew, and the one before stopped once the new version has drawn, so for a frame both run. A queue the two take from is the same one: stop each by an `Event` of its own, as
+above, and not by something put into the queue, which the other may take.
+
+A feed of an address listens on a thread of its own, so a frame never waits for a
 message, and it keeps trying: a server that is not up yet or went away, a
 file that is not there and a port another program holds are tried again
 until they answer. `feed.open` says whether messages can arrive and
@@ -6016,7 +6488,7 @@ message is passed over and `latest` stands.
 Data is JSON where the bytes are JSON, else text, else the bytes.
 `decode=` takes a function of the bytes instead, and one that yields
 gives a message for each value it yields. It runs on the sketch's thread,
-when the feed is read. `sigil.feed.osc` is one, for Open Sound Control,
+when the message is heard or the feed is read. `sigil.feed.osc` is one, for Open Sound Control,
 whose messages are an `address` and typed `arguments`:
 
 ```python
@@ -6039,12 +6511,22 @@ of JSON. A stream is cut at each newline unless `delimiter=` says what
 ends a message; `delimiter=None` hands `decode` the bytes as they come.
 The last line of a file is a message with nothing to end it, once the file
 has stood still for half a second.
-Up to `capacity` messages wait to be read, and past it the oldest are let
-go.
+Up to `capacity` messages, 1024 unless it is said, wait to be heard or read, and past it the
+oldest are let go: warned of once where a function was to hear them, and in silence where they were only to be read.
 
-Saving a sketch keeps its feed open. A feed is closed by `feed.close()`,
-which belongs in `finish`, and otherwise once nothing holds it: a sketch
+Saving keeps a feed open: a sketch that is a class goes on with the one it has, and a function as
+told above. In a class a feed is closed by `feed.close()`, which belongs in `finish`, and otherwise once nothing holds it: a sketch
 started again on an address its last run still held gets the address.
+
+`on_message` is the web's `onmessage`, written as every handler here is. That a feed ends with
+its component is Solid's `onCleanup`, and what `createWS` of its library solid-primitives does. A
+message is heard in the next frame and not as it arrives, since a frame is what a turn of the
+event loop is there; and every one is heard, in order, as `wsMessageIterable` of that library has
+it, where a signal made of a source keeps the latest alone. That one is `feed.latest`, as
+`createWSMessage` has it, and `feed.open` and `feed.error` are what `createWSState` tells. `listen` is the word of that
+library's event bus, whose answer ends it too. A source is what Solid's `from` takes: a function that
+is given what to call and answers what ends it. In Solid 2 that is given a second function too, by which it
+says that it failed, and here it is not.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time
@@ -6626,6 +7108,31 @@ graphics.path(badge)
   it does round the tip of a curve that turns back on itself, and
   the inner one is cut off. What it answers is straight lines, and it
   crosses itself where the path bends more tightly than it is moved
+
+**Corners.** `sigil.paths.corners(path)` answers where a path turns, and
+`sigil.paths.around_corners(path, reach)` the stretches of it within `reach` of a
+corner, each from one distance along it to another, in order and apart:
+
+```python
+from sigil import paths, shapes
+
+star = shapes.star(5, radius=60)
+for corner in paths.corners(star):
+    print(f"{corner.distance:.0f} units along, at {corner.point}, it turns by {corner.turn:.2f}")
+
+near = paths.around_corners(star, 12)
+share = sum(end - start for start, end in near) / star.length()
+```
+
+A `Corner` has its `point`, its `distance` along the path, its `turn` in
+radians, to the right above 0, and the angle the path heads at `before` it and
+`after`. A corner that is rounded is one, a curve between two straight lines: its
+`length` is that of the curve and its place the middle of that, and at a point the
+`length` is 0. A path has a corner where it turns by more than 30 degrees at a
+point, or by more than the `threshold_angle` of the call says, `"10deg"`, so the
+sides a circle is flattened to have none. `around_corners` is what an element's
+`stroke_corners` draws; a stretch round the start of a closed path is two, at
+either end of it.
 
 **Weaving.** `sigil.paths.weave(graphics, strands, stroke)` draws paths
 that pass over and under one another where they cross, or where one crosses
@@ -7302,7 +7809,9 @@ whatever those statements read: with `names = signal(START)` an edited `START` b
 the names anew. So does an edited `__init__` or field what the class made. A parameter begins with what its call gives
 for it, and with its default where that gives nothing. A variable that holds a thing the
 body made, a maker such as a `Graphics`, or what is open until it is closed, such
-as a file, always has what the new run gave it.
+as a file, always has what the new run gave it. A `Feed` is made anew too, and takes over the line
+of the one before with what had arrived, as *Messages from outside* tells. A lock and a
+`queue.Queue` are the ones they were, since a thread may be waiting on them.
 
 The version before goes on until the new one has drawn a frame, and its cleanups
 run then, once, after the new body has. A new version that raises, in a row or in
@@ -7486,11 +7995,6 @@ the sketch's own lines, and the command answers 2.
   that states something, or by none. A test should assert that `Tree.render(box(
   Element(kind)))`, where the kind's `depends` raises, names the line. Until then
   the message names the element.
-- A signal that is set from another thread than the sketch's is taken, and nothing is
-  said, though a frame may be in the middle of reading it. It was meant to be
-  refused at that line, naming `feed`. A test should assert that `count.set(1)` in a
-  `threading.Thread` raises and says so. Until then hand what comes from elsewhere
-  over by a `sigil.feed`, which is read on the sketch's thread.
 - An `error_boundary` does not take what the `measure` of a kind of your own raises, nor
   the `arrange` of a layout: the picture stays the last that was right and it is reported, as with no
   boundary. A `measure` was meant to be of the part its element is in; an
@@ -7570,6 +8074,28 @@ the sketch's own lines, and the command answers 2.
   that picture has it. A test should assert that with `transition="left 1s linear
   -500ms"` and `dot.left = 100` the function that assigned it is told of 50. In
   every frame after that one the answer is what is shown.
+- A signal or a function given to `rules` of `sigil.plot`, or as the `label=` of an
+  `axis`, is refused in words that name neither, such as those of a subtraction. It was
+  meant to be refused as by `dimension`. A test should assert that `rules(y=signal(1))`
+  and `axis("x", label=signal("time"))` say `computed(lambda: rules(…))` and
+  `computed(lambda: axis(…))`. Until then give the plot the layer so.
+- A span takes a colour and no custom property, so the words `sigil.kit.listing`
+  marks are of the accent on paper wherever the lines stand. It was meant to
+  follow the palette, as the kit's other pieces do. A test should assert that a
+  marked word in `kit.well(kit.listing(...), dark=True)` is drawn in
+  `kit.DARK.warm`. Until then give `accent=kit.DARK.warm` there.
+- The figures of a `sigil.kit.comparison` share no rows, since a grid has no
+  `subgrid`: where one name wraps, its well starts lower than the others. The
+  parts of all of them were meant to stand level. A test should assert that the
+  wells of two figures, one with a name of two lines, have one top.
+- The sketch `paragraph_sheet` lays its own colours over the kit's stylesheet and was
+  drawn for a dark ground, so on paper words of its, or lines, are too pale to read or
+  are dark on a dark panel.
+  In `pattern_sequence` and `kinetic_card` the last captions run over the
+  footer, under a header that is taller than the one they were laid out for. Each
+  was meant to be read whole. A look at its still, and no test, says when it is.
+  Until one is laid out anew, `kit.stylesheet(kit.DARK)` in place of
+  `kit.STYLESHEET` gives it a dark ground, and `spacious=False` a lower header.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has
@@ -7803,6 +8329,25 @@ the sketch's own lines, and the command answers 2.
   enumeration in the file that names the same members with the same values
   stays the one it was, its methods too; of one that names others, a member
   held from before the save is none.
+- A feed that a saved version opens only as a frame of it is made, in a row that a function
+  under `@use_frame` brought about, is handed no line, since those are matched as the body has run. On an address that
+  the version before still holds it warns that it did not open, and opens within a second
+  once that has ended. It was meant to take the line over. A test should assert that
+  of messages sent all the while each is heard once where such a row was there before the save too.
+- A thing of the tree that is assigned to on another thread than the sketch's takes the value in
+  silence, and a frame that is being made at that moment may show it, half show it or miss it. It was meant
+  to refuse, as a signal does. A test should assert that `label.content = "on air"` on another thread raises
+  `RuntimeError` naming the thread and `Feed`, and leaves `label.content` as it was.
+- A signal that another thread both makes and reads there, while a computed or a drawing is being worked out
+  on the sketch's thread, is taken for one that this follows, so it is worked out again as that changes.
+  It was meant to follow what it read itself. A test should assert that a computed which waits while another
+  thread makes a signal and reads it has among its sources only those that it read. Until then a thread keeps
+  what is its own in plain values.
+- A source of an author's own has no way to say that it ended or failed, so `feed.open` is true
+  until the feed is closed, over a thread that is no more too. It was meant to say, as it does of an address,
+  whether messages can arrive, and `feed.error` why not. A test should assert that a source which says that it
+  failed, in the way that is chosen for that, has `feed.open()` be false and `feed.error()` tell why in the
+  next frame. Until then a message says so.
 - In a sketch that is a function the classes of a module beside it are changed
   in place too, but any edit of such a module has the body run again, though
   only code that runs later was edited. A class written inside a function or

@@ -1,27 +1,43 @@
 """Room made in running text before it is broken: a box that stands in the line, and a band beside every line.
 
-Above, an orange box is one unbreakable word of the paragraph, and its drop
-is how far its foot hangs below the baseline. Every line of the paragraph is
-as deep as the box or the type asks, whichever is more, so a tall box opens
-the lines it does not stand in too. Below, the same words have room reserved
-over each line or under it, and the tint is the block they come to.
+A red box is one unbreakable word of its paragraph, and its drop is how far
+its foot hangs below the baseline. Every line of the paragraph is as deep as
+the box or the type asks, whichever is more, so a tall box opens the lines it
+does not stand in too: one of them stands large, with what it is measured
+by, and beside it is how deep a line comes to be for every drop. Under these
+the same words have room reserved over each line or under it. Pale red is
+the room that was made, on the block the paragraph comes to, and the table
+adds up all six.
+
+Nothing moves.
 
 EDIT THESE FIRST
   MEASURE — the width every paragraph is set in.
-  slotted(width, height, drop) — the box in the line.
-  reserved(before, after) — the room beside every line.
+  BOXES — the width, the height and the drop of the box in each paragraph.
+  BANDS — the room before and after every line of each.
 """
 
-from math import ceil
+from collections import Counter
+from typing import NamedTuple
 
 from sigil import kit, sketch
-from sigil.elements import Tree, canvas, rule
-from sigil.text import InlineBox, layout
+from sigil.elements import Tree, canvas, row, rule, text
+from sigil.plot import dimension, label, plot
+from sigil.text import InlineBox, TextLayout, layout
 
 MEASURE = 288
-INK, CHIP, BAND = "#d9dee6", "#e08757", "#263340"
+BOXES = [("On the baseline", "The foot of the box is on the baseline.", (34, 16, 0)),
+         ("Lowered into the line", "The same box, four pixels down, where the type already reaches.", (34, 16, 4)),
+         ("Taller than the type", "Every line opens, those without the box too.", (40, 32, 4))]
+BANDS = [("No room reserved", "The lines are as deep as their type.", (0, 0)),
+         ("Room above", "Over every line, the first among them.", (14, 0)),
+         ("Room below", "Under every line that another follows.", (0, 14))]
+INK, RED, ROSE, GREY, HAIR = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "rose", "ash", "rule"))
+PAPER = kit.PALETTE.background
 # Spaced as the interface face asks at this size.
-TYPE = {"font_family": "system-ui", "font_size": 14, "letter_spacing": 0.15}
+TYPE = dict(font_family="system-ui", font_size=14, letter_spacing=0.15)
+TIMES = 4.28  # how much larger two of the lines are shown, which ends the field between two words of each
+STYLESHEET = [kit.STYLESHEET, rule(".measured", justify_content="center", white_space="nowrap")]
 
 SLOT = "\ufffc"
 PLACE = f"Place {SLOT} into the line. It moves with the words and keeps its full width when the paragraph wraps."
@@ -32,80 +48,180 @@ RESERVE = ("The same words occupy the same measure. Reserve room before a line f
 LINE = layout("x", **TYPE)
 ASCENT, DESCENT = LINE.baseline, LINE.height - LINE.baseline
 
-STYLESHEET = [
-    kit.PLAIN_STYLESHEET,
-    rule(":root", font_family="system-ui"),
-    rule(".header", gap=8),
-    rule(".title", letter_spacing=-0.4, font_variation_settings="'opsz' 20"),
-    rule(".content, .section", gap=26),
-    rule(".heading", font_size=9.5, letter_spacing=1.6),
-    rule(".heading, .code", font_family="Menlo, monospace"),
-    rule(".hairline", display="none"),
-    rule(".comparison", gap=18),
-    rule(".well", padding=20),
-]
+
+class Paragraph(NamedTuple):
+    """A paragraph as it was set: the baseline of each line, how deep it all is, and the room made in it.
+
+    ``room`` is where the room lies, each strip a top and a depth, and ``added`` what it adds, line by line.
+    """
+    setting: TextLayout
+    baselines: list[float]
+    depth: float
+    room: list[tuple[float, float]]
+    added: list[float]
+    box: tuple[float, float, float, float] | None = None
+
+
+def reach(height, drop):
+    """How far a line goes over its baseline and under it, with a box in it whose foot is ``drop`` below."""
+    return max(ASCENT, height - drop), max(DESCENT, drop)
 
 
 def slotted(width, height, drop):
     """The paragraph with a box in its line, the box's foot ``drop`` below the baseline."""
-    above, below = max(ASCENT, height - drop), max(DESCENT, drop)
+    above, below = reach(height, drop)
     # The slot has no height, so that its line opens no further than the others, and the letter spacing ends it.
     setting = layout(PLACE, width=MEASURE, line_height=(above + below) / TYPE["font_size"],
                      inline_boxes=[InlineBox(width - TYPE["letter_spacing"], 0)], **TYPE)
     [slot] = setting.inline_boxes
-
-    def draw(graphics):
-        graphics.no_stroke()
-        graphics.fill(CHIP)
-        graphics.rect(slot.x, above + slot.y - setting.baseline + drop - height, width, height)
-        graphics.fill(INK)
-        graphics.text(setting, 0, above)
-
-    return canvas(draw, width=MEASURE, height=ceil(setting.height))
+    baselines = [above + line.baseline - setting.baseline for line in setting.lines]
+    room = [strip for y in baselines for strip in ((y - above, above - ASCENT), (y + DESCENT, below - DESCENT))]
+    return Paragraph(setting, baselines, setting.height, room, [above + below - LINE.height] * len(baselines),
+                     (slot.x, baselines[slot.line] + drop - height, width, height))
 
 
 def reserved(before, after):
-    """The paragraph on its tint, with room ``before`` and ``after`` every line; none is left under the last."""
+    """The paragraph with room ``before`` and ``after`` every line; none is left under the last."""
     setting = layout(RESERVE, width=MEASURE, line_margin=(before, after), **TYPE)
-    return canvas(lambda graphics: graphics.text(setting, 0, setting.baseline), width=MEASURE,
-                  height=ceil(setting.height), background=BAND, color=INK)
+    room = [(line.top - before, before) for line in setting.lines] + [(line.bottom, after) for line in setting.lines[:-1]]
+    return Paragraph(setting, [line.baseline for line in setting.lines], setting.height, room, [depth for _, depth in room])
 
 
-def object_case(title, note, width, height, drop):
-    return kit.figure(kit.well(slotted(width, height, drop), height=164),
-                      label=title, code=f"{width} × {height} px · drop {drop}", caption=note)
+def drawn(pen, paragraph, hair=1, color=HAIR, before=0):
+    """A paragraph on the block it comes to, begun some way before it, with the room made in it, its baselines and its box."""
+    pen.no_stroke()
+    pen.fill(PAPER)
+    pen.rect(-before, 0, before + MEASURE, paragraph.depth)
+    pen.fill(ROSE)
+    for top, depth in paragraph.room:
+        pen.rect(-before, top, before + MEASURE, depth)
+    pen.fill(color)
+    for y in paragraph.baselines:
+        pen.rect(-before, y, before + MEASURE, hair)
+    if paragraph.box:
+        pen.fill(RED)
+        pen.rect(*paragraph.box)
+    pen.fill(INK)
+    pen.text(paragraph.setting, 0, paragraph.baselines[0])
 
 
-def band_case(title, before=0, after=0):
-    paragraph = reserved(before, after)
-    return kit.figure(kit.well(paragraph, height=188),
-                      label=title, code=f"before {before} · after {after}",
-                      caption=f"Measured block depth: {paragraph.settings['height']:.1f} px")
+def specimen(paragraph):
+    """A paragraph as large as it is set, with how deep each line is beside it, and each room reserved."""
+    def draw(pen):
+        drawn(pen, paragraph)
+        pen.text_style(kit.SANS, 11, font_variant_numeric="tabular-nums")
+        pen.text_align("right")
+        opened = max(paragraph.added) > 0
+        for y in paragraph.baselines:
+            pen.fill(RED if paragraph.box and opened else GREY)
+            pen.text(f"{paragraph.depth / len(paragraph.baselines) if paragraph.box else LINE.height:.1f}", pen.width, y)
+        pen.fill(RED)
+        for top, depth in () if paragraph.box else paragraph.room:
+            if depth > 0:
+                pen.text(f"{depth}", pen.width, top + depth / 2 + 4)
+
+    return canvas(draw, width=MEASURE + 44, height=paragraph.depth)
 
 
-@sketch(size=(1100, 800), capture_at=0.05)
+def enlarged(paragraph, size=TIMES):
+    """The first two lines ``size`` times as large, running off the field, beside what each is measured by."""
+    left, top, (_, height, drop) = 164, 34, BOXES[-1][2]
+    (above, _), [opened, *_], (x, y, wide, high) = reach(height, drop), paragraph.added, paragraph.box
+
+    def lines(pen, field):
+        pen.translate(field.x(0), field.y(0))
+        pen.scale(size)
+        drawn(pen, paragraph, 1 / size, GREY, 12 / size)
+        pen.fill(PAPER)
+        pen.rect(x, paragraph.baselines[0], wide, 1 / size)
+
+    # From line to line: what the type reaches, and between its reach and that of the next line all that was made.
+    marks, edge = [], 0
+    for depth, name, color in [(above, "height − drop" if above > ASCENT else "ascent", INK), (DESCENT, "descent", INK),
+                               (opened, "room made", RED), (ASCENT, "ascent", INK), (DESCENT, "descent", INK), (opened, "room made", RED)]:
+        marks += [dimension(f"{depth:.1f}", (0, edge), (0, edge + depth), anchor="left", offset=24, color=color, font_size=17, font_weight=500),
+                  label(name, 0, edge + depth / 2, text_align="left", offset=(14 - left, 2), color=color)]
+        edge += depth
+    return kit.well(plot(
+        lines, marks,
+        label(f"{wide:.0f} × {high:.0f}", x + wide / 2, y + high / 2, offset=(0, -8), color=PAPER, font_size=34, font_weight=500,
+              letter_spacing=-0.7),
+        label(f"drop {drop}", x + wide / 2, paragraph.baselines[0], offset=(0, 9), color=PAPER, font_weight=500),
+        origin=(left, top), unit=size, font_size=11), height=370, place="stretch")
+
+
+def by_drop(least=-8, most=22):
+    """How deep a line is for every drop of the smaller and the taller box, with the three paragraphs on their lines."""
+    small, tall = BOXES[0][2][1], BOXES[-1][2][1]
+    return kit.chart(
+        {f"{height} px high": lambda drop, height=height: sum(reach(height, drop)) for height in (small, tall)},
+        *(label(f"{index}", drop, sum(reach(height, drop)), background=RED if height == tall else INK, color=PAPER,
+                padding=(2, 5), font_weight=700) for index, (*_, (_, height, drop)) in enumerate(BOXES, 1)),
+        label("drop", most, LINE.height - 1.5, text_align="left", text_baseline="top", offset=(8, 13)),
+        marked=f"{tall} px high", names_at=12, x=(least, most), y=(LINE.height - 1.5, tall - least + 4),
+        x_ticks=range(least, most + 1, 4), y_ticks=(LINE.height, tall, tall - least), y_tick_format=".1f", height=162)
+
+
+def sums(paragraph, longest):
+    """A paragraph's depth as a bar, on the scale of the ``longest``: what its type asks in ink, and the room made in red."""
+    asked = LINE.height * len(paragraph.baselines)
+    return kit.meter((asked / longest, (paragraph.depth - asked) / longest), bar=(INK, RED), track=False, width="100%")
+
+
+def counted(paragraph):
+    """What the room of a paragraph is made of: how many strips of it, and how deep each is."""
+    strips = Counter(f"{depth:.1f}" for depth in paragraph.added if depth > 0)
+    return " + ".join(f"{count} × {depth}" for depth, count in strips.items()) or "none"
+
+
+def added(index, label, paragraph, longest):
+    """The row of a paragraph: its lines at the depth of their type, the room made among them, and what that comes to."""
+    lines, asked = len(paragraph.baselines), len(paragraph.baselines) * LINE.height
+    return (row(text(f"{index}", classes="index"), text(label), gap=10), f"{lines} × {LINE.height:.1f}", f"{asked:.1f}",
+            counted(paragraph), f"{paragraph.depth - asked:.1f}", f"{paragraph.depth:.1f}", sums(paragraph, longest))
+
+
+def cases(heading, note, code, given, paragraphs, call, first):
+    deepest = max(paragraph.depth for paragraph in paragraphs)
+    return kit.section(heading, kit.comparison(
+        kit.figure(kit.figure(kit.well(specimen(paragraph), place="start", padding=14, height=round(deepest) + 28),
+                              index=f"{index}", label=label),
+                   row(text(call(*values), classes="code"), kit.numeral(f"{paragraph.depth:.1f}", "px deep", minor=True, font_size=26),
+                       justify_content="space-between", align_items="baseline", height=28), caption=caption)
+        for index, ((label, caption, values), paragraph) in enumerate(zip(given, paragraphs), first)), note=note, code=code)
+
+
+@sketch(size=(1200, 1400), capture_at=0.05)
 class RichSlotReserve:
     def setup(self):
+        boxed, banded = [slotted(*values) for *_, values in BOXES], [reserved(*values) for *_, values in BANDS]
+        deep = sum(reach(*BOXES[-1][2][1:]))
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
-            kit.section("01 · AN OBJECT IN THE LINE", kit.comparison(
-                object_case("ON THE BASELINE", "The box's bottom sits on the text baseline.", 34, 16, 0),
-                object_case("LOWERED INTO THE LINE", "The same box extends four pixels below the baseline.",
-                            34, 16, 4),
-                object_case("TALLER THAN THE TYPE",
-                            "Every line opens to the taller strut, including lines without the box.", 40, 32, 4),
-            )),
-            kit.section("02 · ROOM BESIDE EVERY LINE", kit.comparison(
-                band_case("NO RESERVED BAND"),
-                band_case("ROOM ABOVE", before=14),
-                band_case("ROOM BELOW", after=14),
-            )),
-            title="Making room in running text",
-            subtitle="A 288 px measure at 14 px · the orange object moves inside the line; "
-                     "the blue band belongs to every line",
-            footer="Each slot is an InlineBox in the text's layout. "
-                   "The depths stated come from the laid-out paragraphs.",
-            ruled=True,
+            kit.columns(
+                kit.section("A box taller than the type", enlarged(boxed[-1]),
+                            note=f"Two lines of paragraph 3, {TIMES} times as large. The second holds no box, and opens as far."),
+                kit.section("What it adds to every line", kit.numeral(
+                    f"{deep - LINE.height:.1f}", "px",
+                    caption=f"over the {LINE.height:.1f} px its type asks. Below, how deep a line is for each drop of the box."),
+                            by_drop(), code="deep - LINE.height", gap=14),
+                spans=(8, 4)),
+            cases("A box in the line",
+                  "Beside each line, how deep it is, in red where the box opened it; under them, what they come to.",
+                  "layout(PLACE, line_height=…, inline_boxes=[InlineBox(…, 0)])", BOXES, boxed,
+                  "slotted({}, {}, drop={})".format, 1),
+            cases("Room beside every line", "Beside each line, how deep its type is, and in red the room.",
+                  "layout(RESERVE, line_margin=(before, after))",
+                  BANDS, banded, "line_margin=({}, {})".format, 4),
+            kit.section("What each paragraph comes to", kit.table(
+                [added(index, label, paragraph, max(each.depth for each in boxed + banded))
+                 for index, ((label, *_), paragraph) in enumerate(zip(BOXES + BANDS, boxed + banded), 1)],
+                heads=("paragraph", "lines", "type, px", "strips", "room, px", "depth, px", ""), marked=2,
+                grid_template_columns="minmax(0px, 1fr) 90px 64px 116px 64px 74px 534px"),
+                note="Its type in black, and in red the room made in it."),
+            title="Room in running text",
+            subtitle="A box may stand in a line, and a band beside every line. Pale red is the room the text was set with.",
+            footer="The depth of a paragraph is read from it once it is laid out",
         ))
 
     def draw(self):

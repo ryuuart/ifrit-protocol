@@ -102,6 +102,6 @@ class Save:
 
         return revert
 
-    def handing(self) -> Handing:
-        """What hands the values of the running version on to the one saved, whose classes were patched."""
-        return Handing(self._edits, self._before, self._after, self._session.instance.owner)
+    def handing(self, values: bool = True) -> Handing:
+        """What hands the values of the running version on to the one saved, whose classes were patched, or the lines of its feeds alone."""
+        return Handing(self._edits, self._before, self._after, self._session.instance.owner, values)

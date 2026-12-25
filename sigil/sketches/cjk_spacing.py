@@ -40,9 +40,9 @@ PASSAGE = ("縦組みの文章が障害物に出会うと、その列は頭と�
            "行に対して働くものは、四分の一だけ回した列に対しても同じように働く。")
 
 STYLESHEET = [
-    kit.PLAIN_STYLESHEET,
+    kit.stylesheet(kit.DARK, plain=True),
     rule(":root", font_family="system-ui", font_variation_settings="'opsz' 17"),
-    rule(".stage", padding=(44, 48, 24)),
+    rule(".stage", padding=(44, 64, 24, 48)),
     rule(".header", gap=8),
     rule(".paper", background=PAPER, color=INK, padding=22, gap=20, line_height="normal", font_variation_settings="",
          width=MEASURE + 44),
@@ -52,7 +52,7 @@ STYLESHEET = [
     rule(".code", font_family=SANS, font_size=12.5, color=FAINT, width=MEASURE, margin_bottom=2),
     rule(".japanese", font_family=MINCHO, font_size=EM, line_height=1.5, lang="ja"),
 ]
-CALL = [rule(".figure", gap=6), rule(".label", font_family=SANS, font_size=10.5, letter_spacing=0, color=FAINT)]
+CALL = [rule(".figure", gap=6), rule(".label", font_family=SANS, font_size=10.5, font_weight=400, letter_spacing=0, color=FAINT)]
 
 
 def share(columns: int) -> float:

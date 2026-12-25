@@ -100,7 +100,7 @@ class PythonKitPieces:
             kit.comparison(
                 (kit.figure(kit.well(picture), label=name, caption=caption)
                  for name, caption, picture in specimens(self.context.clock.time)),
-                grid_auto_flow="row", grid_template_columns="repeat(3, 1fr)",
+                columns=3,
             ),
             title="Kit pieces.",
             subtitle="The sketch kit's pieces in Python, each a record of keyword properties",

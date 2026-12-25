@@ -8,6 +8,7 @@ import operator
 import random
 import re
 import sys
+import threading
 import traceback
 import tracemalloc
 import warnings
@@ -17,8 +18,9 @@ from functools import partial
 
 import pytest
 
-from sigil import Graphics, color, compositor, elements, fills, motion, signals, world
+from sigil import Graphics, color, compositor, elements, fills, kit, motion, plot, signals, world
 from sigil.signals import Readable, Watcher, computed, signal, untrack
+from sigil.testing import mount
 
 
 class Counted:
@@ -1646,10 +1648,14 @@ def test_a_function_of_equals_that_writes_or_answers_what_is_not_true_or_false_i
     lambda given: color.mix("red", "blue", 0.5, given), lambda given: motion.steps(3, given),
     lambda given: compositor.layer(Graphics(4, 4), blend_mode=given), lambda given: Graphics(4, 4).arc(0, 0, 1, 1, 0, 1, given),
     lambda given: fills.turbulence(0.1, type=given),
+    lambda given: plot.line([1, 2, 3], curve=given), lambda given: plot.area([1, 2, 3], curve=given),
+    lambda given: kit.chart([1, 2, 3], curve=given),
     lambda given: world.scene(world.cuboid(1, 1, 1), tonemap=given).content._lower()])
 def test_a_signal_where_only_one_of_some_words_goes_is_refused_by_what_it_is(call):
-    with pytest.raises((TypeError, ValueError), match=r"Signal\('any'\)"):
+    with pytest.raises((TypeError, ValueError), match=r"Signal\('any'\)") as refused:
         call(signal("any"))
+    # A refusal that puts the signal into its own words would be refused for that, in place of what was wrong.
+    assert "f-string" not in str(refused.value)
 
 
 # A function where a value goes
@@ -1698,3 +1704,74 @@ def test_a_signal_that_holds_a_function_or_nothing_takes_another():
     chosen = signal(None)
     chosen.set(len)
     assert chosen() is len
+
+
+# -- threads -------------------------------------------------------------------------------
+
+
+def on_another_thread(function):
+    """What ``function`` raises on a thread of its own, which is named ``reader``."""
+    raised = []
+
+    def run():
+        try:
+            function()
+        except Exception as error:
+            raised.append(error)
+
+    thread = threading.Thread(target=run, name="reader")
+    thread.start()
+    thread.join()
+    return raised
+
+
+def test_a_signal_set_or_read_on_another_thread_raises_there_names_feed_and_keeps_its_value():
+    level = signal(2)
+    doubled = computed(lambda: level() * 2)
+    ran = Counted(lambda: level() + 1)
+    never_read, watcher = computed(ran), Watcher(level, lambda: None)
+    assert doubled() == 4
+    for function, said in ((lambda: level.set(5), "Signal(2) is set"), (level, "Signal(2) is read"), (level.peek, "Signal(2) is read"),
+                           (doubled, "is read"), (doubled.peek, "is read"), (never_read, "is read"), (watcher.read, "is read")):
+        error, = on_another_thread(function)
+        assert type(error) is RuntimeError and said in str(error)
+        assert "on the thread 'reader'" in str(error) and "Feed(source, on_message=" in str(error)
+    assert level() == 2 and doubled() == 4 and ran.runs == 0
+
+
+def test_a_signal_that_another_thread_made_is_refused_in_the_sketch_as_one_to_make_in_the_body():
+    made = []
+    assert not on_another_thread(lambda: made.append(signal(1)))
+    with pytest.raises(RuntimeError, match="which runs the sketch, and was made on another.*make it in the body"):
+        with mount(lambda: elements.text(made[0]), size=(20, 20), target="cpu") as page:
+            page.advance()
+
+
+def test_a_thread_that_reads_while_a_computed_is_worked_out_leaves_what_that_depends_on_as_it_is():
+    level, other = signal(1), signal(1)
+
+    @computed
+    def reads_level_alone():
+        assert on_another_thread(other)
+        return level()
+
+    assert reads_level_alone() == 1
+    level.set(2)
+    assert reads_level_alone() == 2 and [*reads_level_alone._sources] == [level]
+
+
+def test_a_computed_of_an_async_function_is_refused_at_its_line():
+    async def fetched():
+        return 1
+
+    async def fetched_one_by_one():
+        yield 1
+
+    for function in (fetched, fetched_one_by_one, partial(fetched)):
+        with pytest.raises(TypeError, match="is an async def.*given to a Feed") as raised:
+            computed(function)
+        assert raised.traceback[0].path.name == "test_signals.py"
+    with pytest.raises(TypeError, match="is an async def"):
+        @computed(equals=False)
+        async def later():
+            return 1

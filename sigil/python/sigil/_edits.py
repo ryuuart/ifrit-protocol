@@ -648,6 +648,29 @@ class Edits:
 
         return given is None or self._reads_otherwise(given, first, led)
 
+    def is_given_anew(self, given: Call, led: Led) -> bool:
+        """Whether what a call is given first is another than it was."""
+        return self._reads_otherwise(given, lambda node: node.args[0] if node.args else node, led)
+
+    def asks_an_edited_method(self, names: Iterable[str]) -> bool:
+        """Whether a method of the sketch's classes that goes by one of some names was edited, or one that it asks for, or what
+        they read at the top of their files."""
+        waiting, seen = [*names], set()
+        # The list grows as it is walked.
+        for name in waiting:
+            if name in seen:
+                continue
+            seen.add(name)
+            then, now = ([ast.dump(each.node) for each in self._methods(version, name)] for version in (self._before, self._after))
+            if then != now:
+                return True
+            for each in self._methods(self._after, name):
+                top = each.outer.outer
+                if self._reaches_an_edit(self._bindings(top, _statement([each.node], ()).reads), {}):
+                    return True
+                waiting += [part.attr for part in ast.walk(each.node) if isinstance(part, ast.Attribute)]
+        return False
+
     def _reads_otherwise(self, call: Call, part: Callable[[ast.Call], ast.expr], led: Led) -> bool:
         """Whether a part of a call was edited, or reads what begins otherwise."""
         now = part(call.node)

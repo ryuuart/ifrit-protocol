@@ -36,6 +36,10 @@ other rule. One of your own is as short::
 :func:`crossings` finds where strands cross and draws nothing, for what is
 to be done at a crossing beside weaving it.
 
+:func:`corners` finds where a path turns, each :class:`Corner` with how far
+along it is and how sharp, and :func:`around_corners` the stretches of the
+path near one, which are what an element's ``stroke_corners`` draws.
+
 Nothing is kept from one call to the next, so what does not move is worked
 out once, in a sketch's ``setup``.
 """
@@ -47,14 +51,15 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 
 from ._checked import MOST, count, number, numbers
+from ._corners import Corner, around_corners, corners
 from ._native import Path, combine_paths, displace_path, offset_path, path_crossings
 
 if TYPE_CHECKING:
     from .draw import Graphics
 
 __all__ = [
-    "Crossing", "FillRule", "Order", "Pass", "Rule", "Strokes", "alternate", "crossings", "displace", "exclude", "intersect",
-    "offset", "pairs", "pinned", "sequence", "subtract", "union", "weave",
+    "Corner", "Crossing", "FillRule", "Order", "Pass", "Rule", "Strokes", "alternate", "around_corners", "corners", "crossings",
+    "displace", "exclude", "intersect", "offset", "pairs", "pinned", "sequence", "subtract", "union", "weave",
 ]
 
 #: Which parts of a path that crosses itself are inside it.
