@@ -59,10 +59,21 @@ def printed(path):
             yield node.lineno, node.value
 
 
+#: A word that names a module of the package and is also what a sketch calls a value it is handed.
+HANDED = {"frame": sigil.Frame}
+
+
 def is_defined(name: str) -> bool:
-    """Whether a dotted name that starts at a module of the package leads to something."""
+    """Whether a dotted name leads to something, from a module of the package or from a value of that name."""
     module, *names = name.removeprefix("sigil.").split(".")
-    found = importlib.import_module(f"sigil.{module}")
+    starts = [importlib.import_module(f"sigil.{module}")]
+    if module in HANDED and not name.startswith("sigil."):
+        starts.append(HANDED[module])
+    return any(leads(start, names) for start in starts)
+
+
+def leads(found: object, names: list[str]) -> bool:
+    """Whether each name in turn is an attribute of what the one before it led to."""
     for each in names:
         if not hasattr(found, each):
             return False
