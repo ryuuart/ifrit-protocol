@@ -87,8 +87,6 @@ OUTLINES = [
 ]
 
 
-
-
 # What is said of them.
 
 LEAST = 30  # degrees: an outline that turns by no more than this has no corner there
@@ -135,9 +133,9 @@ def close():
         dimension(None, (end, INSET - weight), (end, INSET + weight), offset=16),
         label(f"weight {WIDTH}", end, INSET, text_align="left", offset=(27, 13)),
         dimension(f"inset {INSET}", (end + 11, 0), (end + 11, INSET)),
-        path(Path.line(INSET, INSET, *SECOND.point), stroke=ASH, stroke_dasharray=(3, 3)),
+        path(Path.line(INSET, INSET, *SECOND.point), stroke=ASH, stroke_width=1, stroke_dasharray=(3, 3), shape_rendering="crisp-edges"),
         label(f"{degrees(FIRST.turn):.0f}°", INSET, INSET, offset=(50, 13)),
-        view_box=(-left / SCALE, -top / SCALE, width / SCALE, height / SCALE), position="absolute", inset=0, color=PAPER, font_size=11)
+        origin=(left, top), unit=SCALE, position="absolute", inset=0, color=PAPER, font_size=11)
     return kit.well(
         box(plaque(rule(stroke=ASH, stroke_width=1 / SCALE), rule(stroke_corners=ARM)), position="absolute", left=left, top=top,
             scale=SCALE, transform_origin="0 0"),
@@ -188,7 +186,7 @@ def sheet():
             kit.section(
                 "How far it reaches",
                 kit.numeral(ARM, "units", caption="along the rule, either side of each turn"),
-                kit.numeral(f"{ARM} + {CUT:.0f} + {ARM} = {CUT + 2 * ARM:.0f}", minor=True,
+                kit.numeral(f"{ARM} + {CUT:.0f} + {ARM} = {BRACKET:.0f}", minor=True,
                             caption="one bracket: to the cut, over it, and on"),
                 kit.figure(kit.chart(share, x=(0, 70), y=(0, 1), at=ARM, marked=True, y_ticks=(0, share(ARM), 1), y_tick_format=".0%",
                                      x_ticks={reach: f"{reach:.3g}" for reach in (0, CUT / 2, ARM, SIDE / 2, 70)}, height=126),
