@@ -396,6 +396,8 @@ def joined():
   needs no function, and `use_bounds` has no such order.
 - **While the thing is not there it is a rectangle of zeros,** before it first is and
   after it has gone alike. While it is on its way out it is where that is seen.
+- **A thing in a `Tree` that the body made** and shows by `image(tree)` is told of as
+  well, as its `bounds` are: counted from the corner of that tree, and not of the page.
 - **The component of a row may hand on what it asked,** to a drawing outside the
   list that joins them all, by `joined.append(use_bounds(card))` to a list that the
   body made. It goes on while the row is on its way out, and is zeros for good once

@@ -30,6 +30,7 @@ import warnings
 from collections.abc import Callable
 from types import CodeType, FrameType
 from typing import Any, NamedTuple, TypeAlias, TypeVar
+from weakref import WeakSet
 
 __all__ = ["Given", "Owner", "Place", "Site", "on_cleanup"]
 
@@ -173,13 +174,15 @@ class Work:
     ``begin`` is called with each row as it is made, once its body has
     run, or is ``None``. ``stand`` has each element that a signal written
     since brought or took be mounted or let go, for one to be asked where it
-    is, or is ``None`` where nothing is mounted for the sketch. ``observed``
+    is, or is ``None`` where nothing is mounted for the sketch, and
+    ``trees`` are those the bodies made themselves. ``observed``
     are the live values of where things are, as :mod:`sigil.elements.observed`
-    keeps them, those of a component that has ended until they are told so, and ``rows`` brings the rows of lists and conditions up to
+    keeps them, those of a component that has ended until they are told so,
+    and ``rows`` brings the rows of lists and conditions up to
     what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "observed", "rows")
+    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "trees", "observed", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -190,6 +193,7 @@ class Work:
         self.shows: dict[Any, None] = {}
         self.begin: Callable[[Any], object] | None = None
         self.stand: Callable[[], object] | None = None
+        self.trees: WeakSet[Any] = WeakSet()
         self.observed: dict[Any, None] = {}
         self.rows: Callable[[], object] | None = None
 

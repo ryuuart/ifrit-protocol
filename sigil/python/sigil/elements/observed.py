@@ -47,12 +47,19 @@ class Observed:
         #: The file and the line it was asked for on.
         self.line = line
 
-    def now(self, tree: Any) -> Rectangle:
-        """Where the thing is in the tree as that is laid out."""
+    def now(self, tree: Any, time: float | None) -> Rectangle:
+        """Where the thing is, once ``tree`` is laid out for the picture of a time.
+
+        One that stands in another tree, which the sketch shows by an
+        ``image``, is where that has it in the same picture.
+        """
         if self.owner.has_ended or self.owner.has_left():
             return NOWHERE
         placed = self.thing._mounted
-        return NOWHERE if placed is None or placed._tree is not tree else measuring.bounds(placed)
+        if placed is not None and placed._tree is not tree:
+            placed._tree._stand_at(time)
+            placed = self.thing._mounted
+        return NOWHERE if placed is None else measuring.bounds(placed)
 
 
 def observe(thing: Element, owner: owners.Owner, line: tuple[str, int]) -> Observed:
@@ -62,21 +69,24 @@ def observe(thing: Element, owner: owners.Owner, line: tuple[str, int]) -> Obser
     return observed
 
 
-def settle(tree: Any, work: owners.Work, lay_out: Callable[[], None]) -> None:
-    """Lays out a tree, and again after each value that is another then was written, until none is."""
+def settle(tree: Any, work: owners.Work, time: float | None, lay_out: Callable[[], None]) -> None:
+    """Lays out a tree for the picture of a time, and again after each value that is another then was written, until none is."""
     try:
-        _go_round(tree, work, lay_out)
+        _go_round(tree, work, time, lay_out)
     finally:
         for each in [each for each in work.observed if each.owner.has_ended]:
             del work.observed[each]
 
 
-def _go_round(tree: Any, work: owners.Work, lay_out: Callable[[], None]) -> None:
+def _go_round(tree: Any, work: owners.Work, time: float | None, lay_out: Callable[[], None]) -> None:
     lay_out()
+    if work.stand is not None and any(each.thing._mounted is None for each in work.observed):
+        # A condition shown in another tree may bring it, and that tree is brought up only as it is painted.
+        work.stand()
     late: dict[Observed, None] = {}
     rounds = 0
     while moved := [(each, now) for each in work.observed
-                    if (now := each.now(tree)) != each.value.peek()]:
+                    if (now := each.now(tree, time)) != each.value.peek()]:
         rounds += 1
         most = max(MOST, len(work.observed) + 1)
         if rounds > most // 2:

@@ -430,6 +430,21 @@ def test_a_tree_resized_in_the_same_function_is_asked_as_it_is_shown():
         assert page.image().pixel(80, 10)[0] == 255 and said == [(20, 20, False), (90, 90, True)]
 
 
+def test_what_a_condition_shows_in_a_tree_of_the_bodys_own_is_asked_where_it_is_before_the_first_picture():
+    said = []
+
+    @sketch(size=(200, 100), fps=10)
+    def page():
+        inner, there = Tree(100, 60), signal(True)
+        card = box(width=40, height=20)
+        inner.render(box(when(there, lambda: card), padding=5))
+        use_frame(lambda frame: said.append(card.parent and tuple(card.bounds)))
+        return box(image(inner))
+
+    with mount(page):
+        assert said == [(5, 5, 40, 20)]
+
+
 @pytest.mark.parametrize("back", [0.3, 0.4])
 def test_a_thing_that_has_gone_by_the_time_of_a_frame_stands_nowhere_in_its_functions_and_its_row_has_ended(back):
     said, made = [], []

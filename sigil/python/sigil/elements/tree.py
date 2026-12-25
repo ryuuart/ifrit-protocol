@@ -189,6 +189,8 @@ class Tree:
         self._follows_drawings = False
         # What is kept for the sketch that is a function whose tree this is, where the bounds it follows are.
         self._work: owners.Work | None = None
+        if owners._place is owners.BODY and owners._owner is not None:
+            owners._owner.work.trees.add(self)
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
@@ -1599,6 +1601,13 @@ class Tree:
             self._watch()
         self.lay_out()
 
+    def _stand_at(self, time: float | None) -> None:
+        """Has every element stand where a picture of ``time`` that shows this tree would have it, for a question asked before that."""
+        # A tree no picture has told the time of keeps none.
+        if self._busy is None and self._time is not None:
+            self._advance(time, before_the_picture=True)
+        self._stand_as_shown()
+
     def _measured(self, placed: Placed, mounted: bool) -> None:
         """Asks a measured element's kind what its content's size depends on, and has it measured anew if that changed."""
         depends = placed.element.kind.depends(placed)
@@ -1813,7 +1822,7 @@ class Tree:
         # What was written in between is brought up as it is laid out again, as before a paint.
         busy, self._busy = self._busy, None
         try:
-            observed.settle(self, work, lay_out)
+            observed.settle(self, work, now, lay_out)
         finally:
             self._busy = busy
             self._unshown.clear()

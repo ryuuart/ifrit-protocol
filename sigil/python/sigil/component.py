@@ -113,10 +113,10 @@ class Component:
         frame.call(self.owner.work, self.context)
 
     def _stand(self) -> None:
-        """Has every element there is to be stand in the tree, and what is not to be let go, but in the middle of its work."""
-        described = self.context._described()
-        if described is not None and described._busy is None:
-            described._catch_up_children()
+        """Has every element there is to be stand in its tree, and what is not to be let go, but in the middle of its work."""
+        for tree in (self.context._described(), *self.owner.work.trees):
+            if tree is not None and tree._busy is None:
+                tree._catch_up_children()
 
     def let_go(self) -> None:
         """Ends each row that has left the picture."""

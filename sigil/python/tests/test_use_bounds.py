@@ -9,7 +9,7 @@ import pytest
 import sigil
 from sigil import Session, route, sketch, use_bounds, use_frame
 from sigil.arrange import Rectangle
-from sigil.elements import box, canvas, row, text
+from sigil.elements import Tree, box, canvas, image, row, text
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
 
@@ -274,6 +274,36 @@ def test_a_thing_that_has_gone_and_one_that_never_came_give_the_same_picture():
             return bytes(page.image().rgba8())
 
     assert page([True, True, False]) == page([False]) != page([True]) == page([True, False, True])
+
+
+def test_a_thing_in_a_tree_that_an_image_shows_is_told_of_as_its_bounds_are_in_every_picture():
+    found, there = [], []
+
+    def body():
+        inner, width = Tree(100, 60), signal(40)
+        card = box(width=width, height=20, background="#ff0000", transition="translate_x 300ms linear")
+        shown = signal(True)
+        at = use_bounds(card)
+        inner.render(box(when(shown, lambda: card), padding=5))
+
+        @use_frame
+        def move(frame):
+            step = round(frame.time * 10)
+            card.translate_x = 30 if step >= 2 else 0
+            width.set(50 if step >= 6 else 40)
+            shown.set(step < 8)
+        found.extend((card, at))
+        return box(image(inner), text(computed(lambda: f"{at().x:.0f}, {at().width:.0f} wide")))
+
+    with mounted(body) as page:
+        for _ in range(10):
+            card, at = found
+            there.append(tuple(at.peek())[:3:2])
+            assert at.peek() == (card.bounds if card.parent else GONE)
+            assert page.words() == f"{at.peek().x:.0f}, {at.peek().width:.0f} wide"
+            page.advance()
+    assert [x for x, _ in there] == pytest.approx([5, 5, 5, 15, 25, 35, 35, 35, 0, 0])
+    assert [width for _, width in there] == [40] * 6 + [50, 50, 0, 0]
 
 
 # -- whose it is -------------------------------------------------------------------------------
