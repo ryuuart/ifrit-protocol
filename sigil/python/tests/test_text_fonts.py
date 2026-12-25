@@ -6,9 +6,11 @@ from pathlib import Path
 import pytest
 
 import sigil
-from sigil import text
+from sigil import sketch, text
 from sigil.elements import Element, Kind, Tree, box
 from sigil.elements import text as shown
+from sigil.live import Live
+from sigil.sketch import as_sketch
 
 from conftest import pixels
 
@@ -114,6 +116,23 @@ def test_a_tree_sets_its_text_again_once_a_font_it_names_is_registered(instrumen
     text.register_font(FONTS / "Variable.ttf", "Arrives After A Tree")
     pixels(tree)
     assert tree.counts.arranged == counts.arranged and tree.counts.recorded == counts.recorded
+
+
+def test_a_page_that_runs_once_is_painted_for_a_font_that_arrives_and_not_again():
+    family = "'Arrives After A Page', 'Sigil Instrument Sans'"
+    made = []
+
+    def page():
+        made.append(shown("ab"))
+        return box(made[0], font_family=family, font_size=10, font_weight=900, color="#ffffff", align_items="flex-start")
+
+    live = Live(sketch=as_sketch(sketch(size=(60, 60))(page)), target="cpu")
+    before = live.step(0.0).image().rgba8()
+    assert live.step(0.1) is None and made[0].bounds[2] == 12
+    text.register_font(FONTS / "Variable.ttf", "Arrives After A Page")
+    drawn = live.step(0.1)
+    assert drawn is not None and drawn.image().rgba8() != before
+    assert made[0].bounds[2] == 16 and live.step(0.1) is None
 
 
 def test_a_font_registered_on_one_thread_is_found_on_every_other():

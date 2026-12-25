@@ -1,4 +1,5 @@
 import gc
+import sys
 import textwrap
 import threading
 import time
@@ -6,9 +7,9 @@ import weakref
 
 import pytest
 
-from sigil import Image, Session, _native, elements, page, sketch
+from sigil import Image, Session, _native, elements, page, sketch, use_time
 from sigil.compositor import shader
-from sigil.elements import box, image
+from sigil.elements import box, canvas, image
 from sigil.live import Live
 from sigil.session import device
 from sigil.sketch import as_sketch
@@ -357,6 +358,31 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(targe
     assert [wait for _, wait in told.asked] == [True, False]
 
 
+@pytest.mark.parametrize("target", ["live", "device"])
+def test_a_paused_page_that_runs_once_comes_to_the_frame_that_was_sought(target, clip, needs_device):
+    video = Video(clip)
+
+    def page():
+        time = use_time()
+        return box(canvas(lambda pen: pen.image(video.frame(time()), 0, 0, WIDTH, HEIGHT), height=HEIGHT))
+
+    live = Live(sketch=as_sketch(sketch(size=(WIDTH, HEIGHT), fps=30)(page)), target=target)
+    told = Told(video)
+    live.step(0.0)
+    assert told.asked[0] == (0, True) and number(live.image.pixel(5, 5)) == 0
+    live.playback.playing = False
+    for index in (8, 2, 11):
+        live.playback.time = index / FPS + 1e-4
+        # It is told once, and looks by itself until the frame has come.
+        live.touch()
+        started = time.monotonic()
+        while live.step(0.0) is not None or live._dirty:
+            assert time.monotonic() - started < 10.0, "the frame sought never came"
+            time.sleep(0.002)
+        assert number(live.image.pixel(5, 5)) == index
+    assert not any(wait for _, wait in told.asked[1:])
+
+
 def test_a_file_saved_again_while_it_is_shown_goes_on_as_it_was(tmp_path, needs_device):
     for ending in (".mp4", ".webm"):
         path = saved(frames(), tmp_path / f"again{ending}")
@@ -453,6 +479,44 @@ def test_a_live_sketch_started_again_lets_its_videos_go(clip, tmp_path, needs_de
                 live.restart()
     finally:
         gc.enable()
+
+
+def test_a_function_whose_body_runs_again_lets_the_videos_of_the_version_before_go(clip, tmp_path, needs_device):
+    source = textwrap.dedent(f"""
+        from sigil import sketch
+        from sigil.elements import box, canvas
+        from sigil.video import Video
+        @sketch(size=(64, 48))
+        def page():
+            video = Video({str(clip)!r}, loop=True)
+            OPENED.add(video)
+            def trail(pen):
+                pen.image(video, 0, 0)
+            return box(canvas(trail, height=48), padding=PADDING)
+        """)
+    file = tmp_path / "page.py"
+    opened = weakref.WeakSet()
+
+    def written(padding):
+        file.write_text(source.replace("PADDING", str(padding)).replace("OPENED", "__import__('sys')._opened"))
+
+    sys._opened = opened
+    written(0)
+    # Nothing but the end of a version collects what is left of it.
+    gc.disable()
+    try:
+        live = Live(file)
+        for padding in (1, 2, 3):
+            assert live.step(0.0) is not None and live.error is None
+            assert len(opened) == 1, f"before a padding of {padding}"
+            written(padding)
+            assert live.poll()
+        live.step(0.0)
+        live.restart()
+        assert live.step(0.0) is not None and len(opened) == 1
+    finally:
+        gc.enable()
+        del sys._opened
 
 
 def test_a_file_that_is_no_video_is_refused_by_name(tmp_path, needs_device, monkeypatch):

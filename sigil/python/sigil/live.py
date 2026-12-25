@@ -149,12 +149,19 @@ class Live:
         self._taken()
 
     def _settle(self) -> None:
-        """Holds on to the version that runs: nothing of the one before it is needed any more."""
+        """Holds on to the version that runs: nothing of the one before it is needed any more.
+
+        What that held, such as an open video, is let go: it is in cycles
+        with its drawings, and the collector seldom comes by itself while a
+        session runs.
+        """
         self._undo = self._took = self._kept = None
         self._patches.clear()
         if self._outgoing is not None:
             outgoing, self._outgoing = self._outgoing, None
             self._end(outgoing)
+            del outgoing
+            gc.collect()
 
     def _end(self, session: Session) -> None:
         """Ends a session that is shown no more. What that raises is reported, and stops nothing."""
@@ -385,6 +392,8 @@ class Live:
         try:
             frame = self.session._next(self.playback.time, self.pixel_ratio, self._owed)
             if frame is None:
+                # The last frame stands, and where something in that stands in for a picture on its way, it is looked for.
+                self._dirty = self.drawn is not None and self.drawn._behind
                 return None
             self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
