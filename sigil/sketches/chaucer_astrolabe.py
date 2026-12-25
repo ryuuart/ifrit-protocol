@@ -1,27 +1,29 @@
 """An English astrolabe of the kind Chaucer describes, lying on an open book about it.
 
 Two materials, and neither imitates the other. The instrument is latten, the
-medieval brass, of another alloy in each part, cut with one graver: a cut is
-pale where it runs across the light of the window and dark where it runs
-along it, and on the limb it is full of dirt. The book is vellum, ruled in
-lead and written with a broad pen, and the writing on the other side of a
-leaf shows through. One hand is on both, a textura whose letters are drawn
-in `chaucer_astrolabe/cut_hand.py` and kept as a font beside it.
+medieval brass, of another alloy in each part, cut with one graver and full of
+dirt in its cuts. A flat part has one bright edge, toward the window, and what
+is round has the window itself in it, the dark wall and the page beneath. The
+book is vellum, ruled in lead and written with a broad pen, its initial
+flourished in red and blue, and the writing on the other side of a leaf shows
+through. One hand is on both, a textura whose letters are drawn in
+`chaucer_astrolabe/cut_hand.py` and kept as a font beside it.
 
 Every curve of the plate is a circle, and each is the sphere seen from the
 south pole of the sky upon the plane of the equator: the tropics, the horizon
 with the circles of altitude above it, the azimuths, and the ring of the
 zodiac. The rete is built as those of the English astrolabes of the
 fourteenth century are, a Y within the zodiac and a brace beneath it, in a
-ring that a dragon ends; and a star is a sharp tip, of a flame, a beak, a
-beard, a wing or the tongue of a hound.
+ring that a dragon ends. It is one sheet, sawn through: every beast grows out
+of a ring or an arm, and a star is a sharp tip, of a flame, a beak, a beard, a
+wing or the tongue of a hound.
 
 It rests first where Chaucer's stood on the 12th of March 1391, the sun's
 degree on the circle of 25 degrees and a half, the label over it, and a prick
 of ink at both. Then a hand turns it through a day and rests again. The strip
 of vellum tied to the figure on the right follows the sun, the note in the
 margin is written anew at every hour, and the last column of the stars says
-how high each stands, pale while it is under the earth.
+how high each stands. What is under the earth is written pale.
 
 After the astrolabe dated 1326 in the British Museum, which has no letters on
 its limb: these are the ones the Treatise gives.
@@ -52,7 +54,7 @@ OBLIQUITY = radians(23 + 50 / 60)
 SUN = radians(1)
 ALTITUDE = radians(25.5)
 REST, DAY = 5, 26
-LATTEN = {"plate": "#8d6a2a", "limb": "#b2944e", "rete": "#c4a454", "label": "#b89c4c", "shackle": "#77571c"}
+LATTEN = {"plate": "#7a5a26", "limb": "#ae9150", "rete": "#c9ab5e", "label": "#bba052"}
 
 WIDTH, HEIGHT = 2400, 1600
 GUTTER = WIDTH / 2
@@ -67,10 +69,11 @@ LEAD, PENCIL, PALE = "#8d877760", "#77726a", "#8a7a5c88"
 DATA = File(__file__).with_suffix("")
 SKY, WORDS, BEASTS = (json.loads((DATA / name).read_text(encoding="utf-8"))
                       for name in ("sky.json", "content.json", "beasts.json"))
-for name in ("hand.ttf", "hand-pen.ttf"):
+for name in ("hand.ttf", "hand-pen.ttf", "hand-lead.ttf"):
     register_font(DATA / name, family="Astrolabe Textura")
 GRAVER = dict(font_family="Astrolabe Textura", font_weight=400)
 PEN = dict(font_family="Astrolabe Textura", font_weight=700)
+POINT = dict(font_family="Astrolabe Textura", font_weight=300)
 
 
 # The sphere upon the plate. A place is counted from the pin, across and down, and an angle clockwise from the right.
@@ -147,15 +150,11 @@ fn turned(p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(c * p.x + s * p.y, c * p.y - s * p.x);
 }
 fn at(p: vec2<f32>) -> vec2<f32> { return (turned(p) + params.pin) * frame.pixel_ratio / frame.resolution; }
-
-// The edge is filed to a narrow chamfer, and what is modelled rises further.
-fn height(p: vec2<f32>) -> f32 {
-    let here = sample(input2, at(p));
-    return here.a * params.rim + here.b * params.relief;
-}
+fn height(p: vec2<f32>) -> f32 { return sample(input2, at(p)).b * params.relief; }
 fn within(value: f32, half_width: f32, soft: f32) -> f32 { return 1.0 - smoothstep(half_width - soft, half_width + soft, abs(value)); }
 
-// The window as the metal gives it back: two lights and a transom, blurred by the abrasive the face was rubbed with.
+// What a flat face gives back of the room: the window, whose bars the abrasive has blurred; then the dark of the wall
+// beyond it; and at the far side the warmth of the page.
 fn window(p: vec2<f32>) -> f32 {
     let q = vec2<f32>(0.94 * p.x + 0.34 * p.y, -0.20 * p.x + 0.98 * p.y) - vec2<f32>(-235.0, -190.0);
     let panes = within(q.x, 175.0, 60.0) * within(q.y, 285.0, 70.0);
@@ -180,22 +179,110 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let beside = sample(input1, at(p + light * 1.9)).a + sample(input1, at(p - light * 1.9)).a;
     let across = clamp(1.15 * cut - 0.62 * beside, 0.0, 1.0);
 
-    let wear = sample(input4, place + params.shift).rgb;
-    let q = turned(p);
-    let ghost = within(dot(q, vec2<f32>(0.79, 0.61)) + 4.0, 21.0, 1.5) * smoothstep(545.0, 120.0, length(q)) * params.ghost;
+    let wear = sample(input4, fract(place + params.shift)).rg;
+    let reflected = p + params.lift * 5.0;
+    let toward = dot(reflected, light);
+    let from_pin = length(turned(p));
 
-    var color = params.metal.rgb * (0.93 + dot(p, light) * 0.00034);
-    color = mix(color, color * vec3<f32>(1.22, 0.98, 0.62), ghost);
-    color = mix(color, vec3<f32>(0.36, 0.33, 0.26) * (0.55 + color.r), wear.b * 0.22);
-    color += vec3<f32>(0.98, 0.96, 0.80) * window(p + params.lift * 5.0) * 0.24 * (1.0 - 0.5 * wear.b);
-    color += vec3<f32>(1.0, 0.95, 0.74) * wear.r * (0.20 + 0.22 * window(p));
-    color = mix(color, vec3<f32>(0.20, 0.105, 0.012), wear.g * 0.78);
+    var color = params.metal.rgb * (0.98 + toward * params.falloff);
+    color *= mix(vec3<f32>(1.0), vec3<f32>(1.05, 0.95, 0.80), smoothstep(-60.0, -480.0, toward));
+    color *= 1.0 - 0.17 * within(toward + 215.0, 50.0, 120.0);
+    color += vec3<f32>(0.060, 0.040, 0.012) * smoothstep(-360.0, -520.0, toward);
+    color += vec3<f32>(0.98, 0.96, 0.82) * window(reflected) * params.polish;
+    color = mix(color, vec3<f32>(0.97, 0.90, 0.70), 0.75 * smoothstep(0.80, 1.20, color.r));                 // no brighter than the sky
+    color += vec3<f32>(1.0, 0.95, 0.74) * wear.r * (0.20 + 0.22 * window(p)) * params.worn;
+    color = mix(color, vec3<f32>(0.20, 0.105, 0.012), wear.g * 0.78 * params.worn);
+    // Where no hand comes to rub it, under the edge of the limb, the brass has gone brown.
+    color = mix(color, color * vec3<f32>(0.62, 0.52, 0.42), params.sheltered * smoothstep(410.0, 468.0, from_pin));
     color *= 1.0 - 0.27 * min(grime * 1.4, 1.0);
-    color *= 1.0 + clamp(facing, -1.0, 1.0) * select(0.72, 0.60, facing > 0.0);
-    color += vec3<f32>(1.0, 0.97, 0.84) * pow(clamp(facing, 0.0, 1.0), 2.5) * 0.55;
+    color *= 1.0 + clamp(facing, -1.0, 1.0) * select(0.80, 0.62, facing > 0.0);
+    color += vec3<f32>(1.0, 0.97, 0.84) * pow(clamp(facing, 0.0, 1.0), 2.5) * 0.6;
+
+    // The sheet is cut square: the edge toward the window is a bright line, and any other only an edge.
+    let edge_lit = sheet - sample(input0, at(p + light * 1.5)).a;
+    let edge_dark = sheet - sample(input0, at(p - light * 1.3)).a;
+    color += vec3<f32>(1.0, 0.95, 0.76) * clamp(edge_lit, 0.0, 1.0) * 0.52;
+    color *= 1.0 - 0.45 * clamp(edge_dark, 0.0, 1.0);
+
     let walls = mix(vec3<f32>(0.145, 0.070, 0.015), vec3<f32>(0.86, 0.80, 0.62), across * (1.0 - params.dirt));
     color = mix(color, walls, min(cut * 1.05, 0.94));
     return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0) * sheet + vec4<f32>(0.055, 0.032, 0.008, 1.0) * shadow;
+}
+"""
+
+# What is round and polished gives back the room it lies in: a window toward the north, the dark wall, the page beneath.
+ROUND = """
+const light = vec2<f32>(-0.62, -0.785);
+const ball = vec3<f32>(0.0, 4.0, 43.0);
+const hoop = vec4<f32>(70.0, -62.0, 88.0, 8.5);
+
+fn soft(value: f32, half_width: f32, blur: f32) -> f32 { return 1.0 - smoothstep(half_width - blur, half_width + blur, abs(value)); }
+
+// The crosspiece, like the head of an axe: its half breadth down from the horns to the waist, and its hollow top.
+fn breadth(y: f32) -> f32 {
+    let spread = smoothstep(-44.0, -82.0, y);
+    return 21.5 + 5.5 * smoothstep(-44.0, -18.0, y) + 27.0 * spread * spread - 3.0 * smoothstep(-88.0, -108.0, y);
+}
+fn top(x: f32) -> f32 { return -98.0 - 13.0 * smoothstep(8.0, 40.0, abs(x)) + 9.0 * smoothstep(42.0, 52.0, abs(x)); }
+fn axe_edge(p: vec2<f32>) -> f32 {
+    let slope = breadth(p.y + 0.5) - breadth(p.y - 0.5);
+    return min(min((breadth(p.y) - abs(p.x)) / sqrt(1.0 + slope * slope), 0.92 * (p.y - top(p.x))), -8.0 - p.y);
+}
+fn axe_height(p: vec2<f32>) -> f32 {
+    let across = clamp(abs(p.x) / breadth(p.y), 0.0, 1.0);
+    let over = 1.0 - clamp((p.y - top(p.x)) / 19.0, 0.0, 1.0);
+    let hollow = 0.30 * exp(-pow((p.y + 60.0) / 17.0, 2.0));
+    return 27.0 * sqrt(max(1.0 - pow(across, 2.4), 0.0)) * (1.0 - hollow - 0.55 * over * over * over);
+}
+fn edge(p: vec2<f32>) -> f32 {
+    let ring = hoop.w - abs(length(p - hoop.xy) - hoop.z);
+    return mix(max(ball.z - length(p - ball.xy), axe_edge(p)), ring, params.ring);
+}
+
+fn room(way: vec3<f32>) -> vec3<f32> {
+    let toward = dot(way.xy, light);
+    let aside = (light.x * way.y - light.y * way.x) / max(toward, 0.05);
+    let up = way.z / max(toward, 0.05);
+    // Above is a dim ceiling, round it a wall that is darkest low down, and under that the page, which is lit.
+    var seen = mix(vec3<f32>(0.13, 0.11, 0.085), vec3<f32>(0.78, 0.76, 0.68), smoothstep(-0.05, 1.05, way.z + 0.42 * toward));
+    seen = mix(seen, vec3<f32>(0.96, 0.87, 0.70) * (0.62 + 0.28 * toward), smoothstep(0.10, -0.38, way.z));
+    let pane = soft(aside, 0.62, 0.09) * soft(up - 0.98, 0.62, 0.09) * step(0.05, toward);
+    let bars = 1.0 - 0.85 * max(soft(aside, 0.035, 0.05), soft(up - 0.88, 0.03, 0.05));
+    return seen + vec3<f32>(2.5, 2.55, 2.5) * pane * bars + vec3<f32>(0.74, 0.74, 0.68) * exp(-1.5 * (aside * aside + (up - 0.98) * (up - 0.98))) * step(0.05, toward);
+}
+
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let p = uv * frame.resolution / frame.pixel_ratio - params.pin;
+    let cover = smoothstep(-0.45, 0.45, edge(p));
+    let shadow = smoothstep(-7.0, 5.0, edge(p - vec2<f32>(0.62, 0.785) * params.lift)) * 0.62 * (1.0 - cover);
+    if (cover < 0.004) { return vec4<f32>(0.055, 0.032, 0.008, 1.0) * shadow; }
+
+    var normal = vec3<f32>(0.0, 0.0, 1.0);
+    var near = 1.0;
+    let from_ball = (p - ball.xy) / ball.z;
+    if (params.ring > 0.5) {
+        let out = p - hoop.xy;
+        let over = clamp((length(out) - hoop.z) / hoop.w, -0.995, 0.995);
+        normal = vec3<f32>(normalize(out) * over, sqrt(1.0 - over * over));
+        near = 1.0 - 0.7 * soft(dot(normalize(out), vec2<f32>(0.42, 0.907)) - 1.0, 0.00004, 0.00006);     // where its ends were joined
+    } else if (length(from_ball) < 1.03) {
+        let out = from_ball * min(1.0, 0.995 / length(from_ball));
+        normal = vec3<f32>(out, sqrt(1.0 - dot(out, out)));
+    } else {
+        let step = 0.7;
+        let across = axe_height(p + vec2<f32>(step, 0.0)) - axe_height(p - vec2<f32>(step, 0.0));
+        let down = axe_height(p + vec2<f32>(0.0, step)) - axe_height(p - vec2<f32>(0.0, step));
+        normal = normalize(vec3<f32>(-across, -down, 2.0 * step));
+        near = smoothstep(1.0, 1.35, length(from_ball)) * 0.65 + 0.35;
+    }
+    let way = reflect(vec3<f32>(0.0, 0.0, -1.0), normal);
+    let latten = vec3<f32>(0.80, 0.655, 0.375);
+    var color = latten * room(way) * near;
+    color += vec3<f32>(0.5, 0.46, 0.36) * pow(1.0 - normal.z, 4.0) * 0.35;                               // brass is paler seen aslant
+    let wear = sample(input0, uv * 0.35 + 0.31).rg;
+    color = mix(color, color * 0.72 + 0.05, wear.r * 0.5);
+    color = mix(color, vec3<f32>(0.16, 0.09, 0.02), wear.g * 0.5);
+    return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0) * cover + vec4<f32>(0.055, 0.032, 0.008, 1.0) * shadow;
 }
 """
 
@@ -212,7 +299,7 @@ def drawn(draw, size, pin, blur=0.0):
 
 
 def wear():
-    """What six hundred years leave on brass: the abrasive's hairlines and scratches, pits in clusters, grey tarnish."""
+    """What six hundred years leave on brass: the abrasive's hairlines, a few scratches, and pits in clusters."""
     chance = np.random.default_rng(1326)
     size = DISC[0]
     pen = Graphics(size, size)
@@ -228,7 +315,7 @@ def wear():
         pen.lines(np.concatenate([middle - along, middle + along], axis=1), blend_mode="plus-lighter")
 
     scratches(3600, (20, 130), (-0.62, -0.55), 0.7, 0.15)
-    scratches(240, (20, 160), (-0.5, 1.05), 0.7, 0.5)
+    scratches(170, (20, 160), (-0.5, 1.05), 0.7, 0.5)
     pen.no_stroke()
     with pen.layer(blend_mode="plus-lighter"):
         for middle in chance.uniform(0.12 * size, 0.88 * size, (11, 2)):
@@ -236,18 +323,6 @@ def wear():
             spots = middle + chance.normal(0, 1, (count, 2)) * chance.uniform(12, 46, 2)
             pen.instances(shapes.blob(int(count), amplitude=0.4), spots, scale=np.minimum(0.45 + chance.exponential(0.5, count), 3.2),
                           fill=np.tile((0, 1, 0, 0.85), (count, 1)))
-    # Damp leaves a cloud with a shoreline: a flat stain, and a harder line where it dried last.
-    with pen.layer(blend_mode="plus-lighter"):
-        for seed, (x, y, radius) in enumerate([(220, 380, 90), (400, 880, 130), (840, 250, 75), (930, 760, 110), (600, 120, 60)]):
-            stain = paths.union(*(shapes.blob(seed * 7 + index, amplitude=0.35, radius=radius * share, x=x + dx * radius, y=y + dy * radius)
-                                  for index, (share, dx, dy) in enumerate([(1, 0, 0), (0.6, 0.9, 0.3), (0.5, -0.7, 0.6)])))
-            pen.fill((0, 0, 1, 0.42))
-            pen.path(stain)
-            pen.no_fill()
-            pen.stroke((0, 0, 1, 0.4))
-            pen.stroke_width(1.6)
-            pen.path(stain)
-            pen.no_stroke()
     return pen
 
 
@@ -256,16 +331,17 @@ WEAR = wear()
 
 def cast(sheet, cuts=None, size=DISC, middle=None, soft=4.0):
     """A part in the drawings its metal is made from: the shape, where it rises in blue; the cuts; and out of focus the
-    shape, for its edges and then for its shadow, and the cuts, for their dirt. Drawn once, however the part is turned."""
+    shape, for how it rises and then for its shadow, and the cuts, for their dirt. Drawn once, however the part is turned."""
     draw = partial(drawn, size=size, pin=middle or (size[0] / 2, size[1] / 2))
     cuts = cuts or (lambda pen: None)
     return draw(sheet), draw(cuts), draw(sheet, blur=0.9), draw(sheet, blur=soft), WEAR, draw(cuts, blur=2.6)
 
 
-def latten(alloy, part, size=DISC, *, turn=0.0, lift=0.0, shadow=0.0, rim=1.4, relief=2.1, dirt=0.35, shift=(0.0, 0.0), ghost=0.0):
+def latten(alloy, part, size=DISC, *, turn=0.0, lift=0.0, shadow=0.0, relief=2.1, dirt=0.8, shift=(0.0, 0.0),
+           polish=0.24, falloff=0.0005, worn=1.0, sheltered=0.0):
     """The metal of a part, turned so far and standing so high above what it shades."""
     return shader(METAL, *part, metal=LATTEN[alloy], pin=(size[0] / 2, size[1] / 2), turn=turn, lift=lift, shadow=shadow,
-                  rim=rim, relief=relief, dirt=dirt, shift=shift, ghost=ghost)
+                  relief=relief, dirt=dirt, shift=shift, polish=polish, falloff=falloff, worn=worn, sheltered=sheltered)
 
 
 # What a graver does. It has one weight, and rank is shown by kind.
@@ -326,24 +402,13 @@ def limb_cuts(pen):
         engrave(pen, Path.polygon(np.array(lobe.points(0.2)) * (side, 1), closed=False))
 
 
-def dotted(pen, path, step):
-    """A broken circle, pricked along its gaps."""
-    with pen.state():
-        pen.no_fill()
-        pen.stroke((0, 0, 0, 0.85))
-        pen.stroke_width(LINE)
-        pen.stroke_dasharray((0.74 * step, 0.26 * step))
-        pen.path(path)
-    prick(pen, [path.point_at_length(along + 0.87 * step)[:2] for along in np.arange(0, path.length() - step, step)], 1.15)
-
-
 def altitude_numbers():
     """Where the tens of altitude stand on the meridian: a number, a height across it, and its size."""
     for tens in range(10, 90, 10):
         _, y, radius = almucantar(radians(tens))
         for place in (y - radius, y + radius):
             if -R < place < R and (tens < 80 or place > y):
-                yield tens, place, 37 - 0.23 * tens
+                yield tens, place, 40 - 0.25 * tens
 
 
 def plate_cuts(pen):
@@ -351,7 +416,7 @@ def plate_cuts(pen):
     tropic = paths.intersect(horizon, shapes.circle(radius=R))
     numbers = Path()
     for _, place, size in altitude_numbers():
-        numbers = paths.union(numbers, Path.rect(-0.52 * size, place - 0.34 * size, 1.04 * size, 0.68 * size))
+        numbers = paths.union(numbers, Path.ellipse(0, place, 0.66 * size, 0.46 * size))
     engraved = paths.subtract(tropic, numbers)
     with pen.layer(clip=edge):
         with pen.layer(clip=paths.subtract(Path.circle(0, 0, R + 2), Path.circle(*almucantar(radians(-0.6))))):
@@ -365,16 +430,12 @@ def plate_cuts(pen):
                                            for a, b in ((-3.4, -3.6), (0.8, 0), (-3.4, 3.6))], closed=False), width=1.1)
         with pen.layer(clip=engraved):
             for degrees in range(2, 88, 2):
-                ring = Path.circle(*almucantar(radians(degrees)))
-                if degrees % 4 == 2 and degrees < 72:
-                    dotted(pen, ring, 34)
-                else:
-                    engrave(pen, ring)
+                engrave(pen, Path.circle(*almucantar(radians(degrees))), *((0.95, 1.8) if degrees % 10 == 0 else (0.8, 0.95)))
             # The azimuths stop short of the zenith, so that it is not clogged.
             with pen.layer(clip=paths.subtract(engraved, Path.circle(*almucantar(radians(76))))):
                 for degrees in range(-75, 90, 15):
-                    engrave(pen, Path.circle(*azimuth(radians(degrees))))
-        engrave(pen, horizon)
+                    engrave(pen, Path.circle(*azimuth(radians(degrees))), 0.8, 0.95)
+        engrave(pen, horizon, width=2)
         engrave(pen, Path.circle(*almucantar(radians(-0.55))))
         engrave(pen, Path.line(0, -WELL, 0, WELL))
         engrave(pen, Path.line(-WELL, 0, WELL, 0))
@@ -417,11 +478,11 @@ SERPENT = curve((0.60, 0.02), (0.53, 0.035), (0.475, -0.015), (0.505, -0.085), (
 OPENS, CLOSES = radians(-30), radians(219)          # the outer ring, from the dragon round the foot to the first pointer
 
 
-def towards(root, tip):
-    """What lays a drawing whose star is at the origin and whose foot is 44 below it between two places."""
+def towards(root, tip, side=1):
+    """What lays a drawing whose star is at the origin and whose foot is 44 below it between two places, or its mirror image."""
     root, tip = np.array(root), np.array(tip)
     way = (root - tip) / 44
-    return lambda points: tip + points[:, :1] * np.array([way[1], -way[0]]) + points[:, 1:] * way
+    return lambda points: tip + side * points[:, :1] * np.array([way[1], -way[0]]) + points[:, 1:] * way
 
 
 def grown(place, middle, base):
@@ -456,51 +517,83 @@ def flame(root, tip, foot):
 
 
 def placed_beasts():
-    """Every star's own drawing: its shape as paths, then, of a beast, what is cut in it and what lays that in its place."""
+    """Every star's own drawing: its shape as paths; of a beast, what is cut in it and what lays that in its place; and
+    where it springs from the rest of the rete."""
     placed = []
     for star, place in zip(SKY["stars"], STARS):
         kind = star["shape"]
         root = np.array(star.get("root", (0, 0))) * R
-        if kind in ("hound", "bird", "man", "duck"):
-            lay = (towards(root, place) if kind == "duck" else grown(place, 0, R) if kind == "hound"
-                   else grown(place, ZODIAC_UP, ZODIAC - BAND))
-            placed.append((laid(BEASTS[kind]["outline"], lay), BEASTS[kind], lay))
+        if kind == "duck":                              # a head, on a neck that grows out of the arm
+            lay = towards(root, place, star.get("side", 1))
+            arm = np.array(star["arm"]) * R
+            throat = lay(np.array([(-20.5, 2), (-21, 20)]))
+            run = arm - throat[1]                       # which bends as a swan's does
+            bend = throat[1] + 0.52 * run + 0.17 * star.get("side", 1) * np.array([-run[1], run[0]])
+            neck = strip(curve(*(np.array([*throat, bend, arm]) / R)), 13, 15, 14, 13.5, 15)
+            placed.append(([*laid(BEASTS[kind]["outline"], lay), neck], BEASTS[kind], lay, [arm]))
+        elif kind in ("hound", "bird", "man"):
+            lay = grown(place, 0, R) if kind == "hound" else grown(place, ZODIAC_UP, ZODIAC - BAND)
+            placed.append((laid(BEASTS[kind]["outline"], lay), BEASTS[kind], lay, lay(np.array(BEASTS[kind]["feet"], float))))
         elif kind == "flame":
-            placed.append((flame(root, place, 0), None, None))
+            placed.append((flame(root, place, 0), None, None, [root]))
         elif kind == "tower":
-            placed.append((flame(root, place, 42), None, None))
+            placed.append((flame(root, place, 42), None, None, []))
         elif kind == "serpent":
-            placed.append(([strip(SERPENT, 0.05 * R, 0.045 * R, 0.04 * R), *flame(SERPENT[-1] - (0, 1), place, 0)], None, None))
+            placed.append(([strip(SERPENT, 0.05 * R, 0.045 * R, 0.04 * R), *flame(SERPENT[-1] - (0, 1), place, 0)], None, None, [SERPENT[4]]))
     dragon = grown(polar(R, OPENS), 0, R * R / 456)
-    placed.append((laid(BEASTS["dragon"]["outline"], dragon), BEASTS["dragon"], dragon))
+    placed.append((laid(BEASTS["dragon"]["outline"], dragon), BEASTS["dragon"], dragon, dragon(np.array(BEASTS["dragon"]["feet"], float))))
     return placed
 
 
 PLACED = placed_beasts()
 
 
-def rete_sheet(pen):
+def thinned(path, apart=1.2):
+    """An outline with no two corners nearer than that, which is all a round corner needs."""
+    kept = []
+    for ring in path.subpaths():
+        points = np.array(ring.points(0.15))
+        run = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(points, axis=0).T))])
+        points = points[np.unique(np.floor(run / apart), return_index=True)[1]]
+        if len(points) > 5:
+            kept.append(points)
+    return Path.polygons(kept)
+
+
+def pierced():
+    """The whole rete as one outline. A saw leaves a round corner where one part springs from another, so that every
+    root spreads a little: the outline is moved out and in again, and what that fills is kept about the roots."""
     ring = shapes.sector(start=OPENS, end=CLOSES, inner_radius=1 - RIM / R, radius=R)
     zodiac = shapes.sector(inner_radius=1 - BAND / ZODIAC, radius=ZODIAC, y=ZODIAC_UP)
     first = polar(R - RIM / 2, CLOSES)
     strut = flame(first, polar(ZODIAC - 6, atan2(first[1] - ZODIAC_UP, first[0]) + 0.05, ZODIAC_UP), 60)[1:]
     pointer = flame(first, polar(0.985 * R, CLOSES + 0.17), 0)
-    parts = [ring, zodiac, shapes.circle(radius=0.13 * R), strip(STEM, 0.056 * R), *strut, *pointer,
-             *(strip(arm, 0.052 * R) for arm in ARMS), *(strip(arm, 0.052 * R, 0.052 * R, *[0.046 * R] * 6) for arm in BRACES)]
-    beasts = [path for outline, *_ in PLACED for path in outline]
-    pen.path(paths.union(*parts, *beasts))
+    spines = [strip(arm, 0.052 * R) for arm in ARMS] + [strip(arm, 0.052 * R, 0.052 * R, *[0.046 * R] * 6) for arm in BRACES]
+    whole = paths.union(ring, zodiac, shapes.circle(radius=0.13 * R), strip(STEM, 0.056 * R), *strut, *pointer, *spines,
+                        *(path for outline, *_ in PLACED for path in outline))
+    ends = [arm[-1] for arm in ARMS + BRACES] + [arm[0] for arm in ARMS] + [(0, 0.38 * R), (0, 0.13 * R)]
+    spread = []
+    for x, y in [*ends, *(place for *_, places in PLACED for place in places)]:
+        filled = paths.intersect(whole, Path.circle(x, y, 42))
+        for distance in (7, -7):
+            filled = paths.offset(thinned(filled), distance, linejoin="round")
+        spread.append(paths.intersect(filled, Path.circle(x, y, 26)))
+    return paths.union(whole, *spread)
+
+
+RETE = pierced()
+
+
+def rete_sheet(pen):
+    pen.path(RETE)
     # What is modelled rises: the bevel of the zodiac falls to the plate, and the beasts are chased up from within.
     with pen.layer(blend_mode="source-atop"):
         pen.fill(Gradient.radial(0, ZODIAC_UP, ZODIAC, [("#0000ff", 1 - 0.36 * BAND / ZODIAC), ("#000000", 1)]))
         pen.path(shapes.sector(inner_radius=1 - 0.40 * BAND / ZODIAC, radius=ZODIAC, y=ZODIAC_UP))
-        for outline, drawing, lay in PLACED:
+        for _, drawing, lay, _ in PLACED:
             if drawing:
-                with pen.layer(blur=1.6):
-                    pen.fill("#000068")
-                    for path in outline:
-                        pen.path(paths.offset(path, -1.5))
-                with pen.layer(blur=1.1):
-                    pen.fill("#0000c8")
+                with pen.layer(blur=1.7):
+                    pen.fill("#0000d8")
                     for path in laid(drawing["raised"], lay):
                         pen.path(path)
 
@@ -542,7 +635,7 @@ def rete_cuts(pen):
             pen.text_on_path(pen.text_layout(name, font_size=18.5, **GRAVER), line, line.length() * share, text_anchor="middle",
                              baseline_shift=-4.6)
     circle(pen, 0.118 * R)
-    for _, drawing, lay in PLACED:
+    for _, drawing, lay, _ in PLACED:
         if drawing:
             for path in laid(drawing["cuts"], lay):
                 engrave(pen, path, 0.95, 1.5)
@@ -584,49 +677,19 @@ def pin_sheet(pen):
     pen.path(paths.union(shapes.circle(radius=14), Path.polygon([(-37, 24), (-34, 27), (41, -22), (37, -31)])))
 
 
-def round_wire(pen, path, width):
-    """A wire: its shape, and how it rises to the middle."""
-    pen.no_fill()
-    pen.stroke("black")
-    pen.stroke_width(width)
-    pen.path(path)
-    for step in range(1, 9):
-        pen.stroke((0, 0, sin(acos(1 - step / 8.5)) if step < 8.5 else 1))
-        pen.stroke_width(width * (1 - step / 8.5))
-        pen.path(path)
-
-
 SHACKLE = 420, 420                      # the room of the shackle, whose ball is a little under its middle
-
-
-def ring_sheet(pen):
-    round_wire(pen, shapes.circle(radius=88, x=70, y=-62), 17)
-
-
-def shackle_sheet(pen):
-    """A ball, a waist, and a crosspiece like the head of an axe."""
-    axe = Path.from_svg("M -21 -28 C -20 -52, -24 -66, -46 -72 L -50 -106 C -44 -118, -30 -112, -22 -106 C -8 -98, 8 -98, 22 -106 "
-                        "C 30 -112, 44 -118, 50 -106 L 46 -72 C 24 -66, 20 -52, 21 -28 Z")
-    pen.path(axe)
-    for depth in range(1, 8):
-        pen.fill((0, 0, depth / 8))
-        with pen.layer(blur=1.2):
-            pen.path(paths.offset(axe, -2.3 * depth))
-    pen.fill(Gradient.radial(0, 4, 43, [((0, 0, sin(acos(share)) if share else 1), share) for share in np.linspace(0, 1, 12)]))
-    pen.circle(0, 4, 43)
 
 
 def instrument(hour):
     """What stands still in one drawing, and what a hand turns in another over it."""
     corner = PIN[0] - DISC[0] / 2, PIN[1] - DISC[1] / 2
     tall = DISC[0], DISC[1] + 160
-    hang = SHACKLE[0] / 2, SHACKLE[1] / 2 + 70
+    hang = 0, SHACKLE[1] / 2 + 70
     head = PIN[0] - SHACKLE[0] / 2, PIN[1] - 628 - hang[1]
-    plate = latten("plate", cast(lambda pen: pen.circle(0, 0, WELL + 4), plate_cuts), dirt=0.34, ghost=0.5)
-    limb = latten("limb", cast(limb_sheet, limb_cuts, tall), tall, lift=5, shadow=0.75, rim=1.5, dirt=0.82, ghost=0.35)
-    ring = latten("shackle", cast(ring_sheet, None, SHACKLE, hang, 5), SHACKLE, relief=9, lift=9, shadow=0.55)
-    shackle = latten("shackle", cast(shackle_sheet, None, SHACKLE, hang, 6), SHACKLE, relief=30, lift=11, shadow=0.6)
-    pin = latten("label", cast(pin_sheet, soft=2.5), lift=4, shadow=0.7, rim=1.6)
+    plate = latten("plate", cast(lambda pen: pen.circle(0, 0, WELL + 4), plate_cuts), polish=0.17, falloff=0.00042, worn=0.5, sheltered=0.8)
+    limb = latten("limb", cast(limb_sheet, limb_cuts, tall), tall, lift=5, shadow=0.75, falloff=0.0007)
+    ring, shackle = (shader(ROUND, WEAR, pin=(SHACKLE[0] / 2, hang[1]), ring=part, lift=lift) for part, lift in ((1.0, 8.0), (0.0, 13.0)))
+    pin = latten("label", cast(pin_sheet, soft=2.5), lift=4, shadow=0.7)
     rete, tooth, label = cast(rete_sheet, rete_cuts), cast(almury, soft=2), cast(label_sheet, label_cuts)
 
     def still(pen):
@@ -643,9 +706,9 @@ def instrument(hour):
 
     def turning(pen):
         turn, aim = hour() + SUN_ASCENSION + pi / 2, hour() - pi / 2
-        pen.image(latten("rete", rete, turn=turn, lift=11, shadow=0.72, dirt=0.80, shift=(0.21, 0.13)), *corner, *DISC)
-        pen.image(latten("rete", tooth, turn=turn, lift=4, shadow=0.7, rim=1.7), *corner, *DISC)
-        pen.image(latten("label", label, turn=aim, lift=8, shadow=0.75, dirt=0.6, rim=1.5, shift=(0.4, -0.2)), *corner, *DISC)
+        pen.image(latten("rete", rete, turn=turn, lift=11, shadow=0.75, falloff=0.0006, worn=0.75, shift=(0.33, 0.05)), *corner, *DISC)
+        pen.image(latten("rete", tooth, turn=turn, lift=4, shadow=0.7), *corner, *DISC)
+        pen.image(latten("label", label, turn=aim, lift=8, shadow=0.75, dirt=0.6, shift=(0.4, -0.2)), *corner, *DISC)
         pen.image(pin, *corner, *DISC)
 
     return still, turning
@@ -691,44 +754,150 @@ INITIAL = Path.from_svg(
     "M 45 21 C 22 28, 6 45, 6 66 C 6 88, 25 102, 52 102 C 73 102, 90 92, 97 72 C 86 83, 74 87, 63 86 C 44 85, 35 74, 36 59 C 37 43, 43 31, 54 25 Z")
 
 
+def hairline(x, y, heading, length, *bends):
+    """A stroke drawn without lifting: it sets off at a heading, and turns by so much more in each part of its way."""
+    along = np.linspace(0, 1, 90)
+    turned = heading + np.interp(along, np.linspace(0, 1, len(bends) + 1), np.concatenate([[0], np.cumsum(bends)]))
+    steps = np.stack([np.cos(turned), np.sin(turned)], axis=1) * length / 90
+    return np.array([x, y]) + np.cumsum(steps, axis=0) - steps[0]
+
+
+def flourishes():
+    """The penwork that springs from the initial, as strokes, their ink, their breadth and when each is begun.
+
+    A few stems lean down the margin and run out in long curls under the page. Along them the pen goes in loops that
+    grow and shrink, a group in red and a group in blue, and lifts for three beads and a tendril between them.
+    """
+    chance = np.random.default_rng(23)
+    strokes = []
+
+    def stroke(points, ink=VERMILION, width=1.05, begins=0.0):
+        strokes.append((points if isinstance(points, Path) else Path.polygon(points, closed=False), ink, width, begins))
+
+    def bead(x, y, size, ink, begins):
+        stroke(shapes.blob(int(chance.integers(99)), amplitude=0.12, radius=size, x=x, y=y), ink, 1.0, begins)
+
+    def loops(stem, start, end, side, ink, widest, begins):
+        """Loops along a stem, from one share of its way to another, the widest of them in the middle."""
+        line = Path.polygon(stem, closed=False)
+        length, at = line.length(), start
+        run = []
+        while at < end:
+            swell = sin(pi * (at - start) / (end - start)) ** 0.8
+            size = (0.30 + 0.70 * swell) * widest * chance.uniform(0.88, 1.1)
+            x, y, heading = line.point_at_length(at * length)
+            turn = np.linspace(0, tau, 19)
+            reach = size * (0.5 - 0.5 * np.cos(turn))                               # a long loop out to the side and back,
+            drift = size * (0.46 * turn / tau - 0.30 * np.sin(turn)) - 0.34 * reach     # leaning, and past its own beginning
+            run.append(np.stack([x + drift * cos(heading) - side * reach * sin(heading),
+                                 y + drift * sin(heading) + side * reach * cos(heading)], axis=1))
+            at += 0.46 * size / length
+        stroke(np.concatenate(run), ink, 1.0, begins)
+
+    def through(*points, curl=()):
+        """A long stroke through a few places, which ends as a hairline that turns into itself."""
+        way = curve(*(np.array(points) / R))
+        dx, dy = way[-1] - way[-2]
+        return np.concatenate([way, hairline(*way[-1], atan2(dy, dx), *curl)[1:]]) if curl else way
+
+    # Down the margin: three stems out of the corner of the initial, which part at the foot.
+    down = [through((1310, 341), (1290, 450), (1279, 580), (1275, 720), (1279, 860), (1281, 1000), (1272, 1140), (1262, 1280), (1266, 1400),
+                    (1300, 1490), (1378, 1534), (1490, 1536), (1610, 1514), (1720, 1512), curl=(210, 0.30, 0.45, 0.9, 3.0, 4.2)),
+            through((1314, 341), (1294, 450), (1283, 580), (1279, 720), (1282, 860), (1283, 1000), (1271, 1140), (1256, 1270), (1246, 1390),
+                    (1254, 1480), (1294, 1545), curl=(205, -0.45, -0.55, -0.9, -2.2, -4.0)),
+            through((1311, 328), (1286, 450), (1275, 580), (1271, 720), (1275, 860), (1277, 1000), (1262, 1130), curl=(74, 0.3, 0.6, 1.3, 3.6))]
+    for index, stem in enumerate(down):
+        stroke(stem, VERMILION, 1.25 if index == 0 else 1.05, 0.05 * index)
+
+    along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(down[0], axis=0).T))])
+
+    def at(y):
+        """Which corner of the first stem stands at a height of the page."""
+        return int(np.argmax(down[0][:, 1] >= y))
+
+    def share(y):
+        return along[at(y)] / along[-1]
+
+    for start, end, widest, ink in ((400, 520, 17, VERMILION), (572, 770, 24, AZURITE), (900, 1010, 16, VERMILION), (1052, 1232, 23, AZURITE),
+                                    (1290, 1392, 15, VERMILION)):
+        begins = 0.55 * (start - 350) / 1200
+        loops(down[0], share(start), share(end), 1, ink, widest, begins)
+        loops(down[0], share(start + 26), share(end - 30), -1, ink, 0.62 * widest, begins + 0.05)
+        x, y = down[0][at(end + 14)]
+        for dx, dy in ((-11, 0), (-18, 7), (-11, 14)):
+            bead(x + dx, y + dy, 2.8, ink, begins + 0.2)
+        bead(x + 9, y + 6, 2.4, ink, begins + 0.2)
+    for y, heading, length, bends, ink in ((818, 2.35, 78, (-0.3, -0.3, 1.5, 4.0), VERMILION), (1256, 2.3, 60, (-0.3, 1.2, 3.8), AZURITE)):
+        stroke(hairline(*down[0][at(y)], heading, length, *bends), ink, 1.0, 0.5)
+
+    # Up the margin and over the head of the page.
+    left, top = RIGHT[0] - 6, line(3) - 34
+    up = [hairline(left + 1, top + 2, -1.74, 215, 0.10, 0.10, -0.2, -0.9, -4.2), hairline(left + 4, top + 2, -1.70, 330, 0.10, 0.15, 0.4, 1.0, 0.45, 0.2, 3.6)]
+    for index, stem in enumerate(up):
+        stroke(stem, VERMILION, 1.05, 0.05 * index)
+    loops(up[0], 0.10, 0.46, -1, AZURITE, 15, 0.15)
+
+    # And from the outer ends of the long ones below, small ones that leave them as they go.
+    for stem, x, side, length in ((0, 1400, 1, 92), (0, 1470, -1, 58), (0, 1575, 1, 84), (0, 1650, -1, 62), (0, 1735, 1, 60), (1, 1322, -1, 54)):
+        index = int(np.argmax((down[stem][:, 0] >= x) & (down[stem][:, 1] > 1450)))
+        (x, y), (dx, dy) = down[stem][index], down[stem][index + 1] - down[stem][index]
+        tendril = hairline(x, y, atan2(dy, dx), length, 0.35 * side, 0.7 * side, 1.7 * side, 3.4 * side)
+        stroke(tendril, VERMILION, 1.0, 0.55)
+        bead(*tendril[-1], 2.3, AZURITE, 0.7)
+    return strokes
+
+
 def penwork(pen, share):
-    """The red stalk that climbs from the initial: five hairlines, looped scallops low down, and hooks that peel away."""
+    """The flourishes, as far as the pen has come with each."""
     pen.no_fill()
-    pen.stroke("#a8402fd8")
-    pen.stroke_width(1.05)
-    foot = line(6) + 14
-    lines = []
-
-    def bent(x, y, side, up):
-        """The hook that a hairline ends in, over to one side and back."""
-        return (f"C {x} {y - 22 * up}, {x + side * 20} {y - 26 * up}, {x + side * 24} {y - 6 * up} "
-                f"C {x + side * 24} {y + 2 * up}, {x + side * 17} {y + 2 * up}, {x + side * 18} {y - 5 * up}")
-
-    for index, (top, side) in enumerate(((52, -1), (150, 1), (30, 0), (112, -1), (208, 1))):
-        x = 1276 + 4.1 * index
-        tail = foot + 640 - 60 * abs(index - 2)
-        start = x + 1.5 * sin(index)
-        lines.append(Path.from_svg(f"M {start} {tail} C {x} {foot + 300}, {x + 2} {foot}, {x} {top + 40} L {x} {top}"
-                                   + (bent(x, top, side, 1) if side else "")))
-        lines.append(Path.from_svg(f"M {start} {tail} {bent(start, tail, side or -1, -1)}"))
-    for side, edge in ((-1, 1276), (1, 1292.5)):
-        scallops = f"M {edge} {foot + 330}"
-        for step in range(46):
-            y = foot + 330 - 11 * step
-            scallops += (f" C {edge + side * 12} {y + 3}, {edge + side * 12} {y - 12}, {edge + side * 3} {y - 8}"
-                         f" C {edge} {y - 6}, {edge + side * 2} {y - 11}, {edge} {y - 11}")
-        lines.append(Path.from_svg(scallops))
-    for path in lines:
+    for path, ink, width, begins in FLOURISHES:
+        drawn_share = motion.clamp((share - begins) / 0.28) if share < 1 else 1
+        if drawn_share <= 0:
+            continue
         length = path.length()
-        pen.stroke_dasharray((share * length + 0.01, length + 1))
+        pen.stroke(ink + "d8")
+        pen.stroke_width(width)
+        pen.stroke_dasharray((drawn_share * length, length + 1) if drawn_share < 1 else None)
         pen.path(path)
     pen.stroke_dasharray(None)
 
 
+FLOURISHES = flourishes()
+
+
+def spray(x, y, heading, length, *bends, leaves=(), size=11.0):
+    """A stem with leaves to either side of it: the outline of all of it, and the ribs of the leaves."""
+    stem = hairline(x, y, heading, length, *bends)
+    shape, ribs = [strip(stem, 3.0, 2.8, 2.0)], []
+    for order, share in enumerate(leaves):
+        index = min(int(90 * share), 88)
+        side = 0 if share >= 1 else 1 if order % 2 else -1
+        turn = atan2(*(stem[index + 1] - stem[index])[::-1]) + 0.85 * side
+        reach = size * (1.05 - 0.35 * share)
+        for lobe, spread in ((1, 0), (0.62, 0.95), (0.62, -0.95)):                  # three lobes, the middle one longest
+            tip, half = turn + spread, 0.27 * reach * lobe
+            along, across = np.array([cos(tip), sin(tip)]), np.array([-sin(tip), cos(tip)])
+            t = np.linspace(0, 1, 12)[:, None]
+            bulge = 2.1 * half * np.sin(pi * t ** 0.75)
+            shape.append(Path.polygon(np.concatenate([stem[index] + along * reach * lobe * t + across * bulge / 2,
+                                                      (stem[index] + along * reach * lobe * t - across * bulge / 2)[::-1]])))
+            ribs.append((stem[index] + along * 0.18 * reach * lobe, stem[index] + along * 0.8 * reach * lobe))
+    return paths.union(*shape), ribs
+
+
 def initial(pen):
-    """A blue T four lines high on a ground of red hairlines."""
+    """A blue T four lines high, on sprays of leaves that are the bare skin in a ground of red hatching."""
     size = 4 * PITCH - 12
     x, y = RIGHT[0] + 4, line(3) - 26
+    chance = np.random.default_rng(3)
+    sprays = [spray(99, 101, -2.0, 104, -0.3, -0.25, 0.5, 1.5, 1.7, leaves=(0.10, 0.26, 0.42, 0.58, 0.78, 1), size=21),
+              spray(4, 60, -1.45, 44, 0.3, 0.5, leaves=(0.3, 1), size=17),
+              spray(4, 100, -0.5, 34, -0.5, -0.4, leaves=(0.35, 1), size=15),
+              spray(101, 34, -2.7, 26, 0.6, leaves=(0.4, 1), size=13),
+              spray(56, 1, 0.15, 30, 0.2, leaves=(0.2, 1), size=10),
+              spray(3, 4, 0.3, 22, 0.1, leaves=(1,), size=12)]
+    ground = paths.subtract(Path.rect(0, 0, 104, 106), INITIAL)
+    leaves = paths.intersect(ground, paths.union(*(shape for shape, _ in sprays)))
     with pen.state():
         pen.translate(x, y)
         pen.scale(size / 102)
@@ -737,19 +906,19 @@ def initial(pen):
         pen.stroke_width(0.9)
         for inset in (-5, -8):
             pen.rect(inset, inset, 104 - 2 * inset, 106 - 2 * inset)
-        with pen.layer(clip=paths.subtract(Path.rect(0, 0, 104, 106), INITIAL)):
-            for column in range(17):                    # frogspawn, a dot in every ring
-                for row in range(20):
-                    x, y = 6.6 * column + 3.3 * (row % 2), 5.7 * row
-                    if hypot(x - 72, y - 58) > 25:
-                        pen.circle(x, y, 2.7)
-                        pen.circle(x, y, 0.5)
-            for leaf in range(5):                       # and in the bowl a leaf of nested lines, five lobes of it
-                turn = -2.5 + 1.25 * leaf
-                for step in range(5):
-                    pen.path(shapes.sector(start=turn - 1.5, end=turn + 1.5, inner_radius=1, radius=9.5 - 1.8 * step,
-                                           x=72 + 12.5 * cos(turn), y=58 + 12.5 * sin(turn)))
-            pen.circle(72, 58, 3.5)
+        with pen.layer(clip=paths.subtract(ground, leaves)):
+            for lean, step, width in ((-0.62, 2.15, 1.15), (0.30, 3.6, 0.6)):       # hatched one way, and more lightly the other
+                for start in np.arange(-90, 200, step):
+                    wander = chance.normal(0, 0.28, 4)
+                    pen.stroke_width(width * chance.uniform(0.8, 1.15))
+                    pen.path(Path.polygon([(a, start + lean * a + b) for a, b in zip((-2, 34, 70, 106), wander)], closed=False))
+        pen.stroke_width(0.85)
+        pen.path(leaves)
+        with pen.layer(clip=ground):
+            pen.stroke_width(0.7)
+            for _, ribs in sprays:
+                for start, end in ribs:
+                    pen.line(*start, *end)
         pen.no_stroke()
         pen.fill(AZURITE)
         pen.path(INITIAL)
@@ -844,7 +1013,7 @@ def back_ink(pen):
 
 # The tables.
 
-HOURS = 1900, 566, 300, 20.6            # the lettres: left, head, breadth, from row to row
+HOURS = 1900, 588, 302, 20.2            # the lettres: left, the first row, breadth, from row to row
 STAR_TABLE = RIGHT[0], 1186, 25.2       # left, the first line that is written on, from row to row
 SUN_TABLE = 1842, 29                    # left, the breadth of an hour
 
@@ -875,18 +1044,43 @@ def ruled(pen, lines, ink="#a8402fb0", width=0.95):
 
 def tables(pen):
     left, top, breadth, step = HOURS
-    cell(pen, WORDS["hours"], left, top - 13, 25, VERMILION, "left")
-    edges = [0, 46, 96, 196, breadth]
-    ruled(pen, [(left + x + d, top - 4, left + x + d, top + 24 * step + 8) for x in edges for d in (0, 3)])
-    ruled(pen, [(left - 6, top + step * index + d, left + breadth + 9, top + step * index + d)
-                for index in range(0, 25, 4) for d in (0, 3)])
+    cell(pen, WORDS["hours"], left, top - 35, 25, VERMILION, "left")
+    edges, foot = (0, 42, 88, 148, breadth - 62), top + 24 * step + 5
+    ruled(pen, [(left + x + d, top - 25, left + x + d, foot + 4) for x in edges for d in (0, 3)])
+    ruled(pen, [(left - 6, y + d, left + breadth - 53, y + d) for y in (top - 25, top - 2, foot) for d in (0, 3)])
+    ruled(pen, [(left, top + step * index + 1.5, left + breadth - 62, top + step * index + 1.5) for index in range(4, 24, 4)], "#a8402f70", 0.8)
+    for words, x in zip(WORDS["hour_heads"], (67, 119.5, 194)):
+        cell(pen, words, left + x, top - 7, 15.5, VERMILION)
     for index, hour in enumerate(SKY["letters"]):
-        y = top + step * (index + 1) - 1
+        y = top + step * (index + 1) - 3
         count = index + 1
-        cell(pen, hour, left + 25, y, 21, (VERMILION, AZURITE)[index % 2])
-        cell(pen, (count - 1) % 12 + 1, left + 72, y, 19)
-        cell(pen, WORDS["half"][count > 12 if count < 24 else 1], left + 147, y, 18, mixed(0.35))
-        cell(pen, 15 * count, left + 248, y, 19)
+        height = altitude(SUN_DECLINATION, count * tau / 24)
+        whole, minutes = degrees(height)
+        cell(pen, hour, left + 22.5, y, 21, (VERMILION, AZURITE)[index % 2])
+        cell(pen, (count - 1) % 12 + 1, left + 66.5, y, 19)
+        cell(pen, 15 * count, left + 119.5, y, 19, mixed(0.35))
+        cell(pen, whole, left + 174, y, 19, WET if height > 0 else PALE)
+        cell(pen, minutes, left + 215, y, 19, mixed(0.45) if height > 0 else PALE)
+    # What is common to twelve rows is written once, beside a brace over all of them.
+    pen.no_fill()
+    pen.stroke(VERMILION)
+    x = left + breadth - 47
+    for half, words in enumerate(WORDS["half"]):
+        start, end = top + 12 * step * half + 6, top + 12 * step * (half + 1) - 4
+        middle = (start + end) / 2
+        for swell, width in ((0, 1.1), (1.6, 1.1)):                                 # thick where the nib comes down broadside
+            pen.stroke_width(width)
+            pen.path(Path.from_svg(
+                f"M {x} {start} C {x + 13 + swell} {start + 5}, {x + 9 + swell} {start + 26}, {x + 9 + swell} {middle - 34} "
+                f"C {x + 9 + swell} {middle - 14}, {x + 11} {middle - 5}, {x + 20} {middle} "
+                f"C {x + 11} {middle + 5}, {x + 9 + swell} {middle + 14}, {x + 9 + swell} {middle + 34} "
+                f"C {x + 9 + swell} {end - 26}, {x + 13 + swell} {end - 5}, {x} {end}"))
+        with pen.state():
+            pen.translate(x + 47, middle)
+            pen.rotate(-pi / 2)
+            pen.no_stroke()
+            cell(pen, words, 0, 0, 25, VERMILION)
+    pen.no_stroke()
 
     left, top, step = STAR_TABLE
     foot = top + 11 * step + 9
@@ -926,7 +1120,7 @@ def tables(pen):
                 cell(pen, floor(height * 180 / pi), left + 95 + breadth * (hour + 0.5), y, 19.5, mixed(0.3))
 
 
-# What is on the skin before anyone writes: its ruling, the hair it had, the knife that scraped it, a stain.
+# What is on the skin before anyone writes: its ruling, the hair it had, the knife that scraped it.
 
 
 def ruling(pen):
@@ -937,6 +1131,22 @@ def ruling(pen):
     slit = Path.ellipse(0, 0, 0.9, 2.6)
     pen.instances(slit, [(x, line(count) + 2) for count in range(39) for x in (34, WIDTH - 34)])
     pen.fill(LEAD)
+
+
+def scraped(pen):
+    """Where the knife that thinned the skin skipped: short strokes side by side, a patch here and there by the spine."""
+    chance = np.random.default_rng(29)
+    pen.no_fill()
+    for x, y, count in ((1085, 1440, 20), (1040, 62, 18), (1250, 640, 14), (1140, 640, 16), (1246, 1130, 14), (1120, 1010, 12)):
+        heading = 0.95 + chance.normal(0, 0.12)
+        along, across = np.array([cos(heading), sin(heading)]), np.array([-sin(heading), cos(heading)])
+        places = (np.array([x, y]) + across * np.sort(chance.uniform(-1, 1, count))[:, None] * 5.2 * count
+                  + along * chance.normal(0, 13, count)[:, None])
+        for place in places:
+            half, bow = chance.uniform(12, 38), chance.uniform(1, 4)
+            pen.stroke((0, 0, 0, chance.uniform(0.15, 0.6)))
+            pen.stroke_width(chance.uniform(1.5, 4.5))
+            pen.path(Path.polygon([place + along * half * t + across * bow * (1 - t * t) for t in np.linspace(-1, 1, 7)], closed=False))
 
 
 def skin(pen):
@@ -955,26 +1165,6 @@ def skin(pen):
     fade = np.clip(1.15 - (GUTTER - places[:, 0]) / 380, 0, 1) * chance.uniform(0.2, 1, len(places))
     ink = np.concatenate([np.tile((0.47, 0.39, 0.24), (len(places), 1)), 0.24 * fade[:, None]], axis=1)
     pen.instances(Path.ellipse(0, 0, 0.75, 1.3), places, rotate=0.5, fill=ink)
-    # The scraper went across in shallow curves, and left them.
-    pen.no_fill()
-    count = 700
-    pen.stroke_width(1.2)
-    pen.instances(shapes.sector(start=-0.13, end=0.13, inner_radius=1, radius=420), chance.uniform((-420, 0), (WIDTH, HEIGHT), (count, 2)),
-                  rotate=chance.normal(0.5, 0.09, count), stroke=np.concatenate(
-                      [np.tile((0.5, 0.45, 0.32), (count, 1)), chance.uniform(0.02, 0.10, (count, 1))], axis=1))
-    # Damp came in at the lower corner and dried to an edge, and again a little further.
-    pen.no_stroke()
-    for seed, x, y, radius, colour in ((4, 2392, 1610, 190, "#c4b78e38"), (9, 2408, 1600, 118, "#c4b78e30"), (13, 40, -14, 120, "#c4b78e30")):
-        shore = paths.union(*(shapes.blob(seed + index, lobes=7 + 2 * index, amplitude=0.11, radius=radius * share, x=x + radius * dx, y=y + radius * dy)
-                              for index, (share, dx, dy) in enumerate([(1, 0, 0), (0.72, -0.42, 0.1), (0.7, 0.1, -0.44)])))
-        pen.fill(colour)
-        pen.path(shore)
-        pen.no_fill()
-        pen.stroke("#8f7c4c38")
-        pen.stroke_width(2.2)
-        with pen.layer(blur=0.8):
-            pen.path(shore)
-        pen.no_stroke()
     # The leaves beneath stand out a little at either fore-edge.
     for side in (0, WIDTH):
         for step, tone in enumerate(("#c9bf9f", "#a79b78", "#d3caad", "#8f835f")):
@@ -995,6 +1185,18 @@ fn swell(p: vec2<f32>, middle: vec2<f32>, heading: f32, width: f32) -> f32 {
     return -2.0 * d * exp(-d * d) * dot(normal, light);
 }
 
+// Damp creeps in from the corner and dries: it carries what it has loosened to its shore, and leaves it there, more in
+// one place than in another. How dark that is, for a shore at such a distance.
+fn tide(p: vec2<f32>, middle: vec2<f32>, radius: f32, turn: f32) -> f32 {
+    let q = p - middle;
+    let a = atan2(q.y, q.x);
+    let shore = radius * (1.0 + 0.055 * sin(3.0 * a + turn) + 0.032 * sin(8.0 * a + 2.3 * turn + 1.2 * sin(5.0 * a)) + 0.010 * sin(23.0 * a - turn + 1.6 * sin(6.0 * a))
+                          + 0.005 * sin(61.0 * a + 3.0 * turn + 2.0 * sin(11.0 * a)));
+    let inside = shore - length(q);
+    let kept = 0.12 + 0.88 * smoothstep(-0.8, 0.9, sin(3.0 * a + 1.7 * turn) + 0.6 * sin(7.0 * a - turn));
+    return smoothstep(-1.3, 0.7, inside) * (0.52 * exp(-max(inside, 0.0) / 2.2) + 0.13 * exp(-max(inside, 0.0) / 48.0)) * kept;
+}
+
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * frame.resolution / frame.pixel_ratio;
     let x = p.x - 1200.0;
@@ -1006,6 +1208,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     // The other side of the leaf shows through, soft and greenish.
     color = mix(color, vec3<f32>(0.735, 0.722, 0.590), sample(input1, uv).a * 0.42);
 
+    let corner = vec2<f32>(2440.0, 1665.0);
+    let damp = 0.8 * tide(p, corner, 318.0, 0.6) + 1.0 * tide(p, corner, 246.0, 2.1) + 0.65 * tide(p, corner, 171.0, 4.0);
+    color *= 1.0 - vec3<f32>(0.20, 0.27, 0.42) * min(damp, 1.0);
+
     var lie = swell(p, vec2<f32>(300.0, 210.0), 0.35, 210.0) + 0.8 * swell(p, vec2<f32>(900.0, 1480.0), -0.22, 170.0);
     lie += (0.9 * swell(p, vec2<f32>(1900.0, 420.0), -0.30, 260.0) + 0.9 * swell(p, vec2<f32>(2280.0, 1080.0), 1.15, 190.0)
            + 0.7 * swell(p, vec2<f32>(1560.0, 1380.0), 0.18, 210.0)) * recto;
@@ -1014,6 +1220,9 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     shade -= mix(0.30 * exp(-away / 46.0) + 0.05 * exp(-away / 190.0), 0.42 * exp(-away / 15.0), recto);
     shade += recto * 0.05 * exp(-pow((away - 74.0) / 46.0, 2.0));
     shade += 0.045 - 0.10 * dot(uv, vec2<f32>(0.45, 0.55));
+    // Each stroke of the knife left a hollow, with a side to the window and a side from it.
+    let to_window = vec2<f32>(-0.62, -0.785) * 1.6 * frame.pixel_ratio / frame.resolution;
+    shade += 0.075 * (sample(input4, uv + to_window).a - sample(input4, uv - to_window).a);
     color *= shade;
 
     // Iron-gall ink bites, and is darkest where a stroke dries last, at its edges.
@@ -1058,17 +1267,17 @@ def page_ink(pen):
     count = 3 + len(passage.lines)
     pen.fill(VERMILION)
     pen.text(WORDS["gloss"], left, line(count), font_size=SMALL - 1, **PEN)
-    cell(pen, WORDS["figure"], left, HOURS[1] - 13, 25, VERMILION, "left")
+    cell(pen, WORDS["figure"], left, HOURS[1] - 35, 25, VERMILION, "left")
     pen.fill(WET)
     back_ink(pen)
     tables(pen)
 
-    # A later owner's pencil.
+    # A later owner's lead, which has no broad edge.
     pen.fill(PENCIL)
     for index, star in enumerate(SKY["stars"]):
-        pen.text(star["modern"], left + 139, STAR_TABLE[1] + STAR_TABLE[2] * index - 1, font_family="Savoye LET", font_size=24)
-    pen.text(WORDS["provenance"], left, 1546, font_family="Savoye LET", font_size=30)
-    pen.text("14", 2338, 62, font_family="Savoye LET", font_size=36)
+        pen.text(star["modern"], left + 140, STAR_TABLE[1] + STAR_TABLE[2] * index, font_size=18.5, **POINT)
+    pen.text(layout(WORDS["provenance"], font_size=20, **POINT), LEFT[0], line(40) - 3)
+    pen.text("14", 2322, 62, font_size=30, **POINT)
 
 
 def other_side(pen):
@@ -1103,21 +1312,24 @@ def chaucer_astrolabe():
     resting = computed(lambda: max(0.0, 1 - max(beat() - REST, 0) / 0.8))
     struck = computed(lambda: floor((hour() / tau * 24 + 0.5) % 24))        # the hours past noon, to the nearest
 
-    ink, other, marks = Graphics(WIDTH, HEIGHT), Graphics(WIDTH, HEIGHT), Graphics(WIDTH, HEIGHT)
-    for pen, draw in ((ink, page_ink), (other, other_side), (marks, skin)):
+    ink, other, marks, hollows = (Graphics(WIDTH, HEIGHT) for _ in range(4))
+    for pen, draw in ((ink, page_ink), (other, other_side), (marks, skin), (hollows, scraped)):
         draw(pen)
-    leaf = shader(VELLUM, ink, stack(other).blurred(1.7), marks, stack(ink).blurred(0.8))
+    leaf = shader(VELLUM, ink, stack(other).blurred(1.7), marks, stack(ink).blurred(0.8), stack(hollows).blurred(1.3))
     still, turning = instrument(hour)
 
     def glint(pen):
         """At rest the circles of 25 and 26 degrees are the ones that catch the light."""
         if resting() > 0:
-            with pen.layer(clip=Path.circle(*PIN, R), opacity=0.85 * resting()):
+            with pen.layer(clip=Path.circle(*PIN, R), opacity=resting()):
                 pen.no_fill()
-                pen.stroke("#f4e6b4")
                 pen.stroke_width(1.5)
                 for degree in (25, 26):
                     x, y, radius = almucantar(radians(degree))
+                    # A cut gives back the window where it runs across the light, and nothing where it runs along it.
+                    toward = atan2(-0.785, -0.62)
+                    pen.stroke(Gradient.conic(PIN[0] + x, PIN[1] + y, toward, toward + tau, [
+                        ("#f4e6b4" + shown, turn / 4) for turn, shown in enumerate(("e0", "18", "b0", "18", "e0"))]))
                     pen.circle(PIN[0] + x, PIN[1] + y, radius)
 
     def pricks(pen):
@@ -1160,7 +1372,7 @@ def chaucer_astrolabe():
         row = int(struck() - 1) % 24
         pen.stroke(VERMILION)
         pen.stroke_width(2)
-        pen.line(left - 12, top + step * (row + 1) + 1.5, left + breadth + 14, top + step * (row + 1) + 0.5)
+        pen.line(left - 12, top + step * (row + 1) - 0.5, left + breadth - 46, top + step * (row + 1) - 1.5)
         count = min(int(struck()), 24 - int(struck()))
         if count < 9:
             pen.no_fill()

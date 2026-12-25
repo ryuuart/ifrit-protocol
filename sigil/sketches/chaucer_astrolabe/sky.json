@@ -6,10 +6,10 @@
     {"name": "Alhabor", "written": 90, "modern": "Sirius", "ra": 93.767, "dec": -16.224, "shape": "hound"},
     {"name": "Algomeisa", "modern": "Procyon", "ra": 105.842, "dec": 6.53, "shape": "flame", "root": [0.27, 0.6]},
     {"name": "K. alasad", "modern": "Regulus", "ra": 142.986, "dec": 15.135, "shape": "tower", "root": [0.425, 0.53]},
-    {"name": "Alkaid", "modern": "Alkaid", "ra": 200.116, "dec": 52.757, "shape": "duck", "root": [0.128, -0.2]},
+    {"name": "Alkaid", "modern": "Alkaid", "ra": 200.116, "dec": 52.757, "shape": "duck", "root": [0.128, -0.2], "arm": [0.168, -0.337]},
     {"name": "Alramih", "modern": "Arcturus", "ra": 206.007, "dec": 22.436, "shape": "serpent"},
     {"name": "Alpheta", "modern": "Alphecca", "ra": 226.578, "dec": 29.123, "shape": "flame", "root": [0.205, -0.4]},
-    {"name": "Alradif", "modern": "Deneb", "ra": 304.629, "dec": 42.994, "shape": "duck", "root": [-0.115, -0.33]},
+    {"name": "Alradif", "modern": "Deneb", "ra": 304.629, "dec": 42.994, "shape": "duck", "root": [-0.161, -0.335], "side": -1, "arm": [-0.205, -0.395]},
     {"name": "Markab", "written": 203, "modern": "Markab", "ra": 337.846, "dec": 11.634, "shape": "bird"},
     {"name": "Alnasir", "written": 186, "modern": "Alpheratz", "ra": 353.549, "dec": 25.339, "shape": ""}
   ],

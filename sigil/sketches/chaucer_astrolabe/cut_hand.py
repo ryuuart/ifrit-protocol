@@ -1,4 +1,4 @@
-"""Cuts the hand of the astrolabe and of its book, `hand.ttf` beside this file.
+"""Cuts the hand of the astrolabe and of its book, the fonts beside this file.
 
 A broad nib held at one angle writes textura: a letter is a few straight
 moves of the pen, and its ink is what the edge of the nib sweeps. So a
@@ -7,7 +7,8 @@ upright, and down from the head of the small letters, whose feet stand at 5.
 Capitals are Lombardic, a bow beside a hairline, and the numerals are of the
 fourteenth century, 4 a ribbon crossed at its foot, 5 a y and 7 a tent.
 
-It writes two weights, a graver's and a pen's. Needs fonttools; from `sigil/`:
+It writes three weights, a graver's, a pen's, and that of a point of lead,
+which has no breadth to speak of. Needs fonttools; from `sigil/`:
 
     python sketches/chaucer_astrolabe/cut_hand.py
 """
@@ -23,7 +24,7 @@ from sigil import Path, paths
 
 UNIT = 100                                          # a nib-width in the units of the font, ten of them to the em
 SLANT = radians(-42)
-WEIGHTS = {"hand.ttf": (400, 1.0), "hand-pen.ttf": (700, 1.2)}
+WEIGHTS = {"hand.ttf": (400, 1.0), "hand-pen.ttf": (700, 1.2), "hand-lead.ttf": (300, 0.42)}
 
 
 def lozenge(x, y, size=1.0):
@@ -225,7 +226,7 @@ def cut(name, weight, width):
         names[letter]: (round(advance * UNIT), getattr(outlines[names[letter]], "xMin", 0))
         for letter, (advance, _) in letters.items()}})
     font.setupHorizontalHeader(ascent=8 * UNIT, descent=-2 * UNIT)
-    font.setupNameTable({"familyName": "Astrolabe Textura", "styleName": "Regular" if weight == 400 else "Bold"})
+    font.setupNameTable({"familyName": "Astrolabe Textura", "styleName": {300: "Light", 400: "Regular", 700: "Bold"}[weight]})
     font.setupOS2(sTypoAscender=8 * UNIT, sTypoDescender=-2 * UNIT, sTypoLineGap=0, usWinAscent=8 * UNIT,
                   usWinDescent=2 * UNIT, usWeightClass=weight, sxHeight=5 * UNIT, sCapHeight=7 * UNIT)
     font.setupPost()

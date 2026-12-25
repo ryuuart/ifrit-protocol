@@ -15,7 +15,12 @@
   "The sonnes heighte is {height}.",
   "The sonne is under the erthe, and the reule lith on the ligne of est and west."
  ],
- "provenance": "after the English astrolabe dated 1326, British Museum 1909,0617.1 · latten, 132 mm · its letters after the Treatise of 1391",
+ "hour_heads": [
+  "houre",
+  "degre",
+  "sonne"
+ ],
+ "provenance": "after the English astrolabe dated 1326 in the British Museum · latten, 132 mm · its letters after the Treatise of 1391",
  "shadow": [
   "umbra recta",
   "umbra versa"
