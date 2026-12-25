@@ -33,9 +33,9 @@ CHAMFER = 14
 
 HALF_WIDTH, HALF_HEIGHT = 33, 14  # of a box
 WIDE, TOP = 328, 6  # the units a field is across, and the first it shows from above
-LARGE = 900 / WIDE  # px to a unit in the large field, which is eight columns wide
+LARGE, SMALL = 900 / WIDE, 440 / WIDE  # px to a unit in the large field, eight columns wide, and in one of three
 
-INK, RED, GREY, HAIR, PAPER = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.sky, kit.PALETTE.rule, kit.PALETTE.background
+INK, RED, FAINT, HAIR, PAPER = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.sky, kit.PALETTE.rule, kit.PALETTE.background
 (LEFT, HIGH, *_), (RIGHT, LOW, *_) = SOURCE, TARGET
 CENTER = (LEFT + RIGHT) / 2, (HIGH + LOW) / 2
 
@@ -46,9 +46,9 @@ def bent(chamfer):
 
 
 def threaded(*between):
-    """Two stops, each a gap in from the middle of its box, and any others between them."""
+    """Two stops, each a gap in from the middle of its box and to a tenth of a unit, and any others between them."""
     left, top, width, height = route.wire(SOURCE, TARGET, kind="straight", gap=GAP).bounds()
-    return [(left, top), *between, (left + width, top + height)]
+    return [(round(left, 1), round(top, 1)), *between, (round(left + width, 1), round(top + height, 1))]
 
 
 def octilinear(stops):
@@ -64,9 +64,10 @@ class Way(NamedTuple):
     line: Path
     code: str
     marked: str
-    #: The lines of its measure, and its numbers, each with where it stands and how it is ranged there.
-    measure: tuple[list[Path], list[tuple]]
-    #: Three others: the setting that differs, the line it makes, and the stops it has more.
+    #: The lines of its measure, its numbers, each with where it stands and how it is ranged there, and the
+    #: lengths in it, each with the two points it runs between.
+    measure: tuple[list[Path], list[tuple], list[tuple]]
+    #: Three others: what differs, as code or in words, the line it makes, and the stops it has more.
     others: list[tuple]
 
 
@@ -78,50 +79,46 @@ def said(settings):
 def wired(label, caption, marked, measure, others, **settings):
     """A way made by one call of route.wire, and others that differ from it by a setting."""
     return Way(label, caption, route.wire(SOURCE, TARGET, **settings), f"route.wire(source, target, {said(settings)})", marked,
-               measure, [(said(other), route.wire(SOURCE, TARGET, **{**settings, **other}), ()) for other in others])
+               measure, [({"code": said(other)}, route.wire(SOURCE, TARGET, **{**settings, **other}), ()) for other in others])
 
 
 def from_the_middle():
     """The square a wire begins outside of, round the middle of each box."""
     return ([Path.rect(x - GAP, y - GAP, 2 * GAP, 2 * GAP) for x, y, *_ in (SOURCE, TARGET)]
             + [Path.line(LEFT, HIGH + GAP, LEFT, HIGH + 24), Path.line(RIGHT, LOW - GAP, RIGHT, LOW - 24)],
-            [(f"{GAP}", LEFT, HIGH + 32, "center"), (f"{GAP}", RIGHT, LOW - 32, "center")])
+            [(f"{GAP}", LEFT, HIGH + 32, "center"), (f"{GAP}", RIGHT, LOW - 32, "center")], [])
 
 
 def halves():
     """How far it runs across before its turn and after."""
     turn, y = CENTER
-    lines, words = [], []
-    for start, end in ((LEFT + GAP, turn), (turn, RIGHT - GAP)):
-        lines += [Path.line(start, y, end, y), Path.line(start, y - 4, start, y + 4), Path.line(end, y - 4, end, y + 4)]
-        words.append((f"{end - start:g}", (start + end) / 2, y - 8, "center"))
-    return lines, words
+    return [], [], [(f"{end - start:g}", (start, y), (end, y)) for start, end in ((LEFT + GAP, turn), (turn, RIGHT - GAP))]
 
 
 def bow():
     """The chord, and how far from its middle the arc passes."""
     x, y = CENTER
     far = x + BEND * (LOW - HIGH), y - BEND * (RIGHT - LEFT)
-    return [Path.line(LEFT, HIGH, RIGHT, LOW), Path.line(x, y, *far)], [(f"{dist(CENTER, far):.0f}", x - 2, y + 28, "left")]
+    return [Path.line(LEFT, HIGH, RIGHT, LOW)], [], [(f"{dist(CENTER, far):.0f}", CENTER, far)]
 
 
 def round_corner():
     """The circle the turn is a part of, and its radius."""
     x, y, reach = RIGHT - RADIUS, HIGH + RADIUS, RADIUS * 0.5 ** 0.5
-    return [Path.circle(x, y, RADIUS), Path.line(x, y, x + reach, y - reach)], [(f"{RADIUS}", x - RADIUS - 6, y + 4, "right")]
+    return [Path.circle(x, y, RADIUS), Path.line(x, y, x + reach, y - reach)], [(f"{RADIUS}", x - RADIUS - 6, y + 4, "right")], []
 
 
 def cut_corner():
     """What the cut takes of each run."""
     return [Path.polygon([(LEFT, LOW - CHAMFER), (LEFT, LOW), (LEFT + CHAMFER, LOW)], closed=False)], [
-        (f"{CHAMFER}", LEFT - 6, LOW - CHAMFER / 2, "right"), (f"{CHAMFER}", LEFT + CHAMFER / 2, LOW + 10, "center")]
+        (f"{CHAMFER}", LEFT - 6, LOW - CHAMFER / 2, "right"), (f"{CHAMFER}", LEFT + CHAMFER / 2, LOW + 10, "center")], []
 
 
 def level_leg(line):
     """As far across as down, until it is level with the next stop."""
     left, top, _, height = line.bounds()
     return [Path.polygon([(left, top), (left + height, top), (left + height, top + height)], closed=False)], [
-        (f"{height:.0f}", left + height / 2 + 12, top - 8, "center"), (f"{height:.0f}", left + height + 6, top + height / 2, "left")]
+        (f"{height:.0f}", left + height / 2 + 12, top - 8, "center"), (f"{height:.0f}", left + height + 6, top + height / 2, "left")], []
 
 
 THIRD, FOURTH = (CENTER[0], HIGH + 20), (RIGHT - 40, LOW - 20)
@@ -139,16 +136,18 @@ TURNS = [
           source_side="right", target_side="top", corner_radius=RADIUS, gap=GAP),
     Way("Chamfer an L", f"Down first, and the corner cut at 45°, {CHAMFER} units off each run.", route.through(bent(CHAMFER)),
         f"points = bent(chamfer={CHAMFER})\nroute.through(points)", "chamfer",
-        cut_corner(), [(f"chamfer={cut}", route.through(bent(cut)), ()) for cut in (0, 40, 100)]),
+        cut_corner(), [({"code": f"chamfer={cut}"}, route.through(bent(cut)), ()) for cut in (0, 40, 100)]),
     Way("Follow an anchor run", "A leg at 45° until it is level with the next stop, and straight on from there.",
-        octilinear(threaded()), f"stops = [{', '.join(f'({x:.0f}, {y:.0f})' for x, y in threaded())}]\n"
+        octilinear(threaded()), f"stops = [{', '.join(f'({x:g}, {y:g})' for x, y in threaded())}]\n"
         'route.through(stops, kind="octilinear", corner_radius=8)', '"octilinear"', level_leg(octilinear(threaded())),
-        [("target first", octilinear(threaded()[::-1]), ()), ("a third stop", octilinear(threaded(THIRD)), (THIRD,)),
-         ("and a fourth", octilinear(threaded(THIRD, FOURTH)), (THIRD, FOURTH))]),
+        [({"code": "stops[::-1]"}, octilinear(threaded()[::-1]), ()),
+         ({"caption": "Through ({:g}, {:g})".format(*THIRD)}, octilinear(threaded(THIRD)), (THIRD,)),
+         ({"caption": "And ({:g}, {:g}) too".format(*FOURTH)}, octilinear(threaded(THIRD, FOURTH)), (THIRD, FOURTH))]),
 ]
 WAYS = [*CROSSINGS, *TURNS]
 CHORD = WAYS[0].line.length()
 TAGGED = (0.72, 0.4, 0.55, 0.75, 0.2, 0.3)  # how far along each its number stands, over the others
+SHARED = [("2  4", 120, HIGH), ("2  5  6", 210, LOW - 1)]  # where several run in one line, or too close to tell apart
 
 
 def boxes(graphics, unit, named=False):
@@ -156,20 +155,21 @@ def boxes(graphics, unit, named=False):
     graphics.scale(unit)
     graphics.translate(0, -TOP)
     graphics.no_stroke()
-    graphics.text_style(font_family=kit.SANS, font_size=(10 if unit < 2 else 12) / unit)
+    size, in_from, down_from = (10, 7, 8) if unit < 2 else (12, 8, 13)
+    graphics.text_style(font_family=kit.SANS, font_size=size / unit)
     for name, (x, y, *_), side in (("source", SOURCE, -1), ("target", TARGET, 1)):
         graphics.fill(PAPER)
         graphics.rect(x - HALF_WIDTH, y - HALF_HEIGHT, 2 * HALF_WIDTH, 2 * HALF_HEIGHT)
         if named:
             graphics.fill(INK)
             graphics.text_align("left" if side < 0 else "right", "middle")
-            graphics.text(name, x + side * (HALF_WIDTH - 4 / unit), y + side * (HALF_HEIGHT - 8 / unit))
+            graphics.text(name, x + side * (HALF_WIDTH - in_from / unit), y + side * (HALF_HEIGHT - down_from / unit))
     graphics.no_fill()
 
 
-def drawn(line, width, measure=((), ()), stops=(), named=False):
-    """The two boxes and a wire over them, with its measure in red."""
-    lines, words = measure
+def drawn(line, width, measure=((), (), ()), stops=(), named=False):
+    """The two boxes and a wire over them, with what of its measure is no length in red."""
+    lines, words, _ = measure
 
     def draw(graphics):
         unit = graphics.width / WIDE
@@ -192,13 +192,21 @@ def drawn(line, width, measure=((), ()), stops=(), named=False):
     return draw
 
 
+def placed(x, y, unit):
+    """Where a place in the units of the wires is in a field, in px."""
+    return x * unit, (y - TOP) * unit
+
+
 def specimen(index, way):
     """A way with its measure, the call that made it, and three others that differ from it by a setting."""
+    *_, lengths = way.measure
+    marks = [kit.dimension(words, start=placed(*start, SMALL), end=placed(*end, SMALL), color=RED, font_size=13, font_weight=700)
+             for words, start, end in lengths]
     return box(
-        kit.figure(kit.well(drawn(way.line, 3, way.measure, named=True), height=230),
+        kit.figure(kit.well(drawn(way.line, 3, way.measure, named=True), marks, height=230, position="relative"),
                    kit.listing(way.code, marked=way.marked, classes="call"), index=index, label=way.label, caption=way.caption),
-        kit.comparison((kit.figure(kit.well(drawn(line, 2, stops=stops), height=70), code=setting)
-                        for setting, line, stops in way.others), gap=14),
+        kit.comparison((kit.figure(kit.well(drawn(line, 2, stops=stops), height=70), **differs)
+                        for differs, line, stops in way.others), gap=14),
         gap=12, min_width=0)
 
 
@@ -211,25 +219,30 @@ def together():
             graphics.translate(0, -TOP)
             graphics.stroke_width(1 / LARGE)
             for at in range(10, WIDE, 10):
-                graphics.stroke(GREY if at % 50 == 0 else HAIR)
-                graphics.line(at, TOP, at, foot)
+                # A line that has a number ends at it.
+                numbered = at % 50 == 0
+                graphics.stroke(FAINT if numbered else HAIR)
+                graphics.line(at, TOP, at, foot - 9 if numbered else foot)
                 if at < foot:
-                    graphics.line(0, at, WIDE, at)
+                    graphics.line(13 if numbered else 0, at, WIDE, at)
         boxes(graphics, LARGE, named=True)
         for way in reversed(WAYS):
             graphics.stroke(RED if way is WAYS[0] else INK)
-            graphics.stroke_width((6 if way is WAYS[0] else 3) / LARGE)
+            graphics.stroke_width((6 if way is WAYS[0] else 2.5) / LARGE)
             graphics.path(way.line)
 
-    def placed(x, y):
-        return {"position": "absolute", "left": x * LARGE, "top": (y - TOP) * LARGE}
+    def over(words, x, y, classes):
+        """Words with their middle over a place."""
+        left, top = placed(x, y, LARGE)
+        return text(words, classes=classes, position="absolute", left=left, top=top)
 
     return kit.well(
         draw,
-        (text(f"{at}", classes="caption at", **placed(at, 172)) for at in range(50, WIDE, 50)),
-        (text(f"{at}", classes="caption at", **placed(6, at)) for at in range(50, 151, 50)),
-        (text(f"{index}", classes="index on", **placed(*way.line.point_at_length(share * way.line.length())[:2]))
+        (over(f"{at}", at, 172, "caption at") for at in range(50, WIDE, 50)),
+        (over(f"{at}", 6.5, at, "caption at") for at in range(50, 151, 50)),
+        (over(f"{index}", *way.line.point_at_length(share * way.line.length())[:2], "index on")
          for index, (way, share) in enumerate(zip(WAYS, TAGGED), 1)),
+        (over(numbers, x, y, "index on") for numbers, x, y in SHARED),
         height=468, position="relative")
 
 
@@ -252,7 +265,7 @@ class RoutersStraight:
             kit.STYLESHEET,
             rule(".call", font_size=11, line_height=1.3, white_space="pre-wrap"),
             rule(".at", translate_x="-50%", translate_y="-50%", background=kit.PALETTE.cell, padding=(0, 3)),
-            rule(".on", translate_x="-50%", translate_y="-50%"),
+            rule(".on", translate_x="-50%", translate_y="-50%", white_space="pre"),
         ])
 
     def draw(self):
