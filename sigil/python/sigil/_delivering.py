@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from .elements import handlers
+from .elements import handlers, selector
 from .elements.element import Element
 from .events import KeyEvent, PointerEvent, WheelEvent
 from .signals import owner as owners
@@ -123,6 +123,8 @@ class Delivery:
         self._over: dict[tuple[Any, int | None], tuple[Any, ...]] = {}
         # What was under the pointer as each button that is held went down, each thing with what holds it.
         self._pressed: dict[int, dict[Any, tuple[Any, ...]]] = {}
+        # The elements a stylesheet's ":hover" and ":active" hold for now.
+        self._shown: dict[Element, frozenset[str]] = {}
         # What keeps the pointer, with what holds it.
         self._kept: tuple[Any, ...] = ()
         self._click: _Click | None = None
@@ -197,7 +199,8 @@ class Delivery:
 
     def _looks_again(self) -> bool:
         """Whether something else may be under the pointer than was last found there, and anything is to be told of it."""
-        return (self._seen and not self._kept and bool(self._last.inside or self._over) and handlers.heard(*_COMING))
+        return (self._seen and not self._kept and bool(self._last.inside or self._over)
+                and (handlers.heard(*_COMING) or selector.named("hover")))
 
     def _hand(self, report: _Report) -> None:
         self._bring_up()
@@ -208,13 +211,15 @@ class Delivery:
         self._last = report
         if self._kept:
             self._hand_to_keeper(word, report)
-        elif handlers.heard(*((word, *_COMING) if word == "on_pointer_move" else _OF_POINTER)):
+        elif (handlers.heard(*((word, *_COMING) if word == "on_pointer_move" else _OF_POINTER))
+              or word != "on_wheel" and selector.named("hover", "active")):
             # For the sake of nobody nothing is asked.
             hits = self._met(report)
             if word != "on_wheel":
                 self._come_and_go(hits, report)
             if word == "on_pointer_down":
                 self._pressed[report.button] = {thing: hit.path[index:] for hit in hits for index, thing in enumerate(hit.path)}
+                self._look()
             pressed = self._pressed.pop(report.button, {}) if word == "on_pointer_up" else {}
             self._send(word, hits, report)
             if pressed and report.button == 0:
@@ -262,21 +267,39 @@ class Delivery:
             self._call(word, thing, KeyEvent(type=report.word, current_target=thing, key=report.key, **_modifiers(report)))
 
     def _come_and_go(self, hits: list[_Hit], report: _Report) -> None:
-        """Tells what the pointer left, from the inside out, and then what it came over, from the outside in."""
+        """Tells what the pointer left, from the inside out, and then what it came over, from the outside in.
+
+        Of several that lie over each other the nearest is told last that the
+        pointer came over it, and first that it left.
+        """
         self._seen = False
         before, self._over = self._over, {}
         met: dict[tuple[Any, int | None], _Hit] = {}
-        for hit in hits:
-            for index, thing in enumerate(hit.path):
-                over = thing, None if index else hit.instance
-                if over not in met:
-                    met[over], self._over[over] = hit, hit.path[index:]
-        for over, path in before.items():
+        for hit in reversed(hits):
+            for index in reversed(range(len(hit.path))):
+                over = hit.path[index], None if index else hit.instance
+                # What holds several is met where the nearest of them is.
+                met[over], self._over[over] = hit, hit.path[index:]
+        self._look()
+        for over, path in reversed(before.items()):
             if over not in met and _stand(path):
                 self._tell("on_pointer_leave", over, None, report)
-        for over in reversed(met):
+        for over, hit in met.items():
             if over not in before:
-                self._tell("on_pointer_enter", over, met[over].met, report)
+                self._tell("on_pointer_enter", over, hit.met, report)
+
+    def _look(self) -> None:
+        """Has ``:hover`` hold for the elements the pointer is over, and ``:active`` for those the main button is pressed on."""
+        held: dict[Element, set[str]] = {}
+        for state, things in (("hover", (thing for thing, _ in self._over)), ("active", self._pressed.get(0, ()))):
+            for thing in things:
+                if isinstance(thing, Element) and thing._placed is not None:
+                    held.setdefault(thing, set()).add(state)
+        before, self._shown = self._shown, {thing: frozenset(states) for thing, states in held.items()}
+        for thing in {**before, **self._shown}:
+            states = self._shown.get(thing, frozenset())
+            if states != before.get(thing, frozenset()):
+                self._context.tree._put_in_state(thing, states)
 
     def _tell(self, word: str, over: tuple[Any, int | None], met: Intersection | None, report: _Report) -> None:
         """Tells one thing alone that the pointer came over it or left it."""
@@ -357,8 +380,10 @@ class Delivery:
             self._problems.append(problem)
         for button, things in self._pressed.items():
             self._pressed[button] = _standing(things)
+        self._over = {over: path for over, path in self._over.items() if _stand(path)}
         if self._kept and not _stand(self._kept):
             self.let_go()
+        self._look()
 
     def _met(self, report: _Report) -> list[_Hit]:
         """What is under the pointer, the nearest first, each thing that holds none nearer with all that holds it."""
@@ -375,6 +400,8 @@ class Delivery:
                     path = tuple(_outward(thing._placed))
                     placed = thing._placed
                     found = [_Hit((*within, *path), met) for within, met in placed.element.kind._met(placed, report.x, report.y)]
+                    if not found and placed.inherited.get("pointer_events") == "none":
+                        continue
                     hits += found or [_Hit(path, None)]
                     holding.update(path)
         except Exception as problem:

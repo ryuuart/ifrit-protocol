@@ -104,7 +104,8 @@ class Kind:
         """What it shows that is no element and is seen at a point of the page, the nearest first.
 
         Each is a thing with those round it, inside first, as far as the
-        element, and where it was met.
+        element, and where it was met. One that ``pointer_events`` has passed
+        over is not among them.
         """
         return ()
 

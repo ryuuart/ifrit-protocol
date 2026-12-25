@@ -68,7 +68,7 @@ def test_what_makes_an_element_says_the_handlers_among_its_keywords():
     for gathers in (keywords.BoxKeywords, keywords.TextKeywords, keywords.ImageKeywords):
         assert NAMES <= typing.get_type_hints(gathers).keys()
     for make in (cuboid, sphere, group, instances):
-        assert make.__annotations__["hears"] == "Unpack[Handlers]"
+        assert make.__annotations__["hears"] == "Unpack[PointerKeywords]"
 
 
 @pytest.mark.parametrize("make", [box, SPACE["body"]], ids=["box", "body"])

@@ -37,7 +37,7 @@ _NORMAL = ("background_blend_mode", "mix_blend_mode", "line_height", "font_style
 _AUTO = ("font_kerning", "font_optical_sizing", "font_smooth", "hyphenate_character", "hyphenate_limit_chars",
          "text_decoration_thickness", "text_decoration_skip_ink", "text_underline_offset", "text_underline_position",
          "ruby_overhang", "align_self", "justify_self", "text_align_last", "text_justify",
-         "grid_auto_columns", "grid_auto_rows", "grid_row", "grid_column", "image_rendering", "line_break",
+         "grid_auto_columns", "grid_auto_rows", "grid_row", "grid_column", "image_rendering", "line_break", "pointer_events",
          *covering.SIDES["grid_row"], *covering.SIDES["grid_column"])
 
 _INITIAL: dict[str, Any] = {

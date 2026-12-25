@@ -57,6 +57,7 @@ _MEASURED = frozenset({"bounds", "shape", "place", "parent"})
 # state several.
 _JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
            | shorthand.JOINED | border.OUTLINE)
+_NO_STATES: frozenset[str] = frozenset()
 # Where functions run that are called once the thing may stand, and that may just have written what brings it.
 _RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 # What stands where nothing is stated.
@@ -100,7 +101,7 @@ class Thing(Element):
         circle.on_click = lambda: count.set(count() + 1)
     """
 
-    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "__weakref__")
+    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "_states", "__weakref__")
 
     #: What it states, as the element a tree mounts, without what was assigned since.
     _element: Element
@@ -524,6 +525,8 @@ def _stand(thing: Thing, element: Element) -> Element:
     thing._element, thing._written, thing._placed, thing._last, thing._given = element, {}, None, None, False
     #: Each handler it was given, by its word.
     thing._hears = element._hears
+    #: Of ``"hover"`` and ``"active"``, those that hold for it.
+    thing._states = _NO_STATES
     return thing
 
 

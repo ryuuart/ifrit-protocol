@@ -111,8 +111,14 @@ class _Scene(Kind):
         return element.content.children
 
     def _met(self, placed: Placed, x: float, y: float) -> list[tuple[tuple[Any, ...], Intersection]]:
-        return [(tuple(each.thing for each in met.body._place.outward()), met)
-                for met in raycast(placed._thing, x, y)]
+        found = []
+        for met in raycast(placed._thing, x, y):
+            path = tuple(each.thing for each in met.body._place.outward())
+            passed = next((said for each in path if (said := each._passed_over()) is not None),
+                          placed.inherited.get("pointer_events"))
+            if passed != "none":
+                found.append((path, met))
+        return found
 
     def _stand_in(self, placed: Placed) -> list[Any]:
         return [each.thing for each in placed.element.content.every()]

@@ -615,6 +615,37 @@ def cubes() -> Element:
 - **A light and a camera hear nothing**, and a page that a body wears is not
   reached through the body: the body is what hears.
 
+**A look that follows the pointer needs no handler.** In a stylesheet `:hover` holds
+for what the pointer is over and `:active` for what the main button is held down on,
+and a `transition` goes from one look to the other:
+
+```python
+from sigil import sketch
+from sigil.elements import Element, box, rule, text
+
+SHEET = [
+    rule(".button", padding=12, background="#e4002b", color="white", transition="background 0.2s"),
+    rule(".button:hover", background="#ff5a4e"),
+    rule(".button:active", background="#141410"),
+]
+
+@sketch(size=(640, 360))
+def page() -> Element:
+    return box(text("Press", classes="button"), stylesheet=SHEET, padding=40, align_items="start")
+```
+
+They hold for exactly the things that would hear the coming of the pointer and the
+press, so what is lit and what answers are never two things. That is wider than the web's
+`:hover` where things lie over each other: there the front one alone has it with what
+holds it, and here what is behind has it too. Ending an event ends no `:hover`.
+
+**`pointer_events="none"` has the pointer pass over a thing** and all in it, as if it
+were not there, so what is behind it is met: a grain laid over a page, a label over a
+scene. One inside that says `pointer_events="auto"` is met all the same, and what
+holds it hears that. It is CSS's word, taken by an element, a rule, a body and a group,
+and may follow a signal. What is asked is no event: `elements_from_point` and
+`scene.raycast` go on answering such a thing.
+
 | When | What runs |
 | --- | --- |
 | something happens | nothing yet: it waits for the next frame |
@@ -1871,8 +1902,8 @@ Keyword arguments are declarations, of three groups:
   that states none has the value of the element it is in. The lines of a
   `text_decoration` are drawn with all the text in the element that states
   them instead, in its colour, whatever an element in it states, as for a span. So is
-  `image_rendering`, how the pixels of images are shown, and `variables`,
-  below.
+  `image_rendering`, how the pixels of images are shown, `pointer_events`, whether
+  the pointer passes over it, and `variables`, below.
 
 What an element declares stays as it was given. A list is held as a
 tuple, and a dictionary, any other mapping and a `sigil.Path` as a copy,
@@ -1994,9 +2025,12 @@ tree.render(box(text("Signal", classes="title"),
 
 A selector is a comma list of compounds, and a compound is a kind's name
 (`text`, `box`, `row`, `grid`, `image`, `canvas`, or a sketch's own kind
-by its `name`) or `*`, any number of `.name`, and `:root`. `:root` is
+by its `name`) or `*`, any number of `.name`, and `:root`, `:hover` and
+`:active`. `:root` is
 the element the stylesheet was given to; for a tree's stylesheet that is the
-surface, whose own declarations are the tree's keywords. Any other form
+surface, whose own declarations are the tree's keywords. `:hover` and `:active`
+hold for a thing of a sketch that is a function while the pointer is over it
+or pressed on it, as *What a thing hears* tells. Any other form
 (a combinator such as a space or `>`, another pseudo-class, an id, an
 attribute) is not matched, and is refused when the rule is written,
 saying which form it is.
@@ -2014,7 +2048,7 @@ them: with `padding=10` on an element a rule's `padding_left` says nothing,
 and `padding=None` in a stronger rule takes that back too. So do `margin`, `inset`, `gap`,
 `overflow`, `border_width` and the others that state several at once, and
 so does what `placed.set` states over what stood. Among matching rules the
-more specific wins (its classes and `:root` counted first, then its
+more specific wins (its classes, `:root`, `:hover` and `:active` counted first, then its
 kind; `*` weighs nothing; a comma list weighs the alternative that
 matched), then the rule of the stylesheet given nearer the element, then the
 later rule. Type a rule states is inherited as type written on the
@@ -6542,6 +6576,17 @@ with what is published on the machine now.
   not for a handler, whose error leaves the page as it was, as in Solid and
   React. The test is to be called
   `test_a_handler_that_raises_is_reported_and_leaves_the_boundary_round_it_as_it_was`.
+- A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
+  whose elements are values and hear nothing, and nothing is said. It was meant to be
+  refused there with what to write. A test should assert that the first picture of a
+  class whose `draw` returns `box(stylesheet=[rule(".a:hover", opacity=0)])` is refused
+  with the advice to write the sketch as a function. Until then ask
+  `self.context.tree.hit_test` in `update` and give the element a class.
+- `pointer_events` that a signal changes under a pointer that rests is not seen until
+  the next picture or the next event, since nothing that is painted changed. The thing
+  was meant to be left, or come over, in the next frame. A test should assert that
+  `passes.set("none")` on a thing under a resting pointer calls its
+  `on_pointer_leave` in that frame.
 - Two clicks are a double one by the sketch's clock, so while that is paused any
   two at one place are. They were meant to be told by the time of the wall. A
   test should assert that two clicks a second of the wall apart on a paused

@@ -641,11 +641,12 @@ def _spaced(words: str) -> str:
     return " ".join(words.split())
 
 
-def _matched(each: Placed | SceneThing) -> tuple[str, frozenset[str], bool]:
-    """What a selector is held against: the kind of one, its classes, and whether it is the root of a stylesheet."""
+def _matched(each: Placed | SceneThing) -> tuple[str, frozenset[str], bool, frozenset[str]]:
+    """What a selector is held against: the kind of one, its classes, whether it is a stylesheet's root, and its states."""
     if isinstance(each, SceneThing):
-        return each._called, frozenset(), False
-    return each.element.kind.name, each.element.classes, each.element.stylesheet is not None
+        return each._called, frozenset(), False, frozenset()
+    states = frozenset() if each._thing is None else each._thing._states
+    return each.element.kind.name, each.element.classes, each.element.stylesheet is not None, states
 
 
 def _key(each: Placed | SceneThing) -> Any:
@@ -653,7 +654,7 @@ def _key(each: Placed | SceneThing) -> Any:
 
 
 def _line(each: Placed | SceneThing) -> str:
-    kind, classes, _ = _matched(each)
+    kind, classes, *_ = _matched(each)
     said = [kind + "".join(f".{name}" for name in sorted(classes))]
     key, words = _key(each), _words(each)
     if key is not None:
