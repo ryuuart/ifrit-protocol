@@ -168,8 +168,8 @@ pub struct Counts {
     pub lights: u64,
     /// Meshes made or written.
     pub meshes: u64,
-    /// Materials made or written, each once however many bodies wear it. What
-    /// is made of one for the colours of places is not counted apart.
+    /// Materials made or written, each once however many bodies wear it, and
+    /// once more where some of them have colours of their own and some have not.
     pub painted: u64,
     /// Times how deep the scene is was worked out, which goes through every
     /// body.

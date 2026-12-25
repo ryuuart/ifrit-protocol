@@ -14,6 +14,9 @@ import bevy_pbr::render::{
 };
 import package::world::lit;
 
+@if(COLORED)
+import package::world::colored;
+
 @if(SHEEN)
 import package::world::sheen;
 
@@ -81,6 +84,8 @@ fn seen_aside(V: vec3<f32>, N: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var surface = pbr_input_from_standard_material(in, is_front);
+    @if(COLORED)
+    surface.material.base_color *= colored::color_of(in.instance_index);
     let across = cross(dpdx(in.world_position.xyz), dpdy(in.world_position.xyz));
     let side = across * sign(dot(across, surface.V));
     surface.material.base_color = alpha_discard(

@@ -29,11 +29,19 @@ const LAYERS: usize = 4;
 /// and let go with it.
 pub(super) type Standing = SecondaryMap<NodeId, Stands>;
 
-/// What the materials of the scene a world shows are to the renderer, each one
-/// asset however many bodies wear it. One is made when a body first wears it,
-/// written when it becomes another, and let go with the material, or when it
+/// What the materials of the scene a world shows are to the renderer. They are
+/// written when one becomes another, and let go with the material, or when it
 /// becomes another that no body wears.
-pub(super) type Painted = SecondaryMap<MaterialId, Handle<Finish>>;
+pub(super) type Painted = SecondaryMap<MaterialId, Coats>;
+
+/// A material as two assets of the renderer's however many bodies wear it, each
+/// made when a body first does: one for bodies in its own colour, and one for
+/// those that have a colour of their own at each place.
+#[derive(Default)]
+pub(super) struct Coats {
+    plain: Option<Handle<Finish>>,
+    colored: Option<Handle<Finish>>,
+}
 
 pub(super) struct Stands {
     entity: Entity,
@@ -44,7 +52,7 @@ pub(super) struct Stands {
 
 struct Dress {
     mesh: Worn,
-    /// The one asset of its material, which others may wear too.
+    /// The asset of its material, which others may wear too.
     material: Handle<Finish>,
     /// The bodies it is drawn as, where it is drawn at many places.
     bodies: Option<Bodies>,
@@ -180,10 +188,13 @@ impl World {
         for (id, worn) in others {
             if !worn {
                 let _ = self.painted.remove(*id);
-            } else if let Some(handle) = self.painted.get(*id) {
-                self.counts.painted += 1;
-                let made = build_material(kept.material(*id), &self.textures);
-                let _ = self.apps.main.world_mut().resource_mut::<Assets<Finish>>().insert(handle.id(), made);
+            } else if let Some(Coats { plain, colored }) = self.painted.get(*id) {
+                for (coat, colored) in [(plain, false), (colored, true)] {
+                    let Some(handle) = coat else { continue };
+                    self.counts.painted += 1;
+                    let made = build_material(kept.material(*id), &self.textures, colored);
+                    let _ = self.apps.main.world_mut().resource_mut::<Assets<Finish>>().insert(handle.id(), made);
+                }
             }
         }
     }
@@ -229,16 +240,18 @@ impl World {
     fn stand_body(&mut self, id: NodeId, body: &Body, of: &Material, transform: Transform, changed: Changed) {
         let Self { apps, standing, painted, meshes, textures, counts, .. } = self;
         let world = apps.main.world_mut();
-        let material = match painted.get(body.material) {
-            Some(handle) => handle.clone(),
-            None => {
-                counts.painted += 1;
-                let handle = world.resource_mut::<Assets<Finish>>().add(build_material(of, textures));
-                let _ = painted.insert(body.material, handle.clone());
-                handle
-            }
-        };
-        let repainted = changed.intersects(Changed::NEW | Changed::MATERIAL);
+        let colored = body.instances.as_ref().is_some_and(|instances| instances.colors().is_some());
+        if !painted.contains_key(body.material) {
+            let _ = painted.insert(body.material, Coats::default());
+        }
+        let coats = &mut painted[body.material];
+        let coat = if colored { &mut coats.colored } else { &mut coats.plain };
+        let material = coat.get_or_insert_with(|| {
+            counts.painted += 1;
+            world.resource_mut::<Assets<Finish>>().add(build_material(of, textures, colored))
+        });
+        let material = material.clone();
+        let mut repainted = changed.intersects(Changed::NEW | Changed::MATERIAL);
 
         let (stood, mut dress) = match standing.remove(id) {
             Some(Stands { entity, dress: Some(dress) }) => (Some(entity), dress),
@@ -261,12 +274,13 @@ impl World {
                     }
                 }
             }
-            if dress.material != material {
-                if dress.bodies.is_none() {
-                    world.entity_mut(entity).insert(MeshMaterial3d(material.clone()));
-                }
-                dress.material = material;
+        }
+        if dress.material != material {
+            if let Some(entity) = stood.filter(|_| dress.bodies.is_none()) {
+                world.entity_mut(entity).insert(MeshMaterial3d(material.clone()));
             }
+            dress.material = material;
+            repainted = true;
         }
 
         // A body drawn at many places has none of its own, so one that comes
@@ -305,7 +319,6 @@ impl World {
                     mesh: &dress.mesh.handle,
                     material: &dress.material,
                     made_of: of,
-                    textures,
                 };
                 if repainted {
                     bodies.repaint(world, &within);

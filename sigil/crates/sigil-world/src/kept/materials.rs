@@ -129,23 +129,16 @@ impl KeptScene {
         }
     }
 
-    /// Notes that a material became another, and with it those of its wearers
-    /// that have something of their own by it: all of them where it `asks_other`
-    /// of a body than it did, and else those with a colour of their own at each
-    /// place, since each colour is a material made after this one.
+    /// Notes that a material became another, and with it all that wear it where
+    /// it `asks_other` of a body than it did.
     pub(super) fn note_paint(&mut self, id: MaterialId, asks_other: bool) {
         let paint = &mut self.materials[id];
         if !std::mem::replace(&mut paint.changed, true) {
             self.changes.painted(id);
         }
-        let colored = |id: &NodeId| {
-            let instances = self.nodes[*id].body().and_then(|body| body.instances.as_ref());
-            instances.is_some_and(|instances| instances.colors().is_some())
-        };
-        let own: Vec<NodeId> = paint.wearers.iter().copied().filter(|id| asks_other || colored(id)).collect();
-        for body in own {
-            self.note(body, Changed::MATERIAL);
-            if asks_other {
+        if asks_other {
+            for body in paint.wearers.iter().copied().collect::<Vec<NodeId>>() {
+                self.note(body, Changed::MATERIAL);
                 self.note_sheer(body);
             }
         }

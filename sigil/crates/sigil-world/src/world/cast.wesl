@@ -10,6 +10,47 @@ import bevy_pbr::{
     render::{mesh_view_bindings::view, pbr_prepass_functions::prepass_sample_color_and_alpha_discard},
 };
 
+@if(COLORED && MAY_DISCARD)
+import bevy_pbr::render::{
+    mesh_bindings::mesh, pbr_bindings, pbr_prepass_functions::prepass_alpha_discard,
+    pbr_types::STANDARD_MATERIAL_FLAGS_BASE_COLOR_TEXTURE_BIT,
+};
+@if(COLORED && MAY_DISCARD)
+import package::world::colored;
+@if(COLORED && MAY_DISCARD && BINDLESS)
+import bevy_pbr::render::pbr_bindings::material_indices;
+@if(COLORED && MAY_DISCARD && BINDLESS)
+import bevy_render::bindless::{bindless_samplers_filtering, bindless_textures_2d};
+
+/// Leaves out what is not there of a body in a colour of its own. The
+/// renderer's function for this starts from the colour of the material and ends
+/// with the choice, so what stands between, the texture, is read here.
+@if(COLORED && MAY_DISCARD)
+fn leave_out(in: VertexOutput) {
+@if(BINDLESS)
+    let slot = mesh[in.instance_index].material_and_lightmap_bind_group_slot & 0xffffu;
+@if(BINDLESS)
+    let material = pbr_bindings::material_array[material_indices[slot].material];
+@if(!BINDLESS)
+    let material = pbr_bindings::material;
+    var color = colored::color_of(in.instance_index);
+@if(VERTEX_UVS) {
+    if (material.flags & STANDARD_MATERIAL_FLAGS_BASE_COLOR_TEXTURE_BIT) != 0u {
+        let uv = (material.uv_transform * vec3(in.uv, 1.0)).xy;
+@if(BINDLESS)
+        color *= textureSampleBias(
+            bindless_textures_2d[material_indices[slot].base_color_texture],
+            bindless_samplers_filtering[material_indices[slot].base_color_sampler],
+            uv,
+            view.mip_bias,
+        );
+@if(!BINDLESS)
+        color *= textureSampleBias(pbr_bindings::base_color_texture, pbr_bindings::base_color_sampler, uv, view.mip_bias);
+    }
+}
+    prepass_alpha_discard(material.flags, material.alpha_cutoff, color);
+}
+
 @fragment
 fn fragment(in: VertexOutput) {
     let projection = view.clip_from_view;
@@ -22,5 +63,8 @@ fn fragment(in: VertexOutput) {
             discard;
         }
     }
+@if(COLORED && MAY_DISCARD)
+    leave_out(in);
+@else
     prepass_sample_color_and_alpha_discard(in);
 }

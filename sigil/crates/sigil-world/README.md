@@ -25,8 +25,9 @@ torus, or `Triangles` given point by point), a `Material` and a placement.
 `Mesh::triangles` makes the last of lists and checks them, and has each point
 face the way its triangles do where it is given no normals. An object with
 `Instances` is its one body at each of many `Place`s inside its own placement,
-each in a colour of its own where it is given colours: the bodies share a mesh, and those of one colour a material,
-so the renderer draws them together. A mesh of triangles holds its lists
+each in a colour of its own where it is given colours: the bodies share a mesh
+and a material whatever their colours, so the renderer draws them together, and
+a colour that changes makes no material. A mesh of triangles holds its lists
 shared, so a scene described again with the same lists is copied and
 compared without reading them, and a mesh that stays the same costs a render
 nothing however many points it has. A material names the pixels it wears,
@@ -321,7 +322,7 @@ renders, so of several worlds on a device the one at fault is refused.
 - Every surface that is lit is drawn with this crate's shader,
   `world/finish.wesl`: Bevy's stages in Bevy's order, with a sheen and with
   what is seen through a surface added where a material asks for them. An unlit
-  surface keeps Bevy's shader.
+  surface keeps Bevy's shader, but for bodies in colours of their own.
 - Bevy lights a surface in one function that cannot be asked for a part of
   what it does, nor handed a shadow. `world/lit.wesl` goes through the lights
   in its place, each of them once, with the functions Bevy has for each part:
@@ -388,9 +389,15 @@ renders, so of several worlds on a device the one at fault is refused.
   to go on changing, and has a mesh of its own that is written in place.
 - A material is one asset of the renderer's, made when a body first wears it and
   written in place (`world/stand.rs`), so all that wear it follow with nothing
-  written to them; only those whose mesh, shadows or turn it has a say in, or
-  that have colours of their own, are gone over. An object of a described scene
-  has one to itself.
+  written to them; only those whose mesh, shadows or turn it has a say in are
+  gone over. An object of a described scene has one to itself.
+- A colour a body has of its own at its place is Bevy's `MeshTag`, a number for
+  each entity that the renderer hands the shader and has no use for itself, and
+  the material such bodies wear is a second asset whose colour is white. What
+  Bevy's shaders make of a surface is multiplied by it, in `world/finish.wesl`
+  where the surface is lit, in `world/unlit.wesl` where it is not, and in
+  `world/cast.wesl` for what a light's shadow map is told of a body that is cut
+  out or seen through.
 - How deep the scene is goes by where its bodies are in the world, so it is
   worked out in Bevy's own schedule, after they are placed and before the
   shadows and the lights are laid out (`world/shadows.rs`). It is worked out
