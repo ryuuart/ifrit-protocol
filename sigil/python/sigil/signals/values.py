@@ -162,6 +162,11 @@ class _Unfollowed(dict[_Source, int]):
 _reads: dict[_Source, int] | None = None
 
 
+def _is_followed() -> bool:
+    """Whether what reads now is run again as what it reads is another: not where that is asked for by :func:`untrack`."""
+    return _reads is not None and not isinstance(_reads, _Unfollowed)
+
+
 def _same(before: object, after: object) -> bool:
     """Whether a value is no change from the one before it."""
     if before is after:
@@ -1021,7 +1026,9 @@ def untrack(function: Callable[[], Answer]) -> Answer:
     The computed here runs again for ``count`` alone, and what ``price()``
     comes to then is what its signals hold at that moment. In the body of a
     component it says that what is read is meant to be read once, and
-    nothing is warned of. The function runs at once and once.
+    nothing is warned of, and so it says in a computed or a drawing of a thing
+    that is asked where it is, ``untrack(lambda: card.bounds)``. The function
+    runs at once and once.
     """
     global _reads
     if not callable(function):

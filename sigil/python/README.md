@@ -352,7 +352,8 @@ large as that is now.
 runs in every picture. A computed and the drawing of a `canvas` are run again as a
 signal they read is another, and a thing that moves is none, so one that asks there
 says nothing of where the thing goes next: that is warned of, once for each line,
-and `use_bounds` is what to write.
+and `use_bounds` is what to write. Where the answer of that moment is meant,
+`untrack(lambda: card.bounds)` says so, as it does of a signal.
 
 **What is to follow a thing asks for it once,** in the body. `at = use_bounds(card)`
 is a live value, the thing's `bounds` whenever `at()` is read, and it goes wherever

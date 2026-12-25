@@ -10,7 +10,7 @@ import pytest
 from sigil import Path, Session, on_cleanup, paths, sketch, use_frame
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Kind, Place, Stylesheet, Tree, box, canvas, image, measuring, rule, text
-from sigil.signals import computed, each, signal, when
+from sigil.signals import computed, each, signal, untrack, when
 from sigil.testing import mount
 
 SIZE = (200, 120)
@@ -521,6 +521,33 @@ def test_a_place_asked_where_only_signals_are_followed_is_warned_of_once_with_wh
     assert len(said) == 2 and all("not as the thing is moved: ask in the body for at = use_bounds(thing) and read at() here" in each for each in said)
     assert sorted(each.split(" of ")[0] for each in said) == ["'bounds'", "'shape'"]
     assert all(each.filename == __file__ for each in warned)
+
+
+def test_a_place_asked_by_untrack_is_the_answer_of_that_moment_and_is_not_warned_of():
+    count, said = signal(1), []
+
+    def body():
+        dot = box(width=10, height=10)
+
+        def wide():
+            # Before the first picture it stands nowhere.
+            return untrack(lambda: dot.bounds.width) if count() > 1 else 0
+
+        def step(graphics, placed):
+            untrack(lambda: said.append(dot.bounds.width))
+
+        @use_frame
+        def grow(frame):
+            dot.width += 1
+        return box(dot, text(computed(wide)), canvas(lambda pen: pen.rect(0, 0, wide(), 5), height=20), box(paint=[step]))
+
+    with mount(body, size=SIZE, fps=10) as page:
+        page.advance()
+        count.set(2)
+        page.advance()
+        assert page.warnings == [] and page.words() == "13.0" and said[-1] == 13
+        page.advance()
+        assert page.words() == "13.0" and said[-1] == 14
 
 
 # -- what it costs ------------------------------------------------------------------

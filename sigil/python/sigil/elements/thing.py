@@ -407,9 +407,9 @@ class Thing(Element):
         It is where it is on its way out too, unless it stands in another place already. ``name`` is what is asked of it.
         """
         place = owners._place
-        if (place is owners.COMPUTED or place is owners.DRAWING) and values._reads is not None:
+        if (place is owners.COMPUTED or place is owners.DRAWING) and values._is_followed():
             # What runs again as a signal is another does not as this is. A step of paint, which notes nothing, runs in
-            # every picture.
+            # every picture, and what is asked by untrack is meant to be asked for that moment.
             owners.warn_here(lambda: f"'{name}' of {self!r} is asked {place.where}, and not again as the thing is another: "
                              "ask in a function under @use_frame, and hand the answer on by a signal" if name in _OF_LOOKS else
                              f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: "
