@@ -422,7 +422,11 @@ def joined():
   in the next frame. They are warned of once, each by its name and the line that asked
   for it.
 
-A class asks `self.context.tree.bounds(key)` in each frame in its place. The name is
+A class asks `self.context.tree.bounds(key)` in each frame in its place. In its
+`draw` a thing in the middle of a transition is where the last picture showed it,
+since the tree is told the time as it is painted:
+`self.context.tree.update(self.context.clock.time)` before asking has it be where this
+one will. The name is
 React's way of saying it, `use_` and what is given. What it does is what
 `createElementBounds` does for Solid, and not what `useBounds` of drei does, which
 fits a camera to what it holds. `sketches/wires_function.py` is boxes that move, turn

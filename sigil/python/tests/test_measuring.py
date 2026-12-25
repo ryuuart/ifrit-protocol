@@ -366,6 +366,31 @@ def test_every_answer_in_a_function_is_the_answer_once_that_frame_is_shown():
     assert len({answer[1][0].width for answer in asked}) > 8
 
 
+@pytest.mark.parametrize("told", [False, True])
+def test_a_class_is_answered_as_the_last_picture_had_a_transition_and_as_this_one_has_it_once_the_tree_is_told_the_time(told):
+    said = []
+
+    @sketch(size=(200, 60))
+    class Card:
+        def draw(self):
+            time, tree = self.context.clock.time, self.context.tree
+            if told:
+                tree.update(time)
+            there = tree.bounds("card")
+            said.append(there and round(there.x))
+            return box(box(key="card", position="absolute", left=100 if time >= 0.1 else 0, width=20, height=10,
+                           transition="left 1s linear"))
+
+    session = Session(Card)
+    session.start()
+    shown = []
+    for step in range(6):
+        session.frame(step / 10).render("cpu")
+        shown.append(round(session.context.tree.bounds("card").x))
+    assert shown == [0, 0, 10, 20, 30, 40]
+    assert said[1:] == (shown[1:] if told else shown[:-1])
+
+
 @pytest.mark.parametrize("asks", [False, True])
 def test_the_first_picture_of_a_thing_placed_under_a_transition_stays_as_it_is(asks):
     def body():
