@@ -579,7 +579,7 @@ world holds it and returns it.
 | `packing.py` | circles grown until they touch one another or the wall, which is any path |
 | `p5_hello.py` | a ball that drags a trail over a ground that is never cleared |
 | `p5_mixed_forms.py` | balls adrift on a noise field over a fading trail, with type and a card |
-| `p5_fractal_garden.py` | six trunks that fork seven times round one centre, breathing |
+| `p5_fractal_garden.py` | a night garden on dark water: six trunks that fork seven times round one seed head, breathing, each limb a bundle of threads, with blossoms that open as the ink's current passes, pollen and ripples |
 | `brush_dynamics.py` | one wave drawn four times, by the pressure, the tilt, the barrel turn and the speed of a stylus |
 | `crossing_rule.py` | a star of chords, three rings and a braided plaque, each woven by four rules of who passes over |
 | `text_on_path.py` | type on a ring, an arc and a spiral, each over its path pulled straight with a mark for every letter: placed by a share of the length, set off, flipped, stood along the radius and fitted; and a ladder of angles against the exact tangent, with the pixels that differ in red |
@@ -592,7 +592,7 @@ world holds it and returns it.
 | `annotated_margin.py` | numbers, notes, a rule and meters placed beside a text from the type as it was laid out |
 | `elastic_type.py` | two elastic moves run letter by letter and on the whole word, over plots of their keyframes |
 | `karaoke_wipe.py` | a sung line whose colour crosses letter by letter while a ball hops word by word |
-| `zellige.py` | three courses of glazed eight-fold tiling, each built from one contact angle and laid again every few seconds |
+| `zellige.py` | a dado of cut and glazed tile: three panels of woven eight-fold strapwork, each built from one contact angle that its frieze says and a drawing under it sets out, laid again piece by piece every few seconds |
 | `penrose_paving.py` | a Penrose paving cut generation by generation in limestone and slate, under a sun that crosses, with its matching rules over it |
 | `lantern_room.py` | pale bodies on a dark plinth under four coloured lanterns, a spot overhead and a faint sun |
 | `material_atlas.py` | one sheet of eight wedges cut into runs by position and by the JSON of two sprite tools, and a run that goes round past its end |
