@@ -175,6 +175,9 @@ class Body(_Placing, Object):
     _unsaid = {"mesh": None, "material": None, **_AT_REST, "instances": None}
     _fixed = {**_Placing._fixed, "instances": ": give instances() a computed of the places for them to change"}
 
+    #: Whether :func:`instances` took its shape and what it is made of, to draw at many places.
+    _drawn_at_many: bool = False
+
     if TYPE_CHECKING:
         mesh: Attribute[Mesh, Mesh | Readable[Any]]
         material: Attribute[MaterialThing, Worn]
@@ -182,6 +185,12 @@ class Body(_Placing, Object):
     def __init__(self, called: str, **given: Any) -> None:
         super().__init__(**given)
         self._called = called
+
+    def _may_change(self, name: str) -> None:
+        super()._may_change(name)
+        if self._drawn_at_many:
+            raise AttributeError(f"'{name}' of {self!r} is not assigned: it was given to instances(), and is seen nowhere "
+                                 f"itself. Assign it to what that answered, as in many.{name} = ...")
 
     def _read(self, name: str) -> Any:
         given = self._given[name] if name == "material" else self
@@ -358,7 +367,9 @@ def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rot
     What comes back is an object: ``replace()`` and :func:`group` move all
     of them as one. In the body of a component it is a :class:`Body`, which
     is moved as one too, and the arrays are followed where a signal or a
-    computed holds them.
+    computed holds them. The ``body`` made there for it is seen nowhere
+    itself: its material is that of what comes back, and nothing else is
+    assigned to it afterwards.
     """
     place = owners._place
     if place is not None:
@@ -372,12 +383,15 @@ def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rot
         raise ValueError("instances() says where each body is: "
                          "give it one with no position, rotation or scale of its own")
     arrays = (position, rotation, scale, color)
-    if not isinstance(body, Body):
-        return replace(body, instances=_places(*arrays), key=body.key if key is None else str(key))
-    body._held_by("instances(...)")
+    key = body.key if key is None else str(key)
+    if place is not owners.BODY:
+        return replace(body, instances=_places(*arrays), key=key)  # type: ignore[return-value]
     places = computed(lambda: _places(*_bound(arrays))) if is_following(arrays) else _places(*arrays)
-    return Body("instances", mesh=body._given["mesh"], material=body._given["material"], instances=places,
-                key=body.key if key is None else key)
+    if isinstance(body, Body):
+        body._held_by("instances(...)")
+        body._drawn_at_many = True
+    # The material is read of a body, so that the two have the one from here on.
+    return Body("instances", mesh=body.mesh, material=body.material, instances=places, key=key)
 
 
 def _places(position: Any, rotation: Any, scale: Any, color: Any) -> Instances:

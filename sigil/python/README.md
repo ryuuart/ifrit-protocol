@@ -4119,6 +4119,10 @@ def turning():
 - **A material given to several bodies is shared**, so one assignment is on all of
   them. One read of a body that was given none is that body's own, and so is one
   that was made at the top of the file, which stays a value there.
+- **Many of one body** are a body: `many = instances(sphere(0.1), places)` is
+  assigned to, `many.scale = 2`, and takes a computed for the places. The body it was
+  given is seen nowhere itself, so an assignment to that is refused, but for its
+  material, which is theirs: `dot.material.color` and `many.material.color` are one.
 - **What comes and goes** is what `each` and `when` answer, in the scene or in a
   group: `scene(each(names, ball), when(lit, lamp))`. A body stands in one place,
   and one a component made ends with that component. One made in the body that

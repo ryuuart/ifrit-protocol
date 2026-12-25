@@ -827,6 +827,42 @@ def test_one_body_at_many_places_moves_as_one_and_follows_the_arrays_it_is_given
         made["many"].instances = None
 
 
+@pytest.mark.parametrize("given", [None, "white"])
+def test_a_body_given_to_instances_shares_its_material_with_them_and_takes_no_other_assignment(needs_device, given):
+    made, places = {}, [(-1, 0, 0), (1, 0, 0)]
+
+    def page():
+        dot = made["dot"] = sphere(0.4, material=given and material(given), key="dot")
+        made["many"] = instances(dot, places)
+        return scene(made["many"], directional_light())
+
+    session = standing(page)
+    drawn(session)
+    made["dot"].material.color = "red"
+    assert alike(drawn(session), afresh(instances(sphere(0.4, material=material("red")), places), directional_light()))
+    for word, value in {"scale": 2, "position": (1, 0, 0), "material": material("blue")}.items():
+        with pytest.raises(AttributeError, match=rf"'{word}' of sphere.* given to instances\(\).* as in many\.{word} = "):
+            setattr(made["dot"], word, value)
+    with pytest.raises(AttributeError, match=r"as in many\.position\.x = "):
+        made["dot"].position.x = 1
+
+
+def test_instances_of_a_mesh_and_of_a_body_made_at_the_top_of_the_file_are_a_body_too(needs_device):
+    top, places = sphere(0.4, material=material("red")), [(-1, 0, 0), (1, 0, 0)]
+
+    def page():
+        page.one, page.two = instances(space.Mesh("sphere", (0.3,)), places), instances(top, places)
+        page.one.position.y = 1
+        page.two.material.color = "blue"
+        assert isinstance(page.one, Body) and isinstance(page.two, Body)
+        return scene(page.one, page.two, directional_light())
+
+    assert alike(drawn(standing(page)), afresh(
+        instances(sphere(0.3), places).replace(position=(0, 1, 0)),
+        instances(sphere(0.4, material=material("blue")), places), directional_light()))
+    assert top.material.color == "red"
+
+
 # -- a kept picture is a fresh one --------------------------------------------------
 
 
