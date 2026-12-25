@@ -7,8 +7,8 @@ wherever a computed does::
 
     tracks = signal(["Drums", "Bass"])
     box(
-        each(tracks, lambda name: text(name)),
-        when(computed(lambda: not tracks()), lambda: text("No tracks")),
+        each(tracks, lambda name: text(name), fallback=lambda: text("No tracks")),
+        when(is_recording, lambda: text("Recording")),
     )
 
 In the body of a component, as in a sketch that is a function, a component
@@ -39,6 +39,9 @@ __all__ = ["each", "when"]
 
 Item = TypeVar("Item")
 
+# What the row of a fallback is known by, where a list that has one is empty.
+_EMPTY = object()
+
 
 def _computed(function: Callable[[], Any], made: Made) -> Computed[Any]:
     answered = Computed(function)
@@ -48,16 +51,27 @@ def _computed(function: Callable[[], Any], made: Made) -> Computed[Any]:
 
 def each(
     # What has an order: of the collections a set alone cannot be gone through backwards.
-    items: Readable[Reversible[Item]] | Reversible[Item],
+    items: Readable[Reversible[Item] | None] | Reversible[Item] | None,
     component: Callable[[Item], object],
+    fallback: Callable[[], object] | None = None,
 ) -> Computed[list[Computed[Any]]]:
-    """``component(item)`` for every item of a collection, as a computed of a list of rows.
+    """``component(item)`` for every item of a collection, as a computed of a list of rows, or what ``fallback()`` answers where there is none.
 
     ``items`` is a signal or a computed that holds a collection, whose
     changes are followed, or the collection itself: a list, a tuple, a
     range, the keys, values or items of a dictionary. A dictionary gives its
-    keys. An iterator is refused, since it can be read only once, and a set,
-    which has no order, and a text, which is one item and not its letters.
+    keys, and ``None`` is a list with nothing in it, so that a signal may
+    hold it until a feed has answered. An iterator is refused, since it can
+    be read only once, and a set, which has no order, and a text, which is
+    one item and not its letters.
+
+    ``fallback`` is a component that is given nothing, and is there while the
+    list is empty::
+
+        each(tracks, track, fallback=lambda: text("No tracks"))
+
+    It runs each time the list comes to be empty, and at the start where it
+    is, and goes as the first row comes, as a row does whose item is gone.
 
     An item is known by itself, so no two may be equal, and what cannot be
     hashed is refused. Where what a row shows is replaced while the row is to
@@ -92,10 +106,22 @@ def each(
     if not isinstance(items, Readable):
         _check_items(items)
     _check_component("each", component, "one item")
+    if fallback is not None:
+        _check_component("each", fallback, "nothing", " for its fallback=")
     made = Made("each", items, component)
+
+    def known(given: object) -> tuple[tuple[Any, ...], Exception | None]:
+        listed, wrong = _known(given)
+        return ((_EMPTY,), None) if fallback is not None and not listed and wrong is None else (listed, wrong)
+
+    def row(item: Any) -> tuple[Made, Callable[[], object]]:
+        if item is _EMPTY:
+            assert fallback is not None, "a list with no fallback has the items that are in it and no other"
+            return Made("each", items, fallback, (None,), fallback=True), fallback
+        return made._replace(row=(item,)), partial(component, item)
+
     if place is owners.BODY:
-        rows = Rows(made, _known,
-                    lambda item: (made._replace(row=(item,)), partial(component, item)), (component,))
+        rows = Rows(made, known, row, (component,) if fallback is None else (component, fallback))
         return _computed(lambda: [*rows.children()], made)
     # The rows of the last run by their items. Taken in one step, once all of the next is known.
     present: dict[Any, Computed[Any]] = {}
@@ -107,23 +133,28 @@ def each(
     def listed() -> list[Computed[Any]]:
         nonlocal present
         returning: dict[Any, Computed[Any]] = {}
-        for row in list(before):
-            if row._made.shown:
-                returning.setdefault(row._made.row[0], row)
+        for shows in list(before):
+            if shows._made.shown:
+                returning.setdefault(_EMPTY if shows._made.fallback else shows._made.row[0], shows)
             else:
-                del before[row]
+                del before[shows]
+        keys, wrong = known(items)
+        if wrong is not None:
+            raise wrong
         found: dict[Any, Computed[Any]] = {}
-        for item in _listed(items):
-            row = present.get(item, returning.get(item))
-            found[item] = row if row is not None else _computed(partial(component, item),
-                                                                made._replace(row=(item,), shown=set()))
+        for item in keys:
+            shows = present.get(item, returning.get(item))
+            if shows is None:
+                said, function = row(item)
+                shows = _computed(function, said._replace(shown=set()))
+            found[item] = shows
         # An interruption in between leaves a row among both, and those of the last run are asked first.
-        for item, row in present.items():
-            if found.get(item) is not row and row._made.shown:
-                before[row] = None
+        for item, shows in present.items():
+            if found.get(item) is not shows and shows._made.shown:
+                before[shows] = None
         present = found
-        for row in found.values() if before else ():
-            before.pop(row, None)
+        for shows in found.values() if before else ():
+            before.pop(shows, None)
         return [*found.values()]
 
     return _computed(listed, made)
@@ -185,19 +216,13 @@ def when(condition: Readable[object], component: Callable[[], object],
     return _computed(shown, made)
 
 
-def _listed(items: object) -> tuple[Any, ...]:
-    """The items of a collection, or of what a signal or a computed holds, each of which can name a row."""
-    known, wrong = _known(items)
-    if wrong is not None:
-        raise wrong
-    return known
-
-
 def _known(items: object) -> tuple[tuple[Any, ...], Exception | None]:
     """The items of a collection, or of what a signal or a computed holds, that can name a row, and what is wrong with the others."""
     if isinstance(items, Readable):
         items = items()
         _check_items(items)
+    if items is None:
+        return (), None
     present: dict[Any, None] = {}
     wrong: Exception | None = None
     for item in items:  # type: ignore[attr-defined]
@@ -229,7 +254,7 @@ def _check_items(items: object) -> None:
         wrong = "give a list, such as [*items]"
     elif isinstance(items, Iterator):
         wrong = "it can be gone through only once: give a list, such as [*items]"
-    elif isinstance(items, Iterable):
+    elif items is None or isinstance(items, Iterable):
         return
     elif callable(items):
         wrong = "to have what it answers followed wrap it, computed(...)"

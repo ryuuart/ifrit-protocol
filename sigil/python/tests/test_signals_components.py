@@ -109,6 +109,8 @@ class Drawn:
     (lambda: each(b"Bass", row), r"give a list, such as \[\*items\]"),
     (lambda: each(7, row), "give a list, or a signal or a computed that holds one"),
     (lambda: each(["a"], Drawn()), "given one item.*give the function itself, without calling it"),
+    (lambda: each(["a"], row, fallback=Drawn()), "for its fallback=.*given nothing.*give the function itself"),
+    (each(signal(False), row), "give a list, or a signal or a computed that holds one"),
     (lambda: when(lambda: True, row), r"to have what it answers followed wrap it, computed\(\.\.\.\)"),
     (lambda: when(True, row), "write component\\(\\) if value else None"),
     (lambda: when(signal(True), Drawn()), "given nothing.*give the function itself, without calling it"),
@@ -151,6 +153,20 @@ def test_the_fallback_of_a_condition_runs_as_it_ceases_to_hold_and_at_the_start_
     level.set(3)
     level.set(0)
     assert panel()() == "none" and panel() is not shown and ran == ["none", "panel", "none"]
+
+
+def test_the_fallback_of_a_list_is_its_one_row_while_that_is_empty_and_runs_as_it_comes_to_be():
+    items, ran = signal(None), []
+    rows = each(items, lambda item: ran.append(item) or item, fallback=lambda: ran.append("none") or "nothing")
+    shown, = rows()
+    assert shown() == "nothing" and repr(shown).startswith("the fallback of each(Signal(None), ")
+    items.set([])
+    assert rows() == [shown] and values(rows) and ran == ["none"]
+    items.set(["a", None])
+    assert values(rows) == ["a", None] and ran == ["none", "a", None]
+    items.set([])
+    assert values(rows) == ["nothing"] and rows() != [shown] and ran == ["none", "a", None, "none"]
+    assert each(None, row)() == [] == each(signal(None), row)() == each([], row)()
 
 
 def test_a_condition_that_raises_brings_nothing_anew_once_it_holds_again():

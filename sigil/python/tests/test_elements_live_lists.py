@@ -169,6 +169,28 @@ def test_a_row_and_a_conditions_element_turn_back_when_they_return_while_leaving
         assert pixels(tree) == pixels(shown(box(bar())))
 
 
+def test_the_fallback_of_a_list_leaves_as_the_first_row_comes_and_turns_back_where_that_goes_meanwhile():
+    names, (nothing, ran) = signal([]), counted(lambda: bar(height=3, **MOVING))
+    for described in (lambda: each(names, lambda name: bar(), fallback=nothing),
+                      lambda: computed(lambda: each(names(), lambda name: bar(), fallback=nothing))):
+        names.set([])
+        tree = shown(box(described(), key="page"))
+        tree.update(0)
+        tree.update(2)
+        none, = tree.find("page").children
+        assert none.key is None
+        names.set(["a"])
+        tree.update(2)
+        tree.update(2.25)
+        assert none.leaving and none.own["opacity"] == 0.75 and tree.find("a")
+        names.set([])
+        tree.update(2.25)
+        assert tree.find("page").children == [none] and not none.leaving
+        tree.update(5)
+        assert pixels(tree) == pixels(shown(box(bar(height=3))))
+    assert len(ran) >= 2
+
+
 def test_an_element_without_a_key_that_a_plain_computed_answers_again_is_another():
     shows = signal(True)
     tree = shown(box(computed(lambda: bar(**MOVING) if shows() else None), key="page"))

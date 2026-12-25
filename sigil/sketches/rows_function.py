@@ -13,7 +13,7 @@ EDIT THESE FIRST
 
 from sigil import Frame, sketch, use_frame
 from sigil.elements import Element, box, row, rule, text, var
-from sigil.signals import computed, each, signal, when
+from sigil.signals import computed, each, signal
 
 HEIGHT = 48
 
@@ -69,7 +69,6 @@ def rows_function() -> Element:
 
     return box(
         text(computed(lambda: f"On watch: {len(names())}"), classes="title"),
-        box(each(names, star), when(computed(lambda: not names()), lambda: text("Nobody", classes="nobody")), position="relative",
-            flex_grow=1),
+        box(each(names, star, fallback=lambda: text("Nobody", classes="nobody")), position="relative", flex_grow=1),
         stylesheet=STYLESHEET,
     )

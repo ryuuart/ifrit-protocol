@@ -125,6 +125,7 @@ where a thing is seen: *What is to follow a thing*, below.
 | the top of the file | once, when it is opened, and once at each save |
 | the body | once, before the first frame, and once more at a save that edited what it ran |
 | the component given to `each` | once for each item, when that first appears in the list, and once more when the body it is in runs again; not where the list is put in another order |
+| the `fallback=` given to `each` | once each time the list comes to be empty, and at the start where it is |
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
@@ -580,7 +581,7 @@ further lists. `each` hands it the item:
 ```python
 from sigil import Frame, sketch, use_frame
 from sigil.elements import box, row, rule, text
-from sigil.signals import computed, each, signal, when
+from sigil.signals import each, signal
 
 FADES = rule(".fades", transition="opacity 400ms", starting_style=dict(opacity=0), ending_style=dict(opacity=0))
 
@@ -601,7 +602,7 @@ def watches():
 
         return row(mark, text(name), gap=16, classes="fades")
 
-    return box(each(names, star), when(computed(lambda: not names()), lambda: text("Nobody", classes="fades")),
+    return box(each(names, star, fallback=lambda: text("Nobody", classes="fades")),
                stylesheet=[FADES], background="#101820", color="#e6edf3", padding=40, gap=12)
 ```
 
@@ -618,6 +619,12 @@ def watches():
   run: its functions and its live values go on, and steps that passed meanwhile
   are not made up for. Once all of it has gone, what it gave to `on_cleanup` is
   called, that of the lists within it first.
+- **An empty list shows its `fallback=`,** a component that is given nothing. It is
+  a row like any other: its body runs once as the list comes to be empty, it leaves
+  as the first row comes, with its `ending_style` beside that, and what it gave to
+  `on_cleanup` is called once it has gone. A list that is emptied before then has
+  the same one back. `None` is an empty list, so a signal may hold it until a feed
+  has answered.
 - **What a row reads is there.** `flights()[number]` in a row of `each(flights,
   flight)` is never worked out for a number that is not in `flights` any more, and
   so it is with a list inside a row, one that comes back while it leaves too.
@@ -3612,16 +3619,16 @@ tells. What is said here is so there too, where it does not say otherwise:
 
 ```python
 from sigil.elements import Tree, box, row, rule, text
-from sigil.signals import computed, each, signal, when
+from sigil.signals import each, signal, when
 
 AWAY = dict(opacity=0, height=0)
 STYLESHEET = [rule(".track", height=40, transition="300ms ease-out", starting_style=AWAY, ending_style=AWAY)]
 
-tracks = signal(["Drums", "Bass"])
+tracks, is_recording = signal(["Drums", "Bass"]), signal(False)
 tree = Tree(480, 180, color="#e6edf3")
 tree.render(box(
-    each(tracks, lambda name: text(name, classes="track")),
-    when(computed(lambda: not tracks()), lambda: text("No tracks")),
+    each(tracks, lambda name: text(name, classes="track"), fallback=lambda: text("No tracks")),
+    when(is_recording, lambda: text("Recording")),
     stylesheet=STYLESHEET,
 ))
 drums = tree.find("Drums")
@@ -3634,8 +3641,9 @@ range, whose changes are followed, or such a collection itself. A dictionary giv
 its keys, and the signal that holds one is written another,
 `state.set({**state(), "Hat": 0.4})`. A signal that holds a view of one shows
 its dictionary as that is now, so of an alteration that keeps the length nothing is
-known. The component is handed the item as it is. An iterator is refused, since it
-can be read only once, and so is a set, which has no order, and a text, which is
+known. The component is handed the item as it is. While there is no item, the
+`fallback=` is there, and `None` is a list with none. An iterator is refused, since
+it can be read only once, and so is a set, which has no order, and a text, which is
 one item: `[*word]` is a list of its letters.
 
 **An item is what its row is known by,** so two equal ones are refused, and so is

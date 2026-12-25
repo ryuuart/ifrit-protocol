@@ -47,7 +47,7 @@ class Made(NamedTuple):
     row: tuple[Hashable] | None = None
     #: What each place says that shows the row, from when it shows it until all it shows of it has gone.
     shown: set[Hashable] | None = None
-    #: Whether it is what stands there while a condition does not hold.
+    #: Whether it is what stands there while a condition does not hold, or a list is empty.
     fallback: bool = False
     #: For a row whose component is run once a number of its own, since no other is ever that row.
     number: int | None = None
@@ -59,8 +59,8 @@ class Made(NamedTuple):
 
     def __repr__(self) -> str:
         # The key comes first, since a long text is cut short in its middle.
-        row = ("" if self.row is None else f"row {_brief.repr(self.row[0])} of " if self.function == "each"
-               else "the fallback of " if self.fallback else "the row of ")
+        row = ("" if self.row is None else "the fallback of " if self.fallback
+               else f"row {_brief.repr(self.row[0])} of " if self.function == "each" else "the row of ")
         return f"{row}{self.function}({_brief.repr(self.given)}, {called(self.component)})"
 
 

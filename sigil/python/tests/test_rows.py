@@ -509,6 +509,70 @@ def test_what_a_row_made_is_let_go_once_the_row_has_ended():
         assert made["a"]() is None and made["b"]() is not None
 
 
+# -- the list that is empty -------------------------------------------------------------------
+
+
+def nobody(told, **declared):
+    """A fallback that notes when its body runs, when its frame function does and when it ends."""
+    def fallback():
+        return noting(told, **declared)("nobody")
+    return fallback
+
+
+@pytest.mark.parametrize("empty", [[], None, {}, ()])
+def test_the_fallback_of_a_list_is_there_while_that_is_empty_and_its_body_runs_each_time_it_comes_to_be(empty):
+    names, told = signal(empty), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told))), **SMALL) as mounted:
+        assert told == [("made", "nobody"), ("nobody", 0, 0)] and mounted.find(key="nobody")
+        told.clear()
+        names.set(["a"])
+        mounted.advance()
+        assert told == [("made", "a"), ("a", 0.1, 0), ("ended", "nobody")] and not mounted.find_all(key="nobody")
+        told.clear()
+        names.set(["a", "b"])
+        mounted.advance()
+        assert not [what for what in told if what[1] == "nobody"]
+        names.set(empty)
+        told.clear()
+        mounted.advance()
+        assert told == [("made", "nobody"), ("nobody", 0.3, 0), ("ended", "a"), ("ended", "b")]
+
+
+def test_a_fallback_leaves_with_its_ending_style_beside_the_first_row_and_its_cleanup_runs_as_it_has_gone():
+    names, told = signal([]), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told, **LEAVING))), **SMALL) as mounted:
+        gone = mounted.find(key="nobody")
+        names.set(["a"])
+        mounted.advance(5)
+        assert mounted.find(key="a") and mounted.leaving() == [gone] and ("ended", "nobody") not in told
+        assert [what for what in told if what[0] == "nobody"] == [("nobody", 0, 0)]
+        mounted.advance(6)
+        assert told.count(("ended", "nobody")) == 1 and mounted.leaving() == []
+
+
+def test_a_list_emptied_while_its_fallback_still_leaves_has_the_same_one_back():
+    names, told = signal([]), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told, **LEAVING))), **SMALL) as mounted:
+        had = mounted.find(key="nobody")
+        names.set(["a"])
+        mounted.advance(3)
+        names.set([])
+        mounted.advance(12)
+        assert mounted.find(key="nobody") is had
+        assert told.count(("made", "nobody")) == 1 and ("ended", "nobody") not in told
+
+
+def test_a_list_that_is_refused_is_not_an_empty_one_and_brings_no_fallback():
+    names, told = signal(["a"]), []
+    with mount(lambda: box(each(names, noting(told), fallback=nobody(told))), **SMALL) as mounted:
+        for wrong in ([["a"]], 7):
+            names.set(wrong)
+            with pytest.raises(TypeError):
+                mounted.advance()
+        mounted.advance()
+        assert ("made", "nobody") not in told
+
+
 # -- a condition ------------------------------------------------------------------------------
 
 

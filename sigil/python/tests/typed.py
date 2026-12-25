@@ -285,6 +285,12 @@ assert_type(when(louder, lambda: text("Loud")), Computed[Computed[Any] | None])
 box(each(names, lambda name: text(name.upper())), each({"Red": 1}.items(), lambda item: text(item[0].upper(), item[1] + 1)))
 each(computed(lambda: range(3)), lambda index: box(width=index * 2))
 each(names, lambda name: text(name.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each(names, track, fallback=lambda: text("Nothing"))
+each(names, track, fallback=text("Nothing"))  # pyright: ignore[reportArgumentType]
+awaited: Signal[list[str] | None] = signal(None)
+each(awaited, track)
+each(awaited, lambda name: text(name.upper()))
+each(None, track)
 each({"Red": 1}, track)
 each({"Red": 1}.keys(), track)
 each({1: "Red"}.values(), track)
