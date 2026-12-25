@@ -4207,6 +4207,48 @@ has its value where the plot stands. It shrinks and grows with its box, and is 3
 nothing else decides its size. Where data leaves its domain it is drawn outside the axes
 unless `clip=True`.
 
+**A drawing to measure** is a plot whose units are its own. `view_box=(left, top,
+width, height)` takes the place of `x` and `y`, as SVG's `viewBox` does: y runs down,
+one unit is as long across as down, and what it names is as large as there is room
+for, in the middle of it. `path(outline)` draws a `sigil.Path` in those units,
+`dimension(length, start, end)` marks a length from one place to another, and every
+other layer is as it was: `label` sets words at a place, `dots` marks one, `rules`
+is a grid and `axis` numbers its edge:
+
+```python
+from sigil import Path, kit, shapes
+from sigil.plot import axis, dimension, dots, label, path, plot, rules
+
+plate = shapes.xywh(0, 0, 80, 50, corner_radius=14, corner_shape="bevel")
+
+plot(path(plate), view_box=(-10, -10, 100, 70))
+kit.well(plot(
+    rules(x=range(0, 81, 10), y=range(0, 51, 10), stroke=kit.PALETTE.rule),
+    axis("x", ticks=range(0, 81, 40), flush=True),
+    path(plate, fill=kit.PALETTE.background, stroke=kit.PALETTE.figure, stroke_width=3),
+    path(Path.line(0, 0, 80, 50), stroke=kit.PALETTE.ash, stroke_dasharray=(3, 3)),
+    dimension("80", (0, 0), (80, 0), offset=10),
+    dimension("14", (0, 0), (0, 14), anchor="left", offset=6, color=kit.PALETTE.warm, font_weight=700),
+    dots([(40, 25)], radius=4),
+    label("the middle", 40, 25, text_align="left", offset=(8, 0), background=kit.PALETTE.background, padding=(1, 4)),
+    view_box=(-12, -12, 104, 74),
+), height=260, place="stretch")
+```
+
+- The width of a line, its dashes, a radius and the size of type are units of the
+  page there too, so a small thing drawn large has no thicker an outline
+- `path` is a line, or filled where `fill=` is stated and drawn round only where
+  `stroke=` is too. It needs linear scales, and no `view_box`: in a plot of data its
+  points are values
+- `dimension` has its words over it, and at the right of one that is upright, or on
+  the side `anchor=` says, `"top"`, `"bottom"`, `"left"` or `"right"`. `offset=` stands
+  it that far off the two places to that side, clear of what it measures. Words along
+  a line that slants lie along it, and with `None` there are none. `color=` and any of
+  the text style are its own
+- What none of these draws is a function of the graphics and the field, where
+  `field.at(x, y)` is a place of the page. A plot of its own laid over a picture made
+  of elements (`position="absolute", inset=0`) marks that one
+
 Layers hold what they read and not the list they read it from, so a plot
 made each frame from the same data equals the last and is painted from
 its recording. Any function of a graphics and the field, which has `x`,

@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 
 import sigil
-from sigil import Graphics, render_cpu, scales, shapes
+from sigil import Graphics, Path as Outline, render_cpu, scales, shapes
 from sigil.elements import Tree, box, rule, var
-from sigil.plot import area, axis, bars, dots, label, line, paint, plot, rules
+from sigil.plot import area, axis, bars, dimension, dots, label, line, paint, path, plot, rules
 from sigil.signals import computed, signal
 
 
@@ -449,3 +449,101 @@ def test_an_axis_stands_off_the_plot_by_its_offset_and_ranges_its_words_at_the_s
 def test_words_that_ask_for_more_than_there_is_leave_the_data_a_share_of_the_plot():
     field = fields(axis("y", tick_format="a good many words of {}"), y=(0, 1), width=60)
     assert field.right - field.left == pytest.approx(0.2 * 60, abs=1)
+
+
+def drawn(*layers, width=100, height=100, **stated):
+    """A plot in red on black, as a function that answers how red a place of it is."""
+    graphics = Graphics(width, height)
+    graphics.clear("black")
+    graphics.fill("#ff0000")
+    paint(graphics, *layers, **stated)
+    image = render_cpu(graphics.finish(), width, height)
+    pixels = image.rgba8()
+    return lambda x, y: pixels[(y * width + x) * 4]
+
+
+def test_a_view_box_gives_a_plot_units_as_long_down_as_across_in_the_middle_of_the_room_there_is():
+    field = fields(view_box=(-10, 0, 40, 40))
+    assert (field.left, field.top, field.right, field.bottom) == (100, 0, 300, 200)
+    # y runs down, as in a drawing.
+    assert field.at(-10, 0) == (100, 0) and field.at(30, 40) == (300, 200) and field.at(0, 10) == (150, 50)
+    # Where words are beside it there is less room, and it is as even as before.
+    field = fields(axis("y"), view_box=(-10, 0, 40, 40))
+    assert field.right - field.left == pytest.approx(field.bottom - field.top)
+
+
+def test_a_plot_with_a_view_box_is_as_high_as_its_width_and_that_say():
+    tree = Tree(400, 300)
+    tree.render(box(plot(view_box=(0, 0, 40, 10), key="wide", width=200), plot(view_box=(0, 0, 10, 20), key="high", height=100),
+                    align_items="flex-start"))
+    assert [tree.bounds(key)[2:] for key in ("wide", "high")] == [(200, 50), (50, 100)]
+
+
+def test_a_view_box_that_is_none_is_refused_and_so_is_one_beside_a_scale():
+    for given, words in (((0, 0, 40), "a left, a top"), ("0 0 40 40", "a left, a top"), ((0, 0, 0, 40), "above 0")):
+        with pytest.raises(ValueError, match=words):
+            plot(view_box=given)
+    with pytest.raises(ValueError, match="not both"):
+        plot(view_box=(0, 0, 1, 1), x=(0, 1))
+
+
+def test_a_path_is_drawn_in_the_units_of_the_plot_and_its_line_in_those_of_the_page():
+    square = Outline.rect(1, 1, 8, 8)
+    red = drawn(path(square, stroke_width=4), view_box=(0, 0, 10, 10))
+    assert red(10, 50) == red(11, 50) == red(90, 50) == 255 and red(13, 50) == red(50, 50) == red(7, 50) == 0
+    # Filled, it has no line but the one it is told to have.
+    red = drawn(path(square, fill="#ff0000"), view_box=(0, 0, 10, 10))
+    assert red(50, 50) == red(11, 50) == 255 and red(9, 50) == 0
+    red = drawn(path(square, fill="#400000", stroke="#ff0000", stroke_width=4), view_box=(0, 0, 10, 10))
+    assert red(50, 50) == 64 and red(9, 50) == 255
+    # With no domain stated, a plot shows the whole of it.
+    assert fields(path(Outline.rect(0, 0, 40, 20))).x.domain == (0, 40)
+
+
+def test_a_path_is_refused_on_a_scale_that_would_bend_it_and_for_anything_that_is_none():
+    with pytest.raises(ValueError, match="linear scales"):
+        fields(path(Outline.rect(1, 1, 8, 8)), x=scales.log((1, 10)))
+    with pytest.raises(TypeError, match="takes a sigil.Path"):
+        path([(0, 0), (1, 1)])
+
+
+def test_a_dimension_lies_on_the_two_places_or_off_them_to_the_side_its_words_are_on():
+    def line_of(**stated):
+        """Whether there is a line at the places themselves, over them and under them."""
+        red = drawn(dimension(None, (2, 5), (8, 5), **stated), view_box=(0, 0, 10, 10))
+        return [any(red(50, y) > 120 for y in rows) for rows in (range(49, 52), range(38, 42), range(58, 62))]
+
+    assert line_of() == [True, False, False]
+    assert line_of(offset=10) == line_of(offset=10, anchor="top") == [False, True, False]
+    assert line_of(offset=10, anchor="bottom") == [False, False, True]
+    # Whichever end comes first, and with a tick across each.
+    for ends in (((2, 5), (8, 5)), ((8, 5), (2, 5))):
+        red = drawn(dimension(None, *ends), view_box=(0, 0, 10, 10))
+        assert red(20, 47) > 120 and red(79, 47) > 120 and red(50, 47) == 0
+
+
+def test_the_words_of_a_dimension_are_over_a_level_one_at_the_right_of_an_upright_one_or_where_they_are_told():
+    def written(ends, **stated):
+        red = drawn(dimension("88", *ends, **stated), view_box=(0, 0, 10, 10))
+        inked = [(x, y) for x in range(100) for y in range(100) if red(x, y) > 120]
+        across, down = [x for x, _ in inked if not 45 <= x <= 55], [y for _, y in inked if not 45 <= y <= 55]
+        return across, down
+
+    _, down = written(((4, 5), (6, 5)))
+    assert down and max(down) < 50
+    _, down = written(((4, 5), (6, 5)), anchor="bottom")
+    assert down and min(down) > 50
+    across, _ = written(((5, 4), (5, 6)))
+    assert across and min(across) > 50
+    across, _ = written(((5, 6), (5, 4)), anchor="left")
+    assert across and max(across) < 50
+    with pytest.raises(ValueError, match="'anchor' is one of"):
+        dimension("8", (0, 0), (1, 0), anchor="over")
+    with pytest.raises(ValueError, match="upright stand at the left or the right"):
+        written(((5, 4), (5, 6)), anchor="top")
+
+
+def test_a_drawing_made_again_is_equal_and_is_not_painted_again():
+    made = [plot(path(Outline.rect(0, 0, 8, 8), fill="red"), dimension("8", (0, 0), (8, 0), offset=4), view_box=(0, 0, 10, 10))
+            for _ in range(2)]
+    assert made[0] == made[1]

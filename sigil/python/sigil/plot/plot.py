@@ -12,6 +12,7 @@ from typing import Any, Unpack
 
 from sigil import scales
 from sigil import text as typesetting
+from sigil._checked import number
 from sigil._native import Path
 from sigil.elements import variable
 from sigil.elements.element import Element
@@ -36,17 +37,25 @@ class _Plot:
     x: Scale
     y: Scale
     clip: bool
+    #: How wide and how high it is in units of its own, one of which is as long across as down.
+    size: tuple[float, float] | None = None
 
     @staticmethod
-    def of(layers: Iterable, x: Any, y: Any, clip: bool) -> "_Plot":
-        layers = tuple(_opened(layers))
+    def of(layers: Iterable, x: Any, y: Any, clip: bool, view_box: Any) -> "_Plot":
+        layers, size = tuple(_opened(layers)), None
+        if view_box is not None:
+            if x is not None or y is not None:
+                raise ValueError("a plot has a 'view_box' or an 'x' and a 'y', not both")
+            left, top, *size = _seen(view_box)
+            # A scale of y begins at the foot, and a view box counts down from its top.
+            x, y = (left, left + size[0]), (top + size[1], top)
         stated = [layer for layer in layers if isinstance(layer, Layer)]
         x, y = None if x is None else _scale("x", x), None if y is None else _scale("y", y)
         x = _found("x", stated, x, y) if x is None else x
         # A function is read along x, and what it answers is among the values y runs over.
         layers = tuple(layer.over(x) if isinstance(layer, Layer) else layer for layer in layers)
         y = _found("y", [layer for layer in layers if isinstance(layer, Layer)], x, y) if y is None else y
-        return _Plot(layers, x, y, clip)
+        return _Plot(layers, x, y, clip, None if size is None else tuple(size))
 
     def paint(self, graphics, width: float, height: float, color: Any, set_text: Callable,
               variables: Mapping = variable.NONE) -> None:
@@ -72,8 +81,25 @@ class _Plot:
         top, bottom = _within(top, bottom, height)
         left, top = float(round(left)), float(round(top))
         right, bottom = float(round(width - right)), float(round(height - bottom))
+        if self.size is not None:
+            # As large as there is room for with one unit as long either way, in the middle of that room.
+            wide, high = self.size
+            unit = max(0.0, min((right - left) / wide, (bottom - top) / high))
+            across, down = (right - left - unit * wide) / 2, (bottom - top - unit * high) / 2
+            left, top, right, bottom = left + across, top + down, right - across, bottom - down
         return Field(self.x.replace(range=(left, right)), self.y.replace(range=(bottom, top)), left, top, right,
                      bottom, color, set_text, variables)
+
+
+def _seen(view_box: Any) -> tuple[float, float, float, float]:
+    """A view box as SVG has it: its left, its top, how wide it is and how high."""
+    given = tuple(view_box) if isinstance(view_box, Iterable) and not isinstance(view_box, str) else ()
+    if len(given) != 4:
+        raise ValueError(f"'view_box' is a left, a top, a width and a height, not {view_box!r}")
+    left, top, wide, high = (number("view_box", each) for each in given)
+    if wide <= 0 or high <= 0:
+        raise ValueError(f"'view_box' has a width and a height above 0, not {wide:g} and {high:g}")
+    return left, top, wide, high
 
 
 def _within(before: float, after: float, length: float) -> tuple[float, float]:
@@ -102,7 +128,7 @@ def _opened(layers: Iterable) -> Iterable:
         elif isinstance(layer, Iterable) and not isinstance(layer, (str, bytes, dict)):
             yield from _opened(layer)
         else:
-            raise TypeError(f"a plot's layer is one of axis, area, line, bars, dots, rules and label, or a function "
+            raise TypeError(f"a plot's layer is one of axis, area, line, bars, dots, rules, label, path and dimension, or a function "
                             f"of a graphics and the plot's field, not {layer!r}")
 
 
@@ -148,6 +174,13 @@ class _PlotKind(Kind):
         return {name: value for name, value in placed.inherited.items() if name in _TYPE}
 
     def measure(self, placed, known_width, known_height, width, height):
+        size = placed.element.content.size
+        if size is not None:
+            # One with units of its own keeps their proportion where only one of its sides is decided, or neither.
+            if known_width is None:
+                known_width = _WIDTH if known_height is None else known_height * size[0] / size[1]
+            if known_height is None:
+                known_height = known_width * size[1] / size[0]
         return (_WIDTH if known_width is None else known_width, _HEIGHT if known_height is None else known_height)
 
     def volatile(self, placed) -> bool:
@@ -177,12 +210,19 @@ _TYPE = frozenset(typesetting.STYLE) - {"color"}
 _PLOT = _PlotKind()
 
 
-def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False,
+def plot(*layers: Any, x: Any = None, y: Any = None, view_box: Any = None, clip: bool = False,
          **declared: Unpack[PieceKeywords]) -> Element:
     """An element that draws ``layers`` over one another, the first beneath, by an x and a y scale.
 
     Each of ``x`` and ``y`` is a scale or a domain, or is made from the
-    data where it is left out. ``clip`` cuts what is drawn of the data to
+    data where it is left out. ``view_box`` makes both, for a drawing in
+    units of its own: the left, the top, the width and the height of what is
+    seen, y running down and one unit as long across as down, as large as
+    there is room for and in the middle of it, as SVG's is::
+
+        plot(path(outline), dimension("40", (0, 0), (40, 0)), view_box=(-10, -10, 60, 60))
+
+    ``clip`` cuts what is drawn of the data to
     the room inside the axes; without it a mark at the edge is whole, and
     data past the end of a domain is drawn outside. A layer, or a list of
     them, a scale or a domain may be a signal or a computed, which the plot
@@ -190,10 +230,10 @@ def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False,
     """
     classes = declared.pop("classes", None)
     classes = "plot" if classes is None else f"plot {classes}" if isinstance(classes, str) else ("plot", *classes)
-    if any(isinstance(given, Readable) for given in (*layers, x, y)):
-        content = computed(lambda: _Plot.of(map(_now, layers), _now(x), _now(y), clip))
+    if any(isinstance(given, Readable) for given in (*layers, x, y, view_box)):
+        content = computed(lambda: _Plot.of(map(_now, layers), _now(x), _now(y), clip, _now(view_box)))
     else:
-        content = _Plot.of(layers, x, y, clip)
+        content = _Plot.of(layers, x, y, clip, view_box)
     return Element(_PLOT, content=content, classes=classes, **declared)
 
 
@@ -207,7 +247,7 @@ def _now(given: Any) -> Any:
     return given() if isinstance(given, Readable) else given
 
 
-def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = False,
+def paint(graphics, *layers: Any, x: Any = None, y: Any = None, view_box: Any = None, clip: bool = False,
           within: Sequence[float] | None = None) -> None:
     """Draws a plot on a graphics, in its fill and its type, over all of it or ``within`` a rectangle.
 
@@ -226,4 +266,4 @@ def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = Fal
                 kept[words, width] = _set(words, width, typed)
             return kept[words, width]
 
-        _Plot.of(layers, x, y, clip).paint(graphics, width, height, "#ffffff" if color is None else color, set_text)
+        _Plot.of(layers, x, y, clip, view_box).paint(graphics, width, height, "#ffffff" if color is None else color, set_text)
