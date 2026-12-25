@@ -10,7 +10,9 @@ stands over every side's.
 
 from __future__ import annotations
 
-__all__ = ["SIDES", "covered", "overlaid", "without"]
+from typing import Any
+
+__all__ = ["SIDES", "covered", "overlaid", "side", "without"]
 
 
 def _around(name: str) -> tuple[str, ...]:
@@ -36,6 +38,19 @@ SIDES: dict[str, tuple[str, ...]] = {
 def covered(name: str) -> tuple[str, ...]:
     """Every name whose place ``name`` takes in a weaker level: itself, and each side's where it states them all."""
     return (name, *SIDES.get(name, ()))
+
+
+def side(every: Any, index: int, sides: int) -> Any:
+    """What one side has of a value for all of them, which has one part for all, or as CSS shares them out."""
+    if isinstance(every, str):
+        every = every.split("/") if sides == 2 and "/" in every else every.split()
+        every = tuple(part.strip() for part in every)
+    if not isinstance(every, tuple) or not 1 <= len(every) <= sides:
+        return every
+    # The third side is as the first, and the fourth as the second, where they are not said.
+    while index >= len(every):
+        index = index - 2 if index >= 2 else 0
+    return every[index]
 
 
 def overlaid(under: dict, over: dict) -> dict:

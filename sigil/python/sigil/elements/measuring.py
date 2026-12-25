@@ -14,15 +14,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from sigil import _native, paths
+from sigil import _native, glyphs, paths
 from sigil.arrange import Rectangle
 from sigil.geometry import IDENTITY, Transform
+from sigil.text import TextLayout
 from . import outline as outlines
 from . import paint as painting
 from . import transform as transforming
 from .placed import Placed
 
-__all__ = ["bounds", "contains", "flattened", "from_point", "shape", "standing", "touch"]
+__all__ = ["bounds", "contains", "flattened", "from_point", "shape", "standing", "text_rects", "touch"]
 
 
 def standing(placed: Placed) -> Transform:
@@ -45,6 +46,18 @@ def bounds(placed: Placed) -> Rectangle:
     if not _displayed(placed):
         return Rectangle(0.0, 0.0, 0.0, 0.0)
     return _round(standing(placed), placed._place.width, placed._place.height)
+
+
+def text_rects(placed: Placed, layout: TextLayout, x: float, y: float, start: int, end: int) -> list[Rectangle]:
+    """The upright rectangles of the page round some characters of an element's text, one for each line they are on.
+
+    ``layout`` is the text as it is set, with its corner at ``(x, y)`` of the element's box.
+    """
+    if not _displayed(placed):
+        return []
+    whole = standing(placed)
+    return [_round(whole @ Transform.translate(x + each.x, y + each.y), each.width, each.height)
+            for each in glyphs._rects(layout, start, end)]
 
 
 def contains(placed: Placed, x: float, y: float) -> bool:

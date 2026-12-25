@@ -182,6 +182,8 @@ class Tree:
         # Whether a thing is mounted here as the value it is now, and goes on standing where it does, as in a tree that
         # only measures.
         self._borrows = False
+        # What the one box an element is measured in hands down to it, where that is what a standing element does.
+        self._handed: tuple | None = None
         # Whether a function that draws what an element shows is asked again only once something it read has changed,
         # as in the tree of a sketch that is a function, and not in every paint.
         self._follows_drawings = False
@@ -1291,6 +1293,8 @@ class Tree:
         """What an element passes down to the elements in it; for ``None``, what the root is stated under."""
         if placed is None:
             return (ROOT, None, self._rem)
+        if self._handed is not None and self._measures_in(placed):
+            return self._handed
         return (placed.inherited, placed._scope, self._rem)
 
     def _describe_children(self, placed: Placed, element: Element, level: int, first: bool) -> None:
@@ -1323,6 +1327,8 @@ class Tree:
         the stylesheets in force, its kind, its classes and whether it holds a
         stylesheet are the same, so it is not looked up again.
         """
+        if self._handed is not None and self._measures_in(placed):
+            return self._handed[1], stylesheets.UNMATCHED, self._ending(placed, element)
         outer = None if placed.parent is None else placed.parent._scope
         if element.stylesheet is None:
             if outer is None:
@@ -1892,14 +1898,7 @@ class Tree:
         come to. Nothing mounted is touched. Only a tree laid out in boxes
         measures: another layout places its elements by one another.
         """
-        if type(self.layout) is not BoxLayout:
-            raise TypeError(f"a tree measures an element under BoxLayout, not under {type(self.layout).__name__}, "
-                            f"which gives an element its size where it places it")
-        if self._measuring is None:
-            self._measuring = Tree(self.width, self.height, **self._declared)
-            self._measuring._borrows = True
-        alone = self._measuring
-        alone.resize(self.width, self.height)
+        alone = self._beside()
         # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
         # with everything a rule for every box may state taken back.
         alone.render(_box(element, stylesheet=_BARE, position="absolute", left=0, top=0, width=width))
@@ -1909,11 +1908,39 @@ class Tree:
         if len(measured) != 1:
             raise TypeError(f"a tree measures one element, not {element!r}")
         size = measured[0].place[2:4]
-        if element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
+        if alone._handed is not None or element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
             # Its size was asked for once, so nothing it follows is watched from here on; and a thing is another when it
             # is next measured, though it is the same one.
             alone.render(None)
         return size
+
+    def _measure_standing(self, placed: Placed, element: Element, width: float | None) -> tuple[float, float]:
+        """What :meth:`measure` answers of what stands at ``placed``, in what that is handed down where it stands."""
+        alone = self._beside()
+        if placed.settings.position in ("absolute", "fixed"):
+            # It keeps what is placed against it, and gives none of the room to where it stands.
+            element = element.replace(position="relative")
+        size, alone._size, alone._handed = alone._size, self._rem, self._context_of(placed.parent)
+        try:
+            return self.measure(element, width)
+        finally:
+            alone._size, alone._handed = size, None
+
+    def _beside(self) -> Tree:
+        """The tree an element is measured in, as large as this one, or a refusal where the layout is another than boxes."""
+        if type(self.layout) is not BoxLayout:
+            raise TypeError(f"a tree measures an element under BoxLayout, not under {type(self.layout).__name__}, "
+                            f"which gives an element its size where it places it")
+        if self._measuring is None:
+            self._measuring = Tree(self.width, self.height, **self._declared)
+            self._measuring._borrows = True
+        self._measuring.resize(self.width, self.height)
+        return self._measuring
+
+    @staticmethod
+    def _measures_in(placed: Placed) -> bool:
+        """Whether an element is the box another is measured in: the one in the root."""
+        return placed.parent is not None and placed.parent.parent is None
 
     def hit_test(self, x: float, y: float) -> Placed | None:
         """The topmost element with a key whose box holds a point, as the elements are painted.

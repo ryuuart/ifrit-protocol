@@ -179,7 +179,8 @@ def orbit():
   was: `dot.opacity` is 1. Of a word of the type that Sigil has otherwise than CSS
   where nobody stated it, it is what Sigil has: `reading.white_space` is
   `"pre-wrap"`. It is never what a rule states, what is handed
-  down or what a transition is on its way through. Where the thing is seen is
+  down or what a transition is on its way through: that is `dot.computed_style`.
+  Where the thing is seen is
   `dot.bounds`, and what else is worked out of it is told of below, under *Where a
   thing is*. A few are read as
   what their text says and not as the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
@@ -406,6 +407,79 @@ React's way of saying it, `use_` and what is given. What it does is what
 `createElementBounds` does for Solid, and not what `useBounds` of drei does, which
 fits a camera to what it holds. `sketches/wires_function.py` is boxes that move, turn
 and grow with the wires between them, and writes nothing in any frame.
+
+**How its words are set, and what it looks like by now, is asked of it too,** in a
+function under `@use_frame`, and answered of all that was written before that line:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, rule, text
+
+PASSAGE = "Every thing you made can be asked where it is, and the phrase in it as well."
+SHEET = [rule(".card", background="#16324f", transition="background 1s"), rule(".card.warm", background="#efb87e")]
+
+@sketch(size=(640, 360))
+def marked():
+    marker = box(position="absolute", background="#ffe08a", border_radius=4)
+    words = text(PASSAGE, font_size=20)
+    card, ring = box(classes="card", height=60), box(width=60, height=60, border="8px solid")
+    start = PASSAGE.index("where it is")
+
+    @use_frame
+    def follow(frame: Frame):
+        words.width = 300 + 40 * frame.time
+        spot = words.text_rects(start, start + len("where it is"))[0]
+        marker.left, marker.top = spot.x, spot.y
+        marker.width, marker.height = spot.width, spot.height
+
+        card.classes = "card warm" if frame.time > 1 else "card"
+        look = card.computed_style
+        red, green, blue, _ = look.background
+        card.color = "#000000" if red + green + blue > 1.5 else "#ffffff"
+        ring.border_color = look.background
+
+        _, height = words.measure(120)      # how tall they would be in a room 120 wide
+
+    return box(marker, words, card, ring, background="#ffffff")
+```
+
+- **`thing.text_rects(start, end)`** is where the characters from `start` up to `end`
+  are seen on the page, counted as Python counts them: one `Rectangle` for each
+  line they are on, as tall as the line, so a phrase that is broken has two, and one
+  for each part where words of the other direction stand between. In
+  columns that read downward it is one for each of those. Every transform is in
+  them. White space a line was broken at takes no room, a range of nothing has no
+  rectangle, and a range past the text is refused. What is put there by `left` and
+  `top` in something else than the page is put at `holder.to_local(spot.x, spot.y)`.
+- **`thing.text`** is the `TextLayout` it is set as: its `lines`, each with its
+  `start`, `end`, `baseline` and `width`, its `glyphs`, and `text`, all the
+  characters it shows. They are counted from the corner of `thing.place.inner`, so
+  the first baseline is at `thing.to_global(inner.x + line.left, inner.y +
+  line.baseline)`, and `text_rects(line.start, line.end)` is a line on the page.
+- **`thing.measure(width=None)`** is the `(width, height)` it would have by itself in
+  a room `width` wide, or as wide as it wants: in the type, the colour and the
+  stylesheets it stands in, once what changes in it has come to its end. Nothing
+  that stands is touched. What it states of its own size is in that, so of a box
+  that opens and closes by its `height`, ask what is in it.
+- **`thing.computed_style`** is what each declaration has come to, by the same names,
+  to be read: what rules, what holds it and transitions make of it, half way at
+  half the time. A colour is four numbers from 0 to 1, `currentcolor` with them. A
+  length is a number, and an angle is one of radians. `width`, `height`, `padding`,
+  the border's widths and those of each side are what the layout came to. Any other
+  percentage is text, `"10%"`, as is a `line_height` that is a length, `"24px"`,
+  since a number there is times the type. What nobody stated is what CSS has it be,
+  `"auto"` for a size or a place. What each answers is taken by the same name of
+  another thing. It is as it was when it was asked for, so ask again in each frame.
+  `border`, `outline` and the others that state several are asked by what they state.
+
+They are the DOM's `Range.getClientRects` and `getComputedStyle`, asked of the thing,
+the second in numbers and not in text; `measure` is beyond CSS, and is what Pixi's
+`CanvasTextMetrics.measureText` and Skia's paragraphs answer. Before anything
+stands, in the body, `sigil.text.Paragraph(PASSAGE, font_size=20).measure(120)`
+measures text. Asked in a computed or a drawing they are warned of as `bounds` is:
+hand the answer on by a signal. `sketches/flowing_text_function.py` puts a marker
+behind phrases as a stone drifts through the words, gives a ring the colour a card
+has come to, and opens a box to the height of what is in it.
 
 A row alone comes and goes later, in step 4. In the function that wrote the
 signal, one that a list or a condition brings is not there yet, and one that they

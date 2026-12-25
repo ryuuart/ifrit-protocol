@@ -31,6 +31,7 @@ from sigil.signals import owner as owners
 from sigil.signals import values
 from . import border, covering, element as elements, flowing, following, measuring, shorthand, style, stylesheet, transition, variable
 from .clean import same
+from .computed_style import ComputedStyle
 from .element import Element
 from .held import held
 from .initial import initial
@@ -51,10 +52,14 @@ _ANSWERED = {"bounds": "it is where it is seen, to be read: assign what moves it
              "place": "it is where the layout put it: assign what the layout reads, such as width and left",
              "shape": "it is the outline it is seen with, to be read: what gives it another is border_shape",
              "parent": "it is what holds it, to be read: a thing stands where the body put it",
+             "text": "it is the words as they are set, to be read: assign content",
+             "computed_style": "it is what each declaration has come to, to be read: assign each by its name",
              **dict.fromkeys(("settings", "own", "inherited", "declared"),
                              "it is all that is stated, to be read: assign each declaration by its name")}
 # What is worked out of where it stands when it is asked.
-_MEASURED = frozenset({"bounds", "shape", "place", "parent"})
+_MEASURED = frozenset({"bounds", "shape", "place", "parent", "text", "computed_style"})
+# What is asked of how it looks and how its words are set, which where it is says nothing of.
+_OF_LOOKS = frozenset({"text", "text_rects", "measure", "computed_style"})
 # The declarations of which another may say something too: the names of several sides, those of each, and those that
 # state several.
 _JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
@@ -76,8 +81,10 @@ class Thing(Element):
     Reading one gives what was written, or CSS's initial value where nothing
     was: an opacity nobody wrote is 1. It never gives what a rule states,
     what is handed down, what a transition is on its way through or what the
-    layout made of it. Where the thing is, and what it touches, it is asked
-    by :attr:`bounds`, :attr:`shape`, :attr:`place` and what is beside them.
+    layout made of it: that is :attr:`computed_style`. Where the thing is,
+    and what it touches, it is asked by :attr:`bounds`, :attr:`shape`,
+    :attr:`place` and what is beside them, and how its words are set by
+    :attr:`text` and :meth:`text_rects`.
     ``None`` takes a declaration back. A few are read as what the text of
     them says: ``classes`` as a frozenset of names, ``stylesheet`` as a
     :class:`~sigil.elements.Stylesheet`, ``border``, ``outline`` and one
@@ -159,7 +166,7 @@ class Thing(Element):
                     if name in typesetting._SHORTHANDS else tuple(parts))
         for every, sides in covering.SIDES.items():
             if name in sides and every in declared:
-                return _side(declared[every], sides.index(name), len(sides))
+                return covering.side(declared[every], sides.index(name), len(sides))
         return _ABSENT
 
     # -- where it is ------------------------------------------------------------
@@ -292,6 +299,99 @@ class Thing(Element):
         placed = self._standing("elements_from_point")
         return [] if placed is None else measuring.from_point(placed, x, y)
 
+    @property
+    def text(self) -> typesetting.TextLayout:
+        """The words of a thing that ``text(...)`` made, as they are set in the room the layout gave them.
+
+        It is a :class:`~sigil.text.TextLayout`, with its ``lines`` and every
+        glyph, counted from the corner of the room inside border and
+        padding. So the first line's baseline begins on the page at::
+
+            room, line = words.place.inner, words.text.lines[0]
+            words.to_global(room.x + line.left, room.y + line.baseline)
+
+        Columns that stack from the right are counted from where they begin
+        at the right of that room, and :meth:`text_rects` has that counted
+        in. It holds every assignment and every signal set before that line.
+        Of a thing that stands nowhere it is refused.
+        """
+        return self._set_text("text")[0]
+
+    def text_rects(self, start: int, end: int) -> list[Rectangle]:
+        """Where the characters from ``start`` up to ``end`` are seen on the page: one rectangle for each line they are on.
+
+        They are counted from 0 as Python counts them, in all that the thing
+        shows, its spans one after another, which ``thing.text.text`` is::
+
+            start = PASSAGE.index("where it is")
+            for spot in words.text_rects(start, start + len("where it is")):
+                ...
+
+        Each is as tall as its line, or as wide as its column, and upright,
+        so of words that are turned it is the rectangle round them. White
+        space that a line was broken at takes no room, and a range of nothing
+        has no rectangle. Where words of the other direction part what was
+        asked for on a line there is one for each part, from left to right.
+        One that is not displayed has none, and one that stands nowhere is
+        refused.
+        """
+        for name, value in (("start", start), ("end", end)):
+            if value.__class__ is not int:
+                raise TypeError(f"'{name}' is a place among the characters of the text, a whole number such as "
+                                f"PASSAGE.index('word') answers, not {value!r}")
+        layout, x, y = self._set_text("text_rects")
+        if not 0 <= start <= end <= len(layout.text):
+            raise ValueError(f"text_rects({start}, {end}) is asked of {self!r}, which shows {len(layout.text)} characters: "
+                             f"give a start from 0 and an end no less than that and no more than {len(layout.text)}")
+        return measuring.text_rects(self._mounted, layout, x, y, start, end)
+
+    def measure(self, width: float | None = None) -> tuple[float, float]:
+        """``(width, height)`` of the box the thing would have as the only one in a room ``width`` wide, or as wide as it wants.
+
+        It is set in the type, the colour and the stylesheets that what holds
+        it hands down now, by itself, and as it is once what changes in it
+        has come to an end. It is what a box is to be given before it is
+        opened to its words, or a text before it is fitted in a room. With no
+        width it is no wider than the page. A place of its own, such as
+        ``left`` with ``position="absolute"``, takes nothing off the room.
+        Nothing that stands is touched, and nothing is laid out again. What
+        stands nowhere is refused: before the thing is there,
+        ``sigil.text.Paragraph(words, ...).measure(width)`` measures text.
+        """
+        if width is not None:
+            numbers(width=width)
+            if width < 0:
+                raise ValueError(f"'width' is the width of the room a thing is measured in, 0 or more, not {width!r}")
+        placed = self._where("measure")
+        return placed._tree._measure_standing(placed, self._settled(), width)
+
+    @property
+    def computed_style(self) -> ComputedStyle:
+        """What each declaration of the thing has come to in this frame, to be read by its name.
+
+        It is what the rules, what holds the thing and the transitions make
+        of what was written, where ``thing.background`` is what was written
+        itself::
+
+            look = card.computed_style
+            red, green, blue, _ = look.background
+            ring.border_color = look.background
+
+        :class:`~sigil.elements.computed_style.ComputedStyle` says what each
+        is answered as. It is as it was when it was asked for, with every
+        assignment and every signal set before that line, and is asked for
+        again in the next frame. Of a thing that stands nowhere it is refused.
+        """
+        return ComputedStyle(self._where("computed_style"))
+
+    def _set_text(self, name: str) -> tuple[typesetting.TextLayout, float, float]:
+        """The words of a text as they are set, and where the corner they are counted from is in its box."""
+        kind = self._element.kind
+        if kind is not TEXT:
+            raise AttributeError(f"'{name}' is asked of {self!r}, which is a {kind.name} and has no words of its own: ask "
+                                 "the thing that text(...) made")
+        return TEXT.placed(self._where(name))
+
     def _standing(self, name: str) -> Placed | None:
         """Where it is mounted, laid out as a picture of all that was written until now shows it, or ``None`` where it stands nowhere.
 
@@ -301,7 +401,9 @@ class Thing(Element):
         if (place is owners.COMPUTED or place is owners.DRAWING) and values._reads is not None:
             # What runs again as a signal is another does not as this is. A step of paint, which notes nothing, runs in
             # every picture.
-            owners.warn_here(f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: ask in the "
+            owners.warn_here(f"'{name}' of {self!r} is asked {place.where}, and not again as the thing is another: "
+                             "ask in a function under @use_frame, and hand the answer on by a signal" if name in _OF_LOOKS else
+                             f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: ask in the "
                              "body for at = use_bounds(thing) and read at() here, or ask in a function under "
                              "@use_frame and hand the answer on by a signal")
         if self._placed is None and place is owners.FRAME and owners._owner.work.stand is not None:
@@ -325,8 +427,8 @@ class Thing(Element):
         if placed is None:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
-                             "function under @use_frame, or have what follows it read use_bounds(thing), which is zeros "
-                             "until then")
+                             "function under @use_frame" + ("" if name in _OF_LOOKS else ", or have what follows it read "
+                                                            "use_bounds(thing), which is zeros until then"))
         return placed
 
     # -- changing ---------------------------------------------------------------
@@ -552,19 +654,6 @@ def _words(kind: Kind, name: str, parts: dict[str, Any]) -> str:
             said.append(part if isinstance(part, str) else f"{part!r}px" if isinstance(part, (int, float))
                         else colors.css(part))
     return " ".join(said) or ("normal" if name == "white_space" else "none")
-
-
-def _side(every: Any, index: int, sides: int) -> Any:
-    """What one side has of a value for all of them, which has one part for all, or as CSS shares them out."""
-    if isinstance(every, str):
-        every = every.split("/") if sides == 2 and "/" in every else every.split()
-        every = tuple(part.strip() for part in every)
-    if not isinstance(every, tuple) or not 1 <= len(every) <= sides:
-        return every
-    # The third side is as the first, and the fourth as the second, where they are not said.
-    while index >= len(every):
-        index = index - 2 if index >= 2 else 0
-    return every[index]
 
 
 def _altered_in_place(value: Any) -> bool:

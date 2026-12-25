@@ -131,7 +131,10 @@ def server(tmp_path_factory):
 
 @pytest.mark.parametrize("line, among", [
     ("card.|", ["width", "background", "translate_x", "opacity", "content", "classes", "bounds", "repaint",
-                "shape", "place", "parent", "to_local", "to_global", "contains_point", "intersects", "elements_from_point"]),
+                "shape", "place", "parent", "to_local", "to_global", "contains_point", "intersects", "elements_from_point",
+                "text", "text_rects", "measure", "computed_style"]),
+    ("card.computed_style.|", ["background", "opacity", "width", "padding_left", "font_size"]),
+    ("card.text.|", ["lines", "glyphs", "width", "baseline"]),
     ("card.place.|", ["x", "y", "width", "height", "padding", "border", "inner"]),
     ("card.shape.|", ["bounds", "contains", "nearest", "transformed"]),
     ("card.trans|", ["translate_x", "translate_y", "transition", "transform_origin"]),
@@ -187,6 +190,7 @@ def test_an_editor_marks_a_keyword_that_is_no_declaration(server, line):
     ("card.bounds = 3", "3", "reportAttributeAccessIssue"),
     ("card.shape = 3", "3", "reportAttributeAccessIssue"),
     ("card.place = 3", "3", "reportAttributeAccessIssue"),
+    ("card.computed_style.widht", "widht", "reportAttributeAccessIssue"),
     ("card.parent = card", "card", "reportAttributeAccessIssue"),
     ("card.intersects(3)", "3", "reportArgumentType"),
     ("card.kind = card.kind", "card.kind", "reportAttributeAccessIssue"),

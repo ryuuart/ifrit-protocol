@@ -548,6 +548,7 @@ world holds it and returns it.
 | `document_styles.py` | one article in two voices, each from a stylesheet of its own |
 | `presence.py` | elements that enter, leave and change by transitions |
 | `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
+| `flowing_text_function.py` | the same words asked how they are set: a marker behind phrases as a stone drifts through them and in columns, a number and a rule for each line, a box that opens to the height of its words, and a ring and an ink that follow the colour a card has come to |
 | `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |
 | `element_doors.py` | filters, a backdrop filter, masks, corner shapes and a motion path declared on elements |
 | `brushes.py` | the ten stock brushes of `sigil.brush` along one line, and a brush told the hand's pressure and speed, given a tip and a paper, its dabs spaced, scattered, timed and set off, and a hatching, a fill and a ribbon |

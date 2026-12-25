@@ -23,6 +23,7 @@ import unicodedata
 from array import array
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from itertools import groupby
 from typing import Literal, Sequence
 
 from . import _position as positions
@@ -303,16 +304,53 @@ def split(layout: TextLayout, by: Literal["characters", "words", "lines"] = "cha
     for glyph in layout.glyphs:
         if not layout.text[glyph.character:glyph.character + 1].isspace():
             together.setdefault(_TOGETHER[by](glyph), []).append(glyph)
-    # A character that stands upright in a column has its origin on its own
-    # baseline, inside its room, so the layout says where each room is.
-    rooms = {(glyph.run, glyph.index): room for glyph, room in zip(layout.glyphs, layout._native.rooms())
-             } if layout.vertical else {}
+    rooms = _rooms(layout)
     pieces, place, word = [], 0, None
     for index, key in enumerate(sorted(together)):
         held = together[key]
         place, word = place + 1 if held[0].word == word else 0, held[0].word
         pieces.append(Piece(layout, tuple(held), _box(layout, held, rooms), index, len(together), word, place))
     return tuple(pieces)
+
+
+def _rects(layout: TextLayout, start: int, end: int) -> list[Rectangle]:
+    """The room in a layout of the characters from ``start`` up to ``end``: one box for each line they are on, as tall as that.
+
+    Where letters of the other direction part them on a line there is one
+    for each part. White space a line was broken at takes no room.
+    """
+    lines, on = layout.lines, {}
+    for glyph in layout.glyphs:
+        on.setdefault(glyph.line, []).append(glyph)
+    rooms = _rooms(layout)
+    found = []
+    for number, held in sorted(on.items()):
+        if not any(start <= glyph.character < end for glyph in held):
+            continue
+        if number + 1 < len(lines):
+            stop = lines[number].start + len(layout.text[lines[number].start:lines[number].end].rstrip())
+            held = [glyph for glyph in held if glyph.character < stop]
+        # In the order they stand in on the line, a letter with its marks.
+        at: dict[int, float] = {}
+        for glyph in held:
+            place = rooms[glyph.run, glyph.index][0] if rooms else glyph.x
+            at[glyph.cluster] = min(place, at.get(glyph.cluster, place))
+        held.sort(key=lambda glyph: (at[glyph.cluster], glyph.cluster))
+        for inside, part in groupby(held, lambda glyph: start <= glyph.character < end):
+            if inside:
+                found.append(_box(layout, tuple(part), rooms))
+    return found
+
+
+def _rooms(layout: TextLayout) -> dict[tuple[int, int], tuple[float, float]]:
+    """How far down a column each glyph's room begins and ends, by its run and its place there. Of lines it is empty.
+
+    A character that stands upright in a column has its origin on its own
+    baseline, inside its room, so the layout says where each room is.
+    """
+    if not layout.vertical:
+        return {}
+    return {(run, index): room for (run, index, *_), room in zip(layout._native.glyphs(), layout._native.rooms())}
 
 
 def _box(layout: TextLayout, glyphs: Sequence[Glyph], rooms: dict[tuple[int, int], tuple[float, float]]) -> Rectangle:
