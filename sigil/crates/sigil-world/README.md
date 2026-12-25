@@ -381,7 +381,12 @@ renders, so of several worlds on a device the one at fault is refused.
 - Bodies that show what is behind them, by a transmission `factor` or by
   `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
   of its mesh is, and those as far off as each other in the scene's order
-  (`world/turns.rs`).
+  (`world/turns.rs`). The camera has Bevy's `NoIndirectDrawing`: Bevy would
+  otherwise have the device cull the bodies and count them into their draw, in
+  whatever order it gets to them, and one description would come out as two
+  pictures. Bodies that share a mesh are one draw all the same; what it takes is
+  a draw from the processor for each different shape, which is felt from
+  thousands of them on.
 - A light keeps its entity for as long as it is of its kind, whatever else of it
   changes, and with it what the renderer made for its shadows. A described light
   is told from the others by its place among them.

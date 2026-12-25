@@ -27,7 +27,9 @@ pub(super) struct Turns(pub(super) Vec<Entity>);
 /// of every body that moved being looked up again in every frame, and those as
 /// far off would be in the order of a hash. So each frame the bodies are told
 /// here where they are and are put in the scene's order, which the renderer's
-/// sort leaves among bodies as far off as each other.
+/// sort leaves among bodies as far off as each other. The camera has the
+/// renderer's `NoIndirectDrawing`, without which the device puts the bodies of
+/// one draw in an order of its own.
 pub(super) struct TurnsPlugin;
 
 impl Plugin for TurnsPlugin {

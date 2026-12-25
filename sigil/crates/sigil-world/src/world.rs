@@ -17,6 +17,7 @@ use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice, Ren
 use bevy::render::settings::RenderCreation;
 use bevy::render::texture::{ManualTextureView, ManualTextureViews};
 use bevy::render::{RenderApp, RenderPlugin};
+use bevy::render::view::NoIndirectDrawing;
 use bevy::window::ExitCondition;
 use sigil_core::{Error, Result};
 
@@ -269,6 +270,10 @@ impl World {
         let camera = world
             .spawn((
                 Camera3d::default(),
+                // Left to the device, the bodies of one draw take their places
+                // in it in whatever order it gets to them, so those that are
+                // seen through would be drawn in another order now and then.
+                NoIndirectDrawing,
                 RenderTarget::TextureView(TARGET),
                 Tonemapping::TonyMcMapface,
                 Msaa::Sample4,
