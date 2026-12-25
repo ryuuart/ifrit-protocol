@@ -180,8 +180,8 @@ def orbit():
   `"pre-wrap"`. It is never what a rule states, what is handed
   down or what a transition is on its way through. Where the layout put the
   thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
-  all that was assigned before; a thing that stands nowhere has none, and in
-  the body none stands yet. It is the layout's box and holds no transform:
+  all that was assigned before; a thing that stands nowhere or is on its way out
+  has none, and in the body none stands yet. It is the layout's box and holds no transform:
   `dot.shape` and `dot.place`, below, are the words to use. A few are read as
   what their text says and not as the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
   `border`, `outline` and one side's border as `(width, style, colour)`,
@@ -311,7 +311,7 @@ def meeting():
 - **`thing.elements_from_point(x, y)`** is the things in this one that are seen
   at a point, the front one first and itself the last, as `z_index` and the order
   of the children have them. What is cut off there by an `overflow` is not among
-  them, nor is one on its way out. No `key` is needed. A bare string is no thing
+  them, nor is one on its way out, though that is still seen. No `key` is needed. A bare string is no thing
   and is answered as the one it is in. The first of the list is what the pointer
   is over.
 - **`thing.place`** is where the layout put it in what holds it, with no
@@ -339,6 +339,15 @@ Its `shape`, `place`, `to_local` and `to_global` are refused there, with where t
 ask. The `shape` of one that is not displayed is a path with nothing in it, and
 that of a flattened one covers nothing; `to_local` of a flattened one is refused,
 since no one point of it is there.
+
+**A thing on its way out is still seen, and answers until it has gone.** While its
+`ending_style` goes on, `shape`, `place`, `to_local`, `to_global`, `parent`,
+`contains_point` and `intersects` are of what the picture shows of it, and so they
+are of all it holds. Only `elements_from_point` passes it over, asked of it or of
+what holds it, so nothing that fades is what the pointer is over. What is assigned
+to it meanwhile shows nothing and is in no answer. Once it has gone it stands
+nowhere, so a function that reads the `shape` of pieces that may go asks first
+whether `piece.parent` is there.
 
 `contains_point` and `elements_from_point` are named after the DOM's
 `isPointInFill` and `elementsFromPoint`, and `parent` after its `parentElement`.

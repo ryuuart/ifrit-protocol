@@ -606,7 +606,10 @@ class Tree:
             # What it follows is no longer the sketch's to keep, so it leaves as it is. Each is to be looked at should
             # it be described again, when it follows what it is given then.
             for each in self._walk(placed):
+                thing = each._thing
                 self._stood(each, None)
+                if thing is not None:
+                    each._left, thing._last = thing, each
                 self._unfollow(each)
                 self._drawing.rest(each)
                 each._altered, each._given = True, None
@@ -646,8 +649,12 @@ class Tree:
         self._put_in_order(waiting)
 
     def _stood(self, placed: Placed, thing: Thing | None) -> None:
-        """Has ``thing`` stand in a mounted element, or none, in place of the one that did."""
-        before = placed._thing
+        """Has ``thing`` stand in a mounted element, or none, in place of the one that did or that was on its way out there."""
+        left, before = placed._left, placed._thing
+        if left is not None:
+            placed._left = None
+            if left._last is placed:
+                left._last = None
         if before is not None and before._placed is placed:
             before._placed = None
             self._written.pop(before, None)

@@ -99,7 +99,8 @@ class Placed:
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_node", "_draws", "_drawn_in", "_part", "_past", "_located",
-                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "_row_key", "_thing", "__weakref__")
+                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "_row_key", "_thing", "_left",
+                 "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
     #: it in all it holds. One given a signal or a computed stands here with
@@ -218,6 +219,10 @@ class Placed:
         # The thing that stands here, where what is mounted is one: what is
         # assigned to that is stated here.
         self._thing: Any = None
+        # The thing that stood here, while the element is on its way out:
+        # nothing assigned to it is stated here any more, and it may be asked
+        # where it is still seen.
+        self._left: Any = None
 
     @property
     def key(self) -> Any:

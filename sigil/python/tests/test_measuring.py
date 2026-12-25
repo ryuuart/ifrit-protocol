@@ -315,23 +315,110 @@ def test_in_the_body_nothing_stands_yet():
     assert said == [False, False, None, []]
 
 
-def test_a_thing_on_its_way_out_stands_nowhere_and_is_passed_over():
+def test_a_thing_on_its_way_out_touches_and_contains_what_its_pixels_do_until_it_has_gone():
+    there, made, said = signal(True), [], []
+
+    def page():
+        leaves = dict(translate_x=44, transition="translate 1s linear")
+        made.append(at(0, 0, 60, 60, ending_style=leaves, background="#ff0000"))
+        made.append(at(80, 0, 60, 60, background="#0000ff"))
+
+        @use_frame
+        def ask(frame):
+            mark, still = made
+            said.append((mark.contains_point(10.5, 30.5), mark.contains_point(70.5, 30.5), mark.intersects(still),
+                         still.intersects(mark), mark.parent and mark.shape.bounds()[0]))
+        return box(when(there, lambda: made[0]), made[1])
+
+    session, painted = shown(page), []
+    there.set(False)
+    for moment in range(1, 14):
+        row = numpy.frombuffer(session.frame(moment / 10).render("cpu").rgba8(), numpy.uint8).reshape(120, 200, 4)[30]
+        # What is seen of the red box: at two points, up to the blue one that lies over it, and where it begins.
+        red = row[:, 0] > 127
+        painted.append((bool(red[10]), bool(red[70]), bool(red[79]), bool(red[79]), int(red.argmax()) if red.any() else None))
+    # A function is called before its frame is painted, so it is told of the picture before.
+    for answer, seen in zip(said[2:], painted):
+        assert answer[:4] == seen[:4] and answer[4] == (None if seen[4] is None else pytest.approx(seen[4], abs=1))
+    assert painted[0][0] and painted[7][3] and painted[-1][4] is None
+    with pytest.raises(ValueError, match="'shape' is asked of .*, which stands nowhere on the frame"):
+        made[0].shape
+
+
+def test_what_is_in_a_thing_on_its_way_out_is_asked_too_and_only_what_is_at_a_point_passes_it_over():
     there, made = signal(True), []
 
     def page():
-        made.append(at(0, 0, transition="opacity 1s", ending_style=dict(opacity=0), background="#ff0000"))
-        made.append(box(when(there, lambda: made[0]), width=200, height=120))
-        return made[1]
+        made.append(at(5, 5))
+        made.append(box(made[0], position="absolute", left=10, top=20, width=60, height=40, rotate="90deg",
+                        transition="opacity 1s", ending_style=dict(opacity=0)))
+        made.append(box(when(there, lambda: made[1]), width=200, height=120))
+        return made[2]
 
     session = shown(page)
-    mark, root = made
-    assert root.elements_from_point(5, 5) == [mark, root]
+    mark, panel, root = made
+    x, y = mark.to_global(3, 4)
+
+    def answers():
+        return (mark.shape, mark.place, mark.parent, mark.to_local(x, y), mark.contains_point(x, y), mark.intersects(panel),
+                panel.shape, panel.parent, root.parent)
+
+    before = answers()
+    assert root.elements_from_point(x, y) == [mark, panel, root]
     there.set(False)
     session.frame(0.1)
-    faded = session.frame(0.3).render("cpu").pixel(5, 5)
-    # It is still seen, and is no longer anywhere to be asked of.
-    assert 0 < faded[3] < 255
-    assert root.elements_from_point(5, 5) == [root] and not mark.contains_point(5, 5) and mark.parent is None
+    session.frame(0.5)
+    assert answers() == before and before[2] is panel and before[3] == near(3, 4) and before[7] is root
+    assert root.elements_from_point(x, y) == [root] and mark.elements_from_point(x, y) == panel.elements_from_point(x, y) == []
+    with pytest.raises(ValueError, match="'bounds' is asked of"):
+        mark.bounds
+    session.frame(2.0)
+    assert (mark.parent, panel.parent, mark.contains_point(x, y), panel.intersects(root)) == (None, None, False, False)
+
+
+def test_what_is_assigned_to_a_thing_on_its_way_out_is_in_no_answer_until_it_is_back():
+    there, made = signal(True), []
+
+    def page():
+        def mark():
+            made.append(at(0, 0, transition="opacity 1s", ending_style=dict(opacity=0)))
+            return made[-1]
+        return box(when(there, mark))
+
+    session = shown(page)
+    there.set(False)
+    session.frame(0.1)
+    made[0].left = 50
+    assert made[0].shape.bounds() == (0, 0, 20, 20)
+    there.set(True)
+    session.frame(0.3)
+    assert len(made) == 1 and made[0].shape.bounds() == made[0].bounds == (50, 0, 20, 20)
+    there.set(False)
+    session.frame(0.4)
+    assert made[0].shape.bounds() == (50, 0, 20, 20)
+    session.frame(2.0)
+    assert made[0].parent is None
+
+
+def test_a_thing_that_stands_again_while_what_it_was_fades_is_asked_where_it_stands():
+    shows, made = signal(None), []
+
+    def page():
+        made.append(box(width=20, height=20, transition="opacity 1s", ending_style=dict(opacity=0)))
+        return box(shows, align_items="flex-start")
+
+    session = shown(page)
+    shows.set([made[0]])
+    session.frame(0.1)
+    shows.set([])
+    session.frame(0.2)
+    assert made[0].place.y == 0
+    # With no key it is another element beside the one that fades.
+    shows.set([made[0]])
+    session.frame(0.3)
+    assert made[0].place.y == 20 and made[0].contains_point(5, 25) and not made[0].contains_point(5, 5)
+    session.frame(2.0)
+    assert made[0].place.y == 0
 
 
 def test_a_thing_that_is_not_displayed_has_nothing_in_its_shape_nor_has_what_it_holds():

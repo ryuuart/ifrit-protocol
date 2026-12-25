@@ -90,7 +90,7 @@ class Thing(Element):
     yet or no longer, shows nothing until it stands somewhere.
     """
 
-    __slots__ = ("_element", "_written", "_placed", "_given", "__weakref__")
+    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "__weakref__")
 
     #: What it states, as the element a tree mounts, without what was assigned since.
     _element: Element
@@ -98,6 +98,8 @@ class Thing(Element):
     _written: dict[str, Any]
     #: Where a tree mounted it, while it is there.
     _placed: Placed | None
+    #: Where it stood last, while that is on its way out and is still seen.
+    _last: Placed | None
     #: Whether the body gave it to an element to hold.
     _given: bool
 
@@ -168,9 +170,10 @@ class Thing(Element):
         than it moves the layout: :attr:`shape` is where the thing is seen,
         and :attr:`place` where it is in what holds it. A thing that stands
         nowhere has none, and asking for them is refused: in the body nothing
-        stands yet, so it is a frame function that asks.
+        stands yet, so it is a frame function that asks. One on its way out
+        has none either, while its :attr:`place` is answered.
         """
-        return self._where("bounds").bounds
+        return self._where("bounds", leaving=False).bounds
 
     @property
     def shape(self) -> _native.Path:
@@ -186,7 +189,9 @@ class Thing(Element):
         It holds every assignment and every signal set before that line. What
         an ``overflow`` round it cuts off is in it. One that is not displayed
         has a path with nothing in it, one that a scale of 0 flattens has a
-        path that covers nothing, and one that stands nowhere is refused.
+        path that covers nothing, and one that stands nowhere is refused. One
+        on its way out has the shape it is still seen with until it has gone,
+        which nothing assigned to it since is in.
         """
         return measuring.shape(self._where("shape"))
 
@@ -207,8 +212,10 @@ class Thing(Element):
         placed = self._standing()
         while placed is not None:
             placed = placed.parent
-            if placed is not None and placed._thing is not None:
-                return placed._thing
+            if placed is not None:
+                thing = placed._left if placed._thing is None else placed._thing
+                if thing is not None:
+                    return thing
         return None
 
     def to_local(self, x: float, y: float) -> tuple[float, float]:
@@ -242,7 +249,7 @@ class Thing(Element):
         It asks of the thing alone, whatever lies over it or cuts it off:
         :meth:`elements_from_point` is what asks for what is seen there. A
         thing that stands nowhere, is not displayed or is flattened has no
-        point in it.
+        point in it, and one on its way out has those it is still seen at.
         """
         numbers(x=x, y=y)
         placed = self._standing()
@@ -253,7 +260,8 @@ class Thing(Element):
 
         Two that only share a side do not. A thing that stands nowhere, is
         not displayed or is flattened overlaps nothing, so a loop over all
-        pairs asks it like any other. How far two overlap is
+        pairs asks it like any other. One on its way out overlaps what it is
+        seen to until it has gone. How far two overlap is
         ``paths.intersect(one.shape, other.shape).bounds()``.
         """
         if other.__class__ is not Thing:
@@ -277,18 +285,28 @@ class Thing(Element):
         return [] if placed is None else measuring.from_point(placed, x, y)
 
     def _standing(self) -> Placed | None:
-        """Where it is mounted, laid out with all that was written until now, or ``None`` where it stands nowhere."""
+        """Where it is mounted, laid out with all that was written until now, or ``None`` where it stands nowhere.
+
+        It is where it is on its way out too, unless it stands in another place already.
+        """
         if self._placed is None and owners._place is owners.FRAME and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
-        if self._placed is not None:
-            # What it is brought up to may take it away.
-            self._placed._tree.lay_out()
-        return self._placed
+        placed = self._last if self._placed is None else self._placed
+        if placed is None:
+            return None
+        # What it is brought up to may take it away.
+        placed._tree.lay_out()
+        return self._last if self._placed is None else self._placed
 
-    def _where(self, name: str) -> Placed:
-        """Where it stands, for ``name`` to be worked out of it, or a refusal where that is nowhere."""
+    def _where(self, name: str, leaving: bool = True) -> Placed:
+        """Where it stands, for ``name`` to be worked out of it, or a refusal where that is nowhere.
+
+        With ``leaving`` false one on its way out is refused too.
+        """
         placed = self._standing()
+        if not leaving:
+            placed = self._placed
         if placed is None:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
@@ -475,7 +493,7 @@ def _stand(thing: Thing, element: Element) -> Element:
                     raise ValueError(f"{child!r} is given to {element!r}, and stands in another already: a thing "
                                      "stands in one place, so call its component again for another")
                 child._given = True
-    thing._element, thing._written, thing._placed, thing._given = element, {}, None, False
+    thing._element, thing._written, thing._placed, thing._last, thing._given = element, {}, None, None, False
     return thing
 
 
