@@ -225,8 +225,11 @@ def longest(mesh):
 def parts_of(sizes):
     """The files one over the other, each as long as it is large: its points, and in grey its triangles."""
     largest = max(map(sum, sizes))
-    return [kit.meter(((head + points) / largest, faces / largest), name, f"{(head + points + faces) / 1024:.1f} KiB", bar=(color, GREY))
-            for name, color, (head, points, faces) in zip(("Text", "Bytes"), (INK, RED), sizes)]
+    return box((box(
+        kit.meter(((head + points) / largest, faces / largest), bar=(color, GREY), track=False),
+        text(name, classes="on_bar", color=PAPER),
+        text(f"{(head + points + faces) / 1024:.1f} KiB", classes="on_bar", right=f"{100 - 100 * (head + points + faces) / largest}%"), position="relative")
+        for name, color, (head, points, faces) in zip(("Text", "Bytes"), (INK, RED), sizes)), gap=6)
 
 
 def mesh_row(source, files, returned):
@@ -393,7 +396,7 @@ def group_row(houdini):
         spans=(8, 4))
 
 
-@sketch(size=(1440, 1854), tags=("Geometry/Meshes", "Media/Models"))
+@sketch(size=(1440, 1824), tags=("Geometry/Meshes", "Media/Models"))
 class MeshCodecs:
     def setup(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -423,6 +426,6 @@ class MeshCodecs:
             stylesheet=[kit.STYLESHEET, rule(".title", font_size=72),
                         rule(".code_table", font_family=kit.MONO, font_size=11),
                         rule(".written", line_height="17px"),
-                        # What the shorter file lacks of the longer is left bare.
-                        rule(".track", height=12, background="transparent")],
+                        rule(".track.parts", height=20),
+                        rule(".on_bar", position="absolute", top=2, padding=(0, 7), font_size=12, font_weight=500)],
         )

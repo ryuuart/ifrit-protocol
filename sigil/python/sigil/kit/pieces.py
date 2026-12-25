@@ -47,7 +47,7 @@ from sigil.elements.keywords import PieceKeywords, Words
 from sigil.signals import Readable, computed
 from .look import title_classes
 
-__all__ = ["columns", "comparison", "figure", "followed", "line", "panel", "piece", "present", "section", "stage", "title_card", "well"]
+__all__ = ["classed", "columns", "comparison", "figure", "followed", "line", "panel", "piece", "present", "section", "stage", "title_card", "well"]
 
 # How content stands in a well, as the settings of a box whose children stack downward.
 _PLACES = {"start": "flex-start", "center": "center", "end": "flex-end", "stretch": "stretch"}
@@ -202,12 +202,14 @@ def _while_said(*words: Any) -> Any:
 
 def piece(name: str, children: tuple, declared: PieceKeywords | dict[str, Any]) -> Element:
     """A box carrying a piece's class beside whatever classes the call gave it."""
-    given = declared.pop("classes", None)
+    return box(*children, classes=classed(name, declared.pop("classes", None)), **declared)
+
+
+def classed(name: str, given: Any) -> Any:
+    """A piece's class beside whatever classes a call gave: names, a list of them, a mapping, or a signal of any."""
     if given is None or isinstance(given, str):
-        classes = name if given is None else f"{name} {given}"
-    else:
-        classes = [*name.split(), *((given,) if isinstance(given, (Mapping, Readable)) else given)]
-    return box(*children, classes=classes, **declared)
+        return name if given is None else f"{name} {given}"
+    return [*name.split(), *((given,) if isinstance(given, (Mapping, Readable)) else given)]
 
 
 def followed(answer: Callable[..., Any], *values: Any) -> Any:

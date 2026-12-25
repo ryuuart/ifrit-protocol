@@ -86,7 +86,7 @@ def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_
         kit.panel(kit.title_card("Title", eyebrow="Eyebrow", notes=["one"], ruled=True), title="Title", note="Note"),
         kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"),
         kit.meter(0.5, "Load"), kit.gauge(0.5), kit.timeline([0, (1, "end")]), kit.legend([("red", "hot", "note")]),
-        kit.meter((0.5, 0.25)), kit.chart([1, 2]), kit.scrollbar(view=1, content=2), kit.scrollbar(view=1, content=2, orientation="horizontal"),
+        kit.meter((0.5, 0.25, 0.1)), kit.chart([1, 2]), kit.scrollbar(view=1, content=2), kit.scrollbar(view=1, content=2, orientation="horizontal"),
         kit.console([("one", "warn"), ("two", "fail")]), kit.ticker("one"), kit.strip(["red"]), kit.timeline([], at=0.5), kit.dial(0),
         kit.numeral(1, "px"), kit.numeral("12,345"), kit.numeral(1, "px", minor=True), kit.listing("one"),
         kit.table([("one", 1), ("two", 2)], heads=("name", "count"), marked=0, left=(1,)),

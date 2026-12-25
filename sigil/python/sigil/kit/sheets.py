@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
+from sigil.color import rgba
 from sigil.elements import Stylesheet, rule, var
 from .look import DARK, MONO, PALETTE, SANS, Palette, measures
 
@@ -80,7 +81,7 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         rule(".well", background=field, overflow="hidden", gap=12,
              align_items="stretch" if plain else "center", justify_content="flex-start" if plain else "center"),
         rule(".dark", background=DARK.background, color=DARK.foreground, border_color=DARK.rule,
-             variables={f"kit-{name}": color for name, color in asdict(DARK).items()}),
+             variables={**{f"kit-{name}": color for name, color in asdict(DARK).items()}, "kit-axis": _axis(DARK)}),
 
         rule(".panel", background=field, padding=12, gap=8),
         rule(".titles", flex_grow=1, gap=4),
@@ -110,7 +111,7 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         rule(".cell.marked", color=accent, font_weight=700, variables={"kit-ash": accent}),
         # A plot is given its colours as variables, which it reads where it stands: on a dark field, those of the field.
         rule(".chart", font_size=10.5, line_height=1.2, color=ink, variables={
-            "chart-ink": ink, "chart-words": ash, "chart-marked": accent, "chart-tint": var("kit-rose", palette.rose),
+            "chart-axis": var("kit-axis", _axis(palette)), "chart-words": ash, "chart-marked": accent,
             "chart-second": var("kit-cool", palette.cool), "chart-third": var("kit-sky", palette.sky)}, **figures, **face),
         rule(".readings", gap=5, **small),
         rule(".reading", gap=10, justify_content="space-between", align_items="baseline"),
@@ -121,7 +122,12 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
              justify_content="center", font_size=12),
         rule(".track", height=5, position="relative", overflow="hidden", background=hair),
         rule(".bar", height="100%", background=accent),
-        rule(".bar.part", position="absolute", inset=0),
+        # The parts of a bar stand side by side with the ground between them, and the track is what they leave of it.
+        rule(".track.parts", flex_direction="row", gap=1, height=10, background="transparent"),
+        rule(".part", flex_basis=0, height="100%"),
+        rule(".bar.second", background=ink),
+        rule(".bar.third", background=var("kit-sky", palette.sky)),
+        rule(".part.rest", background=hair),
         rule(".arc", position="absolute", inset=0, height="auto", overflow="visible"),
         rule(".dial", width=72, height=72, flex_shrink=0, position="relative"),
         rule(".round", position="absolute", inset=0),
@@ -143,17 +149,22 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         rule(".fail", color=accent, font_weight=700),
 
         rule(".timeline", font_size=10.5, position="relative"),
-        rule(".rail", height=1.5, background=ink),
+        rule(".rail", height=1, background=ink),
         rule(".marks", height="2em", position="relative"),
         rule(".mark", position="absolute", top=0, width="20em", margin_left="-10em", align_items="center", gap=2),
         rule(".mark.first", margin_left=0, align_items="flex-start"),
         rule(".mark.last", margin_left="-20em", align_items="flex-end"),
-        rule(".tick", width=1, height=7, flex_shrink=0, background=ink),
+        rule(".tick", width=1, height=6, flex_shrink=0, background=ink),
         rule(".tick.minor", height=4),
         rule(".now", position="absolute", top=-7, width=3, height=15, margin_left=-1.5, background=accent),
         rule(".ticker", min_width=0),
         rule(".run", flex_shrink=0, align_items="center", gap=10),
     )
+
+
+def _axis(palette: Palette) -> str:
+    """The colour of the axis under a chart: the ink, and where that is light, a grey the lines over it stand out from."""
+    return palette.ash if sum(rgba(palette.foreground)[:3]) > sum(rgba(palette.background)[:3]) else palette.foreground
 
 
 #: The pieces' stylesheet at its roomier size, for a tree's ``stylesheet``.

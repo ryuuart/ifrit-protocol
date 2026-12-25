@@ -3959,7 +3959,10 @@ either end is read as that end:
   `sigil.kit.gauge(share, reading)` an arc round one, whose track runs from
   `start` to `end` round a hole whose `inner_radius` is a share of its own.
   `bar=` fills that one's bar. A meter of several shares is one bar in as many
-  parts, laid end to end, and `bar=` then a fill for each.
+  parts, laid end to end with the ground between them, in the accent, the ink and a
+  grey, and `bar=` is then a fill for each. The track says there is a whole that
+  could be filled, and `track=False` leaves it out where a bar is only as long as
+  what it stands for.
 - `sigil.kit.dial(angle, ticks=)` is a hand in a round of ticks, clockwise from
   the right: which way something points, where a gauge is how much there is.
 - `sigil.kit.scrollbar(view=, content=, at=)` is a thumb as long as the
@@ -4009,39 +4012,46 @@ def falloff(radius):
     return lambda distance: exp(-distance * distance / (2 * radius * radius))
 
 kit.chart([3, 5, 4, 7])
-kit.chart([82.1, 82.4, 81.9, 82.7], mark="area", curve="step-after", at=3, marked=True, height=140)
+kit.chart([36, 80, 36, 80], curve="step-after", at=3, marked=True, height=140)
 kit.chart({"near": falloff(2), "broad": falloff(14)}, x=(0, 40), marked="broad", names_at={"near": 2, "broad": 14})
-kit.chart({"thin": 3, "medium": 5, "wide": 9}, mark="bar", marked="wide")
+kit.chart({"thin": 3, "medium": 5, "wide": 9}, kind="bar", marked="wide")
 kit.chart(lambda size: 1 + size * size / 16, x=(0, 120), x_ticks={0: "0 px", 60: "60", 120: "120 px"},
           y=scales.log((1, 1000)), y_ticks=(1, 10, 100, 1000), y_tick_format=",")
 ```
 
-- `mark` is `"line"`, `"area"`, a line over a tint of the room under it, or
-  `"bar"`, a bar for each name with its value written at its end. Bars run across
-  where the names come second, `[(3, "thin"), (5, "wide")]`, and the first is the
-  topmost. `curve` is a plot's: `"linear"`, `"monotone-x"`, `"step"`,
-  `"step-before"` or `"step-after"`.
+- `kind` is `"line"`, or `"bar"`, a bar for each datum of one series, from a line
+  at zero, with its value written at its end. Where the values would run into one
+  another, there are numbers beside the bars in their place, as there are where
+  `y_ticks` asks for them. Bars run across where the names come second,
+  `[(3, "thin"), (5, "wide")]`, the first of them topmost, and that is the way for
+  names that are long: under upright bars those there is no room for are left out.
+- `curve` is a plot's: `"linear"`, `"monotone-x"`, `"step"`, `"step-before"` or
+  `"step-after"`.
 - `marked` is what is spoken of, in the accent: the name of a series or of a bar,
-  `True` for the only series, or `(start, end)` for a stretch along x. The other
-  series are ink and then greys.
+  or `True` for the only series. The other series are ink and then greys. A name
+  that none of them has is refused, here and in `names_at`.
 - `at` is where it stands now: a dot on every line, and an upright through it
   where the lines go on. A series, `at` and `marked` may be signals.
 - `names_at` puts a name beside its line at that x, one for all or a mapping of
-  a name to its own. Left out, the names stand past the ends, clear of one another,
-  and the numbers at the left.
+  a name to its own. Left out, the names stand past the ends, clear of one another
+  and broken into lines where they are long, and the numbers at the left.
 - `x` and `y` are a plot's scales or domains, so `scales.log` goes by tens.
   `x_ticks` and `y_ticks` are about how many, the values that have one, or a
   mapping of a value to its words, and with `()` there is no axis.
-  `x_tick_format` and `y_tick_format` are how a number is written.
+  `x_tick_format` and `y_tick_format` are how a number is written, and `y_margin`
+  the room the numbers beside the chart take, in units, for one that stands still
+  while they grow or ends where another does.
 
 What none of that says is said with `sigil.plot`, which it is made of. Layers, or
 functions of a graphics and the plot's field, come after the series and are drawn
-over it, under the names and the dots; a layer given as a series is drawn as it is:
+over it, under the names and the dots, and the chart is as wide as they and the
+series need; a layer given as a series is drawn as it is:
 
 ```python
 from sigil import kit
-from sigil.plot import label, line, rules
+from sigil.plot import area, label, line, rules
 
+kit.chart(area([4, 9, 6, 8], fill=kit.PALETTE.rose), line([4, 9, 6, 8]), at=3)
 kit.chart([159, 180, 236], rules(y=300, stroke=kit.PALETTE.foreground),
           label("budget", 0, 300, text_align="left", offset=(0, -6)))
 kit.chart({"held": [1, 2, 4], "asked for": line([2, 3, 4], stroke=kit.PALETTE.ash, stroke_dasharray=(3, 2))})
@@ -4095,12 +4105,12 @@ lines of a panel or a title card, `.titled`, a panel's title with its note,
 and `.notes`; a numeral's `.number`; a table's `.cell`, with `.measured` after
 the first column, `.left` beside it in a column of words, `.heads` and `.marked`;
 a dimension's `.span`; the `.track` and `.bar` of a meter and a
-gauge, each an `.arc` in a gauge, and each `.part` of a bar that has several; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
+gauge, each an `.arc` in a gauge; the `.parts` of a meter of several shares, each a `.bar` and a `.part`, `.second`, `.third`, and the `.rest` of the whole; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
 `.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
 `.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A
-`.chart` is drawn in its `color` and in variables its rule states: `chart-marked` and `chart-tint` for the accent and
-the tint under it, `chart-second` and `chart-third` for further series, `chart-words` for its numbers and `chart-ink`
+`.chart` is drawn in its `color` and in variables its rule states: `chart-marked` for the accent,
+`chart-second` and `chart-third` for further series, `chart-words` for its numbers and `chart-axis`
 for its axis; `variables={"chart-marked": ...}` on a call is another for that one. A rule after
 the kit's restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:
@@ -4165,16 +4175,22 @@ tree.render([
 - `fill=` and `radius=` on `bars` and `dots` may be functions of the
   record. `base=` on `area` and `bars` is what they are measured from, so a
   function that answers the sum so far stacks one layer on another
+- `shape_rendering="crisp-edges"` on a `line` or `bars` lays what is level or
+  upright on whole units, so that every bar is as wide as the next and a flat
+  line is as dark as another. What slopes is where the data puts it
 - A `width`, a `stroke_width`, a `radius` or a `corner_radius` below 0 and
   `samples` below 1 are refused where the layer is written
 
 `flush=True` on an `axis` keeps the words at its ends within them, so nothing
 stands out past the plot there. `background=` on a `label` or an `axis` is laid behind its words and hides
-what is drawn before them, and `padding=` the room it has round them. An
+what is drawn before them, and `padding=` the room it has round them.
+`offset=` stands an axis that many units off the edge of the plot it is at, and
+`text_align="right"` on an axis of y has its words end in one line. An
 axis that stands over the data, by `at=`, comes after what it covers.
 
 The axes find room inside the box for their own words, so the field moves
-as the words change; `axis("y", margin=40)` holds it still. Nothing states a
+as the words change; `axis("y", margin=40)` holds it still. However much they
+ask for, a fifth of the box is left to the data. Nothing states a
 colour or a size: a plot is drawn in the `color` and type of where it
 stands, behind the data more faintly, and carries the class `plot` for a
 rule to style. A colour a layer is given may be `var("name", fallback)`, which

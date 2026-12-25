@@ -77,17 +77,20 @@ def swell():
     """The measure at every frame, red where it was crossed before, with one measure followed and the two a run ends on."""
     count, turn, middle = len(SWELL) + 1, SWELL.index(WIDE) + 1, (NARROW + WIDE) // 2
     first, again = (frame for frame, measure in enumerate(SWELL, 1) if measure == middle)
-    ending = {last: [f"{index}" for index, (_, at, *_) in enumerate(RUNS, 1) if at == last] for last in (NARROW, WIDE)}
+    ending = {measure: [f"{index}" for index, (_, at, *_) in enumerate(RUNS, 1) if at == measure] for measure in (NARROW, WIDE)}
+    # The dots on the last frame stop at the edge of the sheet.
+    last, frames = count - 0.4, [*enumerate(SWELL, 1)]
     return kit.chart(
-        [*enumerate(SWELL, 1)], line([(first, middle), (again, middle)], stroke=GREY, stroke_width=1),
-        line([(count - 1, NARROW), (count, WIDE)], stroke_width=1),
-        dots([(first, middle), (again, middle), (count, NARROW), (count, WIDE)], radius=4, fill=lambda at: RED if at[0] == again else INK),
+        frames[:turn], line(frames[turn - 1:], stroke=RED, stroke_width=2), line([(first, middle), (again, middle)], stroke=GREY, stroke_width=1),
+        line([(count - 1, NARROW), (last, WIDE)], stroke_width=1),
+        dots([(first, middle), (again, middle), (last, NARROW), (last, WIDE)], radius=4, fill=lambda at: RED if at[0] == again else INK),
         label(f"{middle} px, first at frame {first}", first, middle, text_align="right", offset=(-10, -7)),
         label(f"and again at frame {again}", again, middle, text_align="left", offset=(10, -7), color=RED),
-        (label(f"{last} px", 0.5, last, text_align="left", offset=(0, 12), color=GREY) for last in ending),
-        (label(f"frame {count} of run{'s' * (len(runs) > 1)} {', '.join(runs)}", count, last, text_align="right", offset=(-8, 12))
-         for last, runs in ending.items()),
-        marked=(turn, count - 1), x=(0.5, count + 0.5), y=(NARROW, WIDE), x_ticks={turn: f"frame {turn}"}, y_ticks={WIDE: ""}, height=142, padding_top=6)
+        # Those at the foot are in line with the words of the axis.
+        ([label(f"{measure} px", 0.5, measure, text_align="left", offset=(0, under), color=GREY),
+          label(f"frame {count} of run{'s' * (len(runs) > 1)} {', '.join(runs)}", last, measure, text_align="right", offset=(-8, under))]
+         for (measure, runs), under in zip(ending.items(), (19, 12))),
+        x=(0.5, count + 0.5), y=(NARROW, WIDE), x_ticks={turn: f"frame {turn}"}, y_ticks={WIDE: ""}, height=142, padding_top=6)
 
 
 def passage(setting, measure):
@@ -163,13 +166,13 @@ def load(changes):
 
     return kit.chart(
         rules(x=changes, stroke=HAIR), rules(y=budgets, stroke=INK),
-        line([(measure, weighed(measure)) for measure in range(NARROW, WIDE + 1)], stroke_width=2.5),
+        line([(measure, weighed(measure)) for measure in range(NARROW, WIDE + 1)], stroke_width=2),
         said(f"{least} lines", NARROW, least, side="left"),
         said(f"{most} lines", WIDE, most),
-        (said(f"budget of run{'s' * (len(runs) > 1)} {' and '.join(runs)}", WIDE, budget, over=9)
+        (said(f"budget of run{'s' * (len(runs) > 1)} {' and '.join(runs)}: {budget:,}", WIDE, budget, over=9)
          for budget, runs in budgets.items()),
-        x=(NARROW, WIDE), y=scales.log((1, max(*budgets, most))), x_ticks=named, y_ticks=sorted({1, 10, 100, 1000, *budgets}),
-        y_tick_format=",", height=258, padding_top=8)
+        x=(NARROW, WIDE), y=scales.log((0.7, max(*budgets, most))), x_ticks=named, y_ticks=(1, 10, 100, 1000),
+        y_tick_format=",", height=246, padding_top=12)
 
 
 RUNS = [

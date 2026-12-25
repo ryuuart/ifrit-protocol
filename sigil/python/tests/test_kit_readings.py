@@ -33,16 +33,37 @@ def test_a_meters_bar_reaches_its_share_of_the_track_and_never_past_either_end()
     assert reached == pytest.approx([0, 0, 50, 200, 200])
 
 
+def seen_in(element, width, height) -> list[tuple[int, ...]]:
+    """The colours along the middle of an element painted by itself, one for each unit."""
+    tree = Tree(width, height, stylesheet=kit.STYLESHEET)
+    tree.render(element)
+    drawn = _native.render_cpu(tree.paint(), width, height, 1.0, None, True)
+    return [drawn.pixel(x, height // 2)[:3] for x in range(width)]
+
+
 def test_several_shares_are_the_parts_of_one_bar_each_from_where_the_last_ended_and_never_past_the_track():
     def seen(*shares):
-        tree = mounted(kit.meter(shares, bar=["#ff0000", "#00ff00"]))
-        drawn = _native.render_cpu(tree.paint(), 200, 5, 1.0, None, True)
-        row = [drawn.pixel(x, 2)[:3] for x in range(200)]
+        row = seen_in(kit.meter(shares, bar=["#ff0000", "#00ff00"]), 201, 10)
         return row.count((255, 0, 0)), row.count((0, 255, 0))
 
-    assert [seen(0.5, 0.25), seen(0, 0.5), seen(0.75, 0.5), seen(1, 1)] == [(100, 50), (0, 100), (150, 50), (200, 0)]
+    # A unit of the ground stands between two parts, and none beside one that has no length.
+    assert [seen(0.5, 0.5), seen(0, 1), seen(0.75, 0.5), seen(1, 1)] == [(100, 100), (0, 201), (150, 50), (201, 0)]
     with pytest.raises(ValueError, match="'bar' is a fill for each of the 2 shares"):
         kit.meter((0.5, 0.25), bar=["#ff0000"])
+
+
+def test_the_parts_of_a_bar_are_told_apart_with_no_fill_given_and_have_the_ground_between_them():
+    row = seen_in(kit.meter((0.4, 0.3, 0.2)), 203, 10)
+    runs = [pixel for place, pixel in enumerate(row) if place == 0 or pixel != row[place - 1]]
+    look = [pixel_of(getattr(kit.PALETTE, name)) for name in ("warm", "background", "figure", "background", "sky", "background", "rule")]
+    assert runs == look
+    assert row.count(pixel_of(kit.PALETTE.background)) == 3
+
+
+def test_a_meter_with_no_track_leaves_the_ground_where_its_bar_does_not_reach():
+    for share in (0.5, (0.25, 0.25)):
+        assert seen_in(kit.meter(share), 200, 4)[-1] == pixel_of(kit.PALETTE.rule)
+        assert seen_in(kit.meter(share, track=False), 200, 4)[-1] == pixel_of(kit.PALETTE.background)
 
 
 def test_a_meter_at_another_share_lays_nothing_out_again():
@@ -67,29 +88,44 @@ def charted(*given, width=300, height=120, **stated) -> list[str]:
 BARE = {"x_ticks": (), "y_ticks": ()}
 
 
-def test_a_chart_is_a_line_in_ink_from_end_to_end_of_its_field_and_a_wider_one_in_the_accent_where_it_is_marked():
+def bars_of(drawn) -> list[tuple[float, ...]]:
+    """The left, top, right and bottom of each bar a chart draws."""
+    return [tuple(float(each) for each in line[len("fill rect ("):line.index(")")].split(", ")) for line in drawn
+            if line.startswith("fill rect")]
+
+
+def words_of(drawn) -> list[tuple[float, float]]:
+    """Where each of the words a chart writes begins, and its top."""
+    return [tuple(map(float, line.rsplit("(", 1)[1].rstrip(")").split(", "))) for line in drawn if line.startswith("glyphs")]
+
+
+def test_a_chart_is_a_line_in_ink_cut_at_the_ends_of_its_field_and_in_the_accent_where_it_is_marked():
     ink, red = kit.PALETTE.foreground, kit.PALETTE.warm
-    assert charted({10: 1, 20: 3}, **BARE) == [f"stroke path of 2 in (0, 0, 300, 120) {ink} width 2"]
-    assert charted({10: 1, 20: 3}, marked=True, **BARE) == [f"stroke path of 2 in (0, 0, 300, 120) {red} width 2.5"]
+    cut, line, _ = charted({10: 1, 20: 3}, **BARE)
+    assert cut.startswith("layer clip rect (0, ") and ", 300, " in cut and line == f"  stroke path of 2 in (0, 0, 300, 120) {ink} width 2"
+    assert charted({10: 1, 20: 3}, marked=True, **BARE)[1] == f"  stroke path of 2 in (0, 0, 300, 120) {red} width 2"
 
 
-def test_a_chart_has_the_stretch_that_is_spoken_of_in_the_accent_and_the_rest_of_the_line_in_ink():
-    tree = Tree(300, 120, stylesheet=kit.STYLESHEET)
-    tree.render(kit.chart([1, 1, 1, 1], y=(0, 2), marked=(1, 2), **BARE))
-    pixels = _native.render_cpu(tree.paint(), 300, 120, 1.0, None, True)
-    left, middle, right = (pixels.pixel(x, 60)[:3] for x in (50, 150, 250))
-    assert left == right == pixel_of(kit.PALETTE.foreground) and middle == pixel_of(kit.PALETTE.warm)
+def test_a_level_line_and_the_rise_of_a_step_cover_whole_units():
+    tree = Tree(301, 121, stylesheet=kit.STYLESHEET)
+    tree.render(kit.chart([1, 2, 1.7, 1.7], curve="step-after", y=(0, 3), **BARE))
+    drawn = _native.render_cpu(tree.paint(), 301, 121, 1.0, None, True)
+    ink, ground = pixel_of(kit.PALETTE.foreground), pixel_of(kit.PALETTE.background)
+    # Down across the first level and the last, and across the first rise.
+    for line in ([drawn.pixel(50, y)[:3] for y in range(121)], [drawn.pixel(250, y)[:3] for y in range(121)],
+                 [drawn.pixel(x, 60)[:3] for x in range(80, 120)]):
+        assert (line.count(ink), line.count(ground)) == (2, len(line) - 2)
 
 
 def test_a_chart_draws_the_series_that_is_spoken_of_over_the_others_and_each_in_a_colour_of_its_own():
     strokes = [line.split()[-3] for line in charted({"one": [1, 2], "two": [2, 1], "three": [2, 2]}, marked="one", names_at=0.5, **BARE)
-               if line.startswith("stroke")]
+               if line.startswith("  stroke")]
     assert strokes == [kit.PALETTE.sky, kit.PALETTE.cool, kit.PALETTE.warm]
 
 
 def test_a_chart_marks_where_each_line_stands_now_with_an_upright_only_where_it_goes_on():
     red = kit.PALETTE.warm
-    now, end = (charted([1, 3, 1], at=at, y=(1, 3), curve="step-after", **BARE)[1:] for at in (1, 2))
+    now, end = (charted([1, 3, 1], at=at, y=(1, 3), curve="step-after", **BARE)[3:] for at in (1, 2))
     # The field stands back by the half of a dot that would leave it.
     assert now == [f"fill rect (148, 0, 149, 120) {red}", f"fill path of 6 in (143.5, -4.5, 152.5, 4.5) {red}"]
     assert end == [f"fill path of 6 in (291.5, 115.5, 300.5, 124.5) {red}"]
@@ -99,9 +135,7 @@ def test_a_chart_marks_where_each_line_stands_now_with_an_upright_only_where_it_
 def test_the_names_of_a_charts_series_stand_past_the_ends_of_their_lines_and_clear_of_one_another():
     def names(**stated):
         # The tail of what is drawn is a name for each, from the highest down.
-        lines = [line.rsplit("(", 1)[1].rstrip(")").split(", ") for line in charted(
-            {"one": [1, 3], "two": [1, 3], "three": [1, 1.1]}, **stated) if line.startswith("glyphs")][-3:]
-        return [tuple(map(float, place)) for place in lines]
+        return words_of(charted({"one": [1, 3], "two": [1, 3], "three": [1, 1.1]}, **stated))[-3:]
 
     places = names()
     assert len({left for left, _ in places}) == 1
@@ -111,22 +145,133 @@ def test_the_names_of_a_charts_series_stand_past_the_ends_of_their_lines_and_cle
     assert names(names_at=0.5)[0] != places[0] and all(left < 200 for left, _ in names(names_at=0.5))
 
 
+def test_the_names_at_the_ends_of_lines_that_end_together_at_the_foot_stay_above_the_words_of_the_axis():
+    drawn = charted({"near": [1, 0, 0], "broad": [1, 0.5, 0]}, y=(0, 1), x_ticks=2, y_ticks=())
+    *axis, higher, lower = words_of(drawn)
+    assert lower[1] - higher[1] >= 12.5 and lower[1] + 12.5 <= min(top for _, top in axis)
+
+
+def test_a_long_name_is_broken_into_lines_and_a_chart_too_narrow_for_its_words_still_draws_its_lines():
+    for width in (50, 140, 160, 280):
+        for name in ("A very long name for a series", "n" * 48):
+            drawn = charted({name: [1, 2, 3], "b": [3, 2, 1]}, width=width)
+            assert sum("stroke path of 3" in line for line in drawn) == 2, (width, name)
+    # The names take no more than their share of the chart.
+    assert float(drawn[-4].split("(")[-1].split(",")[0]) >= 0.5 * 280
+
+
 def test_a_chart_of_bars_stands_each_on_the_line_from_zero_with_its_value_over_it_in_place_of_an_axis():
-    drawn = charted({"a": 3, "b": 6}, mark="bar", marked="b")
-    bars = [line for line in drawn if line.startswith("fill rect")]
-    assert [line.split()[-1] for line in bars] == [kit.PALETTE.foreground, kit.PALETTE.warm]
-    tops = [float(line.split(", ")[1]) for line in bars]
-    assert 103 - tops[1] == pytest.approx(2 * (103 - tops[0]), abs=0.1)
+    drawn = charted({"a": 3, "b": 6}, kind="bar", marked="b")
+    assert [line.split()[-1] for line in drawn if line.startswith("fill rect")] == [kit.PALETTE.foreground, kit.PALETTE.warm]
+    (_, low, _, foot), (_, high, _, _) = bars_of(drawn)
+    assert foot - high == pytest.approx(2 * (foot - low), abs=1)
     # Two names under them and two values over them, and one line that they stand on.
     assert [sum(line.startswith(kind) for line in drawn) for kind in ("glyphs", "stroke")] == [4, 1]
     # A value that is not there has neither a bar nor a number, and an axis asked for takes the place of the numbers.
-    assert sum(line.startswith("glyphs") for line in charted({"a": 3, "b": None}, mark="bar")) == 3
-    assert sum(line.startswith("stroke") for line in charted({"a": 3, "b": 6}, mark="bar", y_ticks=(0, 3, 6))) == 4
+    assert sum(line.startswith("glyphs") for line in charted({"a": 3, "b": None}, kind="bar")) == 3
+    assert sum(line.startswith("stroke") for line in charted({"a": 3, "b": 6}, kind="bar", y_ticks=(0, 3, 6))) == 4
+
+
+def test_bars_begin_and_end_with_the_line_they_stand_on_all_of_one_width_on_whole_units_and_the_least_can_be_seen():
+    bars = bars_of(charted({name: value for name, value in zip("abcdefg", (300, 0.1, 40, 0, 77, 123, 5))}, kind="bar"))
+    assert bars[0][0] == 0 and bars[-1][2] == 300
+    assert len({right - left for left, _, right, _ in bars}) == 1 and all(edge == int(edge) for bar in bars for edge in bar)
+    assert len({after[0] - before[2] for before, after in zip(bars, bars[1:])}) == 1
+    heights = [foot - top for _, top, _, foot in bars]
+    assert heights[1] == 1 and heights[3] == 0
+
+
+def test_a_bar_below_zero_hangs_from_the_line_at_zero_with_its_value_past_its_end():
+    drawn = charted({"a": -3, "b": 5}, kind="bar")
+    (_, top, right, bottom), (_, _, _, foot) = bars_of(drawn)
+    line, = (line for line in drawn if line.startswith("stroke"))
+    assert top == foot == float(line.split(", ")[1]) - 0.5
+    *names, value, _ = words_of(drawn)
+    # Under the bar comes its value, and under that the names.
+    assert value[1] >= bottom and value[0] < right and all(name[1] >= value[1] + 12.5 for name in names)
+    across = charted([(-3, "a"), (5, "b")], kind="bar")
+    *names, value, _ = words_of(across)
+    assert names[0][0] < value[0] < bars_of(across)[0][0]
+
+
+def test_bars_too_close_for_a_value_each_are_read_against_numbers_beside_them():
+    few, many = (charted([1234.5 * place for place in range(count)], kind="bar", x_ticks=()) for count in (4, 20))
+    assert len(words_of(few)) == 4 and len(words_of(many)) < 8
+    # The line they stand on, and a hairline for each number.
+    assert sum(line.startswith("stroke") for line in many) == len(words_of(many)) + 1
+    assert bars_of(many)[-1][2] < min(left for left, _ in words_of(many))
+
+
+def test_the_words_of_bars_have_the_room_they_need_inside_the_chart():
+    inside = box(kit.chart([(1234567.5, "a"), (700000, "b")], kind="bar", width=260), width=300)
+    for chart in (inside, box(kit.chart({f"channel {name} of the desk": 3 for name in "abcde"}, kind="bar", width=260), width=300)):
+        tree = Tree(300, 150, stylesheet=kit.STYLESHEET, padding=(0, 20))
+        tree.render(chart)
+        drawn = _native.render_cpu(tree.paint(), 300, 150, 1.0, None, True)
+        edges = {drawn.pixel(x, y)[:3] for x in (*range(20), *range(281, 300)) for y in range(150)}
+        assert edges == {pixel_of(kit.PALETTE.background)}
 
 
 def test_a_chart_of_bars_that_run_across_reads_from_the_first_down():
-    heights = [float(line.split(", ")[1]) for line in charted([(3, "a"), (5, "b"), (1, "c")], mark="bar") if line.startswith("fill rect")]
+    heights = [top for _, top, _, _ in bars_of(charted([(3, "a"), (5, "b"), (1, "c")], kind="bar"))]
     assert heights == sorted(heights)
+
+
+def test_a_series_that_is_read_once_is_drawn_as_a_list_of_it_is():
+    values = [3, 5, 4, 7]
+    assert charted(value for value in values) == charted(values)
+    assert charted((value for value in values), kind="bar") == charted(values, kind="bar")
+    assert charted({"one": iter(values), "two": [1, 2]}) == charted({"one": values, "two": [1, 2]})
+    assert charted([1, 2], (line(each) for each in [[2, 1]])) == charted([1, 2], line([2, 1]))
+
+
+def test_a_series_is_read_once_for_each_change_of_it():
+    read, data = [], signal([1, 2])
+    tree = Tree(300, 120, stylesheet=kit.STYLESHEET)
+    tree.render(kit.chart(computed(lambda: lambda x, held=data(): read.append(x) or held[0] * x), x=(0, 1)))
+    tree.paint()
+    once = len(read)
+    data.set([3, 2])
+    tree.paint()
+    assert len(read) == 2 * once
+
+
+def test_one_datum_is_a_dot():
+    assert charted([5], **BARE)[-1] == f"fill path of 6 in (145.5, 55.5, 154.5, 64.5) {kit.PALETTE.foreground}"
+
+
+def test_a_layer_that_reaches_further_than_the_series_widens_the_chart_and_is_drawn_inside_it():
+    drawn = charted([1, 2, 3], line([(0, 1), (6, 3)], stroke_width=1), **BARE)
+    assert any("stroke path of 2 in (0, 0, 300, 120)" in line for line in drawn)
+
+
+def test_a_chart_takes_classes_as_every_piece_does():
+    for classes in (signal("mine"), ["mine"], "mine", {"mine": True}):
+        tree = Tree(300, 120, stylesheet=[kit.STYLESHEET, rule(".chart.mine", color="#0000ff")])
+        tree.render(kit.chart([1, 2], classes=classes, **BARE))
+        assert "#0000ff" in tree.paint().transcript()
+
+
+def test_the_numbers_of_a_chart_end_in_one_line_at_its_edge_and_take_the_room_they_are_told():
+    def ends(**stated):
+        tree = Tree(301, 120, stylesheet=kit.STYLESHEET)
+        tree.render(kit.chart([1, 1000], y=scales.log((1, 1000)), x_ticks=(), y_ticks=(1, 10, 1000), **stated))
+        drawn = _native.render_cpu(tree.paint(), 301, 120, 1.0, None, True)
+        dark = [[x for x in range(301) if sum(drawn.pixel(x, y)[:3]) < 500 and x > 270] for y in (4, 80, 118)]
+        return [max(row, default=None) for row in dark]
+
+    figures = [end for end in ends() if end is not None]
+    assert len(figures) >= 2 and max(figures) - min(figures) <= 2 and max(figures) >= 296
+    field = [float(charted([1, 2], x_ticks=(), y_ticks=(1, most), y=(1, most), y_margin=40)[0].split(", ")[2]) for most in (2, 20000)]
+    assert field == [260, 260]
+
+
+def test_the_axis_of_a_chart_stands_clear_of_a_line_that_runs_along_its_foot():
+    drawn = charted([0, 0, 1], y_ticks=(), y=(0, 1), x_ticks=2)
+    axis = next(line for line in drawn if line.startswith("stroke path of 2"))
+    foot = next(line for line in drawn if "stroke path of 3" in line)
+    # The line reaches a unit under the foot, and the axis begins two under that.
+    assert float(axis.split(", ")[1]) - float(foot.split(", ")[3].split(")")[0]) == 3.5
 
 
 def test_a_charts_layers_are_drawn_over_the_series_and_under_the_marks_and_may_be_the_series():
@@ -143,6 +288,16 @@ def test_a_chart_is_drawn_in_the_colours_of_the_field_it_stands_on():
     assert strokes == [kit.DARK.foreground, kit.DARK.warm]
 
 
+def test_the_axis_of_a_chart_is_ink_on_paper_and_a_grey_on_a_dark_field():
+    def axis(stylesheet=kit.STYLESHEET, **stated):
+        tree = Tree(300, 200, stylesheet=stylesheet)
+        tree.render(kit.well(kit.chart([1, 2], y_ticks=()), height=150, **stated))
+        return next(line.split()[-3] for line in tree.paint().transcript().splitlines() if "stroke path of 2" in line)
+
+    assert axis() == kit.PALETTE.foreground
+    assert axis(dark=True) == axis(kit.stylesheet(kit.DARK)) == kit.DARK.ash
+
+
 def test_a_chart_goes_by_tens_where_its_scale_does_and_writes_a_tick_as_it_is_told():
     def numbers(**stated):
         return [int(line.split()[1]) for line in charted([1, 10, 1000], x_ticks=(), y=scales.log((1, 1000)), **stated)
@@ -152,13 +307,23 @@ def test_a_chart_goes_by_tens_where_its_scale_does_and_writes_a_tick_as_it_is_to
     assert numbers(y_ticks={1: "one", 1000: "the most"}) == [3, 8]
 
 
-def test_a_chart_refuses_a_mark_it_does_not_draw_and_a_series_it_was_not_given():
-    with pytest.raises(ValueError, match="'mark' is 'line', 'area' or 'bar'"):
-        kit.chart([1, 2], mark="pie")
-    with pytest.raises(ValueError, match="'marked' is the name of a series, one of 'one', 'two'"):
-        kit.chart({"one": [1, 2], "two": [2, 1]}, marked="three")
+def test_a_chart_refuses_a_kind_it_does_not_draw_and_a_name_that_none_of_its_series_or_bars_has():
+    two = {"one": [1, 2], "two": [2, 1]}
+    with pytest.raises(ValueError, match="'kind' is 'line' or 'bar'"):
+        kit.chart([1, 2], kind="pie")
+    with pytest.raises(ValueError, match="'marked' is told of 'three', which is not among 'one', 'two'"):
+        kit.chart(two, marked="three")
+    with pytest.raises(ValueError, match="'names_at' is told of 'three', which is not among 'one', 'two'"):
+        kit.chart(two, names_at={"three": 1})
+    with pytest.raises(ValueError, match="'marked' is told of 'c', which is not among 'a', 'b'"):
+        kit.chart({"a": 1, "b": 2}, kind="bar", marked="c")
     with pytest.raises(ValueError, match="'marked' is True for the only series"):
         kit.chart([1, 2], marked="one")
+
+
+def test_a_chart_refuses_bars_of_several_series_which_would_hide_one_another():
+    with pytest.raises(ValueError, match="bars are of one series"):
+        kit.chart({"p": {"a": 3, "b": 4}, "q": {"a": 5, "b": 1}}, kind="bar")
 
 
 def test_a_gauges_bar_starts_where_its_track_does_and_is_its_share_as_long():
@@ -541,7 +706,7 @@ def test_pieces_given_equal_values_are_equal_so_a_tree_states_nothing_again():
                    kit.timeline([(0, "start"), 0.5]), kit.legend([("red", "hot")]),
                    kit.console([("one", "own")], levels={"own": "red"}), kit.ticker("one", scrolled=4),
                    kit.dial(1), kit.dimension(4), kit.numeral(4, "px"), kit.table([("one", 1)], marked=0), kit.listing("one", marked="one"),
-                   kit.chart({"one": [1, 2], "two": [2, 1]}, marked="two", at=1), kit.chart({"a": 1}, mark="bar", marked="a"),
+                   kit.chart({"one": [1, 2], "two": [2, 1]}, marked="two", at=1), kit.chart({"a": 1}, kind="bar", marked="a"),
                    kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"))
 
     assert whole() == whole()

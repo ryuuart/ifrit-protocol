@@ -5,8 +5,9 @@ number from 0 to 1, and reads its looks from the stylesheet by class. A
 value may be a signal or a computed, and the piece then follows it. A
 measured value is ``.output`` wherever it stands, in a line that is
 ``.reading``. A ``.meter`` and a ``.gauge`` are a ``.track`` and the
-``.bar`` over it, each a ``.part`` too where a meter has several, and an
-``.arc`` in a gauge; a ``.scrollbar`` holds its ``.thumb``; a ``.timeline`` is a ``.rail`` over ``.marks``, each
+``.bar`` over it, each an ``.arc`` in a gauge; a meter of several shares is
+``.parts``, each ``.bar`` a ``.part``, the ``.second`` and the ``.third``
+after the first, and the ``.rest`` of the whole; a ``.scrollbar`` holds its ``.thumb``; a ``.timeline`` is a ``.rail`` over ``.marks``, each
 ``.mark`` a ``.tick`` and an ``.eyebrow``, the ``.first`` and the ``.last`` at the ends of the rail, with ``.now``
 where it stands at; a ``.legend`` is a list of
 ``.entry``, each a ``.swatch``, a ``.label`` and a ``.caption``; and a line
@@ -36,29 +37,47 @@ def output(readings: Mapping[str, Any], **declared: Unpack[PieceKeywords]) -> El
 
 
 def meter(share: float | Readable[float] | Sequence[float | Readable[float]], label: Words = None, reading: Words = None, *,
-          bar: Any = None, **declared: Unpack[PieceKeywords]) -> Element:
+          bar: Any = None, track: bool = True, **declared: Unpack[PieceKeywords]) -> Element:
     """A bar as long as a share of its track, with a name over its left end and a reading over its right.
 
-    Several shares are the parts of one bar, laid end to end. ``bar`` is
-    what the bar is filled with, where it is not the stylesheet's, and a
-    list of that for each part of several::
+    Several shares are the parts of one bar, laid end to end, the first in
+    the accent and those after it in ink and a grey. ``bar`` is what the bar
+    is filled with, where it is not the stylesheet's, and a list of that for
+    each part of several. The track is a whole that could be filled: a bar
+    that is only longer or shorter than another has none, ``track=False``::
 
         kit.meter(0.72, "Load", "72%")
-        kit.meter((points / largest, faces / largest), "Text", "112.3 KiB", bar=(INK, GREY))
+        kit.meter((0.52, 0.21))
+        kit.meter((points / largest, faces / largest), bar=(INK, GREY), track=False)
     """
-    parts = share if isinstance(share, (tuple, list)) else (share,)
-    fills = bar if isinstance(share, (tuple, list)) and isinstance(bar, (tuple, list)) else (bar,) * len(parts)
-    if len(fills) != len(parts):
-        raise ValueError(f"'bar' is a fill for each of the {len(parts)} shares, not {bar!r}")
-    ends = [followed(lambda *before: sum(map(_share, before)), *parts[:place + 1]) for place in range(len(parts))]
+    said = _reading(label, reading) if label is not None or reading is not None else None
+    if isinstance(share, (tuple, list)):
+        return piece("meter", (said, _parts(share, bar, track)), declared)
     # A bar keeps its size and is slid in from the left, so a share that
-    # changes moves it by less than a unit and lays nothing out again. One
-    # that goes on from another reaches back under it.
-    return piece("meter", (
-        _reading(label, reading) if label is not None or reading is not None else None,
-        box((box(translate_x=followed(_slid, end), classes="bar" if len(parts) == 1 else "bar part", **_filled(fill))
-             for end, fill in reversed([*zip(ends, fills)])), classes="track"),
-    ), declared)
+    # changes moves it by less than a unit and lays nothing out again.
+    return piece("meter", (said, box(box(translate_x=followed(_slid, share), classes="bar", **_filled(bar)), classes="track",
+                                     **({} if track else {"background": "transparent"}))), declared)
+
+
+def _parts(shares: Sequence[Any], bar: Any, track: bool) -> Element:
+    """A bar in parts, each as much of it as its share and none past its end, over what they leave of the track."""
+    fills = bar if isinstance(bar, (tuple, list)) else (bar,) * len(shares)
+    if len(fills) != len(shares):
+        raise ValueError(f"'bar' is a fill for each of the {len(shares)} shares, not {bar!r}")
+
+    def held(*before: float) -> float:
+        """What is left of the bar for the last of some shares."""
+        *before, share = map(_share, before)
+        return min(share, max(0.0, 1.0 - sum(before)))
+
+    def part(length: Any, classes: str, **filled: Any) -> Element:
+        # What has no length has no room beside it either.
+        return box(classes=classes, flex_grow=length, display=followed(lambda length: "none" if length <= 0 else None, length), **filled)
+
+    left = followed(lambda *shares: max(0.0, 1.0 - sum(map(_share, shares))), *shares)
+    return box((part(followed(held, *shares[:place + 1]), ("bar part", "bar part second", "bar part third")[place % 3], **_filled(fill))
+                for place, fill in enumerate(fills)), part(left, "part rest", **({} if track else {"background": "transparent"})),
+               classes="track parts")
 
 
 def gauge(share: float | Readable[float], reading: Words = None, *, start: float | str = "-225deg", end: float | str = "45deg",

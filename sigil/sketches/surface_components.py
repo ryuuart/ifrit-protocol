@@ -33,6 +33,7 @@ DEEP = mix(NIGHT, RED, 0.35, space="srgb")
 SMALL, LARGE, WIDE = 36, 80, 112
 HEIGHTS = (20, SMALL, 56, LARGE, 112, 140)
 SECONDS = 8
+NUMBERS = 22  # the room beside a run of them for the heights at its right
 FIELD = 900  # the width of the eight columns the large gel stands on
 
 TINT = (0.10, 0.64, 0.96)
@@ -154,7 +155,7 @@ def trace(time):
     """The height of the resizing gel over the last seconds, between its two heights."""
     turns = [time - SECONDS, *(2 * turn for turn in range(int((time - SECONDS) // 2) + 1, int(time // 2) + 1)), time]
     return kit.chart([(turn, height(turn)) for turn in turns], curve="step-after", marked=True, at=time,
-                     x_ticks=(), y_ticks=(SMALL, LARGE), y=(SMALL, LARGE), height=74)
+                     x_ticks=(), y_ticks=(SMALL, LARGE), y_margin=NUMBERS, y=(SMALL, LARGE), height=74)
 
 
 def readings(time):
@@ -166,7 +167,7 @@ def readings(time):
                     trace(time), code="height(time)"),
         kit.section("The live ground", box(kit.strip([(live(at), wave(at)) for at in past], height=84),
                                            kit.timeline([(second / SECONDS, f"\N{MINUS SIGN}{SECONDS - second} s" if second < SECONDS else "now")
-                                                         for second in range(0, SECONDS + 1, 2)]), margin_right=20),
+                                                         for second in range(0, SECONDS + 1, 2)]), margin_right=NUMBERS),
                     kit.table([(name, least, most, text(now, color=RED, font_weight=700)) for name, least, most, now in
                                zip(("red", "green", "blue"), channels(DEEP), channels(RED), channels(live(time)))],
                               heads=("Channel, of 255", "at its darkest", "at its reddest", "now")),

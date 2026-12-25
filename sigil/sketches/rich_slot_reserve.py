@@ -37,7 +37,7 @@ PAPER = kit.PALETTE.background
 # Spaced as the interface face asks at this size.
 TYPE = dict(font_family="system-ui", font_size=14, letter_spacing=0.15)
 TIMES = 4.28  # how much larger two of the lines are shown, which ends the field between two words of each
-STYLESHEET = [kit.STYLESHEET, rule(".measured", justify_content="center", white_space="nowrap"), rule(".track", height=9)]
+STYLESHEET = [kit.STYLESHEET, rule(".measured", justify_content="center", white_space="nowrap")]
 
 SLOT = "\ufffc"
 PLACE = f"Place {SLOT} into the line. It moves with the words and keeps its full width when the paragraph wraps."
@@ -174,6 +174,7 @@ def by_drop(least=-8, most=22):
         {f"{height} px high": lambda drop, height=height: sum(reach(height, drop)) for height in (small, tall)},
         *(label(f"{index}", drop, sum(reach(height, drop)), background=RED if height == tall else INK, color=PAPER,
                 padding=(2, 5), font_weight=700) for index, (*_, (_, height, drop)) in enumerate(BOXES, 1)),
+        label("drop", most, LINE.height - 1.5, text_align="left", text_baseline="top", offset=(8, 13)),
         marked=f"{tall} px high", names_at=12, x=(least, most), y=(LINE.height - 1.5, tall - least + 4),
         x_ticks=range(least, most + 1, 4), y_ticks=(LINE.height, tall, tall - least), y_tick_format=".1f", height=162)
 
@@ -181,7 +182,7 @@ def by_drop(least=-8, most=22):
 def sums(paragraph, longest):
     """A paragraph's depth as a bar, on the scale of the ``longest``: what its type asks in ink, and the room made in red."""
     asked = LINE.height * len(paragraph.baselines)
-    return kit.meter((asked / longest, (paragraph.depth - asked) / longest), bar=(INK, RED), width="100%")
+    return kit.meter((asked / longest, (paragraph.depth - asked) / longest), bar=(INK, RED), track=False, width="100%")
 
 
 def counted(paragraph):
