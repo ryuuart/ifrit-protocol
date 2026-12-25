@@ -22,10 +22,10 @@ EDIT THESE FIRST
 
 from bisect import bisect_right
 from itertools import groupby
-from math import ceil, log10
 
-from sigil import glyphs, kit, sketch
-from sigil.elements import Tree, canvas, rule, text
+from sigil import glyphs, kit, scales, sketch
+from sigil.elements import Tree, rule, text
+from sigil.plot import dots, label, line, rules
 from sigil.text import layout
 
 NARROW, WIDE = 150, 230
@@ -73,53 +73,21 @@ def lines_of(setting):
     return [line.glyphs for line in glyphs.split(setting, "lines")]
 
 
-def said(pen, words, x, y, color=GREY, align="left"):
-    pen.no_stroke()
-    pen.fill(color)
-    pen.text_style(kit.SANS, 11)
-    pen.text_align(align)
-    pen.text(words, x, y)
-
-
-def swell(pen):
+def swell():
     """The measure at every frame, red where it was crossed before, with one measure followed and the two a run ends on."""
-    frames, top, foot = len(SWELL) + 1, 6, pen.height - 22
-
-    def place(frame, measure):
-        return (frame - 0.5) * pen.width / frames, foot - (foot - top) * (measure - NARROW) / (WIDE - NARROW)
-
-    def dot(at, color):
-        pen.no_stroke()
-        pen.fill(color)
-        pen.circle(min(at[0], pen.width - 4), at[1], 4)
-
-    for measure in (NARROW, WIDE):
-        pen.stroke(HAIR)
-        pen.line(0, place(0, measure)[1], pen.width, place(0, measure)[1])
-        said(pen, f"{measure} px", 0, place(0, measure)[1] + 16)
-    turn = SWELL.index(WIDE) + 1
-    said(pen, f"frame {turn}", place(turn, NARROW)[0], foot + 16, align="center")
-    middle = (NARROW + WIDE) // 2
-    first, again = (place(frame, middle) for frame, measure in enumerate(SWELL, 1) if measure == middle)
-    pen.stroke(GREY)
-    pen.line(*first, *again)
-    pen.no_fill()
-    pen.stroke_width(3)
-    for leg, color, start in ((SWELL[:turn], INK, 1), (SWELL[turn - 1:], RED, turn)):
-        pen.stroke(color)
-        pen.polygon([place(frame, measure) for frame, measure in enumerate(leg, start)], closed=False)
-    pen.stroke_width(1)
-    pen.stroke(INK)
-    pen.line(*place(frames - 1, NARROW), pen.width - 4, place(frames, WIDE)[1])
-    dot(first, INK)
-    dot(again, RED)
-    said(pen, f"{middle} px, first at frame {SWELL.index(middle) + 1}", first[0] - 10, first[1] - 3, INK, "right")
-    said(pen, f"and again at frame {len(SWELL) - SWELL.index(middle)}", again[0] + 10, again[1] - 3, RED)
-    for measure in (NARROW, WIDE):
-        ending = [f"{index}" for index, (_, last, *_) in enumerate(RUNS, 1) if last == measure]
-        at = place(frames, measure)
-        dot(at, INK)
-        said(pen, f"frame {frames} of {'runs' if len(ending) > 1 else 'run'} {', '.join(ending)}", pen.width - 12, at[1] + 16, INK, "right")
+    count, turn, middle = len(SWELL) + 1, SWELL.index(WIDE) + 1, (NARROW + WIDE) // 2
+    first, again = (frame for frame, measure in enumerate(SWELL, 1) if measure == middle)
+    ending = {last: [f"{index}" for index, (_, at, *_) in enumerate(RUNS, 1) if at == last] for last in (NARROW, WIDE)}
+    return kit.chart(
+        [*enumerate(SWELL, 1)], line([(first, middle), (again, middle)], stroke=GREY, stroke_width=1),
+        line([(count - 1, NARROW), (count, WIDE)], stroke_width=1),
+        dots([(first, middle), (again, middle), (count, NARROW), (count, WIDE)], radius=4, fill=lambda at: RED if at[0] == again else INK),
+        label(f"{middle} px, first at frame {first}", first, middle, text_align="right", offset=(-10, -7)),
+        label(f"and again at frame {again}", again, middle, text_align="left", offset=(10, -7), color=RED),
+        (label(f"{last} px", 0.5, last, text_align="left", offset=(0, 12), color=GREY) for last in ending),
+        (label(f"frame {count} of run{'s' * (len(runs) > 1)} {', '.join(runs)}", count, last, text_align="right", offset=(-8, 12))
+         for last, runs in ending.items()),
+        marked=(turn, count - 1), x=(0.5, count + 0.5), y=(NARROW, WIDE), x_ticks={turn: f"frame {turn}"}, y_ticks={WIDE: ""}, height=142, padding_top=6)
 
 
 def passage(setting, measure):
@@ -136,9 +104,12 @@ def passage(setting, measure):
         pen.rect(0, 0, measure, 1.5)
         pen.fill(HAIR)
         pen.rect(measure, 0, 1, pen.height)
-        said(pen, f"{measure} px", measure - 6, 20, INK, "right")
-        pen.translate(0, 32)
         pen.fill(INK)
+        with pen.state():
+            pen.text_style(kit.SANS, 11)
+            pen.text_align("right")
+            pen.text(f"{measure} px", measure - 6, 20)
+        pen.translate(0, 32)
         pen.text(setting, 0, setting.baseline)
         for line in lines_of(setting):
             end, thick = line[-1].x + line[-1].advance + 3, 1 if line[-1].character in whole else 3
@@ -179,60 +150,26 @@ def load(changes):
     for index, (_, _, budget, _) in enumerate(RUNS, 1):
         if budget is not None:
             budgets.setdefault(budget, []).append(f"{index}")
-    ceiling = log10(max(*budgets, weighed(WIDE)))
+    # Every change has an upright, and those with room for it a number.
+    named = {NARROW: f"{NARROW} px", WIDE: f"{WIDE} px"}
+    for change in changes:
+        if change - max(set(named) - {WIDE}) >= 13 and WIDE - change >= 13:
+            named[change] = f"{change}"
+    least, most = weighed(NARROW), weighed(WIDE)
 
-    def draw(pen):
-        left, right, top, foot = 40, pen.width, 16, pen.height - 24
+    def said(words, *at, side="right", over=12):
+        return label(words, *at, text_align=side, offset=(0, -over), background=kit.PALETTE.background,
+                     padding=(0, 6, 0, 0) if side == "left" else (0, 0, 0, 6))
 
-        def place(measure, count):
-            return left + (right - left) * (measure - NARROW) / (WIDE - NARROW), foot - (foot - top) * log10(count) / ceiling
-
-        pen.stroke(HAIR)
-        for change in changes:
-            pen.line(place(change, 1)[0], top, place(change, 1)[0], foot + 5)
-        for power in range(1, ceil(ceiling)):
-            height = place(NARROW, 10 ** power)[1]
-            pen.stroke(HAIR)
-            pen.line(left, height, right, height)
-            if all(abs(place(NARROW, budget)[1] - height) > 12 for budget in budgets):
-                said(pen, f"{10 ** power:,}", left - 8, height + 4, align="right")
-        for budget, runs in budgets.items():
-            height = place(NARROW, budget)[1]
-            pen.stroke(INK)
-            pen.line(left, height, right, height)
-            said(pen, f"{budget:,}", left - 8, height + 4, INK, "right")
-            # The words stand on the side of the line that the curve is not at.
-            note(pen, f"budget of {'runs' if len(runs) > 1 else 'run'} {' and '.join(runs)}", right,
-                 height + (15 if 1 < budget < weighed(WIDE) else -6), "right")
-        pen.no_fill()
-        pen.stroke(INK)
-        pen.stroke_width(2.5)
-        pen.polygon([place(measure, weighed(measure)) for measure in range(NARROW, WIDE + 1)], closed=False)
-        pen.stroke_width(1)
-        for measure, align in ((NARROW, "left"), (WIDE, "right")):
-            x, height = place(measure, weighed(measure))
-            crowded = any(0 < height - place(measure, budget)[1] < 24 for budget in budgets)
-            note(pen, f"{weighed(measure)} lines", x, height + (17 if crowded else -9), align)
-        # Every change has a tick, and those with room for it a number.
-        named = NARROW
-        said(pen, f"{NARROW} px", left, foot + 17)
-        said(pen, f"{WIDE} px", right, foot + 17, align="right")
-        for change in changes:
-            if change - named >= 13 and WIDE - change >= 13:
-                said(pen, f"{change}", place(change, 1)[0], foot + 17, align="center")
-                named = change
-
-    return canvas(draw, height=250)
-
-
-def note(pen, words, x, y, align):
-    """Words over the lines of a chart, with the ground laid behind them."""
-    pen.text_style(kit.SANS, 11)
-    wide = layout(words, font_family=kit.SANS, font_size=11).width + 6
-    pen.no_stroke()
-    pen.fill(kit.PALETTE.background)
-    pen.rect(x - wide if align == "right" else x, y - 11, wide, 14)
-    said(pen, words, x, y, INK, align)
+    return kit.chart(
+        rules(x=changes, stroke=HAIR), rules(y=budgets, stroke=INK),
+        line([(measure, weighed(measure)) for measure in range(NARROW, WIDE + 1)], stroke_width=2.5),
+        said(f"{least} lines", NARROW, least, side="left"),
+        said(f"{most} lines", WIDE, most),
+        (said(f"budget of run{'s' * (len(runs) > 1)} {' and '.join(runs)}", WIDE, budget, over=9)
+         for budget, runs in budgets.items()),
+        x=(NARROW, WIDE), y=scales.log((1, max(*budgets, most))), x_ticks=named, y_ticks=sorted({1, 10, 100, 1000, *budgets}),
+        y_tick_format=",", height=258, padding_top=8)
 
 
 RUNS = [
@@ -264,7 +201,7 @@ class LiveSettling:
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.columns(
-                kit.section("One swell, four runs", canvas(swell, height=140), *strips,
+                kit.section("One swell, four runs", swell(), *strips,
                             note="The measure goes out and back. In each strip a mark is a frame.",
                             code="for measure in (*SWELL, last)"),
                 kit.section("Frames reused", kit.numeral(f"{reused}", caption=f"of the {whole} frames of a live run drew a setting it had kept"),
