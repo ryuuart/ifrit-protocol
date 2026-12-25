@@ -3,9 +3,10 @@
 //! Bevy has `ray_mesh_intersection` for this, in `bevy_picking`, a function of
 //! a ray and of lists of points that asks for no world and no frame. It does
 //! not serve. It tries a triangle in numbers of seven digits and allows
-//! nothing past its sides, so a ray that goes where two triangles meet is
-//! often met by neither, and one with sides of a few thousandths is met by none
-//! (`determinant < f32::EPSILON`, in the units of the body). It brings the ray
+//! nothing past its sides, so a ray that goes where two triangles meet is now
+//! and then met by neither, and one with sides of a few ten-thousandths meets
+//! no ray at all (`determinant < f32::EPSILON`, which seen face on is the area
+//! of two such triangles in the units of the body). It brings the ray
 //! into the space of the body, which one that is flattened has none of, and
 //! tells there which side is the front, which is the other one where the body
 //! is mirrored. And it carries the way a surface faces as it carries a point,

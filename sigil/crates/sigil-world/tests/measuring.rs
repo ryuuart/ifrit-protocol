@@ -274,6 +274,18 @@ fn a_ray_between_two_triangles_or_through_a_corner_meets_the_surface() {
 const COLORS: [Color; 6] = [Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 1.0, 0.0), Color::rgb(0.0, 0.0, 1.0), Color::rgb(1.0, 1.0, 0.0),
     Color::rgb(0.0, 1.0, 1.0), Color::rgb(1.0, 0.0, 1.0)];
 
+#[test]
+fn a_ray_meets_a_triangle_however_small_it_is() {
+    for side in [1.0e-2, 3.0e-4, 1.0e-6] {
+        let positions = vec![[0.0; 3], [side, 0.0, 0.0], [0.0, side, 0.0]];
+        let mesh = Mesh::triangles(positions, None, vec![[0.0; 2]; 3], vec![0, 1, 2]).unwrap();
+        let mut scene = KeptScene::new();
+        let _ = mount(&mut scene, None, vec![painted(mesh, Color::WHITE, false, None)]);
+        let met = scene.raycast(&along_z(side / 4.0, side / 4.0, 1.0)).unwrap();
+        assert_eq!(met.iter().map(|met| met.normal).collect::<Vec<_>>(), [[0.0, 0.0, 1.0]], "a side of {side}");
+    }
+}
+
 /// At how many pixels of a frame another body is drawn than is met first, each
 /// known by its colour, with every body that is met told to `met_at`.
 fn drawn_otherwise(world: &mut World, scene: &mut KeptScene, bodies: &[NodeId], met_at: &mut [u32; 6]) -> u32 {
