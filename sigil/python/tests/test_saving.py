@@ -319,6 +319,74 @@ def test_what_one_call_of_a_component_built_up_goes_on_with_that_call(tmp_path, 
     assert page.log == noted and page.reports == []
 
 
+@pytest.mark.parametrize("edit, noted", [
+    (("speed=3", "speed=30"), [("a", 30, 4), ("b", 8, 4), ("c", 3, 4), ("d", 2, 4), ("e", 2, 4)]),
+    (("RATE = 2", "RATE = 20"), [("a", 3, 4), ("b", 8, 4), ("c", 3, 4), ("d", 20, 4), ("e", 20, 4)]),
+    (("speed = 3", "speed = 30"), [("a", 3, 4), ("b", 8, 4), ("c", 30, 4), ("d", 2, 4), ("e", 2, 4)]),
+    (('dial("a")', 'dial("a", 7)'), [("a", 7, 4), ("b", 8, 4), ("c", 3, 4), ("d", 2, 4), ("e", 2, 4)]),
+    (('dial("b", 8)', 'dial("b")'), [("a", 3, 4), ("b", 3, 4), ("c", 3, 4), ("d", 2, 4), ("e", 2, 4)]),
+], ids=["default", "what a default reads", "default in the body", "given", "left out"])
+def test_a_parameter_begins_with_its_call_and_with_its_default_where_that_leaves_it_out(tmp_path, edit, noted):
+    page = Saved(tmp_path, """
+        RATE = 2
+
+        def look(name, speed):
+            turns = 0
+            @use_frame
+            def turn(frame):
+                nonlocal turns
+                turns += 1
+                note((name, speed, turns))
+            return box()
+
+        def dial(name, speed=3):
+            turns = 0
+            @use_frame
+            def turn(frame):
+                nonlocal turns
+                turns += 1
+                note((name, speed, turns))
+            return box()
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            def inner(name, *, speed = 3):
+                return look(name, speed)
+            def star(name, speed=RATE):
+                turns = 0
+                @use_frame
+                def turn(frame):
+                    nonlocal turns
+                    turns += 1
+                    note((name, speed, turns))
+                return box()
+            return box(dial("a"), dial("b", 8), inner("c"), each(["d", "e"], star))
+    """).step(2)
+    page.log
+    page.save(edit)
+    page.step()
+    assert page.log == noted and page.reports == []
+
+
+def test_a_parameter_that_a_function_changes_goes_on_where_nothing_gives_it_another(tmp_path):
+    page = Saved(tmp_path, """
+        def dial(name, turns=0, by=1):
+            @use_frame
+            def turn(frame):
+                nonlocal turns
+                turns += by
+                note((name, turns))
+            return box()
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(dial("a"), each(["b"], dial))
+    """).step(2)
+    page.log
+    page.save(("by=1", "by=5"))
+    page.step()
+    assert page.log == [("a", 8), ("b", 8)]
+
+
 def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):
     page = Saved(tmp_path, DIALS.replace('dial("a", 1), dial("b", 100)', '*[dial(name, 1) for name in ("a", "b")]')).step(2)
     page.log

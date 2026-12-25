@@ -5190,7 +5190,8 @@ edited:
 as it was. Statements in the body that fill or change it, `dots.append(...)`, count
 too, with the loop they stand in, and so does whatever those read: with
 `names = signal(START)` an edited `START` begins the names anew. So does an edited
-`__init__` or field what the class made. A variable that holds a thing the
+`__init__` or field what the class made. A parameter begins with what its call gives
+for it, and with its default where that gives nothing. A variable that holds a thing the
 body made, a maker such as a `Graphics`, or what is open until it is closed, such
 as a file, always has what the new run gave it.
 

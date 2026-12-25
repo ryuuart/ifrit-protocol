@@ -34,7 +34,7 @@ from sigil.elements.element import Element
 from sigil.signals import Computed, Signal
 from sigil.signals.owner import Given, Owner, Site
 from sigil.signals.rows import Row, Rows
-from ._edits import Call, Edits, Scope
+from ._edits import Call, Edits, Led, Scope
 from .compositor import is_maker
 
 __all__ = ["Handing", "code_of"]
@@ -135,13 +135,13 @@ class Handing:
         for function, _ in _held(after):
             for scope, name, cell in self._cells(function, self._edits.after):
                 if scope is body and name in old:
-                    self._variable(variables, scope, name, old[name], cell)
+                    self._variable(variables, scope, name, old[name], cell, {body: None})
         lists = [[(rows, Given(rows.made.component, rows.site)) for rows in owner.lists] for owner in (before, after)]
         self._lists |= {now: then for then, now in self._pairs(*lists)}
-        pairs = [(then.function, now.function) for then, now in self._pairs(*([(each, each) for each in _held(owner)]
-                                                                              for owner in (before, after)))]
-        for then, now in pairs:
-            self._functions(then, now, variables, anchors)
+        pairs = []
+        for then, now in self._pairs(*([(each, each) for each in _held(owner)] for owner in (before, after))):
+            pairs.append((then.function, now.function))
+            self._functions(then.function, now.function, variables, anchors, self._led(now.site))
         self._hand(list(variables.values()), anchors)
         frames = {id(called.function): called for called in before.frames}
         for then, now in pairs:
@@ -190,6 +190,17 @@ class Handing:
             self._sites[known] = calls
         return calls
 
+    def _led(self, site: Site) -> Led:
+        """The calls that led to a function of the new version, by the functions they called."""
+        led: dict[Scope, Call | None] = {}
+        called = None
+        for code, offset in site:
+            scope = self._edits.after(code)
+            if scope is not None:
+                led[scope] = called
+            called = self._edits.call(code, offset)
+        return led
+
     def _are_one(self, before: Any, after: Any) -> bool:
         then, now = code_of(before), code_of(after)
         scope = None if now is None else self._edits.after(now)
@@ -216,16 +227,18 @@ class Handing:
                     yield bound, name, cell
                 waiting.append(content)
 
-    def _variable(self, variables: dict[int, tuple], scope: Scope, name: str, old: Any, new: Any) -> None:
+    def _variable(self, variables: dict[int, tuple], scope: Scope, name: str, old: Any, new: Any, led: Led) -> None:
         """Notes the cell of a variable of the new version, with what it held in the one before."""
         then, now = _content(old), _content(new)
         if id(new) in self._dealt or then is _NOTHING or now is _NOTHING:
             return
         self._dealt.add(id(new))
-        anew = self._edits.is_called_otherwise(scope) if name in scope.parameters else self._edits.begins_anew(scope, name)
+        # A parameter that something else than the sketch gives, as each gives the item of a row, has what it was given.
+        anew = (name in scope.parameters and not self._edits.is_known(scope, name, led)
+                or self._edits.begins_anew(scope, name, led))
         variables[id(new)] = partial(setattr, new, "cell_contents"), then, now, anew
 
-    def _functions(self, before: Any, after: Any, variables: dict[int, tuple], anchors: list) -> None:
+    def _functions(self, before: Any, after: Any, variables: dict[int, tuple], anchors: list, led: Led) -> None:
         """Pairs what two functions hold that are one: their variables, and the object that a method is of."""
         waiting, seen = [(before, after)], set()
         while waiting:
@@ -249,7 +262,7 @@ class Handing:
                         waiting.append((_content(cells[name]), _content(cell)))
                         bound = scope.outer.binding(name)
                         if bound is not None and bound.other is not None:
-                            self._variable(variables, bound, name, cells[name], cell)
+                            self._variable(variables, bound, name, cells[name], cell, led)
             elif type(then) is type(now) and self._is_own(type(now)):
                 anchors.append((then, now))
 

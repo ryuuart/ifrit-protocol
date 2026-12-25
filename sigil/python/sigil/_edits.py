@@ -14,7 +14,8 @@ From that :class:`Edits` answers these questions:
 The statements that begin a variable are those outside every function
 written in it: those that bind its name, those that go on to fill or change
 what it holds, and the loops and conditions that they stand in. A parameter
-begins with the calls of its function.
+begins with what the call of its function has for it, and with its default
+where that leaves it out.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from difflib import SequenceMatcher
 from itertools import islice
 from types import CodeType
-from typing import NamedTuple
+from typing import NamedTuple, TypeAlias
 
 __all__ = ["Call", "Edits", "Scope", "codes"]
 
@@ -247,6 +248,11 @@ class _Reader:
                     scope.code = each
 
 
+#: The calls that led to a run of a function, each by the function it called, with ``None`` for the component of a row or
+#: of the sketch, which no code of the author's calls.
+Led: TypeAlias = "Mapping[Scope, Call | None]"
+
+
 def codes(code: CodeType) -> Iterator[CodeType]:
     """Every code within a code, each before those within it."""
     for constant in code.co_consts:
@@ -321,8 +327,8 @@ class Edits:
         # The scope of each code, by the file and by what the code is, which no two of one file are alike in.
         self._scopes = [{(file, scope.code): scope for file, read in version.items() for scope in read.top.all()
                          if scope.code is not None} for version in (self._before, self._after)]
-        # Whether each name of a scope of the new version that was asked for begins otherwise.
-        self._anew: dict[tuple[Scope, str], bool] = {}
+        # Whether each name of a scope of the new version that was asked for begins otherwise, in a run it was led to so.
+        self._anew: dict[tuple, bool] = {}
 
     def before(self, code: CodeType) -> Scope | None:
         """The scope that a code of the old version was written as."""
@@ -350,44 +356,57 @@ class Edits:
         other = scope.other
         return other is None or scope.code is None or other.code is None or _own(scope.code) != _own(other.code)
 
-    def begins_anew(self, scope: Scope, name: str) -> bool:
-        """Whether a name bound in a scope of the new version begins otherwise than it did."""
-        known = self._anew.get((scope, name))
+    def begins_anew(self, scope: Scope, name: str, led: Led = {}) -> bool:
+        """Whether a name bound in a scope of the new version begins otherwise than it did.
+
+        ``led`` are the calls that led to the one run of the scope that is
+        meant. Where one is not known, a parameter begins otherwise where
+        any call of its function does.
+        """
+        asked = scope, name, frozenset(led.items())
+        known = self._anew.get(asked)
         if known is None:
-            known = self._anew[scope, name] = self._reaches_an_edit([(scope, name)])
+            known = self._anew[asked] = self._reaches_an_edit([(scope, name)], led)
         return known
+
+    def is_known(self, scope: Scope, name: str, led: Led) -> bool:
+        """Whether it is written what a parameter is given, or that it is given nothing."""
+        if scope in led and led[scope] is None:
+            # The one thing that is given to such a component is the item of its row.
+            return name not in _listed(scope)[:1] and name in _defaults(scope)
+        return bool(self._called(self._after, scope))
 
     def is_called_otherwise(self, scope: Scope) -> bool:
         """Whether the calls of a function, by its name in any file, are others than they were, or read what begins otherwise.
 
         They are, of one that is called by its name nowhere, since nothing is known of those.
         """
-        return not self._called(self._after, scope) or self._reaches_an_edit(self._calls(scope))
+        return not self._called(self._after, scope) or self._reaches_an_edit(self._calls(scope), {})
 
     def _called(self, version: Mapping[str, _Reader], scope: Scope) -> list[Call]:
         """The calls of a function in all the files of a version, by its name or as an attribute of its module."""
         names = [(scope.name, None), *((module, scope.name) for module, file in self._modules.items() if file == scope.file)]
         return [call for read in version.values() for name in names for call in read.calls.get(name, ())]
 
-    def _reaches_an_edit(self, waiting: list[tuple[Scope, str] | None]) -> bool:
+    def _reaches_an_edit(self, waiting: list[tuple[Scope, str] | None], led: Led) -> bool:
         """Whether any of some names begins otherwise, or any that the statements that begin it read, and so on."""
-        seen = set(waiting)
+        seen, run = set(waiting), frozenset(led.items())
         # The list grows as it is walked.
         for each in waiting:
-            if each is None or self._anew.get(each):
+            if each is None or self._anew.get((*each, run)):
                 return True
-            for further in self._begun_by(*each):
+            for further in self._begun_by(*each, led):
                 if further not in seen:
                     seen.add(further)
                     waiting.append(further)
         return False
 
-    def _begun_by(self, scope: Scope, name: str) -> list[tuple[Scope, str] | None]:
+    def _begun_by(self, scope: Scope, name: str, led: Led) -> list[tuple[Scope, str] | None]:
         """The names that the statements beginning a name read, with ``None`` among them where those were edited."""
         if scope.other is None:
             return [None]
         if name in scope.parameters:
-            return self._calls(scope)
+            return self._given(scope, name, led)
         now, then = scope.begun.get(name, []), scope.other.begun.get(name, [])
         if [each.text for each in now] != [each.text for each in then]:
             return [None]
@@ -395,6 +414,25 @@ class Edits:
         found = self._beside(module, there)
         for each in now:
             found += self._bindings(scope, each.reads)
+        return found
+
+    def _given(self, scope: Scope, name: str, led: Led) -> list[tuple[Scope, str] | None]:
+        """The names that what a parameter is given reads, with ``None`` among them where that was edited."""
+        call = led.get(scope)
+        left_out = scope in led and call is None
+        if call is not None and _is_of(call, scope):
+            now, then = (_argument(each.node, of, name) for each, of in ((call, scope), (call.other or call, scope.other)))
+            if (now is None) is not (then is None) or now is not None and ast.dump(now) != ast.dump(then):
+                return [None]
+            if now is not None:
+                return self._bindings(call.scope, _statement([now], ()).reads)
+            left_out = True
+        found = [] if left_out else self._calls(scope)
+        now, then = _defaults(scope).get(name), _defaults(scope.other).get(name)
+        if now is not None:
+            if then is None or ast.dump(now) != ast.dump(then):
+                return [None]
+            found += self._bindings(scope.outer, _statement([now], ()).reads)
         return found
 
     def _calls(self, scope: Scope) -> list[tuple[Scope, str] | None]:
@@ -419,6 +457,51 @@ class Edits:
         """A name of a file beside the sketch, where the module is one."""
         read = self._after.get(self._modules.get(module, "")) if module is not None else None
         return [] if read is None else [(read.top, name)]
+
+
+def _listed(scope: Scope) -> list[str]:
+    """The names of the parameters of a function that a call may give by their order alone."""
+    given = getattr(scope.node, "args", None)
+    listed = [] if given is None else [each.arg for each in (*given.posonlyargs, *given.args)]
+    # The object a method is of is no argument of the call.
+    is_method = scope.outer is not None and isinstance(scope.outer.node, ast.ClassDef) and "staticmethod" not in [
+        each.id for each in scope.node.decorator_list if isinstance(each, ast.Name)]
+    return listed[1:] if is_method else listed
+
+
+def _defaults(scope: Scope) -> dict[str, ast.expr]:
+    """What each parameter that a call may leave out has then."""
+    given = getattr(scope.node, "args", None)
+    if given is None:
+        return {}
+    listed = [each.arg for each in (*given.posonlyargs, *given.args)]
+    return {**dict(zip(listed[len(listed) - len(given.defaults):], given.defaults)),
+            **{each.arg: default for each, default in zip(given.kwonlyargs, given.kw_defaults) if default is not None}}
+
+
+def _is_of(call: Call, scope: Scope) -> bool:
+    """Whether a call is written as one of a function: by its name, or by that of the class it begins the objects of."""
+    function = call.node.func
+    name = function.id if isinstance(function, ast.Name) else getattr(function, "attr", None)
+    return name == scope.name or (scope.name in _BEGINS and scope.outer is not None and name == scope.outer.name)
+
+
+def _argument(call: ast.Call, scope: Scope, name: str) -> ast.expr | None:
+    """What a call gives for a parameter of a function, all of the call where that cannot be told, or ``None`` for nothing."""
+    listed = _listed(scope)
+    index = listed.index(name) if name in listed else len(listed)
+    if any(isinstance(each, ast.Starred) for each in call.args[:index + 1]):
+        return call
+    if index < min(len(listed), len(call.args)):
+        return call.args[index]
+    for each in call.keywords:
+        if each.arg == name:
+            return each.value
+    several = getattr(scope.node, "args", None)
+    if any(each.arg is None for each in call.keywords) or several is not None and name in [
+            each.arg for each in (several.vararg, several.kwarg) if each is not None]:
+        return call
+    return None
 
 
 def _pair(before: Scope, after: Scope) -> None:
