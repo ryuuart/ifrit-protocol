@@ -1,5 +1,8 @@
 """What a declaration is where nobody has written it: CSS's initial value, as an author writes it.
 
+A word of the type that this package has otherwise than CSS where it is not
+stated, such as ``white_space``, is what this package has.
+
 This is what reading a thing answers for a name it was never given. It is
 not what the element comes to: what a rule states, what is handed down and
 what a transition is on its way through are read nowhere, and where the
@@ -17,25 +20,39 @@ __all__ = ["initial"]
 
 _ZERO = ("blur", "border_radius", "translate_x", "translate_y", "rotate", "skew_x", "skew_y", "offset_distance",
          "outline_offset", "stroke_dashoffset", "stroke_start", "letter_spacing", "word_spacing", "z_index",
+         "text_indent", "last_line_indent", "line_height_step", "hyphenate_limit_zone",
          "flex_grow", "padding", "margin", "gap", "border_width", "shape_margin",
          *(side for name in ("padding", "margin", "gap", "border_width") for side in covering.SIDES[name]))
-_ONE = ("opacity", "scale", "scale_x", "scale_y", "font_stretch", "stroke_width", "stroke_end", "flex_shrink")
+_ONE = ("opacity", "scale", "scale_x", "scale_y", "font_stretch", "horizontal_scale", "stroke_width", "stroke_end",
+        "flex_shrink")
 _NONE = ("filter", "backdrop_filter", "mask_image",
-         "offset_path", "stroke", "text_decoration", "text_stroke", "border_style", "outline_style",
+         "offset_path", "stroke", "text_decoration", "text_decoration_line", "text_emphasis", "text_emphasis_style",
+         "text_transform", "text_combine_upright", "initial_letter_wrap", "text_stroke", "border_style", "outline_style",
          "stroke_dasharray", "grid_template_columns", "grid_template_rows", "float", "clear", "flow_into", "flow_from",
          "shape_outside", *border._STYLED)
 _NORMAL = ("background_blend_mode", "mix_blend_mode", "line_height", "font_style", "font_feature_settings",
-           "font_variation_settings", "align_items", "align_content", "justify_items", "justify_content")
-_AUTO = ("font_kerning", "font_optical_sizing", "align_self", "justify_self", "text_align_last", "text_justify",
+           "font_variation_settings", "font_variant_position", "font_variant_caps", "font_variant_numeric",
+           "font_variant_ligatures", "font_variant_east_asian", "font_variant_emoji", "word_break", "overflow_wrap",
+           "text_autospace", "text_spacing_trim", "align_items", "align_content", "justify_items", "justify_content")
+_AUTO = ("font_kerning", "font_optical_sizing", "font_smooth", "hyphenate_character", "hyphenate_limit_chars",
+         "text_decoration_thickness", "text_decoration_skip_ink", "text_underline_offset", "text_underline_position",
+         "ruby_overhang", "align_self", "justify_self", "text_align_last", "text_justify",
          "grid_auto_columns", "grid_auto_rows", "grid_row", "grid_column", "image_rendering", "line_break",
          *covering.SIDES["grid_row"], *covering.SIDES["grid_column"])
 
 _INITIAL: dict[str, Any] = {
     **dict.fromkeys(_ZERO, 0.0), **dict.fromkeys(_ONE, 1.0), **dict.fromkeys(_NONE, "none"),
     **dict.fromkeys(_NORMAL, "normal"), **dict.fromkeys(_AUTO, "auto"),
-    **dict.fromkeys(("border_color", "outline_color", *border._COLORS), "currentcolor"),
+    **dict.fromkeys(("border_color", "outline_color", "text_decoration_color", "text_emphasis_color", *border._COLORS),
+                    "currentcolor"),
     **dict.fromkeys(("overflow", "overflow_x", "overflow_y"), "visible"),
     "background": "transparent", "box_shadow": (), "text_shadow": (), "border_shape": None, "stroke_corners": None,
+    "tab_stops": (), "mojikumi": (), "hanging_marks": (), "justification_limits": None,
+    "font_synthesis": "weight style", "tab_size": 8.0, "text_autospace_size": 0.125, "text_orientation": "mixed",
+    "text_decoration_style": "solid", "text_emphasis_position": "over right", "ruby_position": "alternate",
+    "ruby_align": "space-around", "hyphenate_limit_lines": "no-limit",
+    # All the white space a text is written with is kept where nothing is said of it, where CSS has it collapse.
+    "white_space": "pre-wrap", "white_space_collapse": "preserve", "text_wrap_mode": "wrap",
     "color": "#000000", "font_size": 16.0, "font_weight": 400.0, "text_align": "start",
     "transform_origin": "center", "object_fit": "fill", "object_position": "center", "stroke_linecap": "butt",
     "stroke_linejoin": "miter", "stroke_miterlimit": 4.0, "stroke_align": "center", "outline_width": 0.0,

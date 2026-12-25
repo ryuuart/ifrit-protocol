@@ -6,8 +6,9 @@ import warnings
 import pytest
 
 from sigil import Graphics, Image, Session, io, sketch, use_frame
-from sigil.elements import Element, Kind, Shadow, Span, Stylesheet, Tree, box, canvas, image, rule, text, var
+from sigil.elements import Element, Kind, Shadow, Span, Stylesheet, Tree, box, canvas, image, rule, ruby, text, var
 from sigil.signals import computed, each, signal, when
+from sigil.text import _SHORTHANDS, STYLE
 
 RED, WHITE, BLACK = (255, 0, 0, 255), (255, 255, 255, 255), (0, 0, 0, 255)
 
@@ -81,6 +82,8 @@ def test_reading_gives_what_was_written_or_the_initial_value_of_css_and_never_wh
 
 @pytest.mark.parametrize("name, value", [
     ("padding", (1, 2, 3)), ("border", "1px solid red"), ("transition", "opacity 1s"), ("gap", 4), ("z_index", 3),
+    ("mojikumi", {("ideographs", "letters"): 0.5}), ("tab_stops", [120, (300, "right", ".")]),
+    ("text_decoration", "underline wavy red 2px"),
     ("background", "#123456"), ("classes", "card"), ("box_shadow", Shadow(0, 0, 4, 0, "#ff0000")), ("margin_left", 5),
 ])
 def test_what_is_read_can_be_written_back_and_is_no_change(name, value):
@@ -99,6 +102,8 @@ def test_what_is_read_can_be_written_back_and_is_no_change(name, value):
     ("border", "1px solid", (1, "solid", "currentcolor")), ("border_left", "2px solid red", (2, "solid", "red")),
     ("outline", "1px solid red", (1, "solid", "red")), ("transition", "opacity 1s", "opacity 1.0s ease 0.0s normal"),
     ("stylesheet", [rule(".a", width=3)], Stylesheet(rule(".a", width=3))),
+    ("text_decoration", "2px red underline", "underline red 2px"), ("text_decoration", "none", "none"),
+    ("text_emphasis", "filled dot", "filled dot"), ("white_space", "nowrap", "nowrap"), ("white_space", "normal", "normal"),
     ("padding", "1px 2px", "1px 2px"), ("border_width", (1, 2), (1, 2)), ("background", "red", "red"),
 ])
 def test_what_is_read_is_what_was_written_or_what_its_text_says_before_and_after_a_picture(name, value, read):
@@ -107,6 +112,74 @@ def test_what_is_read_is_what_was_written_or_what_its_text_says_before_and_after
     assert getattr(square, name) == read
     session.frame(0.1)
     assert getattr(square, name) == read
+
+
+def test_the_words_of_the_type_are_assigned_and_read_back():
+    session, word = held(lambda: text("東京 one", font_size=8))
+    wide, high = word.bounds[2:]
+    word.text_transform = "uppercase"
+    word.horizontal_scale = 2
+    word.text_decoration = "underline"
+    word.text_decoration_color = (1, 0, 0)
+    assert (word.text_transform, word.horizontal_scale, word.text_decoration) == ("uppercase", 2, "underline #ff0000ff")
+    assert word.bounds[2] > 1.9 * wide
+    lined = pixels(session, 0.1)
+    # One of the parts takes the place of what the whole said of it, and None takes back all it states.
+    word.text_decoration_line = "none"
+    assert word.text_decoration == "#ff0000ff" and pixels(session, 0.2) != lined
+    word.text_decoration = word.text_transform = word.horizontal_scale = None
+    assert (word.text_decoration, word.text_decoration_color, word.text_transform) == ("none", "currentcolor", "none")
+    assert word.bounds[2:] == (wide, high)
+
+
+def test_a_whole_of_which_a_part_is_followed_is_read_by_its_parts():
+    _, word = held(lambda: text("one", text_decoration="underline"))
+    ink = signal("#ff0000")
+    word.text_decoration_color = ink
+    assert word.text_decoration_color is ink and word.text_decoration_line == "underline"
+    with pytest.raises(AttributeError, match="'text_decoration' has no text while its 'text_decoration_color' is"):
+        word.text_decoration
+    with pytest.warns(UserWarning, match="'text_decoration_color' of .* followed a signal"):
+        word.text_decoration = "none"
+    word.white_space = whole = computed(lambda: "pre")
+    assert word.white_space is whole
+    word.text_decoration = given = var("lines", "overline")
+    assert word.text_decoration == given
+
+
+@pytest.mark.parametrize("name", sorted({*STYLE, *_SHORTHANDS}))
+def test_a_word_of_the_type_that_nobody_wrote_is_read_as_what_changes_nothing_or_refused(name):
+    words = "漢字「かな」。Office 1/2 “A” dot, a_ long hyphen\u00adated word\tand\n more  spaces"
+
+    def page():
+        nonlocal shown
+        shown = text(ruby("東京", "とうきょう"), words, width=150)
+        return box(shown)
+
+    shown = None
+    session = Session(sketch(size=(200, 300))(page))
+    before = pixels(session, 0.0)
+    try:
+        unwritten = getattr(shown, name)
+    except AttributeError as refusal:
+        assert "was never written, so there is nothing to read" in str(refusal)
+        assert name in {"direction", "font_family", "hanging_punctuation", "lang", "line_margin", "no_line_end",
+                        "no_line_start"}
+    else:
+        setattr(shown, name, unwritten)
+        assert pixels(session, 0.1) == before
+
+
+def test_a_ruby_is_the_content_of_a_text_and_refused_where_a_move_paints_it():
+    session, word = held(lambda: text("東京", font_size=20))
+    plain = word.bounds[3]
+    word.content = ruby("東京", "とうきょう")
+    assert word.bounds[3] > plain
+    session.frame(0.1)
+    _, moved = held(lambda: text("東京", move=lambda piece: None))
+    with pytest.raises(TypeError, match="the annotation of a ruby belongs to no piece"):
+        moved.content = ["へ", ruby("東京", "とうきょう")]
+    assert moved.content == "東京"
 
 
 def test_the_last_of_two_assignments_that_state_one_side_stands():
@@ -423,9 +496,10 @@ def test_repaint_runs_a_drawing_again_that_read_a_plain_list():
     (lambda made: setattr(made, "key", "a"), AttributeError, "where it is called"),
     (lambda made: made.colour, AttributeError, "did you mean 'color'"),
     (lambda made: made.height, AttributeError, "bounds, which is"),
+    (lambda made: setattr(made, "vertical_align", "super"), AttributeError, "is of a span and the text it is in"),
     (lambda made: made.replace(width=3), TypeError, "as in thing.width = 5"),
     (lambda made: delattr(made, "width"), AttributeError, "assign None to it"),
-], ids=["a name", "a number", "a length", "bounds", "key", "a name read", "height", "replace", "del"])
+], ids=["a name", "a number", "a length", "bounds", "key", "a name read", "height", "of a span", "replace", "del"])
 def test_what_a_thing_does_not_take_is_refused_at_its_line_with_what_to_write(assign, error, said):
     session, square = held(lambda: box(width=10))
     with pytest.raises(error, match=said):
@@ -439,6 +513,8 @@ def test_what_a_thing_does_not_take_is_refused_at_its_line_with_what_to_write(as
     ("border", "2px solid redd"), ("border_left", "wide"), ("outline", (1, "solid", "redd")), ("border", (-1, "solid", "red")),
     ("transition", "widht 1s"), ("float", "middle"), ("clear", "up"), ("shape_outside", "round"), ("shape_margin", "wide"),
     ("wrap_flow", "all"), ("stylesheet", 3), ("column_count", 1.5), ("column_rule", "1px solid redd"), ("column_width", 0),
+    ("text_transform", "loud"), ("text_decoration", "wavey"), ("tab_stops", 120), ("mojikumi", {"ideographs": 0.5}),
+    ("hyphenate_limit_lines", 1.5), ("word_break", 3), ("text_indent", "far"), ("white_space", "some"),
     ("column_fill", "even"), ("orphans", 0), ("widows", "two"), ("flow_into", 3), ("flow_from", 3),
 ])
 def test_a_wrong_value_is_refused_at_its_line_and_what_else_is_assigned_shows(name, wrong):

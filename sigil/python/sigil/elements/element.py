@@ -206,6 +206,8 @@ class Element(Attributes):
                                 f"one by one with their own placed.set")
             if not _is_live(content):
                 self.kind.check_content(content)
+            if isinstance(content, Span):
+                _refuse_ruby(content, self.options.get("move"))
         classes = declared.pop("classes", self.classes)
         stylesheet = declared.pop("stylesheet", self.stylesheet)
         if shorthand.NAMES.isdisjoint(declared) or not any(map(following.holds, declared.values())):
@@ -777,6 +779,13 @@ def _spanned(content: Span, options, declared: dict, key=None, classes=None, pai
     if content._follows:
         return _following(_described(_new(Element), TEXT, None, content, options, declared, paint, key, None, classes))
     return _described(_new(Element), TEXT, None, _worded(content), options, declared, paint, key, None, classes)
+
+
+def _refuse_ruby(content: Span, move) -> None:
+    """Refuses a ruby in a text that a ``move`` paints."""
+    if move is not None and spans.holds_ruby(content):
+        raise TypeError("'move' paints a text piece by piece, and the annotation of a ruby belongs to no piece: "
+                        "set the text with no ruby in it, or paint it with no 'move'")
 
 
 def _worded(spanned: Span) -> str | Span:

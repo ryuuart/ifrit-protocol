@@ -21,14 +21,16 @@ from functools import partial
 from types import FunctionType, MethodType
 from typing import Any
 
+from sigil import color as colors
 from sigil import io
+from sigil import text as typesetting
 from sigil.signals import owner as owners
 from . import border, covering, element as elements, flowing, following, shorthand, style, stylesheet, transition, variable
 from .clean import same
 from .element import Element
 from .held import held
 from .initial import initial
-from .kind import IMAGE, TEXT
+from .kind import IMAGE, TEXT, Kind
 from .layout import LAYOUT, BoxLayout, length
 from .placed import Placed
 from .selector import classes as class_names
@@ -69,8 +71,9 @@ class Thing(Element):
     ``None`` takes a declaration back. A few are read as what the text of
     them says: ``classes`` as a frozenset of names, ``stylesheet`` as a
     :class:`~sigil.elements.Stylesheet`, ``border``, ``outline`` and one
-    side's border as ``(width, style, colour)``, and ``transition`` with every
-    part of it spelled out.
+    side's border as ``(width, style, colour)``, ``transition`` with every
+    part of it spelled out, and ``text_decoration``, ``text_emphasis`` and
+    ``white_space`` with the parts that say anything.
 
     A signal or a computed assigned is followed from then on. A plain value
     assigned over one ends that, and says so once.
@@ -129,14 +132,15 @@ class Thing(Element):
         if element._typed is not None and getattr(element._typed, name, None) is not None:
             return getattr(element._typed, name)
         if name in shorthand.NAMES:
-            parts = [declared.get(part, _ABSENT) for part in shorthand.several(name, None)]
+            states = tuple(shorthand.several(name, None))
+            parts = [declared.get(part, _ABSENT) for part in states]
             if all(part is _ABSENT for part in parts):
                 return _ABSENT
-            if parts[0].__class__ is following.Part:
+            if parts[0].__class__ in (following.Part, variable.Part):
                 return parts[0].value
-            parts = [initial(element.kind, one) if part is _ABSENT else part
-                     for one, part in zip(shorthand.several(name, None), parts)]
-            return _changes(*parts) if name == "transition" else tuple(parts)
+            parts = [initial(element.kind, one) if part is _ABSENT else part for one, part in zip(states, parts)]
+            return (_changes(*parts) if name == "transition" else _words(element.kind, name, dict(zip(states, parts)))
+                    if name in typesetting._SHORTHANDS else tuple(parts))
         for every, sides in covering.SIDES.items():
             if name in sides and every in declared:
                 return _side(declared[every], sides.index(name), len(sides))
@@ -225,6 +229,9 @@ class Thing(Element):
         if name in style._GIVEN or name in _READ:
             raise AttributeError(f"'{name}' is given to {kind.name}(...) where it is called, and is not {how} "
                                  f"afterwards{': ' + style._GIVEN[name] if name in style._GIVEN else ''}")
+        if name in typesetting.SPAN_STYLE:
+            raise AttributeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it: a span "
+                                 f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
         near = get_close_matches(name, [*kind.declares, *LAYOUT, *style.INHERITED, *transition.NAMES, *_GIVEN], 1)
         raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near[0]}'?" if near else
                              ": what it takes is what it could be given where it is made"))
@@ -263,6 +270,7 @@ class Thing(Element):
                             + (": write '' for no text" if element.kind is TEXT else ""))
         if element.kind is TEXT and value.__class__ is not str:
             value = value if isinstance(value, Span) else Span(value)
+            elements._refuse_ruby(value, element.options["move"])
             if not value._follows:
                 value = elements._worded(value)
         if element.kind is IMAGE and isinstance(value, (str, os.PathLike)):
@@ -361,6 +369,19 @@ def _changes(properties: Any, durations: Any, easings: Any, delays: Any, behavio
     listed = [part if isinstance(part, tuple) else (part,) for part in (properties, durations, easings, delays, behaviors)]
     return ", ".join(f"{name} {duration}s {easing} {delay}s {behavior}" for name, duration, easing, delay, behavior in
                      zip(*([part[index % len(part)] for index in range(len(listed[0]))] for part in listed)))
+
+
+def _words(kind: Kind, name: str, parts: dict[str, Any]) -> str:
+    """What one word of a text states several others as, as the text that states them: those that say anything."""
+    said = []
+    for each, part in parts.items():
+        if following.holds(part) or variable.holds(part):
+            raise AttributeError(f"'{name}' has no text while its '{each}' is {part!r}: read each of its parts, "
+                                 f"{', '.join(parts)}")
+        if part != typesetting._SHORTHANDS[name][0][each]:
+            said.append(part if isinstance(part, str) else f"{part!r}px" if isinstance(part, (int, float))
+                        else colors.css(part))
+    return " ".join(said) or ("normal" if name == "white_space" else "none")
 
 
 def _side(every: Any, index: int, sides: int) -> Any:

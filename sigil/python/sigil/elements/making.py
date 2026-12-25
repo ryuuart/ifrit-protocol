@@ -20,9 +20,8 @@ from sigil.glyphs import Move, Piece
 from sigil.signals import Readable
 from sigil.signals import owner as owners
 from . import following
-from . import span as spans
 from .element import (
-    _NO_OPTIONS, _TEXT_AS_UNASKED, Element, _described, _following, _Made, _new, _spanned, _undeclared,
+    _NO_OPTIONS, _TEXT_AS_UNASKED, Element, _described, _following, _Made, _new, _refuse_ruby, _spanned, _undeclared,
 )
 from .keywords import BoxKeywords, Classes, ImageKeywords, Steps, TextKeywords, Words
 from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, _text_options
@@ -145,9 +144,7 @@ def text(*parts: Words, key: Hashable | object = None, classes: Classes | object
         made = _described(_new(Element), TEXT, None, parts[0], options, declared, paint, key, None, classes)
         return made if place is None else over(made)
     content = Span(*parts)
-    if move is not None and spans.holds_ruby(content):
-        raise TypeError("'move' paints a text piece by piece, and the annotation of a ruby belongs to no piece: "
-                        "set the text with no ruby in it, or paint it with no 'move'")
+    _refuse_ruby(content, move)
     made = _spanned(content, options, declared, key, classes, paint)
     return made if place is None else over(made)
 
