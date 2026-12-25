@@ -1,10 +1,11 @@
 """A radio broadside in two inks: letters ruled on a grid, a lattice mast that sends rings, a screened horn, a street.
 
-The sheet is three plates and one printing. The line plate holds what is cut
-solid, the tone plate what is a photograph, broken into dots of black ink
-as it prints, and the red plate goes under both, laid a little off them. So
-a black dot over the red is both inks, a letter on the red is bare paper,
-and the mast turns from black to paper where it crosses the black panel.
+The sheet is three plates, each printed once. The line plate holds what is
+cut solid, the tone plate what is a photograph, broken into dots of black
+ink as it prints, and the red plate goes under both, laid a little off
+them. So a black dot over the red is both inks, a letter left out of the
+red is bare paper, and the mast turns from black to paper where it crosses
+the black panel.
 
 The letters are drawn for this sheet, each an outline on a grid ten high,
 and a word is stretched over four corners: the call to listen grows as it
@@ -23,7 +24,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from sigil import Graphics, Path, sketch
+from sigil import Gradient, Graphics, Path, sketch
+from sigil.color import rgba
 from sigil.compositor import shader, solid, stack
 from sigil.geometry import Transform
 
@@ -36,14 +38,20 @@ FOOT, HEAD = np.array([(150, 1004), (596, 260)])  # The mast's axis.
 RADII, LEAN, BEAMS = (138, 110, 87, 67, 49, 32, 17), 0.64, 20
 HORN, THROAT, TILT = (302, 698), (271, 725), 0.29
 BELL_SIZE = 225, 163
-HOUSES = 150, 98, 164, 122, 178, 140, 108, 84  # How tall each is, from the nearest.
+HOUSES = 150, 98, 160, 118, 146, 124, 100, 80  # How tall each is, from the nearest.
 WAVE = 900
 LIGHT_SPEED = 299_792  # Kilometres a second, which is also metres times kilocycles.
 
+# The light on the horn's flank, from its upper edge to its under side.
+FLANK = [("hsl(0 0% 92%)", 0), ("hsl(0 0% 55%)", 0.35), ("hsl(0 0% 12%)", 0.8), ("hsl(0 0% 30%)", 1)]
+NECK = (96, 806), 26  # The end of the horn's flank, where the neck takes over, and how thick it is there.
+PROGRAMME = 690, 185, 168, 181  # The column of the hours on the panel: its left, its top, and how wide and tall.
 PANEL = (548, 208.6), (858, 146), (858, 338), (548, 512)
 CLIMB = atan2(RISE, 1)
 UP = (HEAD - FOOT) / np.hypot(*(HEAD - FOOT))
 ACROSS = np.array([-UP[1], UP[0]])
+# The corners of the word beside the mast, which lies along it.
+ANTENNA = [FOOT + up * UP - off * ACROSS for up, off in ((548, 114), (790, 74), (790, 50), (548, 80))]
 
 # ---------------------------------------------------------------------------------------------------- the letters
 
@@ -83,7 +91,10 @@ LETTER_GAP = 0.85
 
 
 def onto(corners):
-    """The function that lays a square one unit wide over four corners, clockwise from the top left, as a view does."""
+    """The function that lays a square one unit wide over four corners, clockwise from the top left, as a view does.
+
+    A ``Transform`` keeps parallel lines parallel, and these corners do not: the letters stand larger at one end.
+    """
     rows, sides = [], []
     for (u, v), (x, y) in zip(((0, 0), (1, 0), (1, 1), (0, 1)), corners):
         rows += [(u, v, 1, 0, 0, 0, -u * x, -v * x), (0, 0, 0, u, v, 1, -u * y, -v * y)]
@@ -136,16 +147,25 @@ def plane(graphics, color, *corners):
 
 
 def small(graphics, color, words, x, y, size, *, turn=0.0, spacing=0.08, align="left"):
-    """A line of the small condensed type, ``spacing`` a share of its size."""
+    """A line of small condensed type set by hand: no letter stands quite true, and no two took the same ink."""
     with graphics.state():
         graphics.translate(x, y)
         graphics.rotate(turn)
         graphics.no_stroke()
         graphics.fill(color)
-        graphics.text_align(align, "alphabetic")
         graphics.text_style("Helvetica Neue, Arial Narrow", size, font_weight=700, font_stretch=0.75,
                             letter_spacing=spacing * size)
-        graphics.text(words, 0, 0)
+        setting = graphics.text_layout(words)
+        chance = np.random.default_rng(int(x * 7 + y * 31))
+        letters = []
+        for glyph in setting.glyphs:
+            along, down = chance.normal(0, (0.014, 0.02)) * size
+            ink = (*rgba(color)[:3], chance.uniform(0.8, 1))
+            resting = setting.rest(glyph)
+            letters.append(resting._replace(fill=ink, transform=Transform.translate(along, down) @ resting.transform
+                                            @ Transform.rotate(chance.normal(0, 0.012))))
+        left = {"left": 0, "center": -setting.width / 2, "right": -setting.width}[align]
+        graphics.glyphs(setting, letters, left, -setting.baseline)
 
 
 def draw_title(plates):
@@ -164,7 +184,12 @@ def draw_title(plates):
 def draw_programme(plates):
     """The black panel: the hours on the air, shared evenly between what is sent."""
     line = plates.line
-    left = 700
+    x, y, width, height = PROGRAMME
+    left = x + 10
+    # The rules the rings stop at: along the bar above, down beside the hours and under them.
+    plane(line, BARE, *climbing(548, 213, 310, 1.8))
+    plane(line, BARE, (x - 1.1, y), (x + 1.1, y), (x + 1.1, y + height), (x - 1.1, y + height))
+    plane(line, BARE, *climbing(x - 1.1, y + height - 1.1, width + 2.2, 2.2))
     shape(line, BARE, lettering("ЭФИР", *climbing(left, 216, 146, 44)))
     kinds = "ЛИТЕРАТУРА", "МУЗЫКА", "КИНО"
     for row, kind in enumerate(kinds):
@@ -218,9 +243,7 @@ def draw_mast(graphics, ink, bare):
 
 def draw_antenna(line):
     """What it is, said along its side, and what it is made of, said at its foot."""
-    begin, end = FOOT + 548 * UP, FOOT + 790 * UP
-    shape(line, INK, lettering("АНТЕННА", begin - 114 * ACROSS, end - 74 * ACROSS, end - 50 * ACROSS,
-                               begin - 80 * ACROSS))
+    shape(line, INK, lettering("АНТЕННА", *ANTENNA))
     rings, storeys = len(RADII), len(RADII) - 1
     facts = f"{2 * BEAMS * storeys} БАЛОК", "ВСЕ ПРЯМЫЕ", f"{rings} КОЛЕЦ", f"{storeys} ЯРУСОВ"
     for row, words in enumerate(facts):
@@ -234,11 +257,20 @@ def draw_note(plates):
         small(plates.line, INK, words, 57, 454 + 22 * row, 19)
 
 
+def clear_the_word(red):
+    """Takes the red from round the word beside the mast, so that no ring runs through a letter."""
+    with red.layer(blend_mode="destination-out"):
+        red.fill(INK)
+        red.stroke(INK)
+        red.stroke_width(9)
+        red.path(lettering("АНТЕННА", *ANTENNA))
+
+
 def draw_rings(graphics, color, narrower=0.0):
     """What the mast sends: rings that stand farther apart and weaken as they go."""
     graphics.no_fill()
     graphics.stroke(color)
-    for ring in range(12):
+    for ring in range(11):
         radius = 42 * 1.255 ** ring
         graphics.stroke_width(9 * 0.83 ** ring + 0.5 - narrower)
         graphics.circle(*HEAD, radius)
@@ -260,6 +292,39 @@ def draw_mount(line):
     line.fill(BARE)
     line.instances(Path.circle(0, 0, 1.9), [(63, 757), (76, 763), (74, 779), (59, 786), (52, 918), (64, 920),
                                             (34, 990), (54, 992), (74, 994), (94, 996)])
+
+
+def draw_flank(plates):
+    """The back of the horn beyond its rim: the metal draws in to a neck, which bends down into the leg."""
+    line, tone, _ = plates
+    turned = np.linspace(0, tau, 180, endpoint=False)
+    ways = np.column_stack([np.cos(turned), np.sin(turned)])
+    lean = np.array([(np.cos(TILT), -np.sin(TILT)), (np.sin(TILT), np.cos(TILT))])
+
+    def farthest(middle, size):
+        """The place of a leaning ellipse that is farthest each way."""
+        across = ways @ lean.T * size
+        return middle + (across / np.hypot(*across.T)[:, None] * size) @ lean
+
+    # A skin stretched over the rim and the neck: each way, whichever of the two reaches farther.
+    end, thick = NECK
+    places = np.stack([farthest(HORN, BELL_SIZE), farthest(end, (thick, thick))])
+    reach = (places * ways).sum(axis=2)
+    skin = Path.polygon(places[reach.argmax(axis=0), np.arange(len(ways))])
+    for graphics in plates:
+        with graphics.layer(blend_mode="destination-out"):
+            shape(graphics, INK, skin)
+    shape(tone, Gradient.linear(70, 700, 190, 850, FLANK), skin)
+    line.no_fill()
+    line.stroke(INK)
+    line.stroke_width(1.6)
+    line.path(skin)
+    x, y = end
+    bend = Path.from_svg(f"M {x} {y} C {x - 22} {y + 18} {x - 38} {y + 20} {x - 39} {y + 56}")
+    line.stroke([(INK, 2 * thick - 8), (BARE, 2 * thick - 4)])
+    line.path(bend)
+    line.stroke([(BARE, 2.2)])
+    line.path(bend.transformed((1, 0, 0, 1, -9, -7)))
 
 
 # ----------------------------------------------------------------------------------------------------- the street
@@ -314,7 +379,7 @@ def draw_wires(line):
     line.stroke(INK)
     line.stroke_width(0.8)
     for wire in range(4):
-        line.bezier(449, 838 + 13 * wire, 570, 800 + 12 * wire, 720, 728 + 11 * wire, 858, 690 + 10 * wire)
+        line.bezier(449, 838 + 13 * wire, 570, 820 + 12 * wire, 720, 790 + 11 * wire, 858, 757 + 10 * wire)
 
 
 # ------------------------------------------------------------------------------------------------- the call, the dial
@@ -371,20 +436,21 @@ def draw_dial(plates):
 
 
 def draw_margins(plates):
-    """What a sheet carries for the printer: the facts of it, a strip that checks both inks, and the register marks."""
+    """What a sheet carries for the printer: the facts of it, a strip that checks both inks alone and together, and
+    the register marks."""
     line, tone, red = plates
     small(line, INK, "A TRANSMISSION IN TWO INKS", 41, 1194, 13)
     small(line, INK, "СЛОВА / ЗВУК / ПРОСТРАНСТВО / ДВИЖЕНИЕ", 41, 1213, 13)
     small(line, INK, f"ВОЛНА {WAVE} М = {LIGHT_SPEED / WAVE:.0f} КЦ", 41, 1232, 13)
-    patches = ("25", False, 0.25), ("50", False, 0.5), ("75", False, 0.75), ("Ч", False, 1), ("К+Ч", True, 1), \
-        ("К", True, 0), ("К+50", True, 0.5)
-    for place, (words, of_red, of_black) in enumerate(patches):
+    patches = (False, 0.25), (False, 0.5), (False, 0.75), (False, 1), (True, 1), (True, 0.5), (True, 0)
+    for place, (of_red, of_black) in enumerate(patches):
         box = Path.rect(662 + 28 * place, 1184, 28, 15)
         if of_red:
             shape(red, INK, box)
         if of_black:
             shape(line if of_black == 1 else tone, f"hsl(0 0% {100 - 100 * of_black}%)", box)
-        small(line, INK, words, 676 + 28 * place, 1211, 10, spacing=0.02, align="center")
+    small(line, INK, "ЧЁРНАЯ", 662, 1213, 11)
+    small(red, INK, "КРАСНАЯ", 858, 1213, 11, align="right")
     for graphics in (line, red):
         graphics.no_fill()
         graphics.stroke(INK)
@@ -468,7 +534,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let units = frame.resolution / frame.pixel_ratio;
     let p = uv * units;
     // Ink creeps along the fibres, so no edge is quite straight.
-    let creep = (vec2<f32>(noise(p / 2.3), noise(p / 2.3 + 40.0)) - 0.5) * 0.45;
+    let creep = (vec2<f32>(noise(p / 1.9), noise(p / 1.9 + 40.0)) - 0.5) * 0.6
+              + (vec2<f32>(noise(p / 0.7), noise(p / 0.7 + 90.0)) - 0.5) * 0.3;
     let cut = sample(input0, uv + creep / units);
     let shadow = 1.0 - sample(input1, uv).r;
     let laid = uv + (creep - params.misfit) / units;
@@ -484,7 +551,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let bend = vec2<f32>(p.x - 450.0 - 1.4 * sin(p.y / 71.0), p.y - 630.0 - 1.4 * sin(p.x / 83.0));
     let fold = min(abs(bend.x), abs(bend.y));
     let rubbed = smoothstep(0.58, 0.68, noise(p / 1.7) * 0.45 + noise(p / 37.0) * 0.7);
-    let worn = (1.0 - smoothstep(0.6, 2.2, fold)) * rubbed;
+    // Less so beside the mast, where a word small enough to lose a letter lies across the crease.
+    let spared = smoothstep(params.spared.x - 12.0, params.spared.x, p.y)
+               * (1.0 - smoothstep(params.spared.y, params.spared.y + 12.0, p.y));
+    let worn = (1.0 - smoothstep(0.6, 2.2, fold)) * rubbed * (1.0 - 0.9 * spared);
     black *= 1.0 - 0.8 * worn;
     red *= 1.0 - 0.8 * worn;
 
@@ -512,7 +582,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
-@sketch(size=SIZE, capture_at=4, tags=("Studies/Cultural", "Typography/Lettering", "Drawing/Engraving"))
+@sketch(size=SIZE, capture_at=4, pixel_ratio=2, tags=("Studies/Cultural", "Typography/Lettering", "Drawing/Engraving"))
 class ConstructivistRadio:
     def setup(self):
         plates = Plates(*(Graphics(*SIZE) for _ in Plates._fields))
@@ -522,14 +592,19 @@ class ConstructivistRadio:
         rim = Path.ellipse(0, 0, *BELL_SIZE).transformed(lean.coefficients)
         beside_horn = Path.rect(0, 0, WIDTH, 1004)
         beside_horn.extend(rim)
-        # Where the rings run: under the bars, over the wedge, and round what the panel says.
-        sky = Path.polygon([(0, 325), (690, 186), (690, 366), (858, 332), (858, 352), THROAT, (0, 725)])
+        # Where the rings run: under the bars, over the wedge, and as far as the rules of the programme.
+        left, top, width, height = PROGRAMME
+        sky = Path.polygon([(0, 363), (441, 274), (441, 236), (left, 186), (left, top + height),
+                            (858, top + height + RISE * width), (858, 352), THROAT, (0, 725)])
 
         with red.layer(clip=beside_horn, fill_rule="evenodd"), red.layer(clip=sky):
             draw_rings(red, INK)
+            clear_the_word(red)
         with line.layer(clip=beside_horn, fill_rule="evenodd"):
             draw_mast(line, INK, BARE)
             draw_mount(line)
+            with tone.layer(clip=beside_horn, fill_rule="evenodd"):
+                draw_flank(plates)
             with line.layer(clip=Path.polygon(PANEL)):
                 plane(line, INK, *PANEL)
                 with line.layer(clip=sky):
@@ -556,7 +631,7 @@ class ConstructivistRadio:
 
         tones = stack(solid(BARE), shader(BELL, middle=HORN, size=BELL_SIZE, tilt=TILT), tone)
         self.print = shader(LAMP, shader(PRESS, line, tones, stack(solid(BARE), red), paper=PAPER, black=BLACK, red=RED,
-                                         pitch=PITCH, misfit=MISFIT))
+                                         pitch=PITCH, misfit=MISFIT, spared=(286, 494)))
 
     def draw(self):
         return self.print
