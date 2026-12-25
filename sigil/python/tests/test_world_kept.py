@@ -23,6 +23,15 @@ def described(*things):
     return lowered
 
 
+def staged(lowered):
+    """A kept scene in the setting of a described one, seen through its camera and lit by its lights, and the numbers
+    of those."""
+    kept = _native.KeptScene()
+    kept.set_setting({name: value for name, value in lowered.items() if name not in ("objects", "lights", "camera")})
+    seen = kept.mount(None, [("camera", lowered["camera"]), *(("light", light) for light in lowered["lights"])])
+    return kept, seen
+
+
 def body(lowered_object):
     return lowered_object["mesh"], lowered_object["material"], lowered_object["instances"]
 
@@ -61,13 +70,12 @@ def test_a_kept_scene_is_drawn_as_the_described_one_it_comes_to(world):
     world.stage(lowered, {}, SIZE, SIZE)
     expected = shown(world).rgba8()
 
-    kept = _native.KeptScene()
-    kept.set_setting({name: value for name, value in lowered.items() if name != "objects"})
+    kept, seen = staged(lowered)
     # The last is mounted first, in a group of its own, and all of it is put right afterwards.
     group, last = kept.mount(None, [[body(objects[2])]])
     first, second = kept.mount(None, [body(objects[1]), body(objects[1])])
-    assert len(kept) == 4
-    kept.order(None, [first, second, group])
+    assert len(kept) == 7
+    kept.order(None, [*seen, first, second, group])
     writes = [(first, "mesh", objects[0]["mesh"]), (first, "material", objects[0]["material"]),
               (last, "instances", None), (last, "instances", objects[2]["instances"])]
     assert kept.set(writes) == []
@@ -83,9 +91,8 @@ def test_a_kept_scene_is_drawn_as_the_described_one_it_comes_to(world):
 
 
 def test_a_frame_of_a_kept_scene_costs_what_was_written(world):
-    kept = _native.KeptScene()
     lowered = described(*(sphere(0.2, key=str(index)) for index in range(100)))
-    kept.set_setting(lowered)
+    kept, _ = staged(lowered)
     nodes = kept.mount(None, [body(item) for item in lowered["objects"]])
     assert place(kept, *((node, row((index % 10 - 4.5, index // 10 - 4.5, 0))) for index, node in enumerate(nodes))) == []
     before = shown_kept(world, kept)
@@ -100,9 +107,8 @@ def test_a_frame_of_a_kept_scene_costs_what_was_written(world):
 
 
 def test_a_thing_let_go_is_told_and_stops_no_other(world):
-    kept = _native.KeptScene()
     lowered = described(sphere(0.5), sphere(0.5))
-    kept.set_setting(lowered)
+    kept, _ = staged(lowered)
     gone, stays = kept.mount(None, [body(item) for item in lowered["objects"]])
     kept.release([gone])
     assert place(kept, (gone, row()), (stays, row((1, 0, 0)))) == [gone]
@@ -116,8 +122,7 @@ def test_a_thing_let_go_is_told_and_stops_no_other(world):
 def test_what_a_kept_scene_wears_is_given_as_a_described_one_s_is(world):
     red = _native.Image.from_rgba8(1, 1, bytes((255, 0, 0, 255)))
     lowered = described(plane(30, 30, material=material(unlit=True)))
-    kept = _native.KeptScene()
-    kept.set_setting(lowered)
+    kept, _ = staged(lowered)
     mesh, made, spots = body(lowered["objects"][0])
     node, = kept.mount(None, [(mesh, {**made, "texture": "page"}, spots)])
     with pytest.raises(ValueError, match=f"node {node} is textured with 'page', which has been given no pixels"):
@@ -138,7 +143,7 @@ def test_what_cannot_be_is_refused_whole_and_says_what():
         place(kept, (alone, row((1, 0, 0))), (held, row((math.nan, 0, 0))))
     with pytest.raises(ValueError, match="nine numbers a thing, or ten with a rotation of four, not 8 for 1"):
         kept.place(array("Q", [alone]), array("d", [0.0] * 8))
-    with pytest.raises(ValueError, match="'colour' is not a property of a body: use mesh, material or instances"):
+    with pytest.raises(ValueError, match="'colour' is not a property of a thing: use mesh, material, instances, light or camera"):
         kept.set([(alone, "colour", "red")])
     with pytest.raises(ValueError, match="a roughness of 2"):
         kept.set([(alone, "material", {**ball[1], "roughness": 2.0})])
@@ -153,8 +158,54 @@ def test_what_cannot_be_is_refused_whole_and_says_what():
     with pytest.raises(ValueError, match="200 deep in each other at the most"):
         kept.mount(None, endless)
     with pytest.raises(ValueError, match="exposure"):
-        kept.set_setting({**lowered, "exposure": 0.0})
+        kept.set_setting({"background": (0, 0, 0, 1), "ambient": lowered["ambient"], "exposure": 0.0, "bloom": None,
+                          "tonemap": "tony"})
+    with pytest.raises(ValueError, match="a kept scene's setting has no 'objects': what stands in the scene is mounted"):
+        kept.set_setting(lowered)
     kept.release([group])
     with pytest.raises(ValueError, match=f"node {held}"):
         kept.release([held])
     assert len(kept) == 1
+
+
+def test_a_light_and_a_camera_are_mounted_and_written_as_a_body_is(world):
+    def lowered(turn, height):
+        # A point of the group's space, which is turned about y, in the scene's.
+        def carried(x, y, z):
+            return (x * math.cos(turn) + z * math.sin(turn), y, z * math.cos(turn) - x * math.sin(turn))
+
+        made = scene(box(1, 2, 1), point_light(carried(2, 1, 3), intensity=90_000), camera(carried(0, height, 9)))
+        return made._staged(Painter())[0]
+
+    first = lowered(0.0, 1.0)
+    kept, (eye, lamp) = staged(first)
+    kept.mount(None, [body(first["objects"][0])])
+    rig, = kept.mount(None, [[]])
+    kept.order(rig, [eye, lamp])
+    before = shown_kept(world, kept)
+    counts = world.counts()
+    assert counts["lights"] == 1
+    for turn, height in ((0.0, 1.0), (0.4, 1.0), (0.4, 3.0)):
+        assert place(kept, (rig, row(rotation=(0, turn, 0)))) == []
+        assert kept.set([(eye, "camera", {**first["camera"], "position": (0, height, 9)})]) == []
+        world.stage(lowered(turn, height), {}, SIZE, SIZE)
+        expected = shown(world).rgba8()
+        found = shown_kept(world, kept)
+        assert max(abs(one - other) for one, other in zip(found, expected)) <= 1
+        assert (found == before) == (turn == 0.0)
+
+    counts = world.counts()
+    dim = {**first["lights"][0], "intensity": 10_000.0}
+    assert kept.set([(lamp, "light", dim)]) == []
+    assert shown_kept(world, kept) != found
+    assert world.counts() == {**counts, "lights": counts["lights"] + 1}
+
+    other, = kept.mount(None, [("camera", {**first["camera"], "position": (0, 0, 4)})])
+    with pytest.raises(ValueError, match="the scene has 2 cameras"):
+        world.stage_kept(kept, {}, SIZE, SIZE)
+    kept.look_through(other)
+    assert shown_kept(world, kept) != found
+    with pytest.raises(ValueError, match=f"node {lamp} is a light, and a scene is seen through a camera"):
+        kept.look_through(lamp)
+    with pytest.raises(ValueError, match=f"node {lamp} is a light, which is placed by its own position"):
+        place(kept, (lamp, row()))

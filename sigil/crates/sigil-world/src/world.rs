@@ -122,7 +122,6 @@ pub struct World {
     shows: Option<u64>,
     standing: Standing,
     meshes: Meshes,
-    lights: Vec<Entity>,
     /// The setting of the scene that was last shown.
     setting: Option<Setting>,
     /// How many times a scene was shown.
@@ -136,9 +135,11 @@ pub struct World {
 /// goes up, so what was done in between is one reading less another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
-    /// Things that stood already and were placed elsewhere, one write of a
-    /// transform each.
+    /// Bodies, groups and lights that stood already and were placed elsewhere,
+    /// one write of a transform each.
     pub placed: u64,
+    /// Lights made, or written for anything but where they are.
+    pub lights: u64,
     /// Meshes made or written.
     pub meshes: u64,
     /// Materials of bodies made or written.
@@ -265,7 +266,6 @@ impl World {
             shows: None,
             standing: Standing::new(),
             meshes: Meshes::default(),
-            lights: Vec::new(),
             setting: None,
             shown: 0,
             described: Described::default(),

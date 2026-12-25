@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use crate::error::{Error, Result};
 use crate::kept::{Body, KeptScene, NodeId, Property, Thing};
 use crate::placing::{Placing, Rotation};
-use crate::refusals::{check_material, check_mesh};
+use crate::refusals::{check_camera, check_light, check_material, check_mesh, check_setting, check_suns};
 use crate::scene::{Object, Scene};
 
 /// The scene a world was last handed whole.
@@ -15,6 +15,9 @@ use crate::scene::{Object, Scene};
 pub(super) struct Described {
     pub(super) kept: KeptScene,
     pub(super) keys: Keys,
+    /// The lights, in the order they are described in.
+    lights: Vec<NodeId>,
+    camera: Option<NodeId>,
 }
 
 /// The body each key names.
@@ -35,9 +38,12 @@ impl Described {
     pub(super) fn describe(&mut self, scene: &Scene) -> Result<()> {
         self.check(scene)?;
         self.kept.set_setting(scene.setting())?;
+        self.describe_sight(scene)?;
 
         let mut keys = HashMap::with_capacity(scene.objects.len());
-        let mut nodes = Vec::with_capacity(scene.objects.len());
+        let mut nodes = Vec::with_capacity(1 + scene.lights.len() + scene.objects.len());
+        nodes.extend(self.camera);
+        nodes.extend(&self.lights);
         let (mut places, mut writes) = (Vec::new(), Vec::new());
         for object in &scene.objects {
             let (key, node) = match self.keys.0.remove_entry(&object.key) {
@@ -74,11 +80,34 @@ impl Described {
         self.kept.order(None, &nodes)
     }
 
+    /// Has the camera and the lights be those described. A light goes by its
+    /// place among the lights, so one that changes is the same light, changed.
+    fn describe_sight(&mut self, scene: &Scene) -> Result<()> {
+        let stay = scene.lights.len().min(self.lights.len());
+        self.kept.release(&self.lights.split_off(stay))?;
+        let (changed, come) = scene.lights.split_at(stay);
+        let changed = self.lights.iter().zip(changed).map(|(node, light)| (*node, Property::Light(light.clone())));
+        let mut writes: Vec<(NodeId, Property)> = changed.collect();
+        let mut things: Vec<Thing> = come.iter().cloned().map(Thing::Light).collect();
+        match self.camera {
+            Some(node) => writes.push((node, Property::Camera(scene.camera.clone()))),
+            None => things.push(Thing::Camera(scene.camera.clone())),
+        }
+        let _ = self.kept.set(writes)?;
+        let mut named = self.kept.mount(None, things)?;
+        if self.camera.is_none() {
+            self.camera = named.pop();
+        }
+        self.lights.append(&mut named);
+        Ok(())
+    }
+
     fn body(&self, node: NodeId) -> &Body {
         self.kept.node(node).body().expect("a key names a body")
     }
 
-    /// Refuses objects that cannot be shown, by their keys.
+    /// Refuses what cannot be shown: objects by their keys, and lights by their
+    /// places among the lights, counted from 1.
     fn check(&self, scene: &Scene) -> Result<()> {
         let mut keys = HashSet::with_capacity(scene.objects.len());
         for object in &scene.objects {
@@ -97,6 +126,12 @@ impl Described {
             if body.is_none_or(|body| body.material != object.material) {
                 check_material(&object.material, named(key))?;
             }
+        }
+        check_setting(&scene.setting())?;
+        check_camera(&scene.camera, "the scene's camera")?;
+        check_suns(scene.lights.iter().filter(|light| light.is_sun()).count())?;
+        for (place, light) in (1..).zip(&scene.lights) {
+            check_light(light, format_args!("light {place} of the scene"))?;
         }
         Ok(())
     }

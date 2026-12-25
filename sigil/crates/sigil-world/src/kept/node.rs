@@ -3,7 +3,7 @@ use std::fmt;
 use bitflags::bitflags;
 use slotmap::{Key, KeyData, new_key_type};
 
-use crate::scene::{Material, Mesh};
+use crate::scene::{Camera, Light, Material, Mesh};
 use crate::{Instances, Placing};
 
 new_key_type! {
@@ -37,6 +37,13 @@ pub enum Thing {
     /// Things placed as one: each stands in the group's own space.
     Group(Vec<Thing>),
     Body(Box<Body>),
+    /// A light says itself where it is and what it is turned to, in the space
+    /// of what holds it. How large it is, how far it reaches and how wide it
+    /// spreads are in the scene's own units, whatever scale it is held at.
+    Light(Light),
+    /// A camera says itself where it is, what it looks at and which way is up,
+    /// in the space of what holds it, and the rest in the scene's own units.
+    Camera(Camera),
 }
 
 /// A shape and what it is made of.
@@ -49,12 +56,28 @@ pub struct Body {
     pub instances: Option<Instances>,
 }
 
-/// One property of a body, as it is from now on.
+/// One property of a body, or all of a light or a camera, as it is from now
+/// on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Property {
     Mesh(Mesh),
     Material(Material),
     Instances(Option<Instances>),
+    Light(Light),
+    Camera(Camera),
+}
+
+impl Property {
+    /// What is given, in words.
+    pub(super) fn what(&self) -> &'static str {
+        match self {
+            Self::Mesh(_) => "a mesh",
+            Self::Material(_) => "a material",
+            Self::Instances(_) => "instances",
+            Self::Light(_) => "a light",
+            Self::Camera(_) => "a camera",
+        }
+    }
 }
 
 bitflags! {
@@ -69,6 +92,8 @@ bitflags! {
         const MESH = 1 << 3;
         const MATERIAL = 1 << 4;
         const INSTANCES = 1 << 5;
+        const LIGHT = 1 << 6;
+        const CAMERA = 1 << 7;
     }
 }
 
@@ -92,13 +117,27 @@ pub(crate) enum Kind {
     /// What it holds, in order.
     Group(Vec<NodeId>),
     Body(Box<Body>),
+    Light(Light),
+    Camera(Camera),
+}
+
+impl Kind {
+    /// What it is, in words.
+    pub(super) fn is(&self) -> &'static str {
+        match self {
+            Self::Group(_) => "a group",
+            Self::Body(_) => "a body",
+            Self::Light(_) => "a light",
+            Self::Camera(_) => "a camera",
+        }
+    }
 }
 
 impl Node {
     pub(crate) fn body(&self) -> Option<&Body> {
         match &self.kind {
             Kind::Body(body) => Some(body),
-            Kind::Group(_) => None,
+            _ => None,
         }
     }
 }

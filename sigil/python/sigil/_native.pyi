@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable, Sequence
 from os import PathLike
-from typing import Any, ClassVar, Protocol, TypeAlias, final
+from typing import Any, ClassVar, Literal, Protocol, TypeAlias, final
 
 from typing_extensions import Buffer
 
@@ -1222,26 +1222,30 @@ class Instances:
 
 _Mesh = tuple[Any, ...]
 _KeptBody = tuple[_Mesh, dict[str, Any], Instances | None]
-_KeptThing = _KeptBody | list["_KeptThing"]
+_KeptThing = _KeptBody | tuple[Literal["light", "camera"], dict[str, Any]] | list["_KeptThing"]
 
 @final
 class KeptScene:
-    """The bodies and groups of a scene, each mounted once and named by a
-    number. A world shows it once it is readied with it.
+    """The bodies, groups, lights and cameras of a scene, each mounted once and
+    named by a number. A world shows it once it is readied with it.
     """
     def __new__(cls) -> KeptScene: ...
     def __len__(self) -> int: ...
     def set_setting(self, setting: dict[str, Any]) -> None:
         """States everything of the scene but its things: a dictionary as
-        `World.stage` takes one, with no `objects`.
+        `World.stage` takes one, with no `objects`, `lights` or `camera`, which
+        are mounted.
         """
 
     def mount(self, parent: int | None, things: list[_KeptThing]) -> list[int]:
         """Adds things, the last of those the group `parent` holds or of those
-        the scene itself does, each on the origin of what holds it. A body
-        is `(mesh, material, instances)`, each as an object described to
-        `World.stage` has it, and a group is a list of things. Answers a
-        number for every one, a group's before those of what it holds.
+        the scene itself does. A body is `(mesh, material, instances)`, each
+        as an object described to `World.stage` has it, and a group is a list
+        of things; both are on the origin of what holds them. A light is
+        `("light", light)` and a camera `("camera", camera)`, each a dictionary
+        as `World.stage` takes it, whose points are in the space of what holds
+        it. Answers a number for every one, a group's before those of what it
+        holds.
         """
 
     def order(self, parent: int | None, children: Sequence[int]) -> None:
@@ -1254,8 +1258,14 @@ class KeptScene:
     def release(self, things: Sequence[int]) -> None:
         """Lets go of things, each with all it holds."""
 
+    def look_through(self, camera: int | None) -> None:
+        """Names the camera the scene is seen through, or none with `None`. The
+        only camera of a scene needs no name, and a scene with none is seen
+        from where one that says nothing is.
+        """
+
     def place(self, nodes: Buffer, rows: Buffer) -> list[int]:
-        """Says where things are in what holds them. `nodes` is a buffer of
+        """Says where bodies and groups are in what holds them. `nodes` is a buffer of
         64-bit whole numbers, the things, and `rows` one of 64-bit numbers
         with a row for each: where it is (x, y, z), its rotation, and its
         scale along each axis. The rotation is three angles, in radians, about
@@ -1265,9 +1275,10 @@ class KeptScene:
         """
 
     def set(self, writes: Sequence[tuple[int, str, _Mesh | dict[str, Any] | Instances | None]]) -> list[int]:
-        """Gives bodies a property each, as `(node, property, value)` where the
-        property is `"mesh"`, `"material"` or `"instances"` and the value is
-        as `mount` takes it. Answers the numbers of those that were let go,
+        """Gives things a property each, as `(node, property, value)` with the
+        value as `mount` takes it. A body's property is `"mesh"`, `"material"`
+        or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
+        which are all of it. Answers the numbers of those that were let go,
         which stop no other.
         """
 
@@ -1309,12 +1320,16 @@ class World:
 
     def stage_kept(self, scene: KeptScene, textures: dict[str, Image | str], width: int, height: int) -> None:
         """Readies a kept scene to be rendered as `stage` does a described one.
-        What is written to it afterwards is drawn once it is readied again.
+        What is written to it afterwards is drawn once it is readied again. One
+        with several cameras, none of them named to be looked through, is
+        refused.
         """
 
     def counts(self) -> dict[str, int]:
         """What the world did for its renderer since it was made, by name:
         `placed`, the things that stood already and were placed elsewhere;
+        `lights`, the lights that were made, or written for anything but where
+        they are;
         `meshes` and `painted`, the meshes and the materials of bodies that
         were made or written; and `measured`, the times how deep the scene is
         was worked out.

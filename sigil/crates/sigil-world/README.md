@@ -44,17 +44,19 @@ this crate's: whoever makes them hands them over as numbers.
 
 ## A scene that is kept
 
-In a `KeptScene` a body and a group are each mounted once and named by a
-`NodeId`, and a frame costs what was written since the one before.
+In a `KeptScene` a body, a group, a light and a camera are each mounted once
+and named by a `NodeId`, and a frame costs what was written since the one
+before.
 
 | `KeptScene` | Does |
 | --- | --- |
-| `mount` | adds a list of `Thing`s, each a `Body` or a `Group` of more, to a group or to the scene itself, and answers a name for every one, a group's before those of what it holds |
+| `mount` | adds a list of `Thing`s, each a `Body`, a `Light`, a `Camera` or a `Group` of more, to a group or to the scene itself, and answers a name for every one, a group's before those of what it holds |
 | `order` | states the whole of what a group or the scene holds, in order; one that another held goes over with all it holds |
 | `release` | lets go of things, each with all it holds |
-| `place` | says where things are: a list of names, each with a `Placing` |
-| `set` | gives bodies a property each: a list of names with a `Property`, a mesh, a material or instances |
-| `set_setting` | states the `Setting`: the camera, the lights and everything else of a scene but its things |
+| `place` | says where bodies and groups are: a list of names, each with a `Placing` |
+| `set` | gives things a property each: a list of names with a `Property`, a mesh, a material or instances for a body, the whole of a light or a camera for one of those |
+| `look_through` | names the camera the scene is seen through |
+| `set_setting` | states the `Setting`: what surrounds the scene and how it is shown |
 | `textures` | tells the textures the scene wears, each with how it is read |
 | `revision` | is a number that stays while the scene would be drawn as it was |
 
@@ -64,11 +66,23 @@ y, then z as they were written, so that one that is turned further and further
 goes on turning, or a `Rotation::Quaternion`. A thing that goes to another
 holder keeps the placing it has, so it stands elsewhere.
 
+A light and a camera have no placing. Each says itself where it is and what it
+is turned to, and those points and directions are in the space of what holds
+it, so in a group that moves or turns it goes along, a rectangle of light and
+the camera's `up` rolled with it. How far a light reaches and how large it is,
+and all a camera has but its points, are in the scene's own units however large
+its group is scaled.
+
+A scene is seen through its camera. With several, one is named, or the scene is
+not drawn; the name goes with the camera when that is let go. A scene with none
+is seen as `Camera::default()` sees it.
+
 A name is never given twice. In `place` and `set` the name of a thing that was
 let go is passed over and answered, and every other write goes through, so a
 write that comes too late stops no other. Every other mistake refuses the whole
-call and leaves the scene as it was: a place that is no number, a mesh or a
-material that cannot be drawn, a property a group has not; and in `mount`,
+call and leaves the scene as it was: a place that is no number, a mesh, a
+material, a light or a camera that cannot be drawn, more suns than the renderer
+draws, a property that a thing of that kind has not; and in `mount`,
 `order` and `release`, which say how things are held, an unknown name too.
 Each is an `Error` that tells what is wrong with which.
 
@@ -153,6 +167,8 @@ whole, before any of it is, with an error that says what is wrong and
 names the object, or the light by its place in the scene, counted from 1.
 Among what is refused are:
 
+- a camera or a light with a point or a direction that is not three finite
+  numbers
 - a camera with no depth. Its `near` and `far` are finite and more than 0
   with `near` the less, though with no perspective `near` may be 0 or
   behind the camera
@@ -259,7 +275,14 @@ renders, so of several worlds on a device the one at fault is refused.
   `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
   of its mesh is, and those as far off as each other in the scene's order
   (`world/turns.rs`).
-- What is mounted is an entity, and one in a group is a child of the group's,
+- A light keeps its entity for as long as it is of its kind, whatever else of it
+  changes, and with it what the renderer made for its shadows. A described light
+  is told from the others by its place among them.
+- A light in a group is no child of the group's to the renderer, which would
+  hand on the group's scale and lean to it. Where it is in the world is worked
+  out here (`KeptScene::space`), and the camera's place with it: when it is
+  written to, or a group moved.
+- A body or a group is an entity, and one in a group is a child of the group's,
   so where it is in the world is worked out by Bevy, for what moved. A body
   with instances is a parent whose bodies are its children.
 - Bodies of one shape share a mesh, made for the first of them and let go
@@ -269,8 +292,8 @@ renders, so of several worlds on a device the one at fault is refused.
 - How deep the scene is goes by where its bodies are in the world, so it is
   worked out in Bevy's own schedule, after they are placed and before the
   shadows and the lights are laid out (`world/shadows.rs`). It is worked out
-  again only when a body moved, grew, came or went, or the camera or the
-  lights changed, and never for a scene whose lights ask nothing of it.
+  again only when a body moved, grew, came or went, the camera changed or a sun
+  came, and never for a scene whose lights ask nothing of it.
 - What keeps a surface from shading itself is counted in texels of the
   shadow map and not in a length, and the maps of a sun reach as deep as the
   scene does, the first as deep as what the camera looks at. So a scene
@@ -364,11 +387,6 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   ask.
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.
-- Any change to a kept scene's camera or lights is a new `Setting`, stated
-  whole, and only a body and a group have a name. A light was meant to be
-  mounted, placed in a group and changed as a body is. A test should assert that
-  a lamp in a group that moves lights from where the group takes it, and that
-  dimming one of three lamps writes one light.
 - A body holds nothing: only a group does. One mounted in a body is refused.
 - Opaque surfaces that lie in one plane are seen in the order the renderer
   holds them in, which is not always the scene's: one that is painted anew may come

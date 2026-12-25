@@ -9,7 +9,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
 use sigil_world::{Body, NodeId, Placing, Property, Rotation, Thing};
 
-use super::{read_material, read_mesh, read_places, read_setting};
+use super::{read_camera, read_light, read_material, read_mesh, read_places, read_setting};
 use crate::convert::rows;
 
 /// How deep groups may be in each other where they are mounted at once. Each
@@ -17,8 +17,8 @@ use crate::convert::rows;
 /// itself would have no end.
 const DEEPEST: usize = 200;
 
-/// The bodies and groups of a scene, each mounted once and named by a
-/// number. A world shows it once it is readied with it.
+/// The bodies, groups, lights and cameras of a scene, each mounted once and
+/// named by a number. A world shows it once it is readied with it.
 #[pyclass(module = "sigil._native", frozen)]
 pub(crate) struct KeptScene {
     /// Shared with each world that is readied to render it.
@@ -54,16 +54,27 @@ impl KeptScene {
     }
 
     /// States everything of the scene but its things: a dictionary as
-    /// `World.stage` takes one, with no `objects`.
+    /// `World.stage` takes one, with no `objects`, `lights` or `camera`, which
+    /// are mounted.
     fn set_setting(&self, setting: &Bound<'_, PyDict>) -> PyResult<()> {
+        for mounted in ["objects", "lights", "camera"] {
+            if setting.contains(mounted)? {
+                return Err(PyValueError::new_err(format!(
+                    "a kept scene's setting has no '{mounted}': what stands in the scene is mounted"
+                )));
+            }
+        }
         held(&self.inner).set_setting(read_setting(setting)?).map_err(refused)
     }
 
     /// Adds things, the last of those the group `parent` holds or of those
-    /// the scene itself does, each on the origin of what holds it. A body
-    /// is `(mesh, material, instances)`, each as an object described to
-    /// `World.stage` has it, and a group is a list of things. Answers a
-    /// number for every one, a group's before those of what it holds.
+    /// the scene itself does. A body is `(mesh, material, instances)`, each
+    /// as an object described to `World.stage` has it, and a group is a list
+    /// of things; both are on the origin of what holds them. A light is
+    /// `("light", light)` and a camera `("camera", camera)`, each a dictionary
+    /// as `World.stage` takes it, whose points are in the space of what holds
+    /// it. Answers a number for every one, a group's before those of what it
+    /// holds.
     fn mount(&self, parent: Option<u64>, things: &Bound<'_, PyList>) -> PyResult<Vec<u64>> {
         let things = read_things(things, 0)?;
         let named = held(&self.inner).mount(parent.map(Into::into), things).map_err(refused)?;
@@ -83,7 +94,14 @@ impl KeptScene {
         held(&self.inner).release(&nodes(things)).map_err(refused)
     }
 
-    /// Says where things are in what holds them. `nodes` is a buffer of
+    /// Names the camera the scene is seen through, or none with `None`. The
+    /// only camera of a scene needs no name, and a scene with none is seen
+    /// from where one that says nothing is.
+    fn look_through(&self, camera: Option<u64>) -> PyResult<()> {
+        held(&self.inner).look_through(camera.map(Into::into)).map_err(refused)
+    }
+
+    /// Says where bodies and groups are in what holds them. `nodes` is a buffer of
     /// 64-bit whole numbers, the things, and `rows` one of 64-bit numbers
     /// with a row for each: where it is (x, y, z), its rotation, and its scale
     /// along each axis. The rotation is three angles, in radians, about x, then
@@ -97,9 +115,10 @@ impl KeptScene {
         held(&self.inner).place(&places).map(numbers).map_err(refused)
     }
 
-    /// Gives bodies a property each, as `(node, property, value)` where the
-    /// property is `"mesh"`, `"material"` or `"instances"` and the value is
-    /// as `mount` takes it. Answers the numbers of those that were let go,
+    /// Gives things a property each, as `(node, property, value)` with the
+    /// value as `mount` takes it. A body's property is `"mesh"`, `"material"`
+    /// or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
+    /// which are all of it. Answers the numbers of those that were let go,
     /// which stop no other.
     fn set(&self, writes: Vec<(u64, String, Bound<'_, PyAny>)>) -> PyResult<Vec<u64>> {
         let writes = writes.into_iter().map(|(node, property, value)| {
@@ -107,9 +126,11 @@ impl KeptScene {
                 "mesh" => Property::Mesh(read_mesh(value.cast()?)?),
                 "material" => Property::Material(read_material(value.cast()?)?),
                 "instances" => Property::Instances(read_places(&value)?),
+                "light" => Property::Light(read_light(value.cast()?)?),
+                "camera" => Property::Camera(read_camera(value.cast()?)?),
                 other => {
                     return Err(PyValueError::new_err(format!(
-                        "'{other}' is not a property of a body: use mesh, material or instances"
+                        "'{other}' is not a property of a thing: use mesh, material, instances, light or camera"
                     )));
                 }
             };
@@ -136,10 +157,18 @@ fn read_things(from: &Bound<'_, PyList>, depth: usize) -> PyResult<Vec<Thing>> {
         if let Ok(group) = thing.cast::<PyList>() {
             return read_things(group, depth + 1).map(Thing::Group);
         }
+        if let Ok((kind, given)) = thing.extract::<(String, Bound<'_, PyDict>)>() {
+            return match kind.as_str() {
+                "light" => read_light(&given).map(Thing::Light),
+                "camera" => read_camera(&given).map(Thing::Camera),
+                other => Err(PyValueError::new_err(format!("'{other}' is not a thing to mount: use light or camera"))),
+            };
+        }
         let Ok((mesh, material, instances)) = thing.extract::<(Bound<'_, PyTuple>, Bound<'_, PyDict>, Bound<'_, PyAny>)>()
         else {
             return Err(PyTypeError::new_err(format!(
-                "a thing to mount is a body, (mesh, material, instances), or a list of things, not {}",
+                "a thing to mount is a body, (mesh, material, instances), a light, ('light', light), a camera, \
+                 ('camera', camera), or a list of things, not {}",
                 thing.repr()?
             )));
         };

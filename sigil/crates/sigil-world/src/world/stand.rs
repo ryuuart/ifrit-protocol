@@ -9,12 +9,14 @@ use slotmap::SecondaryMap;
 use super::World;
 use super::bodies::{Bodies, Within};
 use super::finish::Finish;
+use super::lights::{aimed, light_up, of_kind};
 use super::materials::{build_material, shade_from_behind};
 use super::meshes::{Shape, Worn};
 use super::shadows::Reach;
 use super::turns::Turns;
+use crate::kept::{Changed, KeptScene, Kind, NodeId};
+use crate::scene::Light;
 use crate::Body;
-use crate::kept::{Changed, KeptScene, NodeId};
 
 /// How many times at most the frame is copied for what is seen through a
 /// surface. Bodies seen through are drawn from the farthest to the nearest,
@@ -28,7 +30,8 @@ pub(super) type Standing = SecondaryMap<NodeId, Stands>;
 
 pub(super) struct Stands {
     entity: Entity,
-    /// What a body is drawn in; a group is only where things stand.
+    /// What a body is drawn in. A group is only where things stand, and a
+    /// light is all in its entity.
     dress: Option<Dress>,
 }
 
@@ -48,12 +51,15 @@ impl Stands {
 }
 
 impl World {
-    /// Makes what the renderer has match a kept scene. A scene that wears a
-    /// texture there is not is refused before anything is written, by the
-    /// name `named` gives the thing that does.
+    /// Makes what the renderer has match a kept scene. A scene that is seen
+    /// through no camera, or wears a texture there is not, is refused before
+    /// anything is written, by the name `named` gives the thing that does.
     pub(super) fn stand(&mut self, kept: &mut KeptScene, named: &dyn Fn(NodeId) -> String) -> Result<()> {
         self.check_worn(kept, named)?;
+        let camera = kept.seen_from()?;
         self.see(kept.setting());
+        // A sun that casts no shadows asks nothing of how deep the scene is.
+        self.look(camera, kept.lights().any(|(_, light)| !matches!(light, Light::Directional { shadows: false, .. })));
         let anew = std::mem::take(&mut self.anew);
         if !anew.is_empty() {
             kept.repaint(&anew);
@@ -69,17 +75,36 @@ impl World {
             taken.gone.iter().filter_map(|id| self.standing.remove(*id)).collect()
         };
 
+        let mut carried = false;
         for (id, changed) in &taken.nodes {
-            match kept.node(*id).body() {
-                Some(body) => self.stand_body(*id, body, kept.node(*id).placing.transform(), *changed),
-                None => self.stand_group(*id, kept.node(*id).placing.transform(), *changed),
+            let node = kept.node(*id);
+            match &node.kind {
+                Kind::Body(body) => self.stand_body(*id, body, node.placing.transform(), *changed),
+                Kind::Group(_) => {
+                    carried |= changed.intersects(Changed::PLACED | Changed::HELD);
+                    self.stand_group(*id, node.placing.transform(), *changed);
+                }
+                Kind::Light(light) => self.stand_light(*id, light, aimed(light, &kept.space(node.parent)), *changed),
+                // The world has one camera and looks through the scene's by turns.
+                Kind::Camera(_) => {}
+            }
+        }
+        // A light in a group is where the group takes it. It is no child of the
+        // group's to the renderer, which would have it scaled as the group is.
+        if carried {
+            for (id, light) in kept.lights() {
+                if let Some(parent) = kept.node(id).parent {
+                    self.stand_light(id, light, aimed(light, &kept.space(Some(parent))), Changed::PLACED);
+                }
             }
         }
         // A thing may be held by one that came after it, so each is given to
         // what holds it once all of them stand; and before those that are gone
         // are let go of, since the renderer lets go of what is in them too.
         for (id, changed) in &taken.nodes {
-            if changed.intersects(Changed::NEW | Changed::HELD | Changed::INSTANCES) {
+            if changed.intersects(Changed::NEW | Changed::HELD | Changed::INSTANCES)
+                && matches!(kept.node(*id).kind, Kind::Body(_) | Kind::Group(_))
+            {
                 let holds = kept.node(*id).parent.map(|parent| self.standing[parent].entity);
                 let mut entity = self.apps.main.world_mut().entity_mut(self.standing[*id].entity);
                 match holds {
@@ -136,6 +161,32 @@ impl World {
             self.counts.placed += 1;
             world.entity_mut(self.standing[id].entity).insert(transform);
         }
+    }
+
+    fn stand_light(&mut self, id: NodeId, light: &Light, transform: Transform, changed: Changed) {
+        let world = self.apps.main.world_mut();
+        let written = changed.intersects(Changed::NEW | Changed::LIGHT);
+        self.counts.lights += u64::from(written);
+        let stood = self.standing.get(id).map(|stands| stands.entity);
+        if let Some(mut entity) = stood.and_then(|entity| world.get_entity_mut(entity).ok()) {
+            // The renderer keeps what a light needs by its entity, so a light
+            // keeps it for as long as it is of its kind.
+            if of_kind(&entity, light) {
+                if entity.get::<Transform>() != Some(&transform) {
+                    self.counts.placed += 1;
+                    entity.insert(transform);
+                }
+                if written {
+                    light_up(&mut entity, light);
+                }
+                return;
+            }
+            entity.despawn();
+        }
+        let mut entity = world.spawn(transform);
+        light_up(&mut entity, light);
+        let entity = entity.id();
+        let _ = self.standing.insert(id, Stands { entity, dress: None });
     }
 
     fn stand_body(&mut self, id: NodeId, body: &Body, transform: Transform, changed: Changed) {

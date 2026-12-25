@@ -1,18 +1,19 @@
 //! A scene that is kept from frame to frame and changed by what is written
 //! to it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use slotmap::SlotMap;
 
 use crate::error::{Error, Result};
-use crate::refusals::{check_material, check_mesh, check_setting};
+use crate::refusals::{check_camera, check_light, check_material, check_mesh, check_setting, check_suns};
 use crate::scene::{Setting, worn};
 use crate::{Placing, Texel};
 
 mod changes;
 mod node;
+mod sight;
 
 pub(crate) use changes::Changes;
 pub(crate) use node::{Changed, Kind, Node};
@@ -44,6 +45,10 @@ pub struct KeptScene {
     nodes: SlotMap<NodeId, Node>,
     /// What the scene itself holds, in order.
     held: Vec<NodeId>,
+    lights: BTreeSet<NodeId>,
+    cameras: BTreeSet<NodeId>,
+    /// The camera that is named to see the scene through.
+    through: Option<NodeId>,
     setting: Setting,
     /// How many times anything in the scene became another.
     revision: u64,
@@ -60,12 +65,16 @@ impl Default for KeptScene {
 
 impl KeptScene {
     /// A scene in which nothing stands, in the setting a described scene has
-    /// that says nothing of it.
+    /// that says nothing of it, and seen as such a one is until a camera is
+    /// mounted.
     pub fn new() -> Self {
         Self {
             number: number(),
             nodes: SlotMap::with_key(),
             held: Vec::new(),
+            lights: BTreeSet::new(),
+            cameras: BTreeSet::new(),
+            through: None,
             setting: Setting::default(),
             revision: 0,
             changes: Changes::default(),
@@ -88,7 +97,7 @@ impl KeptScene {
         self.revision
     }
 
-    /// From where the scene is seen, how, and by what light.
+    /// What surrounds the scene and how it is shown.
     pub fn setting(&self) -> &Setting {
         &self.setting
     }
@@ -108,20 +117,25 @@ impl KeptScene {
     }
 
     /// Adds things, the last of those `parent` holds or of those the scene
-    /// itself does, each on the origin of what holds it. Answers a name for
-    /// every one, a group's before those of what it holds.
+    /// itself does, a body and a group on the origin of what holds it. Answers
+    /// a name for every one, a group's before those of what it holds.
     pub fn mount(&mut self, parent: Option<NodeId>, things: Vec<Thing>) -> Result<Vec<NodeId>> {
         let _ = self.held_by(parent)?;
-        let mut count = 0;
-        for thing in &things {
-            check(thing, &mut count)?;
+        if things.is_empty() {
+            return Ok(Vec::new());
         }
+        let mut count = 0;
+        let mut suns = self.suns();
+        for thing in &things {
+            check(thing, &mut count, &mut suns)?;
+        }
+        check_suns(suns)?;
         let mut named = Vec::with_capacity(count);
         for thing in things {
             self.stand(parent, thing, &mut named);
         }
         self.textures = None;
-        self.revision += u64::from(!named.is_empty());
+        self.revision += 1;
         Ok(named)
     }
 
@@ -130,6 +144,8 @@ impl KeptScene {
         let (kind, things) = match thing {
             Thing::Group(things) => (Kind::Group(Vec::with_capacity(things.len())), things),
             Thing::Body(body) => (Kind::Body(body), Vec::new()),
+            Thing::Light(light) => (Kind::Light(light), Vec::new()),
+            Thing::Camera(camera) => (Kind::Camera(camera), Vec::new()),
         };
         let node = self.nodes.insert(Node {
             parent,
@@ -140,6 +156,11 @@ impl KeptScene {
         });
         self.held_mut(parent).push(node);
         named.push(node);
+        match self.nodes[node].kind {
+            Kind::Light(_) => _ = self.lights.insert(node),
+            Kind::Camera(_) => _ = self.cameras.insert(node),
+            Kind::Group(_) | Kind::Body(_) => {}
+        }
         self.note(node, Changed::NEW);
         self.note_sheer(node);
         for thing in things {
@@ -195,6 +216,9 @@ impl KeptScene {
         for node in nodes {
             let _ = self.known(*node)?;
         }
+        if nodes.is_empty() {
+            return Ok(());
+        }
         let mut last = nodes.to_vec();
         let mut holding = HashSet::new();
         // What is let go of goes before those that held it are looked through, each once.
@@ -202,8 +226,14 @@ impl KeptScene {
             let Some(gone) = self.nodes.remove(id) else { continue };
             let _ = holding.insert(gone.parent);
             self.changes.gone(id, gone.changed);
-            if let Kind::Group(held) = gone.kind {
-                last.extend(held);
+            match gone.kind {
+                Kind::Group(held) => last.extend(held),
+                Kind::Light(_) => _ = self.lights.remove(&id),
+                Kind::Camera(_) => {
+                    let _ = self.cameras.remove(&id);
+                    self.through = self.through.filter(|through| *through != id);
+                }
+                Kind::Body(_) => {}
             }
         }
         for parent in holding {
@@ -214,19 +244,25 @@ impl KeptScene {
             }
         }
         self.textures = None;
-        self.revision += u64::from(!nodes.is_empty());
+        self.revision += 1;
         Ok(())
     }
 
-    /// Says where things stand in what holds them. One given the placing it
-    /// has changes nothing.
+    /// Says where bodies and groups stand in what holds them. One given the
+    /// placing it has changes nothing.
     ///
     /// A name of a thing that was let go is refused and stops no other: the
     /// answer is those that were, and the rest are placed. A placing with a
-    /// number it cannot have refuses the batch.
+    /// number it cannot have refuses the batch, and so does one of a light or
+    /// a camera, which says itself where it is.
     pub fn place(&mut self, placings: &[(NodeId, Placing)]) -> Result<Vec<NodeId>> {
         if let Some((node, what)) = placings.iter().find_map(|(node, placing)| Some((*node, placing.wrong()?))) {
             return Err(Error::Placing { node, what });
+        }
+        for (id, _) in placings {
+            if let Some(Node { kind: kind @ (Kind::Light(_) | Kind::Camera(_)), .. }) = self.nodes.get(*id) {
+                return Err(Error::Unfit { node: *id, is: kind.is(), what: "a placing" });
+            }
         }
         let mut gone = Vec::new();
         for (id, placing) in placings {
@@ -243,39 +279,50 @@ impl KeptScene {
         Ok(gone)
     }
 
-    /// Writes properties of bodies, in turn. One given what it has changes
-    /// nothing.
+    /// Writes properties of bodies, lights and cameras, in turn. One given
+    /// what it has changes nothing.
     ///
     /// A name of a thing that was let go is refused as [`place`](Self::place)
-    /// refuses one. A value that is wrong, or is given to a group, refuses the
-    /// batch.
+    /// refuses one. A value that is wrong, or is given to a thing of another
+    /// kind, refuses the batch.
     pub fn set(&mut self, writes: Vec<(NodeId, Property)>) -> Result<Vec<NodeId>> {
         for (id, property) in &writes {
             let Some(node) = self.nodes.get(*id) else { continue };
-            let body = node.body().ok_or(Error::Group(*id))?;
             let whose = format_args!("node {id}");
-            match property {
-                Property::Mesh(mesh) if *mesh != body.mesh => check_mesh(mesh, whose)?,
-                Property::Material(material) => check_material(material, whose)?,
-                Property::Mesh(_) | Property::Instances(_) => {}
+            match (&node.kind, property) {
+                (Kind::Body(body), Property::Mesh(mesh)) if *mesh == body.mesh => {}
+                (Kind::Body(_), Property::Mesh(mesh)) => check_mesh(mesh, whose)?,
+                (Kind::Body(_), Property::Material(material)) => check_material(material, whose)?,
+                (Kind::Body(_), Property::Instances(_)) => {}
+                (Kind::Light(_), Property::Light(light)) => check_light(light, whose)?,
+                (Kind::Camera(_), Property::Camera(camera)) => check_camera(camera, whose)?,
+                (kind, property) => {
+                    return Err(Error::Unfit { node: *id, is: kind.is(), what: property.what() });
+                }
             }
         }
+        check_suns(self.suns_after(&writes))?;
         let mut gone = Vec::new();
         for (id, property) in writes {
-            let Some(Kind::Body(body)) = self.nodes.get_mut(id).map(|node| &mut node.kind) else {
+            let Some(node) = self.nodes.get_mut(id) else {
                 gone.push(id);
                 continue;
             };
-            let changed = match property {
-                Property::Mesh(mesh) => written(&mut body.mesh, mesh, Changed::MESH),
-                Property::Instances(instances) => written(&mut body.instances, instances, Changed::INSTANCES),
-                Property::Material(material) => {
+            let changed = match (&mut node.kind, property) {
+                (Kind::Body(body), Property::Mesh(mesh)) => written(&mut body.mesh, mesh, Changed::MESH),
+                (Kind::Body(body), Property::Instances(instances)) => {
+                    written(&mut body.instances, instances, Changed::INSTANCES)
+                }
+                (Kind::Light(kept), Property::Light(light)) => written(kept, light, Changed::LIGHT),
+                (Kind::Camera(kept), Property::Camera(camera)) => written(kept, camera, Changed::CAMERA),
+                (Kind::Body(body), Property::Material(material)) => {
                     let before = &body.material;
                     if !(before.colors().eq(material.colors()) && before.data().eq(material.data())) {
                         self.textures = None;
                     }
                     written(&mut body.material, material, Changed::MATERIAL)
                 }
+                _ => unreachable!("each was looked at before any was written"),
             };
             if !changed.is_empty() {
                 self.note(id, changed);
@@ -308,7 +355,7 @@ impl KeptScene {
             None => Ok(&self.held),
             Some(parent) => match &self.known(parent)?.kind {
                 Kind::Group(held) => Ok(held),
-                Kind::Body(_) => Err(Error::Body(parent)),
+                other => Err(Error::HoldsNothing { node: parent, is: other.is() }),
             },
         }
     }
@@ -321,7 +368,7 @@ impl KeptScene {
         match parent.map(|parent| &mut self.nodes[parent].kind) {
             None => &mut self.held,
             Some(Kind::Group(held)) => held,
-            Some(Kind::Body(_)) => unreachable!("what holds a thing is a group"),
+            Some(_) => unreachable!("what holds a thing is a group"),
         }
     }
 
@@ -341,15 +388,20 @@ fn written<T: PartialEq>(kept: &mut T, value: T, how: Changed) -> Changed {
 }
 
 /// Refuses a thing that cannot stand in a scene, by its place among all that
-/// are mounted with it, counted from 1.
-fn check(thing: &Thing, count: &mut usize) -> Result<()> {
+/// are mounted with it, counted from 1, and counts the suns.
+fn check(thing: &Thing, count: &mut usize, suns: &mut usize) -> Result<()> {
     *count += 1;
+    let whose = format_args!("thing {count} of those mounted");
     match thing {
-        Thing::Group(things) => things.iter().try_for_each(|thing| check(thing, count)),
+        Thing::Group(things) => things.iter().try_for_each(|thing| check(thing, count, suns)),
         Thing::Body(body) => {
-            let whose = format_args!("thing {count} of those mounted");
             check_mesh(&body.mesh, whose)?;
             check_material(&body.material, whose)
         }
+        Thing::Light(light) => {
+            *suns += usize::from(light.is_sun());
+            check_light(light, whose)
+        }
+        Thing::Camera(camera) => check_camera(camera, whose),
     }
 }

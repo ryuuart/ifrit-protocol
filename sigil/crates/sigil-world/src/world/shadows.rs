@@ -55,7 +55,8 @@ impl Reach {
 /// For whom the depth of a scene is worked out.
 #[derive(Resource, Default)]
 pub(super) struct Sight {
-    pub(super) camera: Camera,
+    /// The camera, where it is in the scene itself, once there was a frame.
+    pub(super) camera: Option<Camera>,
     /// Whether there is a light that asks how deep the scene is.
     pub(super) deep: bool,
 }
@@ -70,7 +71,7 @@ pub(super) struct Measured(pub(super) u64);
 /// Where a body is in the world is told by all it is in, which the renderer
 /// works out for what moved, so this comes right after that and before
 /// anything reads how deep the scene is. It looks at the bodies only when one
-/// of them moved, came or went, or the camera or a light is another.
+/// of them moved, came or went, or the camera is another, or a sun came.
 pub(super) struct DepthPlugin;
 
 impl Plugin for DepthPlugin {
@@ -97,17 +98,19 @@ fn measure(
     mut gone: RemovedComponents<Reach>,
     bodies: Query<(&GlobalTransform, &Reach)>,
     mut views: Query<(&mut ClusterConfig, &mut Projection)>,
-    mut suns: Query<&mut CascadeShadowConfig>,
+    mut suns: Query<(&mut CascadeShadowConfig, Ref<DirectionalLight>)>,
     mut measured: ResMut<Measured>,
 ) {
     // Those gone are read whatever else there is, or they would be found again in the next frame.
     let fewer = gone.read().count() > 0;
-    if !sight.deep || !(sight.is_changed() || fewer || !moved.is_empty()) {
+    let Some(camera) = sight.camera.as_ref().filter(|_| sight.deep) else { return };
+    let risen = suns.iter().any(|(_, sun)| sun.is_added());
+    if !(sight.is_changed() || fewer || risen || !moved.is_empty()) {
         return;
     }
     measured.0 += 1;
-    let depth = Depth::of(&sight.camera, bodies.iter());
-    let far = depth.deepest.max(sight.camera.far);
+    let depth = Depth::of(camera, bodies.iter());
+    let far = depth.deepest.max(camera.far);
     for (mut parts, mut projection) in &mut views {
         *parts = lit_parts(far);
         // With a perspective this cuts nothing off, and leaves out the lights
@@ -117,8 +120,8 @@ fn measure(
         }
     }
     let cascades = depth.cascades();
-    for mut sun in &mut suns {
-        *sun = cascades.clone();
+    for (mut shared, _) in &mut suns {
+        *shared = cascades.clone();
     }
 }
 

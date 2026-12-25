@@ -14,22 +14,32 @@ pub(crate) fn check_setting(setting: &Setting) -> Result<()> {
     if !(exposure > 0.0 && exposure.is_finite()) {
         return Err(Error::Value(format!("a scene's exposure is more than 0, not {exposure}")));
     }
-    check_depth(&setting.camera)?;
-    check_lights(&setting.lights)
+    Ok(())
 }
 
-/// Refuses a camera whose near and far do not hold a depth between them. One
+/// Refuses a camera, which `whose` names, that sees nothing or is nowhere. One
 /// with no perspective may see what is beside it and behind.
-fn check_depth(camera: &scene::Camera) -> Result<()> {
-    let scene::Camera { near, far, .. } = *camera;
+pub(crate) fn check_camera(camera: &scene::Camera, whose: impl Display) -> Result<()> {
+    let scene::Camera { position, target, up, near, far, .. } = *camera;
+    check_points([("position", position), ("target", target), ("way up", up)], &whose)?;
     if !(far > 0.0 && far.is_finite()) {
-        return Err(Error::Value(format!("a camera's far is a finite number of more than 0, not {far}")));
+        return Err(Error::Value(format!("{whose} has a far of {far}: it is a finite number of more than 0")));
     }
     if !(near.is_finite() && (near > 0.0 || camera.orthographic.is_some())) {
-        return Err(Error::Value(format!("a camera's near is a finite number of more than 0, not {near}")));
+        return Err(Error::Value(format!("{whose} has a near of {near}: it is a finite number of more than 0")));
     }
     if near >= far {
-        return Err(Error::Value(format!("a camera's near is less than its far, and {near} is not less than {far}")));
+        return Err(Error::Value(format!("{whose} has a near of {near}, which is not less than its far of {far}")));
+    }
+    Ok(())
+}
+
+/// Refuses points and directions, each with what it is, that are no numbers.
+fn check_points<const COUNT: usize>(points: [(&str, [f32; 3]); COUNT], whose: impl Display) -> Result<()> {
+    for (what, point) in points {
+        if let Some(part) = point.into_iter().find(|part| !part.is_finite()) {
+            return Err(Error::Value(format!("{whose} has a {what} with a part of {part}: each is a finite number")));
+        }
     }
     Ok(())
 }
@@ -131,40 +141,40 @@ pub(crate) fn check_material(material: &scene::Material, whose: impl Display) ->
     Ok(())
 }
 
-/// Refuses lights the renderer would leave out, and one whose own size is
-/// none.
-fn check_lights(lights: &[Light]) -> Result<()> {
-    let suns = lights.iter().filter(|light| matches!(light, Light::Directional { .. })).count();
+/// Refuses more suns than the renderer draws, which would leave some out.
+pub(crate) fn check_suns(suns: usize) -> Result<()> {
     if suns > MAX_DIRECTIONAL_LIGHTS {
         return Err(Error::Value(format!(
             "the scene has {suns} suns, lights that come from one direction: it can have {MAX_DIRECTIONAL_LIGHTS}"
         )));
     }
-    lights.iter().enumerate().try_for_each(|(index, light)| check_light(light, index + 1))
+    Ok(())
 }
 
-/// Refuses a light, the `place`th of its scene, whose own size is none.
-fn check_light(light: &Light, place: usize) -> Result<()> {
+/// Refuses a light, which `whose` names, that is nowhere or whose own size is
+/// none.
+pub(crate) fn check_light(light: &Light, whose: impl Display) -> Result<()> {
     match *light {
-        Light::Directional { .. } => Ok(()),
-        Light::Point { radius, .. } | Light::Spot { radius, .. } => {
-            if radius >= 0.0 && radius.is_finite() {
-                return Ok(());
-            }
-            Err(Error::Value(format!(
-                "light {place} of the scene has a radius of {radius}: it is a finite number of 0 or more"
-            )))
+        Light::Directional { direction, .. } => return check_points([("direction", direction)], whose),
+        Light::Point { position, .. } => check_points([("position", position)], &whose)?,
+        Light::Spot { position, target, .. } | Light::Rect { position, target, .. } => {
+            check_points([("position", position), ("target", target)], &whose)?;
+        }
+    }
+    match *light {
+        Light::Point { radius, .. } | Light::Spot { radius, .. } if !(radius >= 0.0 && radius.is_finite()) => {
+            Err(Error::Value(format!("{whose} has a radius of {radius}: it is a finite number of 0 or more")))
         }
         Light::Rect { width, height, .. } => {
             for (what, size) in [("width", width), ("height", height)] {
                 if !(size > 0.0 && size.is_finite()) {
                     return Err(Error::Value(format!(
-                        "light {place} of the scene is a rectangle with a {what} of {size}: it is a finite number of \
-                         more than 0"
+                        "{whose} is a rectangle with a {what} of {size}: it is a finite number of more than 0"
                     )));
                 }
             }
             Ok(())
         }
+        _ => Ok(()),
     }
 }

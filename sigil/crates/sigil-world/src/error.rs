@@ -8,10 +8,14 @@ use crate::NodeId;
 pub enum Error {
     /// The thing was let go, or stands in another scene.
     Unknown(NodeId),
-    /// Something would be held by a body, which holds nothing.
-    Body(NodeId),
-    /// A group was given what only a body has.
-    Group(NodeId),
+    /// Something would be held by what is no group.
+    HoldsNothing { node: NodeId, is: &'static str },
+    /// A thing was given what one of its kind has not.
+    Unfit { node: NodeId, is: &'static str, what: &'static str },
+    /// The scene would be seen through what is no camera.
+    NoCamera { node: NodeId, is: &'static str },
+    /// The scene has so many cameras, and none is named to see it through.
+    Cameras(usize),
     /// A thing is listed twice among those that are held together.
     Twice(NodeId),
     /// A group would be held by itself or by something in it.
@@ -20,7 +24,8 @@ pub enum Error {
     LeftOut(NodeId),
     /// A number of a placing is not one it can be.
     Placing { node: NodeId, what: &'static str },
-    /// What is wrong with a shape, a material or the scene's own setting.
+    /// What is wrong with a shape, a material, a light, a camera or the
+    /// scene's own setting.
     Value(String),
 }
 
@@ -32,11 +37,19 @@ impl fmt::Display for Error {
             Self::Unknown(node) => {
                 write!(formatter, "node {node} does not stand in this scene: it was let go, or is another scene's")
             }
-            Self::Body(node) => {
-                write!(formatter, "node {node} is a body and holds nothing: mount a group, and what goes together in it")
+            Self::HoldsNothing { node, is } => {
+                write!(formatter, "node {node} is {is} and holds nothing: mount a group, and what goes together in it")
             }
-            Self::Group(node) => {
-                write!(formatter, "node {node} is a group, which has no shape and no material: write to a body it holds")
+            Self::Unfit { node, is, what: "a placing" } => write!(
+                formatter,
+                "node {node} is {is}, which is placed by its own position and what it is turned to: set those"
+            ),
+            Self::Unfit { node, is, what } => write!(formatter, "node {node} is {is}, which cannot be given {what}"),
+            Self::NoCamera { node, is } => {
+                write!(formatter, "node {node} is {is}, and a scene is seen through a camera")
+            }
+            Self::Cameras(count) => {
+                write!(formatter, "the scene has {count} cameras and is seen through none of them: name the one it is")
             }
             Self::Twice(node) => write!(formatter, "node {node} is listed twice among those that are held together"),
             Self::Inside { node, holds } => {

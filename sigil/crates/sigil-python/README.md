@@ -77,7 +77,8 @@ its points once when it is made, so a scene that shows the same one in
 every frame hands the renderer the same lists without reading them.
 
 A `KeptScene` is a scene whose things exist from one frame to the next.
-`mount` adds bodies and groups and answers a number for each, and what is
+`mount` adds bodies, groups, lights and cameras and answers a number for each,
+`look_through` names the camera of several, and what is
 written to them crosses in two calls a frame however many are written to:
 `place` takes a buffer of the numbers and one of rows, a position, a rotation
 and a scale each, and `set` one list of `(node, property, value)`. Each answers

@@ -6,10 +6,13 @@ use common::{Opened, SIZE, object};
 use sigil_core::Color;
 use sigil_world::{Light, Material, Mesh, Object, Scene};
 
+/// How many frames the lights take to go once round.
+const ROUND: usize = 40;
+
 /// The lights of a frame, each with shadows and each somewhere else than in
 /// the frame before.
 fn turning(frame: usize) -> [Light; 3] {
-    let (across, along) = (frame as f32 * 0.05).sin_cos();
+    let (across, along) = ((frame % ROUND) as f32 / ROUND as f32 * std::f32::consts::TAU).sin_cos();
     let color = Color::WHITE;
     let position = [3.0 * across, 4.0, 3.0 * along];
     [
@@ -29,8 +32,10 @@ fn turning(frame: usize) -> [Light; 3] {
     ]
 }
 
-/// What the device holds after `frames` frames and after ten times as many.
-fn held(frames: usize, lights: impl Fn(usize) -> Vec<Light>) -> Option<[[usize; 3]; 2]> {
+/// What the device holds after the lights went round three times and after
+/// twelve: with the lights where they were, which tells what is drawn for each
+/// of their shadows.
+fn held(lights: impl Fn(usize) -> Vec<Light>) -> Option<[[usize; 3]; 2]> {
     let opened = Opened::new()?;
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let bodies: Vec<Object> = (0..5)
@@ -45,18 +50,18 @@ fn held(frames: usize, lights: impl Fn(usize) -> Vec<Light>) -> Option<[[usize; 
         }
         opened.holds()
     };
-    Some([after(0..frames), after(frames..frames * 10)])
+    Some([after(0..3 * ROUND), after(3 * ROUND..12 * ROUND)])
 }
 
 #[test]
 fn the_device_holds_no_more_after_hundreds_of_frames_of_lights_that_turn() {
-    let Some([early, late]) = held(30, |frame| turning(frame).to_vec()) else { return };
+    let Some([early, late]) = held(|frame| turning(frame).to_vec()) else { return };
     assert_eq!(early, late, "buffers, textures and groups of them");
 }
 
 #[test]
 fn the_device_holds_no_more_after_hundreds_of_lights_that_came_and_went() {
     // Of three kinds, one is there at a time, so none is the light of the frame before.
-    let Some([early, late]) = held(30, |frame| vec![turning(frame)[frame % 3].clone()]) else { return };
+    let Some([early, late]) = held(|frame| vec![turning(frame)[frame % 3].clone()]) else { return };
     assert_eq!(early, late, "buffers, textures and groups of them");
 }

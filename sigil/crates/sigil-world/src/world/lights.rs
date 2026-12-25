@@ -48,52 +48,30 @@ fn forget(
     }
 }
 
-pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) -> Entity {
-    match light {
-        Light::Directional {
-            direction,
-            color: tint,
+/// Has an entity give the light of a scene's. One that gives a light of
+/// another kind is to be exchanged first.
+pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
+    match *light {
+        Light::Directional { color: tint, illuminance, shadows: casts, .. } => entity.insert(DirectionalLight {
+            color: color(tint),
             illuminance,
-            shadows: casts,
-        } => world
-            .spawn((
-                DirectionalLight {
-                    color: color(*tint),
-                    illuminance: *illuminance,
-                    shadow_maps_enabled: *casts,
-                    shadow_normal_bias: shadows::LIFT,
-                    shadow_depth_bias: shadows::NUDGE,
-                    ..default()
-                },
-                Transform::IDENTITY.looking_to(Vec3::from(*direction), up_for(Vec3::from(*direction))),
-            ))
-            .id(),
-        Light::Point {
-            position,
-            color: tint,
+            shadow_maps_enabled: casts,
+            shadow_normal_bias: shadows::LIFT,
+            shadow_depth_bias: shadows::NUDGE,
+            ..default()
+        }),
+        Light::Point { color: tint, intensity, range, radius, shadows: casts, .. } => entity.insert(PointLight {
+            color: color(tint),
             intensity,
-            range,
+            range: range.unwrap_or(ENDLESS),
             radius,
-            shadows: casts,
-        } => world
-            .spawn((
-                PointLight {
-                    color: color(*tint),
-                    intensity: *intensity,
-                    range: range.unwrap_or(ENDLESS),
-                    radius: *radius,
-                    shadow_maps_enabled: *casts,
-                    shadow_normal_bias: shadows::LIFT,
-                    shadow_depth_bias: shadows::NUDGE,
-                    shadow_map_near_z: shadows::NEAREST,
-                    ..default()
-                },
-                Transform::from_translation(Vec3::from(*position)),
-            ))
-            .id(),
+            shadow_maps_enabled: casts,
+            shadow_normal_bias: shadows::LIFT,
+            shadow_depth_bias: shadows::NUDGE,
+            shadow_map_near_z: shadows::NEAREST,
+            ..default()
+        }),
         Light::Spot {
-            position,
-            target,
             color: tint,
             intensity,
             range,
@@ -101,53 +79,61 @@ pub(super) fn spawn_light(world: &mut bevy::ecs::world::World, light: &Light) ->
             outer_cone_angle,
             radius,
             shadows: casts,
-        } => {
-            let toward = Vec3::from(*target) - Vec3::from(*position);
-            world
-                .spawn((
-                    SpotLight {
-                        color: color(*tint),
-                        intensity: *intensity,
-                        range: range.unwrap_or(ENDLESS),
-                        radius: *radius,
-                        outer_angle: *outer_cone_angle,
-                        inner_angle: *inner_cone_angle,
-                        shadow_maps_enabled: *casts,
-                        shadow_normal_bias: shadows::LIFT,
-                        shadow_depth_bias: shadows::NUDGE,
-                        shadow_map_near_z: shadows::NEAREST,
-                        ..default()
-                    },
-                    Transform::from_translation(Vec3::from(*position)).looking_to(toward, up_for(toward)),
-                ))
-                .id()
-        }
-        Light::Rect {
-            position,
-            target,
+            ..
+        } => entity.insert(SpotLight {
+            color: color(tint),
+            intensity,
+            range: range.unwrap_or(ENDLESS),
+            radius,
+            outer_angle: outer_cone_angle,
+            inner_angle: inner_cone_angle,
+            shadow_maps_enabled: casts,
+            shadow_normal_bias: shadows::LIFT,
+            shadow_depth_bias: shadows::NUDGE,
+            shadow_map_near_z: shadows::NEAREST,
+            ..default()
+        }),
+        Light::Rect { width, height, color: tint, intensity, range, .. } => entity.insert(RectLight {
+            color: color(tint),
+            intensity,
+            range: range.unwrap_or(ENDLESS),
             width,
             height,
-            color: tint,
-            intensity,
-            range,
-        } => {
-            // The renderer's rectangle lights along its own -z, which is the
-            // way a thing that looks at something is turned.
-            let toward = Vec3::from(*target) - Vec3::from(*position);
-            world
-                .spawn((
-                    RectLight {
-                        color: color(*tint),
-                        intensity: *intensity,
-                        range: range.unwrap_or(ENDLESS),
-                        width: *width,
-                        height: *height,
-                    },
-                    Transform::from_translation(Vec3::from(*position)).looking_to(toward, up_for(toward)),
-                ))
-                .id()
-        }
+        }),
+    };
+}
+
+/// Whether an entity gives a light of the kind of one of a scene's.
+pub(super) fn of_kind(entity: &EntityWorldMut<'_>, light: &Light) -> bool {
+    match light {
+        Light::Directional { .. } => entity.contains::<DirectionalLight>(),
+        Light::Point { .. } => entity.contains::<PointLight>(),
+        Light::Spot { .. } => entity.contains::<SpotLight>(),
+        Light::Rect { .. } => entity.contains::<RectLight>(),
     }
+}
+
+/// Where a light is in the scene and which way it shines, held in some space.
+///
+/// It is moved and turned by what holds it, and not scaled: the renderer would
+/// take the scale of a transform for the light's own.
+pub(super) fn aimed(light: &Light, space: &GlobalTransform) -> Transform {
+    let (position, toward) = match light {
+        // Where parallel light is from is nowhere, whatever holds it.
+        Light::Directional { direction, .. } => (None, Vec3::from(*direction)),
+        Light::Point { position, .. } => {
+            return Transform::from_translation(space.transform_point(Vec3::from(*position)));
+        }
+        // The renderer's rectangle lights along its own -z, which is the
+        // way a thing that looks at something is turned.
+        Light::Spot { position, target, .. } | Light::Rect { position, target, .. } => {
+            let position = Vec3::from(*position);
+            (Some(position), Vec3::from(*target) - position)
+        }
+    };
+    let turned = |way: Vec3| space.affine().transform_vector3(way);
+    let position = position.map_or(Vec3::ZERO, |position| space.transform_point(position));
+    Transform::from_translation(position).looking_to(turned(toward), turned(up_for(toward)))
 }
 
 /// An up direction that is never along `direction`, so that looking along

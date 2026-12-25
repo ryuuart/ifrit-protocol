@@ -163,6 +163,13 @@ pub enum Light {
     },
 }
 
+impl Light {
+    /// Whether the light comes from one direction, as a sun's.
+    pub(crate) fn is_sun(&self) -> bool {
+        matches!(self, Self::Directional { .. })
+    }
+}
+
 /// The shape of an object, centred on its own origin.
 #[derive(Clone, Debug)]
 pub enum Mesh {
@@ -481,14 +488,12 @@ pub struct Scene {
 }
 
 impl Scene {
-    /// All of the scene but what stands in it.
+    /// All of the scene but what stands in it, its lights and its camera.
     pub fn setting(&self) -> Setting {
         Setting {
-            camera: self.camera.clone(),
             background: self.background,
             ambient: self.ambient.clone(),
             environment: self.environment.clone(),
-            lights: self.lights.clone(),
             exposure: self.exposure,
             bloom: self.bloom,
             tonemap: self.tonemap,
@@ -501,15 +506,14 @@ impl Scene {
     }
 }
 
-/// All of a scene but what stands in it: from where it is seen, how, and by
-/// what light. Each of these is what a [`Scene`] has under the same name.
+/// All of a scene but what stands in it, its lights and its camera: what
+/// surrounds it and how it is shown. Each of these is what a [`Scene`] has
+/// under the same name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Setting {
-    pub camera: Camera,
     pub background: Color,
     pub ambient: Ambient,
     pub environment: Option<Environment>,
-    pub lights: Vec<Light>,
     pub exposure: f32,
     pub bloom: Option<f32>,
     pub tonemap: Tonemap,

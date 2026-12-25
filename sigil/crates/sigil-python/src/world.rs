@@ -252,7 +252,9 @@ impl World {
     }
 
     /// Readies a kept scene to be rendered as `stage` does a described one.
-    /// What is written to it afterwards is drawn once it is readied again.
+    /// What is written to it afterwards is drawn once it is readied again. One
+    /// with several cameras, none of them named to be looked through, is
+    /// refused.
     fn stage_kept(
         &mut self,
         scene: &KeptScene,
@@ -263,6 +265,7 @@ impl World {
         let scene = scene.shared();
         let (texels, revision) = {
             let mut kept = kept::held(&scene);
+            let _ = kept.camera().map_err(kept::refused)?;
             (kept.textures().map_err(kept::refused)?.clone(), kept.revision())
         };
         self.ready(Staged::Kept { scene, revision }, &texels, textures, width, height)
@@ -270,12 +273,21 @@ impl World {
 
     /// What the world did for its renderer since it was made, by name:
     /// `placed`, the things that stood already and were placed elsewhere;
+    /// `lights`, the lights that were made, or written for anything but where
+    /// they are;
     /// `meshes` and `painted`, the meshes and the materials of bodies that
     /// were made or written; and `measured`, the times how deep the scene is
     /// was worked out.
     fn counts(&self) -> HashMap<&'static str, u64> {
-        let Counts { placed, meshes, painted, measured } = self.inner.counts();
-        HashMap::from([("placed", placed), ("meshes", meshes), ("painted", painted), ("measured", measured)])
+        let Counts { placed, lights, meshes, painted, measured } = self.inner.counts();
+        let counts = [
+            ("placed", placed),
+            ("lights", lights),
+            ("meshes", meshes),
+            ("painted", painted),
+            ("measured", measured),
+        ];
+        HashMap::from(counts)
     }
 }
 
@@ -386,26 +398,19 @@ fn given_color<'py>(from: &Bound<'py, PyDict>, name: &Bound<'py, PyString>) -> P
 fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
     let objects: Vec<Bound<'_, PyDict>> = field(from, key!(from, "objects"))?;
     let objects = objects.iter().map(read_object).collect::<PyResult<_>>()?;
-    let Setting { camera, background, ambient, environment, lights, exposure, bloom, tonemap } = read_setting(from)?;
+    let camera: Bound<'_, PyDict> = field(from, key!(from, "camera"))?;
+    let camera = read_camera(&camera)?;
+    let lights: Vec<Bound<'_, PyDict>> = field(from, key!(from, "lights"))?;
+    let lights = lights.iter().map(read_light).collect::<PyResult<_>>()?;
+    let Setting { background, ambient, environment, exposure, bloom, tonemap } = read_setting(from)?;
     Ok(Scene { camera, background, ambient, environment, lights, objects, exposure, bloom, tonemap })
 }
 
-/// All a description says but its objects.
+/// All a description says but its objects, its lights and its camera.
 fn read_setting(from: &Bound<'_, PyDict>) -> PyResult<Setting> {
-    let camera: Bound<'_, PyDict> = field(from, key!(from, "camera"))?;
     let ambient: Bound<'_, PyDict> = field(from, key!(from, "ambient"))?;
-    let lights: Vec<Bound<'_, PyDict>> = field(from, key!(from, "lights"))?;
     let tonemap: String = field(from, key!(from, "tonemap"))?;
     Ok(Setting {
-        camera: Camera {
-            position: field(&camera, key!(camera, "position"))?,
-            target: field(&camera, key!(camera, "target"))?,
-            up: field(&camera, key!(camera, "up"))?,
-            fov: field(&camera, key!(camera, "fov"))?,
-            near: field(&camera, key!(camera, "near"))?,
-            far: field(&camera, key!(camera, "far"))?,
-            orthographic: field(&camera, key!(camera, "orthographic"))?,
-        },
         background: colored(from, key!(from, "background"))?,
         ambient: Ambient {
             color: colored(&ambient, key!(ambient, "color"))?,
@@ -413,7 +418,6 @@ fn read_setting(from: &Bound<'_, PyDict>) -> PyResult<Setting> {
             ground: given_color(&ambient, key!(ambient, "ground"))?,
         },
         environment: given::<Bound<'_, PyDict>>(from, key!(from, "environment"))?.map(|around| read_environment(&around)).transpose()?,
-        lights: lights.iter().map(read_light).collect::<PyResult<_>>()?,
         exposure: field(from, key!(from, "exposure"))?,
         bloom: field(from, key!(from, "bloom"))?,
         tonemap: match tonemap.as_str() {
@@ -430,6 +434,18 @@ fn read_setting(from: &Bound<'_, PyDict>) -> PyResult<Setting> {
                 )));
             }
         },
+    })
+}
+
+fn read_camera(from: &Bound<'_, PyDict>) -> PyResult<Camera> {
+    Ok(Camera {
+        position: field(from, key!(from, "position"))?,
+        target: field(from, key!(from, "target"))?,
+        up: field(from, key!(from, "up"))?,
+        fov: field(from, key!(from, "fov"))?,
+        near: field(from, key!(from, "near"))?,
+        far: field(from, key!(from, "far"))?,
+        orthographic: field(from, key!(from, "orthographic"))?,
     })
 }
 
