@@ -579,13 +579,15 @@ def _tint(color) -> Vector:
     return _color(color)[:3]
 
 
-# A map of three amounts, in red, green and blue, from a drawing of each in
-# which white is all of it.
-_AMOUNTS = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    return vec4<f32>(sample(input0, uv).r, sample(input1, uv).r, sample(input2, uv).r, 1.0);
-}
+def _amounts_in(channels: str) -> str:
+    """The shader of a map with a drawing for each of these ``channels`` in which white is all of an amount."""
+    amounts = [f"sample(input{channels.index(channel)}, uv).r" if channel in channels else "1.0" for channel in "rgb"]
+    return f"""
+fn shade(uv: vec2<f32>) -> vec4<f32> {{
+    return vec4<f32>({", ".join(amounts)}, 1.0);
+}}
 """
+
 
 #: The way a surface faces at every point, from a drawing of how high it
 #: stands: white is raised over black by ``depth`` units of the drawing.

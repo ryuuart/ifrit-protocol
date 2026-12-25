@@ -5,7 +5,7 @@ from __future__ import annotations
 from sigil import _native
 from sigil import compositor as composition
 from sigil.geometry import Transform
-from .materials import _AMOUNTS, NORMALS, Material, Texture, _is_maker
+from .materials import NORMALS, Material, Texture, _amounts_in, _is_maker
 from .surroundings import Environment
 from .values import _color
 
@@ -42,19 +42,19 @@ class Wearing:
             "emissive": made._glow(),
             "emissive_texture": self._drawing(made.emissive_texture),
             "metallic": made.metallic, "roughness": made.roughness,
-            "surface_texture": self._amounts(None, made.roughness_texture, made.metallic_texture),
+            "surface_texture": self._amounts("gb", made.roughness_texture, made.metallic_texture),
             "normal_texture": self._normals(made),
             "unlit": made.unlit, "double_sided": made.double_sided,
             "alpha": made._alpha(),
             **made._layers(),
             **{name: worn for name, worn in (
                 ("layer_texture", self._amounts(
-                    made.clearcoat_texture, made.clearcoat_roughness_texture, made.transmission_texture)),
+                    "rgb", made.clearcoat_texture, made.clearcoat_roughness_texture, made.transmission_texture)),
                 ("clearcoat_normal_texture", self._read_as_numbers(made.clearcoat_normal_texture)),
                 ("anisotropy_texture", self._read_as_numbers(made.anisotropy_texture)),
                 ("sheen_texture", self._drawing(made.sheen_color_texture)),
                 ("iridescence_texture", self._amounts(
-                    made.iridescence_texture, made.iridescence_thickness_texture)),
+                    "rg", made.iridescence_texture, made.iridescence_thickness_texture)),
             ) if worn is not None},
         }
 
@@ -91,8 +91,8 @@ class Wearing:
             return name
         return self._surface(self._source(texture), texture)
 
-    def _amounts(self, *drawn: Texture | None) -> str | None:
-        """The map of three amounts that two drawings or three are of, as fine as the finest of them; none of none."""
+    def _amounts(self, channels: str, *drawn: Texture | None) -> str | None:
+        """The map with an amount in each of ``channels`` that a drawing is of, as fine as the finest; none of none."""
         sized = max(filter(None, drawn), key=_pixels, default=None)
         if sized is None:
             return None
@@ -115,7 +115,7 @@ class Wearing:
                 1.0 + 2.0 * pixel / own_width, 1.0 + 2.0 * pixel / own_height)
             return composition.stack(*(composition.layer(shown, transform=each) for each in (grown, fitted)))
 
-        return self._surface(composition.shader(_AMOUNTS, *map(over, (*drawn, None)[:3])), sized)
+        return self._surface(composition.shader(_amounts_in(channels), *map(over, drawn)), sized)
 
     def _read_as_numbers(self, texture: Texture | None) -> str | None:
         # One drawing may be a colour elsewhere in the scene, and a texture is read as one or as numbers.
