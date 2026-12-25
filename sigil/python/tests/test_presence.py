@@ -12,6 +12,8 @@ from sigil.elements import BoxLayout, Shadow, Span, Tree, box, rule, span, text
 from sigil.painter import Painter
 from sigil.session import Session
 
+from conftest import boxed
+
 
 def shown(tree, description, seconds):
     """Describes a tree and tells it the time, as a frame does."""
@@ -243,9 +245,9 @@ def test_an_element_that_leaves_out_of_the_flow_stands_where_it_stood():
                             **around), at)
             if at == 0.0:
                 b = tree.find("b")
-                stood = b.bounds
+                stood = boxed(b)
         tree.update(1.5)
-        assert b.leaving and b.bounds == stood and tree.bounds("c")[1] == stood[1]
+        assert b.leaving and boxed(b) == stood and tree.bounds("c")[1] == stood[1]
 
 
 def test_an_element_with_a_key_described_again_as_it_leaves_turns_back_and_one_without_is_another():
@@ -388,7 +390,7 @@ def _described(chance, depth=0):
 def test_once_everything_has_changed_a_tree_is_the_one_its_description_makes_afresh():
     def standing(placed):
         own = {name: value for name, value in placed.own.items() if value is not None}
-        return (placed.key, placed.bounds, own, placed.inherited, placed.settings,
+        return (placed.key, boxed(placed), own, placed.inherited, placed.settings,
                 [standing(child) for child in placed.children])
 
     for seed in range(40):
@@ -455,7 +457,7 @@ def test_an_element_that_leaves_out_of_the_flow_stands_where_it_stood_whether_or
         if asked:
             tree.lay_out()
         shown(shown(tree, [above], 0.0), [above], 0.5)
-        found.append(placed.bounds)
+        found.append(boxed(placed))
     assert found == [(0, 30, 20, 10)] * 2
 
 

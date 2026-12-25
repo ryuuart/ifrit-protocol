@@ -1679,13 +1679,13 @@ class Tree:
             placings = [*answered, *self._unlocated]
         for placed in self._mounted.values() if placings is None else placings:
             # One worked out where it stands was looked at then.
-            if placed.place is None or placed.place is not placed._located:
+            if placed._place is None or placed._place is not placed._located:
                 _refuse_no_place(self.layout, placed)
         return answered
 
     def _locate(self, placed: Placed, left: float, top: float) -> None:
         """Works out where each place is on the surface, from where it is in the box it is in."""
-        place = placed.place
+        place = placed._place
         before = placed._located
         if before is not place:
             placed._located = place
@@ -1704,7 +1704,7 @@ class Tree:
         for placed in sorted({id(placed): placed for placed in changed}.values(), key=depth):
             if id(placed) not in self._mounted:
                 continue
-            place, before = placed.place, placed._located
+            place, before = placed._place, placed._located
             if before is not place:
                 placed._located = place
                 clean.located(placed, before)
@@ -1717,7 +1717,7 @@ class Tree:
 
     def _shift(self, placed: Placed, left: float, top: float) -> None:
         """Works out where an element and what is in it stand on the surface, the one it is in standing at ``left``, ``top``."""
-        place = placed.place
+        place = placed._place
         placed._origin = (left + place.x, top + place.y)
         for child in placed.children:
             self._shift(child, *placed._origin)
@@ -1828,7 +1828,7 @@ class Tree:
     def bounds(self, key) -> tuple[float, float, float, float] | None:
         """``(x, y, width, height)`` of the element with a key."""
         placed = self.find(key)
-        return None if placed is None else placed.bounds
+        return None if placed is None else (*placed.origin, *placed.place[2:4])
 
     def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
         """``(width, height)`` of the box an element would have on this surface, before it is described there.
@@ -1856,7 +1856,7 @@ class Tree:
         measured = alone._root.children[0].children
         if len(measured) != 1:
             raise TypeError(f"a tree measures one element, not {element!r}")
-        size = measured[0].bounds[2:]
+        size = measured[0].place[2:4]
         if element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
             # Its size was asked for once, so nothing it follows is watched from here on; and a thing is another when it
             # is next measured, though it is the same one.
@@ -1892,7 +1892,7 @@ class Tree:
             return None
         x, y = x - placed.offset[0], y - placed.offset[1]
         left, top = placed._origin
-        moved = transforming.matrix(placed.own, placed.place.width, placed.place.height, placed.place.x, placed.place.y)
+        moved = transforming.matrix(placed.own, placed._place.width, placed._place.height, placed._place.x, placed._place.y)
         if moved is not None:
             # The point is taken back through the transform, to where it
             # falls on the element as layout placed it.
@@ -1902,21 +1902,21 @@ class Tree:
                 # A transform that flattens the element paints nothing of it.
                 return None
             x, y = x + left, y + top
-        width, height = placed.place.width, placed.place.height
+        width, height = placed._place.width, placed._place.height
         inside = left <= x < left + width and top <= y < top + height
         # What the element holds is hit only in the room inside its border,
         # in each direction it is cut off in.
         across, down = painting.clips(placed)
         if across or down:
-            border_top, border_right, border_bottom, border_left = placed.place.border
+            border_top, border_right, border_bottom, border_left = placed._place.border
             held = ((not across or left + border_left <= x < left + width - border_right)
                     and (not down or top + border_top <= y < top + height - border_bottom))
         else:
             held = True
         if held:
             children = placed.children
-            if any(child.place.z_index for child in children):
-                children = sorted(children, key=lambda child: child.place.z_index)
+            if any(child._place.z_index for child in children):
+                children = sorted(children, key=lambda child: child._place.z_index)
             for child in reversed(children):
                 found = self._hit(child, x, y)
                 if found is not None:
@@ -1960,9 +1960,9 @@ def _pinned(placed: Placed, ending, taken) -> dict:
     while within.parent is not None and getattr(within.settings, "position", None) in (None, "static"):
         within = within.parent
     left, top = (one - other for one, other in zip(placed._origin, within._origin))
-    top_edge, _, _, left_edge = within.place.border
-    stands = {"left": left - left_edge, "top": top - top_edge, "width": placed.place.width,
-              "height": placed.place.height, "box_sizing": "border-box",
+    top_edge, _, _, left_edge = within._place.border
+    stands = {"left": left - left_edge, "top": top - top_edge, "width": placed._place.width,
+              "height": placed._place.height, "box_sizing": "border-box",
               **{f"margin_{side}": 0.0 for side in SIDES}}
     return {name: value for name, value in stands.items() if name not in ending and name in taken}
 
@@ -1993,7 +1993,7 @@ def _answers_otherwise(typed: dict, before: dict) -> bool:
 
 def _refuse_no_place(layout: Layout, placed: Placed) -> None:
     """Refuses what ``layout`` gave an element for its place where that is not a :class:`Place` of finite numbers."""
-    place, wrong = placed.place, TypeError
+    place, wrong = placed._place, TypeError
     if isinstance(place, Place):
         x, y, width, height, padding, border, z = place
         with suppress(TypeError):

@@ -672,8 +672,8 @@ class BoxLayout(Layout):
         deepened, self._deepened = self._deepened, set()
         for placed in deepened:
             depth = _depth(placed)
-            if placed.place.z_index != depth:
-                placed.place = placed.place._replace(z_index=depth)
+            if placed._place.z_index != depth:
+                placed._place = placed._place._replace(z_index=depth)
                 changed.append(placed)
         return changed
 
@@ -708,7 +708,7 @@ class BoxLayout(Layout):
                 # A part of a content, which the element's own box holds.
                 continue
             self._containing.answered(placed, box[0], box[1])
-            placed.place = Place(*box, padding, border, _depth(placed))
+            placed._place = Place(*box, padding, border, _depth(placed))
             changed.append(placed)
         return changed
 

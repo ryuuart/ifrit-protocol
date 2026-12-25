@@ -53,7 +53,7 @@ class Containing:
             return
         self._apart = None
         if _position(placed) in ("absolute", "fixed") and placed not in self._stands:
-            self._stands[placed] = (placed.place.x, placed.place.y)
+            self._stands[placed] = (placed._place.x, placed._place.y)
 
     def released(self, placed) -> None:
         if self._stands.pop(placed, None) is not None:
@@ -78,7 +78,7 @@ class Containing:
         for placed in self._apart:
             x, y = self._stands[placed]
             for inside in self._between(placed):
-                x, y = x - inside.place.x, y - inside.place.y
+                x, y = x - inside._place.x, y - inside._place.y
             self._put(placed, x, y, changed)
         return changed
 
@@ -96,6 +96,6 @@ class Containing:
 
     @staticmethod
     def _put(placed, x: float, y: float, changed: list) -> None:
-        if (placed.place.x, placed.place.y) != (x, y):
-            placed.place = placed.place._replace(x=x, y=y)
+        if (placed._place.x, placed._place.y) != (x, y):
+            placed._place = placed._place._replace(x=x, y=y)
             changed.append(placed)

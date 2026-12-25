@@ -166,14 +166,15 @@ def test_boxes_that_overlap_are_joined_by_something_that_has_a_place_on_it():
             assert all(map(math.isfinite, (*first, *last))), (kind, target)
 
 
-def test_a_rectangle_is_four_numbers_a_rectangle_or_an_element_where_it_stands():
+def test_a_rectangle_is_four_numbers_or_a_rectangle_and_a_placed_element_is_refused_with_what_to_ask():
     tree = Tree(400, 200, padding=20)
     tree.render([box(key="one", width=80, height=40),
                  box(box(key="other", width=80, height=40, margin_left=200), padding=10)])
     wanted = route.wire((20, 20, 80, 40), (230, 70, 80, 40))
-    assert route.wire(tree.find("one"), tree.find("other")) == wanted
     assert route.wire(tree.bounds("one"), arrange.Rectangle(230, 70, 80, 40)) == wanted
-    assert route.wire([20, 20, 80, 40], tree.find("other")) == wanted
+    assert route.wire([20, 20, 80, 40], tree.bounds("other")) == wanted
+    with pytest.raises(TypeError, match=r"^'source' is a rectangle, .* such as tree\.bounds\(key\), not <placed"):
+        route.wire(tree.find("one"), tree.bounds("other"))
 
 
 def test_a_wrong_word_or_a_missing_box_is_named():

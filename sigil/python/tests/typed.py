@@ -383,7 +383,8 @@ class Slides:
 with mount(Slides) as slides:
     slide = slides.find("one")
     assert_type(slide, Placed)
-    assert_type(slide.bounds, tuple[float, float, float, float])
+    assert_type(slide.origin, tuple[float, float])
+    assert_type(slide.place.width, float)
     slide.translate_x = 30  # pyright: ignore[reportAttributeAccessIssue]
     slide.shape  # pyright: ignore[reportAttributeAccessIssue]
 

@@ -83,7 +83,7 @@ def restated(placed, before, own: dict, inherited: dict, shows, settings, styled
 
 def located(placed, before) -> None:
     """Marks what layout reached by giving an element its place, ``before`` being the place it had."""
-    place, drawing = placed.place, placed._tree._drawing
+    place, drawing = placed._place, placed._tree._drawing
     if (before is None or before.width != place.width or before.height != place.height
             or before.padding != place.padding or before.border != place.border):
         drawing.mark(placed, EVERY)

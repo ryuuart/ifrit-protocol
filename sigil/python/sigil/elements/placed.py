@@ -25,6 +25,9 @@ __all__ = ["Place", "Placed"]
 
 _NO_EDGES = (0.0, 0.0, 0.0, 0.0)
 
+# What a tree is in the middle of, or nothing, where a place that is asked for is brought up to date first.
+_ASKED = (None, "painting")
+
 
 class Place(NamedTuple):
     """Where a layout put an element: its box from the corner of the box it is in.
@@ -97,7 +100,7 @@ class Placed:
     """
 
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
-                 "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
+                 "handle", "settings", "_place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_node", "_draws", "_drawn_in", "_part", "_past", "_located",
                  "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "_row_key", "_thing", "_left",
                  "__weakref__")
@@ -138,10 +141,6 @@ class Placed:
     #: layout's ``Settings`` class. The box layout's hold every length
     #: in px.
     settings: Any
-    #: Where the layout last put the element, from the corner of the
-    #: box it is in. A sketch reads :attr:`bounds`, which is this on
-    #: the surface and is brought up to date first.
-    place: Place
 
     def __init__(self, tree: Any, element: _Element, parent: Placed | None):
         self.element = element
@@ -164,7 +163,8 @@ class Placed:
         self.state = {}
         self.handle = None
         self.settings = None
-        self.place = Place()
+        # Where the layout last put the element: what :attr:`place` answers once that is up to date.
+        self._place = Place()
         self._tree = tree
         self._origin = (0.0, 0.0)
         # The sizes of the element's own type and of the root's when the
@@ -253,12 +253,34 @@ class Placed:
         self._tree._offsets.add(self)
 
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """``(x, y, width, height)`` of the element's box, border included, on the surface."""
+    def place(self) -> Place:
+        """Where the layout put the element, from the corner of the box it is in, and its size, border included.
+
+        It is brought up to date first. A layout gives it, and while the
+        tree describes or lays out what it has so far is answered. No
+        transform is in it.
+        """
         if self._released:
-            _refuse_released("bounds")
+            _refuse_released("place")
+        if self._tree._busy in _ASKED:
+            self._tree.lay_out()
+        return self._place
+
+    @place.setter
+    def place(self, given: Place) -> None:
+        self._place = given
+
+    @property
+    def origin(self) -> tuple[float, float]:
+        """``(x, y)`` of the corner of the element's box on the surface, where the layout put it, before any transform.
+
+        A step paints from that corner, so what it reads on the surface it
+        takes back by it, ``graphics.translate(-x, -y)``.
+        """
+        if self._released:
+            _refuse_released("origin")
         self._tree.lay_out()
-        return (self._origin[0], self._origin[1], self.place.width, self.place.height)
+        return self._origin
 
     @property
     def padding(self) -> tuple[float, float, float, float]:
@@ -266,7 +288,7 @@ class Placed:
         if self._released:
             _refuse_released("padding")
         self._tree.lay_out()
-        return self.place.padding
+        return self._place.padding
 
     @property
     def border(self) -> tuple[float, float, float, float]:
@@ -274,7 +296,7 @@ class Placed:
         if self._released:
             _refuse_released("border")
         self._tree.lay_out()
-        return self.place.border
+        return self._place.border
 
     @property
     def inner(self) -> tuple[float, float, float, float]:
@@ -285,7 +307,7 @@ class Placed:
         if self._released:
             _refuse_released("inner")
         self._tree.lay_out()
-        return self.place.inner
+        return self._place.inner
 
     @property
     def outline(self) -> _native.Path:
@@ -318,8 +340,8 @@ class Placed:
         """
         if self._released:
             _refuse_released("transform")
-        _, _, width, height = self.bounds
-        moved = transforming.matrix(self.own, width, height, self.place.x, self.place.y)
+        x, y, width, height = self.place[:4]
+        moved = transforming.matrix(self.own, width, height, x, y)
         return IDENTITY if moved is None else moved
 
     @property

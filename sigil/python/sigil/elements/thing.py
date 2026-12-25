@@ -173,7 +173,8 @@ class Thing(Element):
         stands yet, so it is a frame function that asks. One on its way out
         has none either, while its :attr:`place` is answered.
         """
-        return self._where("bounds", leaving=False).bounds
+        placed = self._where("bounds", leaving=False)
+        return (*placed.origin, *placed.place[2:4])
 
     @property
     def shape(self) -> _native.Path:

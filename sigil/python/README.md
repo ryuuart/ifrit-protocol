@@ -2163,7 +2163,7 @@ border round one is one width, colour and style on every side, since only
 a box is grown or has four sides.
 
 The transform declarations paint an element away from where layout put
-it, moving no sibling and leaving its `bounds` where they were:
+it, moving no sibling and leaving its `place` where it was:
 
 - `translate_x`, `translate_y`: a length, or text such as `"50%"`, that
   much of the element's own width or height;
@@ -2531,7 +2531,10 @@ Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:
 
 - `tree.find(key)` is the `sigil.elements.Placed` element:
-  its `bounds` and `content` rectangles on the surface, its `children`,
+  its `place` in what holds it, `x`, `y`, `width` and `height` with its
+  `padding` and `border`; its `origin`, `(x, y)`, the corner of its box on the
+  surface, and its `content` rectangle there, all of them where the layout put
+  them, before any transform; its `children`,
   and for text its `text`, the `sigil.text.TextLayout` with every glyph. Its
   `element` is the description as it was written; its `own` paint, the
   type it `inherited`, what it `shows` and its layout `settings` are what
@@ -2544,7 +2547,7 @@ so a sketch can stand between any two:
   is the very value the element holds, so a write would change the
   description itself; `placed.set` is how one is changed. An element a
   later description left out, or a render that raised let go, refuses
-  its `bounds`, `padding`, `border`, `inner`, `content`, `outline`,
+  its `place`, `origin`, `padding`, `border`, `inner`, `content`, `outline`,
   `transform`, `text`, a new `offset` and `set` with `ValueError`.
   `tree.bounds(key)` is the rectangle alone, and
   `tree.hit_test(x, y)` the topmost element with a key at a point: an element
@@ -2609,7 +2612,7 @@ from sigil import Path
 from sigil.elements import box, paint, text
 
 def hatch(graphics, placed):                       # a step is any function of these two
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     with graphics.layer(clip=placed.outline):      # the element's outline, whatever it is
         graphics.stroke("#c8743a")
         for along in range(-int(height), int(width), 13):
@@ -3175,7 +3178,7 @@ tree.render([
 ])
 level.set(0.9)
 bar, reading = tree.find("bar"), tree.find("reading")
-assert bar and bar.bounds[2] == 360
+assert bar and bar.place.width == 360
 assert reading and reading.shows == "Level 90%"
 ```
 
@@ -3506,7 +3509,7 @@ tree = Tree(480, 240)
 tree.render(row(each(range(3), bar), gap=4, align_items="flex-end"))
 levels.set([0.5, 0.5, 0.1])
 second = tree.find(1)
-assert second and second.bounds[3] == 100
+assert second and second.place.height == 100
 ```
 
 Things that move are objects that hold signals, and are the items themselves:
@@ -5451,8 +5454,8 @@ point to point, and below 0 it swings wider. `closed=True` brings it back
 to its first point.
 
 A wire joins two rectangles, each `(x, y, width, height)`, a `Rectangle` or
-what `tree.find(key)` answers, so
-`route.wire(tree.find("mic"), tree.find("mixer"))` follows the layout. A
+a thing by its `bounds`, so
+`route.wire(tree.bounds("mic"), tree.bounds("mixer"))` follows the layout. A
 rectangle of no size is a point: a port, or a bend in the open. It joins
 the sides that face each other until `source_side=` or `target_side=`
 says `"top"`, `"right"`, `"bottom"` or `"left"`, and its `kind` is one of
@@ -5473,8 +5476,9 @@ joined by the circle about it, so a run that keeps to a ring follows it.
 
 `gap=` keeps both ends clear of the boxes. A wire painted under the boxes
 it joins is a step in the `paint` list of the element that holds them,
-which paints from that element's corner, so it first translates back by
-the corner of `placed.bounds`; `sketches/wires.py` is written so.
+which paints from that element's corner. So it reads each box by its `origin`
+and the size of its `place`, and first translates back by the holder's own
+`placed.origin`; `sketches/wires.py` is written so.
 
 `sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
 point, such as the pointer's.
@@ -5852,7 +5856,7 @@ assigns to it and asks where it is as the component does: its `shape`, `place`,
 `intersects`, `elements_from_point`. In a sketch that is a class the elements are
 values, which `draw` makes anew for every frame, so there is no thing to assign to:
 what is found is the `Placed` of the element, which says where it stands, by its
-`bounds` as `(x, y, width, height)` and its `place`, and an editor offers no more.
+`place` and its `origin`, and an editor offers no more.
 To change what is seen there, change what the class reads.
 
 - **By the words it shows**: all that a text shows, a line break and a run of

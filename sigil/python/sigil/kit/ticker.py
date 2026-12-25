@@ -43,8 +43,7 @@ class _Repeated:
     paints_children: ClassVar[bool] = True
 
     def __call__(self, graphics: Graphics, placed) -> None:
-        length = placed.children[0].bounds[2]
-        _, _, width, _ = placed.bounds
+        length, width = placed.children[0].place.width, placed.place.width
         if length <= 0:
             return
         with graphics.layer(clip=placed.outline):

@@ -56,7 +56,7 @@ def girih(edge: float, contact: float, turn: float, star: str, strap: str):
     square = partial(meeting, 4, edge / 2, pi / 4, contact)
 
     def step(pen, placed):
-        _, _, across, down = placed.bounds
+        across, down = placed.place[2:4]
         count = int(hypot(across, down) / side) + 2
         corners = np.mgrid[-count:count, -count:count].reshape(2, -1).T[:, ::-1] * side
         middles = corners + side / 2

@@ -49,7 +49,7 @@ def of(placed) -> "tuple[Thread | Left, int] | None":
 
 def inner(placed) -> tuple[float, float]:
     """How wide and how tall the room inside an element's border and padding is, where layout last put it."""
-    place = placed.place
+    place = placed._place
     (top, right, bottom, left), (above, after, below, before) = place.padding, place.border
     return (max(0.0, place.width - left - right - before - after),
             max(0.0, place.height - top - bottom - above - below))

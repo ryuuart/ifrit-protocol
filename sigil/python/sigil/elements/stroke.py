@@ -202,7 +202,7 @@ def said(one: Stroke, own: dict) -> Stroke:
 
 def draw(graphics: Graphics, placed, listed: tuple[Stroke, ...], shape=None) -> None:
     """Draws strokes along a placed element's outline, or along ``shape`` in its box, the first listed on top."""
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     boxed = shape is None and "border_shape" not in placed.own
     # A shape may be a line, which a box with no height has room for.
     if min(width, height) <= 0.0 if boxed else max(width, height) <= 0.0:

@@ -301,7 +301,7 @@ class Flows:
         if kept is None or kept[0] != made_from:
             kept = sides[closed] = (made_from, make())
         (left, top), (across, down) = _corner(text), _corner(placed)
-        place = text.place
+        place = text._place
         area = Area(kept[1], across - left - place.border[3] - place.padding[3],
                     down - top - place.border[0] - place.padding[0])
         x0, y0, x1, y1 = area.edges
@@ -322,7 +322,7 @@ def _corner(placed) -> tuple[float, float]:
     """Where an element's box stands on the surface."""
     x = y = 0.0
     while placed is not None:
-        x, y, placed = x + placed.place.x, y + placed.place.y, placed.parent
+        x, y, placed = x + placed._place.x, y + placed._place.y, placed.parent
     return (x, y)
 
 

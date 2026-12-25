@@ -142,7 +142,7 @@ def well(*content, **placed):
 def gleam(phase):
     """A step that lays a slanting band of light over an item, as far across as a phase from 0 to 1."""
     def step(graphics, placed):
-        _, _, width, height = placed.bounds
+        width, height = placed.place[2:4]
         with graphics.layer(clip=placed.outline, blend_mode="plus-lighter"):
             graphics.translate(-0.25 * width - 70 + 240 * phase(), height / 2)
             graphics.rotate(0.314)

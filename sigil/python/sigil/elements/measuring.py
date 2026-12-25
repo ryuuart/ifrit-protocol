@@ -92,8 +92,8 @@ def _find(placed: Placed, x: float, y: float, found: list[Any]) -> bool:
     seen = _covers(placed, *point)
     if _holds(placed, *point):
         children = placed.children
-        if any(child.place.z_index for child in children):
-            children = sorted(children, key=lambda child: child.place.z_index)
+        if any(child._place.z_index for child in children):
+            children = sorted(children, key=lambda child: child._place.z_index)
         for child in reversed(children):
             seen = _find(child, *point, found) or seen
     if seen and placed._thing is not None:
@@ -120,7 +120,7 @@ def _displayed(placed: Placed) -> bool:
 
 def _within(placed: Placed) -> Transform:
     """How a point counted from the corner of an element's box comes to one counted from that of the box it is in."""
-    place, (across, down) = placed.place, placed._offset
+    place, (across, down) = placed._place, placed._offset
     there = Transform.translate(place.x + across, place.y + down)
     moved = transforming.matrix(placed.own, place.width, place.height, place.x, place.y)
     return there if moved is None else there @ moved
@@ -143,7 +143,7 @@ def _point_in(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
 
 def _box(placed: Placed) -> Rectangle:
     """The upright rectangle of the page round an element's shape, no smaller than that."""
-    declared, width, height = placed.own.get("border_shape"), placed.place.width, placed.place.height
+    declared, width, height = placed.own.get("border_shape"), placed._place.width, placed._place.height
     if declared is not None and not isinstance(declared, _native.Path):
         # A function may answer a path that runs past the box.
         return Rectangle(*shape(placed).bounds())
@@ -162,7 +162,7 @@ def _covers(placed: Placed, x: float, y: float) -> bool:
     declared = placed.own.get("border_shape")
     if declared is None or isinstance(declared, _native.Path):
         # The outline is the box or lies in it.
-        if not (0.0 <= x < placed.place.width and 0.0 <= y < placed.place.height):
+        if not (0.0 <= x < placed._place.width and 0.0 <= y < placed._place.height):
             return False
         if declared is None and not placed.own.get("border_radius"):
             return True
@@ -176,7 +176,7 @@ def _holds(placed: Placed, x: float, y: float) -> bool:
         return True
     if across and down and "border_shape" in placed.own:
         return _covers(placed, x, y)
-    place = placed.place
+    place = placed._place
     top, right, bottom, left = place.border
     if across and not left <= x < place.width - right or down and not top <= y < place.height - bottom:
         return False

@@ -63,7 +63,7 @@ def paint(graphics: Graphics, placed, painted: Graphics, beneath, corner: tuple[
     if behind:
         _backdrop(graphics, placed, behind, beneath, corner, time)
     steps, by = own.get("filter", ()), own.get("mask_image")
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     if by is None:
         _filtered(graphics, placed, painted, steps, corner, time)
         return
@@ -242,7 +242,7 @@ def density(enlarged: float, read: float, width: float, height: float) -> float:
 def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...], beneath, corner,
               time: int | None) -> None:
     """Lays what was painted beneath an element, filtered, within the element's outline."""
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     if width <= 0.0 or height <= 0.0:
         return
     under, standing = beneath()

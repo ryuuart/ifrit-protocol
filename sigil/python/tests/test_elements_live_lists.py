@@ -63,7 +63,7 @@ def test_the_work_of_a_change_of_a_list_is_of_the_rows_that_are_others_however_f
     notes.clear()
     work = did(tree, lambda: items.set(change(items())))
     assert (len(notes), work.stated, work.paired) == (ran, stated, paired)
-    assert [(each.key, each.bounds[3]) for each in tree.find("page").children] == items()
+    assert [(each.key, each.place.height) for each in tree.find("page").children] == items()
     assert all(tree.find(name) is placed[name] for name, _ in items() if name in placed)
 
 

@@ -45,7 +45,7 @@ def test_a_method_of_a_kind_says_what_it_is_handed_and_what_it_answers(name, ans
 
 
 @pytest.mark.parametrize("name, answered", [
-    ("bounds", RECTANGLE), ("inner", RECTANGLE), ("content", RECTANGLE), ("padding", RECTANGLE),
+    ("place", Place), ("origin", SIZE), ("inner", RECTANGLE), ("content", RECTANGLE), ("padding", RECTANGLE),
     ("border", RECTANGLE), ("outline", Path), ("offset", SIZE), ("leaving", bool), ("color", Any), ("key", Any),
 ])
 def test_a_measure_of_a_placed_element_says_its_type(name, answered):
@@ -56,7 +56,7 @@ def test_a_field_of_a_placed_element_says_its_type():
     stated = hints(Placed)
     assert {name for name in Placed.__slots__ if not name.startswith("_")} <= stated.keys()
     assert stated["own"] == stated["inherited"] == dict[str, Any]
-    assert stated["children"] == list[Placed] and stated["parent"] == Placed | None and stated["place"] is Place
+    assert stated["children"] == list[Placed] and stated["parent"] == Placed | None
     # A layout's own class and whatever it keeps: what they are is its author's to know.
     assert stated["settings"] is Any and stated["handle"] is Any
 
