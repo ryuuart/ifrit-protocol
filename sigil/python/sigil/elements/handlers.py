@@ -21,7 +21,7 @@ from sigil.signals import owner as owners
 from . import following
 from ._declared import Attribute
 
-__all__ = ["HANDLER", "Handlers", "Hears", "NAMES", "call", "checked", "given", "heard", "meant", "noted", "refused"]
+__all__ = ["HANDLER", "Handlers", "Hears", "NAMES", "call", "checked", "given", "heard", "meant", "noted", "refused", "way"]
 
 #: A function that hears of the pointer: it takes the event, or nothing.
 OnPointer: TypeAlias = Callable[[PointerEvent], object] | Callable[[], object] | None
@@ -90,13 +90,23 @@ _PLAIN = {name.replace("_", ""): name for name in NAMES}
 _OTHERS = {"ondblclick": "on_double_click", "ontap": "on_click", "onpress": "on_pointer_down", "onhover": "on_pointer_enter",
            "onpointerover": "on_pointer_enter", "onpointerout": "on_pointer_leave", "onmouseover": "on_pointer_enter",
            "onmouseout": "on_pointer_leave", "onkeypress": "on_key_down", "onscroll": "on_wheel",
-           **{f"onmouse{what}": f"on_pointer_{what}" for what in ("down", "up", "move", "enter", "leave")}}
+           "onmousewheel": "on_wheel", **{f"onmouse{what}": f"on_pointer_{what}" for what in ("down", "up", "move", "enter", "leave")}}
+# What others have a word for, and is written with several here.
+_DRAG = ("have the handler of on_pointer_down call event.set_pointer_capture(), and that of on_pointer_move do the dragging "
+         "while event.has_pointer_capture()")
+_KEPT = "the pointer is kept from event.set_pointer_capture() until no button is held, and on_pointer_up is told then"
+_KEYS = "nothing has the keyboard to itself, so on_key_down hears every key: have a signal say which thing they are for"
+_WAYS = {"oncontextmenu": "it is on_pointer_down, whose handler asks for event.button == 2",
+         "onpointermissed": "it is the on_click of what holds the thing, a scene or the page, whose handler asks whether "
+                            "event.target is what was to be clicked: a click beside everything has the holder itself for that",
+         "onpointercancel": _KEPT, "ongotpointercapture": _KEPT, "onlostpointercapture": _KEPT,
+         "ondrag": _DRAG, "ondragstart": _DRAG, "ondragend": _DRAG, "onfocus": _KEYS, "onblur": _KEYS}
 
 
 def meant(name: str) -> str | None:
     """The handler a name that is none was most likely to be, or ``None``."""
     plain = name.replace("_", "").lower()
-    if name in NAMES or plain[:2] != "on":
+    if name in NAMES or plain[:2] != "on" or plain in _WAYS:
         return None
     if plain in _OTHERS:
         return _OTHERS[plain]
@@ -104,10 +114,17 @@ def meant(name: str) -> str | None:
     return _PLAIN[near[0]] if near else None
 
 
+def way(name: str) -> str | None:
+    """How what others hear by a word is heard here, where no one word does, or ``None``."""
+    return _WAYS.get(name.replace("_", "").lower())
+
+
 def refused(names: Any, called: str) -> None:
     """Refuses a name among those given to the call of ``called`` that was to be a handler and is none."""
     for name in names:
-        word = meant(name)
+        said, word = way(name), meant(name)
+        if said is not None:
+            raise TypeError(f"{called}(...) takes no '{name}': {said}")
         if word is not None:
             raise TypeError(f"{called}(...) takes no '{name}': did you mean '{word}'?")
 

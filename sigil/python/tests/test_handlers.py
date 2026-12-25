@@ -92,6 +92,22 @@ def test_the_words_of_the_web_are_named_for_what_they_are_here(wrong, word):
     assert handlers.meant(wrong) == word
 
 
+@pytest.mark.parametrize("wrong, says", [
+    ("on_context_menu", r"on_pointer_down, whose handler asks for event\.button == 2"), ("onContextMenu", "on_pointer_down"),
+    ("on_pointer_missed", r"on_click of what holds the thing, .* event\.target"), ("on_drag", r"event\.set_pointer_capture\(\)"),
+    ("on_lost_pointer_capture", "on_pointer_up is told then"), ("on_focus", "on_key_down hears every key"),
+])
+def test_a_word_that_has_no_other_here_is_refused_with_the_way_to_hear_of_that(wrong, says):
+    def tried():
+        for make in (box, SPACE["body"]):
+            with pytest.raises(TypeError, match=rf"takes no '{wrong}': .*{says}"):
+                make(**{wrong: nothing})
+            with pytest.raises(AttributeError, match=rf"no '{wrong}': .*{says}"):
+                setattr(make(), wrong, nothing)
+
+    body(tried)
+
+
 def test_a_word_that_is_like_no_handler_is_left_to_what_reads_it():
     assert handlers.meant("only") is None and handlers.meant("opacity") is None and handlers.meant("on_click") is None
 

@@ -409,6 +409,8 @@ class Thing(Element):
         if name in typesetting.SPAN_STYLE:
             raise AttributeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it: a span "
                                  f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
+        if (said := handlers.way(name)) is not None:
+            raise AttributeError(f"a {kind.name} declares no '{name}': {said}")
         near = handlers.meant(name) or next(iter(get_close_matches(
             name, [*kind.declares, *LAYOUT, *style.INHERITED, *transition.NAMES, *_GIVEN], 1)), None)
         raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near}'?" if near else

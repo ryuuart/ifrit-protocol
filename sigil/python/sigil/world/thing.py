@@ -296,6 +296,8 @@ class SceneThing:
             if name[0] == "_" or isinstance(getattr(type(self), name, None), (_Word, property)):
                 object.__setattr__(self, name, value)
                 return
+            if (said := handlers.way(name)) is not None:
+                raise AttributeError(f"{self!r} takes no '{name}': {said}")
             near = handlers.meant(name) or next(iter(get_close_matches(name, [*self._unsaid], 1)), None)
             raise AttributeError(f"{self!r} takes no '{name}'" + (f": did you mean '{near}'?" if near else
                                  f": what is assigned to it is {', '.join(self._unsaid)}"))

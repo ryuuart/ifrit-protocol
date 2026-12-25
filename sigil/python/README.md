@@ -524,7 +524,10 @@ Every element is given one so, and in a scene every body, `group(...)` and
   `on_click=grow()` for a function that was called already, are refused with what
   to write. So is an `async def`, and a function with a `yield` in it, which nothing
   would wait for: what goes on over time is done by a function under `@use_frame`.
-  `onClick` and `on_clicked` are refused with `on_click`. A rule states
+  `onClick` and `on_clicked` are refused with `on_click`, and a word that has none here with
+  the way: `on_context_menu` is `on_pointer_down` with `event.button == 2`, and React Three
+  Fiber's `onPointerMissed` is the `on_click` of the scene or the page, whose
+  `event.target` is then that itself. A rule states
   none, and a light and a camera, which nothing points at, take none.
 
 **Everything under the pointer hears, the nearest first.** An event goes to the
