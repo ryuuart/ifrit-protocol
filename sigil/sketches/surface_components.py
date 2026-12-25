@@ -19,12 +19,12 @@ EDIT THESE FIRST
 """
 
 from functools import partial
-from inspect import getsource
 from math import sin
 
-from sigil import Graphics, Path, kit, sketch
+from sigil import Path, kit, sketch
 from sigil.color import css, mix, rgba, with_alpha
-from sigil.elements import Shadow, Tree, box, canvas, grid, linear_gradient, paint, radial_gradient, rule, text
+from sigil.elements import Shadow, Tree, box, linear_gradient, paint, radial_gradient, rule, text
+from sigil.plot import dimension, dots, label, path, plot
 
 INK, GREY, RED = kit.PALETTE.figure, kit.PALETTE.cool, kit.PALETTE.warm
 NIGHT, MIST = kit.DARK.background, kit.DARK.ash
@@ -143,12 +143,12 @@ def cards(time):
         ("SMALL", lambda: card("Gel, fixed size", NIGHT, centred(gel(SMALL)))),
         ("height(time)", lambda: card("Gel, resizing", NIGHT, centred(gel(height(time))))),
     ]
-    return grid(
+    return kit.comparison(
         (kit.figure(call(), kit.listing(kit.source(call), marked=word, classes="call")) for word, call in worn),
         kit.figure(kit.well(text("The card itself", classes="label"),
-                            kit.listing(*getsource(card).splitlines(), marked=("ground", "content"), font_size=11), classes="card"),
+                            kit.listing(kit.source(card), marked=("ground", "content"), font_size=11), classes="card"),
                    text("What differs from card to card is what it is given.", classes="caption")),
-        grid_template_columns="repeat(3, 1fr)", gap=(18, 20))
+        columns=3, row_gap=18)
 
 
 def trace(time):
@@ -180,62 +180,42 @@ def large():
 
     A fine line goes from either end of a length to the part of the gel it is measured on.
     """
-    left, top, scale = 196, 44, 4.5
-    across, high = scale * WIDE, scale * LARGE
-    share = SHARES
-    ends = share["ends, radius"] * high
-    corner = share["highlight, radius"] * high
+    left, top, scale, look = 196, 44, 4.5, kit.DARK
+    lengths = {name: share * LARGE for name, share in SHARES.items()}
+    words = {name: f"{LETTERS[name]}   {share:g}" for name, share in SHARES.items()}
+    ends, corner = lengths["ends, radius"], lengths["highlight, radius"]
 
-    # Those that go down, one after another: where the first starts, and which side of the gel they stand on.
-    runs = [(0, -1, ["highlight, down", "highlight, height"]), (1, -1, ["halo, down", "halo, blur"]),
-            (0, 1, ["recess, spread", "recess, down", "recess, blur"])]
-    marks, levels = [], []
-    for at, side, names in runs:
-        levels.append((at, side))
+    def level(start, end, y, color="white"):
+        return path(Path.line(start, y, end, y), stroke=color, stroke_width=1)
+
+    # Those that go down, one after another: where the first starts, and the side of the gel they stand on. The fine lines
+    # come from the flat of the gel's top or of its foot, where all of them are measured.
+    marks = []
+    for y, anchor, side, flat, out, names in (
+            (0, "left", 0, ends, -20 / scale, ["highlight, down", "highlight, height"]),
+            (LARGE, "left", 0, ends, -20 / scale, ["halo, down", "halo, blur"]),
+            (0, "right", WIDE, WIDE - ends, WIDE + 20 / scale, ["recess, spread", "recess, down", "recess, blur"])):
+        marks.append(level(flat, out, y, (1, 1, 1, 0.35)))
         for name in names:
-            beside = dict(left=left + across + 20) if side > 0 else dict(right=FIELD - left + 20, flex_direction="row-reverse")
-            marks.append(kit.dimension(f"{LETTERS[name]}   {share[name]:g}", orientation="vertical", position="absolute",
-                                       top=top + at * high, height=share[name] * high, **beside))
-            at += share[name]
-            levels.append((at, side))
-
-    def draw(pen: Graphics):
-        look = kit.DARK
-        pen.text_style(kit.SANS, 11, font_variant_numeric="tabular-nums")
-        # From each length to the flat of the gel's top or of its foot, where all of them are measured.
-        pen.stroke((1, 1, 1, 0.35))
-        for at, side in levels:
-            start, end = (left - 20, left + ends) if side < 0 else (left + across - ends, left + across + 20)
-            pen.line(start, top + at * high, end, top + at * high)
-        # The radius of an end and of the highlight, each from its middle outward.
-        for x, y, name, way in ((left + across - ends, top + high / 2, "ends, radius", 1),
-                                (left + 0.028 * across + corner, top + share["highlight, down"] * high + corner,
-                                 "highlight, radius", -1)):
-            pen.stroke("white")
-            pen.line(x, y, x + way * share[name] * high, y)
-            pen.no_stroke()
-            pen.fill("white")
-            pen.circle(x, y, 2.5)
-            pen.text_align("right" if way > 0 else "left", "middle")
-            pen.text(f"{LETTERS[name]}   {share[name]:g}", x - way * 9, y)
-        # The stops of the body, on a scale of its height.
-        x = left + across + 104
-        pen.stroke(look.cool)
-        pen.line(x, top, x, top + high)
-        for at, amount, other in BODY:
-            y = top + at * high
-            pen.stroke(look.cool)
-            pen.line(x, y, x + 7, y)
-            pen.no_stroke()
-            pen.fill(tint(other, amount))
-            pen.rect(x + 12, y - 5, 10, 10)
-            pen.fill(look.figure)
-            pen.text_align("left", "middle")
-            pen.text(f"{at:g}", x + 28, y)
-
+            marks.append(dimension(words[name], (side, y), (side, y + lengths[name]), anchor=anchor, offset=20))
+            y += lengths[name]
+            marks.append(level(flat, out, y, (1, 1, 1, 0.35)))
+    # The radius of an end and of the highlight, each from its middle outward.
+    for x, y, name, way, align in ((WIDE - ends, LARGE / 2, "ends, radius", 1, "right"),
+                                   (0.028 * WIDE + corner, lengths["highlight, down"] + corner, "highlight, radius", -1, "left")):
+        marks += [level(x, x + way * lengths[name], y), dots([(x, y)], radius=2.5, fill="white"),
+                  label(words[name], x, y, text_align=align, offset=(-9 * way, 0), color="white")]
+    # The stops of the body, on a scale of its height.
+    x = WIDE + 104 / scale
+    marks.append(path(Path.line(x, 0, x, LARGE), stroke=look.cool, stroke_width=1))
+    for at, amount, other in BODY:
+        marks += [level(x, x + 7 / scale, at * LARGE, look.cool),
+                  dots([(x + 17 / scale, at * LARGE)], radius=5, symbol=Path.rect(-1, -1, 2, 2), fill=tint(other, amount)),
+                  label(f"{at:g}", x, at * LARGE, text_align="left", offset=(28, 0))]
     return kit.well(
         box(gel(LARGE), position="absolute", left=left, top=top, scale=scale, transform_origin="0 0"),
-        canvas(draw, position="absolute", inset=0), marks, dark=True, height=556, position="relative")
+        plot(marks, view_box=(-left / scale, -top / scale, FIELD / scale, 556 / scale), position="absolute", inset=0, font_size=11),
+        dark=True, height=556, position="relative")
 
 
 def shares(now):
