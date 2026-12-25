@@ -1364,3 +1364,57 @@ def test_only_the_settings_of_the_sketch_may_be_edited(tmp_path):
     page.save(("size=(20, 20)", "size=(30, 20)"))
     page.step()
     assert page.log == [(4, 4, 4, 104, 8)] and page.live.image.width == 30
+
+
+# -- handlers -----------------------------------------------------------------------------
+
+
+CLICKED = """
+    BY = 1
+
+    @sketch(size=(40, 40), fps=10)
+    def page():
+        note("body")
+        count = signal(0)
+
+        def add():
+            count.set(count() + 1)
+            note(count())
+
+        return box(box(width=20, height=20, background="#ff0000", on_click=add))
+    """
+
+
+def test_a_save_that_edits_a_handler_alone_has_the_next_click_call_the_new_one_on_the_same_values(tmp_path):
+    page = Saved(tmp_path, CLICKED)
+    click(page)
+    page.step()
+    assert page.log == ["body", 1]
+    page.save(("count() + 1", "count() + 10"))
+    click(page)
+    page.step()
+    assert page.log == [11]
+    page.save(('"#ff0000"', '"#0000ff"'))
+    click(page)
+    page.step()
+    assert page.log == ["body", 21]
+
+
+@pytest.mark.parametrize("edit", [("count() + 1", "count() + 10"), ('"#ff0000"', '"#0000ff"')], ids=["the handler", "the body"])
+def test_a_press_queued_before_a_save_reaches_nothing_of_the_new_version(tmp_path, edit):
+    page = Saved(tmp_path, CLICKED)
+    page.live.session.pointer(5, 5, True)
+    page.step()
+    assert page.log == ["body"]
+    page.live.session.pointer(5, 5, False)
+    page.save(edit)
+    page.step(2)
+    assert [each for each in page.log if each != "body"] == []
+    click(page)
+    page.step()
+    assert len(page.log) == 1
+
+
+def click(page):
+    for pressed in (True, False):
+        page.live.session.pointer(5, 5, pressed)

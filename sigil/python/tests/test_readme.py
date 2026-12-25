@@ -130,3 +130,32 @@ def test_the_ring_a_layout_of_its_own_places_every_element_it_holds():
         assert (placed.place.width, placed.place.height) == (placed.settings.span,) * 2
     held = root.children[0].children[0]
     assert held.place == held.place._replace(x=0, y=0, width=60, height=60)
+
+
+def shown(name, *has):
+    """The program of the guide that has all of these in it, run, and what it calls ``name``."""
+    (where, source), = [(where, source) for where, source in programs() if all(each in source for each in has)]
+    return run(where, source)[name]
+
+
+def test_the_two_counters_of_the_guide_count_their_own_clicks():
+    from sigil.testing import mount
+
+    with mount(shown("page", "return box(counter(), counter(), stylesheet=SHEET")) as page:
+        first, second = page.find_all(selector=".button")
+        page.click(second)
+        page.click(second)
+        page.advance()
+        assert (page.words(first), page.words(second)) == ("0 clicks", "2 clicks")
+
+
+def test_the_note_of_the_guide_closes_by_a_click_that_goes_no_further():
+    from sigil.testing import mount
+
+    with mount(shown("page", "def note()", "event.stop_propagation()")) as page:
+        page.click(300, 150)
+        page.advance()
+        assert page.find("opened at 300, 150")
+        page.click(page.find("Click to close"))
+        page.advance()
+        assert page.find_all("Click to close") == []

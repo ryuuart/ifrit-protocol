@@ -174,6 +174,7 @@ class Live:
             self._report(self._problem("ending the version before"))
 
     def _taken(self) -> None:
+        self.session._forget()
         self.generation += 1
         self.error = None
         self._rejected = False
@@ -502,7 +503,10 @@ def _deliver(live: Live, event: dict) -> None:
     try:
         if kind == "pointer":
             live.session.pointer(event.get("x", 0.0), event.get("y", 0.0), event.get("pressed"),
-                                 event.get("inside", True))
+                                 event.get("inside", True), int(event.get("button", 0)))
+            live._dirty = True
+        elif kind == "wheel":
+            live.session.wheel(event.get("delta_x", 0.0), event.get("delta_y", 0.0))
             live._dirty = True
         elif kind == "key":
             name = str(event.get("key", ""))

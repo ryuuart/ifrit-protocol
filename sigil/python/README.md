@@ -248,7 +248,9 @@ it.
 A simulation is stepped apart from the pictures, so that it comes to the same at
 any frame rate. `@use_frame(time_step=1 / 240)` calls its function once for
 every whole step the clock has passed since the body ran, with that for
-`frame.delta` and the step's own time for `frame.time`. A frame goes so:
+`frame.delta` and the step's own time for `frame.time`. A frame goes so, once the
+handlers of what the pointer and the keys did have been called, as *What a thing
+hears* tells:
 
 1. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start. One
@@ -523,6 +525,75 @@ Every element is given one so, and in a scene every body, `group(...)` and
   to write. `onClick` and `on_clicked` are refused with `on_click`. A rule states
   none, and a light and a camera, which nothing points at, take none.
 
+**Everything under the pointer hears, the nearest first.** An event goes to the
+thing that is seen at that point, as `elements_from_point` has it, then to what
+holds that, and so on out to the page; then to the next nearest thing behind it,
+and what holds that. So what holds two things that are both under the pointer
+hears twice. A thing that has no handler hides nothing: what is behind it hears.
+One handler ends it for all that would come after it, whatever holds the thing and whatever
+is further back, with `event.stop_propagation()`:
+
+```python
+from sigil import sketch
+from sigil.elements import Element, box, text
+from sigil.events import PointerEvent
+from sigil.signals import signal, when
+
+@sketch(size=(640, 360))
+def page() -> Element:
+    is_open, said = signal(False), signal("nothing yet")
+
+    def close(event: PointerEvent) -> None:
+        event.stop_propagation()
+        is_open.set(False)
+
+    def note() -> Element:
+        return box(text("Click to close"), position="absolute", left=200, top=120, padding=40, background="white",
+                   color="black", on_click=close)
+
+    return box(text(said), when(is_open, note), background="#101820", color="white", padding=40,
+               on_click=lambda event: (said.set(f"opened at {event.x:.0f}, {event.y:.0f}"), is_open.set(True)))
+```
+
+- **The event**, a `sigil.events.PointerEvent`, has `x` and `y` on the page,
+  which is what `thing.to_local` and every other question of a place take;
+  `current_target`, the thing whose handler this is, and `target`, the nearest one, that the
+  event set out from; `button`, 0 for the main one, 1 for the middle one and 2 for
+  the second; `pressed`, whether one is held; `movement_x` and `movement_y`, how
+  far a move went; and `shift_key`, `ctrl_key`, `alt_key` and `meta_key`. A
+  `WheelEvent` has `delta_x` and `delta_y` too, in pixels, more than 0 to the right
+  and down. A `KeyEvent` has `key`, as `frame.keys` names it.
+- **A click is of what was under both the press and the release.** Pressed on one
+  button and let go on the next, neither is clicked, and the row that holds them is.
+- **Coming and leaving are told to each thing by itself**, once: `on_pointer_enter`
+  when the pointer comes over it or over anything in it, `on_pointer_leave` when it is over
+  neither. What the pointer leaves is told first, then what it comes over, then
+  the move, so `on_pointer_leave=lambda: chosen.set(None)` beside
+  `on_pointer_enter=lambda: chosen.set(row)` never leaves the next row unchosen. Ending an
+  event ends nothing of these.
+- **No thing has the keyboard to itself**, so each that has `on_key_down` hears
+  every key, once when it goes down however long it is held.
+
+| When | What runs |
+| --- | --- |
+| something happens | nothing yet: it waits for the next frame |
+| a frame begins, before the time is told and before any function under `@use_frame` | the handlers of all that happened since the last one, in the order it happened, each press, release, click and key by itself; only moves that follow one another are one |
+| before each of those | what the one before it wrote is there: a dialog it opened is what a second click meets, and a thing it took away hears no more |
+| before a press | the coming and the leaving that brought the pointer there |
+| after a picture, at the start of the next frame | the coming and the leaving of what moved under a pointer that rests |
+| a frame in which nothing happened | no handler, and nothing is asked |
+
+What a handler writes is in the picture of that frame. It changes what is there
+and makes nothing, as what runs in every frame does; what comes and goes is shown by a
+condition or a list. One that raises keeps none of the others from being called, and what it
+raised says which word of which thing it was. What happened before a save and
+was not handed on yet reaches nothing of the new version.
+
+This is React Three Fiber's way for a scene, and here it is a page's too, where it goes beyond
+the web's: a browser tells the front element and what holds it, and nothing that lies
+behind. The words are the DOM's, spelt for Python. `frame.pointer` and `frame.keys` are
+there as before, for what asks in every frame.
+
 ### What a sketch is given
 
 Before `setup` runs, the instance of a class finds `self.context`, a
@@ -745,8 +816,11 @@ every step it missed.
 ### Input
 
 A host tells the session where the pointer is with `Session.pointer(x, y,
-pressed)` and which keys go down and up with `Session.key(name,
-pressed)`. A sketch reads them in `update`. A press or a release belongs
+pressed)`, which keys go down and up with `Session.key(name,
+pressed)`, and that the wheel was turned with `Session.wheel(delta_x, delta_y)`.
+Another button than the main one is `Session.pointer(x, y, pressed, button=2)`.
+The wheel and the other buttons reach the handlers of a sketch that is a function.
+A sketch reads the rest in `update`. A press or a release belongs
 to the first step after it: `just_pressed` is true in exactly that
 `update`, however many frames or steps come between, and still true if
 the pointer was let go before the step came. `draw` sees no edges.
@@ -6068,7 +6142,7 @@ second test with what the first left there; one loaded again begins anew.
 | between two calls of the page | nothing: the clock stands, however long the test takes |
 | `page.advance()` | one whole frame, `1 / fps` seconds on: the steps, the frame functions, rows that come and go, and a picture where it would show anything new |
 | `page.advance(10)`, `page.advance(seconds=2)` | as many whole frames one after another; seconds that come to no whole number of frames end in a shorter one |
-| `page.pointer(x, y)`, `page.key("a")` | nothing yet: the next frame has it |
+| `page.click(thing)`, `page.pointer(x, y)`, `page.wheel(0, 40)`, `page.key("a")` | nothing yet: the next frame has it, and calls the handlers first |
 | as the block ends, also where it raised | the cleanups, once; nothing is followed any longer, what the component held, such as an open video, is let go, and the page answers nothing more |
 
 **`page.find("0 beats")` answers the thing itself**, the one the body made. A test
@@ -6141,6 +6215,33 @@ def test_a_key_is_down_while_it_is_held():
             page.advance()
             assert len(page.find_all(selector=".cap.down")) == found
 ```
+
+**A handler is tested by what it does to the page.** `page.click(thing)` presses
+and lets go in the middle of a thing, where whatever is seen there hears it, and
+`page.click(x, y)` at a point:
+
+```python
+from sigil.elements import Element, box, text
+from sigil.signals import signal
+from sigil.testing import mount
+
+def counter() -> Element:
+    count = signal(0)
+    return box(text(count, " clicks"), padding=12, on_click=lambda: count.set(count() + 1))
+
+def test_a_click_counts_one_up():
+    with mount(counter) as page:
+        button = page.find("0 clicks")
+        page.click(button)
+        page.advance()
+        assert page.find("1 clicks") is button
+```
+
+A thing that is not met in its middle, since it is cut off or another shape, is
+refused with what is there instead: click at a point of it. `page.pointer(x, y)` moves,
+`page.wheel(0, 40)` turns the wheel where the pointer is, and `button=2` with
+either `pointer` or `click` is the second button. All of them wait for
+`page.advance()`.
 
 A picture is drawn as in a window, on the graphics device where the machine has
 one. `target="cpu"` has the same pixels on every machine, for a test that
@@ -6394,6 +6495,16 @@ with what is published on the machine now.
 
 ## Known limits
 
+- Nothing catches an error for a part of a page: one raised by the body of a row
+  or by a handler is reported, and no fallback is shown in that part's place. A
+  boundary that does was meant to be there for what makes and shows things, and
+  not for a handler, whose error leaves the page as it was, as in Solid and
+  React. The test is to be called
+  `test_a_handler_that_raises_is_reported_and_leaves_the_boundary_round_it_as_it_was`.
+- Two clicks are a double one by the sketch's clock, so while that is paused any
+  two at one place are. They were meant to be told by the time of the wall. A
+  test should assert that two clicks a second of the wall apart on a paused
+  sketch call `on_double_click` of nothing.
 - A sketch that is a function is painted in every frame, though nothing in it
   changed, while it shows something that does not say whether it goes on: a
   step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page

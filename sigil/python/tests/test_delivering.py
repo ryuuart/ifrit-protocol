@@ -1,0 +1,526 @@
+"""Which things hear of a press, a move, the wheel and a key, in what order, and what one that raises or leaves does to the rest."""
+
+import pytest
+
+from sigil import sketch, use_frame
+from sigil.elements import Element, box, measuring, text
+from sigil.events import KeyEvent, PointerEvent, WheelEvent
+from sigil.signals import each, signal, when
+from sigil.testing import mount
+from sigil.world import World, camera, cuboid, group, instances, scene
+
+WORDS = ("on_click", "on_pointer_down", "on_pointer_up")
+COMES = ("on_pointer_enter", "on_pointer_leave")
+
+
+class Heard(list):
+    """What was heard, in order, as ``"name word"``."""
+
+    def by(self, name, *words, stops=()):
+        """The handlers of a thing called ``name``, which note each of ``words``, and end those of ``stops``."""
+        def note(word):
+            def hear(event):
+                self.append(f"{name} {event.type}")
+                if word in stops:
+                    event.stop_propagation()
+            return hear
+        return {word: note(word) for word in words}
+
+    def taken(self):
+        heard = [*self]
+        self.clear()
+        return heard
+
+
+@pytest.fixture
+def heard():
+    return Heard()
+
+
+def place(left, top, width, height, *children, **more):
+    return box(*children, position="absolute", left=left, top=top, width=width, height=height, **more)
+
+
+def showing(*things, **settings):
+    """A page of these things, made in the body: each is called there."""
+    return mount(lambda: box(*[thing() for thing in things], width=400, height=200), size=(400, 200), **settings)
+
+
+# -- delivery -------------------------------------------------------------------------
+
+
+def test_a_press_a_release_and_one_frame_are_down_up_and_click_once_each_in_order(heard):
+    with showing(lambda: place(0, 0, 50, 50, **heard.by("a", *WORDS))) as page:
+        page.pointer(20, 20, True)
+        page.pointer(20, 20, False)
+        assert heard == []
+        page.advance()
+        assert heard.taken() == ["a pointer_down", "a pointer_up", "a click"]
+        page.advance(3)
+        assert heard == []
+
+
+def test_two_clicks_between_two_frames_are_two(heard):
+    with showing(lambda: place(0, 0, 50, 50, **heard.by("a", "on_click"))) as page:
+        page.click(20, 20)
+        page.click(20, 20)
+        page.advance()
+        assert heard == ["a click", "a click"]
+
+
+def test_several_moves_are_one_and_none_is_joined_across_a_press():
+    seen = []
+    def hear(event):
+        seen.append((event.type, event.x, event.movement_x, event.pressed))
+
+    with showing(lambda: place(0, 0, 100, 100, on_pointer_move=hear, on_pointer_down=hear)) as page:
+        page.pointer(10, 10)
+        page.advance()
+        seen.clear()
+        for x in (20, 30, 40):
+            page.pointer(x, 10)
+        page.pointer(40, 10, True)
+        page.pointer(50, 10)
+        page.pointer(60, 10)
+        page.advance()
+        assert seen == [("pointer_move", 40, 30, False), ("pointer_down", 40, 0, True), ("pointer_move", 60, 20, True)]
+
+
+def test_a_button_that_is_said_to_be_held_again_went_down_once(heard):
+    with showing(lambda: place(0, 0, 50, 50, **heard.by("a", *WORDS))) as page:
+        for x in (10, 11, 12):
+            page.pointer(x, 10, True)
+        page.advance()
+        assert heard == ["a pointer_down"]
+
+
+def test_a_handler_is_called_with_the_event_or_with_nothing_as_it_asks():
+    given = []
+
+    def rows():
+        return [place(at * 50, 0, 50, 50, on_click=lambda at=at: given.append(at)) for at in range(2)]
+
+    with mount(lambda: box(*rows(), place(100, 0, 50, 50, on_click=given.append),
+                           place(150, 0, 50, 50, on_click=lambda: given.append("nothing")),
+                           width=400, height=200), size=(400, 200)) as page:
+        for x in (25, 75, 125, 175):
+            page.click(x, 25)
+        page.advance()
+        assert given[:2] == [0, 1] and given[3] == "nothing"
+        assert isinstance(given[2], PointerEvent) and (given[2].x, given[2].y) == (125, 25)
+
+
+def test_a_handler_runs_before_the_functions_of_the_frame_and_its_write_is_in_that_picture():
+    order = []
+
+    def counter():
+        count = signal(0)
+
+        @use_frame
+        def look(frame):
+            order.append(count())
+
+        return box(text(count, " clicks"), width=100, height=50, on_click=lambda: count.set(count() + 1))
+
+    with mount(counter, size=(400, 200)) as page:
+        page.click(20, 20)
+        assert page.advance() == 1
+        assert order == [0, 1] and page.find("1 clicks")
+
+
+def test_of_two_presses_in_a_frame_whose_first_handler_raises_the_second_is_heard(heard):
+    def fail():
+        raise ValueError("no such piece")
+
+    with showing(lambda: place(0, 0, 50, 50, key="first", on_pointer_down=fail, **heard.by("first", "on_click")),
+                 lambda: place(60, 0, 50, 50, **heard.by("second", "on_pointer_down"))) as page:
+        page.click(20, 20)
+        page.click(80, 20)
+        with pytest.raises(ValueError, match="no such piece") as raised:
+            page.advance()
+        assert heard.taken() == ["first click", "second pointer_down"]
+        note, = raised.value.__notes__
+        assert "on_pointer_down" in note and repr(page.find(key="first")) in note
+        page.advance(2)
+        assert heard == []
+
+
+def test_several_handlers_that_raise_are_all_told():
+    def fail(name):
+        raise ValueError(name)
+
+    with showing(lambda: place(0, 0, 50, 50, place(0, 0, 50, 50, on_click=lambda: fail("inner")),
+                               on_click=lambda: fail("outer"))) as page:
+        page.click(20, 20)
+        with pytest.raises(ExceptionGroup) as raised:
+            page.advance()
+        assert [str(problem) for problem in raised.value.exceptions] == ["inner", "outer"]
+
+
+def test_a_thing_made_in_a_handler_is_refused_with_where_it_is_made():
+    with showing(lambda: place(0, 0, 50, 50, on_click=lambda: box())) as page:
+        page.click(20, 20)
+        with pytest.raises(RuntimeError, match=r"when\(condition, component\)"):
+            page.advance()
+
+
+def test_a_handler_assigned_after_a_press_is_the_one_that_is_called(heard):
+    with showing(lambda: place(0, 0, 50, 50, key="a", **heard.by("a", "on_click"))) as page:
+        thing = page.find(key="a")
+        page.click(thing)
+        thing.on_click = lambda: heard.append("another")
+        page.advance()
+        assert heard.taken() == ["another"]
+        thing.on_click = None
+        page.click(thing)
+        page.advance()
+        assert heard == []
+
+
+def test_another_function_assigned_among_a_hundred_things_states_and_paints_nothing(heard):
+    def many():
+        return [place(at % 20 * 20, at // 20 * 20, 20, 20, key=at, **heard.by(at, "on_click")) for at in range(100)]
+
+    with mount(lambda: box(*many(), width=400, height=200), size=(400, 200)) as page:
+        page.advance()
+        before = page.counts
+        page.find(key=42).on_click = lambda: heard.append("another")
+        assert page.advance() == 0
+        assert page.counts == before
+        page.click(page.find(key=42))
+        page.advance()
+        assert heard == ["another"]
+
+
+def test_a_frame_with_no_event_asks_nothing_of_the_measuring(heard, monkeypatch):
+    asked = []
+    from_point = measuring.from_point
+    monkeypatch.setattr(measuring, "from_point", lambda *given: asked.append(given) or from_point(*given))
+
+    def page_of_two():
+        turning = place(0, 0, 50, 50, **heard.by("a", "on_click", *COMES))
+
+        @use_frame
+        def turn(frame):
+            turning.rotate = frame.time
+
+        return box(turning, width=400, height=200)
+
+    with mount(page_of_two, size=(400, 200)) as page:
+        assert page.advance(5) == 5
+        assert asked == []
+        page.pointer(20, 20)
+        page.advance()
+        assert asked and heard.taken() == ["a pointer_enter"]
+
+    asked.clear()
+    with showing(lambda: place(0, 0, 50, 50, **heard.by("a", "on_click", *COMES))) as page:
+        page.pointer(20, 20)
+        page.advance(2)
+        asked.clear()
+        assert page.advance(5) == 0 and asked == []
+
+
+# -- the way of an event --------------------------------------------------------------
+
+
+def nested(heard, *words, stops=(), **more):
+    return place(0, 0, 90, 90, place(10, 10, 70, 70, place(10, 10, 50, 50, key="inner", **heard.by("inner", *words)),
+                                     **heard.by("middle", *words, stops=stops), **more), **heard.by("outer", *words))
+
+
+def test_three_nested_boxes_hear_from_the_inner_to_the_outer_with_one_target():
+    seen = []
+    def hear(event):
+        seen.append((event.current_target.key, event.target.key))
+
+    with showing(lambda: place(0, 0, 90, 90, place(10, 10, 70, 70, place(10, 10, 50, 50, key="inner", on_click=hear),
+                                                   key="middle", on_click=hear), key="outer", on_click=hear)) as page:
+        page.click(30, 30)
+        page.advance()
+        assert seen == [("inner", "inner"), ("middle", "inner"), ("outer", "inner")]
+
+
+def test_an_event_stopped_in_the_middle_is_not_heard_by_the_outer_one(heard):
+    with showing(lambda: nested(heard, "on_click", stops=("on_click",))) as page:
+        page.click(30, 30)
+        page.advance()
+        assert heard == ["inner click", "middle click"]
+
+
+def test_what_lies_behind_hears_after_what_is_in_front_and_not_where_that_ends_the_event(heard):
+    for stops, after in (((), ["front click", "behind click"]), (("on_click",), ["front click"])):
+        with showing(lambda: place(0, 0, 50, 50, **heard.by("behind", "on_click")),
+                     lambda: place(0, 0, 50, 50, **heard.by("front", "on_click", stops=stops))) as page:
+            page.click(20, 20)
+            page.advance()
+            assert heard.taken() == after
+
+
+def test_a_holder_hears_once_for_each_thing_under_the_pointer_that_it_holds(heard):
+    with showing(lambda: place(0, 0, 90, 90, place(0, 0, 50, 50, **heard.by("one", "on_click")), place(0, 0, 50, 50),
+                               **heard.by("holder", "on_click"))) as page:
+        page.click(20, 20)
+        page.advance()
+        assert heard.taken() == ["holder click", "one click", "holder click"]
+        page.click(70, 70)
+        page.advance()
+        assert heard == ["holder click"]
+
+
+def test_a_press_on_one_and_a_release_on_another_is_a_click_of_what_holds_both_alone(heard):
+    with showing(lambda: place(0, 0, 200, 50, place(0, 0, 50, 50, **heard.by("one", "on_click")),
+                               place(60, 0, 50, 50, **heard.by("other", "on_click")), **heard.by("group", "on_click"))) as page:
+        page.pointer(20, 20, True)
+        page.advance()
+        page.pointer(80, 20, False)
+        page.advance()
+        assert heard == ["group click"]
+
+
+def test_the_second_button_is_heard_as_a_press_and_clicks_nothing(heard):
+    buttons = []
+    with showing(lambda: place(0, 0, 50, 50, on_pointer_down=lambda event: buttons.append(event.button),
+                               **heard.by("a", "on_click"))) as page:
+        page.click(20, 20, button=2)
+        page.advance()
+        assert buttons == [2] and heard == []
+
+
+def test_a_double_click_is_two_soon_after_each_other_at_one_place(heard):
+    with showing(lambda: place(0, 0, 90, 90, **heard.by("a", "on_click", "on_double_click"))) as page:
+        page.click(20, 20)
+        page.advance()
+        page.click(21, 20)
+        page.advance()
+        assert heard.taken() == ["a click", "a click", "a double_click"]
+        page.click(20, 20)
+        page.advance(seconds=1)
+        page.click(20, 20)
+        page.advance()
+        assert heard.taken() == ["a click", "a click"]
+        page.advance(seconds=1)
+        page.click(20, 20)
+        page.click(60, 20)
+        page.advance()
+        assert heard == ["a click", "a click"]
+
+
+def test_the_wheel_is_heard_where_the_pointer_is():
+    seen = []
+    with showing(lambda: place(0, 0, 50, 50, on_wheel=seen.append), lambda: place(60, 0, 50, 50, on_wheel=seen.append)) as page:
+        page.pointer(20, 20)
+        page.wheel(delta_y=12)
+        page.wheel(3, -4)
+        page.advance()
+        assert [type(event) for event in seen] == [WheelEvent] * 2
+        assert [(event.delta_x, event.delta_y, event.x) for event in seen] == [(0, 12, 20), (3, -4, 20)]
+
+
+def test_every_thing_that_listens_hears_every_key_that_goes_down_once():
+    seen = []
+    hears = {"on_key_down": seen.append, "on_key_up": seen.append}
+    with showing(lambda: place(0, 0, 50, 50, key="a", **hears), lambda: place(60, 0, 50, 50, key="b", **hears)) as page:
+        page.key("Shift")
+        page.key("x")
+        page.key("x")
+        page.key("x", False)
+        page.advance()
+        assert all(isinstance(event, KeyEvent) for event in seen)
+        assert [(event.type, event.key, event.current_target.key, event.shift_key) for event in seen] == [
+            (word, key, thing, True) for word, key in (("key_down", "Shift"), ("key_down", "x"), ("key_up", "x"))
+            for thing in "ab"]
+
+
+# -- coming and leaving ----------------------------------------------------------------
+
+
+def test_what_is_come_over_hears_once_while_the_pointer_stays_and_once_when_it_leaves(heard):
+    with showing(lambda: nested(heard, *COMES)) as page:
+        for x in (30, 31, 32):
+            page.pointer(x, 30)
+            page.advance()
+        assert heard.taken() == ["outer pointer_enter", "middle pointer_enter", "inner pointer_enter"]
+        page.pointer(75, 75)
+        page.advance()
+        assert heard.taken() == ["inner pointer_leave"]
+        page.pointer(75, 75, inside=False)
+        page.advance()
+        assert heard == ["middle pointer_leave", "outer pointer_leave"]
+
+
+def test_leaving_is_told_before_coming_and_before_the_move_so_a_chosen_row_is_never_left_empty(heard):
+    chosen = signal(None)
+
+    def row(name, left):
+        return place(left, 0, 50, 50, on_pointer_enter=lambda: chosen.set(name), on_pointer_leave=lambda: chosen.set(None),
+                     on_pointer_move=lambda: heard.append(f"{name} {chosen()}"))
+
+    with showing(lambda: row("a", 0), lambda: row("b", 50)) as page:
+        for x, name in ((20, "a"), (70, "b"), (20, "a"), (200, None)):
+            page.pointer(x, 20)
+            page.advance()
+            assert chosen() == name
+        assert heard == ["a a", "b b", "a a"]
+
+
+def test_a_stop_ends_neither_a_coming_nor_a_leaving(heard):
+    with showing(lambda: nested(heard, *COMES, stops=COMES)) as page:
+        page.pointer(30, 30)
+        page.advance()
+        page.pointer(300, 30)
+        page.advance()
+        assert len(heard) == 6
+
+
+def test_a_thing_moved_under_a_resting_pointer_hears_one_coming(heard):
+    def moving():
+        thing = place(100, 0, 50, 50, **heard.by("a", *COMES))
+
+        @use_frame
+        def move(frame):
+            thing.translate_x = -100 if 0.1 < frame.time < 0.5 else 0
+
+        return thing
+
+    with showing(moving) as page:
+        page.pointer(20, 20)
+        page.advance()
+        assert heard == []
+        page.advance(seconds=0.3)
+        assert heard == ["a pointer_enter"]
+        page.advance(seconds=0.5)
+        assert heard == ["a pointer_enter", "a pointer_leave"]
+
+
+def test_a_press_that_comes_with_no_move_finds_the_pointer_over_the_thing_first(heard):
+    with showing(lambda: place(0, 0, 50, 50, **heard.by("a", "on_pointer_enter", *WORDS))) as page:
+        page.pointer(20, 20, True)
+        page.advance()
+        assert heard == ["a pointer_enter", "a pointer_down"]
+
+
+# -- what goes ------------------------------------------------------------------------
+
+
+def test_a_handler_that_removes_its_own_thing_leaves_nothing_pressed_or_kept(heard):
+    shows = signal(True)
+
+    def take(event):
+        event.set_pointer_capture()
+        shows.set(False)
+
+    with showing(lambda: place(0, 0, 90, 90, when(shows, lambda: place(0, 0, 50, 50, on_pointer_down=take,
+                                                                       **heard.by("gone", "on_pointer_up", "on_pointer_leave",
+                                                                                  "on_click"))),
+                               **heard.by("holder", *WORDS))) as page:
+        page.pointer(20, 20, True)
+        page.advance()
+        assert heard.taken() == ["holder pointer_down"]
+        page.pointer(20, 20, False)
+        page.advance()
+        assert heard == ["holder pointer_up", "holder click"]
+
+
+def test_what_is_there_once_a_row_is_gone_hears_the_next_move_and_the_gone_one_nothing(heard):
+    items = signal(["a", "b"])
+
+    def row(name):
+        return box(width=50, height=50, **heard.by(name, "on_pointer_move", *COMES))
+
+    with showing(lambda: box(each(items, row))) as page:
+        page.pointer(20, 20)
+        page.advance()
+        assert heard.taken() == ["a pointer_enter", "a pointer_move"]
+        items.set(["b"])
+        page.advance()
+        page.pointer(21, 20)
+        page.advance()
+        assert heard == ["b pointer_enter", "b pointer_move"]
+
+
+def test_a_second_press_in_a_frame_meets_what_the_first_one_left(heard):
+    shows = signal(True)
+    with showing(lambda: place(0, 0, 50, 50, **heard.by("below", "on_click")),
+                 lambda: when(shows, lambda: place(0, 0, 50, 50, on_click=lambda event: (event.stop_propagation(),
+                                                                                         shows.set(False))))) as page:
+        page.click(20, 20)
+        page.click(20, 20)
+        page.advance()
+        assert heard == ["below click"]
+
+
+# -- a sketch that is a class ------------------------------------------------------------
+
+
+def test_a_sketch_that_is_a_class_goes_on_asking_its_tree_and_its_pointer():
+    found = []
+
+    @sketch(size=(100, 100))
+    class Asks:
+        def update(self):
+            if self.context.pointer.just_pressed:
+                found.append(self.context.tree.hit_test(self.context.pointer.x, self.context.pointer.y).key)
+
+        def draw(self):
+            return box(box(key="cap", width=50, height=50))
+
+    with mount(Asks) as page:
+        page.wheel(0, 3)
+        page.click(20, 20)
+        page.click(20, 20, button=2)
+        page.advance()
+        assert found == ["cap"]
+
+
+# -- what a test clicks -------------------------------------------------------------------
+
+
+def test_a_click_on_a_thing_that_is_not_met_in_its_middle_is_refused(heard):
+    with showing(lambda: place(0, 0, 50, 50, place(100, 0, 50, 50, key="cut"), overflow="hidden"),
+                 lambda: place(200, 0, 50, 50, key="there", **heard.by("there", "on_click"))) as page:
+        with pytest.raises(LookupError, match="is not where the pointer meets it: .* is met there"):
+            page.click(page.find(key="cut"))
+        page.click(page.find(key="there"))
+        page.advance()
+        assert heard == ["there click"]
+        with pytest.raises(TypeError, match="takes a thing that find"):
+            page.click("there")
+        with pytest.raises(TypeError, match="'button' is 0"):
+            page.click(1, 1, button="left")
+
+
+def test_a_row_a_handler_brings_is_pressed_in_the_same_frame_and_begins_before_the_picture(heard):
+    shows = signal(False)
+
+    def dialog():
+        @use_frame
+        def begin(frame):
+            heard.append(f"frame {frame.delta}")
+
+        return place(0, 0, 50, 50, **heard.by("dialog", "on_click"))
+
+    with showing(lambda: place(0, 0, 90, 90, on_click=lambda: shows.set(True)), lambda: when(shows, dialog)) as page:
+        page.click(20, 20)
+        page.click(20, 20)
+        page.advance()
+        assert heard == ["dialog click", "frame 0.0"]
+
+
+def test_a_thing_on_its_way_out_hears_no_more_and_keeps_nothing(heard):
+    shows = signal(True)
+
+    def fades():
+        return place(0, 0, 50, 50, transition="opacity 1s", ending_style={"opacity": 0}, key="fades",
+                     **heard.by("fades", "on_pointer_move", "on_pointer_leave", "on_click"))
+
+    with showing(lambda: when(shows, fades)) as page:
+        page.pointer(20, 20, True)
+        page.advance()
+        assert heard.taken() == ["fades pointer_move"]
+        shows.set(False)
+        page.advance(2)
+        assert page.leaving()
+        page.pointer(22, 20, False)
+        page.advance()
+        assert heard == []
