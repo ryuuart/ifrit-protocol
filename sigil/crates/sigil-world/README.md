@@ -671,6 +671,19 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   and finds nothing nearer past the edge of the frame, whose last points it reads.
   A test should assert that a red sheet before a rough ball leaves no pixel of
   the ball redder than it is green by more than one does before a clear one.
+- Rough glass shows a woven grain where what is behind it has a strong contrast.
+  Bevy reads the frame at sixteen places round the one a pixel sees, turned by an
+  amount that differs from pixel to pixel in a fixed pattern, and leaves it to the
+  frames after to even that out, which one drawn once has not. Its quality `Ultra`
+  reads twice as many and leaves the weave fainter, not gone. `Samples::Sixteen` thins it. It was
+  meant to be a smooth blur. A test should assert that a rough pane before a board
+  half black and half white shows, down each column, one brightness.
+- What a thick body of clear glass magnifies is the frame as it was drawn, one
+  colour a pixel, so small type seen large in a ball is soft and an edge in it is
+  ragged. `Samples::Sixteen` has it read a frame twice as fine each way. It was
+  meant to be as sharp as what stands beside the ball. A test should assert that a
+  leaning edge seen three times as large through a ball is no wider than one seen
+  without it.
 - Over a see-through background, with no panorama shown, what stands before glass is in what is seen
   through it, where the view is bent or blurred. It was meant to be left out, as
   it is before a background that covers. A test should assert of a scene with a
