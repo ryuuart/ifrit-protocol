@@ -197,6 +197,29 @@ def test_the_example_of_the_module_holds():
     exec(textwrap.dedent(example), {"counter": counter})
 
 
+def test_a_sketch_loaded_in_each_mount_begins_anew_and_one_loaded_once_goes_on_with_the_top_of_its_file(tmp_path):
+    file = tmp_path / "counts.py"
+    file.write_text(textwrap.dedent("""
+        from sigil import sketch, use_frame
+        from sigil.elements import box, text
+        from sigil.signals import signal
+
+        count = signal(0)
+
+        @sketch(size=(100, 50), fps=10)
+        def page():
+            use_frame(lambda frame: count.set(count.peek() + 1))
+            return box(text(count, " frames"))
+    """))
+    shared, shown = sigil.load(file), []
+    for load in (lambda: sigil.load(file), lambda: shared):
+        for _ in range(2):
+            with mount(load()) as page:
+                page.advance(2)
+                shown.append(page.words())
+    assert shown == ["3 frames", "3 frames", "3 frames", "6 frames"]
+
+
 # -- the end ----------------------------------------------------------------------------------
 
 

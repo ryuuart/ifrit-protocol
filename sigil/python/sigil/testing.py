@@ -441,7 +441,9 @@ def mount(component: Callable[[], Any] | type | Sketch, /, *, size: tuple[float,
     A sketch read from its file is mounted too,
     ``mount(sigil.load("sketches/clock.py"))``, and so is a class under
     :func:`~sigil.sketch`, in which what is found is measured and not
-    assigned to.
+    assigned to. What stands at the top of a file, such as a signal there, is
+    made as the file is read: load the sketch in each ``mount``, or one that
+    is mounted again goes on with what was left there.
 
     ``size`` is the width and the height of the frame, ``fps`` how many
     frames a second has and ``pixel_ratio`` how many pixels a unit has: each

@@ -5755,6 +5755,11 @@ there, `mount(lambda: dial(level))`, and so is one that answers a body,
 `mount(sigil.load("sketches/clock.py"))`, and a class under `@sketch` is mounted
 as it is. `size=`, `fps=` and `pixel_ratio=` stand in place of the sketch's own.
 
+Load a sketch in each `mount`. What stands at the top of a file, such as a signal
+beside the component, is made as the file is read and is not the component's to end.
+A sketch loaded once, in a variable or a fixture that tests share, goes on in the
+second test with what the first left there; one loaded again begins anew.
+
 | When | What runs |
 | --- | --- |
 | as the block begins | the body, once; the functions under `@use_frame`, with a `delta` of 0, but for those with a `time_step`, since no step has passed; the first picture, at 0 seconds |
