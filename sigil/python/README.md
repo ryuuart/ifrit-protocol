@@ -5971,6 +5971,12 @@ with what is published on the machine now.
   as each was. A test should assert that `first.render()` after `second` was
   painted is the picture it is before. Until then render a frame before asking for
   another.
+- A body, a light or a camera made at the top of the file is a value, and a scene
+  or a group in a sketch that is a function refuses it by printing all its
+  fields, with no word of what to write. It was meant to say so, as the other
+  refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
+  above the function, is refused with the advice to call `sphere` in the body.
+  `material(...)` made there is taken, and `instances(BALL, ...)` too.
 - A thing that a `transition` is moving is asked where it is as the last picture
   had it, though the clock has gone on: transitions are brought up after the
   functions under `@use_frame`. With `transition="translate 1s linear"` and
