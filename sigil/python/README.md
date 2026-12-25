@@ -181,8 +181,9 @@ def orbit():
   down or what a transition is on its way through. Where the layout put the
   thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
   all that was assigned before; a thing that stands nowhere has none, and in
-  the body none stands yet. A few are read as what their text says and not as
-  the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
+  the body none stands yet. It is the layout's box and holds no transform:
+  `dot.shape` and `dot.place`, below, are the words to use. A few are read as
+  what their text says and not as the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
   `border`, `outline` and one side's border as `(width, style, colour)`,
   `transition` with every part spelled out, and `text_decoration`, `text_emphasis`
   and `white_space` with the parts that say anything, `"underline red"`. While one
@@ -266,6 +267,86 @@ every whole step the clock has passed since the body ran, with that for
 host goes on showing the last. One is made all the same while something in it goes
 on by itself: a transition or an animation, a video that plays, a shader that
 reads `frame.time` or the picture before, a guest that sends one.
+
+**Where a thing is, and what it touches, is asked of the thing,** in a function
+under `@use_frame`. A sketch keeps no copy of a size or a place that the layout
+and the stylesheet settle:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, rule
+from sigil.signals import computed, signal
+
+SHEET = [rule(".piece", position="absolute", background="#111111"), rule(".touching", background="#e4002b")]
+
+@sketch(size=(640, 360))
+def meeting():
+    touching, over = signal(False), signal(False)
+    bar = box(classes=["piece", {"touching": touching}], left=80, top=160, width=220, height=24)
+    disc = box(classes=["piece", {"touching": touching}], left=420, top=120, width=90, height=90, border_radius=45,
+               opacity=computed(lambda: 0.6 if over() else 1))
+    page = box(bar, disc, stylesheet=SHEET, background="#f5f5f2")
+
+    @use_frame
+    def move(frame: Frame):
+        bar.rotate += 0.8 * frame.delta
+        disc.translate_x -= 60 * frame.delta
+        touching.set(bar.intersects(disc))
+        front = page.elements_from_point(frame.pointer.x, frame.pointer.y)[:1]
+        over.set(frame.pointer.inside and disc in front)
+
+    return page
+```
+
+- **`thing.shape`** is its outline as it is seen on the page, a `sigil.Path`:
+  the box with its corners rounded, or its `border_shape`, moved by its
+  transforms and by those of everything it is in. What a path answers it
+  answers: `shape.bounds()` is the upright box round it,
+  `shape.nearest(x, y)` the place on it nearest a point, and
+  `paths.intersect(one.shape, other.shape)` what two have in common.
+- **`thing.intersects(other)`** says whether the shapes of two things overlap.
+  Two that only share a side do not.
+- **`thing.contains_point(x, y)`** says whether a point of the page is in the
+  shape, whatever lies over it or cuts it off.
+- **`thing.elements_from_point(x, y)`** is the things in this one that are seen
+  at a point, the front one first and itself the last, as `z_index` and the order
+  of the children have them. What is cut off there by an `overflow` is not among
+  them, nor is one on its way out. No `key` is needed. A bare string is no thing
+  and is answered as the one it is in. The first of the list is what the pointer
+  is over.
+- **`thing.place`** is where the layout put it in what holds it, with no
+  transform: `x`, `y`, `width`, `height`, `padding`, `border`, and `inner`, the
+  room inside those two, a `Rectangle` counted from the corner of its box.
+- **`thing.to_local(x, y)`** is a point of the page counted from the corner of the
+  thing's box, back through every transform, and **`thing.to_global(x, y)`** is
+  the way there. So a thing dragged in a turned holder is put at
+  `holder.to_local(frame.pointer.x, frame.pointer.y)`, less the holder's border.
+- **`thing.parent`** is the thing that holds it, `None` for the outermost.
+
+**An answer is true of what was written before that line,** by assignment or to a
+signal, in the same function too. The functions of a frame run in the order given
+above, so what one asks holds what those before it moved, and not what those after
+it will. A row that a list or a condition brings is there from step 3 on. Asking
+after a write has the page laid out, if the write was of something the layout
+reads; a transform is none. So in a loop over many things write to all of them
+first, and then ask. In a frame in which nothing is asked nothing is worked out.
+
+**A thing that is not to be seen says no.** One that stands nowhere, as every one
+in the body does and one that a condition left out, one that is not displayed
+and one that a scale of 0 flattens contain no point and intersect nothing, so a
+loop asks them like any other; `parent` is `None` where a thing stands nowhere.
+Its `shape`, `place`, `to_local` and `to_global` are refused there, with where to
+ask. The `shape` of one that is not displayed is a path with nothing in it, and
+that of a flattened one covers nothing; `to_local` of a flattened one is refused,
+since no one point of it is there.
+
+`contains_point` and `elements_from_point` are named after the DOM's
+`isPointInFill` and `elementsFromPoint`, and `parent` after its `parentElement`.
+The rest goes beyond CSS and the DOM, whose `getBoundingClientRect` knows a turned
+element only by the upright box round it: a shape on the page is what a sketch
+that moves things needs, `intersects` is the word of three.js for it, and
+`to_local` and `to_global` are its `worldToLocal` and `localToWorld`, as React
+Three Fiber's sketches use them, where the page is the world.
 
 `sketches/collisions_function.py` is discs that bounce off one another, stepped
 so and moved by hand.
@@ -5711,6 +5792,14 @@ with what is published on the machine now.
   that `Live.step` answers `None` for the second frame of a body that returns
   `box(image(world))` of a still scene. Until then draw in a `canvas`, which
   knows what it read.
+- A thing that a `transition` is moving is asked where it is as the last picture
+  had it, though the clock has gone on: transitions are brought up after the
+  functions under `@use_frame`. With `transition="translate 1s linear"` and
+  `dot.translate_x = 100`, `dot.shape` asked in the next frames is one frame
+  behind what that frame shows. It was meant to be where this frame paints it. A
+  test should assert that `dot.shape.bounds()` in a function under `@use_frame`
+  is the box of the pixels of the very picture that follows. Until then move by
+  hand, by assignment, what has to be measured to the frame.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has

@@ -15,7 +15,8 @@ from math import sin
 from typing import Any, Unpack, assert_type
 
 import sigil
-from sigil import Context, Frame, Graphics, on_cleanup, sketch, use_frame, use_time
+from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame, use_time
+from sigil.arrange import Rectangle
 from sigil.elements import Element, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
@@ -105,6 +106,16 @@ def moving() -> Element:
         dot.width = level
         dot.repaint()
         assert_type(dot.bounds, tuple[float, float, float, float])
+        assert_type(dot.shape, Path)
+        assert_type(dot.place.width, float)
+        assert_type(dot.place.inner, Rectangle)
+        assert_type(dot.parent, Element | None)
+        assert_type(dot.to_local(1, 2), tuple[float, float])
+        assert_type(dot.to_global(1, 2), tuple[float, float])
+        assert_type(dot.contains_point(1, 2), bool)
+        assert_type(dot.intersects(dot), bool)
+        assert_type(dot.elements_from_point(1, 2), list[Element])
+        dot.intersects((0, 0, 1, 1))  # pyright: ignore[reportArgumentType]
         frame.time = 3  # pyright: ignore[reportAttributeAccessIssue]
         frame.tine  # pyright: ignore[reportAttributeAccessIssue]
 

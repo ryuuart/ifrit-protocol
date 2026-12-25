@@ -130,7 +130,10 @@ def server(tmp_path_factory):
 
 
 @pytest.mark.parametrize("line, among", [
-    ("card.|", ["width", "background", "translate_x", "opacity", "content", "classes", "bounds", "repaint"]),
+    ("card.|", ["width", "background", "translate_x", "opacity", "content", "classes", "bounds", "repaint",
+                "shape", "place", "parent", "to_local", "to_global", "contains_point", "intersects", "elements_from_point"]),
+    ("card.place.|", ["x", "y", "width", "height", "padding", "border", "inner"]),
+    ("card.shape.|", ["bounds", "contains", "nearest", "transformed"]),
     ("card.trans|", ["translate_x", "translate_y", "transition", "transform_origin"]),
     ("box(|)", ["width=", "background=", "opacity=", "classes=", "key=", "paint=", "stylesheet=", "layout="]),
     ("box(back|)", ["background=", "backdrop_filter="]),
@@ -182,6 +185,10 @@ def test_an_editor_marks_a_keyword_that_is_no_declaration(server, line):
     ("card.position = 'absolut'", "'absolut'", "reportAttributeAccessIssue"),
     ("card.classes = 3", "3", "reportAttributeAccessIssue"),
     ("card.bounds = 3", "3", "reportAttributeAccessIssue"),
+    ("card.shape = 3", "3", "reportAttributeAccessIssue"),
+    ("card.place = 3", "3", "reportAttributeAccessIssue"),
+    ("card.parent = card", "card", "reportAttributeAccessIssue"),
+    ("card.intersects(3)", "3", "reportArgumentType"),
     ("card.kind = card.kind", "card.kind", "reportAttributeAccessIssue"),
     ("card.children = ()", "()", "reportAttributeAccessIssue"),
     ("card.key = 'one'", "'one'", "reportAttributeAccessIssue"),

@@ -11,6 +11,7 @@ from typing import Any, Callable, Mapping, NamedTuple, Protocol
 
 from sigil import _native
 from sigil import text as typesetting
+from sigil.arrange import Rectangle
 from sigil.draw import Graphics
 from sigil.geometry import IDENTITY, Transform
 from . import clean
@@ -47,6 +48,14 @@ class Place(NamedTuple):
     padding: tuple[float, float, float, float] = _NO_EDGES
     border: tuple[float, float, float, float] = _NO_EDGES
     z_index: float = 0.0
+
+    @property
+    def inner(self) -> Rectangle:
+        """The room inside the border and the padding, counted from the box's own corner."""
+        (pad_top, pad_right, pad_bottom, pad_left), (top, right, bottom, left) = self.padding, self.border
+        return Rectangle(left + pad_left, top + pad_top,
+                         max(0.0, self.width - left - pad_left - right - pad_right),
+                         max(0.0, self.height - top - pad_top - bottom - pad_bottom))
 
 
 class _Element(Protocol):
@@ -270,11 +279,8 @@ class Placed:
         """
         if self._released:
             _refuse_released("inner")
-        _, _, width, height = self.bounds
-        (pad_top, pad_right, pad_bottom, pad_left), (top, right, bottom, left) = self.place.padding, self.place.border
-        return (left + pad_left, top + pad_top,
-                max(0.0, width - left - pad_left - right - pad_right),
-                max(0.0, height - top - pad_top - bottom - pad_bottom))
+        self._tree.lay_out()
+        return self.place.inner
 
     @property
     def outline(self) -> _native.Path:

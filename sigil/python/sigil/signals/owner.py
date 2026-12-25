@@ -169,10 +169,12 @@ class Work:
     :mod:`sigil.signals.rows` keeps them. ``warned`` has each line that was
     warned of, by its file, so that the many rows of one component say it
     once. ``begin`` is called with each row as it is made, once its body has
-    run, or is ``None``.
+    run, or is ``None``. ``stand`` has each element that a signal written
+    since brought or took be mounted or let go, for one to be asked where it
+    is, or is ``None`` where nothing is mounted for the sketch.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned", "begin")
+    __slots__ = ("turn", "calls", "told", "leaving", "warned", "begin", "stand")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -181,6 +183,7 @@ class Work:
         self.leaving: dict[Any, None] = {}
         self.warned: set[tuple[str, int]] = set()
         self.begin: Callable[[Any], object] | None = None
+        self.stand: Callable[[], object] | None = None
 
 
 class Owner:

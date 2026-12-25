@@ -21,18 +21,20 @@ from functools import partial
 from types import FunctionType, MethodType
 from typing import Any
 
+from sigil import _native
 from sigil import color as colors
 from sigil import io
 from sigil import text as typesetting
+from sigil._checked import numbers
 from sigil.signals import owner as owners
-from . import border, covering, element as elements, flowing, following, shorthand, style, stylesheet, transition, variable
+from . import border, covering, element as elements, flowing, following, measuring, shorthand, style, stylesheet, transition, variable
 from .clean import same
 from .element import Element
 from .held import held
 from .initial import initial
 from .kind import IMAGE, TEXT, Kind
 from .layout import LAYOUT, BoxLayout, length
-from .placed import Placed
+from .placed import Place, Placed
 from .selector import classes as class_names
 from .span import Span
 
@@ -44,8 +46,13 @@ _READ = frozenset({"kind", "children", "key", "options", "painters"})
 _GIVEN = frozenset({"classes", "stylesheet", "content"})
 # What a thing answers and does not take.
 _ANSWERED = {"bounds": "it is where the layout put it: assign what the layout reads, such as width and left",
+             "place": "it is where the layout put it: assign what the layout reads, such as width and left",
+             "shape": "it is the outline it is seen with, to be read: what gives it another is border_shape",
+             "parent": "it is what holds it, to be read: a thing stands where the body put it",
              **dict.fromkeys(("settings", "own", "inherited", "declared"),
                              "it is all that is stated, to be read: assign each declaration by its name")}
+# What is worked out of where it stands when it is asked.
+_MEASURED = frozenset({"bounds", "shape", "place", "parent"})
 # The declarations of which another may say something too: the names of several sides, those of each, and those that
 # state several.
 _JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
@@ -67,7 +74,8 @@ class Thing(Element):
     Reading one gives what was written, or CSS's initial value where nothing
     was: an opacity nobody wrote is 1. It never gives what a rule states,
     what is handed down, what a transition is on its way through or what the
-    layout made of it; where the thing is on the frame is :attr:`bounds`.
+    layout made of it. Where the thing is, and what it touches, it is asked
+    by :attr:`shape`, :attr:`place` and what is beside them.
     ``None`` takes a declaration back. A few are read as what the text of
     them says: ``classes`` as a frozenset of names, ``stylesheet`` as a
     :class:`~sigil.elements.Stylesheet`, ``border``, ``outline`` and one
@@ -105,6 +113,10 @@ class Thing(Element):
         # The slots of an element are empty in a thing, so what it states is looked for here.
         if name in _READ:
             return getattr(self._element, name)
+        if name in _MEASURED:
+            # An AttributeError was raised as it was worked out, by a function of the author's: it is raised again here,
+            # where it is not taken to say that there is no such attribute.
+            return getattr(Thing, name).fget(self)
         if name[0] == "_":
             if name in Thing.__slots__ or name[:2] == "__":
                 raise AttributeError(f"'Thing' has no attribute '{name}'")
@@ -146,20 +158,142 @@ class Thing(Element):
                 return _side(declared[every], sides.index(name), len(sides))
         return _ABSENT
 
+    # -- where it is ------------------------------------------------------------
+
     @property
     def bounds(self) -> tuple[float, float, float, float]:
         """``(x, y, width, height)`` of the thing on the frame, border included, where the layout puts it now.
 
         What was assigned before is in it, and a transform moves it no more
-        than it moves the layout. A thing that stands nowhere has
-        none, and asking for them is refused: in the body nothing stands yet,
-        so it is a frame function that asks.
+        than it moves the layout: :attr:`shape` is where the thing is seen,
+        and :attr:`place` where it is in what holds it. A thing that stands
+        nowhere has none, and asking for them is refused: in the body nothing
+        stands yet, so it is a frame function that asks.
         """
-        if self._placed is None:
-            raise ValueError(f"'bounds' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
+        return self._where("bounds").bounds
+
+    @property
+    def shape(self) -> _native.Path:
+        """The thing's outline as it is seen on the page, as a :class:`sigil.Path`.
+
+        It is the box with its corners rounded, or the ``border_shape``, moved
+        by every transform of the thing and of what it is in, so two shapes
+        may be laid over each other, one asked what is nearest to a point,
+        and one given to a :class:`~sigil.text.Flow` to run round::
+
+            across = paths.intersect(one.shape, other.shape).bounds()[2]
+
+        It holds every assignment and every signal set before that line. What
+        an ``overflow`` round it cuts off is in it. One that is not displayed
+        has a path with nothing in it, one that a scale of 0 flattens has a
+        path that covers nothing, and one that stands nowhere is refused.
+        """
+        return measuring.shape(self._where("shape"))
+
+    @property
+    def place(self) -> Place:
+        """Where the layout put the thing in what holds it: ``x``, ``y``, ``width``, ``height``, ``padding`` and ``border``.
+
+        No transform is in it, its own or another. ``place.inner`` is the
+        room inside border and padding, counted from the corner of its box.
+        It holds every assignment and every signal set before that line. Of a
+        thing that stands nowhere it is refused.
+        """
+        return self._where("place").place
+
+    @property
+    def parent(self) -> Element | None:
+        """The thing it stands in, or ``None`` for the outermost and for one that stands nowhere."""
+        placed = self._standing()
+        while placed is not None:
+            placed = placed.parent
+            if placed is not None and placed._thing is not None:
+                return placed._thing
+        return None
+
+    def to_local(self, x: float, y: float) -> tuple[float, float]:
+        """The point ``(x, y)`` of the page as the thing has it, counted from the corner of its box.
+
+        It is taken back through every transform of the thing and of what it
+        is in, so what it answers may be assigned to ``left`` and ``top`` of
+        what the thing holds, less the border. A thing that a scale of 0
+        flattens has no one point there, and is refused.
+        """
+        numbers(x=x, y=y)
+        placed = self._where("to_local")
+        try:
+            return measuring.standing(placed).inverse().apply(x, y)
+        except ValueError:
+            flat = measuring.flattened(placed)
+            whose = ("its own transform" if flat is placed else "what it and those round it are scaled by"
+                     if flat is None else f"the transform of {flat.element!r} round it")
+            raise ValueError(f"'to_local' is asked of {self!r}, which {whose} flattens, as a scale of 0 does, so no one "
+                             "point of it lies there: ask contains_point, which answers False, or give it a scale "
+                             "other than 0") from None
+
+    def to_global(self, x: float, y: float) -> tuple[float, float]:
+        """Where the point ``(x, y)`` of the thing, counted from the corner of its box, is seen on the page."""
+        numbers(x=x, y=y)
+        return measuring.standing(self._where("to_global")).apply(x, y)
+
+    def contains_point(self, x: float, y: float) -> bool:
+        """Whether a point of the page, such as the pointer's, is in the thing's :attr:`shape`.
+
+        It asks of the thing alone, whatever lies over it or cuts it off:
+        :meth:`elements_from_point` is what asks for what is seen there. A
+        thing that stands nowhere, is not displayed or is flattened has no
+        point in it.
+        """
+        numbers(x=x, y=y)
+        placed = self._standing()
+        return placed is not None and measuring.contains(placed, x, y)
+
+    def intersects(self, other: Element) -> bool:
+        """Whether the :attr:`shape` of the thing and that of another overlap.
+
+        Two that only share a side do not. A thing that stands nowhere, is
+        not displayed or is flattened overlaps nothing, so a loop over all
+        pairs asks it like any other. How far two overlap is
+        ``paths.intersect(one.shape, other.shape).bounds()``.
+        """
+        if other.__class__ is not Thing:
+            raise TypeError(f"intersects() takes another thing that the body made, not {other!r}: whether a path meets it "
+                            "is paths.intersect(thing.shape, path).area() > 0")
+        # Asked last, it is known to stand there still once all that was written is brought up.
+        beside, placed = other._standing(), self._standing()
+        return placed is not None and beside is not None and measuring.touch(placed, beside)
+
+    def elements_from_point(self, x: float, y: float) -> list[Element]:
+        """The things in this one, itself among them, that are seen at a point of the page: the front one first.
+
+        A thing comes after all it holds, so this one is the last, where the
+        point is in it. Each is asked by its :attr:`shape`. Passed over are
+        those that are not displayed, are flattened, are on their way out, or
+        are cut off there by what they are in. A text given as a bare string
+        is no thing, and is answered as the thing it is in.
+        """
+        numbers(x=x, y=y)
+        placed = self._standing()
+        return [] if placed is None else measuring.from_point(placed, x, y)
+
+    def _standing(self) -> Placed | None:
+        """Where it is mounted, laid out with all that was written until now, or ``None`` where it stands nowhere."""
+        if self._placed is None and owners._place is owners.FRAME and owners._owner.work.stand is not None:
+            # A signal written in this function may be what brings it.
+            owners._owner.work.stand()
+        if self._placed is not None:
+            # What it is brought up to may take it away.
+            self._placed._tree.lay_out()
+        return self._placed
+
+    def _where(self, name: str) -> Placed:
+        """Where it stands, for ``name`` to be worked out of it, or a refusal where that is nowhere."""
+        placed = self._standing()
+        if placed is None:
+            raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
                              "function under @use_frame")
-        return self._placed.bounds
+        return placed
 
     # -- changing ---------------------------------------------------------------
 

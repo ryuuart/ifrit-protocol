@@ -41,6 +41,7 @@ class Component:
         self._time = Signal(0.0)
         #: What the body made, and what it gave to be called later.
         self.owner = owners.Owner(function.__name__, self._time)
+        self.owner.work.stand = self._stand
         #: What hands on the values of a version before, where there was one, once the body has run.
         self.handing: Handing | None = None
         # What the body returned, once it has.
@@ -88,11 +89,15 @@ class Component:
         rows.bring_up(self.owner.work, self._begin)
 
     def _begin(self) -> None:
-        """Has the rows just made stand in the tree, where their bounds may be asked, and calls what they gave to be called."""
-        described = self.context._described()
-        if described is not None:
-            described._catch_up_children()
+        """Has the rows just made stand in the tree, where they may be asked where they are, and calls what they gave to be called."""
+        self._stand()
         frame.call(self.owner.work, self.context)
+
+    def _stand(self) -> None:
+        """Has every element there is to be stand in the tree, and what is not to be let go, but in the middle of its work."""
+        described = self.context._described()
+        if described is not None and described._busy is None:
+            described._catch_up_children()
 
     def let_go(self) -> None:
         """Ends each row that has left the picture."""
