@@ -3,8 +3,9 @@
 One star stands in three wells, its corners sharp, rounded and bevelled, on
 the circle its points lie on and with its width and height drawn beside it.
 Under it one level swings, and every piece that shows a value shows that
-one: as a figure over its last six seconds, along a rail, round a dial, in
-words. The body runs once, and each piece follows the signals it was given.
+one: as a figure, over its last six seconds, in bars, along a rail, round a
+dial, in words. The body runs once, and each piece follows the signals it was
+given.
 The words under a piece are read from its call, so the two never part. The
 one piece not here is the studio, a room for bodies: the sketch of solids
 stands in it.
@@ -18,7 +19,7 @@ from math import sin, tau
 from re import findall
 
 from sigil import Graphics, kit, shapes, sketch, use_time
-from sigil.elements import box, canvas, row, rule, text
+from sigil.elements import box, row, rule, text
 from sigil.signals import computed
 
 INK, RED, GREY, HAIR = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.rule
@@ -68,27 +69,12 @@ def level_at(time: float) -> float:
     return 0.5 + 0.4 * sin(tau * time / 6)
 
 
-def trace(time):
-    """The level over the six seconds up to now, with now at the right."""
-    def draw(pen: Graphics):
-        wide, high = pen.width - 7, pen.height - 1
-        pen.stroke(HAIR)
-        for share in (0, 0.5, 1):
-            pen.line(0, 0.5 + high * share, pen.width, 0.5 + high * share)
-        pen.no_fill()
-        pen.stroke(INK)
-        pen.stroke_width(1.5)
-        pen.polygon([(wide * step / 90, high * (1 - level_at(time() - 6 + step / 15))) for step in range(91)], closed=False)
-        pen.no_stroke()
-        pen.fill(RED)
-        pen.circle(wide, high * (1 - level_at(time())), 5)
-
-    return canvas(draw, height=50)
-
-
-def pieces(time, level, reading):
+def pieces(time, past, level, reading):
     """Every piece that shows a value or holds others, under what it does."""
     angle, moved = computed(lambda: tau * level()), computed(lambda: 30 * time())
+    rest, words = computed(lambda: 1 - level()), computed(lambda: f"{1 - level():.0%}")
+    seconds = computed(lambda: {f"\N{MINUS SIGN}{ago} s" if ago else "now": level_at(time() - ago) for ago in (4, 3, 2, 1, 0)})
+    marks = computed(lambda: [(RED if step == 35 else INK, level_at(time() - 6 + step / 6 + 1 / 6)) for step in range(36)])
     disc = kit.thumbnail(box(width=90, height=90, margin="auto", border_radius=45, background=RED), size=(200, 110), width=80, background=HAIR)
     return {
         ("Shows a value", "field"): [
@@ -97,6 +83,13 @@ def pieces(time, level, reading):
             ("Which way something points.", lambda: kit.dial(angle)),
             ("Where it stands among marks.", lambda: kit.timeline(MARKS, at=level)),
             ("Readings, each with its name.", lambda: kit.output({"level": reading, "period": "6 s"})),
+        ],
+        ("Shows many", "field"): [
+            ("A curve, and where it stands now.", lambda: kit.chart(level_at, at=time, x=past, y=(0, 1), y_ticks=2)),
+            ("A bar for each value.", lambda: kit.chart(seconds, mark="bar", marked="now", y=(0, 1), y_tick_format=".0%")),
+            ("Parts of one whole.", lambda: kit.meter((level, rest), "Level, and the rest", bar=(RED, INK))),
+            ("A mark for each of many.", lambda: kit.strip(marks)),
+            ("Numbers under one another.", lambda: kit.table([("level", reading), ("rest", words)], marked=0)),
         ],
         ("Runs, and lists", "field"): [
             ("How much is in view, and where.", lambda: kit.scrollbar(view=12, content=48, at=level, orientation="horizontal")),
@@ -124,23 +117,25 @@ def shown(piece, said: str, field: str):
         text(said, classes="caption"), gap=6)
 
 
-@sketch(size=(1200, 1312), capture_at=1.0)
+@sketch(size=(1200, 1541), capture_at=1.0)
 def kit_pieces():
     time = use_time()
     level = computed(lambda: level_at(time()))
     reading = computed(lambda: f"{level():.0%}")
+    past = computed(lambda: (time() - 6, time()))
     figures, measured = zip(*(specimen(index + 1, *star) for index, star in enumerate(STARS)))
     return kit.stage(
         kit.columns(
             kit.section("One star, three corners", kit.comparison(figures), code="kit.comparison(kit.figure(kit.well(draw), …), …)",
                         note="Its points lie on the red circle, of radius 1."),
-            kit.section("One level", kit.numeral(reading, caption="of the way, there and back in six seconds"), trace(time),
+            kit.section("One level", kit.numeral(reading, caption="of the way, there and back in six seconds"), kit.chart(
+                            level_at, at=time, x=past, y=(0, 1), x_ticks=(), y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=52),
                         kit.table(measured, heads=("Measured", "outline", "width", "height")),
                         code="kit.numeral(reading)", gap=14),
             spans=(8, 4)),
         kit.section("That level, and what holds it",
                     [box(kit.section(name, minor=True), kit.comparison(shown(piece, said, field) for said, piece in group), gap=8)
-                     for (name, field), group in pieces(time, level, reading).items()],
+                     for (name, field), group in pieces(time, past, level, reading).items()],
                     note="Each is a function of sigil.kit, given the signal once.", gap=16),
         title="The house's pieces",
         subtitle="A stage holds columns, the columns sections, a section a comparison, and that figures.",

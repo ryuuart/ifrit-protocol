@@ -510,7 +510,7 @@ world holds it and returns it.
 | `stock_shapes.py` | every stock shape of `sigil.shapes` over the call that made it |
 | `signals.py` | every easing and signal of `sigil.motion`, plotted |
 | `arrangements.py` | marks set round a ring, along a curve and in cells by `sigil.arrange` |
-| `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, each a well and an output |
+| `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, and one level in every piece that shows a value, a chart among them |
 | `generated_fills.py` | the stock fills of `sigil.fills` on swatches, on text and on a stroke |
 | `wires.py` | boxes joined by each kind of wire, wires through runs of stops, and curves through points |
 | `glyph_effects.py` | a line of text per effect of `sigil.glyphs`, each caught in mid-flight |
