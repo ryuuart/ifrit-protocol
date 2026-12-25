@@ -470,7 +470,7 @@ def layer(shown, *, opacity: float = 1.0, blend_mode: str = "normal", transform:
     is laid over something else as a layer of another stack.
     """
     if blend_mode not in BLEND_MODES:
-        raise ValueError(f"'{blend_mode}' is not a layer blend: use one of {', '.join(BLEND_MODES)}")
+        raise ValueError(f"{blend_mode!r} is not a layer blend: use one of {', '.join(BLEND_MODES)}")
     node = _node(shown)
     if blur is not None:
         node = node.blurred(number("blur", blur, "a blur of 0 or more", least=0.0))

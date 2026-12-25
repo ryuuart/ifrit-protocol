@@ -680,7 +680,7 @@ def _units(name: str, value: float | str, size: float | None) -> float:
         return float(value)
     read = lengths.read(name, value, relative=size is not None)
     if isinstance(read, str) and read.endswith("rem"):
-        raise ValueError(f"'{value}' is not a length for '{name}': a rem is times the size of a tree's root, and text "
+        raise ValueError(f"{value!r} is not a length for '{name}': a rem is times the size of a tree's root, and text "
                          f"set by itself is in no tree: write a number, or text such as '12px' or '1.5em'")
     return lengths.resolved(read, size, size)
 

@@ -392,7 +392,7 @@ def morphology(drawing: Drawing, operator: Literal["dilate", "erode"] = "erode",
     across and one down.
     """
     if operator not in ("dilate", "erode"):
-        raise ValueError(f"'{operator}' is not an operator of morphology: use dilate or erode")
+        raise ValueError(f"{operator!r} is not an operator of morphology: use dilate or erode")
     node = _node(drawing)
     for reach, toward in zip(_two("radius", radius), ((1.0, 0.0), (0.0, 1.0))):
         if reach > 0.0:

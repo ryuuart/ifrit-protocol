@@ -279,7 +279,7 @@ class ComposedFrame:
         """
         pixel_ratio = self.pixel_ratio if pixel_ratio is None else pixel_ratio
         if target not in ("auto", "cpu", "device", "live"):
-            raise ValueError(f"'{target}' is not a render target: use auto, cpu, device or live")
+            raise ValueError(f"{target!r} is not a render target: use auto, cpu, device or live")
         if target == "cpu" and self.needs_device:
             raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing, "
                              "a texture on the device or a world in it, which only a graphics device draws: "

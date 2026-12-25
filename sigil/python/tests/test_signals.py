@@ -15,7 +15,7 @@ from functools import partial
 
 import pytest
 
-from sigil import signals
+from sigil import Graphics, color, compositor, elements, fills, motion, signals, world
 from sigil.signals import Readable, Watcher, computed, signal, untrack
 
 
@@ -1598,6 +1598,22 @@ def test_untrack_takes_a_function_and_nothing_is_read_in_it_while_watchers_are_t
     watcher.read()
     with pytest.raises(RuntimeError, match="while watchers are being told"):
         count.set(4)
+
+
+# A signal where only a plain value goes
+
+
+@pytest.mark.parametrize("call", [
+    lambda given: elements.linear_gradient("red", "blue", spread_method=given),
+    lambda given: elements.radial_gradient("red", "blue", shape=given),
+    lambda given: elements.radial_gradient("red", "blue", size=given),
+    lambda given: color.mix("red", "blue", 0.5, given), lambda given: motion.steps(3, given),
+    lambda given: compositor.layer(Graphics(4, 4), blend_mode=given), lambda given: Graphics(4, 4).arc(0, 0, 1, 1, 0, 1, given),
+    lambda given: fills.turbulence(0.1, type=given),
+    lambda given: world.scene(world.cuboid(1, 1, 1), tonemap=given).content._lower()])
+def test_a_signal_where_only_one_of_some_words_goes_is_refused_by_what_it_is(call):
+    with pytest.raises((TypeError, ValueError), match=r"Signal\('any'\)"):
+        call(signal("any"))
 
 
 # A function where a value goes

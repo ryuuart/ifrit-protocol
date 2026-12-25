@@ -89,7 +89,7 @@ def wire(source: End, target: End, *, kind: Kind = "elbow", source_side: Side | 
     if kind == "elbow":
         return _rounded(_elbow(here, start, _out(leaves), there, end, _out(enters), clearance),
                         endless("corner_radius", corner_radius))
-    raise ValueError(f"'{kind}' is not a kind of wire: use elbow, curve, straight or arc")
+    raise ValueError(f"{kind!r} is not a kind of wire: use elbow, curve, straight or arc")
 
 
 def through(stops: Iterable[Point | End], *, kind: Literal["straight", "octilinear"] = "straight",
@@ -105,7 +105,7 @@ def through(stops: Iterable[Point | End], *, kind: Literal["straight", "octiline
     between two straight runs is rounded by ``corner_radius``.
     """
     if kind not in ("straight", "octilinear"):
-        raise ValueError(f"'{kind}' is not a kind of run through stops: use straight or octilinear")
+        raise ValueError(f"{kind!r} is not a kind of run through stops: use straight or octilinear")
     corner_radius = endless("corner_radius", corner_radius)
     places = [_stop(stop) for stop in stops]
     made = Path()
@@ -197,7 +197,7 @@ def _edges(name: str, rectangle: Any, gap: float) -> Edges:
 
 def _out(side: str) -> Point:
     if side not in OUT:
-        raise ValueError(f"'{side}' is not a side: use {', '.join(OUT)}")
+        raise ValueError(f"{side!r} is not a side: use {', '.join(OUT)}")
     return OUT[side]
 
 

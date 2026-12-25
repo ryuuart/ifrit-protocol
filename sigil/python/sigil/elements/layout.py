@@ -524,7 +524,7 @@ class BoxLayout(Layout):
                 if not math.isfinite(float(value)):
                     raise ValueError
             except ValueError:
-                raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: '{value}' is not a value of "
+                raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: {value!r} is not a value of "
                                  f"'z-index': write a number") from None
         elif not (name in _LENGTHS and _PIXELS.fullmatch(value)):
             try:

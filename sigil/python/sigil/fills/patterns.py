@@ -487,7 +487,7 @@ def turbulence(*stops: Stop, type: Literal["turbulence", "fractalNoise"] = "turb
     where it began at every whole number.
     """
     if type not in ("turbulence", "fractalNoise"):
-        raise ValueError(f"'{type}' is not a type of turbulence: use turbulence or fractalNoise")
+        raise ValueError(f"{type!r} is not a type of turbulence: use turbulence or fractalNoise")
     num_octaves = read_count("num_octaves", num_octaves, least=1, most=OCTAVES)
     numbers(evolution=evolution)
     across, down = base_frequency if isinstance(base_frequency, (tuple, list)) else (base_frequency, base_frequency)

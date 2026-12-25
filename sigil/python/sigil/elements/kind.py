@@ -676,7 +676,7 @@ class _Image(Kind):
         or a share: that much of the source stands at that much of the room.
         """
         if fit not in FITS:
-            raise ValueError(f"'{fit}' is not a way an image fits its box: use {', '.join(FITS)}")
+            raise ValueError(f"{fit!r} is not a way an image fits its box: use {', '.join(FITS)}")
         x, y, width, height = room
         natural_width, natural_height = natural
         if fit == "fill" or natural_width <= 0 or natural_height <= 0:

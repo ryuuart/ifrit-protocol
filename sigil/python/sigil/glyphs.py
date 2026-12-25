@@ -155,7 +155,7 @@ class Piece:
         and its neighbours take is what the text was set with.
         """
         if paint_order not in ("normal", "fill", "stroke"):
-            raise ValueError(f"'{paint_order}' is not what a piece paints first: use normal, fill or stroke")
+            raise ValueError(f"{paint_order!r} is not what a piece paints first: use normal, fill or stroke")
         strokes = _strokes(stroke)
         opacity = motion.clamp(move.opacity)
         if opacity == 0.0:
@@ -298,7 +298,7 @@ def split(layout: TextLayout, by: Literal["characters", "words", "lines"] = "cha
     space is in no piece and takes no index.
     """
     if by not in _TOGETHER:
-        raise ValueError(f"'{by}' is not what a text splits by: use characters, words or lines")
+        raise ValueError(f"{by!r} is not what a text splits by: use characters, words or lines")
     together: dict[tuple[int, ...], list[Glyph]] = {}
     for glyph in layout.glyphs:
         if not layout.text[glyph.character:glyph.character + 1].isspace():

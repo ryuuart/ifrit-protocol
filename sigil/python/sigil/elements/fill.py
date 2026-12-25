@@ -86,7 +86,7 @@ def _toward(value) -> float | str | None:
             return _SIDES[sides[0]]
         if len(sides) == 2 and frozenset(sides) in _CORNERS:
             return _CORNERS[frozenset(sides)]
-        raise ValueError(f"'{value}' is not a direction: write 'to' and a side or a corner, such as 'to top right'")
+        raise ValueError(f"{value!r} is not a direction: write 'to' and a side or a corner, such as 'to top right'")
     if angles._is_angle(text):
         return angles.read("linear_gradient", text)
     return None
@@ -223,7 +223,7 @@ def linear_gradient(*parts, spread_method: str = "pad") -> LinearGradient:
 
 def _spread(value: str) -> str:
     if value not in SPREADS:
-        raise ValueError(f"'{value}' is not a spread_method: use {', '.join(SPREADS)}")
+        raise ValueError(f"{value!r} is not a spread_method: use {', '.join(SPREADS)}")
     return value
 
 
@@ -239,9 +239,9 @@ def radial_gradient(*stops, at="center", shape: str = "ellipse", size: str = "fa
     :func:`linear_gradient` takes it.
     """
     if shape not in SHAPES:
-        raise ValueError(f"'{shape}' is not a shape of a radial fill: use {' or '.join(SHAPES)}")
+        raise ValueError(f"{shape!r} is not a shape of a radial fill: use {' or '.join(SHAPES)}")
     if size not in SIZES:
-        raise ValueError(f"'{size}' is not how far a radial fill reaches: use {', '.join(SIZES)}")
+        raise ValueError(f"{size!r} is not how far a radial fill reaches: use {', '.join(SIZES)}")
     return RadialGradient(_stops(stops, inked=True), _point(at), shape, size, _spread(spread_method))
 
 

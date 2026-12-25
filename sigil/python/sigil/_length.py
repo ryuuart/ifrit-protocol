@@ -147,11 +147,11 @@ def read(name: str, value, *, relative: bool = True) -> float | str:
     text = value.strip()
     found = _LENGTH.fullmatch(text)
     if found is None:
-        raise ValueError(f"'{value}' is not a length for '{name}': write {_EXAMPLES}")
+        raise ValueError(f"{value!r} is not a length for '{name}': write {_EXAMPLES}")
     amount, unit = float(found[1]), found[2]
     if unit in _RELATIVE:
         if not relative:
-            raise ValueError(f"'{value}' is not a length for '{name}': an em or a rem is times the size of type, "
+            raise ValueError(f"{value!r} is not a length for '{name}': an em or a rem is times the size of type, "
                              f"and '{name}' is read where there is none: write a number, or text such as '12px' "
                              f"or '12pt'")
         ranged(name, amount, "a length", value)
