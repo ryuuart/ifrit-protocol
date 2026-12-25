@@ -551,10 +551,9 @@ def test_a_sketch_runs_on_another_thread_than_the_one_that_imported_the_package(
                 shown.append(page.find("4 frames") is not None)
         except Exception as error:
             raised.append(str(error))
-        # What the extension made is let go of on the thread that it was made on.
-        gc.collect()
 
-    running = threading.Thread(target=run)
+    # What the extension made is let go of on the thread that it was made on.
+    running = threading.Thread(target=lambda: (run(), gc.collect()))
     running.start()
     running.join()
     assert raised == [] and shown == [True]

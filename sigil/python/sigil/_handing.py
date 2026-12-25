@@ -195,18 +195,18 @@ class Handing:
             owner = None if before is None else before.owner
         calls = self._calls(opened.calls, False)
         waiting = [each for each in self._outermost.work.feeds if each not in self._feeds]
-        at_the_place = [self._calls(each.calls, True) == calls for each in waiting]
+        # Where no values are handed on, no list of rows is known for the one it was, so any component will do.
+        own = [each for each in waiting if each.owner is owner or not self.hands_values]
+        there = [each for each in own if self._calls(each.calls, True) == calls]
         if isinstance(opened.address, str):
-            among = [(each.owner is not owner, not is_there, place) for place, (each, is_there) in enumerate(zip(waiting, at_the_place))
-                     if each.address == opened.address]
-            found = waiting[min(among)[2]] if among and (len(among) == 1 or not self.hands_values or not min(among)[0]) else None
+            own, there, waiting = ([each for each in some if each.address == opened.address] for some in (own, there, waiting))
+            found = [*there, *own, *(waiting if len(waiting) == 1 else ())]
         else:
-            found = next((each for each, is_there in zip(waiting, at_the_place) if is_there
-                          and (each.owner is owner or not self.hands_values) and self._is_as_it_was(each.address, opened)), None)
-        if found is None:
+            found = [each for each in there if self._is_as_it_was(each.address, opened)]
+        if not found:
             return None
-        self._feeds.add(found)
-        return found.feed
+        self._feeds.add(found[0])
+        return found[0].feed
 
     def _is_as_it_was(self, source: Any, opened: Any) -> bool:
         """Whether the source a feed is opened by now is the one it was, with nothing of it edited nor of what it reads."""
