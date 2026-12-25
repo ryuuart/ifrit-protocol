@@ -6,7 +6,7 @@ import warnings
 import pytest
 
 from sigil import Graphics, Image, Session, io, sketch, use_frame
-from sigil.elements import Element, Kind, Shadow, Span, Tree, box, canvas, image, rule, text, var
+from sigil.elements import Element, Kind, Shadow, Span, Stylesheet, Tree, box, canvas, image, rule, text, var
 from sigil.signals import computed, each, signal, when
 
 RED, WHITE, BLACK = (255, 0, 0, 255), (255, 255, 255, 255), (0, 0, 0, 255)
@@ -91,6 +91,22 @@ def test_what_is_read_can_be_written_back_and_is_no_change(name, value):
     assert pixels(session, 0.2) == before
     setattr(square, name, getattr(square, name))
     assert not session.instance.wants()
+
+
+@pytest.mark.parametrize("name, value, read", [
+    ("classes", "wide tall", frozenset({"wide", "tall"})), ("classes", ["wide", "tall"], frozenset({"wide", "tall"})),
+    ("classes", None, frozenset()),
+    ("border", "1px solid", (1, "solid", "currentcolor")), ("border_left", "2px solid red", (2, "solid", "red")),
+    ("outline", "1px solid red", (1, "solid", "red")), ("transition", "opacity 1s", "opacity 1.0s ease 0.0s normal"),
+    ("stylesheet", [rule(".a", width=3)], Stylesheet(rule(".a", width=3))),
+    ("padding", "1px 2px", "1px 2px"), ("border_width", (1, 2), (1, 2)), ("background", "red", "red"),
+])
+def test_what_is_read_is_what_was_written_or_what_its_text_says_before_and_after_a_picture(name, value, read):
+    session, square = held(lambda: box(width=10, height=10))
+    setattr(square, name, value)
+    assert getattr(square, name) == read
+    session.frame(0.1)
+    assert getattr(square, name) == read
 
 
 def test_the_last_of_two_assignments_that_state_one_side_stands():

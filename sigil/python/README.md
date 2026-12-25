@@ -176,7 +176,11 @@ def orbit():
   down or what a transition is on its way through. Where the layout put the
   thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
   all that was assigned before; a thing that stands nowhere has none, and in
-  the body none stands yet.
+  the body none stands yet. A few are read as what their text says and not as
+  the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
+  `border`, `outline` and one side's border as `(width, style, colour)`, and
+  `transition` with every part spelled out. So ask `"wide" in card.classes`, not
+  `card.classes == "wide"`. Written back, each is no change.
 - **An assignment is noted, and shown in the next picture** with every other.
   One made in a function under `@use_frame` is in that very picture. A value
   equal to the one there is no change. A number array may have been altered

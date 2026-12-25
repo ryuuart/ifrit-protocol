@@ -63,7 +63,11 @@ class Thing(Element):
     was: an opacity nobody wrote is 1. It never gives what a rule states,
     what is handed down, what a transition is on its way through or what the
     layout made of it; where the thing is on the frame is :attr:`bounds`.
-    ``None`` takes a declaration back.
+    ``None`` takes a declaration back. A few are read as what the text of
+    them says: ``classes`` as a frozenset of names, ``stylesheet`` as a
+    :class:`~sigil.elements.Stylesheet`, ``border``, ``outline`` and one
+    side's border as ``(width, style, colour)``, and ``transition`` with every
+    part of it spelled out.
 
     A signal or a computed assigned is followed from then on. A plain value
     assigned over one ends that, and says so once.
@@ -241,9 +245,8 @@ class Thing(Element):
     def _give(self, name: str, value: Any) -> Any:
         """What is given beside the declarations, as it is kept."""
         if name == "classes":
-            if value is None:
-                return frozenset()
-            return tuple(value) if isinstance(value, list) else held(value) if following.holds(value) else class_names(value)
+            value = tuple(value) if isinstance(value, list) else value
+            return held(value) if following.holds(value) else class_names(value)
         if name == "stylesheet":
             return stylesheet.given(value)
         element = self._element
