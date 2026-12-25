@@ -35,7 +35,7 @@ import bevy_pbr::render::{
     pbr_lighting::LAYER_BASE,
     pbr_types::PbrInput,
 };
-import package::world::{lit, soft};
+import package::world::{lit, rectangle, soft};
 import bevy_render::maths::{PI, orthonormalize};
 
 @if(ENVIRONMENT_MAP)
@@ -267,21 +267,15 @@ fn gather_rectangle(
     if total <= 0.0 {
         return;
     }
-    let corners = array(
-        light.position + across - up,
-        light.position - across - up,
-        light.position - across + up,
-        light.position + across + up,
-    );
+    let middle = light.position - P;
+    let corners = mat4x3(middle + across - up, middle - across - up, middle - across + up, middle + across + up);
     // The part of all a surface faces that the rectangle fills. It is the
-    // same turned any way about the normal, and the renderer is given a way
-    // that is never along it.
-    let matte = mat3x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);
+    // same turned any way about the normal, and so is asked for along one that is
+    // never the normal's own.
     let beside = orthonormalize(cloth.N)[0];
-    let filled = max(lighting::ltc_integrate_quad(cloth.N, beside, P, matte, corners), 0.0);
-    let to_middle = light.position - P;
+    let filled = max(rectangle::filled(corners, cloth.N, beside, vec4(1.0, 0.0, 0.0, 1.0)), 0.0);
     let falloff = lighting::getRangeFalloff(
-        dot(to_middle, to_middle),
+        dot(middle, middle),
         1.0 / max(light.range * light.range, 0.0001),
     );
     let given = light.color.rgb * filled * falloff * visible;

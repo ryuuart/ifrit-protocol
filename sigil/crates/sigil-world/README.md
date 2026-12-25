@@ -716,9 +716,11 @@ is named with it goes, and the test should pass without it.
 - `ltc_integrate_quad` in `pbr_lighting.wesl` keeps the corners of a rectangle
   that are above a surface in arrays it writes to at a place told only as it
   runs, which a graphics device keeps in memory. `filled` in
-  `world/rectangle.wesl` stands in for it, goes round the sides by the renderer's
-  `ltc_integrate_edge` and keeps none; the tests are those in `tests/lights.rs` that look at a
-  rectangle's light.
+  `world/rectangle.wesl` stands in for it, for a sheen too, goes round the sides by
+  the renderer's `ltc_integrate_edge` and keeps none; the tests are those in
+  `tests/lights.rs` that look at a rectangle's light, and
+  `a_wide_rectangle_shines_on_a_sheen_as_the_pieces_it_is_cut_into_do` in
+  `tests/sheen.rs`.
 - `specular_anisotropy` in `pbr_lighting.wesl` squares a roughness that has
   been squared already. glTF squares it once. The root taken in
   `world/lit.wesl` for the lamps and the suns goes; the tests are
