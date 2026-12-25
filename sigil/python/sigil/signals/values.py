@@ -1026,9 +1026,11 @@ def untrack(function: Callable[[], Answer]) -> Answer:
     The computed here runs again for ``count`` alone, and what ``price()``
     comes to then is what its signals hold at that moment. In the body of a
     component it says that what is read is meant to be read once, and
-    nothing is warned of, and so it says in a computed or a drawing of a thing
-    that is asked where it is, ``untrack(lambda: card.bounds)``. The function
-    runs at once and once.
+    nothing is warned of, and so it says in the drawing of a canvas of a thing
+    that is asked where it is, ``untrack(lambda: card.bounds)``. A computed that
+    is shown is worked out once before the thing stands, where ``bounds`` is
+    refused: there it is ``untrack(at)`` of ``at = use_bounds(card)``, which is
+    zeros until then. The function runs at once and once.
     """
     global _reads
     if not callable(function):

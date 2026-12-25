@@ -1,13 +1,15 @@
 """Where a thing is seen, asked of the thing: its shape on the page, a point in it and back, what it touches, and what is at a point."""
 
 import math
+import pathlib
 import random
+import re
 from itertools import combinations
 
 import numpy
 import pytest
 
-from sigil import Path, Session, on_cleanup, paths, sketch, use_frame
+from sigil import Path, Session, on_cleanup, paths, sketch, use_bounds, use_frame
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Kind, Place, Stylesheet, Tree, box, canvas, image, measuring, rule, text
 from sigil.signals import computed, each, signal, untrack, when
@@ -548,6 +550,40 @@ def test_a_place_asked_by_untrack_is_the_answer_of_that_moment_and_is_not_warned
         assert page.warnings == [] and page.words() == "13.0" and said[-1] == 13
         page.advance()
         assert page.words() == "13.0" and said[-1] == 14
+
+
+def test_a_place_asked_by_untrack_as_the_guide_writes_it_is_answered_from_the_first_picture_on():
+    """In a drawing of the thing itself, and in a computed of what ``use_bounds`` answers, which is zeros before anything stands."""
+    guide = pathlib.Path(__file__).resolve().parents[1].joinpath("README.md").read_text(encoding="utf-8")
+    told, = (each for each in guide.split("\n\n") if each.startswith("**It is asked in a function under `@use_frame`,**"))
+    forms = [form for form in re.findall(r"`([^`]+)`", told) if "untrack(" in form]
+    assert [form.partition("(")[0] for form in forms] == ["canvas", "text"]
+    count, drawn = signal(0), []
+
+    class Pen:
+        def circle(self, *given):
+            drawn.append(given)
+
+    def body():
+        card = box(width=10, height=10)
+        named = {"canvas": lambda draw: canvas(lambda pen: draw(Pen()), height=20), "text": text, "computed": computed,
+                 "untrack": untrack, "count": count, "card": card, "at": use_bounds(card)}
+
+        @use_frame
+        def grow(frame):
+            card.width += 1
+            card.height += 1
+        return box(card, [eval(form, named) for form in forms])
+
+    with mount(body, size=SIZE, fps=10) as page:
+        assert page.words() == "0 at 0" and drawn == [(0, 20, 11)]
+        page.advance()
+        # Neither follows the card, which has grown.
+        assert page.words() == "0 at 0" and len(drawn) == 1
+        count.set(1)
+        page.advance()
+        assert page.words() == "1 at 12" and drawn[1:] == [(1, 20, 13)]
+        assert page.warnings == []
 
 
 # -- what it costs ------------------------------------------------------------------
