@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
 __all__ = [
-    "Instances", "Object", "box", "curved_plane", "cylinder", "dodecahedron", "group", "heightfield", "instances",
+    "Instances", "Object", "cuboid", "curved_plane", "cylinder", "dodecahedron", "group", "heightfield", "instances",
     "lathe", "model", "parametric", "plane", "polyhedron", "sphere", "torus",
 ]
 
@@ -188,10 +188,10 @@ def plane(width: float, height: float, *, position: Sequence[float] = (0.0, 0.0,
                  position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 
-def box(width: float, height: float, depth: float, *, position: Sequence[float] = (0.0, 0.0, 0.0),
-        rotation: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
-        material: Material | None = None) -> Object:
-    """A box."""
+def cuboid(width: float, height: float, depth: float, *, position: Sequence[float] = (0.0, 0.0, 0.0),
+           rotation: Sequence[float] | None = None, scale: float | Sequence[float] = 1.0, key: str | None = None,
+           material: Material | None = None) -> Object:
+    """A box in space: a solid of six flat faces that meet at right angles."""
     return model(Mesh("box", (float(width), float(height), float(depth))),
                  position=position, rotation=rotation, scale=scale, key=key, material=material)
 

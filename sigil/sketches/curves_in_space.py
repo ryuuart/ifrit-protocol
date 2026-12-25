@@ -14,7 +14,7 @@ import math
 
 from sigil import Graphics, curves, kit, sketch
 from sigil.elements import Tree, canvas, image
-from sigil.world import World, box, camera, material, model, scene, sphere
+from sigil.world import World, camera, cuboid, material, model, scene, sphere
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 360, 330
@@ -64,7 +64,7 @@ class CurvesInSpace:
     def draw(self):
         travelled = 0.2 * self.context.clock.time
         self.plates.render(lit(self.tube, [
-            box(0.05, 0.42, 0.26, position=place.position, rotation=place.rotation, material=material(PALETTE.warm))
+            cuboid(0.05, 0.42, 0.26, position=place.position, rotation=place.rotation, material=material(PALETTE.warm))
             for place in curves.along(LOOP, 24, start=travelled, end=travelled + LOOP.length())
         ]))
         self.tree.render(kit.stage(

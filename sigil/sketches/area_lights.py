@@ -17,12 +17,12 @@ from math import radians
 from sigil import kit, sketch
 from sigil.elements import Tree, image
 from sigil.page import Element, Page, div
-from sigil.world import World, box, camera, lumens, material, point_light, rect_light, scene, sphere, torus
+from sigil.world import World, camera, cuboid, lumens, material, point_light, rect_light, scene, sphere, torus
 
 PALETTE = kit.PALETTE
 PANORAMA = (1024, 512)
 
-FLOOR = box(7, 0.1, 7, position=(0, -0.85, 0), key="floor", material=material("#101216", roughness=0.12))
+FLOOR = cuboid(7, 0.1, 7, position=(0, -0.85, 0), key="floor", material=material("#101216", roughness=0.12))
 PALE = material("#e9e6df", roughness=0.85)
 POLISHED = material("#101216", roughness=0.08)
 MIRROR = material("white", metallic=1, roughness=0.03)

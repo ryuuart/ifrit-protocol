@@ -8,7 +8,7 @@ import pytest
 from sigil import _native, compositor
 from sigil._device import device
 from sigil.painter import Painter
-from sigil.world import (box, camera, directional_light, instances, material, plane, point_light, quaternion, scene,
+from sigil.world import (camera, cuboid, directional_light, instances, material, plane, point_light, quaternion, scene,
                          sphere)
 
 SIZE = 48
@@ -65,7 +65,7 @@ def shown_kept(world, kept):
 def test_a_kept_scene_is_drawn_as_the_described_one_it_comes_to(world):
     red, glass = material("#c33"), material("#3c36")
     lowered = described(sphere(0.6, position=(-1.5, 0, 0), material=red),
-                        box(1, 0.5, 2, position=(1, 0.5, 0), rotation=quaternion(0.3, 4.0, -7.5), material=glass),
+                        cuboid(1, 0.5, 2, position=(1, 0.5, 0), rotation=quaternion(0.3, 4.0, -7.5), material=glass),
                         instances(sphere(0.3), [(-0.5, -1, 0), (0.5, -1, 0)]))
     objects = lowered["objects"]
     world.stage(lowered, {}, SIZE, SIZE)
@@ -221,7 +221,7 @@ def test_a_light_and_a_camera_are_mounted_and_written_as_a_body_is(world):
         def carried(x, y, z):
             return (x * math.cos(turn) + z * math.sin(turn), y, z * math.cos(turn) - x * math.sin(turn))
 
-        made = scene(box(1, 2, 1), point_light(carried(2, 1, 3), intensity=90_000), camera(carried(0, height, 9)))
+        made = scene(cuboid(1, 2, 1), point_light(carried(2, 1, 3), intensity=90_000), camera(carried(0, height, 9)))
         return made._staged(Painter())[0]
 
     first = lowered(0.0, 1.0)

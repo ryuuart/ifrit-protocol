@@ -3748,7 +3748,7 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
         return self.world
 ```
 
-- shapes: `plane`, `box`, `sphere`, `cylinder`, `torus`, `curved_plane` (a
+- shapes: `plane`, `cuboid`, `sphere`, `cylinder`, `torus`, `curved_plane` (a
   plane rolled about a vertical axis), `heightfield` (a plane pushed toward
   the viewer by a function), `lathe` (a profile turned about y,
   as `sigil.solids.lathe` turns it, which needs NumPy),
@@ -3822,14 +3822,14 @@ it is made as one of any dataclass is, by `dataclasses.replace`:
 ```python
 from dataclasses import replace
 
-from sigil.world import World, box, directional_light, fit_camera, material, scene, sphere
+from sigil.world import World, cuboid, directional_light, fit_camera, material, scene, sphere
 
 steel = material("#8d949c", metallic=1, roughness=0.35)
 polished = replace(steel, roughness=0.08)
 
 world = World(640, 360)
 world.render(scene(
-    box(1.2, 1.2, 1.2, position=(-1, 0, 0), rotation=(0.3, 0.6, 0), material=steel),
+    cuboid(1.2, 1.2, 1.2, position=(-1, 0, 0), rotation=(0.3, 0.6, 0), material=steel),
     sphere(0.7, position=(1, 0, 0), material=polished),
     directional_light(), fit_camera(2.6),
 ))
@@ -3941,11 +3941,11 @@ face, so `lumens` is given its size as well, and answers the intensity that
 delivers so many lux before its middle:
 
 ```python
-from sigil.world import World, box, camera, lumens, material, point_light, rect_light, scene, sphere, spot_light
+from sigil.world import World, camera, cuboid, lumens, material, point_light, rect_light, scene, sphere, spot_light
 
 world = World(320, 180)
 world.render(scene(
-    box(7, 0.1, 7, position=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
+    cuboid(7, 0.1, 7, position=(0, -0.85, 0), material=material("#101216", roughness=0.12)),
     sphere(0.75, material=material("#e9e6df", roughness=0.85)),
     rect_light((0, 1.6, -1.8), width=2.4, height=0.5, intensity=lumens(9000, 2.4, width=2.4, height=0.5)),
     point_light((-1.5, 1.3, 2.2), intensity=lumens(3000, 3), radius=0.3),
@@ -4107,7 +4107,7 @@ in the picture a camera takes of it:
 
 ```python
 from sigil import Graphics, curves
-from sigil.world import World, box, directional_light, fit_camera, material, model, scene
+from sigil.world import World, cuboid, directional_light, fit_camera, material, model, scene
 
 wire = curves.curve([(-2, 0, 0), (-0.5, 1, 1), (1, -0.6, 0), (2, 0.5, -1)])
 eye = fit_camera(4)
@@ -4115,7 +4115,7 @@ eye = fit_camera(4)
 world = World(640, 360)
 world.render(scene(
     model(curves.tube(wire, 0.05), material=material("#8bd0bd")),
-    [box(0.04, 0.3, 0.3, position=place.position, rotation=place.rotation) for place in curves.along(wire, 12)],
+    [cuboid(0.04, 0.3, 0.3, position=place.position, rotation=place.rotation) for place in curves.along(wire, 12)],
     directional_light(), eye,
 ))
 
@@ -4145,7 +4145,7 @@ A place is a `Frame`: its `position`, and three ways square to each other,
 `forward` along the curve, `up`, and `right` of both. Its `rotation` turns
 a body's x axis forward, its y up and its z to the right, so a plane set
 there reads along the curve. To turn a body in its frame as well, put it in
-a group: `group(box(1, 1, 1, rotation=(roll, 0, 0)),
+a group: `group(cuboid(1, 1, 1, rotation=(roll, 0, 0)),
 position=place.position, rotation=place.rotation)`. A camera rides a curve by
 `camera(place.position, further.position, up=place.up)`.
 

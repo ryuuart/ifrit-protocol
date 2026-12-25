@@ -8,7 +8,7 @@ from sigil.page import Page, div, image
 from sigil.compositor import shader, solid, stack
 from sigil.painter import Painter
 from sigil.world import (
-    Mesh, World, box, camera, curved_plane, directional_light, dodecahedron, fit_camera, group, heightfield, lathe,
+    Mesh, World, camera, cuboid, curved_plane, directional_light, dodecahedron, fit_camera, group, heightfield, lathe,
     lumens, material, model, parametric, plane, point_light, quaternion, scene, sphere, spot_light, texture,
 )
 from sigil.world import scenes, values
@@ -109,7 +109,7 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert all(sum(a * b for a, b in zip(point, normal)) > 0.7 for point, normal in zip(positions, normals))
 
     # A group places its objects as one body: scaled, turned, then moved.
-    arm, hand = group(sphere(1, position=(1, 0, 0), key="arm"), box(1, 1, 1, position=(0, 2, 0)),
+    arm, hand = group(sphere(1, position=(1, 0, 0), key="arm"), cuboid(1, 1, 1, position=(0, 2, 0)),
                       position=(0, 0, 5), rotation=(0, 0, math.pi / 2), scale=2, key="body")
     assert arm.position == pytest.approx((0, 2, 5)) and arm.scale == (2.0, 2.0, 2.0) and arm.key == "body/arm"
     assert hand.position == pytest.approx((-4, 0, 5)) and hand.key == "body/#1"
@@ -145,8 +145,8 @@ def test_turns_and_shapes_are_what_their_words_say():
 
     # An object holds the material it is given, and a plain one of its own where it is given none.
     steel = material("#888888", metallic=1.0)
-    assert box(1, 1, 1, material=steel).material is steel
-    assert box(1, 1, 1).material.describe() == "#ffffff, metallic 0 roughness 0.5"
+    assert cuboid(1, 1, 1, material=steel).material is steel
+    assert cuboid(1, 1, 1).material.describe() == "#ffffff, metallic 0 roughness 0.5"
 
 
 def flat(*things, **settings):

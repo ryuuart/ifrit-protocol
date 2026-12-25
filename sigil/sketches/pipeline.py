@@ -19,7 +19,7 @@ from math import cos, pi, radians, sin, tau
 from sigil import Graphics, kit, sketch
 from sigil.page import Element, Page, column, div, image, row, text
 from sigil.compositor import layer, solid, stack
-from sigil.world import World, box, camera, directional_light, group, material, plane, scene, texture
+from sigil.world import World, camera, cuboid, directional_light, group, material, plane, scene, texture
 
 WIDTH, HEIGHT = 1100, 660
 FACE = 512
@@ -59,7 +59,7 @@ def staged(worn, time: float):
     """The slab that wears the dial, turning under two suns."""
     side, depth = 2.0, 0.16
     slab = group(
-        box(side, side, depth, key="slab", material=material(INK, roughness=0.55, metallic=0.3)),
+        cuboid(side, side, depth, key="slab", material=material(INK, roughness=0.55, metallic=0.3)),
         plane(side * 0.94, side * 0.94, position=(0, 0, depth / 2 + 0.001), key="face",
              material=material(color_texture=worn, roughness=0.45)),
         rotation=(radians(-14), radians(34) * sin(time * tau / 9), radians(4)), key="dial",

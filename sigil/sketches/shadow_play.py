@@ -23,7 +23,7 @@ from math import cos, pi, radians, sin, tau
 from sigil import sketch
 from sigil.compositor import shader, solid, stack
 from sigil.world import (
-    World, box, camera, directional_light, group, material, plane, point_light, scene, sphere, spot_light, torus,
+    World, camera, cuboid, directional_light, group, material, plane, point_light, scene, sphere, spot_light, torus,
 )
 
 WIDTH, HEIGHT = 1280, 720
@@ -34,15 +34,15 @@ VIEW = camera((0, 4.3, 10.2), (0, 0.9, -0.4), fov=radians(36))
 STONES = []
 for index in range(7):
     angle, tall = pi * (0.15 + 0.7 * index / 6), 0.52 * (0.7 + 0.15 * (index % 3))
-    STONES.append(box(0.52, tall, 0.52, position=(3 * cos(angle), tall / 2, 1.8 - 1.26 * sin(angle)),
+    STONES.append(cuboid(0.52, tall, 0.52, position=(3 * cos(angle), tall / 2, 1.8 - 1.26 * sin(angle)),
                       rotation=(0, angle, 0), material=material("#8a7f74", roughness=0.8)))
 
-SLAB = box(1.6, 2, 0.28, position=(3, 1, -2.6), rotation=(0, radians(-25), 0),
+SLAB = cuboid(1.6, 2, 0.28, position=(3, 1, -2.6), rotation=(0, radians(-25), 0),
            material=material("#4e9a6a", roughness=0.8))
 FORMS = [
     plane(18, 13, rotation=(-pi / 2, 0, 0), material=material("#b9b2a6", roughness=0.8)),
     plane(18, 7.6, position=(0, 3.8, -5.2), material=material("#9ea4ad", roughness=0.8)),
-    box(0.84, 2.8, 0.84, position=(-4.2, 1.4, -2), rotation=(0, radians(20), 0),
+    cuboid(0.84, 2.8, 0.84, position=(-4.2, 1.4, -2), rotation=(0, radians(20), 0),
         material=material("#c75b3c", roughness=0.8)),
     sphere(0.7, position=(-2.5, 0.7, -1.1), material=material("#3d6fc4", roughness=0.45)),
     # Held in the air, so its shadow stands apart from it.
@@ -107,7 +107,7 @@ class ShadowPlay:
         time = self.context.clock.time % LOOP
         steady, moving = sun_and_lamp(tau * time / LOOP), circling(tau * time / LOOP)
         # The cube turns about its own upright axis, which leans toward the viewer.
-        cube = group(box(0.68, 0.68, 0.68, rotation=(0, radians(30 + 30 * time), 0),
+        cube = group(cuboid(0.68, 0.68, 0.68, rotation=(0, radians(30 + 30 * time), 0),
                          material=material("#d8d8de", roughness=0.3)),
                      position=(-3.6, 3.3, 1.2), rotation=(radians(25), 0, 0))
         ambient = 0.06 * LUX

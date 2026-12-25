@@ -15,14 +15,14 @@ import numpy as np
 
 from sigil import Path, color, kit, sketch
 from sigil.elements import Tree, image
-from sigil.world import World, box, camera, group, instances, material, scene
+from sigil.world import World, camera, cuboid, group, instances, material, scene
 
 PALETTE = kit.PALETTE
 WIDTH, HEIGHT = 550, 430  # each panel's size, in units
 
 MARK = Path.rect(-2.4, -0.5, 4.8, 1)
 COLUMNS, ROWS = 100, 100
-BODY = box(0.07, 0.07, 0.07, material=material(roughness=0.6))
+BODY = cuboid(0.07, 0.07, 0.07, material=material(roughness=0.6))
 BODIES = 3000
 
 SHADES = np.array([color.rgba(shade) for shade in (PALETTE.cool, PALETTE.sky, PALETTE.rose, PALETTE.warm)])

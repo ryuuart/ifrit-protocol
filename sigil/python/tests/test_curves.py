@@ -4,7 +4,7 @@ from collections import Counter
 import pytest
 
 from sigil import Path, curves, shapes
-from sigil.world import World, box, camera, fit_camera, material, quaternion, scene, sphere
+from sigil.world import World, camera, cuboid, fit_camera, material, quaternion, scene, sphere
 
 numpy = pytest.importorskip("numpy")
 
@@ -88,7 +88,7 @@ def test_a_frame_says_how_a_body_stands_there():
         assert ways @ ways.T == pytest.approx(numpy.eye(3), abs=1e-9) and numpy.linalg.det(ways) > 0
         for axis, way in zip(numpy.eye(3), ways):
             assert carried(axis, place.rotation) == pytest.approx(way, abs=1e-9)
-        body = box(1, 1, 1, position=place.position, rotation=place.rotation)
+        body = cuboid(1, 1, 1, position=place.position, rotation=place.rotation)
         assert body.position == place.position and body.rotation == place.rotation
 
 

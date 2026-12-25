@@ -107,7 +107,7 @@ def test_a_material_changed_keeps_the_rest_of_what_it_is():
 
 #: Every shape with a word of its own, each made with as little as it is told.
 SHAPES = {
-    "plane": (1, 1), "box": (1, 1, 1), "sphere": (1,), "cylinder": (1, 1), "torus": (1, 0.2),
+    "plane": (1, 1), "cuboid": (1, 1, 1), "sphere": (1,), "cylinder": (1, 1), "torus": (1, 0.2),
     "curved_plane": (1, 1, 1), "heightfield": (1, 1, lambda u, v: 0.0), "lathe": ([(1, 0), (1, 1)],),
     "parametric": (lambda u, v: (u, -v, 0.0),),
     "polyhedron": ([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [(0, 1, 2)]), "dodecahedron": (1,),

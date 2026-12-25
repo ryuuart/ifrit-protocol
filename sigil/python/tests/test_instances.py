@@ -171,7 +171,7 @@ def test_a_body_at_many_places_is_the_bodies_stated_one_by_one(needs_device):
     chance = np.random.default_rng(5)
     at, turns = chance.uniform(-1, 1, (40, 3)), chance.uniform(-2, 2, (40, 3))
     sizes, colors = chance.uniform(0.5, 1.5, (40, 3)), np.eye(3)[chance.integers(0, 3, 40)]
-    body = world.box(0.3, 0.2, 0.1, material=world.material(roughness=0.7))
+    body = world.cuboid(0.3, 0.2, 0.1, material=world.material(roughness=0.7))
     many = world.instances(body, at, rotation=turns, scale=sizes, color=colors)
     single = [body.replace(position=place, rotation=turn, scale=size) for place, turn, size in zip(at, turns, sizes)]
     single = [world.model(one.mesh, position=one.position, rotation=one.rotation, scale=one.scale,

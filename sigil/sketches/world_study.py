@@ -15,7 +15,7 @@ from math import cos, pi, radians, sin
 from sigil import kit, sketch
 from sigil.page import Element, Page, column, div, row, text
 from sigil.compositor import solid, stack
-from sigil.world import World, box, camera, dodecahedron, lathe, material, parametric, scene
+from sigil.world import World, camera, cuboid, dodecahedron, lathe, material, parametric, scene
 
 INK, MUTED, RULE, PAPER = "#ebeee7", "#93a4aa", "#364550", "#141d25"
 WIDTH, HEIGHT = 1200, 820
@@ -95,7 +95,7 @@ class WorldStudy:
         for index, (x, form, (size, height)) in enumerate(zip((-2.05, 0.0, 2.05), self.forms, self.stands)):
             things.append(form.replace(position=(x, height, 0), rotation=(0, radians(time * 14), 0), scale=size,
                                        key=f"form-{index}"))
-            things.append(box(1.6, 0.18, 1.36, position=(x, -0.74, 0), key=f"plinth-{index}",
+            things.append(cuboid(1.6, 0.18, 1.36, position=(x, -0.74, 0), key=f"plinth-{index}",
                               material=material("#283642", roughness=0.9)))
         self.world.render(scene(
             things,

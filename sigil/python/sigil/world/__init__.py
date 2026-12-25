@@ -27,7 +27,7 @@ from sigil._mesh import Mesh
 from .lights import directional_light, lumens, point_light, rect_light, spot_light
 from .materials import Material, material, texture
 from .objects import (
-    Object, box, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model, parametric, plane,
+    Object, cuboid, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model, parametric, plane,
     polyhedron, sphere, torus,
 )
 from .scenes import Scene, World, scene
@@ -36,7 +36,7 @@ from .values import quaternion
 from .view import camera, fit_camera
 
 __all__ = [
-    "Material", "Mesh", "Object", "Scene", "World", "box", "camera", "curved_plane", "cylinder", "directional_light",
+    "Material", "Mesh", "Object", "Scene", "World", "camera", "cuboid", "curved_plane", "cylinder", "directional_light",
     "dodecahedron", "environment", "fit_camera", "group", "heightfield", "instances", "lathe", "lumens", "material",
     "model", "parametric", "plane", "point_light", "polyhedron", "quaternion", "rect_light", "scene", "sphere",
     "spot_light", "texture", "torus",

@@ -469,7 +469,7 @@ def test_a_world_is_one_source_of_a_frame_whatever_it_is_named(needs_device):
     from sigil.painter import Painter
 
     shown = world.World(8, 8)
-    shown.render(world.scene(world.box(1, 1, 1)))
+    shown.render(world.scene(world.cuboid(1, 1, 1)))
     renderer = shown._paint(Painter()).staged()
     twice = _native.Node.stack([(_native.Node.source(name), 1.0, "normal", None) for name in ("a", "b")])
     with pytest.raises(ValueError, match="the sources 'a' and 'b' are one World"):
