@@ -13,7 +13,9 @@ import itertools
 import os
 import sys
 import tokenize
+import traceback
 import types
+from collections.abc import Iterator
 from dataclasses import replace
 
 from sigil.signals import owner as owners
@@ -25,8 +27,11 @@ __all__ = ["load", "empty", "files"]
 
 _generation = itertools.count(1)
 # For each sketch file, the modules its last read brought in from its own
-# directory, which the next read drops so they are imported anew.
-_brought: dict[str, set[str]] = {}
+# directory, which the next read drops so they are imported anew: the file of
+# each by the module's name. Of a read that failed, those of the read before
+# are among them, and the file it failed in, by its path, since no module came
+# of that.
+_brought: dict[str, dict[str, str]] = {}
 
 
 def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
@@ -46,7 +51,8 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
     code = compile(source, path, "exec")
     directory = os.path.dirname(path)
     stem = os.path.splitext(os.path.basename(path))[0]
-    for name in _brought.pop(path, ()):
+    known = _brought.get(path, {})
+    for name in known:
         sys.modules.pop(name, None)
     # A module another sketch brought in from its own directory would answer
     # for a module of the same name beside this one, so it is dropped too.
@@ -67,19 +73,36 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
     try:
         with owners.At(top, None), _files.Within(path):
             exec(code, module.__dict__)
+    except BaseException as problem:
+        failed = {file: file for file in _files_of(problem) if file != path and os.path.isfile(file) and _inside(file, directory)}
+        _brought[path] = {**known, **_from_beside(before, directory), **failed}
+        raise
     finally:
         if added and directory in sys.path:
             sys.path.remove(directory)
         del sys.modules[module.__name__]
-    _brought[path] = {
-        name for name in set(sys.modules) - before
-        if _inside(getattr(sys.modules[name], "__file__", None), directory)
-    }
+    _brought[path] = _from_beside(before, directory)
     sketch = declaring._from_namespace(module.__dict__, path)
     if sketch._is_function:
         top.refuse()
         sketch = replace(sketch, _read=_read(path, source, code))
     return sketch
+
+
+def _from_beside(before: set[str], directory: str) -> dict[str, str]:
+    """The file of each module that was imported since there were those ``before``, by its name, where it is in a directory."""
+    found = {name: getattr(sys.modules[name], "__file__", None) for name in set(sys.modules) - before}
+    return {name: file for name, file in found.items() if _inside(file, directory)}
+
+
+def _files_of(problem: BaseException | None) -> Iterator[str]:
+    """The files that were being run as something was raised, and the one that could not be compiled where that was it."""
+    while problem is not None:
+        if isinstance(problem, SyntaxError) and problem.filename:
+            yield problem.filename
+        for frame, _ in traceback.walk_tb(problem.__traceback__):
+            yield frame.f_code.co_filename
+        problem = problem.__cause__ or problem.__context__
 
 
 def _read(path: str, source: str, code: types.CodeType) -> declaring._Read:
@@ -104,12 +127,7 @@ def files(sketch: Sketch) -> set[str]:
     """The files whose change means the sketch should be read again."""
     if sketch.path is None:
         return set()
-    found = {sketch.path}
-    for name in _brought.get(sketch.path, ()):
-        module_file = getattr(sys.modules.get(name), "__file__", None)
-        if module_file:
-            found.add(module_file)
-    return found
+    return {sketch.path, *_brought.get(sketch.path, {}).values()}
 
 
 def _inside(file: str | None, directory: str) -> bool:

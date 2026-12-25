@@ -5155,7 +5155,8 @@ button, `restart()` at the prompt) runs `finish`, makes a new instance
 and runs `setup`. A file that fails to load, or a new version that raises
 in `update` or `draw`, or in a function's body or a drawing (a panic in
 native code among what it raises), leaves the last code that worked running,
-with the error under the frame until a version that draws is saved; time carries on across reloads. Only
+with the error under the frame until a version that draws is saved; time carries on across reloads. The files beside
+the sketch are watched meanwhile, one that itself could not be read too, so mending that file is enough. Only
 an interrupt or an exit stops the loop. Frames are due a period of `fps`
 apart, so a frame that ends late shortens the wait for the next rather
 than putting every later one back.

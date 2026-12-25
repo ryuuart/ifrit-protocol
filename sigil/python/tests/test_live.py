@@ -61,6 +61,55 @@ def test_a_sketch_reads_its_neighbours_afresh(tmp_path):
     assert Session(loader.load(path)).render().pixel(5, 5) == (0, 0, 255, 255)
 
 
+USES_A_FILE = """
+    from sigil import sketch, use_frame
+    from sigil.elements import box
+    SEEN = []
+    from beside_of_mine import WAY
+"""
+
+
+@pytest.mark.parametrize("declared", ["""
+    @sketch(size=(10, 10))
+    class Page:
+        def draw(self): SEEN.append(WAY)
+""", """
+    @sketch(size=(10, 10))
+    def page():
+        use_frame(lambda frame: SEEN.append(WAY))
+        return box()
+"""], ids=["class", "function"])
+@pytest.mark.parametrize("broken", ["WAY = 1 / 0", "WAY = = 3", "import other_of_mine", "import missing_of_mine"])
+def test_a_file_beside_the_sketch_is_read_once_it_is_mended(tmp_path, declared, broken):
+    beside, other = tmp_path / "beside_of_mine.py", write(tmp_path / "other_of_mine.py", "WAY = nowhere")
+    write(beside, "WAY = 1")
+    path = write(tmp_path / "page.py", textwrap.dedent(USES_A_FILE) + textwrap.dedent(declared))
+    live = Live(path, target="cpu", report=lambda message: None)
+    live.step(0.0)
+    write(beside, broken, later=2)
+    assert live.poll() and live.error is not None
+    if "other" in broken:
+        # What the file imports in turn is mended first, and is read by the sketch's own next read.
+        write(other, "WAY = 2", later=4)
+        assert live.poll() and "WAY" in live.error
+    write(beside, "WAY = 3", later=6)
+    assert live.poll() and live.error is None
+    live.step(0.1)
+    assert live.namespace["SEEN"][-1] == 3
+    # So is it where what failed is the sketch's own file, after what it had imported or before.
+    source = path.read_text()
+    for index, wrong in enumerate((source.replace("SEEN = []", "nowhere"), source + "\nnowhere\n")):
+        write(path, wrong, later=8 + 4 * index)
+        assert live.poll() and "nowhere" in live.error
+        write(path, source, later=10 + 4 * index)
+        assert live.poll() and live.error is None
+        assert str(beside) in loader.files(live.session.sketch)
+        write(beside, f"WAY = {4 + index}", later=10 + 4 * index)
+        assert live.poll()
+        live.step(0.1)
+        assert live.namespace["SEEN"][-1] == 4 + index
+
+
 COUNTER = """
     from sigil import sketch
 
