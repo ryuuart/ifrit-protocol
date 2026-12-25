@@ -19,6 +19,12 @@ __all__ = ["Corner", "around_corners", "corners"]
 #: The least a path turns at a point for that to be a corner.
 _THRESHOLD = "30deg"
 
+#: The most a path can turn at a point, which is back the way it came.
+_MOST = math.pi
+
+# A turn so small, in radians, is what rounding leaves where one curve goes on into the next.
+_STRAIGHT = 1e-6
+
 # How short a line is, in units, that says nothing of where the path heads.
 _NOTHING = 1e-6
 
@@ -44,14 +50,15 @@ def corners(path: _native.Path, *, threshold_angle: float | str = _THRESHOLD) ->
     """The corners of a path in the order it comes to them, each with how far along it is and how far the path turns there.
 
     ``threshold_angle`` is how far it has to turn at a point for that to be
-    one, a number of radians or CSS's text for an angle. A curve between two
-    straight lines is a corner however far it turns. The ends of an open
+    one, up to half a turn: a number of radians or CSS's text for an angle,
+    and with 0 however little it turns. A curve between two straight lines is
+    a corner whichever is stated. The ends of an open
     path are none::
 
         [corner.distance for corner in paths.corners(shapes.star(5))]
         paths.corners(outline, threshold_angle="10deg")
     """
-    least = read_angle("threshold_angle", threshold_angle)
+    least = _threshold(threshold_angle)
     return [corner for found, _, _, _ in _contours(path, least) for corner in found]
 
 
@@ -66,9 +73,17 @@ def around_corners(path: _native.Path, reach: float, *, threshold_angle: float |
         share = sum(end - start for start, end in near) / outline.length()
     """
     reach = number("reach", reach, "a length of 0 or more", least=0.0)
-    least = read_angle("threshold_angle", threshold_angle)
+    least = _threshold(threshold_angle)
     return [stretch for found, begun, length, closed in _contours(path, least)
             for stretch in _around(found, begun, length, closed, reach)]
+
+
+def _threshold(angle: float | str) -> float:
+    """How far a path turns at a corner at the least, in radians."""
+    least = read_angle("threshold_angle", angle)
+    if not 0 <= least <= _MOST:
+        raise ValueError(f"'threshold_angle' is from 0 to half a turn, in radians or as text such as '30deg', not {angle!r}")
+    return max(least, _STRAIGHT)
 
 
 def _contours(path: _native.Path, least: float) -> list[tuple[list[Corner], float, float, bool]]:

@@ -457,3 +457,11 @@ def test_the_stretches_near_a_corner_are_in_order_and_apart_and_two_round_the_st
     assert paths.around_corners(both, 5)[-1] == (185, 195) and paths.corners(both)[-1].point == (30, 0)
     with pytest.raises(ValueError, match="'reach'"):
         paths.around_corners(square, -1)
+
+
+def test_a_turn_that_is_nothing_is_no_corner_and_an_angle_no_turn_can_be_is_refused():
+    assert paths.corners(Path.circle(0, 0, 9), threshold_angle=0) == []
+    assert len(paths.corners(Path.rounded_rect(0, 0, 50, 50, 9), threshold_angle=0)) == 4
+    for refused in ("-10deg", 30):
+        with pytest.raises(ValueError, match="from 0 to half a turn"):
+            paths.corners(Path.circle(0, 0, 9), threshold_angle=refused)
