@@ -156,7 +156,9 @@ pub(crate) fn check_material(material: &scene::Material, whose: impl Display) ->
 pub(crate) fn check_suns(suns: usize) -> Result<()> {
     if suns > MAX_DIRECTIONAL_LIGHTS {
         return Err(Error::Value(format!(
-            "the scene has {suns} suns, lights that come from one direction: it can have {MAX_DIRECTIONAL_LIGHTS}"
+            "the scene has {suns} suns, lights that come from one direction: it can have \
+             {MAX_DIRECTIONAL_LIGHTS}. A soft shadow takes one, with an angular size, and light from all round an \
+             environment"
         )));
     }
     Ok(())

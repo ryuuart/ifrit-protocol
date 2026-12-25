@@ -209,7 +209,10 @@ Among what is refused are:
   than half a turn, and a rectangle with no width or height
 - shadows of no `samples` or more than 256, and a `normal_bias` under 0
 - more lights that cast shadows than the device has shadow maps for
-- more than ten directional lights, the most the renderer draws
+- more than ten directional lights. Bevy writes that number into the layout of
+  what its shaders read of a view and into the shaders themselves, so it is no
+  setting. Lamps, spots and rectangles are kept in lists of any length, and are
+  short only of shadow maps
 - an environment whose `brightness` or `rotation` is no number it can have,
   whose texture was given as numbers, or that the device cannot filter,
   which takes compute shaders
