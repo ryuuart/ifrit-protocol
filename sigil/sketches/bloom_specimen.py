@@ -3,7 +3,9 @@
 The same subject stands under each starting configuration, over the whole
 parameter set it is lit by: fine luminous type, broad emissive
 surfaces, and one row where the near and the broad halo each stand alone
-because the other's strength is zero. One specimen is seen large at the top.
+because the other's strength is zero. A setting that differs from the case
+at its left is red. One specimen is seen large at the top, with how far its
+two halos reach measured under it.
 
 The bloom is a composition, bloom() below: the bright part of a surface is
 extracted, swollen, spread by two Gaussians, and screened back over the
@@ -20,19 +22,19 @@ from math import exp
 
 from sigil import Graphics, Path, kit, sketch
 from sigil.compositor import Node, shader, stack
-from sigil.elements import Tree, grid, rule, span, text
+from sigil.elements import Tree, grid, rule, text
 
-SIZE = (1280, 1640)
+SIZE = (1280, 1962)
 INK, RED, GREY = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.cool
 LUMINOUS_INK = "#9fe6ff"
 LAMP = "#ffb35c"
 LAMP_LETTERING = "#2a1606"
-FINE_WORDS = "0417 9328 5562"
+FINE_WORDS = "0417 9328"
 FINE_SIZE = 22
 FINE_TRACKING = 2
 
-# A setting stands under the left edge of the well it lights.
-STYLESHEET = rule(".cell.measured", padding=(3, 0), text_align="start")
+# A setting stands under the left edge of the well it lights, and every one has a row.
+STYLESHEET = [rule(".cell", padding=(2, 0), line_height=1.3), rule(".cell.measured", padding=(2, 0), text_align="start")]
 
 # Each configuration is the whole parameter set, stated in bloom()'s own
 # keywords, so a value read from a caption can be typed back here.
@@ -166,17 +168,17 @@ def bloom(subject: Graphics, window: tuple[float, float, float, float], *, sigma
                   ceiling=maximum_opacity, size=SIZE, window=window)
 
 
-def fine_type(graphics: Graphics, x: float, y: float, width: float, height: float, *, words=FINE_WORDS, size=FINE_SIZE) -> None:
+def fine_type(graphics: Graphics, x: float, y: float, width: float, height: float, *, size=FINE_SIZE) -> None:
     """Fine luminous type: a line of small monospaced figures in a cool light ink."""
     graphics.no_stroke()
     graphics.fill(LUMINOUS_INK)
     graphics.text_style(kit.MONO, size, letter_spacing=FINE_TRACKING)
     graphics.text_align("center", "middle")
-    graphics.text(words, x + width / 2 + FINE_TRACKING / 2, y + height / 2)
+    graphics.text(FINE_WORDS, x + width / 2 + FINE_TRACKING / 2, y + height / 2)
 
 
 def large_type(graphics: Graphics, *window: float) -> None:
-    fine_type(graphics, *window, words=FINE_WORDS[:9], size=5 * FINE_SIZE)
+    fine_type(graphics, *window, size=5 * FINE_SIZE)
 
 
 def broad_surface(graphics: Graphics, x: float, y: float, width: float, height: float) -> None:
@@ -190,8 +192,10 @@ def broad_surface(graphics: Graphics, x: float, y: float, width: float, height: 
     graphics.text("OPEN", x + width / 2 + 3, y + height / 2)
 
 
-def chart(curves: list, across: float, ticks: tuple, label: str, words: str):
+def chart(curves: list, across: float, ticks: tuple, label: str, words: str, *, dark: bool = False):
     """Curves over a distance from 0 to ``across``, each a function of it from 0 to 1 and its colour."""
+    look = kit.DARK if dark else kit.PALETTE
+
     def draw(pen: Graphics) -> None:
         wide, high = pen.width, pen.height - 18
         pen.no_fill()
@@ -203,19 +207,19 @@ def chart(curves: list, across: float, ticks: tuple, label: str, words: str):
             for step in range(1, 81):
                 path.line_to(wide * step / 80, high * (1 - curve(across * step / 80)))
             pen.path(path)
-        pen.stroke(INK)
+        pen.stroke(look.figure)
         pen.stroke_width(1)
         pen.line(0, high, wide, high)
         pen.text_style(kit.SANS, 10)
         for tick in ticks:
             pen.line(wide * tick / across, high, wide * tick / across, high + 4)
         pen.no_stroke()
-        pen.fill(kit.PALETTE.ash)
+        pen.fill(look.ash)
         for tick in ticks:
             pen.text_align("left" if tick == 0 else "right" if tick == across else "center", "top")
             pen.text(f"{tick:g}", wide * tick / across, high + 6)
 
-    return kit.figure(kit.well(draw, height=266, padding=(16, 16, 10)), label=label, caption=words, grid_column=5, grid_row="1 / 3")
+    return kit.figure(kit.well(draw, dark=dark, height=302, padding=(16, 16, 10)), label=label, caption=words, grid_column=5, grid_row="1 / 3")
 
 
 def falloff(sigma: float):
@@ -251,31 +255,52 @@ PARTS = [
          ("Both halos", HALOS["Both halos"], "The near halo inside the broad one."),
          ("Near halo alone", HALOS["Near halo alone"], "The near Gaussian, hugging each stroke."),
          ("Broad halo alone", HALOS["Broad halo alone"], "The broad Gaussian, sigma times spread."),
-     ], lambda: chart([(falloff(NEAR), RED), (falloff(NEAR * HALO_BASE["spread"]), INK)], 40, (0, 10, 20, 30, 40), "How far each reaches",
-                      "The weight of each by the units from the light: near in red, broad in black.")),
+     ], lambda: chart([(falloff(NEAR), kit.DARK.figure), (falloff(NEAR * HALO_BASE["spread"]), kit.DARK.warm)], 40, (0, 10, 20, 30, 40),
+                      "How far each reaches", "The weight of each by the units from the light, as large as the figures at the top: near in white, "
+                      "broad in red.", dark=True)),
 ]
 
-# The parameter set, one coupled group to a row of the table.
+# The parameter set, its coupled words side by side.
 GROUPS = [("threshold", "knee"), ("sigma", "strength"), ("spread", "tail"), ("whitening", "dilation", "softness"),
           ("deepening", "maximum_opacity")]
 
 
-def settings(group: tuple[str, ...], configuration: dict | None):
-    """The numbers of one group, those that are zero in the accent."""
-    return "—" if configuration is None else text(
-        *(span(f"{configuration[name]:.2f}    ", color=INK if configuration[name] else RED) for name in group))
+def setting(name: str, configuration: dict | None, before: dict | None):
+    """One number of a case, in the accent where it is not that of the case ``before`` it."""
+    if configuration is None:
+        return "—"
+    changed = before is not None and configuration[name] != before[name]
+    return text(f"{configuration[name]:.2f}", color=RED if changed else INK, font_weight=700 if changed else 400)
 
 
 def part(heading: str, prose: str, subject, cases: list, drawn):
     """Cases side by side over one table of their settings, on five columns the table shares."""
+    given = [configuration for _, configuration, _ in cases]
     return kit.section(heading, grid(
-        text(prose, classes="note", margin_top=24),
+        kit.figure(kit.legend([(color, color) for color in ((LAMP, LAMP_LETTERING) if subject is broad_surface else (LUMINOUS_INK,))]),
+                   label="What is lit"),
         (kit.figure(kit.well(key=f"{heading} {name}", dark=True, height=132), label=name, caption=said) for name, _, said in cases),
         drawn and drawn(),
-        kit.table([(text(", ".join(group), classes="code"), *(settings(group, configuration) for _, configuration, _ in cases))
-                   for group in GROUPS], grid_column=f"1 / {len(cases) + 2}", column_gap=20,
+        kit.table([(text(name, classes="code"), *(setting(name, now, before) for now, before in zip(given, [None, *given])))
+                   for group in GROUPS for name in group], grid_column=f"1 / {len(cases) + 2}", column_gap=20,
                   grid_template_columns=f"200px repeat({len(cases)}, 1fr)"),
-        grid_template_columns="200px repeat(4, 1fr)", gap=(10, 20)))
+        grid_template_columns="200px repeat(4, 1fr)", gap=(8, 20)), note=prose)
+
+
+def reach(pen: Graphics, foot: float):
+    """How far one standard deviation of each halo goes, in the units of the well it is drawn on."""
+    pen.stroke_width(1)
+    pen.text_style(kit.SANS, 11)
+    pen.text_align("left", "middle")
+    near, broad = LARGE["sigma"], LARGE["sigma"] * LARGE["spread"]
+    for units, words, color, y in ((near, "near", kit.DARK.ash, foot - 34), (broad, "broad", kit.DARK.warm, foot - 16)):
+        pen.stroke(color)
+        pen.line(16, y, 16 + units, y)
+        for end in (16, 16 + units):
+            pen.line(end, y - 4, end, y + 4)
+        pen.no_stroke()
+        pen.fill(color)
+        pen.text(f"{units:g}, the {words} halo", 16 + broad + 10, y)
 
 
 def sheet():
@@ -292,7 +317,7 @@ def sheet():
             spans=(8, 4)),
         [part(*each) for each in PARTS],
         title="Bloom specimen",
-        subtitle="One optical bloom: extraction, two halos and the core, stated together. In red below, what is off.",
+        subtitle="One optical bloom: extraction, two halos and the core, stated together. In red below, what differs from the case at its left.",
         footer="Every cell is bloom() over the surface its subject is drawn on",
     )
 
@@ -300,12 +325,17 @@ def sheet():
 @sketch(size=SIZE, capture_at=0.0)
 class BloomSpecimen:
     def setup(self) -> None:
-        self.sheet = Tree(*SIZE, stylesheet=[kit.STYLESHEET, STYLESHEET])
+        self.sheet = Tree(*SIZE, stylesheet=[kit.STYLESHEET, *STYLESHEET])
         self.sheet.render(sheet())
         # Every subject on a frame-sized graphics of its own, where the sheet put its well.
         self.cells = [self.lit("large", large_type, LARGE)] + [
             self.lit(f"{heading} {name}", subject, configuration)
             for heading, _, subject, cases, _ in PARTS for name, configuration, _ in cases]
+
+        self.measure = Graphics(*SIZE)
+        x, y, width, height = self.sheet.bounds("large")
+        self.measure.translate(x, y + height - 50)
+        reach(self.measure, 50)
 
     def lit(self, name: str, subject, configuration: dict | None):
         window = self.sheet.bounds(name)
@@ -314,4 +344,4 @@ class BloomSpecimen:
         return drawn if configuration is None else bloom(drawn, window, **configuration)
 
     def draw(self):
-        return stack(self.sheet, self.cells)
+        return stack(self.sheet, self.cells, self.measure)
