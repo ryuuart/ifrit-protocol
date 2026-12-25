@@ -545,8 +545,7 @@ impl World {
     fn read(&self) -> Result<Vec<u8>> {
         // Rows in a copy are padded to the device's row alignment.
         let row = self.width as usize * 4;
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
-        let padded = row.div_ceil(align) * align;
+        let padded = RenderDevice::align_copy_bytes_per_row(row);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("sigil world frame"),
             size: (padded * self.height as usize) as u64,
