@@ -202,6 +202,32 @@ def test_what_a_signal_brings_and_takes_in_a_function_is_asked_as_it_is_after_th
     assert in_a_frame(body, 2) == 2 * [[False, 3, True, True, False, None, False, False, []]]
 
 
+@pytest.mark.parametrize("listed", [
+    lambda there, one: when(there, one),
+    lambda there, one: each(computed(lambda: [1] if there() else []), lambda number: one())])
+def test_a_row_comes_and_goes_after_the_function_that_wrote_the_signal(listed):
+    there, made, said = signal(True), [], []
+
+    def page():
+        def one():
+            made.append(at(0, 0))
+            return made[-1]
+        root = box(listed(there, one), width=50, height=50)
+
+        @use_frame
+        def ask(frame):
+            before = made[-1].contains_point(5, 5)
+            there.set(not there())
+            said.append((before, made[-1].contains_point(5, 5), root.elements_from_point(5, 5) == [made[-1], root]))
+        return root
+
+    session = shown(page)
+    for moment in range(1, 4):
+        session.frame(moment / 10)
+    # What the function finds as it begins is what it finds after it has written.
+    assert said == [(True, True, True), (False, False, False)] * 2
+
+
 def test_the_first_call_of_a_new_row_knows_where_it_stands():
     listed, said = signal([]), []
 

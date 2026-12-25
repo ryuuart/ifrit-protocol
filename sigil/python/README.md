@@ -326,10 +326,18 @@ def meeting():
 **An answer is true of what was written before that line,** by assignment or to a
 signal, in the same function too. The functions of a frame run in the order given
 above, so what one asks holds what those before it moved, and not what those after
-it will. A row that a list or a condition brings is there from step 3 on. Asking
-after a write has the page laid out, if the write was of something the layout
-reads; a transform is none. So in a loop over many things write to all of them
-first, and then ask. In a frame in which nothing is asked nothing is worked out.
+it will.
+
+A row alone comes and goes later, in step 3. In the function that wrote the
+signal, one that a list or a condition brings is not there yet, and one that they
+take away is there still: it contains points, and `elements_from_point` finds it.
+A thing that a signal holds itself, as in `box(shows)` with `shows.set(None)`, is
+brought and taken at once.
+
+Asking after a write has the page laid out, if the write was of something the
+layout reads; a transform is none. So in a loop over many things write to all of
+them first, and then ask. In a frame in which nothing is asked nothing is worked
+out.
 
 **A thing that is not to be seen says no.** One that stands nowhere, as every one
 in the body does and one that a condition left out, one that is not displayed
