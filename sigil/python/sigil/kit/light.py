@@ -1,18 +1,75 @@
-"""How a subject is shown in a world: where its lights stand, and a camera that goes round it."""
+"""How a subject is shown in a world: a room with a ground and soft light, bare lights, and a camera that goes round it."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any
 
 from sigil.color import Color
+from sigil.draw import Graphics
+from sigil._native import Gradient
 from sigil._angle import read as angle
 from sigil._checked import _vector
-from sigil.world.lights import DirectionalLight, directional_light
+from sigil.world.lights import DirectionalLight, directional_light, lumens, rect_light, spot_light
+from sigil.world.materials import material
+from sigil.world.objects import plane
+from sigil.world.scenes import scene
+from sigil.world.surroundings import Environment, environment
 from sigil.world.thing import Amount, Triple
 from sigil.world.view import Camera, CameraThing, worked_out
+from .look import PALETTE
 
-__all__ = ["orbit_camera", "three_point"]
+if TYPE_CHECKING:
+    from sigil.world.element import SceneElement
+
+__all__ = ["orbit_camera", "studio", "three_point"]
+
+
+def studio(*things: Any, reach: float = 2.0, floor: float | None = None, ground: Color = PALETTE.cell,
+           **stated: Any) -> SceneElement:
+    """A scene in the look's light: a soft key from the upper left, a window behind, and a pale room round it all.
+
+    ``reach`` is how far the subject comes from the middle of the scene, in
+    units, and the lamps stand off by it, so a subject of any size is lit
+    alike. ``floor`` is the height of a ground for it to stand on and throw
+    its shadow on, in the colour ``ground``; left out there is none, for a
+    scene that brings its own or whose subject hangs free. What else is
+    stated is what :func:`sigil.world.scene` takes, a camera among it::
+
+        kit.studio(sphere(0.8, material=clay), camera((0, 3, 6), fov=0.5), reach=1.5, floor=-0.8, width=600, height=400)
+
+    The lamps have a size, so shadows are soft and near a body they are
+    sharp. What a smooth surface mirrors is the room and its two windows.
+    """
+    if not (math.isfinite(reach) and reach > 0):
+        raise ValueError(f"a subject reaches more than 0 units from the middle of a studio, not {reach!r}")
+    away, window = 11.0 * reach / 2, 6.0 * reach / 2
+    around = (-0.44 * away, 0.8 * away, 0.4 * away)
+    return scene(
+        *things,
+        spot_light(around, radius=0.1 * away, intensity=lumens(2300, away), inner_cone_angle=0.45, outer_cone_angle=1.25,
+                   shadows=True),
+        rect_light((0.7 * window, window, -0.8 * window), width=0.8 * window, height=0.35 * window,
+                   intensity=lumens(500, 1.46 * window, width=0.8 * window, height=0.35 * window)),
+        plane(20 * reach, 20 * reach, position=(0, floor, 0), rotation=(-math.pi / 2, 0, 0),
+              material=material(ground, roughness=1, specular=0)) if floor is not None else None,
+        **{"environment": _room(), "tonemap": "neutral", **stated},
+    )
+
+
+@lru_cache(maxsize=1)
+def _room() -> Environment:
+    """What is round a subject: a room pale above and dim below, with two windows for a smooth surface to mirror."""
+    pen = Graphics(1024, 512)
+    pen.no_stroke()
+    pen.fill(Gradient.linear(0, 0, 0, 512, [("#efeee9", 0), ("#98948a", 1)]))
+    pen.rect(0, 0, 1024, 512)
+    pen.fill("white")
+    pen.rect(140, 70, 150, 160)
+    pen.rect(620, 60, 240, 90)
+    return environment(pen, intensity=520)
 
 
 def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg", *,
@@ -23,7 +80,9 @@ def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg
     ``azimuth`` is where the key stands around the subject, zero in front
     of it and positive to the viewer's right; ``elevation`` is how high,
     each a number of radians or CSS's text. The fill stands lower on the
-    other side and the back light high behind. Each strength is in lux.
+    other side and the back light high behind. Each strength is in lux, and
+    a shadow has a soft edge. They light a scene of any size and need no
+    ground; :func:`studio` is the whole room.
     """
     azimuth, elevation = angle("azimuth", azimuth), angle("elevation", elevation)
 
@@ -32,7 +91,8 @@ def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg
         return (-math.sin(around) * level, -math.sin(raised), -math.cos(around) * level)
 
     return [
-        directional_light(toward_subject(azimuth, elevation), color=color, intensity=key, shadows=shadows),
+        directional_light(toward_subject(azimuth, elevation), color=color, intensity=key, shadows=shadows,
+                          angular_size="5deg"),
         directional_light(toward_subject(azimuth + math.radians(100.0), elevation * 0.4), color=color, intensity=fill),
         directional_light(toward_subject(azimuth + math.radians(200.0), elevation * 1.3), color=color, intensity=back),
     ]

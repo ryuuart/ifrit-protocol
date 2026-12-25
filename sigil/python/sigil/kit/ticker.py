@@ -8,13 +8,14 @@ from typing import Any, ClassVar, Unpack
 from sigil.draw import Graphics
 from sigil.elements import Element, paint, row
 from sigil.elements.keywords import PieceKeywords
+from sigil.signals import Readable
 from .pieces import piece
 
 __all__ = ["ticker"]
 
 
 # The gap is a box's keyword too, and is this function's own here.
-def ticker(*content: Any, scrolled: float = 0.0, gap: float | str | None = None,
+def ticker(*content: Any, scrolled: float | Readable[float] = 0.0, gap: float | str | None = None,
            **declared: Unpack[PieceKeywords]) -> Element:  # pyright: ignore[reportGeneralTypeIssues]
     """Content in a row that runs past a window as wide as its box, over and over with no seam.
 
@@ -39,7 +40,7 @@ def ticker(*content: Any, scrolled: float = 0.0, gap: float | str | None = None,
 class _Repeated:
     """A step that paints what an element holds side by side across its box, from where it has scrolled to."""
 
-    scrolled: float
+    scrolled: float | Readable[float]
     paints_children: ClassVar[bool] = True
 
     def __call__(self, graphics: Graphics, placed) -> None:
@@ -48,7 +49,8 @@ class _Repeated:
         if length <= 0:
             return
         with graphics.layer(clip=placed.outline):
-            along = -(self.scrolled % length)
+            scrolled = self.scrolled() if isinstance(self.scrolled, Readable) else self.scrolled
+            along = -(scrolled % length)
             while along < width:
                 with graphics.state():
                     graphics.translate(along, 0)

@@ -21,7 +21,7 @@ def instrument(picture: Any, *readings: Any, picture_label: str = "Picture", rea
     """
     return piece("instrument", (
         section(picture_label, picture, minor=True, flex_shrink=0),
-        section(readings_label, panel(*readings, classes="code"), minor=True, flex_grow=1, flex_basis=0, min_width=0),
+        section(readings_label, panel(*readings), minor=True, flex_grow=1, flex_basis=0, min_width=0),
     ), {"flex_direction": "row", **declared})
 
 
