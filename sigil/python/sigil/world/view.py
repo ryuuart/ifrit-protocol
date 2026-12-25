@@ -73,6 +73,8 @@ class CameraThing(SceneThing, Camera):
 
     _value, _reads, _unsaid = Camera, Camera._reads, words(Camera)
     _triples = frozenset({"position", "target", "up"})
+    # A camera that shows its scene without perspective may see from behind itself on.
+    _together = frozenset({"near", "far", "orthographic"})
     _called = "camera"
 
     if TYPE_CHECKING:

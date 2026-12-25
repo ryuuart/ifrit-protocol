@@ -482,7 +482,7 @@ class Stage:
                 try:
                     worn.be(reading.thing._present(reading.present))
                 except Exception as problem:
-                    self._problems.append(reading.thing._blamed(following.refusal(f"in {reading.thing!r}", problem)))
+                    self._problems.append(reading.thing._at_odds(following.refusal(f"in {reading.thing!r}", problem), changed))
 
     def _wear(self, standing: _Standing, material: Material) -> None:
         worn = self._worn.get(id(material))
@@ -665,7 +665,7 @@ class Stage:
         try:
             made = standing.thing._present(standing.present)
         except Exception as problem:
-            self._problems.append(standing.thing._blamed(following.refusal(f"in {standing.thing!r}", problem)))
+            self._problems.append(standing.thing._at_odds(following.refusal(f"in {standing.thing!r}", problem), standing.changed))
         else:
             standing.lowered = ("camera" if isinstance(standing.thing, Camera) else "light", made._lower())
 

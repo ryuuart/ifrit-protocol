@@ -501,7 +501,9 @@ made here:
   tell there: of a thing that stands nowhere yet, and of a signal that comes to a
   wrong value in some later frame. That is so of every word, `align_items`, `margin_top`
   and the values in a `starting_style` among them, and of no other word that the error
-  only quotes.
+  only quotes. In a scene two words may be at odds, as the `inner_cone_angle` of a light
+  that is wider than its `outer_cone_angle`: that names the line of the one that was
+  assigned last, or that changed.
 - What a rule states names the line of the rule, and a place that a layout of your own gives
   wrongly that of its `arrange`.
 - A computed that raises names its own line, and then that of the thing that follows it,
@@ -6314,6 +6316,10 @@ the sketch's own lines, and the command answers 2.
   refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
   above the function, is refused with the advice to call `sphere` in the body.
   `material(...)` made there is taken, and `instances(BALL, ...)` too.
+- A place, a scale or a turn of a body that is a finite number too large for the
+  renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
+  by the line that made the body. It was meant to be refused where it is written. A
+  test should assert that the assignment itself raises.
 - A thing that a `transition` is moving is asked where it is as the last picture
   had it, though the clock has gone on: transitions are brought up after the
   functions under `@use_frame`. With `transition="translate 1s linear"` and

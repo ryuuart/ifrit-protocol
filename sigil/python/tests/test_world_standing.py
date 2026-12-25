@@ -277,7 +277,7 @@ def test_a_size_that_is_not_finite_is_refused_where_it_is_written():
 
 
 @pytest.mark.parametrize("word, wrong, said", [
-    ("quaternion", (0, 0, 0, 0), "a quaternion of four finite numbers that are not all 0"),
+    ("scale", (1e39, 1, 1), "a scale of three finite numbers"),
     ("position", (1e39, 0, 0), "a position"),
 ])
 def test_what_the_renderer_refuses_of_one_body_is_refused_of_that_alone_and_the_others_are_as_was_assigned(

@@ -19,14 +19,14 @@ import numbers
 import operator
 import sys
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import fields
 from difflib import get_close_matches
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeAlias, TypeVar
 
 from sigil._length import number
-from sigil._reports import Raised, Site, blame_made
+from sigil._reports import Raised, Site, about, blame_made
 from sigil.color import Color
 from sigil.elements import Element, following
 from sigil.elements.clean import same
@@ -198,6 +198,8 @@ class SceneThing:
     _unsaid: ClassVar[Mapping[str, Any]] = {}
     #: The words that are three numbers.
     _triples: ClassVar[frozenset[str]] = frozenset()
+    #: The words that are refused together, as an angle within another is, which no assignment of one can tell of.
+    _together: ClassVar[frozenset[str]] = frozenset()
     #: The words that are not assigned, each with what to write in place of that.
     _fixed: ClassVar[Mapping[str, str]] = {}
     #: Where it goes, for a refusal of it elsewhere.
@@ -309,9 +311,15 @@ class SceneThing:
         self._put(name, (*whole[:axis], value, *whole[axis + 1:]))
 
     def _lead(self, name: str, value: Any) -> None:
-        """Notes the line that assigns what is followed, which may come to a wrong value later."""
-        if is_following(value):
-            self._assigned = {**(self._assigned or {}), name: owners.nearest()}
+        """Notes the line that assigns what may turn out wrong later: what is followed, and what has to go with another word."""
+        assigned = self._assigned
+        if name in self._together or is_following(value):
+            # The one assigned last comes last.
+            self._assigned = {**{word: site for word, site in (assigned or {}).items() if word != name}, name: owners.nearest()}
+        elif assigned and name in assigned:
+            # A part of three may follow a signal still.
+            if name not in self._triples:
+                del assigned[name]
 
     def _taken(self, name: str, value: Any) -> Any:
         """A value as it is held, refused where it was written if it cannot be one of the word."""
@@ -384,6 +392,11 @@ class SceneThing:
     def _blamed(self, error: Raised) -> Raised:
         """An error of the thing, with the line of the sketch that it is of."""
         return blame_made(error, self._site, self._assigned)
+
+    def _at_odds(self, error: Raised, changed: Collection[str]) -> Raised:
+        """An error of words that do not go together, with the line of the last one that was assigned, of those that ``changed``."""
+        words = [word for word in self._together if word in changed] or [*self._together]
+        return self._blamed(about(error, *[word for word in reversed(self._assigned or {}) if word in words], *words))
 
     def _noted(self) -> tuple[partial[None], tuple[Any, ...]]:
         """What gives back all that is written of it now, and what is written there and held in it."""

@@ -19,9 +19,9 @@ from sigil.world import camera, cuboid, group, material, scene
 
 
 class Told:
-    """The report of a sketch file, and the lines of the file that are marked ``#1``, ``#2`` and on."""
+    """The one report of a sketch file, or the one that says ``said``, and the lines that are marked ``#1`` and on."""
 
-    def __init__(self, folder, source, frames=3):
+    def __init__(self, folder, source, frames=3, said=""):
         self.path = folder / "page.py"
         self.source = HEAD + textwrap.dedent(source)
         self.path.write_text(self.source)
@@ -33,6 +33,7 @@ class Told:
         else:
             for _ in range(frames):
                 live.step(0.1)
+        self.reports = [report for report in self.reports if said in report]
         assert len(self.reports) == 1, self.reports
         self.text = self.reports[0]
 
@@ -351,6 +352,51 @@ def test_a_thing_of_a_scene_names_the_line_that_made_it_or_that_assigned_what_it
             return scene(body, height=40)
     """, frames=1)
     assert told.names((1, "change")) and "'position' was assigned here:" in told.text, told.text
+
+
+@pytest.mark.parametrize("made, written, said", [
+    ("cuboid(1, 1, 1)", "quaternion = (0, 0, 0, 0)", "a quaternion says which way a thing is turned"),
+    ("cuboid(1, 1, 1)", "rotation = signal((0, 0, 0, 0))", "a quaternion says which way a thing is turned"),
+    ("spot_light((0, 2, 2), inner_cone_angle=0.2, outer_cone_angle=0.4)", "inner_cone_angle = 0.9", "to its outer_cone_angle"),
+    ("rect_light((0, 2, 2), (0, 0, 0))", "position = (0, 0, 0)", "a target that is not where it stands"),
+    ("rect_light((0, 2, 0), (0, 0, 0))", "position.y = 0", "a target that is not where it stands"),
+    ("camera((0, 0, 5))", "near = 2000", "a camera's near is less than its far")])
+def test_a_word_of_a_scene_that_does_not_go_with_another_names_the_line_that_assigned_it(tmp_path, made, written, said):
+    told = Told(tmp_path, f"""
+        from sigil.world import rect_light, spot_light
+
+        @sketch
+        def page():
+            thing = {made}
+
+            @use_frame
+            def change(frame):
+                thing.{written}  #1
+
+            return scene(thing, height=40)
+    """, frames=1)
+    assert said in told.text and told.names((1, "change")), told.text
+
+
+def test_two_words_at_odds_name_the_line_of_the_one_that_changed(tmp_path):
+    told = Told(tmp_path, """
+        from sigil.world import spot_light
+
+        @sketch
+        def page():
+            wide = signal(0.2)
+            lamp = spot_light((0, 2, 2), outer_cone_angle=0.4)
+            lamp.inner_cone_angle = wide  #1
+            lamp.outer_cone_angle = 0.5  #2
+
+            @use_frame
+            def change(frame):
+                if frame.time > 0.15:
+                    wide.set(0.9)
+
+            return scene(lamp, height=40)
+    """, said="to its outer_cone_angle")
+    assert told.names((1, "page")), told.text
 
 
 def test_an_element_that_a_class_describes_names_the_line_that_wrote_it(tmp_path):
