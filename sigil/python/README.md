@@ -4481,7 +4481,9 @@ for cell in arrange.cells(20, 20, 360, 260, columns=4, rows=3, gap=10):
 - `sigil.arrange.cells(x, y, width, height, columns=, rows=, gap=)`
   divides a rectangle, row by row. A `Rectangle` unpacks as `rect` takes it,
   `cell.center` is the place at its middle, and `cell.union(other)` is the
-  block the two span
+  block the two span. `cell.intersection(other)` is the block that both
+  cover, of no size where there is none, and `cell.intersects(other)` whether
+  there is one: two that only share a side have none
 
 A `Placement` is `x`, `y` and `angle`, and its `transform` puts a drawing
 made round the origin there, so `place.transform.apply(0, -20)` is the

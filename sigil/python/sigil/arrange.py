@@ -88,6 +88,17 @@ class Rectangle(NamedTuple):
         return Rectangle(left, top, max(self.x + self.width, other.x + other.width) - left,
                          max(self.y + self.height, other.y + other.height) - top)
 
+    def intersection(self, other: "Rectangle") -> "Rectangle":
+        """The rectangle that both cover: how wide it is and how high say how far they overlap. Of no size where they do not."""
+        left, top = max(self.x, other.x), max(self.y, other.y)
+        width = min(self.x + self.width, other.x + other.width) - left
+        height = min(self.y + self.height, other.y + other.height) - top
+        return Rectangle(left, top, width, height) if width > 0 and height > 0 else Rectangle(left, top, 0.0, 0.0)
+
+    def intersects(self, other: "Rectangle") -> bool:
+        """Whether the two overlap. Two that only share a side or a corner do not, and one of no size overlaps nothing."""
+        return self.intersection(other).width > 0
+
 
 class Walk(NamedTuple):
     """What a turtle leaves, as arrays: the lines it drew and the places it stood at, each in the word's order."""

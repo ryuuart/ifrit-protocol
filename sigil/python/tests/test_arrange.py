@@ -251,3 +251,17 @@ def test_a_turtle_reads_any_letters_as_steps_and_refuses_a_word_it_cannot_follow
             arrange.turtle(word, 1)
     with pytest.raises(ValueError, match="'forward' takes one letter or more"):
         arrange.turtle("F", 1, forward="F+")
+
+
+def test_two_rectangles_intersect_where_both_cover_something():
+    one, other = arrange.Rectangle(0, 0, 10, 10), arrange.Rectangle(7, 4, 10, 20)
+    assert one.intersects(other) and other.intersects(one)
+    assert one.intersection(other) == other.intersection(one) == arrange.Rectangle(7, 4, 3, 6)
+    assert one.intersection(arrange.Rectangle(2, 3, 4, 5)) == (2, 3, 4, 5)
+
+
+@pytest.mark.parametrize("other", [(10, 0, 5, 5), (0, 10, 5, 5), (10, 10, 5, 5), (30, 2, 5, 5), (2, -9, 5, 5), (5, 5, 0, 3), (5, 5, 0, 0)])
+def test_two_that_share_a_side_at_most_or_one_of_no_size_have_nothing_in_common(other):
+    one, other = arrange.Rectangle(0, 0, 10, 10), arrange.Rectangle(*other)
+    assert not one.intersects(other) and not other.intersects(one)
+    assert one.intersection(other)[2:] == other.intersection(one)[2:] == (0, 0)
