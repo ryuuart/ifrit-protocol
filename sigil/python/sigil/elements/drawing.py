@@ -307,9 +307,14 @@ class Drawing:
 
     def _is_followed(self, placed) -> bool:
         """Whether what an element shows is drawn by a function that is asked again only once what it read is another."""
+        return self._tree._follows_drawings and self._is_by_function(placed)
+
+    @staticmethod
+    def _is_by_function(placed) -> bool:
+        """Whether a function of the author's has a hand in what an element shows, as in a canvas."""
         kind = placed.element.kind
-        return self._tree._follows_drawings and (kind is CANVAS or kind is TEXT and (
-            placed.element.options["move"] is not None or threads.of(placed) is not None))
+        return kind is CANVAS or kind is TEXT and (
+            placed.element.options["move"] is not None or threads.of(placed) is not None)
 
     def _about(self, reached) -> list:
         """The unsettled elements among some and those they are in."""
@@ -408,7 +413,11 @@ class Drawing:
             if part == _STEPS:
                 return True
             if part == _CONTENT and not self._is_followed(placed):
-                if placed.element.kind is not IMAGE or wanted(placed.element.content, time):
+                # A text that no function sets is asked for only for the compositions it is coloured with, each of
+                # which was asked above.
+                kind = placed.element.kind
+                if (wanted(placed.element.content, time) if kind is IMAGE
+                        else kind is not TEXT or self._is_by_function(placed)):
                     return True
             elif part == _EFFECT:
                 mask = placed.own.get("mask_image")

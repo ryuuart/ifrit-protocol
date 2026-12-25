@@ -212,7 +212,10 @@ def _masked():
     lambda: box(image(shader(STILL_SHADE, time=0.5), height=20)),
     lambda: box(_square(backdrop_filter="blur(2px)"), _square(filter="invert(1)"), background="#00ff00"),
     _nested, _masked,
-], ids=["what stands", "a shader that reads no time", "filters", "a tree in a tree", "masks"])
+    lambda: text("abc", color=solid("#ff0000")),
+    lambda: box(text("abc", text_stroke=(1, shader(STILL_SHADE, time=0.5)))),
+], ids=["what stands", "a shader that reads no time", "filters", "a tree in a tree", "masks", "a text coloured by a composition",
+        "a text stroked with a shader"])
 def test_nothing_is_painted_while_nothing_changes(body):
     assert made(body) == [True, False, False, False, False]
 
@@ -221,11 +224,28 @@ def test_nothing_is_painted_while_nothing_changes(body):
     lambda: box(image(shader(TIMED_SHADE), height=20)),
     lambda: box(image(stack(solid("#ff0000"), previous().faded(0.1)), height=20)),
     lambda: box(canvas(lambda pen: pen.image(shader(TIMED_SHADE), 0, 0, 9, 9), height=20)),
+    lambda: text("abc", color=shader(TIMED_SHADE)),
     lambda: _square(rotate=use_time()),
     lambda: box(paint=[lambda pen, placed: pen.circle(5, 5, 3)], height=9),
-], ids=["a shader that reads the time", "the picture before", "such a shader in a drawing", "the time", "a step of its own"])
+], ids=["a shader that reads the time", "the picture before", "such a shader in a drawing",
+        "a text such a shader colours", "the time", "a step of its own"])
 def test_what_goes_on_by_itself_is_painted_with_nothing_written(body):
     assert made(body) == [True] * 5
+
+
+def test_a_text_coloured_by_a_composition_is_painted_as_its_words_or_its_colour_change():
+    def page():
+        words = text("abc", color=solid("#ff0000"))
+
+        @use_frame
+        def change(frame):
+            if frame.time > 0.15:
+                words.content = "abcd"
+            if frame.time > 0.35:
+                words.color = solid("#00ff00")
+        return box(words)
+
+    assert made(page, frames=6) == [True, True, False, True, False, False]
 
 
 def test_a_transition_is_painted_until_it_is_over():
