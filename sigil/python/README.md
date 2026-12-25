@@ -4915,7 +4915,7 @@ is the whole of the number beside it, which is 1, or white, where it is left
 out, as beside a `metallic_texture`:
 
 - `clearcoat_texture` is where the coat is, and `clearcoat_roughness_texture`
-  how rough it is there
+  how rough it is
 - `clearcoat_normal_texture` is a normal map of the coat alone: the cracks of
   a glaze over a body that is smooth. Without one a coat lies smooth over a
   surface with a `relief`
@@ -4929,6 +4929,15 @@ out, as beside a `metallic_texture`:
   `sigil.surface.amount(drawing, outside=0.3)` runs from three tenths of
   `iridescence_thickness` to the whole of it. Where it is black, and with an
   `iridescence_thickness` of 0, there is no film
+
+A layer is there once its amount is given, or any one of its drawings:
+`material(clearcoat_normal_texture=ripples)` is coated all over, as
+`material(iridescence_thickness_texture=film)` has a film all over. An amount
+that was given stands, so `clearcoat=0` beside a drawing is no coat. A number
+that says how a layer is brings none by itself: `clearcoat_roughness` waits for
+a coat, `iridescence_ior` and `iridescence_thickness` for a film,
+`sheen_roughness` for a sheen, `anisotropy_rotation` for an `anisotropy`,
+`thickness` for a `transmission`, and `dispersion` for both of those last two.
 
 ```python
 from sigil import Graphics

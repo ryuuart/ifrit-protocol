@@ -132,7 +132,8 @@ _LEFT_OUT: dict[str, tuple[Any, Any, tuple[str, ...]]] = {
     "emissive": (None, _Shade("white"), ("emissive_texture",)),
     "metallic": (_Number(0.0), _Number(1.0), ("metallic_texture",)),
     "roughness": (_Number(0.5), _Number(1.0), ("roughness_texture",)),
-    "clearcoat": (_Number(0.0), _Number(1.0), ("clearcoat_texture",)),
+    "clearcoat": (_Number(0.0), _Number(1.0),
+                  ("clearcoat_texture", "clearcoat_roughness_texture", "clearcoat_normal_texture")),
     "clearcoat_roughness": (_Number(0.0), _Number(1.0), ("clearcoat_roughness_texture",)),
     "transmission": (_Number(0.0), _Number(1.0), ("transmission_texture",)),
     "anisotropy": (_Number(0.0), _Number(1.0), ("anisotropy_texture",)),
@@ -549,7 +550,11 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
     nothing in the other two.
 
     The rest are glTF's material extensions, each doing nothing until it
-    is given. The amounts and the roughnesses are from 0 to 1.
+    is given. The amounts and the roughnesses are from 0 to 1. A layer is
+    there once its amount is given, or any drawing of it. A number that says
+    how it is, and not how much of it there is, brings none: ``dispersion``
+    waits for a ``transmission`` and a ``thickness``, and
+    ``clearcoat_roughness`` for a coat.
 
     - ``clearcoat`` is a clear layer over the surface with a shine of its
       own, as rough as ``clearcoat_roughness``: lacquer, a glaze.

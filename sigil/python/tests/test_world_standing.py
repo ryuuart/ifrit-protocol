@@ -535,8 +535,8 @@ def test_a_drawing_given_to_a_kept_material_later_is_one_given_at_once_and_one_t
     settings = dict(environment=environment(around, intensity=400))
     plain = dict(color="#882222", roughness=0.6)
     bare = afresh(*things(material(**plain)), **settings)
-    for word in ("emissive_texture", "metallic_texture", "clearcoat_texture", "transmission_texture", "sheen_color_texture",
-                 "iridescence_texture", "iridescence_thickness_texture", "anisotropy_texture"):
+    for word in ("emissive_texture", "metallic_texture", "clearcoat_texture", "clearcoat_roughness_texture",
+                 "transmission_texture", "sheen_color_texture", "iridescence_texture", "iridescence_thickness_texture", "anisotropy_texture"):
         whole, worn = afresh(*things(material(**plain, **{word: half})), **settings), signal(None)
 
         looks = []

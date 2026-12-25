@@ -225,9 +225,9 @@ def test_the_drawings_of_a_materials_layers_are_named_only_where_it_wears_them()
     drawing = Graphics(20, 10)
     for look, layers, worn in (
         (dict(clearcoat_texture=drawing), {"clearcoat"}, {"layer_texture"}),
-        (dict(clearcoat=0.5, clearcoat_roughness_texture=drawing), {"clearcoat"}, {"layer_texture"}),
+        (dict(clearcoat_roughness_texture=drawing), {"clearcoat"}, {"layer_texture"}),
         (dict(transmission_texture=drawing), {"transmission"}, {"layer_texture"}),
-        (dict(clearcoat=1, clearcoat_normal_texture=drawing), {"clearcoat"}, {"clearcoat_normal_texture"}),
+        (dict(clearcoat_normal_texture=drawing), {"clearcoat"}, {"clearcoat_normal_texture"}),
         (dict(anisotropy_texture=drawing), {"anisotropy"}, {"anisotropy_texture"}),
         (dict(sheen_color_texture=drawing), {"sheen"}, {"sheen_texture"}),
         (dict(iridescence_texture=drawing), {"iridescence"}, {"iridescence_texture"}),
@@ -247,20 +247,33 @@ def test_the_drawings_of_a_materials_layers_are_named_only_where_it_wears_them()
     assert crossed(sheen_color_texture=drawing)["sheen"]["color"] == (1.0, 1.0, 1.0, 1.0)
 
 
+def test_any_drawing_of_a_layer_brings_the_layer_and_a_number_that_says_how_it_is_brings_none():
+    drawing = Graphics(20, 10)
+    for name in GIVEN:
+        layer = name.split("_")[0]
+        if name.endswith("_texture") and layer in ("clearcoat", "transmission", "anisotropy", "sheen", "iridescence"):
+            assert layer in crossed(**{name: drawing}), name
+    for amount in ("clearcoat", "transmission", "anisotropy", "iridescence"):
+        drawings = {name: drawing for name in GIVEN if name.startswith(amount) and name.endswith("_texture")}
+        assert drawings and amount not in crossed(**{amount: 0}, **drawings)
+    assert crossed(clearcoat_roughness=0.4, thickness=2, dispersion=4, anisotropy_rotation=1, sheen_roughness=0.2,
+                   iridescence_ior=1.6, iridescence_thickness=300) == crossed()
+
+
 def test_a_material_tells_what_is_drawn_of_its_layers():
     drawing, said = Graphics(20, 10), "graphics 20 by 10"
     for look, told in (
         (dict(clearcoat_texture=drawing), f"clearcoat 1 roughness 0, coated where {said} is white"),
-        (dict(clearcoat=1, clearcoat_roughness_texture=drawing), f"clearcoat 1 roughness 1, its coat rough as {said} is white"),
-        (dict(clearcoat=1, clearcoat_normal_texture=drawing), f"clearcoat 1 roughness 0, its coat facing as {said} says"),
+        (dict(clearcoat_roughness_texture=drawing), f"clearcoat 1 roughness 1, its coat rough as {said} is white"),
+        (dict(clearcoat_normal_texture=drawing), f"clearcoat 1 roughness 0, its coat facing as {said} says"),
         (dict(transmission_texture=drawing), f"transmission 1, seen through where {said} is white"),
         (dict(anisotropy_texture=drawing), f"anisotropy 1, along the ways {said} says"),
         (dict(sheen_color_texture=drawing), f"sheen #ffffff roughness 1, its sheen coloured by {said}"),
         (dict(iridescence_texture=drawing, iridescence_thickness=320, iridescence_thickness_texture=drawing),
          f"iridescence 1 in a film 320nm thick of ior 1.3, its film where {said} is white, "
          f"its film thick as {said} is white"),
-        # Of a layer it has not it says nothing.
-        (dict(clearcoat_normal_texture=drawing), ""),
+        # Of a layer that is said to be none it says nothing.
+        (dict(clearcoat=0, clearcoat_normal_texture=drawing), ""),
     ):
         assert material(**look).describe() == ", ".join(filter(None, ("#ffffff, metallic 0 roughness 0.5", told)))
 
