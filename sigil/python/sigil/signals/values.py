@@ -106,6 +106,11 @@ _ALTERABLE = {list: "[*items(), item]", dict: "{**items(), name: item}", set: "{
               bytearray: "items() + more", deque: "deque([*items(), item])",
               **dict.fromkeys(map(type, ({}.keys(), {}.values(), {}.items())), "[*items()]")}
 _ALTERED = tuple(_ALTERABLE)
+# The values that are never a function's place, each with how the next one is worked out from it. What draws, eases or
+# is called back may well stand where a colour's text did, and is told from one that works a value out by what it takes.
+_WORKED_OUT = {str: "name() + more", Number: "count() + 1", tuple: "(*items(), item)", frozenset: "items() | {item}",
+               bytes: "items() + more", **_ALTERABLE}
+_PLAINLY_VALUES = tuple(_WORKED_OUT)
 
 # What has nothing in it that could be altered, and compares to a plain boolean.
 _PLAIN = frozenset({bool, int, float, str, type(None)})
@@ -467,9 +472,9 @@ class Signal(Readable[Value]):
         of one, set, deque or bytearray held here and has another length than
         when it was written, and :class:`RuntimeError` inside the function of a computed
         and, in a sketch that is a function, inside a drawing, which only read.
-        Raises :class:`TypeError` where the signal holds a number or a text and is given a function,
-        which is not called: the next value is worked out from the one before by
-        ``count.set(count() + 1)``.
+        Raises :class:`TypeError` where the signal holds a number, a text or a collection and is given a function
+        that takes one value or none, which is not called: the next value is worked out from the one before by
+        ``count.set(count() + 1)`` or ``names.set([*names(), "Hat"])``.
         """
         if _reads is _REFUSAL:
             _refuse()
@@ -486,7 +491,7 @@ class Signal(Readable[Value]):
             )
         if owners._place is owners.BODY:
             owners.written_in_body(self)
-        if value.__class__ in _CALLED and isinstance(self._value, (str, Number)):
+        if value.__class__ in _CALLED and isinstance(self._value, _PLAINLY_VALUES):
             _refuse_called(self, value)
         # Held to the end, since letting a value go may run code of its own.
         before, equals = self._value, self._equals
@@ -788,17 +793,33 @@ class Computed(Readable[Answer]):
 
 # What is handed to a signal in the place of its value by mistake: a function that was to work it out, and another that
 # was to be read.
-_CALLED = frozenset({FunctionType, BuiltinMethodType, MethodType, partial, Signal, Computed})
+_CALLED = frozenset({FunctionType, BuiltinMethodType, MethodType, Signal, Computed})
 
 
-def _refuse_called(written: Signal[Any], value: Any) -> NoReturn:
-    """Refuses a function where a number or a text is held, which nothing would ever call."""
-    holds = "text" if isinstance(written._value, str) else "number"
+def _works_out(function: Any) -> bool:
+    """Whether a function takes one value or none and no more, as one does that is to work a value out or was to be called.
+
+    One that takes more is something else, such as a paint, which is given a width and a height.
+    """
+    try:
+        taken = signature(function).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return len(taken) < 2 and all(each.kind in (each.POSITIONAL_ONLY, each.POSITIONAL_OR_KEYWORD) for each in taken)
+
+
+def _refuse_called(written: Signal[Any], value: Any) -> None:
+    """Refuses a function that was to work the next value out, or that was to be called, which nothing would ever call."""
+    kind, another = next((kind, another) for kind, another in _WORKED_OUT.items() if isinstance(written._value, kind))
+    holds = {str: "text", Number: "number"}.get(kind, kind.__name__)
     if isinstance(value, Readable):
         raise TypeError(f"{_brief.repr(written)} holds a {holds} and is set to {_brief.repr(value)} itself: hand set() the "
                         "value that holds now, as in count.set(other()) for one named other")
-    raise TypeError(f"{_brief.repr(written)} holds a {holds} and is set to a function, which set() does not call: hand it "
-                    "the new value, as in count.set(count() + 1) for one named count")
+    if _works_out(value):
+        name = "count" if kind is Number else "name" if kind is str else "items"
+        raise TypeError(f"{_brief.repr(written)} holds a {holds} and is set to a function, which set() does not call: hand it "
+                        f"the new value, as in {name}.set({another}) for one named {name}. Where the function itself is "
+                        "the value, as an easing is, hand it functools.partial(function)")
 
 
 # Stands among what a computed read where its function is to run again. No version of it is ever read.

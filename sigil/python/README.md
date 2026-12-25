@@ -1601,8 +1601,12 @@ assert label() == "level 6"           # runs it once more, and not again until l
   round it.
 - **`set` takes the value, and never a function that works it out.** A read is of
   the value there is now, also straight after a write, so `count.set(count() + 1)`
-  is all there is to say. Where the signal holds a number or a text a function is
-  refused; one that holds a function takes another.
+  is all there is to say, and `names.set([*names(), "Hat"])` for a list. Where the signal
+  holds a number, a text or a collection, a function that takes one value or none is
+  refused at that line. One that takes more is a value like any other: a signal that holds
+  the text of a colour takes a paint, `fill.set(lambda width, height: …)`. A function of one
+  value that is meant itself, such as an easing, is handed over as
+  `functools.partial(function)`. A signal that holds `None` or a function takes any.
 - **A computed only reads.** In a sketch that is a function an element made
   inside it is refused too. Writing a signal inside its function is
   refused, and so is one that reads itself. What its function raises, each

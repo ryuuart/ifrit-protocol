@@ -161,6 +161,17 @@ def test_an_image_and_a_canvas_show_the_present_value_of_a_signal():
                                                                      width=10, height=10)))
 
 
+def test_a_background_that_was_a_colour_becomes_a_paint_and_a_colour_again():
+    def paint(width, height):
+        return sigil.Gradient.linear(0, 0, width, height, [("#ff0000", 0), ("#0000ff", 1)])
+
+    fill = signal("#00ff00")
+    tree = shown(box(width=20, height=20, background=fill))
+    for given in (paint, "#00ff00", paint):
+        fill.set(given)
+        assert same_as(tree, box(width=20, height=20, background=given))
+
+
 def test_a_live_value_goes_in_a_list_or_a_dictionary_of_a_declaration():
     colour, width = signal("#ff0000"), signal(2)
 

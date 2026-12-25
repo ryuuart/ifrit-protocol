@@ -184,7 +184,7 @@ def test_a_word_that_an_error_only_quotes_is_not_blamed(tmp_path):
 @pytest.mark.parametrize("items, said", [
     ("['a', 'a']", "ValueError: two items are equal, 'a'"), ("[['a']]", "TypeError: ['a'] cannot be hashed"),
     ("{'a', 'b'}", "TypeError: each takes a collection of items, not {'a', 'b'}"),
-    ("ord", "TypeError: each takes a collection of items, not <built-in function ord>")])
+    ("max", "TypeError: each takes a collection of items, not <built-in function max>")])
 def test_what_is_wrong_with_a_list_names_the_line_of_its_each_at_the_start_and_later(tmp_path, items, said):
     for at in ("0", "1"):
         told = Told(tmp_path, f"""

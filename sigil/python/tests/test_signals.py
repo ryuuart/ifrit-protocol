@@ -5,10 +5,13 @@ from __future__ import annotations
 import copy
 import gc
 import random
+import re
 import sys
 import traceback
 import tracemalloc
 import weakref
+from collections import deque
+from functools import partial
 
 import pytest
 
@@ -1600,14 +1603,33 @@ def test_untrack_takes_a_function_and_nothing_is_read_in_it_while_watchers_are_t
 # A function where a value goes
 
 
-@pytest.mark.parametrize("held, kind", [(0, "number"), (1.5, "number"), (True, "number"), ("a", "text")])
-@pytest.mark.parametrize("function", [lambda n: n + 1, len, [].count])
-def test_a_function_given_to_set_in_the_place_of_a_number_or_a_text_is_refused_at_its_line(held, kind, function):
+@pytest.mark.parametrize("held, said", [
+    (0, "holds a number and is set to a function, which set() does not call: hand it the new value, as in count.set(count() + 1)"),
+    (1.5, "holds a number"), (True, "holds a number"), ("a", "holds a text and is set to a function"),
+    (["a"], "as in items.set([*items(), item])"), ({"a": 1}, "as in items.set({**items(), name: item})"),
+    ({1}, "as in items.set({*items(), item})"), (frozenset({1}), "as in items.set(items() | {item})"),
+    ((1, 2), "as in items.set((*items(), item))"), (deque([1]), "as in items.set(deque([*items(), item]))")])
+@pytest.mark.parametrize("function", [lambda before: before, lambda: 1, len, [].count, [].copy])
+def test_a_function_that_works_a_value_out_is_refused_at_its_line_where_a_value_is_held(held, said, function):
     count = signal(held)
-    with pytest.raises(TypeError, match=rf"holds a {kind} and is set to a function.*count\.set\(count\(\) \+ 1\)") as raised:
+    with pytest.raises(TypeError, match=re.escape(said)) as raised:
         count.set(function)
     assert raised.traceback[0].frame.code.path.name == "test_signals.py"
-    assert count() == held
+    assert count() is held
+
+
+def test_a_function_that_is_a_value_itself_is_taken_where_a_text_or_a_number_was_held():
+    def paint(width, height):
+        return "#00ff00"
+
+    def eased(time):
+        return time * time
+
+    held = signal("#ff0000")
+    for function in (paint, max, partial(eased)):
+        held.set("#ff0000")
+        held.set(function)
+        assert held() is function
 
 
 def test_a_signal_given_to_set_in_the_place_of_its_value_is_refused():
