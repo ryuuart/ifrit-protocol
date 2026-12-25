@@ -304,8 +304,10 @@ def watches():
 - **A row may bring others about,** by writing the list itself or by holding one.
   They are made in the same frame, and where that has not come to an end after a
   hundred rounds it is an error that names the component.
-- **A list that is refused,** or a component that raises, leaves the rows there
-  were, and the list is read again once it has changed.
+- **A list that is refused,** as one with two equal items is, or a component
+  that raises, leaves the rows there were of the items that are in the list
+  still, and makes none. Those of items that are gone rest and leave as ever. The
+  list is read again once it has changed.
 
 `sketches/rows_function.py` is a list that gains, loses and moves rows, each of
 which turns by itself.

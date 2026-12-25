@@ -510,11 +510,12 @@ def test_a_condition_that_turns_back_while_its_panel_leaves_shows_the_panel_it_h
 # -- refused ------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("wrong, says", [
-    (["a", "b", "a"], "two items are equal, 'a'"), (["a", ["b"]], r"\['b'\] cannot be hashed"), ("ab", "it is one text"),
-    (["c", "bad"], "no such row"),
+@pytest.mark.parametrize("wrong, says, kept", [
+    (["a", "b", "a"], "two items are equal, 'a'", "ab"), (["b", "b"], "two items are equal, 'b'", "b"),
+    (["a", ["b"]], r"\['b'\] cannot be hashed", "a"), ("ab", "it is one text", "ab"),
+    (["bad", "b"], "no such row", "b"), (["c", "bad"], "no such row", ""),
 ])
-def test_a_list_that_is_refused_keeps_the_rows_it_had_and_is_read_again_once_it_has_changed(wrong, says):
+def test_a_list_that_is_refused_keeps_the_rows_it_still_lists_and_is_read_again_once_it_has_changed(wrong, says, kept):
     names, told = signal(["a", "b"]), []
 
     def component(name):
@@ -531,15 +532,73 @@ def test_a_list_that_is_refused_keeps_the_rows_it_had_and_is_read_again_once_it_
         session.frame(0.1)
     if "bad" in wrong:
         assert "row 'bad' of each(" in raised.value.__notes__[0]
-    # What was made for the list that was refused has ended, and the rows before it go on.
+    # What was made for the list that was refused has ended, and the rows before it go on where it has their items.
     made = [name for what, *name in told if what == "made"]
     assert sorted(made) == sorted(name for what, *name in told if what == "ended")
     told.clear()
     session.frame(0.2)
-    assert told == [("a", 0.2, 0.1), ("b", 0.2, 0.1)]
+    assert told == [*((name, 0.2, 0.1) for name in kept), *(("ended", name) for name in "ab" if name not in kept)]
+    told.clear()
     names.set(["b", "c"])
     session.frame(0.3)
-    assert [what for what in told[2:] if what[0] in ("made", "ended")] == [("made", "c"), ("ended", "a")]
+    assert [what for what in told if what[0] in ("made", "ended")] == [
+        *(("made", name) for name in "bc" if name not in kept), *(("ended", name) for name in "a" if name in kept)]
+
+
+@pytest.mark.parametrize("after, says", [({"b": 2}, "the mistake in b"), ({"b": 2, "c": 2}, "the mistake in b"),
+                                         ({}, "two items are equal")])
+def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_component_raises(after, says):
+    data, more, asked = signal({"a": 1}), signal([]), []
+
+    def look(name):
+        asked.append(name)
+        return data()[name]
+
+    def component(name):
+        if name == "b":
+            raise ValueError("the mistake in b")
+        square = box(text(computed(lambda: str(look(name)))), key=name, width=10, height=10, **LEAVING)
+        use_frame(lambda frame: look(name))
+        return square
+
+    session = listed(computed(lambda: [*data(), *more()]), component)
+    session.frame(0.0)
+    asked.clear()
+    data.set(after)
+    more.set([] if after else ["c", "c"])
+    with pytest.raises(ValueError, match=says):
+        session.frame(0.1)
+    # Nothing more is raised, and the row that was there leaves as any does.
+    session.frame(0.2)
+    assert session.context.tree.find("a") is None and len(session.context.tree.root.children[0].children) == 1
+    assert "a" not in asked
+    data.set({"a": 5})
+    more.set([])
+    session.frame(0.3)
+    assert session.context.tree.find("a") and set(asked) == {"a"}
+
+
+def test_what_a_component_raised_is_told_before_what_a_frame_function_then_raises():
+    names = signal([])
+
+    def component(name):
+        if name == "bad":
+            raise ValueError("no such row")
+
+        @use_frame
+        def fails(frame):
+            raise KeyError(name)
+        return box()
+
+    def page():
+        return box(each(names, component), each(names, lambda name: component("good")))
+
+    session = paged(page)
+    session.frame(0.0)
+    names.set(["bad"])
+    with pytest.raises(ValueError, match="no such row") as raised:
+        session.frame(0.1)
+    assert "and KeyError: 'good'" in raised.value.__notes__
 
 
 def test_a_component_that_raises_as_the_sketch_starts_has_it_not_start_and_ends_what_was_made():

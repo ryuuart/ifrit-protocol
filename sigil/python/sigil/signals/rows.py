@@ -19,10 +19,10 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Sequence
 from functools import partial
 from itertools import count
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypeAlias
 
 from . import owner as owners
-from .values import Computed, Readable, Signal, Watcher, _brief
+from .values import Computed, Readable, Signal, Watcher, _again, _brief
 
 __all__ = ["Made", "Row", "Rows", "bring_up", "let_go"]
 
@@ -30,6 +30,9 @@ __all__ = ["Made", "Row", "Rows", "bring_up", "let_go"]
 MOST = 100
 
 _numbers = count()
+
+# The keys of a list, and what is wrong with it.
+Known: TypeAlias = "tuple[Sequence[Any], Exception | None]"
 
 
 class Made(NamedTuple):
@@ -99,24 +102,24 @@ class Row:
 class Rows:
     """The rows of one ``each`` or ``when`` in the body of ``owner``'s component.
 
-    ``known`` answers the keys listed now, in order and no two equal, or
-    raises what is wrong with the list; it is run as the function of a
-    computed is. ``row`` answers, for a key, what its row says of itself
+    ``known`` answers the keys listed now, in order and no two equal, and
+    what is wrong with the list, or ``None``; where the keys cannot be told it
+    raises. It is run as the function of a computed is. ``row`` answers, for a key, what its row says of itself
     and the component to run for it. ``components`` are those there are, as
     the author gave them.
     """
 
     __slots__ = ("made", "owner", "components", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
 
-    def __init__(self, made: Made, known: Callable[[], Sequence[Any]],
+    def __init__(self, made: Made, known: Callable[[], Known],
                  row: Callable[[Any], tuple[Made, Callable[[], object]]],
                  components: tuple[Callable[..., object], ...]) -> None:
         owner = owners._owner
         assert owner is not None, "rows are made in the body of a component"
         self.made, self.owner, self.components = made, owner, components
-        self._known: Computed[Sequence[Any]] = Computed(known)
+        self._known: Computed[Known] = Computed(known)
         self._row = row
-        self._watcher: Watcher[Sequence[Any]] = Watcher(self._known, self._hear)
+        self._watcher: Watcher[Known] = Watcher(self._known, self._hear)
         # Each row by its key, those on their way out among them.
         self._rows: dict[Hashable, Row] = {}
         self._children: Signal[tuple[Computed[Any], ...]] = Signal(())
@@ -143,12 +146,20 @@ class Rows:
         self.owner.work.told[self] = None
 
     def bring_up(self) -> None:
-        """Makes a row for each key that has none and has those rest whose key is gone, or raises and changes nothing."""
+        """Makes a row for each key that has none and has those rest whose key is gone.
+
+        Where something is wrong with the list, or a component raises, that is
+        raised, and those whose key is gone rest and leave all the same,
+        since what they read may be gone too. The others stay as they are.
+        """
         self.owner.work.told.pop(self, None)
+        keys, wrong = self._watcher.read()
         listed: dict[Hashable, Row] = {}
         made: list[Row] = []
         try:
-            for key in self._watcher.read():
+            if wrong is not None:
+                raise _again(wrong)
+            for key in keys:
                 row = self._rows.get(key)
                 if row is None:
                     row = Row(self, key, *self._row(key))
@@ -158,6 +169,7 @@ class Rows:
             for row in reversed(made):
                 for problem in row.owner.ended():
                     error.add_note(f"ending {row.child!r}, {type(problem).__name__}: {problem}")
+            self._leave_out(frozenset(keys))
             raise
         leaving = self.owner.work.leaving
         for key, row in self._rows.items():
@@ -169,6 +181,16 @@ class Rows:
         self._rows.update(listed)
         self._children.set(tuple(row.child for row in listed.values()))
 
+    def _leave_out(self, keys: frozenset[Hashable]) -> None:
+        """Has the rows of all other keys rest and leave, and no other row come or go."""
+        gone = set()
+        for key, row in self._rows.items():
+            if key not in keys and not row.leaving:
+                row.leaving = True
+                self.owner.work.leaving[row] = None
+                gone.add(row.child)
+        self._children.set(tuple(child for child in self._children.peek() if child not in gone))
+
     def pass_over(self) -> None:
         """Leaves the rows as they are until the list is another once more."""
         self.owner.work.told.pop(self, None)
@@ -179,7 +201,7 @@ class Rows:
             pass
 
     def _lacks(self, key: Hashable) -> bool:
-        """Whether a change of the list that is still to be taken leaves out a key; not where that is refused."""
+        """Whether a change of the list that is still to be taken leaves out a key; not where its keys cannot be told."""
         if self not in self.owner.work.told:
             return False
         try:
@@ -187,7 +209,7 @@ class Rows:
         except Exception:
             return False
         if self._seen[0] is not known:
-            self._seen = known, frozenset(known)
+            self._seen = known, frozenset(known[0])
         return key not in self._seen[1]
 
     def drop(self, row: Row) -> list[Exception]:
@@ -212,9 +234,10 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
 
     ``made`` is called after each round, and once more round it goes while
     a list has changed since. A list on its way out waits until it is back. One
-    that is refused, or whose component raises, keeps the rows it had and
-    does not keep the others from theirs: what it raised is raised at the
-    end, and it is read again once it has changed.
+    that is refused, or whose component raises, keeps the rows it had that
+    are still listed, and does not keep the others from theirs: what it raised is
+    raised at the end, before what ``made`` did, and it is read again once it
+    has changed.
     """
     problems: list[Exception] = []
     for _ in range(MOST):
@@ -229,7 +252,10 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
                 except Exception as error:
                     problems.append(error)
         if made is not None:
-            made()
+            try:
+                made()
+            except Exception as error:
+                problems.append(error)
     else:
         going = _told(work)
         if going:

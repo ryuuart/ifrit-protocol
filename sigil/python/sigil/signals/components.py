@@ -94,7 +94,7 @@ def each(
     _check_component("each", component, "one item")
     made = Made("each", items, component)
     if place is owners.BODY:
-        rows = Rows(made, partial(_listed, items),
+        rows = Rows(made, partial(_known, items),
                     lambda item: (made._replace(row=(item,)), partial(component, item)), (component,))
         return _computed(lambda: [*rows.children()], made)
     # The rows of the last run by their items. Taken in one step, once all of the next is known.
@@ -168,7 +168,7 @@ def when(condition: Readable[object], component: Callable[[], object],
         sides[False] = Made("when", condition, fallback, (None,), fallback=True), fallback
     known = Computed(lambda: tuple(side for side in sides if side is bool(condition())))
     if place is owners.BODY:
-        rows = Rows(made, known, sides.__getitem__, tuple(function for _, function in sides.values()))
+        rows = Rows(made, lambda: (known(), None), sides.__getitem__, tuple(function for _, function in sides.values()))
         return _computed(lambda: next(iter(rows.children()), None), made)
     present: tuple[bool, Computed[Any]] | None = None
 
@@ -187,26 +187,36 @@ def when(condition: Readable[object], component: Callable[[], object],
 
 def _listed(items: object) -> tuple[Any, ...]:
     """The items of a collection, or of what a signal or a computed holds, each of which can name a row."""
+    known, wrong = _known(items)
+    if wrong is not None:
+        raise wrong
+    return known
+
+
+def _known(items: object) -> tuple[tuple[Any, ...], Exception | None]:
+    """The items of a collection, or of what a signal or a computed holds, that can name a row, and what is wrong with the others."""
     if isinstance(items, Readable):
         items = items()
         _check_items(items)
     present: dict[Any, None] = {}
+    wrong: Exception | None = None
     for item in items:  # type: ignore[attr-defined]
         try:
             twice = item in present
         except TypeError:
-            raise TypeError(
+            wrong = wrong or TypeError(
                 f"{_brief.repr(item)} cannot be hashed, so no row is known by it: list what names each, such as the keys "
                 "of a dictionary, and have the component look up the rest, as in "
                 "text(computed(lambda: cards()[name][\"title\"]))"
-            ) from None
+            )
+            continue
         if twice:
-            raise ValueError(
+            wrong = wrong or ValueError(
                 f"two items are equal, {_brief.repr(item)}, and an item is what its row is known by: list what tells them "
                 "apart, or list values that change by position, each(range(count), component)"
             )
         present[item] = None
-    return tuple(present)
+    return tuple(present), wrong
 
 
 def _check_items(items: object) -> None:
