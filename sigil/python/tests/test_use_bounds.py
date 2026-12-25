@@ -194,6 +194,35 @@ def test_of_many_that_never_come_to_rest_the_first_are_named_and_the_others_coun
     assert len(warned) == 1
 
 
+def test_a_loop_that_begins_after_a_save_moved_its_lines_is_warned_of_by_where_they_are_now(tmp_path):
+    from test_saving import Saved
+    page = Saved(tmp_path, """
+        from sigil import use_bounds
+
+        def ink():
+            return "#ff0000"
+
+        @sketch
+        def page():
+            chases = signal(False)
+            card = box(height=10)
+            at = use_bounds(card)
+            card.width = computed(lambda: at().width + 1 if chases() else 10)
+
+            @use_frame
+            def change(frame):
+                chases.set(frame.time > 0.35)
+
+            return box(card, background=computed(ink))
+    """)
+    page.save(('    return "#ff0000"', '    # Another\n    # and another.\n    return "#00ff00"'))
+    with pytest.warns(UserWarning, match="had not come to rest") as warned:
+        page.step(5)
+    line = page.source.splitlines().index("    at = use_bounds(card)") + 1
+    assert [(each.filename, each.lineno) for each in warned] == [(str(page.path), line)]
+    assert f"on line {line} had not" in str(warned[0].message)
+
+
 # -- lists, conditions and drawings that follow -----------------------------------------------
 
 
