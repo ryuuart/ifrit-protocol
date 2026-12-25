@@ -4,10 +4,11 @@
 //! The near side of a map would cut such a body off by itself, but it is a flat
 //! one, and what lies just outside the ball at the corner of a map is nearer
 //! along the map than what lies within it at the middle. The renderer's
-//! `RenderLayers` would leave a whole body out of the map of a light, by
-//! `queue_shadows`, and so no body that lies partly within the ball: what holds a
-//! bulb and reaches into the light would hide all behind it from the map, and
-//! with it both the light it is given and the shadows it casts.
+//! `RenderLayers` leave a body out of the map of a light whole or not at all, when
+//! it looks for what each light sees, before any of it is drawn. What holds a bulb
+//! and reaches into the light lies partly within the ball: left in, it would shade
+//! all that is behind the part within, and left out, the part outside would cast
+//! no shadow.
 
 import bevy_pbr::{
     prepass::io::VertexOutput,
