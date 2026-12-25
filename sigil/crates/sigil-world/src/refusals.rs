@@ -20,16 +20,21 @@ pub(crate) fn check_setting(setting: &Setting) -> Result<()> {
 /// Refuses a camera, which `whose` names, that sees nothing or is nowhere. One
 /// with no perspective may see what is beside it and behind.
 pub(crate) fn check_camera(camera: &scene::Camera, whose: impl Display) -> Result<()> {
-    let scene::Camera { position, target, up, near, far, .. } = *camera;
+    let scene::Camera { position, target, up, fov, near, far, orthographic } = *camera;
     check_points([("position", position), ("target", target), ("way up", up)], &whose)?;
     if !(far > 0.0 && far.is_finite()) {
         return Err(Error::Value(format!("{whose} has a far of {far}: it is a finite number of more than 0")));
     }
-    if !(near.is_finite() && (near > 0.0 || camera.orthographic.is_some())) {
+    if !(near.is_finite() && (near > 0.0 || orthographic.is_some())) {
         return Err(Error::Value(format!("{whose} has a near of {near}: it is a finite number of more than 0")));
     }
     if near >= far {
         return Err(Error::Value(format!("{whose} has a near of {near}, which is not less than its far of {far}")));
+    }
+    if !(orthographic.is_some() || (fov > 0.0 && fov < std::f32::consts::PI)) {
+        return Err(Error::Value(format!(
+            "{whose} has a fov of {fov}: it is an angle in radians of more than 0 and less than pi"
+        )));
     }
     Ok(())
 }

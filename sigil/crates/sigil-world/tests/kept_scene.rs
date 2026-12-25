@@ -1135,3 +1135,20 @@ fn a_material_that_cannot_be_drawn_is_refused_whole() {
     assert_eq!(scene.set(vec![(node, Property::Material(another))]), Err(Error::UnknownMaterial(another)));
     assert_eq!(scene.revision(), revision);
 }
+
+#[test]
+fn a_camera_with_a_perspective_no_eye_has_is_refused_by_its_fov() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    for fov in [0.0, -0.5, std::f32::consts::PI, f32::NAN, f32::INFINITY] {
+        let camera = Camera { fov, ..EYE };
+        let says = format!("has a fov of {fov}");
+        let refused = world.render(&Scene { camera: camera.clone(), ..Scene::default() }).unwrap_err().to_string();
+        assert!(refused.contains(&says), "{refused}");
+        let refused = KeptScene::new().mount(None, vec![Thing::Camera(camera.clone())]).unwrap_err().to_string();
+        assert!(refused.contains(&says), "{refused}");
+        // One with no perspective has no use for it.
+        let flat = Camera { orthographic: Some(4.0), ..camera };
+        assert!(world.render(&Scene { camera: flat, ..Scene::default() }).is_ok());
+    }
+}

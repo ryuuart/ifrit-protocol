@@ -185,6 +185,7 @@ Among what is refused are:
 - a camera with no depth. Its `near` and `far` are finite and more than 0
   with `near` the less, though with no perspective `near` may be 0 or
   behind the camera
+- a camera with a perspective whose `fov` is not between 0 and half a turn
 - a `roughness`, a `metallic`, an amount or a roughness of a layer, or a part
   of a colour that is not from 0 to 1, and an `emissive` with a part under 0
   or without an end
@@ -393,11 +394,6 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   in a scene well under a unit across those shadows are soft. They were
   meant to be the same in every unit. A test should assert that a sun's
   shadow in a scene a hundredth of the size has as sharp an edge.
-- A camera's `fov` is taken as it is given, and one of 0, of half a turn or
-  more, or that is no number shows the background alone. It was meant to be
-  refused as a `near` and a `far` that hold no depth are; `sigil.world`
-  refuses it in Python. A test should assert that `World::render` answers an
-  error that names the `fov` for 0, for pi and for NaN.
 - Under a bloom unlit surfaces and the background go through the tonemap
   with the rest of the frame.
 - A frame is rendered whole every time it is asked for. Whether the
@@ -405,6 +401,9 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   ask.
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.
+- A material that is written to has the renderer go over every body that wears
+  it, though the scene hands it over once: Bevy takes each of them for changed,
+  whatever became another in the material.
 - A body holds nothing: only a group does. One mounted in a body is refused.
 - Opaque surfaces that lie in one plane are seen in the order the renderer
   holds them in, which is not always the scene's: one that is painted anew may come
