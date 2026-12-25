@@ -101,18 +101,33 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
             });
         }
         Light::Rect { width, height, color: tint, intensity, range, .. } => {
-            let range = range.unwrap_or(ENDLESS);
+            let range = marked(range.unwrap_or(ENDLESS), casts.then_some(shadows));
             entity.insert(RectLight { color: color(tint), intensity, range, width, height });
             shade_rectangle(entity, casts.then_some(shadows), range, finer);
         }
     }
 }
 
+/// How far a rectangle of light reaches, off by less than could be seen, which
+/// tells it apart from another in the same place whose shadows are other ones or
+/// none.
+///
+/// workaround: the renderer keeps nothing of a rectangle beside what it is lit
+/// by that its shader could find the lamp that has its shadows with. Where it is is
+/// not enough: two that shine from both faces of one panel share that.
+fn marked(range: f32, shadows: Option<Shadows>) -> f32 {
+    let mark = shadows.map_or(0, |Shadows { samples, normal_bias }| {
+        1 + samples.wrapping_mul(31).wrapping_add(normal_bias.to_bits().wrapping_mul(0x9e37_79b1) >> 16) % 255
+    });
+    f32::from_bits(range.min(f32::MAX / 2.0).to_bits() + mark)
+}
+
 /// Has a rectangle of light cast shadows, or none.
 ///
 /// workaround: the renderer has no shadow map for a rectangle, and has one for
 /// a lamp. So a rectangle that casts shadows holds a black lamp in its middle,
-/// by whose map the shader finds what stands in its way. The lamp is an entity
+/// by whose map the shader finds what stands in its way, and whose range is the
+/// rectangle's own. The lamp is an entity
 /// of its own, since the renderer finds a light by its entity.
 fn shade_rectangle(entity: &mut EntityWorldMut<'_>, shadows: Option<Shadows>, range: f32, finer: bool) {
     let held = entity.get::<Children>().and_then(|children| children.first().copied());

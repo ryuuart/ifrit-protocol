@@ -263,6 +263,30 @@ fn a_shade_just_outside_a_ball_of_light_keeps_the_light_in() {
 }
 
 #[test]
+fn a_window_casts_the_shadows_it_was_given_beside_another_in_the_same_place() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let mut shown = |lights| world.render(&sheet(matte(), vec![leaning_board()], lights)).unwrap();
+    let window = |shadows| sized(1.0, shadows)[3].1.clone();
+    // Back to back with the first, so that it lights nothing here.
+    let behind = |shadows| match window(shadows) {
+        Light::Rect { position, width, height, color, intensity, range, shadows, .. } => {
+            Light::Rect { position, target: [0.0, 0.0, 2.0 * HIGH], width, height, color, intensity, range, shadows }
+        }
+        _ => unreachable!(),
+    };
+    let few = Some(Shadows { samples: 4, ..Shadows::default() });
+    let lifted = Some(Shadows { normal_bias: 20.0, ..Shadows::default() });
+    for (what, own) in [("none", None), ("its own", casting())] {
+        let alone = shown(vec![window(own)]);
+        for other in [None, casting(), few, lifted] {
+            assert!(shown(vec![behind(other), window(own)]) == alone, "a window with {what} beside one with {other:?}");
+            assert!(shown(vec![window(own), behind(other)]) == alone, "a window with {what} before one with {other:?}");
+        }
+    }
+}
+
+#[test]
 fn a_kept_scene_draws_the_soft_shadow_a_fresh_one_does() {
     let Some(opened) = Opened::new() else { return };
     let mut kept = opened.world(SIZE, SIZE).expect("a world on the device it is handed");

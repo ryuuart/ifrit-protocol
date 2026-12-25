@@ -320,7 +320,10 @@ renders, so of several worlds on a device the one at fault is refused.
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
   each map, which is flat, and would leave out what stands beside the ball too.
 - A rectangle of light that casts shadows holds a black lamp in its middle, by
-  whose shadow map the shader finds what is before the rectangle.
+  whose shadow map the shader finds what is before the rectangle. Bevy hands the
+  shader nothing that says whose a lamp is, so the two are told by where they
+  are and by a range that is alike to the last digit, which differs by a hair
+  between rectangles whose shadows do.
 - At the edge of a body the way it faces, carried between the points of its
   mesh, runs past what can be seen, and a mirror ball would be edged with
   specks of what is on its other side. The shader brings it back to the last

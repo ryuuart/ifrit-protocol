@@ -356,7 +356,8 @@ fn of_lamp(light_id: u32, spot: bool, P: vec3<f32>, N: vec3<f32>, frag_coord: ve
 /// How much of a rectangle of light is seen from a point of a surface.
 ///
 /// The renderer has no shadow map for a rectangle, so one that casts shadows
-/// has a lamp in its middle that gives no light and has one.
+/// has a lamp in its middle that gives no light and has one. The two reach as
+/// far to the last digit, by which those of another in the same place are told.
 fn of_rectangle(
     rectangle: RectLight,
     ranges: clustering::ClusterableObjectIndexRanges,
@@ -370,6 +371,7 @@ fn of_rectangle(
         let light = &view_bindings::clustered_lights.data[light_id];
         if ((*light).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) == 0u
             || any((*light).position_radius.xyz != rectangle.position)
+            || (*light).range != rectangle.range
             || any((*light).color_inverse_square_range.rgb != vec3(0.0))
         {
             continue;
