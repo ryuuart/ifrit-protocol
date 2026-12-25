@@ -626,7 +626,7 @@ page that lists what heard the last move and the last click.
 
 **A drag keeps the pointer.** A pointer that is moved fast leaves the thing it drags, and that
 would hear no more of it. `event.set_pointer_capture()`, asked for while a button is held, has the
-thing whose handler that is hear every move and the release, wherever they are, and
+thing whose handler that is hear every move, every other button and the release, wherever they are, and
 nothing else hear them:
 
 ```python
@@ -650,7 +650,7 @@ def page() -> Element:
 ```
 
 `sketches/collisions_function.py` has its pieces taken hold of so. The pointer
-is let go as the button comes up, by `event.release_pointer_capture()`, and when
+is let go as the last button that is held comes up, by `event.release_pointer_capture()`, and when
 the thing or what holds it leaves. What was pressed and kept and is let go over the same
 thing is clicked. While it is kept nothing is come over or left, and `:hover` stays
 where it was. Of a body `event.point` is where it is met while the pointer is over it, and

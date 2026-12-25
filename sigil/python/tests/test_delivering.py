@@ -993,6 +993,28 @@ def test_a_kept_pointer_is_heard_far_off_its_thing_until_the_button_is_let_go(he
         assert heard == ["other pointer_move"]
 
 
+def test_a_kept_pointer_is_kept_until_the_last_button_is_let_go(heard):
+    with showing(lambda: place(0, 0, 90, 90, **keeping(heard)), lambda: place(100, 0, 90, 90, **heard.by("other", "on_pointer_move"))) as page:
+        page.pointer(20, 20, True)
+        page.pointer(20, 20, True, button=2)
+        page.pointer(20, 20, False)
+        page.advance()
+        heard.clear()
+        page.pointer(120, 20)
+        page.advance()
+        assert heard.taken() == ["kept pointer_move"]
+        # The main button pressed and let go again beside the thing, and then over it.
+        for x, after in ((120, []), (20, ["kept click"])):
+            page.pointer(x, 20, True)
+            page.pointer(x, 20, False)
+            page.advance()
+            assert [each for each in heard.taken() if each == "kept click"] == after
+        page.pointer(20, 20, False, button=2)
+        page.pointer(120, 20)
+        page.advance()
+        assert heard == ["kept pointer_up", "kept pointer_leave", "other pointer_move"]
+
+
 def test_a_kept_press_that_is_let_go_over_its_thing_is_a_click_of_it_alone(heard):
     with showing(lambda: place(0, 0, 90, 90, place(0, 0, 50, 50, **keeping(heard)), **heard.by("holder", "on_click"))) as page:
         page.click(20, 20)

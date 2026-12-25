@@ -279,14 +279,18 @@ class Delivery:
         keeper = self._kept[0]
         released = word == "on_pointer_up"
         # Where a body is met is known only by asking, and whether the pointer is over what keeps it at the end.
-        hits = self._met(report) if released or not isinstance(keeper, Element) else []
+        hits = self._met(report) if released or word == "on_pointer_down" or not isinstance(keeper, Element) else []
         over = [_Hit((keeper,), hit.met) for hit in hits if keeper in hit.path]
+        if word == "on_pointer_down":
+            self._pressed[report.button] = {each: self._kept for hit in over for each in hit.overs()}
         pressed = self._pressed.pop(report.button, {}) if released else {}
-        self._send(word, over[:1] or [_Hit((keeper,), None)], report)
+        reached = self._send(word, over[:1] or [_Hit((keeper,), None)], report)
+        if word == "on_pointer_down" and report.button == 0:
+            self._active = reached
         if pressed and report.button == 0:
             self._bring_up()
             self._press_and_release(_under_both(over, _standing(pressed))[:1], report)
-        if released and not self._pressed:
+        if released and not report.buttons:
             self._kept = ()
             self._bring_up()
             self._come_and_go(self._met(report), report)
@@ -422,7 +426,7 @@ class Delivery:
         return self._kept[0] if self._kept else None
 
     def keep(self, path: tuple[Any, ...]) -> None:
-        """Has the first of a path keep the pointer, which goes on until the button is let go or one of the path is gone."""
+        """Has the first of a path keep the pointer, which goes on until no button is held or one of the path is gone."""
         # As it was at what is being handed on, since the button may be up by now.
         if not self._last.buttons:
             raise RuntimeError(f"{path[0]!r} is to keep the pointer while no button is held, so nothing would have it let go: "

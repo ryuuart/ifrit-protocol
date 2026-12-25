@@ -110,7 +110,7 @@ class PointerEvent(_Event):
         self._sent.stop()
 
     def set_pointer_capture(self) -> None:
-        """Has the thing whose handler this is keep the pointer until the button is let go.
+        """Has the thing whose handler this is keep the pointer until no button is held.
 
         While it does, it alone hears what the pointer does, wherever on the
         page or off it that is. It is for a drag, and is asked for while a
