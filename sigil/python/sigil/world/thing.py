@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import fields
 from difflib import get_close_matches
 from functools import partial
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Protocol, Self, TypeAlias, TypeVar
 
 from sigil import _native
 from sigil._checked import Vector, _vector
@@ -38,7 +38,7 @@ from .values import Read
 if TYPE_CHECKING:
     from sigil.elements._declared import Attribute
 
-__all__ = ["Amount", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
+__all__ = ["Amount", "Box3", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
            "is_following", "made", "point", "words"]
 
 Made = TypeVar("Made")
@@ -151,6 +151,23 @@ class Vector3:
 
     def __repr__(self) -> str:
         return f"({', '.join(following.brief(part) if is_following(part) else f'{part:g}' for part in self)})"
+
+
+class Box3(NamedTuple):
+    """An upright box in a scene, as ``body.bounds`` answers it: its least corner and its greatest."""
+
+    min: Vector
+    max: Vector
+
+    @property
+    def center(self) -> Vector:
+        """The point in the middle of it."""
+        return tuple((least + most) / 2 for least, most in zip(self.min, self.max))
+
+    @property
+    def size(self) -> Vector:
+        """How long it is along x, y and z."""
+        return tuple(most - least for least, most in zip(self.min, self.max))
 
 
 class Shows(Protocol):

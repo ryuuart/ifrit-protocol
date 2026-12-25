@@ -13,7 +13,7 @@ use common::{Opened, SIZE, middle, pixel, unlit};
 use fastrand::Rng;
 use sigil_core::Color;
 use sigil_world::{
-    Camera, Error, Instances, Intersection, KeptScene, Material, Mesh, NodeId, Place, Placing, Projected, Ray, Rotation, Setting, Tonemap,
+    Camera, Error, Instances, Intersection, KeptScene, Material, Mesh, NodeId, Place, Placing, Projected, Property, Ray, Rotation, Setting, Tonemap,
 };
 
 fn turned(position: [f32; 3], turns: [f64; 3], scale: [f32; 3]) -> Placing {
@@ -138,6 +138,39 @@ fn a_point_is_seen_on_the_pixels_where_a_body_there_is_drawn() {
         let [across, down] = middle(&world.render_kept(&mut scene).unwrap());
         assert!((x - across).abs() < 0.6 && (y - down).abs() < 0.6, "{x}, {y} and drawn at {across}, {down}");
     }
+}
+
+fn boxed(scene: &KeptScene, node: NodeId, min: [f32; 3], max: [f32; 3]) {
+    let bounds = scene.bounds(node).unwrap();
+    near(bounds.min, min);
+    near(bounds.max, max);
+}
+
+#[test]
+fn the_box_of_a_group_holds_all_it_holds_after_one_of_them_moves() {
+    let mut scene = KeptScene::new();
+    let cube = || thing(Look { mesh: Mesh::Box { size: [1.0; 3], radius: 0.0 }, ..ball(1.0, Color::WHITE) });
+    let inner = Said::Group(vec![cube(), Said::Light(lamp([99.0; 3], 1.0))]);
+    let named = mount(&mut scene, None, vec![Said::Group(vec![cube(), inner, Said::Group(Vec::new())])]);
+    let [outer, one, group, other, _, empty] = named[..] else { panic!("six things") };
+    boxed(&scene, outer, [-0.5; 3], [0.5; 3]);
+    let _ = scene.place(&[(other, at([2.0, 0.0, 0.0])), (group, turned([0.0; 3], [0.0, 0.0, FRAC_PI_2], [1.0, 3.0, 1.0]))]).unwrap();
+    // It is as wide as 3 where it lies, turned a quarter about z.
+    boxed(&scene, other, [-1.5, 1.5, -0.5], [1.5, 2.5, 0.5]);
+    boxed(&scene, outer, [-1.5, -0.5, -0.5], [1.5, 2.5, 0.5]);
+    let _ = scene.place(&[(outer, at([10.0, 0.0, 0.0])), (one, at([0.0, -5.0, 0.0]))]).unwrap();
+    boxed(&scene, outer, [8.5, -5.5, -0.5], [11.5, 2.5, 0.5]);
+    // What holds nothing that takes up room is a point.
+    let _ = scene.place(&[(empty, at([1.0, 2.0, 3.0]))]).unwrap();
+    boxed(&scene, empty, [11.0, 2.0, 3.0], [11.0, 2.0, 3.0]);
+    // Many of one body take up all their places.
+    let place = |x: f32| Place { translation: [x, 0.0, 0.0], rotation: [0.0, 0.0, 0.0, 1.0], scale: [2.0; 3] };
+    let many = Instances::new(vec![place(-4.0), place(1.0)], None).unwrap();
+    let _ = scene.set(vec![(one, Property::Instances(Some(many)))]).unwrap();
+    boxed(&scene, one, [5.0, -6.0, -1.0], [12.0, -4.0, 1.0]);
+    scene.release(&[group]).unwrap();
+    boxed(&scene, outer, [5.0, -6.0, -1.0], [12.0, -4.0, 1.0]);
+    assert_eq!(scene.bounds(other), Err(Error::Unknown(other)));
 }
 
 /// A body to mount in a material of its own, seen from both sides or one.
@@ -369,4 +402,16 @@ fn after_any_history_a_ray_meets_what_it_meets_in_a_scene_made_afresh() {
         }
     });
     assert!(met.get() > 100, "the rays met {}", met.get());
+}
+
+#[test]
+fn after_any_history_a_thing_takes_up_what_it_does_in_a_scene_made_afresh() {
+    over_histories(|_, scene, afresh, pairs, _| {
+        for (here, there) in pairs {
+            match scene.bounds(*here) {
+                Ok(bounds) => assert_eq!(Ok(bounds), afresh.bounds(*there)),
+                Err(error) => assert!(matches!(error, Error::NoSpace { .. })),
+            }
+        }
+    });
 }

@@ -39,12 +39,12 @@ from .objects import (
 )
 from .scenes import Scene, World, scene
 from .surroundings import environment
-from .thing import Vector3
+from .thing import Box3, Vector3
 from .values import quaternion
 from .view import camera, fit_camera
 
 __all__ = [
-    "Body", "Group", "Intersection", "Material", "Mesh", "Object", "Projected", "Ray", "Scene", "Vector3", "World", "camera", "cuboid", "curved_plane",
+    "Body", "Box3", "Group", "Intersection", "Material", "Mesh", "Object", "Projected", "Ray", "Scene", "Vector3", "World", "camera", "cuboid", "curved_plane",
     "cylinder", "directional_light", "dodecahedron", "environment", "fit_camera", "group", "heightfield", "instances",
     "lathe", "lumens", "material", "model", "parametric", "plane", "point_light", "polyhedron", "quaternion",
     "rect_light", "scene", "sphere", "spot_light", "texture", "torus",

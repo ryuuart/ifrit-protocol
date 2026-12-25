@@ -4294,6 +4294,12 @@ def reaching():
 - **`thing.to_local(point)`** is the way back: a point of the scene as the thing has
   it. So what is to come to a point in a turned group is put at
   `holder.to_local(point)`.
+- **`thing.bounds`** is the upright box in the scene round all of it, a `Box3`: `min`
+  and `max`, its least corner and its greatest, `center` and `size`. That of a group
+  goes round every body in it, however deep, and that of many of one body round all of
+  them. A light and a camera take up no room, and a group in which nothing does is a
+  point, where it stands. So a ground is laid at `figure.bounds.min[1]`, and
+  `figure.bounds.center` is what a camera is turned to.
 
 The scene itself is asked where on the page a point of it is seen, so that a label,
 a line or a dial of the page sits on what stands in it:
@@ -4402,7 +4408,8 @@ its things to answer. One that a scale of 0 flattens is somewhere, but refuses
 scene that is not on the page, that has no room there, or that has several cameras and
 is told of none, and `ray` of one that is flattened on the page.
 
-CSS has no word for any of this. `to_global` and `to_local` are what the page's things
+CSS has no word for any of this. `bounds` is three.js's `Box3`, as
+`new Box3().setFromObject(object)` makes one, and `to_global` and `to_local` are what the page's things
 have for the same, where the scene is the page: three.js's `localToWorld` and
 `worldToLocal`, and `getWorldPosition` where no point is given. `project` is its
 `vector.project(camera)` and `ray` its `raycaster.setFromCamera(point, camera)`, which

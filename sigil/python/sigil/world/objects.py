@@ -8,7 +8,7 @@ import zlib
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from types import FunctionType, MethodType
-from typing import TYPE_CHECKING, Any, Callable, Iterable, ParamSpec, Sequence, TypeAlias
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Never, ParamSpec, Sequence, TypeAlias
 
 from sigil import _instances as many
 from sigil import _native, solids
@@ -21,7 +21,7 @@ from sigil.elements import following
 from sigil.signals import Computed, Readable, computed
 from sigil.signals import owner as owners
 from .materials import Material, MaterialThing, _is_drawing
-from .thing import Amount, Numbers, SceneThing, Triple, Vector3, gathered, is_following
+from .thing import Amount, Box3, Numbers, SceneThing, Triple, Vector3, gathered, is_following
 from .thing import point as a_point
 from .values import Quaternion, _after, _numbers, _rotation, _turned, _turns, quaternion
 
@@ -163,6 +163,23 @@ class _Placing(SceneThing):
         if value.__class__ not in following.FOLLOWED and len(tuple(value)) != 4:  # type: ignore[arg-type]
             raise TypeError(f"'quaternion' of {self!r} is four numbers, as quaternion(...) makes them, not {value!r}")
         self._assign("rotation", value)
+
+    @property
+    def bounds(self) -> Box3:
+        """The upright box in the scene round all of it: round a body, or round everything a group holds, however deep.
+
+        It is true of all that was written before that line, as
+        :meth:`to_global` is. Where nothing in it takes up room it is a point,
+        where the thing itself is. three.js has it as ``Box3.setFromObject``.
+        """
+        kept, number = self._standing("bounds")
+        least, most = kept.bounds(number)
+        return Box3(tuple(least), tuple(most))
+
+    @bounds.setter
+    def bounds(self, value: Never) -> None:
+        raise AttributeError(f"'bounds' of {self!r} is what it takes up in the scene, and is not assigned: assign position, "
+                             "rotation and scale")
 
     def to_global(self, point: Sequence[float] | Vector3 = (0.0, 0.0, 0.0)) -> Vector:
         """Where a point of its own space is in the scene, through every group it is in: where it is itself, with none given.

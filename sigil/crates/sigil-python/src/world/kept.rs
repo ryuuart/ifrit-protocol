@@ -177,6 +177,14 @@ impl KeptScene {
         held(&self.inner).to_local(node.into(), point).map_err(refused)
     }
 
+    /// The upright box round a body, or round all that a group holds, in the
+    /// scene's space: its least corner and its greatest. Where nothing takes
+    /// up room both are where the thing itself is.
+    fn bounds(&self, node: u64) -> PyResult<([f32; 3], [f32; 3])> {
+        let bounds = held(&self.inner).bounds(node.into()).map_err(refused)?;
+        Ok((bounds.min, bounds.max))
+    }
+
     /// Where a frame of `width` by `height` shows a point of the scene through
     /// its camera, across and down from its upper left corner, and whether the
     /// point is in front of the camera: `((x, y), in_front)`.

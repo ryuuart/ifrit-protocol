@@ -8,7 +8,7 @@ import pytest
 from sigil import Graphics, Session, sketch, use_frame
 from sigil.elements import box
 from sigil.signals import computed, each, signal, when
-from sigil.world import camera, cuboid, group, instances, material, plane, quaternion, scene, sphere, torus
+from sigil.world import camera, cuboid, group, instances, material, plane, point_light, quaternion, scene, sphere, torus
 from sigil.world.values import _turned
 
 SIZE = 64
@@ -458,6 +458,44 @@ def test_a_question_before_the_first_picture_leaves_a_material_its_drawings(need
     assert asked == unasked and asked[:4] == bytes((0, 255, 0, 255))
 
 
+# -- what it takes up --------------------------------------------------------------
+
+
+def test_the_box_of_a_group_holds_all_it_holds_after_one_of_them_moves():
+    asked = []
+
+    def page():
+        one, other = cuboid(1, 1, 1), sphere(0.5, position=(2, 0, 0))
+        inner = group(other, point_light(position=(0, 90, 0)))
+        outer = group(one, inner)
+        nothing = group(position=(3, 4, 5))
+        many = instances(cuboid(1, 1, 1), [(-4, 0, 0), (4, 0, 0)])
+
+        @use_frame
+        def ask(frame):
+            assert (outer.bounds.min, outer.bounds.max) == (near((-0.5, -0.5, -0.5)), near((2.5, 0.5, 0.5)))
+            other.position.y = 3
+            assert outer.bounds == inner.bounds._replace(min=(-0.5, -0.5, -0.5))
+            assert (other.bounds.center, other.bounds.size) == (near((2, 3, 0)), near((1, 1, 1)))
+            inner.scale = (1, 2, 1)
+            outer.position.x = 10
+            assert outer.bounds.max == near((12.5, 7, 0.5))
+            one.rotation.z = math.pi / 4
+            assert one.bounds.size == near((math.sqrt(2), math.sqrt(2), 1))
+            assert nothing.bounds == ((3, 4, 5), (3, 4, 5)) and nothing.bounds.size == (0, 0, 0)
+            assert many.bounds.size == (9, 1, 1)
+            with pytest.raises(AttributeError, match="'bounds' of .* is what it takes up"):
+                one.bounds = ((0, 0, 0), (1, 1, 1))
+            asked.append(True)
+
+        with pytest.raises(ValueError, match="'bounds' is asked of .*stands in no scene"):
+            one.bounds
+        return scene(outer, nothing, many)
+
+    standing(page)
+    assert asked
+
+
 # -- after anything happened -------------------------------------------------------
 
 NAMES = ("ball", "box", "sheet", "ring", "dots")
@@ -479,7 +517,7 @@ def answers(stage, things):
     told = {}
     for name, thing in things.items():
         try:
-            told[name] = thing.to_global((0.1, 0.2, 0.3))
+            told[name] = thing.to_global((0.1, 0.2, 0.3)), thing.bounds
         except ValueError as problem:
             told[name] = "nowhere" if "stands in no scene" in str(problem) else str(problem)
     told["seen"] = stage.project((0.4, -0.3, 0.5))

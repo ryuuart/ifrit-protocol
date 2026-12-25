@@ -38,7 +38,7 @@ mod world;
 pub use camera::{Projected, Ray};
 pub use error::Error;
 pub use instances::{Instances, Place};
-pub use kept::{Body, Intersection, KeptScene, MaterialId, NodeId, Property, Thing};
+pub use kept::{Body, Bounds, Intersection, KeptScene, MaterialId, NodeId, Property, Thing};
 pub use placing::{Placing, Rotation};
 pub use texel::Texel;
 pub use scene::{

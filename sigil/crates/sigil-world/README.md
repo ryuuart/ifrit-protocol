@@ -61,6 +61,7 @@ and a frame costs what was written since the one before.
 | `look_through` | names the camera the scene is seen through |
 | `set_setting` | states the `Setting`: what surrounds the scene and how it is shown |
 | `to_global`, `to_local` | tell where a point of a body or a group is in the scene, and the way back |
+| `bounds` | tells the upright box round a body, or round all that a group holds |
 | `project`, `ray` | tell where a frame of a size shows a point of the scene, and what may be seen at a point of the frame, as a `Ray` |
 | `raycast`, `raycast_from` | tell the bodies a `Ray` meets, or those at a point of a frame, the nearest first, each as an `Intersection` |
 | `textures` | tells the textures the scene wears, each with how it is read |

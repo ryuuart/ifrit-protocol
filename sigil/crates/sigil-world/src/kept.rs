@@ -22,6 +22,7 @@ use materials::Paint;
 
 pub(crate) use changes::Changes;
 pub(crate) use node::{Changed, Kind, Node};
+pub use measuring::Bounds;
 pub use node::{Body, MaterialId, NodeId, Property, Thing};
 pub use raycast::Intersection;
 

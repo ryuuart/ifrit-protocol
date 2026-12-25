@@ -24,7 +24,7 @@ from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, s
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop
 from sigil.world import (
-    Body, Group, Intersection, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances,
+    Body, Box3, Group, Intersection, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances,
     material, point_light, scene, sphere,
 )
 
@@ -314,6 +314,8 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     ball.position[0] = 2
     ball.quaternion = (0, 0, angle, 1)
     assert_type(ball.to_global(), tuple[float, float, float])
+    assert_type(ball.bounds, Box3)
+    assert_type(ball.bounds.center, tuple[float, float, float])
     assert_type(ball.to_local(ball.position), tuple[float, float, float])
     ball.to_global(3)  # pyright: ignore[reportArgumentType]
     ball.scale = angle

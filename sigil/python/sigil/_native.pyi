@@ -1311,6 +1311,12 @@ class KeptScene:
         flattened by a scale of 0.
         """
 
+    def bounds(self, node: int) -> tuple[list[float], list[float]]:
+        """The upright box round a body, or round all that a group holds, in the
+        scene's space: its least corner and its greatest. Where nothing takes
+        up room both are where the thing itself is.
+        """
+
     def project(self, point: Sequence[float], width: float, height: float) -> tuple[list[float], bool]:
         """Where a frame of `width` by `height` shows a point of the scene through
         its camera, across and down from its upper left corner, and whether the

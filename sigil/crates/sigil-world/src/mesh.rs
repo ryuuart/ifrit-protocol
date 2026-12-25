@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use bevy::asset::RenderAssetUsages;
+use bevy::math::Affine3A;
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 
@@ -34,6 +35,40 @@ pub(crate) fn radius(mesh: &scene::Mesh) -> f32 {
             .fold(0.0, f32::max)
             .sqrt(),
     }
+}
+
+/// The least and the greatest corner of the upright box round a shape that is
+/// transformed so, or nothing for one with no points.
+///
+/// Of a shape that has measures it is worked out of those, so it is the box of
+/// a true ball or ring, which the triangles drawn of one come short of by a
+/// hair. The renderer has such boxes for a shape that is turned and moved, and
+/// not for one that is scaled unevenly or leans.
+pub(crate) fn extent(mesh: &scene::Mesh, stands: &Affine3A) -> Option<(Vec3, Vec3)> {
+    // How far each axis of the scene goes along the three of the shape.
+    let along = Mat3::from(stands.matrix3).transpose();
+    let axes = [along.x_axis, along.y_axis, along.z_axis];
+    let round = |radius: f32| Vec3::from(axes.map(|axis| radius * axis.length()));
+    let boxed = |half: Vec3| Vec3::from(axes.map(|axis| axis.abs().dot(half)));
+    // How far a circle that lies across y reaches.
+    let level = |radius: f32| Vec3::from(axes.map(|axis| radius * axis.x.hypot(axis.z)));
+    let half = match mesh {
+        scene::Mesh::Rectangle { width, height } => boxed(Vec3::new(*width, *height, 0.0) / 2.0),
+        scene::Mesh::Box { size, radius } => {
+            let radius = rounding(*size, *radius);
+            boxed(Vec3::from(*size) / 2.0 - radius) + round(radius)
+        }
+        scene::Mesh::Sphere { radius } => round(*radius),
+        scene::Mesh::Cylinder { radius, height } => boxed(Vec3::Y * *height / 2.0) + level(*radius),
+        scene::Mesh::Torus { minor, major } => level(*major) + round(*minor),
+        scene::Mesh::Triangles { positions, .. } => {
+            let points = positions.iter().map(|point| stands.transform_point3(Vec3::from(*point)));
+            return points.map(|point| (point, point)).reduce(|(min, max), (point, _)| (min.min(point), max.max(point)));
+        }
+    }
+    .abs();
+    let middle = Vec3::from(stands.translation);
+    Some((middle - half, middle + half))
 }
 
 /// The triangles of a shape: its points, the way the surface faces at each,
@@ -90,5 +125,48 @@ pub(crate) fn unoriented(mesh: &scene::Mesh) -> Mesh {
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals.to_vec())
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs.to_vec())
             .with_inserted_indices(Indices::U32(indices.to_vec())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_box_round_a_shape_is_as_large_as_its_points_reach_however_it_is_placed() {
+        let shapes = [
+            scene::Mesh::Rectangle { width: 2.0, height: 0.7 },
+            scene::Mesh::Box { size: [1.0, 2.0, 0.5], radius: 0.0 },
+            scene::Mesh::Box { size: [1.0, 2.0, 0.5], radius: 0.2 },
+            scene::Mesh::Sphere { radius: 0.8 },
+            scene::Mesh::Cylinder { radius: 0.5, height: 1.4 },
+            scene::Mesh::Torus { minor: 0.2, major: 0.9 },
+        ];
+        let turned = |x, y, z| Quat::from_euler(EulerRot::XYZ, x, y, z);
+        // The last leans, as what is turned within what is scaled unevenly does.
+        let stretched = Affine3A::from_scale(Vec3::new(0.5, 1.7, -1.2)) * Affine3A::from_quat(turned(0.4, 1.0, 0.2));
+        let places = [
+            Affine3A::from_translation(Vec3::new(1.0, 2.0, 3.0)),
+            Affine3A::from_rotation_translation(turned(0.3, -0.8, 2.0), Vec3::X),
+            Affine3A::from_quat(turned(1.0, 0.2, 0.7)) * stretched,
+        ];
+        for shape in &shapes {
+            for place in &places {
+                let (least, most) = extent(shape, place).unwrap();
+                let built = triangles(shape);
+                let points = built.positions.iter().map(|point| place.transform_point3(Vec3::from(*point)));
+                let (min, max) = points.fold((Vec3::MAX, Vec3::MIN), |(min, max), point| (min.min(point), max.max(point)));
+                assert!((min - least).cmpge(Vec3::splat(-1.0e-5)).all() && (most - max).cmpge(Vec3::splat(-1.0e-5)).all());
+                assert!((min - least).max(most - max).max_element() < 0.02, "{shape:?}: {least} to {most}, drawn {min} to {max}");
+                // The same points given one by one have the box they have.
+                let given = scene::Mesh::Triangles {
+                    positions: built.positions.into_owned().into(),
+                    normals: built.normals.into_owned().into(),
+                    uvs: Vec::new().into(),
+                    indices: built.indices.into_owned().into(),
+                };
+                assert_eq!(extent(&given, place), Some((min, max)));
+            }
+        }
     }
 }
