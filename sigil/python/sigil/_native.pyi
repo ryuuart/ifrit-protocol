@@ -1344,9 +1344,9 @@ class KeptScene:
 class Triangles:
     """Triangles given point by point, read once: a scene that shows them in
     every frame hands the renderer the same lists without reading them
-    again.
+    again. With no `normals` each point faces the way its triangles do.
     """
-    def __new__(cls, positions: Sequence[Sequence[float]], normals: Sequence[Sequence[float]],
+    def __new__(cls, positions: Sequence[Sequence[float]], normals: Sequence[Sequence[float]] | None,
                 uvs: Sequence[Sequence[float]], indices: Sequence[int]) -> Triangles: ...
 
 @final

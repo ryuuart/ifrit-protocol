@@ -79,12 +79,11 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert uvs[0] == (0.0, 0.0) and uvs[-1] == (1.0, 1.0)
     assert curved_plane(2.0, 1.0, 0.0).mesh.kind == "rectangle"
 
-    # A relief with no depth faces the viewer everywhere, and a mesh
-    # given without normals faces the way its triangles are wound.
+    # A relief with no depth faces the viewer everywhere, and what a mesh
+    # given without normals faces is left to be worked out as it is shown.
     positions, normals, _, _ = heightfield(2, 2, lambda u, v: 0.0, width_segments=2, height_segments=2).mesh.measures
     assert positions[0] == (-1.0, 1.0, 0.0) and all(normal == pytest.approx((0, 0, 1)) for normal in normals)
-    _, normals, _, _ = Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2]).measures
-    assert normals == ((0.0, 0.0, 1.0),) * 3
+    assert Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2]).measures[1] is None
     with pytest.raises(ValueError, match="whole triangles over its 3 points"):
         Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 5])
 
@@ -262,7 +261,7 @@ def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(ne
     monkeypatch.setattr(_native, "Triangles", lambda *lists: read.append(len(lists[0])) or triangles(*lists))
     mesh = Mesh.triangles([(-1, -1, 0), (1, -1, 0), (-1, 1, 0)], [0, 1, 2])
     # The points are kept as they were given, so nothing changes them under a mesh read once.
-    assert all(isinstance(part, tuple) for part in mesh.measures)
+    assert all(part is None or isinstance(part, tuple) for part in mesh.measures)
 
     @sketch(size=(32, 32))
     class Shown:

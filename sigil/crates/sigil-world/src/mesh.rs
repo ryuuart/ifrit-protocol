@@ -7,11 +7,63 @@ use bevy::math::Affine3A;
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 
-use crate::scene;
+use crate::refusals::check_mesh;
+use crate::{Error, scene};
 
 mod rounded;
 
 use rounded::rounded;
+
+impl scene::Mesh {
+    /// Triangles given point by point, as [`Mesh::Triangles`](scene::Mesh::Triangles)
+    /// has them. Without `normals` a point faces the way the triangles round
+    /// it do, each counting for as much as it is large, and one that is in no
+    /// triangle, or in some that face against each other, faces +z.
+    ///
+    /// # Errors
+    ///
+    /// Where the lists are not as long as each other, or the indices are not
+    /// whole triangles over them.
+    pub fn triangles(
+        positions: Vec<[f32; 3]>,
+        normals: Option<Vec<[f32; 3]>>,
+        uvs: Vec<[f32; 2]>,
+        indices: Vec<u32>,
+    ) -> Result<Self, Error> {
+        let faces = normals.is_none();
+        let normals = normals.unwrap_or_else(|| vec![[0.0; 3]; positions.len()]);
+        let mut mesh = Self::Triangles {
+            positions: positions.into(),
+            normals: normals.into(),
+            uvs: uvs.into(),
+            indices: indices.into(),
+        };
+        check_mesh(&mesh, "a body")?;
+        if let Self::Triangles { positions, normals, indices, .. } = &mut mesh
+            && faces
+        {
+            *normals = facing(positions, indices).into();
+        }
+        Ok(mesh)
+    }
+}
+
+/// The way each point faces by the triangles it is in, which are whole. The
+/// renderer works this out of a mesh of its own, and leaves a point nothing
+/// says anything of with no way at all.
+fn facing(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions.to_vec())
+        .with_inserted_indices(Indices::U32(indices.to_vec()))
+        .with_computed_area_weighted_normals();
+    let Some(VertexAttributeValues::Float32x3(mut normals)) = mesh.remove_attribute(Mesh::ATTRIBUTE_NORMAL) else {
+        unreachable!("a mesh is given three numbers a point")
+    };
+    for normal in normals.iter_mut().filter(|normal| **normal == [0.0; 3]) {
+        *normal = [0.0, 0.0, 1.0];
+    }
+    normals
+}
 
 /// What the edges of a box can be rounded to of what is asked for.
 fn rounding(size: [f32; 3], radius: f32) -> f32 {

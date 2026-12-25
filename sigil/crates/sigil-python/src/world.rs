@@ -38,31 +38,16 @@ pub(crate) struct Triangles {
 impl Triangles {
     /// `normals` and `uvs` are as long as `positions`, and every three
     /// `indices` are one triangle over them, wound anticlockwise seen from
-    /// its front.
+    /// its front. With no `normals` each point faces the way its triangles do.
     #[new]
-    fn new(positions: Vec<[f32; 3]>, normals: Vec<[f32; 3]>, uvs: Vec<[f32; 2]>, indices: Vec<u32>) -> PyResult<Self> {
-        let count = positions.len();
-        if normals.len() != count || uvs.len() != count {
-            return Err(PyValueError::new_err(format!(
-                "a mesh of {count} positions was given {} normals and {} texture coordinates: there is one \
-                 of each a point",
-                normals.len(),
-                uvs.len()
-            )));
-        }
-        if !indices.len().is_multiple_of(3) || indices.iter().any(|index| *index as usize >= count) {
-            return Err(PyValueError::new_err(format!(
-                "a mesh's indices are whole triangles over its {count} points"
-            )));
-        }
-        Ok(Self {
-            mesh: Mesh::Triangles {
-                positions: Arc::from(positions),
-                normals: Arc::from(normals),
-                uvs: Arc::from(uvs),
-                indices: Arc::from(indices),
-            },
-        })
+    fn new(
+        positions: Vec<[f32; 3]>,
+        normals: Option<Vec<[f32; 3]>>,
+        uvs: Vec<[f32; 2]>,
+        indices: Vec<u32>,
+    ) -> PyResult<Self> {
+        let mesh = Mesh::triangles(positions, normals, uvs, indices).map_err(|error| refused(error.into()))?;
+        Ok(Self { mesh })
     }
 }
 

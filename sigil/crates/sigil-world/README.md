@@ -21,9 +21,11 @@ before a bloom and before its `Tonemap` brings what is brighter than white
 into range; a background that is a colour and unlit surfaces keep their
 colours, but under a bloom. An object is a `Mesh` (a rectangle, a box with
 sharp edges or with its edges rounded to a `radius`, a sphere, a cylinder, a
-torus, or `Triangles` given point by point), a `Material` and a placement. An object with `Instances` is its one body at each of many
-`Place`s inside its own placement, each in a colour of its own where it is
-given colours: the bodies share a mesh, and those of one colour a material,
+torus, or `Triangles` given point by point), a `Material` and a placement.
+`Mesh::triangles` makes the last of lists and checks them, and has each point
+face the way its triangles do where it is given no normals. An object with
+`Instances` is its one body at each of many `Place`s inside its own placement,
+each in a colour of its own where it is given colours: the bodies share a mesh, and those of one colour a material,
 so the renderer draws them together. A mesh of triangles holds its lists
 shared, so a scene described again with the same lists is copied and
 compared without reading them, and a mesh that stays the same costs a render
