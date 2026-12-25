@@ -12,7 +12,8 @@ The keeping and the counting are done here, in ``sweep``. The swell is run
 in full, one unit at a time, before anything is shown, so the figures are
 counted rather than stated, and the passage in each field is the last
 frame's own. Under them stand the settings the swell crosses, and how many
-lines a frame has to weigh beside the two budgets. Nothing moves.
+lines a frame has to weigh beside the budgets, over the measures at which
+the setting changes. Nothing moves.
 
 EDIT THESE FIRST
   NARROW, WIDE — the measures the swell runs between.
@@ -21,7 +22,7 @@ EDIT THESE FIRST
 
 from bisect import bisect_right
 from itertools import groupby
-from math import log10
+from math import ceil, log10
 
 from sigil import glyphs, kit, sketch
 from sigil.elements import Tree, canvas, rule, text
@@ -90,7 +91,7 @@ def swell(pen):
     def dot(at, color):
         pen.no_stroke()
         pen.fill(color)
-        pen.circle(*at, 4)
+        pen.circle(min(at[0], pen.width - 4), at[1], 4)
 
     for measure in (NARROW, WIDE):
         pen.stroke(HAIR)
@@ -108,6 +109,8 @@ def swell(pen):
         pen.stroke(color)
         pen.polygon([place(frame, measure) for frame, measure in enumerate(leg, start)], closed=False)
     pen.stroke_width(1)
+    pen.stroke(INK)
+    pen.line(*place(frames - 1, NARROW), pen.width - 4, place(frames, WIDE)[1])
     dot(first, INK)
     dot(again, RED)
     said(pen, f"{middle} px, first at frame {SWELL.index(middle) + 1}", first[0] - 10, first[1] - 3, INK, "right")
@@ -116,19 +119,7 @@ def swell(pen):
         ending = [f"{index}" for index, (_, last, *_) in enumerate(RUNS, 1) if last == measure]
         at = place(frames, measure)
         dot(at, INK)
-        said(pen, f"frame {frames} of {'runs' if len(ending) > 1 else 'run'} {', '.join(ending)}", pen.width, at[1] + 16, INK, "right")
-
-
-def strip(costs):
-    """A mark for every frame, in the colour of what it cost."""
-    def draw(pen):
-        pitch = pen.width / len(costs)
-        pen.no_stroke()
-        for frame, cost in enumerate(costs):
-            pen.fill(COST[cost])
-            pen.rect(frame * pitch, 0, pitch - 1, pen.height)
-
-    return canvas(draw, height=26)
+        said(pen, f"frame {frames} of {'runs' if len(ending) > 1 else 'run'} {', '.join(ending)}", pen.width - 12, at[1] + 16, INK, "right")
 
 
 def passage(setting, measure):
@@ -151,17 +142,18 @@ def passage(setting, measure):
         pen.text(setting, 0, setting.baseline)
         for line in lines_of(setting):
             end, thick = line[-1].x + line[-1].advance + 3, 1 if line[-1].character in whole else 3
-            pen.fill(SOFT if thick == 1 else INK)
-            pen.rect(end, line[0].y - thick / 2, max(0, measure - end), thick)
+            if thick > 1 or measure - end >= 4:
+                pen.fill(SOFT if thick == 1 else INK)
+                pen.rect(end, line[0].y - thick / 2, max(0, measure - end), thick)
 
     return kit.well(draw, height=172)
 
 
 def ways():
-    """The measures of the swell in runs that break the passage alike, each run a figure."""
+    """The measures of the swell in runs that break the passage alike, each with the setting its narrowest has."""
     settings = {measure: layout(PASSAGE, width=measure, text_wrap="pretty", **TYPE) for measure in range(NARROW, WIDE + 1)}
     alike = groupby(settings, key=lambda measure: [line[-1].character for line in lines_of(settings[measure])])
-    return [way(settings[measures[0]], measures) for measures in (list(run) for _, run in alike)]
+    return [(settings[measures[0]], measures) for measures in (list(run) for _, run in alike)]
 
 
 def way(setting, measures):
@@ -181,32 +173,66 @@ def way(setting, measures):
                       caption=f"{len(lines_of(setting))} lines, {len(measures)} measures")
 
 
-def load(pen):
-    """How many lines a frame has to weigh at each measure, between the two budgets, on a scale of tens."""
-    left, right, top, foot = 40, pen.width, 16, pen.height - 24
-    ceiling = log10(max(BUDGET, weighed(WIDE)))
+def load(changes):
+    """How many lines a frame has to weigh at each measure, beside the budgets, over the measures where the breaks change."""
+    budgets = {}
+    for index, (_, _, budget, _) in enumerate(RUNS, 1):
+        if budget is not None:
+            budgets.setdefault(budget, []).append(f"{index}")
+    ceiling = log10(max(*budgets, weighed(WIDE)))
 
-    def place(measure, count):
-        return left + (right - left) * (measure - NARROW) / (WIDE - NARROW), foot - (foot - top) * log10(count) / ceiling
+    def draw(pen):
+        left, right, top, foot = 40, pen.width, 16, pen.height - 24
 
-    for count in (10, 100, 1000):
+        def place(measure, count):
+            return left + (right - left) * (measure - NARROW) / (WIDE - NARROW), foot - (foot - top) * log10(count) / ceiling
+
         pen.stroke(HAIR)
-        pen.line(left, place(NARROW, count)[1], right, place(NARROW, count)[1])
-        said(pen, f"{count:,}", left - 8, place(NARROW, count)[1] + 4, align="right")
-    for count, words in ((BUDGET, "budget of runs 1 and 2"), (1, "budget of run 4")):
-        height = place(NARROW, count)[1]
+        for change in changes:
+            pen.line(place(change, 1)[0], top, place(change, 1)[0], foot + 5)
+        for power in range(1, ceil(ceiling)):
+            height = place(NARROW, 10 ** power)[1]
+            pen.stroke(HAIR)
+            pen.line(left, height, right, height)
+            if all(abs(place(NARROW, budget)[1] - height) > 12 for budget in budgets):
+                said(pen, f"{10 ** power:,}", left - 8, height + 4, align="right")
+        for budget, runs in budgets.items():
+            height = place(NARROW, budget)[1]
+            pen.stroke(INK)
+            pen.line(left, height, right, height)
+            said(pen, f"{budget:,}", left - 8, height + 4, INK, "right")
+            # The words stand on the side of the line that the curve is not at.
+            note(pen, f"budget of {'runs' if len(runs) > 1 else 'run'} {' and '.join(runs)}", right,
+                 height + (15 if 1 < budget < weighed(WIDE) else -6), "right")
+        pen.no_fill()
         pen.stroke(INK)
-        pen.line(left, height, right, height)
-        said(pen, f"{count:,}", left - 8, height + 4, INK, "right")
-        said(pen, words, right, height - 6, INK, "right")
-    pen.no_fill()
-    pen.stroke(INK)
-    pen.stroke_width(2.5)
-    pen.polygon([place(measure, weighed(measure)) for measure in range(NARROW, WIDE + 1)], closed=False)
-    for measure, align in ((NARROW, "left"), (WIDE, "right")):
-        x, height = place(measure, weighed(measure))
-        said(pen, f"{weighed(measure)} lines", x, height - 9, INK, align)
-        said(pen, f"{measure} px", x, foot + 17, align=align)
+        pen.stroke_width(2.5)
+        pen.polygon([place(measure, weighed(measure)) for measure in range(NARROW, WIDE + 1)], closed=False)
+        pen.stroke_width(1)
+        for measure, align in ((NARROW, "left"), (WIDE, "right")):
+            x, height = place(measure, weighed(measure))
+            crowded = any(0 < height - place(measure, budget)[1] < 24 for budget in budgets)
+            note(pen, f"{weighed(measure)} lines", x, height + (17 if crowded else -9), align)
+        # Every change has a tick, and those with room for it a number.
+        named = NARROW
+        said(pen, f"{NARROW} px", left, foot + 17)
+        said(pen, f"{WIDE} px", right, foot + 17, align="right")
+        for change in changes:
+            if change - named >= 13 and WIDE - change >= 13:
+                said(pen, f"{change}", place(change, 1)[0], foot + 17, align="center")
+                named = change
+
+    return canvas(draw, height=250)
+
+
+def note(pen, words, x, y, align):
+    """Words over the lines of a chart, with the ground laid behind them."""
+    pen.text_style(kit.SANS, 11)
+    wide = layout(words, font_family=kit.SANS, font_size=11).width + 6
+    pen.no_stroke()
+    pen.fill(kit.PALETTE.background)
+    pen.rect(x - wide if align == "right" else x, y - 11, wide, 14)
+    said(pen, words, x, y, INK, align)
 
 
 RUNS = [
@@ -225,9 +251,9 @@ class LiveSettling:
             setting, costs = sweep(measure, budget)
             called = f"sweep({measure})" if budget is None else f"sweep({measure}, {budget})"
             lines = sum(weighed(at) for at, cost in zip((*SWELL, measure), costs) if cost == "weighed")
-            strips.append(kit.section(name, strip(costs), index=f"{index}", note=f"{lines:,} lines weighed", code=called, minor=True))
+            strips.append(kit.section(name, kit.strip([COST[cost] for cost in costs]), index=f"{index}", note=f"{lines:,} lines weighed", code=called, minor=True))
             counts.append((f"{index}  {name}", costs.count("weighed"),
-                           text(f"{costs.count('reused')}", color=RED if "reused" in costs else INK), costs.count("degraded")))
+                           text(f"{costs.count('reused')}", **(dict(color=RED, font_weight=700) if "reused" in costs else {})), costs.count("degraded")))
             frames.append(kit.figure(
                 kit.figure(passage(setting, measure), index=f"{index}", label=name, caption=note),
                 kit.table([("Live", "yes" if budget is not None else "no"), ("Reused", int(costs[-1] == "reused")),
@@ -251,14 +277,15 @@ class LiveSettling:
                         note="Grey is the room a line leaves in its measure, black where it ends on another word than when the whole is weighed.",
                         code="setting, costs = sweep(…)"),
             kit.columns(
-                kit.section(f"{len(shown)} ways to break in {WIDE - NARROW + 1} measures", kit.comparison(shown, classes="ways"),
+                kit.section(f"{len(shown)} ways to break in {WIDE - NARROW + 1} measures", kit.comparison([way(*each) for each in shown], classes="ways"),
                             note="A block is a word, the upright the least of its measures.", code='text_wrap="pretty"'),
-                kit.section("What a frame has to weigh", canvas(load, height=268), code="weighed(measure)"),
+                kit.section("What a frame has to weigh", load([measures[0] for _, measures in shown[1:]]),
+                            note="On a scale by tens, with an upright where the breaks change."),
                 spans=(8, 4)),
             title="A measure that moves",
             subtitle=f"One passage, swept from {NARROW} to {WIDE} px and back in each of four runs, "
                      "and what a live one can reuse.",
-            footer="All four runs are made in full before the sheet is drawn, and nothing moves",
+            footer="All four runs are made in full before the sheet is drawn",
         ))
 
     def draw(self):
