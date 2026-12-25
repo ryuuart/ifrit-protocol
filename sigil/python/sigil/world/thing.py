@@ -15,13 +15,15 @@ reads it before the next picture.
 
 from __future__ import annotations
 
+import numbers
+import operator
 import sys
 import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import fields
 from difflib import get_close_matches
 from functools import partial
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeAlias, TypeVar
 
 from sigil._length import number
 from sigil.color import Color
@@ -69,8 +71,9 @@ class Vector3:
     and says so once. Where the three follow one signal together, assigning
     to one part ends that too and leaves the others where they are now.
 
-    ``x, y, z = ball.position`` takes it apart. It is equal to three numbers
-    that are the same.
+    ``ball.position += (1, 0, 0)`` and ``ball.scale *= 1.1`` change all three
+    in one statement. ``x, y, z = ball.position`` takes it apart. It is equal
+    to three numbers that are the same.
     """
 
     __slots__ = ("_thing", "_name")
@@ -98,6 +101,45 @@ class Vector3:
 
     def __getitem__(self, axis: int) -> Any:
         return (self.x, self.y, self.z)[axis]
+
+    def __setitem__(self, axis: int, value: Amount) -> None:
+        self._assign(range(3)[operator.index(axis)], value)
+
+    def __iadd__(self, by: Iterable[float]) -> Self:
+        return self._changed("+=", operator.add, by)
+
+    def __isub__(self, by: Iterable[float]) -> Self:
+        return self._changed("-=", operator.sub, by)
+
+    def __imul__(self, by: float | Iterable[float]) -> Self:
+        return self._changed("*=", operator.mul, by)
+
+    def __itruediv__(self, by: float | Iterable[float]) -> Self:
+        return self._changed("/=", operator.truediv, by)
+
+    def _changed(self, sign: str, change: Callable[[float, float], float], by: Any) -> Self:
+        """Has each part be what ``change`` makes of it with ``by``, which is three numbers or, to be larger or smaller by, one."""
+        said = f"'{self._name}' of {self._thing!r}"
+        parts = tuple(self)
+        for axis, part in zip(_AXES, parts):
+            if is_following(part):
+                raise TypeError(f"{said} takes no {sign} while its {axis} follows a signal, {following.brief(part)}: "
+                                "assign the other parts by themselves, or have a computed work this one out")
+        if sign in ("*=", "/=") and isinstance(by, numbers.Number):
+            by = (by,) * 3
+        try:
+            x, y, z = (number(self._name, each) for each in by)
+        except (TypeError, ValueError):
+            raise TypeError(f"{said} {sign} takes three numbers{', or one for all three' if sign in ('*=', '/=') else ''}, "
+                            f"not {by!r}") from None
+        self._thing._assign(self._name, tuple(map(change, parts, (x, y, z))))
+        return self
+
+    if not TYPE_CHECKING:
+        # Hidden from an editor, which would take a name it does not know for one of these.
+        def __getattr__(self, name: str) -> Any:
+            raise AttributeError(f"'{self._name}' of {self._thing!r} has no '{name}', only x, y and z: assign it three "
+                                 f"numbers, .{self._name} = (1, 2, 3), or one part, .{self._name}.x = 1")
 
     def __eq__(self, other: object) -> bool:
         return tuple(self) == (tuple(other) if isinstance(other, (Vector3, list)) else other)

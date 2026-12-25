@@ -121,6 +121,66 @@ def test_a_rotation_is_read_as_turns_and_as_a_quaternion_whichever_it_was_writte
     standing(page).frame()
 
 
+def test_three_numbers_are_changed_in_place_together_and_one_by_its_index():
+    def page():
+        body = cuboid(1, 1, 1, position=(1, 2, 3))
+        body.scale *= 1.5
+        body.scale *= (1, 2, 1)
+        body.position += (1, 0, 0)
+        body.position -= body.scale
+        body.position /= 2
+        assert body.scale == (1.5, 3, 1.5) and body.position == (0.25, -0.5, 0.75)
+        place = body.position
+        place += (1, 1, 1)
+        place[-1] = 9
+        assert body.position == (1.25, 0.5, 9)
+        body.quaternion = quaternion(0.2, 0, 0)
+        body.rotation += (0, 0, 0.5)
+        assert tuple(body.rotation) == pytest.approx((0.2, 0, 0.5))
+        lamp = spot_light(target=(1, 0, 0))
+        lamp.target *= 3
+        assert lamp.target == (3, 0, 0)
+        return scene(body, lamp)
+
+    standing(page).frame()
+
+
+def test_a_slip_with_three_numbers_or_a_part_that_follows_says_what_to_write():
+    angle = signal(0.5)
+
+    def page():
+        body = cuboid(1, 1, 1, rotation=(0, angle, 0))
+        with pytest.raises(AttributeError, match=r"'position' of cuboid\(\) has no 'set'.*\.position = \(1, 2, 3\)"):
+            body.position.set(1, 2, 3)
+        with pytest.raises(TypeError, match=r"'position' of cuboid\(\) \+= takes three numbers, not 1"):
+            body.position += 1
+        with pytest.raises(TypeError, match=r"'scale' of cuboid\(\) \*= takes three numbers, or one for all three"):
+            body.scale *= "large"
+        with pytest.raises(TypeError, match=r"'rotation' of cuboid\(\) takes no \*= while its y follows a signal, Signal\(0.5\)"):
+            body.rotation *= 2
+        with pytest.raises(TypeError, match=r"follows Signal\(0.5\).* write to the signal"):
+            body.rotation.y += 0.1
+        with pytest.raises(IndexError):
+            body.position[3] = 1
+        assert body.rotation.y is angle and body.position == (0, 0, 0)
+        return scene(body)
+
+    standing(page).frame()
+
+
+def test_what_follows_one_signal_and_is_changed_in_place_goes_on_from_where_it_is_and_says_so_once():
+    where, made = signal((1, 2, 3)), {}
+
+    def page():
+        made["body"] = sphere(1, position=where)
+        return scene(made["body"])
+
+    standing(page).frame()
+    with pytest.warns(UserWarning, match="'position' of .* followed a signal") as said:
+        made["body"].position += (1, 0, 0)
+    assert len(said) == 1 and made["body"].position == (2, 2, 3)
+
+
 # -- one write is one write --------------------------------------------------------
 
 

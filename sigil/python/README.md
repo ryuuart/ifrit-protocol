@@ -1547,7 +1547,9 @@ not, though it is called alike, since nothing tells when its answer changes.
 
 A signal and a computed are neither true nor false themselves. `if level:`
 and `level and box(...)` raise `TypeError`, and an editor marks the `if` as it
-is typed: write `level()`. `==` asks whether two are the same one, so they
+is typed: write `level()`. Nor is either a number: `level += 1`, and `dot.x += 1`
+where x follows one, raise `TypeError` too, and `level.set(level.peek() + 1)` is
+what they are to say. `==` asks whether two are the same one, so they
 serve as keys of a dictionary.
 
 None of the three is to be extended, and a class that does is refused where
@@ -4104,8 +4106,9 @@ def turning():
 - **A place, a rotation and a scale are a `sigil.world.Vector3`**, whose `x`,
   `y` and `z` are read and assigned by themselves: `body.rotation.y += 0.1`. So
   are a light's `position` and `direction`, and a camera's `target` and `up`.
-  `x, y, z = body.position` takes one apart, `body.scale = 1.5` is all three, and
-  `body.quaternion` is the rotation as four numbers, read and assigned.
+  `x, y, z = body.position` takes one apart, `body.scale = 1.5` is all three,
+  `body.position += (1, 0, 0)` and `body.scale *= 1.1` change all three from what
+  they are, and `body.quaternion` is the rotation as four numbers, read and assigned.
 - **A signal or a computed goes wherever a value does**, `sphere(size)`,
   `lamp.intensity = computed(...)`, and for one part of a place:
   `body.rotation.y = angle` leaves x and z as they are written, and each of them is

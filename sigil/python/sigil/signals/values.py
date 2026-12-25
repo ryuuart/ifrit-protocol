@@ -51,7 +51,7 @@ from collections import deque
 from functools import partial
 from reprlib import Repr
 from types import BuiltinMethodType, MemberDescriptorType
-from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
+from typing import TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
 from weakref import ref
 
 from . import owner as owners
@@ -298,6 +298,17 @@ class Readable(Generic[Answer]):
             f"a {type(self).__name__.lower()} is neither true nor false itself: call it to ask its value, "
             "as in level() for one named level"
         )
+
+    if not TYPE_CHECKING:
+        # Hidden from a type checker, which reports each as it does of anything that is no number.
+        __iadd__ = __isub__ = __imul__ = __itruediv__ = lambda self, by: self._changed_in_place(by)
+
+        def _changed_in_place(self, by: Any) -> NoReturn:
+            """Refuses ``dot.x += 1`` where x follows this, and ``level += 1`` for ``level.set(...)``."""
+            write = ("write to the signal, as in level.set(level.peek() + 1) for one named level"
+                     if self.__class__ is Signal else "write to what its function reads")
+            raise TypeError(f"what is changed in place here is not a number but follows {_brief.repr(self)}, or is that "
+                            f"itself: {write}, or assign a plain value or another computed in its place")
 
 
 @final

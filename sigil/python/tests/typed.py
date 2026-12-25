@@ -307,6 +307,9 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     ball.position = (1, 2, angle)
     ball.position = computed(lambda: (angle(), 0.0, 0.0))
     ball.scale = 1.5
+    ball.scale *= 1.1
+    ball.position += (1, 0, 0)
+    ball.position[0] = 2
     ball.scale = angle
     ball.rotation.x += 0.1
     ball.rotation.y = angle

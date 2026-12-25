@@ -115,6 +115,17 @@ def test_the_truth_of_a_signal_or_a_computed_is_refused_and_says_to_call_it(made
         tested(made)
 
 
+def test_changing_a_signal_or_a_computed_in_place_as_a_number_is_refused_and_says_what_to_write():
+    level = signal(2)
+    with pytest.raises(TypeError, match=r"follows Signal\(2\), or is that itself: write to the signal, as in level\.set\("):
+        level += 1
+    with pytest.raises(TypeError, match=r"follows Signal\(2\)"):
+        level /= 2
+    doubled = computed(lambda: level() * 2)
+    with pytest.raises(TypeError, match=r"follows Computed\(.*: write to what its function reads"):
+        doubled *= 2
+
+
 def test_a_signal_and_a_computed_are_equal_to_themselves_alone_and_are_keys():
     for make in (lambda: signal(1), lambda: computed(lambda: 1)):
         one, other = make(), make()
