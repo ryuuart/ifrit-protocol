@@ -687,7 +687,8 @@ def watches():
   the list is read again once it has changed.
 
 `sketches/rows_function.py` is a list that gains, loses and moves rows, each of
-which turns by itself.
+which turns by itself. `sketches/fold_function.py` is two that fold open and shut, with
+an empty state, equal tracks, numbers that follow the order and a row that fails.
 
 **A signal read in a body is read once,** in that of a row too. `text(f"{count()} pressed")`
 there shows what `count` was when the body ran, and never another, so it is

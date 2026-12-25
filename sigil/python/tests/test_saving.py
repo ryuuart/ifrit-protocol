@@ -3,10 +3,13 @@
 import os
 import random
 import textwrap
+import time
 
 import pytest
 
 from sigil.live import Live
+
+from conftest import SKETCHES
 
 
 class Saved:
@@ -593,6 +596,22 @@ def test_a_save_that_mends_a_component_that_has_only_ever_failed_brings_its_row(
     page.save(('{"a": 1}[name]', '3'))
     page.step()
     assert page.live.error is None and len(page.live.session.context.tree.root.children[0].children) == 1
+
+
+def test_the_track_without_a_length_of_the_sketch_that_folds_comes_as_it_is_given_one(tmp_path):
+    source = (SKETCHES / "fold_function.py").read_text()
+    path = tmp_path / "fold.py"
+    path.write_text(source)
+    reports = []
+    live = Live(path, target="cpu", pixel_ratio=1, report=reports.append)
+    while live.playback.time < 2.5:
+        live.step(0.05)
+    assert "LENGTHS[name], signal(0.0)" in live.error and "KeyError: 'Untitled'" in live.error and len(reports) == 1
+    assert live.session.context.tree.find("Untitled") is None and live.session.context.tree.find("Drift")
+    path.write_text(source.replace('"Ember": 5,', '"Ember": 5, "Untitled": 3,'))
+    os.utime(path, (time.time() + 9, time.time() + 9))
+    assert live.poll() and live.step(0.05)
+    assert live.error is None and live.session.context.tree.find("Untitled") and len(reports) == 1
 
 
 def test_a_save_that_leaves_the_mistake_in_a_row_that_failed_is_taken_without_that_row(tmp_path):
