@@ -21,6 +21,7 @@ import math
 from typing import Any, Callable, TypeAlias
 
 from sigil import _native, shapes
+from sigil._reports import about
 
 __all__ = ["Cut", "DECLARED", "Shape", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
 
@@ -81,9 +82,12 @@ def of(placed, shape=None) -> _native.Path:
         return outline(0.0, 0.0, width, height, corners(placed, width, height))
     if isinstance(shape, _native.Path):
         return fitted(shape, width, height)
-    made = shape(width, height)
-    if not isinstance(made, _native.Path):
-        raise TypeError(f"a shape answers a path for a box's width and height, not {made!r}")
+    try:
+        made = shape(width, height)
+        if not isinstance(made, _native.Path):
+            raise TypeError(f"a shape answers a path for a box's width and height, not {made!r}")
+    except Exception as problem:
+        raise about(problem, "border_shape")
     return made
 
 

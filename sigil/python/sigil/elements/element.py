@@ -13,6 +13,7 @@ import dataclasses
 from types import MappingProxyType, MethodType
 from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
 
+from sigil._reports import about
 from sigil.signals import Computed, Signal
 from sigil.signals import owner as owners
 from . import border, covering, following, naming, shorthand, style, variable
@@ -393,17 +394,25 @@ class _Following(_Made):
         It is told apart from one that was described so by what it stands
         for, and equals, as a whole, whatever equals this one.
         """
-        content = self.content
-        if content is not None and _is_live(content):
-            content = (spans if isinstance(content, Span) else following).bound(content, values)
-            if self.kind is TEXT:
-                content = _worded(content if isinstance(content, Span) else Span(content))
-            self.kind.check_content(content)
-        present = _described(_new(Element), self.kind, self.children, content, self.options,
-                             {name: following.bound(value, values) for name, value in self._declared.items()},
-                             self.painters, self.key, self._typed, _named(self.classes, values),
-                             stylesheets.present(self.stylesheet, values) if self.stylesheet.__class__ is tuple
-                             else self.stylesheet)
+        content, stylesheet, word = self.content, self.stylesheet, "content"
+        try:
+            if content is not None and _is_live(content):
+                content = (spans if isinstance(content, Span) else following).bound(content, values)
+                if self.kind is TEXT:
+                    content = _worded(content if isinstance(content, Span) else Span(content))
+                self.kind.check_content(content)
+            word = "classes"
+            classes = _named(self.classes, values)
+            word = "stylesheet"
+            if stylesheet.__class__ is tuple:
+                stylesheet = stylesheets.present(stylesheet, values)
+            declared = {}
+            for word, value in self._declared.items():
+                declared[word] = following.bound(value, values)
+        except Exception as problem:
+            raise about(problem, word)
+        present = _described(_new(Element), self.kind, self.children, content, self.options, declared,
+                             self.painters, self.key, self._typed, classes, stylesheet)
         object.__setattr__(present, "_whole", self._whole)
         object.__setattr__(present, "_site", self._site)
         object.__setattr__(present, "_asked", [*(present._asked or ()), self._asked])

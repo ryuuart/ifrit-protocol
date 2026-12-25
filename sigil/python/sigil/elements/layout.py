@@ -521,7 +521,8 @@ class BoxLayout(Layout):
             raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: {problem}") from None
         if name == _DEPTH:
             try:
-                float(value)
+                if not math.isfinite(float(value)):
+                    raise ValueError
             except ValueError:
                 raise ValueError(f"on a {element.kind.name} under {type(self).__name__}: '{value}' is not a value of "
                                  f"'z-index': write a number") from None

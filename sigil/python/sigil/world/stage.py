@@ -27,7 +27,7 @@ from typing import Any
 from sigil import _native
 from sigil._bound import bind
 from sigil._device import device
-from sigil._reports import beside
+from sigil._reports import about, beside
 from sigil.compositor import wanted
 from sigil.elements import following
 from sigil.elements.clean import same
@@ -120,7 +120,8 @@ class _Reading:
                         raise TypeError("a signal holds a value and not another signal: have a computed read it")
                     value = self.thing._reads[word](word, present)
                 except Exception as problem:
-                    self.stage._problems.append(self.thing._blamed(following.refusal(f"in {self.thing!r}, '{word}'", problem)))
+                    refused = following.refusal(f"in {self.thing!r}, '{word}'", problem)
+                    self.stage._problems.append(self.thing._blamed(about(refused, word)))
                     continue
             elif follows is not None:
                 follows.close()

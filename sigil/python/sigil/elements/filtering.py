@@ -24,6 +24,7 @@ from sigil import _native
 from sigil import _position as positions
 from sigil import compositor as composition
 from sigil import filters, masks
+from sigil._reports import about
 from sigil.draw import Graphics
 from sigil.geometry import Transform, coefficients
 from sigil.painter import Painter
@@ -108,7 +109,7 @@ def _filtered(graphics: Graphics, placed, painted: Graphics, steps: tuple[Step, 
     ink = drawing.finish().ink_bounds()
     if ink is None:
         return
-    spread = filters.spread(_through(steps, drawing))
+    spread = filters.spread(_through("filter", steps, drawing))
     left, top, width, height = ink
     # What has no bound across or down is endless that way, wherever it begins.
     right = math.inf if width == math.inf else left + width
@@ -121,7 +122,7 @@ def _filtered(graphics: Graphics, placed, painted: Graphics, steps: tuple[Step, 
     drawing._wipe()
     drawing.width, drawing.height = width, height
     drawing.draw(painted, -left, -top)
-    graphics._compose(_through(steps, drawing), left, top, width, height, finer)
+    graphics._compose(_through("filter", steps, drawing), left, top, width, height, finer)
 
 
 def _layers(steps: tuple[Step, ...]) -> list[dict] | None:
@@ -146,10 +147,14 @@ def _layers(steps: tuple[Step, ...]) -> list[dict] | None:
     return layers
 
 
-def _through(steps: tuple[Step, ...], drawing) -> composition.Node:
+def _through(name: str, steps: tuple[Step, ...], drawing) -> composition.Node:
+    """What the steps that the declaration ``name`` states make of a drawing, one after the other."""
     node = composition._node(drawing)
     for step in steps:
-        node = step(node)
+        try:
+            node = step(node)
+        except Exception as problem:
+            raise about(problem, name)
     return node
 
 
@@ -254,7 +259,7 @@ def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...], beneath, corn
         return
     drawing = _stand_in(placed, "backdrop", time)
     drawing._wipe()
-    spread = filters.spread(_through(steps, drawing))
+    spread = filters.spread(_through("backdrop_filter", steps, drawing))
     edges = (-spread, -spread, width + spread, height + spread)
     room = _room(graphics, placed, edges, 0.0, corner)
     if room is None:
@@ -265,7 +270,7 @@ def _backdrop(graphics: Graphics, placed, steps: tuple[Step, ...], beneath, corn
     drawing.apply(Transform.translate(-left, -top) @ back)
     drawing.draw(under)
     with graphics.layer(clip=outline.of(placed)):
-        graphics._compose(_through(steps, drawing), left, top, across, down, finer)
+        graphics._compose(_through("backdrop_filter", steps, drawing), left, top, across, down, finer)
 
 
 # -- the mask -------------------------------------------------------------
@@ -277,6 +282,13 @@ def _lay_mask(graphics: Graphics, placed, by, width: float, height: float,
 
     A gradient and an image go on as far across and down as ``over``, where it is given.
     """
+    try:
+        _draw_mask(graphics, placed, by, width, height, over)
+    except Exception as problem:
+        raise about(problem, "mask_image")
+
+
+def _draw_mask(graphics: Graphics, placed, by, width: float, height: float, over: tuple[float, float] | None) -> None:
     if not isinstance(by, _native.Image) and composition.is_maker(by):
         # What a maker makes may be another drawing in the next frame.
         graphics._shown += 1

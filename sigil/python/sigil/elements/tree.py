@@ -30,7 +30,7 @@ from typing import Iterable, Iterator
 from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
-from sigil._reports import Raised, beside, blame
+from sigil._reports import Raised, about, beside, blame
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
@@ -506,7 +506,7 @@ class Tree:
         except Exception as problem:
             if problem is not change.named:
                 # An error that comes from further in says already which live child it is of.
-                change.named = self._blamed(refusal(_standing_in(owner, source), problem), owner)
+                change.named = self._blamed(_in_a_child(owner, source, problem), owner)
                 raise change.named from problem
             raise
         if result != held:
@@ -1065,7 +1065,7 @@ class Tree:
                 raise
             self._heard.pop(stretch, None)
             named = problem if problem is change.named else self._blamed(
-                refusal(_standing_in(owner, stretch.source), problem), owner)
+                _in_a_child(owner, stretch.source, problem), owner)
             self._refuse(stretch, {stretch.source: named}, change.awaited)
             if named is problem:
                 raise
@@ -1476,11 +1476,14 @@ class Tree:
             for name in ("ending_style", "starting_style"):
                 # Read as it is mounted, so one that cannot be is refused where it was written.
                 if name in styled._own:
-                    over = styled._overlaid(styled._own[name])
-                    self._checked(over._own, element.kind)
-                    typed, own, _, *_ = self._resolution(placed, over, inherited)
-                    settings = (target.settings if over._settings == styled._settings
-                                else _read(self.layout, element, over, matched, sizes))
+                    try:
+                        over = styled._overlaid(styled._own[name])
+                        self._checked(over._own, element.kind)
+                        typed, own, _, *_ = self._resolution(placed, over, inherited)
+                        settings = (target.settings if over._settings == styled._settings
+                                    else _read(self.layout, element, over, matched, sizes))
+                    except Exception as problem:
+                        raise about(problem, name, instead=True)
                     shown = Values(typed, own, settings) if name == "starting_style" else None
         shown = self._at_size(changing.state(plan, target, shown, self._following, placed._pinned), target, styled)
         if changing.under_way:
@@ -1494,7 +1497,10 @@ class Tree:
         """How the declarations beside ``own`` change, naming only what an element of ``kind`` may declare."""
         plan = transitions.plan(own)
         if plan is not None:
-            transitions.check(plan.properties, kind.declares | INHERITED | self.layout.settings().keys(), kind.name)
+            try:
+                transitions.check(plan.properties, kind.declares | INHERITED | self.layout.settings().keys(), kind.name)
+            except ValueError as problem:
+                raise about(problem, "transition_property")
         return plan
 
     def _at_size(self, shown: Values, target: Values, styled: Element) -> Values:
@@ -2047,11 +2053,13 @@ def _read(layout: Layout, element: Element, styled: Element, matched: stylesheet
     refuses it, each rule's settings that nothing over it states are read
     alone, the strongest rule first, and the first refused is refused
     again naming the rule's selector, and what the element starts from or
-    ends as where the rule states it there.
+    ends as where the rule states it there. Where no rule is to blame, each
+    setting of the element's own is read alone, for the refusal to say which
+    it is about.
     """
     try:
         return layout.read(styled, *sizes)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as problem:
         for rule, where, decided in matched.deciding(element):
             try:
                 style.refuse_options(decided.keys() - layout.settings().keys(), element.kind._given, where)
@@ -2061,6 +2069,12 @@ def _read(layout: Layout, element: Element, styled: Element, matched: stylesheet
                 layout.read(element._stated(decided, {}, {}, False), *sizes)
             except (TypeError, ValueError) as refused:
                 raise blame(type(refused)(f"{where}: {refused}"), "the rule is written here", rule._site) from None
+        for name in [name for name in element._settings if name in styled._settings]:
+            try:
+                layout.read(element._stated({name: styled._settings[name]}, {}, {}, False), *sizes)
+            except (TypeError, ValueError) as alone:
+                if str(alone) == str(problem):
+                    raise about(problem, name)
         raise
 
 
@@ -2180,6 +2194,11 @@ def _brought(placed: Placed) -> tuple[Stretch, Placed]:
 def _standing_in(owner: Placed, source) -> str:
     """Where a live child stands and what it is, for an error to say."""
     return f"in {owner.element!r}, a child follows {brief(source)}"
+
+
+def _in_a_child(owner: Placed, source, problem: Exception) -> Exception:
+    """``problem`` as an error of what a live child stands for, which is about no word of what holds that."""
+    return about(refusal(_standing_in(owner, source), problem), "children", instead=True)
 
 
 def _around(some: Iterable[Placed]) -> set[Placed]:

@@ -22,8 +22,8 @@ from types import CodeType
 from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary
 
-__all__ = ["PACKAGE", "Site", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "renewed", "restated",
-           "told"]
+__all__ = ["PACKAGE", "Site", "about", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "renewed",
+           "restated", "told"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -36,6 +36,8 @@ Site: TypeAlias = tuple[tuple[CodeType, int], ...]
 
 Raised = TypeVar("Raised", bound=BaseException)
 
+# What an error holds the words under that it is about.
+_ABOUT = "_sigil_about"
 # How a note of these begins its lines, and one of another error that was raised along with the one it is on.
 _FILE = ':\n  File "'
 _BESIDE = "and "
@@ -84,20 +86,35 @@ def blame(error: Raised, what: str, site: Site) -> Raised:
     return error
 
 
+def about(error: Raised, *words: str, instead: bool = False) -> Raised:
+    """Has an error say which words of a thing it is about, such as ``width``.
+
+    What reads the words says it as an error comes out of the reading, since
+    a message may quote anything, a value or a key of the author's own. What
+    was said nearer to the mistake stands, or those of it that are among
+    ``words``; with ``instead`` these are said in its place, as where the
+    words read were those of a dictionary that one word holds.
+    """
+    said = () if instead else error.__dict__.get(_ABOUT, ())
+    error.__dict__[_ABOUT] = tuple(word for word in said if word in words) or said or words
+    return error
+
+
 def blame_made(error: Raised, made: Site, assigned: dict[str, Site] | None) -> Raised:
     """Has an error of a thing say the line that made it, or the one that ``assigned`` the word it is about."""
-    if assigned and not is_blamed(error):
-        said = str(error)
-        for name, site in assigned.items():
-            if f"'{name}'" in said:
-                return blame(error, f"'{name}' was assigned here", site)
+    if assigned:
+        for word in error.__dict__.get(_ABOUT, ()):
+            if word in assigned:
+                return blame(error, f"'{word}' was assigned here", assigned[word])
     return blame(error, "made here", made)
 
 
 def restated(error: BaseException, raised: Raised) -> Raised:
-    """Has an error ``raised`` in the place of another, which says more of the same, say the lines that one does."""
+    """Has an error ``raised`` in the place of another, which says more of the same, say the lines and the words that one does."""
     for note in getattr(error, "__notes__", ()):
         raised.add_note(note)
+    if _ABOUT in error.__dict__:
+        raised.__dict__[_ABOUT] = error.__dict__[_ABOUT]
     return raised
 
 

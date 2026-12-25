@@ -499,7 +499,9 @@ made here:
 
 - A word that was assigned names the line of the assignment, where nothing could
   tell there: of a thing that stands nowhere yet, and of a signal that comes to a
-  wrong value in some later frame.
+  wrong value in some later frame. That is so of every word, `align_items`, `margin_top`
+  and the values in a `starting_style` among them, and of no other word that the error
+  only quotes.
 - What a rule states names the line of the rule, and a place that a layout of your own gives
   wrongly that of its `arrange`.
 - A computed that raises names its own line, and then that of the thing that follows it.

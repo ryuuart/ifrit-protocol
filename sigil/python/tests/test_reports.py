@@ -140,6 +140,47 @@ def test_what_was_assigned_names_the_line_that_assigned_it_where_nothing_could_t
     assert told.names((1, "change")) and "'width' was assigned here:" in told.text, told.text
 
 
+@pytest.mark.parametrize("word, value", [
+    ("align_items", "'centre'"), ("margin_top", "'lots'"), ("grid_template_columns", "'1fr 2frr'"),
+    ("starting_style", "dict(width='wide')"), ("ending_style", "dict(margin_left='wide')"), ("z_index", "'nan'"),
+    ("transition", "'widht 1s'"), ("background", "lambda width, height: {}"),
+    ("border_shape", "lambda width, height: 3"), ("filter", "lambda drawing: 3"), ("opacity", "signal('half')"),
+    ("border", "var('edge')"), ("white_space", "var('edge')")])
+def test_a_word_that_was_assigned_names_that_line_however_the_error_spells_it(tmp_path, word, value):
+    told = Told(tmp_path, f"""
+        from sigil.elements import var
+
+        @sketch
+        def page():
+            shown = box(height=9, width=8, background="red")
+            shown.{word} = {value}  #1
+            shown.height = 10
+            return box(shown, variables=dict(edge=(1, 2, 3)))
+    """)
+    assert told.names((1, "page")) and "was assigned here:" in told.text, told.text
+
+
+def test_a_word_that_an_error_only_quotes_is_not_blamed(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            song = signal({})
+            title = text(computed(lambda: song()["color"]))  #1
+            title.color = "red"
+            return box(title)
+    """)
+    assert "assigned here" not in told.text and told.text.count(told.line(1, "page")) == 1, told.text
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            shown = box()
+            shown.height = 10
+            shown.width = "height"  #1
+            return box(shown)
+    """)
+    assert told.names((1, "page")) and "'width' was assigned here:" in told.text, told.text
+
+
 def test_a_thing_of_a_row_names_the_list_that_the_row_is_of(tmp_path):
     told = Told(tmp_path, """
         def named(name):

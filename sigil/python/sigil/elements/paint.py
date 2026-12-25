@@ -59,6 +59,7 @@ from sigil import _laid as laying
 from sigil import _length as lengths
 from sigil import _native
 from sigil import color as colors
+from sigil._reports import about
 from sigil.draw import Graphics
 from sigil.geometry import coefficients
 from . import edging, ink
@@ -224,7 +225,11 @@ def box(graphics: Graphics, placed: Placed) -> None:
         _cast(graphics, placed, cast, None, False)
     filled = own.get("background")
     if filled is not None:
-        _fills(graphics, placed, filled, None, own.get("background_blend_mode", _UNBLENDED))
+        try:
+            _fills(graphics, placed, filled, None, own.get("background_blend_mode", _UNBLENDED))
+        except Exception as problem:
+            # It may be a function, which is asked only here, as each below that takes one is.
+            raise about(problem, "background")
     if cast:
         _cast(graphics, placed, cast, None, True)
     edges = borders.drawn(own)
@@ -258,7 +263,10 @@ def strokes(graphics: Graphics, placed: Placed) -> None:
     """The strokes the element declares along its outline, the first listed on top."""
     listed = lines.declared(placed.own)
     if listed:
-        lines.draw(graphics, placed, listed)
+        try:
+            lines.draw(graphics, placed, listed)
+        except Exception as problem:
+            raise about(problem, "stroke")
 
 
 def outline(graphics: Graphics, placed: Placed) -> None:

@@ -470,13 +470,19 @@ class Thing(Element):
         if self._placed is None or following.holds(value) or variable.holds(value) or value.__class__ is Span:
             if self._assigned is None:
                 self._assigned = {}
+            # The last to be assigned comes last, since one that states several words says them over what was there.
+            self._assigned.pop(name, None)
             self._assigned[name] = owners.nearest()
         elif self._assigned:
             self._assigned.pop(name, None)
 
     def _blamed(self, error: Raised) -> Raised:
         """An error of the thing, with the line of the sketch that it is of."""
-        return blame_made(error, self._element._site, self._assigned)
+        assigned = {}
+        for name, site in (self._assigned or {}).items():
+            assigned.update(dict.fromkeys(shorthand.several(name, None) if name in shorthand.NAMES else (), site))
+            assigned[name] = site
+        return blame_made(error, self._element._site, assigned)
 
     # -- what a tree takes ------------------------------------------------------
 

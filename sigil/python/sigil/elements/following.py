@@ -23,7 +23,7 @@ from itertools import chain
 from types import MappingProxyType
 from typing import Any
 
-from sigil._reports import restated
+from sigil._reports import about, restated
 from sigil.signals import Computed, Signal, Watcher
 
 __all__ = ["FOLLOWED", "Following", "LIVE", "Part", "bound", "brief", "failed", "holds", "refusal", "refused", "sources"]
@@ -113,7 +113,8 @@ def bound(value, values: Mapping):
 
 def refused(element, followed: Iterable[Signal | Computed], problem: Exception) -> Exception:
     """``problem`` as what some signals an element follows came to, naming it and what each is given for."""
-    return refusal(_where(element, followed), problem)
+    followed = [*followed]
+    return about(refusal(_where(element, followed), problem), *_names(element, followed))
 
 
 def refusal(where: str, problem: Exception) -> Exception:
@@ -129,6 +130,12 @@ def failed(where: str, problem: Exception) -> RuntimeError:
     raised = RuntimeError(f"{where}: {type(problem).__name__}: {problem}")
     raised.__cause__ = problem
     return restated(problem, raised)
+
+
+def _names(element, followed: Iterable[Signal | Computed]) -> list[str]:
+    """What an element is given some signals for, by name."""
+    names = element._followed()
+    return [name for source in followed for name in names[source]]
 
 
 def _where(element, followed: Iterable[Signal | Computed]) -> str:
@@ -174,7 +181,7 @@ class Following:
         try:
             value = self.watchers[source].read()
         except Exception as problem:
-            raise failed(_where(self.described, (source,)), problem)
+            raise about(failed(_where(self.described, (source,)), problem), *_names(self.described, (source,)))
         if holds(value):
             raise refused(self.described, (source,), TypeError(
                 "a signal holds a value and not another signal: have a computed read it"))
