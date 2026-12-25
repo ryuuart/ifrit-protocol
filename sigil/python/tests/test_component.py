@@ -4,6 +4,7 @@ import gc
 import random
 import weakref
 
+import numpy
 import pytest
 
 from sigil import Session, loader, on_cleanup, sketch, use_time
@@ -381,6 +382,29 @@ def test_a_function_that_is_no_sketch_is_refused_with_what_to_write():
         pass
     with pytest.raises(TypeError, match=r"not \[.*\]: put it in one, box\(...\)"), mount(lambda: [box()]):
         pass
+
+
+def test_an_array_altered_in_place_and_set_again_draws_a_new_picture_where_no_value_is_equal():
+    def shown(**compared):
+        samples = signal(numpy.zeros(4), **compared)
+
+        def page():
+            def bars(pen):
+                pen.no_stroke()
+                pen.fill("#ffffff")
+                pen.rect(0, 0, 100 * samples()[0], 40)
+
+            return box(canvas(bars, height=40), background="#000000")
+
+        with mount(page, **SMALL) as mounted:
+            assert mounted.image().pixel(20, 10)[0] == 0
+            samples()[0] = 1
+            samples.set(samples())
+            return mounted.advance(), mounted.image().pixel(20, 10)[0]
+
+    assert shown(equals=False) == (1, 255)
+    # The very same one is no change otherwise.
+    assert shown() == (0, 0)
 
 
 # -- a signal read in a body ---------------------------------------------------------------

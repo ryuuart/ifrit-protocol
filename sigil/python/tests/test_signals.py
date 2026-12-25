@@ -61,6 +61,9 @@ class Number:
     def __eq__(self, other):
         return Number(self.value == other.value, self.shape)
 
+    def __hash__(self):
+        return hash(self.value)
+
     def item(self):
         return self.value
 
@@ -179,7 +182,8 @@ def test_a_write_reaches_only_those_that_read_the_signal():
 @pytest.mark.parametrize("value, equal", [
     (1.5, 1.5),
     ("a", "a"),
-    ([1, 2], [1, 2]),
+    (None, None),
+    ((1, "a", (2.5, None)), (1, "a", (2.5, None))),
     (Unruly(lambda: True), object()),
     (Number(1.5), Number(1.5)),
 ])
@@ -191,6 +195,143 @@ def test_writing_an_equal_value_tells_nobody_and_keeps_the_value(value, equal):
     level.set(equal)
     assert total() is value
     assert function.runs == 1
+
+
+class Ball:
+    """What can be altered, and is equal to another at the same place."""
+
+    def __init__(self, x):
+        self.x = x
+
+    def __eq__(self, other):
+        return isinstance(other, Ball) and self.x == other.x
+
+
+@pytest.mark.parametrize("make", [
+    lambda: [1, 2], lambda: {"a": 1}, lambda: {1, 2}, lambda: bytearray(b"a"), lambda: Ball(1), lambda: ([1], 2),
+    lambda: (Ball(1),),
+])
+def test_another_of_what_can_be_altered_is_taken_though_it_is_equal_and_the_same_one_is_no_change(make):
+    held = signal(make())
+    function = Counted(held)
+    read = computed(lambda: function() and None)
+    read()
+    held.set(held())
+    read()
+    assert function.runs == 1
+    other = make()
+    held.set(other)
+    read()
+    assert held() is other and function.runs == 2
+
+
+def test_a_list_in_which_an_item_was_altered_is_written_again_as_another_list():
+    one = Ball(1)
+    balls = signal([one])
+    furthest = computed(lambda: max(ball.x for ball in balls()))
+    assert furthest() == 1
+    one.x = 10
+    balls.set([*balls()])
+    assert furthest() == 10
+
+
+def test_a_signal_that_is_told_no_value_is_equal_has_every_write_be_a_change():
+    samples = signal([1, 2], equals=False)
+    total = computed(lambda: sum(samples()))
+    assert total() == 3
+    samples()[0] = 5
+    samples.set(samples())
+    assert total() == 7
+    # Also one that has another length now, which is what it is for.
+    samples().append(1)
+    samples.set(samples())
+    assert total() == 8
+    count, runs = signal(1, equals=False), []
+    read = computed(lambda: runs.append(count()))
+    read()
+    count.set(1)
+    read()
+    assert runs == [1, 1]
+
+
+def test_a_signal_asks_the_function_it_is_given_with_the_value_before_and_the_new_one():
+    asked = []
+    level = signal(1.0, equals=lambda before, new: asked.append((before, new)) or abs(before - new) < 0.5)
+    # The first value is compared to none.
+    assert asked == []
+    level.set(1.2)
+    assert level() == 1.0
+    level.set(1.6)
+    level.set(1.7)
+    assert level() == 1.6 and asked == [(1.0, 1.2), (1.0, 1.6), (1.6, 1.7)]
+
+
+def test_a_comparison_that_raises_or_cannot_be_told_has_said_that_the_value_changed():
+    for equals in (lambda before, new: fail(ValueError("no")), lambda before, new: Refusing().missing):
+        level = signal(1, equals=equals)
+        level.set(1)
+        read = Counted(level)
+        total = computed(read, equals=equals)
+        after = Counted(total)
+        last = computed(after)
+        last()
+        level.set(1)
+        last()
+        assert (read.runs, after.runs) == (2, 2)
+
+
+def test_a_computed_that_is_told_its_value_is_the_same_disturbs_nobody_and_keeps_the_one_it_had():
+    level = signal(10)
+    height = Counted(lambda: [level()])
+
+    @computed(equals=lambda before, new: abs(before[0] - new[0]) < 5)
+    def near():
+        return height()
+
+    shown = Counted(near)
+    shows = computed(shown)
+    first = shows()
+    level.set(12)
+    assert shows() is first and (height.runs, shown.runs) == (2, 1)
+    level.set(20)
+    assert shows() == [20] and (height.runs, shown.runs) == (3, 2)
+
+
+def test_a_computed_that_is_told_no_value_is_equal_has_its_readers_run_after_every_run():
+    level = signal(1)
+    sign = computed(lambda: level() > 0, equals=False)
+    shown = Counted(sign)
+    shows = computed(shown)
+    shows()
+    level.set(2)
+    shows()
+    assert shown.runs == 2
+
+
+def test_a_comparison_follows_nothing_it_reads_and_writes_nothing():
+    nearness, level, written = signal(5), signal(10), signal(0)
+
+    def equals(before, new):
+        return abs(before - new) < nearness()
+
+    function = Counted(level)
+    near = computed(function, equals=equals)
+    near()
+    level.set(12)
+    assert near() == 10
+    nearness.set(1)
+    assert near() == 10 and function.runs == 2
+    # Refused, and so a change.
+    count = signal(1, equals=lambda before, new: written.set(9) or True)
+    count.set(2)
+    assert (count(), written()) == (2, 0)
+
+
+@pytest.mark.parametrize("equals", [True, "==", lambda: True, lambda value: True])
+def test_what_cannot_compare_two_values_is_refused_where_it_is_given(equals):
+    for make in (lambda: signal(1, equals=equals), lambda: computed(lambda: 1, equals=equals), lambda: computed(equals=equals)(int)):
+        with pytest.raises(TypeError, match="equals= takes a function of the value before and the new one"):
+            make()
 
 
 def test_writing_the_same_object_tells_nobody_whatever_its_equality_says():

@@ -1521,17 +1521,31 @@ assert label() == "level 6"           # runs it once more, and not again until l
 - **A write works nothing out.** `level.set(5)` marks what depends on the
   signal as out of date. A computed out of date runs when it is next read,
   so of several writes in a row the last is what it sees.
-- **A value equal to the one before is no change**, and nothing that
-  depends on it runs. Nor does anything where a computed comes to what it
-  was.
+- **Writing what a signal holds already is no change**, and nothing that
+  depends on it runs. An equal number, text, `None` or tuple of those is held
+  already, and so is an equal one of whatever else cannot be altered, as a colour.
+  Of what can be, a list, a dictionary, an array or an object of yours, only the
+  very same one is: another is taken, and whoever read it runs again, though the
+  two are equal. Python tells them apart by `hash()`, which refuses a list.
 - **A list is replaced, never altered.** One altered in place is the same list,
   so nothing that read it is told: write another,
-  `names.set([*names(), "Hat"])`. `set` refuses the very list, dictionary, set,
+  `names.set([*names(), "Hat"])`. That is what to write too where a thing that the
+  list holds was altered: `one.x = 10; balls.set([*balls()])`. `set` refuses the
+  very list, dictionary, set,
   deque or bytearray it holds when that has another length than as it was written,
   since it was altered then; an alteration that keeps the length is not found.
-  Nor is one of something the list holds: a copy of the list has the same thing in
-  it, altered too, and equals it, so write a list with another in its place.
-  Writing the same one again unaltered is no change.
+- **A computed that comes to something equal disturbs nobody.** It runs, and what
+  read it does not, whatever it answers: a list equal to the one before is no
+  change there. So one that answers a list of things that were altered says
+  nothing of it.
+- **`equals=` has either compare otherwise.** `signal(samples, equals=False)` takes
+  every write for a change, as for an array that is altered in place and written
+  again, and `computed(function, equals=False)` every run. A function there is
+  given the value before and the new one, at each write or run after the first, and
+  answers whether they are the same:
+  `signal(0.0, equals=lambda before, new: abs(before - new) < 0.01)`. Where they
+  are, the value before is kept. What it reads is not followed, and one that raises
+  counts as a change. Over a function it is written `@computed(equals=False)`.
 - **What a computed depends on is what it read the last time it ran**, so a
   branch not taken is not depended on. `level.peek()` reads one without
   depending on it, and `untrack(function)` runs a function at once and answers

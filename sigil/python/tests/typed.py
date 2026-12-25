@@ -20,7 +20,7 @@ from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame,
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
-from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
+from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, untrack, when
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop
 from sigil.world import (
@@ -238,6 +238,20 @@ def louder() -> float:
 
 
 assert_type(louder, Computed[float])
+
+
+@computed(equals=lambda before, new: abs(before - new) < 0.1)
+def nearly() -> float:
+    return loudness()
+
+
+assert_type(nearly, Computed[float])
+assert_type(signal(0.5, equals=False), Signal[float])
+assert_type(signal(0.5, equals=lambda before, new: before.is_integer() and new > 1), Signal[float])
+assert_type(computed(lambda: [1.5], equals=lambda before, new: len(before) == len(new)), Computed[list[float]])
+assert_type(untrack(lambda: loudness() > 0.8), bool)
+assert_type(untrack(names), list[str])
+signal(0.5, equals=True)  # pyright: ignore[reportArgumentType]
 
 meter("A signal", loudness)
 meter("A computed", louder)

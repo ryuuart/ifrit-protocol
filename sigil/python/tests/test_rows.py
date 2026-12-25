@@ -760,6 +760,21 @@ def test_a_list_after_any_history_shows_what_a_new_page_of_that_list_does_and_ha
     assert returned > 20
 
 
+def test_a_list_of_equal_names_written_in_every_frame_runs_no_row_and_asks_for_no_picture():
+    names, made = signal(["a", "b"]), []
+
+    def page():
+        @use_frame
+        def told(frame):
+            names.set(["a", "b"])
+
+        return column(each(names, lambda name: made.append(name) or text(name)),
+                      text(computed(lambda: ", ".join(names()))), background="#000000")
+
+    with mount(page, **SMALL) as mounted:
+        assert mounted.advance(5) == 0 and made == ["a", "b"]
+
+
 def test_a_list_that_stands_asks_for_no_picture_and_one_that_changed_does():
     names = signal(["a"])
     with listed(names, text) as mounted:

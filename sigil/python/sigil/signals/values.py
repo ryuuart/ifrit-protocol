@@ -16,14 +16,25 @@ date, and a computed that is out of date is brought up to date when it is
 next read, after whatever it reads, so no reader sees two values that do
 not belong together.
 
-A value equal to the one before is no change. Equal is the same object, or
-an ``==`` that answers ``True`` itself: where it raises, or answers
-something else as an array does, the value counts as changed. An object
-altered in place and written again is the same object, and so no change:
-what is held is replaced and never altered. A list, a dictionary or a view of
-its keys, values or items, a set, a deque or a bytearray written again with
-another length than it had is refused, since it was altered; where its length
-is as it was nothing tells that it was.
+A write of what is held already is no change. What cannot be altered, a
+number, a text, ``None`` or a tuple of those, is held already where it is
+equal, and anything else, a list, a dictionary, an array, an object, where it
+is the very same one: two that are equal now may come to differ. Python says
+which is which, since only what cannot be altered is to have a hash that goes
+by what it holds. So another list is always taken, and one altered in place
+and written again is no change: what is held is replaced and never altered. A
+list, a dictionary or a view of its keys, values or items, a set, a deque or a
+bytearray written again with another length than it had is refused, since it
+was altered; where its length is as it was nothing tells that it was.
+
+A computed goes by equality alone: what it comes to is made anew by each run,
+and whoever read it is not disturbed where that is equal to what it was. Equal
+is the same object, or an ``==`` that answers ``True`` itself: where it raises,
+or answers something else as an array does, the value counts as changed.
+
+Either is told otherwise with ``equals=``: ``False`` has every write and every
+run be a change, also of an array altered in place, and a function of the
+value before and the new one answers whether they are the same.
 
 Both are a :class:`Readable`, which is what an annotation says of whatever
 takes either: ``level: Readable[float]``. Neither is true or false itself,
@@ -51,10 +62,12 @@ from __future__ import annotations
 import sys
 from collections import deque
 from functools import partial
+from inspect import signature
 from numbers import Number
 from reprlib import Repr
 from types import BuiltinMethodType, FunctionType, MemberDescriptorType, MethodType
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
+from typing import (
+    TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, overload)
 from weakref import ref
 
 from . import owner as owners
@@ -68,6 +81,8 @@ Answer = TypeVar("Answer", covariant=True)
 
 _Source: TypeAlias = "Signal[Any] | Computed[Any]"
 _Reader: TypeAlias = "Computed[Any] | Watcher[Any]"
+# What is given to ``equals=`` for values of a type.
+_Equals: TypeAlias = Callable[[Value, Value], bool] | Literal[False] | None
 
 # How a computed stands. Whatever reads a stale one is stale itself, or was
 # told, so a write goes no further than the stale. While one is being
@@ -89,6 +104,9 @@ _ALTERABLE = {list: "[*items(), item]", dict: "{**items(), name: item}", set: "{
               bytearray: "items() + more", deque: "deque([*items(), item])",
               **dict.fromkeys(map(type, ({}.keys(), {}.values(), {}.items())), "[*items()]")}
 _ALTERED = tuple(_ALTERABLE)
+
+# What has nothing in it that could be altered, and compares to a plain boolean.
+_PLAIN = frozenset({bool, int, float, str, type(None)})
 
 _brief = Repr()
 _brief.maxother = 80
@@ -149,6 +167,55 @@ def _same(before: object, after: object) -> bool:
         return getattr(answer, "shape", None) == () and answer.item() is True
     except Exception:
         return False
+
+
+def _held_already(before: object, after: object) -> bool:
+    """Whether a signal that holds a value is written the same: that very one, or an equal one of what cannot be altered."""
+    if before is after:
+        return True
+    if before.__class__ in _PLAIN and after.__class__ in _PLAIN:
+        return before == after
+    try:
+        # Refused by what can be altered, and by a tuple that holds such a thing.
+        hash(before), hash(after)
+    except Exception:
+        return False
+    return _same(before, after)
+
+
+def _answers_same(equals: Callable[[Any, Any], object], before: object, after: object) -> bool:
+    """Whether an author's own function says that a value is no change, which it does not where it raises.
+
+    It only compares: what it reads is not followed, and it writes no signal.
+    """
+    global _reads
+    outer = _reads
+    try:
+        _reads = _Unfollowed(outer)
+        _reads.writes = False
+        return bool(equals(before, after))
+    except Exception:
+        return False
+    finally:
+        _reads = outer
+
+
+def _comparing(equals: Any) -> Any:
+    """What was given to ``equals=``, or a refusal of what cannot compare two values."""
+    if equals is None or equals is False:
+        return equals
+    wrong = (f"equals= takes a function of the value before and the new one that answers whether they are the same, or "
+             f"False, by which every one is a change, not {_brief.repr(equals)}")
+    if not callable(equals):
+        raise TypeError(wrong)
+    try:
+        signature(equals).bind(None, None)
+    except TypeError:
+        raise TypeError(wrong) from None
+    except ValueError:
+        # Of a function that is not Python's own what it takes is not always known.
+        pass
+    return equals
 
 
 def _length(value: object) -> int | None:
@@ -354,14 +421,15 @@ class Signal(Readable[Value]):
     method. A class with more to it holds a signal.
     """
 
-    __slots__ = ("_value", "_length", "_version", "_readers", "__weakref__")
+    __slots__ = ("_value", "_equals", "_length", "_version", "_readers", "__weakref__")
 
     # These stand beside a computed's own, so that either is asked alike.
     _state: ClassVar[int] = _CURRENT
     _made: ClassVar[None] = None
 
-    def __init__(self, value: Value) -> None:
+    def __init__(self, value: Value, *, equals: _Equals[Value] = None) -> None:
         self._value = value
+        self._equals = None if equals is None else _comparing(equals)
         # The length it had as it was written, which another one later says it was altered by.
         self._length = _length(value)
         # Counts the changes, so that a reader can tell whether what it
@@ -386,7 +454,12 @@ class Signal(Readable[Value]):
         return self._value
 
     def set(self, value: Value) -> None:
-        """Writes the value. One equal to the present value is no change, and is not taken.
+        """Writes the value. The one it holds already is no change, and is not taken.
+
+        That is an equal number, text, ``None`` or tuple of those, and of
+        anything that can be altered, as a list, an array or an object can,
+        only the very one: another is taken, one that is equal too. The
+        signal's ``equals=`` has it otherwise.
 
         Raises :class:`ValueError` where it is the very list, dictionary, view
         of one, set, deque or bytearray held here and has another length than
@@ -414,17 +487,19 @@ class Signal(Readable[Value]):
         if value.__class__ in _CALLED and isinstance(self._value, (str, Number)):
             _refuse_called(self, value)
         # Held to the end, since letting a value go may run code of its own.
-        before = self._value
-        if self._length is not None and _length(before) != self._length:
+        before, equals = self._value, self._equals
+        same = (_held_already(before, value) if equals is None
+                else equals is not False and _answers_same(equals, before, value))
+        if same and self._length is not None and _length(before) != self._length:
             # Whoever read it was told nothing, so what else is written now is a change, one equal to it too.
             if value is before:
                 kind, another = next((kind, another) for kind, another in _ALTERABLE.items() if isinstance(value, kind))
                 raise ValueError(
                     f"Signal({_brief.repr(value)}) is handed back the {kind.__name__} it holds, which was altered in "
                     f"place since it was written, and nothing that reads the signal can tell: hand set() another, "
-                    f"such as {another} where the signal is named items"
+                    f"such as {another} where the signal is named items, or make the signal with equals=False"
                 )
-        elif _same(before, value):
+        elif same:
             return
         length = _length(value)
         try:
@@ -464,7 +539,8 @@ class Computed(Readable[Answer]):
     The function takes no arguments. It runs at the first read, and again
     only at a read after something it read has changed. What it read is
     found anew at each run, so a branch not taken is not depended on. A
-    run that answers a value equal to the one before disturbs nobody.
+    run that answers a value equal to the one before disturbs nobody, or
+    one that ``equals`` says is the same.
 
     What the function raises is kept as a value is: every reader is given
     a copy of the error, without another run, until something the function
@@ -485,16 +561,17 @@ class Computed(Readable[Answer]):
     """
 
     __slots__ = (
-        "_function", "_value", "_error", "_raising", "_state", "_version",
+        "_function", "_equals", "_value", "_error", "_raising", "_state", "_version",
         "_sources", "_readers", "_reference", "_made", "__weakref__",
     )
 
-    def __init__(self, function: Callable[[], Answer]) -> None:
+    def __init__(self, function: Callable[[], Answer], *, equals: Any = None) -> None:
         if not callable(function):
             raise TypeError(
                 f"a computed takes a function of no arguments, not {_brief.repr(function)}"
             )
         self._function = function
+        self._equals = None if equals is None else _comparing(equals)
         # What says which of ``each`` and ``when`` made it and for which row, where one of them did.
         self._made: Any = None
         self._value: Any = None
@@ -575,7 +652,9 @@ class Computed(Readable[Answer]):
                         error is not None
                         or step._error is not None
                         or step._version == 0
-                        or not _same(step._value, value)
+                        or step._equals is False
+                        or not (_same(step._value, value) if step._equals is None
+                                else _answers_same(step._equals, step._value, value))
                     )
                     _reads = outer
                     if error is not None:
@@ -863,9 +942,23 @@ class Watcher(Generic[Answer]):
         return "Watcher(closed)" if self._source is None else f"Watcher({self._source!r})"
 
 
-def signal(value: Value) -> Signal[Value]:
-    """A signal holding ``value``."""
-    return Signal(value)
+def signal(value: Value, *, equals: _Equals[Value] = None) -> Signal[Value]:
+    """A signal holding ``value``.
+
+    Writing what it holds already is no change: an equal number, text or
+    tuple of those, and of what can be altered only the very same one.
+    ``equals=False`` has every write be a change, as for an array that is
+    altered in place and written again::
+
+        samples = signal(numpy.zeros(256), equals=False)
+        samples().fill(0.5)
+        samples.set(samples())
+
+    A function given to ``equals`` is asked at each write, with the value
+    before and the new one, and answers whether they are the same. One that
+    raises has said that they are not. The first value is compared to none.
+    """
+    return Signal(value, equals=equals)
 
 
 def untrack(function: Callable[[], Answer]) -> Answer:
@@ -895,8 +988,27 @@ def untrack(function: Callable[[], Answer]) -> Answer:
         _reads = outer
 
 
-def computed(function: Callable[[], Answer]) -> Computed[Answer]:
-    """A computed of ``function``, which takes no arguments. Serves as a decorator."""
+@overload
+def computed(function: Callable[[], Answer], /, *, equals: _Equals[Answer] = None) -> Computed[Answer]: ...
+
+
+@overload
+def computed(*, equals: _Equals[Any]) -> Callable[[Callable[[], Answer]], Computed[Answer]]: ...
+
+
+def computed(function: Any = None, /, *, equals: Any = None) -> Any:
+    """A computed of ``function``, which takes no arguments. Serves as a decorator.
+
+    A run that answers a value equal to the one before disturbs nobody.
+    ``equals=False`` has every run be a change, and a function given to it is
+    asked, with the value before and the new one, whether they are the same::
+
+        @computed(equals=lambda before, new: abs(before - new) < 0.5)
+        def height():
+            return level() * 100
+    """
+    if function is None and equals is not None:
+        return lambda function: computed(function, equals=equals)
     if owners._place is owners.BODY:
         owners.give(function)
-    return Computed(function)
+    return Computed(function, equals=equals)
