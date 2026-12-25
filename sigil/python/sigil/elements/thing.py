@@ -403,6 +403,8 @@ class Thing(Element):
                 read(self._element, name, value, *self._placed._sizes)
             elif name not in flowing.NAMES:
                 length(name, value)
+        elif name in self._element.kind._reads:
+            self._element.kind._reads[name](name, value)
         elif name in style.READ:
             read = style.read(name, value)
             if name == "transition_property" and self._placed is not None:

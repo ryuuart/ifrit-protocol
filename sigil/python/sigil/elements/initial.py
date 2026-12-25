@@ -71,6 +71,8 @@ def initial(kind: Kind, name: str) -> Any:
     """What ``name`` is on an element of ``kind`` that does not state it, or a refusal where that is no value to use."""
     if name in kind.layout:
         return kind.layout[name]
+    if name in kind._unsaid:
+        return kind._unsaid[name]
     if name in _INITIAL:
         return _INITIAL[name]
     if name in _WORKED_OUT:

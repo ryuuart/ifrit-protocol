@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from sigil._checked import Vector, _vector
+from sigil.elements import following
+from sigil.signals import computed
+from sigil.signals import owner as owners
+from .thing import Amount, Numbers, SceneThing, Size, Triple, is_following, made, words
 from .values import Read, _numbers, read_fields
 
-__all__ = ["Camera", "camera", "fit_camera"]
+__all__ = ["Camera", "CameraThing", "camera", "fit_camera", "worked_out"]
 
 
 def _field(_: str, fov: float) -> float:
@@ -64,26 +68,61 @@ class Camera:
         return f"camera at {_numbers(self.position)} toward {_numbers(self.target)} {lens}"
 
 
-def camera(position: Sequence[float] = (0.0, 0.0, 5.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
-           up: Sequence[float] = (0.0, 1.0, 0.0), fov: float = math.radians(45.0), near: float = 0.1,
-           far: float = 1000.0, orthographic: float | None = None) -> Camera:
+class CameraThing(SceneThing, Camera):
+    """A Camera made in the body of a component, whose words are assigned to."""
+
+    _value, _reads, _unsaid = Camera, Camera._reads, words(Camera)
+    _triples = frozenset({"position", "target", "up"})
+    _called = "camera"
+
+    if TYPE_CHECKING:
+        position: Numbers
+        target: Numbers
+        up: Numbers
+        fov: Size
+        near: Size
+        far: Size
+        orthographic: Size
+
+
+def worked_out(called: str, function: Callable[..., Camera], **given: Any) -> CameraThing:
+    """The camera that ``function`` answers for what is ``given``: worked out anew, in a body, as what is followed changes."""
+    if owners._place is not owners.BODY or not is_following((*given.values(),)):
+        return made(called, function, lambda **given: CameraThing(**vars(function(**given))), **given)
+    seen = computed(lambda: function(**{name: following.bound(value, {each: each() for each in following.sources(value)})
+                                        for name, value in given.items()}))
+
+    def follow(name: str) -> Any:
+        return computed(lambda: getattr(seen(), name))
+
+    return CameraThing(**{name: follow(name) for name in words(Camera)})
+
+
+def camera(position: Triple = (0.0, 0.0, 5.0), target: Triple = (0.0, 0.0, 0.0), *,
+           up: Triple = (0.0, 1.0, 0.0), fov: Amount = math.radians(45.0), near: Amount = 0.1,
+           far: Amount = 1000.0, orthographic: Amount | None = None) -> CameraThing:
     """A camera at ``position`` looking at ``target``.
 
     What is nearer than ``near`` is not seen, nor with ``orthographic``
     what is further off than ``far``. With a perspective what lies past
     ``far`` is seen, lit and shaded as the rest is.
     """
-    return Camera(position, target, up, fov, near, far, orthographic)
+    return made("camera", Camera, CameraThing, position=position, target=target, up=up, fov=fov, near=near, far=far,
+                orthographic=orthographic)
 
 
-def fit_camera(height: float, *, fov: float = math.radians(35.0),
-               target: Sequence[float] = (0.0, 0.0, 0.0), near: float = 0.1, far: float = 1000.0) -> Camera:
+def fit_camera(height: Amount, *, fov: Amount = math.radians(35.0),
+               target: Triple = (0.0, 0.0, 0.0), near: Amount = 0.1, far: Amount = 1000.0) -> CameraThing:
     """A camera in front of ``target`` at the distance from which ``height`` units there fill the frame.
 
     A plane as tall as ``height`` standing at the target is then exactly
     as tall as the frame, so what it wears is seen at the size it was
     drawn until something moves.
     """
+    return worked_out("fit_camera", _fitted, height=height, fov=fov, target=target, near=near, far=far)
+
+
+def _fitted(height: float, fov: float, target: Vector, near: float, far: float) -> Camera:
     x, y, z = _vector(target, "a camera's target")
     distance = (height / 2.0) / math.tan(_field("fov", fov) / 2.0)
     return Camera((x, y, z + distance), (x, y, z), (0.0, 1.0, 0.0), fov, near, far)

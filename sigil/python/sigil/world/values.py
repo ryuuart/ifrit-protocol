@@ -129,6 +129,16 @@ def _turned(point: Vector, by: Quaternion) -> Vector:
     return (px + w * tx + y * tz - z * ty, py + w * ty + z * tx - x * tz, pz + w * tz + x * ty - y * tx)
 
 
+def _turns(_: str, value) -> tuple[float, ...]:
+    """A rotation as it is written: three turns, or the four numbers of a quaternion."""
+    parts = tuple(float(part) for part in value)
+    if len(parts) not in (3, 4):
+        raise TypeError("a rotation is three turns about x, y and z, or a quaternion of four numbers")
+    if not math.isfinite(sum(parts)):
+        raise ValueError(f"a rotation is of finite numbers, not {value!r}")
+    return parts
+
+
 def _rotation(value) -> Quaternion:
     parts = tuple(float(part) for part in value)
     if len(parts) == 3:

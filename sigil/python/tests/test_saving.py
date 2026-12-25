@@ -12,14 +12,14 @@ from sigil.live import Live
 class Saved:
     """A sketch file that is played live, with what the sketch noted in ``LOG`` as it ran."""
 
-    def __init__(self, folder, source, **beside):
+    def __init__(self, folder, source, target="cpu", **beside):
         self.path = folder / "page.py"
         self.source = HEAD + textwrap.dedent(source)
         self.reports, self._later = [], 0
         for name, text in beside.items():
             (folder / f"{name}.py").write_text(textwrap.dedent(text))
         self.path.write_text(self.source)
-        self.live = Live(self.path, target="cpu", report=self.reports.append)
+        self.live = Live(self.path, target=target, report=self.reports.append)
         self.live.step(0.0)
 
     def save(self, *edits, file=None):
@@ -380,6 +380,33 @@ def test_a_version_that_fails_in_its_first_frame_leaves_nothing_of_what_it_did(t
     page.log
     page.step(2)
     assert page.log[-3:] == before
+
+
+def test_a_scene_is_as_it_was_after_a_version_that_failed_in_its_first_frame(tmp_path, needs_device):
+    page = Saved(tmp_path, """
+        from sigil.world import group, material, point_light, scene, sphere
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            ball = sphere(1, position=(1, 2, 3), material=material("red"))
+            held = group(ball)
+            lamp = point_light((0, 0, 4))
+            shown = scene(held, lamp, exposure=2)
+
+            @use_frame
+            def look(frame):
+                quiet = 1
+                note((*ball.position, ball.material.color, held.rotation.y, lamp.intensity, shown.exposure))
+
+            return shown
+    """, "device").step(1)
+    before = page.log[-1]
+    page.save(("quiet = 1", """ball.position.x = 9; ball.material.color = "blue"; held.rotation.y = 1
+                lamp.intensity = 5; shown.exposure = 4; nope"""))
+    page.step(1)
+    assert "nope" in page.live.error
+    page.step(1)
+    assert page.log[-1] == before
 
 
 def test_a_body_that_fails_leaves_nothing_of_what_it_did_to_what_goes_on(tmp_path):
@@ -1040,6 +1067,28 @@ def test_a_value_that_holds_a_thing_or_something_open_is_not_handed_on(tmp_path)
     page.save(("box(a, b)", "box(b, a)"))
     page.step(2)
     assert page.log == [(4, 1, True, True, False), (5, 2, True, True, False)]
+
+
+def test_a_scene_stands_anew_after_a_save_and_what_moved_it_goes_on(tmp_path, needs_device):
+    page = Saved(tmp_path, """
+        from sigil.world import cuboid, scene
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            turned, bodies = signal(0.0), []
+            block = cuboid(1, 1, 1)
+            block.rotation.y = turned
+            @use_frame
+            def turn(frame):
+                turned.set(turned.peek() + 1)
+                bodies.append(block)
+                note((turned.peek(), len(bodies), all(each is block for each in bodies), block.rotation.y is turned))
+            return scene(block)
+    """, "device").step(2)
+    page.log
+    page.save(("cuboid(1, 1, 1)", "cuboid(1, 2, 1)"))
+    page.step(2)
+    assert page.live.error is None and page.log == [(4, 4, True, True), (5, 5, True, True)]
 
 
 def test_objects_of_the_sketchs_own_that_hold_signals_take_over_what_theirs_held(tmp_path):

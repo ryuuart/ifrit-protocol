@@ -21,6 +21,10 @@ from sigil.elements import Element, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
 from sigil.text import TabStop
+from sigil.world import (
+    Body, Group, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances, material,
+    point_light, scene, sphere,
+)
 
 
 # A sketch
@@ -290,6 +294,51 @@ listing(name for name in names())  # pyright: ignore[reportArgumentType]
 def watched(level: Readable[float]) -> None:
     watcher = Watcher(level, lambda: None)
     assert_type(watcher.read(), float)
+
+
+# A scene and what stands in it
+
+
+def standing(angle: Signal[float], shade: Computed[str]) -> Element:
+    ball = sphere(1, position=(0, angle, 0), scale=angle, material=material(shade, roughness=angle))
+    assert_type(ball, Body)
+    assert_type(ball.position, Vector3)
+    assert_type(ball.scale, Vector3)
+    ball.position = (1, 2, angle)
+    ball.position = computed(lambda: (angle(), 0.0, 0.0))
+    ball.scale = 1.5
+    ball.scale = angle
+    ball.rotation.x += 0.1
+    ball.rotation.y = angle
+    ball.rotation.z = "far"  # pyright: ignore[reportAttributeAccessIssue]
+    ball.positon = (0, 0, 0)  # pyright: ignore[reportAttributeAccessIssue]
+    ball.position = 3  # pyright: ignore[reportAttributeAccessIssue]
+    ball.material.color = "red"
+    ball.material.color = shade
+    ball.material = material("blue")
+    ball.material.roughnes = 1  # pyright: ignore[reportAttributeAccessIssue]
+    sphere(1, color="red")  # pyright: ignore[reportCallIssue]
+    many = group(ball, None, [cuboid(1, angle, 1)], each(names, lambda name: sphere(len(name))), position=(0, angle, 0))
+    assert_type(many, Group)
+    many.rotation.y += 1
+    assert_type(instances(sphere(1), computed(lambda: [(0, 0, 0)])), Body)
+    lamp = directional_light((0, angle, -1), color=shade, intensity=angle)
+    lamp.intensity = 3
+    lamp.shadows = True
+    lamp.radius = 3  # pyright: ignore[reportAttributeAccessIssue]
+    point_light().position.y = 4
+    seen = camera((0, 0, angle), fov=angle)
+    seen.position.z = angle
+    fit_camera(angle).fov = 0.4
+    around = environment("sky.hdr")
+    stage = scene(many, lamp, when(louder, lambda: point_light()), camera=seen, environment=around, background=around,
+                  exposure=angle, width="50%", border_radius=8)
+    stage.exposure = 2
+    stage.camera = seen
+    stage.opacity = 0.5
+    stage.background = "red"
+    stage.exposuer = 2  # pyright: ignore[reportAttributeAccessIssue]
+    return box(stage, text("Beside it"))
 
 
 # The value has a truth, and what holds it has none.

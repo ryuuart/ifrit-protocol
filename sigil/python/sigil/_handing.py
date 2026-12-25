@@ -506,7 +506,8 @@ class Handing:
         kind = type(value)
         if kind.__module__ in self._modules:
             return False
-        return is_maker(value) or hasattr(kind, "__exit__") or callable(getattr(kind, "close", None))
+        # What says how it is noted down is a thing of a scene, which stands in the version whose body made it.
+        return is_maker(value) or hasattr(kind, "_noted") or hasattr(kind, "__exit__") or callable(getattr(kind, "close", None))
 
 
 def _content(cell: Any) -> Any:

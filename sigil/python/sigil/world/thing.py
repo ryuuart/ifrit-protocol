@@ -1,0 +1,392 @@
+"""What a call in the body of a component answers in space: a body, a group, a light or a camera that is there.
+
+A sketch that is a class describes its scene anew in every frame, and what
+its calls answer are values. The body of a component runs once: ``ball =
+sphere(1)`` makes a thing, and ``ball.position.x = 2`` moves it. Each word a
+thing was called with is an attribute of it, and takes a signal or a
+computed wherever it takes a value; what is three numbers, such as a place,
+is a :class:`Vector3`, each part of which is read, assigned and followed by
+itself.
+
+What was written is held here as it was written. What shows it, the stage of
+the scene it stands in, is told the name of each word that is another, and
+reads it before the next picture.
+"""
+
+from __future__ import annotations
+
+import sys
+import warnings
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import fields
+from difflib import get_close_matches
+from functools import partial
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, TypeAlias, TypeVar
+
+from sigil._length import number
+from sigil.color import Color
+from sigil.elements import Element, following
+from sigil.elements.clean import same
+from sigil.signals import Readable
+from sigil.signals import owner as owners
+from .values import Read
+
+if TYPE_CHECKING:
+    from sigil.elements._declared import Attribute
+
+__all__ = ["Amount", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
+           "is_following", "made", "words"]
+
+Made = TypeVar("Made")
+
+#: A number, or what is followed to one.
+Amount: TypeAlias = float | Readable[Any]
+#: Three numbers, any of which may be followed, or a signal or a computed of them.
+Triple: TypeAlias = "Sequence[Amount] | Vector3 | Readable[Any]"
+if TYPE_CHECKING:
+    # How a word of a thing is annotated: what reading it answers, and what it is assigned.
+    Numbers: TypeAlias = "Attribute[Vector3, Triple]"
+    Size: TypeAlias = Attribute[float | Any, Amount | None]
+    Shade: TypeAlias = Attribute[Any, Color | Readable[Any] | None]
+    Switch: TypeAlias = Attribute[bool | Any, bool | Readable[Any]]
+else:
+    Numbers = Size = Shade = Switch = Any
+
+_AXES = ("x", "y", "z")
+
+
+def is_following(value: object) -> bool:
+    """Whether a value is a signal or a computed, or a list with one in it."""
+    return following.holds(value)
+
+
+class Vector3:
+    """Three numbers of a thing, such as where it is, each of which is assigned by itself: ``ball.position.x = 2``.
+
+    It is the thing's own, so what is written to it moves the thing. A part
+    that follows a signal is answered as that signal, and any other as its
+    number. A plain number assigned over a part that is followed ends that,
+    and says so once. Where the three follow one signal together, assigning
+    to one part ends that too and leaves the others where they are now.
+
+    ``x, y, z = ball.position`` takes it apart. It is equal to three numbers
+    that are the same.
+    """
+
+    __slots__ = ("_thing", "_name")
+
+    def __init__(self, thing: SceneThing, name: str) -> None:
+        self._thing, self._name = thing, name
+
+    if TYPE_CHECKING:
+        x: Attribute[Any, Amount]
+        y: Attribute[Any, Amount]
+        z: Attribute[Any, Amount]
+    else:
+        x = property(lambda self: self._thing._part(self._name, 0), lambda self, value: self._assign(0, value))
+        y = property(lambda self: self._thing._part(self._name, 1), lambda self, value: self._assign(1, value))
+        z = property(lambda self: self._thing._part(self._name, 2), lambda self, value: self._assign(2, value))
+
+    def _assign(self, axis: int, value: Any) -> None:
+        self._thing._assign_part(self._name, axis, value)
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter((self.x, self.y, self.z))
+
+    def __len__(self) -> int:
+        return 3
+
+    def __getitem__(self, axis: int) -> Any:
+        return (self.x, self.y, self.z)[axis]
+
+    def __eq__(self, other: object) -> bool:
+        return tuple(self) == (tuple(other) if isinstance(other, (Vector3, list)) else other)
+
+    # What it says changes with the thing.
+    __hash__ = None  # type: ignore[assignment]
+
+    def __repr__(self) -> str:
+        return f"({', '.join(following.brief(part) if is_following(part) else f'{part:g}' for part in self)})"
+
+
+class Shows(Protocol):
+    """What shows a thing, and is to be told which of its words are others."""
+
+    def tell(self, word: str) -> None: ...
+
+
+class _Word:
+    """One word of a thing, read and assigned as an attribute."""
+
+    __slots__ = ("name",)
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __get__(self, thing: SceneThing | None, kind: type | None = None) -> Any:
+        return self if thing is None else thing._read(self.name)
+
+    def __set__(self, thing: SceneThing, value: Any) -> None:
+        thing._assign(self.name, value)
+
+
+class SceneThing:
+    """What stands in a scene, made in the body of a component: there from then on, and changed by assigning to it.
+
+    Each word is what its call takes. Reading one gives what was written,
+    or what it is where nothing was: the signal where it follows one, and a
+    place or another three numbers as a :class:`Vector3`. A signal or a
+    computed assigned is followed from then on, and a plain value assigned
+    over one ends that and says so once.
+
+    A thing stands in one place: a scene, or a group that does. It goes with
+    the component whose body made it.
+    """
+
+    #: How each word it takes is read, by its name.
+    _reads: ClassVar[Mapping[str, Read]] = {}
+    #: What each word is where nothing is said of it.
+    _unsaid: ClassVar[Mapping[str, Any]] = {}
+    #: The words that are three numbers.
+    _triples: ClassVar[frozenset[str]] = frozenset()
+    #: The words that are not assigned, each with what to write in place of that.
+    _fixed: ClassVar[Mapping[str, str]] = {}
+    #: Where it goes, for a refusal of it elsewhere.
+    _goes_in: ClassVar[str] = "bodies, groups, lights and cameras stand in a scene, scene(...), which is an element"
+    #: Whether it is held by a scene or a group, and not by a body.
+    _stands: ClassVar[bool] = True
+    #: The name of the function that makes it.
+    _called: str = "thing"
+
+    #: What was written, by its word, with what is followed as it was given.
+    _given: dict[str, Any]
+    #: What shows it, each of which is told of what is written.
+    _shown: tuple[Shows, ...]
+    #: Whether the body gave it to something to hold.
+    _held: bool
+    #: What it holds itself, which only a group does.
+    _holds: tuple[Any, ...] = ()
+
+    def __init__(self, **given: Any) -> None:
+        own = self.__dict__
+        own["_given"], own["_shown"], own["_held"] = dict(self._unsaid), (), False
+        for name, value in given.items():
+            self._given[name] = self._taken(name, value)
+
+    def __init_subclass__(cls, **settings: Any) -> None:
+        super().__init_subclass__(**settings)
+        for name in cls._unsaid:
+            # One that a class says otherwise of is read as that says.
+            if name not in cls.__dict__:
+                setattr(cls, name, _Word(name))
+
+    # -- reading ----------------------------------------------------------------
+
+    def _read(self, name: str) -> Any:
+        return Vector3(self, name) if name in self._triples else self._given[name]
+
+    def _part(self, name: str, axis: int) -> Any:
+        """One of three numbers, or the signal that part follows."""
+        whole = self._three(name)
+        return (whole if whole.__class__ is tuple else self._as_three(name, self._now(name)))[axis]
+
+    def _three(self, name: str) -> Any:
+        """Three numbers as they were written: a tuple, or what the three follow together."""
+        return self._as_three(name, self._given[name])
+
+    def _as_three(self, name: str, value: Any) -> Any:
+        """What is held for three numbers as those three, where it may be held otherwise."""
+        return value
+
+    def _now(self, name: str) -> Any:
+        """What a word comes to at this moment, with nothing in it that is followed."""
+        value = self._given[name]
+        if not is_following(value):
+            return value
+        return self._reads[name](name, following.bound(value, {each: each.peek() for each in following.sources(value)}))
+
+    # -- changing ---------------------------------------------------------------
+
+    if not TYPE_CHECKING:
+        # Hidden from an editor, which would take a word it does not know for one of the thing's.
+        def __setattr__(self, name: str, value: Any) -> None:
+            if name[0] == "_" or isinstance(getattr(type(self), name, None), (_Word, property)):
+                object.__setattr__(self, name, value)
+                return
+            near = get_close_matches(name, [*self._unsaid], 1)
+            raise AttributeError(f"{self!r} takes no '{name}'" + (f": did you mean '{near[0]}'?" if near else
+                                 f": what is assigned to it is {', '.join(self._unsaid)}"))
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError(f"'{name}' is not deleted from {self!r}: assign it another value")
+
+    def _may_change(self, name: str) -> None:
+        """Refuses an assignment where what makes a value is running, which is run again for its own reasons."""
+        place = owners._place
+        if place is owners.DRAWING or place is owners.COMPUTED:
+            raise RuntimeError(f"'{name}' of {self!r} is assigned {place.where}: assign it in a function under "
+                               "@use_frame, or give it a signal or a computed to follow")
+
+    def _assign(self, name: str, value: Any) -> None:
+        self._may_change(name)
+        if name in self._fixed:
+            raise AttributeError(f"'{name}' of {self!r} is given where it is called, and is not assigned afterwards"
+                                 + self._fixed[name])
+        self._note(name, self._taken(name, value))
+
+    def _assign_part(self, name: str, axis: int, value: Any) -> None:
+        """Has one of three numbers be another and leaves the other two as they are written."""
+        said = f"{name}.{_AXES[axis]}"
+        self._may_change(said)
+        if value.__class__ not in following.FOLLOWED:
+            value = number(said, value)
+        whole = self._three(name)
+        if whole.__class__ is not tuple:
+            self._ends(name)
+            whole = self._as_three(name, self._now(name))
+        elif is_following(whole[axis]) and not is_following(value):
+            self._ends(said)
+        self._put(name, (*whole[:axis], value, *whole[axis + 1:]))
+
+    def _taken(self, name: str, value: Any) -> Any:
+        """A value as it is held, refused where it was written if it cannot be one of the word."""
+        if value.__class__ in following.FOLLOWED:
+            return value
+        if value.__class__ is Vector3:
+            value = value._thing._three(value._name)
+        if isinstance(value, (list, tuple)) and is_following(value):
+            if name in self._triples:
+                if len(value) != 3:
+                    raise TypeError(f"'{name}' of {self!r} is three numbers, not {value!r}")
+                return tuple(part if part.__class__ in following.FOLLOWED else number(f"{name}.{axis}", part)
+                             for axis, part in zip(_AXES, value))
+            return tuple(value)
+        return self._reads[name](name, value)
+
+    def _note(self, name: str, value: Any) -> None:
+        """Holds what was written for a word, and says so where that ends what was followed."""
+        if is_following(self._given[name]) and not is_following(value):
+            self._ends(name)
+        self._put(name, value)
+
+    def _put(self, name: str, value: Any) -> None:
+        """Holds what a word is now, and tells what shows it where that is another."""
+        present = self._given[name]
+        if present.__class__ is value.__class__ and same(present, value):
+            return
+        self._given[name] = value
+        for each in self._shown:
+            each.tell(name)
+
+    def _ends(self, name: str) -> None:
+        warnings.warn(f"'{name}' of {self!r} followed a signal, and the plain value assigned here ends that: "
+                      "write the signal itself, or assign a computed, for it to go on", UserWarning,
+                      stacklevel=_outside())
+
+    # -- what shows it ----------------------------------------------------------
+
+    #: What it is as a value, which a sketch that is a class has in its place.
+    _value: ClassVar[Callable[..., Any]]
+
+    def _present(self, values: Mapping[str, Any]) -> Any:
+        """The value it is with ``values`` for its words, or a refusal of those that do not go together."""
+        return self._value(**values)
+
+    def _words_now(self) -> dict[str, Any]:
+        """What each of its words comes to at this moment."""
+        return {name: self._now(name) for name in self._unsaid}
+
+    def _at_present(self) -> Any:
+        """The value it is at this moment."""
+        return self._present(self._words_now())
+
+    def _described(self, values: Mapping[str, Any]) -> str:
+        """What it is with ``values`` for its words, as text."""
+        return self._present(values).describe()
+
+    def describe(self) -> str:
+        """What it is at this moment as text, for reading and for comparing."""
+        return self._described(self._words_now())
+
+    def _held_by(self, holder: str) -> None:
+        """Notes that a body gave it to what holds it, which one thing alone does."""
+        if self._held:
+            raise ValueError(f"{self!r} is given to {holder}, and stands in another already: a thing stands in one "
+                             "place, so call its component again for another")
+        self._held = True
+
+    def _noted(self) -> tuple[partial[None], tuple[Any, ...]]:
+        """What gives back all that is written of it now, and what is written there and held in it."""
+        return partial(self._put_back, dict(self._given)), (*self._given.values(), *self._holds)
+
+    def _put_back(self, given: Mapping[str, Any]) -> None:
+        for name, value in given.items():
+            self._put(name, value)
+
+    def __eq__(self, other: object) -> bool:
+        return self is other
+
+    __hash__ = object.__hash__
+
+    def __copy__(self) -> SceneThing:
+        return self
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> SceneThing:
+        return self
+
+    def __repr__(self) -> str:
+        key = self._given.get("key")
+        return f"{self._called}({'' if key is None else f'key={key!r}'})"
+
+
+def words(value: type) -> dict[str, Any]:
+    """The words of a thing that is a dataclass as a value: each field with what it is where nothing is said of it."""
+    return {field.name: field.default for field in fields(value)}
+
+
+def made(called: str, value: Callable[..., Made], thing: Callable[..., Made], **given: Any) -> Made:
+    """What a call answers: the ``thing`` in the body of a component, and the ``value`` in a sketch that is a class."""
+    place = owners._place
+    if place is not None:
+        place.making(called)
+    return (thing if place is owners.BODY else value)(**given)
+
+
+def gathered(things: Iterable[Any], holder: str, read: bool = False) -> tuple[Any, ...]:
+    """What a scene or a group was given to hold: lists and generators opened, ``None`` and truth values passed over.
+
+    A signal or a computed is left as it is, and is opened where it is read:
+    then with ``read``, since a generator there would run too late.
+    """
+    found: list[Any] = []
+
+    def take(each: Any) -> None:
+        if isinstance(each, SceneThing) and each._stands or each.__class__ in following.FOLLOWED:
+            found.append(each)
+        elif isinstance(each, SceneThing):
+            raise TypeError(f"{holder} holds bodies, groups, lights and cameras, not {each!r}: {each._goes_in}")
+        elif each is None or each is True or each is False:
+            pass
+        elif isinstance(each, Iterable) and not isinstance(each, (str, Element)) and not (
+                read and isinstance(each, Iterator)):
+            for inner in each:
+                take(inner)
+        else:
+            raise TypeError(f"{holder} holds bodies, groups, lights and cameras, not {each!r}" + (
+                ": an element is beside a scene and not in it, as in box(scene(...), text(...))"
+                if isinstance(each, (str, Element)) else ": call it" if callable(each) else ""))
+
+    take(list(things))
+    if not read:
+        for each in found:
+            if isinstance(each, SceneThing):
+                each._held_by(holder)
+    return tuple(found)
+
+
+def _outside() -> int:
+    """How many calls up the code is that wrote a word, which is none of this module's."""
+    depth, frame = 1, sys._getframe(1)
+    while frame.f_back is not None and frame.f_code.co_filename == __file__:
+        depth, frame = depth + 1, frame.f_back
+    return depth

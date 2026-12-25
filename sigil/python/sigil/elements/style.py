@@ -721,7 +721,11 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 if name not in _PARTED or late == variable.FOLLOWS:
                     declared[name] = value
                     continue
-        if name in READ:
+        if name in kind._reads:
+            if reading:
+                value = kind._reads[name](name, value)
+                relative = relative or name in _RELATIVE and _unresolved(name, value)
+        elif name in READ:
             if reading:
                 value, holds = _reading(name, value)
                 relative = relative or holds

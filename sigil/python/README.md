@@ -268,6 +268,10 @@ host goes on showing the last. One is made all the same while something in it go
 on by itself: a transition or an animation, a video that plays, a shader that
 reads `frame.time` or the picture before, a guest that sends one.
 
+**A scene in space is an element too**, `scene(cuboid(1, 1, 1), point_light())`,
+and its bodies are things that are assigned to as these are: *A scene in a
+sketch that is a function*, under *Worlds*, tells of it.
+
 **Where a thing is, and what it touches, is asked of the thing,** in a function
 under `@use_frame`. A sketch keeps no copy of a size or a place that the layout
 and the stylesheet settle:
@@ -3723,7 +3727,9 @@ fill and its type.
 
 ## Worlds: `sigil.world`
 
-A scene is values: a camera, lights and objects. Units are the scene's
+A scene is values: a camera, lights and objects. That is of a sketch that is a
+class; in one that is a function they are things that exist, which *A scene in a
+sketch that is a function* tells of, with the same words. Units are the scene's
 own, x right, y up, z toward the viewer; angles are radians. A
 `sigil.world.World` is the maker that shows one: the sketch makes it in
 `setup`, hands it a scene with `world.render(scene)` in `draw`, and shows
@@ -4033,6 +4039,117 @@ they are made from, made on the device with the rest. `world.image()` is
 the world on its own, read back as an image.
 
 A world needs a graphics device.
+
+### A scene in a sketch that is a function
+
+There a scene is an element of the page, and there is no `World` to make or to
+hand it to. What `cuboid(...)`, `group(...)`, `directional_light(...)`,
+`camera(...)` and `material(...)` answer is a thing, as what `box(...)` answers
+is: it exists from then on, and what is assigned to it is what it shows. The
+words are those above.
+
+```python
+from math import cos
+
+from sigil import Frame, sketch, use_frame, use_time
+from sigil.elements import box, row, text
+from sigil.signals import Readable, computed
+from sigil.world import camera, cuboid, directional_light, material, scene
+
+INK, RED, GROUND, HAIR = "#111111", "#e4002b", "#f5f5f2", "#c9c9c4"
+
+
+def cube(x: float, speed: float, color: str, scale: float | Readable[float] = 1.0):
+    body = cuboid(1, 1, 1, position=(x, 0, 0), scale=scale, material=material(color, roughness=0.6))
+
+    @use_frame
+    def turn(frame: Frame):
+        body.rotation.x += 0.5 * speed * frame.delta
+        body.rotation.y += speed * frame.delta
+
+    return body
+
+
+@sketch(size=(960, 540), capture_at=1.0)
+def turning():
+    time = use_time()
+    size = computed(lambda: 1.25 - 0.35 * cos(1.2 * time()))
+
+    return box(
+        scene(
+            cube(-1.3, 0.9, INK), cube(1.3, 0.6, RED, scale=size),
+            directional_light((-1, -1.6, -1.2), intensity=9000),
+            camera((0, 0, 7), fov=0.6),
+            ambient_intensity=500, tonemap="neutral",
+        ),
+        row(
+            text("Turning", font_weight=700),
+            text("by 0.9 a second"),
+            text(computed(lambda: f"by 0.6 a second, {size():.2f} across"), color=RED),
+            justify_content="space-between", padding=(14, 32), border_top=(1, "solid", INK),
+        ),
+        background=GROUND, color=INK, font_family="Helvetica Neue", font_size=13,
+    )
+```
+
+- **What is assigned**: `body.position`, `body.rotation`, `body.scale`,
+  `body.quaternion`, `body.material` and `body.mesh`; every field of a light and
+  of a camera, `lamp.intensity`, `seen.fov`; every field of a material,
+  `body.material.color`; and of the scene all it states, `stage.exposure`,
+  `stage.camera`, with every declaration of an element. A name one does not
+  take and a value it cannot be are refused at the line that wrote them.
+- **A place, a rotation and a scale are a `sigil.world.Vector3`**, whose `x`,
+  `y` and `z` are read and assigned by themselves: `body.rotation.y += 0.1`. So
+  are a light's `position` and `direction`, and a camera's `target` and `up`.
+  `x, y, z = body.position` takes one apart, `body.scale = 1.5` is all three, and
+  `body.quaternion` is the rotation as four numbers, read and assigned.
+- **A signal or a computed goes wherever a value does**, `sphere(size)`,
+  `lamp.intensity = computed(...)`, and for one part of a place:
+  `body.rotation.y = angle` leaves x and z as they are written, and each of them is
+  still assigned. A plain value assigned over what is followed ends that, with
+  one warning. A shape made from what changes is made anew each time that does; to
+  make one larger, its `scale` is the cheaper word.
+- **A material given to several bodies is shared**, so one assignment is on all of
+  them. One read of a body that was given none is that body's own, and so is one
+  that was made at the top of the file, which stays a value there.
+- **What comes and goes** is what `each` and `when` answer, in the scene or in a
+  group: `scene(each(names, ball), when(lit, lamp))`. A body stands in one place,
+  and one a component made ends with that component. A light and a camera may
+  stand in a group too, and are carried by it.
+- **The camera** is the only one in the scene, or the one `camera=` names, which
+  may stand in it or not. With several and none named the scene is refused, and
+  with none it is seen from `(0, 0, 5)`.
+- **It fills what holds it**, as `width="100%"` and `height="100%"` say, and gives
+  way beside others as any element does. Between a `left` and a `right` it is given
+  `width="auto"`. Its `background` is an element's, a gradient among them, and
+  lies behind the scene; `background=` the scene's own `environment` shows that. A
+  border, a radius, `opacity`, `filter`, `classes` and a stylesheet are its as
+  they are of a box. It has no children of the page: a text goes beside it.
+
+| In a scene | When |
+| --- | --- |
+| a call of a shape, a light, a camera or a material | once, as the component it is in runs |
+| an assignment | noted at once, and drawn with every other in the next picture; one in a function under `@use_frame` is in that very picture |
+| the function of a computed that a thing follows | before a picture, if something it read has changed |
+| what a condition or a list let go | is out of the scene, and its component ended, in the frame it is gone from, whether or not the scene is seen |
+| the picture | where something that was assigned or followed is another, or a material wears a drawing that goes on by itself |
+
+So a scene that stands still is drawn once and kept, and in one of a thousand
+bodies where one moves, one place is written. All that was assigned in a frame
+reaches the renderer together, and two assignments to one body are one write of
+where it is. Bodies of equal shapes share one mesh, and those of nothing stated
+one material, so many of a kind cost what they are and not what each was called
+with.
+
+A component that runs once is Solid's. That a scene is an element which fills its
+parent, that a body is changed by hand in the function of a frame, and the words
+`position`, `rotation` and `scale` with their parts are React Three Fiber's and
+three.js's; CSS has no word for any of it. Three things differ from there. A light is
+aimed by `direction` and stated in lux and lumens, and there is no element for
+the light from all round, which is the scene's `ambient_intensity`. A plain value
+assigned over a signal ends the following, where a binding there would write over
+the value at its next change. And a component that a list or a condition holds is
+ended when it goes, with no `dispose` to call.
 
 ## Solids: `sigil.solids`
 
@@ -5811,10 +5928,19 @@ with what is published on the machine now.
   step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page
   with a canvas in it, or a `Graphics` the sketch draws on by itself. What such
   a picture shows is right, and it is work for nothing where all stands still.
+  A `scene` in the body does say, and a `World` shown in an `image` does not.
   Each was meant to be asked as a shader and a video are. A test should assert
   that `Live.step` answers `None` for the second frame of a body that returns
   `box(image(world))` of a still scene. Until then draw in a `canvas`, which
   knows what it read.
+- A scene in a sketch that is a function is drawn as it stands when its frame is
+  drawn, and not as it stood when that was painted: of `first =
+  session.frame(1)` and `second = session.frame(2)`, both rendered after, both
+  show the bodies where the second has them. A live host and `Session.run_to` draw
+  each frame before the next is painted, and show each as it is. It was meant to be
+  as each was. A test should assert that `first.render()` after `second` was
+  painted is the picture it is before. Until then render a frame before asking for
+  another.
 - A thing that a `transition` is moving is asked where it is as the last picture
   had it, though the clock has gone on: transitions are brought up after the
   functions under `@use_frame`. With `transition="translate 1s linear"` and

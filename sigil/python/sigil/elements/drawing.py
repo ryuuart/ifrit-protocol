@@ -43,7 +43,7 @@ from . import stroke as strokes
 from . import thread as threads
 from . import transform as transforming
 from .kind import BOX as _CONTAINER
-from .kind import CANVAS, IMAGE, TEXT, Kind
+from .kind import CANVAS, TEXT, Kind
 from .style import BOX as _DECLARED
 
 __all__ = ["Drawing"]
@@ -416,7 +416,7 @@ class Drawing:
                 # A text that no function sets is asked for only for the compositions it is coloured with, each of
                 # which was asked above.
                 kind = placed.element.kind
-                if (wanted(placed.element.content, time) if kind is IMAGE
+                if (wanted(placed.element.content, time) if kind._shows_a_maker
                         else kind is not TEXT or self._is_by_function(placed)):
                     return True
             elif part == _EFFECT:

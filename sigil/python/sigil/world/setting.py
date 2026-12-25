@@ -8,10 +8,10 @@ from typing import Any
 
 from .materials import Texture, _is_drawing
 from .surroundings import Environment, environment
-from .values import _brightness, _color, _read_color
+from .values import _brightness, _color, _hex, _read_color
 from .wearing import Wearing
 
-__all__ = ["READ", "TONEMAPS", "UNSTATED", "lowered", "settled"]
+__all__ = ["READ", "TONEMAPS", "UNSTATED", "lowered", "setting_described", "settled"]
 
 #: How light brighter than a screen can show may be brought into range. ``reinhard`` takes red, green and blue each on
 #: its own, which pales a bright colour, and ``reinhard-luminance`` how bright the colour is, which keeps its hue;
@@ -103,3 +103,18 @@ def lowered(setting: Mapping[str, Any], wearing: Wearing) -> dict[str, Any]:
     if setting["environment"] is not None:
         stated["environment"] = wearing.environment(setting["environment"], surrounded)
     return stated
+
+
+def setting_described(setting: Mapping[str, Any]) -> str:
+    """The settings of a scene, settled, as one line of text."""
+    background, around = setting["background"], setting["environment"]
+    said = "none" if background is None else "its environment" if isinstance(background, Environment) else _hex(background)
+    ground = setting["ambient_ground_color"]
+    notes = [f"background {said}", around.describe() if around is not None else
+             f"ambient {_hex(setting['ambient_color'])} {setting['ambient_intensity']:g}"
+             + ("" if ground is None else f" over {_hex(ground)}"), f"tonemap {setting['tonemap']}"]
+    if setting["exposure"] != 1.0:
+        notes.append(f"exposure {setting['exposure']:g}")
+    if setting["bloom"] is not None:
+        notes.append(f"bloom {setting['bloom']:g}")
+    return "scene " + ", ".join(notes)

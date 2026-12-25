@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from sigil import _angle as angles
 from sigil._checked import Vector, _vector, endless, number
 from sigil.color import Color
+from sigil.signals import Readable
+from .thing import Amount, Numbers, SceneThing, Shade, Size, Switch, Triple, made, words
 from .values import Read, _brightness, _color, _hex, _numbers, _read_color, read_fields
 
 __all__ = [
-    "DirectionalLight", "PointLight", "RectLight", "SpotLight", "directional_light", "lumens", "point_light",
-    "rect_light", "spot_light",
+    "DirectionalLight", "DirectionalLightThing", "PointLight", "PointLightThing", "RectLight", "RectLightThing",
+    "SpotLight", "SpotLightThing", "directional_light", "lumens", "point_light", "rect_light", "spot_light",
 ]
 
 
@@ -214,15 +216,82 @@ class RectLight:
                 f"toward {_numbers(self.target)} {_hex(self.color)} {self.intensity:g} lumens" + _reach(self.range))
 
 
-def directional_light(direction: Sequence[float] = (-1.0, -1.0, -1.0), *, color: Color = "white",
-                      intensity: float = 10_000.0, shadows: bool = False) -> DirectionalLight:
+class DirectionalLightThing(SceneThing, DirectionalLight):
+    """A DirectionalLight made in the body of a component, whose words are assigned to."""
+
+    _value, _reads, _unsaid = DirectionalLight, DirectionalLight._reads, words(DirectionalLight)
+    _triples = frozenset({"direction"})
+    _called = "directional_light"
+
+    if TYPE_CHECKING:
+        direction: Numbers
+        color: Shade
+        intensity: Size
+        shadows: Switch
+
+
+class PointLightThing(SceneThing, PointLight):
+    """A PointLight made in the body of a component, whose words are assigned to."""
+
+    _value, _reads, _unsaid = PointLight, PointLight._reads, words(PointLight)
+    _triples = frozenset({"position"})
+    _called = "point_light"
+
+    if TYPE_CHECKING:
+        position: Numbers
+        color: Shade
+        intensity: Size
+        range: Size
+        shadows: Switch
+        radius: Size
+
+
+class SpotLightThing(SceneThing, SpotLight):
+    """A SpotLight made in the body of a component, whose words are assigned to."""
+
+    _value, _reads, _unsaid = SpotLight, SpotLight._reads, words(SpotLight)
+    _triples = frozenset({"position", "target"})
+    _called = "spot_light"
+
+    if TYPE_CHECKING:
+        position: Numbers
+        target: Numbers
+        color: Shade
+        intensity: Size
+        range: Size
+        inner_cone_angle: Size
+        outer_cone_angle: Size
+        shadows: Switch
+        radius: Size
+
+
+class RectLightThing(SceneThing, RectLight):
+    """A RectLight made in the body of a component, whose words are assigned to."""
+
+    _value, _reads, _unsaid = RectLight, RectLight._reads, words(RectLight)
+    _triples = frozenset({"position", "target"})
+    _called = "rect_light"
+
+    if TYPE_CHECKING:
+        position: Numbers
+        target: Numbers
+        width: Size
+        height: Size
+        color: Shade
+        intensity: Size
+        range: Size
+
+
+def directional_light(direction: Triple = (-1.0, -1.0, -1.0), *, color: Color | Readable[object] = "white",
+                      intensity: Amount = 10_000.0, shadows: bool | Readable[object] = False) -> DirectionalLightThing:
     """Light from as far off as the sun is, travelling along ``direction``, its ``intensity`` in lux."""
-    return DirectionalLight(direction, color, intensity, shadows)
+    return made("directional_light", DirectionalLight, DirectionalLightThing, direction=direction, color=color,
+                intensity=intensity, shadows=shadows)
 
 
-def point_light(position: Sequence[float] = (0.0, 2.0, 2.0), *, color: Color = "white",
-                intensity: float = 1_000_000.0, range: float | None = None, radius: float = 0.0,
-                shadows: bool = False) -> PointLight:
+def point_light(position: Triple = (0.0, 2.0, 2.0), *, color: Color | Readable[object] = "white",
+                intensity: Amount = 1_000_000.0, range: Amount | None = None, radius: Amount = 0.0,
+                shadows: bool | Readable[object] = False) -> PointLightThing:
     """Light from ``position`` in every direction, which falls off with the square of the distance.
 
     Its ``intensity`` is in lumens. With a ``range`` it is brought smoothly
@@ -230,7 +299,8 @@ def point_light(position: Sequence[float] = (0.0, 2.0, 2.0), *, color: Color = "
     large, and a smooth surface mirrors it that large, though dimmer than
     such a ball would be; it lights a matte surface as it would without.
     """
-    return PointLight(position, color, intensity, range, shadows, radius)
+    return made("point_light", PointLight, PointLightThing, position=position, color=color, intensity=intensity,
+                range=range, shadows=shadows, radius=radius)
 
 
 def lumens(illuminance: float, distance: float, *, width: float | None = None, height: float | None = None) -> float:
@@ -267,10 +337,10 @@ def lumens(illuminance: float, distance: float, *, width: float | None = None, h
     return illuminance * width * height / filled
 
 
-def spot_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
-               color: Color = "white", intensity: float = 1_000_000.0, range: float | None = None,
-               inner_cone_angle: float | str | None = None, outer_cone_angle: float | str = math.radians(30.0),
-               radius: float = 0.0, shadows: bool = False) -> SpotLight:
+def spot_light(position: Triple = (0.0, 3.0, 3.0), target: Triple = (0.0, 0.0, 0.0), *,
+               color: Color | Readable[object] = "white", intensity: Amount = 1_000_000.0, range: Amount | None = None,
+               inner_cone_angle: Amount | str | None = None, outer_cone_angle: Amount | str = math.radians(30.0),
+               radius: Amount = 0.0, shadows: bool | Readable[object] = False) -> SpotLightThing:
     """A cone of light from ``position`` toward ``target``.
 
     ``intensity``, ``range`` and ``radius`` are as a point light's.
@@ -282,12 +352,14 @@ def spot_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[flo
     middle on, one as wide as the outer a hard edge; left out, it is four
     fifths of the outer.
     """
-    return SpotLight(position, target, color, intensity, range, inner_cone_angle, outer_cone_angle, shadows, radius)
+    return made("spot_light", SpotLight, SpotLightThing, position=position, target=target, color=color,
+                intensity=intensity, range=range, inner_cone_angle=inner_cone_angle,
+                outer_cone_angle=outer_cone_angle, shadows=shadows, radius=radius)
 
 
-def rect_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
-               width: float = 1.0, height: float = 1.0, color: Color = "white",
-               intensity: float = 1_000_000.0, range: float | None = None) -> RectLight:
+def rect_light(position: Triple = (0.0, 3.0, 3.0), target: Triple = (0.0, 0.0, 0.0), *,
+               width: Amount = 1.0, height: Amount = 1.0, color: Color | Readable[object] = "white",
+               intensity: Amount = 1_000_000.0, range: Amount | None = None) -> RectLightThing:
     """Light from one face of a rectangle at ``position``, turned toward ``target``: a window, a soft box, a tube.
 
     It wraps round what it lights, and a smooth surface mirrors it as a
@@ -297,4 +369,5 @@ def rect_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[flo
     middle, and :func:`lumens` gives the ``intensity`` that delivers so much
     light so far away.
     """
-    return RectLight(position, target, width, height, color, intensity, range)
+    return made("rect_light", RectLight, RectLightThing, position=position, target=target, width=width,
+                height=height, color=color, intensity=intensity, range=range)

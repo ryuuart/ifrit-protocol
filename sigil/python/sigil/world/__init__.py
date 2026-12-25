@@ -15,6 +15,12 @@ A :class:`World` is the maker: a sketch holds one, hands it a scene with
 :meth:`World.render`, and shows it like any other maker. It is rendered
 on the graphics device when what shows it is painted.
 
+In a sketch that is a function there is no world to hand anything to. There
+:func:`scene` is an element of the page, and each call of a shape, a
+light, a camera, a group or a material answers a thing that is there from
+then on: it is assigned to, as in ``ball.position.x = 2``, and takes a signal
+or a computed wherever it takes a value.
+
 Lengths are in the scene's own units, with x to the right, y up and z
 toward the viewer. Angles are in radians. Light is in the units a
 physically based renderer expects: lux for a directional light, lumens
@@ -27,17 +33,18 @@ from sigil._mesh import Mesh
 from .lights import directional_light, lumens, point_light, rect_light, spot_light
 from .materials import Material, material, texture
 from .objects import (
-    Object, cuboid, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model, parametric, plane,
-    polyhedron, sphere, torus,
+    Body, Group, Object, cuboid, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model,
+    parametric, plane, polyhedron, sphere, torus,
 )
 from .scenes import Scene, World, scene
 from .surroundings import environment
+from .thing import Vector3
 from .values import quaternion
 from .view import camera, fit_camera
 
 __all__ = [
-    "Material", "Mesh", "Object", "Scene", "World", "camera", "cuboid", "curved_plane", "cylinder", "directional_light",
-    "dodecahedron", "environment", "fit_camera", "group", "heightfield", "instances", "lathe", "lumens", "material",
-    "model", "parametric", "plane", "point_light", "polyhedron", "quaternion", "rect_light", "scene", "sphere",
-    "spot_light", "texture", "torus",
+    "Body", "Group", "Material", "Mesh", "Object", "Scene", "Vector3", "World", "camera", "cuboid", "curved_plane",
+    "cylinder", "directional_light", "dodecahedron", "environment", "fit_camera", "group", "heightfield", "instances",
+    "lathe", "lumens", "material", "model", "parametric", "plane", "point_light", "polyhedron", "quaternion",
+    "rect_light", "scene", "sphere", "spot_light", "texture", "torus",
 ]

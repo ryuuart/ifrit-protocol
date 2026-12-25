@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, fields, replace
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from sigil import _angle as angles
 from sigil import _native
@@ -11,9 +12,17 @@ from sigil import compositor as composition
 from sigil._checked import Vector, endless, number
 from sigil._drawn import Drawing
 from sigil.color import Color
+from sigil.signals import Readable
+from sigil.signals import owner as owners
+from .thing import Amount, SceneThing, Shade, Size, Switch, words
 from .values import _brightness, _color, _hex, _linear, _numbers, _read_color
 
-__all__ = ["Material", "NORMALS", "Texture", "material", "texture"]
+__all__ = ["Material", "MaterialThing", "NORMALS", "Texture", "material", "texture"]
+
+
+#: What a word of a material takes: a colour or a drawing, or a signal or a computed of one.
+Tint: TypeAlias = Color | Readable[Any]
+Drawn: TypeAlias = "Texture | Drawing | Readable[Any]"
 
 
 @dataclass(frozen=True, eq=False)
@@ -293,72 +302,6 @@ class Material:
         return ", ".join(notes)
 
 
-def material(color: Color = "white", *, color_texture: Texture | Drawing | None = None, emissive: Color | None = None,
-             emissive_strength: float = 1.0, emissive_texture: Texture | Drawing | None = None,
-             metallic: float | None = None, roughness: float | None = None,
-             roughness_texture: Texture | Drawing | None = None, metallic_texture: Texture | Drawing | None = None,
-             relief: Texture | Drawing | None = None, relief_depth: float = 1.0, relief_shoulder: float = 0.0,
-             normal_texture: Texture | Drawing | None = None, unlit: bool = False, double_sided: bool = False,
-             alpha_mode: str = "opaque", alpha_cutoff: float = 0.5, specular: float = 1.0,
-             specular_color: Color = "white", ior: float = 1.5, clearcoat: float = 0.0,
-             clearcoat_roughness: float = 0.0, transmission: float = 0.0,
-             diffuse_transmission: float = 0.0, thickness: float = 0.0, attenuation_distance: float = math.inf,
-             attenuation_color: Color = "white", anisotropy: float = 0.0, anisotropy_rotation: float | str = 0.0,
-             sheen_color: Color = "black", sheen_roughness: float = 1.0) -> Material:
-    """A material; every texture and ``relief`` take what :func:`texture` takes.
-
-    ``relief`` is a drawing of heights and ``normal_texture`` one of the
-    ways the surface faces, and a surface is shaped by one of the two.
-
-    A surface is half rough and not metal unless told otherwise. Where a
-    drawing says how rough or how metallic it is, the number is what the
-    drawing's white stands for, and is one unless given.
-
-    ``alpha_mode`` is how the alpha of the colour is read: ``opaque`` leaves
-    it unread, ``blend`` shows what is behind through it, and ``mask`` cuts
-    the surface away where it is less than ``alpha_cutoff``, which says
-    nothing in the other two.
-
-    The rest are glTF's material extensions, each doing nothing until it
-    is given. The amounts and the roughnesses are from 0 to 1.
-
-    - ``clearcoat`` is a clear layer over the surface with a shine of its
-      own, as rough as ``clearcoat_roughness``: lacquer, a glaze.
-    - ``transmission`` lets light through, as glass does, and what is
-      behind is seen through the surface, blurred by its ``roughness``.
-      ``thickness`` is how much of the body it goes through, in the units of
-      the mesh, which bends it by the ``ior``; white light has become
-      ``attenuation_color`` after ``attenuation_distance`` of the body, so a
-      body with no thickness colours nothing. ``diffuse_transmission`` lets the light
-      on its back out at its front in the surface's colour, with nothing seen
-      through it, as paper does.
-    - ``anisotropy`` draws the shine out along one direction, as on brushed
-      metal: the way the texture runs across the surface, turned
-      anticlockwise by ``anisotropy_rotation``, in radians or as CSS text
-      such as ``"45deg"``. The texture of a :func:`~sigil.world.sphere`
-      runs round the point that faces the viewer.
-    - ``sheen_color`` is the soft shine of fibres seen along the surface, as
-      on velvet, spread as widely as ``sheen_roughness`` says, which is 1
-      unless given, where glTF has 0.
-    - ``specular``, ``specular_color`` and ``ior`` are how strongly and in
-      what colour a surface that is not metal mirrors what it faces head on.
-    """
-    if metallic is None:
-        metallic = 0.0 if metallic_texture is None else 1.0
-    if roughness is None:
-        roughness = 0.5 if roughness_texture is None else 1.0
-    return Material(
-        color=color, color_texture=color_texture, emissive=emissive, emissive_strength=emissive_strength,
-        emissive_texture=emissive_texture, metallic=metallic, roughness=roughness,
-        roughness_texture=roughness_texture, metallic_texture=metallic_texture, relief=relief,
-        relief_depth=relief_depth, relief_shoulder=relief_shoulder, normal_texture=normal_texture, unlit=unlit,
-        double_sided=double_sided, alpha_mode=alpha_mode, alpha_cutoff=alpha_cutoff, specular=specular,
-        specular_color=specular_color, ior=ior, clearcoat=clearcoat, clearcoat_roughness=clearcoat_roughness,
-        transmission=transmission, diffuse_transmission=diffuse_transmission, thickness=thickness,
-        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, anisotropy=anisotropy,
-        anisotropy_rotation=anisotropy_rotation, sheen_color=sheen_color, sheen_roughness=sheen_roughness)
-
-
 def _share(name: str, amount: float) -> float:
     return number(name, amount, "a number from 0 to 1", least=0.0, most=1.0)
 
@@ -403,6 +346,117 @@ _READ = {
 
 #: Each field of a material with what it is when it is left as it is, and how it is read when it is not.
 _FIELDS = tuple((field.name, field.default, _READ[field.name]) for field in fields(Material))
+
+
+class MaterialThing(SceneThing, Material):
+    """A :class:`Material` made in the body of a component, whose words are assigned to: ``steel.roughness = 0.2``."""
+
+    _value, _reads, _unsaid = Material, _READ, words(Material)
+    _goes_in = "a material is worn by a body, as in sphere(1, material=...)"
+    _stands = False
+    _called = "material"
+
+    if TYPE_CHECKING:
+        color: Shade
+        color_texture: Any
+        emissive: Shade
+        emissive_strength: Size
+        emissive_texture: Any
+        metallic: Size
+        roughness: Size
+        roughness_texture: Any
+        metallic_texture: Any
+        relief: Any
+        relief_depth: Size
+        relief_shoulder: Size
+        normal_texture: Any
+        unlit: Switch
+        double_sided: Switch
+        alpha_mode: Any
+        alpha_cutoff: Size
+        specular: Size
+        specular_color: Shade
+        ior: Size
+        clearcoat: Size
+        clearcoat_roughness: Size
+        transmission: Size
+        diffuse_transmission: Size
+        thickness: Size
+        attenuation_distance: Size
+        attenuation_color: Shade
+        anisotropy: Size
+        anisotropy_rotation: Size
+        sheen_color: Shade
+        sheen_roughness: Size
+
+
+def material(color: Tint = "white", *, color_texture: Drawn | None = None, emissive: Tint | None = None,
+             emissive_strength: Amount = 1.0, emissive_texture: Drawn | None = None, metallic: Amount | None = None,
+             roughness: Amount | None = None, roughness_texture: Drawn | None = None,
+             metallic_texture: Drawn | None = None, relief: Drawn | None = None, relief_depth: Amount = 1.0,
+             relief_shoulder: Amount = 0.0, normal_texture: Drawn | None = None, unlit: bool | Readable[Any] = False,
+             double_sided: bool | Readable[Any] = False, alpha_mode: str | Readable[Any] = "opaque",
+             alpha_cutoff: Amount = 0.5, specular: Amount = 1.0, specular_color: Tint = "white", ior: Amount = 1.5,
+             clearcoat: Amount = 0.0, clearcoat_roughness: Amount = 0.0, transmission: Amount = 0.0,
+             diffuse_transmission: Amount = 0.0, thickness: Amount = 0.0, attenuation_distance: Amount = math.inf,
+             attenuation_color: Tint = "white", anisotropy: Amount = 0.0, anisotropy_rotation: Amount | str = 0.0,
+             sheen_color: Tint = "black", sheen_roughness: Amount = 1.0) -> MaterialThing:
+    """A material; every texture and ``relief`` take what :func:`texture` takes.
+
+    ``relief`` is a drawing of heights and ``normal_texture`` one of the
+    ways the surface faces, and a surface is shaped by one of the two.
+
+    A surface is half rough and not metal unless told otherwise. Where a
+    drawing says how rough or how metallic it is, the number is what the
+    drawing's white stands for, and is one unless given.
+
+    ``alpha_mode`` is how the alpha of the colour is read: ``opaque`` leaves
+    it unread, ``blend`` shows what is behind through it, and ``mask`` cuts
+    the surface away where it is less than ``alpha_cutoff``, which says
+    nothing in the other two.
+
+    The rest are glTF's material extensions, each doing nothing until it
+    is given. The amounts and the roughnesses are from 0 to 1.
+
+    - ``clearcoat`` is a clear layer over the surface with a shine of its
+      own, as rough as ``clearcoat_roughness``: lacquer, a glaze.
+    - ``transmission`` lets light through, as glass does, and what is
+      behind is seen through the surface, blurred by its ``roughness``.
+      ``thickness`` is how much of the body it goes through, in the units of
+      the mesh, which bends it by the ``ior``; white light has become
+      ``attenuation_color`` after ``attenuation_distance`` of the body, so a
+      body with no thickness colours nothing. ``diffuse_transmission`` lets the light
+      on its back out at its front in the surface's colour, with nothing seen
+      through it, as paper does.
+    - ``anisotropy`` draws the shine out along one direction, as on brushed
+      metal: the way the texture runs across the surface, turned
+      anticlockwise by ``anisotropy_rotation``, in radians or as CSS text
+      such as ``"45deg"``. The texture of a :func:`~sigil.world.sphere`
+      runs round the point that faces the viewer.
+    - ``sheen_color`` is the soft shine of fibres seen along the surface, as
+      on velvet, spread as widely as ``sheen_roughness`` says, which is 1
+      unless given, where glTF has 0.
+    - ``specular``, ``specular_color`` and ``ior`` are how strongly and in
+      what colour a surface that is not metal mirrors what it faces head on.
+
+    In the body of a component it answers a material that is there from then
+    on: each word takes a signal or a computed, and is assigned to. Worn by
+    several bodies it is one, and a change of it shows on them all.
+    """
+    if metallic is None:
+        metallic = 0.0 if metallic_texture is None else 1.0
+    if roughness is None:
+        roughness = 0.5 if roughness_texture is None else 1.0
+    return (MaterialThing if owners._place is owners.BODY else Material)(
+        color=color, color_texture=color_texture, emissive=emissive, emissive_strength=emissive_strength,
+        emissive_texture=emissive_texture, metallic=metallic, roughness=roughness,
+        roughness_texture=roughness_texture, metallic_texture=metallic_texture, relief=relief,
+        relief_depth=relief_depth, relief_shoulder=relief_shoulder, normal_texture=normal_texture, unlit=unlit,
+        double_sided=double_sided, alpha_mode=alpha_mode, alpha_cutoff=alpha_cutoff, specular=specular,
+        specular_color=specular_color, ior=ior, clearcoat=clearcoat, clearcoat_roughness=clearcoat_roughness,
+        transmission=transmission, diffuse_transmission=diffuse_transmission, thickness=thickness,
+        attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, anisotropy=anisotropy,
+        anisotropy_rotation=anisotropy_rotation, sheen_color=sheen_color, sheen_roughness=sheen_roughness)
 
 
 def _tint(color) -> Vector:

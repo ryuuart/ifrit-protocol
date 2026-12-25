@@ -1,0 +1,718 @@
+"""The scene of a sketch that is a function: things that are there from then on, and what an assignment to one writes."""
+
+import dataclasses
+import math
+import random
+import warnings
+
+import pytest
+
+from sigil import Graphics, Session, kit, on_cleanup, sketch, use_frame, use_time
+from sigil import world as space
+from sigil.elements import box, linear_gradient, text
+from sigil.signals import computed, each, signal, when
+from sigil.world.values import _turned
+from sigil.world import (
+    Body, Group, Object, Scene, World, camera, cuboid, cylinder, directional_light, environment, fit_camera, group,
+    heightfield, instances, material, plane, point_light, quaternion, scene, sphere, spot_light, torus,
+)
+
+SIZE = 64
+
+
+def standing(body, size=(SIZE, SIZE)):
+    """A session of a sketch whose function is ``body``, ``size`` units large."""
+    return Session(sketch(size=size, fps=10)(body))
+
+
+def drawn(session):
+    """The next frame of a session, as the pixels a device draws."""
+    return bytes(session.frame().render("device").rgba8())
+
+
+def stage_of(element):
+    """What keeps the things of a scene."""
+    return element.content
+
+
+def counts(element):
+    return stage_of(element)._renderer.counts()
+
+
+def told(before, after):
+    """What a renderer did between two counts, without what it did not do."""
+    return {name: after[name] - before[name] for name in after if after[name] != before[name]}
+
+
+def alike(one, other, by=2):
+    assert len(one) == len(other)
+    return max(map(lambda a, b: abs(a - b), one, other)) <= by
+
+
+def afresh(*things, **settings):
+    """The pixels of a scene described to a world that never drew another."""
+    shown = World(SIZE, SIZE)
+    shown.render(scene(*things, **settings))
+    return bytes(shown.image().rgba8())
+
+
+# -- a call answers the thing ------------------------------------------------------
+
+
+def test_a_call_in_the_body_answers_a_thing_and_elsewhere_the_value_it_was():
+    made = {}
+
+    def page():
+        made.update(body=cuboid(1, 2, 3, position=(1, 2, 3)), many=group(sphere(1)), light=point_light(),
+                    seen=camera(), steel=material("red"))
+        assert isinstance(made["body"], Body) and isinstance(made["body"], Object)
+        return scene(made["body"], made["many"], made["light"], made["seen"])
+
+    standing(page).frame()
+    assert isinstance(made["many"], Group)
+    assert tuple(made["body"].position) == (1, 2, 3) and made["body"].position == (1, 2, 3)
+    assert type(cuboid(1, 2, 3)) is Object and type(group(sphere(1))) is list
+    assert type(scene()) is Scene and type(material()) is space.Material
+
+
+def test_a_scene_that_is_an_element_is_the_picture_a_world_makes_of_the_same_one(needs_device):
+    def things():
+        red = material("#c33", metallic=0.2)
+        return (sphere(0.7, position=(-1, 0, 0), material=red),
+                group(cuboid(1, 1, 1, rotation=(0.3, 0.5, 0.1), material=red), position=(1, 0.2, 0), scale=0.8),
+                torus(0.5, 0.1, position=(0, -1, 0.5), rotation=(1.2, 0, 0)),
+                directional_light((-1, -2, -1.5), shadows=True), point_light((3, 4, 5), intensity=60_000),
+                camera((0, 1, 6)))
+
+    settings = dict(background="#99a", ambient_intensity=300, tonemap="neutral")
+    assert alike(drawn(standing(lambda: scene(*things(), **settings))), afresh(*things(), **settings))
+
+
+def test_the_words_of_every_thing_are_read_as_they_were_written_or_as_they_are_unsaid():
+    read = {}
+
+    def page():
+        body = cuboid(1, 1, 1, rotation=(0.1, 0.2, 0.3), scale=2, key="it")
+        lamp = spot_light(color="red", outer_cone_angle="30deg")
+        read.update(position=tuple(body.position), rotation=tuple(body.rotation), scale=tuple(body.scale), key=body.key,
+                    four=body.quaternion, color=lamp.color, angle=lamp.outer_cone_angle, range=lamp.range,
+                    fov=camera().fov, rough=body.material.roughness)
+        return scene(body, lamp)
+
+    standing(page).frame()
+    assert read["position"] == (0, 0, 0) and read["scale"] == (2, 2, 2) and read["key"] == "it"
+    assert read["rotation"] == (0.1, 0.2, 0.3) and read["four"] == pytest.approx(quaternion(0.1, 0.2, 0.3))
+    assert (read["color"], read["range"], read["rough"]) == ("red", None, 0.5)
+    assert read["angle"] == pytest.approx(math.pi / 6) and read["fov"] == pytest.approx(math.pi / 4)
+
+
+def test_a_rotation_is_read_as_turns_and_as_a_quaternion_whichever_it_was_written_as():
+    def page():
+        body = cuboid(1, 1, 1)
+        body.quaternion = quaternion(0.4, -0.7, 1.1)
+        assert tuple(body.rotation) == pytest.approx((0.4, -0.7, 1.1))
+        body.rotation.y = 0.2
+        assert tuple(body.rotation) == pytest.approx((0.4, 0.2, 1.1))
+        assert body.quaternion == pytest.approx(quaternion(0.4, 0.2, 1.1))
+        with pytest.raises(TypeError, match="'quaternion' of cuboid.* is four numbers"):
+            body.quaternion = (1, 2, 3)
+        return scene(body)
+
+    standing(page).frame()
+
+
+# -- one write is one write --------------------------------------------------------
+
+
+def test_one_body_moved_among_a_hundred_writes_one_transform(needs_device):
+    bodies = []
+
+    def page():
+        bodies.extend(cuboid(0.2, 0.2, 0.2, position=(index % 10 - 4.5, index // 10 - 4.5, 0)) for index in range(100))
+        page.scene = scene(bodies, camera((0, 0, 14)))
+        return page.scene
+
+    session = standing(page)
+    before, first = drawn(session), counts(page.scene)
+    assert (first["meshes"], first["painted"]) == (1, 1), "equal shapes share one mesh and what nothing was said of one material"
+    bodies[45].position.x += 0.5
+    assert drawn(session) != before
+    assert told(first, counts(page.scene)) == {"placed": 1}
+
+
+def test_each_word_assigned_writes_what_it_is_of_and_nothing_else(needs_device):
+    made = {}
+
+    def page():
+        steel = material("#888888")
+        made.update(steel=steel, one=sphere(1, position=(-1.2, 0, 0), material=steel),
+                    other=sphere(1, position=(1.2, 0, 0), material=steel), lamp=point_light((0, 3, 3)))
+        made["scene"] = scene(made["one"], made["other"], made["lamp"])
+        return made["scene"]
+
+    session = standing(page)
+    drawn(session)
+
+    def writes(assign):
+        before = counts(made["scene"])
+        assign()
+        drawn(session)
+        return told(before, counts(made["scene"]))
+
+    assert writes(lambda: setattr(made["steel"], "color", "#c33")) == {"painted": 1}, "on both that wear it"
+    assert writes(lambda: setattr(made["lamp"], "intensity", 5000)) == {"lights": 1}
+    assert writes(lambda: setattr(made["one"], "scale", 1.5))["placed"] == 1
+    assert writes(lambda: setattr(made["one"].scale, "x", 1.5)) == {}, "it was that already"
+    assert "meshes" in writes(lambda: setattr(made["one"], "mesh", space.Mesh("sphere", (0.5,))))
+
+
+def test_a_scene_that_nothing_changes_is_not_drawn_again():
+    made = {}
+
+    def page():
+        made["body"] = sphere(1)
+        return box(scene(made["body"], directional_light()))
+
+    session = standing(page)
+    session.frame()
+    assert not session.instance.wants()
+    made["body"].position.y = 1
+    assert session.instance.wants()
+
+
+# -- what follows a signal ---------------------------------------------------------
+
+
+def test_a_part_of_a_place_that_follows_a_signal_leaves_the_others_as_they_were_written(needs_device):
+    angle, made = signal(0.0), {}
+
+    def page():
+        body = made["body"] = cuboid(1, 1, 1, rotation=(0.3, 0, 0.1))
+        body.rotation.y = angle
+        made["scene"] = scene(body, directional_light())
+        return made["scene"]
+
+    session = standing(page)
+    drawn(session)
+    for turned in (0.7, 1.4):
+        angle.set(turned)
+        before = counts(made["scene"])
+        after = drawn(session)
+        assert told(before, counts(made["scene"])) == {"placed": 1}
+        assert alike(after, afresh(cuboid(1, 1, 1, rotation=(0.3, turned, 0.1)), directional_light()))
+    body = made["body"]
+    assert (body.rotation.x, body.rotation.z) == (0.3, 0.1) and body.rotation.y is angle
+    # Another part is assigned with nothing ended.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        body.rotation.x = 1.0
+    assert alike(drawn(session), afresh(cuboid(1, 1, 1, rotation=(1.0, 1.4, 0.1)), directional_light()))
+
+
+def test_a_signal_goes_wherever_a_plain_value_does(needs_device):
+    amount, shade = signal(1.0), signal("#c33")
+
+    def things(value, colour):
+        def of(function):
+            return computed(lambda: function(value())) if callable(value) else function(value)
+
+        return (
+            sphere(of(lambda a: 0.5 * a), position=(value, 0, 0), material=material(colour, roughness=of(lambda a: a / 4))),
+            cuboid(1, value, 1, position=of(lambda a: (-a, 0, 0)), rotation=of(lambda a: quaternion(a, 0, 0)),
+                   scale=of(lambda a: a / 2)),
+            group(cylinder(0.3, 1, position=(0, value, 0)), rotation=(0, 0, value), scale=of(lambda a: a / 2)),
+            point_light((0, value, 3), color=colour, intensity=of(lambda a: 60_000 * a)),
+            spot_light(target=of(lambda a: (a, 0, 0)), outer_cone_angle=of(lambda a: a / 3), intensity=90_000),
+            camera((0, value, 6), fov=of(lambda a: 0.6 + a / 10)),
+        )
+
+    def settings(value):
+        def of(function):
+            return computed(lambda: function(value())) if callable(value) else function(value)
+
+        return dict(exposure=of(lambda a: a), ambient_intensity=of(lambda a: 100 * a), background="#223344")
+
+    session = standing(lambda: scene(*things(amount, shade), **settings(amount)))
+    assert alike(drawn(session), afresh(*things(1.0, "#c33"), **settings(1.0)))
+    amount.set(1.5)
+    shade.set("#3c6")
+    assert alike(drawn(session), afresh(*things(1.5, "#3c6"), **settings(1.5)))
+
+
+def test_a_plain_value_over_a_followed_one_ends_that_and_says_so_once():
+    where, made = signal((1, 2, 3)), {}
+
+    def page():
+        made["body"] = sphere(1, position=where)
+        return scene(made["body"])
+
+    standing(page).frame()
+    body = made["body"]
+    assert (body.position.x, body.position.y) == (1, 2), "a part of three that follow one signal is its number"
+    with pytest.warns(UserWarning, match=r"'position' of sphere\(\) followed a signal, and the plain value"):
+        body.position.y = 5
+    assert body.position == (1, 5, 3), "the others are where they were"
+    body.position.x = computed(lambda: where()[0] * 2)
+    with pytest.warns(UserWarning, match=r"'position.x' of sphere\(\) followed a signal"):
+        body.position.x = 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        body.position.x = 1
+
+
+def test_what_a_signal_cannot_be_names_the_thing_and_leaves_it_as_it_was():
+    much, made = signal(0.5), {}
+
+    def page():
+        made["steel"] = material(roughness=much)
+        return scene(sphere(1, material=made["steel"]))
+
+    session = standing(page)
+    session.frame()
+    much.set(3.0)
+    with pytest.raises(ValueError, match=r"in material\(\), 'roughness': 'roughness' takes a number from 0 to 1"):
+        session.frame()
+    assert "roughness 0.25" not in session.frame().transcript(), "what it was is what shows"
+    much.set(0.25)
+    assert "roughness 0.25" in session.frame().transcript()
+
+
+def test_a_shape_is_made_anew_as_what_it_was_given_changes(needs_device):
+    high, made = signal(0.2), {}
+
+    def page():
+        made["scene"] = scene(heightfield(2, 2, computed(lambda: lambda u, v: high() * u), rotation=(0.4, 0.6, 0)),
+                              directional_light())
+        return made["scene"]
+
+    session = standing(page)
+    drawn(session)
+    high.set(1.0)
+    assert alike(drawn(session), afresh(heightfield(2, 2, lambda u, v: u, rotation=(0.4, 0.6, 0)), directional_light()))
+
+
+# -- materials ---------------------------------------------------------------------
+
+
+def test_a_material_read_of_a_body_is_that_bodys_own_and_one_given_to_several_is_shared():
+    def page():
+        page.one, page.other = sphere(1), sphere(1)
+        page.steel = material("#888888")
+        page.third, page.fourth = sphere(1, material=page.steel), sphere(1, material=page.steel)
+        page.one.material.color = "red"
+        assert page.third.material is page.fourth.material is page.steel
+        return scene(page.one, page.other, page.third, page.fourth)
+
+    session = standing(page)
+    session.frame()
+    assert page.other.material.color == "white"
+    page.other.material = page.steel
+    page.steel.color = "#336699"
+    said = session.frame().transcript()
+    assert said.count("#336699") == 3 and said.count("#ff0000") == 1
+    # A variant is another of the same.
+    assert dataclasses.replace(page.steel, roughness=0.9).color == "#336699"
+
+
+def test_what_a_material_wears_is_drawn_again_as_it_changes(needs_device):
+    def page():
+        paint = Graphics(8, 8)
+        page.paint = paint
+        paint.clear("#ff0000")
+        return scene(plane(3, 3, material=material(color_texture=paint, unlit=True)), camera(orthographic=2))
+
+    session = standing(page)
+    assert drawn(session)[:3] == b"\xff\x00\x00"
+    page.paint.clear("#0000ff")
+    assert drawn(session)[:3] == b"\x00\x00\xff"
+
+
+# -- what comes and goes -----------------------------------------------------------
+
+
+def test_a_body_made_by_a_row_ends_with_the_row(needs_device):
+    names, ended, made = signal(["a", "b", "c"]), [], {}
+
+    def ball(name):
+        on_cleanup(lambda: ended.append(name))
+        body = made[name] = sphere(0.4, position=("abc".index(name) - 1, 0, 0))
+
+        @use_frame
+        def rise(frame):
+            body.position.y += 0.1
+
+        return body
+
+    def page():
+        page.scene = scene(each(names, ball), directional_light(), camera())
+        return page.scene
+
+    session = standing(page)
+    drawn(session)
+    assert len(stage_of(page.scene)._kept) == 5
+    names.set(["c", "a"])
+    after = drawn(session)
+    assert ended == ["b"] and len(stage_of(page.scene)._kept) == 4
+    assert alike(after, afresh(*(sphere(0.4, position=tuple(made[name].position)) for name in "ca"), directional_light(),
+                               camera()))
+    names.set([])
+    drawn(session)
+    assert sorted(ended) == ["a", "b", "c"]
+
+
+def test_a_row_ends_in_the_frame_it_is_gone_from_though_the_scene_is_not_seen():
+    names, ended = signal(["a", "b"]), []
+
+    def ball(name):
+        on_cleanup(lambda: ended.append(name))
+        return sphere(1)
+
+    session = standing(lambda: box(scene(group(each(names, ball)), display="none")))
+    session.frame()
+    names.set(["a"])
+    session.frame()
+    assert ended == ["b"]
+
+
+def test_what_a_condition_holds_stands_only_while_it_does_and_follows_nothing_after(needs_device):
+    lit, asked = signal(True), []
+
+    def lamp():
+        time = use_time()
+
+        def bright():
+            asked.append(time())
+            return 50_000.0
+
+        return point_light((0, 0, 3), intensity=computed(bright))
+
+    session = standing(lambda: scene(sphere(1), when(lit, lamp), background="#000", ambient_intensity=0))
+    assert any(drawn(session)[index] > 9 for index in range(0, SIZE * SIZE * 4, 4))
+    lit.set(False)
+    assert max(drawn(session)[0::4]) <= 1
+    count = len(asked)
+    drawn(session)
+    assert len(asked) == count
+
+
+def test_a_thing_changes_its_place_from_one_group_to_another(needs_device):
+    left = signal(True)
+
+    def page():
+        ball = sphere(0.5)
+        one = computed(lambda: ball if left() else None)
+        other = computed(lambda: None if left() else ball)
+        return scene(group(one, position=(-1, 0, 0)), group(other, position=(1, 0, 0)), directional_light())
+
+    session = standing(page)
+    assert alike(drawn(session), afresh(sphere(0.5, position=(-1, 0, 0)), directional_light()))
+    left.set(False)
+    assert alike(drawn(session), afresh(sphere(0.5, position=(1, 0, 0)), directional_light()))
+
+
+# -- cameras -----------------------------------------------------------------------
+
+
+def test_a_scene_is_seen_through_the_camera_it_states_and_through_the_only_one_there_is(needs_device):
+    def page():
+        page.near, page.far = camera((0, 0, 3)), camera((0, 0, 9))
+        page.scene = scene(cuboid(1, 1, 1), page.near, camera=page.far)
+        return page.scene
+
+    session = standing(page)
+    assert alike(drawn(session), afresh(cuboid(1, 1, 1), camera((0, 0, 9))))
+    page.scene.camera = page.near
+    assert alike(drawn(session), afresh(cuboid(1, 1, 1), camera((0, 0, 3))))
+    page.near.position.z = 5
+    assert alike(drawn(session), afresh(cuboid(1, 1, 1), camera((0, 0, 5))))
+    page.scene.camera = None
+    assert alike(drawn(session), afresh(cuboid(1, 1, 1), camera((0, 0, 5))))
+
+
+def test_a_camera_worked_out_of_what_changes_goes_with_it(needs_device):
+    time, high = signal(0.0), signal(2.0)
+    around = standing(lambda: scene(cuboid(1, 1, 1), kit.orbit_camera(time)))
+    drawn(around)
+    time.set(3.0)
+    assert alike(drawn(around), afresh(cuboid(1, 1, 1), kit.orbit_camera(3.0)))
+    fitted = standing(lambda: scene(cuboid(1, 1, 1), fit_camera(high)))
+    drawn(fitted)
+    high.set(3.0)
+    assert alike(drawn(fitted), afresh(cuboid(1, 1, 1), fit_camera(3.0)))
+
+
+def test_several_cameras_with_none_named_are_refused():
+    with pytest.raises(ValueError, match=r"a scene with 2 cameras in it is told which one .*scene\(\.\.\., camera=\.\.\.\)"):
+        standing(lambda: scene(camera(), camera((1, 0, 5)))).frame()
+
+
+# -- the element -------------------------------------------------------------------
+
+
+def test_a_scene_fills_what_holds_it_and_is_as_large_as_it_says(needs_device):
+    def page():
+        page.whole, page.part = scene(sphere(1)), scene(sphere(1), width=20, height=10, flex_shrink=0)
+        return box(page.whole, page.part, box(height=14, flex_shrink=0))
+
+    standing(page).frame()
+    assert page.whole.bounds == (0, 0, 64, 40) and page.part.bounds == (0, 40, 20, 10)
+
+
+def test_the_element_paints_the_background_and_the_scene_stands_over_it(needs_device):
+    def page():
+        return scene(plane(1, 1, material=material("#0000ff", unlit=True)), camera(orthographic=2),
+                     background=linear_gradient("90deg", "#ff0000", "#00ff00"), border_radius=20)
+
+    pixels = drawn(standing(page))
+
+    def at(x, y):
+        return pixels[4 * (y * SIZE + x):][:4]
+
+    assert at(32, 32) == b"\x00\x00\xff\xff"
+    assert at(4, 32)[0] > 200 and at(60, 32)[1] > 200 and at(0, 0)[0] < 50
+
+
+def test_the_surroundings_are_seen_where_they_are_the_background_too(needs_device):
+    def around():
+        sky = Graphics(64, 32)
+        sky.clear("#4488cc")
+        return environment(sky, intensity=2000)
+
+    def page():
+        given = around()
+        page.scene = scene(sphere(1), environment=given, background=given)
+        return page.scene
+
+    given = around()
+    session = standing(page)
+    assert alike(drawn(session), afresh(sphere(1), environment=given, background=given))
+    assert page.scene.exposure == 1.0 and page.scene.tonemap == "tony"
+    page.scene.exposure = 0.5
+    assert alike(drawn(session), afresh(sphere(1), environment=given, background=given, exposure=0.5))
+
+
+# -- refusals ----------------------------------------------------------------------
+
+
+def refused(body, error, match):
+    with pytest.raises(error, match=match):
+        standing(body).frame()
+
+
+def test_what_cannot_be_is_refused_where_it_is_written_with_what_to_write():
+    refused(lambda: sphere(1), TypeError, r"returns the one element .* not sphere\(\): .*stand in a scene, scene\(\.\.\.\)")
+    refused(lambda: box(sphere(1)), TypeError, r"not sphere\(\): .*stand in a scene, scene\(\.\.\.\)")
+    refused(lambda: scene(text("a")), TypeError, r"an element is beside a scene and not in it")
+    refused(lambda: scene(material("red")), TypeError, r"a material is worn by a body")
+    refused(lambda: scene(sphere), TypeError, "call it")
+    refused(lambda: scene(sphere(1, material="red")), TypeError, r"give material=material\(color=\.\.\.\)")
+    refused(lambda: scene(environment=Graphics(4, 2), ambient_intensity=5), ValueError, "drop ambient_intensity")
+    refused(lambda: scene(tonemap="film"), ValueError, "'film' is not a tonemap")
+    refused(lambda: scene(exposure=-1), ValueError, "a scene's exposure is more than 0")
+    refused(lambda: box(when(signal(True), lambda: sphere(1))), TypeError, r"stand in a scene")
+
+    def twice():
+        ball = sphere(1)
+        return scene(ball, group(ball))
+
+    refused(twice, ValueError, r"sphere\(\) is given to .*, and stands in another already")
+
+    def misspelt():
+        sphere(1).positon = (0, 0, 0)
+
+    refused(misspelt, AttributeError, r"sphere\(\) takes no 'positon': did you mean 'position'\?")
+
+    def of_a_world():
+        World(4, 4).render(scene())
+
+    refused(of_a_world, TypeError, r"in the body of a component a scene is an element")
+
+    def replaced():
+        sphere(1).replace(position=(0, 0, 0))
+
+    refused(replaced, TypeError, r"replace\(\) makes another .*: assign to it")
+
+    def made_in_a_frame():
+        @use_frame
+        def late(frame):
+            sphere(1)
+
+        return scene()
+
+    refused(made_in_a_frame, RuntimeError, r"sphere\(\.\.\.\) is called inside a function under @use_frame")
+
+    def assigned_in_a_computed():
+        ball = sphere(1)
+        ball.scale = computed(lambda: setattr(ball, "position", (1, 1, 1)))
+        return scene(ball)
+
+    refused(assigned_in_a_computed, RuntimeError, r"'position' of sphere\(\) is assigned inside the function of a computed")
+    with pytest.raises(TypeError, match=r"scene\(\) was given 'width', which is of an element"):
+        scene(width=5)
+
+
+# -- instances ---------------------------------------------------------------------
+
+
+def test_one_body_at_many_places_moves_as_one_and_follows_the_arrays_it_is_given(needs_device):
+    spread, made = signal(1.0), {}
+
+    def places(by):
+        return [(-by, 0, 0), (by, 0, 0)]
+
+    def page():
+        made["many"] = instances(sphere(0.3, material=material("#c33")), computed(lambda: places(spread())))
+        return scene(made["many"], directional_light())
+
+    def described(by, position):
+        many = instances(sphere(0.3, material=material("#c33")), places(by)).replace(position=position)
+        return afresh(many, directional_light())
+
+    session = standing(page)
+    assert alike(drawn(session), described(1.0, (0, 0, 0)))
+    spread.set(1.4)
+    made["many"].position.y = 0.5
+    assert alike(drawn(session), described(1.4, (0, 0.5, 0)))
+    with pytest.raises(AttributeError, match="give instances.. a computed of the places"):
+        made["many"].instances = None
+
+
+# -- a kept picture is a fresh one --------------------------------------------------
+
+
+@dataclasses.dataclass
+class Told:
+    """What a random history says a thing is, to be described afresh."""
+
+    kind: str
+    position: list
+    rotation: list
+    scale: float
+    color: str
+    holds: list
+    # What a signal adds to each part of its place that follows it.
+    follows: dict = dataclasses.field(default_factory=dict)
+
+    @property
+    def place(self):
+        return tuple(self.follows.get(axis, lambda: self.position[axis])() for axis in range(3))
+
+
+def shape(kind, **given):
+    return {"ball": lambda: sphere(0.5, **given), "block": lambda: cuboid(0.7, 0.9, 0.5, **given),
+            "ring": lambda: torus(0.5, 0.15, **given)}[kind]()
+
+
+def described(told):
+    """What a sketch that is a class writes for it, but for the lights in it."""
+    placed = dict(position=told.place, rotation=tuple(told.rotation), scale=told.scale)
+    if told.kind == "group":
+        return group([described(each) for each in told.holds if each.kind != "lamp"], **placed)
+    return shape(told.kind, material=material(told.color, roughness=0.5), **placed)
+
+
+def lamps(told, around=()):
+    """The lights in it, which are no part of a group there: each stands where the groups ``around`` it, the nearest
+    first, carry it."""
+    if told.kind == "group":
+        return [lamp for each in told.holds for lamp in lamps(each, (told, *around))]
+    if told.kind != "lamp":
+        return []
+    place = told.place
+    for each in around:
+        carried = _turned(tuple(part * each.scale for part in place), quaternion(*each.rotation))
+        place = tuple(part + by for part, by in zip(carried, each.place))
+    return [point_light(place, color=told.color, intensity=40_000)]
+
+
+@pytest.mark.filterwarnings("ignore:.*followed a signal")
+@pytest.mark.parametrize("seed", range(6))
+def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(needs_device, seed):
+    chance = random.Random(seed)
+    lists, model_of, shift = {}, {}, signal(0.0)
+    numbers = iter(range(10_000))
+
+    def told(depth=0):
+        kind = chance.choice(["ball", "block", "ring", "lamp"] + ["group"] * (depth < 2))
+        return Told(kind, [chance.uniform(-2, 2) for _ in range(3)], [chance.uniform(-3, 3) for _ in range(3)],
+                    chance.uniform(0.4, 1.2), chance.choice(["#c33", "#3c6", "#36c", "#eee"]), [])
+
+    def component(number):
+        """A row: the thing its number is told of, whose own things are the rows of a list of its own."""
+        said, depth = model_of[number]
+        placed = dict(position=tuple(said.position), rotation=tuple(said.rotation), scale=said.scale)
+        if said.kind == "group":
+            lists[number] = signal([])
+            made = group(each(lists[number], component), **placed)
+        elif said.kind == "lamp":
+            made = point_light(tuple(said.position), color=said.color, intensity=40_000)
+        else:
+            made = shape(said.kind, material=material(said.color, roughness=0.5), **placed)
+        things[number] = made
+        return made
+
+    things = {}
+    root = Told("group", [0, 0, 0], [0, 0, 0], 1, "", [])
+    model_of[-1] = root, 0
+    lists[-1] = signal([])
+    page = lambda: scene(each(lists[-1], component), directional_light((-1, -2, -1.5)), camera((0, 0, 8)), background="#556")
+    session = standing(page)
+    session.frame()
+
+    def holders():
+        found, waiting = [], [(-1, root)]
+        while waiting:
+            number, said = waiting.pop()
+            found.append((number, said))
+            waiting += [(each, model_of[each][0]) for each in lists[number].peek() if each in lists]
+        return found
+
+    for step in range(24):
+        for _ in range(chance.randint(1, 4)):
+            number, holder = chance.choice(holders())
+            inside = list(lists[number].peek())
+            act = chance.random()
+            if act < 0.45 or not inside:
+                if sum(len(each.holds) for _, each in holders()) > 14:
+                    continue
+                new = next(numbers)
+                model_of[new] = told(model_of[number][1] + 1), model_of[number][1] + 1
+                place = chance.randint(0, len(inside))
+                inside.insert(place, new)
+                holder.holds.insert(place, model_of[new][0])
+                lists[number].set(inside)
+            elif act < 0.6:
+                place = chance.randrange(len(inside))
+                del inside[place], holder.holds[place]
+                lists[number].set(inside)
+            elif act < 0.7:
+                order = list(range(len(inside)))
+                chance.shuffle(order)
+                holder.holds[:] = [holder.holds[each] for each in order]
+                lists[number].set([inside[each] for each in order])
+            else:
+                chosen = chance.choice(inside)
+                if chosen not in things:
+                    continue
+                said, thing = model_of[chosen][0], things[chosen]
+                axis = chance.randrange(3)
+                value = chance.uniform(-2, 2)
+                said.position[axis] = value
+                said.follows.pop(axis, None)
+                setattr(thing.position, "xyz"[axis], value)
+                if chance.random() < 0.3:
+                    said.follows[axis] = lambda value=value: value + shift.peek()
+                    setattr(thing.position, "xyz"[axis], computed(lambda value=value: value + shift()))
+                if said.kind != "lamp":
+                    said.rotation[axis] = value
+                    setattr(thing.rotation, "xyz"[axis], value)
+                    said.scale = chance.uniform(0.4, 1.2)
+                    thing.scale = said.scale
+                if said.kind not in ("lamp", "group"):
+                    said.color = chance.choice(["#c33", "#3c6", "#36c", "#eee"])
+                    thing.material.color = said.color
+        if chance.random() < 0.5:
+            shift.set(chance.uniform(-1, 1))
+        if chance.random() < 0.4:
+            expected = afresh(described(root), *lamps(root), directional_light((-1, -2, -1.5)), camera((0, 0, 8)), background="#556")
+            assert alike(drawn(session), expected, 3), (seed, step)

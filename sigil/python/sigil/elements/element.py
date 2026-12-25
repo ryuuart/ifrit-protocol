@@ -781,7 +781,9 @@ def _gather(children, gathered: list, read: bool = False) -> None:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: call it, or to have what it "
                             f"answers followed wrap it, computed(...)")
         else:
-            raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
+            # What stands in something else than an element says what that is.
+            where = getattr(child, "_goes_in", None)
+            raise TypeError(f"a child is an element, text or a list of them, not {child!r}{f': {where}' if where else ''}")
 
 
 def _box(*children, **declared) -> Element:

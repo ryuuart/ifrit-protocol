@@ -3,24 +3,32 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Hashable
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Iterable
+from typing import TYPE_CHECKING, Any, Unpack
 
 from sigil import _native
 from sigil._bound import bind
 from sigil._device import device
 from sigil._drawn import Drawing
-from sigil.color import Color
+from sigil.elements import Element
+from sigil.elements.keywords import BoxKeywords, Classes, Steps
 from sigil.painter import Painter, Staged, sources
+from sigil.signals import Readable
+from sigil.signals import owner as owners
+from .element import standing
 from .lights import DirectionalLight, PointLight, RectLight, SpotLight
-from .materials import Texture
+from .materials import Texture, Tint
 from .objects import Object
-from .setting import UNSTATED, lowered, settled
+from .setting import UNSTATED, lowered, setting_described, settled
 from .surroundings import Environment
-from .values import _hex
+from .thing import Amount
 from .view import Camera
 from .wearing import Wearing
+
+if TYPE_CHECKING:
+    from .element import SceneElement
 
 __all__ = ["Scene", "World", "scene"]
 
@@ -80,30 +88,18 @@ class Scene:
 
     def describe(self) -> str:
         """The scene as text, for reading and for comparing."""
-        background = ("none" if self.background is None else "its environment"
-                      if isinstance(self.background, Environment) else _hex(self.background))
-        if self.environment is not None:
-            around = self.environment.describe()
-        else:
-            around = f"ambient {_hex(self.ambient_color)} {self.ambient_intensity:g}" + (
-                "" if self.ambient_ground_color is None else f" over {_hex(self.ambient_ground_color)}")
-        notes = [f"background {background}", around, f"tonemap {self.tonemap}"]
-        if self.exposure != 1.0:
-            notes.append(f"exposure {self.exposure:g}")
-        if self.bloom is not None:
-            notes.append(f"bloom {self.bloom:g}")
-        lines = ["scene " + ", ".join(notes), self.camera.describe()]
+        lines = [setting_described({name: getattr(self, name) for name in UNSTATED}), self.camera.describe()]
         lines += [light.describe() for light in self.lights]
         lines += [item.describe(key) for key, item in zip(self._keys, self.objects)]
         return "\n".join(lines)
 
 
-def scene(*things: Object | DirectionalLight | PointLight | SpotLight | RectLight | Camera | Iterable | None,
-          camera: Camera | None = None, background: Color | Environment | Texture | Drawing | None = None,
-          ambient_intensity: float | None = None,
-          ambient_color: Color = "white", ambient_ground_color: Color | None = None,
-          environment: Environment | Texture | Drawing | None = None, exposure: float = 1.0,
-          bloom: float | None = None, tonemap: str = "tony") -> Scene:
+def scene(*things: Any, key: Hashable | object = None, classes: Classes | object = None, paint: Steps | object = None,
+          camera: Camera | Readable[Any] | None = None, ambient_intensity: Amount | None = None,
+          ambient_color: Tint = "white", ambient_ground_color: Tint | None = None,
+          environment: Environment | Texture | Drawing | Readable[Any] | None = None, exposure: Amount = 1.0,
+          bloom: Amount | None = None, tonemap: str | Readable[Any] = "tony",
+          **declared: Unpack[BoxKeywords]) -> SceneElement:
     """A scene of objects and lights, in any order; lists of them are taken apart and ``None`` is skipped.
 
     ``ambient_intensity`` is how much light reaches every surface from every
@@ -140,10 +136,35 @@ def scene(*things: Object | DirectionalLight | PointLight | SpotLight | RectLigh
     unlit surfaces keep their colours under each of them. With a ``bloom``,
     which spreads light brighter than white, the curve is over the whole
     frame once the light has spread, and they are taken through it too.
+
+    In a sketch that is a class it answers a :class:`Scene`, which a
+    :class:`World` renders. In the body of a component the scene is an
+    element of the page itself. It fills what holds it, unless it is given
+    a ``width`` and a ``height`` as any element is, and takes every
+    declaration a box does. What it is given to hold are the bodies, groups,
+    lights and cameras the body made, which are there from then on, and
+    whatever :func:`~sigil.signals.each` and :func:`~sigil.signals.when`
+    answer. What it states here is followed where a signal or a computed
+    holds it, and is assigned to: ``stage.exposure = 2``. Its ``background``
+    is that of any element, or its own ``environment``, seen.
     """
+    place = owners._place
+    if place is not None:
+        place.making("scene")
+    stated = {"camera": camera, "ambient_intensity": ambient_intensity, "ambient_color": ambient_color,
+              "ambient_ground_color": ambient_ground_color, "environment": environment, "exposure": exposure,
+              "bloom": bloom, "tonemap": tonemap}
+    if place is owners.BODY:
+        return standing(things, {name: value for name, value in stated.items() if value is not UNSTATED.get(name)},
+                        key, classes, paint, dict(declared))
+    background = declared.pop("background", None)
+    beside = {**declared, "key": key, "classes": classes, "paint": paint}
+    for name in [name for name, value in beside.items() if value is not None]:
+        raise TypeError(f"scene() was given '{name}', which is of an element: in a sketch that is a class a scene is a "
+                        "value, which a World shows, and what shows the world states it")
     objects: list[Object] = []
     lights: list = []
-    seen = camera
+    seen: Any = camera
 
     def take(thing) -> None:
         nonlocal seen
@@ -164,14 +185,11 @@ def scene(*things: Object | DirectionalLight | PointLight | SpotLight | RectLigh
             raise TypeError(f"a scene is made of objects, lights and a camera, not {thing!r}")
 
     take(things)
-    setting = settled({
-        "background": background, "ambient_intensity": ambient_intensity, "ambient_color": ambient_color,
-        "ambient_ground_color": ambient_ground_color, "environment": environment, "exposure": exposure, "bloom": bloom,
-        "tonemap": tonemap,
-    })
+    del stated["camera"]
+    setting = settled({**stated, "background": background})
     made = Scene(tuple(objects), tuple(lights), seen or Camera(), **setting)
     _ = made._keys  # Two objects of one key are refused where the scene is made.
-    return made
+    return made  # type: ignore[return-value]
 
 
 # -- rendering -------------------------------------------------------------
@@ -195,8 +213,11 @@ class World:
         self.scene: Scene | None = None
         self._renderer: _native.World | None = None
 
-    def render(self, scene: Scene) -> None:
+    def render(self, scene: Scene | SceneElement) -> None:
         """Sets the scene the world shows from now on."""
+        if isinstance(scene, Element):
+            raise TypeError("a world renders the Scene of a sketch that is a class, and in the body of a component a scene "
+                            "is an element: give it to the page as it is, as in box(scene(...))")
         if not isinstance(scene, Scene):
             raise TypeError(f"a world renders a Scene, as scene(...) makes one, not {scene!r}")
         self.scene = scene

@@ -84,8 +84,13 @@ class Kept:
             self._waiting.append(each._function)
             self._tell.append(partial(_work_out_again, each, each._version))
         elif isinstance(each, Thing):
-            self._waiting += each._element.children
+            # A scene holds its things as an element holds its children.
+            self._waiting += (*each._element.children, *getattr(each._element.content, "children", ()))
             self._tell.append(partial(_state_again, each, each._element, dict(each._written)))
+        elif hasattr(kind, "_noted"):
+            put_back, inside = each._noted()
+            self._waiting += inside
+            self._tell.append(put_back)
         elif isinstance(each, types.FunctionType):
             self._keep_function(each)
         elif isinstance(each, partial):

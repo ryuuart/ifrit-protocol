@@ -58,7 +58,7 @@ class Component:
         if not isinstance(shown, Element):
             raise TypeError(f"{self._function.__name__}() returns the one element that fills the frame, such as "
                             f"box(...), not {shown!r}" + (
-                                ": put it in one, box(...)" if shown is not None else ": is a return missing?"))
+                                f": {getattr(shown, '_goes_in', 'put it in one, box(...)')}" if shown is not None else ": is a return missing?"))
         self._bring_up_first()
         self._shown = shown
         self.context.tree._follows_drawings = True
@@ -101,6 +101,8 @@ class Component:
 
     def let_go(self) -> None:
         """Ends each row that has left the picture."""
+        for each in [*self.owner.work.shows]:
+            each.catch_up()
         rows.let_go(self.owner.work)
 
     def wants(self) -> bool:

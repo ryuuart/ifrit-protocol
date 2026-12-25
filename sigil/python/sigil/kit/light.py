@@ -9,7 +9,8 @@ from sigil.color import Color
 from sigil._angle import read as angle
 from sigil._checked import _vector
 from sigil.world.lights import DirectionalLight, directional_light
-from sigil.world.view import Camera, camera
+from sigil.world.thing import Amount, Triple
+from sigil.world.view import Camera, CameraThing, worked_out
 
 __all__ = ["orbit_camera", "three_point"]
 
@@ -37,18 +38,25 @@ def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg
     ]
 
 
-def orbit_camera(time: float, radius: float = 6.0, height: float = 2.0, *, period: float = 24.0,
-                 target: Sequence[float] = (0.0, 0.0, 0.0), azimuth: float | str = 0.0,
-                 fov: float = math.radians(45.0), near: float = 0.1, far: float = 1000.0) -> Camera:
+def orbit_camera(time: Amount, radius: Amount = 6.0, height: Amount = 2.0, *, period: Amount = 24.0,
+                 target: Triple = (0.0, 0.0, 0.0), azimuth: Amount | str = 0.0,
+                 fov: Amount = math.radians(45.0), near: Amount = 0.1, far: Amount = 1000.0) -> CameraThing:
     """A camera that goes round ``target`` once every ``period`` seconds, looking at it all the way.
 
     It stands ``radius`` units off to the side of the target and
     ``height`` above it. At a time of 0 it is at ``azimuth`` around it,
     zero in front and positive to the viewer's right, as a key light's is,
     and it goes on to the right; a negative ``period`` takes it the other
-    way. ``fov``, ``near`` and ``far`` are as :func:`sigil.world.camera`
+    way. In the body of a component ``orbit_camera(use_time())`` goes round
+    by itself. ``fov``, ``near`` and ``far`` are as :func:`sigil.world.camera`
     takes them.
     """
+    return worked_out("orbit_camera", _orbiting, time=time, radius=radius, height=height, period=period, target=target,
+                      azimuth=azimuth, fov=fov, near=near, far=far)
+
+
+def _orbiting(time: float, radius: float, height: float, period: float, target: Sequence[float],
+              azimuth: float | str, fov: float, near: float, far: float) -> Camera:
     if not (math.isfinite(radius) and radius > 0):
         raise ValueError(f"an orbit's radius is more than 0 units, not {radius!r}")
     if not math.isfinite(period) or period == 0:
@@ -58,5 +66,5 @@ def orbit_camera(time: float, radius: float = 6.0, height: float = 2.0, *, perio
             raise ValueError(f"an orbit's {name} is a finite number, not {value!r}")
     x, y, z = _vector(target, "a camera's target")
     around = angle("azimuth", azimuth) + math.tau * (time / period % 1.0)
-    return camera((x + radius * math.sin(around), y + height, z + radius * math.cos(around)), (x, y, z), fov=fov,
+    return Camera((x + radius * math.sin(around), y + height, z + radius * math.cos(around)), (x, y, z), fov=fov,
                   near=near, far=far)

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from sigil import _native
@@ -78,6 +79,12 @@ class Kind:
     # The names its maker alone takes, as settings of the kind's own that nothing states of an element once it is made.
     # To an element of any other kind they are names like any other, for the kind to declare or the layout to take.
     _given: frozenset[str] = frozenset()
+    # Whether what it shows is a maker or a composition, which says itself whether it would be another picture now.
+    _shows_a_maker = False
+    # How each declaration is read that only the kind has, or reads otherwise than others do, by its name.
+    _reads: Mapping[str, Callable[[str, Any], Any]] = {}
+    # What each declaration that only the kind has is where nothing is said of it.
+    _unsaid: Mapping[str, Any] = {}
 
     def check_content(self, content: Any) -> None:
         """Raises for content that an element of the kind cannot show, saying what it takes.
@@ -615,6 +622,7 @@ class _Image(Kind):
     name = "image"
     measured = True
     _sets_out = True
+    _shows_a_maker = True
     declares = PAINT | {"object_fit", "object_position"}
 
     @staticmethod

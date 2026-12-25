@@ -1,0 +1,677 @@
+"""The scene that stands: what an element of the page shows of the things a body put in it, kept from frame to frame.
+
+A :class:`Stage` is a maker. It holds the scene as the engine keeps it, and
+beside it for each thing one :class:`_Standing`: its number there, a watcher of
+every signal it follows, and what each of its words came to last. An
+assignment and a signal that changed only mark. Before a picture the stage
+reads what was marked and nothing else, and hands the engine all of it at
+once: what came and went, then where everything that moved is in one call,
+then every other word in one more, and the materials in a third.
+
+What does not follow a signal and was not assigned to costs a frame nothing.
+A thing is let go of in the frame in which what held it no longer does. The
+scene is drawn as it stands when the frame is drawn, so of two frames that
+were painted one after the other before either was drawn, both show the later
+one's.
+"""
+
+from __future__ import annotations
+
+import math
+from array import array
+from collections.abc import Callable, Iterable, Mapping
+from functools import partial
+from itertools import count
+from typing import Any
+
+from sigil import _native
+from sigil._bound import bind
+from sigil._device import device
+from sigil.compositor import wanted
+from sigil.elements import following
+from sigil.elements.clean import same
+from sigil.elements.slots import is_row
+from sigil.painter import Painter, Staged
+from sigil.signals import Computed, Signal, Watcher
+from sigil.signals import owner as owners
+from .lights import DirectionalLight, PointLight, RectLight, SpotLight
+from .materials import Material, MaterialThing, Texture
+from .objects import Body, Group
+from .setting import lowered, settled, setting_described
+from .thing import SceneThing, gathered
+from .view import Camera, CameraThing
+from .wearing import Wearing
+
+__all__ = ["Stage"]
+
+_LIGHTS = (DirectionalLight, PointLight, SpotLight, RectLight)
+_PLACED = ("position", "rotation", "scale")
+_AT_REST = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+# What every body wears that is given no material.
+_PLAIN = Material()
+
+_numbers = count()
+
+
+class _Following:
+    """The watchers of what one word, or one list of things, follows."""
+
+    __slots__ = ("watchers",)
+
+    def __init__(self) -> None:
+        self.watchers: dict[Signal[Any] | Computed[Any], Watcher[Any]] = {}
+
+    def values(self, value: Any, hear: Callable[[], object]) -> dict[Any, Any]:
+        """What each signal in a value holds now, each followed from here on and no other."""
+        found = dict.fromkeys(following.sources(value))
+        for source in [source for source in self.watchers if source not in found]:
+            self.watchers.pop(source).close()
+        for source in found:
+            if source not in self.watchers:
+                self.watchers[source] = Watcher(source, hear)
+            try:
+                found[source] = self.watchers[source].read()
+            except Exception as problem:
+                raise following.failed(f"follows {following.brief(source)}", problem) from None
+        return found
+
+    def close(self) -> None:
+        for watcher in self.watchers.values():
+            watcher.close()
+        self.watchers.clear()
+
+
+class _Reading:
+    """What a thing or a material comes to: each of its words as it is now, worked out again once it was told of."""
+
+    __slots__ = ("stage", "thing", "told", "follows", "present", "__weakref__")
+
+    def __init__(self, stage: Stage, thing: SceneThing) -> None:
+        self.stage, self.thing = stage, thing
+        # The words to be read, in the order they were told of.
+        self.told: dict[str, None] = dict.fromkeys(thing._given)
+        self.follows: dict[str, _Following] = {}
+        self.present: dict[str, Any] = dict(thing._unsaid)
+        thing._shown += (self,)
+
+    def tell(self, word: str) -> None:
+        """Notes that a word is to be read again, by whoever wrote it or a signal it follows."""
+        self.told[word] = None
+        self.stage._told[self] = None
+
+    def read(self) -> dict[str, Any]:
+        """Reads every word it was told of, and answers those that came to another value.
+
+        One that is refused is as it was, and is named; the others are read all the same.
+        """
+        changed: dict[str, Any] = {}
+        while self.told:
+            word = next(iter(self.told))
+            del self.told[word]
+            value = self.thing._given[word]
+            follows = self.follows.get(word)
+            if following.holds(value):
+                if follows is None:
+                    follows = self.follows[word] = _Following()
+                try:
+                    present = following.bound(value, follows.values(value, partial(self.tell, word)))
+                    if following.holds(present):
+                        raise TypeError("a signal holds a value and not another signal: have a computed read it")
+                    value = self.thing._reads[word](word, present)
+                except Exception as problem:
+                    self.stage._problems.append(following.refusal(f"in {self.thing!r}, '{word}'", problem))
+                    continue
+            elif follows is not None:
+                follows.close()
+                del self.follows[word]
+            if not same(value, self.present[word]):
+                changed[word] = self.present[word] = value
+        return changed
+
+    def close(self) -> None:
+        for follows in self.follows.values():
+            follows.close()
+        self.follows.clear()
+        self.thing._shown = tuple(each for each in self.thing._shown if each is not self)
+        self.stage._told.pop(self, None)
+
+
+class _Standing(_Reading):
+    """One thing in the scene: its ``number`` there, once it has one, and what it holds."""
+
+    __slots__ = ("number", "holds", "material", "changed", "lowered")
+
+    def __init__(self, stage: Stage, thing: SceneThing) -> None:
+        super().__init__(stage, thing)
+        self.number: int | None = None
+        #: What is in it, where it is a group.
+        self.holds: _Holder | None = _Holder(stage, thing._holds, repr(thing)) if isinstance(thing, Group) else None
+        #: What it wears, where it is a body.
+        self.material: _Worn | None = None
+        #: The words that are to be written to the engine.
+        self.changed: set[str] = set()
+        #: A light or a camera as the engine has it.
+        self.lowered: tuple[str, dict[str, Any]] | None = None
+
+    def describe(self) -> str:
+        """What it is as text, as it was last read."""
+        worn = {} if self.material is None else {"material": self.material.present}
+        return self.thing._described({**self.present, **worn})
+
+    def close(self) -> None:
+        super().close()
+        if self.holds is not None:
+            self.holds.close()
+        if self.material is not None:
+            self.material.let_go()
+
+
+class _Worn:
+    """One material of the scene: its ``number`` there, what it is now, and how many bodies wear it."""
+
+    __slots__ = ("stage", "material", "reading", "present", "drawings", "number", "wearers", "lowered")
+
+    def __init__(self, stage: Stage, material: Material) -> None:
+        self.stage, self.material = stage, material
+        self.reading = _Reading(stage, material) if isinstance(material, MaterialThing) else None
+        self.present = _PLAIN
+        #: The drawings it wears, which may be others in every frame.
+        self.drawings: list[Texture] = []
+        self.be(_PLAIN if self.reading is not None else material)
+        self.number: int | None = None
+        self.wearers = 0
+        #: As the engine has it.
+        self.lowered: dict[str, Any] | None = None
+
+    def be(self, present: Material) -> None:
+        """Takes what it is from now on, to be written to the engine."""
+        self.present = present
+        self.drawings = [value for value in vars(present).values() if value.__class__ is Texture]
+        self.stage._repainted[self] = None
+        if self.drawings:
+            self.stage._drawing[self] = None
+        else:
+            self.stage._drawing.pop(self, None)
+
+    def let_go(self) -> None:
+        """Notes that one body fewer wears it, and lets go of it after the last."""
+        self.wearers -= 1
+        if not self.wearers:
+            if self.reading is not None:
+                self.reading.close()
+            stage = self.stage
+            del stage._worn[id(self.material)]
+            stage._repainted.pop(self, None)
+            stage._drawing.pop(self, None)
+            if self.number is not None:
+                self.stage._unworn.append(self.number)
+
+
+class _Holder:
+    """What the scene or a group holds, in order, with what among it is followed.
+
+    ``given`` is what it was called with. ``shown`` are the rows of an
+    ``each`` or a ``when`` whose things stand here, each of which is told, so
+    that it ends once they do not.
+    """
+
+    __slots__ = ("stage", "given", "name", "number", "things", "follows", "shown", "ordered")
+
+    def __init__(self, stage: Stage, given: tuple[Any, ...], name: str) -> None:
+        self.stage, self.given, self.name = stage, given, name
+        self.number = next(_numbers)
+        #: Each thing in it with how it stands, in order.
+        self.things: dict[SceneThing, _Standing] = {}
+        self.follows = _Following()
+        self.shown: set[Any] = set()
+        #: The numbers in the order the engine has them.
+        self.ordered: list[int] = []
+        self.tell()
+
+    def tell(self) -> None:
+        self.stage._lists[self] = None
+
+    def opened(self) -> dict[SceneThing, None]:
+        """The things it is to hold now, once every signal among what it was given is read."""
+        found: dict[SceneThing, None] = {}
+        rows: set[Any] = set()
+        values: dict[Any, Any] = {}
+
+        def take(things: Iterable[Any]) -> None:
+            for each in things:
+                if each.__class__ in following.FOLLOWED:
+                    # Read here, so that one a list no longer has is not read again.
+                    values[each] = self._value(each)
+                    if is_row(each):
+                        rows.add(each)
+                    take(gathered((values[each],), self.name, read=True))
+                elif each in found:
+                    raise ValueError(f"{each!r} is twice in {self.name}: a thing stands in one place, so call its "
+                                     "component again for another")
+                else:
+                    found[each] = None
+
+        take(self.given)
+        for source in [source for source in self.follows.watchers if source not in values]:
+            self.follows.watchers.pop(source).close()
+        for row in self.shown - rows:
+            row._made.shown.discard(self.number)
+        for row in rows - self.shown:
+            row._made.shown.add(self.number)
+        self.shown = rows
+        return found
+
+    def _value(self, source: Any) -> Any:
+        watcher = self.follows.watchers.get(source)
+        if watcher is None:
+            watcher = self.follows.watchers[source] = Watcher(source, self.tell)
+        try:
+            return watcher.read()
+        except Exception as problem:
+            raise following.failed(f"in {self.name}, what {following.brief(source)} answers", problem) from None
+
+    def close(self) -> None:
+        self.follows.close()
+        for row in self.shown:
+            row._made.shown.discard(self.number)
+        self.shown = set()
+        self.stage._lists.pop(self, None)
+        for standing in self.things.values():
+            standing.close()
+        self.things = {}
+
+
+class Stage:
+    """The maker behind a scene that is an element: the scene as the engine keeps it, drawn over the room it is given.
+
+    What is kept for a thing goes by the thing itself, is another once a
+    word of it is written or a signal it follows changes, and is let go of
+    as the thing leaves. What is kept for a material goes by the material:
+    bodies given one material share it, and it is let go of with the last.
+    All of it ends with the component that made the scene.
+    """
+
+    def __init__(self, things: tuple[Any, ...]) -> None:
+        self.width = self.height = 1.0
+        self.scale = 1.0
+        self._owner = owners._owner
+        self._kept = _native.KeptScene()
+        self._renderer: _native.World | None = None
+        # What was told of since it was last read, and what each reading refused.
+        self._told: dict[_Reading, None] = {}
+        self._lists: dict[_Holder, None] = {}
+        self._problems: list[Exception] = []
+        self._worn: dict[int, _Worn] = {}
+        # The materials that are to be written, those that wear a drawing, and the numbers of those let go.
+        self._repainted: dict[_Worn, None] = {}
+        self._drawing: dict[_Worn, None] = {}
+        self._unworn: list[int] = []
+        self._unstood: list[int] = []
+        self._changed: dict[_Standing, None] = {}
+        # What the scene states, as it was given, settled, and as the engine has it.
+        self._stated: dict[str, Any] | None = None
+        self._setting: dict[str, Any] = settled({})
+        self._lowered: dict[str, Any] | None = None
+        # The camera it states, and how that stands where nothing in the scene holds it.
+        self._camera: CameraThing | None = None
+        self._aside: _Standing | None = None
+        self._seen_through: int | None = None
+        # Whether nothing came, went or changed its place among the others since the last picture, and whether nothing
+        # else did either but what is told of above.
+        self._settled = False
+        self._drawn = False
+        self._root = _Holder(self, things, "scene(...)")
+        if self._owner is not None:
+            self._owner.work.shows[self] = None
+            self._owner.cleanups.append(self.end)
+
+    # -- what it is told ----------------------------------------------------------
+
+    def show(self, width: float, height: float, camera: CameraThing | None, setting: Mapping[str, Any]) -> None:
+        """Says how large it is drawn, which camera it is seen through and what the scene states beside its things."""
+        if (width, height) != (self.width, self.height):
+            self.width, self.height, self._drawn = width, height, False
+        if camera is not self._camera:
+            self._camera = camera
+            self._stand_aside()
+        if self._stated != setting:
+            self._setting = settled(setting)
+            self._stated = dict(setting)
+            self._drawn = False
+
+    @property
+    def children(self) -> tuple[Any, ...]:
+        """What the scene was given to hold."""
+        return self._root.given
+
+    def end(self) -> None:
+        """Follows nothing more, and lets go of everything in it."""
+        self._root.close()
+        if self._aside is not None:
+            self._aside.close()
+        self._told.clear()
+        self._changed.clear()
+        if self._owner is not None:
+            self._owner.work.shows.pop(self, None)
+
+    # -- keeping up ---------------------------------------------------------------
+
+    def catch_up(self) -> None:
+        """Has what the scene and its groups hold be what they are given now, whether or not a picture is made.
+
+        What has left is let go of here, so a row that showed it ends in the frame it is gone from.
+        """
+        if not self._lists or self._rests():
+            return
+        while self._lists:
+            told, self._lists = [*self._lists], {}
+            found: list[tuple[_Holder, dict[SceneThing, None]]] = []
+            for holder in told:
+                try:
+                    found.append((holder, holder.opened()))
+                except Exception as problem:
+                    self._problems.append(problem)
+            # What goes from anywhere goes first, so that it may come anywhere else.
+            for holder, things in found:
+                for thing in [thing for thing in holder.things if thing not in things]:
+                    self._let_go(holder, thing)
+            for holder, things in found:
+                self._take(holder, things)
+        self._stand_aside()
+
+    def _rests(self) -> bool:
+        """Whether what made the scene is on its way out, and reads nothing any more."""
+        return self._owner is not None and self._owner.rests()
+
+    def _stand_aside(self) -> None:
+        """Has the camera the scene states stand in it by itself, for as long as nothing in the scene holds it."""
+        camera = self._camera
+        if camera is not None and any(each.thing is camera for each in self._every(self._root)):
+            camera = None
+        aside = self._aside
+        if aside is not None and aside.thing is not camera:
+            self._aside = None
+            self._forget(aside)
+        if camera is not None and self._aside is None:
+            self._aside = _Standing(self, camera)
+            self._told[self._aside] = None
+        self._settled = False
+
+    def _let_go(self, holder: _Holder, thing: SceneThing) -> None:
+        self._forget(holder.things.pop(thing))
+
+    def _forget(self, standing: _Standing) -> None:
+        """Lets go of a thing and of all it holds."""
+        if standing.number is not None:
+            self._unstood.append(standing.number)
+        for each in [standing, *(() if standing.holds is None else self._every(standing.holds))]:
+            self._changed.pop(each, None)
+        standing.close()
+        self._settled = False
+
+    def _take(self, holder: _Holder, things: dict[SceneThing, None]) -> None:
+        held: dict[SceneThing, _Standing] = {}
+        for thing in things:
+            standing = holder.things.get(thing)
+            if standing is None:
+                if self._aside is not None and self._aside.thing is thing:
+                    aside, self._aside = self._aside, None
+                    self._forget(aside)
+                if thing._shown:
+                    self._problems.append(ValueError(
+                        f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
+                        "place, so call its component again for another"))
+                    continue
+                standing = _Standing(self, thing)
+                self._told[standing] = None
+            held[thing] = standing
+        if [*held] != [*holder.things]:
+            self._settled = False
+        holder.things = held
+
+    def _read(self) -> None:
+        """Reads every word that was told of, and notes what is to be written for it."""
+        while self._told:
+            reading = next(iter(self._told))
+            del self._told[reading]
+            changed = reading.read()
+            if isinstance(reading, _Standing):
+                if "material" in changed or isinstance(reading.thing, Body) and reading.material is None:
+                    self._wear(reading, reading.present["material"] or _PLAIN)
+                if changed or reading.number is None:
+                    reading.changed.update(changed)
+                    self._changed[reading] = None
+            elif changed:
+                worn = self._worn[id(reading.thing)]
+                try:
+                    worn.be(reading.thing._present(reading.present))
+                except Exception as problem:
+                    self._problems.append(following.refusal(f"in {reading.thing!r}", problem))
+
+    def _wear(self, standing: _Standing, material: Material) -> None:
+        worn = self._worn.get(id(material))
+        if worn is None:
+            worn = self._worn[id(material)] = _Worn(self, material)
+            if worn.reading is not None:
+                self._told[worn.reading] = None
+        if standing.material is not worn:
+            worn.wearers += 1
+            before, standing.material = standing.material, worn
+            standing.changed.add("material")
+            if before is not None:
+                before.let_go()
+
+    def _keep_up(self) -> None:
+        self.catch_up()
+        if not self._rests():
+            self._read()
+
+    def _wants(self, time: float) -> bool:
+        """Whether a picture now would be another than the last: something changed, or a drawing worn in it may have."""
+        self._keep_up()
+        if not (self._drawn and self._settled) or self._changed or self._repainted or self._problems:
+            return True
+        around = self._setting["environment"]
+        drawings = [drawing for worn in self._drawing for drawing in worn.drawings]
+        return any(not isinstance(drawing.source, (_native.Image, _native.Picture)) and wanted(drawing.source, time)
+                   for drawing in (drawings if around is None else [*drawings, around.texture]))
+
+    # -- drawing ------------------------------------------------------------------
+
+    def _paint(self, painter: Painter) -> Staged:
+        """The scene brought up to all that was told of, for the frame ``painter`` paints."""
+        self._keep_up()
+        wearing = Wearing(painter)
+        self._write_setting(wearing)
+        self._write_materials(wearing)
+        others = not self._settled
+        self._write_things()
+        if others:
+            self._look()
+        problems, self._problems = self._problems, []
+        self._drawn = not problems
+        if problems:
+            for problem in problems[1:]:
+                problems[0].add_note(f"and {type(problem).__name__}: {problem}")
+            raise problems[0]
+        return Staged(self, self, {}, wearing.wears)
+
+    def _write_setting(self, wearing: Wearing) -> None:
+        stated = lowered(self._setting, wearing)
+        if stated != self._lowered:
+            self._kept.set_setting(stated)
+            self._lowered = stated
+
+    def _write_materials(self, wearing: Wearing) -> None:
+        """Adds and writes the materials that are others, those that wear a drawing asked for its name in this frame."""
+        lowered_now = {worn: wearing.material(worn.present) for worn in {**self._repainted, **self._drawing}}
+        added = [worn for worn in lowered_now if worn.number is None]
+        if added:
+            numbers = self._one_by_one(self._kept.add_materials, [(worn.material, lowered_now[worn]) for worn in added])
+            for worn, number in zip(added, numbers):
+                worn.number = number
+        written = [worn for worn, made in lowered_now.items() if worn not in added and made != worn.lowered]
+        if written:
+            self._one_by_one(self._kept.set_materials,
+                             [(worn.material, (worn.number, lowered_now[worn])) for worn in written])
+        for worn, made in lowered_now.items():
+            worn.lowered = made
+        self._repainted = {worn: None for worn in self._repainted if worn.number is None}
+
+    def _one_by_one(self, write: Callable[[list[Any]], list[int]], writes: list[tuple[Any, Any]]) -> list[int | None]:
+        """Has the engine take what is to be written, each beside what it is of, all in one call.
+
+        Where it refuses one, which refuses the call, each is given to it by
+        itself, so that the others are taken and the one is named; that has
+        ``None`` for an answer.
+        """
+        try:
+            return [*write([each for _, each in writes])]
+        except ValueError as problem:
+            if len(writes) == 1:
+                self._problems.append(following.refusal(f"in {writes[0][0]!r}", problem))
+                return [None]
+        return [answer for each in writes for answer in self._one_by_one(write, [each]) or [None]]
+
+    def _write_things(self) -> None:
+        """Lets go of what has left, mounts what has come, and writes every word that changed, all of a kind in one call."""
+        if self._unstood:
+            self._kept.release(self._unstood)
+            self._unstood = []
+        if not self._settled:
+            self._settled = self._mount(self._root, None)
+        turns: tuple[list[int], list[float]] = [], []
+        quaternions: tuple[list[int], list[float]] = [], []
+        writes: list[tuple[SceneThing, tuple[int, str, Any]]] = []
+        for standing in self._changed:
+            changed, present = standing.changed, standing.present
+            if standing.number is None or not changed:
+                continue
+            if standing.lowered is None:
+                if not changed.isdisjoint(_PLACED):
+                    nodes, rows = turns if len(present["rotation"]) == 3 else quaternions
+                    nodes.append(standing.number)
+                    rows += *present["position"], *present["rotation"], *present["scale"]
+                if "mesh" in changed:
+                    writes.append((standing.thing, (standing.number, "mesh", present["mesh"]._lower())))
+                if "instances" in changed:
+                    writes.append((standing.thing, (standing.number, "instances", _places(present["instances"]))))
+                if "material" in changed:
+                    writes.append((standing.thing, (standing.number, "material", standing.material.number)))
+            else:
+                self._describe(standing)
+                writes.append((standing.thing, (standing.number, *standing.lowered)))
+            standing.changed = set()
+        for nodes, rows in (turns, quaternions):
+            if nodes:
+                self._kept.place(array("Q", nodes), array("d", rows))
+        if writes:
+            self._one_by_one(self._kept.set, writes)
+        self._changed.clear()
+        # Last, since a body wears another by now.
+        if self._unworn:
+            self._kept.release_materials([number for number in self._unworn if number is not None])
+            self._unworn = []
+
+    def _mount(self, holder: _Holder, parent: int | None) -> bool:
+        """Mounts what came into a holder, in the order it stands there, and then what came into each group in it.
+
+        It answers whether all of it stands now.
+        """
+        every = [*holder.things.values(), *([self._aside] if parent is None and self._aside is not None else ())]
+        come = [standing for standing in every if standing.number is None and self._stands(standing)]
+        if come:
+            numbers = self._one_by_one(partial(self._kept.mount, parent),
+                                       [(standing.thing, self._mounted(standing)) for standing in come])
+            for standing, number in zip(come, numbers):
+                standing.number = number
+                # A thing comes with every other word than where it is, and at rest in what holds it.
+                standing.changed = {"position"} if standing.lowered is None and tuple(
+                    standing.present[word] for word in _PLACED) != _AT_REST else set()
+                self._changed[standing] = None
+        order = [standing.number for standing in every if standing.number is not None]
+        if order != holder.ordered:
+            if order:
+                self._kept.order(parent, order)
+            holder.ordered = order
+        whole = len(order) == len(every)
+        for standing in every:
+            if standing.holds is not None and standing.number is not None:
+                whole = self._mount(standing.holds, standing.number) and whole
+        return whole
+
+    def _stands(self, standing: _Standing) -> bool:
+        """Whether a thing that came can be mounted: one whose words do not go together is refused and waits for others."""
+        if isinstance(standing.thing, (*_LIGHTS, Camera)):
+            self._describe(standing)
+            return standing.lowered is not None
+        return standing.present.get("mesh", ...) is not None
+
+    def _describe(self, standing: _Standing) -> None:
+        """Has a light or a camera be what its words come to together, or as it was where they do not go together."""
+        try:
+            made = standing.thing._present(standing.present)
+        except Exception as problem:
+            self._problems.append(following.refusal(f"in {standing.thing!r}", problem))
+        else:
+            standing.lowered = ("camera" if isinstance(standing.thing, Camera) else "light", made._lower())
+
+    def _mounted(self, standing: _Standing) -> Any:
+        if standing.holds is not None:
+            return []
+        if standing.lowered is not None:
+            return standing.lowered
+        assert standing.material is not None, "a body wears something once it was read"
+        present = standing.present
+        return (present["mesh"]._lower(), standing.material.number, _places(present["instances"]))
+
+    def _look(self) -> None:
+        """Names the camera the scene is seen through, where it states one, and refuses several with none named."""
+        cameras = {standing.thing: standing.number
+                   for standing in [*self._every(self._root), *([] if self._aside is None else [self._aside])]
+                   if isinstance(standing.thing, Camera) and standing.number is not None}
+        if self._camera is None and len(cameras) > 1:
+            self._settled = False
+            self._problems.append(ValueError(f"a scene with {len(cameras)} cameras in it is told which one it is seen "
+                                             "through: scene(..., camera=...)"))
+        seen = cameras.get(self._camera) if self._camera is not None else next(iter(cameras.values()), None)
+        if seen != self._seen_through:
+            self._kept.look_through(seen)
+            self._seen_through = seen
+
+    def _every(self, holder: _Holder) -> Iterable[_Standing]:
+        for standing in holder.things.values():
+            yield standing
+            if standing.holds is not None:
+                yield from self._every(standing.holds)
+
+    def _stage(self, lowered: dict[str, Any], wears: dict[str, object], scale: float) -> _native.World:
+        """The renderer readied with the scene at ``scale`` pixels a unit, for a frame on the device to draw."""
+        pixels = (max(1, math.ceil(self.width * scale)), max(1, math.ceil(self.height * scale)))
+        if self._renderer is None:
+            self._renderer = _native.World(device(), *pixels)
+            bind(self, self._renderer)
+        self._renderer.stage_kept(self._kept, wears, *pixels)
+        return self._renderer
+
+    def describe(self) -> str:
+        """The scene as text, what is in a group set in under it, for reading and for comparing."""
+        lines = [setting_described(self._setting)]
+        if self._aside is not None:
+            lines.append(self._aside.describe())
+        elif not any(isinstance(standing.thing, Camera) for standing in self._every(self._root)):
+            lines.append(Camera().describe())
+
+        def say(holder: _Holder, within: str) -> None:
+            for standing in holder.things.values():
+                said = standing.describe()
+                lines.extend(within + line for line in said.split("\n"))
+                if standing.holds is not None:
+                    say(standing.holds, within + "  ")
+
+        say(self._root, "")
+        return "\n".join(lines)
+
+
+def _places(instances: Any) -> _native.Instances | None:
+    return None if instances is None else instances._native
