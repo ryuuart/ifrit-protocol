@@ -29,12 +29,13 @@ from sigil._native import Gradient, Image, Path, Pattern
 from sigil.motion import Easing
 from sigil.shapes import CornerShape
 from sigil.signals import Readable
+from sigil.text import TabStop
 from . import outline
 from .shadow import Shadow
 from .stroke import Stroke
 from .variable import Var
 
-__all__ = ["OfElements", "OfImages", "OfTexts", "OfType"]
+__all__ = ["OfElements", "OfImages", "OfSpans", "OfTexts", "OfType"]
 
 Value = TypeVar("Value")
 
@@ -108,6 +109,17 @@ TextStroke: TypeAlias = Several[Stroke | float | _Paint]
 MaskSize: TypeAlias = Live[Literal["auto", "cover", "contain"] | float | str | Sequence[Part[float | str] | None]]
 Turn: TypeAlias = Live[Literal["auto", "reverse"] | float | str]
 Count: TypeAlias = Live[Literal["auto"] | float]
+#: The colour of what is drawn beside the letters, which is no paint.
+LineColor: TypeAlias = Live[Literal["currentcolor"] | str | Sequence[float]]
+#: Where a tab goes on to: a length, or that with what stands there and what fills the gap.
+_Stop: TypeAlias = TabStop | float | str | Sequence[float | str]
+Stops: TypeAlias = Live[Sequence[Part[_Stop]]]
+#: The least and the most of each thing that gives in a justified line.
+Limits: TypeAlias = Live[Mapping[str, Sequence[float]]]
+#: The room between two characters, by the kind before and the one after it.
+Rooms: TypeAlias = Live[Mapping[tuple[str, str], float] | Sequence[tuple[str, str, float]]]
+#: The share of its width a mark stands past an edge by: one, or that before a line and that after it.
+Shares: TypeAlias = Live[Mapping[str, float | Sequence[float]] | Sequence[tuple[str, float, float]]]
 
 # The table. A declaration is called ``float``, so the number of that name is written in none of the types below, nor
 # is any other name a declaration has: such a type is one of the names above.
@@ -124,18 +136,69 @@ class OfType:
     font_size: Length
     font_smooth: Word[Literal["auto", "never"]]
     font_stretch: Number
-    font_style: Word[Literal["normal", "italic"]]
+    font_style: Live[Literal["normal", "italic", "oblique", "oblique 20deg"] | str]
+    font_synthesis: Live[Literal["none", "weight", "style", "weight style"] | str]
+    font_variant_caps: Word[Literal["normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase",
+                                    "titling-caps"]]
+    font_variant_east_asian: Live[Literal["normal", "jis78", "jis83", "jis90", "jis04", "simplified", "traditional",
+                                          "full-width", "proportional-width", "ruby"] | str]
+    font_variant_emoji: Word[Literal["normal", "text", "emoji", "unicode"]]
+    font_variant_ligatures: Live[Literal[
+        "normal", "none", "common-ligatures", "no-common-ligatures", "discretionary-ligatures",
+        "no-discretionary-ligatures", "historical-ligatures", "no-historical-ligatures", "contextual",
+        "no-contextual"] | str]
+    font_variant_numeric: Live[Literal[
+        "normal", "lining-nums", "oldstyle-nums", "proportional-nums", "tabular-nums", "diagonal-fractions",
+        "stacked-fractions", "ordinal", "slashed-zero"] | str]
+    font_variant_position: Word[Literal["normal", "sub", "super"]]
     font_variation_settings: Text
     font_weight: Number
+    horizontal_scale: Number
+    hyphenate_character: Live[Literal["auto"] | str]
+    hyphenate_limit_chars: Live[Literal["auto"] | int | str]
+    initial_letter_wrap: Word[Literal["none", "first", "all"]]
     lang: Text
     letter_spacing: Length
     line_break: Word[Literal["auto", "loose", "normal", "strict", "anywhere"]]
     line_height: LineHeight
+    overflow_wrap: Word[Literal["normal", "break-word", "anywhere"]]
+    ruby_align: Word[Literal["space-around", "space-between", "center", "start"]]
+    ruby_overhang: Word[Literal["auto", "spaces", "none"]]
+    ruby_position: Word[Literal["alternate", "over", "under"]]
+    tab_size: NumberText
+    text_autospace: Live[Literal["normal", "no-autospace", "ideograph-alpha", "ideograph-numeric"] | str]
+    text_autospace_size: Number
     text_combine_upright: Live[Literal["none", "all", "digits 2"] | str]
-    text_decoration: Live[Literal["none", "underline", "line-through", "underline line-through"] | str]
+    text_decoration: Live[Literal["none", "underline", "overline", "line-through", "underline line-through"] | str]
+    text_decoration_color: LineColor
+    text_decoration_line: Live[Literal["none", "underline", "overline", "line-through", "underline line-through"] | str]
+    text_decoration_skip_ink: Word[Literal["auto", "none", "all"]]
+    text_decoration_style: Word[Literal["solid", "double", "dotted", "dashed", "wavy"]]
+    text_decoration_thickness: Live[Literal["auto", "from-font"] | float | str]
+    text_emphasis: Live[Literal["none", "dot", "circle", "double-circle", "triangle", "sesame", "open"] | str]
+    text_emphasis_color: LineColor
+    text_emphasis_position: Live[Literal["over", "under", "over right", "over left", "under right", "under left"] | str]
+    text_emphasis_style: Live[Literal["none", "dot", "circle", "double-circle", "triangle", "sesame", "open"] | str]
     text_orientation: Word[Literal["mixed", "upright", "sideways"]]
-    text_spacing_trim: Word[Literal["normal", "space-all"]]
+    text_spacing_trim: Live[Literal[
+        "normal", "space-all", "trim-both", "trim-all", "space-start", "space-first", "trim-start", "space-adjacent",
+        "trim-adjacent", "space-end", "allow-end", "trim-end"] | str]
+    text_transform: Live[Literal["none", "capitalize", "uppercase", "lowercase", "full-width", "full-size-kana"] | str]
+    text_underline_offset: Live[Literal["auto"] | float | str]
+    text_underline_position: Live[Literal["auto", "from-font", "under", "left", "right"] | str]
+    text_wrap_mode: Word[Literal["wrap", "nowrap"]]
+    white_space: Live[Literal["normal", "nowrap", "pre", "pre-wrap", "pre-line", "break-spaces"] | str]
+    white_space_collapse: Word[Literal["collapse", "preserve", "preserve-breaks", "break-spaces"]]
+    word_break: Word[Literal["normal", "break-all", "keep-all"]]
     word_spacing: Length
+
+
+class OfSpans:
+    """What a span alone may state: how it stands against the text it is in."""
+
+    initial_letter: Live[Literal["normal"] | float | str]
+    vertical_align: Live[Literal["baseline", "sub", "super", "text-top", "text-bottom", "middle", "top", "bottom"]
+                         | float | str]
 
 
 class OfElements:
@@ -271,15 +334,25 @@ class OfElements:
     translate_y: Length
 
     # What it hands down beside its type.
+    direction: Word[Literal["ltr", "rtl"]]
+    hanging_marks: Shares
     hanging_punctuation: Live[Literal["none", "first", "last", "allow-end", "force-end"] | str]
+    hyphenate_limit_lines: Word[Literal["no-limit"] | int]
+    hyphenate_limit_zone: Length
     image_rendering: Word[Literal["auto", "pixelated"]]
+    justification_limits: Limits
+    last_line_indent: Length
+    line_height_step: Length
     line_margin: Lengths
+    mojikumi: Rooms
     no_line_end: Text
     no_line_start: Text
     paint_order: Live[Literal["normal", "fill", "stroke"] | str]
+    tab_stops: Stops
     text_align: Word[Literal["start", "center", "end", "left", "right", "justify"]]
     text_align_last: Word[Literal["auto", "start", "center", "end", "left", "right", "justify"]]
     text_box_edge: Live[Literal["auto", "text", "cap alphabetic", "ex alphabetic"] | str]
+    text_indent: Length
     text_justify: Word[Literal["auto", "none", "inter-word", "inter-character"]]
     text_shadow: Shadows
     text_stroke: TextStroke

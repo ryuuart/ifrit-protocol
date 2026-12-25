@@ -35,7 +35,7 @@ from sigil import _length as lengths
 from sigil import _native
 from sigil.text import _RUBY_SIZE, _SHORTHANDS, SPAN_STYLE, STYLE
 from . import following, shorthand
-from ._declared import TypeDeclarations
+from ._declared import SpanDeclarations, TypeDeclarations
 from .style import in_units, read
 from .variable import Var
 
@@ -75,7 +75,7 @@ class Span:
 
     __slots__ = ("parts", "style", "_unresolved", "_follows")
 
-    def __init__(self, *parts, **style: Unpack[TypeDeclarations]):
+    def __init__(self, *parts, **style: Unpack[SpanDeclarations]):
         self.parts = tuple(_parts(parts))
         for name, value in style.items():
             if name in _WHOLE:
@@ -126,7 +126,7 @@ class Span:
         return f"span({', '.join(repr(part) for part in self.parts)}{stated})"
 
 
-def span(*parts, **style: Unpack[TypeDeclarations]) -> Span:
+def span(*parts, **style: Unpack[SpanDeclarations]) -> Span:
     """A stretch of a text element's content set in its own type and colour."""
     return Span(*parts, **style)
 
@@ -142,7 +142,7 @@ class Ruby(Span):
 
     __slots__ = ("annotation",)
 
-    def __init__(self, base, annotation, **style):
+    def __init__(self, base, annotation, **style: Unpack[TypeDeclarations]):
         super().__init__(base)
         for name in style:
             if name in _BESIDE:
@@ -164,7 +164,7 @@ class Ruby(Span):
         return f"ruby({base}, {repr(self.annotation)[len('span('):]}"
 
 
-def ruby(base, annotation, **style) -> Ruby:
+def ruby(base, annotation, **style: Unpack[TypeDeclarations]) -> Ruby:
     """A part of a text with a short text set small beside it: how it is read, or what it means.
 
     ``base`` and ``annotation`` are the ``<ruby>`` and the ``<rt>`` of HTML. The

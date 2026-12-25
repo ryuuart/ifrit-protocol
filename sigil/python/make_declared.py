@@ -42,8 +42,8 @@ from .declarations import (
 {names}
 )
 
-__all__ = ["Attribute", "Attributes", "Declarations", "ImageDeclarations", "RuleDeclarations", "TextDeclarations",
-           "TypeDeclarations"]
+__all__ = ["Attribute", "Attributes", "Declarations", "ImageDeclarations", "RuleDeclarations", "SpanDeclarations",
+           "TextDeclarations", "TypeDeclarations"]
 
 Answer = TypeVar("Answer", covariant=True)
 Given = TypeVar("Given", contravariant=True)
@@ -59,7 +59,8 @@ class Attribute(Generic[Answer, Given]):
 
 # Each class of keywords, with what it extends, the part of the table it adds and what it is.
 KEYWORDS = (
-    ("TypeDeclarations", "TypedDict", "OfType", "What a span may state."),
+    ("TypeDeclarations", "TypedDict", "OfType", "What the text of an element and a stretch of it may state."),
+    ("SpanDeclarations", "TypeDeclarations", "OfSpans", "What a span may state."),
     ("Declarations", "TypeDeclarations", "OfElements", "What an element of any kind may state."),
     ("TextDeclarations", "Declarations", "OfTexts", "What a text may state."),
     ("ImageDeclarations", "Declarations", "OfImages", "What an image may state."),
@@ -81,6 +82,8 @@ def written() -> str:
                     name, takes = each.target.id, ast.unparse(each.annotation)
                     stated[name] = takes
                     used |= {inside.id for inside in ast.walk(each.annotation) if isinstance(inside, ast.Name)}
+                    if part.name == "OfSpans":
+                        continue  # A span is a value, and has no attributes to assign.
                     attributes.append(f"    {name}: Attribute[{answered(hints[name])}, {takes}]\n")
     names = sorted(used - vars(builtins).keys())
     lines = [HEAD.replace("{names}", "\n".join(f"    {name}," for name in names))]
@@ -108,7 +111,7 @@ def answered(hint) -> str:
             waiting += typing.get_args(each)
         else:
             found.add(str if origin is typing.Literal else each if isinstance(each, type) else origin)
-    if float in found:
+    if float in found or int in found:
         return "Any" if abc.Sequence in found or tuple in found else "builtins.float | Any"
     return "builtins.str | Any" if str in found else "Any"
 

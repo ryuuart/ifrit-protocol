@@ -20,7 +20,7 @@ import sigil
 
 SKETCH = '''\
 from sigil import Frame, sketch, use_frame
-from sigil.elements import Element, box, image, rule, span, text
+from sigil.elements import Element, box, image, rule, ruby, span, text
 from sigil.signals import computed, signal
 
 
@@ -136,7 +136,9 @@ def server(tmp_path_factory):
     ("box(back|)", ["background=", "backdrop_filter="]),
     ("text('One', |)", ["font_size=", "max_lines=", "text_wrap=", "column_count=", "paint="]),
     ("image(card, |)", ["object_fit=", "width="]),
-    ("span('One', |)", ["font_size=", "color="]),
+    ("span('One', |)", ["font_size=", "color=", "vertical_align=", "initial_letter="]),
+    ("ruby('One', 'one', |)", ["ruby_align=", "font_size="]),
+    ("card.text_|", ["text_decoration", "text_indent", "text_transform", "text_autospace"]),
     ("rule('.card', |)", ["background=", "object_fit=", "column_count="]),
     ("frame.|", ["time", "delta", "size", "pointer", "keys"]),
 ])
@@ -146,7 +148,7 @@ def test_an_editor_completes_the_names_a_line_may_go_on_with(server, line, among
 
 
 @pytest.mark.parametrize("line, others", [
-    ("text('One', |)", ["object_fit="]), ("box(|)", ["column_count=", "object_fit=", "max_lines="]),
+    ("text('One', |)", ["object_fit=", "vertical_align="]), ("box(|)", ["column_count=", "object_fit=", "max_lines="]),
     ("span('One', |)", ["width=", "background="]),
 ])
 def test_an_editor_offers_a_call_no_keyword_of_another_kind(server, line, others):
@@ -157,6 +159,7 @@ def test_an_editor_offers_a_call_no_keyword_of_another_kind(server, line, others
     ('box(align_items="|")', {"normal", "stretch", "center", "start", "end", "flex-start", "flex-end", "self-start",
                               "self-end", "baseline"}),
     ('card.display = "|"', {"flex", "grid", "block", "flow-root", "none"}),
+    ("text('One', word_break='|')", {"normal", "break-all", "keep-all"}),
     ("rule('.card', position='|')", {"static", "relative", "absolute", "fixed", "sticky"}),
 ])
 def test_an_editor_completes_the_words_of_a_declaration_inside_its_quotes(server, line, words):

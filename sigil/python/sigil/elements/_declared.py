@@ -28,6 +28,8 @@ from .declarations import (
     Filters,
     Length,
     Lengths,
+    Limits,
+    LineColor,
     LineHeight,
     LineStyle,
     Literal,
@@ -44,10 +46,13 @@ from .declarations import (
     Part,
     Path,
     Point,
+    Rooms,
     Sequence,
     Several,
     Shadows,
     Shape,
+    Shares,
+    Stops,
     Strokes,
     Text,
     TextStroke,
@@ -58,8 +63,8 @@ from .declarations import (
     outline,
 )
 
-__all__ = ["Attribute", "Attributes", "Declarations", "ImageDeclarations", "RuleDeclarations", "TextDeclarations",
-           "TypeDeclarations"]
+__all__ = ["Attribute", "Attributes", "Declarations", "ImageDeclarations", "RuleDeclarations", "SpanDeclarations",
+           "TextDeclarations", "TypeDeclarations"]
 
 Answer = TypeVar("Answer", covariant=True)
 Given = TypeVar("Given", contravariant=True)
@@ -74,7 +79,7 @@ class Attribute(Generic[Answer, Given]):
 
 
 class TypeDeclarations(TypedDict, total=False):
-    """What a span may state."""
+    """What the text of an element and a stretch of it may state."""
 
     color: Paint | object
     font_family: Text | object
@@ -84,18 +89,59 @@ class TypeDeclarations(TypedDict, total=False):
     font_size: Length | object
     font_smooth: Word[Literal['auto', 'never']] | object
     font_stretch: Number | object
-    font_style: Word[Literal['normal', 'italic']] | object
+    font_style: Live[Literal['normal', 'italic', 'oblique', 'oblique 20deg'] | str] | object
+    font_synthesis: Live[Literal['none', 'weight', 'style', 'weight style'] | str] | object
+    font_variant_caps: Word[Literal['normal', 'small-caps', 'all-small-caps', 'petite-caps', 'all-petite-caps', 'unicase', 'titling-caps']] | object
+    font_variant_east_asian: Live[Literal['normal', 'jis78', 'jis83', 'jis90', 'jis04', 'simplified', 'traditional', 'full-width', 'proportional-width', 'ruby'] | str] | object
+    font_variant_emoji: Word[Literal['normal', 'text', 'emoji', 'unicode']] | object
+    font_variant_ligatures: Live[Literal['normal', 'none', 'common-ligatures', 'no-common-ligatures', 'discretionary-ligatures', 'no-discretionary-ligatures', 'historical-ligatures', 'no-historical-ligatures', 'contextual', 'no-contextual'] | str] | object
+    font_variant_numeric: Live[Literal['normal', 'lining-nums', 'oldstyle-nums', 'proportional-nums', 'tabular-nums', 'diagonal-fractions', 'stacked-fractions', 'ordinal', 'slashed-zero'] | str] | object
+    font_variant_position: Word[Literal['normal', 'sub', 'super']] | object
     font_variation_settings: Text | object
     font_weight: Number | object
+    horizontal_scale: Number | object
+    hyphenate_character: Live[Literal['auto'] | str] | object
+    hyphenate_limit_chars: Live[Literal['auto'] | int | str] | object
+    initial_letter_wrap: Word[Literal['none', 'first', 'all']] | object
     lang: Text | object
     letter_spacing: Length | object
     line_break: Word[Literal['auto', 'loose', 'normal', 'strict', 'anywhere']] | object
     line_height: LineHeight | object
+    overflow_wrap: Word[Literal['normal', 'break-word', 'anywhere']] | object
+    ruby_align: Word[Literal['space-around', 'space-between', 'center', 'start']] | object
+    ruby_overhang: Word[Literal['auto', 'spaces', 'none']] | object
+    ruby_position: Word[Literal['alternate', 'over', 'under']] | object
+    tab_size: NumberText | object
+    text_autospace: Live[Literal['normal', 'no-autospace', 'ideograph-alpha', 'ideograph-numeric'] | str] | object
+    text_autospace_size: Number | object
     text_combine_upright: Live[Literal['none', 'all', 'digits 2'] | str] | object
-    text_decoration: Live[Literal['none', 'underline', 'line-through', 'underline line-through'] | str] | object
+    text_decoration: Live[Literal['none', 'underline', 'overline', 'line-through', 'underline line-through'] | str] | object
+    text_decoration_color: LineColor | object
+    text_decoration_line: Live[Literal['none', 'underline', 'overline', 'line-through', 'underline line-through'] | str] | object
+    text_decoration_skip_ink: Word[Literal['auto', 'none', 'all']] | object
+    text_decoration_style: Word[Literal['solid', 'double', 'dotted', 'dashed', 'wavy']] | object
+    text_decoration_thickness: Live[Literal['auto', 'from-font'] | float | str] | object
+    text_emphasis: Live[Literal['none', 'dot', 'circle', 'double-circle', 'triangle', 'sesame', 'open'] | str] | object
+    text_emphasis_color: LineColor | object
+    text_emphasis_position: Live[Literal['over', 'under', 'over right', 'over left', 'under right', 'under left'] | str] | object
+    text_emphasis_style: Live[Literal['none', 'dot', 'circle', 'double-circle', 'triangle', 'sesame', 'open'] | str] | object
     text_orientation: Word[Literal['mixed', 'upright', 'sideways']] | object
-    text_spacing_trim: Word[Literal['normal', 'space-all']] | object
+    text_spacing_trim: Live[Literal['normal', 'space-all', 'trim-both', 'trim-all', 'space-start', 'space-first', 'trim-start', 'space-adjacent', 'trim-adjacent', 'space-end', 'allow-end', 'trim-end'] | str] | object
+    text_transform: Live[Literal['none', 'capitalize', 'uppercase', 'lowercase', 'full-width', 'full-size-kana'] | str] | object
+    text_underline_offset: Live[Literal['auto'] | float | str] | object
+    text_underline_position: Live[Literal['auto', 'from-font', 'under', 'left', 'right'] | str] | object
+    text_wrap_mode: Word[Literal['wrap', 'nowrap']] | object
+    white_space: Live[Literal['normal', 'nowrap', 'pre', 'pre-wrap', 'pre-line', 'break-spaces'] | str] | object
+    white_space_collapse: Word[Literal['collapse', 'preserve', 'preserve-breaks', 'break-spaces']] | object
+    word_break: Word[Literal['normal', 'break-all', 'keep-all']] | object
     word_spacing: Length | object
+
+
+class SpanDeclarations(TypeDeclarations, total=False):
+    """What a span may state."""
+
+    initial_letter: Live[Literal['normal'] | float | str] | object
+    vertical_align: Live[Literal['baseline', 'sub', 'super', 'text-top', 'text-bottom', 'middle', 'top', 'bottom'] | float | str] | object
 
 
 class Declarations(TypeDeclarations, total=False):
@@ -222,15 +268,25 @@ class Declarations(TypeDeclarations, total=False):
     transform_origin: Point | object
     translate_x: Length | object
     translate_y: Length | object
+    direction: Word[Literal['ltr', 'rtl']] | object
+    hanging_marks: Shares | object
     hanging_punctuation: Live[Literal['none', 'first', 'last', 'allow-end', 'force-end'] | str] | object
+    hyphenate_limit_lines: Word[Literal['no-limit'] | int] | object
+    hyphenate_limit_zone: Length | object
     image_rendering: Word[Literal['auto', 'pixelated']] | object
+    justification_limits: Limits | object
+    last_line_indent: Length | object
+    line_height_step: Length | object
     line_margin: Lengths | object
+    mojikumi: Rooms | object
     no_line_end: Text | object
     no_line_start: Text | object
     paint_order: Live[Literal['normal', 'fill', 'stroke'] | str] | object
+    tab_stops: Stops | object
     text_align: Word[Literal['start', 'center', 'end', 'left', 'right', 'justify']] | object
     text_align_last: Word[Literal['auto', 'start', 'center', 'end', 'left', 'right', 'justify']] | object
     text_box_edge: Live[Literal['auto', 'text', 'cap alphabetic', 'ex alphabetic'] | str] | object
+    text_indent: Length | object
     text_justify: Word[Literal['auto', 'none', 'inter-word', 'inter-character']] | object
     text_shadow: Shadows | object
     text_stroke: TextStroke | object
@@ -316,6 +372,7 @@ class Attributes:
     column_rule: Attribute[Any, Border]
     column_width: Attribute[builtins.float | Any, Length]
     corner_shape: Attribute[Any, Several[CornerShape | str]]
+    direction: Attribute[builtins.str | Any, Word[Literal['ltr', 'rtl']]]
     display: Attribute[builtins.str | Any, Word[Literal['flex', 'grid', 'block', 'flow-root', 'none']]]
     ending_style: Attribute[Any, Moment]
     filter: Attribute[builtins.str | Any, Filters]
@@ -334,7 +391,14 @@ class Attributes:
     font_size: Attribute[builtins.float | Any, Length]
     font_smooth: Attribute[builtins.str | Any, Word[Literal['auto', 'never']]]
     font_stretch: Attribute[builtins.float | Any, Number]
-    font_style: Attribute[builtins.str | Any, Word[Literal['normal', 'italic']]]
+    font_style: Attribute[builtins.str | Any, Live[Literal['normal', 'italic', 'oblique', 'oblique 20deg'] | str]]
+    font_synthesis: Attribute[builtins.str | Any, Live[Literal['none', 'weight', 'style', 'weight style'] | str]]
+    font_variant_caps: Attribute[builtins.str | Any, Word[Literal['normal', 'small-caps', 'all-small-caps', 'petite-caps', 'all-petite-caps', 'unicase', 'titling-caps']]]
+    font_variant_east_asian: Attribute[builtins.str | Any, Live[Literal['normal', 'jis78', 'jis83', 'jis90', 'jis04', 'simplified', 'traditional', 'full-width', 'proportional-width', 'ruby'] | str]]
+    font_variant_emoji: Attribute[builtins.str | Any, Word[Literal['normal', 'text', 'emoji', 'unicode']]]
+    font_variant_ligatures: Attribute[builtins.str | Any, Live[Literal['normal', 'none', 'common-ligatures', 'no-common-ligatures', 'discretionary-ligatures', 'no-discretionary-ligatures', 'historical-ligatures', 'no-historical-ligatures', 'contextual', 'no-contextual'] | str]]
+    font_variant_numeric: Attribute[builtins.str | Any, Live[Literal['normal', 'lining-nums', 'oldstyle-nums', 'proportional-nums', 'tabular-nums', 'diagonal-fractions', 'stacked-fractions', 'ordinal', 'slashed-zero'] | str]]
+    font_variant_position: Attribute[builtins.str | Any, Word[Literal['normal', 'sub', 'super']]]
     font_variation_settings: Attribute[builtins.str | Any, Text]
     font_weight: Attribute[builtins.float | Any, Number]
     gap: Attribute[Any, Lengths]
@@ -349,18 +413,28 @@ class Attributes:
     grid_row_start: Attribute[builtins.float | Any, NumberText]
     grid_template_columns: Attribute[Any, Lengths]
     grid_template_rows: Attribute[Any, Lengths]
+    hanging_marks: Attribute[Any, Shares]
     hanging_punctuation: Attribute[builtins.str | Any, Live[Literal['none', 'first', 'last', 'allow-end', 'force-end'] | str]]
     height: Attribute[builtins.float | Any, Length]
+    horizontal_scale: Attribute[builtins.float | Any, Number]
+    hyphenate_character: Attribute[builtins.str | Any, Live[Literal['auto'] | str]]
+    hyphenate_limit_chars: Attribute[builtins.float | Any, Live[Literal['auto'] | int | str]]
+    hyphenate_limit_lines: Attribute[builtins.float | Any, Word[Literal['no-limit'] | int]]
+    hyphenate_limit_zone: Attribute[builtins.float | Any, Length]
     image_rendering: Attribute[builtins.str | Any, Word[Literal['auto', 'pixelated']]]
+    initial_letter_wrap: Attribute[builtins.str | Any, Word[Literal['none', 'first', 'all']]]
     inset: Attribute[Any, Lengths]
+    justification_limits: Attribute[Any, Limits]
     justify_content: Attribute[builtins.str | Any, AlignContent]
     justify_items: Attribute[builtins.str | Any, AlignItems]
     justify_self: Attribute[builtins.str | Any, AlignSelf]
     lang: Attribute[builtins.str | Any, Text]
+    last_line_indent: Attribute[builtins.float | Any, Length]
     left: Attribute[builtins.float | Any, Length]
     letter_spacing: Attribute[builtins.float | Any, Length]
     line_break: Attribute[builtins.str | Any, Word[Literal['auto', 'loose', 'normal', 'strict', 'anywhere']]]
     line_height: Attribute[builtins.float | Any, LineHeight]
+    line_height_step: Attribute[builtins.float | Any, Length]
     line_margin: Attribute[Any, Lengths]
     margin: Attribute[Any, Lengths]
     margin_bottom: Attribute[builtins.float | Any, Length]
@@ -375,6 +449,7 @@ class Attributes:
     min_height: Attribute[builtins.float | Any, Length]
     min_width: Attribute[builtins.float | Any, Length]
     mix_blend_mode: Attribute[builtins.str | Any, Blend]
+    mojikumi: Attribute[Any, Rooms]
     no_line_end: Attribute[builtins.str | Any, Text]
     no_line_start: Attribute[builtins.str | Any, Text]
     object_fit: Attribute[builtins.str | Any, Word[Literal['fill', 'contain', 'cover', 'none']]]
@@ -390,6 +465,7 @@ class Attributes:
     outline_style: Attribute[builtins.str | Any, LineStyle]
     outline_width: Attribute[builtins.float | Any, Length]
     overflow: Attribute[builtins.str | Any, Overflow]
+    overflow_wrap: Attribute[builtins.str | Any, Word[Literal['normal', 'break-word', 'anywhere']]]
     overflow_x: Attribute[builtins.str | Any, Overflow]
     overflow_y: Attribute[builtins.str | Any, Overflow]
     padding: Attribute[Any, Lengths]
@@ -402,6 +478,9 @@ class Attributes:
     right: Attribute[builtins.float | Any, Length]
     rotate: Attribute[builtins.float | Any, Angle]
     row_gap: Attribute[builtins.float | Any, Length]
+    ruby_align: Attribute[builtins.str | Any, Word[Literal['space-around', 'space-between', 'center', 'start']]]
+    ruby_overhang: Attribute[builtins.str | Any, Word[Literal['auto', 'spaces', 'none']]]
+    ruby_position: Attribute[builtins.str | Any, Word[Literal['alternate', 'over', 'under']]]
     scale: Attribute[builtins.float | Any, Number]
     scale_x: Attribute[builtins.float | Any, Number]
     scale_y: Attribute[builtins.float | Any, Number]
@@ -421,17 +500,35 @@ class Attributes:
     stroke_miterlimit: Attribute[builtins.float | Any, Number]
     stroke_start: Attribute[builtins.float | Any, Number]
     stroke_width: Attribute[builtins.float | Any, Length]
+    tab_size: Attribute[builtins.float | Any, NumberText]
+    tab_stops: Attribute[Any, Stops]
     text_align: Attribute[builtins.str | Any, Word[Literal['start', 'center', 'end', 'left', 'right', 'justify']]]
     text_align_last: Attribute[builtins.str | Any, Word[Literal['auto', 'start', 'center', 'end', 'left', 'right', 'justify']]]
+    text_autospace: Attribute[builtins.str | Any, Live[Literal['normal', 'no-autospace', 'ideograph-alpha', 'ideograph-numeric'] | str]]
+    text_autospace_size: Attribute[builtins.float | Any, Number]
     text_box_edge: Attribute[builtins.str | Any, Live[Literal['auto', 'text', 'cap alphabetic', 'ex alphabetic'] | str]]
     text_box_trim: Attribute[builtins.str | Any, Word[Literal['none', 'trim-start', 'trim-end', 'trim-both']]]
     text_combine_upright: Attribute[builtins.str | Any, Live[Literal['none', 'all', 'digits 2'] | str]]
-    text_decoration: Attribute[builtins.str | Any, Live[Literal['none', 'underline', 'line-through', 'underline line-through'] | str]]
+    text_decoration: Attribute[builtins.str | Any, Live[Literal['none', 'underline', 'overline', 'line-through', 'underline line-through'] | str]]
+    text_decoration_color: Attribute[builtins.str | Any, LineColor]
+    text_decoration_line: Attribute[builtins.str | Any, Live[Literal['none', 'underline', 'overline', 'line-through', 'underline line-through'] | str]]
+    text_decoration_skip_ink: Attribute[builtins.str | Any, Word[Literal['auto', 'none', 'all']]]
+    text_decoration_style: Attribute[builtins.str | Any, Word[Literal['solid', 'double', 'dotted', 'dashed', 'wavy']]]
+    text_decoration_thickness: Attribute[builtins.float | Any, Live[Literal['auto', 'from-font'] | float | str]]
+    text_emphasis: Attribute[builtins.str | Any, Live[Literal['none', 'dot', 'circle', 'double-circle', 'triangle', 'sesame', 'open'] | str]]
+    text_emphasis_color: Attribute[builtins.str | Any, LineColor]
+    text_emphasis_position: Attribute[builtins.str | Any, Live[Literal['over', 'under', 'over right', 'over left', 'under right', 'under left'] | str]]
+    text_emphasis_style: Attribute[builtins.str | Any, Live[Literal['none', 'dot', 'circle', 'double-circle', 'triangle', 'sesame', 'open'] | str]]
+    text_indent: Attribute[builtins.float | Any, Length]
     text_justify: Attribute[builtins.str | Any, Word[Literal['auto', 'none', 'inter-word', 'inter-character']]]
     text_orientation: Attribute[builtins.str | Any, Word[Literal['mixed', 'upright', 'sideways']]]
     text_shadow: Attribute[Any, Shadows]
-    text_spacing_trim: Attribute[builtins.str | Any, Word[Literal['normal', 'space-all']]]
+    text_spacing_trim: Attribute[builtins.str | Any, Live[Literal['normal', 'space-all', 'trim-both', 'trim-all', 'space-start', 'space-first', 'trim-start', 'space-adjacent', 'trim-adjacent', 'space-end', 'allow-end', 'trim-end'] | str]]
     text_stroke: Attribute[Any, TextStroke]
+    text_transform: Attribute[builtins.str | Any, Live[Literal['none', 'capitalize', 'uppercase', 'lowercase', 'full-width', 'full-size-kana'] | str]]
+    text_underline_offset: Attribute[builtins.float | Any, Live[Literal['auto'] | float | str]]
+    text_underline_position: Attribute[builtins.str | Any, Live[Literal['auto', 'from-font', 'under', 'left', 'right'] | str]]
+    text_wrap_mode: Attribute[builtins.str | Any, Word[Literal['wrap', 'nowrap']]]
     top: Attribute[builtins.float | Any, Length]
     transform_origin: Attribute[builtins.str | Any, Point]
     transition: Attribute[Any, Time]
@@ -443,8 +540,11 @@ class Attributes:
     translate_x: Attribute[builtins.float | Any, Length]
     translate_y: Attribute[builtins.float | Any, Length]
     variables: Attribute[Any, Live[Mapping[str, object]]]
+    white_space: Attribute[builtins.str | Any, Live[Literal['normal', 'nowrap', 'pre', 'pre-wrap', 'pre-line', 'break-spaces'] | str]]
+    white_space_collapse: Attribute[builtins.str | Any, Word[Literal['collapse', 'preserve', 'preserve-breaks', 'break-spaces']]]
     widows: Attribute[builtins.float | Any, Number]
     width: Attribute[builtins.float | Any, Length]
+    word_break: Attribute[builtins.str | Any, Word[Literal['normal', 'break-all', 'keep-all']]]
     word_spacing: Attribute[builtins.float | Any, Length]
     wrap_flow: Attribute[builtins.str | Any, Word[Literal['auto', 'both', 'start', 'end', 'clear']]]
     z_index: Attribute[builtins.float | Any, NumberText]

@@ -16,9 +16,10 @@ from typing import Any, Unpack, assert_type
 
 import sigil
 from sigil import Context, Frame, Graphics, on_cleanup, sketch, use_frame, use_time
-from sigil.elements import Element, Shadow, box, canvas, rule, text
+from sigil.elements import Element, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
+from sigil.text import TabStop
 
 
 # A sketch
@@ -164,6 +165,29 @@ def assigned(level: Readable[float]) -> None:
     dot.box_shadow = 3  # pyright: ignore[reportAttributeAccessIssue]
     dot.bounds = (0, 0, 1, 1)  # pyright: ignore[reportAttributeAccessIssue]
     dot.kind.nome  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def typeset(word: Element, ink: Readable[str]) -> None:
+    assert_type(word.horizontal_scale, float | Any)
+    assert_type(word.hyphenate_limit_lines, float | Any)
+    assert_type(word.text_transform, str | Any)
+    word.text_decoration_style = "wavy"
+    word.text_decoration_color = ink
+    word.text_decoration_thickness = 2
+    word.font_style = "oblique 12deg"
+    word.hyphenate_limit_lines = 2
+    word.tab_stops = [120, "12em", (300, "right", "."), TabStop(400)]
+    word.justification_limits = dict(word_spacing=(0.8, 1.4))
+    word.mojikumi = {("ideographs", "letters"): 0.5}
+    word.hanging_marks = {"-": (0, 0.5), ".": 0.5}
+    word.content = ["to ", ruby("東京", "とうきょう", ruby_align="center"), span("2", vertical_align="super")]
+    word.text_decoration_style = "wavey"  # pyright: ignore[reportAttributeAccessIssue]
+    word.tab_stops = 120  # pyright: ignore[reportAttributeAccessIssue]
+    word.mojikumi = {"ideographs": 0.5}  # pyright: ignore[reportAttributeAccessIssue]
+    word.vertical_align = "super"  # pyright: ignore[reportAttributeAccessIssue]
+    text("2", vertical_align="super")  # pyright: ignore[reportCallIssue]
+    span("2", vertical_aline="super")  # pyright: ignore[reportCallIssue]
+    ruby("東京", "とうきょう", ruby_aline="center")  # pyright: ignore[reportCallIssue]
 
 
 # What is read by calling it
