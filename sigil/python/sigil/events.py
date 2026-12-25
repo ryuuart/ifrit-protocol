@@ -101,8 +101,11 @@ class PointerEvent(_Event):
     def stop_propagation(self) -> None:
         """Ends the event here: nothing that holds this thing hears it, and nothing further back does.
 
-        What the pointer comes over and leaves is told so by itself, so there
-        it ends nothing.
+        In the handler of ``on_pointer_enter`` it does so for as long as the
+        pointer is over the thing: what comes after it is not come over, and
+        is left where it was, so of several that lie behind each other the
+        nearest alone has the pointer. What is left is told so by itself,
+        and there it ends nothing.
         """
         self._sent.stop()
 

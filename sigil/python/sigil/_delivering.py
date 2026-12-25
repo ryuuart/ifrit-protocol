@@ -19,7 +19,8 @@ more.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .elements import handlers, selector
@@ -104,6 +105,25 @@ class _Way:
         return self.delivery.keeper is thing
 
 
+class _Coming(_Way):
+    """The way of the pointer coming over a thing, which hides what comes after that where its handler ends it.
+
+    What is hidden and was come over before is left in that very call, so
+    that what the handler writes after it stands.
+    """
+
+    __slots__ = ("hide",)
+
+    def __init__(self, delivery: Delivery, hide: Callable[[], None]) -> None:
+        super().__init__(delivery)
+        self.hide = hide
+
+    def stop(self) -> None:
+        if not self.stopped:
+            self.stopped = True
+            self.hide()
+
+
 class Delivery:
     """What was reported to one run of a sketch and is still to be handed on, and what the pointer is over, holds and is kept by."""
 
@@ -119,10 +139,14 @@ class Delivery:
         self._last = self._report("pointer_move")
         # Whether a picture was made since it was last asked what is under the pointer, so that it may be something else.
         self._seen = False
-        # Each thing the pointer is over, outside first, with what holds it; one of many of a body by which of them it is.
+        # Each thing the pointer is over, the nearest first, with what holds it; one of many of a body by which of them it is.
         self._over: dict[tuple[Any, int | None], tuple[Any, ...]] = {}
+        # Those of them that hide what comes after them, as the handler said that was told the pointer came.
+        self._hiding: set[tuple[Any, int | None]] = set()
         # What was under the pointer as each button that is held went down, each thing with what holds it.
         self._pressed: dict[int, dict[Any, tuple[Any, ...]]] = {}
+        # Those of them that the press of the main button came to, before a handler ended it.
+        self._active: set[Any] = set()
         # The elements a stylesheet's ":hover" and ":active" hold for now.
         self._shown: dict[Element, frozenset[str]] = {}
         # What keeps the pointer, with what holds it.
@@ -219,9 +243,10 @@ class Delivery:
                 self._come_and_go(hits, report)
             if word == "on_pointer_down":
                 self._pressed[report.button] = {thing: hit.path[index:] for hit in hits for index, thing in enumerate(hit.path)}
-                self._look()
             pressed = self._pressed.pop(report.button, {}) if word == "on_pointer_up" else {}
-            self._send(word, hits, report)
+            reached = self._send(word, hits, report)
+            if word == "on_pointer_down" and report.button == 0:
+                self._active = reached
             if pressed and report.button == 0:
                 self._bring_up()
                 self._press_and_release(_under_both(hits, _standing(pressed)), report)
@@ -267,31 +292,51 @@ class Delivery:
             self._call(word, thing, KeyEvent(type=report.word, current_target=thing, key=report.key, **_modifiers(report)))
 
     def _come_and_go(self, hits: list[_Hit], report: _Report) -> None:
-        """Tells what the pointer left, from the inside out, and then what it came over, from the outside in.
+        """Tells what the pointer left, and then what it came over, each time the nearest first and from the inside out.
 
-        Of several that lie over each other the nearest is told last that the
-        pointer came over it, and first that it left.
+        One that ends its coming hides what comes after it for as long as
+        the pointer is over it: what holds it and what is further back is not
+        come over, and is left where it was.
         """
         self._seen = False
-        before, self._over = self._over, {}
-        met: dict[tuple[Any, int | None], _Hit] = {}
-        for hit in reversed(hits):
-            for index in reversed(range(len(hit.path))):
-                over = hit.path[index], None if index else hit.instance
+        met: dict[tuple[Any, int | None], tuple[_Hit, int]] = {}
+        for hit in hits:
+            for index, thing in enumerate(hit.path):
                 # What holds several is met where the nearest of them is.
-                met[over], self._over[over] = hit, hit.path[index:]
+                met.setdefault((thing, None if index else hit.instance), (hit, index))
+        self._hiding &= met.keys()
+        found = [*met]
+        end = next((place for place, over in enumerate(found, 1) if over in self._hiding), len(found))
+        before = self._over
+        self._over = {over: met[over][0].path[met[over][1]:] for over in found[:end] if over in before}
+        for over, path in before.items():
+            if over not in self._over and _stand(path):
+                self._tell("on_pointer_leave", over, None, report, _Way(self))
+
+        for place, over in enumerate(found[:end], 1):
+            if over in self._over:
+                continue
+            hit, index = met[over]
+            self._over[over] = hit.path[index:]
+            self._tell("on_pointer_enter", over, hit.met, report, _Coming(self, partial(self._hide, over, found[place:end], report)))
+            if over in self._hiding:
+                break
+        self._over = {over: self._over[over] for over in found if over in self._over}
         self._look()
-        for over, path in reversed(before.items()):
-            if over not in met and _stand(path):
-                self._tell("on_pointer_leave", over, None, report)
-        for over, hit in met.items():
-            if over not in before:
-                self._tell("on_pointer_enter", over, hit.met, report)
+
+    def _hide(self, over: tuple[Any, int | None], behind: list[tuple[Any, int | None]], report: _Report) -> None:
+        """Has one thing hide those that come after it, each of which is left where it was come over."""
+        self._hiding.add(over)
+        for each in behind:
+            if each in self._over:
+                self._tell("on_pointer_leave", each, None, report, _Way(self))
+                del self._over[each]
 
     def _look(self) -> None:
-        """Has ``:hover`` hold for the elements the pointer is over, and ``:active`` for those the main button is pressed on."""
+        """Has ``:hover`` hold for the elements the pointer is over, and ``:active`` for those a press of the main button came to."""
         held: dict[Element, set[str]] = {}
-        for state, things in (("hover", (thing for thing, _ in self._over)), ("active", self._pressed.get(0, ()))):
+        for state, things in (("hover", (thing for thing, _ in self._over)),
+                              ("active", self._active.intersection(self._pressed.get(0, ())))):
             for thing in things:
                 if isinstance(thing, Element) and thing._placed is not None:
                     held.setdefault(thing, set()).add(state)
@@ -301,35 +346,39 @@ class Delivery:
             if states != before.get(thing, frozenset()):
                 self._context.tree._put_in_state(thing, states)
 
-    def _tell(self, word: str, over: tuple[Any, int | None], met: Intersection | None, report: _Report) -> None:
+    def _tell(self, word: str, over: tuple[Any, int | None], met: Intersection | None, report: _Report, way: _Way) -> None:
         """Tells one thing alone that the pointer came over it or left it."""
         thing, instance = over
         if (thing._hears or {}).get(word) is not None:
-            way = _Way(self)
             way.path = self._over.get(over, (thing,))
             event = self._event(PointerEvent, word, thing, thing, met, report, way)
             event.instance = instance if met is None else met.instance
             self._call(word, thing, event)
 
-    def _send(self, word: str, hits: list[_Hit], report: _Report) -> None:
-        """Calls the handlers for a word along the way of an event: of each thing that was met and then of what holds it."""
-        way = _Way(self)
+    def _send(self, word: str, hits: list[_Hit], report: _Report) -> set[Any]:
+        """Calls the handlers for a word along the way of an event: of each thing that was met and then of what holds it.
+
+        Answers what it came to, whether or not that has a handler. A move
+        goes no further than the pointer does that came over things.
+        """
+        way, reached = _Way(self), set()
         for hit in hits:
             way.path = hit.path
-            for thing in hit.path:
-                if (thing._hears or {}).get(word) is None:
-                    continue
-                if word == "on_wheel":
-                    event = self._event(WheelEvent, word, thing, hit.path[0], hit.met, report, way)
-                    event.delta_x, event.delta_y = report.across, report.down
-                else:
-                    event = self._event(PointerEvent, word, thing, hit.path[0], hit.met, report, way)
-                    event.button = report.button
-                    if word == "on_pointer_move":
-                        event.movement_x, event.movement_y = report.across, report.down
-                self._call(word, thing, event)
-                if way.stopped:
-                    return
+            for index, thing in enumerate(hit.path):
+                reached.add(thing)
+                if (thing._hears or {}).get(word) is not None:
+                    if word == "on_wheel":
+                        event = self._event(WheelEvent, word, thing, hit.path[0], hit.met, report, way)
+                        event.delta_x, event.delta_y = report.across, report.down
+                    else:
+                        event = self._event(PointerEvent, word, thing, hit.path[0], hit.met, report, way)
+                        event.button = report.button
+                        if word == "on_pointer_move":
+                            event.movement_x, event.movement_y = report.across, report.down
+                    self._call(word, thing, event)
+                if way.stopped or word == "on_pointer_move" and (thing, None if index else hit.instance) in self._hiding:
+                    return reached
+        return reached
 
     def _event(self, made: type[Any], word: str, thing: Any, target: Any, met: Intersection | None, report: _Report, way: _Way) -> Any:
         where = {} if met is None else {
@@ -381,6 +430,7 @@ class Delivery:
         for button, things in self._pressed.items():
             self._pressed[button] = _standing(things)
         self._over = {over: path for over, path in self._over.items() if _stand(path)}
+        self._hiding &= self._over.keys()
         if self._kept and not _stand(self._kept):
             self.let_go()
         self._look()

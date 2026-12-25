@@ -9,9 +9,9 @@ import sigil
 from sigil import sketch, use_frame
 from sigil.elements import box, measuring, rule, text
 from sigil.events import KeyEvent, PointerEvent, WheelEvent
-from sigil.signals import each, signal, when
+from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
-from sigil.world import camera, cuboid, group, instances, scene
+from sigil.world import camera, cuboid, group, instances, material, scene
 
 WORDS = ("on_click", "on_pointer_down", "on_pointer_up")
 COMES = ("on_pointer_enter", "on_pointer_leave")
@@ -344,7 +344,7 @@ def test_what_is_come_over_hears_once_while_the_pointer_stays_and_once_when_it_l
         for x in (30, 31, 32):
             page.pointer(x, 30)
             page.advance()
-        assert heard.taken() == ["outer pointer_enter", "middle pointer_enter", "inner pointer_enter"]
+        assert heard.taken() == ["inner pointer_enter", "middle pointer_enter", "outer pointer_enter"]
         page.pointer(75, 75)
         page.advance()
         assert heard.taken() == ["inner pointer_leave"]
@@ -368,13 +368,91 @@ def test_leaving_is_told_before_coming_and_before_the_move_so_a_chosen_row_is_ne
         assert heard == ["a a", "b b", "a a"]
 
 
-def test_a_stop_ends_neither_a_coming_nor_a_leaving(heard):
-    with showing(lambda: nested(heard, *COMES, stops=COMES)) as page:
-        page.pointer(30, 30)
+def test_one_that_ends_its_coming_is_the_last_that_is_come_over_and_its_leaving_ends_nothing(heard):
+    with showing(lambda: nested(heard, *COMES, "on_pointer_move", stops=COMES)) as page:
+        for x in (30, 31):
+            page.pointer(x, 30)
+            page.advance()
+        assert heard.taken() == ["inner pointer_enter", "middle pointer_enter", "inner pointer_move", "middle pointer_move",
+                                 "inner pointer_move", "middle pointer_move"]
+        # Beside both, the outer one is all there is.
+        page.pointer(85, 85)
         page.advance()
-        page.pointer(300, 30)
+        assert heard == ["inner pointer_leave", "middle pointer_leave", "outer pointer_enter", "outer pointer_move"]
+
+
+def test_of_two_cubes_in_a_line_of_sight_the_near_one_alone_is_pink_where_it_ends_its_coming(heard):
+    def cube(name, x, z, stops=()):
+        pink = signal(False)
+
+        def come(event):
+            if stops:
+                event.stop_propagation()
+            pink.set(True)
+
+        return cuboid(1, 1, 1, position=(x, 0, z), key=name, material=material(computed(lambda: "pink" if pink() else "orange")),
+                      on_pointer_enter=come, on_pointer_leave=lambda: pink.set(False))
+
+    def pinks(page):
+        return [each.key for each in page.find_all(selector="cuboid") if each.material.color() == "pink"]
+
+    for stops, both in (((), ["far", "near"]), (("on_pointer_enter",), ["near"])):
+        with showing(lambda: space(cube("far", 0, -3), cube("near", 0, 0, stops))) as page:
+            page.pointer(100, 100)
+            page.advance()
+            assert pinks(page) == both
+            page.find(key="near").position.x = 3
+            page.advance(2)
+            assert pinks(page) == ["far"]
+            # It comes before the other again, which is left then.
+            page.find(key="near").position.x = 0
+            page.advance(2)
+            assert pinks(page) == both
+
+
+def test_what_is_hidden_is_left_before_the_handler_that_hides_it_goes_on():
+    chosen = signal(None)
+
+    def row(name, left):
+        def come(event):
+            event.stop_propagation()
+            chosen.set(name)
+
+        return place(left, 0, 60, 50, key=name, on_pointer_enter=come, on_pointer_leave=lambda: chosen.set(None))
+
+    with showing(lambda: row("behind", 0), lambda: row("front", 40)) as page:
+        for x, name in ((20, "behind"), (50, "front"), (20, "behind"), (50, "front"), (200, None)):
+            page.pointer(x, 20)
+            page.advance()
+            assert chosen() == name
+
+
+def test_a_button_behind_a_dialog_that_ends_what_it_hears_looks_as_if_nothing_were_over_it(heard):
+    words = (*COMES, *WORDS)
+    with mount(lambda: box(place(0, 0, 50, 50, key="button", classes="cap", **heard.by("button", *words)),
+                           place(0, 0, 90, 90, place(10, 10, 20, 20, key="inner", classes="cap"), key="dialog", classes="cap",
+                                 **heard.by("dialog", *words, stops=words)),
+                           width=400, height=200, stylesheet=SHEET), size=(400, 200)) as page:
+        page.pointer(20, 20)
         page.advance()
-        assert len(heard) == 6
+        assert looks(page, "button", "dialog", "inner") == ["#101010", "#e4002b", "#e4002b"]
+        page.pointer(20, 20, True)
+        page.advance()
+        assert looks(page, "button", "dialog", "inner") == ["#101010", "#ffffff", "#ffffff"]
+        assert heard == ["dialog pointer_enter", "dialog pointer_down"]
+
+
+def test_active_holds_for_exactly_the_things_a_press_came_to(heard):
+    with mount(lambda: box(place(0, 0, 90, 90, place(0, 0, 50, 50, key="button", classes="cap",
+                                                     on_pointer_down=lambda event: event.stop_propagation()),
+                                 key="card", classes="cap", **heard.by("card", *WORDS)),
+                           width=400, height=200, stylesheet=SHEET), size=(400, 200)) as page:
+        page.pointer(20, 20, True)
+        page.advance()
+        assert heard == [] and looks(page, "button", "card") == ["#ffffff", "#e4002b"]
+        page.pointer(20, 20, False)
+        page.advance()
+        assert heard == ["card pointer_up", "card click"] and looks(page, "button", "card") == ["#e4002b"] * 2
 
 
 def test_a_thing_moved_under_a_resting_pointer_hears_one_coming(heard):

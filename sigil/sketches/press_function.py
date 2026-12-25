@@ -89,30 +89,33 @@ def press():
     over = None                                                     # the cube the point is over, while it stands for the pointer
     turns = 0
 
-    def go_over(body: Body | None):
-        nonlocal over
+    def met_at(x: float, y: float):
+        """Where a cube is met at a point of the page. The floor behind them is answered too, though the pointer passes over it."""
+        return next((met for met in space.raycast(x, y) if met.body in (left, right)), None)
+
+    @use_frame
+    def follow(frame: Frame):
+        nonlocal over, turns
+        turn, turns = turns, int((frame.time + 3) // 6)
+        if frame.pointer.inside:
+            x, y = frame.pointer.x, frame.pointer.y
+            point.set(marks.to_local(x, y))
+            met = met_at(x, y)
+            # The point is gone from its cube, which hears of the pointer now where that is over it.
+            if over is not None and (met is None or met.body is not over):
+                over.on_pointer_leave()
+            over = None
+            return
+        point.set(wander(frame.time))
+        x, y = marks.to_global(*point())
+        met = met_at(x, y)
+        body = met.body if met else None
         if body is not over:
             if over is not None:
                 over.on_pointer_leave()
             if body is not None:
                 body.on_pointer_enter()
             over = body
-
-    # The page hears first that the pointer is there, so the point has left its cube before that hears of the pointer.
-    whole.on_pointer_enter = lambda: go_over(None)
-
-    @use_frame
-    def follow(frame: Frame):
-        nonlocal turns
-        turn, turns = turns, int((frame.time + 3) // 6)
-        if frame.pointer.inside:
-            point.set(marks.to_local(frame.pointer.x, frame.pointer.y))
-            return
-        point.set(wander(frame.time))
-        x, y = marks.to_global(*point())
-        # The floor is behind them, and is answered though the pointer passes over it.
-        met = next((each for each in space.raycast(x, y) if each.body in (left, right)), None)
-        go_over(met.body if met else None)
         way = [met.body, pair, space, whole] if met else [space, whole]
         for word in ("pointer_move", "click") if turns > turn else ("pointer_move",):
             for thing in way:

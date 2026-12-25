@@ -569,8 +569,13 @@ def page() -> Element:
   when the pointer comes over it or over anything in it, `on_pointer_leave` when it is over
   neither. What the pointer leaves is told first, then what it comes over, then
   the move, so `on_pointer_leave=lambda: chosen.set(None)` beside
-  `on_pointer_enter=lambda: chosen.set(row)` never leaves the next row unchosen. Ending an
-  event ends nothing of these.
+  `on_pointer_enter=lambda: chosen.set(row)` never leaves the next row unchosen. Each time the
+  nearest is told first.
+- **To have the nearest alone be lit**, end its coming: `event.stop_propagation()` in the
+  handler of `on_pointer_enter` keeps the pointer from whatever would come after the thing,
+  what holds it and what lies further back, for as long as it is over the thing. Those
+  hear no coming and no move, and one that was come over is told in that very
+  call that it is left, so end the event first and write the signal after.
 - **No thing has the keyboard to itself**, so each that has `on_key_down` hears
   every key, once when it goes down however long it is held.
 
@@ -673,7 +678,9 @@ def page() -> Element:
 They hold for exactly the things that would hear the coming of the pointer and the
 press, so what is lit and what answers are never two things. That is wider than the web's
 `:hover` where things lie over each other: there the front one alone has it with what
-holds it, and here what is behind has it too. Ending an event ends no `:hover`.
+holds it, and here what is behind has it too. Where a handler ends the coming, or the press,
+what would have come after it has no `:hover`, or no `:active`, so a dialog that is to hide what is under
+it ends both.
 
 **`pointer_events="none"` has the pointer pass over a thing** and all in it, as if it
 were not there, so what is behind it is met: a grain laid over a page, a label over a
