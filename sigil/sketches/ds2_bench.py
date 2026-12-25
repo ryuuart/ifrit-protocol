@@ -15,7 +15,8 @@ it all folds away.
 
 Beside this file, `bench.json` holds every word and number of the sheet, the
 board as a grid of sockets with the traces that join them, and the beats of
-the hand, each as when it begins, is there, begins to go and is gone.
+the hand, each as when it begins, is there, begins to go and is gone. `resting` is
+where the cursor waits between them.
 
 EDIT THESE FIRST
   bench.json: `grid` is the board, a node or an `o` to each cell; `selected` is the socket the hand goes to.
@@ -29,7 +30,7 @@ from pathlib import Path as File
 
 import numpy as np
 
-from sigil import Gradient, Graphics, Path, filters, motion, shapes, sketch, use_time
+from sigil import Gradient, Graphics, Path, filters, motion, paths, shapes, sketch, use_time
 from sigil.color import mix, with_alpha
 from sigil.compositor import shader, stack
 from sigil.elements import Shadow, Stroke, Tree, box, canvas, image, linear_gradient, radial_gradient, row, rule, text
@@ -40,7 +41,10 @@ BENCH = json.loads((File(__file__).with_suffix("") / "bench.json").read_text(enc
 WIDTH, HEIGHT = 1200, 800
 PANEL = 120, 28, 960, 530                       # the sheet in the room; what is on it is counted from its corner
 LENS = 600, 694
-VANISHING, HORIZON = (600, 470), 610            # where the room runs to, and where its floor meets the far wall
+VANISHING = 600, 470                            # where the room runs to
+WALL, CEILING, GROUND = 430, 420, 140           # the far wall about that: half its width, and how far up and down
+HORIZON = VANISHING[1] + GROUND                 # where the floor meets the far wall
+FOOT, SPREAD = PANEL[1] + PANEL[3], 465         # the foot of the sheet, and half the width of the throw there
 LOOP = 12
 FRINGE, ROW, SLIP = 1.2, 3, 14
 
@@ -68,14 +72,15 @@ STYLESHEET = [
     rule("*", white_space="nowrap"),
     rule(".layer", position="absolute", inset=0),
     rule(".capitals", font_family=CAPITALS, font_weight=700, color=light(0.95)),
-    rule(".title", font_size=46, letter_spacing=12, color=WHITE),
-    rule(".tag", font_size=16, letter_spacing=3),
-    rule(".label", font_size=18, letter_spacing=2.6),
-    rule(".kind", font_size=13, letter_spacing=1.8),
-    rule(".value", font_size=20, letter_spacing=1.2, color=WHITE),
-    rule(".numeral", font_size=38, letter_spacing=2, color=WHITE),
-    rule(".caption", font_family=NARROW, font_weight=600, font_size=12, letter_spacing=2.4, color=light(0.7)),
-    rule(".hint", font_size=13, letter_spacing=2, color=light(0.85)),
+    rule(".title", font_size=42, letter_spacing=11, color=WHITE),
+    rule(".tag", font_size=15, letter_spacing=3),
+    rule(".label", font_size=17, letter_spacing=2.6),
+    rule(".kind", font_size=12, letter_spacing=1.8),
+    rule(".value", font_size=19, letter_spacing=1.2, color=WHITE),
+    rule(".numeral", font_size=36, letter_spacing=2, color=WHITE),
+    rule(".caption, .hint", font_family=NARROW, font_weight=600),
+    rule(".caption", font_size=11, letter_spacing=2.6, color=light(0.7)),
+    rule(".hint", font_size=12, letter_spacing=2.2, color=light(0.85)),
     rule(".spread", align_items="center", justify_content="space-between"),
 ]
 
@@ -125,13 +130,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 # The light between the lens and the sheet: shafts that wander slowly, through haze that rises.
 THROW = NOISE + """
-const LIGHT = vec3<f32>(0.525, 0.851, 0.949);
-
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let at = uv * frame.resolution / frame.pixel_ratio;
     let away = at - params.lens;
-    let up = -away.y / (params.lens.y - 558.0);
-    let share = away.x / max(mix(7.0, 465.0, up), 1.0);
+    let up = -away.y / (params.lens.y - params.foot);
+    let share = away.x / max(mix(7.0, params.spread, up), 1.0);
     let inside = (1.0 - smoothstep(0.86, 1.03, abs(share))) * smoothstep(-0.02, 0.02, up);
     let shafts = 0.35 + 0.95 * noise(vec2<f32>(share * 13.0, frame.time * 0.22))
                       * noise(vec2<f32>(share * 41.0 + 7.0, frame.time * 0.5));
@@ -142,30 +145,28 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let heart = 1.1 * exp(-round * round / 60.0) + 0.42 * exp(-round / 17.0) + 0.10 * exp(-round / 80.0);
     let streak = 0.5 * exp(-abs(away.y) / 1.3) * exp(-abs(away.x) / 92.0);
     let lit = inside * shafts * haze * falloff + heart + streak;
-    let color = mix(LIGHT, vec3<f32>(0.93, 0.99, 1.0), clamp(lit * 0.9, 0.0, 1.0)) * lit;
+    let color = mix(params.light.rgb, vec3<f32>(0.93, 0.99, 1.0), clamp(lit * 0.9, 0.0, 1.0)) * lit;
     return vec4<f32>(min(color, vec3<f32>(1.0)), min(lit, 1.0));
 }
 """
 
 # The wet plates of the floor, each as smooth as chance has it, with the sheet upside down in them.
 FLOOR = NOISE + """
-const LIGHT = vec3<f32>(0.525, 0.851, 0.949);
-
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let size = frame.resolution / frame.pixel_ratio;
     let at = uv * size;
     let down = at.y - params.horizon;
-    let depth = 140.0 / (at.y - params.vanishing.y);
-    if down < 0.0 || abs(at.x - params.vanishing.x) * depth > 430.0 { return vec4<f32>(0.0); }
+    let depth = (params.horizon - params.vanishing.y) / (at.y - params.vanishing.y);
+    if down < 0.0 || abs(at.x - params.vanishing.x) * depth > params.wall { return vec4<f32>(0.0); }
     let ground = vec2<f32>((at.x - params.vanishing.x) * depth / 80.0, 9.0 * depth);
     let gloss = 0.45 + 0.75 * chance(floor(ground + 0.5));
     let ripple = 8.0 * (noise(ground * vec2<f32>(0.7, 5.0)) - 0.5);
     let source = vec2<f32>(params.vanishing.x + (at.x - params.vanishing.x) * (0.55 + 0.45 * depth) + ripple,
-                           556.0 - 2.1 * down);
+                           params.foot - 2.1 * down);
     let mirrored = sample(input0, source / size).rgb * gloss * 1.5 * exp(-down / 85.0);
-    let across = (at.x - params.vanishing.x) / 430.0;
+    let across = (at.x - params.vanishing.x) / params.wall;
     let pool = 0.17 * exp(-across * across - down * down / 5200.0) * (0.7 + 0.3 * gloss);
-    let color = mirrored + LIGHT * pool;
+    let color = mirrored + params.light.rgb * pool;
     return vec4<f32>(color, max(color.r, max(color.g, color.b)));
 }
 """
@@ -186,7 +187,7 @@ def bracketed(left, top, width, height, arm, weight, color, *shown, **declared):
 def bay(depth):
     """A section across the room, `depth` times the size of the far wall."""
     x, y = VANISHING
-    left, right, top, bottom = x - 430 * depth, x + 430 * depth, y - 420 * depth, y + 140 * depth
+    left, right, top, bottom = x - WALL * depth, x + WALL * depth, y - CEILING * depth, y + GROUND * depth
     cut = 74 * depth
     return Path.polygon([(left, top + cut), (left + cut, top), (right - cut, top), (right, top + cut),
                          (right, bottom), (left, bottom)])
@@ -214,7 +215,7 @@ def room(pen: Graphics):
         for side in (-1, 1):                                    # pipes along the walls
             for height, weight in ((-300, 15), (-262, 8), (-60, 11), (20, 20), (62, 7)):
                 near, far = 1.8, 1.0
-                ends = x + side * 426 * far, y + height * far, x + side * 426 * near, y + height * near
+                ends = x + side * (WALL - 4) * far, y + height * far, x + side * (WALL - 4) * near, y + height * near
                 pen.stroke([(light(0.10), weight * 0.22), ("#101e26", weight * 0.7), ("#02060a", weight * 1.2)])
                 pen.line(*ends)
         pen.no_stroke()
@@ -229,7 +230,7 @@ def room(pen: Graphics):
 def floor(pen: Graphics):
     """The seams of the plates, and the edge where the floor meets the far wall."""
     x, y = VANISHING
-    foot = Path.polygon([(x - 430, HORIZON), (x + 430, HORIZON), (x + 1100, HEIGHT + 28), (x - 1100, HEIGHT + 28)])
+    foot = Path.polygon([(x - WALL, HORIZON), (x + WALL, HORIZON), (x + 1100, HEIGHT + 28), (x - 1100, HEIGHT + 28)])
     pen.no_stroke()
     pen.fill(Gradient.linear(0, HORIZON, 0, HEIGHT, [("#0a151b", 0), ("#060d12", 0.4), ("#020406", 1)]))
     pen.path(foot)
@@ -238,10 +239,10 @@ def floor(pen: Graphics):
         for plate in np.arange(-6, 6) + 0.5:
             pen.line(x + 80 * plate, HORIZON, x + 80 * plate * 2.4, HEIGHT + 6)
         for step in np.arange(8.5, 3, -1):
-            pen.line(0, y + 9 * 140 / step, WIDTH, y + 9 * 140 / step)
-    pen.stroke(Gradient.linear(170, 0, 1030, 0, [(light(0), 0), (light(0.3), 0.5), (light(0), 1)]))
+            pen.line(0, y + 9 * GROUND / step, WIDTH, y + 9 * GROUND / step)
+    pen.stroke(Gradient.linear(x - WALL, 0, x + WALL, 0, [(light(0), 0), (light(0.3), 0.5), (light(0), 1)]))
     pen.stroke_width(1.5)
-    pen.line(170, HORIZON, 1030, HORIZON)
+    pen.line(x - WALL, HORIZON, x + WALL, HORIZON)
 
 
 def bench(pen: Graphics):
@@ -292,7 +293,7 @@ def draw_motes(pen: Graphics, time):
     chance = np.random.default_rng(11).uniform(size=(170, 5))
     high = (chance[:, 1] + time * (0.02 + 0.05 * chance[:, 2])) % 1 * 210
     across = (chance[:, 0] - 0.5) * 1000 + 14 * np.sin(time * (0.3 + chance[:, 3]) + 40 * chance[:, 4])
-    spread = 7 + 458 * high / (LENS[1] - 558)
+    spread = 7 + (SPREAD - 7) * high / (LENS[1] - FOOT)
     lit = np.clip(1.15 - np.abs(across) / spread, 0, 0.35) / 0.35 * np.clip(1.6 - high / 130, 0, 1)
     lit = lit * (0.3 + 0.7 * chance[:, 4]) * (0.6 + 0.4 * np.sin(time * 2 + 50 * chance[:, 3]))
     pen.no_stroke()
@@ -317,17 +318,17 @@ SELECTED = cell(*BENCH["board"]["selected"])
 
 
 def sheet(pen: Graphics):
-    """A faint body of light, a rim that burns, the line within it and its rulers."""
+    """A faint body of light, a rim that burns, the line within it and the dotted echo of that."""
     pen.no_stroke()
     pen.fill(Gradient.radial(480, 220, 620, [(light(0.17), 0), (light(0.10), 0.6), (light(0.06), 1)]))
     pen.path(SHEET)
     pen.no_fill()
     pen.stroke(light(0.45))
     pen.path(CONTOUR)
-    for x, inward in ((14, 1), (946, -1)):
-        for tick in range(41):
-            pen.stroke(light(0.5 if tick % 5 == 0 else 0.25))
-            pen.line(x, 70 + 10 * tick, x + inward * (7 if tick % 5 == 0 else 3), 70 + 10 * tick)
+    pen.stroke(light(0.42))
+    pen.stroke_dasharray((2, 6))
+    pen.path(paths.offset(CONTOUR, -6))
+    pen.stroke_dasharray(None)
     pen.stroke(Gradient.linear(30, 0, 930, 0, [(light(0.1), 0), (light(0.6), 0.5), (light(0.1), 1)]))
     pen.line(30, 80, 930, 80)
     pen.stroke(light(0.32))
@@ -358,7 +359,6 @@ def circuit(pen: Graphics):
     for x, y, name in CELLS:
         if name == "o":
             pen.path(shapes.xywh(x - 9, y - 9, 18, 18, corner_radius=5, corner_shape="bevel"))
-            pen.path(shapes.xywh(x - 3, y - 3, 6, 6, corner_radius=2, corner_shape="bevel"))
     x, y = cell(0, 1)
     pen.no_fill()
     pen.polygon([(x - 48, y - 20), (x - 62, y - 20), (x - 62, y + 20), (x - 48, y + 20)], closed=False)
@@ -378,7 +378,7 @@ def node(x, y, name):
         at(x - 12, y - 12, 24, 24, border_radius=6, corner_shape="bevel", border=(1.8, "solid", rim),
            background=radial_gradient(rim, (heart, 0.42), mix(heart, "black", 0.5), at="38% 30%"),
            box_shadow=Shadow(0, 0, 12, color=with_alpha(heart, 0.8))),
-        text(name, classes="capitals kind", color=rim, position="absolute", left=x + 25, top=y - 28),
+        text(name, classes="capitals kind", color=rim, position="absolute", left=x + 22, top=y - 31),
     ]
 
 
@@ -416,31 +416,31 @@ def pip(index, statistic, preview):
 
 
 def table(preview):
-    """What the weapon does: each statistic with its marker, its load and its value, ruled between."""
-    columns = dict(display="grid", grid_template_columns="118px 38px 1fr 90px", align_items="center")
+    """What the weapon does: each statistic with its marker, its load and its value, under one rule."""
+    columns = dict(display="grid", grid_template_columns="118px 70px 1fr auto", align_items="center")
     return bracketed(
-        30, 292, 520, 180, 18, 1.4, light(0.75),
+        30, 286, 520, 170, 18, 1.4, light(0.7),
         box(text("SPECIFICATION", text_align="right"), box(), text("NANOCIRCUIT LOAD"),
-            text("VALUE", text_align="right"), classes="caption", height=30, **columns),
+            text("VALUE", text_align="right"), classes="caption", height=31, margin_bottom=5,
+            border_bottom=(1, "solid", light(0.3)), **columns),
         (box(text(statistic["label"], classes="capitals label", text_align="right"),
-             box(width=8, height=8, border_radius=2, corner_shape="bevel", justify_self="center",
-                 background=KINDS[statistic["kind"]][0]),
+             box(width=8, height=8, border_radius=4, margin_left=14, background=KINDS[statistic["kind"]][1]),
              row((pip(index, statistic, preview) for index in range(statistic["total"])), gap=4),
-             row(text(statistic["value"], classes="capitals value"), text("PTS", classes="caption"), gap=5,
+             row(text(statistic["value"], classes="capitals value"), text("PTS", classes="caption"), gap=4,
                  align_items="baseline", justify_self="end"),
-             height=34, border_top=(1, "solid", light(0.2)), **columns) for statistic in BENCH["statistics"]),
-        padding="4px 10px 0")
+             height=31, **columns) for statistic in BENCH["statistics"]),
+        padding="0 10px")
 
 
-def rest():
+def rest(shown):
     """Where the card will unfold, marked out while it is shut."""
 
     def lattice(pen):
         pen.stroke(light(0.3))
-        x, y = np.meshgrid(np.arange(26, 350, 24), np.arange(28, 170, 20))
+        x, y = np.meshgrid(np.arange(26, 360, 24), np.arange(26, 180, 20))
         pen.lines(np.column_stack([x.ravel() - 1.5, y.ravel(), x.ravel() + 1.5, y.ravel()]))
 
-    return bracketed(566, 292, 368, 180, 10, 1.2, light(0.4), canvas(lattice, classes="layer"))
+    return bracketed(562, 286, 380, 192, 10, 1.2, light(0.4), canvas(lattice, classes="layer"), opacity=shown)
 
 
 def suit(time):
@@ -495,11 +495,13 @@ def bracket(time):
 
 def cursor(time):
     """A pointer that crosses from where the hand rested to the socket and back, never quite still."""
+    (left, top), (x, y) = BENCH["resting"], SELECTED
+
     def axis(start, end, seed):
         place = beat(time, "cursor", start, end)
         return computed(lambda: place() + motion.noise(time(), -1.5, 1.5, frequency=5, seed=seed))
     return at(0, 0, 18, 18, border_shape=POINTER, background=WHITE, filter=f"drop-shadow(0 0 3px {LIGHT})",
-              translate_x=axis(80, SELECTED[0] + 3, "x"), translate_y=axis(226, SELECTED[1] + 4, "y"))
+              translate_x=axis(left, x + 8, "x"), translate_y=axis(top, y + 8, "y"))
 
 
 def scan(time):
@@ -514,18 +516,18 @@ def card(time):
     offer = BENCH["offer"]
     drawn = beat(time, "draw", easing="quad-in-out")
     return at(
-        570, 296, 360, 172,
-        bracketed(-6, -6, 372, 184, 20, 2, WHITE),
+        570, 294, 364, 176,
+        bracketed(-8, -8, 380, 192, 20, 1.8, white(0.9)),
         row(text(offer["node"], classes="capitals tag"),
             text(offer["raise"], classes="capitals label", color=KINDS[offer["kind"]][1]),
-            classes="spread", height=32, border_bottom=(1, "solid", light(0.4))),
-        at(0, 31, 360, 108, border_shape=shapes.contain(SCHEMATIC, view_box=(0, 0, 360, 108)), stroke_end=drawn,
+            classes="spread", height=37, padding_top=4, border_bottom=(1, "solid", light(0.35))),
+        at(2, 36, 360, 108, border_shape=shapes.contain(SCHEMATIC, view_box=(0, 0, 360, 108)), stroke_end=drawn,
            stroke=[Stroke(WHITE, 1.3), Stroke(light(0.28), 4.5)]),
         row((row(text(term, classes="caption"), text(words, classes="capitals label"), gap=10, align_items="baseline")
              for term, words in offer["terms"]),
-            classes="spread", position="absolute", inset="auto 16px 5px", height=26),
+            classes="spread", position="absolute", inset="auto 16px 4px", height=24),
         padding="0 16px", border_radius=10, corner_shape="bevel", border=(1.3, "solid", light(0.75)),
-        background=linear_gradient("#17323d", "#0c1e27"),
+        background=linear_gradient(light(0.16), light(0.07)),
         opacity=beat(time, "widen"), scale_x=beat(time, "widen", 0.02), scale_y=beat(time, "open", 0.02))
 
 
@@ -545,20 +547,21 @@ def ds2_bench():
         (spark(trace, index, time) for index, trace in enumerate(TRACES)),
         bracketed(*np.subtract(cell(0, 1), (76, 38)), 64, 76, 12, 1.5, light(0.8)),
         (node(*place) for place in CELLS if place[-1] in KINDS),
-        header(), table(preview), rest(), suit(time),
+        header(), table(preview), rest(beat(time, "widen", 1, 0)), suit(time),
         at(x - 6, y - 6, 12, 12, border_radius=3, corner_shape="bevel", background=WHITE,
            opacity=computed(lambda: motion.sine(time(), 0.15, 1, period=1.4))),
         bracket(time), card(time), cursor(time)))
     hologram = shader(PROJECTION, thrown, stack(thrown).blurred(3), stack(thrown).blurred(13),
                       fringe=FRINGE, row=ROW, slip=SLIP)
-    mirrored = shader(FLOOR, filters.blur(thrown, (5, 16)), vanishing=VANISHING, horizon=HORIZON)
+    mirrored = shader(FLOOR, filters.blur(thrown, (5, 16)), light=LIGHT, foot=FOOT,
+                      vanishing=VANISHING, horizon=HORIZON, wall=WALL)
 
     lights = dict(classes="layer", mix_blend_mode="plus-lighter", opacity=supply)
     return box(
         canvas(room, classes="layer"), canvas(floor, classes="layer"),
         image(mirrored, **lights),
         canvas(bench, classes="layer"),
-        image(shader(THROW, lens=LENS), **lights),
+        image(shader(THROW, light=LIGHT, lens=LENS, foot=FOOT, spread=SPREAD), **lights),
         canvas(lambda pen: draw_motes(pen, time()), **lights),
         image(hologram, **lights),
         background=VOID, stylesheet=STYLESHEET)

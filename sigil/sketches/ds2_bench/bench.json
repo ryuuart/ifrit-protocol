@@ -6,7 +6,7 @@
   "hints": ["[ENTER]  INSTALL", "[ESC]  EXIT"],
 
   "board": {
-    "origin": [196, 118], "pitch": [98, 46],
+    "origin": [210, 118], "pitch": [98, 46],
     "grid": [
       ". o   DMG .   CAP . .   DMG",
       "o o   CAP o   o   o o   o",
@@ -58,6 +58,7 @@
 
   "rig": { "segments": 10, "healthy": 7, "stasis": [0.35, 1.0] },
 
+  "resting": [72, 167],
   "choreography": {
     "cursor":   [0.20, 1.00, 10.90, 11.70],
     "brackets": [0.85, 1.15, 10.30, 10.60],
