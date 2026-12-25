@@ -156,7 +156,8 @@ class Drawing:
         # which some of that may be another since.
         self._runs: dict[object, Run] = {}
         self._told: dict[object, None] = {}
-        # The elements on their way out whose function was followed. What each drew last stands, whatever it read is now.
+        # The elements on their way out whose function is followed. What each drew last stands, whatever it read is now,
+        # and of one that was not drawn yet nothing is.
         self._resting: set = set()
         # Whether the last paint found nothing to draw, so that one before which nothing is noted finds the same.
         self._still = False
@@ -219,7 +220,7 @@ class Drawing:
 
     def rest(self, placed) -> None:
         """An element is on its way out: what a followed function drew for it stands, and the function is not run."""
-        if placed in self._runs:
+        if self._is_followed(placed):
             self._unfollow(placed)
             self._resting.add(placed)
             self.mark(placed, 0)
@@ -504,6 +505,10 @@ class Drawing:
                     if not self._is_followed(placed):
                         owners.run(owners.DRAWING, painting.content, graphics, placed)
                         volatile = kind.__class__ not in _STEADY and bool(kind.volatile(placed))
+                    elif kept and placed in self._resting:
+                        # Asked for because it was never drawn, as one that was transparent until now. What the function
+                        # reads may be gone.
+                        pass
                     elif kept:
                         self._follow(placed, partial(owners.run, owners.DRAWING, painting.content, graphics, placed))
                     else:

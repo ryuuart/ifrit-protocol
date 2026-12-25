@@ -16,7 +16,7 @@ made.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from functools import partial
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
@@ -233,7 +233,9 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
     """Brings the rows of every list that may have changed up to it, those of the outermost component first.
 
     ``made`` is called after each round, and once more round it goes while
-    a list has changed since. A list on its way out waits until it is back. One
+    a list has changed since. A list on its way out waits until it is back, and
+    is brought up in the round the row it is in comes back in, before anything
+    that row shows is worked out again. One
     that is refused, or whose component raises, keeps the rows it had that
     are still listed, and does not keep the others from theirs: what it raised is
     raised at the end, before what ``made`` did, and it is read again once it
@@ -241,11 +243,10 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
     """
     problems: list[Exception] = []
     for _ in range(MOST):
-        told = _told(work)
-        if not told:
+        if not _told(work):
             break
-        for rows in told:
-            # One before it may have ended it, or have it rest.
+        for rows in _outermost_first(work.told):
+            # One before it may have ended it, have it rest or have it back.
             if rows in work.told and not rows.owner.rests():
                 try:
                     rows.bring_up()
@@ -275,7 +276,11 @@ def _told(work: owners.Work) -> list[Rows]:
     """The lists that are to be brought up now, each after those it is in a row of."""
     if not work.told:
         return []
-    return sorted((rows for rows in work.told if not rows.owner.rests()), key=lambda rows: rows.owner.depth)
+    return _outermost_first(rows for rows in work.told if not rows.owner.rests())
+
+
+def _outermost_first(some: Iterable[Rows]) -> list[Rows]:
+    return sorted(some, key=lambda rows: rows.owner.depth)
 
 
 def let_go(work: owners.Work) -> None:

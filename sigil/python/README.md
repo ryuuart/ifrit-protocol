@@ -300,7 +300,8 @@ def watches():
   are not made up for. Once all of it has gone, what it gave to `on_cleanup` is
   called, that of the lists within it first.
 - **What a row reads is there.** `flights()[number]` in a row of `each(flights,
-  flight)` is never worked out for a number that is not in `flights` any more.
+  flight)` is never worked out for a number that is not in `flights` any more, and
+  so it is with a list inside a row, one that comes back while it leaves too.
 - **A row may bring others about,** by writing the list itself or by holding one.
   They are made in the same frame, and where that has not come to an end after a
   hundred rounds it is an error that names the component.

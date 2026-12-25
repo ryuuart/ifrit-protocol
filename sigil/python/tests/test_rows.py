@@ -327,6 +327,80 @@ def test_what_a_list_and_a_condition_inside_a_row_read_is_not_worked_out_once_th
     assert session.context.tree.find("four")
 
 
+def test_a_row_that_comes_back_without_an_item_of_the_list_in_it_asks_nothing_for_that_item():
+    crews, asked = signal({"Vega": {"Ann": 1, "Bo": 2}}), []
+
+    def ship(name):
+        def member(who):
+            def look():
+                asked.append(who)
+                return crews()[name][who]
+            use_frame(lambda frame: look())
+            return box(text(computed(lambda: str(look()))), canvas(lambda pen: pen.circle(look(), 2, 1), height=5), key=who)
+        return box(each(computed(lambda: [*crews()[name]]), member), **LEAVING)
+
+    session = listed(crews, ship)
+    session.frame(0.0)
+    crews.set({})
+    session.frame(0.1)
+    asked.clear()
+    crews.set({"Vega": {"Ann": 5}})
+    session.frame(0.2)
+    assert set(asked) == {"Ann"} and session.context.tree.find("Ann") and not session.context.tree.find("Bo")
+
+
+def test_a_drawing_that_was_never_shown_is_not_run_for_a_row_on_its_way_out():
+    names, drawn = signal(["a"]), []
+
+    def component(name):
+        return box(canvas(lambda pen: drawn.append(name), height=5), opacity=0, transition="opacity 1s linear",
+                   ending_style={"opacity": 1})
+
+    session = listed(names, component)
+    session.frame(0.0)
+    assert drawn == []
+    names.set([])
+    play(session, range(1, 4))
+    assert session.context.tree.root.children[0].children and drawn == []
+    names.set(["a"])
+    session.frame(0.4)
+    assert drawn == ["a"]
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_what_the_rows_of_nested_lists_read_is_there_after_any_history(seed):
+    # Every reading asserts that what it is of is listed.
+    chance, data, shown = random.Random(seed), signal({"a": [1]}), {}
+
+    def outer(name):
+        def inner(number):
+            def look():
+                assert number in data()[name]
+                return len(data()[name])
+            use_frame(lambda frame: look())
+            shown[name, number] = box(canvas(lambda pen: pen.circle(look(), 2, 1), width=5, height=3),
+                                      text(computed(lambda: str(look())), font_size=4), **LEAVING)
+            on_cleanup(lambda: shown.pop((name, number), None))
+            return shown[name, number]
+        return box(each(computed(lambda: data()[name]), inner), text(computed(lambda: str(data()[name]))), **LEAVING)
+
+    session = listed(data, outer)
+    for frame in range(60):
+        if chance.random() < 0.6:
+            present = {name: [*numbers] for name, numbers in data.peek().items()}
+            for name in chance.sample("abc", 2):
+                if chance.random() < 0.4:
+                    present.pop(name, None)
+                else:
+                    present[name] = chance.sample(range(4), chance.randint(0, 3))
+            data.set(dict(chance.sample([*present.items()], len(present))))
+        session.frame(frame / 5)
+        assert {(name, number) for name, numbers in data.peek().items() for number in numbers} <= shown.keys()
+    data.set({})
+    play(session, (150, 170, 190))
+    assert not shown
+
+
 def test_a_drawing_of_a_row_on_its_way_out_stands_as_it_was():
     names, level = signal(["a"]), signal(100)
 
@@ -376,7 +450,8 @@ def test_a_list_inside_a_row_on_its_way_out_makes_no_row_until_that_is_back():
     assert told == []
     groups.set(["g"])
     session.frame(0.3)
-    assert told == [("a", 0.3, 0.1), ("made", "b"), ("b", 0.3, 0.0)]
+    # The list is as it should be before anything of the row goes on.
+    assert told == [("made", "b"), ("a", 0.3, 0.1), ("b", 0.3, 0.0)]
 
 
 def test_the_row_of_another_list_is_another_though_it_has_the_same_key():
