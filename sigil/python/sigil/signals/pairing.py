@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Sequence
 
-from ..reconcile import pair
+from sigil.reconcile import pair
 
 __all__ = ["paired"]
 

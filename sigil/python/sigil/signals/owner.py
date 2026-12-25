@@ -189,7 +189,8 @@ class Work:
     what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "failing", "warned", "shows", "begin", "stand", "trees", "observed", "cut_off", "rows")
+    __slots__ = ("turn", "calls", "told", "leaving", "failing", "warned", "shows", "begin", "stand", "trees", "observed",
+                 "cut_off", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -370,7 +371,8 @@ def line_of(error: BaseException, site: Site) -> tuple[str, int]:
     if site:
         code, offset = site[-1]
         # Each instruction has two bytes.
-        file, line = code.co_filename, next(itertools.islice(code.co_positions(), offset // 2, None), (None,))[0] or code.co_firstlineno
+        at = next(itertools.islice(code.co_positions(), offset // 2, None), None)
+        file, line = code.co_filename, at[0] if at is not None and at[0] is not None else code.co_firstlineno
     trace = error.__traceback__
     while trace is not None:
         if not trace.tb_frame.f_code.co_filename.startswith(_PACKAGE):

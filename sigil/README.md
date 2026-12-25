@@ -638,5 +638,10 @@ and drops their machinery:
   the publication.
 - Pointer and key input reach a sketch through `self.context`; nothing
   hit-tests a page or a surface in a world.
+- The marks of `sketches/rows_function.py` do not turn at the pace of the
+  turns counted beside them: it assigns `360 * turns()` to `rotate`, which
+  is an angle in radians. They were meant to have turned as often as is
+  counted. A test should assert that a mark at a whole number of turns
+  stands upright. Its still is another once that is mended.
 - Audio and capture devices are not adapted yet, and a video written of a
   sketch has no sound.

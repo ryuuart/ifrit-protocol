@@ -535,7 +535,7 @@ class Session:
         return composed
 
     def _failures(self) -> list[Failure]:
-        """What keeps rows out of the lists of a sketch that is a function, each since its component raised or its list was refused."""
+        """What keeps rows out of the lists of a function: a component that raised, or a list that was refused."""
         return self.instance.failures() if self.instance is not None and self.sketch._is_function else []
 
     def _warn_of_failures(self) -> None:

@@ -142,7 +142,8 @@ class Rows:
     keeps rows out that are listed.
     """
 
-    __slots__ = ("made", "owner", "components", "site", "failures", "_known", "_row", "_watcher", "_listed", "_left", "_children", "_stays", "__weakref__")
+    __slots__ = ("made", "owner", "components", "site", "failures", "_known", "_row", "_watcher", "_listed", "_left",
+                 "_children", "_stays", "__weakref__")
 
     def __init__(self, made: Made, known: Callable[[Any], Known],
                  row: Callable[[Any, int], tuple[Made, Callable[[], object], Signal[int] | None]],
@@ -259,7 +260,8 @@ class Rows:
 
     def _fail(self, failed: list[Failure]) -> None:
         """Takes what keeps rows out now. One that says what one of before did is that one, so that it is told once."""
-        self.failures = [next((before for before in self.failures if failure.is_again(before)), failure) for failure in failed]
+        self.failures = [next((before for before in self.failures if failure.is_again(before)), failure)
+                         for failure in failed]
         if failed:
             self.owner.work.failing[self] = None
         else:
