@@ -357,8 +357,11 @@ pub struct Material {
     pub clearcoat_normal_texture: Option<String>,
     /// The name of the texture, of numbers and not colour, that says which way
     /// the shine is drawn out at every point in its red and its green, as a
-    /// `normal_texture` says a way along the surface, and how far in its blue:
-    /// glTF's `anisotropyTexture`. The two turn and weigh the `anisotropy`.
+    /// `normal_texture` says a way along the surface, and how far in its blue.
+    /// The two turn and weigh the `anisotropy`. It is glTF's
+    /// `anisotropyTexture` but for this: each way is at twice its angle, so
+    /// that a way and its opposite, which are one, are the same texel, and what
+    /// lies between two texels is a way between theirs.
     pub anisotropy_texture: Option<String>,
     /// The name of the texture that colours the `sheen`.
     pub sheen_texture: Option<String>,

@@ -168,17 +168,43 @@ fn a_shine_is_drawn_out_as_far_and_the_way_it_is_drawn() {
         ..Material::default()
     };
     // Along the way the texture runs at the left, and toward its top at the right.
-    let anisotropy_texture = halves(&mut world, "ways", [255, 128, 255, 255], [128, 255, 255, 255], Texel::Data);
+    // Each way is at twice its angle.
+    let anisotropy_texture = halves(&mut world, "ways", [255, 128, 255, 255], [0, 127, 255, 255], Texel::Data);
     // A byte has no middle, so along one is a hair toward the other.
-    let hair = 1.0_f32 / 255.0;
+    let hair = 0.5_f32 / 255.0;
     let drawn = Material { anisotropy_texture, ..metal(0.7, 0.0) };
-    is_each_in_its_half(&mut world, 1.0, drawn.clone(), metal(0.7, hair), metal(0.7, FRAC_PI_2 - hair));
+    is_each_in_its_half(&mut world, 1.0, drawn.clone(), metal(0.7, hair), metal(0.7, FRAC_PI_2 + hair));
     // What is stated turns what is drawn.
     let turned = Material { anisotropy: Some(Anisotropy { strength: 0.7, rotation: FRAC_PI_2 }), ..drawn };
-    is_each_in_its_half(&mut world, 1.0, turned, metal(0.7, FRAC_PI_2 + hair), metal(0.7, PI - hair));
+    is_each_in_its_half(&mut world, 1.0, turned, metal(0.7, FRAC_PI_2 + hair), metal(0.7, PI + hair));
     // How far it is drawn out is in blue.
     let anisotropy_texture = halves(&mut world, "ways", [255, 128, 255, 255], [255, 128, 0, 255], Texel::Data);
     is_each_in_its_half(&mut world, 1.0, Material { anisotropy_texture, ..metal(0.7, 0.0) }, metal(0.7, hair), metal(1.0e-5, 0.0));
+}
+
+#[test]
+fn between_two_ways_that_are_nearly_one_a_shine_is_drawn_out_as_in_both() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let metal = |rotation, anisotropy_texture| Material {
+        metallic: 1.0,
+        roughness: 0.2,
+        anisotropy: Some(Anisotropy { strength: 0.7, rotation }),
+        anisotropy_texture,
+        ..Material::default()
+    };
+    // A little to either side of straight up, which one way is and its opposite.
+    let texel = |angle: f32| {
+        let part = |along: f32| ((along * 0.5 + 0.5) * 255.0).round() as u8;
+        [part((2.0 * angle).cos()), part((2.0 * angle).sin()), 255, 255]
+    };
+    let lean = 0.1;
+    let ways = [texel(FRAC_PI_2 - lean), texel(FRAC_PI_2 + lean)].concat();
+    world.set_texture("near", 2, 1, ways, Texel::Data).unwrap();
+    let drawn = world.render(&under(sheet(metal(0.0, Some("near".to_owned()))), 1.0)).unwrap();
+    let straight = world.render(&under(sheet(metal(FRAC_PI_2, None)), 1.0)).unwrap();
+    let away = apart(&drawn, &straight, SIZE / 2 - 1..SIZE / 2 + 1);
+    assert!(away <= 6, "{away} apart in the middle");
 }
 
 #[test]

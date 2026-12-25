@@ -14,6 +14,12 @@ import bevy_pbr::render::{
 };
 import package::world::lit;
 
+@if(STANDARD_MATERIAL_ANISOTROPY && VERTEX_TANGENTS)
+import bevy_pbr::render::{
+    pbr_functions::calculate_tbn_mikktspace,
+    pbr_types::STANDARD_MATERIAL_FLAGS_ANISOTROPY_TEXTURE_BIT,
+};
+
 @if(AMOUNTS || COAT_FACING)
 import package::world::layers;
 
@@ -61,6 +67,25 @@ fn turned_round(given: PbrInput, is_front: bool) -> PbrInput {
     return surface;
 }
 
+/// A surface whose shine is drawn out the way its drawing says. A drawing has
+/// each way at twice its angle, for a way and its opposite are one: what lies
+/// between two of its texels is then between their ways, and never across
+/// them. The renderer took it for the way itself, turned as is stated, which
+/// is stated twice over too.
+@if(STANDARD_MATERIAL_ANISOTROPY && VERTEX_TANGENTS)
+fn brushed(given: PbrInput, in: VertexOutput) -> PbrInput {
+    var surface = given;
+    if (surface.material.flags & STANDARD_MATERIAL_FLAGS_ANISOTROPY_TEXTURE_BIT) == 0u {
+        return surface;
+    }
+    let along = calculate_tbn_mikktspace(in.world_normal, in.world_tangent);
+    let twice = normalize(vec2(dot(surface.anisotropy_T, along[0]), dot(surface.anisotropy_T, along[1])));
+    let way = sqrt(saturate(0.5 + 0.5 * vec2(twice.x, -twice.x))) * vec2(1.0, select(-1.0, 1.0, twice.y >= 0.0));
+    surface.anisotropy_T = normalize(along * vec3(way, 0.0));
+    surface.anisotropy_B = normalize(cross(surface.world_normal, surface.anisotropy_T));
+    return surface;
+}
+
 /// The way a surface faces, or as near to it as is seen from `V`. At the edge
 /// of what is seen of a body, the way it faces between the points of its mesh
 /// is carried past what can be seen, and a surface that faced away would
@@ -93,6 +118,8 @@ fn seen_aside(V: vec3<f32>, N: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var surface = pbr_input_from_standard_material(in, is_front);
+    @if(STANDARD_MATERIAL_ANISOTROPY && VERTEX_TANGENTS)
+    surface = brushed(surface, in);
     @if(COLORED)
     surface.material.base_color *= colored::color_of(in.instance_index);
     let across = cross(dpdx(in.world_position.xyz), dpdy(in.world_position.xyz));

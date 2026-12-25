@@ -554,7 +554,11 @@ for this:
   Without them it lights nothing.
 - `pbr_anisotropy_texture` is what the shader reads the strength and the
   direction of a drawn out shine under, and the texture that says both point
-  by point, which `Material::anisotropy_texture` is.
+  by point. `Material::anisotropy_texture` has each way at twice its angle, and
+  the shader halves it (`brushed` in `world/finish.wesl`). In glTF's own form a
+  way and its opposite are two texels as far apart as can be, though they are
+  one way, and what is read between them lies across both: a line down a disc
+  that is brushed round, wherever its ways go from the one to the other.
 
 What the other layers wear is this crate's, in the added part of the material
 (`Added` in `world/finish.rs`) and read by `world/layers.wesl` before anything

@@ -6853,7 +6853,9 @@ world.render(scene(
   brushed along what is drawn, which a material takes as its
   `anisotropy_texture`: along a stroke, round a ring. An outline is looked
   for up to a `shoulder` away, so half the width of the widest stroke takes
-  in the whole of it. Where nothing is drawn the shine is not drawn out
+  in the whole of it, and the radius of a disc brushes it round to a small hub
+  in its middle, where every way meets and the shine is round. Where nothing is
+  drawn the shine is not drawn out
 - `sigil.surface.height(drawing, shoulder=)` is a drawing of heights, and
   `sigil.surface.normal(heights, depth=)` the normal map of any drawing of
   heights, a generated fill among them, which a material takes as

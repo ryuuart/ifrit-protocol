@@ -5,7 +5,7 @@ from __future__ import annotations
 from sigil import _native
 from sigil import compositor as composition
 from sigil.geometry import Transform
-from .materials import NORMALS, Material, Texture, _amounts_in, _is_maker
+from .materials import NORMALS, WAYS, Material, Texture, _amounts_in, _is_maker
 from .surroundings import Environment
 from .values import _color
 
@@ -51,7 +51,7 @@ class Wearing:
                 ("layer_texture", self._amounts(
                     "rgb", made.clearcoat_texture, made.clearcoat_roughness_texture, made.transmission_texture)),
                 ("clearcoat_normal_texture", self._read_as_numbers(made.clearcoat_normal_texture)),
-                ("anisotropy_texture", self._read_as_numbers(made.anisotropy_texture)),
+                ("anisotropy_texture", self._ways(made.anisotropy_texture)),
                 ("sheen_texture", self._drawing(made.sheen_color_texture)),
                 ("iridescence_texture", self._amounts(
                     "rg", made.iridescence_texture, made.iridescence_thickness_texture)),
@@ -120,6 +120,10 @@ class Wearing:
     def _read_as_numbers(self, texture: Texture | None) -> str | None:
         # One drawing may be a colour elsewhere in the scene, and a texture is read as one or as numbers.
         return None if texture is None else self._surface(self._source(texture), texture, "numbers of ")
+
+    def _ways(self, texture: Texture | None) -> str | None:
+        # The renderer has each way at twice its angle, in which one and its opposite are the same.
+        return None if texture is None else self._surface(composition.shader(WAYS, self._source(texture)), texture)
 
     def _normals(self, made: Material) -> str | None:
         if made.normal_texture is not None:

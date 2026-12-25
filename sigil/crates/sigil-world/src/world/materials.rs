@@ -53,7 +53,8 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
         attenuation_distance: if transmission.thickness > 0.0 { transmission.attenuation_distance } else { f32::INFINITY },
         attenuation_color: color(transmission.attenuation_color),
         anisotropy_strength: anisotropy.strength,
-        anisotropy_rotation: anisotropy.rotation,
+        // Twice where there is a drawing, which says each way at twice its angle.
+        anisotropy_rotation: anisotropy.rotation * if material.anisotropy_texture.is_some() { 2.0 } else { 1.0 },
         anisotropy_texture: texture(&material.anisotropy_texture),
         unlit: material.unlit,
         double_sided: material.double_sided,

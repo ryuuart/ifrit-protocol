@@ -7,7 +7,7 @@ import sigil
 from sigil import Graphics, fills, masks, surface
 from sigil.compositor import _signature, stack
 from sigil.painter import Painter, sources
-from sigil.world import World, camera, directional_light, material, plane, scene, texture
+from sigil.world import World, camera, directional_light, lumens, material, plane, point_light, scene, texture
 
 SIZE = 64
 
@@ -195,6 +195,26 @@ def test_a_disc_is_brushed_round_to_its_middle_by_a_shoulder_as_wide_as_it_is(ne
     turned = numpy.degrees(numpy.arctan2(pixels[..., 1] - 127.5, pixels[..., 0] - 127.5))
     apart = abs((turned - around) % 180 - 90)
     assert apart[(out > 3) & (out < 28)].max() < 10
+
+
+def test_a_disc_brushed_round_has_no_specks_in_its_middle_and_no_line_down_it_however_coarsely_it_is_drawn(needs_device):
+    wide, half = 960, 480
+    for size in (64, 160):
+        disc = Graphics(size, size)
+        disc.no_stroke()
+        disc.circle(size / 2, size / 2, size * 0.48)
+        metal = material("#cccccc", metallic=1, roughness=0.3, anisotropy=0.9,
+                         anisotropy_texture=surface.brushed(disc, shoulder=size * 0.48))
+        shown = World(wide, wide)
+        shown.render(scene(plane(2, 2, material=metal), point_light((0.25, 0.9, 2), radius=0.05, intensity=lumens(3000, 2.2)),
+                           camera((0, 0, 4), fov=0.56)))
+        seen = numpy.frombuffer(shown.image().rgba8(), numpy.uint8).reshape(wide, wide, 4)[..., 0].astype(int)
+        middle = seen[half - 16:half + 16, half - 16:half + 16]
+        assert max(abs(numpy.diff(middle, axis=axis)).max() for axis in (0, 1)) < 12, size
+        # From near the top of the disc to near its bottom, what is on the line down it against what is on either side.
+        for down in [*range(100, half - 60), *range(half + 60, wide - 100)]:
+            beside = max(seen[down, half - 24], seen[down, half + 24])
+            assert seen[down, half - 3:half + 3].max() < beside + 6, (size, down)
 
 
 def test_metal_brushed_round_a_ring_shines_across_it_and_not_along(needs_device):

@@ -17,7 +17,7 @@ from sigil.signals import owner as owners
 from .thing import Amount, SceneThing, Shade, Size, Switch, words
 from .values import _brightness, _color, _hex, _linear, _numbers, _read_color
 
-__all__ = ["Material", "MaterialThing", "NORMALS", "Texture", "material", "texture"]
+__all__ = ["Material", "MaterialThing", "NORMALS", "Texture", "WAYS", "material", "texture"]
 
 
 #: What a word of a material takes: a colour or a drawing, or a signal or a computed of one.
@@ -643,5 +643,19 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let climb = params.depth * frame.pixel_ratio * 0.5;
     let facing = normalize(vec3<f32>(-(right - left) * climb, -(above - below) * climb, 1.0));
     return vec4<f32>(facing * 0.5 + vec3<f32>(0.5), 1.0);
+}
+"""
+
+
+#: The ways of a brushing at twice their angle, from a drawing that has them as
+#: glTF does. One and its opposite are the same way, and come out as one colour,
+#: so that what lies between two pixels is a way between theirs.
+WAYS = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let drawn = sample(input0, uv);
+    let along = drawn.rg * 2.0 - vec2<f32>(1.0);
+    let squared = max(dot(along, along), 0.0001);
+    let twice = vec2<f32>(along.x * along.x - along.y * along.y, 2.0 * along.x * along.y) / squared;
+    return vec4<f32>(twice * 0.5 + vec2<f32>(0.5), drawn.b, 1.0);
 }
 """

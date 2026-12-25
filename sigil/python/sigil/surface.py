@@ -60,22 +60,28 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let apart = max(reach * 0.25, 1.0);
     var slopes = vec3<f32>(0.0);
     for (var ring = 0; ring < 4; ring += 1) {
-        for (var step = 0; step < 12; step += 1) {
-            let turn = (f32(step) + 0.5 * f32(ring % 2)) * 0.5235987756;
+        // Fewer places round a ring give the middle of a disc corners.
+        let steps = select(24, 1, ring == 0);
+        for (var step = 0; step < steps; step += 1) {
+            let turn = (f32(step) + 0.5 * f32(ring % 2)) * 6.2831853072 / f32(steps);
             let at = uv + vec2<f32>(cos(turn), sin(turn)) * reach * f32(ring) * 0.3333333 / frame.resolution;
             let right = vec2<f32>(apart / frame.resolution.x, 0.0);
             let down = vec2<f32>(0.0, apart / frame.resolution.y);
             let climb = vec2<f32>(height(at + right) - height(at - right), height(at - down) - height(at + down));
             // The nearer outline counts for more, so the middle of a disc is not torn between its sides.
-            slopes += f32(4 - ring) * vec3<f32>(climb.x * climb.x, climb.y * climb.y, climb.x * climb.y);
+            slopes += f32(4 - ring) / f32(steps) * vec3<f32>(climb.x * climb.x, climb.y * climb.y, climb.x * climb.y);
         }
     }
     var along = vec2<f32>(1.0, 0.0);
-    if slopes.x + slopes.y > 0.000001 {
-        let across = 0.5 * atan2(2.0 * slopes.z, slopes.x - slopes.y);
+    var strength = sample(input1, uv).r;
+    if slopes.x + slopes.y > 0.0000001 {
+        let turned = vec2<f32>(slopes.x - slopes.y, 2.0 * slopes.z);
+        let across = 0.5 * atan2(turned.y, turned.x);
         along = vec2<f32>(-sin(across), cos(across));
+        // Where slopes of every way meet, as in the middle of a disc, which one is left over is chance.
+        strength *= smoothstep(0.0, 0.02, length(turned) / (slopes.x + slopes.y));
     }
-    return vec4<f32>(along * 0.5 + vec2<f32>(0.5), sample(input1, uv).r, 1.0);
+    return vec4<f32>(along * 0.5 + vec2<f32>(0.5), strength, 1.0);
 }
 """
 
@@ -120,9 +126,11 @@ def brushed(drawing: Drawing, *, shoulder: float | str = 4.0, mode: Mode = "alph
     At every point the shine is drawn out along the nearest outline: along
     a stroke, round a ring. ``shoulder`` is how far off an outline is
     looked for, in units: half the width of the widest stroke takes in the
-    whole of it, and the radius of a disc brushes it round to its middle; where none is so near, the shine runs across the
-    drawing from left to right. Where nothing is drawn it is not drawn out
-    at all. ``mode`` is what counts as drawn, as :func:`amount` reads it.
+    whole of it, and the radius of a disc brushes it round to its middle, but
+    for a small hub where every way meets and the shine is round. Where no
+    outline is so near, the shine runs across the drawing from left to right.
+    Where nothing is drawn it is not drawn out at all. ``mode`` is what counts
+    as drawn, as :func:`amount` reads it.
     """
     shoulder = _shoulder(shoulder)
     drawn = amount(drawing, mode=mode)

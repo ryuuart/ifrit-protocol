@@ -1373,7 +1373,8 @@ class World:
         `specular_color`, `ior`, `clearcoat`, `transmission`, `anisotropy`,
         `sheen` and `iridescence`, and the textures its layers wear: `layer_texture`, whose red
         is of the clear coat, green of its roughness and blue of the
-        transmission, `clearcoat_normal_texture`, `anisotropy_texture`,
+        transmission, `clearcoat_normal_texture`, `anisotropy_texture`, which has
+        each way at twice its angle,
         `sheen_texture` and `iridescence_texture`, whose red is of the film and
         green of its thickness; a light's `radius`, the ambient light's `ground`) is
         in its dictionary only where it has it. `textures` maps every texture name
