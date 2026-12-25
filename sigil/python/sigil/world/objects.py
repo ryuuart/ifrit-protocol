@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import functools
+import inspect
 import math
 import zlib
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from types import FunctionType, MethodType
-from typing import TYPE_CHECKING, Any, Callable, Iterable, ParamSpec, Sequence, TypeAlias
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Literal, Never, ParamSpec, Sequence, TypeAlias, Unpack
 
 from sigil import _instances as many
 from sigil import _native, solids
@@ -17,11 +18,13 @@ from sigil._mesh import Mesh
 from sigil._native import Path
 from sigil._numpy import numpy as np
 from sigil.color import Color
-from sigil.elements import following
+from sigil.elements import following, handlers, style
+from sigil.elements.handlers import Handlers, Hears
 from sigil.signals import Computed, Readable, computed
 from sigil.signals import owner as owners
 from .materials import Material, MaterialThing, _is_drawing
-from .thing import Amount, Numbers, SceneThing, Triple, Vector3, gathered, is_following
+from .thing import Amount, Box3, Numbers, SceneThing, Switch, Triple, Vector3, gathered, is_following, seen, unhidden
+from .thing import point as a_point
 from .values import Quaternion, _after, _numbers, _rotation, _turned, _turns, quaternion
 
 if TYPE_CHECKING:
@@ -122,14 +125,32 @@ def _named(_: str, key: Any) -> Hashable:
 # -- what stands -----------------------------------------------------------
 
 _AT_REST: Mapping[str, Any] = {
-    "position": (0.0, 0.0, 0.0), "rotation": (0.0, 0.0, 0.0), "scale": (1.0, 1.0, 1.0), "key": None}
+    "position": (0.0, 0.0, 0.0), "rotation": (0.0, 0.0, 0.0), "scale": (1.0, 1.0, 1.0), "key": None,
+    "visible": True}
 
 
-class _Placing(SceneThing):
-    """A thing that is somewhere, is turned and is as large as it says, in what holds it."""
+class ThingKeywords(Handlers, total=False):
+    """What a body and a group take as keywords in the body of a component beside what a value of either does."""
+
+    #: Whether it is there to see, with all it holds.
+    visible: bool | Readable[Any]
+    pointer_events: Literal["auto", "none"] | Readable[Any] | None
+
+
+#: The words of what the pointer and the keys do to it. They change nothing that is seen, so they are held beside what the
+#: scene is told.
+_HEARD = handlers.NAMES | {"pointer_events"}
+
+
+class _Placing(SceneThing, Hears):
+    """A thing that is somewhere, is turned and is as large as it says, in what holds it, and that the pointer may meet.
+
+    What is to be done when it does is a function given by a word of its
+    own, ``on_click`` and those beside it, with the call or assigned later.
+    """
 
     _reads = {"position": lambda _, point: _vector(point, "where an object is"), "rotation": _turns, "scale": _size,
-              "key": _named}
+              "key": _named, "visible": seen}
     _unsaid = _AT_REST
     _triples = frozenset({"position", "rotation", "scale"})
     _fixed = {"key": ""}
@@ -139,6 +160,44 @@ class _Placing(SceneThing):
         rotation: Numbers
         scale: Attribute[Vector3, Triple | Amount]
         key: Hashable
+        visible: Switch
+
+    def __init__(self, **given: Any) -> None:
+        hears, passed = handlers.given(given, self._called), given.pop("pointer_events", None)
+        super().__init__(**given)
+        self._hears = hears
+        self.pointer_events = passed
+
+    @property
+    def pointer_events(self) -> Any:
+        """``"none"`` for the pointer to pass over it, as if it were not there, so that what is behind it hears.
+
+        A body that says neither ``"none"`` nor ``"auto"`` does as the group
+        it is in, and a group as the scene. CSS has it so, of elements.
+        """
+        return self._passed
+
+    @pointer_events.setter
+    def pointer_events(self, value: Literal["auto", "none"] | Readable[Any] | None) -> None:
+        self._may_change("pointer_events")
+        if value is not None and value.__class__ not in following.FOLLOWED:
+            style.read("pointer_events", value)
+        self._passed = value
+
+    def _passed_over(self) -> str | None:
+        """What it says of whether the pointer passes over it now, if anything."""
+        value = self._passed.peek() if self._passed.__class__ in following.FOLLOWED else self._passed
+        try:
+            return None if value is None else style.read("pointer_events", value)
+        except ValueError as problem:
+            raise ValueError(f"in {self!r}, {problem}") from None
+
+    def _hear(self, name: str, function: Any) -> None:
+        """Holds what is called from now on when something happens to it, or has nothing be, of which no scene is told."""
+        self._may_change(name)
+        if owners._place is owners.BODY:
+            handlers.noted(function)
+        self._hears = {**(self._hears or {}), name: handlers.checked(name, function, self)}
 
     def _as_three(self, name: str, value: Any) -> Any:
         # A rotation written as a quaternion is held as one, and read as the three turns that come to it.
@@ -163,9 +222,56 @@ class _Placing(SceneThing):
             raise TypeError(f"'quaternion' of {self!r} is four numbers, as quaternion(...) makes them, not {value!r}")
         self._assign("rotation", value)
 
+    @property
+    def bounds(self) -> Box3:
+        """The upright box in the scene round all of it: round a body, or round everything a group holds, however deep.
+
+        It is true of all that was written before that line, as
+        :meth:`to_global` is. Where nothing in it takes up room it is a point,
+        where the thing itself is. three.js has it as ``Box3.setFromObject``.
+        """
+        kept, number = self._standing("bounds", whole=True)
+        least, most = kept.bounds(number)
+        return Box3(tuple(least), tuple(most))
+
+    @bounds.setter
+    def bounds(self, value: Never) -> None:
+        raise AttributeError(f"'bounds' of {self!r} is what it takes up in the scene, and is not assigned: assign position, "
+                             "rotation and scale")
+
+    def to_global(self, point: Sequence[float] | Vector3 = (0.0, 0.0, 0.0)) -> Vector:
+        """Where a point of its own space is in the scene, through every group it is in: where it is itself, with none given.
+
+        It is true of all that was written before that line, and is asked in
+        a function under ``@use_frame``, since a thing stands in a scene only
+        once the body has returned. three.js calls it ``localToWorld``, and of
+        the thing itself ``getWorldPosition``.
+        """
+        kept, number = self._standing("to_global")
+        return tuple(kept.to_global(number, a_point(point)))
+
+    def to_local(self, point: Sequence[float] | Vector3) -> Vector:
+        """Where a point of the scene is in its own space, the way back from :meth:`to_global`.
+
+        One that a scale of 0 flattens has no one point there, and refuses.
+        three.js calls it ``worldToLocal``.
+        """
+        kept, number = self._standing("to_local")
+        try:
+            return tuple(kept.to_local(number, a_point(point)))
+        except ValueError:
+            raise ValueError(f"'to_local' is asked of {self!r}, which a scale of 0 flattens, its own or that of a group it is "
+                             "in, so no one point of it is there: ask while its scale is another") from None
+
     def replace(self, **given: Any) -> Any:
         raise TypeError(f"replace() makes another of what is a value, and {self!r} is a thing, which changes: assign to "
                         "it, as in ball.position.x = 2, or call its component again for another")
+
+
+if not TYPE_CHECKING:
+    for _handler in handlers.NAMES:
+        setattr(_Placing, _handler, property(lambda self, name=_handler: (self._hears or {}).get(name),
+                                             lambda self, function, name=_handler: self._hear(name, function)))
 
 
 class Body(_Placing, Object):
@@ -176,6 +282,8 @@ class Body(_Placing, Object):
     of one number is of all three. ``rotation`` is turns in radians about
     x, then y, then z as they stand in what holds the body, which three.js
     calls the order ``"ZYX"``, and ``quaternion`` the same as four numbers.
+    One that is not ``visible`` stays all it is, and is not drawn, casts no
+    shadow and is met by no pointer and no ray.
     ``mesh`` is its shape, a geometry there. ``material`` is what it is made of: one read of a body that was
     given none, or one made at the top of the file, is from then on this
     body's own.
@@ -193,8 +301,15 @@ class Body(_Placing, Object):
         material: Attribute[MaterialThing, Worn]
 
     def __init__(self, called: str, **given: Any) -> None:
-        super().__init__(**given)
+        # First, since what refuses one of the rest names it.
         self._called = called
+        super().__init__(**given)
+
+    def _standing(self, name: str, whole: bool = False) -> tuple[_native.KeptScene, int]:
+        if self._drawn_at_many:
+            raise ValueError(f"'{name}' is asked of {self!r}, which was given to instances() and is seen nowhere itself: ask "
+                             f"what that answered, as in many.{name}")
+        return super()._standing(name, whole)
 
     def _may_change(self, name: str) -> None:
         super()._may_change(name)
@@ -252,15 +367,22 @@ def _shaped(make: Callable[Given, Object]) -> Callable[Given, Body]:
     There a shape that follows something is made anew each time that changes.
     """
     called = make.__name__
+    takes = inspect.signature(make).parameters
 
     @functools.wraps(make)
     def shaped(*given: Given.args, **named: Given.kwargs) -> Any:
         place = owners._place
         if place is not None:
             place.making(called)
+        if not takes.keys() >= named.keys():
+            # Beside its own, a shape is given what the body it is to be hears, and whether that is seen.
+            said = {name: named.pop(name) for name in [*named] if name not in takes}
+            _check_said(called, said)
+            if place is owners.BODY:
+                named.update(said)
         if place is not owners.BODY:
             return make(*given, **named)
-        placing = {name: named.pop(name) for name in (*_AT_REST, "material") if name in named}
+        placing = {name: named.pop(name) for name in (*_AT_REST, "material", *_HEARD) if name in named}
         if placing.get("rotation", ...) is None:
             del placing["rotation"]
         shape = [*given], dict(named)
@@ -277,9 +399,24 @@ def _shaped(make: Callable[Given, Object]) -> Callable[Given, Body]:
     return shaped
 
 
+def _check_said(called: str, said: dict[str, Any]) -> None:
+    """Refuses what a call of ``called`` was given beside its own if it is no word of a thing, or a value is asked for."""
+    others = [name for name in said if name not in _HEARD and name != "visible"]
+    handlers.refused(others, called)
+    if others:
+        raise TypeError(f"{called}() got an unexpected keyword argument '{others[0]}'")
+    if owners._place is not owners.BODY:
+        handlers.given({**said}, called)
+        if said.get("pointer_events") is not None:
+            raise TypeError(f"'pointer_events' is given to {called}(...) in a sketch that is a class or in none, where nothing "
+                            "hears the pointer: write the sketch as a function under @sketch")
+        if said.get("visible", True) is not True:
+            unhidden(called)
+
+
 @_shaped
 def model(mesh: Mesh | Readable[Any], *, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-          scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+          scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """An object of any mesh.
 
     ``rotation`` is three turns about x, y and z, or a quaternion as
@@ -291,7 +428,7 @@ def model(mesh: Mesh | Readable[Any], *, position: Triple = (0.0, 0.0, 0.0), rot
 
 
 def group(*things: Any, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-          scale: Amount | Triple = 1.0, key: Hashable = None) -> Group:
+          scale: Amount | Triple = 1.0, key: Hashable = None, **said: Unpack[ThingKeywords]) -> Group:
     """Objects moved as one body: each keeps its own place within the group, and the group is placed.
 
     The group is scaled, then turned about its own origin, then moved
@@ -302,14 +439,17 @@ def group(*things: Any, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | N
     is as large each way. In the body of a component it answers a
     :class:`Group`, which is moved as a body is, holds lights, cameras and
     other groups too, and whatever :func:`~sigil.signals.each` and
-    :func:`~sigil.signals.when` answer.
+    :func:`~sigil.signals.when` answer. One that is not ``visible`` hides
+    all it holds, and lights nothing by it.
     """
     place = owners._place
     if place is not None:
         place.making("group")
+    _check_said("group", {**said})
     if place is owners.BODY:
-        return Group(*things, position=position, scale=scale, key=key,
+        return Group(*things, position=position, scale=scale, key=key, **said,
                      **({} if rotation is None else {"rotation": rotation}))
+
     position = _vector(position, "where a group is")
     turned = (0.0, 0.0, 0.0, 1.0) if rotation is None else _rotation(rotation)
     scale = float(scale)
@@ -356,7 +496,7 @@ class Instances:
 def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rotation: "ArrayLike | Readable[Any]" = (0.0, 0.0, 0.0),
               scale: "ArrayLike | Readable[Any]" = 1.0,
               color: "ArrayLike | Sequence[Color] | Readable[Any] | None" = None,
-              key: Hashable = None) -> Body:
+              key: Hashable = None, **said: Unpack[ThingKeywords]) -> Body:
     """One body at many places, given as arrays, as one object of the scene.
 
     ``body`` is a shape and what it is made of, such as ``sphere(0.1,
@@ -368,22 +508,22 @@ def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rot
     three or four numbers from 0 to 1 a row, or a list of colours.
 
     The renderer draws bodies of one mesh together, however many there
-    are. Colours are told apart as a screen shows them, a byte a channel,
-    and each is made ready the first frame it is seen in: bodies that take
-    their colours from a palette cost less to recolour than ones that never
-    repeat a colour. An object made once and shown every frame has its
-    arrays read once.
+    are, and however many colours those have, which are told apart as a
+    screen shows them, a byte a channel. An object made once and shown
+    every frame has its arrays read once.
 
     What comes back is an object: ``replace()`` and :func:`group` move all
     of them as one. In the body of a component it is a :class:`Body`, which
     is moved as one too, and the arrays are followed where a signal or a
     computed holds them. The ``body`` made there for it is seen nowhere
     itself: its material is that of what comes back, and nothing else is
-    assigned to it afterwards.
+    assigned to it afterwards. ``visible`` and a handler are given to this
+    call and not to that body, and a handler is told by ``event.instance`` which of the places it was.
     """
     place = owners._place
     if place is not None:
         place.making("instances")
+    _check_said("instances", {**said})
     if isinstance(body, Mesh):
         body = _object(body)
     if not isinstance(body, Object):
@@ -398,10 +538,16 @@ def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rot
         return replace(body, instances=_places(*arrays), key=None if key is None else str(key))  # type: ignore[return-value]
     places = computed(lambda: _places(*_bound(arrays))) if is_following(arrays) else _places(*arrays)
     if isinstance(body, Body):
+        if body._hears:
+            raise ValueError(f"'{next(iter(body._hears))}' is given to {body!r}, which instances() draws at many places and is "
+                             "met nowhere itself: give it to instances(...), whose handlers are told which place it was")
+        if body._given["visible"] is not True:
+            raise ValueError(f"'visible' is given to {body!r}, which instances() draws at many places and is seen nowhere "
+                             "itself: give it to instances(...)")
         body._held_by("instances(...)")
         body._drawn_at_many = True
     # The material is read of a body, so that the two have the one from here on.
-    return Body("instances", mesh=body.mesh, material=body.material, instances=places, key=key)
+    return Body("instances", mesh=body.mesh, material=body.material, instances=places, key=key, **said)
 
 
 def _places(position: Any, rotation: Any, scale: Any, color: Any) -> Instances:
@@ -418,7 +564,7 @@ def _places(position: Any, rotation: Any, scale: Any, color: Any) -> Instances:
 
 @_shaped
 def plane(width: Amount, height: Amount, *, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-          scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+          scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A flat rectangle facing the viewer, textured edge to edge with the texture's top up."""
     return _object(Mesh("rectangle", (float(width), float(height))),
                    position=position, rotation=rotation, scale=scale, key=key, material=material)
@@ -427,7 +573,7 @@ def plane(width: Amount, height: Amount, *, position: Triple = (0.0, 0.0, 0.0), 
 @_shaped
 def cuboid(width: Amount, height: Amount, depth: Amount, *, radius: Amount = 0.0,
            position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None, scale: Amount | Triple = 1.0,
-           key: Hashable = None, material: Worn = None) -> Object:
+           key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A box in space: a solid of six faces at right angles, whose edges and corners are rounded to ``radius``.
 
     They are sharp unless a radius is given. One is no more than half of the
@@ -443,7 +589,7 @@ def cuboid(width: Amount, height: Amount, depth: Amount, *, radius: Amount = 0.0
 
 @_shaped
 def sphere(radius: Amount, *, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-           scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+           scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A ball."""
     return _object(Mesh("sphere", (float(radius),)), position=position, rotation=rotation, scale=scale, key=key,
                    material=material)
@@ -451,7 +597,7 @@ def sphere(radius: Amount, *, position: Triple = (0.0, 0.0, 0.0), rotation: Trip
 
 @_shaped
 def cylinder(radius: Amount, height: Amount, *, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-             scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+             scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A cylinder standing along y."""
     return _object(Mesh("cylinder", (float(radius), float(height))),
                    position=position, rotation=rotation, scale=scale, key=key, material=material)
@@ -459,7 +605,7 @@ def cylinder(radius: Amount, height: Amount, *, position: Triple = (0.0, 0.0, 0.
 
 @_shaped
 def torus(radius: Amount, tube: Amount, *, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-          scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+          scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A ring lying flat, ``radius`` from its centre to the middle of a tube ``tube`` thick."""
     return _object(Mesh("torus", (float(tube), float(radius))),
                    position=position, rotation=rotation, scale=scale, key=key, material=material)
@@ -468,7 +614,7 @@ def torus(radius: Amount, tube: Amount, *, position: Triple = (0.0, 0.0, 0.0), r
 @_shaped
 def curved_plane(width: Amount, height: Amount, angle: Amount, *, width_segments: int = 48,
                  position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None, scale: Amount | Triple = 1.0,
-                 key: Hashable = None, material: Worn = None) -> Object:
+                 key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A plane rolled about a vertical axis through ``angle``, as wide along its curve as a flat one.
 
     A positive angle carries its edges away from the viewer, as a page
@@ -496,7 +642,7 @@ def curved_plane(width: Amount, height: Amount, angle: Amount, *, width_segments
 @_shaped
 def heightfield(width: Amount, height: Amount, depth: Callable[[float, float], float], *, width_segments: int = 32,
                 height_segments: int = 32, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-                scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+                scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A plane whose points are pushed toward the viewer by ``depth(u, v)``.
 
     ``u`` runs from 0 at the left to 1 at the right and ``v`` from 0 at
@@ -536,7 +682,7 @@ def _cross(a: Vector, b: Vector) -> Vector:
 @_shaped
 def lathe(profile: Path | Iterable[Sequence[float]] | Readable[Any], *, segments: int = 64,
           position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None, scale: Amount | Triple = 1.0,
-          key: Hashable = None, material: Worn = None) -> Object:
+          key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A shape turned on a lathe: pairs of a radius and a height, or a path drawn to the right of the axis, turned about y.
 
     Its mesh is the one :func:`sigil.solids.lathe` makes, which needs
@@ -554,7 +700,7 @@ def lathe(profile: Path | Iterable[Sequence[float]] | Readable[Any], *, segments
 @_shaped
 def parametric(point: Callable[[float, float], Sequence[float]], *, width_segments: int = 64,
                height_segments: int = 24, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-               scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+               scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A surface through ``point(u, v)`` for u and v from 0 to 1, textured edge to edge.
 
     Its front is the side from which u runs to the right while v runs
@@ -594,7 +740,7 @@ def parametric(point: Callable[[float, float], Sequence[float]], *, width_segmen
 @_shaped
 def polyhedron(points: Sequence[Sequence[float]] | Readable[Any], faces: Sequence[Sequence[int]], *,
                position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None, scale: Amount | Triple = 1.0,
-               key: Hashable = None, material: Worn = None) -> Object:
+               key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A solid with flat faces; each face lists its corners anticlockwise seen from outside."""
     return _object(_solid(points, faces), position=position, rotation=rotation, scale=scale, key=key, material=material)
 
@@ -621,7 +767,7 @@ def _solid(points: Sequence[Sequence[float]], faces: Sequence[Sequence[int]]) ->
 
 @_shaped
 def dodecahedron(radius: Amount, *, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None,
-                 scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None) -> Object:
+                 scale: Amount | Triple = 1.0, key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """The regular solid of twelve pentagons, its corners ``radius`` from its centre."""
     golden = (1.0 + math.sqrt(5.0)) / 2.0
     small = 1.0 / golden

@@ -26,6 +26,10 @@ pub enum Error {
     LeftOut(NodeId),
     /// A number of a placing is not one it can be.
     Placing { node: NodeId, what: &'static str },
+    /// A light or a camera was asked for a point of its own space, and has none.
+    NoSpace { node: NodeId, is: &'static str },
+    /// A thing that is flattened was asked which of its points is somewhere.
+    Flattened(NodeId),
     /// What is wrong with a shape, a material, a light, a camera or the
     /// scene's own setting.
     Value(String),
@@ -64,6 +68,14 @@ impl fmt::Display for Error {
                 write!(formatter, "the order leaves out node {node}, which is held there: let go of it first")
             }
             Self::Placing { node, what } => write!(formatter, "the placing of node {node} takes {what}"),
+            Self::NoSpace { node, is } => write!(
+                formatter,
+                "node {node} is {is}, whose points are in the space of what holds it: ask a body or a group"
+            ),
+            Self::Flattened(node) => write!(
+                formatter,
+                "node {node} is flattened by a scale of 0, its own or of a group round it, so no one point of it is there"
+            ),
             Self::Value(what) => formatter.write_str(what),
         }
     }

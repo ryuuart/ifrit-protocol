@@ -4,7 +4,8 @@ A selector is CSS's, cut to what an element alone answers: a comma list
 of compounds, each an optional kind name (``text``, ``box``, ``row``, a
 kind of a sketch's own by its ``name``) or ``*``, any number of
 ``.name``, and optionally ``:root``, which is the element a stylesheet was
-given to. ``text.title``, ``.card.lit`` and ``.title, :root`` are
+given to, ``:hover``, which the pointer is over, and ``:active``, which it is
+pressed on. ``text.title``, ``.card.lit``, ``.card:hover`` and ``.title, :root`` are
 selectors. Every other form (a combinator, another pseudo-class, an id,
 an attribute) is not matched, and is refused when the rule is written,
 saying which form it is.
@@ -29,15 +30,15 @@ from typing import NamedTuple
 from sigil._reports import unfollowed
 from .kept import Kept
 
-__all__ = ["Compound", "classes", "parsed"]
+__all__ = ["Compound", "classes", "named", "parsed"]
 
 # A CSS identifier: not starting with a digit, nor with a hyphen and a digit.
 _NAME = r"-?[^\W\d][\w-]*"
 _NAMED = re.compile(_NAME)
-_COMPOUND = re.compile(rf"(\*|{_NAME})?((?:\.{_NAME}|:root)*)")
-_PART = re.compile(rf"\.({_NAME})|:root")
+_COMPOUND = re.compile(rf"(\*|{_NAME})?((?:\.{_NAME}|:(?:root|hover|active)(?![\w-]))*)")
+_PART = re.compile(rf"\.({_NAME})|:(root|hover|active)")
 
-_FORMS = "kind names, '*', classes and ':root', such as 'text.title' or '.card, :root'"
+_FORMS = "kind names, '*', classes, ':root', ':hover' and ':active', such as 'text.title' or '.card:hover, :root'"
 
 # What an element carries when it names no class.
 _NONE: frozenset[str] = frozenset()
@@ -46,24 +47,36 @@ _NONE: frozenset[str] = frozenset()
 _PARSED = Kept(16384)
 _CLASSES = Kept(16384)
 
+# The states of a thing any selector ever named. What is asked only for the sake of one is not asked before, and one that
+# no rule names any more costs a question and changes no answer.
+_named: set[str] = set()
+
 
 class Compound(NamedTuple):
-    """One alternative of a selector: the kind it names, its classes and whether it names ``:root``.
+    """One alternative of a selector: the kind it names, its classes, whether it names ``:root``, and the states it does.
 
     ``kind`` is a kind's name, or ``None`` for ``*`` or no kind at all.
-    ``weight`` is its specificity as CSS counts it here: its classes and
-    ``:root`` first, then its kind name; ``*`` weighs nothing.
+    ``weight`` is its specificity as CSS counts it here: its classes,
+    ``:root`` and its states first, then its kind name; ``*`` weighs nothing.
     """
 
     kind: str | None
     classes: frozenset[str]
     root: bool
     weight: tuple[int, int]
+    #: Of ``"hover"`` and ``"active"``.
+    states: frozenset[str] = _NONE
 
-    def matches(self, kind: str, classes: frozenset[str], root: bool) -> bool:
-        """Whether an element of the kind called ``kind``, carrying ``classes``, is matched; ``root`` if a stylesheet's root."""
+    def matches(self, kind: str, classes: frozenset[str], root: bool, states: frozenset[str] = _NONE) -> bool:
+        """Whether an element of the kind called ``kind``, carrying ``classes`` and in ``states``, is matched; ``root`` if a
+        stylesheet's root."""
         return ((self.kind is None or self.kind == kind) and self.classes <= classes
-                and (root or not self.root))
+                and (root or not self.root) and self.states <= states)
+
+
+def named(*states: str) -> bool:
+    """Whether a selector ever named any of some states."""
+    return not _named.isdisjoint(states)
 
 
 def parsed(selector: str) -> tuple[Compound, ...]:
@@ -87,11 +100,13 @@ def _compounds(selector: str) -> tuple[Compound, ...]:
             raise ValueError(f"the selector '{selector}' has {_form(alternative)}: "
                              f"a selector here is {_FORMS}, with commas between alternatives")
         kind = found[1]
-        parts = [part[1] for part in _PART.finditer(found[2])]
-        names = [name for name in parts if name is not None]
-        # Each class and each ':root' counts, however often it is repeated, as CSS counts them.
-        compounds.append(Compound(None if kind in (None, "*") else kind, frozenset(names), len(names) < len(parts),
-                                  (len(parts), int(kind not in (None, "*")))))
+        parts = _PART.findall(found[2])
+        pseudos = {pseudo for _, pseudo in parts if pseudo}
+        states = frozenset(pseudos - {"root"})
+        _named.update(states)
+        # Each class and each pseudo-class counts, however often it is repeated, as CSS counts them.
+        compounds.append(Compound(None if kind in (None, "*") else kind, frozenset(name for name, _ in parts if name),
+                                  "root" in pseudos, (len(parts), int(kind not in (None, "*"))), states or _NONE))
     return tuple(compounds)
 
 
@@ -107,8 +122,8 @@ def _form(alternative: str) -> str:
         return f"an id in '{alternative}', which is not matched"
     if "[" in alternative:
         return f"an attribute in '{alternative}', which is not matched"
-    # The first pseudo-class but ':root', which is matched.
-    pseudo = re.search(r":(?!root(?![\w(-]))[\w-]+(\(.*?\))?", alternative)
+    # The first pseudo-class but those that are matched.
+    pseudo = re.search(r":(?!(?:root|hover|active)(?![\w(-]))[\w-]+(\(.*?\))?", alternative)
     if pseudo is not None:
         return f"the pseudo-class '{pseudo[0]}', which is not matched"
     return f"'{alternative}', which is written in none of the forms matched"

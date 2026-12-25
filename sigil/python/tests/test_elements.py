@@ -1752,6 +1752,7 @@ def test_every_inherited_declaration_is_refused_where_it_is_written_naming_itsel
         "text_stroke": ("red", "'text_stroke' takes a width and a colour, such as '2px #000000'"),
         "paint_order": ("under", "'paint_order' takes 'normal', 'fill' or 'stroke', whichever is painted first"),
         "image_rendering": ("crisp", "'image_rendering' takes"),
+        "pointer_events": ("all", "'pointer_events' takes"),
         "variables": ("accent", "'variables' takes a dictionary of names and their values"),
         "font_optical_sizing": ("no", "'font_optical_sizing' takes whether a face made for several sizes is set in the "
                                       "drawing for its size: 'no' is not a way to size a face optically"),
@@ -2194,11 +2195,13 @@ def test_a_selector_is_kinds_star_classes_and_root_and_any_other_form_is_refused
         ".a ~ .b": "a combinator",
         "#title": "an id in '#title'",
         "[lang]": "an attribute in '[lang]'",
-        ".a:hover": "the pseudo-class ':hover'",
+        ".a:focus": "the pseudo-class ':focus'",
+        ".a:hovered": "the pseudo-class ':hovered'",
         ":nth-child(2)": "the pseudo-class ':nth-child(2)'",
-        # The form refused, never the ':root' beside it, which is matched.
-        ":root:hover": "the pseudo-class ':hover'",
+        # The form refused, never the ':root' or the ':hover' beside it, which is matched.
+        ":root:focus": "the pseudo-class ':focus'",
         ".a:root:first-child": "the pseudo-class ':first-child'",
+        ".a:hover:checked": "the pseudo-class ':checked'",
         "::before": "a pseudo-element",
         ".a,": "an empty alternative",
         "": "an empty alternative",

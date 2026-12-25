@@ -101,6 +101,8 @@ class Live:
         self._without: str | None = None
         # Whether the lines that says may have moved since it was made, as another version was taken or put back.
         self._moved = False
+        # What handlers raised in the last frame in which any did, as an error says it, until a picture is made without.
+        self._raised: str | None = None
         # Whether the error is of a version that was put back: it stands
         # while the code before it draws, until another version is taken.
         self._rejected = False
@@ -148,11 +150,11 @@ class Live:
         if self._outgoing is None:
             self._outgoing = undrawn
         else:
-            self._end(undrawn)
+            self._end(undrawn.finish)
 
         def revert() -> None:
             self.session, self._outgoing = self._outgoing, None
-            self._end(session)
+            self._end(session.finish)
 
         self._undo = revert
         self._taken()
@@ -170,22 +172,23 @@ class Live:
         self._patches.clear()
         if self._outgoing is not None:
             outgoing, self._outgoing = self._outgoing, None
-            self._end(outgoing)
+            self._end(outgoing.finish)
             del outgoing
             gc.collect()
 
-    def _end(self, session: Session) -> None:
-        """Ends a session that is shown no more. What that raises is reported, and stops nothing."""
+    def _end(self, ending: Callable[[], None]) -> None:
+        """Calls what ends a session, or begins to. What that raises is reported, and stops nothing."""
         try:
-            session.finish()
+            ending()
         except _STOPPING:
             raise
         except BaseException:
             self._report(self._problem("ending the version before"))
 
     def _taken(self) -> None:
+        self.session._forget()
         self.generation += 1
-        self.error = None
+        self.error = self._raised = None
         self._rejected = False
         self._dirty = self._owed = self._moved = True
 
@@ -226,6 +229,7 @@ class Live:
             self._patches.append(undo)
             self._taken()
             return
+        self._end(self.session._leave)
         undo = save.patch()
         handing = save.handing()
         try:
@@ -405,7 +409,7 @@ class Live:
             if added:
                 self._tell(added)
             if frame is None:
-                self._is_well()
+                self._is_well(drew=False)
                 # The last frame stands, and where something in that stands in for a picture on its way, it is looked for.
                 self._dirty = self.drawn is not None and self.drawn._behind
                 return None
@@ -413,6 +417,7 @@ class Live:
         except _STOPPING:
             raise
         except BaseException:
+            self._take_raised(drew=False)
             took = self._took
             if took is not None:
                 self._put_back()
@@ -439,13 +444,18 @@ class Live:
         self.session._running = True
         if self.drawn._behind:
             self._dirty = True
-        self._is_well()
+        self._is_well(drew=True)
         return self.drawn
 
-    def _is_well(self) -> None:
-        """Lets go of the error of a frame before this one, but for what keeps rows out, which stands for as long as it does."""
+    def _is_well(self, drew: bool) -> None:
+        """Has the error be what still stands after a frame that went well, and lets go of that of a frame before.
+
+        That is what handlers raised, which nothing else of the frame was
+        kept from by, and what keeps rows out, for as long as it does.
+        """
+        self._take_raised(drew)
         if not self._rejected and (self.error is None or not self.error.startswith("reading")):
-            self.error = self._without
+            self.error = "\n\n".join(said for said in (self._raised, self._without) if said) or None
 
     def _take_failures(self) -> list[Failure]:
         """Takes what keeps rows of the running function out now, and answers what of it is new."""
@@ -467,6 +477,19 @@ class Live:
             raise problem
         except Exception:
             self._fail("making a row")
+        self.error = stands
+
+    def _take_raised(self, drew: bool) -> None:
+        """Reports what handlers raised in this frame, once while they go on raising it, and lets go of it at a picture without."""
+        stands, self.error = self.error, self._raised
+        try:
+            self.session._tell()
+        except Exception:
+            self._fail("calling a handler")
+            self._raised = self.error
+        else:
+            if drew:
+                self._raised = None
         self.error = stands
 
     def status(self) -> dict:
@@ -543,7 +566,10 @@ def _deliver(live: Live, event: dict) -> None:
     try:
         if kind == "pointer":
             live.session.pointer(event.get("x", 0.0), event.get("y", 0.0), event.get("pressed"),
-                                 event.get("inside", True))
+                                 event.get("inside", True), int(event.get("button", 0)))
+            live._dirty = True
+        elif kind == "wheel":
+            live.session.wheel(event.get("delta_x", 0.0), event.get("delta_y", 0.0))
             live._dirty = True
         elif kind == "key":
             name = str(event.get("key", ""))

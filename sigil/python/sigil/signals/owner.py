@@ -185,11 +185,12 @@ class Work:
     keeps them, those of a component that has ended until they are told so.
     ``cut_off`` is the last frame, as ``turn`` counts them, in which those
     had not come to rest, and ``rows`` brings the rows of lists and conditions up to
-    what was written among them, or is ``None``.
+    what was written among them, or is ``None``. ``heard`` are the words a
+    handler was ever given by to a thing of the sketch.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
-                 "stand", "trees", "observed", "cut_off", "rows")
+                 "stand", "trees", "observed", "cut_off", "rows", "heard")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -207,6 +208,7 @@ class Work:
         self.observed: dict[Any, None] = {}
         self.cut_off = 0
         self.rows: Callable[[], object] | None = None
+        self.heard: set[str] = set()
 
 
 class Owner:

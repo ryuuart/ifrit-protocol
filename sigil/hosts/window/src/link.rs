@@ -95,9 +95,17 @@ pub enum Input {
     Pointer {
         x: f32,
         y: f32,
-        pressed: bool,
+        /// Whether `button` went down or came up here; `None` for a move,
+        /// which leaves every button as it was.
+        pressed: Option<bool>,
         inside: bool,
+        /// Which button, as a browser's `MouseEvent.button` counts them: 0
+        /// the main one, 1 the middle one, 2 the second.
+        button: u16,
     },
+    /// A turn of the wheel where the pointer is, in pixels: more than 0 is
+    /// to the right, and down.
+    Wheel { delta_x: f32, delta_y: f32 },
     /// A key, named as a browser's `KeyboardEvent.key` names it.
     Key { key: String, pressed: bool },
     /// `toggle` pauses or plays the sketch's clock; `restart` starts the
@@ -287,17 +295,21 @@ fn post(base: &str, taken: &Receiver<Input>) {
     let agent = agent();
     let url = format!("{base}/event");
     while let Ok(mut input) = taken.recv() {
-        // Of a run of pointer positions only the last matters, unless the
-        // button or the edge changed between them.
-        while let Input::Pointer { pressed, inside, .. } = input {
+        // Of a run of moves only the last matters, unless the edge changed
+        // between them. A press and a release are each where they were.
+        while let Input::Pointer {
+            pressed: None, inside, ..
+        } = input
+        {
             match taken.try_recv() {
-                Ok(Input::Pointer {
-                    x,
-                    y,
-                    pressed: next_pressed,
-                    inside: next_inside,
-                }) if next_pressed == pressed && next_inside == inside => {
-                    input = Input::Pointer { x, y, pressed, inside };
+                Ok(
+                    next @ Input::Pointer {
+                        pressed: None,
+                        inside: next_inside,
+                        ..
+                    },
+                ) if next_inside == inside => {
+                    input = next;
                 }
                 Ok(other) => {
                     send(&agent, &url, &input);
@@ -462,18 +474,61 @@ mod tests {
         link.send(Input::Pointer {
             x: 3.5,
             y: 4.0,
-            pressed: true,
+            pressed: Some(true),
             inside: true,
+            button: 2,
+        });
+        link.send(Input::Wheel {
+            delta_x: 0.0,
+            delta_y: 40.0,
         });
         link.send(Input::Command { name: "restart" });
-        let posted = within(|| Some(posted.lock().unwrap().clone()).filter(|posted| posted.len() == 3));
+        let posted = within(|| Some(posted.lock().unwrap().clone()).filter(|posted| posted.len() == 4));
         assert_eq!(
             posted,
             [
                 r#"{"type":"key","key":"ArrowLeft","pressed":true}"#,
-                r#"{"type":"pointer","x":3.5,"y":4.0,"pressed":true,"inside":true}"#,
+                r#"{"type":"pointer","x":3.5,"y":4.0,"pressed":true,"inside":true,"button":2}"#,
+                r#"{"type":"wheel","delta_x":0.0,"delta_y":40.0}"#,
                 r#"{"type":"command","name":"restart"}"#,
             ]
         );
+    }
+
+    #[test]
+    fn a_press_is_posted_where_it_was_however_many_moves_follow_it() {
+        let (url, posted, _) = serve(Vec::new());
+        let link = Link::open(&url);
+        let at = |x: f32, pressed| Input::Pointer {
+            x,
+            y: 0.0,
+            pressed,
+            inside: true,
+            button: 0,
+        };
+        for x in 0..50 {
+            link.send(at(x as f32, None));
+        }
+        link.send(at(50.0, Some(true)));
+        for x in 51..100 {
+            link.send(at(x as f32, None));
+        }
+        link.send(at(100.0, Some(false)));
+        let posted = within(|| {
+            Some(posted.lock().unwrap().clone()).filter(|posted| posted.last().is_some_and(|last| last.contains("false")))
+        });
+        let presses: Vec<_> = posted.iter().filter(|body| !body.contains("null")).collect();
+        assert_eq!(
+            presses,
+            [
+                r#"{"type":"pointer","x":50.0,"y":0.0,"pressed":true,"inside":true,"button":0}"#,
+                r#"{"type":"pointer","x":100.0,"y":0.0,"pressed":false,"inside":true,"button":0}"#,
+            ]
+        );
+        // The last of the moves before each is posted before it.
+        for (before, x) in [("99.0", 100), ("49.0", 50)] {
+            let at = posted.iter().position(|body| body.contains(&format!("\"x\":{x}.0"))).unwrap();
+            assert!(posted[at - 1].contains(before), "{} is before {x}", posted[at - 1]);
+        }
     }
 }

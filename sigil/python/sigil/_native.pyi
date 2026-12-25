@@ -1222,6 +1222,7 @@ class Instances:
 
 _Mesh = tuple[Any, ...]
 _KeptBody = tuple[_Mesh, int, Instances | None]
+_Met = tuple[float, list[float], list[float], int, int | None]
 _KeptThing = _KeptBody | tuple[Literal["light", "camera"], dict[str, Any]] | list["_KeptThing"]
 
 @final
@@ -1292,21 +1293,61 @@ class KeptScene:
         stop no other.
         """
 
-    def set(self, writes: Sequence[tuple[int, str, _Mesh | int | dict[str, Any] | Instances | None]]) -> list[int]:
+    def set(self, writes: Sequence[tuple[int, str, _Mesh | int | dict[str, Any] | Instances | bool | None]]) -> list[int]:
         """Gives things a property each, as `(node, property, value)` with the
         value as `mount` takes it. A body's property is `"mesh"`, `"material"`
         or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
-        which are all of it. Answers the numbers of those that were let go,
-        which stop no other.
+        which are all of it. `"visible"` is whether a body, a group or a light
+        is there to see, with all that it holds. Answers the numbers of those
+        that were let go, which stop no other.
+        """
+
+    def to_global(self, node: int, point: Sequence[float]) -> list[float]:
+        """A point of a body's or a group's own space, in the scene's, as it
+        follows from all that was placed until now: nothing is rendered.
+        """
+
+    def to_local(self, node: int, point: Sequence[float]) -> list[float]:
+        """The way back from `to_global`. It is refused of a thing that is
+        flattened by a scale of 0.
+        """
+
+    def bounds(self, node: int) -> tuple[list[float], list[float]]:
+        """The upright box round a body, or round all that a group holds, in the
+        scene's space: its least corner and its greatest. Where nothing takes
+        up room both are where the thing itself is.
+        """
+
+    def project(self, point: Sequence[float], width: float, height: float) -> tuple[list[float], bool]:
+        """Where a frame of `width` by `height` shows a point of the scene through
+        its camera, across and down from its upper left corner, and whether the
+        point is in front of the camera: `((x, y), in_front)`.
+        """
+
+    def ray(self, x: float, y: float, width: float, height: float) -> tuple[list[float], list[float]]:
+        """The ray through a point of a frame of `width` by `height`, as where it
+        starts and which way it goes, one unit long: all that may be seen there.
+        """
+
+    def raycast(self, origin: Sequence[float], direction: Sequence[float]) -> list[_Met]:
+        """The bodies a ray meets, the nearest first, each where it is met first:
+        `(distance, point, normal, body, instance)`, the last `None` for a body
+        with no instances, which is met once for each of its places otherwise.
+        """
+
+    def raycast_from(self, x: float, y: float, width: float, height: float) -> list[_Met]:
+        """The bodies at a point of a frame of `width` by `height`, seen or behind
+        another, as `raycast` answers those on the ray through it, without what
+        the camera shows nothing of.
         """
 
 @final
 class Triangles:
     """Triangles given point by point, read once: a scene that shows them in
     every frame hands the renderer the same lists without reading them
-    again.
+    again. With no `normals` each point faces the way its triangles do.
     """
-    def __new__(cls, positions: Sequence[Sequence[float]], normals: Sequence[Sequence[float]],
+    def __new__(cls, positions: Sequence[Sequence[float]], normals: Sequence[Sequence[float]] | None,
                 uvs: Sequence[Sequence[float]], indices: Sequence[int]) -> Triangles: ...
 
 @final

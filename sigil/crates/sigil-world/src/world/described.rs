@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use crate::error::{Error, Result};
 use crate::kept::{Body, KeptScene, MaterialId, NodeId, Property, Thing};
 use crate::placing::{Placing, Rotation};
-use crate::refusals::{check_camera, check_light, check_material, check_mesh, check_setting, check_suns};
+use crate::refusals::{check_camera, check_light, check_material, check_mesh, check_setting};
 use crate::scene::{Object, Scene};
 
 /// The scene a world was last handed whole.
@@ -133,7 +133,6 @@ impl Described {
         }
         check_setting(&scene.setting())?;
         check_camera(&scene.camera, "the scene's camera")?;
-        check_suns(scene.lights.iter().filter(|light| light.is_sun()).count())?;
         for (place, light) in (1..).zip(&scene.lights) {
             check_light(light, format_args!("light {place} of the scene"))?;
         }

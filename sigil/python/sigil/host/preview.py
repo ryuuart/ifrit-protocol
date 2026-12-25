@@ -20,9 +20,12 @@ What the page says is what any other viewer says:
     wants its number, its size and the status. The body is empty when
     only the status changed and no frame has been drawn yet.
 ``POST /event``
-    Takes one JSON object: ``{"type": "pointer", "x", "y", "pressed",
-    "inside"}`` in the sketch's units, ``{"type": "key", "key",
-    "pressed"}`` with the key named as a browser names it, or
+    Takes one JSON object: ``{"type": "pointer", "x", "y", "inside"}`` in
+    the sketch's units, with ``"button"`` and ``"pressed"`` where one went
+    down or came up there, numbered as a browser numbers them, 0 the main
+    one and 2 the second; ``{"type": "wheel", "delta_x", "delta_y"}`` in
+    pixels, more than 0 to the right and down; ``{"type": "key", "key",
+    "pressed"}`` with the key named as a browser names it; or
     ``{"type": "command", "name": "toggle" | "restart"}``.
 """
 
@@ -65,21 +68,32 @@ _PAGE = """<!doctype html>
 <script>
 const canvas = document.getElementById("frame"), context = canvas.getContext("2d");
 let status = {width: 640, height: 360}, after = 0;
+let sending = Promise.resolve();
+// One after another, since two sent at once may arrive in the other order.
 function send(event) {
-  fetch("/event", {method: "POST", body: JSON.stringify(event)}).catch(() => {});
+  sending = sending.then(() => fetch("/event", {method: "POST", body: JSON.stringify(event)}).catch(() => {}));
 }
 function place(event) {
   const box = canvas.getBoundingClientRect();
   return {x: (event.clientX - box.left) / box.width * status.width,
           y: (event.clientY - box.top) / box.height * status.height};
 }
-let held = false;
-canvas.addEventListener("pointermove", e => send({type: "pointer", ...place(e), pressed: held}));
-canvas.addEventListener("pointerdown", e => { held = true; canvas.focus();
-  send({type: "pointer", ...place(e), pressed: true}); });
-window.addEventListener("pointerup", e => { if (held) { held = false;
-  send({type: "pointer", ...place(e), pressed: false}); } });
-canvas.addEventListener("pointerleave", e => send({type: "pointer", ...place(e), pressed: held, inside: false}));
+// The bit of each button among those held, and its number.
+const BUTTONS = [[1, 0], [4, 1], [2, 2]];
+let held = 0;
+function pointer(event) {
+  const at = {type: "pointer", ...place(event)};
+  at.inside = event.type !== "pointerleave" && at.x >= 0 && at.y >= 0 && at.x <= status.width && at.y <= status.height;
+  const turned = BUTTONS.filter(([bit]) => (event.buttons ^ held) & bit);
+  held = event.buttons;
+  for (const [bit, button] of turned) send({...at, button, pressed: Boolean(held & bit)});
+  if (!turned.length) send(at);
+}
+for (const type of ["pointermove", "pointerup", "pointercancel", "pointerleave"]) canvas.addEventListener(type, pointer);
+canvas.addEventListener("pointerdown", e => { canvas.focus(); canvas.setPointerCapture(e.pointerId); pointer(e); });
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("wheel", e => { const line = e.deltaMode ? 40 : 1;
+  send({type: "wheel", delta_x: e.deltaX * line, delta_y: e.deltaY * line}); e.preventDefault(); }, {passive: false});
 canvas.addEventListener("keydown", e => { send({type: "key", key: e.key, pressed: true}); e.preventDefault(); });
 canvas.addEventListener("keyup", e => send({type: "key", key: e.key, pressed: false}));
 document.getElementById("toggle").onclick = () => send({type: "command", name: "toggle"});

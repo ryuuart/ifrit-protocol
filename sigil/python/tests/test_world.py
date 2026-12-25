@@ -79,12 +79,11 @@ def test_turns_and_shapes_are_what_their_words_say():
     assert uvs[0] == (0.0, 0.0) and uvs[-1] == (1.0, 1.0)
     assert curved_plane(2.0, 1.0, 0.0).mesh.kind == "rectangle"
 
-    # A relief with no depth faces the viewer everywhere, and a mesh
-    # given without normals faces the way its triangles are wound.
+    # A relief with no depth faces the viewer everywhere, and what a mesh
+    # given without normals faces is left to be worked out as it is shown.
     positions, normals, _, _ = heightfield(2, 2, lambda u, v: 0.0, width_segments=2, height_segments=2).mesh.measures
     assert positions[0] == (-1.0, 1.0, 0.0) and all(normal == pytest.approx((0, 0, 1)) for normal in normals)
-    _, normals, _, _ = Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2]).measures
-    assert normals == ((0.0, 0.0, 1.0),) * 3
+    assert Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 2]).measures[1] is None
     with pytest.raises(ValueError, match="whole triangles over its 3 points"):
         Mesh.triangles([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [0, 1, 5])
 
@@ -254,6 +253,28 @@ def test_a_cuboid_with_a_radius_is_rounded_and_without_one_is_sharp(needs_device
     assert sum(abs(light(ball, x, 32) - light(whole, x, 32)) for x in range(64)) / 64 < 0.01
 
 
+def test_a_mesh_far_from_its_own_origin_is_shaded_as_the_same_mesh_near_it(needs_device):
+    def drawn(normals, off):
+        side = range(25)
+        points = [(column / 12 - 1 + off, 1 - row / 12 + off, 0.1 * math.sin(column / 2 + row / 3) + off)
+                  for row in side for column in side]
+        corners = [row * 25 + column for row in side[:-1] for column in side[:-1]]
+        indices = [corner + step for corner in corners for step in (0, 25, 1, 1, 25, 26)]
+        world = World(64, 64)
+        shape = model(Mesh.triangles(points, indices, normals), position=(-off, -off, -off))
+        world.render(flat(shape, directional_light((-2, -1, -1))))
+        rows = world.image().rgba8()
+        # The rim, whose points are in fewer triangles, is left out.
+        return b"".join(rows[(row * 64 + 8) * 4:(row * 64 + 56) * 4] for row in range(8, 56))
+
+    # The way the wave itself faces, for the points to be told.
+    slope = [0.1 * math.cos(column / 2 + row / 3) for row in range(25) for column in range(25)]
+    told = [(-each * 6, each * 4, 1.0) for each in slope]
+    for off in (0.0, 1e4, 1e5):
+        apart = max(abs(one - other) for one, other in zip(drawn(None, off), drawn(told, off)))
+        assert apart <= 8, f"{off} off"
+
+
 def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(needs_device, monkeypatch):
     from sigil import _native
 
@@ -262,7 +283,7 @@ def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(ne
     monkeypatch.setattr(_native, "Triangles", lambda *lists: read.append(len(lists[0])) or triangles(*lists))
     mesh = Mesh.triangles([(-1, -1, 0), (1, -1, 0), (-1, 1, 0)], [0, 1, 2])
     # The points are kept as they were given, so nothing changes them under a mesh read once.
-    assert all(isinstance(part, tuple) for part in mesh.measures)
+    assert all(part is None or isinstance(part, tuple) for part in mesh.measures)
 
     @sketch(size=(32, 32))
     class Shown:

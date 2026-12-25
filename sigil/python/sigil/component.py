@@ -4,7 +4,8 @@ The function under ``@sketch`` is a component: its body runs once, and
 returns the one element that fills the frame. A :class:`Component` is one
 run of it. It has the methods a session calls of a sketch that is a class,
 so either is run by one session: its ``setup`` runs the body, its ``turn``
-tells the time, calls what the components gave to be called in a frame and
+hands on what the pointer and the keys did, tells the time, calls what the
+components gave to be called in a frame and
 brings the rows of lists and conditions up to them, its ``draw`` shows what
 the body returned, and its ``finish`` ends all that was made. ``wants`` says
 whether a picture would show anything new, and ``let_go``, called once that is
@@ -28,6 +29,7 @@ from sigil.signals import Readable, Signal
 from sigil.signals import owner as owners
 from sigil.signals import rows
 from . import frame
+from ._delivering import Delivery
 from ._handing import Handing
 from ._reports import begins, blame
 from .context import Context
@@ -40,6 +42,8 @@ class Component:
 
     #: What the session lends, there before the body runs.
     context: Context
+    #: What hands on what the pointer and the keys did, there from when the body runs.
+    events: Delivery
 
     def __init__(self, function: Callable[[], Element]):
         self._function = function
@@ -60,6 +64,7 @@ class Component:
     def setup(self) -> Element:
         """Runs the body, and the components of the rows its lists have from the start, and answers the element it returned."""
         self._time.set(self.context.clock.time)
+        self.events = Delivery(self.context, self.owner)
         shown = self.owner.run(self._function)
         if not isinstance(shown, Element):
             problem = TypeError(f"{self._function.__name__}() returns the one element that fills the frame, such as "
@@ -88,12 +93,14 @@ class Component:
             raise rows.joined(failed)
 
     def turn(self) -> None:
-        """Tells whatever follows the time what it is now, calls what is to be called in a frame, and has rows come and go.
+        """Hands on what happened, tells what follows the time what it is, calls what is to be called in a frame, and has rows come and go.
 
         What a transition is moving is told the time too before anything is
         called, so that whatever asks where it is is answered as the picture
         of this frame shows it.
         """
+        # First, so that what was pressed is looked for where it was last seen.
+        self.events.hand_on()
         self._time.set(self.context.clock.time)
         described = self.context._described()
         if described is not None:
@@ -140,6 +147,7 @@ class Component:
 
     def draw(self) -> Element | Tree | None:
         """The tree that shows what the body returned, or that itself, to be described again."""
+        self.events.seen()
         described = self.context._described()
         return self._shown if described is None else described
 

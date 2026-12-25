@@ -14,6 +14,9 @@ import bevy_pbr::render::{
 };
 import package::world::lit;
 
+@if(COLORED)
+import package::world::colored;
+
 @if(SHEEN)
 import package::world::sheen;
 
@@ -33,7 +36,9 @@ import bevy_pbr::render::mesh_view_bindings::view;
 // front, and the renderer turns it round only where the mesh says nothing of
 // which way its texture runs. Where it does, the renderer turns what a normal
 // map says, and nothing else: with no such map the back is lit as the front
-// is, and a clear coat is whichever there is.
+// is, and a clear coat is whichever there is. A mesh says it only for a surface
+// with a normal map or a drawn out shine, and every other is the renderer's to
+// turn.
 @if(VERTEX_TANGENTS || STANDARD_MATERIAL_NORMAL_MAP)
 fn turned_round(given: PbrInput, is_front: bool) -> PbrInput {
     var surface = given;
@@ -79,6 +84,8 @@ fn seen_aside(V: vec3<f32>, N: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var surface = pbr_input_from_standard_material(in, is_front);
+    @if(COLORED)
+    surface.material.base_color *= colored::color_of(in.instance_index);
     let across = cross(dpdx(in.world_position.xyz), dpdy(in.world_position.xyz));
     let side = across * sign(dot(across, surface.V));
     surface.material.base_color = alpha_discard(

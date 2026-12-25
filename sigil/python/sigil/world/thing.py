@@ -23,12 +23,14 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from dataclasses import fields
 from difflib import get_close_matches
 from functools import partial
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Never, Protocol, Self, TypeAlias, TypeVar
 
+from sigil import _native
+from sigil._checked import Vector, _vector
 from sigil._length import number
 from sigil._reports import Raised, Site, about, blame_made, unfollowed
 from sigil.color import Color
-from sigil.elements import Element, following
+from sigil.elements import Element, following, handlers
 from sigil.elements.clean import same
 from sigil.signals import Readable
 from sigil.signals import owner as owners
@@ -37,8 +39,8 @@ from .values import Read
 if TYPE_CHECKING:
     from sigil.elements._declared import Attribute
 
-__all__ = ["Amount", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
-           "is_following", "made", "words"]
+__all__ = ["Amount", "Box3", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
+           "is_following", "made", "point", "seen", "unhidden", "words"]
 
 Made = TypeVar("Made")
 
@@ -56,6 +58,8 @@ else:
     Numbers = Size = Shade = Switch = Any
 
 _AXES = ("x", "y", "z")
+# Where functions run that are called once a thing may stand, and that may just have written what brings it.
+_RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 
 
 def is_following(value: object) -> bool:
@@ -152,10 +156,33 @@ class Vector3:
         return f"({', '.join(following.brief(part) if is_following(part) else f'{part:g}' for part in self)})"
 
 
+class Box3(NamedTuple):
+    """An upright box in a scene, as ``body.bounds`` answers it: its least corner and its greatest."""
+
+    min: Vector
+    max: Vector
+
+    @property
+    def center(self) -> Vector:
+        """The point in the middle of it."""
+        return tuple((least + most) / 2 for least, most in zip(self.min, self.max))
+
+    @property
+    def size(self) -> Vector:
+        """How long it is along x, y and z."""
+        return tuple(most - least for least, most in zip(self.min, self.max))
+
+
 class Shows(Protocol):
     """What shows a thing, and is to be told which of its words are others."""
 
     def tell(self, word: str) -> None: ...
+
+
+class Stands(Shows, Protocol):
+    """The place of a thing in what holds it, which is asked where that is."""
+
+    def asked(self, whole: bool) -> tuple[_native.KeptScene, int]: ...
 
 
 class Awaits(Protocol):
@@ -215,7 +242,9 @@ class SceneThing:
     #: What shows it, each of which is told of what is written.
     _shown: tuple[Shows, ...]
     #: Which of those is its place in what holds it, if anything does. A scene may look through a camera it does not hold.
-    _place: Shows | None = None
+    _place: Stands | None = None
+    #: Whether it stood somewhere before.
+    _left: bool = False
     #: What was refused it because it has a place already, each of which is told once it has left that.
     _awaited: tuple[Awaits, ...] = ()
     #: The components whose bodies gave it to something to hold.
@@ -225,6 +254,8 @@ class SceneThing:
     #: Where it was made, and where each word was assigned whose value could not be told right or wrong there.
     _site: Site = ()
     _assigned: dict[str, Site] | None = None
+    #: Each handler it was given, by its word, which only what is met by the pointer is.
+    _hears: dict[str, Any] | None = None
 
     def __init__(self, **given: Any) -> None:
         own = self.__dict__
@@ -273,8 +304,10 @@ class SceneThing:
             if name[0] == "_" or isinstance(getattr(type(self), name, None), (_Word, property)):
                 object.__setattr__(self, name, value)
                 return
-            near = get_close_matches(name, [*self._unsaid], 1)
-            raise AttributeError(f"{self!r} takes no '{name}'" + (f": did you mean '{near[0]}'?" if near else
+            if (said := handlers.way(name)) is not None:
+                raise AttributeError(f"{self!r} takes no '{name}': {said}")
+            near = handlers.meant(name) or next(iter(get_close_matches(name, [*self._unsaid], 1)), None)
+            raise AttributeError(f"{self!r} takes no '{name}'" + (f": did you mean '{near}'?" if near else
                                  f": what is assigned to it is {', '.join(self._unsaid)}"))
 
     def __delattr__(self, name: str) -> None:
@@ -368,7 +401,7 @@ class SceneThing:
 
     def _present(self, values: Mapping[str, Any]) -> Any:
         """The value it is with ``values`` for its words, or a refusal of those that do not go together."""
-        return self._value(**values)
+        return self._value(**{name: value for name, value in values.items() if name != "visible"})
 
     def _words_now(self) -> dict[str, Any]:
         """What each of its words comes to at this moment."""
@@ -382,9 +415,35 @@ class SceneThing:
         """What it is with ``values`` for its words, as text."""
         return self._present(values).describe()
 
+    def _said(self, values: Mapping[str, Any]) -> str:
+        """That text, which says so of a thing that is hidden."""
+        return ("" if values.get("visible", True) else "hidden ") + self._described(values)
+
     def describe(self) -> str:
         """What it is at this moment as text, for reading and for comparing."""
-        return self._described(self._words_now())
+        return self._said(self._words_now())
+
+    def _standing(self, name: str, whole: bool = False) -> tuple[_native.KeptScene, int]:
+        """The scene it stands in as the engine keeps it, with all that was written until now, and what it is there.
+
+        That is for ``name`` to be asked of it, which is refused where it
+        stands nowhere, or where something written was that says where it is
+        or, with ``whole``, how large.
+        """
+        if self._place is None and owners._place in _RUNS_LATER:
+            # A signal written in this function may be what brings it.
+            for shows in [*owners._owner.work.shows][:1]:
+                shows.find()
+        while (place := self._place) is not None:
+            found = place.asked(whole)
+            # What it is brought up to may have taken it away, or have put it elsewhere.
+            if self._place is place:
+                return found
+        if self._left:
+            raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene any more: its component has ended, or "
+                             "a condition or a list has let go of it. Ask while it is there, in the component that made it")
+        raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene: it does once the body has returned "
+                         "what holds it, and while no condition leaves it out, so ask in a function under @use_frame")
 
     def _held_by(self, holder: str) -> None:
         """Notes that a body gave it to what holds it, which one thing alone does at a time."""
@@ -427,9 +486,30 @@ class SceneThing:
         return f"{self._called}({'' if key is None else f'key={key!r}'})"
 
 
+def point(given: Sequence[float] | Vector3) -> Vector:
+    """A point of space as three numbers, each part of a thing's own that follows a signal at what that holds now."""
+    if given.__class__ is Vector3:
+        given = given._thing._as_three(given._name, given._thing._now(given._name))
+    return _vector(given, "a point")
+
+
 def words(value: type) -> dict[str, Any]:
     """The words of a thing that is a dataclass as a value: each field with what it is where nothing is said of it."""
     return {field.name: field.default for field in fields(value)}
+
+
+def seen(name: str, visible: Any) -> bool:
+    """Whether a thing is there to see. Text is refused: CSS hides an element by that, and here any would show the thing."""
+    if isinstance(visible, str):
+        raise TypeError(f"'{name}' of a thing in a scene takes True or False, or a signal or a computed of that, not {visible!r}")
+    return bool(visible)
+
+
+def unhidden(called: str) -> Never:
+    """Refuses to hide a value, which stands nowhere to be shown again."""
+    raise TypeError(f"'visible' is given to {called}(...) in a sketch that is a class or in none, whose scene is described "
+                    "anew in every frame: leave the thing out of a frame that does not show it, or write the sketch as a "
+                    "function under @sketch")
 
 
 def made(called: str, value: Callable[..., Made], thing: Callable[..., Made], **given: Any) -> Made:
@@ -437,7 +517,11 @@ def made(called: str, value: Callable[..., Made], thing: Callable[..., Made], **
     place = owners._place
     if place is not None:
         place.making(called)
-    return (thing if place is owners.BODY else value)(**given)
+    if place is owners.BODY:
+        return thing(**given)
+    if given.pop("visible", True) is not True:
+        unhidden(called)
+    return value(**given)
 
 
 def gathered(things: Iterable[Any], holder: str, read: bool = False) -> tuple[Any, ...]:

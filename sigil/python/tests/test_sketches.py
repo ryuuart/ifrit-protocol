@@ -89,5 +89,6 @@ def test_a_sketch_prints_only_calls_that_exist(path):
                    for name in re.findall(pattern, words)]
         faults += [f"{path.name}:{line}: {name!r} leads to nothing"
                    for name in re.findall(rf"(?<![\w.])(?:sigil\.)?(?:{MODULES})(?:\.[A-Za-z_]\w*)+", words)
-                   if not is_defined(name)]
+                   # A file may be named as a module is.
+                   if not name.endswith((".py", ".jsonl")) and not is_defined(name)]
     assert not faults, "print the call the sketch makes:\n" + "\n".join(faults)

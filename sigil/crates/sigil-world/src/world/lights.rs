@@ -188,10 +188,11 @@ pub(super) fn aimed(light: &Light, space: &GlobalTransform) -> Transform {
     Transform::from_translation(position).looking_to(turned(toward), turned(up_for(toward)))
 }
 
-/// An up direction that is never along `direction`, so that looking along
-/// it is always defined. It is the scene's own for every direction but
-/// straight up and straight down, or a light that leans past one would turn
-/// about.
+/// An up direction that is never along `direction`. It is the scene's own for
+/// every direction but straight up and straight down, or a light that leans
+/// past one would turn about. `Transform::looking_to` has an answer where the
+/// two are along each other, by which the width of a rectangle that shines
+/// straight down would lie along z and not along x.
 fn up_for(direction: Vec3) -> Vec3 {
     let way = direction.normalize_or(Vec3::NEG_Z);
     if way.xz().length() < 1.0e-6 { Vec3::Z } else { Vec3::Y }

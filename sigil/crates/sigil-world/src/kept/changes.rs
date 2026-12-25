@@ -45,6 +45,8 @@ pub(crate) struct Taken {
 }
 
 impl Changes {
+    /// Notes that the bodies that show what is behind them may come in another
+    /// order, or that others of them are there to see.
     pub(super) fn reordered(&mut self) {
         self.turns |= !self.sheer.is_empty();
     }

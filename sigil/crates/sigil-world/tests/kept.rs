@@ -94,6 +94,28 @@ fn bodies_as_far_off_as_each_other_are_drawn_in_the_scenes_order() {
     }
 }
 
+/// Sixty sheets one behind another, each in a colour of its own, laid over what
+/// is behind them, named from the farthest to the nearest or `backwards`.
+fn crowd(backwards: bool) -> Scene {
+    let turn = |index: u32| if backwards { 59 - index } else { index };
+    let places = (0..60).map(turn).map(|index| Place { translation: [0.02 * index as f32 - 0.6, 0.0, 0.04 * index as f32 - 2.4], ..HERE });
+    let shade = |index: u32| (index * 7 % 11) as f32 / 10.0;
+    let colors = (0..60).map(turn).map(|index| Color::rgba(shade(index), shade(index + 4), shade(index + 8), 0.4));
+    let instances = Instances::new(places.collect(), Some(colors.collect())).unwrap();
+    let sheet = Mesh::Rectangle { width: 1.6, height: 1.6 };
+    let material = Material { alpha: Alpha::Blend, ..common::unlit(Color::WHITE) };
+    lit(vec![Object { instances: Some(instances), ..object("crowd", sheet, material) }])
+}
+
+#[test]
+fn a_crowd_that_is_seen_through_is_drawn_the_farthest_first_in_the_first_frame_of_every_world() {
+    let Some(opened) = Opened::new() else { return };
+    let first = |index| opened.world(SIZE, SIZE).unwrap().render(&crowd(index % 2 == 1)).unwrap();
+    let frames: Vec<_> = (0..60).map(first).collect();
+    let odd = frames.iter().filter(|frame| **frame != frames[0]).count();
+    assert_eq!(odd, 0, "of {} first frames", frames.len());
+}
+
 fn paint(world: &mut World, color: [u8; 4]) {
     world.set_texture("paint", 1, 1, color.to_vec(), Texel::Color).unwrap();
 }

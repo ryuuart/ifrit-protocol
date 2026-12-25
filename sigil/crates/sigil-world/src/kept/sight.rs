@@ -1,11 +1,10 @@
 //! What a scene is seen through and lit by, and where that is in the scene.
 
-use std::collections::HashMap;
-
 use bevy::math::Vec3;
 use bevy::transform::components::GlobalTransform;
 
-use super::{KeptScene, Kind, NodeId, Property};
+use super::{KeptScene, Kind, NodeId};
+use crate::camera::{Projected, Ray, View};
 use crate::error::{Error, Result};
 use crate::scene::{Camera, Light};
 
@@ -54,6 +53,21 @@ impl KeptScene {
         })
     }
 
+    /// Where a frame of a size shows a point of the scene, through the camera
+    /// it is seen through as that is now. The size is in whatever units the
+    /// answer is to be in.
+    pub fn project(&self, point: [f32; 3], size: [f32; 2]) -> Result<Projected> {
+        Ok(View::new(&self.seen_from()?, size)?.project(point))
+    }
+
+    /// The ray through a point of a frame of a size: all that may be seen
+    /// there. With a perspective it starts at the camera, and with none on the
+    /// plane the camera is on, or on that of its `near` where that is behind
+    /// it.
+    pub fn ray(&self, at: [f32; 2], size: [f32; 2]) -> Result<Ray> {
+        Ok(View::new(&self.seen_from()?, size)?.ray(at)?.0)
+    }
+
     /// Every light, whether it changed or not.
     pub(crate) fn lights(&self) -> impl Iterator<Item = (NodeId, &Light)> {
         self.lights.iter().map(|id| match &self.nodes[*id].kind {
@@ -62,32 +76,17 @@ impl KeptScene {
         })
     }
 
-    /// The space of what holds a thing, in the scene's own.
+    /// The space of what holds a thing, or the thing's own where it is given
+    /// itself, in the scene's.
     ///
-    /// The renderer works out where a body is by the same steps, but only once
-    /// a frame is under way, and hands on the scale and the lean of a group. A
-    /// light and a camera take neither, so where they are is told by this.
+    /// The renderer works out where a body is by the same steps, and its
+    /// `TransformHelper` tells that at any time, but of the entities of a world,
+    /// and a kept scene has things and no world. A light and a camera take
+    /// neither the scale nor the lean of a group, which the renderer would hand
+    /// on, so where they are is told by this.
     pub(crate) fn space(&self, parent: Option<NodeId>) -> GlobalTransform {
         let Some(parent) = parent else { return GlobalTransform::IDENTITY };
         let inwards = self.outwards(parent).map(|node| self.nodes[node].placing.transform());
         inwards.fold(GlobalTransform::IDENTITY, |inner, outer| GlobalTransform::from(outer) * inner)
-    }
-
-    /// How many suns stand in the scene.
-    pub(super) fn suns(&self) -> usize {
-        self.lights().filter(|(_, light)| light.is_sun()).count()
-    }
-
-    /// How many suns there will be once some writes are made.
-    pub(super) fn suns_after(&self, writes: &[(NodeId, Property)]) -> usize {
-        let lights = writes.iter().filter_map(|(id, property)| match property {
-            Property::Light(light) => Some((*id, light)),
-            _ => None,
-        });
-        let written: HashMap<NodeId, &Light> = lights.collect();
-        if !written.values().any(|light| light.is_sun()) {
-            return 0;
-        }
-        self.lights().filter(|(id, light)| written.get(id).unwrap_or(light).is_sun()).count()
     }
 }

@@ -28,6 +28,10 @@ rule, saying what it is. So is how a text is broken, by a rule that names
 ``text``; one that names no kind may match an element that declares such a
 name, and is refused where it matches a text.
 
+``:hover`` and ``:active`` match a thing of a sketch that is a function, while
+the pointer is over it or pressed on it: the tree is told by what hands events
+on, and states the thing anew where that matches other rules.
+
 Matching costs a lookup, never a scan: a stylesheet is indexed once by the
 classes, kinds and ``:root`` its selectors name, and what an element's
 kind, classes and rootness match is kept while the same stylesheets are in
@@ -132,7 +136,7 @@ class Stylesheet:
     a list with the signal in it.
     """
 
-    __slots__ = ("rules", "_index", "_changeable")
+    __slots__ = ("rules", "states", "_index", "_changeable")
 
     def __init__(self, *rules):
         rules = tuple(_flattened(rules))
@@ -144,6 +148,9 @@ class Stylesheet:
 
     def _hold(self, rules: tuple[Rule, ...]) -> "Stylesheet":
         object.__setattr__(self, "rules", rules)
+        # The states of a thing its selectors name, such as "hover".
+        object.__setattr__(self, "states", frozenset(
+            state for each in rules for compound in each._compounds for state in compound.states))
         object.__setattr__(self, "_index", None)
         # The rules that state a maker or a function that may answer otherwise than one equal to it.
         object.__setattr__(self, "_changeable", tuple(each for each in rules if each._changeable))
@@ -292,13 +299,14 @@ class Matched:
     an element's are; ``relative`` is whether one of the own or inherited
     holds an em or a rem, and ``varies`` whether one of any states or
     takes a variable. ``asked`` tells apart the makers and functions among
-    them, where one may answer otherwise than one equal to it.
+    them, where one may answer otherwise than one equal to it. ``states`` are
+    those of the element, of the ones the rules in force name.
     """
 
-    __slots__ = ("rules", "settings", "own", "inherited", "relative", "varies", "asked")
+    __slots__ = ("rules", "settings", "own", "inherited", "relative", "varies", "asked", "states")
 
-    def __init__(self, rules: tuple[Rule, ...], kind):
-        self.rules, self.asked = rules, None
+    def __init__(self, rules: tuple[Rule, ...], kind, states: frozenset[str] = frozenset()):
+        self.rules, self.asked, self.states = rules, None, states
         if not rules:
             self.settings, self.own, self.inherited, self.relative, self.varies = {}, {}, {}, False, False
             return
@@ -370,7 +378,7 @@ class Scope:
     into force.
     """
 
-    __slots__ = ("outer", "stylesheet", "holder", "depth", "asked", "_matched")
+    __slots__ = ("outer", "stylesheet", "holder", "depth", "asked", "states", "_matched")
 
     def __init__(self, outer: "Scope | None", stylesheet: Stylesheet, holder):
         self.outer = outer
@@ -378,25 +386,30 @@ class Scope:
         self.holder = holder
         self.depth = 0 if outer is None else outer.depth + 1
         self.asked = stylesheet._live() if stylesheet._changeable else None
+        # The states of a thing that a rule in force here names.
+        self.states = stylesheet.states if outer is None else stylesheet.states | outer.states
         self._matched = Kept(_KEPT)
 
-    def matched(self, kind, classes: frozenset[str], root: bool) -> Matched:
-        """What an element of ``kind`` carrying ``classes`` matches; ``root`` if it is the holder of this scope."""
-        key = (kind, classes, root)
+    def matched(self, kind, classes: frozenset[str], root: bool, states: frozenset[str] = frozenset()) -> Matched:
+        """What an element of ``kind`` carrying ``classes`` matches; ``root`` if it is the holder of this scope.
+
+        ``states`` are those it is in, of the ones named here.
+        """
+        key = (kind, classes, root, states)
         found = self._matched[key]
         if found is None:
-            found = Matched(self._rules(kind.name, classes, root), kind)
+            found = Matched(self._rules(kind.name, classes, root, states), kind, states)
             self._matched.put(key, found)
         return found
 
-    def _rules(self, kind: str, classes: frozenset[str], root: bool) -> tuple[Rule, ...]:
+    def _rules(self, kind: str, classes: frozenset[str], root: bool, states: frozenset[str]) -> tuple[Rule, ...]:
         # Each matching rule by where it is, with the weight of the most specific alternative that matched.
         weighed: dict[tuple[int, int], tuple[tuple[int, int], Rule]] = {}
         scope = self
         while scope is not None:
             here = root and scope is self
             for order, each, compound in scope.stylesheet._candidates(kind, classes, here):
-                if compound.matches(kind, classes, here):
+                if compound.matches(kind, classes, here, states):
                     place = (scope.depth, order)
                     if place not in weighed or weighed[place][0] < compound.weight:
                         weighed[place] = (compound.weight, each)

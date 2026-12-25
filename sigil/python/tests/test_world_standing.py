@@ -16,7 +16,7 @@ from sigil.testing import mount
 from sigil.world.values import _turned
 from sigil.world import (
     Body, Group, Object, Scene, World, camera, cuboid, cylinder, directional_light, environment, fit_camera, group,
-    heightfield, instances, material, plane, point_light, quaternion, scene, sphere, spot_light, torus,
+    heightfield, instances, material, plane, point_light, quaternion, rect_light, scene, sphere, spot_light, torus,
 )
 
 SIZE = 64
@@ -88,6 +88,23 @@ def test_a_scene_that_is_an_element_is_the_picture_a_world_makes_of_the_same_one
 
     settings = dict(background="#99a", ambient_intensity=300, tonemap="neutral")
     assert alike(drawn(standing(lambda: scene(*things(), **settings))), afresh(*things(), **settings))
+
+
+def test_a_scene_is_named_by_how_many_things_it_was_given():
+    named = []
+
+    def page():
+        empty = scene()
+        full = scene(sphere(1), group(sphere(1), sphere(1)), key="room")
+        following = scene(sphere(1), classes=computed(lambda: "wide"))
+        named.extend(map(repr, (empty, full, following)))
+        with pytest.raises(ValueError, match="'project' is asked of <scene key='room' with 2 children>"):
+            full.project((0, 0, 0))
+        return box(empty, full, following)
+
+    standing(page).frame()
+    assert named[:2] == ["<scene with 0 children>", "<scene key='room' with 2 children>"]
+    assert named[2].endswith("with 1 children>")
 
 
 def test_the_words_of_every_thing_are_read_as_they_were_written_or_as_they_are_unsaid():
@@ -927,6 +944,157 @@ def test_instances_of_a_mesh_and_of_a_body_made_at_the_top_of_the_file_are_a_bod
     assert top.material.color == "red"
 
 
+# -- what is hidden -----------------------------------------------------------------
+
+
+KINDS = {
+    "body": lambda **given: sphere(0.6, position=(0, 0, 1), **given),
+    "group": lambda **given: group(group(sphere(0.6), point_light((0, 0, 3), intensity=50_000)), **given),
+    "many": lambda **given: instances(sphere(0.3), [(-0.5, 0, 1), (0.5, 0, 1)], color=["#c33", "#3c6"], **given),
+    "directional light": lambda **given: directional_light((0, -1, -1), shadows=True, **given),
+    "point light": lambda **given: point_light((0, 1, 3), intensity=90_000, shadows=True, **given),
+    "spot light": lambda **given: spot_light((0, 1, 4), intensity=90_000, shadows=True, **given),
+    "rectangle of light": lambda **given: rect_light((0, 1, 4), intensity=90_000, **given),
+}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_hidden_thing_of_each_kind_leaves_the_picture_that_is_without_it_and_nothing_is_made_as_it_comes_back(
+        needs_device, kind):
+    shown, made = signal(True), {}
+
+    def page(*things):
+        made["scene"] = scene(cuboid(4, 0.2, 4, position=(0, -1, 0), rotation=(0.4, 0, 0)), *things,
+                              directional_light((-1, -2, -1), shadows=True), background="#99a", ambient_intensity=200)
+        return made["scene"]
+
+    without = drawn(standing(page))
+    session = standing(lambda: page(KINDS[kind](visible=shown)))
+    whole = drawn(session)
+    assert whole != without
+    shown.set(False)
+    assert drawn(session) == without
+    before = counts(made["scene"])
+    shown.set(True)
+    assert drawn(session) == whole
+    assert told(before, counts(made["scene"])).keys() <= {"measured"}
+
+
+def test_a_thing_may_come_hidden_and_be_shown_by_an_assignment(needs_device):
+    made = {}
+
+    def page():
+        made.update(ball=sphere(0.8, visible=False), lamp=point_light((0, 0, 3), intensity=60_000, visible=False))
+        assert (made["ball"].visible, made["lamp"].visible) == (False, False)
+        return scene(made["ball"], made["lamp"], background="#000", ambient_intensity=300)
+
+    session = standing(page)
+    empty = drawn(session)
+    assert max(empty[0::4]) <= 1
+    made["ball"].visible = True
+    dim = drawn(session)
+    made["lamp"].visible = True
+    assert sum(drawn(session)) > sum(dim) > sum(empty)
+    assert "hidden" not in made["ball"].describe()
+    made["ball"].visible = False
+    assert made["ball"].describe().startswith("hidden object sphere")
+
+
+def test_a_hidden_light_is_not_counted_among_the_ten_suns_a_scene_can_have(needs_device):
+    every = signal(False)
+
+    def suns(count):
+        others = [directional_light((-1, -2, -1), visible=every) for _ in range(count - 1)]
+        return scene(sphere(1), directional_light((-1, -2, -1)), *others, background="#000")
+
+    alone = drawn(standing(lambda: suns(1)))
+    session = standing(lambda: suns(11))
+    assert drawn(session) == alone
+    every.set(True)
+    with pytest.raises(ValueError, match="the scene has 11 suns"):
+        drawn(session)
+    every.set(False)
+    assert drawn(session) == alone
+
+
+def test_what_is_hidden_goes_on_running_and_is_told_where_it_is_while_what_a_condition_leaves_out_ends():
+    there, heard, asked = signal(True), [], {}
+
+    def turned(name, **given):
+        body = sphere(0.5, position=(1, 0, 0), **given)
+
+        @use_frame
+        def turn(frame):
+            heard.append(name)
+            body.position.x += 1
+            asked[name] = body.to_global(), body.bounds.center
+
+        on_cleanup(lambda: heard.append(f"{name} ends"))
+        return body
+
+    session = standing(lambda: scene(turned("hidden", visible=there), when(there, lambda: turned("left out"))))
+    session.frame()
+    there.set(False)
+    session.frame()
+    heard.clear()
+    session.frame()
+    assert heard == ["hidden"]
+    at = asked["hidden"][0]
+    session.frame()
+    assert asked["hidden"] == ((at[0] + 1, 0, 0), (at[0] + 1, 0, 0))
+    there.set(True)
+    session.frame()
+    session.frame()
+    assert asked["hidden"][0][0] > asked["left out"][0][0], "the one that was left out began again where it begins"
+
+
+def test_the_box_of_a_group_goes_round_what_is_hidden_in_it():
+    def page():
+        held = group(sphere(1), sphere(1, position=(4, 0, 0), visible=False))
+
+        @use_frame
+        def ask(frame):
+            assert held.bounds.max == pytest.approx((5, 1, 1))
+
+        return scene(held)
+
+    standing(page).frame()
+
+
+def test_visible_is_asked_only_the_truth_and_not_given_as_text():
+    level, made = signal(3), {}
+
+    def page():
+        made["ball"] = sphere(1, visible=level)
+        for make in (sphere, point_light):
+            with pytest.raises(TypeError, match="'visible' of a thing in a scene takes True or False, or a signal or a "
+                                                "computed of that, not 'hidden'"):
+                make(*[1][:make is sphere], visible="hidden")
+        with pytest.raises(AttributeError, match=r"camera\(\) takes no 'visible'"):
+            camera().visible = False
+        with pytest.raises(ValueError, match=r"'visible' is given to sphere\(\), which instances\(\) draws at many places"):
+            instances(sphere(1, visible=False), [(0, 0, 0)])
+        made["scene"] = scene(made["ball"])
+        return made["scene"]
+
+    session = standing(page)
+    session.frame()
+    stage = stage_of(made["scene"])
+    assert not stage._wants(0.0)
+    level.set(4)
+    assert not stage._wants(0.0), "a level that is another and as true changes nothing"
+    level.set(0)
+    assert stage._wants(0.0)
+
+
+@pytest.mark.parametrize("make", [lambda: sphere(1, visible=False), lambda: group(sphere(1), visible=False),
+                                  lambda: instances(sphere(1), [(0, 0, 0)], visible=False),
+                                  lambda: spot_light(visible=False)])
+def test_a_value_is_not_hidden_but_left_out(make):
+    with pytest.raises(TypeError, match="'visible' is given to .*leave the thing out of a frame that does not show it"):
+        make()
+
+
 # -- a kept picture is a fresh one --------------------------------------------------
 
 
@@ -942,6 +1110,7 @@ class Told:
     holds: list
     # What a signal adds to each part of its place that follows it.
     follows: dict = dataclasses.field(default_factory=dict)
+    visible: bool = True
 
     @property
     def place(self):
@@ -954,7 +1123,9 @@ def shape(kind, **given):
 
 
 def described(told):
-    """What a sketch that is a class writes for it, but for the lights in it."""
+    """What a sketch that is a class writes for it, but for the lights in it: nothing of what is hidden."""
+    if not told.visible:
+        return None
     placed = dict(position=told.place, rotation=tuple(told.rotation), scale=told.scale)
     if told.kind == "group":
         return group([described(each) for each in told.holds if each.kind != "lamp"], **placed)
@@ -964,6 +1135,8 @@ def described(told):
 def lamps(told, around=()):
     """The lights in it, which are no part of a group there: each stands where the groups ``around`` it, the nearest
     first, carry it."""
+    if not told.visible:
+        return []
     if told.kind == "group":
         return [lamp for each in told.holds for lamp in lamps(each, (told, *around))]
     if told.kind != "lamp":
@@ -1067,17 +1240,18 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
     def told(depth=0):
         kind = chance.choice(["ball", "block", "ring", "lamp"] + ["group"] * (depth < 2))
         return Told(kind, [chance.uniform(-2, 2) for _ in range(3)], [chance.uniform(-3, 3) for _ in range(3)],
-                    chance.uniform(0.4, 1.2), chance.choice(["#c33", "#3c6", "#36c", "#eee"]), [])
+                    chance.uniform(0.4, 1.2), chance.choice(["#c33", "#3c6", "#36c", "#eee"]), [],
+                    visible=chance.random() < 0.8)
 
     def component(number):
         """A row: the thing its number is told of, whose own things are the rows of a list of its own."""
         said, depth = model_of[number]
-        placed = dict(position=tuple(said.position), rotation=tuple(said.rotation), scale=said.scale)
+        placed = dict(position=tuple(said.position), rotation=tuple(said.rotation), scale=said.scale, visible=said.visible)
         if said.kind == "group":
             lists[number] = signal([])
             made = group(each(lists[number], component), **placed)
         elif said.kind == "lamp":
-            made = point_light(tuple(said.position), color=said.color, intensity=40_000)
+            made = point_light(tuple(said.position), color=said.color, intensity=40_000, visible=said.visible)
         else:
             made = shape(said.kind, material=material(said.color, roughness=0.5), **placed)
         things[number] = made
@@ -1135,6 +1309,8 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
                 if chance.random() < 0.3:
                     said.follows[axis] = lambda value=value: value + shift.peek()
                     setattr(thing.position, "xyz"[axis], computed(lambda value=value: value + shift()))
+                if chance.random() < 0.4:
+                    thing.visible = said.visible = not said.visible
                 if said.kind != "lamp":
                     said.rotation[axis] = value
                     setattr(thing.rotation, "xyz"[axis], value)

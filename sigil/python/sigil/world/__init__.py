@@ -32,18 +32,19 @@ or by its place among the scene's objects when it has none.
 from sigil._mesh import Mesh
 from .lights import directional_light, lumens, point_light, rect_light, spot_light
 from .materials import Material, material, texture
+from .measuring import Intersection, Projected, Ray
 from .objects import (
     Body, Group, Object, cuboid, curved_plane, cylinder, dodecahedron, group, heightfield, instances, lathe, model,
     parametric, plane, polyhedron, sphere, torus,
 )
 from .scenes import Scene, World, scene
 from .surroundings import environment
-from .thing import Vector3
+from .thing import Box3, Vector3
 from .values import quaternion
 from .view import camera, fit_camera
 
 __all__ = [
-    "Body", "Group", "Material", "Mesh", "Object", "Scene", "Vector3", "World", "camera", "cuboid", "curved_plane",
+    "Body", "Box3", "Group", "Intersection", "Material", "Mesh", "Object", "Projected", "Ray", "Scene", "Vector3", "World", "camera", "cuboid", "curved_plane",
     "cylinder", "directional_light", "dodecahedron", "environment", "fit_camera", "group", "heightfield", "instances",
     "lathe", "lumens", "material", "model", "parametric", "plane", "point_light", "polyhedron", "quaternion",
     "rect_light", "scene", "sphere", "spot_light", "texture", "torus",

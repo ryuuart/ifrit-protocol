@@ -23,7 +23,7 @@ from . import paint as painting
 from . import transform as transforming
 from .placed import Placed
 
-__all__ = ["bounds", "contains", "flattened", "from_point", "shape", "standing", "text_rects", "touch"]
+__all__ = ["bounds", "contains", "displayed", "flattened", "from_point", "reached", "shape", "standing", "text_rects", "touch"]
 
 
 def standing(placed: Placed) -> Transform:
@@ -36,14 +36,14 @@ def standing(placed: Placed) -> Transform:
 
 def shape(placed: Placed) -> _native.Path:
     """An element's outline on the page, or a path with nothing in it where the element is not displayed."""
-    if not _displayed(placed):
+    if not displayed(placed):
         return _native.Path()
     return outlines.of(placed).transformed(standing(placed).coefficients)
 
 
 def bounds(placed: Placed) -> Rectangle:
     """The upright rectangle of the page round an element's border box as it is painted, or one of no size where it is not displayed."""
-    if not _displayed(placed):
+    if not displayed(placed):
         return Rectangle(0.0, 0.0, 0.0, 0.0)
     return _round(standing(placed), placed._place.width, placed._place.height)
 
@@ -53,7 +53,7 @@ def text_rects(placed: Placed, layout: TextLayout, x: float, y: float, start: in
 
     ``layout`` is the text as it is set, with its corner at ``(x, y)`` of the element's box.
     """
-    if not _displayed(placed):
+    if not displayed(placed):
         return []
     whole = standing(placed)
     return [_round(whole @ Transform.translate(x + each.x, y + each.y), each.width, each.height)
@@ -62,7 +62,7 @@ def text_rects(placed: Placed, layout: TextLayout, x: float, y: float, start: in
 
 def contains(placed: Placed, x: float, y: float) -> bool:
     """Whether a point of the page is in an element's shape."""
-    if not _displayed(placed):
+    if not displayed(placed):
         return False
     point = _taken_back(standing(placed), x, y)
     return point is not None and _covers(placed, *point)
@@ -70,7 +70,7 @@ def contains(placed: Placed, x: float, y: float) -> bool:
 
 def touch(one: Placed, other: Placed) -> bool:
     """Whether the shapes of two elements of one page overlap."""
-    if one._tree is not other._tree or not (_displayed(one) and _displayed(other)):
+    if one._tree is not other._tree or not (displayed(one) and displayed(other)):
         return False
     # The boxes round them settle it for most pairs, and cost no path.
     if not _box(one).intersects(_box(other)):
@@ -91,17 +91,29 @@ def from_point(placed: Placed, x: float, y: float) -> list[Any]:
     mounted of no thing, a text given as a bare string, counts as the
     element it is in. Off the page there is nothing.
     """
-    if not (0.0 <= x < placed._tree.width and 0.0 <= y < placed._tree.height):
+    point = reached(placed, x, y)
+    if point is None or any(each._leaving or not painting.shown(each) for each in _around(placed)[:-1]):
         return []
-    point: tuple[float, float] | None = (x, y)
-    around = _around(placed)
-    for each in around[:-1]:
-        point = _point_in(each, *point)
-        if point is None or not _holds(each, *point):
-            return []
     found: list[Any] = []
     _find(placed, *point, found)
     return found
+
+
+def reached(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
+    """A point of the page counted in the box an element is in, or ``None`` where nothing the element shows is seen there.
+
+    That is so off the page, where what is round the element cuts it off,
+    and where a transform round it leaves no plane of it. The element
+    itself is not asked.
+    """
+    if not (0.0 <= x < placed._tree.width and 0.0 <= y < placed._tree.height):
+        return None
+    point: tuple[float, float] | None = (x, y)
+    for each in _around(placed)[:-1]:
+        point = _taken_back(_within(each), *point)
+        if point is None or not _holds(each, *point):
+            return None
+    return point
 
 
 def _find(placed: Placed, x: float, y: float, found: list[Any]) -> bool:
@@ -133,7 +145,7 @@ def _around(placed: Placed) -> list[Placed]:
     return chain
 
 
-def _displayed(placed: Placed) -> bool:
+def displayed(placed: Placed) -> bool:
     """Whether an element is painted at all, which is so where neither it nor one round it is left out of the picture."""
     return all(map(painting.shown, _around(placed)))
 

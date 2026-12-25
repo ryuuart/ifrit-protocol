@@ -145,7 +145,7 @@ def test_what_cannot_be_is_refused_whole_and_says_what():
         place(kept, (alone, row((1, 0, 0))), (held, row((math.nan, 0, 0))))
     with pytest.raises(ValueError, match="nine numbers a thing, or ten with a rotation of four, not 8 for 1"):
         kept.place(array("Q", [alone]), array("d", [0.0] * 8))
-    with pytest.raises(ValueError, match="'colour' is not a property of a thing: use mesh, material, instances, light or camera"):
+    with pytest.raises(ValueError, match="'colour' is not a property of a thing: use mesh, material, instances, light, camera or visible"):
         kept.set([(alone, "colour", "red")])
     made = lowered["objects"][0]["material"]
     with pytest.raises(ValueError, match=f"material {ball[1]} has a roughness of 2"):

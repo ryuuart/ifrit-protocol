@@ -17,6 +17,7 @@ use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo, RenderDevice, Ren
 use bevy::render::settings::RenderCreation;
 use bevy::render::texture::{ManualTextureView, ManualTextureViews};
 use bevy::render::{RenderApp, RenderPlugin};
+use bevy::render::view::NoIndirectDrawing;
 use bevy::window::ExitCondition;
 use sigil_core::{Error, Result};
 
@@ -168,8 +169,8 @@ pub struct Counts {
     pub lights: u64,
     /// Meshes made or written.
     pub meshes: u64,
-    /// Materials made or written, each once however many bodies wear it. What
-    /// is made of one for the colours of places is not counted apart.
+    /// Materials made or written, each once however many bodies wear it, and
+    /// once more where some of them have colours of their own and some have not.
     pub painted: u64,
     /// Times how deep the scene is was worked out, which goes through every
     /// body.
@@ -269,6 +270,10 @@ impl World {
         let camera = world
             .spawn((
                 Camera3d::default(),
+                // Left to the device, the bodies of one draw take their places
+                // in it in whatever order it gets to them, so those that are
+                // seen through would be drawn in another order now and then.
+                NoIndirectDrawing,
                 RenderTarget::TextureView(TARGET),
                 Tonemapping::TonyMcMapface,
                 Msaa::Sample4,
@@ -276,6 +281,12 @@ impl World {
                 Transform::IDENTITY,
             ))
             .id();
+        // workaround: the renderer culls what a lamp and a spot shade on the
+        // device whatever the camera says, and tells the device how large
+        // bodies are only where a camera leaves its draws to it, so a body
+        // whose middle a light does not reach would shade nothing. This camera
+        // draws nothing and is there to be that one.
+        let _ = world.spawn(Camera { is_active: false, ..Camera::default() });
         Ok(Self {
             apps,
             device,
@@ -537,11 +548,15 @@ impl World {
     }
 
     /// The target's pixels, copied off the device.
+    ///
+    /// The renderer's own `Readback` reads an image that is an asset of its
+    /// own, and the target is a texture of the device that it was shown a view
+    /// of. A frame gathered from a finer one is written once the renderer is
+    /// done, so within its frame there would be nothing to read yet.
     fn read(&self) -> Result<Vec<u8>> {
         // Rows in a copy are padded to the device's row alignment.
         let row = self.width as usize * 4;
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
-        let padded = row.div_ceil(align) * align;
+        let padded = RenderDevice::align_copy_bytes_per_row(row);
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("sigil world frame"),
             size: (padded * self.height as usize) as u64,

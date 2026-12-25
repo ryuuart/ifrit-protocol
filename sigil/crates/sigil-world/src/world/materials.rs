@@ -11,7 +11,8 @@ use super::textures::Worn;
 use super::view::color;
 use crate::scene::{self, Alpha, Anisotropy, Clearcoat, Transmission};
 
-pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>) -> Finish {
+/// The material of bodies in its colour or, `colored`, each in one of its own.
+pub(super) fn build_material(material: &scene::Material, textures: &HashMap<String, Worn>, colored: bool) -> Finish {
     let texture = |name: &Option<String>| name.as_ref().and_then(|name| textures.get(name)).map(|worn| worn.handle.clone());
     // The renderer takes the light a surface gives off through the camera's
     // exposure; what it is given is what that leaves as stated at an
@@ -31,7 +32,7 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
         rotation: 0.0,
     });
     let base = StandardMaterial {
-        base_color: color(material.color),
+        base_color: if colored { Color::WHITE } else { color(material.color) },
         base_color_texture: texture(&material.texture),
         emissive: LinearRgba::rgb(red, green, blue),
         emissive_exposure_weight: 1.0,
@@ -63,7 +64,7 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
         },
         ..default()
     };
-    finish(base, material)
+    finish(base, material, colored)
 }
 
 /// What a surface that is not metal mirrors head on, as the renderer counts

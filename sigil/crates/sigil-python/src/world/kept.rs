@@ -7,7 +7,7 @@ use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyTuple};
-use sigil_world::{Body, MaterialId, NodeId, Placing, Property, Rotation, Thing};
+use sigil_world::{Body, Intersection, MaterialId, NodeId, Placing, Property, Ray, Rotation, Thing};
 
 use super::{read_camera, read_light, read_material, read_mesh, read_places, read_setting};
 use crate::convert::rows;
@@ -143,8 +143,9 @@ impl KeptScene {
     /// Gives things a property each, as `(node, property, value)` with the
     /// value as `mount` takes it. A body's property is `"mesh"`, `"material"`
     /// or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
-    /// which are all of it. Answers the numbers of those that were let go,
-    /// which stop no other.
+    /// which are all of it. `"visible"` is whether a body, a group or a light
+    /// is there to see, with all that it holds. Answers the numbers of those
+    /// that were let go, which stop no other.
     fn set(&self, writes: Vec<(u64, String, Bound<'_, PyAny>)>) -> PyResult<Vec<u64>> {
         let writes = writes.into_iter().map(|(node, property, value)| {
             let property = match property.as_str() {
@@ -153,9 +154,11 @@ impl KeptScene {
                 "instances" => Property::Instances(read_places(&value)?),
                 "light" => Property::Light(read_light(value.cast()?)?),
                 "camera" => Property::Camera(read_camera(value.cast()?)?),
+                "visible" => Property::Visible(value.extract()?),
                 other => {
                     return Err(PyValueError::new_err(format!(
-                        "'{other}' is not a property of a thing: use mesh, material, instances, light or camera"
+                        "'{other}' is not a property of a thing: use mesh, material, instances, light, camera or \
+                         visible"
                     )));
                 }
             };
@@ -164,6 +167,63 @@ impl KeptScene {
         let writes = writes.collect::<PyResult<Vec<_>>>()?;
         held(&self.inner).set(writes).map(numbers).map_err(refused)
     }
+
+    /// A point of a body's or a group's own space, in the scene's, as it
+    /// follows from all that was placed until now: nothing is rendered.
+    fn to_global(&self, node: u64, point: [f32; 3]) -> PyResult<[f32; 3]> {
+        held(&self.inner).to_global(node.into(), point).map_err(refused)
+    }
+
+    /// The way back from `to_global`. It is refused of a thing that is
+    /// flattened by a scale of 0.
+    fn to_local(&self, node: u64, point: [f32; 3]) -> PyResult<[f32; 3]> {
+        held(&self.inner).to_local(node.into(), point).map_err(refused)
+    }
+
+    /// The upright box round a body, or round all that a group holds, in the
+    /// scene's space: its least corner and its greatest. Where nothing takes
+    /// up room both are where the thing itself is.
+    fn bounds(&self, node: u64) -> PyResult<([f32; 3], [f32; 3])> {
+        let bounds = held(&self.inner).bounds(node.into()).map_err(refused)?;
+        Ok((bounds.min, bounds.max))
+    }
+
+    /// Where a frame of `width` by `height` shows a point of the scene through
+    /// its camera, across and down from its upper left corner, and whether the
+    /// point is in front of the camera: `((x, y), in_front)`.
+    fn project(&self, point: [f32; 3], width: f32, height: f32) -> PyResult<([f32; 2], bool)> {
+        let seen = held(&self.inner).project(point, [width, height]).map_err(refused)?;
+        Ok((seen.at, seen.in_front))
+    }
+
+    /// The ray through a point of a frame of `width` by `height`, as where it
+    /// starts and which way it goes, one unit long: all that may be seen there.
+    fn ray(&self, x: f32, y: f32, width: f32, height: f32) -> PyResult<([f32; 3], [f32; 3])> {
+        let ray = held(&self.inner).ray([x, y], [width, height]).map_err(refused)?;
+        Ok((ray.origin, ray.direction))
+    }
+
+    /// The bodies a ray meets, the nearest first, each where it is met first:
+    /// `(distance, point, normal, body, instance)`, the last `None` for a body
+    /// with no instances, which is met once for each of its places otherwise.
+    fn raycast(&self, origin: [f32; 3], direction: [f32; 3]) -> PyResult<Vec<Met>> {
+        held(&self.inner).raycast(&Ray { origin, direction }).map(met).map_err(refused)
+    }
+
+    /// The bodies at a point of a frame of `width` by `height`, seen or behind
+    /// another, as `raycast` answers those on the ray through it, without what
+    /// the camera shows nothing of.
+    fn raycast_from(&self, x: f32, y: f32, width: f32, height: f32) -> PyResult<Vec<Met>> {
+        held(&self.inner).raycast_from([x, y], [width, height]).map(met).map_err(refused)
+    }
+}
+
+/// How far off a body is met, where, which way it faces there, which it is,
+/// and at which of its places.
+type Met = (f32, [f32; 3], [f32; 3], u64, Option<usize>);
+
+fn met(found: Vec<Intersection>) -> Vec<Met> {
+    found.into_iter().map(|met| (met.distance, met.point, met.normal, met.body.into(), met.instance)).collect()
 }
 
 fn numbers<Name: Into<u64>>(names: Vec<Name>) -> Vec<u64> {

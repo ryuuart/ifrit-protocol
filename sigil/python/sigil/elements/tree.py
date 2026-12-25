@@ -1364,12 +1364,29 @@ class Tree:
             scope = outer
         else:
             scope = stylesheets.within(outer, element.stylesheet, placed, placed._scope)
-        matched, styled = placed._matched, placed._styled
-        if not (matched is not None and placed._scope is scope and styled.kind is element.kind
+        matched, styled, states = placed._matched, placed._styled, self._states_in(placed, scope)
+        if not (matched is not None and matched.states == states and placed._scope is scope and styled.kind is element.kind
                 and (styled.stylesheet is None) is (element.stylesheet is None)
                 and (styled.classes is element.classes or styled.classes == element.classes)):
-            matched = scope.matched(element.kind, element.classes, element.stylesheet is not None)
+            matched = scope.matched(element.kind, element.classes, element.stylesheet is not None, states)
         return scope, matched, self._ending(placed, matched.styled(element))
+
+    @staticmethod
+    def _states_in(placed: Placed, scope: stylesheets.Scope) -> frozenset[str]:
+        """The states of what stands in an element, of those a rule in force there names."""
+        return _NO_STATES if placed._thing is None or not placed._thing._states else placed._thing._states & scope.states
+
+    def _put_in_state(self, thing: Thing, states: frozenset[str]) -> None:
+        """Has a thing be in some states, and be stated anew before the next picture where that matches other rules."""
+        thing._states = states
+        placed = thing._placed
+        if placed is None or placed._scope is None or placed._matched is None:
+            return
+        named = self._states_in(placed, placed._scope)
+        if named != placed._matched.states:
+            element = placed.element
+            if placed._scope.matched(element.kind, element.classes, element.stylesheet is not None, named).rules != placed.rules:
+                self._write(thing)
 
     def _ending(self, placed: Placed, styled: Element) -> Element:
         """An element as it states itself, with its ``ending_style`` over that while it is leaving, each variable bound."""
@@ -2064,6 +2081,7 @@ _BARE = stylesheets.Stylesheet(stylesheets.rule(":root", **dict.fromkeys(BoxLayo
 
 # What stands for a tree whose layout is to be asked again only if what an element follows turns out to have changed.
 _HEARD = object()
+_NO_STATES: frozenset[str] = frozenset()
 
 # Stands for any signal: none is read, not even this one, while watchers are told of a write.
 _WRITTEN = signal(None)

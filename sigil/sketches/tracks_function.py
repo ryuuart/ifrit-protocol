@@ -6,7 +6,8 @@ name follows a signal of its own. Play it with
 `python -m sigil watch sketches/tracks_function.py`, wait for a few tracks,
 and save an edit: another colour of the rows, another way the bars move. The
 tracks are still there, each with the time it had, and the next one has the
-next number. A restart begins with two.
+next number. A restart begins with two. The track under the pointer is
+lighter, by a rule of the stylesheet that names `:hover`.
 
 EDIT THESE FIRST
   INKS — the colour of each bar, in turn.
@@ -30,6 +31,7 @@ STYLESHEET = [
     rule(".title", font_size=26, font_weight=600, margin_bottom=8),
     rule(".track", height=52, padding=(0, 16), gap=16, background="#1a2733", border_radius=8, align_items="center",
          transition="opacity 300ms ease-out, translate 300ms ease-out", starting_style=dict(opacity=0, translate_x=-24)),
+    rule(".track:hover", background="#2b4052"),
     rule(".name", width=90),
     rule(".time", width=60, text_align="right", color=var("faint")),
     rule(".meter", flex_grow=1, height=6, border_radius=3, background="#0b1117"),

@@ -74,9 +74,8 @@ _CHARACTERS = 60
 class _Watched(Live):
     """A sketch run as a host runs one, with what the host would report of a failure kept for the test to raise."""
 
-    problem: BaseException | None = None
-
     def __init__(self, sketch: Sketch, target: str) -> None:
+        self.problem: BaseException | None = None
         super().__init__(sketch=sketch, target=target, report=lambda message: None)
         assert self.session is not None
         # Between two frames no time passes on the wall, in which what is on its way could come by itself.
@@ -168,18 +167,74 @@ class Mounted(Generic[Found]):
 
     # -- input --------------------------------------------------------------------
 
-    def pointer(self, x: float, y: float, pressed: bool | None = None, inside: bool = True) -> None:
+    def pointer(self, x: float, y: float, pressed: bool | None = None, inside: bool = True, *, button: int = 0) -> None:
         """Has the pointer be at a point of the frame, in its units, as a window reports it.
 
         ``pressed`` says whether it is held down from now on, and is left as
         it was where it is not said; ``inside`` whether it is over the frame.
+        ``button`` is the one that is held, 0 the main one, 1 the middle one
+        and 2 the second.
         The component sees it in the next frame, so :meth:`advance` follows.
         """
         numbers(x=x, y=y)
         _said("inside", inside, "over the frame", "beside it")
+        _button(button)
         if pressed is not None:
             _said("pressed", pressed, "held down", "let go, and is left out for it to stay as it was")
-        self._report({"type": "pointer", "x": x, "y": y, "pressed": pressed, "inside": inside})
+
+        self._report({"type": "pointer", "x": x, "y": y, "pressed": pressed, "inside": inside, "button": button})
+
+    @overload
+    def click(self, thing: Element | SceneThing, /, *, button: int = 0) -> None: ...
+
+    @overload
+    def click(self, x: float, y: float, /, *, button: int = 0) -> None: ...
+
+    def click(self, x: Any, y: float | None = None, /, *, button: int = 0) -> None:
+        """Presses and lets go in the middle of a thing as it is seen now, or at a point of the frame.
+
+        It is what :meth:`pointer` does three times, there, down and up, so
+        whatever is under that point hears it, in the order it is seen. A
+        thing that is not met in its middle, as one with a hole there, one
+        that is cut off or one the pointer passes over, is refused. The
+        component sees it in the next frame.
+        """
+        _button(button)
+        if y is None:
+            if not isinstance(x, (Element, SceneThing)):
+                raise TypeError(f"click() takes a thing that find() answered, or the x and the y of a point, not {x!r}")
+            x, y = self._middle(x)
+        self.pointer(x, y)
+        self.pointer(x, y, True, button=button)
+        self.pointer(x, y, False, button=button)
+
+    def _middle(self, thing: Element | SceneThing) -> tuple[float, float]:
+        """The point of the frame in the middle of a thing, where the pointer meets it."""
+        if isinstance(thing, Element):
+            place = thing.place
+            x, y = thing.to_global(place.width / 2, place.height / 2)
+        else:
+            stage = getattr(thing._place, "stage", None)
+            scene = next((each._thing for each, _ in self._standing() if isinstance(each, Placed)
+                          and stage is not None and each.element.content is stage), None)
+            if scene is None:
+                raise LookupError(f"{thing!r} stands in no scene now, so there is nowhere to click it")
+            x, y, _ = scene.project(thing.bounds.center)
+        events = self._session()._events()
+        if events is not None and not any(thing in path for path in events.under(x, y)):
+            there = next((path[0] for path in events.under(x, y)), None)
+            raise LookupError(f"the middle of {thing!r}, ({x:g}, {y:g}), is not where the pointer meets it: "
+                              + ("nothing is met there" if there is None else f"{there!r} is met there")
+                              + ". Click at a point of it that is seen, click(x, y)")
+        return x, y
+
+    def wheel(self, delta_x: float = 0.0, delta_y: float = 0.0) -> None:
+        """Turns the wheel where the pointer is, in pixels: more than 0 is to the right, and down.
+
+        The component sees it in the next frame, as it does the pointer.
+        """
+        numbers(delta_x=delta_x, delta_y=delta_y)
+        self._report({"type": "wheel", "delta_x": delta_x, "delta_y": delta_y})
 
     def key(self, name: str, pressed: bool = True) -> None:
         """Has a key go down, or with ``pressed`` false come up, by the name a window gives it, such as ``"ArrowLeft"``.
@@ -541,6 +596,11 @@ def _noting() -> list[WarningMessage]:
     return given
 
 
+def _button(value: Any) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise TypeError(f"'button' is 0 for the main button, 1 for the middle one and 2 for the second, not {value!r}")
+
+
 def _said(name: str, value: Any, true: str, false: str) -> None:
     if not isinstance(value, bool):
         raise TypeError(f"'{name}' is True for {true} and False for {false}, not {value!r}")
@@ -584,11 +644,12 @@ def _spaced(words: str) -> str:
     return " ".join(words.split())
 
 
-def _matched(each: Placed | SceneThing) -> tuple[str, frozenset[str], bool]:
-    """What a selector is held against: the kind of one, its classes, and whether it is the root of a stylesheet."""
+def _matched(each: Placed | SceneThing) -> tuple[str, frozenset[str], bool, frozenset[str]]:
+    """What a selector is held against: the kind of one, its classes, whether it is a stylesheet's root, and its states."""
     if isinstance(each, SceneThing):
-        return each._called, frozenset(), False
-    return each.element.kind.name, each.element.classes, each.element.stylesheet is not None
+        return each._called, frozenset(), False, frozenset()
+    states = frozenset() if each._thing is None else each._thing._states
+    return each.element.kind.name, each.element.classes, each.element.stylesheet is not None, states
 
 
 def _key(each: Placed | SceneThing) -> Any:
@@ -596,7 +657,7 @@ def _key(each: Placed | SceneThing) -> Any:
 
 
 def _line(each: Placed | SceneThing) -> str:
-    kind, classes, _ = _matched(each)
+    kind, classes, *_ = _matched(each)
     said = [kind + "".join(f".{name}" for name in sorted(classes))]
     key, words = _key(each), _words(each)
     if key is not None:

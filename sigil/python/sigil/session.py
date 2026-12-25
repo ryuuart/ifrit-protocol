@@ -32,9 +32,10 @@ from sigil.signals import owner as owners
 from sigil.signals.rows import Failure, joined, newly
 from . import _files, _native
 from . import compositor as composition
+from ._delivering import Delivery
 from ._device import device, forget, has_device
 from ._handing import Handing
-from ._reports import begins, blame, told, warn
+from ._reports import begins, beside, blame, told, warn
 from .clock import Clock
 from .component import Component
 from .compositor import is_maker
@@ -504,7 +505,8 @@ class Session:
 
         That is known of a sketch that is a function. One that is a class
         may draw anything, so it has a picture in every frame. With ``owed``
-        there is one whatever it shows.
+        there is one whatever it shows. What handlers raised is left for
+        :meth:`_tell`, so that the frame is shown all the same.
         """
         self.start()
         with self._at_work(), _files.Within(self.sketch.path):
@@ -532,11 +534,12 @@ class Session:
             self._turn(time)
             composed = self._compose(live, pixel_ratio, waits)
             self._settle()
-        except Exception:
+        except Exception as problem:
             # What is raised tells of what keeps a list from being shown, which then is not warned of too.
             self._failed = self._failures()
-            raise
+            raise beside(problem, self._raised())
         self._warn_of_failures()
+        self._tell()
         return composed
 
     def _failures(self) -> list[Failure]:
@@ -550,6 +553,16 @@ class Session:
         if added:
             warn(f"making a row failed:\n{told(joined([each.error for each in added]))}\n"
                  "The sketch goes on with the rows it has.", added[0].site)
+
+    def _raised(self) -> list[Exception]:
+        """What handlers raised since this was last asked."""
+        return [] if (events := self._events()) is None else events.raised()
+
+    def _tell(self) -> None:
+        """Raises what handlers raised in this frame, which went on all the same."""
+        problems = self._raised()
+        if problems:
+            raise beside(problems[0], problems[1:])
 
     def _settle(self) -> None:
         """Ends what has left the picture, now that this is as it is."""
@@ -682,13 +695,45 @@ class Session:
 
     # -- input -----------------------------------------------------------
 
-    def pointer(self, x: float, y: float, pressed: bool | None = None, inside: bool = True) -> None:
-        """Tells the sketch where the pointer is, and whether it is held down."""
-        self.context.pointer.move(x, y, pressed, inside)
+    def pointer(self, x: float, y: float, pressed: bool | None = None, inside: bool = True, button: int = 0) -> None:
+        """Tells the sketch where the pointer is, and with ``pressed`` whether a button of it is held down now.
+
+        ``button`` is which, as the DOM counts them: 0 the main one, 1 the
+        middle one and 2 the second. What reads the pointer, as
+        ``context.pointer`` and the pointer of a frame, knows of the main one.
+        """
+        self.context.pointer.move(x, y, pressed if button == 0 else None, inside)
+        if (events := self._events()) is not None:
+            events.pointer(x, y, None if pressed is None else bool(pressed), bool(inside), button)
+
+    def wheel(self, delta_x: float, delta_y: float) -> None:
+        """Tells the sketch that the wheel was turned where the pointer is, in pixels: more than 0 to the right, and down."""
+        if (events := self._events()) is not None:
+            events.wheel(delta_x, delta_y)
 
     def key(self, name: str, pressed: bool = True) -> None:
-        """Tells the sketch a key went down or came up."""
+        """Tells the sketch a key went down or came up. One that is held and said to go down again did not."""
+        keys = self.context.keys
+        changed = pressed is not keys.pressed(name)
         if pressed:
-            self.context.keys.press(name)
+            keys.press(name)
         else:
-            self.context.keys.release(name)
+            keys.release(name)
+        if changed and (events := self._events()) is not None:
+            events.key(name, pressed)
+
+    def _events(self) -> Delivery | None:
+        """What hands on what happens to the things of a sketch that is a function, once that runs."""
+        return self.instance.events if self.sketch._is_function and self.instance is not None else None
+
+    def _forget(self) -> None:
+        """Lets go of what was pressed for the version before this one and is not handed on yet."""
+        if (events := self._events()) is not None:
+            events.forget()
+
+    def _leave(self) -> None:
+        """Tells what the pointer is over that it is left, before another version takes over the values this one holds."""
+        if (events := self._events()) is not None:
+            with self._at_work(), _files.Within(self.sketch.path):
+                events.leave()
+            self._tell()

@@ -21,6 +21,9 @@ from . import span as spans
 from . import stylesheet as stylesheets
 from ._declared import Attribute, Attributes
 from .asked import live, told
+from .handlers import NAMES as _HANDLERS
+from .handlers import Hears
+from .handlers import given as given_handlers
 from .held import held, typed, without
 from .kept import Kept
 from .keywords import Classes, Steps, Styles
@@ -47,7 +50,7 @@ _NO_OPTIONS = MappingProxyType({})
 _ASSIGNED = ("classes", "stylesheet", "content")
 
 
-class Element(Attributes):
+class Element(Attributes, Hears):
     """One node of a description: a kind, its children and its declarations.
 
     ``children`` are elements, text (a string, a number or a
@@ -114,7 +117,7 @@ class Element(Attributes):
 
     __slots__ = (*_ASSIGNED, "kind", "children", "key", "options", "painters",
                  "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole",
-                 "_opens", "_site")
+                 "_opens", "_site", "_hears")
 
     if TYPE_CHECKING:
         # Given where an element is made, and only read of it afterwards.
@@ -279,7 +282,7 @@ class Element(Attributes):
         stated.content, stated.options = self.content, self.options
         stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._declared, stated._typed, stated._whole = self._declared, self._typed, self._whole
-        stated._opens, stated._site = self._opens, self._site
+        stated._opens, stated._site, stated._hears = self._opens, self._site, None
         stated._unresolved = self._unresolved or relative
         stated._varies = varies
         stated._asked = [*(self._asked or ()), *asked] if asked else self._asked
@@ -366,7 +369,7 @@ class Element(Attributes):
     def __repr__(self) -> str:
         named = "".join(f".{name}" for name in sorted(self.classes))
         key = "" if self.key is None else f" key={self.key!r}"
-        return f"<{self.kind.name}{named}{key} with {len(self.children)} children>"
+        return f"<{self.kind.name}{named}{key} with {len(self.kind._given_to_hold(self))} children>"
 
 
 class _Made(Element):
@@ -441,7 +444,7 @@ class _Following(_Made):
             return super().__repr__()
         key = "" if self.key is None else f" key={self.key!r}"
         classes = [dict(each) if each.__class__ is MappingProxyType else each for each in self.classes]
-        return f"<{self.kind.name} classes={classes!r}{key} with {len(self.children)} children>"
+        return f"<{self.kind.name} classes={classes!r}{key} with {len(self.kind._given_to_hold(self))} children>"
 
 
 def _following(element: Element) -> Element:
@@ -503,8 +506,8 @@ _COMPARED = frozenset({str, Span, MethodType, type(None)})
 
 # What a maker gives an element itself, which its keywords seldom name.
 _HELD = frozenset({"self", "kind", "children", "content", "options"})
-# Those, and the declarations that state others or say something of them.
-_ASIDE = _HELD | border.JOINED | shorthand.NAMES
+# Those, the handlers, and the declarations that state others or say something of them.
+_ASIDE = _HELD | border.JOINED | shorthand.NAMES | _HANDLERS
 # What the joined declarations of an element were read as, by what :func:`_read_joined` finds them by. That is all they
 # were read from and cannot change, so an entry is never stale, and is let go only as the store makes room. Elements
 # share the dicts in it, which nobody writes to.
@@ -603,6 +606,11 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         # Said twice, by the maker and by a keyword, a name is refused as Python refuses it of any call.
         return Element(kind, *(() if children is None else (children,)), key=key, paint=paint, layout=layout,
                        classes=classes, stylesheet=stylesheet, **given, **declared)
+    # The handlers are of the thing it is to be, which takes them.
+    element._hears = None
+    if not plain and not _HANDLERS.isdisjoint(declared):
+        element._hears = given_handlers(declared, kind.name, kind.declares)
+        plain = _ASIDE.isdisjoint(declared)
     element.kind = kind
     # Children that are all elements are held in the tuple they were given in.
     opens = False
@@ -754,7 +762,7 @@ def _undeclared(kind: Kind, children: tuple, content: str | None, options, key, 
     element.classes = named = _NO_CLASSES if classes is None else _CLASSES[classes] or class_names(classes)
     element.stylesheet = element.painters = element._typed = element._asked = None
     element._declared = element._settings = element._own = element._inherited = style.NOTHING
-    element._unresolved, element._varies, element._opens, element._site = False, 0, False, ()
+    element._unresolved, element._varies, element._opens, element._site, element._hears = False, 0, False, (), None
     element._whole = (kind, key, content, named, None, options, style.NOTHING, None, None, None,
                       [child._whole for child in children] if children else None)
     element.__class__ = _Made

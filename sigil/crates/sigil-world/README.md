@@ -21,10 +21,14 @@ before a bloom and before its `Tonemap` brings what is brighter than white
 into range; a background that is a colour and unlit surfaces keep their
 colours, but under a bloom. An object is a `Mesh` (a rectangle, a box with
 sharp edges or with its edges rounded to a `radius`, a sphere, a cylinder, a
-torus, or `Triangles` given point by point), a `Material` and a placement. An object with `Instances` is its one body at each of many
-`Place`s inside its own placement, each in a colour of its own where it is
-given colours: the bodies share a mesh, and those of one colour a material,
-so the renderer draws them together. A mesh of triangles holds its lists
+torus, or `Triangles` given point by point), a `Material` and a placement.
+`Mesh::triangles` makes the last of lists and checks them, and has each point
+face the way its triangles do where it is given no normals, which is the same
+wherever the points lie and in whatever unit. An object with
+`Instances` is its one body at each of many `Place`s inside its own placement,
+each in a colour of its own where it is given colours: the bodies share a mesh
+and a material whatever their colours, so the renderer draws them together, and
+a colour that changes makes no material. A mesh of triangles holds its lists
 shared, so a scene described again with the same lists is copied and
 compared without reading them, and a mesh that stays the same costs a render
 nothing however many points it has. A material names the pixels it wears,
@@ -54,12 +58,16 @@ and a frame costs what was written since the one before.
 | `order` | states the whole of what a group or the scene holds, in order; one that another held goes over with all it holds |
 | `release` | lets go of things, each with all it holds |
 | `place` | says where bodies and groups are: a list of names, each with a `Placing` |
-| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those |
+| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those, and whether a body, a group or a light is visible |
 | `add_materials` | adds a list of `Material`s for bodies to wear, and answers a name for each |
 | `set_materials` | makes materials others: a list of their names, each with a `Material` |
 | `release_materials` | lets go of materials |
 | `look_through` | names the camera the scene is seen through |
 | `set_setting` | states the `Setting`: what surrounds the scene and how it is shown |
+| `to_global`, `to_local` | tell where a point of a body or a group is in the scene, and the way back |
+| `bounds` | tells the upright box round a body, or round all that a group holds |
+| `project`, `ray` | tell where a frame of a size shows a point of the scene, and what may be seen at a point of the frame, as a `Ray` |
+| `raycast`, `raycast_from` | tell the bodies a `Ray` meets, or those at a point of a frame, the nearest first, each as an `Intersection` |
 | `textures` | tells the textures the scene wears, each with how it is read |
 | `revision` | is a number that stays while the scene would be drawn as it was |
 
@@ -85,6 +93,18 @@ the camera's `up` rolled with it. How far a light reaches and how large it is,
 and all a camera has but its points, are in the scene's own units however large
 its group is scaled.
 
+A body, a group or a light that is given `Property::Visible(false)` is hidden,
+and a group hides all it holds with it, what says otherwise of itself among
+them. Nothing hidden is drawn, casts a shadow, lights anything or is met by a
+ray, and a frame is what it would be without it. It stays all it is: its name,
+its place, its mesh, its material and its pipelines, so nothing is made when it
+is shown again, and where it is and the box round it are told all the while. A
+camera is not hidden, and sees the same from a group that is.
+
+How many lights there may be is asked as a scene is rendered, of those that are
+not hidden, since a light is hidden or shown after it is mounted and a hidden one
+takes nothing of what Bevy has to give. A scene may hold any number.
+
 A scene is seen through its camera. With several, one is named, or the scene is
 not drawn; the name goes with the camera when that is let go. A scene with none
 is seen as `Camera::default()` sees it.
@@ -93,11 +113,23 @@ A name is never given twice. In `place`, `set` and `set_materials` the name of
 a thing or a material that was let go is passed over and answered, and every
 other write goes through, so a write that comes too late stops no other. Every other mistake refuses the whole
 call and leaves the scene as it was: a place that is no number, a mesh, a
-material, a light or a camera that cannot be drawn, more suns than the renderer
-draws, a property that a thing of that kind has not, a material to wear that
-is not there; and in `mount`, `order`, `release` and `release_materials`, which
+material, a light or a camera that cannot be drawn, a property that a thing of
+that kind has not, a material to wear that is not there; and in `mount`, `order`, `release` and `release_materials`, which
 say what there is and how it is held, any unknown name.
 Each is an `Error` that tells what is wrong with which.
+
+Where a thing is follows from what was placed, so it is told at any time, with no
+world and nothing rendered, and is true of the last write. A light and a camera
+have no space of their own and refuse to be asked, and so does a thing that is
+flattened of the way back. What a frame shows where goes by the camera as it is now,
+not as the renderer last had it, and is told by Bevy's own `Camera`, which is made
+for the question. `Projected` says besides whether the point is in front.
+
+A ray meets a body on the triangles that are drawn of it, on the side that would be
+seen, and so at each pixel of a frame what is met first is what is drawn there, but for
+what a material leaves out by its alpha. A body that a scale of 0 flattens one way is a
+sheet, which is drawn and met; with two such scales nothing of it is either. The whole scene is gone through for each
+question, and of a body the ray passes near every triangle.
 
 A kept scene holds nothing of the renderer's. `World::render_kept` makes what
 changed since that world last showed it; a scene that another world showed in
@@ -212,8 +244,9 @@ Among what is refused are:
 - a light's `radius` under 0, an `angular_size` that is not from 0 to less
   than half a turn, and a rectangle with no width or height
 - shadows of no `samples` or more than 256, and a `normal_bias` under 0
-- more lights that cast shadows than the device has shadow maps for
-- more than ten directional lights. Bevy writes that number into the layout of
+- more lights that cast shadows than the device has shadow maps for, those that
+  are hidden not counted
+- more than ten directional lights that are not hidden. Bevy writes that number into the layout of
   what its shaders read of a view and into the shaders themselves, so it is no
   setting. Lamps, spots and rectangles are kept in lists of any length, and are
   short only of shadow maps
@@ -302,7 +335,7 @@ renders, so of several worlds on a device the one at fault is refused.
 - Every surface that is lit is drawn with this crate's shader,
   `world/finish.wesl`: Bevy's stages in Bevy's order, with a sheen and with
   what is seen through a surface added where a material asks for them. An unlit
-  surface keeps Bevy's shader.
+  surface keeps Bevy's shader, but for bodies in colours of their own.
 - Bevy lights a surface in one function that cannot be asked for a part of
   what it does, nor handed a shadow. `world/lit.wesl` goes through the lights
   in its place, each of them once, with the functions Bevy has for each part:
@@ -317,10 +350,12 @@ renders, so of several worlds on a device the one at fault is refused.
   light, which says how far off what stands in the way is, and then how much of
   the light a body that far off covers: a quarter as many looks as `samples`,
   and then `samples`. Bevy has soft shadows, for all but a
-  rectangle. How wide they are follows from the texels of a map and not from
-  the size of the light, and they are eight samples turned about at each pixel
-  for the frames before to smooth, which one frame drawn once has none of. A
-  light with no size keeps Bevy's own shadow untouched.
+  rectangle. None is as wide as the light's size asks for: a lamp's
+  (`sample_shadow_cubemap_pcss`) is a small constant share of that, a spot's
+  (`sample_shadow_map_pcss`) is counted in texels of its map, and a sun's goes by
+  how far off the far side of its map is. And they are eight samples turned
+  about at each pixel for the frames before to smooth, which one frame drawn
+  once has none of. A light with no size keeps Bevy's own shadow untouched.
 - What is within the ball of a lamp or a spot is left out of its shadow map by
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
   each map, which is flat, and would leave out what stands beside the ball too.
@@ -350,7 +385,17 @@ renders, so of several worlds on a device the one at fault is refused.
 - Bodies that show what is behind them, by a transmission `factor` or by
   `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
   of its mesh is, and those as far off as each other in the scene's order
-  (`world/turns.rs`).
+  (`world/turns.rs`). The camera has Bevy's `NoIndirectDrawing`: Bevy would
+  otherwise have the device cull the bodies and count them into their draw, in
+  whatever order it gets to them, and one description would come out as two
+  pictures. Bodies that share a mesh are one draw all the same; what it takes is
+  a draw from the processor for each different shape, which is felt from
+  thousands of them on. Bevy's `NoAutomaticBatching` on those bodies alone would
+  keep them in order too, at a draw for each of them, and a crowd of one shape
+  is the commoner scene. A second camera, which draws nothing, goes without
+  `NoIndirectDrawing`: Bevy culls what a lamp or a spot shades on the device
+  whatever the first one says, and hands the device the sizes of bodies only
+  where some camera is without it.
 - A light keeps its entity for as long as it is of its kind, whatever else of it
   changes, and with it what the renderer made for its shadows. A described light
   is told from the others by its place among them.
@@ -358,18 +403,28 @@ renders, so of several worlds on a device the one at fault is refused.
   hand on the group's scale and lean to it. Where it is in the world is worked
   out here (`KeptScene::space`), and the camera's place with it: when it is
   written to, or a group moved.
+- What is hidden has Bevy's `Visibility::Hidden`, and all else of a body or a group
+  `Inherited`, so what is in a hidden group is hidden by Bevy, which passes that down
+  as it does where things are. A light in a group is told apart, as its place is and
+  for the same reason (`KeptScene::shown`).
 - A body or a group is an entity, and one in a group is a child of the group's,
   so where it is in the world is worked out by Bevy, for what moved. A body
   with instances is a parent whose bodies are its children.
 - Bodies of one shape share a mesh, made for the first of them and let go
-  with the last (`world/meshes.rs`). A body whose shape changes takes another
+  with the last by Bevy's own count of who holds it (`world/meshes.rs`). A body whose shape changes takes another
   and leaves its equals alone; one that changes in two frames running is taken
   to go on changing, and has a mesh of its own that is written in place.
 - A material is one asset of the renderer's, made when a body first wears it and
   written in place (`world/stand.rs`), so all that wear it follow with nothing
-  written to them; only those whose mesh, shadows or turn it has a say in, or
-  that have colours of their own, are gone over. An object of a described scene
-  has one to itself.
+  written to them; only those whose mesh, shadows or turn it has a say in are
+  gone over. An object of a described scene has one to itself.
+- A colour a body has of its own at its place is Bevy's `MeshTag`, a number for
+  each entity that the renderer hands the shader and has no use for itself, and
+  the material such bodies wear is a second asset whose colour is white. What
+  Bevy's shaders make of a surface is multiplied by it, in `world/finish.wesl`
+  where the surface is lit, in `world/unlit.wesl` where it is not, and in
+  `world/cast.wesl` for what a light's shadow map is told of a body that is cut
+  out or seen through.
 - How deep the scene is goes by where its bodies are in the world, so it is
   worked out in Bevy's own schedule, after they are placed and before the
   shadows and the lights are laid out (`world/shadows.rs`). It is worked out
@@ -430,9 +485,9 @@ device when the world next renders: its largest level from the bytes or
 the texture it was given, each smaller one from the level above by a
 pass. Levels of colour are averaged in linear light and weighted by
 coverage, so a see-through edge keeps its colour; levels of numbers are
-plain means. Bevy's own pass for making the levels needs storage
-textures, which an sRGB texture cannot be, so the passes are this
-crate's.
+plain means. Bevy's own passes for making the levels (`MipGenerationJobs`)
+take no sRGB format and one layer of a texture, and weigh nothing by its
+coverage, so the passes are this crate's.
 
 A name given pixels of the size and kind it has keeps its texture, and
 is filled in place. `World::retain_textures` forgets those a caller does not
@@ -448,6 +503,16 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 ## Known limits
 
+- `KeptScene::raycast` tries every triangle of a body whose ball the ray goes through,
+  and builds the triangles of a shape with a name anew for each question. A mesh of a
+  million triangles asked every frame is slow: what is missing is a tree over the
+  triangles of a mesh, kept for as long as a body wears it. A test should then assert
+  that every answer equals that of going through them all.
+- A body that a scale of 0 flattens to a sheet is drawn with the light from all round
+  and none of a lamp's: the renderer carries the way a surface faces by the inverse of
+  where the body stands, and that has none. It was meant to be lit as a sheet that thin
+  is. A test should assert that a lit rectangle scaled by `[1.0, 1.0, 0.0]` has the
+  pixels of one scaled by `[1.0, 1.0, 1.0]`. Until then a scale of `1.0e-6` is lit.
 - A relief is lit, not displaced: its outline stays flat.
 - The shadows of a sun are shared out over the whole depth of the scene
   before the camera, so in a deep one those far off are coarser than those
@@ -632,8 +697,9 @@ is named with it goes, and the test should pass without it.
   clear coat. `turned_round` in `world/finish.wesl` turns the rest; the test is
   `the_back_of_a_double_sided_surface_is_lit_as_its_front_is` in
   `tests/surfaces.rs`.
-- The filter of a panorama gathers what a matte surface scatters from
-  directions taken at random, which blotches a body. The pass in
+- The filter of a panorama (`environment_filter.wesl`) gathers what a matte
+  surface scatters from 1024 directions taken by chance for each texel, at the
+  sharpest level, which blotches a body. The pass in
   `exchange/scatter.rs` stands in for it; the test is
   `a_matte_body_is_lit_evenly_by_all_that_it_faces` in
   `tests/surroundings.rs`.
@@ -647,17 +713,17 @@ is named with it goes, and the test should pass without it.
   them each frame; the test is
   `the_device_holds_no_more_after_hundreds_of_lights_that_came_and_went` in
   `tests/memory.rs`.
-- The soft shadows of `shadow_sampling.wesl` are as wide as constants of its own
-  have them, counted in a map's texels, and are too few samples to be drawn
-  once; a rectangle of light has no shadow map at all. `world/soft.wesl` stands
-  in for both, told how many samples a light has through its
+- The soft shadows of `shadow_sampling.wesl` are not as wide as the light is
+  large, by constants of its own for a lamp and a spot, and are too few samples
+  to be drawn once; a rectangle of light has no shadow map at all.
+  `world/soft.wesl` stands in for both, told how many samples a light has through its
   `shadow_depth_bias` (`shadows::nudge`), the one number of a light's shadows
   that is free. With a width in the scene's units, a sample count and a map for
   a rectangle in the renderer, it goes; the tests are those in
   `tests/soft_shadows.rs`. Whether a scene has soft shadows at all is told to
-  the shader by the view's `ShadowFilteringMethod` (`World::soften`), since the
-  renderer has no room for a caller's own word in what tells its pipelines
-  apart.
+  the shader by the view's `ShadowFilteringMethod` (`World::soften`), since
+  `MeshPipelineKey`, by which the renderer tells the pipelines of a view apart,
+  has no name for anything of a caller's.
 - Each map of a sun begins at the part of the view it is for, and lays the
   bodies before that flat on its near side, so how far off they are is lost.
   `raise` in `world/shadows.rs` takes the maps of a sun with a size up to the

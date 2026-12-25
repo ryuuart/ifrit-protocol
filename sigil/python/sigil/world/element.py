@@ -6,7 +6,7 @@ It is laid out, bordered, clipped and faded as any element is, and shows the
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, overload
 
 from sigil.elements import Element, Kind, following
 from sigil.elements import paint as painting
@@ -16,6 +16,7 @@ from sigil.elements.style import PAINT
 from sigil.elements.thing import over
 from sigil.painter import Painter
 from sigil.signals import Readable
+from .measuring import ANSWERS, raycast
 from .setting import READ, UNSTATED, settled
 from .stage import Stage
 from .surroundings import Environment
@@ -24,10 +25,14 @@ from .values import _color
 from .view import CameraThing
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from sigil.arrange import Rectangle
     from sigil.draw import Graphics
     from sigil.elements import Placed
     from sigil.elements._declared import Attribute
-    from .thing import Shade, Size
+    from .measuring import Intersection, Projected, Ray
+    from .thing import Shade, Size, Vector3
 
     class SceneElement(Element):
         """The element a scene is in the body of a component, for an editor: an element that states these besides."""
@@ -41,6 +46,24 @@ if TYPE_CHECKING:
         bloom: Size
         tonemap: Attribute[Any, str | Readable[Any] | None]
         samples: Attribute[int | None, int | Readable[Any] | None]
+
+        def project(self, point: Sequence[float] | Vector3) -> Projected:
+            """The point of the page where a point of the scene is seen, ``x, y``, and whether it is ``in_front`` of the camera."""
+            ...
+
+        def ray(self, x: float, y: float) -> Ray:
+            """All of the scene that may be seen at a point of the page: its ``origin`` and its ``direction``."""
+            ...
+
+        @overload
+        def raycast(self, x: float, y: float, /) -> list[Intersection]:
+            """The bodies at a point of the page, seen or behind another, the nearest first."""
+            ...
+
+        @overload
+        def raycast(self, origin: Sequence[float] | Vector3, direction: Sequence[float] | Vector3, /) -> list[Intersection]:
+            """The bodies that a ray from a point of the scene meets, the nearest first."""
+            ...
 
 __all__ = ["SCENE", "SceneElement", "standing"]
 
@@ -75,6 +98,7 @@ class _Scene(Kind):
     _sets_out = True
     _shows_a_maker = True
     _reads = {**READ, "background": _background, "camera": _camera}
+    _answers = ANSWERS
     _unsaid = {**{name: value for name, value in UNSTATED.items() if name != "background"}, "camera": None}
 
     def check_content(self, content: Any) -> None:
@@ -82,18 +106,40 @@ class _Scene(Kind):
             raise TypeError("what a scene shows are the things it was given: change those, and have each(...) or "
                             "when(...) answer what comes and goes")
 
+    def _given_to_hold(self, element: Element) -> tuple[Any, ...]:
+        # They are no elements, so the element has no children of its own.
+        return element.content.children
+
+    def _met(self, placed: Placed, x: float, y: float) -> list[tuple[tuple[Any, ...], Intersection]]:
+        found = []
+        for met in raycast(placed._thing, x, y):
+            path = tuple(each.thing for each in met.body._place.outward())
+            passed = next((said for each in path if (said := each._passed_over()) is not None),
+                          placed.inherited.get("pointer_events"))
+            if passed != "none":
+                found.append((path, met))
+        return found
+
+    def _stand_in(self, placed: Placed) -> list[Any]:
+        return [each.thing for each in placed.element.content.every()]
+
     def volatile(self, placed: Placed) -> bool:
         return True
 
+    def _shows(self, placed: Placed) -> tuple[Stage, Rectangle]:
+        """The stage of an element, told how it is seen there, and the room it is seen in, which may be none."""
+        room, own, stage = placed.place.inner, placed.own, placed.element.content
+        if room.width > 0 and room.height > 0:
+            stage.show(room.width, room.height, own.get("camera"), {
+                **{name: own[name] for name in READ if name in own}, "background": _behind(own.get("background"))})
+        return stage, room
+
     def paint(self, graphics: Graphics, placed: Placed) -> None:
-        room = placed.inner
-        if room[2] <= 0 or room[3] <= 0:
+        stage, room = self._shows(placed)
+        if room.width <= 0 or room.height <= 0:
             return
-        own, stage = placed.own, placed.element.content
-        stage.show(room[2], room[3], own.get("camera"), {
-            **{name: own[name] for name in READ if name in own}, "background": _behind(own.get("background"))})
         shown = Painter.current(placed._tree._time).content(stage)
-        if own.get("border_radius") or "border_shape" in own:
+        if painting._cuts_content(placed):
             with graphics.layer(clip=painting.content_outline(placed)):
                 graphics.image(shown, *room)
         else:

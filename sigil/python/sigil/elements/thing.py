@@ -29,7 +29,7 @@ from sigil._reports import Raised, Site, blame_made, unfollowed
 from sigil.arrange import Rectangle
 from sigil.signals import owner as owners
 from sigil.signals import values
-from . import border, covering, element as elements, flowing, following, measuring, naming, shorthand, style, stylesheet, transition, variable
+from . import border, covering, element as elements, flowing, following, handlers, measuring, naming, shorthand, style, stylesheet, transition, variable
 from .clean import same
 from .computed_style import ComputedStyle
 from .element import Element
@@ -66,6 +66,9 @@ _OF_POINTS = frozenset({"to_local", "to_global"})
 # state several.
 _JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
            | shorthand.JOINED | border.OUTLINE)
+_NO_STATES: frozenset[str] = frozenset()
+# Where functions run that are called once the thing may stand, and that may just have written what brings it.
+_RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 # What stands where nothing is stated.
 _ABSENT = object()
 
@@ -100,9 +103,17 @@ class Thing(Element):
     A thing stands in one place at a time: another element may be given it
     once the component that gave it to the first has ended. Assigning to one that stands nowhere, not
     yet or no longer, shows nothing until it stands somewhere.
+
+    What is to be done when something happens to it is a function given by a
+    word of its own, ``on_click`` and those beside it, with the call or
+    assigned later. ``None`` takes it away, nothing is stated or painted for
+    another, and it is called with the :class:`~sigil.events.PointerEvent`,
+    or with nothing where it asks for nothing::
+
+        circle.on_click = lambda: count.set(count() + 1)
     """
 
-    __slots__ = ("_element", "_written", "_placed", "_last", "_holders", "_assigned", "__weakref__")
+    __slots__ = ("_element", "_written", "_placed", "_last", "_holders", "_assigned", "_states", "__weakref__")
 
     #: What it states, as the element a tree mounts, without what was assigned since.
     _element: Element
@@ -112,10 +123,12 @@ class Thing(Element):
     _placed: Placed | None
     #: Where it stood last, while that is on its way out and is still seen.
     _last: Placed | None
-    #: Whether the body gave it to an element to hold.
+    #: The components whose bodies gave it to an element to hold.
     _holders: owners.Holders
     #: Where each word was assigned whose value could not be told right or wrong there.
     _assigned: dict[str, Site] | None
+    #: Of ``"hover"`` and ``"active"``, those that hold for it.
+    _states: frozenset[str]
 
     def __init__(self, *given: Any, **declared: Any) -> None:
         # An element made by its class is a thing in a body too.
@@ -137,9 +150,14 @@ class Thing(Element):
             if name in Thing.__slots__ or name[:2] == "__":
                 raise AttributeError(f"'Thing' has no attribute '{name}'")
             return getattr(self._settled(), name)
+        if name in handlers.NAMES:
+            return (self._hears or {}).get(name)
         written = self._written
         if name in _GIVEN:
             return written[name] if name in written else getattr(self._element, name)
+        answers = self._element.kind._answers
+        if name in answers:
+            return MethodType(answers[name], self)
         stated = self._stated(name)
         if stated is not _ABSENT:
             return stated
@@ -420,7 +438,7 @@ class Thing(Element):
                                 "or where it is turned or scaled " if name in _OF_POINTS else
                                 "ask in the body for at = use_bounds(thing) and read at() here, or ")
                              + "ask in a function under @use_frame and hand the answer on by a signal")
-        if self._placed is None and place is owners.FRAME and owners._owner.work.stand is not None:
+        if self._placed is None and place in _RUNS_LATER and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
         placed = self._mounted
@@ -459,7 +477,10 @@ class Thing(Element):
                                "@use_frame, or give it a signal or a computed to follow")
         if place is owners.BODY:
             _give_functions((value,))
-        if name in _GIVEN:
+        if name in handlers.NAMES:
+            # It says nothing of what is seen, so no tree is told.
+            self._hears = {**(self._hears or {}), name: handlers.checked(name, value, self)}
+        elif name in _GIVEN:
             self._note(name, self._give(name, value))
         elif name in shorthand.NAMES and not following.holds(value):
             self._know(name, "assigned")
@@ -505,6 +526,8 @@ class Thing(Element):
         if (name in kind.declares or name in LAYOUT or name in style.INHERITED or name in transition.NAMES
                 or name in shorthand.NAMES or placed is not None and name in placed._tree.layout.settings()):
             return
+        if name in kind._answers:
+            raise AttributeError(f"'{name}' is not {how} of {self!r}: it is what a {kind.name} is asked, as in {kind.name}.{name}(...)")
         if name in _ANSWERED:
             raise AttributeError(f"'{name}' is not {how} of {self!r}: {_ANSWERED[name]}")
         if name in element.options:
@@ -518,6 +541,8 @@ class Thing(Element):
         if name in typesetting.SPAN_STYLE:
             raise AttributeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it: a span "
                                  f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
+        if (said := handlers.way(name)) is not None:
+            raise AttributeError(f"a {kind.name} declares no '{name}': {said}")
         near = naming.near(kind, name, LAYOUT if placed is None else placed._tree.layout.settings())
         raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near}'?" if near else
                              ": what it takes is what it could be given where it is made"))
@@ -664,6 +689,9 @@ def _stand(thing: Thing, element: Element) -> Element:
     thing._assigned = None
     if not element._site:
         object.__setattr__(element, "_site", owners.nearest(3))
+    #: Each handler it was given, by its word.
+    thing._hears = element._hears
+    thing._states = _NO_STATES
     return thing
 
 

@@ -288,6 +288,7 @@ class Declarations(TypeDeclarations, total=False):
     no_line_end: Text | object
     no_line_start: Text | object
     paint_order: Live[Literal['normal', 'fill', 'stroke'] | str] | object
+    pointer_events: Word[Literal['auto', 'none']] | object
     tab_stops: Stops | object
     text_align: Word[Literal['start', 'center', 'end', 'left', 'right', 'justify']] | object
     text_align_last: Word[Literal['auto', 'start', 'center', 'end', 'left', 'right', 'justify']] | object
@@ -480,6 +481,7 @@ class Attributes:
     padding_right: Attribute[builtins.float | Any, Length]
     padding_top: Attribute[builtins.float | Any, Length]
     paint_order: Attribute[builtins.str | Any, Live[Literal['normal', 'fill', 'stroke'] | str]]
+    pointer_events: Attribute[builtins.str | Any, Word[Literal['auto', 'none']]]
     position: Attribute[builtins.str | Any, Word[Literal['static', 'relative', 'absolute', 'fixed', 'sticky']]]
     right: Attribute[builtins.float | Any, Length]
     rotate: Attribute[builtins.float | Any, Angle]
@@ -697,6 +699,7 @@ class ComputedAttributes:
     padding_right: Computed[builtins.float]
     padding_top: Computed[builtins.float]
     paint_order: Computed[builtins.str | Any]
+    pointer_events: Computed[builtins.str | Any]
     position: Computed[builtins.str | Any]
     right: Computed[builtins.float | Any]
     rotate: Computed[builtins.float | Any]

@@ -13,7 +13,7 @@ from difflib import get_close_matches
 
 from sigil import text as typesetting
 from sigil.signals import owner as owners
-from . import shorthand, style, transition
+from . import handlers, shorthand, style, transition
 
 __all__ = ["DECLARED", "SETTINGS", "misspelt", "near", "nearest", "refuse", "refuse_unknown"]
 
@@ -29,8 +29,8 @@ _LISTED = 12
 
 
 def near(kind, name: str, settings: Collection[str]) -> str | None:
-    """The name an element of ``kind`` takes that is most like one it does not, or ``None`` where none is."""
-    return nearest(name, _known(kind.declares, settings, kind._given))
+    """The name an element of ``kind`` takes that is most like one it does not, or what others call the same, or ``None``."""
+    return handlers.meant(name) or nearest(name, _known(kind.declares, settings, kind._given))
 
 
 def nearest(name: str, known: Iterable[str]) -> str | None:
@@ -78,6 +78,8 @@ def refuse(kind, unknown: Iterable[str], settings: Collection[str], layout: str 
         if name in typesetting.SPAN_STYLE:
             raise TypeError(f"'{name}' is of a span and the text it is in, and a {kind.name} does not state it{under}: a span "
                             f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
+        if (said := handlers.way(name)) is not None:
+            raise TypeError(f"'{name}' is not something a {kind.name} declares{under}: {said}")
     # One that another layout takes is no other's misspelling.
     nearest = {name: None if name in SETTINGS else near(kind, name, settings) for name in unknown}
     said = " and ".join(f"'{name}'" for name in unknown)

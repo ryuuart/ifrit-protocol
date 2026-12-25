@@ -18,6 +18,7 @@
 //! bottom of the frame, and the last frame that drew stays up behind it.
 
 mod backend;
+mod input;
 mod link;
 mod shared;
 
@@ -25,15 +26,13 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::input::ButtonState;
-use bevy::input::keyboard::{Key, KeyboardInput};
-use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use bevy::window::{CursorLeft, CursorMoved, PrimaryWindow};
+use bevy::window::PrimaryWindow;
 
 use backend::Backend;
-use link::{Frame, Input, Link, Status};
+use input::input;
+use link::{Frame, Link, Status};
 use shared::{Shared, SharedPlugin};
 
 const USAGE: &str = "\
@@ -100,8 +99,6 @@ struct Shown {
     status: Option<Status>,
     /// Why no frames are coming, when none are.
     lost: Option<String>,
-    /// Whether the pointer's button is down.
-    pressed: bool,
 }
 
 /// The sprite the frame is shown on.
@@ -152,9 +149,10 @@ fn main() -> ExitCode {
         .add_plugins(SharedPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(0x0b, 0x0d, 0x10)))
         .insert_resource(sketch)
+        .insert_resource(input::line())
         .init_resource::<Shown>()
         .add_systems(Startup, setup)
-        .add_systems(Update, (receive, (fit, notice, pointer, keys)).chain())
+        .add_systems(Update, (receive, (fit, notice, input)).chain())
         .add_systems(Update, ended)
         .run();
     // The sketch's process ends with the app's world, which holds it.
@@ -313,90 +311,6 @@ fn notice(shown: Res<Shown>, mut text: Single<(&mut Text, &mut Node), With<Notic
     }
 }
 
-fn pointer(
-    sketch: Res<Sketch>,
-    mut shown: ResMut<Shown>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    mut moved: MessageReader<CursorMoved>,
-    mut left: MessageReader<CursorLeft>,
-    mut buttons: MessageReader<MouseButtonInput>,
-) {
-    let Some(size) = shown.status.as_ref().map(|status| Vec2::new(status.width, status.height)) else {
-        return;
-    };
-    let (scale, corner) = placement(window.size(), size);
-    let place = |position: Vec2| (position - corner) / scale;
-    let inside = |at: Vec2| at.x >= 0.0 && at.y >= 0.0 && at.x <= size.x && at.y <= size.y;
-    let link = sketch.link.lock().expect("the link's lock holds");
-    let mut last = window.cursor_position().map(place);
-    for motion in moved.read() {
-        let at = place(motion.position);
-        last = Some(at);
-        link.send(Input::Pointer {
-            x: at.x,
-            y: at.y,
-            pressed: shown.pressed,
-            inside: inside(at),
-        });
-    }
-    for button in buttons.read() {
-        if button.button != MouseButton::Left {
-            continue;
-        }
-        shown.pressed = button.state == ButtonState::Pressed;
-        if let Some(at) = last {
-            link.send(Input::Pointer {
-                x: at.x,
-                y: at.y,
-                pressed: shown.pressed,
-                inside: inside(at),
-            });
-        }
-    }
-    if left.read().last().is_some() {
-        let at = last.unwrap_or(Vec2::NEG_ONE);
-        link.send(Input::Pointer {
-            x: at.x,
-            y: at.y,
-            pressed: shown.pressed,
-            inside: false,
-        });
-    }
-}
-
-/// The name a browser's `KeyboardEvent.key` gives a key, which is the
-/// name a sketch reads keys by; `None` for a key with no such name.
-fn key_name(key: &Key) -> Option<String> {
-    match key {
-        Key::Character(text) => Some(text.to_string()),
-        Key::Space => Some(" ".into()),
-        Key::Unidentified(_) | Key::Dead(_) => None,
-        // Every other key is named here as the browser names it.
-        named => Some(format!("{named:?}")),
-    }
-}
-
-fn keys(sketch: Res<Sketch>, held: Res<ButtonInput<KeyCode>>, mut pressed: MessageReader<KeyboardInput>) {
-    let link = sketch.link.lock().expect("the link's lock holds");
-    let control = held.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    for input in pressed.read() {
-        if input.repeat {
-            continue;
-        }
-        let down = input.state == ButtonState::Pressed;
-        if control && matches!(input.key_code, KeyCode::KeyR | KeyCode::Space) {
-            if down {
-                let name = if input.key_code == KeyCode::KeyR { "restart" } else { "toggle" };
-                link.send(Input::Command { name });
-            }
-            continue;
-        }
-        if let Some(key) = key_name(&input.logical_key) {
-            link.send(Input::Key { key, pressed: down });
-        }
-    }
-}
-
 /// Closes the window when the sketch's process, started here, has ended:
 /// there is nothing left to show.
 fn ended(sketch: Res<Sketch>, mut exit: MessageWriter<AppExit>) {
@@ -456,14 +370,5 @@ mod tests {
         assert_eq!((scale, corner), (2.0, Vec2::new(200.0, 0.0)));
         let (scale, corner) = placement(Vec2::new(100.0, 300.0), Vec2::new(200.0, 100.0));
         assert_eq!((scale, corner), (0.5, Vec2::new(0.0, 125.0)));
-    }
-
-    #[test]
-    fn keys_are_named_as_a_browser_names_them() {
-        assert_eq!(key_name(&Key::Character("a".into())).as_deref(), Some("a"));
-        assert_eq!(key_name(&Key::Space).as_deref(), Some(" "));
-        assert_eq!(key_name(&Key::ArrowLeft).as_deref(), Some("ArrowLeft"));
-        assert_eq!(key_name(&Key::Enter).as_deref(), Some("Enter"));
-        assert_eq!(key_name(&Key::Dead(None)), None);
     }
 }

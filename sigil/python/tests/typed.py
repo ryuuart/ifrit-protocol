@@ -21,13 +21,42 @@ from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.computed_style import ComputedStyle
 from sigil.elements.keywords import PieceKeywords
+from sigil.events import PointerEvent, WheelEvent
 from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, signal, untrack, when
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop, TextLayout
 from sigil.world import (
-    Body, Group, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances, material,
-    point_light, scene, sphere,
+    Body, Box3, Group, Intersection, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances,
+    material, point_light, scene, sphere,
 )
+
+
+# What a thing hears
+
+
+@sketch
+def heard() -> Element:
+    count = signal(0)
+
+    def press(event: PointerEvent) -> None:
+        event.stop_propagation()
+
+    def turn(event: WheelEvent) -> None:
+        count.set(int(event.delta_y))
+
+    button = box(on_click=lambda: count.set(0), on_pointer_down=press, on_wheel=turn, on_key_down=lambda event: print(event.key))
+    box(on_click=lambda event: assert_type(event, PointerEvent), on_wheel=lambda event: assert_type(event, WheelEvent))
+    box(on_click=lambda event: event.wide)  # pyright: ignore[reportAttributeAccessIssue]
+    cuboid(1, 1, 1, on_click=lambda event: assert_type(event.point, tuple[float, float, float] | None))
+    group(on_pointer_enter=press)
+    button.on_click = lambda event: assert_type(event, PointerEvent)
+    button.on_click = None
+    button.on_click = 3  # pyright: ignore[reportAttributeAccessIssue]
+    button.on_clicked = press  # pyright: ignore[reportAttributeAccessIssue]
+    ball = sphere(1)
+    ball.on_wheel = turn
+    ball.on_key_down = turn  # pyright: ignore[reportAttributeAccessIssue]
+    return button
 
 
 # A sketch
@@ -386,6 +415,11 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     ball.position += (1, 0, 0)
     ball.position[0] = 2
     ball.quaternion = (0, 0, angle, 1)
+    assert_type(ball.to_global(), tuple[float, float, float])
+    assert_type(ball.bounds, Box3)
+    assert_type(ball.bounds.center, tuple[float, float, float])
+    assert_type(ball.to_local(ball.position), tuple[float, float, float])
+    ball.to_global(3)  # pyright: ignore[reportArgumentType]
     ball.scale = angle
     ball.rotation.x += 0.1
     ball.rotation.y = angle
@@ -400,12 +434,19 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     many = group(ball, None, [cuboid(1, angle, 1)], each(names, lambda name: sphere(len(name))), position=(0, angle, 0))
     assert_type(many, Group)
     many.rotation.y += 1
+    assert_type(many.to_global((1, 0, 0)), tuple[float, float, float])
     assert_type(instances(sphere(1), computed(lambda: [(0, 0, 0)])), Body)
     lamp = directional_light((0, angle, -1), color=shade, intensity=angle)
     lamp.intensity = 3
     lamp.shadows = True
     lamp.radius = 3  # pyright: ignore[reportAttributeAccessIssue]
     point_light().position.y = 4
+    lamp.visible = louder
+    ball.visible = False
+    group(ball, visible=computed(lambda: angle() > 1)).visible = True
+    ball.visible = "hidden"  # pyright: ignore[reportAttributeAccessIssue]
+    sphere(1, visible="hidden")  # pyright: ignore[reportArgumentType]
+    camera().visible = False  # pyright: ignore[reportAttributeAccessIssue]
     seen = camera((0, 0, angle), fov=angle)
     seen.position.z = angle
     fit_camera(angle).fov = 0.4
@@ -416,6 +457,14 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     stage.camera = seen
     stage.opacity = 0.5
     stage.background = "red"
+    x, y, in_front = stage.project(ball.position)
+    assert_type((x, y, in_front), tuple[float, float, bool])
+    assert_type(stage.ray(x, y).direction, tuple[float, float, float])
+    assert_type(stage.raycast(x, y), list[Intersection])
+    assert_type(stage.raycast(*stage.ray(x, y))[0].body, Body)
+    assert_type(stage.raycast(ball.to_global(), (0, 0, -1))[0].instance, int | None)
+    stage.raycast(1, (0, 0, 1))  # pyright: ignore[reportCallIssue, reportArgumentType]
+    stage.ray((x, y))  # pyright: ignore[reportCallIssue]
     stage.exposuer = 2  # pyright: ignore[reportAttributeAccessIssue]
     return box(stage, text("Beside it"))
 

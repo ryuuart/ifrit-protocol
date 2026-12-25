@@ -23,19 +23,22 @@
 //! and renders into its own texture to be read back or into a texture of
 //! that device another library reads.
 
+mod camera;
 mod error;
 mod exchange;
 mod instances;
 mod kept;
+mod mesh;
 mod placing;
 mod refusals;
 mod scene;
 mod texel;
 mod world;
 
+pub use camera::{Projected, Ray};
 pub use error::Error;
 pub use instances::{Instances, Place};
-pub use kept::{Body, KeptScene, MaterialId, NodeId, Property, Thing};
+pub use kept::{Body, Bounds, Intersection, KeptScene, MaterialId, NodeId, Property, Thing};
 pub use placing::{Placing, Rotation};
 pub use texel::Texel;
 pub use scene::{
