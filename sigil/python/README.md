@@ -416,35 +416,43 @@ and grow with the wires between them, and writes nothing in any frame.
 function under `@use_frame`, and answered of all that was written before that line:
 
 ```python
-from sigil import Frame, sketch, use_frame
-from sigil.elements import box, rule, text
+from sigil import Frame, Graphics, sketch, use_frame
+from sigil.elements import box, canvas, rule, text
+from sigil.signals import signal
 
 PASSAGE = "Every thing you made can be asked where it is, and the phrase in it as well."
-SHEET = [rule(".card", background="#16324f", transition="background 1s"), rule(".card.warm", background="#efb87e")]
+SHEET = [rule(".card", background="#16324f", transition="background 1s", width=320, overflow="hidden"),
+         rule(".card.warm", background="#efb87e")]
 
 @sketch(size=(640, 360))
 def marked():
-    marker = box(position="absolute", background="#ffe08a", border_radius=4)
-    words = text(PASSAGE, font_size=20)
-    card, ring = box(classes="card", height=60), box(width=60, height=60, border="8px solid")
+    spots = signal([])
+    words, note = text(PASSAGE, font_size=20), text(PASSAGE, font_size=14)
+    card, ring = box(note, classes="card"), box(width=60, height=60, border="8px solid")
     start = PASSAGE.index("where it is")
 
     @use_frame
     def follow(frame: Frame):
         words.width = 300 + 40 * frame.time
-        spot = words.text_rects(start, start + len("where it is"))[0]
-        marker.left, marker.top = spot.x, spot.y
-        marker.width, marker.height = spot.width, spot.height
+        spots.set(words.text_rects(start, start + len("where it is")))      # one for each line it is on
 
         card.classes = "card warm" if frame.time > 1 else "card"
         look = card.computed_style
         red, green, blue, _ = look.background
-        card.color = "#000000" if red + green + blue > 1.5 else "#ffffff"
+        note.color = "#000000" if red + green + blue > 1.5 else "#ffffff"
         ring.border_color = look.background
 
-        _, height = words.measure(120)      # how tall they would be in a room 120 wide
+        _, height = note.measure(320)       # how tall the note is in a room 320 wide
+        card.height = height * min(1, frame.time)
 
-    return box(marker, words, card, ring, background="#ffffff")
+    def markers(pen: Graphics):
+        pen.no_stroke()
+        pen.fill("#ffe08a")
+        for spot in spots():
+            pen.rect(*spot)
+
+    return box(canvas(markers, position="absolute", inset=0), words, card, ring,
+               background="#ffffff", gap=20, stylesheet=SHEET)
 ```
 
 - **`thing.text_rects(start, end)`** is where the characters from `start` up to `end`
