@@ -27,13 +27,13 @@ from sigil.elements import Shadow, Tree, box, canvas, image, linear_gradient, pa
 from sigil.signals import computed
 
 NAME = "AURELIA"
-MOTTO = (" vine draws itself around the frame. Turning medallions and drifting gold catch the light; three "
+MOTTO = ("A vine draws itself around the frame. Turning medallions and drifting gold catch the light; three "
          "weights of rule hold the border still around a breathing seal.")
 CLOSING = "Carved frame · moving gilt · living vine"
 
 WIDTH, HEIGHT = 900, 640
 GOLD, BRIGHT, BRONZE = "#d9a74a", "#fff0b8", "#7a4a1c"
-OXBLOOD, EDGE, DARK = "#571519", "#1d070a", "#1f0a0c"
+OXBLOOD, EDGE, DARK = "#430f15", "#110509", "#190709"
 VELLUM, INK, RUBRIC = "#dcc798", "#35200f", "#9c2a22"
 GEMS = ["#a5281f", "#2f5f8c", "#4d6b35", "#d9a63c"]
 
@@ -120,7 +120,12 @@ TREFOIL = Path.from_svg("M0 .7L4 .7C3 4.6 7.4 5 7.6 1.6C9.6 3 12.6 1.6 14 0C12.6
 
 
 def stem(pen, points, width, when, tone=0.6):
-    """A line through close points that is as wide at each as it is told and leans the way it runs."""
+    """A line through close points that is as wide at each as it is told and leans the way it runs.
+
+    It is beads laid closer than they are wide, not a stroke: a stroke has
+    one colour from end to end, and here a colour is where in the laying a
+    part of the line comes and which way it leans.
+    """
     along, down = np.gradient(points, axis=0).T
     pen.instances(BEAD, points, scale=np.broadcast_to(width, len(points)) / 2,
                   fill=laid(when, np.arctan2(down, along) / tau, tone))
@@ -156,15 +161,19 @@ def scrolls(pen, half: float):
         # Leaves on the outer side of both, each leaning on the way its stem goes and smaller as the volute closes.
         angles = np.array([0.84, 0.70, 0.54, 0.36, 0.2, -0.22, -0.42, -0.62, -0.82, -1.02, -1.24, -1.5, -1.8]) * pi
         out = np.interp(-angles, -inward, reach)
+        # None grows where a sprig stands, nor where the last scroll meets its mirrored twin in the middle of the edge.
+        clear = (angles < (0.8 if index else 1) * pi) & (np.abs(angles) > (0.3 if index == count - 1 else 0) * pi)
+        angles, out = angles[clear], out[clear]
         when = np.interp(-angles, (-pi, 0, 2.35 * pi), (*begins, begins[1] + 0.12)) + 0.02
         pen.instances(LEAF, around(angles, out), rotate=side * (angles - 0.9),
                       scale=np.where(angles > 0, 1.1, 0.74) * (0.7 + out / 100),
                       fill=laid(when, slants(len(angles), f"leaf{half}{index}"), 0.55))
 
-        # A sprig in the gap the circles leave, on a stalk from where the vine crosses its axis.
+        # A sprig in the gap two circles leave, on a stalk from where the vine crosses its axis.
         foot = x - radius
-        pen.instances(TREFOIL, [(foot, AXIS + side * 11)], rotate=side * pi / 2, scale=0.95,
-                      fill=laid([begins[0] + 0.05], 0.1 * index, 0.7))
+        if index:
+            pen.instances(TREFOIL, [(foot, AXIS + side * 11)], rotate=side * pi / 2, scale=0.95,
+                          fill=laid([begins[0] + 0.05], 0.1 * index, 0.7))
         pen.instances(BEAD, [(foot, AXIS + side * (radius - 1)), (foot, AXIS - side * (radius - 1))], scale=1.3,
                       fill=laid([begins[0] + 0.05] * 2, 0.4, 0.9))
 
@@ -219,11 +228,10 @@ def edge(pen, half: float):
     for inset, width in ((0, 1.6), (4, 0.6)):
         bow = FIELD + inset + 11 * np.sin(pi / 2 * (x - FIELD) / (half - FIELD))
         stem(pen, np.stack([x, bow], axis=1), width, 0.5 + 0.4 * (x - FIELD) / (half - FIELD), 0.55)
-    for turn, scale in ((0, 1.6), (0.75, 1.1), (-0.75, 1.1)):
-        for facing in (-1, 1):
-            pen.instances(TREFOIL, [(half, AXIS)], rotate=facing * pi / 2 + turn, scale=scale,
-                          fill=laid([0.93], turn / 3 + 0.5, 0.75))
-    pen.instances(STAR, [(half, AXIS)], scale=5, fill=laid([0.94], 0.2, 1))
+    for facing in (-1, 1):
+        pen.instances(TREFOIL, [(half, AXIS + facing * 9)], rotate=facing * pi / 2, scale=1.05,
+                      fill=laid([0.93], 0.5, 0.75))
+    pen.instances(STAR, [(half, AXIS)], scale=5.5, fill=laid([0.94], 0.2, 1))
 
 
 def corner(pen):
@@ -235,29 +243,20 @@ def corner(pen):
     around = tau * (np.arange(8) + 0.5) / 8
     pen.instances(BEAD, np.stack([AXIS + 18 * np.cos(around), AXIS + 18 * np.sin(around)], axis=1), scale=1.4,
                   fill=laid(0.14, around / tau, 0.9))
-    outer = np.array([-1.5, -0.75, 0, 0.75, 1.5]) + pi / 4
-    pen.instances(TREFOIL, np.stack([AXIS + 32 * np.cos(outer), AXIS + 32 * np.sin(outer)], axis=1), rotate=outer,
-                  scale=[0.7, 0.85, 1.0, 0.85, 0.7], fill=laid(0.16, slants(5, "corner"), 0.65))
+    # The scrolls begin at the ring on two sides, so its own tools stand on the diagonal between them.
+    for tool, turns, away, scale in ((TREFOIL, [pi / 4], 34, 1.0), (BEAD, [0.12 * pi, 0.38 * pi], 36, 1.3)):
+        pen.instances(tool, np.stack([AXIS + away * np.cos(turns), AXIS + away * np.sin(turns)], axis=1), rotate=turns,
+                      scale=scale, fill=laid([0.16] * len(turns), 0.35, 0.8))
     pen.instances(STAR, [(FIELD, FIELD)], scale=4.4, fill=laid([0.5], 0.7, 0.9))
 
 
-def field(pen):
-    """The open field strewn with small tools, clear of the cartouche, and a line of beads down to it."""
-    x, y = np.mgrid[-14:15, -9:10].reshape(2, -1)
-    places = np.stack([WIDTH / 2 + 21 * x, HEIGHT / 2 + 21 * y], axis=1)[(x + y) % 2 == 0]
-    off = np.abs(places - (WIDTH / 2, HEIGHT / 2))
-    inside = (off < (WIDTH / 2 - FIELD - 12, HEIGHT / 2 - FIELD - 18)).all(axis=1)
-    clear = (off > (PANEL[2] / 2 + 14, PANEL[3] / 2 + 14)).any(axis=1)
-    places = places[inside & clear]
-    outward = np.hypot(*(places - (WIDTH / 2, HEIGHT / 2)).T) / 400
-    starred = np.arange(len(places)) % 2 == 0
-    for tool, scale, chosen in ((shapes.star(4, inner_radius=0.3), 3.4, starred), (BEAD, 1.2, ~starred)):
-        pen.instances(tool, places[chosen], scale=scale,
-                      fill=laid(0.55 + 0.4 * outward[chosen], slants(chosen.sum(), f"strewn{scale}"), 0.6))
+def beaded_line(pen):
+    """A line of beads down the middle, from the frame through the vine to the panel; the field beside it is bare."""
     for side in (-1, 1):
-        beads = HEIGHT / 2 + side * np.arange(PANEL[3] / 2 + 14, HEIGHT / 2 - AXIS - 26, 5.2)
-        pen.instances(BEAD, np.stack([np.full_like(beads, WIDTH / 2), beads], axis=1), scale=1.4,
-                      fill=laid(0.94, slants(len(beads), "line"), 0.85))
+        for begins, ends in ((FRAME + 28, AXIS - 25), (AXIS + 29, PANEL[1] - 12)):
+            beads = HEIGHT / 2 + side * (HEIGHT / 2 - np.linspace(begins, ends, round((ends - begins) / 5.2) + 1))
+            pen.instances(BEAD, np.stack([np.full_like(beads, WIDTH / 2), beads], axis=1), scale=1.4,
+                          fill=laid(0.94, slants(len(beads), "line"), 0.85))
 
 
 def cartouche_rules(pen):
@@ -284,14 +283,14 @@ def gold(pen: Graphics):
                 edge(pen, WIDTH / 2)
                 pen.apply((0, 1, 1, 0, 0, 0))       # the upright edge is the level one with x and y changed about
                 edge(pen, HEIGHT / 2)
-    field(pen)
+    beaded_line(pen)
     cartouche_rules(pen)
-    # The fillet inside the scallops of the label.
+    # The fillet inside the scallops of the label, which follows them lobe for lobe.
     x, y, width, height = LABEL
     pen.no_fill()
     pen.stroke(tuple(laid(0.5, 0.1, 0.7)))
     pen.stroke_width(1.4)
-    pen.path(scalloped(width - 7, height - 7).transformed((1, 0, 0, 1, x + 3.5, y + 3.5)))
+    pen.path(paths.offset(scalloped(width, height), -3.5, linejoin="round").transformed((1, 0, 0, 1, x, y)))
 
 
 def corner_piece(pen: Graphics):
@@ -386,7 +385,7 @@ SHEET = [
     rule(".over", inset=0),
     # The dark onlays the frame and the corner pieces are tooled on.
     rule(".band", position="absolute", inset=FRAME - 9, border=(18, "solid", DARK)),
-    rule(".inlay", width=MEDALLION - 14, height=MEDALLION - 14, border_radius=MEDALLION, background="#14241d",
+    rule(".inlay", width=MEDALLION - 14, height=MEDALLION - 14, border_radius=MEDALLION, background="#2e190d",
          box_shadow=Shadow(0, 0, 3, 1, color="#00000099")),
     rule(".panel", left=PANEL[0], top=PANEL[1], width=PANEL[2], height=PANEL[3], border_shape=vellum,
          padding=(90, 34, 0), gap=9, align_items="center", box_shadow=[
@@ -396,14 +395,15 @@ SHEET = [
          box_shadow=[Shadow(0, 1, 4, color="#2a100880"), Shadow(0, 0, 9, color="#1a040680", inset=True)]),
     rule(".name", font_size=35, letter_spacing=6, padding_left=6, text_box_trim="trim-both",
          text_box_edge="cap alphabetic"),
-    rule(".bloom", color="#ffc864", blur=6, mix_blend_mode="plus-lighter"),
+    rule(".bloom", color="#ffc864", text_stroke=(2, "#ffc864"), blur=6, mix_blend_mode="plus-lighter"),
     rule(".seal", position="relative", width=44, height=44, background="#6f4720",
-         border_shape=shapes.star(12, inner_radius=0.72), transition="background 600ms", stroke="#e8c678", stroke_width=1.2),
+         border_shape=shapes.star(12, inner_radius=0.72), transition="background 600ms", stroke="#e8c678",
+         stroke_width=1.2),
     rule(".seal.warm", background=RUBRIC),
     rule(".motto", font_size=13.5, line_height=1.32, text_align="justify"),
     rule(".closing", font_size=12.5, font_style="italic", color=RUBRIC, letter_spacing=0.2),
     rule(".sheen", top=0, left=-200, width=220, height="100%", skew_x="-12deg", mix_blend_mode="plus-lighter",
-         background=linear_gradient("to right", "#ffd98a00", "#ffd98a1c", "#ffd98a00")),
+         background=linear_gradient("to right", "#ffd98a00", "#ffd98a30", "#ffd98a00")),
 ]
 
 
@@ -429,7 +429,9 @@ def flourish():
             rotate=computed(lambda: way * tau * 7 / 360 * time()),
             scale=computed(lambda: 1 + 0.05 * sin(1.3 * time() + index * pi / 2)))
 
-    # Everything that is gold, in the colours of `laid`. The program over it reads the time.
+    # Everything that is gold, in the colours of `laid`. The program over it reads the time. The label and the name
+    # are laid out here and again in the page, for the leather and the glow under the gold: the classes "label" and
+    # "name" place both, so what moves one belongs in them.
     name = text(NAME, classes="name", color=tuple(laid(0.1, 0, 1)), transition="translate_y 1s quint-out",
                 starting_style=dict(translate_y=-18))
     gilt = Tree(WIDTH, HEIGHT, stylesheet=SHEET)
@@ -451,12 +453,13 @@ def flourish():
     grain = fills.turbulence(type="fractalNoise", base_frequency=0.32, num_octaves=3, seed=5)
     calf = fills.turbulence("#c5a970", ("#dcc798", 0.45), ("#ead9b0", 0.75), type="fractalNoise",
                             base_frequency=0.022, num_octaves=4, seed=7)
+    initial, _, rest = MOTTO.partition(" ")
     panel = box(
         canvas(strewn, position="absolute", inset=22),
         box(canvas(pressed, position="absolute", inset=0),
             classes=["seal", {"warm": computed(lambda: int(time() / 4) % 2 == 1)}],
             scale=computed(lambda: 1 + 0.06 * sin(1.1 * time())), paint=[paint.box, paint.bevel(depth=1.2, size=4)]),
-        text(span("A", initial_letter=2, color=RUBRIC, letter_spacing=3), MOTTO, classes="motto"),
+        text(span(initial, initial_letter=2, color=RUBRIC, letter_spacing=3), rest, classes="motto"),
         canvas(frieze, width=288, height=16),
         text(CLOSING, classes="closing"), classes="panel", background=calf)
 
