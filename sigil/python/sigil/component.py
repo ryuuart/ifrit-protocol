@@ -22,6 +22,7 @@ from contextlib import suppress
 
 from sigil.arrange import Rectangle
 from sigil.elements.element import Element, check_answer
+from sigil.elements.handlers import Hears
 from sigil.elements.observed import observe
 from sigil.elements.thing import Thing
 from sigil.elements.tree import Tree
@@ -197,6 +198,9 @@ def use_bounds(thing: Element, /) -> Readable[Rectangle]:
     from there in the next frame, and are warned of once.
     """
     owner = owners.running("use_bounds()", "A sketch that is a class asks self.context.tree.bounds(key) in each frame")
+    if isinstance(thing, Hears) and not isinstance(thing, Element):
+        raise TypeError(f"use_bounds() takes a thing of the page, and {thing!r} stands in a scene: ask for its bounds, or for "
+                        "scene.project(...) of a point of it, in a function under @use_frame, and hand the answer on by a signal")
     if not isinstance(thing, Thing):
         raise TypeError(f"use_bounds() takes a thing that the body made, not {thing!r}: write card = box(...) in the body, "
                         "and use_bounds(card)")

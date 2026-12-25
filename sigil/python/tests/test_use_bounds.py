@@ -13,6 +13,7 @@ from sigil.arrange import Rectangle
 from sigil.elements import Tree, box, canvas, image, row, text
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
+from sigil.world import cuboid, group
 
 SKETCHES = pathlib.Path(__file__).resolve().parents[2] / "sketches"
 SIZE = (300, 200)
@@ -507,6 +508,17 @@ def test_a_drawing_outside_a_list_that_joins_its_rows_follows_one_out_and_then_i
         shown = bytes(kept.image().rgba8())
     with page(["a"]) as new:
         assert bytes(new.image().rgba8()) == shown
+
+
+@pytest.mark.parametrize("make", [lambda: cuboid(1, 1, 1), lambda: group(cuboid(1, 1, 1))], ids=["body", "group"])
+def test_what_stands_in_a_scene_is_refused_with_the_way_to_follow_it(make):
+    def body():
+        with pytest.raises(TypeError, match=r"stands in a scene: ask for its bounds.*under @use_frame, and hand the answer on"):
+            use_bounds(make())
+        return box()
+
+    with mount(body, size=(20, 20)):
+        pass
 
 
 def test_it_is_asked_in_a_body_of_a_thing_and_refused_elsewhere_with_what_to_write():

@@ -34,6 +34,7 @@ from sigil.elements import Element, following, handlers
 from sigil.elements.clean import same
 from sigil.signals import Readable
 from sigil.signals import owner as owners
+from sigil.signals import values as reading
 from .values import Read
 
 if TYPE_CHECKING:
@@ -430,6 +431,7 @@ class SceneThing:
         stands nowhere, or where something written was that says where it is
         or, with ``whole``, how large.
         """
+        reading._warn_of_passing(partial(reading._asked_once, name, self))
         if self._place is None and owners._place in _RUNS_LATER:
             # A signal written in this function may be what brings it.
             for shows in [*owners._owner.work.shows][:1]:

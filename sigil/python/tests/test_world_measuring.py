@@ -2,13 +2,14 @@
 
 import math
 import random
+import warnings
 from pathlib import Path
 
 import pytest
 
 import sigil
-from sigil import Graphics, Session, shapes, sketch, use_frame
-from sigil.elements import box
+from sigil import Graphics, Session, shapes, sketch, use_frame, use_time
+from sigil.elements import box, text
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
 from sigil.world import camera, cuboid, group, instances, material, plane, point_light, quaternion, scene, sphere, torus
@@ -830,3 +831,50 @@ def test_ray_function_marks_and_lists_what_is_under_the_pointer_and_nothing_else
         page.pointer(1200, 40)
         page.advance(1)
         assert block.material.color == "#24231f"
+
+
+def test_a_question_asked_in_a_computed_or_a_drawing_is_warned_of_once_for_each_line():
+    def page():
+        time = use_time()
+        ball = sphere(0.2, position=(1, 0, 0))
+        space = scene(ball, camera((0, 0, 5)), width=64, height=40, flex_shrink=0)
+        asked = [lambda: ball.to_global(), lambda: ball.bounds,
+                 lambda: space.project((0, 0, 0)),
+                 lambda: space.raycast((0, 0, 5), (0, 0, -1)), lambda: space.raycast(1, 1)]
+
+        def said(question):
+            return text(computed(lambda: str(question() if time() else "")))
+
+        @use_frame
+        def ask(frame):
+            for question in asked:
+                question()
+
+        return box(space, *[said(question) for question in asked])
+
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        session = standing(page)
+        for at in range(1, 4):
+            session.frame(at / 10)
+    assert [str(each.message).split(" is asked inside the function of a computed")[0] for each in told] == [
+        "'to_global' of sphere()", "'project' of <scene with 2 children>", "'raycast' of <scene with 2 children>"]
+    assert all("ask in a function under @use_frame, and hand the answer on by a signal" in str(each.message)
+               and "use_bounds" not in str(each.message) for each in told)
+
+
+def test_a_body_that_is_not_visible_has_its_bounds_and_is_in_those_of_its_group():
+    asked = []
+
+    def page():
+        seen, hidden = cuboid(1, 1, 1), cuboid(1, 1, 1, position=(5, 0, 0), visible=False)
+        both = group(seen, hidden)
+
+        @use_frame
+        def ask(frame):
+            asked.append((hidden.bounds.min, both.bounds.max))
+
+        return scene(both)
+
+    standing(page)
+    assert asked == [(near((4.5, -0.5, -0.5)), near((5.5, 0.5, 0.5)))]

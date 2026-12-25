@@ -5065,7 +5065,10 @@ def reaching():
   goes round every body in it, however deep, and that of many of one body round all of
   them. A light and a camera take up no room, and a group in which nothing does is a
   point, where it stands. So a ground is laid at `figure.bounds.min[1]`, and
-  `figure.bounds.center` is what a camera is turned to.
+  `figure.bounds.center` is what a camera is turned to. One that is not `visible` is
+  where it is all the same and is counted in, where an element with `display="none"` takes up
+  nothing. `use_bounds` is of the things of the page and refuses these: a signal hands the
+  answer on.
 
 The scene itself is asked where on the page a point of it is seen, so that a label,
 a line or a dial of the page sits on what stands in it:
@@ -5174,7 +5177,8 @@ functions of a frame run in the order they were given, so what one asks holds wh
 those before it moved. A row of an `each` or a `when` alone comes and goes after
 them all, as it does on the page. In a frame in which nothing is asked nothing is
 worked out. The renderer counts in numbers of about seven digits, and so do the
-answers: `0.1` comes back as `0.10000000149`.
+answers: `0.1` comes back as `0.10000000149`. Asked in a computed or a drawing, any of
+them is warned of with its line, since that is not run again as the thing moves.
 
 What was written may be what cannot be, as where a computed that a `position` follows
 raises. A question that depends on it is refused then, in the words the picture would

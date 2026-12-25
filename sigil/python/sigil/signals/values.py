@@ -167,6 +167,25 @@ def _is_followed() -> bool:
     return _reads is not None and not isinstance(_reads, _Unfollowed)
 
 
+def _warn_of_passing(said: Callable[[str], str]) -> None:
+    """Warns of the line that is running, where a computed or a drawing asks there what no signal tells it of again.
+
+    What it answers is then of the moment that ran. A step of paint, which
+    notes nothing, runs in every picture, and what is asked by
+    :func:`untrack` is meant to be asked for that moment. ``said`` is what to
+    say, given where it is asked.
+    """
+    place = owners._place
+    if (place is owners.COMPUTED or place is owners.DRAWING) and _is_followed():
+        owners.warn_here(lambda: said(place.where))
+
+
+def _asked_once(name: str, of: object, where: str) -> str:
+    """What is said of something that is asked of a thing in passing, and that nothing answers as a live value."""
+    return (f"'{name}' of {of!r} is asked {where}, and not again as the thing is another: ask in a function under @use_frame, "
+            "and hand the answer on by a signal")
+
+
 def _same(before: object, after: object) -> bool:
     """Whether a value is no change from the one before it."""
     if before is after:

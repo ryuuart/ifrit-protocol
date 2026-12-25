@@ -427,18 +427,14 @@ class Thing(Element):
 
         It is where it is on its way out too, unless it stands in another place already. ``name`` is what is asked of it.
         """
-        place = owners._place
-        if (place is owners.COMPUTED or place is owners.DRAWING) and values._is_followed():
-            # What runs again as a signal is another does not as this is. A step of paint, which notes nothing, runs in
-            # every picture, and what is asked by untrack is meant to be asked for that moment.
-            owners.warn_here(lambda: f"'{name}' of {self!r} is asked {place.where}, and not again as the thing is another: "
-                             "ask in a function under @use_frame, and hand the answer on by a signal" if name in _OF_LOOKS else
-                             f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: "
-                             + ("ask in the body for hold = use_bounds(thing) and count from hold().x and hold().y here, "
-                                "or where it is turned or scaled " if name in _OF_POINTS else
-                                "ask in the body for at = use_bounds(thing) and read at() here, or ")
-                             + "ask in a function under @use_frame and hand the answer on by a signal")
-        if self._placed is None and place in _RUNS_LATER and owners._owner.work.stand is not None:
+        values._warn_of_passing(
+            lambda where: values._asked_once(name, self, where) if name in _OF_LOOKS or name in self._element.kind._answers else
+            f"'{name}' of {self!r} is asked {where} and not as the thing is moved: "
+            + ("ask in the body for hold = use_bounds(thing) and count from hold().x and hold().y here, "
+               "or where it is turned or scaled " if name in _OF_POINTS else
+               "ask in the body for at = use_bounds(thing) and read at() here, or ")
+            + "ask in a function under @use_frame and hand the answer on by a signal")
+        if self._placed is None and owners._place in _RUNS_LATER and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
         placed = self._mounted
