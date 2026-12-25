@@ -147,8 +147,7 @@ class Handing:
 
     def went_without(self, failure: Failure) -> bool:
         """Whether the version before was without a row too, since something raised the same."""
-        return any(type(failure.error) is type(each.error) and worded(failure.error) == worded(each.error)
-                   for each in failures(self._outermost.work))
+        return any(failure.what == each.what for each in failures(self._outermost.work))
 
     def _now(self, key: Hashable) -> Hashable:
         """What stands in the new version for the item a row was of."""

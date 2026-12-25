@@ -614,12 +614,13 @@ def test_the_track_without_a_length_of_the_sketch_that_folds_comes_as_it_is_give
     assert live.error is None and live.session.context.tree.find("Untitled") and len(reports) == 1
 
 
-def test_a_save_that_leaves_the_mistake_in_a_row_that_failed_is_taken_without_that_row(tmp_path):
-    page = Saved(tmp_path, FAILING).step(3)
+@pytest.mark.parametrize("wrong, said", [("", "KeyError: 'bad'"), ('if name == "bad": return (name for _ in "bad")', "<generator object")])
+def test_a_save_that_leaves_the_mistake_in_a_row_that_failed_is_taken_without_that_row(tmp_path, wrong, said):
+    page = Saved(tmp_path, FAILING.replace("size = {", f"{wrong}\n            size = {{")).step(3)
     page.log
     page.save(("height=2", "height=4"))
     page.step(2)
-    assert "KeyError: 'bad'" in page.live.error and page.log == [("a", 5), ("c", 3), ("a", 6), ("c", 4)]
+    assert said in page.live.error and page.log == [("a", 5), ("c", 3), ("a", 6), ("c", 4)]
     # It was told of already, and goes on being named.
     assert len(page.reports) == 1
 

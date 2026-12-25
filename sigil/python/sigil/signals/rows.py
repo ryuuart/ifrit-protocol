@@ -129,7 +129,12 @@ class Failure(NamedTuple):
     @property
     def said(self) -> Said:
         """What it says of which row of which list: equal for one that is the same again."""
-        return self.of, self.row, type(self.error), worded(self.error)
+        return self.of, self.row, *self.what
+
+    @property
+    def what(self) -> tuple[type[Exception], str]:
+        """What was raised, of whichever row: equal for the same mistake in another version of the sketch."""
+        return type(self.error), worded(self.error)
 
 
 class Row:
