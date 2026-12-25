@@ -181,6 +181,60 @@ def test_a_word_that_an_error_only_quotes_is_not_blamed(tmp_path):
     assert told.names((1, "page")) and "'width' was assigned here:" in told.text, told.text
 
 
+@pytest.mark.parametrize("items, said", [
+    ("['a', 'a']", "ValueError: two items are equal, 'a'"), ("[['a']]", "TypeError: ['a'] cannot be hashed"),
+    ("{'a', 'b'}", "TypeError: each takes a collection of items, not {'a', 'b'}"),
+    ("ord", "TypeError: each takes a collection of items, not <built-in function ord>")])
+def test_what_is_wrong_with_a_list_names_the_line_of_its_each_at_the_start_and_later(tmp_path, items, said):
+    for at in ("0", "1"):
+        told = Told(tmp_path, f"""
+            def names(items):
+                return row(each(items, text))  #1
+
+            @sketch
+            def page():
+                items = signal([] if {at} else {items})
+
+                @use_frame
+                def change(frame):
+                    items.set({items})
+
+                return box(names(items))  #2
+        """)
+        assert said in told.text and told.names((2, "page"), (1, "names")), told.text
+        assert "raised by the list of each(Signal(" in told.text
+
+
+def test_a_list_and_a_condition_that_raise_name_their_own_line_and_the_one_they_are_given_on(tmp_path):
+    for given, what in (("each(chosen, text)", "raised by the list of each("),
+                        ("when(chosen, lambda: text('a'))", "raised by the condition of when(")):
+        told = Told(tmp_path, f"""
+            @sketch
+            def page():
+                names = signal([])
+
+                @computed
+                def chosen():
+                    return names()[3]  #1
+
+                return box({given})  #2
+        """)
+        assert what in told.text and told.names((1, "chosen"), (2, "page")), told.text
+
+
+def test_two_lists_that_are_wrong_in_one_frame_each_name_their_line(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            names = signal(["a", "a"])
+            return box(
+                each(names, text),  #1
+                each(computed(lambda: [*names(), "b"]), text),  #2
+            )
+    """)
+    assert told.names((1, "page"), (2, "page")) and told.text.count("two items are equal") == 2, told.text
+
+
 def test_a_thing_of_a_row_names_the_list_that_the_row_is_of(tmp_path):
     told = Told(tmp_path, """
         def named(name):

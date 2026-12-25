@@ -21,7 +21,7 @@ from functools import partial
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
-from sigil._reports import lines
+from sigil._reports import Raised, beside, blame, lines
 from . import owner as owners
 from .values import Computed, Readable, Signal, Watcher, _again, _brief
 
@@ -163,12 +163,15 @@ class Rows:
         since what they read may be gone too. The others stay as they are.
         """
         self.owner.work.told.pop(self, None)
-        keys, wrong = self._watcher.read()
+        try:
+            keys, wrong = self._watcher.read()
+        except Exception as error:
+            raise self._blamed(error)
         listed: dict[Hashable, Row] = {}
         made: list[Row] = []
         try:
             if wrong is not None:
-                raise _again(wrong)
+                raise self._blamed(_again(wrong))
             for key in keys:
                 row = self._rows.get(key)
                 if row is None:
@@ -190,6 +193,11 @@ class Rows:
                 leaving.pop(row, None)
         self._rows.update(listed)
         self._children.set(tuple(row.child for row in listed.values()))
+
+    def _blamed(self, error: Raised) -> Raised:
+        """An error of what is listed, or of what decides, with the line that the list or the condition is given on."""
+        what = "list" if self.made.function == "each" else "condition"
+        return blame(error, f"raised by the {what} of {self.made!r}, which is given here", (*self.owner.called, *self.site))
 
     def _leave_out(self, keys: frozenset[Hashable]) -> None:
         """Has the rows of all other keys rest and leave, and no other row come or go."""
@@ -277,9 +285,7 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
                 f"component of {going[0].made!r}, is still to be run for others. A component that holds a list of itself, "
                 "or adds to the list it is a row of, comes to an end only where some item makes no further one"))
     if problems:
-        for problem in problems[1:]:
-            problems[0].add_note(f"and {type(problem).__name__}: {problem}")
-        raise problems[0]
+        raise beside(problems[0], problems[1:])
 
 
 def _told(work: owners.Work) -> list[Rows]:

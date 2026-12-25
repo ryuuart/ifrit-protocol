@@ -507,7 +507,8 @@ made here:
 - A computed that raises names its own line, and then that of the thing that follows it,
   in a scene as on a page.
 - What a row's component raises, or a thing in it is refused, names the `each` or the
-  `when` too.
+  `when` too, and so does what is wrong with the list itself: two items that are equal,
+  or a computed of the list or the condition that raises.
 - A sketch that returns no element, as where its `return` was forgotten, names the line
   its function begins on, and a thing made at the top of the file that of its call.
 - In a class, an element named so is the one that `draw` or `setup` wrote, by its own
