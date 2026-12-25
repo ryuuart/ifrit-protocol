@@ -186,6 +186,18 @@ def test_a_brushed_map_runs_along_what_is_drawn_and_only_there(needs_device):
     assert is_turned(turned[32, 32], 0) and strength[32, 32] == 0
 
 
+def test_a_disc_is_brushed_round_to_its_middle_by_a_shoulder_as_wide_as_it_is(needs_device):
+    disc = Graphics(SIZE, SIZE)
+    disc.no_stroke()
+    disc.circle(32, 32, 30)
+    pixels = drawn(surface.brushed(disc, shoulder=30))
+    down, across = numpy.mgrid[:SIZE, :SIZE] + 0.5 - 32
+    out, around = numpy.hypot(across, down), numpy.degrees(numpy.arctan2(-down, across))
+    turned = numpy.degrees(numpy.arctan2(pixels[..., 1] - 127.5, pixels[..., 0] - 127.5))
+    apart = abs((turned - around) % 180 - 90)
+    assert apart[(out > 3) & (out < 28)].max() < 10
+
+
 def test_metal_brushed_round_a_ring_shines_across_it_and_not_along(needs_device):
     ring = Graphics(256, 256)
     ring.no_fill()

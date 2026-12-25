@@ -66,7 +66,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
             let right = vec2<f32>(apart / frame.resolution.x, 0.0);
             let down = vec2<f32>(0.0, apart / frame.resolution.y);
             let climb = vec2<f32>(height(at + right) - height(at - right), height(at - down) - height(at + down));
-            slopes += vec3<f32>(climb.x * climb.x, climb.y * climb.y, climb.x * climb.y);
+            // The nearer outline counts for more, so the middle of a disc is not torn between its sides.
+            slopes += f32(4 - ring) * vec3<f32>(climb.x * climb.x, climb.y * climb.y, climb.x * climb.y);
         }
     }
     var along = vec2<f32>(1.0, 0.0);
@@ -118,8 +119,8 @@ def brushed(drawing: Drawing, *, shoulder: float | str = 4.0, mode: Mode = "alph
 
     At every point the shine is drawn out along the nearest outline: along
     a stroke, round a ring. ``shoulder`` is how far off an outline is
-    looked for, in units, and half the width of the widest stroke takes in
-    the whole of it; where none is so near, the shine runs across the
+    looked for, in units: half the width of the widest stroke takes in the
+    whole of it, and the radius of a disc brushes it round to its middle; where none is so near, the shine runs across the
     drawing from left to right. Where nothing is drawn it is not drawn out
     at all. ``mode`` is what counts as drawn, as :func:`amount` reads it.
     """
