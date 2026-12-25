@@ -171,6 +171,9 @@ class Mounted(Generic[Found]):
         The component sees it in the next frame, so :meth:`advance` follows.
         """
         numbers(x=x, y=y)
+        _said("inside", inside, "over the frame", "beside it")
+        if pressed is not None:
+            _said("pressed", pressed, "held down", "let go, and is left out for it to stay as it was")
         self._report({"type": "pointer", "x": x, "y": y, "pressed": pressed, "inside": inside})
 
     def key(self, name: str, pressed: bool = True) -> None:
@@ -178,6 +181,9 @@ class Mounted(Generic[Found]):
 
         The component sees it in the next frame, as it does the pointer.
         """
+        if not isinstance(name, str) or not name:
+            raise TypeError(f"key() takes the name a window gives a key, such as 'a', 'Enter', 'ArrowLeft' or ' ', not {name!r}")
+        _said("pressed", pressed, "going down", "coming up")
         self._report({"type": "key", "key": name, "pressed": pressed})
 
     def _report(self, event: dict[str, Any]) -> None:
@@ -238,9 +244,23 @@ class Mounted(Generic[Found]):
             return found[0]
         by = _by(words, selector, key)
         if not found:
-            raise LookupError(f"nothing is found by {by}. This is what stands:\n{self._outline(())}")
+            raise LookupError(f"nothing is found by {by}{self._otherwise(words)}. This is what stands:\n{self._outline(())}")
         raise LookupError(f"{len(found)} things are found by {by}, and find() answers one: say more of it, or take them "
                           f"all with find_all(). They are marked in what stands:\n{self._outline(found)}")
+
+    def _otherwise(self, words: Any) -> str:
+        """What to write where a text that is shown nowhere is a selector or a key of something, or looks like a selector."""
+        if not isinstance(words, str):
+            return ""
+        ways = [name for name in ("selector", "key") if name == "selector" and words.startswith(".") or self._has(**{name: words})]
+        return f": as a {ways[0]} it is written find({ways[0]}={words!r})" if ways else ""
+
+    def _has(self, **by: Any) -> bool:
+        try:
+            return bool(self.find_all(**by))
+        except ValueError:
+            # No selector at all.
+            return False
 
     @overload
     def find_all(self, words: str | re.Pattern[str], /, *, selector: str | None = None,
@@ -405,9 +425,8 @@ def mount(component: Sketch, /, *, size: tuple[float, float] | None = None, fps:
           pixel_ratio: float | None = None, target: str = "live") -> AbstractContextManager[Mounted[Any]]: ...
 
 
-@contextmanager
 def mount(component: Callable[[], Any] | type | Sketch, /, *, size: tuple[float, float] | None = None,
-          fps: float | None = None, pixel_ratio: float | None = None, target: str = "live") -> Iterator[Mounted[Any]]:
+          fps: float | None = None, pixel_ratio: float | None = None, target: str = "live") -> AbstractContextManager[Mounted[Any]]:
     """Mounts a component for as long as a ``with`` block lasts, and answers the :class:`Mounted` to test it by.
 
     ``component`` is a function that takes nothing and returns an element,
@@ -436,7 +455,33 @@ def mount(component: Callable[[], Any] | type | Sketch, /, *, size: tuple[float,
     held, such as an open video, is let go. An error in
     a cleanup is raised there, or noted on the one that the block raised.
     """
-    sketch = _sketch(component, {"size": size, "fps": fps, "pixel_ratio": pixel_ratio})
+    return _Mounting(_mounted(_sketch(component, {"size": size, "fps": fps, "pixel_ratio": pixel_ratio}), target))
+
+
+class _Mounting(AbstractContextManager[Mounted[Any]]):
+    """What a ``with`` statement is written over. Nothing runs until its block begins."""
+
+    def __init__(self, block: AbstractContextManager[Mounted[Any]]) -> None:
+        self._block = block
+
+    def __enter__(self) -> Mounted[Any]:
+        return self._block.__enter__()
+
+    def __exit__(self, *raised: Any) -> bool | None:
+        return self._block.__exit__(*raised)
+
+    if not TYPE_CHECKING:
+        # Hidden from an editor, which would take a name it does not know for one of these.
+        def __getattr__(self, name: str) -> Any:
+            if name.startswith("_"):
+                raise AttributeError(name)
+            raise AttributeError(f"mount() has mounted nothing yet, so there is no '{name}': a component stands for as long "
+                                 f"as a block does, 'with mount(...) as page:', and page.{name} is asked in that")
+
+
+@contextmanager
+def _mounted(sketch: Sketch, target: str) -> Iterator[Mounted[Any]]:
+    """The block of :func:`mount`."""
     with warnings.catch_warnings():
         given = _noting()
         page = Mounted(_Watched(sketch, target), given)
@@ -468,7 +513,9 @@ def _sketch(component: Any, stated: dict[str, Any]) -> Sketch:
         # Taken as it is and not declared, which would leave the author's own function a sketch from then on.
         sketch = Sketch(Settings(name=component.__name__), component)
     else:
-        raise TypeError(f"mount() takes a component, a function that returns an element, or a sketch, not {component!r}")
+        instead = ("" if not callable(component) else ": put @sketch over the class" if inspect.isclass(component) else
+                   ": call it in a function written there, mount(lambda: ...)")
+        raise TypeError(f"mount() takes a component, a function that returns an element, or a sketch, not {component!r}{instead}")
     return sketch.replace(**stated) if stated else sketch
 
 
@@ -485,6 +532,11 @@ def _noting() -> list[WarningMessage]:
     warnings.simplefilter("always", append=True)
     warnings.showwarning = note
     return given
+
+
+def _said(name: str, value: Any, true: str, false: str) -> None:
+    if not isinstance(value, bool):
+        raise TypeError(f"'{name}' is True for {true} and False for {false}, not {value!r}")
 
 
 # -- one of what stands ---------------------------------------------------------------

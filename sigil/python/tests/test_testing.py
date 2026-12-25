@@ -5,6 +5,7 @@ import re
 import textwrap
 import warnings
 import weakref
+from functools import partial
 from itertools import permutations
 
 import pytest
@@ -401,11 +402,38 @@ def test_a_long_page_is_cut_in_a_refusal_but_for_what_was_found():
     (lambda shown: mount(lambda level: box()).__enter__(), r"mount\(lambda: <lambda>\(\.\.\.\)\)"),
     (lambda shown: mount(box()).__enter__(), r"write mount\(counter\)"),
     (lambda shown: mount("page.py").__enter__(), "takes a component, a function"),
+    (lambda shown: mount(partial(box, width=3)).__enter__(), r"not functools.partial.*mount\(lambda: \.\.\.\)"),
+    (lambda shown: mount([].copy).__enter__(), r"not <built-in method .*mount\(lambda: \.\.\.\)"),
+    (lambda shown: mount(dict).__enter__(), "put @sketch over the class"),
+    (lambda shown: mount(counter, size=100).__enter__(), r"a width and a height, size=\(640, 360\), not 100"),
+    (lambda shown: shown.pointer(1, 2, "no"), "'pressed' is True for held down and False for let go, .* not 'no'"),
+    (lambda shown: shown.pointer(1, 2, inside=0), "'inside' is True for over the frame"),
+    (lambda shown: shown.key(3), "such as 'a', 'Enter', 'ArrowLeft' or ' ', not 3"),
+    (lambda shown: shown.key(""), "such as 'a', 'Enter', 'ArrowLeft' or ' ', not ''"),
+    (lambda shown: shown.key("a", 1), "'pressed' is True for going down"),
     (lambda shown: mount(lambda: cuboid(1, 1, 1)).__enter__(), "stand in a scene"),
 ])
 def test_what_cannot_be_is_refused_with_what_to_write(wrong, says):
     with mount(counter) as shown, pytest.raises((TypeError, ValueError), match=says):
         wrong(shown)
+
+
+def test_what_is_asked_before_a_block_begins_is_refused_with_the_statement_to_write():
+    mounted = mount(counter)
+    with pytest.raises(AttributeError, match=r"'with mount\(\.\.\.\) as page:', and page\.find is asked in that"):
+        mounted.find("0 beats")
+    with mounted as shown:
+        assert shown.find("0 beats")
+
+
+def test_a_selector_or_a_key_given_as_words_is_refused_with_its_name():
+    with mount(lambda: box(text("one", classes="reading", key="first"), classes="page")) as shown:
+        for given, name in ((".reading", "selector"), (".missing", "selector"), ("text.reading", "selector"), ("first", "key")):
+            with pytest.raises(LookupError, match=rf"by the words '{given}': as a {name} it is written find\({name}='{given}'\)\. This"):
+                shown.find(given)
+        for given in ("two", "a, b", "#x", re.compile(".reading")):
+            with pytest.raises(LookupError, match=r"'\. This is what stands"):
+                shown.find(given)
 
 
 # -- errors, warnings and work ------------------------------------------------------------------

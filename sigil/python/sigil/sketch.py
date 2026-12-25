@@ -83,7 +83,10 @@ class Settings:
     tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        width, height = self.size
+        try:
+            width, height = self.size
+        except (TypeError, ValueError):
+            raise TypeError(f"'size' takes a width and a height, size=(640, 360), not {self.size!r}") from None
         if not (width > 0 and height > 0):
             raise ValueError(f"a sketch of {width} by {height} has no area")
         if not self.fps > 0:
