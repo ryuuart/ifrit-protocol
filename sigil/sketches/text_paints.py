@@ -3,15 +3,20 @@
 An ink's unit square is stretched over what it paints, across the widest
 line and from the top of the first line's capitals to the baseline of the
 last. So a chrome horizon crosses a wordmark's capitals at every size, the
-same ramp spreads thin down a paragraph, and a long run cropped to its top
-shows only the top slice of its field. Eight inks are then proved on a
-display word and on body type at once. Nothing moves.
+same ramp spreads thin down a paragraph, and the top of a long run shows
+only the top slice of its field. The square is ruled over the wordmarks, and
+an ink stands bare beside each passage it paints, as high as the passage.
+Eight inks are then proved, bare, on a display word and on body type at once,
+the darker four on a light field and the paler four on a dark one.
+Nothing moves.
 
 EDIT THESE FIRST
-  INKS   — the eight inks, shown as they are written.
+  DARK_INKS, LIGHT_INKS — the eight inks, shown as they are written.
   MOMENT — the second every field is held at.
-  CROP   — the height of the window the long run is cropped to. The run itself stands at the end of the file.
+  SHOWN  — how many lines of the long run its window shows. The run itself stands at the end of the file.
 """
+
+from typing import Any, NamedTuple
 
 from sigil import Gradient, kit, sketch
 from sigil.compositor import shader
@@ -19,7 +24,7 @@ from sigil.elements import Tree, box, canvas, rule, text
 from sigil.text import hyphenate, layout
 
 MOMENT = 6.4
-CROP = 170
+SHOWN = 14
 
 # A field is `ink(at, aspect, time, drift)`: a colour at a place in the unit square, over a passage `aspect` times as
 # wide as it is high. The drift is a slow figure the fields sway along.
@@ -194,16 +199,19 @@ def ramp(stops):
     return lambda x, y, width, height: Gradient.linear(0, y, 0, y + height, stops)
 
 
-INKS = [
-    ("WATER", lambda: field(WATER), "Fine highlights in a blue field; at body size they read as grain."),
-    ("MESH", lambda: field(MESH), "Four colour regions, crossed by the word and by the column alike."),
-    ("SPARKLE OVER A BASE", lambda: field(SPARKLE, base="#3b4d75"),
+# What each ink is called, the call that makes it, and what it does to type: the darker four, then the paler.
+DARK_INKS = [
+    ("Water", lambda: field(WATER), "Fine highlights in a blue field; at body size they read as grain."),
+    ("Mesh", lambda: field(MESH), "Four colour regions, crossed by the word and by the column alike."),
+    ("Stars", lambda: field(STARS), "Layers of point stars over a violet haze; small type keeps its colour."),
+    ("Tunnel", lambda: field(TUNNEL), "A high-contrast field; its bright rings break up whole words."),
+]
+LIGHT_INKS = [
+    ("Sparkle over a base", lambda: field(SPARKLE, base="#5a74ad"),
      "Points of light across the word, each cell a share of the type."),
-    ("STARS", lambda: field(STARS), "Layers of point stars over a violet haze; small type keeps its colour."),
-    ("CLOUDS", lambda: field(CLOUDS), "Broad, soft changes of value that hold an even grey."),
-    ("TUNNEL", lambda: field(TUNNEL), "A high-contrast field; its dark rings eat whole words."),
-    ("SUNSET CHROME", lambda: ramp(SUNSET), "A hard horizon at half cap height; a column takes one band of it."),
-    ("SILVER CHROME", lambda: field(SILVER), "Folded silver reflects a studio across the shaped text."),
+    ("Clouds", lambda: field(CLOUDS), "Broad, soft changes of value that hold an even grey."),
+    ("Sunset chrome", lambda: ramp(SUNSET), "A hard horizon at half cap height; a column takes one band of it."),
+    ("Silver chrome", lambda: field(SILVER), "Folded silver reflects a studio across the shaped text."),
 ]
 
 PARAGRAPH = """\
@@ -216,104 +224,179 @@ differs, and what each one does to a column of body type is what this proof is f
 BOOK = "'Hoefler Text', Baskerville, serif"
 GROTESQUE = "'Avenir Next', 'Helvetica Neue', 'Arial Black', sans-serif"
 
-STYLESHEET = [
-    kit.STYLESHEET,
-    rule(":root", line_height=1.2),
-    rule(".header", padding_bottom=12, margin_bottom=13, border_width=(0, 0, 1, 0), border_color=kit.PALETTE.rule),
-    rule(".footer", padding_top=12, margin_top=13, border_width=(1, 0, 0, 0), border_color=kit.PALETTE.rule),
-    rule(".title", font_weight=400),
-    rule(".subtitle", font_size=12),
-    rule(".comparison", gap=18),
-    rule(".well", border_radius=0, align_items="start", justify_content="start"),
-    rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
-    rule(".eyebrow", font_size=9.5, font_family=kit.MONO, letter_spacing=1.6),
-]
+STYLESHEET = [kit.STYLESHEET, rule(".title.long", font_size=58), rule(".well", padding=20), rule(".listing", font_size=12)]
 
 
-def inked(ink, **setting):
-    """Text whose ink is laid from its first cap top to its last baseline, across its widest line."""
+class Passage(NamedTuple):
+    """Words laid out in lines, how high their capitals are, and the box an ink's unit square is stretched over."""
+
+    setting: Any
+    capital: float
+    square: tuple[float, float, float, float]
+
+
+def passage(**setting) -> Passage:
+    """Words set in a face, with the box from their first cap top to their last baseline, across their widest line."""
     face = {name: setting[name] for name in ("font_family", "font_size", "font_weight") if name in setting}
-    *_, height = layout("H", **face).outline().bounds()
+    *_, capital = layout("H", **face).outline().bounds()
     setting = layout(**setting)
-    left = min(line.left for line in setting.lines)
-    right = max(line.left + line.width for line in setting.lines)
-    top, bottom = setting.lines[0].baseline - height, setting.lines[-1].baseline
-    paint = ink(left, top, right - left, bottom - top)
-
-    def draw(graphics):
-        graphics.fill(paint)
-        graphics.text_align("left", "top")
-        graphics.text(setting, 0, 0)
-
-    return canvas(draw, width=setting.width, height=setting.height)
+    lines = setting.lines
+    left, right = min(line.left for line in lines), max(line.left + line.width for line in lines)
+    top = lines[0].baseline - capital
+    bottom = lines[-1].baseline
+    return Passage(setting, capital, (left, top, right - left, bottom - top))
 
 
-def wordmark(ink, size):
-    return inked(ink, text="SIGIL", font_family=GROTESQUE, font_weight=800, font_size=size, letter_spacing=size * 0.025)
+def wordmark(size):
+    return passage(text="SIGIL", font_family=GROTESQUE, font_weight=800, font_size=size, letter_spacing=size * 0.025)
 
 
 def body(words, size, width):
     """How running text is set: a book face, justified with hyphens."""
-    return dict(text=hyphenate(words), font_family=BOOK, font_size=size, width=width, line_height=1.32,
-                text_indent="1.6em each-line", text_align="justify", text_wrap="pretty")
+    return passage(text=hyphenate(words), font_family=BOOK, font_size=size, width=width, line_height=1.32,
+                   text_indent="1.6em each-line", text_align="justify", text_wrap="pretty")
 
 
-def eyebrow(words):
-    return text(words, classes="eyebrow")
+def bare(pen, ink, *square):
+    """An ink by itself, over the whole of its unit square."""
+    pen.no_stroke()
+    pen.fill(ink(*square))
+    pen.rect(*square)
 
 
-def page_proof(ink):
-    """One ink across a word, a paragraph, and the top of a run far longer than its window."""
-    long_run = body(LONG_RUN, 9, 453)
-    return kit.well(
-        eyebrow("01 · A WORD / 52 PX"),
-        inked(ink, text="PAGE", font_family=BOOK, font_size=52),
-        eyebrow("02 · A COMPLETE PARAGRAPH / 13 PX"),
-        inked(ink, **body(PARAGRAPH, 13, 453)),
-        eyebrow("03 · THE TOP OF A LONG RUN / 9 PX"),
-        box(inked(ink, **long_run), height=CROP, overflow="hidden"),
-        text(f"{CROP} px window · {layout(**long_run).height:.0f} px complete run", classes="caption"),
-        height=440, padding=24, gap=14)
+def inked(pen, ink, words, x, y):
+    """A passage in an ink, its unit square's left edge at ``x`` and its first cap top at ``y``."""
+    left, top, width, height = words.square
+    pen.no_stroke()
+    pen.fill(ink(x, y, width, height))
+    pen.text_align("left", "top")
+    pen.text(words.setting, x - left, y - top)
 
 
-def ink_proof(ink):
-    """One ink on the display word over body type."""
-    return kit.well(wordmark(ink, 49), inked(ink, **body(PROOF, 9, 209.5)), height=172, padding=16,
-                    align_items="center")
+def said(pen, words, x, y, color, align="left"):
+    """A small line of words on a baseline."""
+    pen.no_stroke()
+    pen.fill(color)
+    pen.text_style(kit.SANS, 11)
+    pen.text_align(align, "alphabetic")
+    pen.text(words, x, y)
 
 
-@sketch(size=(1100, 1620))
+def ruled(pen, x, end, top, height):
+    """The top and the foot of a unit square, ruled across in the accent."""
+    pen.stroke(kit.DARK.warm)
+    pen.stroke_width(1)
+    for y in (top, top + height):
+        pen.line(x, y, end, y)
+
+
+def four_sizes(pen):
+    """One ramp bare, and in the wordmark at four sizes, with the top and the foot of its unit square ruled over each."""
+    ink, start, large = ramp(SUNSET), 84, wordmark(200)
+    top, height = 14, large.capital
+    ruled(pen, start - 18, pen.width, top, height)
+    pen.stroke(kit.DARK.sky)
+    pen.line(start - 18, top + height / 2, pen.width, top + height / 2)
+    bare(pen, ink, 0, top, 24, height)
+    inked(pen, ink, large, start, top)
+    for share, name in ((0, "cap top"), (0.5, "horizon"), (1, "baseline")):
+        color = kit.DARK.ash if share == 0.5 else kit.DARK.warm
+        said(pen, f"{share:g}", 33, top + height * share + 4, color)
+        said(pen, name, pen.width, top + height * share - 5, color, "right")
+    smalls = [(size, wordmark(size)) for size in (28, 48, 72)]
+    foot, x = pen.height - 26, start
+    between = (large.square[2] - sum(small.square[2] for _, small in smalls)) / 2
+    for size, small in smalls:
+        ruled(pen, x, x + small.square[2], foot - small.capital, small.capital)
+        inked(pen, ink, small, x, foot - small.capital)
+        said(pen, f"{size} px, {small.capital:.0f} high", x, foot + 18, kit.DARK.ash)
+        x += small.square[2] + between
+
+
+WORD = passage(text="PAGE", font_family=BOOK, font_size=52)
+
+
+def page_proof(ink, paragraph, run, look):
+    """One ink across a word, a paragraph, and the top of a run far longer than its window, each beside the ink bare."""
+    start = 69
+
+    def beside(words, height, seen=1.0):
+        def draw(pen):
+            bare(pen, ink, 13, 1, 34, height)
+            inked(pen, ink, words, start, 1)
+            pen.fill(look.warm)
+            pen.rect(50, 1, 3, height * seen)
+            said(pen, "0", 0, 9, look.ash)
+            said(pen, "1", 0, height + 1, look.ash)
+
+        return draw
+
+    window = run.setting.lines[SHOWN - 1].bottom - run.square[1]
+    seen = window / run.square[3]
+    parts = [
+        ("1", "A word", "52 px", f"{WORD.square[3]:.0f} px high", beside(WORD, WORD.square[3]), WORD.square[3] + 6),
+        ("2", "A complete paragraph", "13 px", f"{paragraph.square[3]:.0f} px high",
+         beside(paragraph, paragraph.square[3]), paragraph.square[3] + 8),
+        ("3", "The top of a long run", "9 px", f"{window:.0f} of {run.square[3]:.0f} px", beside(run, window, seen), window + 2),
+    ]
+    return kit.well((kit.section(name, box(canvas(draw, height=height), overflow="hidden"), index=index, note=size, code=high,
+                                 minor=True, gap=11) for index, name, size, high, draw, height in parts),
+                    dark=look is kit.DARK, padding=14, gap=18, align_items="stretch")
+
+
+def ink_proof(ink, dark):
+    """One ink bare, then in the display word, whose unit square has the same shape, then in body type."""
+    def draw(pen):
+        word = wordmark(85)
+        _, _, width, height = word.square
+        bare(pen, ink, 0, 0, width, height)
+        inked(pen, ink, word, 0, height + 12)
+        inked(pen, ink, body(PROOF, 10, pen.width), 0, 2 * height + 34)
+
+    return kit.well(draw, dark=dark, height=236, padding=14)
+
+
+def proofs(inks, dark):
+    return kit.comparison(kit.figure(ink_proof(call(), dark), label=name, code=kit.source(call), caption=note)
+                          for name, call, note in inks)
+
+
+@sketch(size=(1200, 1822))
 class TextPaints:
     def setup(self):
-        sunset, mesh = ramp(SUNSET), field(MESH)
-        proofs = [kit.figure(ink_proof(call()), label=title, code=kit.source(call), caption=note)
-                  for title, call, note in INKS]
+        paragraph, run = body(PARAGRAPH, 13, 453), body(LONG_RUN, 9, 453)
+        # What one line's capitals cross of the unit square stretched over the whole passage.
+        shares = [each.capital / each.square[3] for each in (WORD, paragraph, run)]
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
-            kit.comparison(
-                kit.figure(kit.well(
-                    eyebrow("ONE RAMP · 104 PX"), wordmark(sunset, 104),
-                    text("The hard horizon crosses the capitals.", classes="caption"),
-                    height=236, padding=26, gap=20), label="A WORDMARK"),
-                kit.figure(kit.well(
-                    eyebrow("THE SAME RAMP · 28 / 48 / 72 PX"), [wordmark(sunset, size) for size in (28, 48, 72)],
-                    height=236, padding=26), label="ONE COORDINATE SYSTEM, THREE SIZES")),
-            text("A WORD IS NOT A PAGE", classes="heading"),
-            kit.comparison(
-                kit.figure(page_proof(sunset), label="A HARD HORIZON", code="ramp(SUNSET)",
-                           caption="The word shows the whole horizon. A paragraph spreads it across its lines; the "
-                                   "long run's top slice never reaches it."),
-                kit.figure(page_proof(mesh), label="A BROAD COLOUR FIELD", code="field(MESH)",
-                           caption="The same four regions cover every run. A long passage samples them far more "
-                                   "slowly down the page.")),
-            text("EIGHT INKS · A WORD AND BODY TYPE", classes="heading"),
-            kit.comparison(proofs[:4]),
-            kit.comparison(proofs[4:]),
+            kit.columns(
+                kit.section("The unit square of an ink", kit.well(four_sizes, dark=True, height=348),
+                            note="Bare at the left; in red, its top and its foot.", code="ramp(SUNSET)"),
+                kit.section("What one line gets of it", kit.numeral(
+                    f"{shares[2]:.1%}", font_size=160,
+                    caption="of the ink falls on a line of the long run, from cap top to baseline"),
+                    kit.table([(name, f"{len(each.setting.lines)}", f"{each.square[3]:.0f} px", f"{share:.1%}")
+                               for name, each, share in zip(("1  A word", "2  A paragraph", "3  A long run"),
+                                                            (WORD, paragraph, run), shares)],
+                              heads=("passage", "lines", "height", "one line"), marked=2),
+                    kit.listing("top = lines[0].baseline - capital", "bottom = lines[-1].baseline", marked=("top", "bottom")), gap=14),
+                spans=(8, 4)),
+            kit.columns(
+                kit.section("A hard horizon", page_proof(ramp(SUNSET), paragraph, run, kit.DARK),
+                            text("The word shows the whole horizon; a paragraph spreads it over its lines; the run's top slice never "
+                                 "reaches it.", classes="caption"),
+                            note="In red, how much of the ink is seen.", code="ramp(SUNSET)"),
+                kit.section("A broad colour field", page_proof(field(MESH), paragraph, run, kit.PALETTE),
+                            text("The same four regions cover every run. A long passage samples them far more slowly "
+                                 "down the page.", classes="caption"),
+                            note="In red, how much of the ink is seen.", code="field(MESH)")),
+            kit.section("Eight inks, bare, on a word and on body type", proofs(DARK_INKS, False), proofs(LIGHT_INKS, True),
+                        note="The darker four stand on a light field, the paler four on a dark one.", gap=20),
             title="Paint that follows the type",
-            subtitle="An ink's unit square runs from the first cap top to the last baseline · the horizon follows the "
-                     "size, and a column stretches the field with it",
-            footer=f"Procedural fields are held at {MOMENT} s; the chrome finishes stay still. Every ink is stated "
-                   "once and laid over each passage's own box.",
+            subtitle="An ink runs from the first cap top to the last baseline: a horizon follows the size of a word, and a "
+                     "column stretches it.",
+            footer=f"The programs are held at {MOMENT} s; a ramp has no time. Every ink is stated once and laid over each "
+                   "passage's own box.",
         ))
 
     def draw(self):
