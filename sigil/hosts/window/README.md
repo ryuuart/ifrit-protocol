@@ -116,9 +116,10 @@ frame stays up and the window asks for pixels again.
   colour multiplied by its alpha; the renderer draws it into the image
   turned over and divided through, so the sprite is given exactly what
   the pixels would have given it.
+- `src/input.rs` tells the sketch of the pointer, its buttons, the wheel
+  and the keys, each as a browser would.
 - `src/main.rs` is the Bevy app: a sprite that shows the frame, from
-  whichever of the two images holds it, a text node for a failure, and
-  the systems that carry input across.
+  whichever of the two images holds it, and a text node for a failure.
 
 ## Known limits
 
