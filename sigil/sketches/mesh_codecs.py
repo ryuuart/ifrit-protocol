@@ -212,10 +212,10 @@ def dots(cloud, radius):
                      color=cloud["tint"])
 
 
-def measured(length, *, middle=0.0, up, unit, wide):
-    """A length marked in a picture so wide, so far from its middle in units and so far up from its foot."""
+def measured(length, *, middle=0.0, up, unit):
+    """A length marked in a picture, so far from its middle in units and so far up from its foot."""
     return plot(dimension(f"{length:.2f}", (middle - length / 2, 0), (middle + length / 2, 0), font_weight=500), font_size=12,
-                view_box=(-wide / 2 / unit, -4.5 / unit, wide / unit, 9 / unit), position="absolute", bottom=up, left=0, width=wide)
+                origin=("50%", "100%"), unit=unit, position="absolute", inset=(0, 0, up, 0))
 
 
 def longest(mesh):
@@ -238,7 +238,8 @@ def mesh_row(source, files, returned):
     meshes = [source, *returned]
     stuffs = [dict(color=PAPER, roughness=0.45), dict(color=INK, roughness=0.3), dict(color=RED, roughness=0.4)]
     # Each starts as far in as the words over them, which leaves its shadow room before the edge.
-    places = [((FIELD + 20) / 3 * place + INSET - FIELD / 2) / UNIT + longest(source) / 2 for place in range(3)]
+    starts = [(FIELD + 20) / 3 * place + INSET for place in range(3)]
+    places = [(start - FIELD / 2) / UNIT + longest(source) / 2 for start in starts]
     sizes = [[len(part) for part in parts] for parts in files]
     made = lanes_of(source)[0]["position"]
     counts = []
@@ -253,9 +254,8 @@ def mesh_row(source, files, returned):
             "One ring, two files",
             kit.well(pictured(FIELD, 392, *(model(mesh, position=(x, 0, 0), material=material(**stuff))
                                           for x, mesh, stuff in zip(places, meshes, stuffs)), floor=-MINOR, reach=160, unit=UNIT),
-                     *((measured(longest(mesh), middle=x, up=54, unit=UNIT, wide=FIELD),
-                         kit.tag(index, position="absolute", left=FIELD / 2 + (x - longest(mesh) / 2) * UNIT, bottom=68))
-                       for index, (x, mesh) in enumerate(zip(places, meshes), 1)),
+                     *(measured(longest(mesh), middle=x, up=59, unit=UNIT) for x, mesh in zip(places, meshes)),
+                     *(kit.tag(index, position="absolute", left=start, bottom=68) for index, start in enumerate(starts, 1)),
                      text("A PLY says nothing of what a mesh is made of, so each ring is given its own colour here. "
                           "The one from bytes is red, as its numbers are.", font_size=12, position="absolute", left=INSET, top=14,
                           width=262),
@@ -264,9 +264,7 @@ def mesh_row(source, files, returned):
                 kit.figure(index=1, label="As made", code="Mesh.grid(points, normals)",
                            caption=f"Of radius {MAJOR}, its tube of {MINOR}, cut {AROUND} × {ACROSS}."),
                 kit.figure(index=2, label="From decimal text", code="ply(lanes, triangles)", caption="At most six digits to a number."),
-                kit.figure(index=3, label="From bytes", code="ply(lanes, triangles, binary=True)",
-                           caption="Four bytes to a number."),
-            ),
+                kit.figure(index=3, label="From bytes", code="ply(lanes, triangles, binary=True)", caption="Four bytes to a number.")),
             note="Both read back, beside the ring they were made from.", code="solids.read(file)"),
         kit.section(
             "Its size as bytes",
@@ -355,7 +353,7 @@ def cloud_row(motes, head, ring):
             kit.figure(
                 kit.well(pictured(325, 391, model(before, position=(0, 0, -175), material=black),
                                   model(after, position=(0, smaller - MINOR, 141), material=black), floor=-MINOR, reach=150, unit=unit),
-                         *(measured(longest(mesh), up=up, unit=unit, wide=325) for mesh, up in ((before, 192), (after, 30))),
+                         *(measured(longest(mesh), up=up, unit=unit) for mesh, up in ((before, 197), (after, 35))),
                          position="relative"),
                 code=f"solids.read(file, size={FITTED})", caption=f"Ring 2, which reaches from ({low}) to ({high}).")),
         spans=(5, 4, 3))
