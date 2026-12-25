@@ -342,8 +342,8 @@ renders, so of several worlds on a device the one at fault is refused.
   in its place, each of them once, with the functions Bevy has for each part:
   what a lamp, a spot, a sun and the surroundings give is Bevy's. What a
   rectangle of light gives is worked out in `world/rectangle.wesl`, by Bevy's
-  way and from Bevy's tables but without the list of corners that makes one
-  rectangle cost more than all else of a surface.
+  way and from Bevy's tables but without its list of corners, which a graphics
+  device keeps in memory and not in registers.
 - A soft shadow is worked out in `world/soft.wesl`, from Bevy's shadow
   maps. The shader has the part for them only in a scene with a light that has
   a size and casts shadows, so that one without pays nothing for them. For each

@@ -8,8 +8,8 @@
 //! `ltc_integrate_quad` under that, which gives what `filled` does: it keeps the
 //! corners, and those that are above the surface, in arrays that it goes through
 //! by a number worked out on the way. A graphics device keeps such arrays in
-//! memory and not in registers, so that a few rectangles cost more than all else
-//! of a frame. Here each side is gone round by name, and no corner is kept.
+//! memory and not in registers. Here each side is gone round by name, and no
+//! corner is kept.
 
 import bevy_pbr::render::{
     mesh_view_bindings as view_bindings,
