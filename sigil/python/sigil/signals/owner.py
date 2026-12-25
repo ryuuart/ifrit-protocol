@@ -173,7 +173,9 @@ class Work:
     conditions that may have changed since their rows were last made, and
     ``leaving`` the rows on their way out, both as
     :mod:`sigil.signals.rows` keeps them, and ``failing`` the lists that
-    are without a row, or as they were, since something raised. ``warned`` has each line that was
+    are without a row, or as they were, since something raised. ``awaiting``
+    are those of them without one since what its body was to hold is held by
+    others, with the owners of these. ``warned`` has each line that was
     warned of, by its file, so that the many rows of one component say it
     once. ``shows`` are what holds the things rows answered and is no tree,
     as a scene does, each with a ``catch_up`` that lets go of what has left.
@@ -191,8 +193,8 @@ class Work:
     what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "failing", "warned", "shows", "begin", "check", "stand", "trees",
-                 "observed", "cut_off", "rows")
+    __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
+                 "stand", "trees", "observed", "cut_off", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -200,6 +202,7 @@ class Work:
         self.told: dict[Any, None] = {}
         self.leaving: dict[Any, None] = {}
         self.failing: dict[Any, None] = {}
+        self.awaiting: dict[Any, list[ref[Owner]]] = {}
         self.warned: set[tuple[str, int]] = set()
         self.shows: dict[Any, None] = {}
         self.begin: Callable[[Any], object] | None = None
@@ -314,11 +317,15 @@ def held_by_one_more(holders: Holders) -> Holders | None:
     """The bodies that gave a thing to something, now that the one running does, or ``None`` where another has it still.
 
     One that has ended has it no more, and neither has one on its way out,
-    whose things may come into what is shown in its stead.
+    whose things may come into what is shown in its stead. A row that is
+    refused it is made once the other has it no more.
     """
     assert _owner is not None and _place is BODY, "a thing is given in the body of a component"
     standing = [each for each in holders if (owner := each()) is not None and not owner.has_ended]
-    if any((owner := each()) is not None and not owner.rests() for each in standing):
+    having = [each for each in standing if (owner := each()) is not None and not owner.rests()]
+    if having:
+        if _owner.row is not None:
+            _owner.work.awaiting.setdefault(_owner.row.rows, []).extend(having)
         return None
     return (*standing, ref(_owner))
 

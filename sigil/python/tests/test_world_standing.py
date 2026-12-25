@@ -12,6 +12,7 @@ from sigil import world as space
 from sigil.elements import box, linear_gradient, row, text
 from sigil.live import Live
 from sigil.signals import computed, each, signal, when
+from sigil.testing import mount
 from sigil.world.values import _turned
 from sigil.world import (
     Body, Group, Object, Scene, World, camera, cuboid, cylinder, directional_light, environment, fit_camera, group,
@@ -997,6 +998,25 @@ def test_a_group_that_opens_and_closes_holds_the_same_bodies_again_with_what_was
                                  shape("block", material=material("#c33", roughness=0.5), position=(turn, 1, 0))],
                                 position=(0.5, 0, 0)), *around(), background="#556")
         assert alike(drawn(session), expected, 3)
+
+
+def test_a_group_that_opens_before_another_with_its_body_shuts_holds_that_in_the_frame_it_does():
+    first, second = signal(True), signal(False)
+
+    def page():
+        ball = sphere(1, key="ball")
+        return scene(*(when(is_open, lambda key=key: group(ball, key=key))
+                       for is_open, key in ((first, "one"), (second, "other"))))
+
+    with mount(page, size=(SIZE, SIZE), fps=10) as mounted:
+        second.set(True)
+        with pytest.raises(ValueError, match="stands in another already"):
+            mounted.advance()
+        mounted.advance()
+        assert mounted.children(mounted.find(key="one")) == [mounted.find(key="ball")] and not mounted.find_all(key="other")
+        first.set(False)
+        mounted.advance()
+        assert mounted.children(mounted.find(key="other")) == [mounted.find(key="ball")] and not mounted.find_all(key="one")
 
 
 def test_equal_items_are_bodies_of_their_own_in_a_scene(needs_device):

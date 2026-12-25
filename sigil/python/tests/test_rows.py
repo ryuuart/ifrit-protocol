@@ -975,6 +975,59 @@ def test_a_row_that_turns_back_has_its_things_still_and_a_new_one_of_the_same_ch
             assert "row 'b' of each(" in mounted._live.error and "stands in another already" in mounted._live.error
 
 
+@pytest.mark.parametrize("declared", [{}, LEAVING])
+@pytest.mark.parametrize("sides", [("left", "right"), ("right", "left")])
+def test_a_row_refused_a_thing_another_holds_is_made_in_the_frame_that_lets_go_of_it(declared, sides):
+    lists, ran = {"left": signal(["card", "a"]), "right": signal(["b"])}, []
+
+    def page():
+        cards = {name: text(name) for name in ("card", "a", "b")}
+
+        def shown(name):
+            ran.append(name)
+            return box(cards[name], key=name, **declared)
+        return row(*(box(each(lists[side], shown), key=side) for side in sides))
+
+    with mount(page, **SMALL) as mounted:
+        for giving, taking in (("left", "right"), ("right", "left"), ("left", "right")):
+            lists[taking].set([*lists[taking](), "card"])
+            with pytest.raises(ValueError, match="stands in another already"):
+                mounted.advance()
+            mounted.advance(3)
+            assert "stands in another already" in mounted._live.error and mounted.find("card").bounds
+            ran.clear()
+            lists[giving].set([name for name in lists[giving]() if name != "card"])
+            mounted.advance()
+            held, = [holder for holder in mounted.children(mounted.find(key=taking)) if holder.key == "card"]
+            assert mounted.children(held) == [mounted.find("card")] and ran == ["card"]
+            # What let go of it has gone by then.
+            mounted.advance(12)
+            assert mounted._live.error is None
+
+
+def test_a_row_waits_for_a_thing_that_is_held_in_a_row_inside_another():
+    outer, inner, second = signal(["o"]), signal(["i"]), signal(False)
+
+    def page():
+        shared = box(key="shared", width=10, height=10)
+        return box(box(when(second, lambda: box(shared)), key="other"),
+                   each(outer, lambda _: box(each(inner, lambda _: box(shared)))))
+
+    for lets_go, comes_back in ((outer, ["o"]), (inner, ["i"])):
+        with mount(page, **SMALL) as mounted:
+            second.set(True)
+            with pytest.raises(ValueError, match="stands in another already"):
+                mounted.advance()
+            lets_go.set([])
+            mounted.advance()
+            inside, = mounted.children(mounted.find(key="other"))
+            assert mounted.children(inside) == [mounted.find(key="shared")]
+            second.set(False)
+            lets_go.set(comes_back)
+            mounted.advance()
+            assert mounted.find(key="shared") and not mounted.children(mounted.find(key="other"))
+
+
 def test_a_panel_that_turns_back_while_another_has_its_thing_is_named_until_it_has_that_again():
     first, second = signal(True), signal(False)
 

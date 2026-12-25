@@ -18,7 +18,8 @@ made.
 A row whose component raises, or answers what nothing can show, is left out and
 keeps no other from coming. What was raised is a :class:`Failure`, which
 :func:`failures` answers for as long as the list is as it was then: the
-component is run again once that changes. What shows a list may refuse it too,
+component is run again once that changes, and where another held what it was to
+hold, in the frame in which that lets go of it. What shows a list may refuse it too,
 as where a live value in a new row raises. It goes on showing the list as it was
 before, and that is a failure for as long as it does.
 """
@@ -228,6 +229,7 @@ class Rows:
         read may be gone too. The others stay as they are.
         """
         self.owner.work.told.pop(self, None)
+        self.owner.work.awaiting.pop(self, None)
         try:
             keys, wrong = self._watcher.read()
         except Exception as error:
@@ -353,6 +355,7 @@ class Rows:
         self._fail([])
         work, errors = self.owner.work, []
         work.told.pop(self, None)
+        work.awaiting.pop(self, None)
         while self._left or self._listed:
             row = (self._listed or self._left).pop()
             work.leaving.pop(row, None)
@@ -424,7 +427,15 @@ def joined(errors: list[Exception]) -> Exception:
 
 
 def _told(work: owners.Work) -> list[Rows]:
-    """The lists that are to be brought up now, each after those it is in a row of."""
+    """The lists that are to be brought up now, each after those it is in a row of.
+
+    Among them is one that lacks a row since another held what that was to
+    hold, once this has let go of it.
+    """
+    for rows, having in [*work.awaiting.items()]:
+        if any((owner := each()) is None or owner.has_ended or owner.rests() for each in having):
+            del work.awaiting[rows]
+            work.told[rows] = None
     if not work.told:
         return []
     return _outermost_first(rows for rows in work.told if not rows.owner.rests())

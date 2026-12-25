@@ -605,10 +605,12 @@ Solid children are made as they are read, so anew at each opening, but where
 `children(...)` keeps them, which is what this is like.
 
 Two that are open at one time cannot hold the same thing: the later one is left out,
-and is named as a row whose component raises is, below. One that is on its way out has
-let go of what it held. Where it turns back while another has that, it is the one that is
-left out and named, until the other lets go; and where a row of a list turns back in the
-very change that brings another, it has its things still and the new one is left out.
+and is named as a row whose component raises is, below. It is made in the frame in which
+the other shuts, so a card may be in the list of one column before it is out of that of
+another. One that is on its way out has let go of what it held. Where it turns back
+while another has that, it is the one that is left out and named, until the other lets
+go; and where a row of a list turns back in the very change that brings another, it has
+its things still and the new one is left out.
 
 **A row is a component of its own.** What is given to `each` or `when` has a body
 that runs once, as the sketch's has, and may do whatever that may: make things,
@@ -685,7 +687,8 @@ def watches():
   of `bad` had made has ended. A host names the row, what was raised and the line in the component for as
   long as the row is listed, reports it once and goes on; a still is drawn without it
   and warned of; in a test `advance` raises it once, and the next one goes on. The
-  component is run for that item again whenever the list changes, and by a save.
+  component is run for that item again whenever the list changes, by a save, and where
+  another held what it was to hold as that lets go of it.
   With a row that fails from the start the sketch does not start, and a save by which
   another row fails is not taken. In Solid the error goes up to the boundary round
   the list, which shows its own fallback in the place of all of it; there is no
