@@ -27,7 +27,7 @@ from typing import Any
 from sigil import _native
 from sigil._bound import bind
 from sigil._device import device
-from sigil._reports import about, beside
+from sigil._reports import Site, about, beside, blame
 from sigil.compositor import wanted
 from sigil.elements import following
 from sigil.elements.clean import same
@@ -62,8 +62,11 @@ class _Following:
     def __init__(self) -> None:
         self.watchers: dict[Signal[Any] | Computed[Any], Watcher[Any]] = {}
 
-    def values(self, value: Any, hear: Callable[[], object]) -> dict[Any, Any]:
-        """What each signal in a value holds now, each followed from here on and no other."""
+    def values(self, value: Any, hear: Callable[[], object], where: Callable[[], str]) -> dict[Any, Any]:
+        """What each signal in a value holds now, each followed from here on and no other.
+
+        One whose function raises is refused by what ``where`` says that follows it.
+        """
         found = dict.fromkeys(following.sources(value))
         for source in [source for source in self.watchers if source not in found]:
             self.watchers.pop(source).close()
@@ -73,7 +76,7 @@ class _Following:
             try:
                 found[source] = self.watchers[source].read()
             except Exception as problem:
-                raise following.failed(f"follows {following.brief(source)}", problem) from None
+                raise following.failed(f"{where()} follows {following.brief(source)}", problem)
         return found
 
     def close(self) -> None:
@@ -115,13 +118,17 @@ class _Reading:
                 if follows is None:
                     follows = self.follows[word] = _Following()
                 try:
-                    present = following.bound(value, follows.values(value, partial(self.tell, word)))
+                    values = follows.values(value, partial(self.tell, word), partial(self._where, word))
+                except RuntimeError as failed:
+                    self._refuse(word, failed)
+                    continue
+                try:
+                    present = following.bound(value, values)
                     if following.holds(present):
                         raise TypeError("a signal holds a value and not another signal: have a computed read it")
                     value = self.thing._reads[word](word, present)
                 except Exception as problem:
-                    refused = following.refusal(f"in {self.thing!r}, '{word}'", problem)
-                    self.stage._problems.append(self.thing._blamed(about(refused, word)))
+                    self._refuse(word, following.refusal(self._where(word), problem))
                     continue
             elif follows is not None:
                 follows.close()
@@ -129,6 +136,13 @@ class _Reading:
             if not same(value, self.present[word]):
                 changed[word] = self.present[word] = value
         return changed
+
+    def _where(self, word: str) -> str:
+        return f"in {self.thing!r}, '{word}'"
+
+    def _refuse(self, word: str, error: Exception) -> None:
+        """Has an error of what a word came to raised once all is read, with the line that made the thing or assigned the word."""
+        self.stage._problems.append(self.thing._blamed(about(error, word)))
 
     def close(self) -> None:
         for follows in self.follows.values():
@@ -153,7 +167,7 @@ class _Standing(_Reading):
         #: What is in it, where it is a group, which is ``depth`` groups deep.
         self.holds: _Holder | None = None
         if isinstance(thing, Group):
-            self.holds = _Holder(stage, thing._holds, repr(thing), depth + 1)
+            self.holds = _Holder(stage, thing._holds, repr(thing), thing._site, depth + 1)
         #: What it wears, where it is a body.
         self.material: _Worn | None = None
         #: The words that are to be written to the engine.
@@ -222,7 +236,7 @@ class _Worn:
 class _Holder:
     """What the scene or a group holds, in order, with what among it is followed.
 
-    ``given`` is what it was called with. ``shown`` are the rows of an
+    ``given`` is what it was called with, and ``site`` where. ``shown`` are the rows of an
     ``each`` or a ``when`` whose things stand here, each of which is told, so
     that it ends once they do not. The scene is at a ``depth`` of 0 and a
     group one deeper than what holds it. ``awaits`` are the things it is
@@ -230,11 +244,11 @@ class _Holder:
     there. One that is ``closed`` holds and follows nothing any more.
     """
 
-    __slots__ = ("stage", "given", "name", "depth", "number", "things", "follows", "shown", "ordered", "awaits",
+    __slots__ = ("stage", "given", "name", "site", "depth", "number", "things", "follows", "shown", "ordered", "awaits",
                  "closed")
 
-    def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, depth: int = 0) -> None:
-        self.stage, self.given, self.name, self.depth = stage, given, name, depth
+    def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, site: Site, depth: int = 0) -> None:
+        self.stage, self.given, self.name, self.site, self.depth = stage, given, name, site, depth
         self.number = next(_numbers)
         #: Each thing in it with how it stands, in order.
         self.things: dict[SceneThing, _Standing] = {}
@@ -286,7 +300,7 @@ class _Holder:
         try:
             return watcher.read()
         except Exception as problem:
-            raise following.failed(f"in {self.name}, what {following.brief(source)} answers", problem) from None
+            raise following.failed(f"in {self.name}, what {following.brief(source)} answers", problem)
 
     def wait(self, things: dict[SceneThing, None]) -> None:
         """Awaits these things from now on, and no other."""
@@ -350,7 +364,7 @@ class Stage:
         # else did either but what is told of above.
         self._settled = False
         self._drawn = False
-        self._root = _Holder(self, things, "scene(...)")
+        self._root = _Holder(self, things, "scene(...)", owners.nearest())
         if self._owner is not None:
             self._owner.work.shows[self] = None
             self._owner.cleanups.append(self.end)
@@ -737,7 +751,7 @@ def _catch_up(stages: list[Stage]) -> None:
             try:
                 things = holder.opened()
             except Exception as problem:
-                stage._problems.append(problem)
+                stage._problems.append(blame(problem, "made here", holder.site))
                 continue
             for thing in [thing for thing in holder.things if thing not in things]:
                 stage._let_go(holder, thing)

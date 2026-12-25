@@ -247,6 +247,30 @@ def test_a_drawing_that_raises_names_its_line_alone_and_one_that_is_refused_as_i
     assert told.names((1, "draw")), told.text
 
 
+@pytest.mark.parametrize("written, where", [
+    ("cuboid(1, 1, 1, scale=size)", "in cuboid(), 'scale' follows"),
+    ("cuboid(1, 1, 1, position=(size, 0, 0))", "in cuboid(), 'position' follows"),
+    ("point_light((0, 1, 0), intensity=size)", "in point_light(), 'intensity' follows"),
+    ("cuboid(1, 1, 1, material=material(size))", "in material(), 'color' follows"),
+    ("size", "in scene(...), what Computed(size")])
+def test_a_computed_that_raises_in_a_scene_names_its_own_line_and_the_things(tmp_path, written, where):
+    told = Told(tmp_path, f"""
+        from sigil.world import point_light
+
+        @sketch
+        def page():
+            sizes = signal(dict(wide=2))
+
+            @computed
+            def size():
+                return sizes()["high"]  #1
+
+            return scene({written}, height=40)  #2
+    """, frames=1)
+    assert told.names((1, "size"), (2, "page")), told.text
+    assert where in told.text and told.text.count("KeyError") == 2 and told.text.count("RuntimeError") == 1, told.text
+
+
 def test_a_thing_of_a_scene_names_the_line_that_made_it_or_that_assigned_what_it_follows(tmp_path):
     told = Told(tmp_path, """
         @sketch
