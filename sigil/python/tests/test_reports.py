@@ -966,6 +966,33 @@ def test_a_save_that_moves_the_lines_has_the_report_name_where_the_line_is_now(t
     assert f"line {number}, in page\n    return box(box(width=wide)" in report
 
 
+def test_a_report_names_its_own_file_though_another_of_the_same_text_had_its_lines_moved_by_a_save(tmp_path):
+    from test_saving import Saved
+    source = """
+        @sketch
+        def page():
+            wide = signal(3)
+
+            @use_frame
+            def change(frame):
+                if frame.time > 0.35:
+                    wide.set("wide")
+
+            return box(box(width=wide), padding=3)
+    """
+    pages = []
+    for name in ("first", "second"):
+        (tmp_path / name).mkdir()
+        page = Saved(tmp_path / name, source)
+        if name == "first":
+            page.save(("@sketch\n", "# One\n# and two.\n@sketch\n"))
+        pages.append(page.step(5))
+    for page in pages:
+        [report] = page.reports
+        number = page.source.splitlines().index("    return box(box(width=wide), padding=3)") + 1
+        assert f'File "{page.path}", line {number}, in page' in report
+
+
 @pytest.mark.parametrize("star, first", [
     ('raise ValueError("no star")', "ValueError: no star"),
     ("return text(computed(lambda: {}[name]))", "KeyError: 'bad'"),

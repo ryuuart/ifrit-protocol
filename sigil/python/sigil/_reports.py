@@ -23,7 +23,7 @@ from functools import partial
 from itertools import islice
 from types import BuiltinFunctionType, CodeType, FunctionType, MethodType
 from typing import TypeAlias, TypeVar
-from weakref import WeakKeyDictionary, ref
+from weakref import ref
 
 __all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
            "line_of", "lines", "names_a_line", "noted", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
@@ -71,11 +71,10 @@ _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 # How many that say something else are said beside an error, and how many of those that say the same are named.
 _SHOWN = 4
 
-# The code that took the place of one that a site may still hold, as a save gives it to what is running. What ran does
-# in either the same at the same offsets, on other lines.
-_RENEWED: WeakKeyDictionary[CodeType, CodeType] = WeakKeyDictionary()
-
-
+# The code that took the place of one that a site may still hold, as a save gives it to what is running, by the identity of
+# that one: the code of another file is equal where it says the same on the same lines. What ran does in either the same at
+# the same offsets, on other lines.
+_RENEWED: dict[int, tuple[ref[CodeType], CodeType]] = {}
 # The lines each code of a sketch was compiled from, by its identity. What runs is shown by those and not by what was
 # saved since, which may be another version or none that runs.
 _FROM: dict[int, tuple[ref[CodeType], list[str]]] = {}
@@ -105,9 +104,9 @@ def renewed(codes: dict[CodeType, CodeType]) -> None:
     """Notes that each code is now written as another, whose lines are the ones to say."""
     for before, now in codes.items():
         # One that is put back is itself again.
-        _RENEWED.pop(now, None)
+        _RENEWED.pop(id(now), None)
         if now is not before:
-            _RENEWED[before] = now
+            _RENEWED[id(before)] = ref(before, lambda gone, key=id(before): _RENEWED.pop(key, None)), now
 
 
 def begins(function: object) -> Site:
@@ -134,10 +133,8 @@ def line_of(code: CodeType, offset: int) -> int:
 
 def shown(code: CodeType, offset: int) -> traceback.FrameSummary:
     """A call as Python shows one of a traceback, on the lines that ran."""
-    seen = set()
-    while code in _RENEWED and code not in seen:
-        seen.add(code)
-        code = _RENEWED[code]
+    while id(code) in _RENEWED:
+        _, code = _RENEWED[id(code)]
     line, last, column, end = next(islice(code.co_positions(), offset // 2, None), (None, None, None, None))
     if line is None or column == end:
         # Where a function begins is no one place on its line.
