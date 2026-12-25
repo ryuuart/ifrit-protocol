@@ -376,8 +376,9 @@ class Handing:
             self._note(old, new)
             try:
                 value = self._value(old._value, new._value)
-                if not same(value, new._value):
-                    self._writes.append(partial(new.set, value))
+                # One that is only equal is another object than whatever else holds the old one has.
+                if not same(value, new._value) or not isinstance(value, _PLAIN):
+                    self._writes.append(partial(new._hold, value))
             except _Left:
                 pass
             return new

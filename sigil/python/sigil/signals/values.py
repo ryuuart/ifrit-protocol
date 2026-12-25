@@ -394,6 +394,13 @@ class Signal(Readable[Value]):
             _tell(_mark(self, every=True))
             raise
 
+    def _hold(self, value: Value) -> None:
+        """Holds the very value given, one equal to what it held too or that very one altered since, and tells whoever read it."""
+        self._version += 1
+        self._value, self._length = value, _length(value)
+        if self._readers:
+            _tell(_mark(self))
+
     def __copy__(self) -> Signal[Value]:
         return self
 

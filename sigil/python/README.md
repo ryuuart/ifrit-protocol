@@ -5181,7 +5181,7 @@ edited:
   and each goes on with what it had. The steps of a `time_step` are counted on.
 
 What was one object before a save is one after it, in the list a frame function goes
-through, in the rows that show it and wherever else it is held; and a row whose item
+through, in a signal, in the rows that show it and wherever else it is held; and a row whose item
 is an object goes on as one whose item is a name does. What a component built up
 belongs to the call of it: another put before that, or one taken out, changes nothing
 for the others. Those that one call in a loop makes are known by their order, and one

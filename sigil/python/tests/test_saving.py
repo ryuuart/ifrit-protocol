@@ -564,6 +564,55 @@ def test_a_row_whose_item_is_an_object_goes_on_with_what_it_had(tmp_path, made, 
     assert page.reports == []
 
 
+@pytest.mark.parametrize("bits, first", [
+    ('signal([{"name": "a", "lit": False}, {"name": "b", "lit": False}])', "bits.peek()[0]"),
+    ('signal([Bit("a"), Bit("b")])', "bits.peek()[0]"),
+    ('signal({"a": Bit("a")})', 'bits.peek()["a"]'),
+    ('signal(Bit("a"))', "bits.peek()"),
+], ids=["dictionaries", "dataclasses", "in a dictionary", "itself"])
+def test_a_variable_and_a_signal_that_held_one_object_hold_one_after_a_save(tmp_path, bits, first):
+    page = Saved(tmp_path, """
+        @dataclass
+        class Bit:
+            name: str
+            lit: bool = False
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            bits, chosen, ticks = BITS, None, 0
+            @use_frame
+            def look(frame):
+                nonlocal chosen, ticks
+                ticks += 1
+                chosen = chosen or FIRST
+                note((ticks, chosen is FIRST))
+            return box()
+    """.replace("BITS", bits).replace("FIRST", first)).step(2)
+    page.log
+    page.save(("return box()", "return box(gap=1)"))
+    page.step()
+    assert page.log == [(4, True)] and page.reports == []
+
+
+def test_a_list_in_a_signal_that_was_added_to_is_as_long_as_the_signal_knows_after_a_save(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            levels = signal([signal(0)])
+            many = computed(lambda: len(levels()))
+            note(many.peek())
+            @use_frame
+            def look(frame):
+                levels.set([*levels.peek(), signal(1)])
+                note(many.peek())
+            return box()
+    """).step(2)
+    assert page.log == [1, 2, 3, 4]
+    page.save(("return box()", "return box(gap=1)"))
+    page.step()
+    assert page.log == [1, 5] and page.reports == []
+
+
 def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):
     page = Saved(tmp_path, DIALS.replace('dial("a", 1), dial("b", 100)', '*[dial(name, 1) for name in ("a", "b")]')).step(2)
     page.log
