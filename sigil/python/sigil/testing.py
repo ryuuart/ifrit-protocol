@@ -8,7 +8,7 @@ for as long as a ``with`` block lasts::
     with mount(counter) as page:
         reading = page.find("0 beats")
         page.advance(seconds=2)
-        assert reading.content == "4 beats"
+        assert page.find("4 beats") is reading
 
 What it answers is a :class:`Mounted`. Nothing passes by itself: the clock
 stands until :meth:`Mounted.advance` moves it, one frame of the sketch at a

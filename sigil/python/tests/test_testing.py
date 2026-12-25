@@ -2,6 +2,7 @@
 
 import gc
 import re
+import textwrap
 import warnings
 import weakref
 from itertools import permutations
@@ -10,7 +11,7 @@ import pytest
 from conftest import SKETCHES
 
 import sigil
-from sigil import guest, live, on_cleanup, sketch, use_frame, use_time
+from sigil import guest, live, on_cleanup, sketch, testing, use_frame, use_time
 from sigil.elements import Placed, box, canvas, column, ruby, span, text
 from sigil.session import Session
 from sigil.signals import computed, each, signal, when
@@ -174,6 +175,11 @@ def test_a_sketch_read_from_its_file_and_a_function_that_is_none_are_mounted():
         assert page.time == 1 and page.image().width == 300
     # It is the author's own function still, and not a sketch from here on.
     assert not declared(counter)
+
+
+def test_the_example_of_the_module_holds():
+    example = re.search(r"::\n\n(    from .*?)\n\n\S", testing.__doc__, re.S)[1]
+    exec(textwrap.dedent(example), {"counter": counter})
 
 
 # -- the end ----------------------------------------------------------------------------------
