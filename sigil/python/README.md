@@ -3998,10 +3998,9 @@ what is hidden from there by something else is not known. So where one body
 shades what another shades too, a little light comes through that should not: a
 body standing in another's shadow loses some of its own, and the ground between
 the two, or under a crowd of small ones, is grey with a fine pattern in it where
-it should be dark. It shows the more the larger the light is and the further apart
-the two bodies are. A smaller `radius=` or a smaller rectangle makes it less, and
-`shadow_samples=` does not; light from all round, an `ambient_intensity` or an
-`environment`, hides it.
+it should be dark. A smaller `radius=` or a smaller rectangle makes it less, and
+`shadow_samples=` does not. Some light from all round, an `ambient_intensity` or
+an `environment`, makes it hard to see.
 
 ```python
 from math import radians

@@ -152,15 +152,16 @@ that has a size casts them soft: sharp where a body stands on what it shades,
 and wider the further they fall and the larger the light is, in the scene's own
 units. One that has none casts them sharp all over. What is within the ball of
 a lamp or a spot, such as its bulb, is not in its way, and what is outside it,
-such as its shade, is. `Shadows::default()` is
-good for a scene of any size under a lamp, a spot or a rectangle, and under a sun
-for one that is a few units across or more (see the known limits); `samples` is how many places of a light with a
-size are asked whether they are seen, from 1 to 256, and `normal_bias` how many
-texels of a map a surface is lifted off itself, so that it does not shade
-itself: `None` is half of one for a light with a size, whose map is held against
-the plane of the surface, and 1.8 for one with none. A device has a number of shadow maps to give, and a scene that asks for
-more is refused by the number of lights it has them for: a lamp and a rectangle
-are of one count, and the spots of another, of which each sun takes four.
+such as its shade, is. `Shadows::default()` is good for a scene of any size
+under a lamp, a spot or a rectangle, and under a sun for one that is a few
+units across or more (see the known limits); `samples` is how many places of a
+light with a size are asked whether they are seen, from 1 to 256, and
+`normal_bias` how many texels of a map a surface is lifted off itself, so that
+it does not shade itself: `None` is half of one for a light with a size, whose
+map is held against the plane of the surface, and 1.8 for one with none. A
+device has a number of shadow maps to give, and a scene that asks for more is
+refused by the number of lights it has them for: a lamp and a rectangle are of
+one count, and the spots of another, of which each sun takes four.
 
 ## What surrounds a scene
 
