@@ -52,8 +52,10 @@ once that the value may have changed, and reads it when it will. The element
 tree follows the live values it is given through watchers, and whatever else
 keeps something worked out from a value does so the same way.
 
-Signals are used from the one thread that runs the sketch. What is being
-read is kept for the whole module and guarded by no lock. An interruption
+Signals are used from the one thread that runs the sketch, which is the one
+that makes them, and refuse to be read or written on any other: what is being
+read is kept for the whole module and guarded by no lock. What another thread
+has to say is brought over by a :class:`~sigil.feed.Feed`. An interruption
 on that thread may come between any two steps: what a run gave and what a
 write changes are then taken whole before it goes on, and a run it cut
 short is as if it had not begun.
@@ -64,9 +66,10 @@ from __future__ import annotations
 import sys
 from collections import deque
 from functools import partial
-from inspect import signature
+from inspect import CO_ASYNC_GENERATOR, CO_COROUTINE, signature
 from numbers import Number
 from reprlib import Repr
+from threading import current_thread, get_ident
 from types import BuiltinMethodType, FunctionType, MemberDescriptorType, MethodType
 from typing import (
     TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, cast, overload)
@@ -118,6 +121,15 @@ _PLAIN = frozenset({bool, int, float, str, type(None)})
 
 _brief = Repr()
 _brief.maxother = 80
+
+
+def _refuse_thread(source: _Source, done: str) -> NoReturn:
+    """Refuses what is done to a signal or a computed on another thread than the sketch's, in the middle of whose frame it may be."""
+    raise RuntimeError(
+        f"{_brief.repr(source)} is {done} on the thread '{current_thread().name}', and signals are of the thread that runs the "
+        "sketch alone: have a Feed bring the value over, as in Feed(source, on_message=lambda message: level.set(message.data)) "
+        "in the body, where source(arrive) starts the thread, that calls arrive(value), and source answers what stops it"
+    )
 
 
 def _refuse() -> NoReturn:
@@ -482,7 +494,7 @@ class Signal(Readable[Value]):
     method. A class with more to it holds a signal.
     """
 
-    __slots__ = ("_value", "_equals", "_length", "_version", "_readers", "__weakref__")
+    __slots__ = ("_value", "_equals", "_length", "_version", "_readers", "_thread", "__weakref__")
 
     # These stand beside a computed's own, so that either is asked alike.
     _state: ClassVar[int] = _CURRENT
@@ -499,9 +511,13 @@ class Signal(Readable[Value]):
         # Those that read this, in the order they came. A dictionary for
         # its order; the values mean nothing.
         self._readers: dict[ref[_Reader], None] = {}
+        # The one it is read and written on.
+        self._thread = get_ident()
 
     def __call__(self) -> Value:
         """The value, noted as read by the computed whose function is running."""
+        if get_ident() != self._thread:
+            _refuse_thread(self, "read")
         if _reads is not None:
             _reads[self] = self._version
         elif owners._place is owners.BODY:
@@ -510,6 +526,8 @@ class Signal(Readable[Value]):
 
     def peek(self) -> Value:
         """The value, without the read being noted."""
+        if get_ident() != self._thread:
+            _refuse_thread(self, "read")
         if _reads is _REFUSAL:
             _refuse()
         return self._value
@@ -529,7 +547,12 @@ class Signal(Readable[Value]):
         Raises :class:`TypeError` where the signal holds a number, a text or a collection and is given a function
         that takes one value or none, which is not called: the next value is worked out from the one before by
         ``count.set(count() + 1)`` or ``names.set([*names(), "Hat"])``.
+
+        On another thread than the sketch's it raises :class:`RuntimeError`
+        too, and so does reading: a :class:`~sigil.feed.Feed` brings a value over.
         """
+        if get_ident() != self._thread:
+            _refuse_thread(self, "set")
         if _reads is _REFUSAL:
             _refuse()
         # What a drawing reads is not always noted, as in a step of paint, and it only reads all the same.
@@ -623,13 +646,19 @@ class Computed(Readable[Answer]):
 
     __slots__ = (
         "_function", "_equals", "_value", "_error", "_raising", "_state", "_version",
-        "_sources", "_readers", "_reference", "_made", "_called", "__weakref__",
+        "_sources", "_readers", "_reference", "_made", "_called", "_thread", "__weakref__",
     )
 
     def __init__(self, function: Callable[[], Answer], *, equals: Any = None) -> None:
         if not callable(function):
             raise TypeError(
                 f"a computed takes a function of no arguments, not {_brief.repr(function)}"
+            )
+        if _is_waited_for(function):
+            raise TypeError(
+                f"a computed takes a function that answers its value, and {_brief.repr(function)} is an async def, which answers "
+                "only what is to be waited for: have it run on a thread of its own, by asyncio.run in a source that is given to a "
+                "Feed, and have the function given as on_message write a signal"
             )
         self._function = function
         self._equals = None if equals is None else _comparing(equals)
@@ -650,9 +679,12 @@ class Computed(Readable[Answer]):
         # It is looked for among the readers once that is gone.
         hash(self._reference)
         self._sources: dict[_Source, int] = {}
+        self._thread = get_ident()
 
     def __call__(self) -> Answer:
         """The function's value, noted as read by the computed whose function is running."""
+        if get_ident() != self._thread:
+            _refuse_thread(self, "read")
         if self._state != _CURRENT:
             self._refresh()
         if _reads is not None:
@@ -665,6 +697,8 @@ class Computed(Readable[Answer]):
 
     def peek(self) -> Answer:
         """The function's value, without the read being noted."""
+        if get_ident() != self._thread:
+            _refuse_thread(self, "read")
         if _reads is _REFUSAL:
             _refuse()
         if self._state != _CURRENT:
@@ -854,6 +888,14 @@ class Computed(Readable[Answer]):
 _CALLED = frozenset({FunctionType, BuiltinMethodType, MethodType, Signal, Computed})
 
 
+def _is_waited_for(function: Any) -> bool:
+    """Whether what a function answers is to be waited for, as that of an ``async def`` is."""
+    if function.__class__ is FunctionType:
+        return bool(function.__code__.co_flags & (CO_COROUTINE | CO_ASYNC_GENERATOR))
+    return isinstance(function, partial) and _is_waited_for(function.func) or isinstance(
+        function, MethodType) and _is_waited_for(function.__func__)
+
+
 def _works_out(function: Any) -> bool:
     """Whether a function takes one value or none and no more, as one does that is to work a value out or was to be called.
 
@@ -968,6 +1010,8 @@ class Watcher(Generic[Answer]):
         source = self._source
         if source is None:
             raise RuntimeError("a watcher is read after it was closed")
+        if get_ident() != source._thread:
+            _refuse_thread(source, "read")
         if _reads is _REFUSAL:
             _refuse()
         # First, since the function about to run may close this watcher, and

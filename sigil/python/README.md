@@ -2446,7 +2446,12 @@ None of the three is to be extended, and a class that does is refused where
 it is written. A class with more to it holds a signal or a computed, and
 gives that one: `box(width=dial.level)`.
 
-Signals belong to the thread that runs the sketch.
+**Signals belong to the thread that runs the sketch.** Read or written on another, a signal and a
+computed raise `RuntimeError` at that line and stay as they were, since a frame may be in the middle of
+reading them. What another thread has to say is brought over by a feed:
+`Feed(source, on_message=lambda message: level.set(message.data))`, as *Messages from outside* tells, where
+`source` starts the thread. So `computed` takes no `async def`, which it refuses where it is given: what
+that answers is only to be waited for.
 
 Signals, computeds, `untrack` and `equals=` are Solid's, and `access` is the word of
 its companion library solid-primitives. What differs here from there, and why:
@@ -7503,11 +7508,6 @@ the sketch's own lines, and the command answers 2.
   that states something, or by none. A test should assert that `Tree.render(box(
   Element(kind)))`, where the kind's `depends` raises, names the line. Until then
   the message names the element.
-- A signal that is set from another thread than the sketch's is taken, and nothing is
-  said, though a frame may be in the middle of reading it. It was meant to be
-  refused at that line, naming `feed`. A test should assert that `count.set(1)` in a
-  `threading.Thread` raises and says so. Until then hand what comes from elsewhere
-  over by a `sigil.feed`, which is read on the sketch's thread.
 - An `error_boundary` does not take what the `measure` of a kind of your own raises, nor
   the `arrange` of a layout: the picture stays the last that was right and it is reported, as with no
   boundary. A `measure` was meant to be of the part its element is in; an
