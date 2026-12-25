@@ -26,9 +26,13 @@ use crate::scene::{Camera, Shadows};
 /// that is not used otherwise. So it holds how many samples the shadow of a
 /// light with a size has, as many times too small as the shader takes it for:
 /// a length no scene could show.
-pub(super) fn nudge(shadows: Shadows, sized: bool) -> f32 {
+///
+/// In a frame that is `finer` than what it is shown as, each point has half as
+/// many, for four points make a pixel.
+pub(super) fn nudge(shadows: Shadows, sized: bool, finer: bool) -> f32 {
     const COUNTED: f32 = (1u64 << 40) as f32;
-    if sized { shadows.samples as f32 / COUNTED } else { 0.0 }
+    let samples = if finer { shadows.samples.div_ceil(2) } else { shadows.samples };
+    if sized { samples as f32 / COUNTED } else { 0.0 }
 }
 
 /// How close to a lamp or a spot a body still casts its shadow: closer than

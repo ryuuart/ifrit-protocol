@@ -49,12 +49,13 @@ fn forget(
     }
 }
 
-/// Has an entity give the light of a scene's. One that gives a light of
+/// Has an entity give the light of a scene's, in a frame that may be `finer`
+/// than what it is shown as. One that gives a light of
 /// another kind is to be exchanged first.
 ///
 /// The renderer's own soft shadows stay off: a light with a size has those of
 /// this crate's shader, which is told of it by [`shadows::nudge`].
-pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
+pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bool) {
     let casts = light.shadows();
     let shadows = casts.unwrap_or_default();
     let casts = casts.is_some();
@@ -65,7 +66,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
                 illuminance,
                 shadow_maps_enabled: casts,
                 shadow_normal_bias: shadows.normal_bias,
-                shadow_depth_bias: shadows::nudge(shadows, angular_size > 0.0),
+                shadow_depth_bias: shadows::nudge(shadows, angular_size > 0.0, finer),
                 ..default()
             };
             entity.insert((sun, SunDisk { angular_size, ..default() }));
@@ -78,7 +79,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
                 radius,
                 shadow_maps_enabled: casts,
                 shadow_normal_bias: shadows.normal_bias,
-                shadow_depth_bias: shadows::nudge(shadows, radius > 0.0),
+                shadow_depth_bias: shadows::nudge(shadows, radius > 0.0, finer),
                 shadow_map_near_z: radius.max(shadows::NEAREST),
                 ..default()
             });
@@ -93,7 +94,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
                 inner_angle: inner_cone_angle,
                 shadow_maps_enabled: casts,
                 shadow_normal_bias: shadows.normal_bias,
-                shadow_depth_bias: shadows::nudge(shadows, radius > 0.0),
+                shadow_depth_bias: shadows::nudge(shadows, radius > 0.0, finer),
                 shadow_map_near_z: radius.max(shadows::NEAREST),
                 ..default()
             });
@@ -101,7 +102,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
         Light::Rect { width, height, color: tint, intensity, range, .. } => {
             let range = range.unwrap_or(ENDLESS);
             entity.insert(RectLight { color: color(tint), intensity, range, width, height });
-            shade_rectangle(entity, casts.then_some(shadows), range);
+            shade_rectangle(entity, casts.then_some(shadows), range, finer);
         }
     }
 }
@@ -112,7 +113,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
 /// a lamp. So a rectangle that casts shadows holds a black lamp in its middle,
 /// by whose map the shader finds what stands in its way. The lamp is an entity
 /// of its own, since the renderer finds a light by its entity.
-fn shade_rectangle(entity: &mut EntityWorldMut<'_>, shadows: Option<Shadows>, range: f32) {
+fn shade_rectangle(entity: &mut EntityWorldMut<'_>, shadows: Option<Shadows>, range: f32, finer: bool) {
     let held = entity.get::<Children>().and_then(|children| children.first().copied());
     let Some(shadows) = shadows else {
         entity.despawn_related::<Children>();
@@ -123,7 +124,7 @@ fn shade_rectangle(entity: &mut EntityWorldMut<'_>, shadows: Option<Shadows>, ra
         range,
         shadow_maps_enabled: true,
         shadow_normal_bias: shadows.normal_bias,
-        shadow_depth_bias: shadows::nudge(shadows, true),
+        shadow_depth_bias: shadows::nudge(shadows, true, finer),
         shadow_map_near_z: shadows::NEAREST,
         ..default()
     };

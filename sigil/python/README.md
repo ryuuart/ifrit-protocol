@@ -3812,7 +3812,7 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
 - the scene: `background` (a colour, the scene's `environment`, or none,
   which leaves the frame see-through for what a composition puts under it),
   `ambient_intensity`, `ambient_color`, `ambient_ground_color`,
-  `environment`, `exposure`, `bloom`, `tonemap`.
+  `environment`, `exposure`, `bloom`, `tonemap`, `samples`.
   `exposure` is how many times brighter the light in the scene is seen, 1
   unless said. It sets the unit lights are stated in: at 998 a light that
   delivers 1 shows a white matte surface facing it at 1 part in pi of
@@ -3822,7 +3822,15 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   the whole frame goes through the `tonemap`.
   `tonemap` is the curve that brings light brighter than white into range:
   `"tony"`, `"aces"`, `"agx"`, `"neutral"`, `"reinhard"`,
-  `"reinhard-luminance"`, or `"none"`, which cuts it off
+  `"reinhard-luminance"`, or `"none"`, which cuts it off.
+  `samples` is in how many places each pixel is looked at, 1, 4 or 16, which is
+  how smooth the edge of a body is. There is no need to say it: it is 16 where
+  the scene is drawn at fewer than two pixels a unit and 4 on a denser display,
+  and is settled anew in every frame, so a window taken to another display
+  changes with it. At 16 each surface is lit four times a pixel. A scene that is
+  slow to draw takes `samples=4`, and one that is to show its pixels
+  `samples=1`; in a component both may be assigned, `stage.samples = 4`, or
+  follow a signal
 
 **A material is a value.** Several shapes may be of one, and a variant of
 it is made as one of any dataclass is, by `dataclasses.replace`:

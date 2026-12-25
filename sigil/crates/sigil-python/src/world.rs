@@ -10,8 +10,8 @@ use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 use sigil_world::{
-    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Counts, Environment, Light, Material, Mesh, Object, Place, Scene, Setting,
-    Shadows, Sheen, Texel, Tonemap, Transmission,
+    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Counts, Environment, Light, Material, Mesh, Object, Place, Samples, Scene,
+    Setting, Shadows, Sheen, Texel, Tonemap, Transmission,
 };
 
 use crate::convert::{color, colors, failed, refused, rows};
@@ -222,7 +222,8 @@ impl World {
     }
 
     /// Readies a scene to be rendered into a frame of `width` by `height`
-    /// pixels, without rendering it. A world readied is a source a
+    /// pixels, each looked at in 1, 4 or 16 places as `samples` says, without
+    /// rendering it. A world readied is a source a
     /// device's frame can read: the device has it render into a texture
     /// of the frame's, where the frame stays.
     ///
@@ -239,28 +240,32 @@ impl World {
     /// forgotten. A texture is read as colour where a material wears it
     /// as its colour or its light and where it is the environment, and as
     /// numbers where a material wears it as its surface map or its normals.
+    #[pyo3(signature = (scene, textures, width, height, samples=4))]
     fn stage(
         &mut self,
         scene: &Bound<'_, PyDict>,
         textures: &Bound<'_, PyDict>,
         width: u32,
         height: u32,
+        samples: u32,
     ) -> PyResult<()> {
         let scene = read_scene(scene)?;
         let texels = scene.textures().map_err(kept::refused)?;
-        self.ready(Staged::Described(scene), &texels, textures, width, height)
+        self.ready(Staged::Described(scene), &texels, textures, width, height, samples)
     }
 
     /// Readies a kept scene to be rendered as `stage` does a described one.
     /// What is written to it afterwards is drawn once it is readied again. One
     /// with several cameras, none of them named to be looked through, is
     /// refused.
+    #[pyo3(signature = (scene, textures, width, height, samples=4))]
     fn stage_kept(
         &mut self,
         scene: &KeptScene,
         textures: &Bound<'_, PyDict>,
         width: u32,
         height: u32,
+        samples: u32,
     ) -> PyResult<()> {
         let scene = scene.shared();
         let (texels, revision) = {
@@ -268,7 +273,7 @@ impl World {
             let _ = kept.camera().map_err(kept::refused)?;
             (kept.textures().map_err(kept::refused)?.clone(), kept.revision())
         };
-        self.ready(Staged::Kept { scene, revision }, &texels, textures, width, height)
+        self.ready(Staged::Kept { scene, revision }, &texels, textures, width, height, samples)
     }
 
     /// What the world did for its renderer since it was made, by name:
@@ -300,9 +305,17 @@ impl World {
         textures: &Bound<'_, PyDict>,
         width: u32,
         height: u32,
+        samples: u32,
     ) -> PyResult<()> {
-        let resized = self.inner.size() != (width, height);
+        let samples = match samples {
+            1 => Samples::One,
+            4 => Samples::Four,
+            16 => Samples::Sixteen,
+            _ => return Err(PyValueError::new_err(format!("a pixel is looked at in 1, 4 or 16 places, not {samples}"))),
+        };
+        let resized = (self.inner.size(), self.inner.samples()) != ((width, height), samples);
         self.inner.resize(width, height).map_err(refused)?;
+        self.inner.sample(samples);
         let mut given = HashMap::with_capacity(textures.len());
         let mut worn = Vec::new();
         let mut names = std::collections::HashSet::with_capacity(textures.len());

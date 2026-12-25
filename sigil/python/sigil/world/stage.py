@@ -37,7 +37,7 @@ from sigil.signals import owner as owners
 from .lights import DirectionalLight, PointLight, RectLight, SpotLight
 from .materials import Material, MaterialThing, Texture
 from .objects import Body, Group
-from .setting import lowered, settled, setting_described
+from .setting import lowered, samples_at, settled, setting_described
 from .thing import SceneThing, gathered
 from .view import Camera, CameraThing
 from .wearing import Wearing
@@ -684,7 +684,7 @@ class Stage:
         if self._renderer is None:
             self._renderer = _native.World(device(), *pixels)
             bind(self, self._renderer)
-        self._renderer.stage_kept(self._kept, wears, *pixels)
+        self._renderer.stage_kept(self._kept, wears, *pixels, samples_at(self._setting, scale))
         return self._renderer
 
     def describe(self) -> str:

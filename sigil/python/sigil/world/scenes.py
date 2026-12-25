@@ -21,7 +21,7 @@ from .element import standing
 from .lights import DirectionalLight, PointLight, RectLight, SpotLight
 from .materials import Texture, Tint
 from .objects import Object
-from .setting import UNSTATED, lowered, setting_described, settled
+from .setting import UNSTATED, lowered, samples_at, setting_described, settled
 from .surroundings import Environment
 from .thing import Amount
 from .view import Camera
@@ -65,6 +65,14 @@ class Scene:
     #: ambient light and are what a smooth surface mirrors.
     environment: Environment | None = None
 
+    #: In how many places each pixel is looked at, or ``None`` for as many as its edges need.
+    samples: int | None = None
+
+    @property
+    def _setting(self) -> dict[str, Any]:
+        """What it states beside the things in it, settled."""
+        return {name: getattr(self, name) for name in UNSTATED}
+
     @cached_property
     def _keys(self) -> list[str]:
         """Each object's key: its own, or its place among the objects."""
@@ -82,13 +90,13 @@ class Scene:
         objects = [{"key": key, "mesh": item.mesh._lower(), "translation": item.position, "rotation": item.rotation,
                     "scale": item.scale, "instances": None if item.instances is None else item.instances._native,
                     "material": wearing.material(item.material)} for key, item in zip(self._keys, self.objects)]
-        setting = lowered({name: getattr(self, name) for name in UNSTATED}, wearing)
+        setting = lowered(self._setting, wearing)
         return ({**setting, "camera": self.camera._lower(), "lights": [light._lower() for light in self.lights],
                  "objects": objects}, wearing.wears)
 
     def describe(self) -> str:
         """The scene as text, for reading and for comparing."""
-        lines = [setting_described({name: getattr(self, name) for name in UNSTATED}), self.camera.describe()]
+        lines = [setting_described(self._setting), self.camera.describe()]
         lines += [light.describe() for light in self.lights]
         lines += [item.describe(key) for key, item in zip(self._keys, self.objects)]
         return "\n".join(lines)
@@ -99,6 +107,7 @@ def scene(*things: Any, key: Hashable | object = None, classes: Classes | object
           ambient_color: Tint = "white", ambient_ground_color: Tint | None = None,
           environment: Environment | Texture | Drawing | Readable[Any] | None = None, exposure: Amount = 1.0,
           bloom: Amount | None = None, tonemap: str | Readable[Any] = "tony",
+          samples: int | Readable[Any] | None = None,
           **declared: Unpack[BoxKeywords]) -> SceneElement:
     """A scene of objects and lights, in any order; lists of them are taken apart and ``None`` is skipped.
 
@@ -137,6 +146,14 @@ def scene(*things: Any, key: Hashable | object = None, classes: Classes | object
     which spreads light brighter than white, the curve is over the whole
     frame once the light has spread, and they are taken through it too.
 
+    ``samples`` is in how many places each pixel is looked at, which is how
+    smooth the edge of a body is: 1, 4 or 16. Left out it is as many as an
+    edge needs, 16 where a unit of the page is less than two pixels and 4
+    where it is two or more, as on a dense display. With 16 every surface is
+    lit four times a pixel, which also calms small highlights and costs up to
+    four times as much: a scene that is slow to draw says ``samples=4``, and
+    one meant to show its pixels ``samples=1``.
+
     In a sketch that is a class it answers a :class:`Scene`, which a
     :class:`World` renders. In the body of a component the scene is an
     element of the page itself. It fills what holds it, unless it is given
@@ -153,7 +170,7 @@ def scene(*things: Any, key: Hashable | object = None, classes: Classes | object
         place.making("scene")
     stated = {"camera": camera, "ambient_intensity": ambient_intensity, "ambient_color": ambient_color,
               "ambient_ground_color": ambient_ground_color, "environment": environment, "exposure": exposure,
-              "bloom": bloom, "tonemap": tonemap}
+              "bloom": bloom, "tonemap": tonemap, "samples": samples}
     if place is owners.BODY:
         return standing(things, {name: value for name, value in stated.items() if value is not UNSTATED.get(name)},
                         key, classes, paint, dict(declared))
@@ -242,5 +259,5 @@ class World:
             # drawn on, which is what lets each read the other's textures.
             self._renderer = _native.World(device(), *pixels)
             bind(self, self._renderer)
-        self._renderer.stage(lowered, wears, *pixels)
+        self._renderer.stage(lowered, wears, *pixels, samples_at(self.scene._setting, scale))
         return self._renderer

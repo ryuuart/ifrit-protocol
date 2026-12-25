@@ -11,7 +11,7 @@ from .surroundings import Environment, environment
 from .values import _brightness, _color, _hex, _read_color
 from .wearing import Wearing
 
-__all__ = ["READ", "TONEMAPS", "UNSTATED", "lowered", "setting_described", "settled"]
+__all__ = ["READ", "SAMPLES", "TONEMAPS", "UNSTATED", "lowered", "samples_at", "setting_described", "settled"]
 
 #: How light brighter than a screen can show may be brought into range. ``reinhard`` takes red, green and blue each on
 #: its own, which pales a bright colour, and ``reinhard-luminance`` how bright the colour is, which keeps its hue;
@@ -31,6 +31,17 @@ def _exposure(_: str, exposure: Any) -> float:
     return float(exposure)
 
 
+#: In how many places of a pixel a scene may be looked at.
+SAMPLES = (1, 4, 16)
+
+
+def _samples(_: str, samples: Any) -> int:
+    if samples not in SAMPLES or isinstance(samples, bool):
+        raise ValueError(f"a scene looks at each pixel in {', '.join(map(str, SAMPLES[:-1]))} or {SAMPLES[-1]} places, "
+                         f"not {samples!r}: leave samples out for as many as its edges need")
+    return int(samples)
+
+
 #: How each setting is read, by its name. The background is read with the environment beside it, by :func:`settled`.
 READ = {
     "ambient_intensity": lambda name, amount: _brightness(name, amount, "candela per square metre"),
@@ -40,12 +51,13 @@ READ = {
     "exposure": _exposure,
     "bloom": lambda _, strength: float(strength),
     "tonemap": _tonemap,
+    "samples": _samples,
 }
 
 #: What each setting is where nothing is said of it.
 UNSTATED: Mapping[str, Any] = {
     "background": None, "ambient_intensity": 80.0, "ambient_color": "white", "ambient_ground_color": None,
-    "environment": None, "exposure": 1.0, "bloom": None, "tonemap": "tony",
+    "environment": None, "exposure": 1.0, "bloom": None, "tonemap": "tony", "samples": None,
 }
 
 
@@ -105,6 +117,15 @@ def lowered(setting: Mapping[str, Any], wearing: Wearing) -> dict[str, Any]:
     return stated
 
 
+def samples_at(setting: Mapping[str, Any], scale: float) -> int:
+    """In how many places each pixel of a scene, settled, is looked at where it is drawn at ``scale`` pixels a unit.
+
+    Unless the scene says it is enough for a unit to be seen in sixteen:
+    where a unit is two pixels wide or more, four in each are that many.
+    """
+    return setting["samples"] or (16 if scale < 2 else 4)
+
+
 def setting_described(setting: Mapping[str, Any]) -> str:
     """The settings of a scene, settled, as one line of text."""
     background, around = setting["background"], setting["environment"]
@@ -117,4 +138,6 @@ def setting_described(setting: Mapping[str, Any]) -> str:
         notes.append(f"exposure {setting['exposure']:g}")
     if setting["bloom"] is not None:
         notes.append(f"bloom {setting['bloom']:g}")
+    if setting["samples"] is not None:
+        notes.append(f"samples {setting['samples']}")
     return "scene " + ", ".join(notes)

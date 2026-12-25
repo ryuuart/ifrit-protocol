@@ -761,6 +761,23 @@ def test_the_surroundings_are_seen_where_they_are_the_background_too(needs_devic
     assert alike(drawn(session), afresh(sphere(1), environment=given, background=given, exposure=0.5))
 
 
+def test_a_scene_follows_how_many_places_of_a_pixel_it_is_told_to_look_in(needs_device):
+    def things():
+        return (cuboid(1, 1, 1, rotation=(0.3, 0.5, 0.1)), plane(9, 9, position=(0, 0, -1)),
+                spot_light((1, 2, 5), radius=0.5, intensity=90_000, shadows=True))
+
+    many = signal(None)
+
+    def page():
+        page.scene = scene(*things(), samples=many)
+        return page.scene
+
+    session = standing(page)
+    for samples in (None, 1, 4, 16, None):
+        many.set(samples)
+        assert drawn(session) == afresh(*things(), samples=samples), samples
+
+
 # -- refusals ----------------------------------------------------------------------
 
 

@@ -42,4 +42,4 @@ pub use scene::{
     Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Setting, Shadows, Sheen,
     Tonemap, Transmission,
 };
-pub use world::{Counts, World};
+pub use world::{Counts, Samples, World};

@@ -221,6 +221,16 @@ Among what is refused are:
 A background with alpha under one leaves the frame see-through there, and
 what is seen of it through glass as see-through as the glass is.
 
+`World::sample` says in how many places each pixel is looked at, which is how
+many steps the edge of a body has. `Samples::One` leaves it in or out.
+`Samples::Four`, the one unless it is said, has the renderer draw each edge in
+four. `Samples::Sixteen` has it draw a frame twice as fine each way with four a
+pixel, which `exchange.rs` gathers into the one that is handed on by the mean of
+its encoded numbers, as an edge is drawn in every other picture. Every surface
+is then lit four times a pixel, and a soft shadow is made of twice as many
+samples. A frame whose sides are over half of the longest texture the device
+has is drawn as with four.
+
 ## The device
 
 `World::on` starts the renderer on an instance, adapter, device and
@@ -263,6 +273,12 @@ renders, so of several worlds on a device the one at fault is refused.
   the scene of that frame. Bevy can find it on the device from what it read
   back of the frames before, which leaves lights out of the first frames and
   of those after many lights come at once.
+- Bevy draws an edge in two, four or eight samples, and averages them as
+  light, by which an edge before a bright ground is nearly all ground. The
+  graphics devices of the Mac have no eight. Its passes that smooth a finished
+  frame find edges by their contrast, and soften the drawings that bodies wear;
+  its smoothing over time goes by the frames before, and one drawn once has
+  none. So the finer frame is this crate's.
 - Bevy brings a frame with no bloom into range in the shader of each
   surface, an unlit one with the rest. Objects wear Bevy's material with one
   part more (`world/finish.rs`), which takes what is unlit out of that. A

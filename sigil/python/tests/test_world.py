@@ -358,6 +358,24 @@ def test_a_spots_cone_is_told_by_its_two_angles(needs_device):
     assert off() == pytest.approx(1, abs=0.05) and off(inner_cone_angle=0) < 0.8
 
 
+def test_the_edge_of_a_body_is_smooth_at_one_pixel_a_unit_unless_the_scene_says_otherwise(needs_device):
+    board = plane(4, 4, position=(-2, 0, 0), rotation=(0, 0, 1 / 32), material=material("black", unlit=True))
+    shown = World(64, 64)
+
+    def steps(pixel_ratio=1, **settings):
+        """The greys between the board and what is behind it."""
+        shown.render(scene(board, camera(orthographic=2.0), background="white", **settings))
+        return {*shown.image(pixel_ratio).rgba8()[::4]} - {0, 255}
+
+    assert len(steps()) >= 6 and steps() == steps(samples=16) and steps(2) == steps(2, samples=4)
+    assert 0 < len(steps(samples=4)) <= 3 and not steps(samples=1)
+    assert scene(samples=4).describe() == "scene background none, ambient #ffffff 80, tonemap tony, samples 4\n" + \
+        camera().describe()
+    for refused in (0, 2, 8, 32, True, "many"):
+        with pytest.raises(ValueError, match="looks at each pixel in 1, 4 or 16 places, not .*: leave samples out"):
+            scene(samples=refused)
+
+
 def test_an_exposure_brightens_the_light_in_a_scene(needs_device):
     assert scene(exposure=0.5).describe().startswith("scene background none, ambient #ffffff 80, tonemap tony, "
                                                      "exposure 0.5")

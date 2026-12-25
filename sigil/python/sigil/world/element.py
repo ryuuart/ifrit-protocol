@@ -40,6 +40,7 @@ if TYPE_CHECKING:
         exposure: Size
         bloom: Size
         tonemap: Attribute[Any, str | Readable[Any] | None]
+        samples: Attribute[int | None, int | Readable[Any] | None]
 
 __all__ = ["SCENE", "SceneElement", "standing"]
 

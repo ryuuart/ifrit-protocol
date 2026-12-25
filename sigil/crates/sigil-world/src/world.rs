@@ -20,7 +20,7 @@ use bevy::render::{RenderApp, RenderPlugin};
 use bevy::window::ExitCondition;
 use sigil_core::{Error, Result};
 
-use crate::exchange::Exchange;
+use crate::exchange::{self, Exchange, Rewrite};
 use crate::kept::{self, KeptScene, NodeId};
 use crate::scene::{Scene, Setting};
 use crate::texel::{decoding, encoded, encoding};
@@ -101,9 +101,14 @@ pub struct World {
     queue: wgpu::Queue,
     width: u32,
     height: u32,
+    /// How many places of each pixel are looked at.
+    samples: Samples,
     /// The world's own frame: what [`World::render`] reads back, and what
     /// a frame over a see-through background is rendered into first.
     target: wgpu::Texture,
+    /// What a frame of sixteen samples a pixel is rendered into, twice as
+    /// fine each way as the frame.
+    fine: Option<wgpu::Texture>,
     /// The passes textures come in and a frame goes out by.
     exchange: Exchange,
     camera: Entity,
@@ -130,6 +135,26 @@ pub struct World {
     described: Described,
     counts: Counts,
     objections: Objections,
+}
+
+/// How many places of each pixel of a frame are looked at, which is how many
+/// steps the edge of a body has from what is before it to what is behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Samples {
+    /// One: a pixel is on a body or off it.
+    One,
+    /// Four at the edge of a body, and its surface once.
+    #[default]
+    Four,
+    /// Sixteen at the edge of a body, and its surface four times, which takes
+    /// up to four times as long to draw. A frame whose sides are over half of
+    /// the longest texture the device has is drawn as with four.
+    //
+    // The renderer has nothing between the two that serves. Eight samples it
+    // knows, and the graphics devices of the Mac do not have. What it has that
+    // smooths a finished picture softens the drawings that bodies wear, and
+    // what goes by the frames before has none to go by in one drawn once.
+    Sixteen,
 }
 
 /// What a world did for its renderer since it was made. Each number only
@@ -246,6 +271,7 @@ impl World {
                 Camera3d::default(),
                 RenderTarget::TextureView(TARGET),
                 Tonemapping::TonyMcMapface,
+                Msaa::Sample4,
                 shadows::lit_parts(crate::Camera::default().far),
                 Transform::IDENTITY,
             ))
@@ -256,7 +282,9 @@ impl World {
             queue,
             width,
             height,
+            samples: Samples::default(),
             target,
+            fine: None,
             exchange,
             camera,
             surroundings,
@@ -291,7 +319,39 @@ impl World {
         self.target = target_texture(&self.device, width, height);
         self.width = width;
         self.height = height;
+        self.refine();
         Ok(())
+    }
+
+    /// How many places of each pixel are looked at.
+    pub fn samples(&self) -> Samples {
+        self.samples
+    }
+
+    /// Says how many places of each pixel are looked at from now on, four
+    /// unless it is said.
+    pub fn sample(&mut self, samples: Samples) {
+        if samples == self.samples {
+            return;
+        }
+        self.samples = samples;
+        let each = if samples == Samples::One { Msaa::Off } else { Msaa::Sample4 };
+        let _ = self.apps.main.world_mut().entity_mut(self.camera).insert(each);
+        self.refine();
+    }
+
+    /// Makes the finer frame the size and the samples ask for, or lets go of
+    /// the one there was.
+    fn refine(&mut self) {
+        let (width, height) = (2 * self.width, 2 * self.height);
+        let before = self.fine.is_some();
+        let fits = width.max(height) <= self.device.limits().max_texture_dimension_2d;
+        self.fine = (self.samples == Samples::Sixteen && fits).then(|| target_texture(&self.device, width, height));
+        if self.fine.is_some() != before {
+            // A light is told how fine a frame it is seen in, so what stands
+            // is stood up again.
+            self.shows = None;
+        }
     }
 
     /// What the world did so far.
@@ -353,8 +413,16 @@ impl World {
     }
 
     fn show(&mut self, scene: &mut KeptScene, named: &dyn Fn(NodeId) -> String) -> Result<Vec<u8>> {
-        let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
-        self.draw(scene, named, own)?;
+        if self.fine.is_some() {
+            let own = self.target.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(exchange::NUMBERS),
+                ..wgpu::TextureViewDescriptor::default()
+            });
+            self.show_into(scene, named, &own)?;
+        } else {
+            let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
+            self.draw(scene, named, own)?;
+        }
         self.read()
     }
 
@@ -374,18 +442,18 @@ impl World {
                 texture.height()
             )));
         }
-        if scene.setting().background.a < 1.0 {
+        if let Some(fine) = &self.fine {
+            let fine = fine.create_view(&wgpu::TextureViewDescriptor::default());
+            self.draw(scene, named, fine.clone())?;
+            self.carry(&self.exchange.gather, &fine, target);
+        } else if scene.setting().background.a < 1.0 {
             // Over a see-through background the renderer leaves light
             // multiplied by its coverage, which is not what encoded colour
             // multiplied by its coverage holds; the frame is rendered
             // apart and carried over.
             let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
             self.draw(scene, named, own.clone())?;
-            let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("sigil world frame"),
-            });
-            self.exchange.uncover.run(&self.device, &mut encoder, &own, target);
-            let _ = self.queue.submit([encoder.finish()]);
+            self.carry(&self.exchange.uncover, &own, target);
         } else {
             let lit = texture.create_view(&wgpu::TextureViewDescriptor {
                 format: Some(FORMAT),
@@ -394,6 +462,15 @@ impl World {
             self.draw(scene, named, lit)?;
         }
         Ok(())
+    }
+
+    /// Has the device write `target` from a frame that was rendered apart.
+    fn carry(&self, pass: &Rewrite, from: &wgpu::TextureView, target: &wgpu::TextureView) {
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("sigil world frame"),
+        });
+        pass.run(&self.device, &mut encoder, from, target);
+        let _ = self.queue.submit([encoder.finish()]);
     }
 
     /// The graphics device the world renders on, and its queue.
@@ -416,7 +493,8 @@ impl World {
         let environment = scene.setting().environment.as_ref();
         self.turn_to_panorama(environment);
         let world = self.apps.main.world_mut();
-        aim(world, view, self.width, self.height);
+        let size = view.texture().size();
+        aim(world, view, size.width, size.height);
         // The camera sizes itself from its target when the target is set.
         world.entity_mut(self.camera).insert(RenderTarget::TextureView(TARGET));
         self.fill()?;
@@ -505,8 +583,10 @@ impl World {
         for line in mapped.chunks(padded) {
             pixels.extend_from_slice(&line[..row]);
         }
-        // Over a see-through background the renderer leaves colour
-        // multiplied by its coverage; the frame is handed on undone of that.
+        // Over a see-through background the renderer leaves light multiplied by
+        // its coverage, and a frame that was gathered from a finer one holds
+        // encoded colour so; the frame is handed on undone of that.
+        let gathered = self.fine.is_some();
         if self.setting.as_ref().is_some_and(|setting| setting.background.a < 1.0) {
             let (decode, encode) = (decoding(), encoding());
             for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -516,7 +596,11 @@ impl World {
                 }
                 let covered = f32::from(alpha) / 255.0;
                 for channel in &mut pixel[..3] {
-                    *channel = encoded(encode, decode[*channel as usize] / covered);
+                    *channel = if gathered {
+                        (f32::from(*channel) / covered).round().min(255.0) as u8
+                    } else {
+                        encoded(encode, decode[*channel as usize] / covered)
+                    };
                 }
             }
         }
@@ -548,7 +632,7 @@ fn target_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Textu
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::COPY_SRC
             | wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
+        view_formats: &[exchange::NUMBERS],
     })
 }
 

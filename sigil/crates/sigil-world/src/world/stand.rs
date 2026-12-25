@@ -202,6 +202,7 @@ impl World {
         let world = self.apps.main.world_mut();
         let written = changed.intersects(Changed::NEW | Changed::LIGHT);
         self.counts.lights += u64::from(written);
+        let finer = self.fine.is_some();
         let stood = self.standing.get(id).map(|stands| stands.entity);
         if let Some(mut entity) = stood.and_then(|entity| world.get_entity_mut(entity).ok()) {
             // The renderer keeps what a light needs by its entity, so a light
@@ -212,14 +213,14 @@ impl World {
                     entity.insert(transform);
                 }
                 if written {
-                    light_up(&mut entity, light);
+                    light_up(&mut entity, light, finer);
                 }
                 return;
             }
             entity.despawn();
         }
         let mut entity = world.spawn(transform);
-        light_up(&mut entity, light);
+        light_up(&mut entity, light, finer);
         let entity = entity.id();
         let _ = self.standing.insert(id, Stands { entity, dress: None });
     }

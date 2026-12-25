@@ -101,7 +101,8 @@ pub struct Environment {
 pub struct Shadows {
     /// How many places of a light that has a size are asked whether they are
     /// seen, for each point it lights. More make a wide shadow smoother, and
-    /// cost as much more. A light with no size asks for none of them.
+    /// cost as much more. In a frame of [`Samples::Sixteen`], where four
+    /// points make a pixel, each has half as many. A light with no size asks for none of them.
     pub samples: u32,
     /// How far a surface is lifted off itself before it is asked what shades
     /// it, in texels of the light's shadow map. Less lets a shadow begin

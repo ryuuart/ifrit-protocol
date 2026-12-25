@@ -1315,9 +1315,11 @@ class World:
     and the surfaces of the frame the world is drawn in.
     """
     def __new__(cls, device: Device, width: int, height: int) -> World: ...
-    def stage(self, scene: dict[str, Any], textures: dict[str, Image | str], width: int, height: int) -> None:
+    def stage(self, scene: dict[str, Any], textures: dict[str, Image | str], width: int, height: int,
+              samples: int = 4) -> None:
         """Readies a scene to be rendered into a frame of `width` by `height`
-        pixels, without rendering it. A world readied is a source a
+        pixels, each looked at in 1, 4 or 16 places as `samples` says, without
+        rendering it. A world readied is a source a
         device's frame can read: the device has it render into a texture
         of the frame's, where the frame stays.
 
@@ -1336,7 +1338,8 @@ class World:
         numbers where a material wears it as its surface map or its normals.
         """
 
-    def stage_kept(self, scene: KeptScene, textures: dict[str, Image | str], width: int, height: int) -> None:
+    def stage_kept(self, scene: KeptScene, textures: dict[str, Image | str], width: int, height: int,
+                   samples: int = 4) -> None:
         """Readies a kept scene to be rendered as `stage` does a described one.
         What is written to it afterwards is drawn once it is readied again. One
         with several cameras, none of them named to be looked through, is

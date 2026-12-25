@@ -49,6 +49,23 @@ fn rewrite(at: vec2<i32>) -> vec4<f32> {
 }
 ";
 
+/// The same from a frame twice as fine each way, each pixel the mean of the
+/// four that stand in its place. The mean is of the encoded numbers, as an
+/// edge is drawn everywhere else in a picture: taken in light, the edge of a
+/// dark body before a bright ground is nearly all ground.
+const FOUR_OF_COVERED_LIGHT_TO_COVERED_COLOUR: &str = "
+fn rewrite(at: vec2<i32>) -> vec4<f32> {
+    var covered = vec4<f32>(0.0);
+    for (var which = 0; which < 4; which++) {
+        let lit = textureLoad(texels, at * 2 + vec2<i32>(which & 1, which >> 1), 0);
+        if lit.a > 0.0 {
+            covered += vec4<f32>(encode(lit.rgb / lit.a) * lit.a, lit.a);
+        }
+    }
+    return covered * 0.25;
+}
+";
+
 /// Encoded colour multiplied by its coverage, as a composition leaves a
 /// texture, into encoded colour and its coverage apart, as a material
 /// reads one. Read and written as the encoded numbers.
@@ -121,6 +138,8 @@ pub(crate) fn levels(width: u32, height: u32) -> u32 {
 pub(crate) struct Exchange {
     /// A frame over a see-through background, on its way out.
     pub(crate) uncover: Rewrite,
+    /// A frame twice as fine each way, on its way out.
+    pub(crate) gather: Rewrite,
     straighten: Rewrite,
     copy: Rewrite,
     smaller_colour: Rewrite,
@@ -134,6 +153,7 @@ impl Exchange {
         let smaller = |body: &str, format| Rewrite::new(device, &format!("{FOUR_ABOVE}{body}"), format);
         Self {
             uncover: Rewrite::new(device, COVERED_LIGHT_TO_COVERED_COLOUR, NUMBERS),
+            gather: Rewrite::new(device, FOUR_OF_COVERED_LIGHT_TO_COVERED_COLOUR, NUMBERS),
             straighten: Rewrite::new(device, COVERED_COLOUR_TO_COLOUR, NUMBERS),
             copy: Rewrite::new(device, AS_IT_IS, NUMBERS),
             smaller_colour: smaller(SMALLER_COLOUR, COLOUR),
@@ -211,7 +231,7 @@ fn level(texture: &wgpu::Texture, layer: u32, level: u32, format: wgpu::TextureF
     })
 }
 
-/// One pass that rewrites a texture into a target of the same size.
+/// One pass that rewrites a texture into a target.
 #[derive(Debug)]
 pub(crate) struct Rewrite {
     pipeline: wgpu::RenderPipeline,
