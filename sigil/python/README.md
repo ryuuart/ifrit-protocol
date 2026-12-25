@@ -133,9 +133,10 @@ where a thing is seen: *What is to follow a thing*, below.
 | the function of a computed | when its value is asked for, if something it read has changed |
 | the function of a `canvas`, and a text's `move` | before the first picture, then when something it read has changed, or its size has, or the colour or type it starts in; if it shows a maker or a composition, in every picture |
 | a step of `paint=` | in every picture, as in a class |
+| a function given to `on_mount` | once, before the first picture its component is in, when all that is to be in it is laid out |
 | a function given to `effect` | before the first picture its component is in, then once in every frame in which its source is another, before the drawings |
 | a function given to `on_cleanup` | once, when its component ends: the body when the sketch does, a row when it is gone |
-| the function that one given to `effect` answered | once: before that one is called again, and when its component ends |
+| the function that one given to `effect` or `on_mount` answered | once: before that one is called again, and when its component ends |
 
 So a drawing that reads nothing is run once and costs nothing while it
 stands, and one that reads `time()` is run in every frame. A drawing follows
@@ -279,7 +280,7 @@ every whole step the clock has passed since the body ran, with that for
    brought up, rows of lists and conditions with it, and the page is laid out
    again, until nothing is told of another.
 8. The functions given to `effect` whose sources are others, in the order they were
-   written. Where that wrote or assigned
+   written, and those given to `on_mount` of what is new. Where that wrote or assigned
    anything, 5 to 8 are gone through again for it, before anything is drawn.
 9. The drawings that read something which is another now.
 10. The picture, where anything it shows is another.
@@ -363,8 +364,8 @@ way at half its time; one that is given another value there begins from where it
 is, so it is asked as it was until the next frame. What shows another maker is as
 large as that is now.
 
-**It is asked in a function under `@use_frame`,** in one given to `effect`,
-which is called once all of this frame stands, or in a step of `paint=`, which
+**It is asked in a function under `@use_frame`,** in one given to `on_mount` or `effect`,
+which are called once all of this frame stands, or in a step of `paint=`, which
 runs in every picture. A handler asks too, and is told where the last picture had the
 thing, with what was written since. A computed and the drawing of a `canvas` are run again as a
 signal they read is another, and a thing that moves is none, so one that asks there
@@ -904,6 +905,36 @@ def line():
   frame are called all the same, and the next frame goes on. It makes nothing, as a
   function under `@use_frame` makes nothing. A save that alters it alone goes on
   with the new one from the next change; one that runs the body again calls it afresh.
+
+**What is to be done once, as it is mounted,** is given to `sigil.on_mount`: to
+measure a thing and settle something by it, to say that the page is there. The body
+runs before anything stands, so a thing has no place there and `card.bounds` in it is
+refused. In a function given to `on_mount` everything has one:
+
+```python
+from sigil import on_mount, sketch
+from sigil.elements import box, column, text
+
+@sketch(size=(640, 360))
+def titles():
+    names = [text(name, font_size=32) for name in ("Drift", "Interlude", "Ember")]
+    bar = box(height=4, background="#e4002b")
+
+    @on_mount
+    def fit():
+        bar.width = max(name.bounds.width for name in names)
+
+    return column(*names, bar, align_items="flex-start", background="#f5f5f2", padding=40)
+```
+
+It is called once, before the first picture, and what it assigns is in that picture,
+without a transition. That of a row is called before the first picture the row is in, and
+not again where the row comes back while it is on its way out. It takes nothing, may
+answer what ends what it began, as a function given to `effect` may, and is called with
+those in the order they were written. What is to go on following a thing is
+`use_bounds(thing)`: a text that is another later has another width, and this is not
+called for it. The name is that of Solid 1's `onMount`; that it may answer a cleanup is
+Solid 2's `onSettled`.
 
 **Which to write.** What is shown and follows from a value is a signal or a computed,
 where it is shown, and is no function of a frame at all. What moves by the clock is
@@ -7019,8 +7050,8 @@ than putting every later one back.
 else; a restart begins everything over.** What becomes of a save goes by what was
 edited:
 
-- *Code that runs later*, a function under `@use_frame` or given to `effect` or
-  `on_cleanup`, a drawing, a function given for a declaration such as
+- *Code that runs later*, a function under `@use_frame` or given to `effect`,
+  `on_mount` or `on_cleanup`, a drawing, a function given for a declaration such as
   `background`, the function
   of a computed, or something at the top of the file that only those use, is put in the place of the code that runs. The body is not run
   again: every variable, signal and thing goes on as it is, what is drawn is

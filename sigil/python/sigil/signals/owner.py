@@ -86,8 +86,8 @@ FRAME = Place("inside a function under @use_frame, which runs in every frame",
               "call it in the body of the component, and change what it made here by assigning to it, as in "
               "circle.translate_x = 5; what is there only while a condition holds is given by when(condition, "
               "component), and what is there for every item of a list by each(items, component)", later=True)
-#: A function given to :func:`~sigil.signals.effects.effect`.
-EFFECT = Place("inside a function given to effect, which runs once what the body made stands",
+#: A function given to :func:`~sigil.signals.effects.effect` or :func:`~sigil.signals.effects.on_mount`.
+EFFECT = Place("inside a function given to effect or on_mount, which runs once what the body made stands",
                "call it in the body of the component, and have the function here write a signal: what is there only "
                "while a condition holds is given by when(condition, component), and what is there for every item of a "
                "list by each(items, component)", later=True)
@@ -482,7 +482,7 @@ def on_cleanup(function: Function) -> Function:
         raise TypeError(f"on_cleanup() takes a function of no arguments, not {function!r}: give it without calling it, "
                         "as in on_cleanup(file.close)")
     if _place is EFFECT:
-        raise RuntimeError("on_cleanup() is called inside a function given to effect, whose cleanup is what it "
+        raise RuntimeError("on_cleanup() is called inside a function given to effect or on_mount, whose cleanup is what it "
                            "answers: write return file.close, or return a function that ends all it began")
     owner = running("on_cleanup()", "A sketch that is a class closes what it opened in finish(self)")
     owner.cleanups.append(function)

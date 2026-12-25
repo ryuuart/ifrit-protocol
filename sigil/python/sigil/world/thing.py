@@ -443,7 +443,8 @@ class SceneThing:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene any more: its component has ended, or "
                              "a condition or a list has let go of it. Ask while it is there, in the component that made it")
         raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene: it does once the body has returned "
-                         "what holds it, and while no condition leaves it out, so ask in a function under @use_frame")
+                         "what holds it, and while no condition leaves it out, so ask in a function under @use_frame, or once "
+                         "in one given to on_mount")
 
     def _held_by(self, holder: str) -> None:
         """Notes that a body gave it to what holds it, which one thing alone does at a time."""

@@ -24,12 +24,13 @@ from sigil._reports import Site, beside, blame, noted, shown
 from . import owner as owners
 from .values import Computed, Readable, Signal, Watcher, _answers_same, _brief, _held_already, _same
 
-__all__ = ["act", "effect"]
+__all__ = ["act", "effect", "on_mount"]
 
 Value = TypeVar("Value")
 #: What an effect calls: it takes the new value and the one before, the new one alone, or nothing.
 Acts: TypeAlias = Callable[[Value, Value | None], object] | Callable[[Value], object] | Callable[[], object]
 Function = TypeVar("Function", bound=Callable[..., object])
+Mounted = TypeVar("Mounted", bound=Callable[[], object])
 
 #: How often effects may bring one another about in one frame.
 MOST = 100
@@ -41,17 +42,20 @@ _numbers = count()
 
 class Effect:
     """One effect: its ``source``, the ``function`` that acts, whose ``owner`` it is and the calls that led to it.
+
+    One of ``on_mount`` has no source, acts once and is ``called`` so.
     """
 
-    __slots__ = ("source", "function", "owner", "site", "number", "_takes", "_defer", "_watcher", "_version", "_before",
+    __slots__ = ("source", "function", "owner", "site", "called", "number", "_takes", "_defer", "_watcher", "_version", "_before",
                  "_began", "_cleanup")
 
-    def __init__(self, source: Readable[Any], function: Callable[..., object], owner: owners.Owner, takes: int,
+    def __init__(self, source: Readable[Any] | None, function: Callable[..., object], owner: owners.Owner, takes: int,
                  defer: bool = False) -> None:
         self.source, self.function, self.owner, self.site = source, function, owner, owners.nearest()
+        self.called = "on_mount" if source is None else "effect"
         self.number = next(_numbers)
         self._takes, self._defer = takes, defer
-        self._watcher: Watcher[Any] = Watcher(source, self._hear)
+        self._watcher: Watcher[Any] = Watcher(Signal(None) if source is None else source, self._hear)
         # Which change of the source it acted on last, counted as that does, and the value it had.
         self._version = 0
         self._before: Any = None
@@ -126,7 +130,7 @@ class Effect:
 
     def __repr__(self) -> str:
         named = getattr(self.function, "__name__", None) or _brief.repr(self.function)
-        return f"effect({_brief.repr(self.source)}, {named})"
+        return f"{self.called}({named})" if self.source is None else f"{self.called}({_brief.repr(self.source)}, {named})"
 
 
 def _is_as(source: Signal[Any] | Computed[Any], before: Any, value: Any) -> bool:
@@ -229,7 +233,8 @@ def effect(source: Any, function: Any = None, /, *, defer: bool = False) -> Any:
     if not isinstance(source, Readable):
         raise TypeError(f"effect() follows a signal or a computed, not {_brief.repr(source)}: " + (
             "to have what a function answers followed wrap it, as in effect(computed(lambda: level() > 0.8), act)"
-            if callable(source) else "write effect(level, act) for a signal named level"))
+            if callable(source) else "write effect(level, act) for a signal named level, and on_mount(act) for what is to be "
+            "done once"))
 
     def declare(function: Any) -> Any:
         owner = owners.running("effect()", "A sketch that is a class compares the value with that of before in update(self)")
@@ -238,6 +243,31 @@ def effect(source: Any, function: Any = None, /, *, defer: bool = False) -> Any:
         return function
 
     return declare if function is None else declare(function)
+
+
+def on_mount(function: Mounted) -> Mounted:
+    """Has ``function`` called once, before the first picture and when all the component made stands as that will show it.
+
+    It is written in the body of a component. The body itself runs before
+    anything stands, so what is to measure a thing once is given here::
+
+        @on_mount
+        def fit():
+            panel.width = max(each.bounds.width for each in lines) + 40
+
+    What it assigns and writes is in the first picture, and takes no
+    transition. For a row of a list or of a condition it is called before the first
+    picture the row is in, and not again where the row comes back while it
+    is on its way out.
+
+    It may answer a function of no arguments, which is called as the
+    component ends. What needs nothing that stands is done in the body, with
+    :func:`~sigil.on_cleanup`.
+    """
+    owner = owners.running("on_mount()", "A sketch that is a class asks self.context.tree in update(self)")
+    _checked(function, "on_mount()", "nothing", 0)
+    Effect(None, function, owner, 0)
+    return function
 
 
 def _checked(function: Any, called: str, given: str, most: int) -> int:

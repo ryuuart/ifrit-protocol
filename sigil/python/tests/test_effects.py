@@ -1,4 +1,4 @@
-"""What a component does once a value is another: when that runs in a frame, and what it may do there."""
+"""What a component does once a value is another, and once as it is mounted: when that runs in a frame, and what it may do there."""
 
 import contextlib
 import re
@@ -6,7 +6,7 @@ import re
 import numpy
 import pytest
 
-from sigil import effect, on_cleanup, sketch, use_bounds, use_frame
+from sigil import effect, on_cleanup, on_mount, sketch, use_bounds, use_frame
 from sigil.elements import box, canvas, column, text
 from sigil.live import Live
 from sigil.signals import computed, each, signal, when
@@ -332,12 +332,109 @@ def test_cleanups_of_a_component_and_of_its_effects_are_called_the_last_given_fi
     def body():
         on_cleanup(lambda: log.append("file"))
         effect(signal(1), lambda: lambda: log.append("effect"))
+        on_mount(lambda: lambda: log.append("mount"))
         on_cleanup(lambda: log.append("last"))
         return box()
 
     with showing(body):
         assert log == []
-    assert log == ["last", "effect", "file"]
+    assert log == ["last", "mount", "effect", "file"]
+
+
+# -- once, as it is mounted -----------------------------------------------------------------
+
+
+def test_on_mount_is_called_once_in_a_hundred_frames_and_what_it_assigns_is_in_the_first_picture():
+    ran, time = [], signal(0.0)
+
+    def body(fits):
+        words = text("Sigil", font_size=20)
+        bar = box(height=4, background="white", transition="width 1s")
+
+        @on_mount
+        def fit():
+            ran.append(words.bounds.width)
+            bar.width = words.bounds.width
+
+        if not fits:
+            bar.width = 0
+        use_frame(lambda frame: time.set(frame.time))
+        return column(words, bar, text(time, font_size=1), align_items="flex-start")
+
+    with showing(lambda: body(True)) as page:
+        assert len(ran) == 1 and ran[0] > 10
+        bar = page.children(page.children(page.children()[0])[0])[1]
+        assert bar.bounds.width == ran[0] == bar.computed_style.width
+        page.advance(100)
+        assert len(ran) == 1
+
+
+def test_on_mount_of_a_row_measures_it_in_its_first_picture_and_is_not_called_again_where_it_is_back_while_leaving():
+    names, ran = signal(["a"]), []
+
+    def named(name):
+        shown = text(name * 5, **LEAVING)
+        on_mount(lambda: ran.append((name, shown.bounds.y > 0, shown.bounds.width > 0)))
+        return shown
+
+    with showing(lambda: column(box(height=10), each(names, named))) as page:
+        assert ran == [("a", True, True)]
+        names.set(["b", "a"])
+        page.advance(3)
+        assert ran == [("a", True, True), ("b", True, True)]
+        names.set(["a"])
+        page.advance(3)
+        assert page.leaving()
+        names.set(["a", "b"])
+        page.advance(3)
+        assert len(ran) == 2
+        # One that had gone is another row.
+        names.set(["a"])
+        page.advance(seconds=2)
+        names.set(["a", "b"])
+        page.advance()
+        assert [name for name, *_ in ran] == ["a", "b", "b"]
+
+
+def test_what_a_body_refuses_to_be_asked_names_on_mount_and_a_thing_that_stands_nowhere_is_refused_there_too():
+    def asks():
+        card = box()
+        return box(card, width=card.bounds.width)
+
+    with pytest.raises(ValueError, match="under @use_frame, or once in one given to on_mount"), mount(asks):
+        pass
+
+    def shut():
+        card = box()
+        on_mount(lambda: card.bounds)
+        return box(when(signal(False), lambda: card))
+
+    with pytest.raises(ValueError, match="stands nowhere on the frame"), mount(shut):
+        pass
+
+
+def test_on_mount_measures_a_body_of_a_scene_and_an_effect_moves_another_in_that_picture(needs_device):
+    seen, turned = [], signal(0)
+
+    def body():
+        ball, mark = cuboid(1, 1, 1, position=(2, 0, 0)), cuboid(1, 1, 1)
+
+        @on_mount
+        def stand():
+            seen.append(ball.bounds.center[0])
+            mark.position.x = ball.bounds.center[0] + 1
+
+        @effect(turned, defer=True)
+        def follow(now):
+            mark.position.x = now
+
+        return scene(ball, mark, camera((0, 0, 5)), key="stage")
+
+    with mount(body, size=(60, 60), fps=10, pixel_ratio=0.5) as page:
+        assert seen == [2] and page.find_all(selector="cuboid")[1].position.x == 3
+        turned.set(1)
+        page.advance()
+        assert page.find_all(selector="cuboid")[1].bounds.center[0] == 1
 
 
 # -- what goes wrong ------------------------------------------------------------------------
@@ -407,6 +504,9 @@ def test_a_source_that_raises_is_told_once_and_acts_once_it_answers_again():
     (lambda: effect(print), "effect(computed(lambda: level() > 0.8), act)"),
     (lambda: effect(signal(1), 3), "effect() takes a function that is given the new value and the one before, not 3"),
     (lambda: effect(signal(1), lambda one, two, three: None), "and asks for more"),
+    (lambda: on_mount(3), "on_mount() takes a function that is given nothing, not 3"),
+    (lambda: on_mount(lambda now: None), "is given nothing by on_mount(), and asks for more"),
+    (lambda: on_mount(signal(1)), "on_mount() takes a function that is given nothing"),
 ])
 def test_what_is_no_source_or_no_function_is_refused_where_it_is_given(call, said):
     with pytest.raises(TypeError, match=re.escape(said)), mount(lambda: (call(), box())[1]):
@@ -430,23 +530,25 @@ def test_what_it_may_not_do_says_what_to_write():
 
     for function, said in (
             (lambda: on_cleanup(print), "whose cleanup is what it answers: write return file.close"),
-            (lambda: box() and None, "inside a function given to effect"),
-            (lambda: effect(signal(2), print), r"effect\(\) is called inside a function given to effect.*call it in the body"),
+            (lambda: box() and None, "inside a function given to effect or on_mount"),
+            (lambda: effect(signal(2), print), r"effect\(\) is called inside a function given to effect or on_mount.*call it in the body"),
             (lambda: open(__file__), "answers <_io.TextIOWrapper .*, which nothing would close: answer the function that does, as in return file.close")):
         with pytest.raises((RuntimeError, TypeError), match=said), mount(made(function)):
             pass
 
 
-def test_it_is_for_the_body_of_a_function_and_a_class_is_told_what_to_write():
+def test_each_is_for_the_body_of_a_function_and_a_class_is_told_what_to_write():
     with pytest.raises(RuntimeError, match=r"compares the value with that of before in update\(self\)"):
         effect(signal(1), print)
+    with pytest.raises(RuntimeError, match=r"asks self.context.tree in update\(self\)"):
+        on_mount(print)
 
 
 # -- over a save ----------------------------------------------------------------------------
 
 
 KEPT = """
-    from sigil import effect
+    from sigil import effect, on_mount
 
     @sketch(size=(20, 20), fps=10)
     def page():
@@ -460,6 +562,7 @@ KEPT = """
         def act(now, before):
             note(("one", now, before))
 
+        on_mount(lambda: note("mounted"))
         return box(text(count))
 """
 
@@ -467,11 +570,11 @@ KEPT = """
 def test_a_save_of_its_function_alone_goes_on_with_it_and_one_that_runs_the_body_acts_again(tmp_path):
     NOTED.clear()
     saved = Saved(tmp_path, KEPT)
-    assert saved.log == [("one", 1, None)]
+    assert saved.log == [("one", 1, None), "mounted"]
     saved.step(2)
     saved.save(('note(("one"', 'note(("two"'))
     assert saved.log == []
     assert saved.step().log == [("two", 2, 1)]
     # The value goes over, and the new body mounts anew.
     saved.save(("box(text(count))", "box(text(count), width=5)"))
-    assert saved.step().log == [("two", 3, None)] 
+    assert saved.step().log == [("two", 3, None), "mounted"] 

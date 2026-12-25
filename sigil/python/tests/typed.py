@@ -16,7 +16,7 @@ from math import sin
 from typing import Any, Unpack, assert_type
 
 import sigil
-from sigil import Context, Frame, Graphics, Path, effect, on_cleanup, sketch, use_bounds, use_frame, use_time
+from sigil import Context, Frame, Graphics, Path, effect, on_cleanup, on_mount, sketch, use_bounds, use_frame, use_time
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.computed_style import ComputedStyle
@@ -131,6 +131,12 @@ def page() -> Element:
     effect(time, close)
     effect(time, lambda one, two, three: None)  # pyright: ignore[reportArgumentType]
     effect(3, print)  # pyright: ignore[reportArgumentType]
+
+    @on_mount
+    def fit() -> None:
+        pass
+
+    on_mount(lambda now: None)  # pyright: ignore[reportArgumentType]
     return box(text("Hello", font_size=32), canvas(swing, height=120), rotate=time)
 
 

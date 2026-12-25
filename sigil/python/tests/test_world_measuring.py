@@ -407,13 +407,13 @@ def test_what_a_scene_alone_is_asked_is_refused_off_the_page_with_no_word_of_the
         @use_frame
         def ask(frame):
             for question in (lambda: space.project((0, 0, 0)), lambda: space.ray(1, 1)):
-                with pytest.raises(ValueError, match="stands nowhere on the frame.*function under @use_frame$"):
+                with pytest.raises(ValueError, match="stands nowhere on the frame.*function under @use_frame, or once in one given to on_mount$"):
                     question()
             with pytest.raises(ValueError, match=r"stands nowhere on the frame.*read use_bounds\(thing\)"):
                 space.bounds
             asked.append(True)
 
-        with pytest.raises(ValueError, match="'raycast' is asked of.*function under @use_frame$"):
+        with pytest.raises(ValueError, match="'raycast' is asked of.*function under @use_frame, or once in one given to on_mount$"):
             space.raycast(1, 1)
         return box(when(shows, lambda: box(space)))
 

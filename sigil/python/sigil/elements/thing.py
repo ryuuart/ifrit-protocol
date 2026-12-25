@@ -457,7 +457,7 @@ class Thing(Element):
         if placed is None:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
-                             "function under @use_frame" + (
+                             "function under @use_frame, or once in one given to on_mount" + (
                                  "" if not self._may_follow(name) else ", or count from the corner of hold = use_bounds(thing), "
                                  "hold().x and hold().y, which are zeros until then" if name in _OF_POINTS else
                                  ", or have what follows it read use_bounds(thing), which is zeros until then"))

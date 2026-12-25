@@ -98,7 +98,7 @@ from .draw import Graphics
 from .frame import Frame, use_frame
 from .geometry import Transform
 from .session import Session, device, has_device
-from .signals.effects import effect
+from .signals.effects import effect, on_mount
 from .signals.owner import on_cleanup
 from .sketch import Settings, Sketch, as_sketch, declared, sketch
 
@@ -108,7 +108,7 @@ __all__ = [
     "Context", "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "effect", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
-    "motion", "on_cleanup", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
+    "motion", "on_cleanup", "on_mount", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
     "solids", "surface", "text", "use_bounds", "use_frame", "use_time", "video", "world",
 ]
 
