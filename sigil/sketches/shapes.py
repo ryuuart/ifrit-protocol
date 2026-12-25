@@ -19,10 +19,10 @@ from inspect import getsource
 from math import radians, tan
 
 from sigil import Path, kit, shapes, sketch
-from sigil.elements import Shadow, Tree, box, paint, text
+from sigil.elements import Shadow, Tree, box, canvas, paint, text
 
 INK, PAPER, RED = kit.PALETTE.figure, kit.PALETTE.background, kit.PALETTE.warm
-SHADOW = Shadow(0, 10, 16, color="#1414106b")
+SHADOW = Shadow(0, 10, 16, color=f"{INK}6b")
 STAR, ROUND = shapes.star(), Path.circle(0, 0, 1)
 CUT = 34
 
@@ -49,31 +49,33 @@ def hatch(graphics, placed):
 STEPS = [
     ("Shadow", "Shown only outside the outline.", lambda: paint.shadow(SHADOW)),
     ("Fill", "All that the outline holds.", lambda: paint.fill(PAPER)),
-    ("The sketch's own", "Lines, cut to the outline.", lambda: hatch),
+    ("Hatch", "A step of the sketch's own.", lambda: hatch),
     ("Border", "Just inside the outline.", lambda: paint.border(INK, 6)),
 ]
-SIDE = 300
+SIDE, FIELD = 300, 218
 BADGE = dict(width=150, height=150, align_items="center", justify_content="center", background=PAPER, border_width=5,
              border_color=INK, box_shadow=SHADOW, font_size=58, font_weight=700)
 
 
-def apart(pitch: float = 190, narrow: float = 0.5, lean: float = radians(-15)):
+def apart(pitch: float = 190, side: float = 338, narrow: float = 0.42, lean: float = radians(-15), height: float = 404):
     """Each step on a star of its own that leans away, with a line from every tip to the same tip of the next."""
     x, y, wide, high = STAR.bounds()
+    # Where each tip is from the middle of its star, across and, once that leans, down.
     tips = [((along - x) / wide - 0.5, (down - y) / high - 0.5) for along, down in STAR.points()[::2]]
+    tips = [(across * side * narrow, (down + across * tan(lean)) * side) for across, down in tips]
+    middle = height / 2 - (min(down for _, down in tips) + max(down for _, down in tips)) / 2
 
     def ties(graphics):
         graphics.stroke(kit.PALETTE.sky)
         for across, down in tips:
-            start = pitch / 2 - 10 + across * SIDE * narrow
-            level = graphics.height / 2 + (down + across * tan(lean)) * SIDE
-            graphics.line(start, level, start + pitch * (len(STEPS) - 1), level)
+            start = pitch / 2 - 10 + across
+            graphics.line(start, middle + down, start + pitch * (len(STEPS) - 1), middle + down)
 
     return kit.well(ties, [
-        box(position="absolute", left=pitch * (place + 0.5) - 10 - SIDE / 2, top=52, width=SIDE, height=SIDE,
+        box(position="absolute", left=pitch * (place + 0.5) - 10 - side / 2, top=middle - side / 2, width=side, height=side,
             border_shape=STAR, skew_y=lean, scale_x=narrow, paint=[step()])
         for place, (_, _, step) in enumerate(STEPS)
-    ], height=SIDE + 104, position="relative")
+    ], height=height, position="relative")
 
 
 def first_corner(outline: Path) -> tuple[float, float]:
@@ -83,7 +85,10 @@ def first_corner(outline: Path) -> tuple[float, float]:
 
 
 def stretched(width: float, height: float) -> Path:
-    """The octagon as a box that has it for its shape stretches it."""
+    """The octagon as a box that has it for its shape stretches it.
+
+    It is worked out here beside the boxes, since an element answers its outline only while it is painted.
+    """
     _, _, wide, high = OCTAGON.bounds()
     return OCTAGON.transformed((width / wide, 0, 0, height / high, 0, 0))
 
@@ -99,14 +104,34 @@ def tried(shape, outline):
             kit.dimension(f"{down:.0f}", orientation="vertical", flex_direction="row-reverse", position="absolute", top=0,
                           right=width + 6, height=down, color=RED),
             position="relative")
-    return kit.well([one(*size) for size in SIZES], flex_direction="row", height=262, gap=52, align_items="flex-end",
-                    padding=(0, 0, 24, 36))
+    return kit.well([one(*size) for size in SIZES], flex_direction="row", height=246, gap=52, align_items="center",
+                    padding=(22, 0, 0, 36))
 
 
-def badge(letter: str, label: str, code: str, *content, **declared):
+def one_corner(scale: float = 1.5):
+    """The corner at the top left of a box as the function cuts it, half as large again, with what is cut off in red."""
+    left, top, cut, width, height = 50, 24, scale * CUT, 149, 118
+
+    def draw(graphics):
+        graphics.no_fill()
+        graphics.stroke(INK)
+        graphics.stroke_width(3)
+        graphics.polygon([(left, height), (left, top + cut), (left + cut, top), (width, top)], closed=False)
+        graphics.stroke(RED)
+        graphics.stroke_width(1)
+        graphics.stroke_dasharray([3, 3])
+        graphics.polygon([(left, top + cut - 3), (left, top), (left + cut - 3, top)], closed=False)
+
+    return box(canvas(draw, position="absolute", inset=0),
+               kit.dimension("across", start=(left, top - 10), end=(left + cut, top - 10)),
+               kit.dimension("down", start=(left - 10, top), end=(left - 10, top + cut), flex_direction="row-reverse"),
+               position="relative", width=width, height=height, color=RED)
+
+
+def badge(letter: str, label: str, code: str, caption: str, *content, **declared):
     """A box that follows some outline, holding its own letter where nothing else is said."""
-    return kit.figure(kit.well(box(content or text(letter), **{**BADGE, **declared}), height=230),
-                      index=letter, label=label, code=code)
+    return kit.figure(kit.well(box(content or text(letter), **{**BADGE, **declared}), height=FIELD),
+                      index=letter, label=label, code=code, caption=caption)
 
 
 def filled(fill):
@@ -136,12 +161,14 @@ class Shapes:
                 spans=(8, 4)),
             kit.columns(
                 kit.section("Three ways to say an outline", kit.comparison(
-                    badge("A", "The box's own corners", "border_radius=22", border_radius=22),
-                    badge("B", "A path, stretched over the box", "border_shape=ROUND", border_shape=ROUND),
-                    badge("C", "A function of the box's size", "border_shape=tag", border_shape=tag),
+                    badge("A", "The box's own corners", "border_radius=22", "The box has them, so no path is needed.", border_radius=22),
+                    badge("B", "A path, stretched over the box", "border_shape=ROUND", "A circle of radius 1, as large as the box.",
+                          border_shape=ROUND),
+                    badge("C", "A function of the box's size", "border_shape=tag", "Asked again whenever the size changes.",
+                          border_shape=tag),
                 ), note="Shadow, background and border all follow it."),
-                kit.section("What the function keeps",
-                            kit.numeral(CUT, caption="units off every corner, in each of the three boxes below"),
+                kit.section("What C cuts off a corner",
+                            kit.numeral(CUT, aside=one_corner(), caption="units across and as many down, whatever the size of the box"),
                             kit.table([(name, *("{:.0f}, {:.0f}".format(*first_corner(outline(*size))) for size in SIZES))
                                        for name, outline in (("Path", stretched), ("Function", tag))],
                                       heads=("Across, down", *(f"{width} × {height}" for width, height in SIZES)), marked=1),
@@ -154,12 +181,14 @@ class Shapes:
                             code="border_shape=tag")),
             kit.columns(
                 kit.section("One step handed another shape", kit.comparison(
-                    badge("D", "On the outline of the box", "paint.fill(RED)", **filled(paint.fill(RED))),
-                    badge("E", "In a circle", "paint.fill(RED, ROUND)", **filled(paint.fill(RED, ROUND))),
+                    badge("D", "On the outline of the box", "paint.fill(RED)", "The fill covers what the box does.", **filled(paint.fill(RED))),
+                    badge("E", "In a circle", "paint.fill(RED, ROUND)", "That fill alone covers a circle.",
+                          **filled(paint.fill(RED, ROUND))),
                 ), note="The rest keep to the box."),
                 kit.section("What it holds, cut to it", kit.comparison(
-                    badge("F", "Running over", 'overflow="visible"', word, border_shape=ROUND),
-                    badge("G", "Cut to the outline", 'overflow="hidden"', word, border_shape=ROUND, overflow="hidden"),
+                    badge("F", "Running over", 'overflow="visible"', "What is past the outline is shown.", word, border_shape=ROUND),
+                    badge("G", "Cut to the outline", 'overflow="hidden"', "What is past it is left out.", word, border_shape=ROUND,
+                          overflow="hidden"),
                 ), note="A word wider than its circle.")),
             title="One shape, four steps",
             subtitle="An element is painted by a list of steps. Each follows the element's outline, unless it is handed another shape.",
