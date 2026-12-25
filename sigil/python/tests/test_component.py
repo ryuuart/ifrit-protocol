@@ -328,13 +328,32 @@ def test_a_thing_is_made_anywhere_in_a_sketch_that_is_a_class():
     Session(sketch(size=(10, 10))(Page)).frame(0.0)
 
 
-def test_a_drawing_only_reads():
+@pytest.mark.parametrize("make", [
+    lambda draw: canvas(draw, height=10), lambda draw: text("a", move=draw),
+    lambda draw: box(paint=lambda pen, placed: draw(pen), height=10),
+    lambda draw: box(background=lambda width, height: draw(width) or "red", height=10),
+], ids=["canvas", "move", "paint", "background"])
+def test_a_drawing_only_reads(make):
+    counts = []
+
     def page():
-        count = signal(0)
-        return box(canvas(lambda pen: count.set(1), height=10))
+        counts.append(signal(0))
+        return box(make(lambda given: counts[-1].set(1)), text(counts[-1]))
 
     with pytest.raises(RuntimeError, match="written inside a drawing, which only reads: write the signal where"):
         paged(page).frame(0.0)
+    assert counts[-1].peek() == 0
+
+
+def test_a_step_of_paint_in_a_sketch_that_is_a_class_writes_a_signal():
+    count = signal(0)
+
+    class Page:
+        def draw(self):
+            return box(paint=lambda pen, placed: count.set(1), height=10)
+
+    Session(sketch(size=(10, 10))(Page)).frame(0.0)
+    assert count() == 1
 
 
 def test_the_time_and_a_cleanup_are_asked_for_in_a_body_alone():

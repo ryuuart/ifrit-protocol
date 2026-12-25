@@ -138,7 +138,8 @@ signals, computeds and the time, by calling them, and nothing else: a plain
 list or a name of the file that is altered is not seen, until the canvas's
 `repaint()` says so. A drawing always
 starts on a clean sheet, and only reads: a signal written in one is refused,
-and so is an assignment to a thing.
+and so is an assignment to a thing. That holds for a step of `paint=` and for a
+function given for a background too.
 
 **A call answers the thing itself.** In a body `box(...)` makes something that
 exists from then on, and what is assigned to it is what it shows. What moves is

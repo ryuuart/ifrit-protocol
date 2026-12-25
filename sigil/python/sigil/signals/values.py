@@ -349,17 +349,18 @@ class Signal(Readable[Value]):
 
         Raises :class:`ValueError` where it is the very list, dictionary, view
         of one, set, deque or bytearray held here and has another length than
-        when it was written, and :class:`RuntimeError` inside the function of a computed,
-        which only reads.
+        when it was written, and :class:`RuntimeError` inside the function of a computed
+        and, in a sketch that is a function, inside a drawing, which only read.
         """
+        if _reads is _REFUSAL:
+            _refuse()
+        # What a drawing reads is not always noted, as in a step of paint, and it only reads all the same.
+        if owners._place is owners.DRAWING:
+            raise RuntimeError(
+                f"Signal({_brief.repr(self._value)}) is written inside a drawing, which only reads: write the "
+                "signal where what happened is known, and have the drawing read it"
+            )
         if _reads is not None:
-            if _reads is _REFUSAL:
-                _refuse()
-            if owners._place is owners.DRAWING:
-                raise RuntimeError(
-                    f"Signal({_brief.repr(self._value)}) is written inside a drawing, which only reads: write the "
-                    "signal where what happened is known, and have the drawing read it"
-                )
             raise RuntimeError(
                 f"Signal({_brief.repr(self._value)}) is written while a computed works out "
                 "its value; a computed only reads, so write the signal outside it"

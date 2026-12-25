@@ -481,7 +481,7 @@ class Drawing:
         volatile, kind = False, placed.element.kind
         lent = part == _BOX or part == _OVER or part == _CONTENT and kind._sets_out
         if part == _EFFECT:
-            graphics, volatile = self._effected(placed, given)
+            graphics, volatile = owners.run(owners.DRAWING, self._effected, placed, given)
         elif lent:
             # Taken while it is drawn on, so one that a drawing broke off is not drawn on again.
             graphics, self._pen = self._pen or Graphics(self._tree.width, self._tree.height), None
@@ -490,10 +490,12 @@ class Drawing:
             if state is not None:
                 graphics._state = state.copy()
         if part == _BOX:
-            painting.box(graphics, placed)
+            # A function an author gave for a fill or a shape is run in it.
+            owners.run(owners.DRAWING, painting.box, graphics, placed)
         elif part == _OVER:
             painters = placed.element.painters
-            painting._over(graphics, placed, painting.USUAL if painters is None else painting._named(painters))
+            owners.run(owners.DRAWING, painting._over, graphics, placed,
+                       painting.USUAL if painters is None else painting._named(painters))
         elif part != _EFFECT:
             # An author's own may have what an element holds painted onto it.
             self._authors.append(placed)
