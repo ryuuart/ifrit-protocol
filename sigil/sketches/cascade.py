@@ -3,8 +3,8 @@
 The card states a colour, a type and two variables, and what is in it states
 only what it changes. A third of a second in, the card's colour turns from
 ink to red and all that inherits it eases over together; the number is how
-far it has come. A chart beside the card has every colour of that way. Under
-it stand the parts of the card, each with what it states itself and what it
+far it has come. A chart beside the card has every colour of that way, those
+still to come as a tint. Under it stand the parts of the card, each with what it states itself and what it
 takes from above, asked of the tree in every frame.
 
 Below, words take the colour of the box they are put in, a swatch takes the
@@ -22,32 +22,33 @@ from math import cos, sin
 from sigil import Graphics, kit, sketch
 from sigil.color import css, mix, with_alpha
 from sigil.compositor import previous, solid, stack
-from sigil.elements import Tree, box, canvas, image, row, rule, span, text, var
+from sigil.elements import Tree, box, canvas, grid, image, row, rule, span, text, var
 from sigil.motion import ease
+from sigil.text import layout
 
 INK, RED, GREY, SOFT, HAIR = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "sky", "rule"))
 FIELD, PAPER = kit.PALETTE.cell, kit.PALETTE.background
 BEFORE, AFTER = INK, RED
+GIVEN = {"BEFORE": BEFORE, "AFTER": AFTER}
 SWITCH_AT, FADE, EASING = 0.30, 0.9, "quad-out"
+FIGURE = dict(font_family=kit.SANS, font_size=160, font_weight=700, font_variant_numeric="tabular-nums")
 SHOWN = 1.5  # how many seconds the chart of the change runs over
 WIDTH, HEIGHT = 265, 196  # the fields at the foot
 
 STYLESHEET = [
     kit.STYLESHEET,
-    rule(".share", font_size=160, font_weight=700, letter_spacing="-0.03em", line_height=0.75, margin_top=6,
-         translate_x=-4, translate_y=-6, font_variant_numeric="tabular-nums"),
     rule(".panel", background=PAPER, padding=var("gutter")),
     rule(".small", padding=18, gap=14, align_items="flex-start", height=HEIGHT, font_size=13),
 ]
 
 
-def share_at(time):
-    """How far the card's colour has come from the one to the other."""
-    return ease(EASING)(min(1.0, max(0.0, (time - SWITCH_AT) / FADE)))
+def share_after(seconds):
+    """How far the card's colour has come from the one to the other, so long after it was given the other."""
+    return ease(EASING)(min(1.0, max(0.0, seconds / FADE)))
 
 
-def color_at(time):
-    return mix(BEFORE, AFTER, share_at(time), "srgb")
+def color_after(seconds):
+    return mix(BEFORE, AFTER, share_after(seconds), "srgb")
 
 
 def written(color):
@@ -64,21 +65,28 @@ def relative(size):
     return box(text("1 em"), key=f"1 em of {size}", font_size=size, padding="1em", background=PAPER)
 
 
+def white_before(figure):
+    """How far the first stroke of a figure stands from where the figure starts: a 1 fills less of its width than a 6."""
+    return layout(figure[0], **FIGURE).outline().bounds()[0]
+
+
 def card(color, share, tags):
+    figure = f"{share:.0%}"
     return kit.well(
-        row(box(text(f"{share:.0%}", classes="share", key="Number"),
-                text("of the way over, in the same inherited color", font_size=16, key="Words"), gap=22),
-            box(flex_grow=1),
-            box(width=116, height=116, margin_top=6, stroke="currentcolor", stroke_width=3, stroke_align="inside", key="Outline"),
-            box(width=116, height=116, margin_top=6, background="currentcolor", key="Square"),
-            gap=16, align_items="flex-start"),
-        text("The base inherits. ", span("This run changes only color. ", color=GREY),
-             span("A whole style stands alone.", font_family=kit.MONO, font_size=12, color=INK), key="Sentence"),
-        row(property_row("Parent accent"), property_row("Nearer override", accent=INK),
-            box(flex_grow=1), relative(9), relative(17), text("1.5 em of 14", font_size="1.5em", key="1.5 em"),
-            gap=16, align_items="flex-end"),
+        box(text(figure, **FIGURE, letter_spacing="-0.03em", line_height=0.75, translate_x=-white_before(figure), key="Number"),
+            text("of the way over, in the same inherited color", font_size=16, key="Words"),
+            text("The base inherits. ", span("This run changes only color. ", color=GREY),
+                 span("A whole style stands alone.", font_family=kit.MONO, font_size=12, color=INK), key="Sentence"),
+            row(property_row("Parent accent"), property_row("Nearer override", accent=INK), gap=16),
+            justify_content="space-between", height="100%"),
+        grid(box(width=116, height=116, stroke="currentcolor", stroke_width=3, stroke_align="inside", key="Outline"),
+             box(width=116, height=116, background="currentcolor", key="Square"),
+             relative(9), relative(17),
+             text("1.5 em of 14", font_size="1.5em", key="1.5 em", grid_column=2, align_self="end", white_space="nowrap"),
+             position="absolute", right=20, top=30, bottom=20, width=248, grid_template_columns="116px 116px",
+             grid_template_rows="auto auto 1fr", align_items="start", justify_items="start", column_gap=16, row_gap=41),
         canvas(tags, position="absolute", inset=0),
-        key="Card", height=372, padding=(30, 20, 20), gap=34, place="stretch", position="relative",
+        key="Card", height=372, padding=(30, 20, 20), place="stretch", position="relative",
         font_size=14, color=color, transition=f"{FADE}s {EASING}", variables={"accent": GREY, "gutter": 12})
 
 
@@ -90,8 +98,8 @@ def said(pen, words, x, y, color=GREY, align="left", weight=400, size=11):
     pen.text(words, x, y)
 
 
-def way(time):
-    """Every colour the card has on its way, under the share of the way it has then come."""
+def way(time, given_at):
+    """Every colour the card has on its way, under the share of the way it has then come, what is to come as a tint."""
     def draw(pen):
         left, top, foot = 34, 6.5, pen.height - 20.5
         scale = (pen.width - left) / SHOWN
@@ -105,11 +113,10 @@ def way(time):
             said(pen, f"{share:.0%}", 0, height(share) + 4)
         pen.no_stroke()
         for unit in range(int(pen.width - left)):
-            pen.fill(color_at(unit / scale))
-            # What is still to come is drawn in stripes.
-            if share_at(unit / scale) and (unit / scale <= time or unit % 4 == 0):
-                pen.rect(left + unit, height(share_at(unit / scale)), 1, foot - height(share_at(unit / scale)))
-        for second in (0, SWITCH_AT, SWITCH_AT + FADE):
+            color, top_of = color_after(unit / scale - given_at), height(share_after(unit / scale - given_at))
+            pen.fill(color if unit / scale <= time else mix(color, PAPER, 0.78, "srgb"))
+            pen.rect(left + unit, top_of, 1, foot - top_of)
+        for second in (0, given_at, given_at + FADE):
             pen.stroke(INK)
             pen.line(left + second * scale, foot, left + second * scale, foot + 5)
             said(pen, f"{second:.2f} s" if second else "0", left + second * scale, foot + 17, align="center")
@@ -121,7 +128,7 @@ def way(time):
         pen.line(now, top, now, foot)
         pen.fill(PAPER)
         pen.stroke_width(2)
-        pen.circle(now, height(share_at(time)), 5)
+        pen.circle(now, height(share_after(time - given_at)), 5)
 
     return canvas(draw, height=262)
 
@@ -184,11 +191,28 @@ def scopes(pen):
     pen.text("The state before it\nis back", 68, 148)
 
 
+# The card as it is written, and what stands at the end of each of its lines: the number of the part that the line is.
+WRITTEN = [
+    ("kit.well(", None), ("    text(…, font_size=160),", 1), ('    text("The base inherits. ", …),', 3),
+    ('    box(stroke="currentcolor"),', 6), ('    box(background="currentcolor"),', 7), ('    text(…, font_size="1.5em"),', 10),
+    ("    …,", None), ("    color=color,", "now"), ("    font_size=14,", None), (f'    transition="{FADE}s {EASING}",', None),
+    ('    variables={"accent": GREY,', None), ('               "gutter": 12},', None), (")", None)]
+
+
+def as_written(given):
+    """The card's own lines, each part's with its number, and the changing one with what it is given."""
+    ends = {None: None, "now": text(given, color=GIVEN[given], font_family=kit.MONO, font_size=14, font_weight=700)}
+    return row(kit.listing(*(line for line, _ in WRITTEN), marked="color=color", line_height="22px", flex_grow=1),
+               box(box(ends[end] if end in ends else kit.tag(end), height=22, justify_content="center", align_items="flex-end")
+                   for _, end in WRITTEN))
+
+
 @sketch(size=(1200, 1328), capture_at=0.70)
 class Cascade:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.dot = Graphics(WIDTH, HEIGHT)
+        self.given_at = None  # when the card was given its other color, which is at the first frame past SWITCH_AT
 
     def trail(self):
         angle = self.context.clock.time * 3
@@ -255,26 +279,29 @@ class Cascade:
 
     def draw(self):
         time = self.context.clock.time
+        if time < SWITCH_AT:
+            self.given_at = None
+        elif self.given_at is None:
+            self.given_at = time
+        given, given_at = ("BEFORE", SWITCH_AT) if self.given_at is None else ("AFTER", self.given_at)
+        now = color_after(time - given_at)
         self.tree.render(kit.stage(
             kit.columns(
-                kit.section("One card", card(BEFORE if time < SWITCH_AT else AFTER, share_at(time), self.tags),
+                kit.section("One card", card(GIVEN[given], share_after(time - given_at), self.tags),
                             note="It states a color. What is in it states only what it changes.", code="kit.well(…, color=color)"),
-                kit.section("The color on its way", way(time), kit.table(
-                    [(row(box(width=16, height=16, background=color), name, gap=8), at, color) for name, at, color in (
-                        ("Before", f"until {SWITCH_AT:.2f} s", written(BEFORE)), ("Now", f"{time:.2f} s", written(color_at(time))),
-                        ("After", f"from {SWITCH_AT + FADE:.2f} s", written(AFTER)))],
-                    heads=("The card's color", "at", "comes to"), marked=1),
+                kit.section("The color on its way", way(time, given_at), kit.table(
+                    [[box(words, color=color if name == "Now" else INK, font_weight=700 if name == "Now" else 400)
+                      for words in (row(box(width=16, height=16, background=color), name, gap=8), at, color)]
+                     for name, at, color in (
+                         ("Before", f"until {given_at:.2f} s", written(BEFORE)), ("Now", f"{time:.2f} s", written(now)),
+                         ("After", f"from {given_at + FADE:.2f} s", written(AFTER)))],
+                    heads=("The card's color", "at", "comes to")),
                             code=f'transition="{FADE}s {EASING}"'),
                 spans=(8, 4)),
             kit.columns(
                 kit.section("Who states, and who takes", canvas(self.lanes, height=34 + 22 * 13 + 11),
                             note="A dot is where a value is stated, a line how far it reaches."),
-                kit.section("What the card says", kit.listing(
-                    "kit.well(", '    text(…, classes="share"),', '    box(stroke="currentcolor"),',
-                    '    box(background="currentcolor"),', '    text("The base inherits. ", …),', '    text(…, font_size="1.5em"),',
-                    "    …,", "    color=color,", "    font_size=14,", f'    transition="{FADE}s {EASING}",',
-                    '    variables={"accent": GREY,', '               "gutter": 12},', ")",
-                    marked="color=color", line_height=1.6),
+                kit.section("What the card says", as_written(given),
                             text("In red, the one line that is given another value. No part of the card is told.",
                                  classes="caption")),
                 spans=(8, 4)),
