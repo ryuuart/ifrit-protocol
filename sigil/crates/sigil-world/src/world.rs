@@ -160,9 +160,11 @@ pub enum Samples {
     /// the longest texture the device has is drawn as with four.
     //
     // The renderer has nothing between the two that serves. Eight samples it
-    // knows, and the graphics devices of the Mac do not have. What it has that
-    // smooths a finished picture softens the drawings that bodies wear, and
-    // what goes by the frames before has none to go by in one drawn once.
+    // knows, and the graphics devices of the Mac do not have. Its `Fxaa` and its
+    // `Smaa` smooth a finished picture, which holds one sample of each pixel: a
+    // bar less than a pixel wide is a row of dashes there already and stays one,
+    // and the thin strokes of small type are taken for edges and paled. What goes
+    // by the frames before has none to go by in one drawn once.
     Sixteen,
 }
 

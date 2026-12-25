@@ -332,10 +332,12 @@ renders, so of several worlds on a device the one at fault is refused.
   Bevy's own word for this, `CompositingSpace::Srgb`, is for a `Camera2d`, and
   is passed over with a warning for any other.
 - Bevy draws an edge in two, four or eight samples, and the
-  graphics devices of the Mac have no eight. Its passes that smooth a finished
-  frame find edges by their contrast, and soften the drawings that bodies wear;
-  its smoothing over time goes by the frames before, and one drawn once has
-  none. So the finer frame is this crate's.
+  graphics devices of the Mac have no eight. Its `Fxaa` and `Smaa`
+  smooth a finished frame of one sample a pixel. They find edges by contrast, so
+  they pale the thin strokes of small type on the drawings that bodies wear, and
+  a bar less than a pixel wide, which such a frame holds as a row of dashes,
+  stays dashes. Its smoothing over time goes by the frames before, and one drawn
+  once has none. So the finer frame is this crate's.
 - Bevy brings a frame with no bloom into range in the shader of each
   surface, an unlit one with the rest. Objects wear Bevy's material with one
   part more (`world/finish.rs`), which takes what is unlit out of that. A
