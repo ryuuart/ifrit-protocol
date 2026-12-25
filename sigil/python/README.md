@@ -4740,7 +4740,8 @@ well give it all its room.
 What shows code. `sigil.kit.source(call)` is the words a `lambda` is written
 in, so a specimen is labelled by the call that made it and the two never part. Of a
 function or a method with a name it is the lines, from the margin on, without the
-sentence that documents it and without what decorates it.
+sentence that documents it and without what decorates it. Both are the words that
+are running, though the file may have been saved with others since.
 `sigil.kit.listing(*lines, marked=)` is lines of code with the words that
 do the work in the accent, which is `accent=kit.DARK.warm` where the lines stand
 in a dark well:

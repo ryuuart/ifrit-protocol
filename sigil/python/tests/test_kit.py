@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from sigil import kit
+from sigil import kit, loader
 from sigil import page as html
 from sigil.elements import Element, Span, Tree, box, rule
 from sigil.signals import computed, each, signal, when
+from sigil.testing import mount
 
 from conftest import boxed, pixels
 
@@ -467,6 +468,25 @@ def test_the_source_of_a_function_loaded_again_is_as_it_was_edited_where_only_a_
     assert "# later words, edited" in kit.source(after)
     # What was loaded before the edit is still what it was.
     assert "# first words" in kit.source(before)
+
+
+def test_the_source_of_a_function_of_a_sketch_is_what_is_running_though_its_file_was_saved_since(tmp_path):
+    file = tmp_path / "edited.py"
+    file.write_text("""from sigil import kit, sketch
+from sigil.elements import text
+
+def drawn():
+    return "as it ran"
+
+@sketch(size=(300, 200))
+def page():
+    return text(kit.source(drawn) + " | " + kit.source(lambda: drawn(1)))
+""")
+    running = loader.load(str(file))
+    for saved in ("# A line more.\n" + file.read_text().replace("as it ran", "as it was saved"), "def drawn(:\n"):
+        file.write_text(saved)
+        with mount(running) as shown:
+            assert shown.words() == 'def drawn(): return "as it ran" | drawn(1)'
 
 
 def test_a_listing_sets_its_marked_words_in_the_accent_wherever_they_stand_and_the_longest_first():

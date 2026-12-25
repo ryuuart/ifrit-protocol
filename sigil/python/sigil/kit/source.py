@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import linecache
 import re
 from collections.abc import Callable, Sequence
 from functools import lru_cache
@@ -14,6 +13,7 @@ from typing import Any, Unpack
 from sigil.color import Color
 from sigil.elements import Element, Span, span, text
 from sigil.elements.keywords import PieceKeywords
+from sigil._reports import written
 from .look import PALETTE
 from .pieces import followed, piece
 
@@ -60,8 +60,10 @@ def source(call: Callable[..., object]) -> str:
     ``call = lambda: blur(badge, 3)``. A function or a method that was
     defined by name is shown as it stands, from the margin on, without the
     sentence that documents it and what decorates it, for
-    ``listing(source(hatch), marked="clip")``. What is typed at a prompt is
-    in no file, and has no source.
+    ``listing(source(hatch), marked="clip")``. In a sketch that is edited
+    while it is shown they are the words that are running, though the file
+    may say others by now. What is typed at a prompt is in no file, and has
+    no source.
     """
     code = getattr(unwrap(call), "__code__", None)
     if code is None:
@@ -96,11 +98,8 @@ class _Loaded:
 def _defined(loaded: _Loaded) -> str:
     """The lines of a function that was defined by name, without its documentation."""
     code = loaded.code
-    file = code.co_filename
-    linecache.checkcache(file)
-    lines = linecache.getlines(file)
-    written = "".join(lines)
-    for node in ast.walk(ast.parse(written)) if written else ():
+    lines = written(code)
+    for node in ast.walk(ast.parse("".join(lines))):
         # A function's code begins with the first of what decorates it, where it is decorated.
         if (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == code.co_name
                 and min([node.lineno, *(each.lineno for each in node.decorator_list)]) == code.co_firstlineno):
@@ -126,15 +125,13 @@ def _defined(loaded: _Loaded) -> str:
 def _written(loaded: _Loaded) -> str:
     """The words a piece of code was made from."""
     code = loaded.code
-    file = code.co_filename
     # Each instruction knows where it is written; those that belong to the lambda as a whole are at no column of it.
-    written = [place for place in code.co_positions() if None not in place and place[2:] != (0, 0)]
-    first, start = min((line, column) for line, _, column, _ in written)
-    last, stop = max((line, column) for _, line, _, column in written)
-    linecache.checkcache(file)
+    places = [place for place in code.co_positions() if None not in place and place[2:] != (0, 0)]
+    first, start = min((line, column) for line, _, column, _ in places)
+    last, stop = max((line, column) for _, line, _, column in places)
     # A column counts the bytes of a line.
-    lines = [linecache.getline(file, line).encode() for line in range(first, last + 1)]
-    if not all(lines):
+    lines = [line.encode() for line in written(code)[first - 1:last]]
+    if len(lines) <= last - first:
         return ""
     lines[-1] = lines[-1][:stop]
     lines[0] = lines[0][start:]
