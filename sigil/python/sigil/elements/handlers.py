@@ -16,7 +16,7 @@ from functools import partial
 from types import AsyncGeneratorType, CoroutineType, FunctionType, GeneratorType, MethodType
 from typing import TYPE_CHECKING, Any, TypeAlias, TypedDict
 
-from sigil.events import KeyEvent, PointerEvent, WheelEvent
+from sigil.events import KeyboardEvent, PointerEvent, WheelEvent
 from sigil.signals import owner as owners
 from . import following
 from ._declared import Attribute
@@ -28,7 +28,7 @@ OnPointer: TypeAlias = Callable[[PointerEvent], object] | Callable[[], object] |
 #: One that hears of the wheel.
 OnWheel: TypeAlias = Callable[[WheelEvent], object] | Callable[[], object] | None
 #: One that hears of a key.
-OnKey: TypeAlias = Callable[[KeyEvent], object] | Callable[[], object] | None
+OnKey: TypeAlias = Callable[[KeyboardEvent], object] | Callable[[], object] | None
 
 
 class Handlers(TypedDict, total=False):

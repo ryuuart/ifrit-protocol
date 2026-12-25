@@ -8,7 +8,7 @@ from conftest import SKETCHES
 import sigil
 from sigil import on_cleanup, sketch, use_frame
 from sigil.elements import box, measuring, rule, selector, text
-from sigil.events import KeyEvent, PointerEvent, WheelEvent
+from sigil.events import KeyboardEvent, PointerEvent, WheelEvent
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
 from sigil.world import camera, cuboid, group, instances, material, scene
@@ -400,7 +400,7 @@ def test_every_thing_that_listens_hears_every_key_that_goes_down_once():
         page.key("x")
         page.key("x", False)
         page.advance()
-        assert all(isinstance(event, KeyEvent) for event in seen)
+        assert all(isinstance(event, KeyboardEvent) for event in seen)
         assert [(event.type, event.key, event.current_target.key, event.shift_key) for event in seen] == [
             (word, key, thing, True) for word, key in (("key_down", "Shift"), ("key_down", "x"), ("key_up", "x"))
             for thing in "ab"]

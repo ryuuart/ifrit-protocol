@@ -25,11 +25,11 @@ from sigil.world import (Body, camera, cuboid, environment, group, lumens, mater
 
 
 def cube(x: float) -> Body:
-    hovered, grown = signal(False), signal(False)
+    hovered, active = signal(False), signal(False)
     body = cuboid(1, 1, 1, position=(x, 0, 0),
-                  scale=computed(lambda: 1.5 if grown() else 1),
+                  scale=computed(lambda: 1.5 if active() else 1),
                   material=material(computed(lambda: "hotpink" if hovered() else "orange")),
-                  on_click=lambda: grown.set(not grown()),
+                  on_click=lambda: active.set(not active()),
                   on_pointer_enter=lambda: hovered.set(True),
                   on_pointer_leave=lambda: hovered.set(False))
 
@@ -195,7 +195,7 @@ def page(space, marks, moved, clicked):
         grid(
             box(row(text("The component, as it is written", classes="heading"), text("cube(x)", classes="call"), classes="apart"),
                 text(*written(cube), classes="code"), gap=10, classes="eight band"),
-            box(step("Called twice, two cubes", "Its body runs once for each, so each has a hovered and a grown of its own."),
+            box(step("Called twice, two cubes", "Its body runs once for each, so each has a hovered and an active of its own."),
                 step("A handler writes a signal", "It takes the event, or nothing where it asks for nothing."),
                 step("What follows the signal is drawn again", "The colour and the scale of that one cube, and nothing else."),
                 step("A function of the frame turns it", "It is called in every one. A handler is called when something happens."),

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
 
 from .elements import handlers, selector
 from .elements.element import Element
-from .events import KeyEvent, PointerEvent, WheelEvent
+from .events import KeyboardEvent, PointerEvent, WheelEvent
 from .signals import owner as owners
 from .signals import rows
 
@@ -313,7 +313,7 @@ class Delivery:
         if not handlers.heard(self._owner.work, word):
             return
         for thing in [thing for thing in self._every() if (thing._hears or {}).get(word) is not None]:
-            self._call(word, thing, KeyEvent(type=report.word, current_target=thing, key=report.key, **_modifiers(report)))
+            self._call(word, thing, KeyboardEvent(type=report.word, current_target=thing, key=report.key, **_modifiers(report)))
 
     def _come_and_go(self, hits: list[_Hit], report: _Report) -> None:
         """Tells what the pointer left, and then what it came over, each time the nearest first and from the inside out.

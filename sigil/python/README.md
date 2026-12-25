@@ -567,7 +567,7 @@ def page() -> Element:
   the second; `pressed`, whether one is held; `movement_x` and `movement_y`, how
   far a move went; and `shift_key`, `ctrl_key`, `alt_key` and `meta_key`. A
   `WheelEvent` has `delta_x` and `delta_y` too, in pixels, more than 0 to the right
-  and down. A `KeyEvent` has `key`, as `frame.keys` names it.
+  and down. A `KeyboardEvent` has `key`, as `frame.keys` names it.
 - **A click is of what was under both the press and the release.** Pressed on one
   button and let go on the next, neither is clicked, and the row that holds them is.
 - **Coming and leaving are told to each thing by itself**, once: `on_pointer_enter`

@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-__all__ = ["KeyEvent", "PointerEvent", "WheelEvent"]
+__all__ = ["KeyboardEvent", "PointerEvent", "WheelEvent"]
 
 
 class _Sent(Protocol):
@@ -137,7 +137,7 @@ class WheelEvent(PointerEvent):
 
 
 @dataclass(slots=True, eq=False, kw_only=True)
-class KeyEvent(_Event):
+class KeyboardEvent(_Event):
     """A key that went down or came up. Nothing has the keyboard to itself, so every thing that listens hears every key."""
 
     #: The key, as :class:`sigil.keys.Keys` names it: ``"a"``, ``"Enter"``, ``"ArrowLeft"``.
