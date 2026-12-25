@@ -1,100 +1,276 @@
 """Routes between two anchors: one pair of boxes, and six ways to run a wire between them.
 
-The boxes stand at the same two places in every well, so the route is all
-that differs. The first row crosses the gap straight, by a run down the
-middle and by an arc; the second turns once, its corner rounded or cut at
-45 degrees, and last follows a run of stops along a leg at 45 degrees.
-Every wire runs from the middle of one box to the middle of the other,
-over both. Nothing moves.
+The boxes stand at the same two places in every field, so the route is all
+that differs. The large field lays the six over one another on the units
+they are given in, and beside it stands how long each is and how many
+times the chord that is. The first row then takes them one by one: straight,
+by a run down the middle and by an arc. The second turns once, its corner
+rounded or cut at 45 degrees, and last follows a run of stops along a leg
+at 45 degrees. In red is the setting a route is there for, drawn to its
+measure, and under each stand three others of the same. Every wire runs
+from the middle of one box to the middle of the other, over both. Nothing
+moves.
 
 EDIT THESE FIRST
   SOURCE, TARGET — the middles of the two boxes, as rectangles of no size.
-  RADIUS — the corner radius the rounded routes take.
-  CHAMFER — how much of each run the cut corner takes.
+  GAP — how far from those middles a wire begins and ends.
   BEND — how far the arc is bowed, as a share of its length.
+  RADIUS — the corner radius of the rounded turn.
+  CHAMFER — how much of each run the cut corner takes.
 """
 
-from sigil import kit, route, sketch
-from sigil.elements import Tree, rule
+from math import dist
+from typing import NamedTuple
+
+from sigil import Path, kit, route, sketch
+from sigil.elements import Tree, box, rule, text
 
 SOURCE, TARGET = (49, 40, 0, 0), (279, 150, 0, 0)
 GAP = 4
+BEND = -0.26
 RADIUS = 12
 CHAMFER = 14
-BEND = 0.26
 
-PALETTE = kit.PALETTE
-STYLESHEET = [
-    kit.STYLESHEET,
-    rule(":root", line_height=1.2),
-    rule(".title", font_weight=400),
-    rule(".subtitle", font_size=12),
-    rule(".header", margin_bottom=13, padding_bottom=12, border_bottom_width=1, border_color=PALETTE.rule),
-    rule(".footer", margin_top=0, padding_top=12, border_top_width=1, border_color=PALETTE.rule),
-    rule(".content", gap=22),
-    rule(".heading", font_size=11.5, font_weight=400, font_family=kit.MONO, letter_spacing=1.4),
-    rule(".comparison", gap=18),
-    rule(".well", border_radius=0),
-]
+HALF_WIDTH, HALF_HEIGHT = 33, 14  # of a box
+WIDE, TOP = 328, 6  # the units a field is across, and the first it shows from above
+LARGE = 900 / WIDE  # px to a unit in the large field, which is eight columns wide
+
+INK, RED, GREY, HAIR, PAPER = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.sky, kit.PALETTE.rule, kit.PALETTE.background
+(LEFT, HIGH, *_), (RIGHT, LOW, *_) = SOURCE, TARGET
+CENTER = (LEFT + RIGHT) / 2, (HIGH + LOW) / 2
 
 
-def bent():
-    """Down first and then across, the corner cut."""
-    (x0, y0, *_), (x1, y1, *_) = SOURCE, TARGET
-    return route.through([(x0, y0 + GAP), (x0, y1 - CHAMFER), (x0 + CHAMFER, y1), (x1 - GAP, y1)])
+def bent(chamfer):
+    """The points of a run down first and then across, the corner cut."""
+    return [(LEFT, HIGH + GAP), (LEFT, LOW - chamfer), (LEFT + chamfer, LOW), (RIGHT - GAP, LOW)]
 
 
-def threaded():
-    """Through two stops, each a gap in from the middle of its box."""
+def threaded(*between):
+    """Two stops, each a gap in from the middle of its box, and any others between them."""
     left, top, width, height = route.wire(SOURCE, TARGET, kind="straight", gap=GAP).bounds()
-    return route.through([(left, top), (left + width, top + height)], kind="octilinear", corner_radius=8)
+    return [(left, top), *between, (left + width, top + height)]
 
 
+def octilinear(stops):
+    """A run through some stops at 45 degrees and straight on."""
+    return route.through(stops, kind="octilinear", corner_radius=8)
+
+
+class Way(NamedTuple):
+    """One route: its name, the call that makes it with the words that matter there, and what is drawn beside it."""
+
+    label: str
+    caption: str
+    line: Path
+    code: str
+    marked: str
+    #: The lines of its measure, and its numbers, each with where it stands and how it is ranged there.
+    measure: tuple[list[Path], list[tuple]]
+    #: Three others: the setting that differs, the line it makes, and the stops it has more.
+    others: list[tuple]
+
+
+def said(settings):
+    """Settings as they are written in a call."""
+    return ", ".join(f'{name}="{value}"' if isinstance(value, str) else f"{name}={value}" for name, value in settings.items())
+
+
+def wired(label, caption, marked, measure, others, **settings):
+    """A way made by one call of route.wire, and others that differ from it by a setting."""
+    return Way(label, caption, route.wire(SOURCE, TARGET, **settings), f"route.wire(source, target, {said(settings)})", marked,
+               measure, [(said(other), route.wire(SOURCE, TARGET, **{**settings, **other}), ()) for other in others])
+
+
+def from_the_middle():
+    """The square a wire begins outside of, round the middle of each box."""
+    return ([Path.rect(x - GAP, y - GAP, 2 * GAP, 2 * GAP) for x, y, *_ in (SOURCE, TARGET)]
+            + [Path.line(LEFT, HIGH + GAP, LEFT, HIGH + 24), Path.line(RIGHT, LOW - GAP, RIGHT, LOW - 24)],
+            [(f"{GAP}", LEFT, HIGH + 32, "center"), (f"{GAP}", RIGHT, LOW - 32, "center")])
+
+
+def halves():
+    """How far it runs across before its turn and after."""
+    turn, y = CENTER
+    lines, words = [], []
+    for start, end in ((LEFT + GAP, turn), (turn, RIGHT - GAP)):
+        lines += [Path.line(start, y, end, y), Path.line(start, y - 4, start, y + 4), Path.line(end, y - 4, end, y + 4)]
+        words.append((f"{end - start:g}", (start + end) / 2, y - 8, "center"))
+    return lines, words
+
+
+def bow():
+    """The chord, and how far from its middle the arc passes."""
+    x, y = CENTER
+    far = x + BEND * (LOW - HIGH), y - BEND * (RIGHT - LEFT)
+    return [Path.line(LEFT, HIGH, RIGHT, LOW), Path.line(x, y, *far)], [(f"{dist(CENTER, far):.0f}", x - 2, y + 28, "left")]
+
+
+def round_corner():
+    """The circle the turn is a part of, and its radius."""
+    x, y, reach = RIGHT - RADIUS, HIGH + RADIUS, RADIUS * 0.5 ** 0.5
+    return [Path.circle(x, y, RADIUS), Path.line(x, y, x + reach, y - reach)], [(f"{RADIUS}", x - RADIUS - 6, y + 4, "right")]
+
+
+def cut_corner():
+    """What the cut takes of each run."""
+    return [Path.polygon([(LEFT, LOW - CHAMFER), (LEFT, LOW), (LEFT + CHAMFER, LOW)], closed=False)], [
+        (f"{CHAMFER}", LEFT - 6, LOW - CHAMFER / 2, "right"), (f"{CHAMFER}", LEFT + CHAMFER / 2, LOW + 10, "center")]
+
+
+def level_leg(line):
+    """As far across as down, until it is level with the next stop."""
+    left, top, _, height = line.bounds()
+    return [Path.polygon([(left, top), (left + height, top), (left + height, top + height)], closed=False)], [
+        (f"{height:.0f}", left + height / 2 + 12, top - 8, "center"), (f"{height:.0f}", left + height + 6, top + height / 2, "left")]
+
+
+THIRD, FOURTH = (CENTER[0], HIGH + 20), (RIGHT - 40, LOW - 20)
 CROSSINGS = [
-    ("DIRECT", f'kind="straight" · gap={GAP}', "A direct chord joins the same two endpoint rectangles.",
-     route.wire(SOURCE, TARGET, kind="straight", gap=GAP)),
-    ("ORTHOGONAL", "route.wire(source, target)", "Split the horizontal distance with a vertical run in the middle.",
-     route.wire(SOURCE, TARGET, gap=GAP)),
-    ("CURVED", f'kind="arc" · bend={-BEND}', "Bow the chord by 26 per cent of its own length.",
-     route.wire(SOURCE, TARGET, kind="arc", bend=-BEND, gap=GAP)),
+    wired("Direct", f"A chord from middle to middle, cut by a gap of {GAP} units round each.", "gap",
+          from_the_middle(), [{"gap": 0}, {"gap": 33}, {"gap": 60}], kind="straight", gap=GAP),
+    wired("Orthogonal", f"The {RIGHT - LEFT - 2 * GAP} units across are split in half by a vertical run.", '"elbow"',
+          halves(), [{"source_side": "bottom"}, {"source_side": "left"}, {"target_side": "right"}], kind="elbow", gap=GAP),
+    wired("Curved", f"Bowed by {abs(BEND):.0%} of the {dist((LEFT, HIGH), (RIGHT, LOW)):.0f} units from middle to middle.", "bend",
+          bow(), [{"bend": -0.1}, {"bend": 0.1}, {"bend": 0.26}], kind="arc", bend=BEND, gap=GAP),
 ]
 TURNS = [
-    ("ROUND AN L", f"corner_radius={RADIUS}", "Travel horizontally first; round the corner at the target column.",
-     route.wire(SOURCE, TARGET, source_side="right", target_side="top", corner_radius=RADIUS, gap=GAP)),
-    ("CHAMFER AN L", "route.through(points)", "Travel vertically first; cut the corner at 45°.", bent()),
-    ("FOLLOW AN ANCHOR RUN", 'kind="octilinear" · corner_radius=8',
-     "A run of stops is followed with a 45° leg and a straight remainder.", threaded()),
+    wired("Round an L", "Across first, and the corner rounded at the target's column.", "corner_radius",
+          round_corner(), [{"corner_radius": radius} for radius in (0, 40, 100)],
+          source_side="right", target_side="top", corner_radius=RADIUS, gap=GAP),
+    Way("Chamfer an L", f"Down first, and the corner cut at 45°, {CHAMFER} units off each run.", route.through(bent(CHAMFER)),
+        f"points = bent(chamfer={CHAMFER})\nroute.through(points)", "chamfer",
+        cut_corner(), [(f"chamfer={cut}", route.through(bent(cut)), ()) for cut in (0, 40, 100)]),
+    Way("Follow an anchor run", "A leg at 45° until it is level with the next stop, and straight on from there.",
+        octilinear(threaded()), f"stops = [{', '.join(f'({x:.0f}, {y:.0f})' for x, y in threaded())}]\n"
+        'route.through(stops, kind="octilinear", corner_radius=8)', '"octilinear"', level_leg(octilinear(threaded())),
+        [("target first", octilinear(threaded()[::-1]), ()), ("a third stop", octilinear(threaded(THIRD)), (THIRD,)),
+         ("and a fourth", octilinear(threaded(THIRD, FOURTH)), (THIRD, FOURTH))]),
 ]
+WAYS = [*CROSSINGS, *TURNS]
+CHORD = WAYS[0].line.length()
+TAGGED = (0.72, 0.4, 0.55, 0.75, 0.2, 0.3)  # how far along each its number stands, over the others
 
 
-def specimen(label, code, caption, line):
-    """The two boxes, and a wire over them."""
+def boxes(graphics, unit, named=False):
+    """Turns the graphics to the units of the wires, and draws the two boxes, by name where there is room."""
+    graphics.scale(unit)
+    graphics.translate(0, -TOP)
+    graphics.no_stroke()
+    graphics.text_style(font_family=kit.SANS, font_size=(10 if unit < 2 else 12) / unit)
+    for name, (x, y, *_), side in (("source", SOURCE, -1), ("target", TARGET, 1)):
+        graphics.fill(PAPER)
+        graphics.rect(x - HALF_WIDTH, y - HALF_HEIGHT, 2 * HALF_WIDTH, 2 * HALF_HEIGHT)
+        if named:
+            graphics.fill(INK)
+            graphics.text_align("left" if side < 0 else "right", "middle")
+            graphics.text(name, x + side * (HALF_WIDTH - 4 / unit), y + side * (HALF_HEIGHT - 8 / unit))
+    graphics.no_fill()
+
+
+def drawn(line, width, measure=((), ()), stops=(), named=False):
+    """The two boxes and a wire over them, with its measure in red."""
+    lines, words = measure
+
     def draw(graphics):
-        graphics.no_stroke()
-        graphics.fill("#2b2e36")
-        for x, y, *_ in (SOURCE, TARGET):
-            graphics.rect(x - 33, y - 14, 66, 28)
-        graphics.no_fill()
-        graphics.stroke(PALETTE.figure)
-        graphics.stroke_width(1.6)
+        unit = graphics.width / WIDE
+        boxes(graphics, unit, named)
+        graphics.stroke(INK)
+        graphics.stroke_width(width / unit)
         graphics.path(line)
+        graphics.stroke(RED)
+        graphics.stroke_width(1.5 / unit)
+        for each in lines:
+            graphics.path(each)
+        graphics.no_stroke()
+        graphics.fill(RED)
+        for x, y in stops:
+            graphics.circle(x, y, 3.5 / unit)
+        graphics.text_style(font_size=13 / unit, font_weight=700)
+        for number, x, y, side in words:
+            graphics.text_align(side, "middle")
+            graphics.text(number, x, y)
+    return draw
 
-    return kit.figure(kit.well(draw, height=226), label=label, code=code, caption=caption)
+
+def specimen(index, way):
+    """A way with its measure, the call that made it, and three others that differ from it by a setting."""
+    return box(
+        kit.figure(kit.well(drawn(way.line, 3, way.measure, named=True), height=230),
+                   kit.listing(way.code, marked=way.marked, classes="call"), index=index, label=way.label, caption=way.caption),
+        kit.comparison((kit.figure(kit.well(drawn(line, 2, stops=stops), height=70), code=setting)
+                        for setting, line, stops in way.others), gap=14),
+        gap=12, min_width=0)
 
 
-@sketch(size=(1100, 900))
+def together():
+    """The six over one another, on the units they are given in, the chord in red."""
+    def draw(graphics):
+        foot = TOP + graphics.height / LARGE
+        with graphics.state():
+            graphics.scale(LARGE)
+            graphics.translate(0, -TOP)
+            graphics.stroke_width(1 / LARGE)
+            for at in range(10, WIDE, 10):
+                graphics.stroke(GREY if at % 50 == 0 else HAIR)
+                graphics.line(at, TOP, at, foot)
+                if at < foot:
+                    graphics.line(0, at, WIDE, at)
+        boxes(graphics, LARGE, named=True)
+        for way in reversed(WAYS):
+            graphics.stroke(RED if way is WAYS[0] else INK)
+            graphics.stroke_width((6 if way is WAYS[0] else 3) / LARGE)
+            graphics.path(way.line)
+
+    def placed(x, y):
+        return {"position": "absolute", "left": x * LARGE, "top": (y - TOP) * LARGE}
+
+    return kit.well(
+        draw,
+        (text(f"{at}", classes="caption at", **placed(at, 172)) for at in range(50, WIDE, 50)),
+        (text(f"{at}", classes="caption at", **placed(6, at)) for at in range(50, 151, 50)),
+        (text(f"{index}", classes="index on", **placed(*way.line.point_at_length(share * way.line.length())[:2]))
+         for index, (way, share) in enumerate(zip(WAYS, TAGGED), 1)),
+        height=468, position="relative")
+
+
+def lengths():
+    """What each way is made of and how long it is, with a bar of that."""
+    longest = max(way.line.length() for way in WAYS)
+    rows = []
+    for index, way in enumerate(WAYS, 1):
+        length, made = way.line.length(), [name for name, _ in way.line.segments()]
+        bar = kit.meter(length / longest, bar=RED if index == 1 else INK, track=False)
+        rows.append((box(kit.tag(index, way.label), bar, gap=7), made.count("L"), len(made) - 1 - made.count("L"),
+                     f"{length:.0f}", f"{length / CHORD:.2f}"))
+    return kit.table(rows, heads=("All six", "straight", "curved", "units", "× chord"), marked=0)
+
+
+@sketch(size=(1440, 1636))
 class RoutersStraight:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
+        self.tree = Tree(*self.context.size, stylesheet=[
+            kit.STYLESHEET,
+            rule(".call", font_size=11, line_height=1.3, white_space="pre-wrap"),
+            rule(".at", translate_x="-50%", translate_y="-50%", background=kit.PALETTE.cell, padding=(0, 3)),
+            rule(".on", translate_x="-50%", translate_y="-50%"),
+        ])
 
     def draw(self):
         self.tree.render(kit.stage(
-            kit.section("01  A CONNECTOR BETWEEN TWO RECTANGLES", kit.comparison(specimen(*each) for each in CROSSINGS),
-                        note="Identical endpoints · three ways to cross the gap"),
-            kit.section("02  CONTROL THE TURN", kit.comparison(specimen(*each) for each in TURNS),
-                        note="A corner belongs to the route, not the node"),
+            kit.columns(
+                kit.section("Six wires, one pair of boxes", together(), note="On the units they are given in, the chord in red.",
+                            code=f"source, target = {SOURCE}, {TARGET}"),
+                kit.section("How long the chord is", kit.numeral(
+                                f"{CHORD:.0f}", "units", font_size=196,
+                                caption="the shortest of the six, by which the others are measured"),
+                            lengths(), code="line.length()"),
+                spans=(8, 4)),
+            kit.section("A connector between two rectangles", kit.comparison(specimen(*each) for each in enumerate(CROSSINGS, 1)),
+                        note="Identical endpoints, three ways to cross the gap."),
+            kit.section("Control the turn", kit.comparison(specimen(*each) for each in enumerate(TURNS, 4)),
+                        note="A corner belongs to the route, not the node."),
             title="Routes between two anchors",
-            subtitle="Hold the endpoints still and change the path between them.",
+            subtitle="Hold the endpoints still and change the path between them. In red, what each route goes by.",
             footer="A wire between two nodes consumes their two endpoint rectangles. "
                    "A wire along a run consumes every stop in it.",
         ))
