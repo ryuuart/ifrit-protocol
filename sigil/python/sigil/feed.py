@@ -348,8 +348,8 @@ class _Heard:
     live values. They are written once in a frame, however much arrived.
     """
 
-    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error", "_latest", "_is_warned",
-                 "_is_warned_of_loss")
+    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error",
+                 "_latest", "_is_warned", "_is_warned_of_loss")
 
     def __init__(self, feed: Feed, address: str | Source, owner: owners.Owner) -> None:
         self.feed, self.address, self.owner, self.site = feed, address, owner, owners.nearest()
@@ -737,7 +737,8 @@ class Feed:
         of that which is awaited, since a port is held once.
         """
         if before is None:
-            for each in self._heard.owner.work.feeds if self._heard is not None and isinstance(self._line, _Datagrams) else ():
+            holds_a_port = self._heard is not None and isinstance(self._line, _Datagrams)
+            for each in self._heard.owner.work.feeds if holds_a_port else ():
                 line = each.feed._line.line if isinstance(each.feed._line, _Awaited) else each.feed._line
                 if isinstance(line, _Datagrams) and line.has_port_of(self._line):
                     self._listen_by(_Awaited(each.feed, line, True))
