@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, ParamSpec, Sequence, 
 
 from sigil import _instances as many
 from sigil import _native, solids
-from sigil._checked import Vector, _vector
+from sigil._checked import Vector, _vector, number
 from sigil._mesh import Mesh
 from sigil._native import Path
 from sigil._numpy import numpy as np
 from sigil.color import Color
 from sigil.elements import following
-from sigil.signals import Readable, computed
+from sigil.signals import Computed, Readable, computed
 from sigil.signals import owner as owners
 from .materials import Material, MaterialThing, _is_drawing
 from .thing import Amount, Numbers, SceneThing, Triple, Vector3, gathered, is_following
@@ -135,6 +135,13 @@ class _Placing(SceneThing):
         # A rotation written as a quaternion is held as one, and read as the three turns that come to it.
         return _three_turns(value) if name == "rotation" and value.__class__ is tuple and len(value) == 4 else value
 
+    def _taken(self, name: str, value: Any) -> Any:
+        if name == "rotation" and isinstance(value, (tuple, list)) and len(value) == 4 and is_following(value):
+            four = tuple(part if part.__class__ in following.FOLLOWED else number("quaternion", part) for part in value)
+            # The four are one turn, so what follows any of them is followed for all of it.
+            return Computed(lambda: _bound(four))
+        return super()._taken(name, value)
+
     @property
     def quaternion(self) -> Quaternion:
         """How it is turned as four numbers. Assigned them, it is turned so whatever ``rotation`` said, and the other way round."""
@@ -142,7 +149,7 @@ class _Placing(SceneThing):
         return turned if len(turned) == 4 else quaternion(*turned)
 
     @quaternion.setter
-    def quaternion(self, value: Sequence[float] | Readable[Any]) -> None:
+    def quaternion(self, value: Sequence[Amount] | Readable[Any]) -> None:
         if value.__class__ not in following.FOLLOWED and len(tuple(value)) != 4:  # type: ignore[arg-type]
             raise TypeError(f"'quaternion' of {self!r} is four numbers, as quaternion(...) makes them, not {value!r}")
         self._assign("rotation", value)

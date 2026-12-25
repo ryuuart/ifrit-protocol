@@ -314,6 +314,30 @@ def test_a_part_of_a_place_that_follows_a_signal_leaves_the_others_as_they_were_
     assert alike(drawn(session), afresh(cuboid(1, 1, 1, rotation=(1.0, 1.4, 0.1)), directional_light()))
 
 
+def test_one_of_the_four_numbers_of_a_quaternion_follows_a_signal(needs_device):
+    turned, made = signal(1.0), {}
+
+    def page():
+        made["body"] = cuboid(1, 1, 1)
+        made["body"].quaternion = (0, turned, 0, 1)
+        made["other"] = cuboid(1, 1, 1, position=(1, 1, 0), rotation=(turned, 0, 0, 1))
+        with pytest.raises(TypeError, match=r"'rotation' of cuboid\(\) is three numbers, or the four of a quaternion"):
+            made["body"].rotation = (0, turned)
+        with pytest.raises(TypeError, match=r"'quaternion' takes a number, not 'far'"):
+            made["body"].quaternion = (0, turned, "far", 1)
+        return scene(made["body"], made["other"], directional_light())
+
+    session = standing(page)
+    for now in (1.0, 0.4):
+        turned.set(now)
+        assert alike(drawn(session), afresh(cuboid(1, 1, 1, rotation=(0, now, 0, 1)), cuboid(
+            1, 1, 1, position=(1, 1, 0), rotation=(now, 0, 0, 1)), directional_light()))
+    assert made["body"].quaternion == (0, 0.4, 0, 1)
+    with pytest.warns(UserWarning, match="'rotation' of .* followed a signal"):
+        made["body"].rotation.x = 0.1
+    assert made["body"].rotation.x == 0.1
+
+
 def test_a_signal_goes_wherever_a_plain_value_does(needs_device):
     amount, shade = signal(1.0), signal("#c33")
 

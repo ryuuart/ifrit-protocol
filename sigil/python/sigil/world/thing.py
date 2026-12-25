@@ -309,7 +309,8 @@ class SceneThing:
         if isinstance(value, (list, tuple)) and is_following(value):
             if name in self._triples:
                 if len(value) != 3:
-                    raise TypeError(f"'{name}' of {self!r} is three numbers, not {value!r}")
+                    four = ", or the four of a quaternion" if name == "rotation" else ""
+                    raise TypeError(f"'{name}' of {self!r} is three numbers{four}, not {value!r}")
                 return tuple(part if part.__class__ in following.FOLLOWED else number(f"{name}.{axis}", part)
                              for axis, part in zip(_AXES, value))
             return tuple(value)

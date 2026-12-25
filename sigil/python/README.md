@@ -4112,7 +4112,8 @@ def turning():
 - **A signal or a computed goes wherever a value does**, `sphere(size)`,
   `lamp.intensity = computed(...)`, and for one part of a place:
   `body.rotation.y = angle` leaves x and z as they are written, and each of them is
-  still assigned. A plain value assigned over what is followed ends that, with
+  still assigned. The four of `body.quaternion = (0, 0, turned, 1)` are one turn,
+  followed together. A plain value assigned over what is followed ends that, with
   one warning. A shape made from what changes is made anew each time that does; to
   make one larger, its `scale` is the cheaper word.
 - **A material given to several bodies is shared**, so one assignment is on all of
