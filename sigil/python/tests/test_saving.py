@@ -570,6 +570,28 @@ def test_rows_of_equal_items_each_go_on_with_what_the_one_in_their_place_had(tmp
     assert page.log == [("b", 2), ("a", 3), ("a", 4)] and page.reports == []
 
 
+def test_the_place_of_a_row_after_a_save_is_that_in_the_list_there_is_then(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            names = signal(["a", "b"])
+
+            def row(name, place):
+                turns = 0
+                @use_frame
+                def turn(frame):
+                    nonlocal turns
+                    turns += 1
+                    note((name, place(), turns))
+                return box(width=5, height=2)
+            return box(each(names, row))
+    """).step()
+    assert page.log == [("a", 0, 1), ("b", 1, 1), ("a", 0, 2), ("b", 1, 2)]
+    page.save(('signal(["a", "b"])', 'signal(["x", "b", "a"])'))
+    page.step()
+    assert page.log == [("x", 0, 1), ("b", 1, 3), ("a", 2, 3)] and page.reports == []
+
+
 def test_what_begins_anew_in_one_component_leaves_the_others_as_they_were(tmp_path):
     page = Saved(tmp_path, TRACKS).step(3)
     page.log

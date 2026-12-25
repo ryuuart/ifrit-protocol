@@ -105,6 +105,27 @@ def test_two_equal_items_are_two_rows_each_of_which_stays_the_one_it_was():
     assert values(rows) == ["<1>", "<True>", "<1.0>"]
 
 
+def test_a_component_that_takes_two_is_handed_its_place_and_only_the_rows_that_moved_are_told_of_another():
+    items, ran = signal([*"abc"]), []
+
+    def placed(name, place):
+        return computed(lambda: ran.append(name) or f"{name}{place()}")
+
+    rows = each(items, placed)
+    shown = [row()() for row in rows()]
+    assert shown == ["a0", "b1", "c2"] == [row()() for row in rows()] and ran == [*"abc"]
+    held, ran[:] = rows()[2], []
+    items.set([*"bac"])
+    assert [row()() for row in rows()] == ["b0", "a1", "c2"] and sorted(ran) == ["a", "b"]
+    items.set(["b", ["c"]])
+    with pytest.raises(TypeError):
+        rows()
+    assert held()() == "c2"
+    items.set([*"b"])
+    assert [row()() for row in rows()] == ["b0"] and held()() == "c2"
+    assert [row()() for row in each("xy".split() + ["z"], placed)()] == ["xy0", "z1"]
+
+
 def row(name):
     return name
 

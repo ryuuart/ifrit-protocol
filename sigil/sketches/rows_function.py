@@ -2,9 +2,10 @@
 
 What is on duty is a signal that holds names, and another list every
 second. A name that is new has its row made. One that is gone has its row
-step aside and fade, and while it does its mark stands still. Altair is back
-before it has faded and goes on with the turns it had; Vega comes back later,
-to a row that begins at none. A change of order disturbs neither.
+step aside and fade from the place it had, and while it does its mark stands
+still. Altair is back before it has faded and goes on with the turns it had;
+Vega comes back later, to a row that begins at none. A change of order
+disturbs neither: a row is told its new place, and slides there.
 
 EDIT THESE FIRST
   WATCHES — who is on duty in each second.
@@ -13,7 +14,7 @@ EDIT THESE FIRST
 
 from sigil import Frame, sketch, use_frame
 from sigil.elements import Element, box, row, rule, text, var
-from sigil.signals import computed, each, signal
+from sigil.signals import Readable, computed, each, signal
 
 HEIGHT = 48
 
@@ -53,7 +54,7 @@ def rows_function() -> Element:
     def relieve(frame: Frame):
         names.set(WATCHES[int(frame.time) % len(WATCHES)])
 
-    def star(name: str) -> Element:
+    def star(name: str, place: Readable[int]) -> Element:
         colour, speed = STARS[name]
         mark, turns = box(classes="mark", background=colour), signal(0.0)
 
@@ -64,7 +65,7 @@ def rows_function() -> Element:
 
         return row(
             mark, text(name), text(computed(lambda: f"{turns():.2f} turns"), classes="turns"),
-            classes="star", translate_y=computed(lambda: HEIGHT * names().index(name)),
+            classes="star", translate_y=computed(lambda: HEIGHT * place()),
         )
 
     return box(

@@ -281,6 +281,22 @@ def track(name: str) -> Element:
 
 
 assert_type(each(names, track), Computed[list[Computed[Any]]])
+each(names, lambda name, place: text(name.upper(), computed(lambda: place() + 1)))
+each(names, lambda name, place: text(place.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each(names, lambda name, place, more: text(name))  # pyright: ignore[reportArgumentType]
+
+
+def numbered(name: str, place: Readable[int], height: float = 20) -> Element:
+    return text(name, translate_y=computed(lambda: height * place()))
+
+
+def scaled(name: str, height: float = 20) -> Element:
+    return text(name, height=height)
+
+
+each(names, numbered)
+each(names, scaled)
+each(names, each)  # pyright: ignore[reportArgumentType]
 assert_type(when(louder, lambda: text("Loud")), Computed[Computed[Any] | None])
 box(each(names, lambda name: text(name.upper())), each({"Red": 1}.items(), lambda item: text(item[0].upper(), item[1] + 1)))
 each(computed(lambda: range(3)), lambda index: box(width=index * 2))

@@ -75,15 +75,18 @@ def called(component: object) -> str:
 class Row:
     """One row: the ``key`` it is of, the ``owner`` of what its body made, and ``child``, a computed of what that answered.
 
-    ``component`` is the function its body is, as the author gave it.
+    ``component`` is the function its body is, as the author gave it, and
+    ``place`` what holds the row's place in the list for a component that is
+    given it, else ``None``.
 
     ``leaving`` says that its key is no longer listed.
     """
 
-    __slots__ = ("rows", "key", "owner", "component", "child", "leaving")
+    __slots__ = ("rows", "key", "owner", "component", "place", "child", "leaving")
 
-    def __init__(self, rows: Rows, key: Hashable, made: Made, component: Callable[[], object]) -> None:
-        self.rows, self.key, self.component, self.leaving = rows, key, made.component, False
+    def __init__(self, rows: Rows, key: Hashable, made: Made, component: Callable[[], object],
+                 place: Signal[int] | None = None) -> None:
+        self.rows, self.key, self.component, self.place, self.leaving = rows, key, made.component, place, False
         self.owner = owners.Owner(called(made.component), rows.owner.time, rows.owner, self)
         try:
             answered = self.owner.run(component)
@@ -112,15 +115,16 @@ class Rows:
     ``known`` answers, for what ``made`` was given, the keys listed now, in
     order, and what is wrong with the list, or ``None``; where the keys
     cannot be told it raises. It is run as the function of a computed is.
-    ``row`` answers, for a key, what its row says of itself and the component
-    to run for it. ``components`` are those there are, as the author gave
+    ``row`` answers, for a key and its place in the list, what its row says
+    of itself, the component to run for it and, where that is given its
+    place, the signal that holds it. ``components`` are those there are, as the author gave
     them, and ``site`` the calls that led to the list.
     """
 
     __slots__ = ("made", "owner", "components", "site", "_known", "_row", "_watcher", "_listed", "_left", "_children", "_stays", "__weakref__")
 
     def __init__(self, made: Made, known: Callable[[Any], Known],
-                 row: Callable[[Any], tuple[Made, Callable[[], object]]],
+                 row: Callable[[Any, int], tuple[Made, Callable[[], object], Signal[int] | None]],
                  components: tuple[Callable[..., object], ...]) -> None:
         owner = owners._owner
         assert owner is not None, "rows are made in the body of a component"
@@ -162,7 +166,8 @@ class Rows:
         """Has those rows rest whose key is gone, and makes one for each key that has none.
 
         A key that has none takes the row of an equal one that is on its way
-        out, the first that left, where there is one.
+        out, the first that left, where there is one. Once all are there,
+        those that are at another place than they were are told so.
 
         Where something is wrong with the list, or a component raises, that is
         raised, and those whose key is gone rest and leave all the same,
@@ -189,7 +194,7 @@ class Rows:
                 raise _again(wrong)
             for place, key in enumerate(keys):
                 if rows[place] is None:
-                    rows[place] = row = Row(self, key, *self._row(key))
+                    rows[place] = row = Row(self, key, *self._row(key, place))
                     made.append(row)
         except BaseException as error:
             for row in reversed(made):
@@ -203,6 +208,9 @@ class Rows:
                 del leaving[row]
                 self._left.remove(row)
         self._show(listed)
+        for place, row in enumerate(listed):
+            if row.place is not None:
+                row.place.set(place)
 
     def _show(self, listed: list[Row]) -> None:
         """Has these rows be those there are, in this order."""

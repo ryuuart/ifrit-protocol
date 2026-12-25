@@ -28,13 +28,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Iterator, Reversible
 from functools import partial
+from inspect import Parameter, signature
 from typing import Any, TypeVar
 from weakref import WeakKeyDictionary
 
 from . import owner as owners
 from .pairing import paired
 from .rows import Made, Rows
-from .values import Computed, Readable, _brief
+from .values import Computed, Readable, Signal, _brief
 
 __all__ = ["each", "when"]
 
@@ -51,9 +52,8 @@ def _computed(function: Callable[[], Any], made: Made) -> Computed[Any]:
 
 
 def each(
-    # What has an order: of the collections a set alone cannot be gone through backwards.
     items: Readable[Reversible[Item] | None] | Reversible[Item] | None,
-    component: Callable[[Item], object],
+    component: Callable[[Item], object] | Callable[[Item, Readable[int]], object],
     fallback: Callable[[], object] | None = None,
 ) -> Computed[list[Computed[Any]]]:
     """``component(item)`` for every item of a collection, as a computed of a list of rows, or what ``fallback()`` answers where there is none.
@@ -73,6 +73,17 @@ def each(
 
     It runs each time the list comes to be empty, and at the start where it
     is, and goes as the first row comes, as a row does whose item is gone.
+
+    A component that has to be given two arguments is given the item's place
+    in the list as the second, from 0, as a live value. A row that moves
+    is told of its new place and is not made anew, and one on its way out
+    keeps the one it had::
+
+        def track(name, place):
+            return text(computed(lambda: f"{place() + 1}. {name}"))
+
+    An argument with a default is not counted, so ``def track(name,
+    height=20)`` is given the name alone.
 
     An item is known by itself, and what cannot be hashed is refused. Two
     that are equal are two rows, ``each([*"hello"], letter)`` five of them:
@@ -112,20 +123,26 @@ def each(
     _check_component("each", component, "one item")
     if fallback is not None:
         _check_component("each", fallback, "nothing", " for its fallback=")
+    is_placed = _asks_for_two(component)
     made = Made("each", items, component)
 
     def known(given: object) -> tuple[tuple[Any, ...], Exception | None]:
         listed, wrong = _known(given)
         return ((_EMPTY,), None) if fallback is not None and not listed and wrong is None else (listed, wrong)
 
-    def row(item: Any) -> tuple[Made, Callable[[], object]]:
+    def row(item: Any, place: Readable[int] | None) -> tuple[Made, Callable[[], object]]:
         if item is _EMPTY:
             assert fallback is not None, "a list with no fallback has the items that are in it and no other"
             return Made("each", items, fallback, (None,), fallback=True), fallback
-        return made._replace(row=(item,)), partial(component, item)
+        return made._replace(row=(item,)), partial(component, item) if place is None else partial(component, item, place)
+
+    def brought(item: Any, place: int) -> tuple[Made, Callable[[], object], Signal[int] | None]:
+        # A computed of it is given, which is read as it is and cannot be written.
+        held = Signal(place) if is_placed and item is not _EMPTY else None
+        return *row(item, None if held is None else Computed(held)), held
 
     if place is owners.BODY:
-        rows = Rows(made, known, row, (component,) if fallback is None else (component, fallback))
+        rows = Rows(made, known, brought, (component,) if fallback is None else (component, fallback))
         return _computed(lambda: [*rows.children()], made)
     # The items of the last run and their rows. Taken in one step, once all of the next is known.
     present: tuple[tuple[Any, ...], list[Computed[Any]]] = (), []
@@ -154,8 +171,12 @@ def each(
             elif returning.get(item):
                 found.append(returning[item].pop())
             else:
-                said, function = row(item)
-                found.append(_computed(function, said._replace(shown=set())))
+                standing = _Standing(places) if is_placed and item is not _EMPTY else None
+                said, function = row(item, None if standing is None else Computed(standing))
+                shows = _computed(function, said._replace(shown=set()))
+                if standing is not None:
+                    standing.row = shows
+                found.append(shows)
         staying = set(found)
         for shows in present[1]:
             if shows not in staying and shows._made.shown:
@@ -165,7 +186,30 @@ def each(
             before.pop(shows, None)
         return [*found]
 
-    return _computed(listed, made)
+    rows_now = _computed(listed, made)
+    if is_placed:
+        places = Computed(lambda: {shows: place for place, shows in enumerate(rows_now())})
+    return rows_now
+
+
+class _Standing:
+    """Answers the place of one ``row`` of a list that no body holds, and while it is not in the list the last it had."""
+
+    __slots__ = ("_places", "_last", "row")
+
+    def __init__(self, places: Computed[dict[Computed[Any], int]]) -> None:
+        self._places = places
+        self._last = 0
+        self.row: Computed[Any] | None = None
+
+    def __call__(self) -> int:
+        assert self.row is not None, "a row is known before its component runs"
+        try:
+            self._last = self._places().get(self.row, self._last)
+        except Exception:
+            # The list is refused, which is raised to whoever shows it, and its rows stand as they were.
+            pass
+        return self._last
 
 
 def when(condition: Readable[object], component: Callable[[], object],
@@ -207,7 +251,8 @@ def when(condition: Readable[object], component: Callable[[], object],
         sides[False] = Made("when", condition, fallback, (None,), fallback=True), fallback
     known = Computed(lambda: tuple(side for side in sides if side is bool(condition())))
     if place is owners.BODY:
-        rows = Rows(made, lambda _: (known(), None), sides.__getitem__, tuple(function for _, function in sides.values()))
+        rows = Rows(made, lambda _: (known(), None), lambda side, _: (*sides[side], None),
+                    tuple(function for _, function in sides.values()))
         return _computed(lambda: next(iter(rows.children()), None), made)
     present: tuple[bool, Computed[Any]] | None = None
 
@@ -264,6 +309,16 @@ def _check_items(items: object) -> None:
     else:
         wrong = "give a list, or a signal or a computed that holds one"
     raise TypeError(f"each takes a collection of items, not {_brief.repr(items)}: {wrong}")
+
+
+def _asks_for_two(component: Callable[..., object]) -> bool:
+    """Whether a component has to be given two arguments by position; not where nothing is known of what it takes."""
+    try:
+        parameters = signature(component).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return sum(each.default is Parameter.empty and each.kind in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+               for each in parameters) > 1
 
 
 def _check_component(function: str, component: object, given: str, where: str = "") -> None:

@@ -625,6 +625,15 @@ def watches():
   `on_cleanup` is called once it has gone. A list that is emptied before then has
   the same one back. `None` is an empty list, so a signal may hold it until a feed
   has answered.
+- **A row knows its place** where its component has to be given two arguments: the
+  second is the place of the item in the list, from 0, a live value to be read as any
+  other. With `def star(name, place)` a row follows the order by
+  `translate_y=computed(lambda: 40 * place())`. As the list is put in another order no
+  body runs, and only the rows that moved are told, once the new rows are there and
+  before the live values are worked out; a function under `@use_frame` that ran
+  earlier in that frame had the place of before. A row on its way out keeps the place it
+  had. An argument with a default is not counted: `def star(name, size=24)` is given
+  the name alone.
 - **What a row reads is there.** `flights()[number]` in a row of `each(flights,
   flight)` is never worked out for a number that is not in `flights` any more, and
   so it is with a list inside a row, one that comes back while it leaves too.
@@ -3644,7 +3653,8 @@ range, whose changes are followed, or such a collection itself. A dictionary giv
 its keys, and the signal that holds one is written another,
 `state.set({**state(), "Hat": 0.4})`. A signal that holds a view of one shows
 its dictionary as that is now, so of an alteration that keeps the length nothing is
-known. The component is handed the item as it is. While there is no item, the
+known. The component is handed the item as it is, and with a second argument that has
+no default its place in the list as a live value too, `def track(name, place)`. While there is no item, the
 `fallback=` is there, and `None` is a list with none. An iterator is refused, since
 it can be read only once, and so is a set, which has no order, and a text, which is
 one item: `[*word]` is a list of its letters.

@@ -8,7 +8,7 @@ import pytest
 
 from sigil import on_cleanup, use_frame, use_time
 from sigil.elements import box, canvas, column, text
-from sigil.signals import computed, each, signal, when
+from sigil.signals import Readable, computed, each, signal, when
 from sigil.testing import mount
 
 RED, BLACK = (255, 0, 0, 255), (0, 0, 0, 255)
@@ -507,6 +507,107 @@ def test_what_a_row_made_is_let_go_once_the_row_has_ended():
         mounted.advance(2)
         gc.collect()
         assert made["a"]() is None and made["b"]() is not None
+
+
+# -- the place of a row ----------------------------------------------------------------------
+
+
+def test_a_component_that_takes_two_is_handed_its_place_and_a_new_order_tells_only_the_rows_that_moved():
+    names, ran, told = signal([*"abcd"]), [], []
+
+    def placed(name, place):
+        ran.append((name, place.peek()))
+
+        def where():
+            told.append((name, place()))
+            return f"{name}{place()}"
+        return text(computed(where))
+
+    with listed(names, placed) as mounted:
+        page, = mounted.children()
+        assert ran == [("a", 0), ("b", 1), ("c", 2), ("d", 3)] and mounted.words(page) == "a0 b1 c2 d3"
+        told.clear()
+        names.set([*"acbd"])
+        mounted.advance()
+        assert sorted(told) == [("b", 2), ("c", 1)] and mounted.words(page) == "a0 c1 b2 d3" and len(ran) == 4
+        told.clear()
+        names.set([*"acbdx"])
+        mounted.advance()
+        assert told == [("x", 4)] == ran[4:]
+        names.set([*"cbdx"])
+        mounted.advance()
+        assert mounted.words(page) == "c0 b1 d2 x3" and len(ran) == 5
+
+
+def test_the_place_of_equal_items_is_that_of_each():
+    letters = signal([*"hello"])
+    with listed(letters, lambda name, place: text(name, computed(lambda: str(place())))) as mounted:
+        letters.set([*"helo"])
+        mounted.advance()
+        assert mounted.words(mounted.children()[0]) == "h0 e1 l2 o3"
+
+
+def test_a_row_on_its_way_out_keeps_the_place_it_had_and_is_told_another_as_it_comes_back():
+    names = signal([*"abc"])
+
+    def placed(name, place):
+        return box(key=name, height=4, translate_x=computed(lambda: 10 * place()), **LEAVING)
+
+    with listed(names, placed) as mounted:
+        gone = mounted.find(key="b")
+        names.set([*"xyc"])
+        mounted.advance(2)
+        assert gone in mounted.leaving() and gone.bounds[0] == 10
+        names.set([*"xycb"])
+        mounted.advance()
+        assert mounted.leaving() and gone not in mounted.leaving() and gone.bounds[0] == 30
+
+
+def test_a_place_is_read_as_any_live_value_is_and_is_not_written():
+    names, read = signal([*"ab"]), []
+
+    def placed(name, place):
+        assert isinstance(place, Readable) and not hasattr(place, "set")
+
+        @use_frame
+        def look(frame):
+            read.append((name, place()))
+        return text(name, " at ", place)
+
+    with listed(names, placed) as mounted:
+        page, = mounted.children()
+        assert mounted.words(page) == "a at 0 b at 1"
+        read.clear()
+        names.set([*"ba"])
+        mounted.advance()
+        # A frame function runs before the lists are brought up, and so has the place of before.
+        assert read == [("a", 0), ("b", 1)] and mounted.words(page) == "b at 0 a at 1"
+        read.clear()
+        mounted.advance()
+        assert read == [("a", 1), ("b", 0)]
+
+
+def test_a_component_with_a_default_second_argument_or_only_one_is_handed_the_item_alone():
+    class Track:
+        def __init__(self, name):
+            self.name = name
+
+        def shown(self, note):
+            return text(f"{note}{self.name}")
+
+    handed = []
+
+    def note(*given):
+        handed.append(given)
+        return box()
+
+    def page():
+        return column(each(["a"], lambda name, height=20: note(name, height)), each(["b"], note), each(["c"], Track("!").shown),
+                      each(["d"], lambda name, *, height=1: note(name, height)), each(["e"], lambda name, *rest: note(name, rest)),
+                      each([1], text), each([], lambda name, place: box(), fallback=lambda: note("none")))
+
+    with mount(page, **SMALL):
+        assert handed == [("a", 20), ("b",), ("d", 1), ("e", ()), ("none",)]
 
 
 # -- equal items ---------------------------------------------------------------------------
