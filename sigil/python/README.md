@@ -700,8 +700,10 @@ and may follow a signal. What is asked is no event: `elements_from_point` and
 
 What a handler writes is in the picture of that frame. It changes what is there
 and makes nothing, as what runs in every frame does; what comes and goes is shown by a
-condition or a list. One that raises keeps none of the others from being called, and what it
-raised says which word of which thing it was. What was pressed, clicked or typed before a save and
+condition or a list. One that raises keeps none of the others from being called, and the frame
+goes on: the functions under `@use_frame` are called and the picture comes, with what the handler
+wrote until then. What it raised is reported after that, once while it goes on, and says
+which word of which thing it was. What was pressed, clicked or typed before a save and
 was not handed on yet reaches nothing of the new version. Where the pointer is does: as
 the body is about to run again what the pointer is over is told that it is left, and in the new version
 that it is come over, where it still is.

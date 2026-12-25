@@ -397,11 +397,13 @@ class Live:
             if frame is None:
                 # The last frame stands, and where something in that stands in for a picture on its way, it is looked for.
                 self._dirty = self.drawn is not None and self.drawn._behind
+                self._tell()
                 return None
             self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
             raise
         except BaseException:
+            self._tell()
             took = self._took
             if took is not None:
                 self._put_back()
@@ -426,9 +428,18 @@ class Live:
         self.session._running = True
         if self.drawn._behind:
             self._dirty = True
-        if self.error is not None and not self._rejected and not self.error.startswith("reading"):
+        if not self._tell() and self.error is not None and not self._rejected and not self.error.startswith("reading"):
             self.error = None
         return self.drawn
+
+    def _tell(self) -> bool:
+        """Reports what handlers raised in this frame, which goes on and is shown all the same; says whether any did."""
+        try:
+            self.session._tell()
+        except Exception:
+            self._fail("calling a handler")
+            return True
+        return False
 
     def status(self) -> dict:
         width, height = self.session.settings.size

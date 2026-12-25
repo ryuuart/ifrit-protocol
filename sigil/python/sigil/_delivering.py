@@ -205,7 +205,7 @@ class Delivery:
         for over, path in self._over.items():
             if _stand(path):
                 self._tell("on_pointer_leave", over, None, self._last, _Way(self))
-        self._raise()
+        self.tell()
 
     def seen(self) -> None:
         """Notes that a picture is made, in which something may have moved under a pointer that rests."""
@@ -220,9 +220,8 @@ class Delivery:
     def hand_on(self) -> None:
         """Calls every handler that hears of what was reported since the last frame.
 
-        One that raises keeps none of the others from being called. What they
-        raised is raised at the end, each saying of which word and which thing
-        it is.
+        One that raises keeps none of the others from being called, nor the
+        frame from going on. What they raised is held for :meth:`tell`.
         """
         if not (self._reports or self._looks_again()) or self._context._described() is None:
             # Where nothing stands, as after something was refused, what was reported waits until something does.
@@ -233,10 +232,9 @@ class Delivery:
         if self._looks_again():
             self._bring_up()
             self._come_and_go(self._met(self._last), self._last)
-        self._raise()
 
-    def _raise(self) -> None:
-        """Raises what the handlers raised since this was last asked."""
+    def tell(self) -> None:
+        """Raises what handlers raised since this was last asked, each saying of which word and which thing it is."""
         problems, self._problems = self._problems, []
         owners.raise_all(problems, "several handlers raised")
 

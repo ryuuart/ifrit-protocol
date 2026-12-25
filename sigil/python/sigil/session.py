@@ -496,7 +496,8 @@ class Session:
 
         That is known of a sketch that is a function. One that is a class
         may draw anything, so it has a picture in every frame. With ``owed``
-        there is one whatever it shows.
+        there is one whatever it shows. What handlers raised is left for
+        :meth:`_tell`, so that the frame is shown all the same.
         """
         self.start()
         with self._at_work(), _files.Within(self.sketch.path):
@@ -523,7 +524,13 @@ class Session:
         self._turn(time)
         composed = self._compose(live, pixel_ratio, waits)
         self._settle()
+        self._tell()
         return composed
+
+    def _tell(self) -> None:
+        """Raises what handlers raised in this frame, which went on all the same."""
+        if (events := self._events()) is not None:
+            events.tell()
 
     def _settle(self) -> None:
         """Ends what has left the picture, now that this is as it is."""

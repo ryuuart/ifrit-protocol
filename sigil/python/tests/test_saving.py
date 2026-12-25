@@ -1466,6 +1466,30 @@ def test_a_version_put_back_has_the_pointer_over_what_it_was_over(tmp_path):
     assert page.step().log == [False]
 
 
+def test_a_handler_that_raises_is_reported_once_while_the_sketch_is_shown_going_on(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(40, 40), fps=10)
+        def page():
+            def fail():
+                raise ValueError("no such piece")
+
+            @use_frame
+            def look(frame):
+                note(frame.pointer.x)
+
+            return box(on_pointer_move=fail, background="#ff0000", rotate=use_time())
+        """)
+    page.log
+    for x in (3, 4, 5):
+        page.live.session.pointer(x, 5)
+        assert page.live.step(0.1) is not None and "no such piece" in page.live.error
+    report, = page.reports
+    assert report.startswith("calling a handler failed") and "on_pointer_move" in report
+    assert page.log == [3, 4, 5]
+    page.step()
+    assert page.live.error is None
+
+
 def click(page):
     for pressed in (True, False):
         page.live.session.pointer(5, 5, pressed)

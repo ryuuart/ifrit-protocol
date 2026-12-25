@@ -73,9 +73,8 @@ _CHARACTERS = 60
 class _Watched(Live):
     """A sketch run as a host runs one, with what the host would report of a failure kept for the test to raise."""
 
-    problem: BaseException | None = None
-
     def __init__(self, sketch: Sketch, target: str) -> None:
+        self.problems: list[BaseException] = []
         super().__init__(sketch=sketch, target=target, report=lambda message: None)
         assert self.session is not None
         # Between two frames no time passes on the wall, in which what is on its way could come by itself.
@@ -83,7 +82,9 @@ class _Watched(Live):
 
     def _fail(self, doing: str) -> None:
         super()._fail(doing)
-        self.problem = sys.exception()
+        problem = sys.exception()
+        assert problem is not None, "a failure is reported as its exception is handled"
+        self.problems.append(problem)
 
 
 class Mounted(Generic[Found]):
@@ -452,9 +453,11 @@ class Mounted(Generic[Found]):
     def _raise(self) -> None:
         """Raises what went wrong in the component since this was last asked."""
         live = self._running()
-        problem, live.problem = live.problem, None
-        if problem is not None:
-            raise problem
+        problems, live.problems = live.problems, []
+        if len(problems) == 1:
+            raise problems[0]
+        if problems:
+            raise BaseExceptionGroup("several things went wrong in one frame", problems)
 
     def _end(self) -> None:
         """Ends what was mounted, and lets go of what it held, such as an open video."""

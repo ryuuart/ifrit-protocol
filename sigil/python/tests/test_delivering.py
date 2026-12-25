@@ -161,6 +161,50 @@ def test_several_handlers_that_raise_are_all_told():
         assert [str(problem) for problem in raised.value.exceptions] == ["inner", "outer"]
 
 
+def test_a_handler_that_raises_at_every_move_keeps_no_frame_from_going_on():
+    called = []
+
+    def failing():
+        moves = signal(0)
+
+        @use_frame
+        def look(frame):
+            called.append(moves())
+
+        def fail():
+            moves.set(moves() + 1)
+            raise ValueError("no such piece")
+
+        return place(0, 0, 90, 90, text(moves), on_pointer_move=fail)
+
+    with showing(failing) as page:
+        called.clear()
+        for x in range(1, 11):
+            page.pointer(x, 20)
+            before = page.image()
+            with pytest.raises(ValueError, match="no such piece"):
+                page.advance()
+            assert page.words() == str(x) and page.image() is not before
+        assert called == [*range(1, 11)]
+        assert page.advance() == 0
+
+
+def test_a_frame_in_which_a_handler_and_a_function_of_the_frame_raise_tells_both():
+    def failing():
+        @use_frame
+        def look(frame):
+            if frame.pointer.inside:
+                raise LookupError("of the frame")
+
+        return place(0, 0, 90, 90, on_pointer_enter=lambda: int("of the handler"))
+
+    with showing(failing) as page:
+        page.pointer(20, 20)
+        with pytest.raises(ExceptionGroup) as raised:
+            page.advance()
+        assert [type(problem) for problem in raised.value.exceptions] == [ValueError, LookupError]
+
+
 def test_a_thing_made_in_a_handler_is_refused_with_where_it_is_made():
     with showing(lambda: place(0, 0, 50, 50, on_click=lambda: box())) as page:
         page.click(20, 20)
