@@ -480,8 +480,10 @@ class Delivery:
                     hits += found or [_Hit(path, None)]
                     holding.update(path)
         except Exception as problem:
-            # What cannot be asked, for something that a handler wrote, is raised with what the handlers did.
-            self._problems.append(problem)
+            # What cannot be asked, for something that a handler wrote, is raised with what the handlers did, and once
+            # though it is asked again for everything that happened.
+            if all(repr(problem) != repr(each) for each in self._problems):
+                self._problems.append(problem)
         return hits
 
     def _every(self) -> Iterator[Any]:

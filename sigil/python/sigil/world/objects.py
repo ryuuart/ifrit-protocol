@@ -182,7 +182,10 @@ class _Placing(SceneThing, Hears):
     def _passed_over(self) -> str | None:
         """What it says of whether the pointer passes over it now, if anything."""
         value = self._passed.peek() if self._passed.__class__ in following.FOLLOWED else self._passed
-        return None if value is None else style.read("pointer_events", value)
+        try:
+            return None if value is None else style.read("pointer_events", value)
+        except ValueError as problem:
+            raise ValueError(f"in {self!r}, {problem}") from None
 
     def _hear(self, name: str, function: Any) -> None:
         """Holds what is called from now on when something happens to it, or has nothing be, of which no scene is told."""

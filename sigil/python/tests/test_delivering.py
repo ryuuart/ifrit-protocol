@@ -939,6 +939,19 @@ def test_a_body_that_is_passed_over_as_its_group_or_its_scene_says_hears_nothing
         assert heard == ["near click", "far click"]
 
 
+def test_a_signal_that_has_a_body_say_a_third_word_is_told_once_with_the_body(heard):
+    passes = signal("none")
+    with showing(lambda: space(cuboid(1, 1, 1, pointer_events=passes, key="grain", **heard.by("grain", "on_click")))) as page:
+        passes.set("some")
+        page.click(100, 100)
+        with pytest.raises(ValueError, match=r"^in cuboid\(key='grain'\), 'pointer_events' takes 'auto', or 'none' .*not 'some'$"):
+            page.advance()
+        passes.set("auto")
+        page.click(100, 100)
+        page.advance()
+        assert heard == ["grain click"]
+
+
 def test_pointer_events_takes_the_two_words_there_are():
     def tried():
         for make in (lambda word: box(pointer_events=word), lambda word: cuboid(1, 1, 1, pointer_events=word)):
