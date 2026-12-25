@@ -162,6 +162,8 @@ class SceneThing:
     _given: dict[str, Any]
     #: What shows it, each of which is told of what is written.
     _shown: tuple[Shows, ...]
+    #: Which of those is its place in what holds it, if anything does. A scene may look through a camera it does not hold.
+    _place: Shows | None = None
     #: Whether the body gave it to something to hold.
     _held: bool
     #: What it holds itself, which only a group does.

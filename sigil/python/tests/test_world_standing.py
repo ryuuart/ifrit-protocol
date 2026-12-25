@@ -456,6 +456,29 @@ def test_a_scene_is_seen_through_the_camera_it_states_and_through_the_only_one_t
     assert alike(drawn(session), afresh(cuboid(1, 1, 1), camera((0, 0, 5))))
 
 
+@pytest.mark.parametrize("held", [None, False, True])
+def test_a_scene_looks_through_a_camera_that_stands_in_another(needs_device, held):
+    """The other names it too, holds it from the start, or comes to."""
+    comes = signal(held is not False)
+
+    def page():
+        page.seen = camera((0, 0, 9))
+        other = (scene(sphere(1), camera=page.seen) if held is None
+                 else scene(sphere(1), computed(lambda: page.seen if comes() else None)))
+        return box(scene(cuboid(1, 1, 1), directional_light(), camera=page.seen, height=SIZE, flex_shrink=0), other)
+
+    session = standing(page)
+    assert alike(drawn(session), afresh(cuboid(1, 1, 1), directional_light(), camera((0, 0, 9))))
+    comes.set(True)
+    session.frame()
+    page.seen.position.z = 4
+    assert alike(drawn(session), afresh(cuboid(1, 1, 1), directional_light(), camera((0, 0, 4))))
+    if held is not None:
+        comes.set(False)
+        page.seen.position.z = 6
+        assert alike(drawn(session), afresh(cuboid(1, 1, 1), directional_light(), camera((0, 0, 6))))
+
+
 def test_a_camera_worked_out_of_what_changes_goes_with_it(needs_device):
     time, high = signal(0.0), signal(2.0)
     around = standing(lambda: scene(cuboid(1, 1, 1), kit.orbit_camera(time)))

@@ -137,7 +137,11 @@ class _Reading:
 
 
 class _Standing(_Reading):
-    """One thing in the scene: its ``number`` there, once it has one, and what it holds."""
+    """One thing in the scene: its ``number`` there, once it has one, and what it holds.
+
+    It is the one place of the thing, but for the camera a scene states and
+    does not hold, which others may look through or hold too.
+    """
 
     __slots__ = ("number", "holds", "material", "changed", "lowered")
 
@@ -162,6 +166,8 @@ class _Standing(_Reading):
 
     def close(self) -> None:
         super().close()
+        if self.thing._place is self:
+            self.thing._place = None
         if self.holds is not None:
             self.holds.close()
         if self.material is not None:
@@ -396,7 +402,7 @@ class Stage:
     def _stand_aside(self) -> None:
         """Has the camera the scene states stand in it by itself, for as long as nothing in the scene holds it."""
         camera = self._camera
-        if camera is not None and any(each.thing is camera for each in self._every(self._root)):
+        if camera is not None and isinstance(camera._place, _Standing) and camera._place.stage is self:
             camera = None
         aside = self._aside
         if aside is not None and aside.thing is not camera:
@@ -424,15 +430,12 @@ class Stage:
         for thing in things:
             standing = holder.things.get(thing)
             if standing is None:
-                if self._aside is not None and self._aside.thing is thing:
-                    aside, self._aside = self._aside, None
-                    self._forget(aside)
-                if thing._shown:
+                if thing._place is not None:
                     self._problems.append(ValueError(
                         f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
                         "place, so call its component again for another"))
                     continue
-                standing = _Standing(self, thing, holder.depth)
+                standing = thing._place = _Standing(self, thing, holder.depth)
                 self._told[standing] = None
             held[thing] = standing
         if [*held] != [*holder.things]:
