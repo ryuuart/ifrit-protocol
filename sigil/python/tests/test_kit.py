@@ -1,6 +1,7 @@
 """The kit's pieces: what each says, how the one stylesheet styles them and how a rule or a keyword restyles one."""
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -117,6 +118,15 @@ def test_a_comparison_gives_every_figure_one_width_however_wide_what_it_holds_as
     tree = mounted(kit.comparison(kit.figure(box(width=400, height=10)), kit.figure("b"), kit.figure("c")))
     widths = [each.bounds[2] for each in every(tree.root, "figure")]
     assert widths == pytest.approx([(660 - 2 * 20) / 3] * 3, abs=1)
+
+
+def test_a_comparison_goes_on_in_further_rows_of_as_many_columns_as_it_is_told():
+    tree = mounted(kit.comparison((kit.figure(f"{index}", height=30) for index in range(5)), columns=3, gap=10))
+    placed = [each.bounds for each in every(tree.root, "figure")]
+    assert [(round(left), round(top)) for left, top, *_ in placed] == [(0, 0), (223, 0), (447, 0), (0, 40), (223, 40)]
+    for columns in (0, 2.5, True):
+        with pytest.raises(ValueError, match="'columns'"):
+            kit.comparison("a", columns=columns)
 
 
 def test_a_well_centres_an_element_and_gives_a_function_all_the_room_inside_its_padding():
@@ -372,9 +382,39 @@ def test_the_source_of_a_lambda_is_its_expression_as_it_is_written_on_one_line()
         1,
         second=2,
     )) == "written(1, second=2)"
-    for call in (written, len, eval("lambda: 1")):
+    for call in (len, eval("lambda: 1"), "written"):
         with pytest.raises(ValueError):
             kit.source(call)
+
+
+def test_the_source_of_a_function_with_a_name_is_its_lines_from_the_margin_without_what_documents_or_decorates_it():
+    class Held:
+        @staticmethod
+        def among(first,
+                  second=2):
+            """What is said of it.
+
+            At length.
+            """
+            # A comment is part of what is written.
+            if first:
+                return second
+
+        @lru_cache
+        def kept(self):
+            return "kept"
+
+    assert kit.source(Held.among) == """def among(first,
+          second=2):
+    # A comment is part of what is written.
+    if first:
+        return second"""
+    assert kit.source(Held.kept) == kit.source(Held().kept) == 'def kept(self):\n    return "kept"'
+    # One that says no more than what it is for keeps that.
+    def named():
+        """All there is of it."""
+
+    assert kit.source(named) == 'def named():\n    """All there is of it."""'
 
 
 def test_a_listing_sets_its_marked_words_in_the_accent_wherever_they_stand_and_the_longest_first():

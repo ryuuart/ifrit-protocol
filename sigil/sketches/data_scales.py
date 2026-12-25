@@ -81,7 +81,7 @@ class DataScales:
         self.sheet = kit.stage(
             kit.comparison(
                 (mapping(*each) for each in [*curves, *CATEGORIES]),
-                grid_auto_flow="row", grid_template_columns="repeat(3, 1fr)", gap=16,
+                columns=3, gap=16,
             ),
             title="DATA INTO MOTION AND MARKS",
             subtitle="One mapping value · eleven transforms · reusable properties",

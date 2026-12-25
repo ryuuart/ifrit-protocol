@@ -110,12 +110,17 @@ def section(heading: Words, *content: Any, index: Words = None, note: Words = No
     ), declared)
 
 
-def comparison(*figures: Any, **declared: Unpack[PieceKeywords]) -> Element:
-    """Figures side by side in columns of one width.
+def comparison(*figures: Any, columns: int | None = None, **declared: Unpack[PieceKeywords]) -> Element:
+    """Figures side by side in columns of one width, all in one row, or so many ``columns`` to a row.
 
     Fields that stand under a name of one line each start at one height,
     since what is said of them stands under them.
     """
+    if columns is not None:
+        if isinstance(columns, bool) or not isinstance(columns, int) or columns < 1:
+            raise ValueError(f"'columns' is how many figures stand in a row, 1 or more, not {columns!r}")
+        # A column gives no more to a figure that asks for more.
+        declared = {"grid_auto_flow": "row", "grid_template_columns": f"repeat({columns}, minmax(0px, 1fr))", **declared}
     return piece("comparison", figures, declared)
 
 

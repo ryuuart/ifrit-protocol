@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import linecache
 import re
 from collections.abc import Callable, Sequence
 from functools import lru_cache
+from inspect import unwrap
+from textwrap import dedent
 from types import CodeType
 from typing import Any, Unpack
 
@@ -51,20 +54,41 @@ def _whole(word: str) -> str:
 
 
 def source(call: Callable[..., object]) -> str:
-    """The expression of a ``lambda`` as it is written, on one line, to stand under what it answers.
+    """The words a function is written in: the expression of a ``lambda`` on one line, and the lines of one with a name.
 
     A specimen is then said once, and the words under it are the ones that
     made it: ``figure(image(call()), code=source(call))`` for
-    ``call = lambda: blur(badge, 3)``. What is typed at a prompt is in no
-    file, and has no source.
+    ``call = lambda: blur(badge, 3)``. A function or a method that was
+    defined by name is shown as it stands, from the margin on, without the
+    sentence that documents it and what decorates it, for
+    ``listing(source(hatch), marked="clip")``. What is typed at a prompt is
+    in no file, and has no source.
     """
-    code = getattr(call, "__code__", None)
-    if code is None or code.co_name != "<lambda>":
-        raise ValueError(f"source() reads a lambda, not {call!r}")
-    words = _written(code.co_filename, code)
+    code = getattr(unwrap(call), "__code__", None)
+    if code is None:
+        raise ValueError(f"source() reads a function, not {call!r}")
+    words = _written(code.co_filename, code) if code.co_name == "<lambda>" else _defined(code.co_filename, code)
     if not words:
         raise ValueError(f"the source of {call!r} is in no file")
     return words
+
+
+@lru_cache(maxsize=1024)
+def _defined(file: str, code: CodeType) -> str:
+    """The lines of a function that was defined by name, without its documentation, read once as those of a lambda are."""
+    linecache.checkcache(file)
+    lines = linecache.getlines(file)
+    written = "".join(lines)
+    for node in ast.walk(ast.parse(written)) if written else ():
+        # A function's code begins with the first of what decorates it, where it is decorated.
+        if (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == code.co_name
+                and min([node.lineno, *(each.lineno for each in node.decorator_list)]) == code.co_firstlineno):
+            shown = range(node.lineno, node.end_lineno + 1)
+            documented, *stated = node.body
+            if ast.get_docstring(node) is not None and stated and node.lineno < documented.lineno and documented.end_lineno < stated[0].lineno:
+                shown = [line for line in shown if not documented.lineno <= line <= documented.end_lineno]
+            return dedent("".join(lines[line - 1] for line in shown)).rstrip()
+    return ""
 
 
 @lru_cache(maxsize=1024)

@@ -3892,7 +3892,7 @@ What frames a sheet:
   made it at the far edge. `index` is a number before the heading, light on ink. `minor=True` is the lesser register, under a thin
   rule, for a part of a section or of a well.
 - `sigil.kit.comparison(*figures)` sets figures side by side in columns of
-  one width.
+  one width, all in one row, or `columns=3` to a row where there are more.
 - `sigil.kit.figure(*content, index, label, code, caption)` is content under its
   name, with the setting that made it, over its caption. The setting stands
   under a well, an image or a canvas, so the wells of a comparison start at one
@@ -4071,8 +4071,10 @@ a dark field it is light on dark, as the pieces are; there `place="stretch"` has
 well give it all its room.
 
 What shows code. `sigil.kit.source(call)` is the words a `lambda` is written
-in, so a specimen is labelled by the call that made it and the two never part,
-and `sigil.kit.listing(*lines, marked=)` is lines of code with the words that
+in, so a specimen is labelled by the call that made it and the two never part. Of a
+function or a method with a name it is the lines, from the margin on and without the
+sentence that documents it.
+`sigil.kit.listing(*lines, marked=)` is lines of code with the words that
 do the work in the accent, which is `accent=kit.DARK.warm` where the lines stand
 in a dark well:
 
@@ -4081,6 +4083,7 @@ CALLS = [lambda: blur(badge, 3), lambda: invert(badge)]
 
 kit.comparison(kit.figure(image(call(), width=200, height=120), code=kit.source(call)) for call in CALLS)
 kit.section("Ask the scene", kit.listing("met = scene.raycast(x, y)", "met[0].point", marked=("raycast", "point")))
+kit.section("The step, as it is written", kit.listing(kit.source(hatch), marked="clip"))
 ```
 
 **A scene.** `sigil.kit.studio(*things, reach=, floor=)` is a `scene` in the
@@ -4127,7 +4130,7 @@ one, and `classes=` adds a class of the sketch's own beside the piece's:
 ```python
 stylesheet = [kit.STYLESHEET, rule(".well", background="#ffffff"), rule(".content", gap=40)]
 kit.well(draw, height=200, padding=24)
-kit.comparison(figures, grid_auto_flow="row", grid_template_columns="1fr 1fr")    # two to a row
+kit.comparison(figures, grid_template_columns="2fr 1fr 1fr")    # the first twice as wide
 ```
 
 `sigil.kit.stylesheet(palette, spacious=False, plain=True)` is the same look in
