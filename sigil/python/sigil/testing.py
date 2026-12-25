@@ -97,7 +97,8 @@ class Mounted(Generic[Found]):
     by the call of a method here that led to it, as it is.
     """
 
-    #: The warnings that were raised since the component was mounted, those of its body the first, each a
+    #: The warnings raised since the component was mounted, those of its body the first, whoever raised them: the
+    #: test's own and those of another component mounted meanwhile are among them. Each is a
     #: :class:`warnings.WarningMessage` with its ``message``, ``category``, ``filename`` and ``lineno``.
     warnings: list[WarningMessage]
 

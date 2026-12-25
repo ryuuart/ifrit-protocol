@@ -5802,9 +5802,10 @@ picture, so `page.advance(10) == 0` says that all stands still. `page.image()` i
 the last picture as pixels. `page.counts` is the work done for the elements so
 far, of which `arranged` is how many times they were laid out, and
 `page.counts - before` is the work since. `page.warnings` lists every warning
-since the component was mounted, and each is shown as it would have been. An error in the
-component is raised by the call that led to it, and the next frame goes on, as a
-window does. `page.time` is the seconds on the sketch's clock.
+raised since the component was mounted, whoever raised it, so the test's own and
+those of another component mounted meanwhile are in it too, and each is shown as it
+would have been. An error in the component is raised by the call that led to it,
+and the next frame goes on, as a window does. `page.time` is the seconds on the sketch's clock.
 
 `page.pointer(x, y, pressed=True)` holds the pointer down at a point until
 `pressed=False` lets it go, and `inside=False` has it leave the frame. It goes

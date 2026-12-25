@@ -483,6 +483,18 @@ def test_every_warning_is_listed_and_shown_and_one_that_is_to_be_an_error_is():
             pass
 
 
+def test_the_warnings_listed_are_all_that_are_raised_while_the_block_runs_whoever_raised_them():
+    def page():
+        return box(width=signal(4))
+
+    with pytest.warns(UserWarning), mount(page) as first, mount(page) as second:
+        first.children()[0].width = 5
+        warnings.warn("the test's own", stacklevel=1)
+        said = [str(each.message) for each in second.warnings]
+        assert len(said) == 2 and "ends that" in said[0] and said[1] == "the test's own"
+        assert [str(each.message) for each in first.warnings] == said
+
+
 def test_the_work_is_counted_and_a_frame_in_which_nothing_changed_has_no_picture():
     width = signal(10)
     with mount(lambda: box(box(width=width, height=5), text("a"))) as shown:
