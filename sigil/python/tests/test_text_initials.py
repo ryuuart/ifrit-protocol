@@ -73,13 +73,14 @@ def test_an_initial_is_of_a_span_and_is_refused_where_it_is_written(lines):
 
 def test_a_word_of_a_span_alone_is_refused_on_an_element_and_by_a_rule_saying_that_a_span_states_it():
     for name, value in dict(initial_letter=3, vertical_align="super").items():
-        for described, sheet, kind in ((shown("a", **{name: value}), (), "text"), (box(**{name: value}), (), "box"),
-                                       (box(padd=2, **{name: value}), (), "box"),
-                                       (shown("a", classes="a"), [rule(".a", **{name: value})], "text")):
+        ruled = Tree(20, 20, stylesheet=[rule(".a", **{name: value})])
+        for refusing, kind in ((lambda: shown("a", **{name: value}), "text"), (lambda: box(**{name: value}), "box"),
+                               (lambda: box(padd=2, **{name: value}), "box"),
+                               (lambda: ruled.render(shown("a", classes="a")), "text")):
             with pytest.raises(TypeError) as refused:
-                Tree(20, 20, stylesheet=sheet).render(described)
+                refusing()
             assert str(refused.value).endswith(
-                f"'{name}' is of a span and the text it is in, and a {kind} does not state it under BoxLayout: a span "
+                f"'{name}' is of a span and the text it is in, and a {kind} does not state it: a span "
                 f"among the parts of a text does, such as text(span('a', {name}=...), 'b')")
 
 

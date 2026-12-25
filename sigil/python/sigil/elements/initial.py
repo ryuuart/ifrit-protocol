@@ -5,8 +5,8 @@ stated, such as ``white_space``, is what this package has.
 
 This is what reading a thing answers for a name it was never given. It is
 not what the element comes to: what a rule states, what is handed down and
-what a transition is on its way through are read nowhere, and where the
-layout put the element is its ``bounds``.
+what a transition is on its way through are read of its ``computed_style``,
+and where the layout put it of its ``place`` and its ``bounds``.
 """
 
 from __future__ import annotations
@@ -29,15 +29,16 @@ _NONE = ("filter", "backdrop_filter", "mask_image",
          "offset_path", "stroke", "text_decoration", "text_decoration_line", "text_emphasis", "text_emphasis_style",
          "text_transform", "text_combine_upright", "initial_letter_wrap", "text_stroke", "border_style", "outline_style",
          "stroke_dasharray", "grid_template_columns", "grid_template_rows", "float", "clear", "flow_into", "flow_from",
-         "shape_outside", *border._STYLED)
+         "shape_outside", "column_rule", "hanging_punctuation", "text_box_trim", *border._STYLED)
 _NORMAL = ("background_blend_mode", "mix_blend_mode", "line_height", "font_style", "font_feature_settings",
            "font_variation_settings", "font_variant_position", "font_variant_caps", "font_variant_numeric",
            "font_variant_ligatures", "font_variant_east_asian", "font_variant_emoji", "word_break", "overflow_wrap",
-           "text_autospace", "text_spacing_trim", "align_items", "align_content", "justify_items", "justify_content")
+           "text_autospace", "text_spacing_trim", "paint_order", "align_items", "align_content", "justify_items", "justify_content")
 _AUTO = ("font_kerning", "font_optical_sizing", "font_smooth", "hyphenate_character", "hyphenate_limit_chars",
          "text_decoration_thickness", "text_decoration_skip_ink", "text_underline_offset", "text_underline_position",
          "ruby_overhang", "align_self", "justify_self", "text_align_last", "text_justify",
          "grid_auto_columns", "grid_auto_rows", "grid_row", "grid_column", "image_rendering", "line_break", "pointer_events",
+         "column_count", "column_width", "wrap_flow", "text_box_edge", "mask_size", "offset_rotate",
          *covering.SIDES["grid_row"], *covering.SIDES["grid_column"])
 
 _INITIAL: dict[str, Any] = {
@@ -53,6 +54,7 @@ _INITIAL: dict[str, Any] = {
     "ruby_align": "space-around", "hyphenate_limit_lines": "no-limit",
     # All the white space a text is written with is kept where nothing is said of it, where CSS has it collapse.
     "white_space": "pre-wrap", "white_space_collapse": "preserve", "text_wrap_mode": "wrap",
+    "column_fill": "balance", "orphans": 2.0, "widows": 2.0, "mask_mode": "alpha",
     "color": "#000000", "font_size": 16.0, "font_weight": 400.0, "text_align": "start",
     "transform_origin": "center", "object_fit": "fill", "object_position": "center", "stroke_linecap": "butt",
     "stroke_linejoin": "miter", "stroke_miterlimit": 4.0, "stroke_align": "center", "outline_width": 0.0,
@@ -77,5 +79,5 @@ def initial(kind: Kind, name: str) -> Any:
         return _INITIAL[name]
     if name in _WORKED_OUT:
         raise AttributeError(f"'{name}' of a {kind.name} was never written, and what it comes to is worked out by the "
-                             "layout: read bounds, which is (x, y, width, height) on the frame")
+                             f"layout: read computed_style.{name}, or bounds, which is where it is on the page")
     raise AttributeError(f"'{name}' of a {kind.name} was never written, so there is nothing to read: write it first")

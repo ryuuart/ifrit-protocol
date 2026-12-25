@@ -354,5 +354,5 @@ def _ruled(paths: tuple[Path, ...], fill_rule: FillRule | Sequence[FillRule]) ->
         raise ValueError(f"'fill_rule' is one rule, or one for each of the {len(paths)} paths, not {len(rules)}")
     for rule in rules:
         if rule not in ("nonzero", "evenodd"):
-            raise ValueError(f"'{rule}' is not a fill rule: use nonzero or evenodd")
+            raise ValueError(f"{rule!r} is not a fill rule: use nonzero or evenodd")
     return [(path, rule == "evenodd") for path, rule in zip(paths, rules)]

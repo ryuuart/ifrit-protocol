@@ -9,6 +9,8 @@ from sigil import kit
 from sigil.elements import Element, Tree, box, rule
 from sigil.signals import signal
 
+from conftest import boxed
+
 
 def mounted(piece: Element, *rules, width: float = 660, height: float = 400) -> Tree:
     """A tree holding one piece under the kit's stylesheet and any rules after it, laid out."""
@@ -86,14 +88,14 @@ def test_a_stage_fills_its_surface_and_keeps_its_footer_at_the_foot():
     tree = mounted(kit.stage("body", title="Title", footer="Footer"))
     stage, = every(tree.root, "stage")
     footer, = every(tree.root, "footer")
-    assert stage.bounds == (0, 0, 660, 400)
-    _, top, _, height = footer.bounds
+    assert boxed(stage) == (0, 0, 660, 400)
+    _, top, _, height = boxed(footer)
     assert top + height == 400 - 24
 
 
 def test_a_comparison_gives_every_figure_one_width_however_wide_what_it_holds_asks_to_be():
     tree = mounted(kit.comparison(kit.figure(box(width=400, height=10)), kit.figure("b"), kit.figure("c")))
-    widths = [each.bounds[2] for each in every(tree.root, "figure")]
+    widths = [each.place.width for each in every(tree.root, "figure")]
     assert widths == pytest.approx([(660 - 2 * 20) / 3] * 3, abs=1)
 
 
@@ -102,7 +104,7 @@ def test_a_well_centres_an_element_and_gives_a_function_all_the_room_inside_its_
     tree = Tree(300, 200, stylesheet=kit.STYLESHEET)
     tree.render(kit.well(box(width=100, height=40), height=200))
     tree.lay_out()
-    assert tree.root.children[0].children[0].bounds == (100, 80, 100, 40)
+    assert boxed(tree.root.children[0].children[0]) == (100, 80, 100, 40)
 
     tree.render(kit.well(lambda graphics: sizes.append((graphics.width, graphics.height)), height=200, padding=20))
     tree.paint()
@@ -127,8 +129,8 @@ def test_ruled_draws_a_hairline_under_a_header_and_over_a_footer_with_one_room_e
     tree = mounted(kit.stage("body", title="Title", footer="Footer", ruled=True))
     header, content, footer = (every(tree.root, name)[0] for name in ("header", "content", "footer"))
     assert (header.border, footer.border) == ((0, 0, 1, 0), (1, 0, 0, 0))
-    above, under = header.padding[2], content.bounds[1] - header.bounds[1] - header.bounds[3]
-    over, below = footer.bounds[1] - content.bounds[1] - content.bounds[3], footer.padding[0]
+    above, under = header.padding[2], content.origin[1] - header.origin[1] - header.place.height
+    over, below = footer.origin[1] - content.origin[1] - content.place.height, footer.padding[0]
     assert above == under == over == below > 0
     plain = mounted(kit.stage("body", title="Title", footer="Footer"))
     assert every(plain.root, "ruled") == []
@@ -137,7 +139,8 @@ def test_ruled_draws_a_hairline_under_a_header_and_over_a_footer_with_one_room_e
 def test_a_thumbnail_is_the_shown_width_in_layout_and_paints_the_whole_of_what_it_holds():
     tree = mounted(kit.thumbnail(box(key="held", width=320, height=180), size=(320, 180), width=160, key="shown"))
     assert tree.bounds("shown") == (0, 0, 160, 90)
-    assert (tree.hit_test(159, 89).element.key, tree.bounds("held")[2:]) == ("held", (320, 180))
+    assert (tree.hit_test(159, 89).element.key, tree.find("held").place[2:4]) == ("held", (320, 180))
+    assert tree.bounds("held") == pytest.approx((0, 0, 160, 90))
 
 
 def test_the_plain_stylesheet_squares_a_well_holds_its_content_at_the_top_left_and_makes_every_heading_the_lesser_one():
@@ -147,7 +150,7 @@ def test_the_plain_stylesheet_squares_a_well_holds_its_content_at_the_top_left_a
     first, second = every(tree.root, "heading")
     assert first.inherited == second.inherited
     well, = every(tree.root, "well")
-    assert (well.own["border_radius"], tree.bounds("held")) == (0, (*well.bounds[:3], 10))
+    assert (well.own["border_radius"], tree.bounds("held")) == (0, (*boxed(well)[:3], 10))
 
 
 def test_a_later_rule_restyles_every_piece_of_a_class_and_a_keyword_or_a_class_one_of_them():

@@ -88,8 +88,12 @@ class _Called:
         self._last: int | None = None
 
     def call(self, frame: Frame) -> None:
-        with owners.At(owners.FRAME, self.owner):
-            self.function(frame)
+        try:
+            with owners.At(owners.FRAME, self.owner):
+                self.function(frame)
+        except Exception as error:
+            if not self.owner.handed(error):
+                raise
 
     def due(self, time: float, until: float) -> range:
         """The number of each whole step up to ``until`` that was not taken yet, in a frame at ``time``.
@@ -233,7 +237,10 @@ def use_frame(function: Any = None, /, *, time_step: float | None = None) -> Any
     ``delta``. That is for a simulation, which comes to the same at a time
     however many frames there were. All the steps of a frame, of whatever
     lengths, are taken in the order of their times and before the functions
-    that have none are called; those are called in the order they were given.
+    that have none are called; those are called in the order they were given,
+    so one that asks where a thing is before the function that moves it is a
+    picture behind. What only follows a thing needs none:
+    :func:`~sigil.use_bounds` tells it.
 
     A step may be taken a little before its time, by 1/240 of a second at
     most and by no more than a quarter of the shortest length in use. So

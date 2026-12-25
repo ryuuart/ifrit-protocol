@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 from sigil import _native
 from sigil._bound import bind
 from sigil._device import device
+from sigil._reports import Site, about, beside, blame
 from sigil.compositor import wanted
 from sigil.elements import following
 from sigil.elements.clean import same
@@ -62,8 +63,11 @@ class _Following:
     def __init__(self) -> None:
         self.watchers: dict[Signal[Any] | Computed[Any], Watcher[Any]] = {}
 
-    def values(self, value: Any, hear: Callable[[], object]) -> dict[Any, Any]:
-        """What each signal in a value holds now, each followed from here on and no other."""
+    def values(self, value: Any, hear: Callable[[], object], where: Callable[[], str]) -> dict[Any, Any]:
+        """What each signal in a value holds now, each followed from here on and no other.
+
+        One whose function raises is refused by what ``where`` says that follows it.
+        """
         found = dict.fromkeys(following.sources(value))
         for source in [source for source in self.watchers if source not in found]:
             self.watchers.pop(source).close()
@@ -73,7 +77,7 @@ class _Following:
             try:
                 found[source] = self.watchers[source].read()
             except Exception as problem:
-                raise following.failed(f"follows {following.brief(source)}", problem) from None
+                raise following.failed(f"{where()} follows {following.brief(source)}", problem)
         return found
 
     def close(self) -> None:
@@ -134,13 +138,17 @@ class _Reading:
                 if follows is None:
                     follows = self.follows[word] = _Following()
                 try:
-                    present = following.bound(value, follows.values(value, partial(self.tell, word)))
+                    values = follows.values(value, partial(self.tell, word), partial(self._where, word))
+                except RuntimeError as failed:
+                    self._refuse(word, failed)
+                    continue
+                try:
+                    present = following.bound(value, values)
                     if following.holds(present):
                         raise TypeError("a signal holds a value and not another signal: have a computed read it")
                     value = self.thing._reads[word](word, present)
                 except Exception as problem:
-                    self.stage._problems.append(_Refused(following.refusal(f"in {self.thing!r}, '{word}'", problem), self,
-                                                         word, partial(self.tell, word)))
+                    self._refuse(word, following.refusal(self._where(word), problem))
                     continue
             elif follows is not None:
                 follows.close()
@@ -148,6 +156,13 @@ class _Reading:
             if not same(value, self.present[word]):
                 changed[word] = self.present[word] = value
         return changed
+
+    def _where(self, word: str) -> str:
+        return f"in {self.thing!r}, '{word}'"
+
+    def _refuse(self, word: str, error: Exception) -> None:
+        """Has an error of what a word came to raised once all is read, with the line that made the thing or assigned the word."""
+        self.stage._problems.append(_Refused(self.thing._blamed(about(error, word)), self, word, partial(self.tell, word)))
 
     def close(self) -> None:
         self.closed = True
@@ -165,17 +180,19 @@ class _Standing(_Reading):
     does not hold, which others may look through or hold too.
     """
 
-    __slots__ = ("number", "within", "holds", "material", "changed", "lowered")
+    __slots__ = ("number", "within", "holds", "material", "changed", "lowered", "row")
 
     def __init__(self, stage: Stage, thing: SceneThing, within: _Holder | None = None) -> None:
         super().__init__(stage, thing)
         self.number: int | None = None
         #: What it is among, or ``None`` for a camera that nothing in the scene holds.
         self.within = within
+        #: The row whose component answered it, where one did.
+        self.row: Computed[Any] | None = None
         #: What is in it, where it is a group.
         self.holds: _Holder | None = None
         if isinstance(thing, Group):
-            self.holds = _Holder(stage, thing._holds, repr(thing), self)
+            self.holds = _Holder(stage, thing._holds, repr(thing), thing._site, self)
         #: What it wears, where it is a body.
         self.material: _Worn | None = None
         #: The words that are to be written to the engine.
@@ -222,6 +239,10 @@ class _Standing(_Reading):
         """
         kept = self.stage.brought_up(self.takes_up if whole else self.stands_by)
         return kept, self.number or 0
+
+    def component(self) -> owners.Owner | None:
+        """The component whose row it is in, the innermost, or else the one that made the scene."""
+        return next((each.row._made.owner for each in self.outward() if each.row is not None), self.stage._owner)
 
     def close(self) -> None:
         super().close()
@@ -279,20 +300,22 @@ class _Worn:
 class _Holder:
     """What the scene or a group holds, in order, with what among it is followed.
 
-    ``given`` is what it was called with. ``shown`` are the rows of an
+    ``given`` is what it was called with, and ``site`` where. ``shown`` are the rows of an
     ``each`` or a ``when`` whose things stand here, each of which is told, so
     that it ends once they do not. ``of`` is the group whose things they are,
     and ``None`` for the scene, which is at a ``depth`` of 0, and a group one
     deeper than what holds it. ``awaits`` are the things it is
     given too that stand elsewhere, each of which tells it once it has left
-    there. One that is ``closed`` holds and follows nothing any more.
+    there. ``refused`` are the lists and the rows whose things it could not
+    take, each of which is told so for as long as it is. One that is
+    ``closed`` holds and follows nothing any more.
     """
 
-    __slots__ = ("stage", "given", "name", "of", "depth", "number", "things", "follows", "shown", "ordered", "awaits",
-                 "closed")
+    __slots__ = ("stage", "given", "name", "site", "of", "depth", "number", "things", "follows", "shown", "ordered", "awaits",
+                 "refused", "closed")
 
-    def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, of: _Standing | None = None) -> None:
-        self.stage, self.given, self.name, self.of = stage, given, name, of
+    def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, site: Site, of: _Standing | None = None) -> None:
+        self.stage, self.given, self.name, self.site, self.of = stage, given, name, site, of
         self.depth: int = 0 if of is None or of.within is None else of.within.depth + 1
         self.number = next(_numbers)
         #: Each thing in it with how it stands, in order.
@@ -302,31 +325,39 @@ class _Holder:
         #: The numbers in the order the engine has them.
         self.ordered: list[int] = []
         self.awaits: dict[SceneThing, None] = {}
+        self.refused: dict[Any, None] = {}
         self.closed = False
         self.tell()
 
     def tell(self) -> None:
         self.stage._lists[self] = None
 
-    def opened(self) -> dict[SceneThing, None]:
-        """The things it is to hold now, once every signal among what it was given is read."""
-        found: dict[SceneThing, None] = {}
+    def opened(self) -> dict[SceneThing, Any]:
+        """The things it is to hold now, once every signal among what it was given is read, each with the row it is of, if any."""
+        found: dict[SceneThing, Any] = {}
         rows: set[Any] = set()
         values: dict[Any, Any] = {}
+        self._refuse_none()
 
-        def take(things: Iterable[Any]) -> None:
+        def take(things: Iterable[Any], row: Any = None) -> None:
             for each in things:
                 if each.__class__ in following.FOLLOWED:
                     # Read here, so that one a list no longer has is not read again.
                     values[each] = self._value(each)
                     if is_row(each):
                         rows.add(each)
-                    take(gathered((values[each],), self.name, read=True))
+                    try:
+                        take(gathered((values[each],), self.name, read=True), each if is_row(each) else row)
+                    except Exception as problem:
+                        # The innermost alone is told.
+                        if not self.refused:
+                            self.refuse(each, problem)
+                        raise
                 elif each in found:
-                    raise ValueError(f"{each!r} is twice in {self.name}: a thing stands in one place, so call its "
-                                     "component again for another")
+                    raise each._blamed(ValueError(f"{each!r} is twice in {self.name}: a thing stands in one place, so "
+                                                  "call its component again for another"))
                 else:
-                    found[each] = None
+                    found[each] = row
 
         take(self.given)
         for source in [source for source in self.follows.watchers if source not in values]:
@@ -338,6 +369,17 @@ class _Holder:
         self.shown = rows
         return found
 
+    def refuse(self, source: Any, problem: Exception) -> None:
+        """Tells a list or a row that things of it are not taken, which are taken or refused again as this is next opened."""
+        if source._made is not None and source._made.refuse is not None:
+            self.refused[source] = None
+            source._made.refuse((self.number, source), blame(problem, "made here", self.site))
+
+    def _refuse_none(self) -> None:
+        for source in self.refused:
+            source._made.refuse((self.number, source), None)
+        self.refused = {}
+
     def _value(self, source: Any) -> Any:
         watcher = self.follows.watchers.get(source)
         if watcher is None:
@@ -345,7 +387,7 @@ class _Holder:
         try:
             return watcher.read()
         except Exception as problem:
-            raise following.failed(f"in {self.name}, what {following.brief(source)} answers", problem) from None
+            raise following.failed(f"in {self.name}, what {following.brief(source)} answers", problem)
 
     def wait(self, things: dict[SceneThing, None]) -> None:
         """Awaits these things from now on, and no other."""
@@ -364,6 +406,7 @@ class _Holder:
 
     def close(self) -> None:
         self.closed = True
+        self._refuse_none()
         self.wait({})
         self.follows.close()
         for row in self.shown:
@@ -420,7 +463,7 @@ class Stage:
         # else did either but what is told of above.
         self._settled = False
         self._drawn = False
-        self._root = _Holder(self, things, "scene(...)")
+        self._root = _Holder(self, things, "scene(...)", owners.nearest())
         if self._owner is not None:
             self._owner.work.shows[self] = None
             self._owner.cleanups.append(self.end)
@@ -452,6 +495,15 @@ class Stage:
     def every(self) -> Iterable[_Standing]:
         """Everything that stands in the scene, each group before what is in it."""
         return self._every(self._root)
+
+    def component_of(self, of: _Reading | _Holder | _Worn) -> owners.Owner | None:
+        """The component that a thing stands in: that of the row it is in, else the one that made the scene.
+
+        That of a material is the one that the first body wearing it stands in.
+        """
+        standing = of.of if isinstance(of, _Holder) else of if isinstance(of, _Standing) else next(
+            (each for each in self.every() if each.material is of or each.material is not None and each.material.reading is of), None)
+        return self._owner if standing is None else standing.component()
 
     def end(self) -> None:
         """Follows nothing more, and lets go of everything in it."""
@@ -507,7 +559,7 @@ class Stage:
         standing.close()
         self._settled = False
 
-    def _take(self, holder: _Holder, things: dict[SceneThing, None]) -> None:
+    def _take(self, holder: _Holder, things: dict[SceneThing, Any]) -> None:
         held: dict[SceneThing, _Standing] = {}
         elsewhere: dict[SceneThing, None] = {}
         for thing in things:
@@ -515,13 +567,17 @@ class Stage:
             if standing is None:
                 if thing._place is not None:
                     elsewhere[thing] = None
+                    problem = thing._blamed(ValueError(
+                        f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one place, so "
+                        "call its component again for another"))
                     if thing not in holder.awaits:
-                        self._problems.append(_Refused(ValueError(
-                            f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
-                            "place, so call its component again for another"), holder, again=partial(holder.ask_again, thing)))
+                        self._problems.append(_Refused(problem, holder, again=partial(holder.ask_again, thing)))
+                    if things[thing] is not None:
+                        holder.refuse(things[thing], problem)
                     continue
                 standing = thing._place = _Standing(self, thing, holder)
                 self._told[standing] = None
+            standing.row = things[thing]
             held[thing] = standing
         holder.wait(elsewhere)
         if [*held] != [*holder.things]:
@@ -545,8 +601,8 @@ class Stage:
                 try:
                     worn.be(reading.thing._present(reading.present))
                 except Exception as problem:
-                    self._problems.append(_Refused(following.refusal(f"in {reading.thing!r}", problem), reading,
-                                                   again=reading.try_again))
+                    refused = reading.thing._at_odds(following.refusal(f"in {reading.thing!r}", problem), changed)
+                    self._problems.append(_Refused(refused, reading, again=reading.try_again))
 
     def _wear(self, standing: _Standing, material: Material) -> None:
         worn = self._worn.get(id(material))
@@ -676,11 +732,22 @@ class Stage:
         self._write_things()
         if others:
             self._look()
-        problems, self._problems = [refused.problem for refused in self._problems], []
+        refused, self._problems = self._problems, []
+        found = [(self.component_of(each.of), each.problem) for each in refused]
         if self._blind is not None:
-            problems.append(ValueError(self._blind))
-        self._drawn = not problems
+            found.append((self._owner, ValueError(self._blind)))
+        self._drawn = not found
+        problems, broken_off = [], None
+        for component, problem in found:
+            try:
+                if component is not None:
+                    component.break_off(problem)
+                problems.append(problem)
+            except owners.BrokenOff as raised:
+                broken_off = raised
         _raise(problems)
+        if broken_off is not None:
+            raise broken_off
         return Staged(self, self, {}, wearing.wears)
 
     def _write_setting(self, wearing: Wearing) -> None:
@@ -719,9 +786,11 @@ class Stage:
         except ValueError as problem:
             if len(writes) == 1:
                 of, written = writes[0]
-                problem = following.refusal(f"in {of.material if isinstance(of, _Worn) else of.thing!r}", problem)
+                thing = of.material if isinstance(of, _Worn) else of.thing
+                refused = following.refusal(f"in {thing!r}", problem)
                 named = "" if word is None else word(written)
-                self._problems.append(_Refused(problem, of, named, partial(self._write_again, of, named) if named else None))
+                self._problems.append(_Refused(thing._blamed(refused) if isinstance(thing, SceneThing) else refused, of, named,
+                                               partial(self._write_again, of, named) if named else None))
                 return [None]
         return [answer for each in writes for answer in self._one_by_one(write, [each], word) or [None]]
 
@@ -783,7 +852,7 @@ class Stage:
         except ValueError as problem:
             if len(placed) == 1:
                 said = str(problem).replace(f"node {placed[0].number}", repr(placed[0].thing))
-                self._problems.append(_Refused(ValueError(said), placed[0], "position",
+                self._problems.append(_Refused(placed[0].thing._blamed(ValueError(said)), placed[0], "position",
                                                partial(self._write_again, placed[0], "position")))
                 return
             each = len(rows) // len(placed)
@@ -833,8 +902,8 @@ class Stage:
         try:
             made = standing.thing._present(standing.present)
         except Exception as problem:
-            self._problems.append(_Refused(following.refusal(f"in {standing.thing!r}", problem), standing,
-                                           again=partial(self._write_again, standing, "position")))
+            refused = standing.thing._at_odds(following.refusal(f"in {standing.thing!r}", problem), standing.changed)
+            self._problems.append(_Refused(refused, standing, again=partial(self._write_again, standing, "position")))
         else:
             standing.lowered = ("camera" if isinstance(standing.thing, Camera) else "light", made._lower())
 
@@ -907,7 +976,7 @@ def _catch_up(stages: list[Stage]) -> None:
             here.append(stage)
     changed: dict[Stage, None] = {}
     while told := [holder for stage in here for holder in stage._lists]:
-        found: list[tuple[_Holder, dict[SceneThing, None]]] = []
+        found: list[tuple[_Holder, dict[SceneThing, Any]]] = []
         # What goes from anywhere goes first, so that it may come anywhere else. The outermost are asked before those in
         # them, since one in a group that goes is closed with it and is not to be asked or filled.
         for holder in sorted(told, key=lambda holder: holder.depth):
@@ -919,7 +988,7 @@ def _catch_up(stages: list[Stage]) -> None:
             try:
                 things = holder.opened()
             except Exception as problem:
-                stage._problems.append(_Refused(problem, holder, again=holder.tell))
+                stage._problems.append(_Refused(blame(problem, "made here", holder.site), holder, again=holder.tell))
                 continue
             for thing in [thing for thing in holder.things if thing not in things]:
                 stage._let_go(holder, thing)
@@ -939,11 +1008,9 @@ def _is_met(refused: _Refused) -> bool:
 
 
 def _raise(problems: list[Exception]) -> None:
-    """Raises the first of what is wrong, if anything is, with a note of each of the others."""
-    for problem in problems[1:]:
-        problems[0].add_note(f"and {type(problem).__name__}: {problem}")
+    """Raises the first of what is wrong, if anything is, which says the others with the lines of each."""
     if problems:
-        raise problems[0]
+        raise beside(problems[0], problems[1:])
 
 
 def _bare(material: Material) -> Material:

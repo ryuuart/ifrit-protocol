@@ -77,7 +77,7 @@ def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thicknes
     depth, bevel_size = _from_zero("depth", depth), _from_zero("bevel_size", bevel_size)
     thickness = bevel_size if bevel_thickness is None else _from_zero("bevel_thickness", bevel_thickness)
     if fill_rule not in ("evenodd", "nonzero"):
-        raise ValueError(f"'{fill_rule}' is not a fill rule: use evenodd or nonzero")
+        raise ValueError(f"{fill_rule!r} is not a fill rule: use evenodd or nonzero")
     wanted = (parts,) if isinstance(parts, str) else tuple(parts)
     if not wanted or any(part not in PARTS for part in wanted):
         raise ValueError(f"the parts of an extrusion are {', '.join(PARTS)}, not {parts!r}")

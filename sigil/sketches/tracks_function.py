@@ -19,7 +19,7 @@ from math import sin
 
 from sigil import Frame, sketch, use_frame
 from sigil.elements import Element, box, column, row, rule, text, var
-from sigil.signals import computed, each, signal
+from sigil.signals import Readable, computed, each, signal
 
 INKS = ["#61d9cc", "#efb87e", "#c4a7ff"]
 
@@ -53,16 +53,15 @@ def tracks_function() -> Element:
             made, since = made + 1, 0.0
             names.set([*names(), f"Track {made}"])
 
-    def track(name: str) -> Element:
-        place = names.peek().index(name)
+    def track(name: str, place: Readable[int]) -> Element:
         time, level = signal(0.0), signal(0.0)
 
         @use_frame
         def follow(frame: Frame):
             time.set(time() + frame.delta)
-            level.set(0.5 + 0.4 * sin(3 * time() + place))
+            level.set(0.5 + 0.4 * sin(3 * time() + place()))
 
-        bar = box(classes="bar", background=INKS[place % len(INKS)], width=computed(lambda: f"{100 * level():.1f}%"))
+        bar = box(classes="bar", background=INKS[place.peek() % len(INKS)], width=computed(lambda: f"{100 * level():.1f}%"))
         return row(text(name, classes="name"), box(bar, classes="meter"),
                    text(computed(lambda: f"{time():.1f} s"), classes="time"), classes="track")
 

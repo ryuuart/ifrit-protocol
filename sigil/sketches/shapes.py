@@ -28,7 +28,7 @@ def tag(width: float, height: float) -> Path:
 
 def hatch(graphics, placed):
     """Slanted lines over the whole box, cut to whatever the element's outline is."""
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     with graphics.layer(clip=placed.outline):
         graphics.no_fill()
         graphics.stroke(CLAY)

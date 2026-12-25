@@ -23,6 +23,7 @@ from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
 
+from ._reports import is_told_by, noted
 from .elements import handlers, selector
 from .elements.element import Element
 from .events import KeyboardEvent, PointerEvent, WheelEvent
@@ -210,7 +211,6 @@ class Delivery:
         for over, path in self._over.items():
             if _stand(path):
                 self._tell("on_pointer_leave", over, None, self._last, _Way(self))
-        self.tell()
 
     def seen(self) -> None:
         """Notes that a picture is made, in which something may have moved under a pointer that rests."""
@@ -226,7 +226,7 @@ class Delivery:
         """Calls every handler that hears of what was reported since the last frame.
 
         One that raises keeps none of the others from being called, nor the
-        frame from going on. What they raised is held for :meth:`tell`.
+        frame from going on. What they raised is held for :meth:`raised`.
         """
         if not (self._reports or self._looks_again()) or self._context._described() is None:
             # Where nothing stands, as after something was refused, what was reported waits until something does.
@@ -238,10 +238,10 @@ class Delivery:
             self._bring_up()
             self._come_and_go(self._met(self._last), self._last)
 
-    def tell(self) -> None:
-        """Raises what handlers raised since this was last asked, each saying of which word and which thing it is."""
+    def raised(self) -> list[Exception]:
+        """What handlers raised since this was last asked, each saying of which word and which thing it is, with the line of that."""
         problems, self._problems = self._problems, []
-        owners.raise_all(problems, "several handlers raised")
+        return problems
 
     def _looks_again(self) -> bool:
         """Whether something else may be under the pointer than was last found there, and anything is to be told of it."""
@@ -275,16 +275,16 @@ class Delivery:
         self._bring_up()
 
     def _hand_to_keeper(self, word: str, report: _Report) -> None:
-        """Tells what keeps the pointer, and nothing else, what that did."""
+        """Tells what keeps the pointer what that did, and then what holds that, from the inside out."""
         keeper = self._kept[0]
         released = word == "on_pointer_up"
         # Where a body is met is known only by asking, and whether the pointer is over what keeps it at the end.
         hits = self._met(report) if released or word == "on_pointer_down" or not isinstance(keeper, Element) else []
-        over = [_Hit((keeper,), hit.met) for hit in hits if keeper in hit.path]
+        over = [_Hit(self._kept, hit.met) for hit in hits if keeper in hit.path]
         if word == "on_pointer_down":
-            self._pressed[report.button] = {each: self._kept for hit in over for each in hit.overs()}
+            self._pressed[report.button] = _with_holders(over)
         pressed = self._pressed.pop(report.button, {}) if released else {}
-        reached = self._send(word, over[:1] or [_Hit((keeper,), None)], report)
+        reached = self._send(word, over[:1] or [_Hit(self._kept, None)], report)
         if word == "on_pointer_down" and report.button == 0:
             self._active = reached
         if pressed and report.button == 0:
@@ -415,8 +415,17 @@ class Delivery:
             with owners.At(handlers.HANDLER, self._owner):
                 handlers.call(thing._hears[word], event)
         except Exception as problem:
-            problem.add_note(f"raised by the {word} of {thing!r}")
-            self._problems.append(problem)
+            made = thing._element._site if isinstance(thing, Element) else thing._site
+            assigned = (thing._assigned or {}).get(word)
+            said = f"raised by the {word} of {thing!r}"
+            if assigned or made:
+                noted(problem, f"{said}, which was assigned here" if assigned else f"{said}, which is made here", assigned or made,
+                      repr(thing))
+            else:
+                problem.add_note(said)
+            component = thing._component()
+            if component is None or not component.handed(problem):
+                self._problems.append(problem)
 
     # -- keeping the pointer --------------------------------------------------------
 
@@ -451,7 +460,7 @@ class Delivery:
                 shows.catch_up()
             rows.bring_up(work, work.stand)
         except Exception as problem:
-            self._problems.append(problem)
+            self._hold(problem)
         for button, things in self._pressed.items():
             self._pressed[button] = _standing(things)
         self._over = {over: path for over, path in self._over.items() if _stand(path)}
@@ -480,11 +489,16 @@ class Delivery:
                     hits += found or [_Hit(path, None)]
                     holding.update(path)
         except Exception as problem:
-            # What cannot be asked, for something that a handler wrote, is raised with what the handlers did, and once
-            # though it is asked again for everything that happened.
-            if all(repr(problem) != repr(each) for each in self._problems):
-                self._problems.append(problem)
+            self._hold(problem)
         return hits
+
+    def _hold(self, problem: Exception) -> None:
+        """Keeps what cannot be asked or brought up, for something that a handler wrote, to be told with what the handlers raised.
+
+        It is told once, though it is met again for everything that happened.
+        """
+        if not any(is_told_by(problem, each) for each in self._problems):
+            self._problems.append(problem)
 
     def _every(self) -> Iterator[Any]:
         """Every thing that stands, each before what it holds."""

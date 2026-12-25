@@ -2,15 +2,18 @@
 
 import gc
 import random
+import warnings
 import weakref
+from pathlib import Path
 
+import numpy
 import pytest
 
 from sigil import Session, loader, on_cleanup, sketch, use_time
 from sigil.compositor import shader
 from sigil.elements import Element, Kind, box, canvas, grid, image, row, text
 from sigil.glyphs import Move
-from sigil.signals import computed, each, signal, when
+from sigil.signals import ReadOnceWarning, access, computed, each, signal, untrack, when
 from sigil.testing import mount
 
 
@@ -304,8 +307,10 @@ def test_a_thing_made_at_the_top_of_a_file_is_refused_where_the_sketch_is_a_func
     file = tmp_path / "page.py"
     file.write_text(source.format("def", "()", "return box(BAR)"))
     with pytest.raises(RuntimeError, match=r"box\(\.\.\.\) is called at the top of the file.*call it in the body of the "
-                                           r"component \(page.py, line 4\)"):
+                                           r"component\n") as refused:
         loader.load(file)
+    [note] = refused.value.__notes__
+    assert note.startswith(f'it is called here:\n  File "{file}", line 4, in <module>\n    BAR = box(\n')
     file.write_text(source.format("class", "", "def draw(self): return box(BAR)"))
     Session(loader.load(file)).frame(0.0)
 
@@ -383,6 +388,29 @@ def test_a_function_that_is_no_sketch_is_refused_with_what_to_write():
         pass
 
 
+def test_an_array_altered_in_place_and_set_again_draws_a_new_picture_where_no_value_is_equal():
+    def shown(**compared):
+        samples = signal(numpy.zeros(4), **compared)
+
+        def page():
+            def bars(pen):
+                pen.no_stroke()
+                pen.fill("#ffffff")
+                pen.rect(0, 0, 100 * samples()[0], 40)
+
+            return box(canvas(bars, height=40), background="#000000")
+
+        with mount(page, **SMALL) as mounted:
+            assert mounted.image().pixel(20, 10)[0] == 0
+            samples()[0] = 1
+            samples.set(samples())
+            return mounted.advance(), mounted.image().pixel(20, 10)[0]
+
+    assert shown(equals=False) == (1, 255)
+    # The very same one is no change otherwise.
+    assert shown() == (0, 0)
+
+
 # -- a signal read in a body ---------------------------------------------------------------
 
 
@@ -405,6 +433,113 @@ def test_a_signal_read_in_a_function_the_body_calls_and_a_computed_are_warned_of
 
     with pytest.warns(UserWarning), mount(lambda: box(meter(computed(lambda: 3)))) as mounted:
         assert [one.lineno for one in mounted.warnings] == [meter.__code__.co_firstlineno + 1]
+
+
+def test_the_warning_names_the_function_that_read_and_the_way_to_it_from_the_body():
+    def dial(level):
+        return box(width=level())
+
+    def panel(level):
+        return box(dial(level))
+
+    def page():
+        level = signal(3)
+        return box(dial(level), dial(level), panel(signal(4)), text(level()))
+
+    with pytest.warns(ReadOnceWarning), mount(page) as mounted:
+        inner, own = mounted.warnings
+    assert "Signal(3) is read here in dial, called in the body of page, which runs once" in str(inner.message)
+    assert "Signal(3) is read here in the body of page, which runs once" in str(own.message)
+    with pytest.warns(ReadOnceWarning, match="in dial, called by panel, called in the body of page, which"), \
+         mount(named(lambda: box(panel(signal(4))), "page")):
+        pass
+
+
+def named(function, name):
+    function.__name__ = name
+    return function
+
+
+def test_a_reading_that_decides_is_told_of_when_with_the_authors_own_condition():
+    count = signal(3)
+
+    def tested():
+        if count() > 2:
+            return text("Many")
+
+    def chosen():
+        return box(text("Any") if count() else None)
+
+    def joined():
+        return box(not count() and text("None"))
+
+    def matched():
+        match count():
+            case 3:
+                return text("Three")
+
+    def many():
+        return count() > 2
+
+    def asked():
+        return box(text("Many") if many() else text("Few"))
+
+    for page, mend in ((tested, "when(computed(lambda: count() > 2), component)"), (chosen, "when(count, component)"),
+                       (joined, "when(computed(lambda: not count()), component)"), (matched, "when(count, component)"),
+                       (asked, "when(computed(lambda: many()), component)")):
+        with pytest.warns(ReadOnceWarning), mount(lambda: box(page())) as mounted:
+            [one] = mounted.warnings
+        assert mend in str(one.message) and "each(" not in str(one.message), page.__name__
+
+
+def test_a_reading_that_is_looped_over_is_told_of_each():
+    names, count = signal(["a", "b"]), signal(2)
+
+    def looped():
+        made = []
+        for name in names():
+            made.append(text(name))
+        return box(made)
+
+    def listed():
+        return box([text(name) for name in names()])
+
+    def generated():
+        return box(text(name) for name in names())
+
+    def counted():
+        return box([text(str(number)) for number in range(count())])
+
+    for page, mend in ((looped, "each(names, component)"), (listed, "each(names, component)"),
+                       (generated, "each(names, component)"), (counted, "each(computed(lambda: range(count())), component)")):
+        with pytest.warns(ReadOnceWarning), mount(page) as mounted:
+            [one] = mounted.warnings
+        assert mend in str(one.message) and "when(" not in str(one.message), page.__name__
+
+
+def test_the_warning_made_an_error_is_raised_at_the_line_and_a_plain_value_over_a_followed_one_only_warns():
+    def page():
+        return text(signal(3)())
+
+    def written():
+        shown = text(signal("a"))
+        shown.content = "b"
+        return shown
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ReadOnceWarning)
+        with pytest.raises(ReadOnceWarning) as raised, mount(page):
+            pass
+        assert f'File "{__file__}", line {page.__code__.co_firstlineno + 1}, in page' in raised.value.__notes__[0]
+        with pytest.warns(UserWarning, match="ends that"), mount(written):
+            pass
+
+
+@pytest.mark.parametrize("path", sorted((Path(__file__).parents[2] / "sketches").glob("*_function.py")), ids=lambda path: path.stem)
+def test_no_shipped_sketch_reads_a_signal_once(path):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ReadOnceWarning)
+        Session(loader.load(path)).run_to(0.5)
 
 
 def test_a_signal_read_after_the_body_wrote_it_is_warned_of():
@@ -435,6 +570,53 @@ def test_one_reading_that_is_meant_or_that_something_follows_is_not_warned_of():
 
     with mount(page) as mounted:
         assert mounted.warnings == []
+
+
+def test_what_a_body_reads_inside_untrack_is_read_once_and_not_warned_of():
+    count = signal(3)
+
+    def page():
+        def pressed():
+            return f"{count()} pressed"
+
+        return box(text(untrack(pressed)), untrack(lambda: box(width=count())))
+
+    with mount(page) as mounted:
+        assert mounted.warnings == [] and mounted.words() == "3 pressed"
+        count.set(4)
+        assert mounted.advance() == 0 and mounted.words() == "3 pressed"
+
+
+def test_an_argument_read_with_access_may_be_plain_or_live_and_only_the_live_one_follows():
+    live = signal("live")
+
+    def loud(words):
+        return text(computed(lambda: access(words).upper()))
+
+    def page():
+        return box(loud("plain"), loud(live))
+
+    with mount(page) as mounted:
+        assert mounted.warnings == [] and mounted.words() == "PLAIN LIVE"
+        live.set("written")
+        mounted.advance()
+        assert mounted.words() == "PLAIN WRITTEN"
+
+
+def test_access_calls_what_is_live_and_nothing_else():
+    assert access(computed(lambda: 3)) == 3 and access(None) is None and access(still_page) is still_page
+
+
+def test_access_in_a_body_reads_a_live_value_once_and_is_warned_of_at_the_line_that_called_it():
+    def loud(words):
+        return text(access(words).upper())
+
+    def page():
+        return box(loud("plain"), loud(signal("live")))
+
+    with mount(page) as mounted:
+        [warning] = mounted.warnings
+        assert warning.lineno == loud.__code__.co_firstlineno + 1 and warning.filename == __file__
 
 
 # -- how it ends ------------------------------------------------------------------------------
@@ -534,3 +716,4 @@ def test_a_sketch_run_beside_another_is_told_its_own_time():
             slow.advance(seconds=1)
             fast.advance(seconds=1)
         assert [page.children()[0].place.width for page in (slow, fast)] == [30, 80]
+

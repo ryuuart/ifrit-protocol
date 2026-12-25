@@ -54,13 +54,13 @@ def _gap(settings) -> float:
 
 def _baseline(placed) -> float:
     """How far down an element its first line stands, or its bottom edge where it has none."""
-    kind, place = placed.element.kind, placed.place
+    kind, place = placed.element.kind, placed._place
     if kind.has_baseline(placed):
         across = max(0.0, place.width - place.padding[1] - place.padding[3] - place.border[1] - place.border[3])
         return place.border[0] + place.padding[0] + kind.baseline(placed, across)
     for child in placed.children:
         if _in_flow(child) and side(child) is None and child.settings.display != "none":
-            return child.place.y + _baseline(child)
+            return child._place.y + _baseline(child)
     return place.height
 
 
@@ -199,7 +199,7 @@ class Floats:
         """
         moved = False
         for placed, held in self._held.items():
-            place = placed.place
+            place = placed._place
             inner_left = place.border[3] + place.padding[3]
             inner_right = place.width - place.border[1] - place.padding[1]
             # How far each float before reaches into the box from its side and down it, a list for each run.
@@ -212,8 +212,8 @@ class Floats:
                     moved |= self._give(held, run.box, f"padding-{at}", beside)
                 for child, at in run.floats:
                     (across, down, width, height), *_ = self._boxes.placed(child.handle)
-                    if (child.place.x, child.place.y) != (x + across, y + down):
-                        child.place = child.place._replace(x=x + across, y=y + down)
+                    if (child._place.x, child._place.y) != (x + across, y + down):
+                        child._place = child._place._replace(x=x + across, y=y + down)
                         changed.append(child)
                     top, right, bottom, left = margins(child)
                     into = (x + across + width + right - inner_left if at == "left"

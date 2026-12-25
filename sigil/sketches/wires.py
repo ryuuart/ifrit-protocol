@@ -117,8 +117,8 @@ class Wires:
         """A panel of two boxes, painted with the wire between them."""
         def draw(graphics, placed):
             source, target = (self.tree.find((index, name)) for name in ("source", "target"))
-            line = route.wire(source, target, gap=4, **options)
-            graphics.translate(-placed.bounds[0], -placed.bounds[1])
+            line = route.wire(*((*end.origin, *end.place[2:4]) for end in (source, target)), gap=4, **options)
+            graphics.translate(-placed.origin[0], -placed.origin[1])
             pen(graphics, PALETTE.warm)
             graphics.path(line)
             graphics.no_stroke()

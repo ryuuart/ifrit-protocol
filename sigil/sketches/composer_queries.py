@@ -80,7 +80,7 @@ class ComposerQueries:
 
     def bounds(self, index):
         """The rectangle the tree gave a target."""
-        return arrange.Rectangle(*self.context.tree.bounds(f"target-{index}"))
+        return self.context.tree.bounds(f"target-{index}")
 
     def wire(self, index, classes="wire"):
         """The arc from the middle of a target to the middle of the next, by where the tree has them."""

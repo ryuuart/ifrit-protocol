@@ -59,7 +59,7 @@ def annotate(graphics, placed) -> None:
     graphics.fill(FAINT)
     for index, line in enumerate(lines):
         top = round(line.baseline - line.ascent)
-        graphics.text(f"line {index} · baseline {int(placed.bounds[1] + line.baseline)}", -GUTTER - LEADER - 8, top)
+        graphics.text(f"line {index} · baseline {int(placed.origin[1] + line.baseline)}", -GUTTER - LEADER - 8, top)
         graphics.rect(-GUTTER - LEADER, top, LEADER, 1)
 
 

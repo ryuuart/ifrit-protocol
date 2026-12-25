@@ -145,7 +145,7 @@ def test_a_question_of_where_something_is_finds_what_a_live_child_has_come_to():
     height.set(20)
     assert tree.bounds("panel") == (0, 0, 100, 20)
     height.set(30)
-    assert tree.find("panel").bounds[3] == 30 and tree.hit_test(5, 25) is tree.find("panel")
+    assert tree.find("panel").place.height == 30 and tree.hit_test(5, 25) is tree.find("panel")
 
 
 def test_one_live_child_of_a_thousand_that_changes_pairs_one_element_and_sends_no_order():
@@ -179,7 +179,7 @@ def test_one_live_child_that_stands_twice_in_a_list_that_changes_keeps_the_eleme
         tree.paint()
         assert [placed for placed in tree.find("list").children if placed.key is None] == [first, second]
     height.set(4)
-    assert first.bounds[3] == second.bounds[3] == 4
+    assert first.place.height == second.place.height == 4
 
 
 def test_several_live_children_of_one_element_that_change_in_one_frame_are_put_in_order_once():
@@ -325,7 +325,7 @@ def test_what_reaches_a_live_childs_elements_from_the_element_they_are_in_reache
     is_open.set(False)
     tree.update(0)
     tree.render(box(live, font_size=5))
-    assert leaves.leaving and leaves.bounds[3] == 10
+    assert leaves.leaving and leaves.place.height == 10
 
 
 @pytest.mark.parametrize("live", [True, False])

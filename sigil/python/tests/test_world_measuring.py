@@ -2,13 +2,14 @@
 
 import math
 import random
+import warnings
 from pathlib import Path
 
 import pytest
 
 import sigil
-from sigil import Graphics, Session, shapes, sketch, use_frame
-from sigil.elements import box
+from sigil import Graphics, Session, shapes, sketch, use_frame, use_time
+from sigil.elements import box, text
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
 from sigil.world import camera, cuboid, group, instances, material, plane, point_light, quaternion, scene, sphere, torus
@@ -218,7 +219,7 @@ def test_a_question_is_refused_where_something_written_of_what_it_is_of_is_and_t
             if not frame.time:
                 return
             ball.position.x = 2
-            ball.quaternion = (0, 0, 0, 0)
+            ball.quaternion = (1e39, 0, 0, 1)
             for _ in range(2):
                 for question in (ball.to_global, lambda: ball.to_local((0, 0, 0)), lambda: ball.bounds, lambda: holder.bounds,
                                  lambda: stage.raycast(32, 32), lambda: stage.raycast((0, 0, 5), (0, 0, -1))):
@@ -245,7 +246,7 @@ def _wrong_for_a_moment(things):
     ball, arm, stage, dial, listed, eye = (things[name] for name in ("ball", "arm", "stage", "dial", "listed", "eye"))
     return {
         "a signal": (lambda: dial.set(0), lambda: dial.set(2), ball.to_global),
-        "a place": (lambda: setattr(ball, "quaternion", (0, 0, 0, 0)), lambda: setattr(ball, "rotation", (0, 0, 0)), ball.to_global),
+        "a place": (lambda: setattr(ball, "quaternion", (1e39, 0, 0, 1)), lambda: setattr(ball, "rotation", (0, 0, 0)), ball.to_global),
         "what holds it": (lambda: setattr(arm, "scale", computed(lambda: 1 / 0)), lambda: setattr(arm, "scale", 1), ball.to_global),
         "a camera": (lambda: setattr(eye, "far", 0.01), lambda: setattr(eye, "far", 100), lambda: stage.project((0, 0, 0))),
         "a list": (lambda: listed.set(None), lambda: listed.set([things["other"]]), lambda: arm.bounds),
@@ -378,6 +379,46 @@ def test_how_it_is_seen_is_true_of_what_was_written_of_the_camera_and_the_elemen
 
     standing(page)
     assert seen == [(20, 20, True), (20, 20, True), (25, 15, True), (20, 15, True), (20, 18, True), (20, 18, False)]
+
+
+def test_what_the_ray_sketch_finds_under_a_pointer_that_rests_is_drawn_once(needs_device):
+    drawn, shipped = [], sigil.load(SKETCHES / "ray_function.py")
+    mark = shipped.namespace["mark"]
+    shipped.namespace["mark"] = lambda pen, *given: (drawn.append(given), mark(pen, *given))
+    with mount(shipped, pixel_ratio=0.25) as page:
+        for x, y in ((700, 400), (500, 420)):
+            page.pointer(x, y)
+            page.advance()
+            drawn.clear()
+            page.advance(5)
+            assert not drawn
+        page.pointer(x + 20, y)
+        page.advance(5)
+        (_, ring, _), = drawn
+        assert ring
+
+
+def test_what_a_scene_alone_is_asked_is_refused_off_the_page_with_no_word_of_the_box_it_would_have_there():
+    asked = []
+
+    def page():
+        shows, space = signal(False), scene(sphere(1), camera((0, 0, 5)), width=20, height=20)
+
+        @use_frame
+        def ask(frame):
+            for question in (lambda: space.project((0, 0, 0)), lambda: space.ray(1, 1)):
+                with pytest.raises(ValueError, match="stands nowhere on the frame.*function under @use_frame, or once in one given to on_mount$"):
+                    question()
+            with pytest.raises(ValueError, match=r"stands nowhere on the frame.*read use_bounds\(thing\)"):
+                space.bounds
+            asked.append(True)
+
+        with pytest.raises(ValueError, match="'raycast' is asked of.*function under @use_frame, or once in one given to on_mount$"):
+            space.raycast(1, 1)
+        return box(when(shows, lambda: box(space)))
+
+    standing(page)
+    assert asked == [True]
 
 
 def test_a_scene_that_shows_nothing_refuses_to_say_where():
@@ -830,3 +871,50 @@ def test_ray_function_marks_and_lists_what_is_under_the_pointer_and_nothing_else
         page.pointer(1200, 40)
         page.advance(1)
         assert block.material.color == "#24231f"
+
+
+def test_a_question_asked_in_a_computed_or_a_drawing_is_warned_of_once_for_each_line():
+    def page():
+        time = use_time()
+        ball = sphere(0.2, position=(1, 0, 0))
+        space = scene(ball, camera((0, 0, 5)), width=64, height=40, flex_shrink=0)
+        asked = [lambda: ball.to_global(), lambda: ball.bounds,
+                 lambda: space.project((0, 0, 0)),
+                 lambda: space.raycast((0, 0, 5), (0, 0, -1)), lambda: space.raycast(1, 1)]
+
+        def said(question):
+            return text(computed(lambda: str(question() if time() else "")))
+
+        @use_frame
+        def ask(frame):
+            for question in asked:
+                question()
+
+        return box(space, *[said(question) for question in asked])
+
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        session = standing(page)
+        for at in range(1, 4):
+            session.frame(at / 10)
+    assert [str(each.message).split(" is asked inside the function of a computed")[0] for each in told] == [
+        "'to_global' of sphere()", "'project' of <scene with 2 children>", "'raycast' of <scene with 2 children>"]
+    assert all("ask in a function under @use_frame, and hand the answer on by a signal" in str(each.message)
+               and "use_bounds" not in str(each.message) for each in told)
+
+
+def test_a_body_that_is_not_visible_has_its_bounds_and_is_in_those_of_its_group():
+    asked = []
+
+    def page():
+        seen, hidden = cuboid(1, 1, 1), cuboid(1, 1, 1, position=(5, 0, 0), visible=False)
+        both = group(seen, hidden)
+
+        @use_frame
+        def ask(frame):
+            asked.append((hidden.bounds.min, both.bounds.max))
+
+        return scene(both)
+
+    standing(page)
+    assert asked == [(near((4.5, -0.5, -0.5)), near((5.5, 0.5, 0.5)))]

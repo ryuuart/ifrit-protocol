@@ -31,7 +31,7 @@ def distance(name: str, value, *, relative: bool = True) -> tuple[float | str, b
         try:
             share = float(value.strip()[:-1])
         except ValueError:
-            raise ValueError(f"'{value}' is not a percentage for '{name}': write a number before the '%'") from None
+            raise ValueError(f"{value!r} is not a percentage for '{name}': write a number before the '%'") from None
         return (lengths.ranged(name, share, "a percentage", value) / 100.0, True)
     if isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], bool):
         amount, share = value

@@ -111,7 +111,7 @@ def mix(start: Color, end: Color, amount: float,
     to ``"transparent"`` is red seen half through.
     """
     if space not in _SPACES:
-        raise ValueError(f"'{space}' is not a space colours mix in: use oklab, srgb-linear or srgb")
+        raise ValueError(f"{space!r} is not a space colours mix in: use oklab, srgb-linear or srgb")
     into, out = _SPACES[space]
     first, second = rgba(start), rgba(end)
     alpha = first[3] + (second[3] - first[3]) * amount
@@ -233,7 +233,7 @@ def blend(backdrop: Color, source: Color, mode: _Mode = "normal") -> tuple[float
         elif mode in _BY_COLOR:
             met = _BY_COLOR[mode](under, over)
         else:
-            raise ValueError(f"'{mode}' is not how one colour blends with another: use one of "
+            raise ValueError(f"{mode!r} is not how one colour blends with another: use one of "
                              f"{', '.join(get_args(_Mode))}")
         alpha = opacity + held * (1.0 - opacity)
         # The source is blended only as far as there is a backdrop to blend with.

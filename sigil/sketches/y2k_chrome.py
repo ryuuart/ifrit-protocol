@@ -107,7 +107,7 @@ def metal(fold, haze=0.16, rim=0):
     past = rim + 1  # The reflection runs on past the box, for a rim and for letters that swell over their line.
 
     def step(graphics, placed):
-        _, _, width, height = placed.bounds
+        width, height = placed.place[2:4]
         reach = 1 + 2 * past / width, 1 + 2 * past / height
         with graphics.layer():
             covered(graphics, placed)
@@ -154,7 +154,7 @@ def lens(left, top, bottom, alpha, end):
 def vignette(x, y, radius, *stops):
     """Colours outward from a point to an ellipse of the box's proportions, each number a share of the box."""
     def step(graphics, placed):
-        _, _, width, height = placed.bounds
+        width, height = placed.place[2:4]
         with graphics.layer(clip=placed.outline):
             graphics.scale(width, height)
             graphics.no_stroke()
@@ -203,7 +203,7 @@ def satin(color, y, blur, center, reach):
     room = 3 * blur  # so that the softened outline comes to nothing before the drawing ends
 
     def step(graphics, placed):
-        _, _, width, height = placed.bounds
+        width, height = placed.place[2:4]
         cover = Graphics(width + 2 * room, height + 2 * room)
         cover.no_stroke()
         cover.fill("white")

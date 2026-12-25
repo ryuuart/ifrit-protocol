@@ -8,6 +8,8 @@ from sigil.elements import Element, Kind, Span, Tree, box, grid, row, rule, span
 from sigil.elements.kind import TEXT
 from sigil._length import rewritten
 
+from conftest import boxed
+
 
 def bounds(tree, *keys):
     return [tree.bounds(key) for key in keys]
@@ -383,7 +385,7 @@ def test_the_surface_keeps_its_size_as_its_overlapping_settings_change():
         fresh = described()
         fresh.root.set(**all_stated)
         assert shown(tree, "a") == shown(fresh, "a"), stated
-        assert tree.root.bounds == (0, 0, 120, 80)
+        assert boxed(tree.root) == (0, 0, 120, 80)
 
 
 def test_a_box_stated_as_it_was_is_not_laid_out_again():
@@ -508,7 +510,7 @@ def seen(tree):
     """Where every text stands, the lines it is set in, and what the tree paints."""
     picture = tree.paint().transcript()
     texts = [tree.find(key) for key in ("column", "squeezed", "beside", "narrow", "least")]
-    return [placed.bounds for placed in texts], [placed.text.lines for placed in texts], picture
+    return [boxed(placed) for placed in texts], [placed.text.lines for placed in texts], picture
 
 
 def test_a_text_the_boxes_measure_is_as_large_and_painted_as_the_kind_would_have_it(monkeypatch):

@@ -95,7 +95,7 @@ def dashed(graphics, placed):
 @holding
 def the_first_alone(graphics, placed):
     for child in placed.children[:1]:
-        paint.subtree(graphics, child, child.bounds[:2])
+        paint.subtree(graphics, child, child.origin)
 
 
 @holding
@@ -107,7 +107,7 @@ def one_by_one(graphics, placed):
 def over_a_line(graphics, placed):
     graphics.stroke("#ff4060")
     graphics.stroke_width(2)
-    graphics.line(0, 0, *(placed.children[-1].bounds[:2] if placed.children else (9, 9)))
+    graphics.line(0, 0, *(placed.children[-1].origin if placed.children else (9, 9)))
 
 
 STEPS = [[paint.box, paint.content, paint.children], twice, not_at_all, faded, dashed, the_first_alone, one_by_one,

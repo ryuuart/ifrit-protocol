@@ -91,7 +91,7 @@ def mask(drawing: Node | Image | object, by: Node | Image | Laid | Gradient | Ca
     none. Nothing shows outside it. Only ``mode="luminance"`` needs a graphics device of itself.
     """
     if mode not in ("alpha", "luminance"):
-        raise ValueError(f"'{mode}' is not what a mask is read by: use alpha or luminance")
+        raise ValueError(f"{mode!r} is not what a mask is read by: use alpha or luminance")
     width, height = _size(drawing, by) if size is None else size
     if not (width > 0.0 and height > 0.0):
         raise ValueError(f"a masked drawing has a size, and {width:g} by {height:g} is none")

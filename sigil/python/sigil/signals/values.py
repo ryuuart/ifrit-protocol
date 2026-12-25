@@ -16,18 +16,33 @@ date, and a computed that is out of date is brought up to date when it is
 next read, after whatever it reads, so no reader sees two values that do
 not belong together.
 
-A value equal to the one before is no change. Equal is the same object, or
-an ``==`` that answers ``True`` itself: where it raises, or answers
-something else as an array does, the value counts as changed. An object
-altered in place and written again is the same object, and so no change:
-what is held is replaced and never altered. A list, a dictionary or a view of
-its keys, values or items, a set, a deque or a bytearray written again with
-another length than it had is refused, since it was altered; where its length
-is as it was nothing tells that it was.
+A write of what is held already is no change. What cannot be altered, a
+number, a text, ``None`` or a tuple of those, is held already where it is
+equal, and anything else, a list, a dictionary, an array, an object, where it
+is the very same one: two that are equal now may come to differ. Python says
+which is which, since only what cannot be altered is to have a hash that goes
+by what it holds. So another list is always taken, and one altered in place
+and written again is no change: what is held is replaced and never altered. A
+list, a dictionary or a view of its keys, values or items, a set, a deque or a
+bytearray written again with another length than it had is refused, since it
+was altered; where its length is as it was nothing tells that it was.
+
+A computed goes by equality alone: what it comes to is made anew by each run,
+and whoever read it is not disturbed where that is equal to what it was. Equal
+is the same object, or an ``==`` that answers ``True`` itself: where it raises,
+or answers something else as an array does, the value counts as changed.
+
+Either is told otherwise with ``equals=``: ``False`` has every write and every
+run be a change, also of an array altered in place, and a function of the
+value before and the new one answers whether they are the same.
 
 Both are a :class:`Readable`, which is what an annotation says of whatever
-takes either: ``level: Readable[float]``. Neither is true or false itself,
-so ``if level:`` is refused, and ``if level():`` asks its value.
+takes either: ``level: Readable[float]``. What may as well be a plain value is
+``float | Readable[float]``, and :func:`access` answers the value of any of them.
+Neither is true or false itself,
+so ``if level:`` is refused, and ``if level():`` asks its value. Nor does either
+go into a text by itself: ``f"{level}"`` is refused, and ``f"{level()}"`` has the
+value it holds then.
 
 A computed holds what it read; nothing holds those that read it. One that
 its author lets go is let go here too.
@@ -49,14 +64,18 @@ from __future__ import annotations
 import sys
 from collections import deque
 from functools import partial
+from inspect import signature
+from numbers import Number
 from reprlib import Repr
-from types import BuiltinMethodType, MemberDescriptorType
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
+from types import BuiltinMethodType, FunctionType, MemberDescriptorType, MethodType
+from typing import (
+    TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, cast, overload)
 from weakref import ref
 
+from sigil._reports import authored, begins, first_of, shown, warn
 from . import owner as owners
 
-__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "signal"]
+__all__ = ["Computed", "Readable", "Signal", "Watcher", "access", "computed", "signal", "untrack"]
 
 Value = TypeVar("Value")
 #: What is read by calling, which is only ever given out: a computed of
@@ -65,6 +84,8 @@ Answer = TypeVar("Answer", covariant=True)
 
 _Source: TypeAlias = "Signal[Any] | Computed[Any]"
 _Reader: TypeAlias = "Computed[Any] | Watcher[Any]"
+# What is given to ``equals=`` for values of a type.
+_Equals: TypeAlias = Callable[[Value, Value], bool] | Literal[False] | None
 
 # How a computed stands. Whatever reads a stale one is stale itself, or was
 # told, so a write goes no further than the stale. While one is being
@@ -86,6 +107,14 @@ _ALTERABLE = {list: "[*items(), item]", dict: "{**items(), name: item}", set: "{
               bytearray: "items() + more", deque: "deque([*items(), item])",
               **dict.fromkeys(map(type, ({}.keys(), {}.values(), {}.items())), "[*items()]")}
 _ALTERED = tuple(_ALTERABLE)
+# The values that are never a function's place, each with how the next one is worked out from it. What draws, eases or
+# is called back may well stand where a colour's text did, and is told from one that works a value out by what it takes.
+_WORKED_OUT = {str: "name() + more", Number: "count() + 1", tuple: "(*items(), item)", frozenset: "items() | {item}",
+               bytes: "items() + more", **_ALTERABLE}
+_PLAINLY_VALUES = tuple(_WORKED_OUT)
+
+# What has nothing in it that could be altered, and compares to a plain boolean.
+_PLAIN = frozenset({bool, int, float, str, type(None)})
 
 _brief = Repr()
 _brief.maxother = 80
@@ -107,10 +136,54 @@ class _Refusal(dict[_Source, int]):
 
 _REFUSAL = _Refusal()
 
+
+class _Unfollowed(dict[_Source, int]):
+    """Stands where reads are noted while what is read is not to be followed, for whoever is at ``outer``.
+
+    ``writes`` says that a signal may be written meanwhile, which it may
+    wherever it might have been without this.
+    """
+
+    __slots__ = ("outer", "writes")
+
+    def __init__(self, outer: dict[_Source, int] | None) -> None:
+        self.outer = outer
+        self.writes: bool = outer is None or isinstance(outer, _Unfollowed) and outer.writes
+
+    def __setitem__(self, source: _Source, version: int) -> None:
+        # What got no value is noted all the same, as it is for a peek.
+        if version == _NO_VERSION and self.outer is not None:
+            self.outer[source] = version
+
+
 # What the function that is running has read so far, each with the version
 # it had: None when no function runs, and the refusal while watchers are
 # told. A read outside any function costs one look at this name.
 _reads: dict[_Source, int] | None = None
+
+
+def _is_followed() -> bool:
+    """Whether what reads now is run again as what it reads is another: not where that is asked for by :func:`untrack`."""
+    return _reads is not None and not isinstance(_reads, _Unfollowed)
+
+
+def _warn_of_passing(said: Callable[[str], str]) -> None:
+    """Warns of the line that is running, where a computed or a drawing asks there what no signal tells it of again.
+
+    What it answers is then of the moment that ran. A step of paint, which
+    notes nothing, runs in every picture, and what is asked by
+    :func:`untrack` is meant to be asked for that moment. ``said`` is what to
+    say, given where it is asked.
+    """
+    place = owners._place
+    if (place is owners.COMPUTED or place is owners.DRAWING) and _is_followed():
+        owners.warn_here(lambda: said(place.where))
+
+
+def _asked_once(name: str, of: object, where: str) -> str:
+    """What is said of something that is asked of a thing in passing, and that nothing answers as a live value."""
+    return (f"'{name}' of {of!r} is asked {where}, and not again as the thing is another: ask in a function under @use_frame, "
+            "and hand the answer on by a signal")
 
 
 def _same(before: object, after: object) -> bool:
@@ -126,6 +199,71 @@ def _same(before: object, after: object) -> bool:
         return getattr(answer, "shape", None) == () and answer.item() is True
     except Exception:
         return False
+
+
+def _held_already(before: object, after: object) -> bool:
+    """Whether a signal that holds a value is written the same: that very one, or an equal one of what cannot be altered."""
+    if before is after:
+        return True
+    if before.__class__ in _PLAIN and after.__class__ in _PLAIN:
+        return before == after
+    try:
+        # Refused by what can be altered, and by a tuple that holds such a thing.
+        hash(before), hash(after)
+    except Exception:
+        return False
+    return _same(before, after)
+
+
+def _answers_same(equals: Callable[[Any, Any], object], before: object, after: object) -> bool:
+    """Whether an author's own function says that a value is no change, which it does not where it raises.
+
+    It only compares: what it reads is not followed, and it writes no signal.
+    """
+    global _reads
+    outer = _reads
+    try:
+        _reads = _Unfollowed(outer)
+        _reads.writes = False
+        return bool(equals(before, after))
+    except Exception as error:
+        wrong = error
+    finally:
+        _reads = outer
+    _warn_of_equals(equals, wrong)
+    return False
+
+
+def _warn_of_equals(equals: Callable[[Any, Any], object], error: Exception) -> None:
+    """Warns that a function given for ``equals=`` raised, on the line of the author's that is to blame."""
+    # What it answers may be what cannot be asked whether it is true, and it may be no function of Python's.
+    site = begins(equals) or owners.nearest()
+    if not first_of(site):
+        return
+    code = site[-1][0]
+    # Not a line of what the function calls in another package.
+    raised = [call for call in authored(error) if call[0].co_filename == code.co_filename]
+    place = shown(*(raised or site)[-1])
+    warn(f"the function of equals= raised {type(error).__name__}: {error}: what is new counts as a change until it "
+         "answers whether the value before and the new one are the same", site, place=place)
+
+
+def _comparing(equals: Any) -> Any:
+    """What was given to ``equals=``, or a refusal of what cannot compare two values."""
+    if equals is None or equals is False:
+        return equals
+    wrong = (f"equals= takes a function of the value before and the new one that answers whether they are the same, or "
+             f"False, by which every one is a change, not {_brief.repr(equals)}")
+    if not callable(equals):
+        raise TypeError(wrong)
+    try:
+        signature(equals).bind(None, None)
+    except TypeError:
+        raise TypeError(wrong) from None
+    except ValueError:
+        # Of a function that is not Python's own what it takes is not always known.
+        pass
+    return equals
 
 
 def _length(value: object) -> int | None:
@@ -292,11 +430,31 @@ class Readable(Generic[Answer]):
         """The value, noted as read by the computed whose function is running."""
         raise NotImplementedError
 
+    def peek(self) -> Answer:
+        """The value, without the read being noted: one reading, which nothing follows."""
+        raise NotImplementedError
+
+    if not TYPE_CHECKING:
+        # A type checker that knew of it would take any name for an attribute.
+        def __getattr__(self, name: str) -> NoReturn:
+            raise AttributeError(
+                f"a {type(self).__name__.lower()} has no attribute '{name}'"
+                + ("" if name[0] == "_" else ": what it holds is asked by calling it, as in "
+                   f"at().{name} for one named at, and in computed(lambda: at().{name}) for that to be followed")
+            )
+
     def __bool__(self) -> NoReturn:
         # Annotated as never answering, which has a type checker report the test too.
         raise TypeError(
             f"a {type(self).__name__.lower()} is neither true nor false itself: call it to ask its value, "
             "as in level() for one named level"
+        )
+
+    def __format__(self, form: str) -> NoReturn:
+        raise TypeError(
+            f"{_brief.repr(self)} is put into a text here itself, as an f-string does, and the text would never change: for "
+            "one named count, text(count, \" pressed\") shows its value and follows it, count() is the value it has now, "
+            "and {count!r} names the signal itself"
         )
 
     if not TYPE_CHECKING:
@@ -324,14 +482,15 @@ class Signal(Readable[Value]):
     method. A class with more to it holds a signal.
     """
 
-    __slots__ = ("_value", "_length", "_version", "_readers", "__weakref__")
+    __slots__ = ("_value", "_equals", "_length", "_version", "_readers", "__weakref__")
 
     # These stand beside a computed's own, so that either is asked alike.
     _state: ClassVar[int] = _CURRENT
     _made: ClassVar[None] = None
 
-    def __init__(self, value: Value) -> None:
+    def __init__(self, value: Value, *, equals: _Equals[Value] = None) -> None:
         self._value = value
+        self._equals = None if equals is None else _comparing(equals)
         # The length it had as it was written, which another one later says it was altered by.
         self._length = _length(value)
         # Counts the changes, so that a reader can tell whether what it
@@ -356,12 +515,20 @@ class Signal(Readable[Value]):
         return self._value
 
     def set(self, value: Value) -> None:
-        """Writes the value. One equal to the present value is no change, and is not taken.
+        """Writes the value. The one it holds already is no change, and is not taken.
+
+        That is an equal number, text, ``None`` or tuple of those, and of
+        anything that can be altered, as a list, an array or an object can,
+        only the very one: another is taken, one that is equal too. The
+        signal's ``equals=`` has it otherwise.
 
         Raises :class:`ValueError` where it is the very list, dictionary, view
         of one, set, deque or bytearray held here and has another length than
         when it was written, and :class:`RuntimeError` inside the function of a computed
         and, in a sketch that is a function, inside a drawing, which only read.
+        Raises :class:`TypeError` where the signal holds a number, a text or a collection and is given a function
+        that takes one value or none, which is not called: the next value is worked out from the one before by
+        ``count.set(count() + 1)`` or ``names.set([*names(), "Hat"])``.
         """
         if _reads is _REFUSAL:
             _refuse()
@@ -371,25 +538,29 @@ class Signal(Readable[Value]):
                 f"Signal({_brief.repr(self._value)}) is written inside a drawing, which only reads: write the "
                 "signal where what happened is known, and have the drawing read it"
             )
-        if _reads is not None:
+        if _reads is not None and not (isinstance(_reads, _Unfollowed) and _reads.writes):
             raise RuntimeError(
                 f"Signal({_brief.repr(self._value)}) is written while a computed works out "
                 "its value; a computed only reads, so write the signal outside it"
             )
         if owners._place is owners.BODY:
             owners.written_in_body(self)
+        if value.__class__ in _CALLED and isinstance(self._value, _PLAINLY_VALUES):
+            _refuse_called(self, value)
         # Held to the end, since letting a value go may run code of its own.
-        before = self._value
-        if self._length is not None and _length(before) != self._length:
+        before, equals = self._value, self._equals
+        same = (_held_already(before, value) if equals is None
+                else equals is not False and _answers_same(equals, before, value))
+        if same and self._length is not None and _length(before) != self._length:
             # Whoever read it was told nothing, so what else is written now is a change, one equal to it too.
             if value is before:
                 kind, another = next((kind, another) for kind, another in _ALTERABLE.items() if isinstance(value, kind))
                 raise ValueError(
                     f"Signal({_brief.repr(value)}) is handed back the {kind.__name__} it holds, which was altered in "
                     f"place since it was written, and nothing that reads the signal can tell: hand set() another, "
-                    f"such as {another} where the signal is named items"
+                    f"such as {another} where the signal is named items, or make the signal with equals=False"
                 )
-        elif _same(before, value):
+        elif same:
             return
         length = _length(value)
         try:
@@ -429,7 +600,8 @@ class Computed(Readable[Answer]):
     The function takes no arguments. It runs at the first read, and again
     only at a read after something it read has changed. What it read is
     found anew at each run, so a branch not taken is not depended on. A
-    run that answers a value equal to the one before disturbs nobody.
+    run that answers a value equal to the one before disturbs nobody, or
+    one that ``equals`` says is the same.
 
     What the function raises is kept as a value is: every reader is given
     a copy of the error, without another run, until something the function
@@ -450,18 +622,21 @@ class Computed(Readable[Answer]):
     """
 
     __slots__ = (
-        "_function", "_value", "_error", "_raising", "_state", "_version",
-        "_sources", "_readers", "_reference", "_made", "__weakref__",
+        "_function", "_equals", "_value", "_error", "_raising", "_state", "_version",
+        "_sources", "_readers", "_reference", "_made", "_called", "__weakref__",
     )
 
-    def __init__(self, function: Callable[[], Answer]) -> None:
+    def __init__(self, function: Callable[[], Answer], *, equals: Any = None) -> None:
         if not callable(function):
             raise TypeError(
                 f"a computed takes a function of no arguments, not {_brief.repr(function)}"
             )
         self._function = function
+        self._equals = None if equals is None else _comparing(equals)
         # What says which of ``each`` and ``when`` made it and for which row, where one of them did.
         self._made: Any = None
+        # What it is called in the place of its function, where it is handed to an author who made neither.
+        self._called: str | None = None
         self._value: Any = None
         self._error: Exception | None = None
         # What ran the function when it raised, kept waiting with the error.
@@ -540,7 +715,9 @@ class Computed(Readable[Answer]):
                         error is not None
                         or step._error is not None
                         or step._version == 0
-                        or not _same(step._value, value)
+                        or step._equals is False
+                        or not (_same(step._value, value) if step._equals is None
+                                else _answers_same(step._equals, step._value, value))
                     )
                     _reads = outer
                     if error is not None:
@@ -658,6 +835,8 @@ class Computed(Readable[Answer]):
     def __repr__(self) -> str:
         if self._made is not None:
             return repr(self._made)
+        if self._called is not None:
+            return f"<{self._called}>"
         name = getattr(self._function, "__name__", None) or _brief.repr(self._function)
         if self._state >= _RUNNING:
             stands = "being worked out"
@@ -668,6 +847,37 @@ class Computed(Readable[Answer]):
         else:
             stands = repr(self._value)
         return f"Computed({name}: {stands})"
+
+
+# What is handed to a signal in the place of its value by mistake: a function that was to work it out, and another that
+# was to be read.
+_CALLED = frozenset({FunctionType, BuiltinMethodType, MethodType, Signal, Computed})
+
+
+def _works_out(function: Any) -> bool:
+    """Whether a function takes one value or none and no more, as one does that is to work a value out or was to be called.
+
+    One that takes more is something else, such as a paint, which is given a width and a height.
+    """
+    try:
+        taken = signature(function).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return len(taken) < 2 and all(each.kind in (each.POSITIONAL_ONLY, each.POSITIONAL_OR_KEYWORD) for each in taken)
+
+
+def _refuse_called(written: Signal[Any], value: Any) -> None:
+    """Refuses a function that was to work the next value out, or that was to be called, which nothing would ever call."""
+    kind, another = next((kind, another) for kind, another in _WORKED_OUT.items() if isinstance(written._value, kind))
+    holds = {str: "text", Number: "number"}.get(kind, kind.__name__)
+    if isinstance(value, Readable):
+        raise TypeError(f"{_brief.repr(written)} holds a {holds} and is set to {_brief.repr(value)} itself: hand set() the "
+                        "value that holds now, as in count.set(other()) for one named other")
+    if _works_out(value):
+        name = "count" if kind is Number else "name" if kind is str else "items"
+        raise TypeError(f"{_brief.repr(written)} holds a {holds} and is set to a function, which set() does not call: hand it "
+                        f"the new value, as in {name}.set({another}) for one named {name}. Where the function itself is "
+                        "the value, as an easing is, hand it functools.partial(function)")
 
 
 # Stands among what a computed read where its function is to run again. No version of it is ever read.
@@ -813,13 +1023,97 @@ class Watcher(Generic[Answer]):
         return "Watcher(closed)" if self._source is None else f"Watcher({self._source!r})"
 
 
-def signal(value: Value) -> Signal[Value]:
-    """A signal holding ``value``."""
-    return Signal(value)
+def signal(value: Value, *, equals: _Equals[Value] = None) -> Signal[Value]:
+    """A signal holding ``value``.
+
+    Writing what it holds already is no change: an equal number, text or
+    tuple of those, and of what can be altered only the very same one.
+    ``equals=False`` has every write be a change, as for an array that is
+    altered in place and written again::
+
+        samples = signal(numpy.zeros(256), equals=False)
+        samples().fill(0.5)
+        samples.set(samples())
+
+    A function given to ``equals`` is asked at each write, with the value
+    before and the new one, and answers whether they are the same. One that
+    raises has said that they are not. The first value is compared to none.
+    """
+    return Signal(value, equals=equals)
 
 
-def computed(function: Callable[[], Answer]) -> Computed[Answer]:
-    """A computed of ``function``, which takes no arguments. Serves as a decorator."""
+def untrack(function: Callable[[], Answer]) -> Answer:
+    """What ``function()`` answers, with nothing that is read meanwhile followed, however deep.
+
+    :meth:`Signal.peek` reads one signal so. This is for a function that
+    reads for itself, as one of a library's does::
+
+        total = computed(lambda: count() * untrack(price))
+
+    The computed here runs again for ``count`` alone, and what ``price()``
+    comes to then is what its signals hold at that moment. In the body of a
+    component it says that what is read is meant to be read once, and
+    nothing is warned of, and so it says in the drawing of a canvas of a thing
+    that is asked where it is, ``untrack(lambda: card.bounds)``. A computed that
+    is shown is worked out once before the thing stands, where ``bounds`` is
+    refused: there it is ``untrack(at)`` of ``at = use_bounds(card)``, which is
+    zeros until then. The function runs at once and once.
+    """
+    global _reads
+    if not callable(function):
+        raise TypeError(f"untrack takes a function of no arguments, not {_brief.repr(function)}: give it without calling "
+                        "it, as in untrack(price)")
+    outer = _reads
+    if outer is _REFUSAL:
+        _refuse()
+    try:
+        _reads = _Unfollowed(outer)
+        return function()
+    finally:
+        _reads = outer
+
+
+def access(value: Value | Readable[Value]) -> Value:
+    """The value of what may be plain or live: what a signal or a computed answers, and anything else as it is.
+
+    It is how a component reads an argument that its caller may write either
+    way, inside whatever is to follow it::
+
+        def loud(words: str | Readable[str]):
+            return text(computed(lambda: access(words).upper()))
+
+        loud("plain")
+        loud(signal("live"))
+
+    Both show capitals, and the second goes on doing so as its signal is
+    written. A live one is read as calling it reads it, so in a body it is
+    read once, and warned of. A plain function is answered as it is and
+    not called.
+    """
+    return cast(Value, value() if isinstance(value, Readable) else value)
+
+
+@overload
+def computed(function: Callable[[], Answer], /, *, equals: _Equals[Answer] = None) -> Computed[Answer]: ...
+
+
+@overload
+def computed(*, equals: _Equals[Any]) -> Callable[[Callable[[], Answer]], Computed[Answer]]: ...
+
+
+def computed(function: Any = None, /, *, equals: Any = None) -> Any:
+    """A computed of ``function``, which takes no arguments. Serves as a decorator.
+
+    A run that answers a value equal to the one before disturbs nobody.
+    ``equals=False`` has every run be a change, and a function given to it is
+    asked, with the value before and the new one, whether they are the same::
+
+        @computed(equals=lambda before, new: abs(before - new) < 0.5)
+        def height():
+            return level() * 100
+    """
+    if function is None and equals is not None:
+        return lambda function: computed(function, equals=equals)
     if owners._place is owners.BODY:
         owners.give(function)
-    return Computed(function)
+    return Computed(function, equals=equals)

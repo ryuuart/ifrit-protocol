@@ -21,6 +21,7 @@ from dataclasses import replace
 from sigil.signals import owner as owners
 from . import _files
 from . import sketch as declaring
+from ._reports import ran
 from .sketch import Sketch
 
 __all__ = ["load", "empty", "files"]
@@ -49,6 +50,7 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
         with open(path, encoding="utf-8") as file:
             source = file.read()
     code = compile(source, path, "exec")
+    ran(source, [code])
     directory = os.path.dirname(path)
     stem = os.path.splitext(os.path.basename(path))[0]
     known = _brought.get(path, {})
@@ -82,10 +84,13 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
             sys.path.remove(directory)
         del sys.modules[module.__name__]
     _brought[path] = _from_beside(before, directory)
+    read = _read(path, source, code)
+    for beside in read.modules.values():
+        ran(read.texts[beside.__file__], _codes(beside))
     sketch = declaring._from_namespace(module.__dict__, path)
     if sketch._is_function:
         top.refuse()
-        sketch = replace(sketch, _read=_read(path, source, code))
+        sketch = replace(sketch, _read=read)
     return sketch
 
 
@@ -113,6 +118,13 @@ def _read(path: str, source: str, code: types.CodeType) -> declaring._Read:
         with tokenize.open(module.__file__) as file:
             texts[module.__file__] = file.read()
     return declaring._Read(texts, code, modules)
+
+
+def _codes(module: types.ModuleType) -> list[types.CodeType]:
+    """The codes of the functions a module has by a name of its own, and those of the methods of its classes."""
+    values = [value for value in vars(module).values() if getattr(value, "__module__", None) == module.__name__]
+    values += [method for kind in values if isinstance(kind, type) for method in vars(kind).values()]
+    return [value.__code__ for value in values if isinstance(value, types.FunctionType)]
 
 
 def empty(**settings) -> Sketch:

@@ -52,7 +52,7 @@ def turn(value) -> tuple[bool, float]:
     follows = [word for word in words if word in ("auto", "reverse")]
     turned = [word for word in words if word not in ("auto", "reverse")]
     if not words or len(follows) > 1 or len(turned) > 1:
-        raise ValueError(f"'{value}' is not an offset_rotate: write auto, reverse, an angle, "
+        raise ValueError(f"{value!r} is not an offset_rotate: write auto, reverse, an angle, "
                          "or one of the two words and an angle, such as 'auto 45deg'")
     beside = angles.read("offset_rotate", turned[0]) if turned else 0.0
     return bool(follows), beside + (math.pi if follows == ["reverse"] else 0.0)

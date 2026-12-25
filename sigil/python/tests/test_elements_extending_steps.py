@@ -156,7 +156,7 @@ def test_a_box_layout_extended_with_a_setting_takes_it_as_written_beside_those_o
     ruled = leaning(box(key="a", width=5, height=5, classes="leans"),
                     box(key="b", width=5, height=5, classes="leans", lean=1), stylesheet=[rule(".leans", lean=9)])
     assert (ruled.bounds("a")[0], ruled.bounds("b")[0]) == (9, 1)
-    with pytest.raises(TypeError, match="'slant' is not something a box declares under Leaning. Leaning takes .*lean"):
+    with pytest.raises(TypeError, match="'slant' is not something a box declares"):
         tree.render(box(slant=2))
     with pytest.raises(ValueError, match="on a box under Leaning: .*'width'"):
         tree.render(box(width=-2, lean=2))

@@ -39,7 +39,7 @@ from sigil.elements.clean import same
 from sigil.elements.element import Element
 from sigil.signals import Computed, Signal
 from sigil.signals.owner import Given, Owner, Site
-from sigil.signals.rows import Row, Rows
+from sigil.signals.rows import Failure, Row, Rows, failures
 from ._edits import Call, Edits, Led, Scope
 from .compositor import is_maker
 
@@ -109,8 +109,8 @@ class Handing:
         self._sites: dict[tuple, tuple[Call | None, ...]] = {}
         # The list each list of the new version was.
         self._lists: dict[Rows, Rows] = {}
-        # The rows of each list of the version before, by what each item is in the new one.
-        self._rows: dict[Rows, dict[Hashable, Row]] = {}
+        # The rows of each list of the version before by what each item is in the new one, those of equal items last first.
+        self._rows: dict[Rows, dict[Hashable, list[Row]]] = {}
 
     # -- whose values ------------------------------------------------------------
 
@@ -128,16 +128,26 @@ class Handing:
                             and not isinstance(namespace[name], types.ModuleType)])
 
     def row(self, row: Row) -> None:
-        """Hands on what the later functions of a row hold, where the version before had a row of its key."""
+        """Hands on what the later functions of a row hold, where the version before had a row of its key.
+
+        Rows of equal keys take up those of before in the order of the list,
+        which is the order they are made in.
+        """
         rows = self._lists.get(row.rows)
         if rows is None:
             return
         known = self._rows.get(rows)
         if known is None:
-            known = self._rows[rows] = {self._now(each.key): each for each in rows.listed()}
-        before = known.get(row.key)
+            known = self._rows[rows] = {}
+            for each in reversed(rows.listed()):
+                known.setdefault(self._now(each.key), []).append(each)
+        before = known[row.key].pop() if known.get(row.key) else None
         if before is not None and self._are_one(before.component, row.component):
             self._owner(before.owner, row.owner, row.component)
+
+    def went_without(self, failure: Failure) -> bool:
+        """Whether the version before was without a row too, since something raised the same."""
+        return any(failure.what == each.what for each in failures(self._outermost.work))
 
     def _now(self, key: Hashable) -> Hashable:
         """What stands in the new version for the item a row was of."""

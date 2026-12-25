@@ -18,7 +18,7 @@ from sigil._mesh import Mesh
 from sigil._native import Path
 from sigil._numpy import numpy as np
 from sigil.color import Color
-from sigil.elements import following, handlers, style
+from sigil.elements import following, handlers, naming, style
 from sigil.elements.handlers import Handlers, Hears
 from sigil.signals import Computed, Readable, computed
 from sigil.signals import owner as owners
@@ -198,6 +198,7 @@ class _Placing(SceneThing, Hears):
         if owners._place is owners.BODY:
             handlers.noted(function)
         self._hears = {**(self._hears or {}), name: handlers.checked(name, function, self)}
+        self._assigned = {**(self._assigned or {}), name: owners.nearest()}
 
     def _as_three(self, name: str, value: Any) -> Any:
         # A rotation written as a quaternion is held as one, and read as the three turns that come to it.
@@ -367,17 +368,17 @@ def _shaped(make: Callable[Given, Object]) -> Callable[Given, Body]:
     There a shape that follows something is made anew each time that changes.
     """
     called = make.__name__
-    takes = inspect.signature(make).parameters
+    takes = _takes(make)
 
     @functools.wraps(make)
     def shaped(*given: Given.args, **named: Given.kwargs) -> Any:
         place = owners._place
         if place is not None:
             place.making(called)
-        if not takes.keys() >= named.keys():
+        if not takes >= named.keys():
             # Beside its own, a shape is given what the body it is to be hears, and whether that is seen.
             said = {name: named.pop(name) for name in [*named] if name not in takes}
-            _check_said(called, said)
+            _check_said(make, said)
             if place is owners.BODY:
                 named.update(said)
         if place is not owners.BODY:
@@ -399,12 +400,20 @@ def _shaped(make: Callable[Given, Object]) -> Callable[Given, Body]:
     return shaped
 
 
-def _check_said(called: str, said: dict[str, Any]) -> None:
-    """Refuses what a call of ``called`` was given beside its own if it is no word of a thing, or a value is asked for."""
+def _takes(make: Callable[..., Any]) -> frozenset[str]:
+    """The words a function names as its own."""
+    return frozenset(name for name, word in inspect.signature(make).parameters.items()
+                     if word.kind not in (word.VAR_POSITIONAL, word.VAR_KEYWORD))
+
+
+def _check_said(make: Callable[..., Any], said: Mapping[str, Any]) -> None:
+    """Refuses what a call of ``make`` was given beside its own if it is no word of a thing, or a value is asked for."""
+    called = make.__name__
     others = [name for name in said if name not in _HEARD and name != "visible"]
     handlers.refused(others, called)
     if others:
-        raise TypeError(f"{called}() got an unexpected keyword argument '{others[0]}'")
+        near = naming.nearest(others[0], {*_takes(make), *_HEARD, "visible"})
+        raise TypeError(f"{called}() got an unexpected keyword argument '{others[0]}'" + (f". Did you mean '{near}'?" if near else ""))
     if owners._place is not owners.BODY:
         handlers.given({**said}, called)
         if said.get("pointer_events") is not None:
@@ -445,7 +454,7 @@ def group(*things: Any, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | N
     place = owners._place
     if place is not None:
         place.making("group")
-    _check_said("group", {**said})
+    _check_said(group, said)
     if place is owners.BODY:
         return Group(*things, position=position, scale=scale, key=key, **said,
                      **({} if rotation is None else {"rotation": rotation}))
@@ -523,7 +532,7 @@ def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rot
     place = owners._place
     if place is not None:
         place.making("instances")
-    _check_said("instances", {**said})
+    _check_said(instances, said)
     if isinstance(body, Mesh):
         body = _object(body)
     if not isinstance(body, Object):

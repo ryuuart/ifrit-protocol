@@ -21,6 +21,7 @@ import math
 from typing import Any, Callable, TypeAlias
 
 from sigil import _native, shapes
+from sigil._reports import about
 
 __all__ = ["Cut", "DECLARED", "Shape", "corner_shape", "corners", "fitted", "grown", "hole", "inset", "of", "outline", "shape", "uniform"]
 
@@ -74,16 +75,19 @@ def of(placed, shape=None) -> _native.Path:
     It is ``shape`` in the element's box when one is given, else the shape
     the element declares, else the box with its corners rounded.
     """
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     if shape is None:
         shape = placed.own.get("border_shape")
     if shape is None:
         return outline(0.0, 0.0, width, height, corners(placed, width, height))
     if isinstance(shape, _native.Path):
         return fitted(shape, width, height)
-    made = shape(width, height)
-    if not isinstance(made, _native.Path):
-        raise TypeError(f"a shape answers a path for a box's width and height, not {made!r}")
+    try:
+        made = shape(width, height)
+        if not isinstance(made, _native.Path):
+            raise TypeError(f"a shape answers a path for a box's width and height, not {made!r}")
+    except Exception as problem:
+        raise about(problem, "border_shape")
     return made
 
 

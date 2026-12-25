@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from . import io, loader
 from ._native import Image, compare_images
+from ._reports import told
 from .session import Session, has_device
 
 __all__ = ["Result", "capture", "check", "TOLERANCE"]
@@ -68,7 +69,7 @@ def check(paths, directory: str | os.PathLike | None = None, update: bool = Fals
         try:
             results.append(_check(path, name, folder, update))
         except Exception as problem:
-            results.append(Result(name, "failed", f"{type(problem).__name__}: {problem}"))
+            results.append(Result(name, "failed", told(problem)))
     return results
 
 

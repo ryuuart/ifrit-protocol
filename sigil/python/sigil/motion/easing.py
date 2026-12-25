@@ -80,7 +80,7 @@ def cubic_bezier(x1: float, y1: float, x2: float, y2: float) -> Easing:
 def steps(count: int, position: StepPosition = "jump-end") -> Easing:
     """CSS's ``steps()``: a staircase of ``count`` treads, ``position`` saying at which ends it also jumps."""
     if position not in ("jump-start", "jump-end", "jump-none", "jump-both", "start", "end"):
-        raise ValueError(f"'{position}' is not where steps jump: use jump-start, jump-end, jump-none or jump-both")
+        raise ValueError(f"{position!r} is not where steps jump: use jump-start, jump-end, jump-none or jump-both")
     fewest = 2 if position == "jump-none" else 1
     if count != int(count) or count < fewest:
         raise ValueError(f"steps with {position} takes a whole number from {fewest} up, not {count}")
@@ -262,6 +262,6 @@ def ease(name_or_function: str | Easing) -> Easing:
         found = EASINGS.get(text) or _from_css(text)
     if found is None:
         known = ", ".join(sorted(EASINGS))
-        raise ValueError(f"'{name_or_function}' is not an easing: use one of {known}, "
+        raise ValueError(f"{name_or_function!r} is not an easing: use one of {known}, "
                          "or CSS's cubic-bezier(), steps() or linear()")
     return found

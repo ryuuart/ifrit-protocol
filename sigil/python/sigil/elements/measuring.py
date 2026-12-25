@@ -14,15 +14,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from sigil import _native, paths
+from sigil import _native, glyphs, paths
 from sigil.arrange import Rectangle
 from sigil.geometry import IDENTITY, Transform
+from sigil.text import TextLayout
 from . import outline as outlines
 from . import paint as painting
 from . import transform as transforming
 from .placed import Placed
 
-__all__ = ["contains", "displayed", "flattened", "from_point", "reached", "shape", "standing", "touch"]
+__all__ = ["bounds", "contains", "displayed", "flattened", "from_point", "reached", "shape", "standing", "text_rects", "touch"]
 
 
 def standing(placed: Placed) -> Transform:
@@ -38,6 +39,25 @@ def shape(placed: Placed) -> _native.Path:
     if not displayed(placed):
         return _native.Path()
     return outlines.of(placed).transformed(standing(placed).coefficients)
+
+
+def bounds(placed: Placed) -> Rectangle:
+    """The upright rectangle of the page round an element's border box as it is painted, or one of no size where it is not displayed."""
+    if not displayed(placed):
+        return Rectangle(0.0, 0.0, 0.0, 0.0)
+    return _round(standing(placed), placed._place.width, placed._place.height)
+
+
+def text_rects(placed: Placed, layout: TextLayout, x: float, y: float, start: int, end: int) -> list[Rectangle]:
+    """The upright rectangles of the page round some characters of an element's text, one for each line they are on.
+
+    ``layout`` is the text as it is set, with its corner at ``(x, y)`` of the element's box.
+    """
+    if not displayed(placed):
+        return []
+    whole = standing(placed)
+    return [_round(whole @ Transform.translate(x + each.x, y + each.y), each.width, each.height)
+            for each in glyphs._rects(layout, start, end)]
 
 
 def contains(placed: Placed, x: float, y: float) -> bool:
@@ -104,8 +124,8 @@ def _find(placed: Placed, x: float, y: float, found: list[Any]) -> bool:
     seen = _covers(placed, *point)
     if _holds(placed, *point):
         children = placed.children
-        if any(child.place.z_index for child in children):
-            children = sorted(children, key=lambda child: child.place.z_index)
+        if any(child._place.z_index for child in children):
+            children = sorted(children, key=lambda child: child._place.z_index)
         for child in reversed(children):
             seen = _find(child, *point, found) or seen
     if seen and placed._thing is not None:
@@ -132,7 +152,7 @@ def displayed(placed: Placed) -> bool:
 
 def _within(placed: Placed) -> Transform:
     """How a point counted from the corner of an element's box comes to one counted from that of the box it is in."""
-    place, (across, down) = placed.place, placed._offset
+    place, (across, down) = placed._place, placed._offset
     there = Transform.translate(place.x + across, place.y + down)
     moved = transforming.matrix(placed.own, place.width, place.height, place.x, place.y)
     return there if moved is None else there @ moved
@@ -155,11 +175,19 @@ def _point_in(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
 
 def _box(placed: Placed) -> Rectangle:
     """The upright rectangle of the page round an element's shape, no smaller than that."""
-    declared, width, height = placed.own.get("border_shape"), placed.place.width, placed.place.height
+    declared, width, height = placed.own.get("border_shape"), placed._place.width, placed._place.height
     if declared is not None and not isinstance(declared, _native.Path):
         # A function may answer a path that runs past the box.
         return Rectangle(*shape(placed).bounds())
-    whole = standing(placed)
+    return _round(standing(placed), width, height)
+
+
+def _round(whole: Transform, width: float, height: float) -> Rectangle:
+    """The upright rectangle round a box of a size, from its own corner, once it is moved."""
+    *turned, left, top = whole.coefficients
+    if turned == [1.0, 0.0, 0.0, 1.0]:
+        # Only moved, it is exactly as large as it was.
+        return Rectangle(left, top, width, height)
     across, down = zip(*(whole.apply(*corner) for corner in ((0.0, 0.0), (width, 0.0), (width, height), (0.0, height))))
     left, top = min(across), min(down)
     return Rectangle(left, top, max(across) - left, max(down) - top)
@@ -174,7 +202,7 @@ def _covers(placed: Placed, x: float, y: float) -> bool:
     declared = placed.own.get("border_shape")
     if declared is None or isinstance(declared, _native.Path):
         # The outline is the box or lies in it.
-        if not (0.0 <= x < placed.place.width and 0.0 <= y < placed.place.height):
+        if not (0.0 <= x < placed._place.width and 0.0 <= y < placed._place.height):
             return False
         if declared is None and not placed.own.get("border_radius"):
             return True
@@ -188,7 +216,7 @@ def _holds(placed: Placed, x: float, y: float) -> bool:
         return True
     if across and down and "border_shape" in placed.own:
         return _covers(placed, x, y)
-    place = placed.place
+    place = placed._place
     top, right, bottom, left = place.border
     if across and not left <= x < place.width - right or down and not top <= y < place.height - bottom:
         return False

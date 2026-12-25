@@ -16,6 +16,11 @@ def pixels(tree):
     return _native.render_cpu(tree.paint(), int(tree.width), int(tree.height), 1.0, None, True)
 
 
+def boxed(placed):
+    """Where the layout put a placed element on the surface, as ``(x, y, width, height)``."""
+    return (*placed.origin, *placed.place[2:4])
+
+
 def each_shown(descriptions, width=40, height=20, **declared):
     """The pixels of each description in turn on one tree, each held to those of a tree made afresh for it."""
     kept, shown = Tree(width, height, **declared), []

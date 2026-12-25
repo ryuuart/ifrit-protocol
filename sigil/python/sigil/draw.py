@@ -71,7 +71,7 @@ def _usable(verb: str, paint):
 def _even_odd(rule: str) -> bool:
     """Whether a fill rule is the even-odd one, or a refusal of what is no fill rule."""
     if rule not in ("nonzero", "evenodd"):
-        raise ValueError(f"'{rule}' is not a fill rule: use nonzero or evenodd")
+        raise ValueError(f"{rule!r} is not a fill rule: use nonzero or evenodd")
     return rule == "evenodd"
 
 
@@ -503,7 +503,7 @@ class Graphics:
         ``chord`` joins them with a line, ``pie`` joins both to the centre.
         """
         if mode not in ("open", "chord", "pie"):
-            raise ValueError(f"'{mode}' is not an arc mode: use open, chord or pie")
+            raise ValueError(f"{mode!r} is not an arc mode: use open, chord or pie")
         sweep = end - start
         if abs(sweep) >= math.tau:
             self.ellipse(x, y, radius_x, radius_y)
@@ -812,9 +812,9 @@ class Graphics:
         or bottom, the last three of all the lines together.
         """
         if text_align not in ("left", "center", "right"):
-            raise ValueError(f"'{text_align}' is not a 'text_align' of a pen: use left, center or right")
+            raise ValueError(f"{text_align!r} is not a 'text_align' of a pen: use left, center or right")
         if text_baseline not in ("alphabetic", "top", "middle", "bottom"):
-            raise ValueError(f"'{text_baseline}' is not a 'text_baseline': use alphabetic, top, middle or bottom")
+            raise ValueError(f"{text_baseline!r} is not a 'text_baseline': use alphabetic, top, middle or bottom")
         self._state.align = (text_align, text_baseline)
 
     def text_layout(self, text: str, width: float | None = None, **options) -> typesetting.TextLayout:

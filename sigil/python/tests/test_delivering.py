@@ -6,8 +6,8 @@ import pytest
 from conftest import SKETCHES
 
 import sigil
-from sigil import on_cleanup, sketch, use_frame
-from sigil.elements import box, measuring, rule, selector, text
+from sigil import effect, on_cleanup, sketch, use_bounds, use_frame, use_time
+from sigil.elements import box, canvas, measuring, rule, selector, text
 from sigil.events import KeyboardEvent, PointerEvent, WheelEvent
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
@@ -156,9 +156,10 @@ def test_several_handlers_that_raise_are_all_told():
     with showing(lambda: place(0, 0, 50, 50, place(0, 0, 50, 50, on_click=lambda: fail("inner")),
                                on_click=lambda: fail("outer"))) as page:
         page.click(20, 20)
-        with pytest.raises(ExceptionGroup) as raised:
+        with pytest.raises(ValueError, match="^inner") as raised:
             page.advance()
-        assert [str(problem) for problem in raised.value.exceptions] == ["inner", "outer"]
+        own, other = raised.value.__notes__
+        assert "raised by the on_click of" in own and other.startswith("and ValueError: outer\nraised here:\n  File ")
 
 
 def test_a_handler_that_raises_at_every_move_keeps_no_frame_from_going_on():
@@ -200,9 +201,9 @@ def test_a_frame_in_which_a_handler_and_a_function_of_the_frame_raise_tells_both
 
     with showing(failing) as page:
         page.pointer(20, 20)
-        with pytest.raises(ExceptionGroup) as raised:
+        with pytest.raises(ValueError, match="of the handler") as raised:
             page.advance()
-        assert [type(problem) for problem in raised.value.exceptions] == [ValueError, LookupError]
+        assert raised.value.__notes__[-1].startswith("and LookupError: of the frame\n")
 
 
 def test_a_thing_made_in_a_handler_is_refused_with_where_it_is_made():
@@ -726,10 +727,10 @@ def test_a_press_on_one_place_of_many_and_a_release_on_another_is_a_click_of_nei
         page.advance()
         page.pointer(right.x, right.y, False)
         page.advance()
-        assert clicked == [] and heard.taken() == ([] if keeps else ["group click"])
+        assert clicked == [] and heard.taken() == ["group click"]
         page.click(right.x, right.y)
         page.advance()
-        assert clicked[0] == 1 and bool(heard) is not keeps
+        assert clicked[0] == 1 and heard
 
 
 def test_a_body_moved_under_a_resting_pointer_hears_one_coming(heard):
@@ -1065,11 +1066,68 @@ def test_a_kept_pointer_is_kept_until_the_last_button_is_let_go(heard):
         assert heard == ["kept pointer_up", "kept pointer_leave", "other pointer_move"]
 
 
-def test_a_kept_press_that_is_let_go_over_its_thing_is_a_click_of_it_alone(heard):
+def test_what_a_kept_pointer_does_is_heard_by_what_keeps_it_then_by_what_holds_that_and_by_nothing_else(heard):
+    every = ("on_pointer_down", "on_pointer_move", "on_pointer_up", "on_wheel")
+    with showing(lambda: place(0, 0, 390, 190, place(0, 0, 90, 90, place(0, 0, 50, 50, **keeping(heard)), **heard.by("holder", *every)),
+                               place(100, 0, 90, 90, **heard.by("beside", *every)), **heard.by("page", *every)),
+                 lambda: place(100, 100, 90, 90, **heard.by("over", *every))) as page:
+
+        def told(word):
+            page.advance()
+            return heard.taken() == [f"{name} {word}" for name in ("kept", "holder", "page")]
+
+        page.pointer(20, 20)
+        page.advance()
+        heard.clear()
+        page.pointer(20, 20, True)
+        assert told("pointer_down")
+        # Over a thing beside it, over one that lies on the page, and off the page.
+        for x, y in ((120, 20), (120, 120), (-50, 900)):
+            page.pointer(x, y, inside=y < 200)
+            assert told("pointer_move")
+        page.pointer(120, 20)
+        assert told("pointer_move")
+        page.pointer(120, 20, True, button=2)
+        assert told("pointer_down")
+        page.wheel(0, 3)
+        page.advance()
+        assert heard.taken() == ["holder wheel", "page wheel"]
+        for button in (2, 0):
+            page.pointer(120, 20, False, button=button)
+            page.advance()
+            assert heard.taken()[:3] == ["kept pointer_up", "holder pointer_up", "page pointer_up"]
+        page.pointer(121, 20)
+        page.advance()
+        assert heard == ["beside pointer_move", "page pointer_move"]
+
+
+def test_a_handler_ends_what_a_kept_pointer_does_for_what_holds_its_thing(heard):
+    def drag(event):
+        heard.append((event.current_target.key, event.target.key))
+        if event.current_target.key == "middle":
+            event.stop_propagation()
+
+    with showing(lambda: place(0, 0, 300, 100, place(0, 0, 90, 90, place(
+            0, 0, 50, 50, key="kept", on_pointer_move=drag, on_pointer_down=lambda event: event.set_pointer_capture()),
+            key="middle", on_pointer_move=drag), key="page", on_pointer_move=drag)) as page:
+        page.pointer(20, 20, True)
+        page.advance()
+        heard.clear()
+        page.pointer(200, 20)
+        page.advance()
+        assert heard == [("kept", "kept"), ("middle", "kept")]
+
+
+def test_a_kept_press_that_is_let_go_over_its_thing_is_a_click_of_it_and_of_what_holds_it(heard):
     with showing(lambda: place(0, 0, 90, 90, place(0, 0, 50, 50, **keeping(heard)), **heard.by("holder", "on_click"))) as page:
         page.click(20, 20)
         page.advance()
-        assert heard[-2:] == ["kept pointer_up", "kept click"]
+        assert heard.taken()[-3:] == ["kept pointer_up", "kept click", "holder click"]
+        # Let go over the holder alone, a drag has clicked nothing.
+        page.pointer(20, 20, True)
+        page.pointer(70, 70, False)
+        page.advance()
+        assert not any("click" in each for each in heard)
 
 
 def test_the_pointer_is_kept_by_the_thing_whose_handler_asks_and_let_go_where_that_does(heard):
@@ -1214,3 +1272,147 @@ def test_a_piece_that_is_pressed_goes_with_the_pointer_until_the_button_is_let_g
         page.advance(3)
         across = bar.shape.bounds()[0] - let_go[0]
         assert 0 < across < 5
+
+
+# -- with the rest of a frame -----------------------------------------------------------
+
+
+def test_a_frame_hands_on_what_happened_before_it_tells_the_time_steps_calls_lays_out_acts_and_draws():
+    ran = []
+
+    def moving():
+        shown, along, time = signal(True), signal(0.0), use_time()
+        card = box(width=50, height=50, translate_x=along, display=computed(lambda: "flex" if shown() else "none"),
+                   on_click=lambda: (ran.append(("handler", time.peek(), card.bounds.x)), shown.set(False)))
+        at = use_bounds(card)
+
+        @use_frame(time_step=0.1)
+        def step(frame):
+            ran.append(("step", time.peek(), card.bounds.x))
+
+        @use_frame
+        def move(frame):
+            along.set(10 * frame.time)
+            ran.append(("frame", time.peek(), card.bounds.x))
+
+        effect(shown, lambda now: ran.append(("effect", time.peek(), at().width)), defer=True)
+
+        def drawn(pen):
+            ran.append(("drawing", time.peek(), at().width))
+
+        return box(card, canvas(drawn, width=10, height=10))
+
+    with mount(moving, size=(100, 100), fps=10) as page:
+        page.advance()
+        ran.clear()
+        page.click(20, 20)
+        page.advance()
+        # The card is where the last picture had it as it is clicked, and is hidden in the picture of that frame.
+        assert ran == [("handler", 0.1, 1.0), ("step", 0.2, 0.0), ("frame", 0.2, 0.0), ("effect", 0.2, 0.0), ("drawing", 0.2, 0.0)]
+
+
+def test_a_function_of_the_frame_finds_the_row_of_a_scene_that_a_handler_brought_and_not_yet_one_that_a_function_did():
+    met, listed = [], []
+
+    def held():
+        rows = signal([])
+        listed.append(rows)
+        space = scene(cuboid(1, 1, 1, on_click=lambda: rows.set([2])), each(rows, lambda x: cuboid(1, 1, 1, position=(x, 0, 0))),
+                      camera((0, 0, 5)))
+
+        @use_frame
+        def ask(frame):
+            if frame.time > 0.25 and len(rows()) == 1:
+                rows.set([2, -2])
+            met.append([len(space.raycast((x, 0, 5), (0, 0, -1))) for x in (2, -2)])
+
+        return box(space)
+
+    with mount(held, size=(200, 200), fps=10) as page:
+        page.advance()
+        met.clear()
+        page.click(100, 100)
+        page.advance(3)
+        assert met == [[1, 0], [1, 0], [1, 1]]
+
+
+def test_a_row_that_failed_or_is_on_its_way_out_hears_nothing_and_the_others_do(heard):
+    names = []
+
+    def rows():
+        listed = signal(["a", "bad", "c"])
+        names.append(listed)
+
+        def card(name):
+            made = box(width=100, height=30, transition="opacity 1s", ending_style={"opacity": 0}, **heard.by(name, "on_click"))
+            if name == "bad" and len(names) > 1:
+                raise ValueError("no such card")
+            return made
+
+        return box(each(listed, card), flex_direction="column", width=100, height=100)
+
+    with mount(rows, size=(100, 100)) as page:
+        names[0].set(["a", "c"])
+        page.advance(2)
+        page.click(20, 45)
+        page.click(20, 5)
+        page.advance()
+        assert heard.taken() == ["a click"] and len(page.leaving()) == 1
+        page.advance(seconds=2)
+        names.append(None)
+        names[0].set(["a", "bad", "c"])
+        with pytest.raises(ValueError, match="no such card"):
+            page.advance()
+        page.click(20, 5)
+        page.click(20, 45)
+        page.advance()
+        assert heard == ["a click", "c click"]
+
+
+def test_a_thing_held_again_is_lit_and_hears_where_it_stands_then(heard):
+    where = []
+
+    def moved():
+        first = signal(True)
+        where.append(first)
+        card = box(width=40, height=40, classes="card", key="card", **heard.by("card", "on_click", *COMES))
+
+        def left():
+            return box(card, position="absolute", left=0, top=0)
+
+        def right():
+            return box(card, position="absolute", left=200, top=0)
+
+        return box(when(first, left), when(computed(lambda: not first()), right), width=400, height=200,
+                   stylesheet=[rule(".card:hover", opacity=0.5)])
+
+    with mount(moved, size=(400, 200)) as page:
+        card = page.find(key="card")
+        page.pointer(20, 20)
+        page.advance()
+        assert card.computed_style.opacity == 0.5 and heard.taken() == ["card pointer_enter"]
+        where[0].set(False)
+        page.advance(3)
+        assert page.find(key="card") is card and card.bounds.x == 200 and card.computed_style.opacity == 1
+        heard.clear()
+        page.click(220, 20)
+        page.advance()
+        assert card.computed_style.opacity == 0.5 and heard == ["card pointer_enter", "card click"]
+
+
+def test_what_the_handler_of_a_body_raises_says_where_the_body_was_made_or_the_handler_assigned():
+    def fail():
+        raise ValueError("no such piece")
+
+    def held():
+        return scene(cuboid(1, 1, 1, key="given", position=(-1, 0, 0), on_click=fail), cuboid(1, 1, 1, key="assigned", position=(1, 0, 0)),
+                     camera((0, 0, 5)))
+
+    with mount(held, size=(400, 200)) as page:
+        page.find(key="assigned").on_click = fail
+        for key, said in (("given", "which is made here:"), ("assigned", "which was assigned here:")):
+            page.click(page.find(key=key))
+            with pytest.raises(ValueError, match="no such piece") as raised:
+                page.advance()
+            note, = raised.value.__notes__
+            assert f"raised by the on_click of {page.find(key=key)!r}, {said}\n  File \"{__file__}\"" in note

@@ -93,7 +93,7 @@ def draw_sliced(graphics, frame, width, height, density=1):
 
 def sliced(frame, density=1):
     """The nine parts as a step of an element's paint, over its box."""
-    return lambda graphics, placed: draw_sliced(graphics, frame, *placed.bounds[2:], density)
+    return lambda graphics, placed: draw_sliced(graphics, frame, *placed.place[2:4], density)
 
 
 def direct(graphics):

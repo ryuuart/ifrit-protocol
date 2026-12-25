@@ -313,6 +313,7 @@ class SpotLightThing(SceneThing, SpotLight):
 
     _value, _reads, _unsaid = SpotLight, _hidden(SpotLight._reads, seen), _hidden(words(SpotLight), True)
     _triples = frozenset({"position", "target"})
+    _together = frozenset({"inner_cone_angle", "outer_cone_angle"})
     _called = "spot_light"
 
     if TYPE_CHECKING:
@@ -334,7 +335,7 @@ class RectLightThing(SceneThing, RectLight):
     """A RectLight made in the body of a component, whose words are assigned to."""
 
     _value, _reads, _unsaid = RectLight, _hidden(RectLight._reads, seen), _hidden(words(RectLight), True)
-    _triples = frozenset({"position", "target"})
+    _triples = _together = frozenset({"position", "target"})
     _called = "rect_light"
 
     if TYPE_CHECKING:

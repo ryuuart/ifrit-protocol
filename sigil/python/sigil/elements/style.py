@@ -58,6 +58,7 @@ from sigil import _position as positions
 from sigil import _travel as travel
 from sigil import color as colors
 from sigil import text as typesetting
+from sigil._reports import about, unfollowed
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, covering, effect, ink, lettering
 from . import outline, shadow, shorthand, stroke, transform, transition, variable
@@ -638,15 +639,23 @@ def _reading(name: str, value) -> tuple[object, bool]:
     read as they are, and other values may change or not be hashed.
     """
     if value.__class__ is not str and value.__class__ is not int:
-        read = READ[name](name, value)
+        read = _read_by(READ[name], name, value)
         return read, name in _RELATIVE and _unresolved(name, read)
     kept = _READINGS[name]
     found = kept[value]
     if found is None:
-        read = READ[name](name, value)
+        read = _read_by(READ[name], name, value)
         found = (read, name in _RELATIVE and _unresolved(name, read))
         kept.put(value, found)
     return found
+
+
+def _read_by(reader, name: str, value):
+    """What a reader has a declaration read as, or its refusal, which says that it is about that one."""
+    try:
+        return reader(name, value)
+    except Exception as problem:
+        raise about(problem, name)
 
 
 def read(name: str, value):
@@ -734,16 +743,19 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 if name not in _PARTED or late == variable.FOLLOWS:
                     declared[name] = value
                     continue
-        if name in kind._reads:
-            if reading:
-                value = kind._reads[name](name, value)
-                relative = relative or name in _RELATIVE and _unresolved(name, value)
-        elif name in READ:
-            if reading:
-                value, holds = _reading(name, value)
-                relative = relative or holds
-            elif not relative and name in _RELATIVE:
-                relative = _unresolved(name, value)
+        try:
+            if name in kind._reads:
+                if reading:
+                    value = _read_by(kind._reads[name], name, value)
+                    relative = relative or name in _RELATIVE and _unresolved(name, value)
+            elif name in READ:
+                if reading:
+                    value, holds = _reading(name, value)
+                    relative = relative or holds
+                elif not relative and name in _RELATIVE:
+                    relative = _unresolved(name, value)
+        except (TypeError, ValueError) as problem:
+            raise unfollowed(problem, value)
         declared[name] = value
     if silent:
         for name in [name for name, value in given.items() if value is None]:
@@ -778,7 +790,7 @@ def bound(declared: dict, find) -> tuple[dict, bool]:
         if name in _MOMENTS:
             value = MappingProxyType(bound(value, find)[0])
         elif name != "variables" and value.__class__ not in SIMPLE and variable.holds(value):
-            value = variable.bound(value, find)
+            value = _read_by(lambda _, each: variable.bound(each, find), name, value)
             if value is variable.UNSET:
                 continue
             value = read(name, value)

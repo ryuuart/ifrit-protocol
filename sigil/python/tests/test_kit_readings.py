@@ -5,6 +5,8 @@ import pytest
 from sigil import _native, kit
 from sigil.elements import Element, Tree, box, rule
 
+from conftest import boxed
+
 
 def mounted(*pieces: Element, width: float = 200, height: float = 200) -> Tree:
     tree = Tree(width, height, stylesheet=kit.STYLESHEET)
@@ -23,7 +25,7 @@ def test_a_meters_bar_reaches_its_share_of_the_track_and_never_past_either_end()
     for share in (-1, 0, 0.25, 1, 2):
         tree = mounted(kit.meter(share))
         bar, = every(tree.root, "bar")
-        reached.append(bar.bounds[2] + bar.transform.coefficients[4])
+        reached.append(bar.place.width + bar.transform.coefficients[4])
     assert reached == pytest.approx([0, 0, 50, 200, 200])
 
 
@@ -50,7 +52,7 @@ def test_a_scrollbars_thumb_is_the_share_shown_and_runs_from_one_end_of_its_trac
     def thumb(orientation="vertical", **shown):
         tree = mounted(kit.scrollbar(orientation=orientation, **shown, **(
             {"height": 200} if orientation == "vertical" else {})))
-        x, y, width, height = every(tree.root, "thumb")[0].bounds
+        x, y, width, height = boxed(every(tree.root, "thumb")[0])
         return (y, height) if orientation == "vertical" else (x, width)
 
     for orientation in ("vertical", "horizontal"):
@@ -65,9 +67,9 @@ def test_a_scrollbars_thumb_is_the_share_shown_and_runs_from_one_end_of_its_trac
 
 def test_a_timelines_marks_stand_at_their_shares_with_each_name_centred_on_its_tick():
     tree = mounted(kit.timeline([(0, "start"), 0.25, (1, "a longer end")]))
-    assert [tick.bounds[0] for tick in every(tree.root, "tick")] == pytest.approx([0, 50, 200], abs=1)
+    assert [tick.origin[0] for tick in every(tree.root, "tick")] == pytest.approx([0, 50, 200], abs=1)
     for tick, name in zip(every(tree.root, "tick")[::2], every(tree.root, "eyebrow")):
-        assert name.bounds[0] + name.bounds[2] / 2 == pytest.approx(tick.bounds[0] + 0.5, abs=1)
+        assert name.origin[0] + name.place.width / 2 == pytest.approx(tick.origin[0] + 0.5, abs=1)
 
 
 def test_a_legend_shows_a_colour_as_a_swatch_and_an_element_as_it_is():
@@ -125,4 +127,4 @@ def test_a_rule_restyles_a_part_of_a_piece_and_a_keyword_one_bar():
     tree.render([kit.meter(0.5), kit.meter(0.5, bar="#ff0000")])
     tree.lay_out()
     assert [bar.own["background"] for bar in every(tree.root, "bar")] == ["#00ff00", "#ff0000"]
-    assert [track.bounds[3] for track in every(tree.root, "track")] == [3, 3]
+    assert [track.place.height for track in every(tree.root, "track")] == [3, 3]

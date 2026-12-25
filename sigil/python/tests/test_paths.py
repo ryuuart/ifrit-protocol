@@ -314,7 +314,7 @@ def test_what_is_cut_apart_goes_back_together_as_one():
     (lambda: paths.offset(ONE, math.nan), "distance"),
     (lambda: paths.offset(ONE, 1, linejoin="square"), "not a join"),
     (lambda: paths.offset(ONE, 1, miterlimit=0), "miterlimit"),
-    (lambda: paths.union(ONE, fill_rule=None), "'None' is not a fill rule"),
+    (lambda: paths.union(ONE, fill_rule=None), "None is not a fill rule"),
     (lambda: paths.crossings(ONE, width=0), "width"),
     (lambda: paths.crossings(ONE, OTHER, width=[1, 0]), "width"),
     (lambda: paths.crossings(ONE, OTHER, width=[1, 2, 3]), "one for each of the 2 paths"),

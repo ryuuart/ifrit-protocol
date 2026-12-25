@@ -354,6 +354,7 @@ class MaterialThing(SceneThing, Material):
     _value, _reads, _unsaid = Material, _READ, words(Material)
     _goes_in = "a material is worn by a body, as in sphere(1, material=...)"
     _stands = False
+    _together = frozenset({"relief", "normal_texture"})
     _called = "material"
 
     if TYPE_CHECKING:

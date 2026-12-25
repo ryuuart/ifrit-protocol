@@ -9,13 +9,13 @@ are handed on; here is what may be given.
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import Callable
 from difflib import get_close_matches
 from functools import partial
-from types import AsyncGeneratorType, CoroutineType, FunctionType, GeneratorType, MethodType
+from types import FunctionType, MethodType
 from typing import TYPE_CHECKING, Any, TypeAlias, TypedDict
 
+from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
 from sigil.events import KeyboardEvent, PointerEvent, WheelEvent
 from sigil.signals import owner as owners
 from . import following
@@ -76,14 +76,11 @@ NAMES: frozenset[str] = frozenset(Handlers.__annotations__)
 HANDLER = owners.Place("inside a handler, such as the function given to on_click, which runs when something happens",
                        "call it in the body of the component, and have the handler write a signal: what is there only "
                        "while a condition holds is given by when(condition, component), and what is there for every "
-                       "item of a list by each(items, component)")
+                       "item of a list by each(items, component)", later=True)
 
 # The words a handler was given by where no sketch was running, as a test gives one, which may be to a thing of any. Those
 # of a running sketch are kept with it.
 _heard: set[str] = set()
-
-_NEVER_RUNS = ("which is an async def or has a yield in it, and nothing waits for one, so it would never run: write a plain def, and "
-               "have what is to go on over time be done by a function under @use_frame")
 
 # Each word without its strokes, and what others call the same.
 _PLAIN = {name.replace("_", ""): name for name in NAMES}
@@ -139,11 +136,9 @@ def checked(name: str, function: Any, of: object) -> Any:
     if not callable(function):
         raise TypeError(f"'{name}' of {of!r} takes a function to call when that happens, not {function!r}: give it without "
                         f"calling it, as in {name}=grow, or {name}=lambda: choose(row)")
-    # Of an object that is called, what it is called by.
-    runs = function if inspect.isroutine(function) or isinstance(function, partial) else type(function).__call__
-    if inspect.iscoroutinefunction(runs) or inspect.isgeneratorfunction(runs) or inspect.isasyncgenfunction(runs):
-        raise TypeError(f"'{name}' of {of!r} is given {function!r}, {_NEVER_RUNS}")
-    if _takes(function) is None:
+    if only_begins(function):
+        raise TypeError(f"'{name}' of {of!r} is given {function!r}, {NEVER_RUNS}")
+    if takes(function, 1) is None:
         named = getattr(function, "__name__", "it").replace("<lambda>", "it")
         raise TypeError(f"'{name}' of {of!r} calls its function with the event, or with nothing where that takes nothing, and "
                         f"{function!r} asks for more: give what is missing, as in {name}=lambda event: {named}(event, row)")
@@ -188,32 +183,7 @@ def heard(work: owners.Work, *names: str) -> bool:
 def call(function: Any, event: object) -> None:
     """Calls a handler with what happened, or with nothing where it asks for nothing."""
     # Asked each time, since a save may have given the very function other code.
-    answered = function(event) if _takes(function) else function()
-    if isinstance(answered, (CoroutineType, GeneratorType, AsyncGeneratorType)):
-        # It is of a function that this one called, and is ended so that nothing else tells of it.
-        if not isinstance(answered, AsyncGeneratorType):
-            answered.close()
-        raise TypeError(f"the handler answers what {answered.__name__}() made, {_NEVER_RUNS}")
-
-
-def _takes(function: Any) -> int | None:
-    """How many of nothing and an event a function asks for: 0 or 1, or ``None`` where it asks for more.
-
-    One whose every parameter has a value already asks for nothing, so
-    ``lambda row=row: choose(row)`` in a loop is called as it reads.
-    """
-    try:
-        signature = inspect.signature(function)
-    except (TypeError, ValueError):
-        # Of a function that is not Python's own what it takes is not always known.
-        return 1
-    for count in (0, 1):
-        try:
-            signature.bind(*[None] * count)
-        except TypeError:
-            continue
-        return count
-    return None
+    check_ran(function(event) if takes(function, 1) else function(), "the handler")
 
 
 def _outside() -> str:

@@ -4,16 +4,21 @@ from __future__ import annotations
 
 import copy
 import gc
+import operator
 import random
+import re
 import sys
 import traceback
 import tracemalloc
+import warnings
 import weakref
+from collections import deque
+from functools import partial
 
 import pytest
 
-from sigil import signals
-from sigil.signals import Readable, Watcher, computed, signal
+from sigil import Graphics, color, compositor, elements, fills, motion, signals, world
+from sigil.signals import Readable, Watcher, computed, signal, untrack
 
 
 class Counted:
@@ -61,6 +66,9 @@ class Number:
     def __eq__(self, other):
         return Number(self.value == other.value, self.shape)
 
+    def __hash__(self):
+        return hash(self.value)
+
     def item(self):
         return self.value
 
@@ -87,7 +95,8 @@ def chain_from(level, length):
 
 
 def test_the_public_names_are_the_two_kinds_what_they_share_what_makes_them_and_what_follows_them():
-    assert signals.__all__ == ["Computed", "Readable", "Signal", "Watcher", "computed", "each", "signal", "when"]
+    assert signals.__all__ == ["Computed", "ReadOnceWarning", "Readable", "Signal", "Watcher", "access", "computed", "each",
+                               "error_boundary", "signal", "untrack", "when"]
     assert isinstance(signal(1), signals.Signal)
     assert isinstance(computed(lambda: 1), signals.Computed)
 
@@ -113,6 +122,25 @@ def test_a_readable_of_its_own_is_not_made_and_says_what_is():
 def test_the_truth_of_a_signal_or_a_computed_is_refused_and_says_to_call_it(made, named, tested):
     with pytest.raises(TypeError, match=rf"^{named} is neither true nor false itself: call it .*level\(\)"):
         tested(made)
+
+
+@pytest.mark.parametrize("made", [signal(3), computed(lambda: 3)])
+@pytest.mark.parametrize("written", [
+    lambda count: f"{count} pressed",
+    lambda count: f"{count:.1f}",
+    lambda count: "{} pressed".format(count),
+    lambda count: format(count),
+])
+def test_a_signal_or_a_computed_in_a_format_string_is_refused_and_says_what_to_write(made, written):
+    with pytest.raises(TypeError, match=r'text\(count, " pressed"\) .* count\(\) is') as raised:
+        written(made)
+    assert raised.traceback[-2].frame.code.raw is written.__code__
+
+
+def test_a_signal_is_still_shown_for_looking_at_it(capsys):
+    count = signal(3)
+    print(count)
+    assert (capsys.readouterr().out, f"{count!r}", str(count), "%s" % count) == ("Signal(3)\n", *["Signal(3)"] * 3)
 
 
 def test_changing_a_signal_or_a_computed_in_place_as_a_number_is_refused_and_says_what_to_write():
@@ -160,7 +188,8 @@ def test_a_write_reaches_only_those_that_read_the_signal():
 @pytest.mark.parametrize("value, equal", [
     (1.5, 1.5),
     ("a", "a"),
-    ([1, 2], [1, 2]),
+    (None, None),
+    ((1, "a", (2.5, None)), (1, "a", (2.5, None))),
     (Unruly(lambda: True), object()),
     (Number(1.5), Number(1.5)),
 ])
@@ -172,6 +201,145 @@ def test_writing_an_equal_value_tells_nobody_and_keeps_the_value(value, equal):
     level.set(equal)
     assert total() is value
     assert function.runs == 1
+
+
+class Ball:
+    """What can be altered, and is equal to another at the same place."""
+
+    def __init__(self, x):
+        self.x = x
+
+    def __eq__(self, other):
+        return isinstance(other, Ball) and self.x == other.x
+
+
+@pytest.mark.parametrize("make", [
+    lambda: [1, 2], lambda: {"a": 1}, lambda: {1, 2}, lambda: bytearray(b"a"), lambda: Ball(1), lambda: ([1], 2),
+    lambda: (Ball(1),),
+])
+def test_another_of_what_can_be_altered_is_taken_though_it_is_equal_and_the_same_one_is_no_change(make):
+    held = signal(make())
+    function = Counted(held)
+    read = computed(lambda: function() and None)
+    read()
+    held.set(held())
+    read()
+    assert function.runs == 1
+    other = make()
+    held.set(other)
+    read()
+    assert held() is other and function.runs == 2
+
+
+def test_a_list_in_which_an_item_was_altered_is_written_again_as_another_list():
+    one = Ball(1)
+    balls = signal([one])
+    furthest = computed(lambda: max(ball.x for ball in balls()))
+    assert furthest() == 1
+    one.x = 10
+    balls.set([*balls()])
+    assert furthest() == 10
+
+
+def test_a_signal_that_is_told_no_value_is_equal_has_every_write_be_a_change():
+    samples = signal([1, 2], equals=False)
+    total = computed(lambda: sum(samples()))
+    assert total() == 3
+    samples()[0] = 5
+    samples.set(samples())
+    assert total() == 7
+    # Also one that has another length now, which is what it is for.
+    samples().append(1)
+    samples.set(samples())
+    assert total() == 8
+    count, runs = signal(1, equals=False), []
+    read = computed(lambda: runs.append(count()))
+    read()
+    count.set(1)
+    read()
+    assert runs == [1, 1]
+
+
+def test_a_signal_asks_the_function_it_is_given_with_the_value_before_and_the_new_one():
+    asked = []
+    level = signal(1.0, equals=lambda before, new: asked.append((before, new)) or abs(before - new) < 0.5)
+    # The first value is compared to none.
+    assert asked == []
+    level.set(1.2)
+    assert level() == 1.0
+    level.set(1.6)
+    level.set(1.7)
+    assert level() == 1.6 and asked == [(1.0, 1.2), (1.0, 1.6), (1.6, 1.7)]
+
+
+def test_a_comparison_that_raises_or_cannot_be_told_has_said_that_the_value_changed():
+    for equals in (lambda before, new: fail(ValueError("no")), lambda before, new: Refusing().missing):
+        level = signal(1, equals=equals)
+        with pytest.warns(UserWarning, match="equals= raised"):
+            level.set(1)
+        read = Counted(level)
+        total = computed(read, equals=equals)
+        after = Counted(total)
+        last = computed(after)
+        last()
+        level.set(1)
+        last()
+        assert (read.runs, after.runs) == (2, 2)
+
+
+def test_a_computed_that_is_told_its_value_is_the_same_disturbs_nobody_and_keeps_the_one_it_had():
+    level = signal(10)
+    height = Counted(lambda: [level()])
+
+    @computed(equals=lambda before, new: abs(before[0] - new[0]) < 5)
+    def near():
+        return height()
+
+    shown = Counted(near)
+    shows = computed(shown)
+    first = shows()
+    level.set(12)
+    assert shows() is first and (height.runs, shown.runs) == (2, 1)
+    level.set(20)
+    assert shows() == [20] and (height.runs, shown.runs) == (3, 2)
+
+
+def test_a_computed_that_is_told_no_value_is_equal_has_its_readers_run_after_every_run():
+    level = signal(1)
+    sign = computed(lambda: level() > 0, equals=False)
+    shown = Counted(sign)
+    shows = computed(shown)
+    shows()
+    level.set(2)
+    shows()
+    assert shown.runs == 2
+
+
+def test_a_comparison_follows_nothing_it_reads_and_writes_nothing():
+    nearness, level, written = signal(5), signal(10), signal(0)
+
+    def equals(before, new):
+        return abs(before - new) < nearness()
+
+    function = Counted(level)
+    near = computed(function, equals=equals)
+    near()
+    level.set(12)
+    assert near() == 10
+    nearness.set(1)
+    assert near() == 10 and function.runs == 2
+    # Refused, and so a change.
+    count = signal(1, equals=lambda before, new: written.set(9) or True)
+    with pytest.warns(UserWarning, match="equals= raised RuntimeError"):
+        count.set(2)
+    assert (count(), written()) == (2, 0)
+
+
+@pytest.mark.parametrize("equals", [True, "==", lambda: True, lambda value: True])
+def test_what_cannot_compare_two_values_is_refused_where_it_is_given(equals):
+    for make in (lambda: signal(1, equals=equals), lambda: computed(lambda: 1, equals=equals), lambda: computed(equals=equals)(int)):
+        with pytest.raises(TypeError, match="equals= takes a function of the value before and the new one"):
+            make()
 
 
 def test_writing_the_same_object_tells_nobody_whatever_its_equality_says():
@@ -1369,3 +1537,164 @@ def test_a_class_that_extends_a_signal_a_computed_or_what_they_share_is_refused_
     with pytest.raises(TypeError, match="Dial extends (Signal|Computed|Readable),.*holds a signal"):
         class Dial(extended):
             pass
+
+
+# What is read without being followed
+
+
+def test_what_is_read_inside_untrack_is_not_followed_however_deep():
+    x, y, z = signal(1), signal(10), signal(100)
+    inner = computed(lambda: y() * 2)
+
+    def helper():
+        return x() + untrack(lambda: inner()) + inner()
+
+    function = Counted(lambda: z() + untrack(helper))
+    total = computed(function)
+    assert total() == 141
+    x.set(2)
+    y.set(20)
+    assert (total(), function.runs) == (141, 1)
+    z.set(200)
+    # What it is worked out from then is what there is now.
+    assert (total(), function.runs) == (282, 2)
+    assert inner() == 40
+
+
+def test_what_a_function_reads_after_untrack_is_followed_again_also_where_that_raised():
+    x, y = signal(1), signal(2)
+
+    @computed
+    def total():
+        with pytest.raises(LookupError):
+            untrack(lambda: x() and fail(LookupError()))
+        return y()
+
+    assert total() == 2
+    y.set(3)
+    assert total() == 3
+
+
+def test_a_signal_is_written_inside_untrack_where_it_may_be_round_it_and_not_in_a_computed():
+    count, function = signal(1), signal(None)
+    assert untrack(lambda: untrack(lambda: count.set(count() + 1)) or count()) == 2
+    with pytest.raises(RuntimeError, match="a computed only reads"):
+        computed(lambda: untrack(lambda: count.set(5)))()
+    assert count() == 2 and function() is None
+
+
+def test_a_computed_that_reads_itself_through_untrack_is_refused_and_recovers():
+    around = signal(True)
+    one = computed(lambda: untrack(two) if around() else 1)
+    two = computed(lambda: one())
+    with pytest.raises(RuntimeError, match="reads itself"):
+        one()
+    around.set(False)
+    assert (one(), two()) == (1, 1)
+
+
+def test_untrack_takes_a_function_and_nothing_is_read_in_it_while_watchers_are_told():
+    with pytest.raises(TypeError, match=r"not 3: give it without calling it"):
+        untrack(signal(3)())
+    count = signal(3)
+    assert untrack(count) == 3
+    watcher = Watcher(count, lambda: untrack(count))
+    watcher.read()
+    with pytest.raises(RuntimeError, match="while watchers are being told"):
+        count.set(4)
+
+
+def test_a_function_of_equals_that_raises_is_warned_of_once_by_its_line_and_what_is_new_is_a_change():
+    def alike(before, new):
+        return before.nothing == new
+    line = alike.__code__.co_firstlineno + 1
+    level, other = signal(1, equals=alike), signal(1, equals=alike)
+    doubled = computed(lambda: level() * 2)
+    doubled()
+    with warnings.catch_warnings(record=True) as given:
+        warnings.simplefilter("always")
+        level.set(2), level.set(3), other.set(2)
+    assert (doubled(), other()) == (6, 2)
+    [warning] = given
+    assert (warning.filename, warning.lineno) == (__file__, line)
+    assert "equals= raised AttributeError: 'int' object has no attribute 'nothing'" in str(warning.message)
+
+
+def test_a_function_of_equals_that_writes_or_answers_what_is_not_true_or_false_is_warned_of():
+    noted = signal(0)
+
+    class Neither:
+        def __bool__(self):
+            raise ValueError("neither")
+
+    for equals, said in ((lambda before, new: noted.set(new), "RuntimeError"),
+                         (lambda before, new: Neither(), "ValueError: neither"), (operator.gt, "TypeError")):
+        level = signal("a", equals=equals)
+        with pytest.warns(UserWarning, match=f"equals= raised {said}") as given:
+            level.set(2)
+        assert given[0].filename == __file__ and level() == 2
+    assert noted() == 0
+
+
+# A signal where only a plain value goes
+
+
+@pytest.mark.parametrize("call", [
+    lambda given: elements.linear_gradient("red", "blue", spread_method=given),
+    lambda given: elements.radial_gradient("red", "blue", shape=given),
+    lambda given: elements.radial_gradient("red", "blue", size=given),
+    lambda given: color.mix("red", "blue", 0.5, given), lambda given: motion.steps(3, given),
+    lambda given: compositor.layer(Graphics(4, 4), blend_mode=given), lambda given: Graphics(4, 4).arc(0, 0, 1, 1, 0, 1, given),
+    lambda given: fills.turbulence(0.1, type=given),
+    lambda given: world.scene(world.cuboid(1, 1, 1), tonemap=given).content._lower()])
+def test_a_signal_where_only_one_of_some_words_goes_is_refused_by_what_it_is(call):
+    with pytest.raises((TypeError, ValueError), match=r"Signal\('any'\)"):
+        call(signal("any"))
+
+
+# A function where a value goes
+
+
+@pytest.mark.parametrize("held, said", [
+    (0, "holds a number and is set to a function, which set() does not call: hand it the new value, as in count.set(count() + 1)"),
+    (1.5, "holds a number"), (True, "holds a number"), ("a", "holds a text and is set to a function"),
+    (["a"], "as in items.set([*items(), item])"), ({"a": 1}, "as in items.set({**items(), name: item})"),
+    ({1}, "as in items.set({*items(), item})"), (frozenset({1}), "as in items.set(items() | {item})"),
+    ((1, 2), "as in items.set((*items(), item))"), (deque([1]), "as in items.set(deque([*items(), item]))")])
+@pytest.mark.parametrize("function", [lambda before: before, lambda: 1, len, [].count, [].copy])
+def test_a_function_that_works_a_value_out_is_refused_at_its_line_where_a_value_is_held(held, said, function):
+    count = signal(held)
+    with pytest.raises(TypeError, match=re.escape(said)) as raised:
+        count.set(function)
+    assert raised.traceback[0].frame.code.path.name == "test_signals.py"
+    assert count() is held
+
+
+def test_a_function_that_is_a_value_itself_is_taken_where_a_text_or_a_number_was_held():
+    def paint(width, height):
+        return "#00ff00"
+
+    def eased(time):
+        return time * time
+
+    held = signal("#ff0000")
+    for function in (paint, max, partial(eased)):
+        held.set("#ff0000")
+        held.set(function)
+        assert held() is function
+
+
+def test_a_signal_given_to_set_in_the_place_of_its_value_is_refused():
+    count, other = signal(1), signal(2)
+    for given in (other, computed(other)):
+        with pytest.raises(TypeError, match=r"itself: hand set\(\) the value that holds now, as in count\.set\(other\(\)\)"):
+            count.set(given)
+
+
+def test_a_signal_that_holds_a_function_or_nothing_takes_another():
+    ease = signal(len)
+    ease.set(max)
+    assert ease() is max
+    chosen = signal(None)
+    chosen.set(len)
+    assert chosen() is len

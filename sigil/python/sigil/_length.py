@@ -27,7 +27,7 @@ import numbers
 import re
 import reprlib
 
-__all__ = ["FURTHEST", "number", "ranged", "read", "resolved", "rewritten", "unresolved", "written"]
+__all__ = ["FURTHEST", "number", "one_of", "ranged", "read", "resolved", "rewritten", "unresolved", "written"]
 
 #: The furthest from zero a number an element declares may be. Layout and
 #: painting work in single precision, which past it no longer holds every
@@ -92,7 +92,7 @@ def number(name: str, value, takes: str = "a number", *, least: float | None = N
             raise _beyond(name, value) from None
     else:
         if isinstance(value, bool) or not isinstance(value, numbers.Number):
-            raise TypeError(f"'{name}' takes {takes}, not {value!r}")
+            raise TypeError(f"'{name}' takes {takes}, not {value!r}{one_of(value)}")
         try:
             amount = float(value)
         except OverflowError:
@@ -100,6 +100,13 @@ def number(name: str, value, takes: str = "a number", *, least: float | None = N
         except (TypeError, ValueError):
             raise TypeError(f"'{name}' takes {takes}, not {value!r}") from None
     return ranged(name, amount, takes, value, least=least, most=most)
+
+
+def one_of(value: object) -> str:
+    """What is added to the refusal of a whole rectangle where one number goes: how one of its four is given."""
+    if not (isinstance(value, tuple) and hasattr(value, "width")):
+        return ""
+    return ": give one part of it, such as its width, which of a live value is computed(lambda: at().width)"
 
 
 def _beyond(name: str, written) -> ValueError:
@@ -147,11 +154,11 @@ def read(name: str, value, *, relative: bool = True) -> float | str:
     text = value.strip()
     found = _LENGTH.fullmatch(text)
     if found is None:
-        raise ValueError(f"'{value}' is not a length for '{name}': write {_EXAMPLES}")
+        raise ValueError(f"{value!r} is not a length for '{name}': write {_EXAMPLES}")
     amount, unit = float(found[1]), found[2]
     if unit in _RELATIVE:
         if not relative:
-            raise ValueError(f"'{value}' is not a length for '{name}': an em or a rem is times the size of type, "
+            raise ValueError(f"{value!r} is not a length for '{name}': an em or a rem is times the size of type, "
                              f"and '{name}' is read where there is none: write a number, or text such as '12px' "
                              f"or '12pt'")
         ranged(name, amount, "a length", value)
