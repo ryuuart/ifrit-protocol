@@ -2452,7 +2452,9 @@ reading them. They are known by the thread that made them, so one is made in the
 another thread made is refused where the sketch reads it. What another thread has to say is brought over by a feed:
 `Feed(source, on_message=lambda message: level.set(message.data))`, as *Messages from outside* tells, where
 `source` starts the thread. So `computed` takes no `async def`, which it refuses where it is given: what
-that answers is only to be waited for.
+that answers is only to be waited for. The things of the tree, `label.content = "on air"`, are of the sketch's
+thread too, but nothing refuses it where another assigns to them: what a frame that is being drawn then
+shows is not said.
 
 Signals, computeds, `untrack` and `equals=` are Solid's, and `access` is the word of
 its companion library solid-primitives. What differs here from there, and why:
@@ -7870,6 +7872,10 @@ the sketch's own lines, and the command answers 2.
   the version before still holds it warns that it did not open, and opens within a second
   once that has ended. It was meant to take the line over. A test should assert that
   of messages sent all the while each is heard once where such a row was there before the save too.
+- A thing of the tree that is assigned to on another thread than the sketch's takes the value in
+  silence, and a frame that is being made at that moment may show it, half show it or miss it. It was meant
+  to refuse, as a signal does. A test should assert that `label.content = "on air"` on another thread raises
+  `RuntimeError` naming the thread and `Feed`, and leaves `label.content` as it was.
 - A source of an author's own has no way to say that it ended or failed, so `feed.open` is true
   until the feed is closed, over a thread that is no more too. It was meant to say, as it does of an address,
   whether messages can arrive, and `feed.error` why not. A test should assert that a source which says that it
