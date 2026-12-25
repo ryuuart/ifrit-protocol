@@ -7775,6 +7775,11 @@ the sketch's own lines, and the command answers 2.
   that picture has it. A test should assert that with `transition="left 1s linear
   -500ms"` and `dot.left = 100` the function that assigned it is told of 50. In
   every frame after that one the answer is what is shown.
+- A signal or a function given to `rules` of `sigil.plot`, or as the `label=` of an
+  `axis`, is refused in words that name neither, such as those of a subtraction. It was
+  meant to be refused as by `dimension`. A test should assert that `rules(y=signal(1))`
+  and `axis("x", label=signal("time"))` say `computed(lambda: rules(…))` and
+  `computed(lambda: axis(…))`. Until then give the plot the layer so.
 - A span takes a colour and no custom property, so the words `sigil.kit.listing`
   marks are of the accent on paper wherever the lines stand. It was meant to
   follow the palette, as the kit's other pieces do. A test should assert that a
