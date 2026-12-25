@@ -16,7 +16,8 @@
 //! many times over: the one that looks for what is in the way on discs each wider
 //! than the last, and the one that filters on small discs that lie all over the
 //! large one, each held against the plane of the surface where it is. A rectangle
-//! is no disc, and is looked at in places of its own, each held against that plane.
+//! is no disc, and a disc of light has one face, so both are looked at in places
+//! of their own, each held against that plane.
 //!
 //! A map says how far off the nearest body is, seen from the middle of the
 //! light. What is seen from a point toward every part of the light is worked
@@ -45,6 +46,7 @@ import bevy_pbr::render::{
     utils::interleaved_gradient_noise,
 };
 import bevy_render::maths::{PI_2, orthonormalize};
+import package::world::rectangle::is_round;
 
 /// What a light's own depth bias holds its number of samples as many times
 /// too small for, which is 0 for a light with no size. A length that small
@@ -545,7 +547,8 @@ fn seen_past(rectangle: RectLight, light_id: u32, P: vec3<f32>, N: vec3<f32>, fr
     let across = rectangle.right;
     let up = rectangle.up;
     let facing = cross(up, across);
-    let half = vec2(rectangle.width, rectangle.height) * 0.5;
+    let half = vec2(rectangle.width, abs(rectangle.height)) * 0.5;
+    let is_round = is_round(rectangle);
     let chance = chances(frag_coord);
     let way = P - rectangle.position;
     let size = f32(textureDimensions(view_bindings::point_shadow_textures).x);
@@ -568,7 +571,8 @@ fn seen_past(rectangle: RectLight, light_id: u32, P: vec3<f32>, N: vec3<f32>, fr
         let part = (f32(i) + chance.y) / f32(looks);
         let near_light = FURTHEST * part * part;
         turn = TURN * turn;
-        let at = turn / max(abs(turn.x), abs(turn.y)) * half * near_light / (1.0 - near_light);
+        let edge = select(turn / max(abs(turn.x), abs(turn.y)), turn, is_round);
+        let at = edge * half * near_light / (1.0 - near_light);
         let texels = seen(layer, way + across * at.x + up * at.y, size);
         let off = near / max(texels.held, vec4(1.0e-30));
         // A body that is there is `raised` over the surface and `passed` of
@@ -579,7 +583,8 @@ fn seen_past(rectangle: RectLight, light_id: u32, P: vec3<f32>, N: vec3<f32>, fr
         let before = 1.0 / max(passed, vec4(1.0e-6));
         let level = ((off * along(across, aside.x + at.x, texels) - aside.x) * before + aside.x) / half.x;
         let upright = ((off * along(up, aside.y + at.y, texels) - aside.y) * before + aside.y) / half.y;
-        let within = max(abs(level), abs(upright)) <= vec4(1.05);
+        let reached = select(max(abs(level), abs(upright)), sqrt(level * level + upright * upright), is_round);
+        let within = reached <= vec4(1.05);
         let shades = select(vec4(0.0), vec4(1.0), (raised > vec4(lift)) & (passed > vec4(0.0)) & within);
         found += dot(shades, vec4(1.0));
         fraction += dot(shades, passed);
@@ -597,7 +602,7 @@ fn seen_past(rectangle: RectLight, light_id: u32, P: vec3<f32>, N: vec3<f32>, fr
     for (var i = 0u; i < count; i++) {
         let out = sqrt((f32(i) + chance.y) / f32(count));
         turn = TURN * turn;
-        let place = onto_square(turn, out);
+        let place = select(onto_square(turn, out), turn * out, is_round);
         // What lies under the horizon of the surface gives it no light.
         if height + dot(place, under) <= 0.0 && height > 0.0 {
             continue;
@@ -625,4 +630,16 @@ fn onto_square(direction: vec2<f32>, out: f32) -> vec2<f32> {
     let part = atan2(select(size.x, size.y, level), select(size.y, size.x, level)) * (4.0 / 3.14159265);
     let place = out * select(vec2(part, 1.0), vec2(1.0, part), level);
     return place * sign(direction);
+}
+
+/// A place of a square laid over a disc without crowding.
+fn onto_disc(square: vec2<f32>) -> vec2<f32> {
+    let size = abs(square);
+    let level = size.x >= size.y;
+    let out = max(size.x, size.y);
+    if out == 0.0 {
+        return vec2(0.0);
+    }
+    let turn = min(size.x, size.y) / out * (3.14159265 / 4.0);
+    return out * select(vec2(sin(turn), cos(turn)), vec2(cos(turn), sin(turn)), level) * sign(square);
 }

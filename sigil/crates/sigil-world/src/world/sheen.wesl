@@ -240,7 +240,8 @@ fn gather_rectangle(
     var taken = 0.0;
     var total = 0.0;
     for (var i = 0u; i < POINTS * POINTS; i++) {
-        let place = (vec2(f32(i % POINTS), f32(i / POINTS)) + 0.5) * 2.0 / f32(POINTS) - 1.0;
+        let square = (vec2(f32(i % POINTS), f32(i / POINTS)) + 0.5) * 2.0 / f32(POINTS) - 1.0;
+        let place = select(square, soft::onto_disc(square), rectangle::is_round(light));
         let to_point = light.position + across * place.x + up * place.y - P;
         let L = normalize(to_point);
         let given = max(dot(cloth.N, L), 0.0) * max(dot(forward, -L), 0.0) / max(dot(to_point, to_point), 0.0001);
@@ -260,7 +261,7 @@ fn gather_rectangle(
     // same turned any way about the normal, and so is asked for along one that is
     // never the normal's own.
     let beside = orthonormalize(cloth.N)[0];
-    let filled = max(rectangle::filled(corners, cloth.N, beside, vec4(1.0, 0.0, 0.0, 1.0)), 0.0);
+    let filled = max(rectangle::filled(corners, rectangle::is_round(light), cloth.N, beside, vec4(1.0, 0.0, 0.0, 1.0)), 0.0);
     let falloff = lighting::getRangeFalloff(
         dot(middle, middle),
         1.0 / max(light.range * light.range, 0.0001),

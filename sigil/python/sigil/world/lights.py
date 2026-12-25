@@ -1,4 +1,4 @@
-"""The lights of a scene, from one direction, a point, a cone or a rectangle, and how bright one is where it falls."""
+"""The lights of a scene, from one direction, a point, a cone, a rectangle or a disc, and how bright one is where it falls."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from .thing import Amount, Numbers, SceneThing, Shade, Size, Switch, Triple, mad
 from .values import Read, _brightness, _color, _hex, _numbers, _read_color, read_fields
 
 __all__ = [
-    "DirectionalLight", "DirectionalLightThing", "PointLight", "PointLightThing", "RectLight", "RectLightThing",
-    "SpotLight", "SpotLightThing", "directional_light", "lumens", "point_light", "rect_light", "spot_light",
+    "DirectionalLight", "DirectionalLightThing", "DiskLight", "DiskLightThing", "PointLight", "PointLightThing", "RectLight", "RectLightThing",
+    "SpotLight", "SpotLightThing", "directional_light", "disk_light", "lumens", "point_light", "rect_light", "spot_light",
 ]
 
 
@@ -58,7 +58,7 @@ def _shadowed(light: DirectionalLight | PointLight | SpotLight | RectLight, lowe
     return {**lowered, "shadows": light.shadows, **said}
 
 
-def _casting(light: DirectionalLight | PointLight | SpotLight | RectLight) -> str:
+def _casting(light: DirectionalLight | PointLight | SpotLight | RectLight | DiskLight) -> str:
     return " casting shadows" if light.shadows else ""
 
 
@@ -66,11 +66,15 @@ def _ball(radius: float) -> str:
     return "" if radius == 0.0 else f" from a ball of radius {radius:g}"
 
 
-def _side(name: str, size: float) -> float:
-    size = number(name, size)
-    if size <= 0.0:
-        raise ValueError(f"a rectangle of light's {name} is more than 0 units, not {size!r}")
-    return size
+def _side(shape: str) -> Read:
+    """How a size of a shape of light is read."""
+    def read(name: str, size: float) -> float:
+        size = number(name, size)
+        if size <= 0.0:
+            raise ValueError(f"a {shape} of light's {name} is more than 0 units, not {size!r}")
+        return size
+
+    return read
 
 
 def _cone(name: str, angle: float | str) -> float:
@@ -247,7 +251,7 @@ class RectLight:
 
     _reads: ClassVar[Mapping[str, Read]] = {
         **_READ, "position": _at("a rectangle of light's position"), "target": _at("a rectangle of light's target"),
-        "width": _side, "height": _side}
+        "width": _side("rectangle"), "height": _side("rectangle")}
 
     def __post_init__(self) -> None:
         read_fields(self)
@@ -262,6 +266,48 @@ class RectLight:
 
     def describe(self) -> str:
         return (f"rectangle of light {self.width:g} by {self.height:g} at {_numbers(self.position)} "
+                f"toward {_numbers(self.target)} {_hex(self.color)} {self.intensity:g} lumens" + _reach(self.range)
+                + _casting(self))
+
+
+@dataclass(frozen=True)
+class DiskLight:
+    """Light from one face of a disc, as a round panel gives."""
+
+    #: The middle of the disc.
+    position: Vector = (0.0, 3.0, 3.0)
+    #: The point its lit face is turned toward.
+    target: Vector = (0.0, 0.0, 0.0)
+    radius: float = 0.5
+    color: object = "white"
+    #: In lumens, all of them out of the one face: far off it lights what it
+    #: faces four times as brightly as a point light of as many does.
+    intensity: float = 1_000_000.0
+    #: How far off its middle the light has been brought to nothing, as a point light's.
+    range: float | None = None
+    #: Shadows as soft as the disc is large.
+    shadows: bool = False
+    #: As a directional light's.
+    shadow_samples: int | None = None
+    shadow_normal_bias: float | None = None
+
+    _reads: ClassVar[Mapping[str, Read]] = {
+        **_READ, "position": _at("a disc of light's position"), "target": _at("a disc of light's target"),
+        "radius": _side("disc")}
+
+    def __post_init__(self) -> None:
+        read_fields(self)
+        if self.position == self.target:
+            raise ValueError("a disc of light is turned toward a target that is not where it stands, "
+                             f"{_numbers(self.position)}")
+
+    def _lower(self) -> dict:
+        return _shadowed(self, {"kind": "disk", "position": self.position, "target": self.target,
+                                "radius": self.radius, "color": _color(self.color), "intensity": self.intensity,
+                                "range": self.range})
+
+    def describe(self) -> str:
+        return (f"disc of light of radius {self.radius:g} at {_numbers(self.position)} "
                 f"toward {_numbers(self.target)} {_hex(self.color)} {self.intensity:g} lumens" + _reach(self.range)
                 + _casting(self))
 
@@ -352,6 +398,26 @@ class RectLightThing(SceneThing, RectLight):
         visible: Switch
 
 
+class DiskLightThing(SceneThing, DiskLight):
+    """A DiskLight made in the body of a component, whose words are assigned to."""
+
+    _value, _reads, _unsaid = DiskLight, _hidden(DiskLight._reads, seen), _hidden(words(DiskLight), True)
+    _triples = _together = frozenset({"position", "target"})
+    _called = "disk_light"
+
+    if TYPE_CHECKING:
+        position: Numbers
+        target: Numbers
+        radius: Size
+        color: Shade
+        intensity: Size
+        range: Size
+        shadows: Switch
+        shadow_samples: Size
+        shadow_normal_bias: Size
+        visible: Switch
+
+
 def directional_light(direction: Triple = (-1.0, -1.0, -1.0), *, color: Color | Readable[object] = "white",
                       intensity: Amount = 10_000.0, angular_size: Amount | str = 0.0,
                       shadows: bool | Readable[object] = False, shadow_samples: Amount | None = None,
@@ -404,7 +470,8 @@ def point_light(position: Triple = (0.0, 2.0, 2.0), *, color: Color | Readable[o
                 shadow_normal_bias=shadow_normal_bias, visible=visible)
 
 
-def lumens(illuminance: float, distance: float, *, width: float | None = None, height: float | None = None) -> float:
+def lumens(illuminance: float, distance: float, *, width: float | None = None, height: float | None = None,
+           radius: float | None = None) -> float:
     """The ``intensity`` with which a light delivers ``illuminance`` lux ``distance`` units away.
 
     A light is then stated by what it does to its subject, in the unit a
@@ -417,19 +484,28 @@ def lumens(illuminance: float, distance: float, *, width: float | None = None, h
     a large one is not as bright as a small one of as many lumens, so its
     ``width`` and ``height`` are given here too: ``rect_light(place, width=2,
     height=1, intensity=lumens(5000, 4, width=2, height=1))`` delivers 5000
-    lux to what faces its middle four units off.
+    lux to what faces its middle four units off. A disc of light is given its
+    ``radius`` in the same way, which the ball of a point light or of a spot
+    light is not: ``disk_light(place, radius=1, intensity=lumens(5000, 4,
+    radius=1))``.
     """
     illuminance = _brightness("illuminance", illuminance, "lux")
     distance = number("distance", distance)
     if not distance > 0:
         raise ValueError(f"a light delivers its light more than 0 units away, not {distance!r}")
+    if radius is not None:
+        if width is not None or height is not None:
+            raise ValueError("a disc of light is stated by its radius and a rectangle by its width and its height: "
+                             "give lumens() the one or the other two")
+        # What the disc fills of what a surface sees is the square of the sine of the angle it reaches to.
+        return illuminance * math.pi * (distance ** 2 + _side("disc")("radius", radius) ** 2)
     if width is None and height is None:
         # A point light's lumens go out over a whole ball, and a spot light's are counted as if they did.
         return illuminance * 4.0 * math.pi * distance ** 2
     if width is None or height is None:
         raise ValueError("a rectangle of light is stated by its width and its height: give lumens() both, "
                          "or neither for a point light or a spot light")
-    width, height = _side("width", width), _side("height", height)
+    width, height = _side("rectangle")("width", width), _side("rectangle")("height", height)
     # The share of what a surface sees that the rectangle fills, each part of
     # it counted as far as the surface faces it.
     across, up = width / (2.0 * distance), height / (2.0 * distance)
@@ -481,4 +557,23 @@ def rect_light(position: Triple = (0.0, 3.0, 3.0), target: Triple = (0.0, 0.0, 0
     """
     return made("rect_light", RectLight, RectLightThing, position=position, target=target, width=width,
                 height=height, color=color, intensity=intensity, range=range, shadows=shadows,
+                shadow_samples=shadow_samples, shadow_normal_bias=shadow_normal_bias, visible=visible)
+
+
+def disk_light(position: Triple = (0.0, 3.0, 3.0), target: Triple = (0.0, 0.0, 0.0), *,
+               radius: Amount = 0.5, color: Color | Readable[object] = "white",
+               intensity: Amount = 1_000_000.0, range: Amount | None = None,
+               shadows: bool | Readable[object] = False, shadow_samples: Amount | None = None,
+               shadow_normal_bias: Amount | None = None,
+               visible: bool | Readable[object] = True) -> DiskLightThing:
+    """Light from one face of a disc at ``position``, turned toward ``target``: a round panel, a beauty dish.
+
+    It is a rectangle's light in all but its shape: it wraps round what it
+    lights, a smooth surface mirrors it as a disc that reaches ``radius``
+    from its middle, nothing behind it is lit, and its ``shadows`` soften as
+    much as it is large. :func:`lumens` takes its ``radius`` for the
+    ``intensity`` that delivers so much light so far away.
+    """
+    return made("disk_light", DiskLight, DiskLightThing, position=position, target=target, radius=radius,
+                color=color, intensity=intensity, range=range, shadows=shadows,
                 shadow_samples=shadow_samples, shadow_normal_bias=shadow_normal_bias, visible=visible)

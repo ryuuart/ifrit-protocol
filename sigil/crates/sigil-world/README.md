@@ -12,8 +12,8 @@ one frame to the next, and gets the frame back, as bytes or as a texture of
 that device.
 
 A scene is a `Camera`, what surrounds it, `Light`s (directional, point,
-spot, rectangle) and keyed `Object`s. The light of a point, a spot or a
-rectangle falls off with the square of the distance and has no end, unless
+spot, rectangle, disc) and keyed `Object`s. The light of a point, a spot, a
+rectangle or a disc falls off with the square of the distance and has no end, unless
 its `range` brings it to nothing that far off. A spot's is whole within its
 inner cone and falls to nothing at its outer one, each half as wide as its
 cone. The scene's `exposure` is how many times brighter its light is seen,
@@ -185,7 +185,8 @@ that faces straight up or down, whose width lies along x. Its `range` is
 counted from its middle, so one shorter than the rectangle is wide leaves part
 of what stands before it dark. Its lumens all leave by that face, where a
 point's go out every way, so straight before it, at a distance many times its
-size, it delivers four times what a point of as many lumens does.
+size, it delivers four times what a point of as many lumens does. `Light::Disk`
+is the same from a disc that reaches `radius` from its middle.
 
 A light of any kind casts shadows where its `shadows` are `Some(Shadows)`. One
 that has a size casts them soft: sharp where a body stands on what it shades,
@@ -256,7 +257,8 @@ Among what is refused are:
   (it may be infinite)
 - a box whose `radius` is under 0 or without an end
 - a light's `radius` under 0, an `angular_size` that is not from 0 to less
-  than half a turn, and a rectangle with no width or height
+  than half a turn, a rectangle with no width or height, and
+  a disc with no radius
 - shadows of no `samples` or more than 256, and a `normal_bias` under 0
 - more lights that cast shadows than the device has shadow maps for, those that
   are hidden not counted
@@ -376,7 +378,11 @@ renders, so of several worlds on a device the one at fault is refused.
   what a lamp, a spot, a sun and the surroundings give is Bevy's. What a
   rectangle of light gives is worked out in `world/rectangle.wesl`, by Bevy's
   way and from Bevy's tables but without its list of corners, which a graphics
-  device keeps in memory and not in registers.
+  device keeps in memory and not in registers. Bevy has no disc of light, in
+  `bevy_light` or in its shaders. A disc is given to it as a `RectLight` whose
+  `height` is less than nothing, a number it hands to the shader as it is. By
+  that the shader knows a disc, and goes round it as a shape of 24 sides that is
+  as large.
 - A soft shadow is worked out in `world/soft.wesl`, from Bevy's shadow
   maps. The shader has the part for them only in a scene with a light that has
   a size and casts shadows, so that one without pays nothing for them. For each
@@ -407,9 +413,9 @@ renders, so of several worlds on a device the one at fault is refused.
   and take every body to be as thick, by one length. In a frame of several samples
   a pixel they go by the depth of one of them, and so leave dark points on a lit
   floor that is seen aslant.
-- A rectangle of light is no disc, so its shadow is looked for in places of this
-  crate's own, laid evenly over the rectangle and each held against the plane of the
-  surface.
+- A rectangle and a disc of light have one face, so their shadows are looked for
+  in places of this crate's own, laid evenly over the light and each held against
+  the plane of the surface.
 - What is within the ball of a lamp or a spot is left out of its shadow map by
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
   each map, which is flat, and would leave out what stands beside the ball too, and
@@ -798,7 +804,6 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   from the sum of sharp lamps than their neighbours do.
 - A shadow is as soft as the light is large only down to a texel and a half of
   its map, and a very wide one shows a fine grain, which more `samples` thin.
-- There is no round light but the ball of a `radius`: no disc.
 - A lamp or a spot with a `radius` is mirrored as large as the ball and too
   dim, the more so the larger it is, by Bevy's rough measure of how a shine
   spreads under a large light. It was meant to be as bright as a ball that

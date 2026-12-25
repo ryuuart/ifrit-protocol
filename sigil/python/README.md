@@ -4730,10 +4730,10 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   `iridescence_ior`, `iridescence_thickness`, `iridescence_texture`,
   `iridescence_thickness_texture`, `specular`, `specular_color`
 - lights: `directional_light`, whose `intensity` is in lux and of which a
-  scene has ten at most, and `point_light`, `spot_light` and `rect_light`,
-  whose `intensity` is in lumens;
+  scene has ten at most, and `point_light`, `spot_light`,
+  `rect_light` and `disk_light`, whose `intensity` is in lumens;
   `shadows=True` casts, as soft as the light is large. The light of a point, a
-  spot or a rectangle falls off with the square of the distance
+  spot, a rectangle or a disc falls off with the square of the distance
   and has no end, unless a `range=` brings it to nothing that far off;
   `range=math.inf` is no end too. `sigil.world.lumens(illuminance,
   distance)` is the intensity that delivers so many lux so far away, so
@@ -5114,6 +5114,10 @@ Given as the `background` too, the same panorama is seen where no object is, thr
 `environment`: two compositions that look alike are two panoramas, so make
 one and hand it to both. A camera with no perspective looks one way everywhere, and
 sees a panorama as one flat colour.
+
+`disk_light(position, target, radius=)` is the same light from one face of a
+disc: a surface mirrors it round, and `lumens(5000, 4, radius=1)` is its
+intensity.
 
 `sketches/area_lights.py` shows a rectangle, a point light with a radius, a sky
 over a ground and an environment, each over the words that light it.

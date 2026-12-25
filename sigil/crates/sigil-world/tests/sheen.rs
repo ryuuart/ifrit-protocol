@@ -140,7 +140,17 @@ fn every_kind_of_light_shines_on_a_sheen() {
     };
     let by_sun = lit(sun(1.0));
     assert!(shown(&by_sun, 0.9)[0] > 0.1);
-    for light in [lamp, spot, rectangle] {
+    // So is a disc.
+    let disc = Light::Disk {
+        position: [0.0, 0.0, far],
+        target: [0.0; 3],
+        radius: 0.5,
+        color: Color::WHITE,
+        intensity: lumens / 4.0,
+        range: None,
+        shadows: None,
+    };
+    for light in [lamp, spot, rectangle, disc] {
         let by_light = lit(light.clone());
         for across in [0.0, 0.5, 0.8, 0.9] {
             let (want, got) = (shown(&by_sun, across)[0], shown(&by_light, across)[0]);

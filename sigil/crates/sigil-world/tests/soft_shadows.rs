@@ -49,7 +49,7 @@ fn leaning_board() -> Object {
 }
 
 /// The lights that have a size, each as large as `radius` all round.
-fn sized(radius: f32, shadows: Option<Shadows>) -> [(&'static str, Light); 4] {
+fn sized(radius: f32, shadows: Option<Shadows>) -> [(&'static str, Light); 5] {
     let (color, position, target) = (Color::WHITE, [0.0, 0.0, HIGH], [0.0; 3]);
     let sun = Light::Directional {
         direction: [0.0, 0.0, -1.0],
@@ -72,7 +72,8 @@ fn sized(radius: f32, shadows: Option<Shadows>) -> [(&'static str, Light); 4] {
     };
     let (width, height) = (2.0 * radius, 2.0 * radius);
     let window = Light::Rect { position, target, width, height, color, intensity: LUMENS / 4.0, range: None, shadows };
-    [("a sun", sun), ("a lamp", lamp), ("a spot", spot), ("a window", window)]
+    let disc = Light::Disk { position, target, radius, color, intensity: LUMENS / 4.0, range: None, shadows };
+    [("a sun", sun), ("a lamp", lamp), ("a spot", spot), ("a window", window), ("a disc", disc)]
 }
 
 /// How many pixels of a row, right of the middle, are neither lit whole nor
@@ -222,8 +223,30 @@ fn round(kind: usize, radius: f32, aside: [f32; 2]) -> Light {
         Light::Spot { target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows, .. } => {
             Light::Spot { position: from, target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows }
         }
-        Light::Rect { .. } => unreachable!("a rectangle is not round"),
+        Light::Rect { .. } | Light::Disk { .. } => unreachable!("it has one face"),
     }
+}
+
+#[test]
+fn the_shadow_of_a_disc_of_light_is_the_sum_of_those_from_small_ones_all_over_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let under = |[across, up]: [f32; 2], radius: f32| {
+        let light = Light::Disk {
+            position: [across, up, HIGH],
+            target: [across, up, 0.0],
+            radius,
+            color: Color::WHITE,
+            intensity: LUMENS / 4.0,
+            range: None,
+            shadows: casting(),
+        };
+        sheet(matte(), vec![leaning_board()], vec![light])
+    };
+    let shown = lit(&world.render(&under([0.0; 2], 0.8)).unwrap());
+    let sum = summed(&mut world, 0.8, |aside| under(aside, 0.02));
+    let off = (shown.iter().zip(&sum).map(|(lit, sum)| (lit - sum).powi(2)).sum::<f32>() / sum.len() as f32).sqrt();
+    assert!(off < 0.02, "the light is {off} off what it should be");
 }
 
 #[test]
@@ -266,7 +289,8 @@ fn more_samples_bring_a_soft_shadow_nearer_to_what_it_should_be() {
                 let (Light::Directional { shadows, .. }
                 | Light::Point { shadows, .. }
                 | Light::Spot { shadows, .. }
-                | Light::Rect { shadows, .. }) = light;
+                | Light::Rect { shadows, .. }
+                | Light::Disk { shadows, .. }) = light;
                 *shadows = Some(Shadows { samples, ..Shadows::default() });
             }
             let shown = lit(&world.render(&scene).unwrap());
@@ -570,9 +594,12 @@ fn a_kept_scene_draws_the_soft_shadow_a_fresh_one_does() {
         Light::Rect { target, width, height, color, intensity, range, shadows, .. } => {
             Light::Rect { position: [0.8, 0.4, 5.0], target, width, height, color, intensity, range, shadows }
         }
+        Light::Disk { target, radius, color, intensity, range, shadows, .. } => {
+            Light::Disk { position: [0.8, 0.4, 5.0], target, radius, color, intensity, range, shadows }
+        }
     };
     let few = Some(Shadows { samples: 8, normal_bias: Some(3.0) });
-    for kind in 0..4 {
+    for kind in 0..5 {
         let one = |radius, shadows| sized(radius, shadows)[kind].1.clone();
         let steps = [
             ("made", vec![one(1.0, casting())]),
@@ -598,7 +625,7 @@ fn more_lights_that_cast_shadows_than_the_device_has_maps_for_are_refused() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
     let layers = world.device().0.limits().max_texture_array_layers as usize;
-    let [(_, sun), (_, lamp), (_, spot), (_, window)] = sized(1.0, casting());
+    let [(_, sun), (_, lamp), (_, spot), (_, window), _] = sized(1.0, casting());
     let mut refused = |lights| world.render(&sheet(matte(), vec![], lights)).unwrap_err().to_string();
     let mut lamps = vec![lamp; layers / 6];
     lamps.push(window);
@@ -621,6 +648,6 @@ fn a_light_whose_shadows_are_no_shadows_is_refused() {
     let Light::Directional { direction, color, illuminance, .. } = sun else { unreachable!() };
     let wide = Light::Directional { direction, color, illuminance, angular_size: PI, shadows: None };
     assert!(refused(wide).contains("angular size"));
-    let [_, _, _, (_, window)] = sized(1.0, Some(Shadows { normal_bias: Some(f32::NAN), ..Shadows::default() }));
+    let [_, _, _, (_, window), _] = sized(1.0, Some(Shadows { normal_bias: Some(f32::NAN), ..Shadows::default() }));
     assert!(refused(window).contains("normal bias"));
 }

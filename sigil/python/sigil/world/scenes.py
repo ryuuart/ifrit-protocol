@@ -18,7 +18,7 @@ from sigil.painter import Painter, Staged, sources
 from sigil.signals import Readable
 from sigil.signals import owner as owners
 from .element import standing
-from .lights import DirectionalLight, PointLight, RectLight, SpotLight
+from .lights import DirectionalLight, DiskLight, PointLight, RectLight, SpotLight
 from .materials import Texture, Tint
 from .objects import Object
 from .setting import UNSTATED, lowered, samples_at, setting_described, settled
@@ -190,7 +190,7 @@ def scene(*things: Any, key: Hashable | object = None, classes: Classes | object
             return
         if isinstance(thing, Object):
             objects.append(thing)
-        elif isinstance(thing, (DirectionalLight, PointLight, SpotLight, RectLight)):
+        elif isinstance(thing, (DirectionalLight, PointLight, SpotLight, RectLight, DiskLight)):
             lights.append(thing)
         elif isinstance(thing, Camera):
             seen = thing

@@ -38,7 +38,7 @@ fn floor() -> Said {
 }
 
 /// A lamp of each kind over the floor, every one of which casts shadows.
-fn lamps() -> [Light; 4] {
+fn lamps() -> [Light; 5] {
     let (color, shadows) = (Color::WHITE, Some(Shadows::default()));
     let (position, target) = ([0.5, 4.0, 1.0], [0.0; 3]);
     [
@@ -56,6 +56,7 @@ fn lamps() -> [Light; 4] {
             shadows,
         },
         Light::Rect { position, target, width: 1.0, height: 1.0, color, intensity: 100_000.0, range: None, shadows },
+        Light::Disk { position, target, radius: 0.5, color, intensity: 100_000.0, range: None, shadows },
     ]
 }
 
@@ -214,7 +215,7 @@ fn hidden_lights_are_not_counted_among_those_a_scene_can_have_until_they_are_sho
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let maps = world.device().0.limits().max_texture_array_layers as usize;
-    let [sun, lamp, spot, window] = lamps();
+    let [sun, lamp, spot, window, _] = lamps();
     // More of each than there may be, of which the first is seen: ten suns, a
     // map for each spot, and six for each lamp and each rectangle.
     for (light, count, says) in [(sun, 11, "11 suns"), (lamp, maps / 6 + 1, "point lights"), (spot, maps + 1, "spot lights"), (window, maps / 6 + 1, "rectangles")] {

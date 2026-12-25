@@ -269,7 +269,7 @@ pub fn some_light(chance: &mut Rng) -> Light {
     let mut part = |most: f32| (2.0 * chance.f32() - 1.0) * most;
     let (position, target) = ([part(3.0), 3.0 + part(2.0), 3.0 + part(2.0)], [part(1.0), part(1.0), 0.0]);
     let color = Color::rgb(1.0, 0.9, 0.7);
-    match chance.u8(0..4) {
+    match chance.u8(0..5) {
         0 => Light::Directional { direction: target, color, illuminance: 1_000.0, angular_size: 0.0, shadows: chance.bool().then(Shadows::default) },
         1 => Light::Point { position, color, intensity: 30_000.0, range: None, radius: 0.2, shadows: chance.bool().then(Shadows::default) },
         2 => Light::Spot {
@@ -283,6 +283,7 @@ pub fn some_light(chance: &mut Rng) -> Light {
             radius: 0.0,
             shadows: chance.bool().then(Shadows::default),
         },
+        3 => Light::Disk { position, target, radius: 0.8, color, intensity: 10_000.0, range: None, shadows: None },
         _ => Light::Rect { position, target, width: 2.0, height: 0.5, color, intensity: 10_000.0, range: None, shadows: None },
     }
 }

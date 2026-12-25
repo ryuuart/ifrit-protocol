@@ -1,11 +1,12 @@
-"""Lights that have a size: a point light and a spot light that shine from a ball, and a rectangle of light."""
+"""Lights that have a size: a point light and a spot light that shine from a ball, a rectangle and a disc of light."""
 
 import math
 
 import pytest
 
 from sigil.world import (
-    World, camera, cuboid, directional_light, lumens, material, plane, point_light, rect_light, scene, sphere, spot_light,
+    World, camera, cuboid, directional_light, disk_light, lumens, material, plane, point_light, rect_light, scene, sphere,
+    spot_light,
 )
 from sigil.world.values import _linear
 
@@ -47,6 +48,43 @@ def test_a_rectangle_of_light_is_a_light_of_a_scene():
         rect_light((1, 1, 1), (1, 1, 1))
 
 
+def test_a_disc_of_light_is_a_light_of_a_scene():
+    panel = disk_light((0, 2, 3), (0, 1, 0), radius=0.4, color="#ffeecc", intensity=5000, range=8)
+    assert scene([panel]).lights == (panel,)
+    assert panel.describe() == "disc of light of radius 0.4 at (0 2 3) toward (0 1 0) #ffeecc 5000 lumens reaching 8"
+    assert panel._lower() == {
+        "kind": "disk", "position": (0.0, 2.0, 3.0), "target": (0.0, 1.0, 0.0), "radius": 0.4,
+        "color": pytest.approx((1.0, 238 / 255, 204 / 255, 1.0)), "intensity": 5000.0, "range": 8.0,
+        "shadows": False,
+    }
+    for refused in (0, -1, math.nan):
+        with pytest.raises(ValueError, match="radius"):
+            disk_light(radius=refused)
+    with pytest.raises(ValueError, match="a disc of light is turned toward a target that is not where it stands"):
+        disk_light((1, 1, 1), (1, 1, 1))
+
+
+def test_the_lumens_of_a_disc_go_out_of_one_face():
+    assert lumens(100, 1000, radius=1) == pytest.approx(lumens(100, 1000) / 4, rel=1e-5)
+    assert lumens(100, 1e-3, radius=2) == pytest.approx(100 * math.pi * 4, rel=1e-5)
+    with pytest.raises(ValueError, match="give lumens\\(\\) the one or the other two"):
+        lumens(100, 1, radius=1, width=2)
+    with pytest.raises(ValueError, match="a disc of light's radius is more than 0"):
+        lumens(100, 1, radius=0)
+
+
+def test_a_disc_of_light_delivers_the_lux_it_is_stated_in_and_is_mirrored_round(needs_device):
+    kept, matte = World(64, 64), plane(9, 9, material=material(roughness=1.0))
+    for distance, radius in ((0.5, 1), (4, 0.5), (40, 2)):
+        light = disk_light((0, 0, distance), radius=radius, intensity=lumens(0.4 * WHITE, distance, radius=radius))
+        assert _linear(shown(kept, matte, light).pixel(32, 32)[0] / 255) == pytest.approx(0.4, abs=0.02), light.describe()
+    light = disk_light((0, 0, 1), radius=0.5, intensity=lumens(WHITE, 1, radius=0.5))
+    image = shown(kept, plane(9, 9, material=material(metallic=1.0, roughness=0.05)), light)
+    # Of the square round it a disc fills three quarters and a little.
+    lit = sum(image.pixel(x, y)[0] > 100 for y in range(64) for x in range(64))
+    assert lit == pytest.approx(math.pi * 16 ** 2, rel=0.12)
+
+
 def test_a_sun_says_how_wide_it_is():
     sun = directional_light((0, -1, 0), angular_size="0.5deg", shadows=True)
     assert sun.angular_size == math.radians(0.5) == sun._lower()["angular_size"]
@@ -58,7 +96,7 @@ def test_a_sun_says_how_wide_it_is():
 
 
 def test_a_light_says_of_its_shadows_only_what_was_stated():
-    for made in (point_light, spot_light, rect_light, directional_light):
+    for made in (point_light, spot_light, rect_light, disk_light, directional_light):
         assert made(shadows=True)._lower() == {**made()._lower(), "shadows": True}
         stated = made(shadows=True, shadow_samples=96, shadow_normal_bias=0.5)
         assert stated._lower() == {**made()._lower(), "shadows": True, "shadow_samples": 96, "shadow_normal_bias": 0.5}
@@ -75,6 +113,7 @@ def test_a_light_says_of_its_shadows_only_what_was_stated():
     (lambda size: point_light((0, 0, 6), intensity=lumens(0.5 * WHITE, 6), radius=size, shadows=True), 1.0),
     (lambda size: rect_light((0, 0, 6), intensity=lumens(0.5 * WHITE, 6, width=2 * size, height=2 * size), width=2 * size,
                              height=2 * size, shadows=True), 1.0),
+    (lambda size: disk_light((0, 0, 6), intensity=lumens(0.5 * WHITE, 6, radius=size), radius=size, shadows=True), 1.0),
     (lambda size: directional_light((0, 0, -1), intensity=0.5 * WHITE, angular_size=size, shadows=True), 0.33),
 ])
 def test_a_light_that_becomes_larger_casts_a_softer_shadow(needs_device, light, size):
@@ -95,7 +134,7 @@ def test_a_light_that_becomes_larger_casts_a_softer_shadow(needs_device, light, 
 
 def test_what_measures_no_light_is_refused_by_name():
     size = dict(width=2, height=1)
-    for made in (point_light, spot_light, rect_light, directional_light):
+    for made in (point_light, spot_light, rect_light, disk_light, directional_light):
         for refused in (-1, math.nan, math.inf, 1e200):
             with pytest.raises(ValueError, match="'intensity' takes a finite number of lu"):
                 made(intensity=refused)
@@ -108,7 +147,7 @@ def test_what_measures_no_light_is_refused_by_name():
             made(color=None)
         # More light than any length is long is still light.
         assert made(intensity=1e12).intensity == 1e12
-    for made in (point_light, spot_light, rect_light, directional_light):
+    for made in (point_light, spot_light, rect_light, disk_light, directional_light):
         for refused in (math.nan, math.inf):
             with pytest.raises(ValueError, match="is three finite numbers"):
                 made((refused, 0, 4))

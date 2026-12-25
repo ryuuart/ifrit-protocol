@@ -192,13 +192,13 @@ pub(crate) fn check_shadowed<'a>(lights: impl Iterator<Item = &'a Light>, layers
         match light {
             Light::Directional { .. } => suns += 1,
             Light::Spot { .. } => spots += 1,
-            Light::Point { .. } | Light::Rect { .. } => lamps += 1,
+            Light::Point { .. } | Light::Rect { .. } | Light::Disk { .. } => lamps += 1,
         }
     }
     let most = layers as usize / 6;
     if lamps > most {
         return Err(Error::Value(format!(
-            "the scene has {lamps} point lights and rectangles of light that cast shadows: this graphics device has \
+            "the scene has {lamps} point lights, rectangles and discs of light that cast shadows: this graphics device has \
              shadow maps for {most}, so leave shadows off the others"
         )));
     }
@@ -232,7 +232,9 @@ pub(crate) fn check_light(light: &Light, whose: impl Display) -> Result<()> {
     match *light {
         Light::Directional { direction, .. } => check_points([("direction", direction)], &whose)?,
         Light::Point { position, .. } => check_points([("position", position)], &whose)?,
-        Light::Spot { position, target, .. } | Light::Rect { position, target, .. } => {
+        Light::Spot { position, target, .. }
+        | Light::Rect { position, target, .. }
+        | Light::Disk { position, target, .. } => {
             check_points([("position", position), ("target", target)], &whose)?;
         }
     }
@@ -243,6 +245,9 @@ pub(crate) fn check_light(light: &Light, whose: impl Display) -> Result<()> {
         Light::Point { radius, .. } | Light::Spot { radius, .. } if !(radius >= 0.0 && radius.is_finite()) => {
             Err(Error::Value(format!("{whose} has a radius of {radius}: it is a finite number of 0 or more")))
         }
+        Light::Disk { radius, .. } if !(radius > 0.0 && radius.is_finite()) => Err(Error::Value(format!(
+            "{whose} is a disc with a radius of {radius}: it is a finite number of more than 0"
+        ))),
         Light::Rect { width, height, .. } => {
             for (what, size) in [("width", width), ("height", height)] {
                 if !(size > 0.0 && size.is_finite()) {

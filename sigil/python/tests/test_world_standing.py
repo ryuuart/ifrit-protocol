@@ -16,7 +16,7 @@ from sigil.testing import mount
 from sigil.world.values import _turned
 from sigil.world import (
     Body, Group, Object, Scene, World, camera, cuboid, cylinder, directional_light, environment, fit_camera, group,
-    heightfield, instances, material, plane, point_light, quaternion, rect_light, scene, sphere, spot_light, torus,
+    disk_light, heightfield, instances, material, plane, point_light, quaternion, rect_light, scene, sphere, spot_light, torus,
 )
 
 SIZE = 64
@@ -981,6 +981,7 @@ KINDS = {
     "point light": lambda **given: point_light((0, 1, 3), intensity=90_000, shadows=True, **given),
     "spot light": lambda **given: spot_light((0, 1, 4), intensity=90_000, shadows=True, **given),
     "rectangle of light": lambda **given: rect_light((0, 1, 4), intensity=90_000, **given),
+    "disc of light": lambda **given: disk_light((0, 1, 4), intensity=90_000, **given),
 }
 
 
@@ -1130,6 +1131,7 @@ OVERHEAD = {
     "spot": lambda **soft: spot_light((0, 6, 0), intensity=900_000, shadows=True, radius=soft.get("size", 0.0)),
     "rectangle": lambda **soft: rect_light((0, 6, 0), width=soft.get("size", 0.05), height=soft.get("size", 0.05),
                                            intensity=300_000, shadows=True),
+    "disc": lambda **soft: disk_light((0, 6, 0), radius=soft.get("size", 0.03), intensity=300_000, shadows=True),
 }
 #: The bodies above the ground, left and right, as one body each and as one drawn at both places.
 APART = ((-0.8, 1.5, 0), (0.8, 1.5, 0))

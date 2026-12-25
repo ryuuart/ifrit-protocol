@@ -24,13 +24,13 @@ or a computed wherever it takes a value.
 Lengths are in the scene's own units, with x to the right, y up and z
 toward the viewer. Angles are in radians. Light is in the units a
 physically based renderer expects: lux for a directional light, lumens
-for a point light, a spot light and a rectangle, candela per square metre
-for what surrounds them. An object keeps its identity from one frame to the next by its ``key``,
+for a point light, a spot light, a rectangle and a disc, candela per
+square metre for what surrounds them. An object keeps its identity from one frame to the next by its ``key``,
 or by its place among the scene's objects when it has none.
 """
 
 from sigil._mesh import Mesh
-from .lights import directional_light, lumens, point_light, rect_light, spot_light
+from .lights import directional_light, disk_light, lumens, point_light, rect_light, spot_light
 from .materials import Material, material, texture
 from .measuring import Intersection, Projected, Ray
 from .objects import (
@@ -45,7 +45,7 @@ from .view import camera, fit_camera
 
 __all__ = [
     "Body", "Box3", "Group", "Intersection", "Material", "Mesh", "Object", "Projected", "Ray", "Scene", "Vector3", "World", "camera", "cuboid", "curved_plane",
-    "cylinder", "directional_light", "dodecahedron", "environment", "fit_camera", "group", "heightfield", "instances",
+    "cylinder", "directional_light", "disk_light", "dodecahedron", "environment", "fit_camera", "group", "heightfield", "instances",
     "lathe", "lumens", "material", "model", "parametric", "plane", "point_light", "polyhedron", "quaternion",
     "rect_light", "scene", "sphere", "spot_light", "texture", "torus",
 ]

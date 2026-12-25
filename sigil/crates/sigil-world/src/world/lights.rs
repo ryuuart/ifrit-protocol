@@ -105,6 +105,16 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
             entity.insert(RectLight { color: color(tint), intensity, range, width, height });
             shade_rectangle(entity, casts.then_some(shadows), range, finer);
         }
+        // workaround: the renderer has no disc of light. Its rectangle's height
+        // goes to the shader as it is, so one less than nothing says there that
+        // it is a disc in a square so high. The renderer spreads the lumens
+        // over the square, by its height as it is.
+        Light::Disk { radius, color: tint, intensity, range, .. } => {
+            let range = marked(range.unwrap_or(ENDLESS), casts.then_some(shadows));
+            let (width, height) = (2.0 * radius, -2.0 * radius);
+            entity.insert(RectLight { color: color(tint), intensity: -intensity / FRAC_PI_4, range, width, height });
+            shade_rectangle(entity, casts.then_some(shadows), range, finer);
+        }
     }
 }
 
@@ -161,7 +171,7 @@ pub(super) fn of_kind(entity: &EntityWorldMut<'_>, light: &Light) -> bool {
         Light::Directional { .. } => entity.contains::<DirectionalLight>(),
         Light::Point { .. } => entity.contains::<PointLight>(),
         Light::Spot { .. } => entity.contains::<SpotLight>(),
-        Light::Rect { .. } => entity.contains::<RectLight>(),
+        Light::Rect { .. } | Light::Disk { .. } => entity.contains::<RectLight>(),
     }
 }
 
@@ -178,7 +188,9 @@ pub(super) fn aimed(light: &Light, space: &GlobalTransform) -> Transform {
         }
         // The renderer's rectangle lights along its own -z, which is the
         // way a thing that looks at something is turned.
-        Light::Spot { position, target, .. } | Light::Rect { position, target, .. } => {
+        Light::Spot { position, target, .. }
+        | Light::Rect { position, target, .. }
+        | Light::Disk { position, target, .. } => {
             let position = Vec3::from(*position);
             (Some(position), Vec3::from(*target) - position)
         }

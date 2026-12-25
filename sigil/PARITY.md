@@ -48,10 +48,10 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 | Of the 216 sketches | |
 | --- | ---: |
 | every word is said | 165 |
-| nothing is absent, and something is by hand | 42 |
-| something is absent | 9 |
+| nothing is absent, and something is by hand | 43 |
+| something is absent | 8 |
 
-For each of the 9, one thing is absent. Point
+For each of the 8, one thing is absent. Point
 operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 4 with something by
 hand and 1 with something absent.
@@ -63,14 +63,13 @@ draw them want a word that no row above counts, told under
 ## What is absent
 
 "Alone" is the sketches for which the row is the only thing absent.
-An element turned in depth leads, with 3 sketches. For 3 of the 9 everything
-absent is in the scene: a light, a material another program makes, the textures
+An element turned in depth leads, with 3 sketches. For 2 of the 8 everything
+absent is in the scene: a material another program makes, and the textures
 another library holds. For 3 it is in the 2D picture: an element turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 3 | a transform is affine; a whole page can be what a plane in a world wears |
-| A light from one face of a disc | `diskLight` | 1 | 1 | `rect_light`, whose face is square, and the ball of a lamp's `radius` |
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
 | A texture another engine holds on the device, taken as it is | `importNative` | 1 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture and a video's frames come in; nothing in Python makes one from another engine's |
 | Substance materials | `substance::` | 1 | 1 | none |
@@ -104,7 +103,7 @@ counted as lacking it.
 | Notes set in two small lines within a line | `warichuSplit` | 1 | an `InlineBox` keeps the room in a layout of `sigil.text`, and the note is a layout of its own of two lines, `text_wrap="balance"`, drawn where the box is; a note too long for its line is cut in two by hand |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element (`threaded_story`) |
 
-Of the 207 sketches for which nothing is absent, 165 have every word. With
+Of the 208 sketches for which nothing is absent, 165 have every word. With
 generated fills past the stock ones said there are 171; with effects that
 reach inside a glyph as well, 176; with messages sent back and served as
 well, 181; and with washes that bleed and lines bent by a field as well,
@@ -145,6 +144,7 @@ well, 181; and with washes that bleed and lines bent by a field as well,
 | Surfaces and lights past the plain ones: a clear coat, glass and the colour of its body, light through paper, a shine drawn out one way, velvet, a shine of its own colour; a rectangle of light, a lamp that is a ball, the soft shadows of both, a sky over a ground, an environment that lights a scene, is mirrored in it and is seen behind it | `clearcoat`, `clearcoatRoughness`, `transmission`, `ior`, `thickness`, `attenuationColor`, `attenuationDistance`, `anisotropy`, `anisotropyRotation`, `sheenColor`, `sheenRoughness`, `specular`, `specularColor`; `rectLight`, `sphereLight`, `hemisphereLight`; an environment's `intensity`, `diffuse`, `specular`, `rotation` and `shown` | 14 | `sigil.world`: `material(clearcoat=, clearcoat_roughness=, transmission=, diffuse_transmission=, thickness=, ior=, attenuation_color=, attenuation_distance=, anisotropy=, anisotropy_rotation=, sheen_color=, sheen_roughness=, specular=, specular_color=)`, in glTF's measures; `rect_light`, `radius` on a `point_light` or a `spot_light` and `angular_size` on a `directional_light`, each with `shadows=True`; `scene(ambient_ground_color=)`; `environment(panorama, intensity=, diffuse=, specular=, rotation=)`, where `intensity` is of both and each may be a signal, given to `scene(environment=)` and, to be seen, as its `background` |
 | A drawing on a layer of a surface: a clear coat only where it says, a coat's own normals, brushing that follows an outline, several finishes on one page | `clearcoat` given a map, `clearcoatNormal`, `brushed`, finishes laid over one page | 6 | `material(clearcoat_texture=, clearcoat_roughness_texture=, clearcoat_normal_texture=, transmission_texture=, anisotropy_texture=, sheen_color_texture=)`, in glTF's measures, each a drawing beside the number its white stands for; `sigil.surface.brushed` makes the ways of a brushing from a drawing and `sigil.surface.normal` a coat's normals; several finishes on one page are the page painted once in its colours and once for each amount |
 | A thin film's colours, and glass that splits colours | `iridescence`, `iridescenceIor`, `iridescenceThickness`, `iridescenceThicknessMap`, `dispersion` | 3 | `material(iridescence=, iridescence_ior=, iridescence_thickness=, iridescence_texture=, iridescence_thickness_texture=)` and `material(transmission=, thickness=, dispersion=)`, in glTF's measures; a thickness that runs from one number to another is a drawing whose darkest is the share the one has of the other |
+| A light from one face of a disc | `diskLight` | 1 | `disk_light(position, target, radius=)`, mirrored round, with `shadows=True` as soft as it is large |
 | An image fitted to its box | `Fit` | 15 | `object_fit` on an `image` |
 | Fills that repeat, and a region cut from an image | `Repeat::Repeat`, `imageRegion` | 15 | `sigil.fills.tile(drawing)` in CSS's words for a background: `repeat` each way, `space`, `round` and one reflected, `size`, `position` and an `angle` for all of them; `sigil.fills.region(image, x, y, width, height)` cuts one picture out of a sheet; `image_rendering="pixelated"` keeps an image's pixels square |
 | Text along a path | `textOnPath` | 13 | the pen's `text_on_path` and `TextLayout.on_path`, in SVG's words: `start_offset`, `text_anchor`, `side`, `baseline_shift`, `text_length` with `length_adjust`, and `offset_rotate` for how each letter is turned; in a tree, inside a `canvas` |
@@ -448,7 +448,7 @@ what is set aside is told beside them and counts for neither.
 | `spell_circle` |  | fills past the stock ones, sending and serving |  |
 | `stroke_atlas` |  | fills past the stock ones, open corners, motifs along an outline |  |
 | `metroid_scan_visor` | depth |  |  |
-| `soft_boxes` | round lights | lights seen |  |
+| `soft_boxes` |  | lights seen |  |
 | `surface_lobes` |  | painted surroundings |  |
 | `ocio_view` | OCIO |  |  |
 | `ruby_kenten` |  |  |  |

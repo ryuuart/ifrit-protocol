@@ -515,9 +515,18 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             range: field(from, key!(from, "range"))?,
             shadows: read_shadows(from)?,
         },
+        "disk" => Light::Disk {
+            position: field(from, key!(from, "position"))?,
+            target: field(from, key!(from, "target"))?,
+            radius: field(from, key!(from, "radius"))?,
+            color: colored(from, key!(from, "color"))?,
+            intensity: field(from, key!(from, "intensity"))?,
+            range: field(from, key!(from, "range"))?,
+            shadows: read_shadows(from)?,
+        },
         other => {
             return Err(PyValueError::new_err(format!(
-                "'{other}' is not a light: use directional, point, spot or rect"
+                "'{other}' is not a light: use directional, point, spot, rect or disk"
             )));
         }
     })

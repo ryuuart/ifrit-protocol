@@ -430,6 +430,67 @@ fn a_smooth_surface_mirrors_a_rectangle_of_light_as_wide_as_it_is() {
     assert!((44..=52).contains(&up) && (13..=20).contains(&across), "{across} across and {up} up");
 }
 
+/// A disc of light at `position` that faces the origin, as bright all over as
+/// a white sheet that shows `shown`.
+fn disc(position: [f32; 3], radius: f32, shown: f32) -> Light {
+    Light::Disk {
+        position,
+        target: [0.0; 3],
+        radius,
+        color: Color::WHITE,
+        intensity: shown * WHITE * PI * PI * radius * radius,
+        range: None,
+        shadows: None,
+    }
+}
+
+#[test]
+fn a_disc_of_light_lights_a_surface_by_how_much_of_what_it_sees_the_disc_fills() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+    scene.camera = flat().camera;
+    for (distance, radius, shown) in [(2.0_f32, 1.0_f32, 1.5), (1.0, 2.0, 0.6), (4.0, 0.2, 200.0)] {
+        // Before the middle of a disc that is the square of the sine of the angle it reaches to.
+        let want = shown * radius * radius / (radius * radius + distance * distance);
+        scene.lights = vec![disc([0.0, 0.0, distance], radius, shown)];
+        let got = bright(&world.render(&scene).unwrap(), 32, 32);
+        assert!((got / want - 1.0).abs() < 0.03, "{radius} wide and {distance} off it shows {got} and not {want}");
+        // What it gives is what a rectangle as large gives from far off.
+        let side = radius * PI.sqrt();
+        let far = [0.0, 0.0, 20.0 * radius];
+        let mut from = |light| {
+            scene.lights = vec![light];
+            bright(&world.render(&scene).unwrap(), 32, 32)
+        };
+        let (round, square) = (from(disc(far, radius, 200.0)), from(rectangle(far, [0.0; 3], [side, side], 200.0)));
+        assert!((round / square - 1.0).abs() < 0.02, "{round} and {square}");
+    }
+    // Behind it nothing is lit.
+    let Light::Disk { position, radius, color, intensity, range, shadows, .. } = disc([0.0, 0.0, 2.0], 1.0, 1.0) else { unreachable!() };
+    scene.lights = vec![Light::Disk { position, target: [0.0, 0.0, 9.0], radius, color, intensity, range, shadows }];
+    assert_eq!(bright(&world.render(&scene).unwrap(), 32, 32), 0.0);
+}
+
+#[test]
+fn a_smooth_surface_mirrors_a_disc_of_light_round() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mirror = Material { metallic: 1.0, roughness: 0.05, ..Material::default() };
+    let mut scene = flat();
+    scene.ambient.brightness = 0.0;
+    scene.objects.push(object("mirror", Mesh::Rectangle { width: 9.0, height: 9.0 }, mirror));
+    scene.lights = vec![disc([0.0, 0.0, 1.0], 0.6, 0.5)];
+    let frame = world.render(&scene).unwrap();
+    // 0.6 of the way from the middle of the frame to its edge.
+    for turn in 0..24 {
+        let (up, across) = (turn as f32 * PI / 12.0).sin_cos();
+        let at = |out: f32| bright(&frame, (32.0 + 32.0 * out * across) as u32, (32.0 + 32.0 * out * up) as u32);
+        let (within, without) = (at(0.5), at(0.72));
+        assert!(within > 0.35 && without < 0.12, "{turn} of 24 of the way round: {within} within and {without} without");
+    }
+}
+
 #[test]
 fn many_rectangles_of_light_that_come_at_once_light_the_frame_they_come_in() {
     let Some(opened) = Opened::new() else { return };

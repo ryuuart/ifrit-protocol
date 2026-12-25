@@ -36,7 +36,7 @@ from sigil.elements.slots import is_row
 from sigil.painter import Painter, Staged
 from sigil.signals import Computed, Signal, Watcher
 from sigil.signals import owner as owners
-from .lights import DirectionalLight, PointLight, RectLight, SpotLight
+from .lights import DirectionalLight, DiskLight, PointLight, RectLight, SpotLight
 from .materials import Material, MaterialThing, Texture
 from .objects import Body, Group
 from .setting import lowered, samples_at, settled, setting_described
@@ -46,7 +46,7 @@ from .wearing import Wearing
 
 __all__ = ["Stage"]
 
-_LIGHTS = (DirectionalLight, PointLight, SpotLight, RectLight)
+_LIGHTS = (DirectionalLight, PointLight, SpotLight, RectLight, DiskLight)
 _PLACED = ("position", "rotation", "scale")
 _AT_REST = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
 # The words by which a thing, and what a group holds, has a part in the scene, with what the engine has it say until it is

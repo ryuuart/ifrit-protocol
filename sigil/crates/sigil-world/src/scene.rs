@@ -203,6 +203,21 @@ pub enum Light {
         range: Option<f32>,
         shadows: Option<Shadows>,
     },
+    /// Light from one face of a disc, as a round panel or a ring flash gives. In
+    /// all else it is as a rectangle's.
+    Disk {
+        /// The middle of the disc.
+        position: [f32; 3],
+        /// The point its lit face is turned toward.
+        target: [f32; 3],
+        radius: f32,
+        color: Color,
+        /// In lumens, all of them out of the one face, as a rectangle's are.
+        intensity: f32,
+        /// As a point's, counted from the middle of the disc.
+        range: Option<f32>,
+        shadows: Option<Shadows>,
+    },
 }
 
 impl Light {
@@ -218,7 +233,7 @@ impl Light {
                 Self::Directional { angular_size: size, .. }
                 | Self::Point { radius: size, .. }
                 | Self::Spot { radius: size, .. } => size > 0.0,
-                Self::Rect { .. } => true,
+                Self::Rect { .. } | Self::Disk { .. } => true,
             }
     }
 
@@ -228,7 +243,8 @@ impl Light {
             Self::Directional { shadows, .. }
             | Self::Point { shadows, .. }
             | Self::Spot { shadows, .. }
-            | Self::Rect { shadows, .. } => shadows,
+            | Self::Rect { shadows, .. }
+            | Self::Disk { shadows, .. } => shadows,
         }
     }
 }
