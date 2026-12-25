@@ -107,6 +107,25 @@ fn a_light_with_a_size_casts_a_shadow_wider_far_from_its_caster_than_near_it() {
 }
 
 #[test]
+fn a_wide_shadow_is_as_smooth_as_it_is_with_the_most_samples() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let most = Some(Shadows { samples: Shadows::MOST_SAMPLES, ..Shadows::default() });
+    for ((what, light), (_, smooth)) in sized(1.0, casting()).into_iter().zip(sized(1.0, most)) {
+        let [shown, smooth] = [light, smooth]
+            .map(|light| world.render(&sheet(matte(), vec![leaning_board()], vec![light])).unwrap());
+        // Where the edge of the shadow is, and it is widest.
+        let edge: Vec<_> = (0..SIZE / 2)
+            .flat_map(|y| (0..SIZE).map(move |x| (x, y)))
+            .filter(|(x, y)| (20..200).contains(&pixel(&smooth, *x, *y)[0]))
+            .map(|(x, y)| f32::from(pixel(&shown, x, y)[0]) - f32::from(pixel(&smooth, x, y)[0]))
+            .collect();
+        let apart = (edge.iter().map(|apart| apart * apart).sum::<f32>() / edge.len() as f32).sqrt();
+        assert!(edge.len() > 100 && apart < 3.0, "{what}'s shadow is {apart} of 255 off a smooth one");
+    }
+}
+
+#[test]
 fn a_light_with_no_size_casts_a_sharp_shadow_that_asks_for_no_samples() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");

@@ -3982,7 +3982,7 @@ With `shadows=True` such a light casts a shadow that is sharp where a body
 stands on what it shades and wider the further it falls, as one from a window
 is; a light with no size casts one that is sharp all along. There is nothing to
 set for a good one. For the rare scene that needs it, `shadow_samples=` is how
-many places of the light are asked whether a point sees them, 48 unless it says
+many places of the light are asked whether a point sees them, 128 unless it says
 otherwise and at most 256: more take the grain out of a very wide shadow and
 cost as much more. `shadow_normal_bias=` is how many texels of the shadow map a
 surface is lifted off itself, 1.8 unless it says otherwise: fewer let a shadow

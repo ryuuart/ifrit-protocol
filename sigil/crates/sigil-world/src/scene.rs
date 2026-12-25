@@ -119,7 +119,7 @@ impl Default for Shadows {
     fn default() -> Self {
         // As many texels as the renderer blurs the shadow of a light with no
         // size over, so that no texel of a surface shades its neighbour.
-        Self { samples: 48, normal_bias: 1.8 }
+        Self { samples: 128, normal_bias: 1.8 }
     }
 }
 
