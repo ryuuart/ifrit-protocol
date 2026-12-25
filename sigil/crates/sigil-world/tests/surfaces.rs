@@ -10,7 +10,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use common::{Opened, SIZE, WHITE, flat, light, near, object, pixel, unlit};
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Anisotropy, Camera, Clearcoat, Environment, Instances, Light, Material, Mesh, Object, Place, Scene, Shadows, Sheen,
+    Ambient, Anisotropy, Camera, Clearcoat, Environment, Instances, Light, Material, Mesh, Object, Place, Samples, Scene, Shadows, Sheen,
     Texel, Tonemap, Transmission, World,
 };
 
@@ -506,6 +506,45 @@ fn a_thick_body_of_glass_bends_what_is_behind_it() {
     assert!(left < 0.01 && right > 0.95, "one of air shows {left} and {right}");
     let [left, right] = through(&shown(1.5, 3.0));
     assert!(left > 0.8 && right < 0.01, "one of glass shows {left} and {right}");
+}
+
+#[test]
+fn what_stands_before_glass_is_not_seen_in_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let transmission = Some(Transmission { thickness: 3.0, ..Transmission::default() });
+    for (roughness, samples, bloom) in [
+        (0.0, Samples::Four, None),
+        (0.0, Samples::One, None),
+        (0.0, Samples::Sixteen, None),
+        (0.0, Samples::Four, Some(0.05)),
+        (0.4, Samples::Four, None),
+        (0.4, Samples::Sixteen, None),
+    ] {
+        world.sample(samples);
+        // The left of the ball sees the right of the scene, which a red sheet
+        // before the ball hides.
+        let glass = ball(Material { transmission: transmission.clone(), ior: 1.5, roughness, ..clear() });
+        let mut scene = Scene { bloom, ..halves(glass) };
+        let whole = bright(&world.render(&scene).unwrap(), 32 - 19, 32);
+        assert!(whole > 0.5, "{whole} with nothing before it");
+        scene.objects.push(Object {
+            translation: [2.1, 0.0, 2.0],
+            ..object("sheet", Mesh::Rectangle { width: 4.0, height: 9.0 }, unlit(Color::rgb(1.0, 0.0, 0.0)))
+        });
+        let frame = world.render(&scene).unwrap();
+        assert!(pixel(&frame, 60, 32)[0] > 200 && pixel(&frame, 60, 32)[1] < 60);
+        // A blur takes up a little of the sheet at its edge, and at the edge of
+        // the frame, and a bloom spreads the red of the sheet itself.
+        let (most, mean) = if roughness > 0.0 { (64, 6) } else if bloom.is_some() { (8, 4) } else { (2, 1) };
+        let left: Vec<[u8; 4]> = (0..SIZE).flat_map(|y| (0..24).map(move |x| (x, y))).map(|(x, y)| pixel(&frame, x, y)).collect();
+        let red: Vec<u32> = left.iter().map(|[red, green, ..]| u32::from(red.saturating_sub(*green))).collect();
+        let shown = (red.iter().max().unwrap(), red.iter().sum::<u32>() / red.len() as u32);
+        assert!(*shown.0 <= most && shown.1 <= mean, "{shown:?} at {roughness} {samples:?} {bloom:?}");
+        assert!(left.iter().all(|[.., alpha]| *alpha == 255));
+        // What is straight behind it is seen there, which is black.
+        assert!(bright(&frame, 32 - 19, 32) < 0.15);
+    }
 }
 
 #[test]

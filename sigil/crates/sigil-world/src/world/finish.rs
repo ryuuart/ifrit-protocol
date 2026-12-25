@@ -141,8 +141,9 @@ impl MaterialExtension for Added {
         key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         let kind = key.bind_group_data;
-        // The passes that find shadows come this way too, and are of a
-        // surface's shape and not its light. The renderer has no shader of
+        // The passes that find shadows, and how deep the scene is behind
+        // glass, come this way too, and are of a surface's shape and not its
+        // light. The renderer has no shader of
         // fragments there for a surface with no holes.
         if descriptor.vertex.shader_defs.contains(&ShaderDefVal::from("PREPASS_PIPELINE")) {
             let shader_defs = descriptor.vertex.shader_defs.clone();

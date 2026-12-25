@@ -1,6 +1,7 @@
 //! What stands in a kept scene made into the renderer's entities, meshes and
 //! materials, with only what changed of it written.
 
+use bevy::core_pipeline::prepass::DepthPrepass;
 use bevy::pbr::{ScreenSpaceTransmission, ScreenSpaceTransmissionQuality};
 use bevy::prelude::*;
 use sigil_core::{Error, Result};
@@ -178,6 +179,7 @@ impl World {
         if let Some(sheer) = taken.sheer {
             self.take_turns(kept, &sheer);
         }
+        self.tell_what_stands_before_glass(kept.setting().background.a == 1.0);
         Ok(())
     }
 
@@ -396,22 +398,65 @@ impl World {
             camera.insert(ScreenSpaceTransmission { steps, quality: ScreenSpaceTransmissionQuality::High });
         }
     }
+
+    /// Has the renderer draw how deep the scene is ahead of it where something
+    /// is seen through, which tells the shader what stands before that. Every
+    /// opaque body is then drawn twice.
+    ///
+    /// Not over a background that is see-through: there the shader could not
+    /// tell a place it is to pass over from one with nothing in it.
+    fn tell_what_stands_before_glass(&mut self, covered: bool) {
+        let mut camera = self.apps.main.world_mut().entity_mut(self.camera);
+        let told = covered && camera.contains::<ScreenSpaceTransmission>();
+        if told == camera.contains::<DepthPrepass>() {
+            return;
+        }
+        if told {
+            camera.insert(DepthPrepass);
+        } else {
+            camera.remove::<DepthPrepass>();
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use bevy::app::AppLabel;
+    use bevy::core_pipeline::prepass::DepthPrepass;
     use bevy::render::RenderApp;
     use bevy::render::render_resource::PipelineCache;
     use sigil_core::Color;
 
     use crate::world::{Counts, World, on_a_device};
-    use crate::{Body, Camera, Instances, KeptScene, Light, Material, Mesh, Place, Property, Shadows, Thing, Transmission};
+    use crate::{Body, Camera, Instances, KeptScene, Light, Material, Mesh, Place, Property, Setting, Shadows, Thing, Transmission};
 
     /// What was made since a world started, and how many pipelines it has.
     fn made(world: &World) -> (Counts, usize) {
         let cache = world.apps.sub_apps.get(&RenderApp.intern()).expect("the renderer runs");
         (Counts { measured: 0, ..world.counts() }, cache.world().resource::<PipelineCache>().pipelines().count())
+    }
+
+    #[test]
+    fn how_deep_a_scene_is_is_drawn_ahead_of_it_only_for_glass_before_a_background_that_covers() {
+        let Some(mut world) = on_a_device() else { return };
+        let mut scene = KeptScene::new();
+        let glass = Material { transmission: Some(Transmission::default()), ..Material::default() };
+        let materials = scene.add_materials(vec![Material::default(), glass]).unwrap();
+        let body = |material| Thing::Body(Body { mesh: Mesh::Sphere { radius: 0.5 }, material, instances: None });
+        let nodes = scene.mount(None, materials.into_iter().map(body).collect()).unwrap();
+        for (seen, background, ahead) in [
+            (false, Color::BLACK, false),
+            (true, Color::BLACK, true),
+            (true, Color::TRANSPARENT, false),
+            (true, Color::BLACK, true),
+            (false, Color::BLACK, false),
+        ] {
+            let _ = scene.set(vec![(nodes[1], Property::Visible(seen))]).unwrap();
+            scene.set_setting(Setting { background, ..Setting::default() }).unwrap();
+            let _ = world.render_kept(&mut scene).unwrap();
+            let camera = world.apps.main.world().entity(world.camera);
+            assert_eq!(camera.contains::<DepthPrepass>(), ahead, "{seen} {background:?}");
+        }
     }
 
     #[test]

@@ -9,6 +9,10 @@
 //! and reaches into the light lies partly within the ball: left in, it would shade
 //! all that is behind the part within, and left out, the part outside would cast
 //! no shadow.
+//!
+//! Where glass asks how deep the frame is, the camera's view of the bodies comes
+//! this way too. It is then without what lies as near to the camera as the corners
+//! of its near side do.
 
 import bevy_pbr::{
     prepass::io::VertexOutput,

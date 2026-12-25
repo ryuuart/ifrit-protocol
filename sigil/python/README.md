@@ -4187,7 +4187,10 @@ picture = world.image()
   become `attenuation_color` after `attenuation_distance` of the body, in the
   scene's units, so a body with no `thickness` colours nothing but by its own
   `color`. Only what is in the frame is seen through glass, and of more than
-  four bodies of glass some are not seen through each other.
+  four bodies of glass some are not seen through each other. What stands
+  before a body of glass is left out of it where the scene has a `background`
+  that covers; before one that is see-through, or not given, it may show in
+  glass that bends or blurs.
 - `diffuse_transmission` lets the light on the back of a surface out at its
   front in the surface's own colour, with nothing seen through it: paper, a
   leaf.

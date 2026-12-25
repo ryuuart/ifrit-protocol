@@ -420,7 +420,11 @@ renders, so of several worlds on a device the one at fault is refused.
   range of a display: Bevy's undoes the tone curve and draws it again, which
   has no answer for black and changes the colour of what is unlit. Here the
   curve is drawn over the surface's own light, and what is seen through it is
-  added after. The copy is a texture in the format that is decoded as it is read
+  added after. Bevy passes over what stands before the glass where it is told
+  how deep the frame is, by a `DepthPrepass`, which draws each opaque body twice.
+  The camera has one only while glass is seen before a background that covers,
+  and Bevy's answer there, that nothing is, becomes what is straight behind the
+  glass. The copy is a texture in the format that is decoded as it is read
   (`world/through.rs`), where Bevy would make one of plain numbers, as the
   frame is, and have rough glass blur the encoded numbers.
 - Bodies that show what is behind them, by a transmission `factor` or by
@@ -643,11 +647,20 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   light that casts shadows and a floor leaves the floor lit, and a coloured
   one lights it in that colour.
 - Only what is in the frame is seen through glass: what is outside it, or
-  hidden behind something else, cannot be bent into view. What stands before
-  the glass is in the copy too, so a bent or a blurred view may take it up. A
-  test should assert that a ball just outside the frame is seen in a thick
-  body of glass that bends the view toward it, and that one before the glass
-  is not seen in it.
+  hidden behind something else, cannot be bent into view. Where a bent view
+  comes to what stands before the glass, what is straight behind the glass is
+  shown. A test should assert that a ball just outside the frame is seen in a
+  thick body of glass that bends the view toward it.
+- Rough glass shows a trace of the edge of what stands before it: Bevy looks at
+  how deep the frame is in one sample of one point where it reads a mean of four,
+  and finds nothing nearer past the edge of the frame, whose last points it reads.
+  A test should assert that a red sheet before a rough ball leaves no pixel of
+  the ball redder than it is green by more than one does before a clear one.
+- Over a see-through background what stands before glass is in what is seen
+  through it, where the view is bent or blurred. It was meant to be left out, as
+  it is before a background that covers. A test should assert of a scene with a
+  background of no alpha that a red sheet before a thick ball of glass is not
+  seen in the ball.
 - `attenuation_color` colours what is seen through a body and not the light
   that `diffuse` scatters through it. glTF's volume colours both. A test
   should assert that a thick leaf with a green `attenuation_color`, lit from
