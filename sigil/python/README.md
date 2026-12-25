@@ -4410,7 +4410,9 @@ out, and one whose component has ended. So does the body that was given to
 its things to answer. One that a scale of 0 flattens is somewhere, but refuses
 `to_local`, since no one point of it is there. `project` and `ray` are refused of a
 scene that is not on the page, that has no room there, or that has several cameras and
-is told of none, and `ray` of one that is flattened on the page.
+is told of none, and `ray` of one that is flattened on the page. `raycast` is refused in
+the body as they are, and in a frame finds nothing at a point of the page where the
+scene is not.
 
 CSS has no word for any of this. `bounds` is three.js's `Box3`, as
 `new Box3().setFromObject(object)` makes one, and `to_global` and `to_local` are what the page's things

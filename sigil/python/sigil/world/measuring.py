@@ -113,8 +113,11 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
     The nearest comes first, and a body comes once, where it is met first;
     many of one body come once for each of their places that is met. At a
     point of the page what the camera shows nothing of is passed over, and a
-    scene that is not seen there, or is cut off there, has none.
+    scene that is not seen there, or is cut off there, has none. In the body
+    no scene stands on the page yet, and either is refused.
     """
+    if owners._place is owners.BODY and scene._standing() is None:
+        scene._where("raycast")
     if isinstance(x, numbers.Real) and isinstance(y, numbers.Real):
         checked(x=x, y=y)
         placed: Placed | None = scene._standing()
@@ -131,8 +134,6 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
         raise TypeError(f"'raycast' takes a point of the page, raycast(x, y), or a ray, raycast(origin, direction), not {x!r} "
                         f"and {y!r}")
     else:
-        if owners._place is owners.BODY and scene._standing() is None:
-            scene._where("raycast")
         stage = scene.content
         stage.bring_up()
         found = stage._kept.raycast(a_point(x), a_point(y))

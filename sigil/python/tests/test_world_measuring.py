@@ -461,9 +461,6 @@ def test_at_a_point_of_the_page_only_what_the_scene_shows_there_is_met():
                 stage.raycast((0, 0, 5), (0, 0, 0))
             asked.append(True)
 
-        assert stage.raycast(1, 1) == []
-        with pytest.raises(ValueError, match="'raycast' is asked of .*stands nowhere on the frame"):
-            stage.raycast((0, 0, 0), (0, 0, 1))
         return box(stage, hidden)
 
     standing(page)
@@ -519,6 +516,29 @@ def test_a_point_of_the_page_that_is_no_finite_number_is_refused_as_that_and_not
 
     standing(page)
     assert len(asked) == 2 and asked[0] == asked[1]
+
+
+def test_either_form_of_raycast_is_refused_in_the_body_and_a_frame_in_which_the_scene_is_off_the_page_meets_nothing():
+    asked = []
+
+    def page():
+        shown = signal(False)
+        stage = scene(sphere(1), camera((0, 0, 5)))
+        for question in ((32, 32), ((0, 0, 5), (0, 0, -1))):
+            with pytest.raises(ValueError, match="'raycast' is asked of .*ask in a function under @use_frame"):
+                stage.raycast(*question)
+
+        @use_frame
+        def ask(frame):
+            assert stage.raycast(32, 32) == []
+            shown.set(True)
+            assert len(stage.raycast(32, 32)) == 1
+            asked.append(True)
+
+        return box(computed(lambda: stage if shown() else None))
+
+    standing(page)
+    assert asked
 
 
 def test_a_question_before_the_first_picture_leaves_a_material_its_drawings(needs_device):
