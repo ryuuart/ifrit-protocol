@@ -36,6 +36,7 @@ import warnings
 import weakref
 from collections import deque
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import Any, NamedTuple, TypeAlias
 
 from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
@@ -47,8 +48,14 @@ from ._lines import _Datagrams, _line
 __all__ = ["Feed", "Message", "OscMessage", "json_lines", "osc"]
 
 
-class Message(NamedTuple):
-    """One message: what it says, when it arrived and who sent it."""
+@dataclass(frozen=True, eq=False, slots=True)
+class Message:
+    """One message: what it says, when it arrived and who sent it.
+
+    It is known by itself, as an object is and not as a tuple: two that say
+    the same are two, and one whose ``data`` is a dictionary or a list can be
+    an item of ``each`` all the same, or the key of a dictionary.
+    """
 
     #: What the message says, decoded.
     data: Any

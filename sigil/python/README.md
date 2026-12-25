@@ -5937,6 +5937,29 @@ opened those that came by the start of the frame. `feed.latest` is the newest, r
 `sigil.feed.Message` is its `data`, its `time_stamp` in seconds as
 `time.time()` counts them, and its `origin`, the address it came from.
 
+A message is known by itself: two that say the same are two. So messages are the items of a
+list as they are, whatever their data is, with nothing to tell them apart by:
+
+```python
+from sigil import sketch
+from sigil.elements import column, text
+from sigil.feed import Feed, Message
+from sigil.signals import each, signal
+
+@sketch(size=(640, 360))
+def log():
+    messages = signal([])
+
+    def heard(message: Message):
+        messages.set([*messages(), message][-8:])
+
+    def line(message: Message):
+        return text(str(message.data))
+
+    Feed("udp://0.0.0.0:9000", on_message=heard)
+    return column(each(messages, line), padding=20, gap=8)
+```
+
 | Address | What arrives |
 | --- | --- |
 | `udp://0.0.0.0:9000` | what is sent to a port of this machine, each datagram a message; port 0 is one the system picks, and `feed.url` says which |

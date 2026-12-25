@@ -261,6 +261,23 @@ def test_a_feed_that_an_effect_opens_is_as_it_is_in_a_class_and_is_closed_by_wha
     assert not opened[1].open
 
 
+def test_a_message_is_known_by_itself_so_two_that_are_equal_are_two_rows():
+    one, other = (Message({"to": "Oslo"}, 1.0, "udp://a:1") for _ in range(2))
+    assert one != other and one == one and len({one, other}) == 2
+    messages, made, ended = signal([one, other]), [], []
+
+    def line(message):
+        made.append(message)
+        on_cleanup(lambda: ended.append(message))
+        return text(message.data["to"])
+
+    with showing(lambda: column(each(messages, line))) as page:
+        assert made == [one, other]
+        messages.set([other])
+        page.advance()
+        assert made == [one, other] and ended == [one] and page.find("Oslo")
+
+
 def test_messages_that_no_function_hears_are_read_in_a_function_of_the_frame():
     log, opened = [], []
 
