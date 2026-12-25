@@ -1,7 +1,7 @@
 """The wall of fire of the Genesis Demo, 1982: a thousand explosions that go off in turn as a ring runs over a planet.
 
-A plate of figures, white on black as a slide of its year was. The picture is
-a planet's limb. A blow lands on it just past the left edge, and from there a
+A plate of figures, ruled and lettered as the panels of a spacecraft are. The
+picture is a planet's limb. A blow lands on it just past the left edge, and from there a
 front spreads over the ground. Each particle system it reaches throws up
 sparks for fifty frames of film, and those along the limb stand up behind it
 as a wall. A spark is a streak half a frame of motion long; its light is added
@@ -14,6 +14,13 @@ seconds. The plan at the upper left is the same planet seen from above, and
 the last row of the census counts what burns now. The words are in
 `content.json`, beside this file.
 
+The drawing round the figures is that of real instruments, a few things that
+each mean one. A picture has corners, and over the great one lie the 25
+crosses of a camera's measuring plate, which its light burns out. A panel has
+a legend: a rule that turns down at both ends, broken by its name. A scale is
+ticks alone and can be read to a number. Cyan is what runs, and the present
+frame is the one value in a box. Whatever is warm is fire or lit by it.
+
 EDIT THESE FIRST
   SEED, DECAY — the light of one spark, and how much of it is gone after a frame.
   SPREAD — how far the front runs in a frame.
@@ -23,7 +30,7 @@ EDIT THESE FIRST
 
 import json
 import re
-from math import log10, radians, sin, tau
+from math import cos, log10, radians, sin, tau
 from pathlib import Path as File
 
 import numpy as np
@@ -56,31 +63,44 @@ ALONG = np.array([0.8902, -0.4556, 0])                  # from there along the l
 
 OVERLAPS = [1, 2, 3, 4, 5, 8, 12, 16, 20, 28, 40, 60, 85, 111]
 DIPPER = [                                              # name, where, magnitude, and how far off its name stands
-    ("Alkaid", 451.5, 61, 1.85, 9, -5), ("Mizar", 533, 94.6, 2.23, 6, -16), ("Alioth", 610.6, 103, 1.77, 2, 7),
-    ("Megrez", 679.4, 115.6, 3.31, 6, 5), ("Phecda", 696.6, 149.2, 2.44, -4, 8), ("Merak", 799.8, 132.4, 2.37, 9, -5),
+    ("Alkaid", 451.5, 61, 1.85, 9, -13), ("Mizar", 533, 94.6, 2.23, 6, -16), ("Alioth", 610.6, 103, 1.77, 2, 7),
+    ("Megrez", 679.4, 115.6, 3.31, 15, 2), ("Phecda", 696.6, 149.2, 2.44, -4, 8), ("Merak", 799.8, 132.4, 2.37, 9, -5),
     ("Dubhe", 799.8, 77.8, 1.79, 9, -5),
 ]
 SUN = 602, 69
+#: The crosses of the measuring plate, across by down, which no panel covers: those under the fire, and on the ground.
+IN_SKY = [(148, 37), (296, 37), (444, 37), (592, 37), (740, 37), (296, 185), (444, 185), (592, 185), (740, 185),
+          (148, 333), (296, 333), (444, 333), (592, 333), (740, 333), (740, 481)]
+ON_GROUND = [(444, 481), (592, 481), (444, 629), (592, 629), (740, 629)]
 
-INK, CYAN = "#050508", "#5cc3e2"
-FACE = "Helvetica Neue, Helvetica, Arial"
+INK, BONE, CYAN = "#050508", "#f1f2f5", "#5cc3e2"
+FACE, PANEL = "Helvetica Neue, Helvetica, Arial", "Futura, Helvetica Neue, Arial"
+
+
+def line(share):
+    """The white of all the ruling, and so much of it: what matters more is brighter here, and never wider."""
+    return with_alpha(BONE, share)
+
 
 STYLESHEET = [
     rule(":root", background=INK, color="#aab1c0", font_family=FACE, font_size=11, line_height=1.35,
-         variables=dict(bone="#f1f2f5", dim="#7d8597", hair="#2b303b", cyan=CYAN, hot="#ff9a4a", earth="#8a7350")),
+         variables=dict(bone=BONE, dim="#7d8597", cyan=CYAN)),
     rule(".place", position="absolute"),
     rule(".title", color=var("bone"), font_size=57, font_weight=800, letter_spacing=-2.2, line_height=1),
-    rule(".head", color=var("bone"), font_size=12.5, font_weight=700, letter_spacing=-0.1),
+    rule(".head, .label", color=var("bone"), font_family=PANEL, font_size=10.5, font_weight=500, letter_spacing=0.7,
+         text_transform="uppercase", white_space="nowrap"),
+    rule(".label", color=var("dim"), font_size=8.5),
+    rule(".scale", font_family=PANEL, font_size=9),
     rule(".figures", font_variant_numeric="tabular-nums"),
     rule(".bone", color=var("bone")), rule(".dim", color=var("dim")), rule(".cyan", color=var("cyan")),
-    rule(".hot", color=var("hot")), rule(".strong", font_weight=700), rule(".small", font_size=9),
+    rule(".strong", font_weight=700), rule(".small", font_size=9),
     rule(".law", font_family="Times New Roman, Times", font_style="italic", font_size=17.5, line_height=1.42,
          color=var("bone")),
-    rule(".section", border_top=(1, "solid", var("hair")), padding_top=8, gap=7, transition="500ms ease-out",
+    rule(".section", gap=8, transition="500ms ease-out",
          starting_style=dict(opacity=0, translate_y=10)),
     rule(".late", transition="opacity 500ms 1200ms", starting_style=dict(opacity=0)),
-    rule(".inset", background=with_alpha(INK, 0.88), border=(1, "solid", var("hair")), padding=12),
-    rule(".cell", background="#000", border=(1, "solid", var("hair")), height=62, overflow="hidden"),
+    rule(".inset", background=with_alpha(INK, 0.88), padding=12),
+    rule(".cell", background="#000", height=62, position="relative"),
 ]
 
 # The bare planet: a ball of rock under rolling noise and craters, lit faintly by the stars and warmly by a lamp.
@@ -260,6 +280,51 @@ WALL = SYSTEMS[(np.abs(SYSTEMS[:, 2] * RADIUS) < DEPTH) & (np.abs(SYSTEMS[:, 0] 
                & (SYSTEMS[:, 1] < 0)]
 
 
+# The ruling: a legend for a panel, corners for a picture, and ticks for a scale.
+
+
+def legend(name, source="") -> Element:
+    """The rule over a panel, which turns down at both ends, broken by its name and by where it is from."""
+    def ruled(**style):
+        return box(height=6, margin_top=7, border_top=(1, "solid", line(0.45)), **style)
+
+    end = dict(border_right=(1, "solid", line(0.45)))
+    whence = [ruled(flex_grow=1), text(source, classes="small dim"), ruled(width=12, **end)]
+    return row(ruled(width=12, border_left=(1, "solid", line(0.45))), text(name, classes="head"),
+               *(whence if source else [ruled(flex_grow=1, **end)]), gap=6)
+
+
+def corners(arm, share, weight=1) -> Element:
+    """What holds a picture: its four corners, each a bracket with arms so long."""
+    def cut(width, height):
+        near = weight / 2
+        return Path.polygons([[(x, y + down * arm), (x, y), (x + across * arm, y)]
+                              for x, across in ((near, 1), (width - near, -1))
+                              for y, down in ((near, 1), (height - near, -1))], closed=False)
+
+    return box(classes="place", inset=0, border_shape=cut, stroke=line(share), stroke_width=weight)
+
+
+def ticks(pen: Graphics, places, out, words, long=None):
+    """A tick outward from each place, and beyond it its word; a tick is long and bright where it has one."""
+    out, long = np.array(out), np.array([bool(word) for word in words] if long is None else long)
+    places = np.floor(places) + (out == 0) / 2
+    pen.lines(np.hstack([places, places + out * np.where(long, 8, 4)[:, None]]),
+              stroke=[line(0.7 if each else 0.35) for each in long])
+    pen.no_stroke()
+    pen.text_align("right" if out[0] else "center")
+    for (x, y), word, bright in zip(places + out * 11.5 + (0, 3.2 + 3.2 * out[1]), words, long):
+        pen.fill(line(0.8 if bright else 0.5))
+        pen.text(word, x, y)
+
+
+def readout(name, *figures) -> Element:
+    """A clock of a control room: its name, and each figure with what it counts beneath it."""
+    return row(text(name, classes="label", margin_top=9),
+               row(*(column(text(figure, font_size=20, line_height=1.1, classes="figures cyan"),
+                            text(unit, classes="label")) for figure, unit in figures), gap=2), gap=8)
+
+
 # The picture.
 
 
@@ -287,27 +352,39 @@ def draw_sky(pen: Graphics):
     for _, x, y, magnitude, *_ in [*DIPPER, ("", *SUN, 2.63, 0, 0)]:
         tint = "#fff1cf" if (x, y) == SUN else "#e6edff"
         pen.instances(DOT, [(x, y)], scale=9.5 - 1.7 * magnitude, tint=[tint])
+    crosses(pen, IN_SKY)
+
+
+def crosses(pen: Graphics, places):
+    """The crosses of the plate a camera measures by, on five rows of five: the middle one is twice as large."""
+    places = np.array(places) + 0.5
+    arms = np.where((places == (444.5, 333.5)).all(axis=1), 14, 7)[:, None]
+    pen.lines(np.vstack([np.hstack([places - arms * way, places + arms * way]) for way in np.eye(2)]),
+              stroke=[line(0.28)] * 2 * len(places))
 
 
 def dipper() -> list[Element]:
     """The Plough as it is from ε Indi, and the sun in it."""
-    corners = [(x, y) for _, x, y, *_ in DIPPER]
-    lines = Path.polygon([*corners, corners[3]], closed=False)
-    x, y = SUN
+    stars = np.array([(x, y) for _, x, y, *_ in DIPPER])
+    links = np.array([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 3)])
+    begins, ends = stars[links[:, 0]], stars[links[:, 1]]
+    clear = 9 * (ends - begins) / np.hypot(*(ends - begins).T)[:, None]       # a line stops short of its stars
+    (x, y), bars = SUN, np.array([(0, -1), (0, 1), (-1, 0), (1, 0)])
+    drawn = Path.lines(np.vstack([np.hstack([begins + clear, ends - clear]),
+                                  np.hstack([SUN + 6 * bars, SUN + 11 * bars])]))
     return [
-        box(classes="place", inset=0, border_shape=lambda width, height: lines, stroke=with_alpha(CYAN, 0.38),
-            stroke_width=0.8, transition="stroke_end 900ms 900ms", starting_style=dict(stroke_end=0)),
-        *(text(name, classes="place small", left=x + across, top=y + down)
+        box(classes="place", inset=0, border_shape=lambda width, height: drawn, stroke=line(0.45),
+            stroke_width=1, transition="stroke_end 900ms 900ms", starting_style=dict(stroke_end=0)),
+        *(text(name, classes="place scale", left=x + across, top=y + down)
           for name, x, y, _, across, down in DIPPER),
-        text("Sol", classes="place small cyan strong", left=x + 8, top=y - 6),
-        box(classes="place", left=x - 0.5, top=y - 38, width=1, height=30, background=with_alpha(CYAN, 0.56)),
-        column((text(line) for line in WORDS["sun"]), classes="place small cyan", left=x + 6, top=y - 41),
+        column(text("Sol", classes="scale bone"), *map(text, WORDS["sun"]),
+               classes="place small", left=x + 18, top=y - 35),
     ]
 
 
 def plan(front: Readable[float]) -> Element:
     """The planet from above: a ring for a system that waits, and a light for one the front has passed, which cools."""
-    size, tilt = 92, 1.02                               # the disc's radius, and how far round from the blow we stand
+    size, tilt = 82, 1.02                               # the disc's radius, and how far round from the blow we stand
     toward, across, down = over_ground(RADIUS * tilt), over_ground(RADIUS * (tilt + tau / 4)), np.array([0, 0, 1])
     shown = np.random.default_rng(2).choice(SYSTEMS, len(SYSTEMS) // PLAN, replace=False)
     shown = shown[shown[:, :3] @ toward > 0.05]
@@ -318,15 +395,18 @@ def plan(front: Readable[float]) -> Element:
 
     dots, turns = seen(shown[:, :3]), np.linspace(0, tau, 181)
     cooled, hot = np.array([0.55, 0.27, 0.08]), np.array(overlap(16))
+    bezel = np.array([(sin(radians(at)), -cos(radians(at)), 9 if at % 30 == 0 else 5) for at in range(50, 311, 10)])
+    bezel = np.hstack([bezel[:, :2] * (size + 3), bezel[:, :2] * (size + 3 + bezel[:, 2:])])
 
     def draw(pen: Graphics):
-        pen.translate(pen.width / 2, pen.height - size - 1)
+        pen.translate(pen.width / 2, pen.height - size - 13)
         pen.no_fill()
-        pen.stroke(with_alpha(CYAN, 0.6))
+        pen.stroke(line(0.5))
         pen.circle(0, 0, size)
+        pen.lines(bezel)
         since = front() - distances
         lit = since >= 0
-        pen.stroke("#414d5c")
+        pen.stroke(line(0.3))
         pen.instances(Path.circle(0, 0, 1.6), dots[~lit])
         heat = np.exp(-since[lit] / 260)[:, None]
         pen.instances(DOT, dots[lit], scale=3.6 + 1.8 * heat[:, 0], tint=cooled + heat * (hot - cooled))
@@ -338,12 +418,12 @@ def plan(front: Readable[float]) -> Element:
         pen.no_stroke()
         pen.fill("white")
         pen.circle(size * IMPACT @ across, 0, 2)
-        pen.fill(CYAN)
-        pen.text_style(FACE, 9, letter_spacing=0.6)
+        pen.fill(line(0.8))
+        pen.text_style(PANEL, 9, letter_spacing=0.6)
         pen.text_on_path("Impact · Keti Bandar · ε Indi", Path.circle(0, 0, size + 6), start_offset="75%",
                          text_anchor="middle")
 
-    return column(canvas(draw, height=205), text(WORDS["plan"][0], classes="bone strong", margin_top=10),
+    return column(legend("Particle systems", WORDS["plan"][0]), canvas(draw, height=192, margin=(8, 0, 6)),
                   text(WORDS["plan"][1].format(PLAN), text_wrap="pretty"),
                   classes="place late small inset", left=20, top=20, width=212)
 
@@ -377,6 +457,16 @@ def picture(streaks: Readable, film: Readable[int]) -> Element:
         pen.stroke_width(2)
         pen.circle(x, y, 1 + 420 * motion.ease("cubic-out")(since))
 
+    def draw_plate(pen: Graphics):
+        """The last of the crosses, on the ground, and the lines of the monitor down the right edge."""
+        crosses(pen, ON_GROUND)
+        lines = np.arange(20, 500, 20)
+        ticks(pen, np.column_stack([np.full(len(lines), STAGE[0]), lines * STAGE[1] / 500]), (-1, 0),
+              [str(each) if each % 100 == 0 else "" for each in lines])
+        pen.fill(line(0.8))
+        pen.text("0", STAGE[0] - 11.5, 14)                  # the first line and the last are the picture's own corners
+        pen.text("500 lines", STAGE[0] - 11.5, STAGE[1] - 8)
+
     whole = dict(classes="place", inset=0, width=STAGE[0], height=STAGE[1])
     return box(
         canvas(draw_sky, **whole),
@@ -385,9 +475,10 @@ def picture(streaks: Readable, film: Readable[int]) -> Element:
         image(computed(lambda: shader(PLANET, stage=STAGE, middle=tuple(MIDDLE.tolist()), radius=RADIUS,
                                       foot=tuple(over_ground(front())[:2].tolist()), burning=burning())), **whole),
         canvas(draw_blow, mix_blend_mode="plus-lighter", **whole),
+        canvas(draw_plate, classes="place scale", inset=0, width=STAGE[0], height=STAGE[1]),
         plan(front),
         blur(film),
-        box(classes="place", inset=0, border=(1, "solid", var("hair"))),
+        corners(18, 0.7, 1.5),
         classes="place", left=36, top=TOP, width=STAGE[0], height=STAGE[1], overflow="hidden", background="#030409",
     )
 
@@ -397,46 +488,56 @@ def picture(streaks: Readable, film: Readable[int]) -> Element:
 
 def section(name, *children, classes="", **style) -> Element:
     words = WORDS[name]
-    head = row(text(words["head"], classes="head"), text(words.get("source", ""), classes="small dim"),
-               justify_content="space-between", align_items="baseline")
     note = [text(words["note"], classes="small dim", text_wrap="pretty")] if "note" in words else []
-    return column(head, *children, *note, classes=f"section {classes}", **style)
+    return column(legend(words["head"], words.get("source", "")), *children, *note,
+                  classes=f"section {classes}", **style)
 
 
-def law(line) -> Element:
+def law(equation) -> Element:
     """An equation, in which what follows an underscore is sunk."""
-    parts = re.split(r"_(\w)", line)
+    parts = re.split(r"_(\w)", equation)
     return text(*(span(part, vertical_align="sub", font_size=11) if at % 2 else part for at, part in enumerate(parts)),
                 classes="law")
 
 
 def census(count: Readable[int], burning: Readable[int]) -> Element:
-    def share(particles):
-        return f"{100 * motion.clamp((log10(max(particles, 1)) - 3) / 3)}%"
+    decade = 57                                         # how long ten times as many is on the scale of the bars
+
+    def reach(particles):
+        return decade * motion.clamp(log10(max(particles, 1)) - 3, 0, 3)
 
     def entry(words, particles, look, bar):
-        track = box(box(classes="place", left=0, top=0, height=6, width=particles, background=var(bar)),
-                    position="relative", height=6, background="#1a1e27")
-        return [*(text(word, classes=look) for word in words), track]
+        return [*(text(word, classes=look) for word in words), box(height=4, width=particles, background=bar)]
+
+    def draw_scale(pen: Graphics):
+        counts = [many * 10 ** power for power in (3, 4, 5) for many in range(1, 10)] + [10 ** 6]
+        words = ["10" + "³⁴⁵⁶"[at // 9] if at % 9 == 0 else "" for at in range(len(counts))]
+        pen.translate(8, 21)
+        pen.stroke(line(0.13))
+        pen.lines([(x + 0.5, 0, x + 0.5, pen.height - 21) for x in range(0, 4 * decade, decade)])
+        ticks(pen, [(reach(each), 0) for each in counts], (0, -1), words)
 
     words = WORDS["census"]
-    scale = row(*(text("10", span(power, vertical_align="super", font_size=6)) for power in "3456"),
-                justify_content="space-between", classes="small dim")
     here = ["This", computed(lambda: f"{burning():,}"), computed(lambda: f"{count():,}"),
             computed(lambda: f"{count() / max(burning(), 1):,.0f}")]
-    return section("census", grid(
-        *(text(word, classes="small dim") for word in words["columns"]), scale,
-        *(cell for *entries, particles in words["rows"] for cell in entry(entries, share(particles), "bone", "earth")),
-        *entry(here, computed(lambda: share(count())), "cyan", "cyan"),
+    table = grid(
+        *(text(word, classes="label", align_self="end") for word in words["columns"]), box(height=20),
+        *(cell for *entries, particles in words["rows"]
+          for cell in entry(entries, reach(particles), "bone", line(0.55))),
+        *entry(here, computed(lambda: reach(count())), "cyan", CYAN),
         grid_template_columns="52px 64px 78px 74px 1fr", align_items="center", row_gap=4, classes="figures",
-    ))
+    )
+    scale = canvas(draw_scale, classes="place scale", left=260, top=0, width=188, height="100%")
+    return section("census", box(scale, table, position="relative"))
 
 
 def ramp() -> Element:
-    swatches = [column(box(height=30, background=overlap(count)), text(str(count), classes="small figures"),
-                       gap=4, align_items="stretch", color=var("bone") if count in (5, 20, 111) else var("dim"))
-                for count in OVERLAPS]
-    return section("ramp", grid(*swatches, grid_template_columns="repeat(14, 1fr)"))
+    def draw_scale(pen: Graphics):
+        ticks(pen, [(32 * at + 16, 0) for at in range(len(OVERLAPS))], (0, 1), map(str, OVERLAPS),
+              long=[count in (5, 20, 111) for count in OVERLAPS])
+
+    return section("ramp", column(row(box(height=30, width=32, background=overlap(count)) for count in OVERLAPS),
+                                  canvas(draw_scale, classes="scale", height=19, margin_top=3)))
 
 
 def ways(streaks: Readable) -> Element:
@@ -446,7 +547,8 @@ def ways(streaks: Readable) -> Element:
             pen.translate(pen.width / 2, pen.height - 4)
             draw_streaks(pen, streaks(), **how)
 
-        return column(box(canvas(draw, height=62), classes="cell"), text(name, classes="small bone"), gap=5)
+        return column(box(canvas(draw, height=62), corners(6, 0.5), classes="cell"),
+                      text(name, classes="small bone"), gap=5)
 
     over, added, quads = WORDS["render"]["cells"]
     return section("render", grid(cell(over), cell(added, blend_mode="plus-lighter"),
@@ -456,8 +558,8 @@ def ways(streaks: Readable) -> Element:
 
 def production() -> Element:
     words = WORDS["production"]
-    return section("production", column(*(text(line, classes="bone strong") for line in words["loud"]),
-                                        *(text(line) for line in words["quiet"]), gap=2))
+    return section("production", column(*(text(each, classes="bone strong") for each in words["loud"]),
+                                        *(text(each) for each in words["quiet"]), gap=2))
 
 
 def blur(film: Readable[int]) -> Element:
@@ -478,9 +580,9 @@ def blur(film: Readable[int]) -> Element:
         pen.text_style(FACE, 9)
         pen.text("pos(f)", begin - 5, 9)
         pen.text("pos(f + ½)", end - 18, 9)
-        pen.fill(CYAN)
+        pen.fill(line(0.8))
         pen.text("0.5 · |v|", (begin + end) / 2 - 16, level + 27)
-        pen.stroke(CYAN)
+        pen.stroke(line(0.6))
         pen.lines([(begin, level + 14, end, level + 14), *((x, level + 11, x, level + 17) for x in (begin, end))])
 
         pen.translate(176, 47)
@@ -494,20 +596,53 @@ def blur(film: Readable[int]) -> Element:
         pen.lines(np.hstack([places, halves])[:8], stroke=[overlap(20 if at == now else 5) for at in range(8)])
 
     words = WORDS["blur"]
-    return column(row(text(words["head"], classes="head"), text(words["source"], classes="small dim"),
-                      justify_content="space-between", align_items="baseline"),
-                  canvas(draw, height=56, margin=(6, 0, 4)),
-                  *(text(line, font_size=10, classes="bone") for line in words["lines"]),
+    return column(legend(words["head"], words["source"]), canvas(draw, height=56, margin=(6, 0, 4)),
+                  *(text(each, font_size=10, classes="bone") for each in words["lines"]),
                   text(words["caution"], classes="small", margin_top=4, text_wrap="pretty"),
                   classes="place late inset", left=20, bottom=20, width=300)
 
 
-def field(film: Readable[int], count: Readable[int]) -> Element:
+def tape(film: Readable[int]) -> Element:
+    """The frames of the shot, a long tick to each second, with an index that ends in a box at the present one."""
+    edge, frame, marks = 20, STAGE[0] / LOOP, np.arange(0, LOOP + 1, 6)
+
+    def draw_marks(pen: Graphics):
+        pen.translate(edge, 0)
+        ticks(pen, np.column_stack([marks * frame, 0 * marks]), (0, 1),
+              [str(each) if each % FILM == 0 else "" for each in marks])
+
+    def draw_index(pen: Graphics):
+        x = np.floor(film() * frame) + 0.5
+        left = motion.clamp(x - 17, -5.5, STAGE[0] - 24.5)     # over the first and the last numeral
+        pen.translate(edge, 0)
+        pen.stroke(CYAN)
+        pen.fill(INK)
+        pen.line(x, 0, x, 8)
+        pen.rect(left, 8.5, 34, 13)
+        pen.no_stroke()
+        pen.fill(CYAN)
+        pen.text_align("center")
+        pen.text(f"{film():03d}", left + 17, 18)
+
+    whole = dict(classes="place scale", left=-edge, top=0, width=STAGE[0] + 2 * edge, height=24)
+    return box(canvas(draw_marks, **whole), canvas(draw_index, **whole), position="relative", height=24)
+
+
+def field(film: Readable[int]) -> Element:
     words = WORDS["field"]
-    live = computed(lambda: f"Frame {film():03d} · {count():,} streaks in one call")
-    lines = [text(live, classes="figures hot strong"), text(words["raster"]), text(words["light"], color=var("hot"))]
-    return section("field", grid(*lines, grid_template_columns="repeat(3, 1fr)", gap=24),
-                   classes="place", left=36, top=TOP + STAGE[1] + 14, width=STAGE[0])
+    notes = row(text(words["raster"]), text(words["light"]), justify_content="space-between")
+    return section("field", tape(film), notes,
+                   classes="place", left=36, top=TOP + STAGE[1] + 14, width=STAGE[0], height=79,
+                   justify_content="space-between")
+
+
+def clocks(film: Readable[int], count: Readable[int], burning: Readable[int]) -> Element:
+    """What runs, over the figures, as the clocks of a control room are over its screens."""
+    return row(readout("Film", (computed(lambda: f"{film() // FILM:02d}:"), "sec"),
+                       (computed(lambda: f"{film() % FILM:02d}"), "frame")),
+               readout("Streaks", (computed(lambda: f"{count():,}"), "in one call")),
+               readout("Systems", (computed(lambda: f"{burning():,}"), "burning")),
+               classes="place", left=956, top=104, width=448, justify_content="space-between")
 
 
 def masthead() -> Element:
@@ -519,7 +654,7 @@ def masthead() -> Element:
     return box(
         text(words["eyebrow"], classes="place", left=36, top=26),
         text(words["title"], classes="place title", left=33, top=42, move=rise),
-        column(*(text(line) for line in words["credit"]), classes="place", left=36, top=110),
+        column(*map(text, words["credit"]), classes="place", left=36, top=110),
     )
 
 
@@ -553,7 +688,8 @@ def genesis_fire() -> Element:
     return box(
         masthead(),
         picture(wall, film),
-        field(film, count),
+        field(film),
+        clocks(film, count, burning),
         column(*figures, classes="place", left=956, top=TOP, width=448, height=924 - TOP,
                justify_content="space-between"),
         stylesheet=STYLESHEET,
