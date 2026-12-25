@@ -27,7 +27,7 @@ use std::sync::Mutex;
 use bevy::asset::RenderAssetUsages;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
-use bevy::input::mouse::MouseButtonInput;
+use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::{CursorLeft, CursorMoved, PrimaryWindow};
@@ -100,8 +100,6 @@ struct Shown {
     status: Option<Status>,
     /// Why no frames are coming, when none are.
     lost: Option<String>,
-    /// Whether the pointer's button is down.
-    pressed: bool,
 }
 
 /// The sprite the frame is shown on.
@@ -313,13 +311,43 @@ fn notice(shown: Res<Shown>, mut text: Single<(&mut Text, &mut Node), With<Notic
     }
 }
 
+/// The number a browser's `MouseEvent.button` gives a button, which is the
+/// one a sketch reads it by.
+fn button_number(button: MouseButton) -> u16 {
+    match button {
+        MouseButton::Left => 0,
+        MouseButton::Middle => 1,
+        MouseButton::Right => 2,
+        MouseButton::Back => 3,
+        MouseButton::Forward => 4,
+        MouseButton::Other(number) => number,
+    }
+}
+
+/// A turn of the wheel as a browser's `WheelEvent` states it, in pixels of
+/// a window `scale_factor` of the screen's to one of its own. The system
+/// counts the other way: more than 0 is up there, and to the left.
+fn wheel_input(turn: &MouseWheel, scale_factor: f32) -> Input {
+    // What browsers take one line for: a notch of a wheel on a Mac, and one elsewhere.
+    let line = if cfg!(target_os = "macos") { 40.0 } else { 100.0 };
+    let pixels = match turn.unit {
+        MouseScrollUnit::Line => line,
+        MouseScrollUnit::Pixel => 1.0 / scale_factor,
+    };
+    Input::Wheel {
+        delta_x: 0.0 - turn.x * pixels,
+        delta_y: 0.0 - turn.y * pixels,
+    }
+}
+
 fn pointer(
     sketch: Res<Sketch>,
-    mut shown: ResMut<Shown>,
+    shown: Res<Shown>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut moved: MessageReader<CursorMoved>,
     mut left: MessageReader<CursorLeft>,
     mut buttons: MessageReader<MouseButtonInput>,
+    mut wheel: MessageReader<MouseWheel>,
 ) {
     let Some(size) = shown.status.as_ref().map(|status| Vec2::new(status.width, status.height)) else {
         return;
@@ -335,31 +363,33 @@ fn pointer(
         link.send(Input::Pointer {
             x: at.x,
             y: at.y,
-            pressed: shown.pressed,
+            pressed: None,
             inside: inside(at),
+            button: 0,
         });
     }
     for button in buttons.read() {
-        if button.button != MouseButton::Left {
-            continue;
-        }
-        shown.pressed = button.state == ButtonState::Pressed;
         if let Some(at) = last {
             link.send(Input::Pointer {
                 x: at.x,
                 y: at.y,
-                pressed: shown.pressed,
+                pressed: Some(button.state == ButtonState::Pressed),
                 inside: inside(at),
+                button: button_number(button.button),
             });
         }
+    }
+    for turn in wheel.read() {
+        link.send(wheel_input(turn, window.scale_factor()));
     }
     if left.read().last().is_some() {
         let at = last.unwrap_or(Vec2::NEG_ONE);
         link.send(Input::Pointer {
             x: at.x,
             y: at.y,
-            pressed: shown.pressed,
+            pressed: None,
             inside: false,
+            button: 0,
         });
     }
 }
@@ -371,6 +401,8 @@ fn key_name(key: &Key) -> Option<String> {
         Key::Character(text) => Some(text.to_string()),
         Key::Space => Some(" ".into()),
         Key::Unidentified(_) | Key::Dead(_) => None,
+        // The command key, and the one with a window on it.
+        Key::Super => Some("Meta".into()),
         // Every other key is named here as the browser names it.
         named => Some(format!("{named:?}")),
     }
@@ -409,6 +441,8 @@ fn ended(sketch: Res<Sketch>, mut exit: MessageWriter<AppExit>) {
 
 #[cfg(test)]
 mod tests {
+    use bevy::input::touch::TouchPhase;
+
     use super::*;
 
     fn words(line: &str) -> Vec<String> {
@@ -465,5 +499,32 @@ mod tests {
         assert_eq!(key_name(&Key::ArrowLeft).as_deref(), Some("ArrowLeft"));
         assert_eq!(key_name(&Key::Enter).as_deref(), Some("Enter"));
         assert_eq!(key_name(&Key::Dead(None)), None);
+        assert_eq!(key_name(&Key::Super).as_deref(), Some("Meta"));
+        assert_eq!(key_name(&Key::Shift).as_deref(), Some("Shift"));
+    }
+
+    #[test]
+    fn buttons_and_the_wheel_are_told_as_a_browser_tells_them() {
+        assert_eq!(button_number(MouseButton::Left), 0);
+        assert_eq!(button_number(MouseButton::Right), 2);
+        let turn = |unit, x, y| MouseWheel {
+            unit,
+            x,
+            y,
+            window: Entity::PLACEHOLDER,
+            phase: TouchPhase::Moved,
+        };
+        let down = wheel_input(&turn(MouseScrollUnit::Pixel, 0.0, -30.0), 2.0);
+        assert_eq!(
+            down,
+            Input::Wheel {
+                delta_x: 0.0,
+                delta_y: 15.0
+            }
+        );
+        let Input::Wheel { delta_x, delta_y } = wheel_input(&turn(MouseScrollUnit::Line, 1.0, -1.0), 2.0) else {
+            panic!("a turn of the wheel is told as one");
+        };
+        assert!(delta_x < 0.0 && delta_y == -delta_x);
     }
 }
