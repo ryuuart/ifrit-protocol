@@ -22,7 +22,7 @@ from typing import NamedTuple
 
 from sigil import kit, sketch
 from sigil.elements import Tree, canvas, row, rule, text
-from sigil.plot import label
+from sigil.plot import dimension, label, plot
 from sigil.text import InlineBox, TextLayout, layout
 
 MEASURE = 288
@@ -125,46 +125,29 @@ def specimen(paragraph):
 
 def enlarged(paragraph, size=TIMES):
     """The first two lines ``size`` times as large, running off the field, beside what each is measured by."""
-    left, top, drop = 164, 34, BOXES[-1][2][2]
-    (above, below), [opened, *_] = reach(*BOXES[-1][2][1:]), paragraph.added
+    left, top, (_, height, drop) = 164, 34, BOXES[-1][2]
+    (above, _), [opened, *_], (x, y, wide, high) = reach(height, drop), paragraph.added, paragraph.box
 
-    def draw(pen):
-        with pen.state():
-            pen.translate(left, top)
-            pen.scale(size)
-            drawn(pen, paragraph, 1 / size, GREY, 12 / size)
-        pen.no_stroke()
-        x, y, width, height = (value * size for value in paragraph.box)
-        baseline = top + paragraph.baselines[0] * size
+    def lines(pen, field):
+        pen.translate(field.x(0), field.y(0))
+        pen.scale(size)
+        drawn(pen, paragraph, 1 / size, GREY, 12 / size)
         pen.fill(PAPER)
-        pen.rect(left + x, baseline, width, 1)
-        pen.text_style(kit.SANS, 34, font_weight=500, letter_spacing=-0.7)
-        pen.text_align("center")
-        pen.text(f"{width / size:.0f} × {height / size:.0f}", left + x + width / 2, top + y + height / 2 + 4)
-        pen.text_style(kit.SANS, 11, font_weight=500, letter_spacing=0)
-        pen.text(f"drop {drop}", left + x + width / 2, baseline + 12)
+        pen.rect(x, paragraph.baselines[0], wide, 1 / size)
 
-        def measured(over, under, value, name, color):
-            pen.fill(color)
-            pen.rect(left - 24, over, 1.5, under - over)
-            pen.rect(left - 28, over, 9, 1)
-            pen.rect(left - 28, under, 9, 1)
-            pen.text_style(kit.SANS, 17, font_weight=500, font_variant_numeric="tabular-nums")
-            pen.text_align("right")
-            pen.text(value, left - 36, (over + under) / 2 + 6)
-            pen.text_style(kit.SANS, 11, font_weight=400)
-            pen.text_align("left")
-            pen.text(name, 14, (over + under) / 2 + 5)
-
-        # From line to line: what the type reaches, and between its reach and that of the next line all that was made.
-        edge = top
-        for depth, name, color in parts:
-            measured(edge, edge + depth * size, f"{depth:.1f}", name, color)
-            edge += depth * size
-
-    parts = [(above, "height − drop" if above > ASCENT else "ascent", INK), (DESCENT, "descent", INK), (opened, "room made", RED),
-             (ASCENT, "ascent", INK), (DESCENT, "descent", INK), (opened, "room made", RED)]
-    return kit.well(draw, height=370)
+    # From line to line: what the type reaches, and between its reach and that of the next line all that was made.
+    marks, edge = [], 0
+    for depth, name, color in [(above, "height − drop" if above > ASCENT else "ascent", INK), (DESCENT, "descent", INK),
+                               (opened, "room made", RED), (ASCENT, "ascent", INK), (DESCENT, "descent", INK), (opened, "room made", RED)]:
+        marks += [dimension(f"{depth:.1f}", (0, edge), (0, edge + depth), anchor="left", offset=24, color=color, font_size=17, font_weight=500),
+                  label(name, 0, edge + depth / 2, text_align="left", offset=(14 - left, 0), color=color)]
+        edge += depth
+    return kit.well(plot(
+        lines, marks,
+        label(f"{wide:.0f} × {high:.0f}", x + wide / 2, y + high / 2, offset=(0, -8), color=PAPER, font_size=34, font_weight=500,
+              letter_spacing=-0.7),
+        label(f"drop {drop}", x + wide / 2, paragraph.baselines[0], offset=(0, 9), color=PAPER, font_weight=500),
+        view_box=(-left / size, -top / size, 740 / size, 370 / size), font_size=11), height=370, place="stretch")
 
 
 def by_drop(least=-8, most=22):
