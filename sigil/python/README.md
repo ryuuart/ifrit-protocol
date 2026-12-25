@@ -305,7 +305,9 @@ def meeting():
   `shape.nearest(x, y)` the place on it nearest a point, and
   `paths.intersect(one.shape, other.shape)` what two have in common.
 - **`thing.intersects(other)`** says whether the shapes of two things overlap.
-  Two that only share a side do not.
+  Two that only share a side do not, and an overlap too narrow to tell from that,
+  a few hundredths of a unit at the far side of a page 1,000 wide, is taken for
+  it.
 - **`thing.contains_point(x, y)`** says whether a point of the page is in the
   shape, whatever lies over it or cuts it off.
 - **`thing.elements_from_point(x, y)`** is the things in this one that are seen

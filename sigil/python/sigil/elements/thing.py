@@ -258,8 +258,11 @@ class Thing(Element):
     def intersects(self, other: Element) -> bool:
         """Whether the :attr:`shape` of the thing and that of another overlap.
 
-        Two that only share a side do not. A thing that stands nowhere, is
-        not displayed or is flattened overlaps nothing, so a loop over all
+        Two that only share a side do not, and an overlap too narrow to tell
+        from that is taken for it: one below about a twenty-five thousandth of
+        how far the two reach from the corner of the page, such as 0.04 of a
+        unit at the far side of a page 1,000 wide. A thing that stands nowhere,
+        is not displayed or is flattened overlaps nothing, so a loop over all
         pairs asks it like any other. One on its way out overlaps what it is
         seen to until it has gone. How far two overlap is
         ``paths.intersect(one.shape, other.shape).bounds()``.

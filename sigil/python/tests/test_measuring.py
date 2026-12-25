@@ -505,6 +505,19 @@ def test_two_things_touch_where_their_shapes_overlap_and_not_their_boxes():
     assert not one.intersects(other)
 
 
+@pytest.mark.parametrize("turn", [0, 0.3, 1.2])
+def test_an_overlap_is_found_down_to_a_twenty_five_thousandth_of_how_far_the_two_reach(turn):
+    """A line across a wide box, and two boxes side by side, narrowed until they are taken not to overlap."""
+    _, (wide, line, beside) = standing(
+        lambda: at(0, 0, 1000, 1000), lambda: at(200, 20, 400, 1, rotate=turn, transform_origin="left top"),
+        lambda: at(1000, 0, 100, 1000))
+    for width, found in ((0.05, True), (0.005, False)):
+        line.scale_y, beside.translate_x = width, -width
+        assert wide.intersects(line) is line.intersects(wide) is wide.intersects(beside) is found
+        # contains_point has no such limit.
+        assert line.contains_point(*line.to_global(200, 0.5))
+
+
 def test_things_of_two_trees_touch_nothing_of_one_another():
     apart, there = [], []
 
