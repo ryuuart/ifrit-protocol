@@ -609,3 +609,22 @@ def test_the_sphere_of_arms_function_is_where_the_turns_of_its_three_arms_put_it
             # The table of the page says so too.
             said = page.words()
             assert all(f"{abs(part):.2f}" in said for part in (across, 1.66, back))
+
+
+def test_ray_function_marks_and_lists_what_is_under_the_pointer_and_nothing_else(needs_device):
+    with mount(sigil.load(SKETCHES / "ray_function.py"), pixel_ratio=0.25) as page:
+        ball, block, picture = page.find(key="ball"), page.find(key="block"), page.find(selector="scene")
+        for body, other in ((ball, block), (block, ball)):
+            place = picture.project(body.to_global())
+            page.pointer(place.x, place.y)
+            page.advance(1)
+            assert (body.material.color, other.material.color) == ("#e4002b", "#24231f")
+            lines = [page.words(entry) for entry in page.find_all(selector=".entry")]
+            assert body.key in lines[0] and "floor" in [line for line in lines if line.strip()][-1]
+        # What the table says is there is red in the picture where the pointer is.
+        red, green, _, _ = page.image().pixel(int(place.x / 4), int(place.y / 4) - 4)
+        assert red > 2 * green
+        # A pointer beside the picture leaves the point to go its own way.
+        page.pointer(1200, 40)
+        page.advance(1)
+        assert block.material.color == "#24231f"
