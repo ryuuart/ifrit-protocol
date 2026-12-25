@@ -124,11 +124,16 @@ _brief.maxother = 80
 
 
 def _refuse_thread(source: _Source, done: str) -> NoReturn:
-    """Refuses what is done to a signal or a computed on another thread than the sketch's, in the middle of whose frame it may be."""
+    """Refuses what is done to a signal or a computed on another thread than the one that made it, which may be amid a frame."""
+    said = f"{_brief.repr(source)} is {done} on the thread '{current_thread().name}'"
+    if owners.at_work() is not None:
+        raise RuntimeError(
+            f"{said}, which runs the sketch, and was made on another, and signals are of the thread that made them alone: make "
+            "it in the body, or at the top of a file, and have a Feed bring over what the other thread has to say"
+        )
     raise RuntimeError(
-        f"{_brief.repr(source)} is {done} on the thread '{current_thread().name}', and signals are of the thread that runs the "
-        "sketch alone: have a Feed bring the value over, as in Feed(source, on_message=lambda message: level.set(message.data)) "
-        "in the body, where source(arrive) starts the thread, that calls arrive(value), and source answers what stops it"
+        f"{said}, and signals are of the thread that made them alone, which is the one that runs the sketch: "
+        "have a Feed bring the value over, as in Feed(source, on_message=lambda message: level.set(message.data)) in the body, where source(arrive) starts the thread, that calls arrive(value), and source answers what stops it"
     )
 
 

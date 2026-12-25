@@ -2448,7 +2448,8 @@ gives that one: `box(width=dial.level)`.
 
 **Signals belong to the thread that runs the sketch.** Read or written on another, a signal and a
 computed raise `RuntimeError` at that line and stay as they were, since a frame may be in the middle of
-reading them. What another thread has to say is brought over by a feed:
+reading them. They are known by the thread that made them, so one is made in the body or at the top of a file, and one that
+another thread made is refused where the sketch reads it. What another thread has to say is brought over by a feed:
 `Feed(source, on_message=lambda message: level.set(message.data))`, as *Messages from outside* tells, where
 `source` starts the thread. So `computed` takes no `async def`, which it refuses where it is given: what
 that answers is only to be waited for.
@@ -5949,8 +5950,8 @@ def meter():
 - While a host is paused no frame is, so nothing is heard: the messages wait, as many as `capacity`
   says, and a warning says as it goes on that others were let go.
 
-A feed that is opened anywhere else, in a sketch that is a class, a program or a function given to
-`effect`, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
+A feed that is opened anywhere else, in a sketch that is a class, a program, a function given to
+`effect` or on another thread, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
 read, and its `open`, `error` and `latest` are the plain values there are at that moment, asked with no
 call: `if self.feed.error:`. A function given to `effect` answers what closes it, `return feed.close`.
 What is called again and again opens no feed: a function under `@use_frame`, a handler, a drawing, the

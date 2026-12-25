@@ -571,13 +571,14 @@ class Feed:
         if on_message is not None:
             owners.running("Feed(..., on_message=...)",
                            "A sketch that is a class reads the messages in update(self), as in self.feed.read()")
-        place = None if owners._owner is None else owners._place
+        at_work = owners.at_work()
+        place = None if at_work is None else owners._place
         if place not in _OPENING:
             raise RuntimeError(f"Feed(...) is called {place.where}, where it would belong to no component and nothing would close it: "
                                "call it in the body of the component, or in a function given to effect that answers what closes "
                                "it, as in return feed.close. One whose address changes is that of a row, each(addresses, line), "
                                "opened in the body of line")
-        owner = owners._owner if place is owners.BODY else None
+        owner = at_work if place is owners.BODY else None
         self._delimiter, self._capacity = delimiter, capacity
         self._is_of_an_address = isinstance(address, str)
         self._line: _Line | _Source | _Awaited

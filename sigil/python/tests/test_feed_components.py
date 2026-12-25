@@ -362,6 +362,38 @@ def test_a_feed_is_closed_read_and_listened_to_on_the_thread_of_the_sketch_and_r
     assert sender.stopped == 1
 
 
+def test_a_feed_that_another_thread_opens_while_a_body_or_a_frame_runs_is_that_threads_own_and_takes_no_on_message():
+    sender, opened, refused = Sender(), [], []
+
+    def elsewhere():
+        def opens():
+            opened.append(Feed(sender))
+            try:
+                Feed(sender, on_message=print)
+            except RuntimeError as error:
+                refused.append(str(error))
+
+        opening = threading.Thread(target=opens, name="desk")
+        opening.start()
+        opening.join()
+
+    def body():
+        elsewhere()
+        use_frame(lambda frame: elsewhere())
+        return text("still")
+
+    with showing(body) as page:
+        page.advance()
+        assert len(opened) == sender.started == len(refused) >= 2
+        assert "on the thread 'desk', and a component is of the thread that runs the sketch alone" in refused[0]
+        sender.send(1)
+        # Plain values, as those of a feed that belongs to no component are.
+        assert opened[-1].open is True and [each.data for each in opened[-1].read()] == [1]
+    assert all(feed.open for feed in opened)
+    for feed in opened:
+        feed.close()
+
+
 # -- a source of one's own ------------------------------------------------------------------
 
 

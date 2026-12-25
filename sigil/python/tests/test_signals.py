@@ -20,6 +20,7 @@ import pytest
 
 from sigil import Graphics, color, compositor, elements, fills, motion, signals, world
 from sigil.signals import Readable, Watcher, computed, signal, untrack
+from sigil.testing import mount
 
 
 class Counted:
@@ -1732,6 +1733,14 @@ def test_a_signal_set_or_read_on_another_thread_raises_there_names_feed_and_keep
         assert type(error) is RuntimeError and said in str(error)
         assert "on the thread 'reader'" in str(error) and "Feed(source, on_message=" in str(error)
     assert level() == 2 and doubled() == 4 and ran.runs == 0
+
+
+def test_a_signal_that_another_thread_made_is_refused_in_the_sketch_as_one_to_make_in_the_body():
+    made = []
+    assert not on_another_thread(lambda: made.append(signal(1)))
+    with pytest.raises(RuntimeError, match="which runs the sketch, and was made on another.*make it in the body"):
+        with mount(lambda: elements.text(made[0]), size=(20, 20), target="cpu") as page:
+            page.advance()
 
 
 def test_a_thread_that_reads_while_a_computed_is_worked_out_leaves_what_that_depends_on_as_it_is():

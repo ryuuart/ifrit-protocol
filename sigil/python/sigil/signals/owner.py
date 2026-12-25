@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from threading import get_ident
+from threading import current_thread, get_ident
 from types import CodeType, FrameType
 from typing import Any, NamedTuple, TypeAlias, TypeVar
 from weakref import WeakSet, ref
@@ -495,14 +495,23 @@ def _author(frame: FrameType | None) -> FrameType | None:
     return frame
 
 
+def at_work() -> Owner | None:
+    """The owner whose function is running on this thread. A thread that runs beside the sketch's is at work for none."""
+    return _owner if _owner is not None and _owner.work.thread == get_ident() else None
+
+
 def running(called: str, instead: str) -> Owner:
     """The owner of the component whose body is running, or a refusal of ``called``, which is for a body alone.
 
     ``instead`` is what a sketch that is a class writes.
     """
-    if _owner is not None and _place is not None and _place.makes:
-        return _owner
-    where = "outside the body of a component" if _place is None else _place.where
+    owner = at_work()
+    if owner is not None and _place is not None and _place.makes:
+        return owner
+    if owner is None and _owner is not None:
+        where = f"on the thread '{current_thread().name}', and a component is of the thread that runs the sketch alone"
+    else:
+        where = "outside the body of a component" if _place is None else _place.where
     raise RuntimeError(f"{called} is called {where}: call it in the body, which is the function under @sketch or one "
                        f"that it calls. {instead}")
 
