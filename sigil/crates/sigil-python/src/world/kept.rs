@@ -176,6 +176,21 @@ impl KeptScene {
     fn to_local(&self, node: u64, point: [f32; 3]) -> PyResult<[f32; 3]> {
         held(&self.inner).to_local(node.into(), point).map_err(refused)
     }
+
+    /// Where a frame of `width` by `height` shows a point of the scene through
+    /// its camera, across and down from its upper left corner, and whether the
+    /// point is in front of the camera: `((x, y), in_front)`.
+    fn project(&self, point: [f32; 3], width: f32, height: f32) -> PyResult<([f32; 2], bool)> {
+        let seen = held(&self.inner).project(point, [width, height]).map_err(refused)?;
+        Ok((seen.at, seen.in_front))
+    }
+
+    /// The ray through a point of a frame of `width` by `height`, as where it
+    /// starts and which way it goes, one unit long: all that may be seen there.
+    fn ray(&self, x: f32, y: f32, width: f32, height: f32) -> PyResult<([f32; 3], [f32; 3])> {
+        let ray = held(&self.inner).ray([x, y], [width, height]).map_err(refused)?;
+        Ok((ray.origin, ray.direction))
+    }
 }
 
 fn numbers<Name: Into<u64>>(names: Vec<Name>) -> Vec<u64> {

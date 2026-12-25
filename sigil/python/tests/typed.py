@@ -347,6 +347,10 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     stage.camera = seen
     stage.opacity = 0.5
     stage.background = "red"
+    x, y, in_front = stage.project(ball.position)
+    assert_type((x, y, in_front), tuple[float, float, bool])
+    assert_type(stage.ray(x, y).direction, tuple[float, float, float])
+    stage.ray((x, y))  # pyright: ignore[reportCallIssue]
     stage.exposuer = 2  # pyright: ignore[reportAttributeAccessIssue]
     return box(stage, text("Beside it"))
 

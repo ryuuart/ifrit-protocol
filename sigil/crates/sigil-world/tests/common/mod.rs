@@ -173,6 +173,20 @@ pub fn pixel(frame: &[u8], x: u32, y: u32) -> [u8; 4] {
     [frame[at], frame[at + 1], frame[at + 2], frame[at + 3]]
 }
 
+/// Where the middle of what is white in a frame is, in pixels.
+pub fn middle(frame: &[u8]) -> [f32; 2] {
+    let (mut sum, mut count) = ([0.0; 2], 0.0);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            if pixel(frame, x, y)[0] > 128 {
+                sum = [sum[0] + x as f32 + 0.5, sum[1] + y as f32 + 0.5];
+                count += 1.0;
+            }
+        }
+    }
+    sum.map(|part| part / count)
+}
+
 pub fn near(got: [u8; 4], want: [u8; 4]) -> bool {
     got.iter().zip(want).all(|(got, want)| got.abs_diff(want) <= 6)
 }

@@ -357,6 +357,8 @@ class Stage:
         self._camera: CameraThing | None = None
         self._aside: _Standing | None = None
         self._seen_through: int | None = None
+        # Why it is not known through which it is seen, where that is so.
+        self._blind: str | None = None
         # Whether nothing came, went or changed its place among the others since the last picture, and whether nothing
         # else did either but what is told of above.
         self._settled = False
@@ -518,6 +520,13 @@ class Stage:
         self._problems = [*{(type(problem), str(problem)): problem for problem in self._problems}.values()]
         self._drawn = False
 
+    def seen(self) -> _native.KeptScene:
+        """The scene as the engine keeps it, brought up to all that was written until now, to be asked how it is seen."""
+        self.bring_up()
+        if self._blind is not None:
+            raise ValueError(self._blind)
+        return self._kept
+
     def _put_on(self) -> None:
         """Adds the materials that are new, for what wears them to stand, and leaves them to be written."""
         added = [worn for worn in self._repainted if worn.number is None]
@@ -551,6 +560,8 @@ class Stage:
         if others:
             self._look()
         problems, self._problems = self._problems, []
+        if self._blind is not None:
+            problems.append(ValueError(self._blind))
         self._drawn = not problems
         if problems:
             for problem in problems[1:]:
@@ -710,10 +721,11 @@ class Stage:
         cameras = {standing.thing: standing.number
                    for standing in [*self._every(self._root), *([] if self._aside is None else [self._aside])]
                    if isinstance(standing.thing, Camera) and standing.number is not None}
+        self._blind = None
         if self._camera is None and len(cameras) > 1:
             self._settled = False
-            self._problems.append(ValueError(f"a scene with {len(cameras)} cameras in it is told which one it is seen "
-                                             "through: scene(..., camera=...)"))
+            self._blind = (f"a scene with {len(cameras)} cameras in it is told which one it is seen through: scene(..., "
+                           "camera=...)")
         seen = cameras.get(self._camera) if self._camera is not None else next(iter(cameras.values()), None)
         if seen != self._seen_through:
             self._kept.look_through(seen)

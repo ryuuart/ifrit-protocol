@@ -1,5 +1,6 @@
 """Where the things of a scene are: asked of them when it is needed, true of all that was written before, with no picture."""
 
+import math
 import random
 
 import pytest
@@ -220,6 +221,121 @@ def test_a_word_that_is_refused_is_said_of_the_picture_and_the_thing_is_asked_as
     assert seen == [(1, 0, 0), (1, 0, 0)]
 
 
+# -- where it is seen --------------------------------------------------------------
+
+
+def middle_of(pixels, size, red=200):
+    """The middle of what is red in a picture, in units of the page."""
+    width, _ = size
+    found = [(at // 4 % width + 0.5, at // 4 // width + 0.5) for at in range(0, len(pixels), 4)
+             if pixels[at] > red and pixels[at + 1] < 60]
+    assert found
+    return tuple(sum(part) / len(found) for part in zip(*found))
+
+
+@pytest.mark.parametrize("settings", [dict(), dict(orthographic=5)])
+def test_a_place_is_seen_on_the_pixels_of_the_page_where_the_body_there_is_drawn(settings, needs_device):
+    size, seen = (240, 160), []
+
+    def page():
+        dot = sphere(0.12, position=(0.8, 0.3, -0.5), material=material("red", unlit=True))
+        arm = group(dot, rotation=(0.2, 0.5, 0.1))
+        stage = scene(arm, camera((1, 2, 6), **settings), position="absolute", left=70, top=20, width=120, height=100,
+                      border=(3, "solid", "black"), padding=(4, 9, 2, 5), rotate=0.3, scale=0.9)
+
+        @use_frame
+        def ask(frame):
+            arm.rotation.y += 0.7
+            seen.append(stage.project(dot.to_global()))
+
+        return box(stage, background="white")
+
+    pixels = bytes(standing(page, size).frame().render("device").rgba8())
+    x, y, in_front = seen[-1]
+    assert in_front and (x, y) == pytest.approx(middle_of(pixels, size), abs=0.6)
+
+
+def test_a_ray_through_where_a_point_is_seen_goes_through_the_point():
+    asked = []
+
+    def page():
+        stage = scene(camera((1, 2, 6)), position="absolute", left=10, top=5, width=40, height=50, rotate=0.4)
+
+        @use_frame
+        def ask(frame):
+            for point in ((0, 0, 0), (1, 0.5, -2), (-0.4, 0.3, 1.5)):
+                x, y, _ = stage.project(point)
+                asked.append((point, stage.ray(x, y)))
+
+        return box(stage)
+
+    standing(page)
+    assert len(asked) == 3
+    for point, (origin, direction) in asked:
+        assert origin == near((1, 2, 6)) and math.hypot(*direction) == pytest.approx(1)
+        along = sum((to - start) * way for to, start, way in zip(point, origin, direction))
+        assert tuple(start + along * way for start, way in zip(origin, direction)) == near(point, 2e-4)
+
+
+def test_how_it_is_seen_is_true_of_what_was_written_of_the_camera_and_the_element_before():
+    seen = []
+
+    def page():
+        one, other = camera((0, 0, 5)), camera((0, 0, 5), orthographic=8)
+        stage = scene(one, other, camera=one, position="absolute", left=0, top=0, width=40, height=40)
+
+        @use_frame
+        def ask(frame):
+            seen.append(stage.project((0, 0, 0)))
+            stage.left, stage.width = 10, 20
+            seen.append(stage.project((0, 0, 0)))
+            stage.camera = other
+            seen.append(stage.project((1, 1, 0)))
+            other.position.x = other.target.x = 1
+            seen.append(stage.project((1, 1, 0)))
+            stage.translate_y = 3
+            seen.append(stage.project((1, 1, 0)))
+            seen.append(stage.project((1, 1, 9)))
+
+        return box(stage)
+
+    standing(page)
+    assert seen == [(20, 20, True), (20, 20, True), (25, 15, True), (20, 15, True), (20, 18, True), (20, 18, False)]
+
+
+def test_a_scene_that_shows_nothing_refuses_to_say_where():
+    asked = []
+
+    def page():
+        two = scene(camera((0, 0, 5)), camera((0, 0, 6)), width=20, height=20)
+        none = scene(width=0, height=20)
+        flat = scene(width=20, height=20, scale=0)
+        with pytest.raises(ValueError, match="'project' is asked of .*stands nowhere on the frame"):
+            flat.project((0, 0, 0))
+
+        @use_frame
+        def ask(frame):
+            with pytest.raises(ValueError, match="2 cameras in it is told which one"):
+                two.project((0, 0, 0))
+            two.camera = two.content.standing()[1]
+            assert two.project((0, 0, 0)).in_front
+            with pytest.raises(ValueError, match="has no room on the page"):
+                none.ray(0, 0)
+            with pytest.raises(ValueError, match="flattened on the page"):
+                flat.ray(0, 0)
+            with pytest.raises(AttributeError, match=r"it is what a scene is asked, as in scene.project\(...\)"):
+                flat.project = 3
+            with pytest.raises(AttributeError, match="a box declares no 'project'"):
+                box_.project((0, 0, 0))
+            asked.append(True)
+
+        box_ = box(two, none, flat)
+        return box_
+
+    standing(page)
+    assert asked
+
+
 # -- after anything happened -------------------------------------------------------
 
 NAMES = ("ball", "box", "sheet", "ring", "dots")
@@ -244,6 +360,8 @@ def answers(stage, things):
             told[name] = thing.to_global((0.1, 0.2, 0.3))
         except ValueError as problem:
             told[name] = "nowhere" if "stands in no scene" in str(problem) else str(problem)
+    told["seen"] = stage.project((0.4, -0.3, 0.5))
+    told["under"] = stage.ray(20, 30)
     return told
 
 

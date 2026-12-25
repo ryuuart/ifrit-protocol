@@ -6,6 +6,7 @@ use bevy::math::Vec3;
 use bevy::transform::components::GlobalTransform;
 
 use super::{KeptScene, Kind, NodeId, Property};
+use crate::camera::{Projected, Ray, View};
 use crate::error::{Error, Result};
 use crate::scene::{Camera, Light};
 
@@ -52,6 +53,20 @@ impl KeptScene {
             up: space.affine().transform_vector3(Vec3::from(camera.up)).to_array(),
             ..camera.clone()
         })
+    }
+
+    /// Where a frame of a size shows a point of the scene, through the camera
+    /// it is seen through as that is now. The size is in whatever units the
+    /// answer is to be in.
+    pub fn project(&self, point: [f32; 3], size: [f32; 2]) -> Result<Projected> {
+        Ok(View::new(&self.seen_from()?, size)?.project(point))
+    }
+
+    /// The ray through a point of a frame of a size: all that may be seen
+    /// there. With a perspective it starts at the camera, and with none on the
+    /// plane the camera is on.
+    pub fn ray(&self, at: [f32; 2], size: [f32; 2]) -> Result<Ray> {
+        Ok(View::new(&self.seen_from()?, size)?.ray(at).0)
     }
 
     /// Every light, whether it changed or not.

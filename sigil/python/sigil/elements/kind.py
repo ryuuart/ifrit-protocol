@@ -85,6 +85,8 @@ class Kind:
     _reads: Mapping[str, Callable[[str, Any], Any]] = {}
     # What each declaration that only the kind has is where nothing is said of it.
     _unsaid: Mapping[str, Any] = {}
+    # What an element of the kind that is a thing is asked besides what every thing is, by name: a function of the thing.
+    _answers: Mapping[str, Callable[..., Any]] = {}
 
     def check_content(self, content: Any) -> None:
         """Raises for content that an element of the kind cannot show, saying what it takes.

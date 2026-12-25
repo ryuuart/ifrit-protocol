@@ -126,6 +126,9 @@ class Thing(Element):
         written = self._written
         if name in _GIVEN:
             return written[name] if name in written else getattr(self._element, name)
+        answers = self._element.kind._answers
+        if name in answers:
+            return MethodType(answers[name], self)
         stated = self._stated(name)
         if stated is not _ABSENT:
             return stated
@@ -375,6 +378,8 @@ class Thing(Element):
         if (name in kind.declares or name in LAYOUT or name in style.INHERITED or name in transition.NAMES
                 or name in shorthand.NAMES or placed is not None and name in placed._tree.layout.settings()):
             return
+        if name in kind._answers:
+            raise AttributeError(f"'{name}' is not {how} of {self!r}: it is what a {kind.name} is asked, as in {kind.name}.{name}(...)")
         if name in _ANSWERED:
             raise AttributeError(f"'{name}' is not {how} of {self!r}: {_ANSWERED[name]}")
         if name in element.options:

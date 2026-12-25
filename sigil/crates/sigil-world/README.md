@@ -61,6 +61,7 @@ and a frame costs what was written since the one before.
 | `look_through` | names the camera the scene is seen through |
 | `set_setting` | states the `Setting`: what surrounds the scene and how it is shown |
 | `to_global`, `to_local` | tell where a point of a body or a group is in the scene, and the way back |
+| `project`, `ray` | tell where a frame of a size shows a point of the scene, and what may be seen at a point of the frame, as a `Ray` |
 | `textures` | tells the textures the scene wears, each with how it is read |
 | `revision` | is a number that stays while the scene would be drawn as it was |
 
@@ -103,7 +104,9 @@ Each is an `Error` that tells what is wrong with which.
 Where a thing is follows from what was placed, so it is told at any time, with no
 world and nothing rendered, and is true of the last write. A light and a camera
 have no space of their own and refuse to be asked, and so does a thing that is
-flattened of the way back.
+flattened of the way back. What a frame shows where goes by the camera as it is now,
+not as the renderer last had it, and by the renderer's own matrices. `Projected`
+says besides whether the point is in front.
 
 A kept scene holds nothing of the renderer's. `World::render_kept` makes what
 changed since that world last showed it; a scene that another world showed in

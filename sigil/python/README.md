@@ -4295,11 +4295,52 @@ def reaching():
   it. So what is to come to a point in a turned group is put at
   `holder.to_local(point)`.
 
+The scene itself is asked where on the page a point of it is seen, so that a label,
+a line or a dial of the page sits on what stands in it:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, text
+from sigil.world import cuboid, directional_light, scene, sphere
+
+@sketch(size=(640, 360), capture_at=1.0)
+def labelled():
+    moon = sphere(0.25, position=(1.6, 0, 0))
+    space = scene(cuboid(1, 1, 1), moon, directional_light((-1, -1, -2), intensity=9000))
+    label = text("Moon", position="absolute", left=0, top=0, font_size=13)
+
+    @use_frame
+    def turn(frame: Frame):
+        angle = 0.8 * frame.time
+        moon.position = (1.6, 0.5 * angle, -angle)
+        x, y, in_front = space.project(moon.to_global())
+        label.translate_x, label.translate_y = x + 24, y - 8
+        label.opacity = 1 if in_front else 0
+
+    return box(space, label, background="#f5f5f2")
+```
+
+- **`scene.project(point)`** is the point of the page where a point of the scene is
+  seen: `x` and `y`, through the camera and then through the place and every transform
+  of the scene's element, and `in_front`, whether it is before the camera and no
+  nearer than its `near`. Of a point that is not `in_front`, `x` and `y` say nothing.
+  One that is seen beside the element has its numbers all the same, and so has one
+  that a body stands before.
+- **`scene.ray(x, y)`** is the way back, and a point of the page is all that lies
+  behind it: an `origin`, where the camera is, and a `direction` one unit long. With a
+  camera that has no perspective it starts on the plane the camera is on.
+
+They answer in units of the page, as `frame.pointer` does and as `left` and `top` of
+what the outermost box holds do. In a box that stands elsewhere or is turned,
+`holder.to_local(x, y)` has them as that counts.
+
 A light and a camera have no space of their own. Their points are in that of what
 holds them, so where a lamp in an arm is comes of `arm.to_global(lamp.position)`.
 
 **An answer is true of what was written before that line,** by assignment or to a
-signal, in the same function too, and no picture is waited for or made. The
+signal, in the same function too, and no picture is waited for or made. That is so of
+the camera and of the room the page gives the scene as well: asking after a write that
+the layout reads has the page laid out. The
 functions of a frame run in the order they were given, so what one asks holds what
 those before it moved. A row of an `each` or a `when` alone comes and goes after
 them all, as it does on the page. In a frame in which nothing is asked nothing is
@@ -4311,11 +4352,16 @@ body, since the scene holds it once that has returned, one that a condition leav
 out, and one whose component has ended. So does the body that was given to
 `instances()`, for which what that answered is asked. A scene need not be seen for
 its things to answer. One that a scale of 0 flattens is somewhere, but refuses
-`to_local`, since no one point of it is there.
+`to_local`, since no one point of it is there. `project` and `ray` are refused of a
+scene that is not on the page, that has no room there, or that has several cameras and
+is told of none, and `ray` of one that is flattened on the page.
 
 CSS has no word for any of this. `to_global` and `to_local` are what the page's things
 have for the same, where the scene is the page: three.js's `localToWorld` and
-`worldToLocal`, and `getWorldPosition` where no point is given.
+`worldToLocal`, and `getWorldPosition` where no point is given. `project` is its
+`vector.project(camera)` and `ray` its `raycaster.setFromCamera(point, camera)`, which
+React Three Fiber's sketches use, but in the page's own units, where there a frame
+goes from -1 to 1 with y up.
 
 ## Solids: `sigil.solids`
 

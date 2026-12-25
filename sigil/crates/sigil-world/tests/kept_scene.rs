@@ -6,7 +6,7 @@ mod common;
 use common::histories::{
     EYE, Look, Said, Told, at, ball, happen, lamp, mount, one_material, setting, sight, sun, thing,
 };
-use common::{Opened, SIZE, unlit};
+use common::{Opened, SIZE, middle, unlit};
 use fastrand::Rng;
 use sigil_core::Color;
 use sigil_world::{
@@ -269,20 +269,6 @@ fn a_thing_that_is_not_there_to_wear_is_named_and_the_scene_shown_once_it_is() {
     assert!(scene.textures().is_ok(), "no body wears it");
     let _ = scene.set(vec![(node, Property::Material(both))]).unwrap();
     assert!(scene.textures().unwrap_err().to_string().contains("both as colour and as a map of numbers"));
-}
-
-/// Where the middle of what is white in a frame is, in pixels.
-fn middle(frame: &[u8]) -> [f32; 2] {
-    let (mut sum, mut count) = ([0.0; 2], 0.0);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            if common::pixel(frame, x, y)[0] > 128 {
-                sum = [sum[0] + x as f32 + 0.5, sum[1] + y as f32 + 0.5];
-                count += 1.0;
-            }
-        }
-    }
-    sum.map(|part| part / count)
 }
 
 #[test]

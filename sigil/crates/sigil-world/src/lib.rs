@@ -35,6 +35,7 @@ mod scene;
 mod texel;
 mod world;
 
+pub use camera::{Projected, Ray};
 pub use error::Error;
 pub use instances::{Instances, Place};
 pub use kept::{Body, KeptScene, MaterialId, NodeId, Property, Thing};

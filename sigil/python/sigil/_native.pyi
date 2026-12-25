@@ -1310,6 +1310,17 @@ class KeptScene:
         flattened by a scale of 0.
         """
 
+    def project(self, point: Sequence[float], width: float, height: float) -> tuple[list[float], bool]:
+        """Where a frame of `width` by `height` shows a point of the scene through
+        its camera, across and down from its upper left corner, and whether the
+        point is in front of the camera: `((x, y), in_front)`.
+        """
+
+    def ray(self, x: float, y: float, width: float, height: float) -> tuple[list[float], list[float]]:
+        """The ray through a point of a frame of `width` by `height`, as where it
+        starts and which way it goes, one unit long: all that may be seen there.
+        """
+
 @final
 class Triangles:
     """Triangles given point by point, read once: a scene that shows them in
