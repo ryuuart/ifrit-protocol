@@ -691,8 +691,9 @@ A frame drawn at another pixel ratio than the sketch's own is asked for with
 it, `Session.run_to(time, pixel_ratio)`, so that what in it is made of
 pixels lands on whole ones; `Session.render` and the command line do so.
 A live host keeps time across reloads, and moves the clock at most
-`sigil.live.CATCH_UP` seconds for one shown frame, so a stall is not
-followed by every step it missed.
+`sigil.live.CATCH_UP` seconds for one shown frame, or one whole frame of a
+sketch whose frames are longer than that, so a stall is not followed by
+every step it missed.
 
 ### Input
 

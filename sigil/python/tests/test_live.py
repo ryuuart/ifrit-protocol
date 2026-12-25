@@ -408,6 +408,16 @@ def test_a_live_clock_moves_at_most_a_catch_up_a_frame(tmp_path):
     assert live.session.instance.tally.count == round(CATCH_UP / 0.1)
 
 
+@pytest.mark.parametrize("fps, longest", [(1, 1.0), (4, CATCH_UP), (60, CATCH_UP)])
+def test_a_sketch_of_few_frames_a_second_keeps_the_pace_of_its_clock(fps, longest):
+    live = Live(sketch=as_sketch(sketch(size=(20, 20), fps=fps)(lambda: box())), target="cpu")
+    live.step(0.0)
+    live.step(1 / fps)
+    assert live.playback.time == 1 / fps
+    live.step(10.0)
+    assert live.playback.time == 1 / fps + longest
+
+
 def test_a_prompt_runs_between_frames_in_the_sketchs_own_names(tmp_path, capsys):
     path = write(tmp_path / "prompted.py", DOT)
     live = Live(path, target="cpu")
