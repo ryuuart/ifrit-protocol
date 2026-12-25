@@ -1,6 +1,6 @@
 //! The renderer's material with what it leaves out: a surface that is not
 //! lit is not taken through the scene's tone curve either, one that is may
-//! have a sheen, what is seen through one keeps its colour, a body can
+//! have a sheen, its layers can be drawn, what is seen through one keeps its colour, a body can
 //! have a colour of its own, and a frame that holds encoded colour is given it.
 
 use bevy::asset::uuid_handle;
@@ -26,6 +26,7 @@ const SOFT: Handle<Shader> = uuid_handle!("5e8a1c94-7f23-4d06-96be-2b7c0f4d8a65"
 /// The shader of a surface that is not lit.
 const UNLIT: Handle<Shader> = uuid_handle!("e2a6d8f1-4b7c-4c25-8d90-3f5b1e7a9c64");
 const COLORED: Handle<Shader> = uuid_handle!("97c3e5b0-1f8a-4d62-ae47-6b2d0c9f8315");
+const LAYERS: Handle<Shader> = uuid_handle!("d9f27c06-5b8e-4e13-90c4-2a7d1b6f3e58");
 const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
 const SHEEN: Handle<Shader> = uuid_handle!("b1d7a5c2-93fe-4c39-8a0a-5a6f6c2e9d18");
 
@@ -43,6 +44,7 @@ impl Plugin for Finishing {
             (CAST, include_str!("cast.wesl"), "embedded://sigil_world/world/cast.wesl"),
             (UNLIT, include_str!("unlit.wesl"), "embedded://sigil_world/world/unlit.wesl"),
             (COLORED, include_str!("colored.wesl"), "embedded://sigil_world/world/colored.wesl"),
+            (LAYERS, include_str!("layers.wesl"), "embedded://sigil_world/world/layers.wesl"),
             (LIT, include_str!("lit.wesl"), "embedded://sigil_world/world/lit.wesl"),
             (RECTANGLE, include_str!("rectangle.wesl"), "embedded://sigil_world/world/rectangle.wesl"),
             (SHEEN, include_str!("sheen.wesl"), "embedded://sigil_world/world/sheen.wesl"),
@@ -69,9 +71,23 @@ impl Plugin for Finishing {
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 #[bind_group_data(Kind)]
 #[data(50, Given, binding_array(101))]
-#[bindless(index_table(range(50..51), binding(100)))]
+#[bindless(index_table(range(50..55), binding(100)))]
 pub(super) struct Added {
     lit: bool,
+    /// How much there is of a clear coat, how rough it is and how much light the
+    /// surface lets through, at every point. Its sampler reads all three of
+    /// these, so where no amounts are drawn it is another of them.
+    #[texture(51)]
+    #[sampler(52)]
+    amounts: Option<Handle<Image>>,
+    /// Whether that one is of amounts.
+    weighed: bool,
+    /// Which way a clear coat faces at every point.
+    #[texture(53)]
+    coat_facing: Option<Handle<Image>>,
+    /// The colour of a sheen at every point.
+    #[texture(54)]
+    sheen_colors: Option<Handle<Image>>,
     /// A sheen that shows: linear red, green and blue, and how rough it is.
     sheen: Option<Vec4>,
     /// Whether the frame behind the surface is seen through it.
@@ -97,17 +113,36 @@ impl From<&Added> for Given {
 
 /// The renderer's material `base` with what a `material` asks for that it
 /// leaves out, for bodies in its colour or, `colored`, each in one of its own.
-/// The colour of `base` is then white.
-pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material, colored: bool) -> Finish {
+/// The colour of `base` is then white. `texture` finds a texture by its name.
+///
+/// The renderer's material has the maps of a clear coat and of what is let
+/// through itself, and with them it has more textures than a Mac takes
+/// in one table: its part is then bound outside the table and this one in
+/// it, which the device refuses. A table of its own has room for these.
+pub(super) fn finish(
+    base: StandardMaterial,
+    material: &crate::scene::Material,
+    texture: impl Fn(&Option<String>) -> Option<Handle<Image>>,
+    colored: bool,
+) -> Finish {
+    let coated = !material.unlit && base.clearcoat > 0.0;
+    let through = base.specular_transmission > 0.0;
     let sheen = material.sheen.and_then(|sheen| {
         let tint = color(sheen.color).to_linear().to_vec3();
         // Light is what makes a sheen, and a black one sends none back.
         (!material.unlit && tint.max_element() > 0.0).then(|| tint.extend(sheen.roughness))
     });
+    let amounts = texture(&material.layer_texture).filter(|_| coated || through);
+    let coat_facing = texture(&material.clearcoat_normal_texture).filter(|_| coated);
+    let sheen_colors = texture(&material.sheen_texture).filter(|_| sheen.is_some());
     let extension = Added {
         lit: !material.unlit,
+        weighed: amounts.is_some(),
+        amounts: amounts.or(coat_facing.clone()).or(sheen_colors.clone()),
+        coat_facing,
+        sheen_colors,
         sheen,
-        through: base.specular_transmission > 0.0,
+        through,
         colored,
     };
     Finish { base, extension }
@@ -117,6 +152,9 @@ pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material, 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(super) struct Kind {
     lit: bool,
+    weighed: bool,
+    coat_facing: bool,
+    sheen_colors: bool,
     sheen: bool,
     through: bool,
     colored: bool,
@@ -126,6 +164,9 @@ impl From<&Added> for Kind {
     fn from(added: &Added) -> Self {
         Self {
             lit: added.lit,
+            weighed: added.weighed,
+            coat_facing: added.coat_facing.is_some(),
+            sheen_colors: added.sheen_colors.is_some(),
             sheen: added.sheen.is_some(),
             through: added.through,
             colored: added.colored,
@@ -185,7 +226,14 @@ impl MaterialExtension for Added {
             let stage = ShaderDefVal::from("STANDARD_MATERIAL_SPECULAR_TRANSMISSION");
             defines.retain(|define| *define != in_range && *define != stage);
         }
-        for (added, define) in [(kind.sheen, "SHEEN"), (kind.through, "THROUGH"), (kind.colored, "COLORED")] {
+        for (added, define) in [
+            (kind.weighed, "AMOUNTS"),
+            (kind.coat_facing, "COAT_FACING"),
+            (kind.sheen_colors, "SHEEN_COLORS"),
+            (kind.sheen, "SHEEN"),
+            (kind.through, "THROUGH"),
+            (kind.colored, "COLORED"),
+        ] {
             if added {
                 defines.push(define.into());
             }
@@ -198,14 +246,30 @@ impl MaterialExtension for Added {
 #[cfg(test)]
 mod tests {
     use bevy::app::AppLabel;
+    use bevy::pbr::StandardMaterial;
     use bevy::render::RenderApp;
-    use bevy::render::render_resource::{PipelineCache, PipelineDescriptor};
+    use bevy::render::render_resource::{AsBindGroup, PipelineCache, PipelineDescriptor};
+    use bevy::render::renderer::RenderDevice;
     use bevy::shader::ShaderDefVal;
 
     use sigil_core::Color;
 
+    use super::Added;
     use crate::world::on_a_device;
     use crate::{Light, Material, Mesh, Object, Scene, Shadows};
+
+    #[test]
+    fn both_parts_of_a_material_are_bound_in_one_table() {
+        let Some(world) = on_a_device() else { return };
+        let device = world.apps.sub_apps.get(&RenderApp.intern()).unwrap().world().resource::<RenderDevice>();
+        // The renderer counts 64 of each texture and each sampler a part of a
+        // material has. A part that is not in the table while the other is
+        // leaves the device a group of bindings it refuses.
+        assert!(StandardMaterial::bindless_supported(device), "seven textures and their samplers");
+        assert!(Added::bindless_supported(device), "three textures and a sampler");
+        let most = device.limits().max_binding_array_sampler_elements_per_shader_stage;
+        assert!(most / 64 >= 14, "a part of a material takes no more than {} textures and samplers", most / 64);
+    }
 
     #[test]
     fn only_a_scene_with_a_light_whose_shadows_are_soft_is_drawn_with_the_part_for_them() {

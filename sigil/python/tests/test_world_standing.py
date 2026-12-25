@@ -495,6 +495,32 @@ def test_what_a_material_wears_is_drawn_again_as_it_changes(needs_device):
     assert drawn(session)[:3] == b"\x00\x00\xff"
 
 
+def test_what_a_layer_wears_is_drawn_and_dialled_as_a_signal_says(needs_device):
+    amount, worn = signal(1.0), signal(None)
+    masks = {}
+    for name, half in (("left", 0), ("right", 32)):
+        mask = masks[name] = Graphics(64, 64)
+        mask.clear("#000000")
+        mask.no_stroke()
+        mask.fill("#ffffff")
+        mask.rect(half, 0, 32, 64)
+
+    def things(coat, drawing):
+        look = material("#444444", roughness=1.0, clearcoat=coat, clearcoat_roughness=0.3, clearcoat_texture=drawing,
+                        anisotropy=0.5, anisotropy_texture=drawing, sheen_color="#336699", sheen_color_texture=drawing)
+        return plane(2, 2, material=look), point_light((0, 0, 1.5), intensity=2_000), camera(orthographic=2.0)
+
+    session = standing(lambda: scene(*things(amount, worn), ambient_intensity=0.0))
+    seen = []
+    # Given, changed for another, dialled down, and taken off again.
+    for coat, name in ((1.0, None), (1.0, "left"), (1.0, "right"), (0.4, "right"), (0.4, None), (1.0, "left")):
+        amount.set(coat)
+        worn.set(masks.get(name))
+        seen.append(drawn(session))
+        assert alike(seen[-1], afresh(*things(coat, masks.get(name)), ambient_intensity=0.0))
+    assert len({bytes(each) for each in seen}) == 5 and seen[5] == seen[1]
+
+
 # -- what comes and goes -----------------------------------------------------------
 
 

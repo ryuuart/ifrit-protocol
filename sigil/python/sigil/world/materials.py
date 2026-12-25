@@ -176,9 +176,18 @@ class Material:
     clearcoat: float = 0.0
     #: How rough that layer is, apart from the surface under it.
     clearcoat_roughness: float = 0.0
+    #: Drawings of how much of the layer there is and of how rough it is:
+    #: white is the number above, black none of it.
+    clearcoat_texture: Texture | None = None
+    clearcoat_roughness_texture: Texture | None = None
+    #: A normal map of the layer alone. Without one it lies smooth over
+    #: whatever the surface under it is shaped as.
+    clearcoat_normal_texture: Texture | None = None
     #: How much of the light that is not mirrored goes through, so that
     #: what is behind the surface is seen, bent and blurred by its roughness.
     transmission: float = 0.0
+    #: A drawing of where it does: white is ``transmission``, black lets none through.
+    transmission_texture: Texture | None = None
     #: How much of the light on the back of the surface is scattered out of
     #: its front, as through paper or a leaf.
     diffuse_transmission: float = 0.0
@@ -195,11 +204,18 @@ class Material:
     #: That direction, in radians anticlockwise from the way the surface's
     #: texture runs across it.
     anisotropy_rotation: float = 0.0
+    #: Which way and how far it is drawn out at every point, as glTF has it:
+    #: the way in red and green, as a normal map says one along the surface,
+    #: turned by ``anisotropy_rotation``, and in blue how far, where white is
+    #: ``anisotropy``.
+    anisotropy_texture: Texture | None = None
     #: The colour of the soft shine of fibres seen along the surface, as on
     #: velvet; black is none.
     sheen_color: object = "black"
     #: How widely that shine spreads from the edge of what is seen.
     sheen_roughness: float = 1.0
+    #: A drawing of that colour, multiplied with ``sheen_color``. Where nothing is drawn there is no sheen.
+    sheen_color_texture: Texture | None = None
 
     def __post_init__(self):
         given = self.__dict__
@@ -248,9 +264,13 @@ class Material:
             notes.append(f"ior {self.ior:g}")
         if "clearcoat" in layers:
             notes.append(f"clearcoat {self.clearcoat:g} roughness {self.clearcoat_roughness:g}")
+            notes += self._drawn("clearcoat_texture", "coated where {} is white")
+            notes += self._drawn("clearcoat_roughness_texture", "its coat rough as {} is white")
+            notes += self._drawn("clearcoat_normal_texture", "its coat facing as {} says")
         if "transmission" in layers:
             if self.transmission > 0.0:
                 notes.append(f"transmission {self.transmission:g}")
+                notes += self._drawn("transmission_texture", "seen through where {} is white")
             if self.diffuse_transmission > 0.0:
                 notes.append(f"diffuse transmission {self.diffuse_transmission:g}")
             if self.thickness > 0.0:
@@ -260,9 +280,16 @@ class Material:
         if "anisotropy" in layers:
             notes.append(f"anisotropy {self.anisotropy:g}" + (
                 f" turned {math.degrees(self.anisotropy_rotation):.6g}deg" if self.anisotropy_rotation else ""))
+            notes += self._drawn("anisotropy_texture", "along the ways {} says")
         if "sheen" in layers:
             notes.append(f"sheen {_hex(_tint(self.sheen_color))} roughness {self.sheen_roughness:g}")
+            notes += self._drawn("sheen_color_texture", "its sheen coloured by {}")
         return notes
+
+    def _drawn(self, name: str, said: str) -> list[str]:
+        """What a drawing says, where there is one."""
+        drawing = getattr(self, name)
+        return [] if drawing is None else [said.format(drawing.describe())]
 
     def _glow(self) -> Vector:
         """The light given off, in linear red, green and blue."""
@@ -332,7 +359,8 @@ _READ = {
     "emissive": lambda _, color: None if color is None else _read_color(color),
     "emissive_strength": lambda name, times: _brightness(name, times, "times its colour"),
     **dict.fromkeys(("color_texture", "emissive_texture", "roughness_texture", "metallic_texture", "relief",
-                     "normal_texture"), _worn),
+                     "normal_texture", "clearcoat_texture", "clearcoat_roughness_texture", "clearcoat_normal_texture",
+                     "transmission_texture", "anisotropy_texture", "sheen_color_texture"), _worn),
     **dict.fromkeys(("metallic", "roughness", "specular", "clearcoat", "clearcoat_roughness", "transmission",
                      "diffuse_transmission", "anisotropy", "sheen_roughness", "alpha_cutoff"), _share),
     **dict.fromkeys(("relief_depth", "relief_shoulder"), lambda _, units: float(units)),
@@ -380,15 +408,21 @@ class MaterialThing(SceneThing, Material):
         ior: Size
         clearcoat: Size
         clearcoat_roughness: Size
+        clearcoat_texture: Any
+        clearcoat_roughness_texture: Any
+        clearcoat_normal_texture: Any
         transmission: Size
+        transmission_texture: Any
         diffuse_transmission: Size
         thickness: Size
         attenuation_distance: Size
         attenuation_color: Shade
         anisotropy: Size
         anisotropy_rotation: Size
+        anisotropy_texture: Any
         sheen_color: Shade
         sheen_roughness: Size
+        sheen_color_texture: Any
 
 
 def material(color: Tint = "white", *, color_texture: Drawn | None = None, emissive: Tint | None = None,
@@ -398,18 +432,24 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
              relief_shoulder: Amount = 0.0, normal_texture: Drawn | None = None, unlit: bool | Readable[Any] = False,
              double_sided: bool | Readable[Any] = False, alpha_mode: str | Readable[Any] = "opaque",
              alpha_cutoff: Amount = 0.5, specular: Amount = 1.0, specular_color: Tint = "white", ior: Amount = 1.5,
-             clearcoat: Amount = 0.0, clearcoat_roughness: Amount = 0.0, transmission: Amount = 0.0,
-             diffuse_transmission: Amount = 0.0, thickness: Amount = 0.0, attenuation_distance: Amount = math.inf,
-             attenuation_color: Tint = "white", anisotropy: Amount = 0.0, anisotropy_rotation: Amount | str = 0.0,
-             sheen_color: Tint = "black", sheen_roughness: Amount = 1.0) -> MaterialThing:
+             clearcoat: Amount | None = None, clearcoat_roughness: Amount | None = None,
+             clearcoat_texture: Drawn | None = None, clearcoat_roughness_texture: Drawn | None = None,
+             clearcoat_normal_texture: Drawn | None = None, transmission: Amount | None = None,
+             transmission_texture: Drawn | None = None, diffuse_transmission: Amount = 0.0, thickness: Amount = 0.0,
+             attenuation_distance: Amount = math.inf, attenuation_color: Tint = "white",
+             anisotropy: Amount | None = None, anisotropy_rotation: Amount | str = 0.0,
+             anisotropy_texture: Drawn | None = None, sheen_color: Tint | None = None, sheen_roughness: Amount = 1.0,
+             sheen_color_texture: Drawn | None = None) -> MaterialThing:
     """A material; every texture and ``relief`` take what :func:`texture` takes.
 
     ``relief`` is a drawing of heights and ``normal_texture`` one of the
     ways the surface faces, and a surface is shaped by one of the two.
 
     A surface is half rough and not metal unless told otherwise. Where a
-    drawing says how rough or how metallic it is, the number is what the
-    drawing's white stands for, and is one unless given.
+    drawing says how much there is of something, the number beside it is what
+    the drawing's white stands for, and is one unless given: of
+    ``roughness_texture`` and ``metallic_texture``, and of each drawing of
+    the layers below.
 
     ``alpha_mode`` is how the alpha of the colour is read: ``opaque`` leaves
     it unread, ``blend`` shows what is behind through it, and ``mask`` cuts
@@ -421,8 +461,14 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
 
     - ``clearcoat`` is a clear layer over the surface with a shine of its
       own, as rough as ``clearcoat_roughness``: lacquer, a glaze.
+      ``clearcoat_texture`` draws where there is one, and
+      ``clearcoat_roughness_texture`` how rough it is.
+      ``clearcoat_normal_texture`` is a normal map of the layer and not of
+      what is under it, as :func:`sigil.surface.normal` makes one: the fine
+      cracks of a glaze.
     - ``transmission`` lets light through, as glass does, and what is
-      behind is seen through the surface, blurred by its ``roughness``.
+      behind is seen through the surface, blurred by its ``roughness``,
+      where ``transmission_texture`` is white.
       ``thickness`` is how much of the body it goes through, in the units of
       the mesh, which bends it by the ``ior``; white light has become
       ``attenuation_color`` after ``attenuation_distance`` of the body, so a
@@ -433,10 +479,14 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
       metal: the way the texture runs across the surface, turned
       anticlockwise by ``anisotropy_rotation``, in radians or as CSS text
       such as ``"45deg"``. The texture of a :func:`~sigil.world.sphere`
-      runs round the point that faces the viewer.
+      runs round the point that faces the viewer. ``anisotropy_texture``
+      says at every point which way and how far, and
+      :func:`sigil.surface.brushed` makes one that follows the outlines of
+      a drawing.
     - ``sheen_color`` is the soft shine of fibres seen along the surface, as
       on velvet, spread as widely as ``sheen_roughness`` says, which is 1
-      unless given, where glTF has 0.
+      unless given, where glTF has 0. ``sheen_color_texture`` draws its
+      colour, in place of ``sheen_color`` or multiplied with it.
     - ``specular``, ``specular_color`` and ``ior`` are how strongly and in
       what colour a surface that is not metal mirrors what it faces head on.
 
@@ -448,6 +498,16 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
         metallic = 0.0 if metallic_texture is None else 1.0
     if roughness is None:
         roughness = 0.5 if roughness_texture is None else 1.0
+    if clearcoat is None:
+        clearcoat = 0.0 if clearcoat_texture is None else 1.0
+    if clearcoat_roughness is None:
+        clearcoat_roughness = 0.0 if clearcoat_roughness_texture is None else 1.0
+    if transmission is None:
+        transmission = 0.0 if transmission_texture is None else 1.0
+    if anisotropy is None:
+        anisotropy = 0.0 if anisotropy_texture is None else 1.0
+    if sheen_color is None:
+        sheen_color = "black" if sheen_color_texture is None else "white"
     return (MaterialThing if owners._place is owners.BODY else Material)(
         color=color, color_texture=color_texture, emissive=emissive, emissive_strength=emissive_strength,
         emissive_texture=emissive_texture, metallic=metallic, roughness=roughness,
@@ -455,9 +515,12 @@ def material(color: Tint = "white", *, color_texture: Drawn | None = None, emiss
         relief_depth=relief_depth, relief_shoulder=relief_shoulder, normal_texture=normal_texture, unlit=unlit,
         double_sided=double_sided, alpha_mode=alpha_mode, alpha_cutoff=alpha_cutoff, specular=specular,
         specular_color=specular_color, ior=ior, clearcoat=clearcoat, clearcoat_roughness=clearcoat_roughness,
-        transmission=transmission, diffuse_transmission=diffuse_transmission, thickness=thickness,
+        clearcoat_texture=clearcoat_texture, clearcoat_roughness_texture=clearcoat_roughness_texture,
+        clearcoat_normal_texture=clearcoat_normal_texture, transmission=transmission,
+        transmission_texture=transmission_texture, diffuse_transmission=diffuse_transmission, thickness=thickness,
         attenuation_distance=attenuation_distance, attenuation_color=attenuation_color, anisotropy=anisotropy,
-        anisotropy_rotation=anisotropy_rotation, sheen_color=sheen_color, sheen_roughness=sheen_roughness)
+        anisotropy_rotation=anisotropy_rotation, anisotropy_texture=anisotropy_texture, sheen_color=sheen_color,
+        sheen_roughness=sheen_roughness, sheen_color_texture=sheen_color_texture)
 
 
 def _tint(color) -> Vector:
@@ -465,11 +528,11 @@ def _tint(color) -> Vector:
     return _color(color)[:3]
 
 
-# A map of roughness, in green, and metal, in blue, from a drawing of each
-# in which white is fully rough, or fully metal.
-_SURFACE_MAP = """
+# A map of three amounts, in red, green and blue, from a drawing of each in
+# which white is all of it.
+_AMOUNTS = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    return vec4<f32>(1.0, sample(input0, uv).r, sample(input1, uv).r, 1.0);
+    return vec4<f32>(sample(input0, uv).r, sample(input1, uv).r, sample(input2, uv).r, 1.0);
 }
 """
 

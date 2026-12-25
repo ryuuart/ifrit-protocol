@@ -4,11 +4,18 @@ from __future__ import annotations
 
 from sigil import _native
 from sigil import compositor as composition
-from .materials import _SURFACE_MAP, NORMALS, Material, Texture, _is_maker
+from sigil.geometry import Transform
+from .materials import _AMOUNTS, NORMALS, Material, Texture, _is_maker
 from .surroundings import Environment
 from .values import _color
 
 __all__ = ["Wearing"]
+
+
+def _pixels(texture: Texture) -> float:
+    """How many pixels a drawing is painted in, at one a unit of the frame."""
+    width, height = texture._size()
+    return width * height * texture.density ** 2
 
 
 class Wearing:
@@ -16,7 +23,7 @@ class Wearing:
 
     ``wears`` is what each texture they name is: an image, or the name of a
     surface among the painter's, which is a drawing at the size and density
-    it is worn at, the map of roughness and metal made from one or two
+    it is worn at, a map of amounts made from up to three
     drawings, or the normals made from a drawing of heights. Each of those
     is a composition, so it is made on the graphics device and read there.
     A drawing that several materials wear is painted once.
@@ -35,11 +42,18 @@ class Wearing:
             "emissive": made._glow(),
             "emissive_texture": self._drawing(made.emissive_texture),
             "metallic": made.metallic, "roughness": made.roughness,
-            "surface_texture": self._surface_map(made.roughness_texture, made.metallic_texture),
+            "surface_texture": self._amounts(None, made.roughness_texture, made.metallic_texture),
             "normal_texture": self._normals(made),
             "unlit": made.unlit, "double_sided": made.double_sided,
             "alpha": made._alpha(),
             **made._layers(),
+            **{name: worn for name, worn in (
+                ("layer_texture", self._amounts(
+                    made.clearcoat_texture, made.clearcoat_roughness_texture, made.transmission_texture)),
+                ("clearcoat_normal_texture", self._read_as_numbers(made.clearcoat_normal_texture)),
+                ("anisotropy_texture", self._read_as_numbers(made.anisotropy_texture)),
+                ("sheen_texture", self._drawing(made.sheen_color_texture)),
+            ) if worn is not None},
         }
 
     def environment(self, around: Environment, shown: bool) -> dict:
@@ -75,19 +89,39 @@ class Wearing:
             return name
         return self._surface(self._source(texture), texture)
 
-    def _surface_map(self, rough: Texture | None, metal: Texture | None) -> str | None:
-        sized = rough or metal
+    def _amounts(self, *drawn: Texture | None) -> str | None:
+        """The map of three amounts that three drawings are of, as fine as the finest of them; none of none."""
+        sized = max(filter(None, drawn), key=_pixels, default=None)
         if sized is None:
             return None
-        # A drawing left out counts as white everywhere, which leaves
-        # the material's own number to stand alone.
-        amounts = [composition.solid("white") if texture is None else self._source(texture) for texture in (rough, metal)]
-        return self._surface(composition.shader(_SURFACE_MAP, *amounts), sized)
+        width, height = sized._size()
+
+        def over(texture: Texture | None) -> composition.Node:
+            # A drawing left out counts as white everywhere, which leaves
+            # the material's own number to stand alone.
+            if texture is None:
+                return composition.solid("white")
+            shown, (own_width, own_height) = self._source(texture), texture._size()
+            if (own_width, own_height) == (width, height):
+                return shown
+            # Each lies over the whole surface, whatever size it was drawn at.
+            # Stretched, its last pixels fade out toward its edges, so under it
+            # lies the same grown by a pixel on every side.
+            fitted = Transform.scale(width / own_width, height / own_height)
+            pixel = 1.0 / texture.density
+            grown = fitted @ Transform.translate(-pixel, -pixel) @ Transform.scale(
+                1.0 + 2.0 * pixel / own_width, 1.0 + 2.0 * pixel / own_height)
+            return composition.stack(*(composition.layer(shown, transform=each) for each in (grown, fitted)))
+
+        return self._surface(composition.shader(_AMOUNTS, *map(over, drawn)), sized)
+
+    def _read_as_numbers(self, texture: Texture | None) -> str | None:
+        # One drawing may be a colour elsewhere in the scene, and a texture is read as one or as numbers.
+        return None if texture is None else self._surface(self._source(texture), texture, "numbers of ")
 
     def _normals(self, made: Material) -> str | None:
         if made.normal_texture is not None:
-            # One drawing may be a colour elsewhere in the scene, and a texture is read as one or as numbers.
-            return self._surface(self._source(made.normal_texture), made.normal_texture, "facing of ")
+            return self._read_as_numbers(made.normal_texture)
         if made.relief is None:
             return None
         heights = self._source(made.relief)

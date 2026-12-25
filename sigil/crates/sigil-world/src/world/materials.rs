@@ -54,6 +54,7 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
         attenuation_color: color(transmission.attenuation_color),
         anisotropy_strength: anisotropy.strength,
         anisotropy_rotation: anisotropy.rotation,
+        anisotropy_texture: texture(&material.anisotropy_texture),
         unlit: material.unlit,
         double_sided: material.double_sided,
         cull_mode: if material.double_sided { None } else { Some(bevy::render::render_resource::Face::Back) },
@@ -64,7 +65,7 @@ pub(super) fn build_material(material: &scene::Material, textures: &HashMap<Stri
         },
         ..default()
     };
-    finish(base, material, colored)
+    finish(base, material, texture, colored)
 }
 
 /// What a surface that is not metal mirrors head on, as the renderer counts

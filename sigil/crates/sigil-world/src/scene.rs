@@ -330,6 +330,22 @@ pub struct Material {
     /// The name of the texture, of numbers and not colour, that says
     /// which way the surface faces at every point, as a relief is lit.
     pub normal_texture: Option<String>,
+    /// The name of the texture, of numbers and not colour, that says how much
+    /// there is of the layers a surface has: of its `clearcoat` in red, of how
+    /// rough that is in green, and of the light its `transmission` lets
+    /// through in blue. Each is multiplied with the number the layer states.
+    pub layer_texture: Option<String>,
+    /// The name of the texture, of numbers and not colour, that says which way
+    /// the clearcoat faces at every point. Without one it is smooth over
+    /// whatever the surface under it is shaped as.
+    pub clearcoat_normal_texture: Option<String>,
+    /// The name of the texture, of numbers and not colour, that says which way
+    /// the shine is drawn out at every point in its red and its green, as a
+    /// `normal_texture` says a way along the surface, and how far in its blue:
+    /// glTF's `anisotropyTexture`. The two turn and weigh the `anisotropy`.
+    pub anisotropy_texture: Option<String>,
+    /// The name of the texture that colours the `sheen`.
+    pub sheen_texture: Option<String>,
     /// How strongly a surface that is not metal mirrors what it faces
     /// head on, as glTF's `KHR_materials_specular` counts it: 1 is what its
     /// `ior` gives, 0 a surface that mirrors nothing.
@@ -447,6 +463,10 @@ impl Default for Material {
             roughness: 0.5,
             surface_texture: None,
             normal_texture: None,
+            layer_texture: None,
+            clearcoat_normal_texture: None,
+            anisotropy_texture: None,
+            sheen_texture: None,
             specular: 1.0,
             specular_color: Color::WHITE,
             ior: 1.5,
@@ -464,12 +484,21 @@ impl Default for Material {
 impl Material {
     /// The names of the textures of colour the material wears.
     pub fn colors(&self) -> impl Iterator<Item = &str> {
-        [&self.texture, &self.emissive_texture].into_iter().flatten().map(String::as_str)
+        [&self.texture, &self.emissive_texture, &self.sheen_texture].into_iter().flatten().map(String::as_str)
     }
 
     /// The names of the textures of numbers the material wears.
     pub fn data(&self) -> impl Iterator<Item = &str> {
-        [&self.surface_texture, &self.normal_texture].into_iter().flatten().map(String::as_str)
+        [
+            &self.surface_texture,
+            &self.normal_texture,
+            &self.layer_texture,
+            &self.clearcoat_normal_texture,
+            &self.anisotropy_texture,
+        ]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
     }
 
     /// The names of every texture the material wears.
@@ -485,7 +514,7 @@ impl Material {
     /// Whether the material needs to know which way its texture runs across a
     /// surface at every point.
     pub(crate) fn oriented(&self) -> bool {
-        self.normal_texture.is_some() || self.turned()
+        self.normal_texture.is_some() || self.clearcoat_normal_texture.is_some() || self.turned()
     }
 
     /// Whether the material's shine is drawn out along one direction.

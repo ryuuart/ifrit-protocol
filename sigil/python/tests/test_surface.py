@@ -154,3 +154,51 @@ def test_a_map_whose_numbers_move_is_the_same_composition():
 
 def test_what_is_a_mask_and_what_is_a_map_have_names_of_their_own():
     assert set(masks.__all__) & set(surface.__all__) == set()
+
+
+def test_a_brushed_map_runs_along_what_is_drawn_and_only_there(needs_device):
+    def ways(draw, **options):
+        drawing = Graphics(SIZE, SIZE)
+        drawing.no_fill()
+        drawing.stroke("#000000")
+        drawing.stroke_width(8)
+        draw(drawing)
+        pixels = drawn(surface.brushed(drawing, **options))
+        turned = numpy.degrees(numpy.arctan2(pixels[..., 1] - 127.5, pixels[..., 0] - 127.5)) % 180
+        return turned, pixels[..., 2]
+
+    def is_turned(got, wanted):
+        """Whether a way runs as another does: one and its opposite are the same."""
+        return abs((got - wanted + 90) % 180 - 90) < 6
+
+    # A line that climbs to the right, along its middle and beside it.
+    turned, strength = ways(lambda pen: pen.line(8, 56, 56, 8), shoulder=6)
+    for x, y in ((32, 32), (30, 30), (34, 34), (24, 40)):
+        assert is_turned(turned[y, x], 45) and strength[y, x] > 230
+    assert strength[8, 8] == strength[56, 56] == 0
+    # A ring is followed round.
+    turned, strength = ways(lambda pen: pen.circle(32, 32, 20), shoulder=6)
+    for degrees in range(0, 360, 30):
+        x, y = 32 + 20 * numpy.cos(numpy.radians(degrees)), 32 - 20 * numpy.sin(numpy.radians(degrees))
+        assert is_turned(turned[int(y), int(x)], degrees + 90) and strength[int(y), int(x)] > 230
+    # Where no outline is near, the way runs across the drawing.
+    turned, strength = ways(lambda pen: pen.circle(32, 32, 20), shoulder=2)
+    assert is_turned(turned[32, 32], 0) and strength[32, 32] == 0
+
+
+def test_metal_brushed_round_a_ring_shines_across_it_and_not_along(needs_device):
+    ring = Graphics(256, 256)
+    ring.no_fill()
+    ring.stroke("#ffffff")
+    ring.stroke_width(50)
+    ring.circle(128, 128, 70)
+
+    def round_it(**look):
+        """How light the ring is at the right of its middle and above it, under a light before its middle."""
+        seen = lit(plane(2, 2, material=material("#888888", metallic=1, roughness=0.3, **look)), (0, 0, -1))
+        return seen[32, 48], seen[16, 32], seen
+
+    _, _, plain = round_it()
+    right, above, brushed = round_it(anisotropy=0.8, anisotropy_texture=surface.brushed(ring, shoulder=25))
+    assert right == pytest.approx(above, abs=6)
+    assert abs(brushed - plain).max() > 10

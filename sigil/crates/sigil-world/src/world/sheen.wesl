@@ -35,7 +35,7 @@ import bevy_pbr::render::{
     pbr_lighting::LAYER_BASE,
     pbr_types::PbrInput,
 };
-import package::world::{lit, rectangle, soft};
+import package::world::{layers, lit, rectangle, soft};
 import bevy_render::maths::{PI, orthonormalize};
 
 @if(STANDARD_MATERIAL_CLEARCOAT)
@@ -47,21 +47,21 @@ struct Sheen {
 }
 
 @if(BINDLESS) {
-@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<storage> sheen_places: array<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var<storage> sheens: array<Sheen>;
 }
 @else {
 @group(constants::MATERIAL_BIND_GROUP) @binding(50) var<uniform> sheen: Sheen;
 }
 
-fn sheen_of(instance: u32) -> Sheen {
-@if(BINDLESS) {
-    let slot = mesh[instance].material_and_lightmap_bind_group_slot & 0xffffu;
-    return sheens[sheen_places[slot]];
-}
-@else {
-    return sheen;
-}
+/// The sheen of a body at a point of the drawings it wears.
+fn sheen_of(instance: u32, uv: vec2<f32>) -> Sheen {
+    @if(BINDLESS)
+    var stated = sheens[layers::places_of(instance).sheen];
+    @else
+    var stated = sheen;
+    @if(SHEEN_COLORS)
+    stated.color_roughness = vec4(stated.color_roughness.rgb * layers::sheen_color(instance, uv), stated.color_roughness.a);
+    return stated;
 }
 
 /// The least rough a sheen is drawn. Under it the lobe is a line along the
@@ -320,15 +320,15 @@ fn strength_of(sheen: Sheen) -> f32 {
 }
 
 /// How much a sheen leaves of the light from every side to what is under it.
-fn left_under(surface: PbrInput, instance: u32) -> f32 {
-    let sheen = sheen_of(instance);
+fn left_under(surface: PbrInput, instance: u32, uv: vec2<f32>) -> f32 {
+    let sheen = sheen_of(instance, uv);
     return 1.0 - strength_of(sheen) * min(sent(drawn_roughness(sheen), dot(surface.N, surface.V)), 1.0);
 }
 
 /// A lit surface with its sheen over it: `lit` is what the surface sends
 /// with none.
-fn cover(surface: PbrInput, instance: u32, lit: vec4<f32>) -> vec4<f32> {
-    let sheen = sheen_of(instance);
+fn cover(surface: PbrInput, instance: u32, uv: vec2<f32>, lit: vec4<f32>) -> vec4<f32> {
+    let sheen = sheen_of(instance, uv);
     let color = sheen.color_roughness.rgb;
     let strength = strength_of(sheen);
 

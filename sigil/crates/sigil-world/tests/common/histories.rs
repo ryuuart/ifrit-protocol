@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use fastrand::Rng;
 use sigil_core::Color;
 use sigil_world::{
-    Alpha, Ambient, Body, Camera, Instances, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Place, Placing, Property,
+    Alpha, Ambient, Anisotropy, Body, Camera, Clearcoat, Instances, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Place, Placing, Property,
     Rotation, Setting, Shadows, Thing, Transmission,
 };
 
@@ -197,11 +197,22 @@ pub fn shading(node: NodeId, [casts, receives]: [Option<bool>; 2]) -> [(NodeId, 
 pub fn some_material(chance: &mut Rng) -> Material {
     let color = Color::rgba(chance.f32(), chance.f32(), chance.f32(), 0.6);
     let plain = Material { color, roughness: 0.2 + 0.8 * chance.f32(), ..Material::default() };
-    match chance.u8(0..5) {
+    match chance.u8(0..7) {
         0 => Material { alpha: Alpha::Blend, ..plain },
         1 => Material { transmission: Some(Transmission::default()), ..plain },
         2 => Material { normal_texture: Some("lean".to_owned()), ..plain },
         3 => Material { transmission: Some(Transmission { factor: 0.0, diffuse: 0.5, ..Transmission::default() }), ..plain },
+        4 => Material {
+            clearcoat: Some(Clearcoat { factor: 1.0, roughness: 0.4 }),
+            layer_texture: chance.bool().then(|| "lean".to_owned()),
+            clearcoat_normal_texture: chance.bool().then(|| "lean".to_owned()),
+            ..plain
+        },
+        5 => Material {
+            anisotropy: Some(Anisotropy { strength: 0.6, rotation: 0.3 }),
+            anisotropy_texture: chance.bool().then(|| "lean".to_owned()),
+            ..plain
+        },
         _ => plain,
     }
 }

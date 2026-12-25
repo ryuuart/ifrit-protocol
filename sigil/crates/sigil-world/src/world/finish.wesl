@@ -14,6 +14,9 @@ import bevy_pbr::render::{
 };
 import package::world::lit;
 
+@if(AMOUNTS || COAT_FACING)
+import package::world::layers;
+
 @if(COLORED)
 import package::world::colored;
 
@@ -99,6 +102,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     @if(VERTEX_TANGENTS || STANDARD_MATERIAL_NORMAL_MAP)
     surface = turned_round(surface, is_front);
+    @if(AMOUNTS)
+    surface = layers::weighed(surface, in);
+    @if(COAT_FACING && VERTEX_TANGENTS)
+    surface.clearcoat_N = layers::coat_facing(surface, in, is_front);
     surface.N = toward(surface.V, surface.N, side);
     surface.V = seen_aside(surface.V, surface.N);
 @if(STANDARD_MATERIAL_CLEARCOAT) {
@@ -109,7 +116,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var color = lit::lit(surface);
 
     @if(SHEEN)
-    color = sheen::cover(surface, in.instance_index, color);
+    color = sheen::cover(surface, in.instance_index, in.uv, color);
 
     // The surface's own light is whole here: lit, exposed and not yet
     // brought into range. What is seen through it already is in range where
@@ -122,7 +129,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 @if(THROUGH) {
     var under = 1.0;
     @if(SHEEN)
-    under = sheen::left_under(surface, in.instance_index);
+    under = sheen::left_under(surface, in.instance_index, in.uv);
     let seen = through::seen(surface, under);
     let mode = surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
     // One that is blended has its coverage from its own alpha.

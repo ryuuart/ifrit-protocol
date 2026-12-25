@@ -104,8 +104,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_post_process",
     "bevy_anti_alias",
     "bevy_mikktspace",
-    # What the renderer's shader reads a material's anisotropy under. The
-    # texture it is named for goes unused.
+    # What the renderer's shader reads a material's anisotropy, and the
+    # texture that says it point by point, under.
     "pbr_anisotropy_texture",
     "bevy_window",
     "tonemapping_luts",

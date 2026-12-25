@@ -544,13 +544,29 @@ for this:
 - `area_light_luts` is the tables a rectangle's light is worked out from.
   Without them it lights nothing.
 - `pbr_anisotropy_texture` is what the shader reads the strength and the
-  direction of a drawn out shine under. The texture it is named for goes
-  unused.
+  direction of a drawn out shine under, and the texture that says both point
+  by point, which `Material::anisotropy_texture` is.
 
-`pbr_multi_layer_material_textures`, which would let a clearcoat wear maps,
-is left off. With it Bevy's material has more samplers than its table of
-materials takes on a Mac. Bevy's part of a material is then bound outside the
-table while the added part stays in it, and the device refuses every frame.
+What the other layers wear is this crate's, in the added part of the material
+(`Added` in `world/finish.rs`) and read by `world/layers.wesl` before anything
+is lit. `Material::layer_texture` is a map of amounts, each multiplied with the
+number the material has: red the clearcoat, green its roughness, blue the
+transmission; `clearcoat_normal_texture` is the coat's own normals, and
+`sheen_texture` the colours of the sheen.
+
+Bevy has the first two of these for a clearcoat, under
+`pbr_multi_layer_material_textures`, and that is left off, since a table of
+materials has only so much room. The renderer counts 64 of each texture and of
+each sampler that a part of a material has, and a Mac's device takes 1024
+together, so a part has at most 16 of them. Bevy's has 14, seven textures and a
+sampler for each. The feature makes it 20: Bevy's part is then bound outside
+the table while the added part stays in it, the two layouts disagree, and the
+device refuses every frame. The added part is counted for itself, and its three
+textures and the one sampler that reads them are 4. What is refused is a tree, not a
+scene: no material of a scene wears more than there is room for, and
+`both_parts_of_a_material_are_bound_in_one_table` fails where one part of a
+material has grown past it. The next amount of a layer goes in the channel of
+the map of amounts that is free, and the one after that in one more texture.
 
 ## Textures
 
@@ -624,11 +640,15 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 ### Surfaces
 
-- No layer of a material wears a map: not the clearcoat, nor the
-  transmission, the thickness, the specular, the sheen or the anisotropy. A
-  layer is the same all over a surface. glTF has a texture for each. A test
-  should assert that a clearcoat whose texture is black on the left and white
-  on the right shines on the right alone, with many materials in the frame.
+- The roughness of a sheen, the thickness, the light through from behind and
+  the strength and colour of what is mirrored head on wear no map: each is the
+  same all over a surface, where glTF has a texture for it. A test should
+  assert of each that a map of it black on the left and white on the right is,
+  half by half, the material without it and the material with it.
+- A surface whose shader the renderer cannot make is left out of the picture,
+  and `render` answers as if it had been drawn once it has waited long enough.
+  It was meant to answer an error that names the shader. A test should assert
+  that a scene drawn with a pipeline that never comes is an error.
 - There is no iridescence (a thin film's colours) and no dispersion (glass
   that splits colours): `Material` has no word for either.
 - A sheen smoother than 0.1 is drawn as one of 0.1, since under that the lobe

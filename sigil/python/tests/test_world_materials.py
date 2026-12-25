@@ -7,7 +7,7 @@ import pytest
 
 from sigil import Graphics, world
 from sigil.painter import Painter
-from sigil.world import World, camera, directional_light, lumens, material, plane, point_light, scene, sphere
+from sigil.world import World, camera, directional_light, lumens, material, plane, point_light, scene, sphere, texture
 from sigil.world.materials import Material
 
 #: Each amount of a material that is from 0 to 1.
@@ -59,7 +59,15 @@ GIVEN = {
     "specular": 0, "specular_color": (1, 0, 0), "ior": 2, "clearcoat": 1, "clearcoat_roughness": 1, "transmission": 1,
     "diffuse_transmission": 1, "thickness": 2, "attenuation_distance": 3, "attenuation_color": "red",
     "anisotropy": 1, "anisotropy_rotation": "45deg", "sheen_color": "red", "sheen_roughness": 0,
+    **{name: Graphics(20, 10) for name in (
+        "clearcoat_texture", "clearcoat_roughness_texture", "clearcoat_normal_texture", "transmission_texture",
+        "anisotropy_texture", "sheen_color_texture")},
 }
+
+#: The number, or the colour, that the white of each drawing stands for, where one stands beside it.
+BESIDE = {f"{name}_texture": 1 for name in (
+    "metallic", "roughness", "clearcoat", "clearcoat_roughness", "transmission", "anisotropy")}
+BESIDE["sheen_color_texture"] = "white"
 
 
 def told(made):
@@ -72,7 +80,7 @@ def test_a_variant_of_a_material_is_the_one_material_would_make():
     assert set(GIVEN) == {field.name for field in fields(Material)}
     for name, value in GIVEN.items():
         # The number beside a drawing is the one the material had, where material() takes one left out as 1.
-        beside = {name.removesuffix("_texture"): 1} if name in ("metallic_texture", "roughness_texture") else {}
+        beside = {name.removesuffix("_texture"): BESIDE[name]} if name in BESIDE else {}
         made = material(**{name: value}, **beside)
         assert told(made) != told(material())
         assert told(replace(material(), **{name: value}, **beside)) == told(made)
@@ -198,6 +206,45 @@ def test_a_plain_material_crosses_with_none_of_the_layers():
         assert crossed(**look) == {**crossed(), **layer}
 
 
+def test_the_drawings_of_a_materials_layers_are_named_only_where_it_wears_them():
+    drawing = Graphics(20, 10)
+    for look, layers, worn in (
+        (dict(clearcoat_texture=drawing), {"clearcoat"}, {"layer_texture"}),
+        (dict(clearcoat=0.5, clearcoat_roughness_texture=drawing), {"clearcoat"}, {"layer_texture"}),
+        (dict(transmission_texture=drawing), {"transmission"}, {"layer_texture"}),
+        (dict(clearcoat=1, clearcoat_normal_texture=drawing), {"clearcoat"}, {"clearcoat_normal_texture"}),
+        (dict(anisotropy_texture=drawing), {"anisotropy"}, {"anisotropy_texture"}),
+        (dict(sheen_color_texture=drawing), {"sheen"}, {"sheen_texture"}),
+        # Three amounts are one map, whichever of them are drawn.
+        (dict(clearcoat_texture=drawing, clearcoat_roughness_texture=drawing, transmission_texture=drawing),
+         {"clearcoat", "transmission"}, {"layer_texture"}),
+    ):
+        got = crossed(**look)
+        assert set(got) - set(crossed()) == layers | worn
+        assert all(isinstance(got[name], str) for name in worn)
+    # A drawing given with no number beside it stands for all of what it draws.
+    assert crossed(clearcoat_texture=drawing)["clearcoat"] == {"factor": 1.0, "roughness": 0.0}
+    assert crossed(clearcoat_texture=drawing, clearcoat=0.4)["clearcoat"]["factor"] == 0.4
+    assert crossed(clearcoat_texture=drawing, clearcoat_roughness_texture=drawing)["clearcoat"]["roughness"] == 1.0
+    assert crossed(anisotropy_texture=drawing)["anisotropy"] == {"strength": 1.0, "rotation": 0.0}
+    assert crossed(sheen_color_texture=drawing)["sheen"]["color"] == (1.0, 1.0, 1.0, 1.0)
+
+
+def test_a_material_tells_what_is_drawn_of_its_layers():
+    drawing, said = Graphics(20, 10), "graphics 20 by 10"
+    for look, told in (
+        (dict(clearcoat_texture=drawing), f"clearcoat 1 roughness 0, coated where {said} is white"),
+        (dict(clearcoat=1, clearcoat_roughness_texture=drawing), f"clearcoat 1 roughness 1, its coat rough as {said} is white"),
+        (dict(clearcoat=1, clearcoat_normal_texture=drawing), f"clearcoat 1 roughness 0, its coat facing as {said} says"),
+        (dict(transmission_texture=drawing), f"transmission 1, seen through where {said} is white"),
+        (dict(anisotropy_texture=drawing), f"anisotropy 1, along the ways {said} says"),
+        (dict(sheen_color_texture=drawing), f"sheen #ffffff roughness 1, its sheen coloured by {said}"),
+        # Of a layer it has not it says nothing.
+        (dict(clearcoat_normal_texture=drawing), ""),
+    ):
+        assert material(**look).describe() == ", ".join(filter(None, ("#ffffff, metallic 0 roughness 0.5", told)))
+
+
 #: The light in lux under which a white matte surface shows white.
 WHITE = 998 * math.pi
 
@@ -308,3 +355,47 @@ def test_velvet_shines_along_its_edge(needs_device):
     # The rougher the fibres, the further in from the edge they shine.
     rougher = shown(kept, sphere(0.9, material=replace(fibres, sheen_roughness=1.0)), lit)
     assert rougher.pixel(32, 32)[2] > velvet.pixel(32, 32)[2] + 10
+
+
+def left_half(color="white", size=64):
+    """A square drawing whose left half is of a colour and whose right half is black."""
+    drawing = Graphics(size, size)
+    drawing.clear("black")
+    drawing.no_stroke()
+    drawing.fill(color)
+    drawing.rect(0, 0, size / 2, size)
+    return drawing
+
+
+def test_a_coat_is_drawn_on_half_a_surface_and_shines_there_alone(needs_device):
+    kept = World(SIZE, SIZE)
+    near = point_light((0, 0, 1.5), intensity=lumens(0.05 * WHITE, 1.5))
+    board = material("#444", roughness=1.0, specular=0.0)
+
+    def columns(look):
+        image = shown(kept, plane(2, 2, material=look), near)
+        return [image.pixel(x, 32)[0] for x in range(SIZE)]
+
+    coated = replace(board, clearcoat=1, clearcoat_roughness=0.3)
+    bare, whole = columns(board), columns(coated)
+    for size in (64, 16):
+        # A drawing lies over the whole surface whatever size it is, beside one of another size too.
+        half = columns(replace(coated, clearcoat_texture=texture(left_half(size=size)),
+                               transmission_texture=texture(left_half())))
+        assert half[:30] == pytest.approx(whole[:30], abs=2) and half[35:] == pytest.approx(bare[35:], abs=2)
+    assert whole[31] > bare[31] + 30
+
+
+def test_two_amounts_of_one_map_are_drawn_at_any_two_sizes(needs_device):
+    kept = World(SIZE, SIZE)
+
+    def seen(rough, metal):
+        return shown(kept, plane(2, 2, material=material("#888", roughness_texture=left_half(size=rough),
+                                                         metallic_texture=left_half(size=metal))), FRONT)
+
+    alike = seen(64, 64)
+    for sizes in ((64, 16), (16, 64)):
+        other = seen(*sizes)
+        for x in (1, 12, 24, 40, 52, 62):
+            for y in (1, 30, 62):
+                assert other.pixel(x, y) == pytest.approx(alike.pixel(x, y), abs=2)

@@ -4721,10 +4721,12 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   `emissive_texture`, `metallic`, `roughness`, `roughness_texture`, `metallic_texture`,
   `relief`, `relief_depth`, `relief_shoulder`, `normal_texture`, `unlit`,
   `double_sided`, `alpha_mode`, `alpha_cutoff`, and the layers below:
-  `clearcoat`, `clearcoat_roughness`, `transmission`, `diffuse_transmission`,
+  `clearcoat`, `clearcoat_roughness`, `clearcoat_texture`,
+  `clearcoat_roughness_texture`, `clearcoat_normal_texture`, `transmission`,
+  `transmission_texture`, `diffuse_transmission`,
   `thickness`, `ior`, `attenuation_distance`, `attenuation_color`,
-  `anisotropy`, `anisotropy_rotation`, `sheen_color`, `sheen_roughness`,
-  `specular`, `specular_color`
+  `anisotropy`, `anisotropy_rotation`, `anisotropy_texture`, `sheen_color`,
+  `sheen_roughness`, `sheen_color_texture`, `specular`, `specular_color`
 - lights: `directional_light`, whose `intensity` is in lux and of which a
   scene has ten at most, and `point_light`, `spot_light` and `rect_light`,
   whose `intensity` is in lumens;
@@ -4828,7 +4830,6 @@ They are glTF's material extensions under glTF's names, and each does
 nothing until it is given. The amounts and the roughnesses run from 0 to 1,
 and one that does not is refused, as the surface's own `roughness` and
 `metallic` are.
-Each is the same all over the surface: no drawing says where.
 
 ```python
 from math import radians
@@ -4889,6 +4890,49 @@ picture = world.image()
   unless given, 1.5 being glass and most plastics and 1.33 water.
 
 `sketches/surface_layers.py` shows each over the call that made it.
+
+**A layer takes a drawing as a colour or a roughness does.** The words are
+glTF's, each beside the number or the colour it goes with, and a drawing is
+whatever another map is: a graphics, a page, an image, a composition. White
+is the whole of the number beside it, which `material()` takes as 1, or
+white, when it is left out:
+
+- `clearcoat_texture` is where the coat is, and `clearcoat_roughness_texture`
+  how rough it is there
+- `clearcoat_normal_texture` is a normal map of the coat alone: the cracks of
+  a glaze over a body that is smooth. Without one a coat lies smooth over a
+  surface with a `relief`
+- `transmission_texture` is where a surface is seen through
+- `anisotropy_texture` says at every point which way the shine is drawn out,
+  in red and green, and how far, in blue. `sigil.surface.brushed` makes one
+  that follows what is drawn
+- `sheen_color_texture` is the sheen's colour, black where there is none
+
+```python
+from sigil import Graphics
+from sigil.surface import amount, brushed, height, normal
+from sigil.world import material
+
+mark = Graphics(320, 320)
+mark.no_fill()
+mark.stroke("white")
+mark.stroke_width(48)
+mark.circle(160, 160, 100)
+
+# Lacquer in a ring, its coat rippled, on a board that has none.
+varnished = material("#8c1d2f", roughness=0.8, clearcoat_texture=amount(mark), clearcoat_roughness=0.05,
+                     clearcoat_normal_texture=normal(height(mark, shoulder=12), depth=3))
+# A ring brushed round itself, on metal that is not brushed.
+turned = material("#c9ccd1", metallic=1, roughness=0.35, anisotropy=0.9, anisotropy_texture=brushed(mark, shoulder=24))
+```
+
+Several finishes over one page are one material: the page painted once in
+its colours, and once for each thing that differs from finish to finish. A
+drawing covers the whole surface at whatever size it was drawn. In a function
+sketch any of them may be a signal or a `computed` of a drawing, and takes
+hold in the next picture, as does what is painted anew into one a surface
+wears. `sketches/finishes_function.py` shows each beside the surface without
+it.
 
 **A light can have a size, and its shadows are then soft.** `radius=` on a
 `point_light` or a `spot_light` is the ball its light comes from: a smooth
@@ -6773,7 +6817,13 @@ world.render(scene(
   `relief`, `relief_depth` and `relief_shoulder` these are, and
   `dataclasses.replace` makes a variant with any of it changed
 - `sigil.surface.amount(drawing, outside=, inside=)` is a map of one amount:
-  what a material takes as `metallic_texture` or `roughness_texture`
+  what a material takes as `metallic_texture` or `roughness_texture`, as
+  `clearcoat_texture` or as another amount of a layer
+- `sigil.surface.brushed(drawing, shoulder=, mode=)` is a map of metal
+  brushed along what is drawn, which a material takes as its
+  `anisotropy_texture`: along a stroke, round a ring. An outline is looked
+  for up to a `shoulder` away, so half the width of the widest stroke takes
+  in the whole of it. Where nothing is drawn the shine is not drawn out
 - `sigil.surface.height(drawing, shoulder=)` is a drawing of heights, and
   `sigil.surface.normal(heights, depth=)` the normal map of any drawing of
   heights, a generated fill among them, which a material takes as

@@ -39,13 +39,42 @@ from ._length import read as _units
 from .masks import Mode
 from .world.materials import NORMALS, Material, Texture, material, texture
 
-__all__ = ["amount", "height", "normal", "relief"]
+__all__ = ["amount", "brushed", "height", "normal", "relief"]
 
 AMOUNT = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let seen = sample(input0, uv);
     let light = dot(seen.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     return vec4<f32>(vec3<f32>(mix(params.outside, params.inside, mix(seen.a, light, params.luminance))), 1.0);
+}
+"""
+
+
+# The slopes round a point are summed as their squares and their product, in
+# which one that climbs and one that falls the same way count alike: along the
+# middle of a stroke the two sides then agree, where the slope itself is none.
+BRUSHED = """
+fn height(uv: vec2<f32>) -> f32 { return sample(input0, uv).r; }
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let reach = max(params.shoulder * frame.pixel_ratio, 1.0);
+    let apart = max(reach * 0.25, 1.0);
+    var slopes = vec3<f32>(0.0);
+    for (var ring = 0; ring < 4; ring += 1) {
+        for (var step = 0; step < 12; step += 1) {
+            let turn = (f32(step) + 0.5 * f32(ring % 2)) * 0.5235987756;
+            let at = uv + vec2<f32>(cos(turn), sin(turn)) * reach * f32(ring) * 0.3333333 / frame.resolution;
+            let right = vec2<f32>(apart / frame.resolution.x, 0.0);
+            let down = vec2<f32>(0.0, apart / frame.resolution.y);
+            let climb = vec2<f32>(height(at + right) - height(at - right), height(at - down) - height(at + down));
+            slopes += vec3<f32>(climb.x * climb.x, climb.y * climb.y, climb.x * climb.y);
+        }
+    }
+    var along = vec2<f32>(1.0, 0.0);
+    if slopes.x + slopes.y > 0.000001 {
+        let across = 0.5 * atan2(2.0 * slopes.z, slopes.x - slopes.y);
+        along = vec2<f32>(-sin(across), cos(across));
+    }
+    return vec4<f32>(along * 0.5 + vec2<f32>(0.5), sample(input1, uv).r, 1.0);
 }
 """
 
@@ -82,6 +111,21 @@ def normal(heights: Drawing, *, depth: float | str = 1.0) -> Shader:
     glTF's normal maps do, with green toward the top of the drawing.
     """
     return shader(NORMALS, node(heights), depth=_units("depth", depth, relative=False))
+
+
+def brushed(drawing: Drawing, *, shoulder: float | str = 4.0, mode: Mode = "alpha") -> Shader:
+    """A map of metal brushed along what is drawn, which a material takes as its ``anisotropy_texture``.
+
+    At every point the shine is drawn out along the nearest outline: along
+    a stroke, round a ring. ``shoulder`` is how far off an outline is
+    looked for, in units, and half the width of the widest stroke takes in
+    the whole of it; where none is so near, the shine runs across the
+    drawing from left to right. Where nothing is drawn it is not drawn out
+    at all. ``mode`` is what counts as drawn, as :func:`amount` reads it.
+    """
+    shoulder = _shoulder(shoulder)
+    drawn = amount(drawing, mode=mode)
+    return shader(BRUSHED, drawn.blurred(shoulder / 4) if shoulder > 0.0 else drawn, drawn, shoulder=shoulder)
 
 
 def relief(drawing: Texture | Drawing, *, depth: float | str = 4.0, shoulder: float | str = 4.0,
