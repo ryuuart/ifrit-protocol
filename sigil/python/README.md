@@ -5913,7 +5913,8 @@ def meter():
   gave it goes on, so that of a row whose item is gone hears nothing more, and what `listen` answers,
   a function of no arguments, stops it earlier. Each message is heard by `on_message` and then by those
   that listen, in the order they were given, before the next message is. One that begins to listen in
-  the middle of a frame hears from the next frame on.
+  the middle of a frame hears from the next frame on. `sketches/listeners_function.py` has three, one
+  of which leaves and comes back.
 - **A row on its way out hears nothing.** What arrives meanwhile at a feed of its own waits, and is
   heard if the row comes back. What it would have heard by `listen` was heard by the others, and is not
   made up for.
@@ -6035,8 +6036,12 @@ alone, so it gives nothing to `use_frame` and makes no things; what it needs of 
 sketch it is handed by something made for that, as a `queue.Queue` that a function of the frame puts into.
 An `async def` is run on such a thread, by `asyncio.run`.
 
-Over a save a source goes on as an address does, where it is given at the same place and nothing of
-it was edited, nor of what it reads. An edited one is started anew, and the one before stopped once the new version has
+What a source sends depends on when its thread runs, so a sketch that is to draw the same picture
+at every run tells it the time: a function of the frame puts `frame.time` into a queue and waits until the thread
+answers in another that it has sent what is due, and the next frame hears it. `sketches/departures_function.py` does so.
+
+Over a save a source goes on as an address does, where it is given at the same place, nothing of
+it was edited nor of what it reads, and the variables it holds are ones that the save hands on. Another is started anew, and the one before stopped once the new version has
 drawn, so for a frame both run. A queue the two take from is the same one: stop each by an `Event` of its own, as
 above, and not by something put into the queue, which the other may take.
 

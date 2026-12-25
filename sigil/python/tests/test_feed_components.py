@@ -2,6 +2,7 @@
 
 import gc
 import json
+import re
 import threading
 import tracemalloc
 import warnings
@@ -9,12 +10,14 @@ from collections import Counter
 
 import pytest
 
+import sigil
 from sigil import effect, on_cleanup, on_mount, use_frame
 from sigil.elements import box, column, text
 from sigil.feed import Feed, Message
 from sigil.signals import computed, each, error_boundary, signal, when
 from sigil.testing import mount
 
+from conftest import SKETCHES
 from test_feed import LOOPBACK, nothing_is_left_running, send, threads, until  # noqa: F401
 
 SMALL = {"size": (200, 100), "fps": 10, "target": "cpu"}
@@ -578,3 +581,31 @@ def test_ten_thousand_frames_that_each_hear_a_message_grow_nothing():
         tracemalloc.stop()
         assert counted() == before and grown < 50_000
         assert len(opened[0]._line.arrived) == 0 and len(opened[0].read()) == 8 and len(opened[0]._heard.listeners) == 2
+
+
+# -- the sketches ----------------------------------------------------------------------------
+
+
+@pytest.mark.filterwarnings("ignore:a message from source could not be read")
+def test_the_board_of_departures_is_the_same_at_every_run_and_misses_the_one_that_is_cut_short():
+    pictures = []
+    for _ in range(2):
+        with mount(sigil.load(SKETCHES / "departures_function.py"), pixel_ratio=0.5, target="cpu") as page:
+            page.advance(75)
+            assert page.find("One could not be read") and page.find("NA 327")
+            page.advance(65)
+            assert page.find("5 heard, 1 missed") and len(page.find_all(re.compile("^Gate"))) == 5
+            pictures.append(page.image().rgba8())
+            page.advance(20)
+            # The oldest made room for the newest.
+            assert page.find("6 heard, 1 missed") and not page.find_all("NA 838")
+    assert pictures[0] == pictures[1]
+
+
+def test_the_listener_that_left_counts_from_none_as_it_is_back_and_the_others_heard_every_message():
+    with mount(sigil.load(SKETCHES / "listeners_function.py"), pixel_ratio=0.5, target="cpu") as page:
+        page.advance(180)
+        # What a frame sends is heard in the next, and the first is drawn as the page is mounted.
+        assert page.find("Listening: 2") and not page.find_all("Highest") and len(page.find_all("180 heard")) == 2
+        page.advance(120)
+        assert page.find("Listening: 3") and page.find("60 heard") and len(page.find_all("300 heard")) == 2
