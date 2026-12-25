@@ -24,7 +24,7 @@ from bisect import bisect_right
 from itertools import groupby
 
 from sigil import glyphs, kit, scales, sketch
-from sigil.elements import Tree, rule, text
+from sigil.elements import Tree, text
 from sigil.plot import dots, label, line, rules
 from sigil.text import layout
 
@@ -37,11 +37,6 @@ TYPE = {"font_family": "'Iowan Old Style', Georgia, 'Times New Roman', serif", "
 SWELL = (*range(NARROW, WIDE + 1), *range(WIDE, NARROW - 1, -1))
 INK, RED, GREY, SOFT, HAIR = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "sky", "rule"))
 COST = {"weighed": INK, "reused": RED, "degraded": SOFT}
-
-STYLESHEET = [
-    kit.STYLESHEET,
-    rule(".ways", grid_auto_flow="row", grid_template_columns="repeat(5, minmax(0px, 1fr))", row_gap=16),
-]
 
 # Where each word starts and ends when the passage is one long line.
 WORDS = [(word[0].x, word[-1].x + word[-1].advance)
@@ -201,7 +196,7 @@ class LiveSettling:
             if index == 1:
                 reused, whole = costs.count("reused"), len(costs)
         shown = ways()
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
+        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
         self.tree.render(kit.stage(
             kit.columns(
                 kit.section("One swell, four runs", swell(), *strips,
@@ -217,7 +212,7 @@ class LiveSettling:
                         note="Grey is the room a line leaves in its measure, black where it ends on another word than when the whole is weighed.",
                         code="setting, costs = sweep(…)"),
             kit.columns(
-                kit.section(f"{len(shown)} ways to break in {WIDE - NARROW + 1} measures", kit.comparison([way(*each) for each in shown], classes="ways"),
+                kit.section(f"{len(shown)} ways to break in {WIDE - NARROW + 1} measures", kit.comparison((way(*each) for each in shown), columns=5, row_gap=16),
                             note="A block is a word, the upright the least of its measures.", code='text_wrap="pretty"'),
                 kit.section("What a frame has to weigh", load([measures[0] for _, measures in shown[1:]]),
                             note="On a scale by tens, with an upright where the breaks change."),
