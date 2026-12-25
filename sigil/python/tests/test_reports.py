@@ -426,6 +426,43 @@ def test_of_many_rows_that_fail_in_one_frame_the_first_are_told_with_their_lines
         assert told.text.count("  File ") == 2 * first
 
 
+@pytest.mark.parametrize("later", [False, True])
+@pytest.mark.parametrize("body, said", [
+    ("return box(widht=10)  #1", "TypeError: 'widht' is not something a box declares"),
+    ("yield box(width=10)", "whose code runs only as that is gone through"),
+])
+def test_one_mistake_in_the_component_of_a_list_is_told_once_with_the_rows_it_is_of(tmp_path, later, body, said):
+    told = Told(tmp_path, f"""
+        def star(number):
+            {body}
+
+        @sketch
+        def page():
+            numbers = signal({[] if later else "range(100)"})
+
+            @use_frame
+            def change(frame):
+                numbers.set(range(100))
+
+            return box(each(numbers, star))  #2
+    """)
+    assert told.text.count(said) == 1 and told.text.count("by the component of row 0 of each(") == 1, told.text
+    assert told.text.endswith("\nand the same of 99 others: row 1, row 2, row 3, row 4 and 95 more"), told.text
+    assert told.text.count("  File ") == 2 and told.line(2, "page") in told.text
+
+
+def test_a_mistake_of_a_fallback_and_of_a_condition_is_told_beside_another_by_what_each_is(tmp_path):
+    told = Told(tmp_path, """
+        def star(*given):
+            return box(widht=10)  #1
+
+        @sketch
+        def page():
+            return row(each(["a"], star), each([], star, fallback=star), when(signal(True), star))
+    """)
+    assert told.text.endswith("\nand the same of 2 others: the fallback of each, the row of when"), told.text
+
+
 def test_the_warning_of_a_still_without_a_row_is_at_the_line_that_raised_and_says_that_of_the_list_too(tmp_path):
     path = tmp_path / "page.py"
     path.write_text(HEAD + textwrap.dedent("""

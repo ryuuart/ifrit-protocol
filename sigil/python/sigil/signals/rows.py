@@ -32,7 +32,7 @@ from functools import partial
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
-from sigil._reports import Raised, Site, begins, beside, blame, is_blamed, lines, raised_at, unraised, worded
+from sigil._reports import Raised, Site, begins, beside, blame, is_blamed, lines, of_one, raised_at, unraised, worded
 from . import owner as owners
 from .pairing import paired
 from .values import Computed, Readable, Signal, Watcher, _again, _brief, _same
@@ -92,11 +92,21 @@ class Made(NamedTuple):
         """What it has in common with the one it stands for when both are made anew: equal for the two."""
         return self.function, self.row, self.fallback, self.number
 
+    @property
+    def called(self) -> str:
+        """What the function is called or, where it is of a row, that beside others of one mistake."""
+        if self._is_of_an_item:
+            return f"row {_brief.repr(self.row[0])}"
+        return self.function if self.row is None else f"the {'fallback' if self.fallback else 'row'} of {self.function}"
+
+    @property
+    def _is_of_an_item(self) -> bool:
+        return self.function == "each" and self.row is not None and not self.fallback
+
     def __repr__(self) -> str:
         # The key comes first, since a long text is cut short in its middle.
-        row = ("" if self.row is None else "the fallback of " if self.fallback
-               else f"row {_brief.repr(self.row[0])} of " if self.function == "each" else "the row of ")
-        return f"{row}{self.function}({_brief.repr(self.given)}, {called(self.component)})"
+        function = f"{self.called} of each" if self._is_of_an_item else self.called
+        return f"{function}({_brief.repr(self.given)}, {called(self.component)})"
 
 
 def called(component: object) -> str:
@@ -150,7 +160,7 @@ class Row:
             if self.owner.work.begin is not None:
                 self.owner.work.begin(self)
         except BaseException as error:
-            error.add_note(f"{said} by the component of {made!r}, which is given here:\n{lines(rows.called)}")
+            of_one(error, made.called, f"{said} by the component of {made!r}, which is given here:\n{lines(rows.called)}")
             for problem in self.owner.ended():
                 error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
             raise

@@ -810,8 +810,9 @@ made here:
   with the line of the rule, as its stylesheet comes into force, though no element matches it
   yet. An element that is matched and does not take it is what raises.
 - One mistake that many things show, as a signal of a wrong value that each of a
-  hundred boxes follows, is told once, with how many others it is of. Of many that say
-  different things, as of a hundred rows that fail each by its name, the first five are
+  hundred boxes follows, or a misspelt word in the component of a hundred rows, is told
+  once, with how many others it is of and the first few of these rows by their items.
+  Of many that say different things, as of a hundred rows that fail each by its name, the first five are
   told and the others counted.
 - A sketch that returns no element, as where its `return` was forgotten, names the line
   its function begins on, and a thing made at the top of the file that of its call.

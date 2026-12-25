@@ -26,7 +26,7 @@ from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
 __all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
-           "line_of", "lines", "names_a_line", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
+           "line_of", "lines", "names_a_line", "of_one", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
            "unfollowed", "unraised", "warn", "worded", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
@@ -55,6 +55,8 @@ Raised = TypeVar("Raised", bound=BaseException)
 _DECORATED = 40
 # What an error holds the words under that it is about.
 _ABOUT = "_sigil_about"
+# Which notes of an error only say which of many it is of, each with what that is called.
+_OF_ONE = "_sigil_of_one"
 # How a note of these begins its lines, and one of another error that was raised along with the one it is on.
 _FILE = ':\n  File "'
 _BESIDE = "and "
@@ -65,7 +67,7 @@ _MENDED = "did you mean '"
 _GUESSED = re.compile(r"\. Did you mean: '[^'\n]*'\?(?=\n?$)")
 # Where a value lies, as Python shows one that says nothing else of itself: another each time it is made anew.
 _ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
-# How many that say something else are said beside an error.
+# How many that say something else are said beside an error, and how many of those that say the same are named.
 _SHOWN = 4
 
 # The code that took the place of one that a site may still hold, as a save gives it to what is running. What ran does
@@ -184,7 +186,11 @@ def warn(said: str | Warning, site: Site, what: str | None = None, place: traceb
 
 def worded(error: BaseException) -> str:
     """What an error says, without what is another each time though the mistake is the same."""
-    return _ADDRESS.sub("", str(error))
+    return _without_places(str(error))
+
+
+def _without_places(said: str) -> str:
+    return _ADDRESS.sub("", said)
 
 
 def is_blamed(error: BaseException) -> bool:
@@ -196,6 +202,16 @@ def blame(error: Raised, what: str, site: Site) -> Raised:
     """Has an error say ``what`` is on the lines of a site, once: the nearest to the mistake says it first."""
     if site and not is_blamed(error):
         error.add_note(f"{what}:\n{lines(site)}")
+    return error
+
+
+def of_one(error: Raised, called: str, note: str) -> Raised:
+    """Has an error say in a note which of many that are made alike it is of, which is ``called`` so for short.
+
+    Two that differ in that alone are one mistake, which :func:`beside` says once.
+    """
+    error.add_note(note)
+    error.__dict__[_OF_ONE] = {**error.__dict__.get(_OF_ONE, {}), note: called}
     return error
 
 
@@ -252,19 +268,19 @@ def beside(error: Raised, others: Iterable[BaseException]) -> Raised:
 
     One signal may be followed by every thing of a page, so those that say
     the same are said once with how many there are, and of many that differ
-    only the first few.
+    only the first few. The rows of a list, whose component does the same for
+    each, say the same though each says which it is.
     """
-    alike: dict[tuple[str, ...], int] = {}
+    alike: dict[tuple[str, ...], list[BaseException]] = {}
     for each in (error, *(other for other in others if other is not error)):
-        said = _said(each)
-        alike[said] = alike.get(said, 0) + 1
-    first, *rest = alike.items()
-    for said, times in (first, *rest[:_SHOWN]):
-        if said is not first[0]:
-            error.add_note(_BESIDE + "\n".join(said))
-        if times > 1:
-            error.add_note(f"{_BESIDE}the same of {times - 1} other{'s' if times > 2 else ''}")
-    left = sum(times for _, times in rest[_SHOWN:])
+        alike.setdefault(_mistake(each), []).append(each)
+    several = [*alike.values()]
+    for same in several[:1 + _SHOWN]:
+        if same[0] is not error:
+            error.add_note(_BESIDE + "\n".join(_said(same[0])))
+        if len(same) > 1:
+            error.add_note(f"{_BESIDE}the same of {_others(same)}")
+    left = sum(map(len, several[1 + _SHOWN:]))
     if left:
         error.add_note(f"{_BESIDE}{left} other mistake{'s' if left > 1 else ''}")
     return error
@@ -275,6 +291,22 @@ def _said(error: BaseException) -> tuple[str, ...]:
     site, _ = _raised_on(error)
     raised = (_RAISED + lines(site),) if site else ()
     return f"{type(error).__name__}: {error}", *raised, *getattr(error, "__notes__", ())
+
+
+def _mistake(error: BaseException) -> tuple[str, ...]:
+    """What two errors have in common that are of one mistake: what :func:`_said` says, but for which of many each is of."""
+    said, *noted = _said(error)
+    of_one = error.__dict__.get(_OF_ONE, {})
+    return _without_places(said), *(_without_places(note) for note in noted if note not in of_one)
+
+
+def _others(same: list[BaseException]) -> str:
+    """How many there are of one mistake but for the first, with the first few by name where they have one."""
+    first, *others = [[*error.__dict__.get(_OF_ONE, {}).values()] for error in same]
+    named = [*dict.fromkeys(called for names in others for called in names if called not in first)][:_SHOWN]
+    left = len(others) - len(named)
+    return (f"{len(others)} other{'s' if len(others) > 1 else ''}" + (f": {', '.join(named)}" if named else "")
+            + (f" and {left} more" if named and left else ""))
 
 
 def unraised(error: BaseException, kept: Raised) -> Raised:
