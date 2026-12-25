@@ -104,7 +104,8 @@ def way(time, given_at):
         pen.no_stroke()
         for left in range(int(field.left), int(field.right)):
             second = field.x.invert(left)
-            color, top = color_after(second - given_at), field.y(share_after(second - given_at))
+            # They begin under the line, which is drawn before them.
+            color, top = color_after(second - given_at), field.y(share_after(second - given_at)) + 1
             pen.fill(color if second <= time else mix(color, PAPER, 0.78, "srgb"))
             pen.rect(left, top, 1, field.bottom - top)
 

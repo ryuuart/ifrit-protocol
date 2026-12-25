@@ -225,7 +225,8 @@ def light():
         line(lambda past: falling(past, *WHITENS), stroke=WHITE_HOT, stroke_width=1, stroke_dasharray=(3, 2)),
         line([(0, WHITENS[0]), (0.07, WHITENS[0])], stroke=kit.DARK.ash, stroke_width=1),
         label("white hot", 0.08, WHITENS[0], text_align="left", color=WHITE_HOT),
-        x=(-0.4, 0.4), y=(0, 1.3), y_ticks=(), names_at={"settled": 0.3, "ember": -0.15}, flex_grow=1)
+        x=(-0.4, 0.4), y=(0, 1.3), y_ticks=(), names_at={"settled": 0.3, "ember": -0.15}, flex_grow=1,
+        x_ticks={-0.4: "−0.4", -0.2: "−0.2", 0: "0", 0.2: "+0.2", 0.4: "+0.4"})
 
 
 @sketch(size=(1200, 1512), capture_at=2.4, duration=LOOP)

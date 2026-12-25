@@ -225,7 +225,7 @@ PARTS = [
          ("Soft", BROAD_SURFACE["Soft"], "A soft spill; the letters stay readable."),
          ("Deep", BROAD_SURFACE["Deep"], "A dilated body of light, a deep, long tail."),
      ], lambda: chart({name: gate(**BROAD_SURFACE[name]) for name in ("Deep", "Soft")}, 1, "What is bright",
-                      "What share of a brightness is taken for light.", x_ticks=(0, 0.3, 0.7, 1), names_at={"Deep": 0.4, "Soft": 0.45})),
+                      "What share of a brightness is taken for light.", x_ticks=(0, 0.3, 0.7, 1), names_at={"Deep": 0.4, "Soft": 0.447})),
     ("The two halos apart", "Each is shown with the other's strength at zero: strength weights the near one, and tail the "
      "broad one, whose sigma is spread times as wide.", fine_type, [
          ("Both halos", HALOS["Both halos"], "The near halo inside the broad one."),
