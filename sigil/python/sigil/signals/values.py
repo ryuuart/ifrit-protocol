@@ -139,6 +139,12 @@ def _refuse() -> NoReturn:
     )
 
 
+def _refuse_in_a_telling() -> None:
+    """Refuses, as a read does, what asks for values while watchers are being told of a write."""
+    if _reads is _REFUSAL:
+        _refuse()
+
+
 class _Refusal(dict[_Source, int]):
     """Stands where reads are noted while watchers are told, and refuses them."""
 
