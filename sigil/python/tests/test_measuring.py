@@ -9,8 +9,9 @@ import pytest
 
 from sigil import Path, Session, paths, sketch, use_frame
 from sigil.arrange import Rectangle
-from sigil.elements import Place, Stylesheet, Tree, box, image, measuring, rule, text
+from sigil.elements import Element, Kind, Place, Stylesheet, Tree, box, image, measuring, rule, text
 from sigil.signals import computed, each, signal, when
+from sigil.testing import mount
 
 SIZE = (200, 120)
 
@@ -110,9 +111,70 @@ def test_the_shape_lies_on_the_pixels_that_are_painted():
     assert (painted == 255).sum() > 1000
 
 
-def test_the_bounds_stay_the_box_of_the_layout():
-    _, (turned,) = standing(lambda: at(50, 50, 40, 20, rotate="90deg", translate_x=9))
-    assert turned.bounds == (50, 50, 40, 20) and turned.shape.bounds() == near(69, 40, 20, 40)
+def test_the_bounds_are_the_upright_box_round_the_box_as_it_is_painted():
+    _, (turned, moved, past, cut) = standing(
+        lambda: at(50, 50, 40, 20, rotate="90deg", translate_x=9),
+        lambda: at(8, 4, 20.0, 10.0, translate_x=0.1, translate_y=0.2),
+        lambda: at(80, 0, border_shape=lambda width, height: Path.rect(0, 0, 2 * width, height)),
+        lambda: at(100, 0, 40, 40, rotate="45deg", border_radius=20))
+    assert isinstance(turned.bounds, Rectangle) and turned.bounds == near(69, 40, 20, 40)
+    # One that is only moved is exactly as large as the layout made it.
+    assert moved.bounds == (8.1, 4.2, 20, 10)
+    # It is the box, whatever outline stands in it or runs past it.
+    assert past.bounds == (80, 0, 20, 20) and past.shape.bounds() == near(80, 0, 40, 20)
+    assert cut.bounds.width == pytest.approx(40 * 2 ** 0.5) and cut.shape.bounds()[2] == pytest.approx(40, abs=0.1)
+
+
+def test_the_bounds_lie_round_the_pixels_that_are_painted_with_every_transform_round_it():
+    piece = []
+
+    def holder():
+        piece.append(at(12, 14, 50, 30, rotate="25deg", skew_x="10deg", background="#ffffff"))
+        return box(piece[0], position="absolute", left=60, top=20, width=90, height=70, rotate="-40deg", scale=1.2)
+
+    session, _ = standing(holder, background="#000000")
+    painted = numpy.frombuffer(session.frame(0.1).render("cpu").rgba8(), numpy.uint8).reshape(120, 200, 4)[..., 0]
+    down, across = numpy.nonzero(painted)
+    left, top, width, height = piece[0].bounds
+    assert (left, top) == pytest.approx((across.min(), down.min()), abs=1)
+    assert (left + width, top + height) == pytest.approx((across.max() + 1, down.max() + 1), abs=1)
+    assert session.context.tree.bounds("piece") is None
+    piece[0].left += 3
+    assert piece[0].bounds == piece[0].shape.bounds() != near(left, top, width, height)
+
+
+class Slab(Kind):
+    """An element that paints its box by the size it is asked for."""
+
+    name = "slab"
+
+    def check_content(self, content):
+        pass
+
+    def paint(self, graphics, placed):
+        graphics.no_stroke()
+        graphics.fill("#ff0000")
+        graphics.rect(0, 0, placed.place.width, placed.place.height)
+
+
+def test_a_kind_painted_in_a_holder_that_is_turned_later_equals_one_made_turned():
+    def page(turned):
+        def body():
+            slab = Element(Slab(), content=1, width=80, height=20, position="absolute", left=40, top=40)
+            holder = box(slab, width=120, height=120, rotate=0 if turned == "later" else 0.7)
+
+            @use_frame
+            def turn(frame):
+                if frame.time > 0:
+                    holder.rotate = 0.7
+            return box(holder, background="#000000")
+
+        with mount(body, size=(120, 120), target="cpu") as page:
+            page.advance()
+            slab = page.find(selector="slab")
+            return bytes(page.image().rgba8()), slab.bounds, slab.place
+
+    assert page("later") == page("as it is made")
 
 
 # -- the place, and points in and out of it ----------------------------------------------
@@ -386,7 +448,7 @@ def test_what_is_in_a_thing_on_its_way_out_is_asked_too_and_only_what_is_at_a_po
     x, y = mark.to_global(3, 4)
 
     def answers():
-        return (mark.shape, mark.place, mark.parent, mark.to_local(x, y), mark.contains_point(x, y), mark.intersects(panel),
+        return (mark.shape, mark.bounds, mark.place, mark.parent, mark.to_local(x, y), mark.contains_point(x, y), mark.intersects(panel),
                 panel.shape, panel.parent, root.parent)
 
     before = answers()
@@ -394,10 +456,8 @@ def test_what_is_in_a_thing_on_its_way_out_is_asked_too_and_only_what_is_at_a_po
     there.set(False)
     session.frame(0.1)
     session.frame(0.5)
-    assert answers() == before and before[2] is panel and before[3] == near(3, 4) and before[7] is root
+    assert answers() == before and before[1].width == pytest.approx(20) and before[3] is panel and before[4] == near(3, 4) and before[8] is root
     assert root.elements_from_point(x, y) == [root] and mark.elements_from_point(x, y) == panel.elements_from_point(x, y) == []
-    with pytest.raises(ValueError, match="'bounds' is asked of"):
-        mark.bounds
     session.frame(2.0)
     assert (mark.parent, panel.parent, mark.contains_point(x, y), panel.intersects(root)) == (None, None, False, False)
 
@@ -456,7 +516,7 @@ def test_a_thing_that_is_not_displayed_has_nothing_in_its_shape_nor_has_what_it_
 
     _, (page, ball) = standing(hidden, lambda: at(0, 0))
     for thing in (page, inner[0]):
-        assert thing.shape == Path() and thing.place[:4] == (0, 0, 0, 0)
+        assert thing.shape == Path() and thing.place[:4] == thing.bounds == (0, 0, 0, 0)
         assert not thing.contains_point(0, 0) and not thing.intersects(ball) and not ball.intersects(thing)
         assert thing.elements_from_point(0, 0) == []
     assert inner[0].parent is page

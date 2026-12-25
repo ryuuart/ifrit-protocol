@@ -30,6 +30,7 @@ from .span import _UNORDERED, Span, _unordered, flat
 
 if TYPE_CHECKING:
     from sigil._native import Path
+    from sigil.arrange import Rectangle
     from .placed import Place
 
 __all__ = ["Element"]
@@ -130,7 +131,7 @@ class Element(Attributes):
         stylesheet: Attribute[Any, Styles]
         content: Attribute[Any, Any]
         @property
-        def bounds(self) -> tuple[float, float, float, float]: ...
+        def bounds(self) -> Rectangle: ...
         @property
         def shape(self) -> Path: ...
         @property

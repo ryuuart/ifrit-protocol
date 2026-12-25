@@ -111,7 +111,7 @@ def moving() -> Element:
         dot.translate_x = 5 * frame.time
         dot.width = level
         dot.repaint()
-        assert_type(dot.bounds, tuple[float, float, float, float])
+        assert_type(dot.bounds, Rectangle)
         assert_type(dot.shape, Path)
         assert_type(dot.place.width, float)
         assert_type(dot.place.inner, Rectangle)

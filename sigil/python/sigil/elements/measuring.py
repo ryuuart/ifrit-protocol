@@ -22,7 +22,7 @@ from . import paint as painting
 from . import transform as transforming
 from .placed import Placed
 
-__all__ = ["contains", "flattened", "from_point", "shape", "standing", "touch"]
+__all__ = ["bounds", "contains", "flattened", "from_point", "shape", "standing", "touch"]
 
 
 def standing(placed: Placed) -> Transform:
@@ -38,6 +38,13 @@ def shape(placed: Placed) -> _native.Path:
     if not _displayed(placed):
         return _native.Path()
     return outlines.of(placed).transformed(standing(placed).coefficients)
+
+
+def bounds(placed: Placed) -> Rectangle:
+    """The upright rectangle of the page round an element's border box as it is painted, or one of no size where it is not displayed."""
+    if not _displayed(placed):
+        return Rectangle(0.0, 0.0, 0.0, 0.0)
+    return _round(standing(placed), placed._place.width, placed._place.height)
 
 
 def contains(placed: Placed, x: float, y: float) -> bool:
@@ -147,7 +154,15 @@ def _box(placed: Placed) -> Rectangle:
     if declared is not None and not isinstance(declared, _native.Path):
         # A function may answer a path that runs past the box.
         return Rectangle(*shape(placed).bounds())
-    whole = standing(placed)
+    return _round(standing(placed), width, height)
+
+
+def _round(whole: Transform, width: float, height: float) -> Rectangle:
+    """The upright rectangle round a box of a size, from its own corner, once it is moved."""
+    *turned, left, top = whole.coefficients
+    if turned == [1.0, 0.0, 0.0, 1.0]:
+        # Only moved, it is exactly as large as it was.
+        return Rectangle(left, top, width, height)
     across, down = zip(*(whole.apply(*corner) for corner in ((0.0, 0.0), (width, 0.0), (width, height), (0.0, height))))
     left, top = min(across), min(down)
     return Rectangle(left, top, max(across) - left, max(down) - top)

@@ -30,11 +30,12 @@ from typing import Iterable, Iterator
 from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
+from sigil.arrange import Rectangle
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
 from sigil.signals import Watcher, signal
-from . import clean, decorating
+from . import clean, decorating, measuring
 from . import outline as outlines
 from . import paint as painting
 from . import slots
@@ -1825,10 +1826,18 @@ class Tree:
             self._catch_up_children()
         return self._keyed.find(key, lambda: self._walk(self._root))
 
-    def bounds(self, key) -> tuple[float, float, float, float] | None:
-        """``(x, y, width, height)`` of the element with a key."""
+    def bounds(self, key) -> Rectangle | None:
+        """Where the element with a key is seen: the upright rectangle of the surface round its box, border included.
+
+        Every transform of it and of what it is in is in that. Where the
+        layout put it is the ``place`` and the ``origin`` of what :meth:`find`
+        answers.
+        """
         placed = self.find(key)
-        return None if placed is None else (*placed.origin, *placed.place[2:4])
+        if placed is None:
+            return None
+        self.lay_out()
+        return measuring.bounds(placed)
 
     def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
         """``(width, height)`` of the box an element would have on this surface, before it is described there.

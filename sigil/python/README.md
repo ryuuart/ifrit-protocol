@@ -178,11 +178,9 @@ def orbit():
   was: `dot.opacity` is 1. Of a word of the type that Sigil has otherwise than CSS
   where nobody stated it, it is what Sigil has: `reading.white_space` is
   `"pre-wrap"`. It is never what a rule states, what is handed
-  down or what a transition is on its way through. Where the layout put the
-  thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
-  all that was assigned before; a thing that stands nowhere or is on its way out
-  has none, and in the body none stands yet. It is the layout's box and holds no transform:
-  `dot.shape` and `dot.place`, below, are the words to use. A few are read as
+  down or what a transition is on its way through. Where the thing is seen is
+  `dot.bounds`, and what else is worked out of it is told of below, under *Where a
+  thing is*. A few are read as
   what their text says and not as the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
   `border`, `outline` and one side's border as `(width, style, colour)`,
   `transition` with every part spelled out, and `text_decoration`, `text_emphasis`
@@ -302,11 +300,15 @@ def meeting():
     return page
 ```
 
+- **`thing.bounds`** is where it is seen on the page: the upright rectangle round
+  its box, border included, with every transform of it and of what it is in. It is
+  a `sigil.arrange.Rectangle`, with `x`, `y`, `width`, `height` and `center`, and
+  whatever takes one takes it, such as `route.wire(one.bounds, other.bounds)`. Of
+  a thing that is turned it is larger than the thing.
 - **`thing.shape`** is its outline as it is seen on the page, a `sigil.Path`:
   the box with its corners rounded, or its `border_shape`, moved by its
   transforms and by those of everything it is in. What a path answers it
-  answers: `shape.bounds()` is the upright box round it,
-  `shape.nearest(x, y)` the place on it nearest a point, and
+  answers: `shape.nearest(x, y)` is the place on it nearest a point, and
   `paths.intersect(one.shape, other.shape)` what two have in common.
 - **`thing.intersects(other)`** says whether the shapes of two things overlap.
   Two that only share a side do not, and an overlap too narrow to tell from that,
@@ -350,13 +352,14 @@ out.
 in the body does and one that a condition left out, one that is not displayed
 and one that a scale of 0 flattens contain no point and intersect nothing, so a
 loop asks them like any other; `parent` is `None` where a thing stands nowhere.
-Its `shape`, `place`, `to_local` and `to_global` are refused there, with where to
-ask. The `shape` of one that is not displayed is a path with nothing in it, and
-that of a flattened one covers nothing; `to_local` of a flattened one is refused,
+Its `bounds`, `shape`, `place`, `to_local` and `to_global` are refused there, with
+where to ask. The `shape` of one that is not displayed is a path with nothing in
+it and its `bounds` have no size, and the `shape` of a flattened one covers
+nothing; `to_local` of a flattened one is refused,
 since no one point of it is there.
 
 **A thing on its way out is still seen, and answers until it has gone.** While its
-`ending_style` goes on, `shape`, `place`, `to_local`, `to_global`, `parent`,
+`ending_style` goes on, `bounds`, `shape`, `place`, `to_local`, `to_global`, `parent`,
 `contains_point` and `intersects` are of what the picture shows of it, and so they
 are of all it holds. Only `elements_from_point` passes it over, asked of it or of
 what holds it, so nothing that fades is what the pointer is over. What is assigned
@@ -364,9 +367,10 @@ to it meanwhile shows nothing and is in no answer. Once it has gone it stands
 nowhere, so a function that reads the `shape` of pieces that may go asks first
 whether `piece.parent` is there.
 
-`elements_from_point` is named after the DOM's `elementsFromPoint`, and `parent`
-after its `parentElement`. The rest goes beyond CSS and the DOM, whose
-`getBoundingClientRect` knows a turned element only by the upright box round it: a
+`elements_from_point` is named after the DOM's `elementsFromPoint`, `parent` after
+its `parentElement`, and `bounds` answers what its `getBoundingClientRect` and
+Pixi's `getBounds` do. The rest goes beyond CSS and the DOM, which know a turned
+element only by that upright box: a
 shape on the page is what a sketch that moves things needs. Its words are of the
 family of three.js's, which React Three Fiber's sketches use: `contains_point` of
 `containsPoint`, `intersects` of `intersectsBox` and `intersectsSphere`, and
@@ -2549,7 +2553,8 @@ so a sketch can stand between any two:
   later description left out, or a render that raised let go, refuses
   its `place`, `origin`, `padding`, `border`, `inner`, `content`, `outline`,
   `transform`, `text`, a new `offset` and `set` with `ValueError`.
-  `tree.bounds(key)` is the rectangle alone, and
+  `tree.bounds(key)` is where one is seen, the upright `Rectangle` of the surface
+  round its box with every transform in it, and
   `tree.hit_test(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box
   cuts it off.

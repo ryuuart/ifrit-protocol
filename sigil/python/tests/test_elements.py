@@ -277,8 +277,8 @@ def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
     tree.find("b").offset = (0, 10)
     moved = tree.paint()
     assert moved != still and seen == [(20, 0, 20, 20)] * 2
-    # Layout did not move: the offset is paint's alone, and it is hit where it is painted.
-    assert tree.bounds("b") == (20, 0, 20, 20)
+    # Layout did not move: the offset is paint's alone, and it is seen and hit where it is painted.
+    assert boxed(tree.find("b")) == (20, 0, 20, 20) and tree.bounds("b") == (20, 10, 20, 20)
     assert tree.hit_test(25, 25) is tree.find("b") and tree.hit_test(25, 5) is None
     assert tree.hit_test(5, 5) is tree.find("a") and tree.hit_test(90, 5) is None
 
@@ -295,7 +295,10 @@ def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
                     align_items="start")
     tree.render(described)
     # Layout never hears of a transform: the boxes stand as if none were stated.
-    assert [tree.bounds(key) for key in "abc"] == [(0, 0, 20, 10), (20, 0, 20, 10), (40, 0, 20, 10)]
+    assert [boxed(tree.find(key)) for key in "abc"] == [(0, 0, 20, 10), (20, 0, 20, 10), (40, 0, 20, 10)]
+    # The tree says where each is seen.
+    assert [tree.bounds(key) for key in "abc"] == [
+        pytest.approx((5, -5, 10, 20)), (30, 30, 20, 10), (40, 0, 40, 10)]
 
     expected = Graphics(100, 60)
     expected.no_stroke()
@@ -1326,7 +1329,7 @@ def test_every_declaration_that_takes_a_length_takes_them():
 def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_and_stops_and_nowhere_else():
     tree = Tree(200, 100)
     tree.render(box(key="a", width="50%", height=10, translate_x="50%", transform_origin=("0%", "100%")))
-    assert tree.bounds("a") == (0, 0, 100, 10) and tree.find("a").transform == Transform.translate(50, 0)
+    assert boxed(tree.find("a")) == (0, 0, 100, 10) and tree.find("a").transform == Transform.translate(50, 0)
     laid = radial_gradient(("#000000", "20%"), "#ffffff", at=("25%", "75%"))
     assert (laid.stops[0][1], laid.at) == (0.2, ((0.25, True), (0.75, True)))
 

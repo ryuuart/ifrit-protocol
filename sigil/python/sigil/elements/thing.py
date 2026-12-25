@@ -26,6 +26,7 @@ from sigil import color as colors
 from sigil import io
 from sigil import text as typesetting
 from sigil._checked import numbers
+from sigil.arrange import Rectangle
 from sigil.signals import owner as owners
 from . import border, covering, element as elements, flowing, following, measuring, shorthand, style, stylesheet, transition, variable
 from .clean import same
@@ -45,7 +46,7 @@ _READ = frozenset({"kind", "children", "key", "options", "painters"})
 # What is assigned that is no declaration.
 _GIVEN = frozenset({"classes", "stylesheet", "content"})
 # What a thing answers and does not take.
-_ANSWERED = {"bounds": "it is where the layout put it: assign what the layout reads, such as width and left",
+_ANSWERED = {"bounds": "it is where it is seen, to be read: assign what moves it, such as width, left and translate_x",
              "place": "it is where the layout put it: assign what the layout reads, such as width and left",
              "shape": "it is the outline it is seen with, to be read: what gives it another is border_shape",
              "parent": "it is what holds it, to be read: a thing stands where the body put it",
@@ -75,7 +76,7 @@ class Thing(Element):
     was: an opacity nobody wrote is 1. It never gives what a rule states,
     what is handed down, what a transition is on its way through or what the
     layout made of it. Where the thing is, and what it touches, it is asked
-    by :attr:`shape`, :attr:`place` and what is beside them.
+    by :attr:`bounds`, :attr:`shape`, :attr:`place` and what is beside them.
     ``None`` takes a declaration back. A few are read as what the text of
     them says: ``classes`` as a frozenset of names, ``stylesheet`` as a
     :class:`~sigil.elements.Stylesheet`, ``border``, ``outline`` and one
@@ -163,18 +164,19 @@ class Thing(Element):
     # -- where it is ------------------------------------------------------------
 
     @property
-    def bounds(self) -> tuple[float, float, float, float]:
-        """``(x, y, width, height)`` of the thing on the frame, border included, where the layout puts it now.
+    def bounds(self) -> Rectangle:
+        """Where the thing is seen on the page: the upright :class:`~sigil.arrange.Rectangle` round its box, border included.
 
-        What was assigned before is in it, and a transform moves it no more
-        than it moves the layout: :attr:`shape` is where the thing is seen,
-        and :attr:`place` where it is in what holds it. A thing that stands
-        nowhere has none, and asking for them is refused: in the body nothing
-        stands yet, so it is a frame function that asks. One on its way out
-        has none either, while its :attr:`place` is answered.
+        Every transform of the thing and of what it is in is in it, so of one
+        that is turned it is larger than the box: :attr:`shape` is its
+        outline, and :attr:`place` its box as the layout put it, with no
+        transform. It holds every assignment and every signal set before that
+        line. One that is not displayed and one that a scale of 0 flattens
+        have a rectangle of no size, and one that stands nowhere is refused:
+        in the body nothing stands yet, so it is a frame function that asks.
+        One on its way out has those it is still seen with.
         """
-        placed = self._where("bounds", leaving=False)
-        return (*placed.origin, *placed.place[2:4])
+        return measuring.bounds(self._where("bounds"))
 
     @property
     def shape(self) -> _native.Path:
@@ -304,14 +306,9 @@ class Thing(Element):
         placed._tree.lay_out()
         return self._last if self._placed is None else self._placed
 
-    def _where(self, name: str, leaving: bool = True) -> Placed:
-        """Where it stands, for ``name`` to be worked out of it, or a refusal where that is nowhere.
-
-        With ``leaving`` false one on its way out is refused too.
-        """
+    def _where(self, name: str) -> Placed:
+        """Where it stands, for ``name`` to be worked out of it, or a refusal where that is nowhere."""
         placed = self._standing()
-        if not leaving:
-            placed = self._placed
         if placed is None:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
