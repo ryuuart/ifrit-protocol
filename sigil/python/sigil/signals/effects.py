@@ -250,10 +250,7 @@ def effect(source: Any, function: Any = None, /, *, defer: bool = False) -> Any:
     warned of once and go on in the next frame.
     """
     if not isinstance(source, Readable):
-        raise TypeError(f"effect() follows a signal or a computed, not {_brief.repr(source)}: " + (
-            "to have what a function answers followed wrap it, as in effect(computed(lambda: level() > 0.8), act)"
-            if callable(source) else "write effect(level, act) for a signal named level, and on_mount(act) for what is to be "
-            "done once"))
+        raise TypeError(f"effect() follows a signal or a computed, not {_brief.repr(source)}: {_followed_instead(source, function)}")
 
     def declare(function: Any) -> Any:
         owner = owners.running("effect()", "A sketch that is a class compares the value with that of before in update(self)")
@@ -262,6 +259,18 @@ def effect(source: Any, function: Any = None, /, *, defer: bool = False) -> Any:
         return function
 
     return declare if function is None else declare(function)
+
+
+def _followed_instead(source: Any, function: Any) -> str:
+    """What to write where what an effect was given to follow is nothing that can be."""
+    if isinstance(source, (tuple, list)) and source and all(isinstance(each, Readable) for each in source):
+        return "to follow several take one computed of them, as in effect(computed(lambda: (address(), port())), act)"
+    if callable(source):
+        wrapped = "to have what a function answers followed wrap it, as in effect(computed(lambda: level() > 0.8), act)"
+        return wrapped if function is not None else (
+            "what it reads is not followed by itself, so the signal comes first, as in @effect(level) over the function that acts "
+            f"or effect(level, act); {wrapped}")
+    return "write effect(level, act) for a signal named level, and on_mount(act) for what is to be done once"
 
 
 def on_mount(function: Mounted) -> Mounted:
@@ -299,5 +308,5 @@ def _checked(function: Any, called: str, given: str, most: int) -> int:
     taken = takes(function, most)
     if taken is None:
         raise TypeError(f"{getattr(function, '__name__', 'it')}() is given {given} by {called}, and asks for more: give what is "
-                        "missing where it is written, as in lambda now: act(now, name)")
+                        f"missing where it is written, as in {'lambda now: act(now, name)' if most else 'lambda: act(name)'}")
     return taken

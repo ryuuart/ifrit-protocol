@@ -526,12 +526,15 @@ def test_a_source_that_raises_is_told_once_and_acts_once_it_answers_again():
 
 @pytest.mark.parametrize("call, said", [
     (lambda: effect(3, print), "effect() follows a signal or a computed, not 3"),
-    (lambda: effect(lambda: 3, print), "effect(computed(lambda: level() > 0.8), act)"),
-    (lambda: effect(print), "effect(computed(lambda: level() > 0.8), act)"),
+    (lambda: effect(lambda: 3, print), ": to have what a function answers followed wrap it, as in effect(computed(lambda: level() > 0.8), act)"),
+    (lambda: effect(print), "so the signal comes first, as in @effect(level) over the function that acts or effect(level, act); to have"),
+    (lambda: effect((signal(1), signal(2)), print), "take one computed of them, as in effect(computed(lambda: (address(), port())), act)"),
+    (lambda: effect([signal(1)], print), "take one computed of them"),
+    (lambda: effect((), print), "write effect(level, act) for a signal named level"),
     (lambda: effect(signal(1), 3), "effect() takes a function that is given the new value and the one before, not 3"),
-    (lambda: effect(signal(1), lambda one, two, three: None), "and asks for more"),
+    (lambda: effect(signal(1), lambda one, two, three: None), "and asks for more: give what is missing where it is written, as in lambda now: act("),
     (lambda: on_mount(3), "on_mount() takes a function that is given nothing, not 3"),
-    (lambda: on_mount(lambda now: None), "is given nothing by on_mount(), and asks for more"),
+    (lambda: on_mount(lambda now: None), "by on_mount(), and asks for more: give what is missing where it is written, as in lambda: act(name)"),
     (lambda: on_mount(signal(1)), "on_mount() takes a function that is given nothing"),
 ])
 def test_what_is_no_source_or_no_function_is_refused_where_it_is_given(call, said):
