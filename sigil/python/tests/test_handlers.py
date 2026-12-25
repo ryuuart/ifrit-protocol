@@ -11,7 +11,7 @@ from sigil.elements import handlers, keywords
 from sigil.elements.handlers import NAMES
 from sigil.signals import computed, signal
 from sigil.testing import mount
-from sigil.world import camera, cuboid, directional_light, group, instances, scene, sphere
+from sigil.world import camera, cuboid, directional_light, group, instances, scene, sphere, torus
 
 
 def nothing():
@@ -206,7 +206,27 @@ def test_a_body_that_instances_draws_takes_its_handlers_there():
     body(tried)
 
 
+@pytest.mark.parametrize("make, wrong, meant", [
+    (lambda **said: cuboid(1, 1, 1, **said), "positon", "position"),
+    (lambda **said: sphere(1, **said), "scal", "scale"),
+    (lambda **said: torus(1, 0.2, **said), "visble", "visible"),
+    (sphere, "raduis", "radius"),
+    (group, "rotatoin", "rotation"),
+    (group, "pointer_event", "pointer_events"),
+    (lambda **said: instances(sphere(1), [(0, 0, 0)], **said), "colr", "color"),
+], ids=lambda given: given if isinstance(given, str) else "")
+def test_a_word_misspelt_in_the_call_of_a_body_is_refused_with_the_one_that_was_meant(make, wrong, meant):
+    def refused():
+        with pytest.raises(TypeError, match=rf"\(\) got an unexpected keyword argument '{wrong}'\. Did you mean '{meant}'\?$"):
+            make(**{wrong: 1})
+
+    refused()
+    body(refused)
+
+
 def test_a_shape_goes_on_refusing_a_word_that_is_none_of_its_own():
+    with pytest.raises(TypeError, match=r"sphere\(\) got an unexpected keyword argument 'said'$"):
+        sphere(1, said=3)
     with pytest.raises(TypeError, match=r"cuboid\(\) got an unexpected keyword argument 'wide'"):
         cuboid(1, 1, 1, wide=3)
     with pytest.raises(TypeError, match=r"group\(\) got an unexpected keyword argument 'wide'"):
