@@ -153,7 +153,7 @@ def large(high, scale, x, y):
              (stroke(ruled(tenth, 0), ruled(tenth, 6 if tenth % 50 else 13), width=0.75 if tenth % 50 else 1.5)
               for tenth in range(10, int(LENGTH), 10)),
              (label(f"{distance}", *ruled(distance, 26), font_size=12) for distance in range(50, int(LENGTH), 50) if distance != AT),
-             (numbered(number, *halved(corner)) for number, corner in enumerate(CORNERS, 1)),
+             (numbered(number, *halved(corner), offset=(0, -2)) for number, corner in enumerate(CORNERS, 1)),
              # The place, the way the outline runs there and the way aside.
              stroke((HERE.x, HERE.y), THERE, RED, 3), stroke((HERE.x, HERE.y), ahead[1], RED, 3), line(ahead, stroke=RED, stroke_width=3),
              dots([(HERE.x, HERE.y, 6), (*THERE, 4)], radius=lambda place: place[2], fill=RED),
