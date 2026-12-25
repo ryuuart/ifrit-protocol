@@ -371,29 +371,11 @@ class Stage:
     def catch_up(self) -> None:
         """Has what the scene and its groups hold be what they are given now, whether or not a picture is made.
 
-        What has left is let go of here, so a row that showed it ends in the frame it is gone from.
+        What has left is let go of here, so a row that showed it ends in the
+        frame it is gone from. The other scenes of the sketch are brought up
+        with it, since a thing may go from any of them to any other.
         """
-        if not self._lists or self._rests():
-            return
-        while self._lists:
-            told, self._lists = [*self._lists], {}
-            found: list[tuple[_Holder, dict[SceneThing, None]]] = []
-            # What goes from anywhere goes first, so that it may come anywhere else. The outermost are asked before
-            # those in them, since one in a group that goes is closed with it and is not to be asked or filled.
-            for holder in sorted(told, key=lambda holder: holder.depth):
-                if holder.closed:
-                    continue
-                try:
-                    things = holder.opened()
-                except Exception as problem:
-                    self._problems.append(problem)
-                    continue
-                for thing in [thing for thing in holder.things if thing not in things]:
-                    self._let_go(holder, thing)
-                found.append((holder, things))
-            for holder, things in found:
-                self._take(holder, things)
-        self._stand_aside()
+        _catch_up([self] if self._owner is None else [*self._owner.work.shows])
 
     def _rests(self) -> bool:
         """Whether what made the scene is on its way out, and reads nothing any more."""
@@ -684,6 +666,42 @@ class Stage:
 
         say(self._root, "")
         return "\n".join(lines)
+
+
+def _catch_up(stages: list[Stage]) -> None:
+    """Has every scene of a sketch hold what it is given now, those on their way out aside, which read nothing any more."""
+    if not any(stage._lists for stage in stages):
+        return
+    here: list[Stage] = []
+    for stage in stages:
+        if stage._owner is not None and stage._owner.has_left():
+            # What it held may stand elsewhere in this very frame.
+            stage.end()
+        elif not stage._rests():
+            here.append(stage)
+    changed: dict[Stage, None] = {}
+    while told := [holder for stage in here for holder in stage._lists]:
+        found: list[tuple[_Holder, dict[SceneThing, None]]] = []
+        # What goes from anywhere goes first, so that it may come anywhere else. The outermost are asked before those in
+        # them, since one in a group that goes is closed with it and is not to be asked or filled.
+        for holder in sorted(told, key=lambda holder: holder.depth):
+            if holder.closed:
+                continue
+            stage = holder.stage
+            changed[stage] = None
+            del stage._lists[holder]
+            try:
+                things = holder.opened()
+            except Exception as problem:
+                stage._problems.append(problem)
+                continue
+            for thing in [thing for thing in holder.things if thing not in things]:
+                stage._let_go(holder, thing)
+            found.append((holder, things))
+        for holder, things in found:
+            holder.stage._take(holder, things)
+    for stage in changed:
+        stage._stand_aside()
 
 
 def _places(instances: Any) -> _native.Instances | None:

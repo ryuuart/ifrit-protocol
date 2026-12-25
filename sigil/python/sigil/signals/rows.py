@@ -98,6 +98,10 @@ class Row:
         """Whether it is on its way out, or will be once a change of the list is taken."""
         return self.leaving or self.rows._lacks(self.key)
 
+    def has_left(self) -> bool:
+        """Whether it is on its way out and nothing of it is shown any more, so that it ends with this frame."""
+        return self.leaving and not self.child._made.shown
+
 
 class Rows:
     """The rows of one ``each`` or ``when`` in the body of ``owner``'s component.
@@ -295,7 +299,7 @@ def let_go(work: owners.Work) -> None:
     errors: list[Exception] = []
     for row in list(work.leaving):
         # It may have ended with one it was in.
-        if row in work.leaving and not row.child._made.shown:
+        if row in work.leaving and row.has_left():
             del work.leaving[row]
             errors += row.rows.drop(row)
     owners.raise_all(errors, "several cleanups raised as rows ended")

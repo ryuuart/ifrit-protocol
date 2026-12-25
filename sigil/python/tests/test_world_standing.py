@@ -9,7 +9,7 @@ import pytest
 
 from sigil import Graphics, Session, kit, on_cleanup, sketch, use_frame, use_time
 from sigil import world as space
-from sigil.elements import box, linear_gradient, text
+from sigil.elements import box, linear_gradient, row, text
 from sigil.signals import computed, each, signal, when
 from sigil.world.values import _turned
 from sigil.world import (
@@ -437,6 +437,39 @@ def test_a_group_that_goes_as_its_own_list_is_told_of_lets_go_of_its_things_and_
         assert session.instance.wants() is False and len(stage_of(page.scene)._kept) == (3 if shown else 1)
 
 
+@pytest.mark.parametrize("first", ["left", "right"])
+def test_a_thing_goes_from_one_scene_to_another_and_back_whichever_was_written_first(first):
+    there = signal("left")
+
+    def page():
+        ball = sphere(0.5)
+        for side in ("left", "right"):
+            made[side] = scene(computed(lambda side=side: ball if there() == side else None))
+        return box(made[first], made["right" if first == "left" else "left"])
+
+    made = {}
+    session = standing(page)
+    for side in ("left", "right", "left", "right"):
+        there.set(side)
+        session.frame()
+        assert {each: list(stage_of(made[each])._root.things) != [] for each in made} == {
+            each: each == side for each in made}
+
+
+def test_a_thing_goes_to_another_scene_in_the_frame_the_component_of_its_own_ends(needs_device):
+    first = signal(True)
+
+    def page():
+        ball = sphere(0.5)
+        other = scene(computed(lambda: None if first() else ball), directional_light())
+        return box(when(first, lambda: scene(computed(lambda: ball))), other)
+
+    session = standing(page)
+    drawn(session)
+    first.set(False)
+    assert alike(drawn(session), afresh(sphere(0.5), directional_light()))
+
+
 # -- cameras -----------------------------------------------------------------------
 
 
@@ -776,7 +809,8 @@ def test_things_that_go_anywhere_and_come_back_are_drawn_as_the_scene_described_
     model = {name: Told("group" if name in groups else name, [chance.uniform(-1, 1) for _ in range(3)],
                         [chance.uniform(-3, 3) for _ in range(3)], chance.uniform(0.6, 1.1),
                         chance.choice(["#c33", "#3c6", "#36c"]), []) for name in groups + bodies}
-    model["root"] = Told("group", [0, 0, 0], [0, 0, 0], 1, "", [])
+    roots = ["root", "beside"]
+    model |= {name: Told("group", [0, 0, 0], [0, 0, 0], 1, "", []) for name in roots}
     things = {}
 
     def holds(name):
@@ -789,17 +823,19 @@ def test_things_that_go_anywhere_and_come_back_are_drawn_as_the_scene_described_
                 things[name] = group(holds(name), **placed)
             elif name == "lamp":
                 things[name] = point_light(tuple(said.position), color=said.color, intensity=40_000)
-            elif name != "root":
+            elif name not in roots:
                 things[name] = shape(name, material=material(said.color, roughness=0.5), **placed)
-        return scene(holds("root"), directional_light((-1, -2, -1.5)), camera((0, 0, 6)), background="#556")
+        return row(scene(holds(name), directional_light((-1, -2, -1.5)), camera((0, 0, 6)), background="#556")
+                   for name in sides)
 
-    session = standing(page)
+    sides = chance.sample(roots, 2)
+    session = standing(page, (2 * SIZE, SIZE))
     session.frame()
     for step in range(16):
-        held = {name: [] for name in ("root", *groups)}
+        held = {name: [] for name in (*roots, *groups)}
         for name in chance.sample(groups + bodies, 7):
             # A group stands in the scene or in one before it, so that none comes to be in itself.
-            within = ["root", *(groups[:groups.index(name)] if name in groups else groups)]
+            within = [*roots, *(groups[:groups.index(name)] if name in groups else groups)]
             if chance.random() < 0.75:
                 held[chance.choice(within)].append(name)
         state.set(held)
@@ -807,6 +843,9 @@ def test_things_that_go_anywhere_and_come_back_are_drawn_as_the_scene_described_
             model[name].holds[:] = [model[one] for one in each]
         moved = chance.choice(groups + bodies)
         model[moved].position[0] = things[moved].position.x = chance.uniform(-1, 1)
-        expected = afresh(described(model["root"]), *lamps(model["root"]), directional_light((-1, -2, -1.5)),
-                          camera((0, 0, 6)), background="#556")
-        assert alike(drawn(session), expected, 3), (seed, step)
+        pixels = drawn(session)
+        for side, name in enumerate(sides):
+            shown = b"".join(pixels[4 * SIZE * (2 * line + side):][:4 * SIZE] for line in range(SIZE))
+            expected = afresh(described(model[name]), *lamps(model[name]), directional_light((-1, -2, -1.5)),
+                              camera((0, 0, 6)), background="#556")
+            assert alike(shown, expected, 3), (seed, step, name)

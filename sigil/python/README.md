@@ -4117,7 +4117,9 @@ def turning():
   and one a component made ends with that component. One made in the body that
   has left may come back, as `computed(lambda: held if shown() else None)` has a
   group do with all that is in it; while it is gone, nothing it follows is worked
-  out. A light and a camera may stand in a group too, and are carried by it.
+  out. One that a signal takes from one group or scene and gives to another goes in
+  one frame, in whatever order they were written. A scene holds its things
+  whether or not it is seen itself. A light and a camera may stand in a group too, and are carried by it.
 - **The camera** is the only one in the scene, or the one `camera=` names, which
   may stand in it, in another scene or in none: to look through one is not to
   hold it. With several and none named the scene is refused, and
