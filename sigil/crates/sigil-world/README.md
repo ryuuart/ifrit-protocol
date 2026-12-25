@@ -573,17 +573,18 @@ black, the surface is as it is without. `world/through.wesl`
 looks through a body with a `dispersion` three times, at the index of each colour.
 
 Bevy has the first two of these for a clearcoat, under
-`pbr_multi_layer_material_textures`, and that is left off, since a table of
-materials has only so much room. The renderer counts 64 of each texture and of
-each sampler that a part of a material has, and a Mac's device takes 1024
-together, so a part has at most 16 of them. Bevy's has 14, seven textures and a
-sampler for each. The feature makes it 20: Bevy's part is then bound outside
+`pbr_multi_layer_material_textures`, and that is left off, so that a scene is
+drawn on an M1 and an M2 too. The renderer counts 64 of each texture and of
+each sampler that a part of a material has. The tables of those two hold 1024
+together, so a part has at most 16 of them there; an M3 and what came after it
+hold 500 000, and have room for any. Bevy's part has 14, seven textures and a
+sampler for each. The feature makes it 20: on an M1 it is then bound outside
 the table while the added part stays in it, the two layouts disagree, and the
 device refuses every frame. The added part is counted for itself, and its four
 textures and the one sampler that reads them are 5. What is refused is a tree, not a
 scene: no material of a scene wears more than there is room for, and
-`both_parts_of_a_material_are_bound_in_one_table` fails where one part of a
-material has grown past it. The next amount of a layer goes in the channel of
+`both_parts_of_a_material_are_bound_in_one_table` fails, on any machine, where one
+part of a material has grown past 16. The next amount of a layer goes in the channel of
 the map of amounts that is free, and the one after that in one more texture.
 
 ## Textures

@@ -127,9 +127,10 @@ impl From<&Added> for Given {
 /// The colour of `base` is then white. `texture` finds a texture by its name.
 ///
 /// The renderer's material has the maps of a clear coat and of what is let
-/// through itself, and with them it has more textures than a Mac takes
-/// in one table: its part is then bound outside the table and this one in
-/// it, which the device refuses. A table of its own has room for these.
+/// through itself. With them it has more textures and samplers than a device
+/// whose tables hold 1024 of the two together takes in one, as those of an M1
+/// and an M2 are: its part is then bound outside the table and this one in it,
+/// which the device refuses. A table of its own has room for these.
 pub(super) fn finish(
     base: StandardMaterial,
     material: &crate::scene::Material,
@@ -274,7 +275,9 @@ mod tests {
     use bevy::app::AppLabel;
     use bevy::pbr::StandardMaterial;
     use bevy::render::RenderApp;
-    use bevy::render::render_resource::{AsBindGroup, PipelineCache, PipelineDescriptor};
+    use bevy::render::render_resource::{
+        AsBindGroup, BindGroupLayoutEntry, BindingType, PipelineCache, PipelineDescriptor,
+    };
     use bevy::render::renderer::RenderDevice;
     use bevy::shader::ShaderDefVal;
 
@@ -293,8 +296,17 @@ mod tests {
         // leaves the device a group of bindings it refuses.
         assert!(StandardMaterial::bindless_supported(device), "seven textures and their samplers");
         assert!(Added::bindless_supported(device), "four textures and a sampler");
-        let most = device.limits().max_binding_array_sampler_elements_per_shader_stage;
-        assert!(most / 64 >= 14, "a part of a material takes no more than {} textures and samplers", most / 64);
+        // Some devices have room for hundreds of thousands and some for 1024,
+        // so what fits the one this runs on is held to the least as well.
+        let bound = |entries: Vec<BindGroupLayoutEntry>| {
+            entries.iter().filter(|entry| matches!(entry.ty, BindingType::Texture { .. } | BindingType::Sampler(_))).count()
+        };
+        for (part, count) in [
+            ("the renderer's", bound(StandardMaterial::bind_group_layout_entries(device, true))),
+            ("the added", bound(Added::bind_group_layout_entries(device, true))),
+        ] {
+            assert!((1..=1024 / 64).contains(&count), "{part} part of a material has {count} textures and samplers");
+        }
     }
 
     #[test]
