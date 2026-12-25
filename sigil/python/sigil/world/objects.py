@@ -165,8 +165,9 @@ class Body(_Placing, Object):
     ``position``, ``rotation`` and ``scale`` are each three numbers, whose
     parts ``x``, ``y`` and ``z`` are assigned by themselves; a ``scale``
     of one number is of all three. ``rotation`` is turns in radians about
-    x, y and z, ``quaternion`` the same as four numbers. ``mesh`` is its
-    shape. ``material`` is what it is made of: one read of a body that was
+    x, then y, then z as they stand in what holds the body, which three.js
+    calls the order ``"ZYX"``, and ``quaternion`` the same as four numbers.
+    ``mesh`` is its shape, a geometry there. ``material`` is what it is made of: one read of a body that was
     given none, or one made at the top of the file, is from then on this
     body's own.
     """

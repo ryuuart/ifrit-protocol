@@ -4105,7 +4105,11 @@ def turning():
   everything else assigned in the frame is shown from then on.
 - **A place, a rotation and a scale are a `sigil.world.Vector3`**, whose `x`,
   `y` and `z` are read and assigned by themselves: `body.rotation.y += 0.1`. So
-  are a light's `position` and `direction`, and a camera's `target` and `up`.
+  are a light's `position` and what aims it, the `direction` of a directional light
+  and the `target` of a spot light and of a rectangle, and a camera's `position`,
+  `target` and `up`. The three turns of a `rotation` are in radians, about x, then
+  y, then z as those stand in what holds the body: the turn about z is the last,
+  and carries round what the two before it came to.
   `x, y, z = body.position` takes one apart, `body.scale = 1.5` is all three,
   `body.position += (1, 0, 0)` and `body.scale *= 1.1` change all three from what
   they are, and `body.quaternion` is the rotation as four numbers, read and assigned.
@@ -4160,12 +4164,22 @@ with.
 A component that runs once is Solid's. That a scene is an element which fills its
 parent, that a body is changed by hand in the function of a frame, and the words
 `position`, `rotation` and `scale` with their parts are React Three Fiber's and
-three.js's; CSS has no word for any of it. Three things differ from there. A light is
-aimed by `direction` and stated in lux and lumens, and there is no element for
-the light from all round, which is the scene's `ambient_intensity`. A plain value
-assigned over a signal ends the following, where a binding there would write over
-the value at its next change. And a component that a list or a condition holds is
-ended when it goes, with no `dispose` to call.
+three.js's; CSS has no word for any of it. What is written there comes to something
+else here in these:
+
+- Two or three turns of a `rotation` together. three.js turns about x, y and z in
+  the order `"XYZ"`, each about the axes that the ones before it have carried round:
+  about axes that stand still that is z, then y, then x. The order here is the one it
+  calls `"ZYX"`. One turn alone is the same in both, and so is a `quaternion`.
+- A camera's `fov`, which is in radians, as every angle is, and in degrees there.
+- A light. A directional light is aimed by the `direction` its light goes, where
+  there it shines from a `position` toward a `target`, and lights are stated in lux
+  and lumens. There is no element for the light from all round, which is the
+  scene's `ambient_intensity`.
+- `body.mesh`, which is the shape alone, there the `geometry`. A mesh there is the
+  shape with its material and its place, which here is the body.
+- A plain value assigned over a signal, which ends the following, where a binding
+  there would write over the value at its next change.
 
 ## Solids: `sigil.solids`
 

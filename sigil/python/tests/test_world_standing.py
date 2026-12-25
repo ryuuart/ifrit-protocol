@@ -181,6 +181,26 @@ def test_what_follows_one_signal_and_is_changed_in_place_goes_on_from_where_it_i
     assert len(said) == 1 and made["body"].position == (2, 2, 3)
 
 
+def test_the_turns_of_a_rotation_are_about_the_x_the_y_and_the_z_of_what_holds_the_body_one_after_the_other(needs_device):
+    def about(point, axis, angle):
+        """The point turned about one of the axes, anticlockwise seen from its end."""
+        first, second = (axis + 1) % 3, (axis + 2) % 3
+        turned = list(point)
+        turned[first] = point[first] * math.cos(angle) - point[second] * math.sin(angle)
+        turned[second] = point[first] * math.sin(angle) + point[second] * math.cos(angle)
+        return turned
+
+    def page():
+        return scene(group(sphere(0.3, position=(1, 0.5, -0.7)), rotation=(0.6, 0.9, 0.3)), directional_light())
+
+    place = (1, 0.5, -0.7)
+    for axis, angle in enumerate((0.6, 0.9, 0.3)):
+        place = about(place, axis, angle)
+    shown = drawn(standing(page))
+    # The ball itself is turned too, and its facets with it.
+    assert alike(shown, afresh(sphere(0.3, position=tuple(place), rotation=(0.6, 0.9, 0.3)), directional_light()))
+
+
 # -- one write is one write --------------------------------------------------------
 
 
