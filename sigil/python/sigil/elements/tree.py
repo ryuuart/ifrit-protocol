@@ -45,7 +45,7 @@ from . import textures
 from . import transform as transforming
 from . import transition as transitions
 from .asked import changeable
-from .border import SIDES
+from .border import JOINED, SIDES
 from .change import Change, Opening, Refused
 from .changing import Changing, Values
 from .containing import depth
@@ -713,22 +713,40 @@ class Tree:
             self._stale = _HEARD
 
     def _state_written(self) -> list[Exception]:
-        """States each thing that was assigned to, and answers what was refused, where the thing stays as it was."""
+        """States each thing that was assigned to, and answers what was refused, which is let go of while the rest stands."""
         problems: list[Exception] = []
         for thing in list(self._written):
             self._written.pop(thing, None)
             placed = thing._placed
             if placed is None:
                 continue
-            before = placed._described
-            try:
-                self._restate(placed, thing._settled())
-            except Exception as problem:
-                if self._root is None or isinstance(problem, (RecursionError, MemoryError)):
-                    raise
-                thing._element = before
-                problems.append(problem)
+            standing, wanted = placed._described, thing._settled()
+            refused = self._refused_of(placed, wanted)
+            if refused is None:
+                continue
+            changes = _changes(standing, wanted)
+            if len(changes) < 2:
+                problems.append(refused)
+            else:
+                for change in changes:
+                    changed = standing.replace(**change)
+                    refused = self._refused_of(placed, changed)
+                    if refused is None:
+                        standing = changed
+                    else:
+                        problems.append(refused)
+            thing._element = standing
         return problems
+
+    def _refused_of(self, placed: Placed, element: Element) -> Exception | None:
+        """States a mounted element as ``element``, or answers why it is left as it was."""
+        try:
+            self._restate(placed, element)
+        except Exception as problem:
+            if self._root is None or isinstance(problem, (RecursionError, MemoryError)):
+                raise
+            return problem
+        return None
 
     def _know(self, row: Stretch, key) -> None:
         """Has the elements of a row be known by its key, or by none where ``key`` is ``None``, as each states no other."""
@@ -1436,7 +1454,7 @@ class Tree:
         """How the declarations beside ``own`` change, naming only what an element of ``kind`` may declare."""
         plan = transitions.plan(own)
         if plan is not None:
-            transitions.check(plan, kind.declares | INHERITED | self.layout.settings().keys(), kind.name)
+            transitions.check(plan.properties, kind.declares | INHERITED | self.layout.settings().keys(), kind.name)
         return plan
 
     def _at_size(self, shown: Values, target: Values, styled: Element) -> Values:
@@ -2065,6 +2083,25 @@ def _described_as(placed: Placed, element: Element, whole: bool) -> bool:
         return False
     placed._given = element
     return True
+
+
+def _changes(before: Element, after: Element) -> list[dict]:
+    """What one element states otherwise than another of the same kind, as what to replace, each thing said by itself.
+
+    The declarations that say something of one another, those of a border
+    and those of a transition, are together.
+    """
+    changes: dict[str, dict] = {}
+    for name in {**before._declared, **after._declared}:
+        value = after._declared.get(name)
+        if value is not before._declared.get(name):
+            said = "border" if name in JOINED else "transition" if name in transitions.READ else name
+            changes.setdefault(said, {})[name] = value
+    for name in ("classes", "stylesheet", "content"):
+        value = getattr(after, name)
+        if value is not getattr(before, name):
+            changes[name] = {name: value}
+    return [*changes.values()]
 
 
 def _twice(thing: Thing) -> ValueError:

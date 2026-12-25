@@ -20,7 +20,7 @@ from typing import Any
 
 from sigil import io
 from sigil.signals import owner as owners
-from . import border, covering, element as elements, flowing, following, style, transition, variable
+from . import border, covering, element as elements, flowing, following, style, stylesheet, transition, variable
 from .clean import same
 from .element import Element
 from .held import held
@@ -164,7 +164,10 @@ class Thing(Element):
             self._note(name, self._give(name, value))
         elif name in elements._SEVERAL and not following.holds(value):
             self._know(name, "assigned")
-            for each, part in elements._several(name, value).items():
+            # All are read before one is noted, so that one that is refused leaves none of the others.
+            parts = {each: part if part is None else self._taken(each, held(part))
+                     for each, part in elements._several(name, value).items()}
+            for each, part in parts.items():
                 self._note(each, part)
         else:
             self._know(name, "assigned")
@@ -222,14 +225,17 @@ class Thing(Element):
         if following.holds(value) or variable.holds(value):
             return value
         if name in LAYOUT:
-            if name not in flowing.NAMES:
-                layout = None if self._placed is None else self._placed._tree.layout
-                if isinstance(layout, BoxLayout):
-                    layout._checked(self._element, name, value, *self._placed._sizes)
-                else:
-                    length(name, value)
+            layout = None if self._placed is None else self._placed._tree.layout
+            if isinstance(layout, BoxLayout):
+                read = layout._flowing if name in flowing.NAMES else layout._checked
+                read(self._element, name, value, *self._placed._sizes)
+            elif name not in flowing.NAMES:
+                length(name, value)
         elif name in style.READ:
-            style.read(name, value)
+            read = style.read(name, value)
+            if name == "transition_property" and self._placed is not None:
+                kind, settings = self._element.kind, self._placed._tree.layout.settings()
+                transition.check(read, kind.declares | style.INHERITED | settings.keys(), kind.name)
         return value
 
     def _give(self, name: str, value: Any) -> Any:
@@ -239,7 +245,7 @@ class Thing(Element):
                 return frozenset()
             return tuple(value) if isinstance(value, list) else held(value) if following.holds(value) else class_names(value)
         if name == "stylesheet":
-            return value
+            return stylesheet.given(value)
         element = self._element
         if element.content is None:
             raise AttributeError(f"'content' is what a thing shows, and a {element.kind.name} shows nothing of its own: "

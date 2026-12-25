@@ -165,7 +165,11 @@ def orbit():
 
 - **Every declaration is an attribute**, and so are `content`, `classes` and
   `stylesheet`. A name the thing does not declare, and a value it cannot take,
-  are refused at the line that wrote them. `None` takes a declaration back.
+  are refused at the line that wrote them. `None` takes a declaration back. Two
+  things are known only once the thing is mounted, and refused then: what a
+  variable comes to, and what the layout reads, such as `display` and `float`,
+  of a thing that stands nowhere yet. What is refused so late is let go of alone;
+  what else was assigned shows.
 - **Reading one gives what was written**, or CSS's initial value where nothing
   was: `dot.opacity` is 1. It is never what a rule states, what is handed
   down or what a transition is on its way through. Where the layout put the
@@ -192,7 +196,8 @@ what a thing can do, after `box(` every keyword, and between the quotes of
 `align_items=""` or `dot.display = ""` the words that go there. It marks
 `box(colour="red")` and `dot.widht = 3`, which are the names of nothing, and an
 attribute given what it does not take, `dot.opacity = "half"`. A keyword given
-such a value is refused when the line runs, and is not marked before. In a
+such a value is refused when the line runs, or as the element is mounted where
+it is the layout that reads it, and is not marked before. In a
 class, whose elements are not changed, the keywords are completed and marked
 alike. A function of your own that hands its keywords on says so, and is
 completed as `box` is:

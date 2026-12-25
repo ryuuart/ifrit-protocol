@@ -238,9 +238,9 @@ def plan(own: dict) -> Plan | None:
                     own.get("transition_behavior", ("normal",)))
 
 
-def check(plan: Plan, known: Iterable[str], kind: str) -> None:
-    """Refuses a plan that names what an element of ``kind`` cannot declare, whose misspelling would change nothing."""
-    for name in plan.properties:
+def check(properties: Iterable[str], known: Iterable[str], kind: str) -> None:
+    """Refuses names of what changes that an element of ``kind`` cannot declare, whose misspelling would change nothing."""
+    for name in properties:
         if name not in ("all", "none") and name not in _COVERS and name not in known:
             raise ValueError(f"'transition_property' names declarations of the element, 'all' or 'none', and a {kind} "
                              f"declares no {name!r}")

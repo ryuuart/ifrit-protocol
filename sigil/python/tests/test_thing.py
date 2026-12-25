@@ -419,6 +419,34 @@ def test_what_a_thing_does_not_take_is_refused_at_its_line_with_what_to_write(as
     assert square.width == 10 and square.bounds[2] == 10
 
 
+@pytest.mark.parametrize("name, wrong", [
+    ("border", "2px solid redd"), ("border_left", "wide"), ("outline", (1, "solid", "redd")), ("border", (-1, "solid", "red")),
+    ("transition", "widht 1s"), ("float", "middle"), ("clear", "up"), ("shape_outside", "round"), ("shape_margin", "wide"),
+    ("wrap_flow", "all"), ("stylesheet", 3), ("column_count", 1.5), ("column_rule", "1px solid redd"), ("column_width", 0),
+    ("column_fill", "even"), ("orphans", 0), ("widows", "two"), ("flow_into", 3), ("flow_from", 3),
+])
+def test_a_wrong_value_is_refused_at_its_line_and_what_else_is_assigned_shows(name, wrong):
+    session, made = held(lambda: text("a", width=10))
+    made.width = 40
+    with pytest.raises((TypeError, ValueError)):
+        setattr(made, name, wrong)
+    made.opacity = 0.5
+    session.frame(0.1)
+    assert made.bounds[2] == 40 and session.context.tree.root.children[0].children[0].own["opacity"] == 0.5
+
+
+def test_what_is_refused_only_in_the_picture_is_let_go_of_alone():
+    # What a variable comes to is not known at the line.
+    session, made = held(lambda: box(width=10), variables={"size": "red"})
+    made.width, made.height, made.opacity = 40, var("size"), 0.5
+    made.border = "2px solid #ff0000"
+    with pytest.raises(ValueError, match="height"):
+        session.frame(0.1)
+    image = session.frame(0.2).render("cpu")
+    assert made.bounds == (0, 0, 40, 4) and made.opacity == 0.5
+    assert image.pixel(20, 1) == (128, 0, 0, 255) and image.pixel(41, 1) == BLACK
+
+
 def test_a_thing_is_not_assigned_to_in_a_drawing_or_a_computed():
     def by_drawing():
         square = box()
