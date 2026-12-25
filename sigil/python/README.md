@@ -901,7 +901,8 @@ def line():
   picture nothing that it assigns takes a transition.
 - **Two that write each other's source** are called until neither is another. Those that
   still are after 100 rounds are left as they are by then, go on in the next frame, and
-  are warned of once, with the line of each. A value that comes from another is a computed,
+  are warned of once, with the line of each, and those of many rows that are written on one line
+  with that line once. A value that comes from another is a computed,
   which can have no such round.
 - **It is of the component whose body it is in.** One of a row rests while the row is on
   its way out, and acts for what changed meanwhile if that is back; it ends as the row does.

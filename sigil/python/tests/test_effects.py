@@ -2,6 +2,7 @@
 
 import contextlib
 import re
+from functools import partial
 
 import numpy
 import pytest
@@ -275,6 +276,29 @@ def test_two_that_write_each_other_are_left_at_the_bound_and_warned_of_once():
         assert len(acted) > before
         [warned] = page.warnings
         assert warned.filename == __file__ and len(re.findall(r"on line \d+", str(warned.message))) == 2
+
+
+@pytest.mark.parametrize("gives, called", [
+    (lambda levels, name, count: effect(levels[name], partial(pass_on, levels, name)), "effect(Signal("),
+    (lambda levels, name, count: on_mount(partial(count.set, name + 1)), "on_mount(set) on line"),
+])
+def test_what_goes_on_in_many_rows_from_one_line_is_named_by_that_line_once(gives, called):
+    levels, count = [signal(0) for _ in range(3)], signal(0)
+
+    def named(name):
+        gives(levels, name, count)
+        return box()
+
+    # Three rows whose effects write one another, or a row that has the next one come.
+    with pytest.warns(UserWarning, match="was left at that after 100 rounds"), showing(
+            lambda: box(each(computed(lambda: range(max(3, count() + 1))), named))) as page:
+        said = str(page.warnings[0].message)
+        assert said.startswith(called) and len(re.findall(r"on line \d+", said)) == 1 and "functools" not in said
+
+
+def pass_on(levels, name, now):
+    """Has the next of three act, the last the first one."""
+    levels[(name + 1) % 3].set(now + 1)
 
 
 def test_nothing_is_laid_out_for_an_effect_where_nothing_changed():

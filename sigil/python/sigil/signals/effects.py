@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from functools import partial
 from itertools import count
 from typing import Any, TypeAlias, TypeVar, overload
 
@@ -132,9 +133,16 @@ class Effect:
         for problem in self._cleaned():
             raise problem
 
+    @property
+    def named(self) -> str:
+        """What its function is called, that of one with some of what it takes filled in by ``partial`` too."""
+        function = self.function
+        while isinstance(function, partial):
+            function = function.func
+        return getattr(function, "__name__", None) or _brief.repr(function)
+
     def __repr__(self) -> str:
-        named = getattr(self.function, "__name__", None) or _brief.repr(self.function)
-        return f"{self.called}({named})" if self.source is None else f"{self.called}({_brief.repr(self.source)}, {named})"
+        return f"{self.called}({self.named})" if self.source is None else f"{self.called}({_brief.repr(self.source)}, {self.named})"
 
 
 def _is_as(source: Signal[Any] | Computed[Any], before: Any, value: Any) -> bool:
@@ -179,16 +187,21 @@ def _due(work: owners.Work) -> list[Effect]:
 
 
 def _warn(work: owners.Work, going: list[Effect]) -> None:
-    """Warns of the effects that go on having one another act, each by the line that gave it."""
-    places = [shown(*each.site[-1]) for each in going]
-    said = [*dict.fromkeys(f"{each!r} on line {at.lineno}" + (
-        "" if at.filename == places[0].filename else f" of {os.path.basename(at.filename)}") for each, at in zip(going, places))]
+    """Warns of the effects that go on having one another act, each by the line that gave it, and those of many rows by one of them."""
+    by_line: dict[tuple[str, str, str, int | None], Effect] = {}
+    for each in going:
+        at = shown(*each.site[-1])
+        by_line.setdefault((each.called, each.named, at.filename, at.lineno), each)
+    file = next(iter(by_line))[2]
+    said = [f"{each!r} on line {line}" + ("" if name == file else f" of {os.path.basename(name)}")
+            for (_, _, name, line), each in by_line.items()]
+    they = "was" if len(said) == 1 else "were"
     if len(said) > _NAMED:
         said[_NAMED:] = [f"{len(said) - _NAMED} more"]
     owners.warn_once(work, lambda: (
-        f"{' and '.join(said)} acted again and again, and {'was' if len(going) == 1 else 'were'} left at that after {MOST} "
-        "rounds of one frame, to go on in the next: what an effect writes makes one act whose source comes from it. Have an "
-        "effect write nothing that its own source comes from"), going[0].site, "given here")
+        f"{' and '.join(said)} acted again and again, and {they} left at that after {MOST} rounds of one frame, to go on in the "
+        "next: what one writes has one act whose source comes from it, or whose row is made for it. Have it write nothing "
+        "that its own source comes from, or the list that its row is of"), going[0].site, "given here")
 
 
 @overload
