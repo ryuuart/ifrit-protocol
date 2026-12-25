@@ -307,7 +307,7 @@ def test_a_thing_made_at_the_top_of_a_file_is_refused_where_the_sketch_is_a_func
     file = tmp_path / "page.py"
     file.write_text(source.format("def", "()", "return box(BAR)"))
     with pytest.raises(RuntimeError, match=r"box\(\.\.\.\) is called at the top of the file.*call it in the body of the "
-                                           r"component$") as refused:
+                                           r"component\n") as refused:
         loader.load(file)
     [note] = refused.value.__notes__
     assert note.startswith(f'it is called here:\n  File "{file}", line 4, in <module>\n    BAR = box(\n')
