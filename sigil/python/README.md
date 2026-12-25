@@ -1602,7 +1602,8 @@ assert label() == "level 6"           # runs it once more, and not again until l
   answers whether they are the same:
   `signal(0.0, equals=lambda before, new: abs(before - new) < 0.01)`. Where they
   are, the value before is kept. What it reads is not followed. One that raises, or
-  writes a signal, counts as a change, and is warned of once with its line. Over a function it is written `@computed(equals=False)`.
+  writes a signal, counts as a change, and is warned of once with its line. Over a
+  function it is written `@computed(equals=False)`.
 - **What a computed depends on is what it read the last time it ran**, so a
   branch not taken is not depended on. `level.peek()` reads one without
   depending on it, and `untrack(function)` runs a function at once and answers
@@ -1673,6 +1674,24 @@ it is written. A class with more to it holds a signal or a computed, and
 gives that one: `box(width=dial.level)`.
 
 Signals belong to the thread that runs the sketch.
+
+Signals, computeds, `untrack` and `equals=` are Solid's, and `access` is the word of
+its companion library solid-primitives. What differs here from there, and why:
+
+- `set` takes no function of the value before, where a setter of Solid's does: Python
+  has no way to tell such a function from one that is the value itself, and with
+  `count.peek()` there is nothing it would say that a plain value does not.
+- An equal value that a computed answers is no change, a list among them, and neither is
+  an equal tuple written to a signal, where Solid asks by `===` whether the two are the very
+  same one: a function that answers a list or a tuple makes another at every run, and what
+  reads it would run again for nothing. `equals=False` has every one be a change.
+- A signal is not written in a computed, in an `untrack` there no more than outside
+  it, where Solid allows it: a computed runs when it is read, so when the write would
+  happen, and whether, would be up to who reads.
+- An argument of a component is the plain value it is called with, where a property in
+  Solid is read anew each time it is asked for: a call in Python works its arguments out
+  first, and nothing stands between that and the function. So a live one is handed over
+  as the signal itself, and `access` reads either.
 
 `each(items, component)` and `when(condition, component)` of the same module
 answer computeds too: of what a component makes for every item of a list, and
