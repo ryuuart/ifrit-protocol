@@ -164,7 +164,7 @@ def page(picture, first, second, size: Readable[float], time: Readable[float]):
         ),
         grid(
             box(titled("The scene", "scene(cube(*FIRST), cube(*SECOND, scale=size), …)"),
-                box(picture, scale_of_units(size),
+                box(picture, scale_of_units(picture, size),
                     text("The hand on the ground under a cube is its turn about y. The bar before it is its edge, "
                          "on a scale of units.", font_size=12, position="absolute", left=16, top=14, width=236),
                     text(computed(lambda: f"{time():.2f} s"), classes="figure", position="absolute", right=16, top=16),
@@ -211,18 +211,21 @@ def page(picture, first, second, size: Readable[float], time: Readable[float]):
     )
 
 
-def on_page(x: float, y: float, z: float) -> tuple[float, float]:
-    """Where a point of the scene is seen in the picture."""
-    return (WIDE / 2 + UNIT * (x - MIDST[0]),
-            HIGH / 2 - UNIT * ((y - MIDST[1]) * cos(LIFT) - (z - MIDST[2]) * sin(LIFT)))
+def scale_of_units(picture, size: Readable[float]):
+    """The scale before the cubes, with the edge of each laid on it, where the scene shows the ground."""
+    tenths, cubes = signal([]), signal([])  # where each tenth of a unit is seen, and each cube with the 0 of its round
 
+    @use_frame
+    def look(frame: Frame):
+        def seen(x: float, z: float) -> tuple[float, float]:
+            place = picture.project((x, FLOOR, z))
+            return over.to_local(place.x, place.y)
 
-def scale_of_units(size: Readable[float]):
-    """The scale before the cubes, with the edge of each laid on it."""
+        tenths.set([seen(tenth / 10, FRONT) for tenth in range(-34, 35)])
+        cubes.set([(seen(x, FRONT)[0], seen(x + ROUND + 0.14, 0)) for x in (FIRST[0], SECOND[0])])
+
     def draw(pen: Graphics):
-        _, level = on_page(0, FLOOR, FRONT)
-        for tenth in range(-34, 35):
-            x, _ = on_page(tenth / 10, FLOOR, FRONT)
+        for tenth, (x, level) in zip(range(-34, 35), tenths()):
             pen.stroke_width(1.5 if tenth % 10 == 0 else 0.7)
             pen.line(x, level, x, level + (10 if tenth % 10 == 0 else 5))
         pen.stroke_width(1.5)
@@ -230,10 +233,9 @@ def scale_of_units(size: Readable[float]):
         pen.no_stroke()
         pen.text_style(font_size=11, font_weight=500)
         pen.text_align("center")
-        for unit in range(-3, 4):
-            pen.text(f"{unit}".replace("-", "−"), on_page(unit, FLOOR, FRONT)[0], level + 23)
-        for number, stands, color, edge in ("01", FIRST[0], INK, 1), ("02", SECOND[0], RED, size()):
-            x, _ = on_page(stands, FLOOR, FRONT)
+        for unit, (x, _) in zip(range(-3, 4), tenths()[4::10]):
+            pen.text(f"{unit}".replace("-", "−"), x, level + 23)
+        for number, (x, zero), color, edge in zip(("01", "02"), cubes(), (INK, RED), (1, size())):
             pen.fill(color)
             pen.rect(x - UNIT * edge / 2, level - 7, UNIT * edge, 7)
             pen.fill(INK)
@@ -241,9 +243,10 @@ def scale_of_units(size: Readable[float]):
             pen.fill("white")
             pen.text(number, x, level - 11)
             pen.fill(INK)
-            pen.text("0°", on_page(stands + ROUND + 0.14, FLOOR, 0)[0], on_page(0, FLOOR, 0)[1] + 4)
+            pen.text("0°", zero[0], zero[1] + 4)
 
-    return canvas(draw, position="absolute", left=0, top=0, width=WIDE, height=HIGH)
+    over = canvas(draw, position="absolute", left=0, top=0, width=WIDE, height=HIGH)
+    return over
 
 
 def dial(color: str, scale: float | Readable[float]):
