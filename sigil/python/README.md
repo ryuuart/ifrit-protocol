@@ -179,7 +179,9 @@ def orbit():
 - **A signal or a computed assigned is followed** from then on. A plain value
   assigned over one ends that, with one warning.
 - **A thing stands in one place.** Giving it to a second element is refused:
-  call its component again for another. A thing a condition or a list has taken
+  call its component again for another. One that a signal or a row gives a second
+  place is refused there, and goes on in its first; it stands in the other once
+  it has left that. Measuring it, `tree.measure(dot)`, gives it none. A thing a condition or a list has taken
   away may still be assigned to; that shows nothing, and is no error.
 - **`dot.repaint()`** has it drawn again in the next picture. It is for plain
   data, which cannot be followed: a list that a drawing reads and the sketch

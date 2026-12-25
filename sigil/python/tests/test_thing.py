@@ -5,8 +5,8 @@ import warnings
 
 import pytest
 
-from sigil import Graphics, Image, Session, io, sketch
-from sigil.elements import Element, Kind, Shadow, Span, box, canvas, image, rule, text, var
+from sigil import Graphics, Image, Session, io, sketch, use_frame
+from sigil.elements import Element, Kind, Shadow, Span, Tree, box, canvas, image, rule, text, var
 from sigil.signals import computed, each, signal, when
 
 RED, WHITE, BLACK = (255, 0, 0, 255), (255, 255, 255, 255), (0, 0, 0, 255)
@@ -206,6 +206,109 @@ def test_a_thing_shown_in_two_places_by_what_comes_later_is_refused():
     both.set(True)
     with pytest.raises(ValueError, match="is shown in two places: a thing stands in one, so call its component again"):
         session.frame(0.1)
+
+
+def test_a_thing_refused_a_second_place_goes_on_in_its_first_and_takes_the_other_once_that_is_free():
+    first, second = signal(True), signal(None)
+
+    def page():
+        page.mark = mark = box(width=10, height=10, background="#ff0000")
+        page.beside = beside = box(width=10, height=10, background="#ff0000")
+        page.holds = lambda: second.set([beside, mark])
+        return box(box(when(first, lambda: mark), height=20), box(second, height=20), background="#000000")
+
+    session = shown(page)
+    here, there = session.context.tree.root.children[0].children
+    page.holds()
+    with pytest.raises(ValueError, match="is shown in two places"):
+        session.frame(0.1)
+    # Only the thing itself is kept out of there, it is told once, and what is assigned shows.
+    for moment, width in ((0.2, 30), (0.3, 40)):
+        page.mark.width = width
+        image = session.frame(moment).render("cpu")
+        assert [len(each.children) for each in (here, there)] == [1, 1]
+        assert image.pixel(width - 5, 5) == RED and image.pixel(5, 25) == RED and image.pixel(5, 35) == BLACK
+    first.set(False)
+    image = session.frame(0.4).render("cpu")
+    assert [len(each.children) for each in (here, there)] == [0, 2]
+    assert image.pixel(35, 35) == RED and image.pixel(5, 5) == BLACK
+    page.mark.width = 50
+    assert session.frame(0.5).render("cpu").pixel(45, 35) == RED
+
+
+def test_a_second_place_that_is_taken_back_leaves_the_thing_in_its_first():
+    second = signal(None)
+
+    def page():
+        page.mark = mark = box(width=10, height=10, background="#ff0000")
+        page.take = lambda: second.set(mark)
+        return box(box(mark, height=20), box(second, height=20), background="#000000")
+
+    session = shown(page)
+    page.take()
+    with pytest.raises(ValueError, match="is shown in two places"):
+        session.frame(0.1)
+    second.set(None)
+    page.mark.width = 30
+    assert session.frame(0.2).render("cpu").pixel(25, 5) == RED and page.mark.bounds == (0, 0, 30, 10)
+
+
+def test_a_thing_two_rows_answer_is_in_the_row_that_had_it():
+    names = signal(["a"])
+
+    def page():
+        page.mark = mark = box(width=10, height=10, background="#ff0000")
+        return box(each(names, lambda name: mark), background="#000000")
+
+    session = shown(page)
+    names.set(["a", "b"])
+    with pytest.raises(ValueError, match="is shown in two places"):
+        session.frame(0.1)
+    page.mark.width = 30
+    assert session.frame(0.2).render("cpu").pixel(25, 5) == RED
+    names.set(["b"])
+    assert session.frame(0.3).render("cpu").pixel(25, 5) == RED and page.mark.bounds == (0, 0, 30, 10)
+
+
+def test_a_thing_shown_on_another_tree_too_is_refused_there_and_goes_on_in_its_place():
+    def page():
+        page.mark = mark = box(width=10, height=10, background="#ff0000")
+        other = Tree(50, 50)
+
+        @use_frame
+        def show(frame):
+            mark.width = 10 + 100 * frame.time
+            if frame.time == 0.1:
+                other.render(mark)
+        return box(mark, background="#000000")
+
+    session = shown(page)
+    with pytest.raises(ValueError, match="is shown in two places"):
+        session.frame(0.1)
+    assert session.frame(0.2).render("cpu").pixel(25, 5) == RED and page.mark.bounds == (0, 0, 30, 10)
+
+
+def test_a_thing_is_measured_as_it_is_now_and_goes_on_standing_where_it_does():
+    measured, words = [], signal("one")
+
+    def page():
+        page.mark = mark = box(width=10, height=10, background="#ff0000")
+        holder = box(mark, each(["a"], lambda name: box(height=5)), text(words, font_size=10), padding=5)
+        other = Tree(100, 100)
+        measured.append(other.measure(holder))
+
+        @use_frame
+        def grow(frame):
+            mark.width = 40 + 100 * frame.time
+            measured.append(other.measure(holder))
+        return box(holder, background="#000000", align_items="flex-start")
+
+    session = shown(page)
+    image = session.frame(0.2).render("cpu")
+    assert measured[0][0] < 40 and [width for width, _ in measured[1:]] == [50, 70]
+    assert page.mark.bounds == (5, 5, 60, 10) and image.pixel(60, 10) == RED
+    session.frame(0.3)
+    assert page.mark.bounds == (5, 5, 70, 10)
 
 
 def test_a_thing_may_go_from_one_place_to_another_and_keeps_what_was_assigned():

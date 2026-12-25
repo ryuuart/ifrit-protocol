@@ -173,6 +173,9 @@ class Tree:
         self._live: tuple[_native.Picture, _native.Picture, dict] | None = None
         # The tree of its own an element is measured on, once one was asked for.
         self._measuring: Tree | None = None
+        # Whether a thing is mounted here as the value it is now, and goes on standing where it does, as in a tree that
+        # only measures.
+        self._borrows = False
         # Whether a function that draws what an element shows is asked again only once something it read has changed,
         # as in the tree of a sketch that is a function, and not in every paint.
         self._follows_drawings = False
@@ -239,8 +242,8 @@ class Tree:
             self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
                                          (ROOT, None, self._rem), 0)[0]
             self._accept(change, self._decided(change))
-            for problem in self._standing_twice():
-                raise problem
+            for thing, _ in self._standing_twice():
+                raise _twice(thing)
             for each, refused in self._refused.items():
                 # Described as it is, so passed over: it is raised again, as a new tree would raise it.
                 self._hear_again(each, refused.said)
@@ -266,6 +269,8 @@ class Tree:
         raises as it lets one go does not stop the rest, and is noted on
         ``error``, the reason they are let go.
         """
+        # What stands on another tree too goes on standing there.
+        self._standing_twice()
         if self._change is not None:
             # What was followed before the change and what it began to follow are held by no element now.
             for watcher in self._change.watching:
@@ -347,7 +352,9 @@ class Tree:
                 result.append(self._opened(parent, placed, element, context, level, returning=returning))
                 continue
             thing = None
-            if element.__class__ is Thing:
+            if element.__class__ is Thing and self._borrows:
+                element = element._settled()
+            elif element.__class__ is Thing:
                 thing = element
                 if first or placed._thing is not thing:
                     element = thing._settled()
@@ -650,12 +657,54 @@ class Tree:
             if thing._written:
                 self._write(thing)
 
-    def _standing_twice(self) -> list[ValueError]:
-        """An error for each thing that was given a second place and still stands in the one before."""
+    def _standing_twice(self) -> list[tuple[Thing, list[Placed]]]:
+        """Each thing that was given another place and stands in the one before still, with those it is not to stand in.
+
+        It is of its first place again, so what is assigned to it goes there.
+        """
         moved, self._moved = self._moved, []
-        return [ValueError(f"{thing!r} is shown in two places: a thing stands in one, so call its component again for "
-                           "another") for thing, before in moved
-                if thing is before._thing and not before._released and thing._placed is not before]
+        places: dict[Thing, dict[Placed, None]] = {}
+        for thing, before in moved:
+            places.setdefault(thing, {})[before] = None
+        twice = []
+        for thing, stood in places.items():
+            if thing._placed is not None:
+                stood[thing._placed] = None
+            standing = [placed for placed in stood if placed._thing is thing and not placed._released]
+            if standing and thing._placed is not standing[0]:
+                thing._placed = standing[0]
+                if thing._written:
+                    standing[0]._tree._write(thing)
+            if len(standing) > 1:
+                twice.append((thing, standing[1:]))
+        return twice
+
+    def _refuse_second_places(self, said: dict) -> list[ValueError]:
+        """Takes each thing that was given a second place out of that, and answers what was not ``said`` of it before.
+
+        The live child that brought it shows the rest of its value, and is
+        read again once anything has changed, since the thing may stand
+        there when it has left the first place.
+        """
+        found: dict[Stretch, list[ValueError]] = {}
+        for thing, seconds in self._standing_twice():
+            for second in seconds:
+                if second._released:
+                    # Gone with another that was in the same element.
+                    continue
+                stretch, brought = _brought(second)
+                place = [each for each in stretch.held if not each._leaving].index(brought)
+                stretch.items = (*stretch.items[:place], *stretch.items[place + 1:])
+                # Its own, so that whatever is read next is another.
+                stretch.value = stretch
+                self._take_out([brought])
+                found.setdefault(stretch, []).append(_twice(thing))
+        problems = []
+        for stretch, (first, *others) in found.items():
+            self._refuse(stretch, {stretch.source: first}, ())
+            if str(first) not in said.get(stretch, {}).values():
+                problems.append(_note_beside(first, others))
+        return problems
 
     def _write(self, thing: Thing) -> None:
         """Notes that a thing is to be stated with what was assigned to it, before the tree next lays out or paints."""
@@ -921,7 +970,7 @@ class Tree:
                             problems.append(problem)
             self._put_in_order()
             if self._moved:
-                problems += self._standing_twice()
+                problems += self._refuse_second_places(said)
             for placed in list(self._marked) if elements else ():
                 del self._marked[placed]
                 self._remade(placed)
@@ -1759,6 +1808,7 @@ class Tree:
                             f"which gives an element its size where it places it")
         if self._measuring is None:
             self._measuring = Tree(self.width, self.height, **self._declared)
+            self._measuring._borrows = True
         alone = self._measuring
         alone.resize(self.width, self.height)
         # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
@@ -1770,8 +1820,9 @@ class Tree:
         if len(measured) != 1:
             raise TypeError(f"a tree measures one element, not {element!r}")
         size = measured[0].bounds[2:]
-        if any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
-            # Its size was asked for once, so nothing it follows is watched from here on.
+        if element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
+            # Its size was asked for once, so nothing it follows is watched from here on; and a thing is another when it
+            # is next measured, though it is the same one.
             alone.render(None)
         return size
 
@@ -2014,6 +2065,21 @@ def _described_as(placed: Placed, element: Element, whole: bool) -> bool:
         return False
     placed._given = element
     return True
+
+
+def _twice(thing: Thing) -> ValueError:
+    """The refusal of a thing that was given a second place."""
+    return ValueError(f"{thing!r} is shown in two places: a thing stands in one, so call its component again for another")
+
+
+def _brought(placed: Placed) -> tuple[Stretch, Placed]:
+    """The live child that brought an element, the innermost it is in, and what that holds it by: itself or one round it."""
+    while True:
+        owner = placed.parent
+        for stretch in slots.stretches(owner._held or ()):
+            if placed in stretch.held:
+                return stretch, placed
+        placed = owner
 
 
 def _standing_in(owner: Placed, source) -> str:
