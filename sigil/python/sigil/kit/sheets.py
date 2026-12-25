@@ -101,6 +101,8 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         rule(".number.minor", font_size=34, font_weight=500, letter_spacing="-0.02em", line_height=1, color=ink, padding=0),
         rule(".number.unit", font_size=34, font_weight=500, letter_spacing="-0.02em", line_height=1, padding=0),
         rule(".number.minor.unit", font_size=17),
+        # The last words of a table beside a figure stand on the line its digits stand on.
+        rule(".aside", flex_grow=1, flex_basis=0, min_width=0, margin=(0, 0, 0, 36)),
         rule(".table", display="grid", align_items="stretch", font_size=12, line_height="16px", **figures, **face),
         rule(".cell", padding=(5, 0), border_width=(1, 0, 0, 0), border_color=hair),
         rule(".cell.measured", padding_left=14, text_align="right"),
@@ -135,6 +137,9 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
              transform_origin="0 50%", background=accent),
         rule(".dimension", align_items="center", gap=3, font_size=11, line_height=1.2, **figures, **face),
         rule(".dimension.vertical", flex_direction="row", gap=7),
+        # Its line fills the box it is laid between two points by, and its length stands out of that box on either side.
+        rule(".dimension.between", position="absolute", justify_content="flex-end", white_space="nowrap"),
+        rule(".dimension.between.vertical", justify_content="flex-start"),
         rule(".span", height=9, align_self="stretch", flex_shrink=0),
         rule(".span.vertical", width=9, height="auto"),
         rule(".scrollbar", width=5, flex_shrink=0, background=hair),

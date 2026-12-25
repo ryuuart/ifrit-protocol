@@ -91,6 +91,7 @@ def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_
         kit.numeral(1, "px"), kit.numeral("12,345"), kit.numeral(1, "px", minor=True), kit.listing("one"),
         kit.table([("one", 1), ("two", 2)], heads=("name", "count"), marked=0, left=(1,)),
         kit.tag(1, "one"), kit.dimension(1), kit.dimension(1, orientation="vertical"),
+        kit.dimension(1, start=(0, 0), end=(0, 9)), kit.numeral(1, aside="beside"),
         title="A title that has a good deal more to say of itself", subtitle="Subtitle", footer="Footer"))
 
     def carried(element: Element) -> list[frozenset[str]]:

@@ -1,7 +1,8 @@
 """The pieces that set numbers large or in columns: one figure that is live, and a table of many.
 
 A ``.numeral`` is its ``.number`` with a ``.unit``, between a ``.label`` and a
-``.caption``; a figure of more than four characters is ``.number.long``. A
+``.caption``, and what stands in the room beside the figure is ``.aside``; a
+figure of more than four characters is ``.number.long``. A
 ``.table`` is one grid of ``.cell``: a cell after the first column is
 ``.measured``, one of the heads ``.heads`` and one of the row that is spoken
 of ``.marked``, and one of a further column of words ``.measured.left``. A
@@ -29,8 +30,8 @@ _OF_TYPE = ("color", "font_family", "font_size", "font_stretch", "font_style", "
             "letter_spacing", "line_height")
 
 
-def numeral(value: Words, unit: Words = None, *, label: Words = None, caption: Words = None, minor: bool = False,
-            **declared: Unpack[PieceKeywords]) -> Element:
+def numeral(value: Words, unit: Words = None, *, label: Words = None, caption: Words = None, aside: Any = None,
+            minor: bool = False, **declared: Unpack[PieceKeywords]) -> Element:
     """One figure as large as a sheet has them, in the accent, with its unit beside it and a line over and under.
 
     It is for the value a sheet is about, which is live. ``minor`` is the
@@ -45,6 +46,12 @@ def numeral(value: Words, unit: Words = None, *, label: Words = None, caption: W
     are all of one width, and a 1 fills less of it than an 8::
 
         kit.numeral(reading, "px", font_size=90)
+
+    ``aside`` is content for the room a figure of one digit or two leaves at
+    its right, a small table or a drawing. It takes all of that room and ends
+    level with the figure's foot::
+
+        kit.numeral(3, aside=kit.table(met, heads=("in common", "square units")))
     """
     register = " minor" if minor else ""
     of_type = {name: declared.pop(name) for name in _OF_TYPE if name in declared}
@@ -58,9 +65,10 @@ def numeral(value: Words, unit: Words = None, *, label: Words = None, caption: W
     number = text(value, classes=[*f"number{register}".split(), *size], **of_type)
     if (unit := line(f"number{register} unit", unit)) is not None and "color" in of_type:
         unit = unit.replace(color=of_type["color"])
+    figure = row(number, unit, align_items="baseline", gap=6 if minor else 10) if unit else number
     return piece("numeral", (
         line("label", label),
-        row(number, unit, align_items="baseline", gap=6 if minor else 10) if unit else number,
+        figure if aside is None else row(box(figure, flex_shrink=0), box(aside, classes="aside"), align_items="flex-end"),
         line("caption", caption),
     ), declared)
 

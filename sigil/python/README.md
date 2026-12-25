@@ -3896,7 +3896,8 @@ What frames a sheet:
 - `sigil.kit.figure(*content, index, label, code, caption)` is content under its
   name, with the setting that made it, over its caption. The setting stands
   under a well, an image or a canvas, so the wells of a comparison start at one
-  height, and over content of any other sort. `index` is the number it
+  height, and over content of any other sort. A specimen has both, the code first
+  and then a sentence of what that does. `index` is the number it
   is spoken of by, light on ink. A picture with a name and a remark is a
   `figure` round a `well`.
 - `sigil.kit.well(*content)` is the flat field a specimen is shown on. An
@@ -3923,7 +3924,10 @@ either end is read as that end:
   unit stands as far from a 1 as from an 8. `minor=True` is a smaller one in ink, for one of several. A
   keyword of type (`font_size`, `letter_spacing`) is of the figure, `color` of the
   figure and its unit, which with `"currentcolor"` are in the colour of the
-  words round them, and any other keyword is of the box round it all.
+  words round them, and any other keyword is of the box round it all. A figure of
+  one digit or two leaves most of its columns empty: `aside=` is what stands in
+  that room, a small table of what was counted or a drawing of what was measured,
+  and ends level with the figure's foot.
 - `sigil.kit.table(rows, heads=, marked=, left=)` is rows under hairlines, the first
   column at the left and the others ranged right, but for those whose places,
   counted from 0, are in `left`: a column of words is ranged left with its head. A
@@ -3948,7 +3952,10 @@ either end is read as that end:
   over it, as wide as the box it is given and laid over a picture by that box's
   place (`position="absolute", left=40, bottom=20, width=255`).
   `orientation="vertical"` stands it up with its length at the right, or at the
-  left with `flex_direction="row-reverse"`. It is in the colour of the words round
+  left with `flex_direction="row-reverse"`. `start` and `end` lay it from one point
+  to another instead, in units of the box the picture stands in: level, upright or
+  at a slant, with its length along it, over it or with
+  `flex_direction="column-reverse"` under it. It is in the colour of the words round
   it, so on a dark field it is light.
 - `sigil.kit.output(readings)` lists measured values from a dict, each
   name at the left and its value at the right. A value is shown as it is
@@ -3989,7 +3996,9 @@ either end is read as that end:
 level = 0.5 + 0.4 * math.sin(time)
 kit.table([("01", 0.42, "12.5 px"), ("02", 1.08, "8.0 px")], heads=("ball", "speed", "radius"), marked=1)
 kit.table([(kit.tag(1, "Halo"), "under it", 0.14), (kit.tag(2, "Rim"), "within", 0.09)], heads=("", "where", "share"), left=[1])
+kit.numeral(3, aside=kit.table([("Ring, Bar", 552), ("Bar, Pill", 543), ("Pill, Ring", 81)], heads=("in common", "square units")))
 kit.dimension("170.00", width=255)
+kit.dimension("14.0", start=(120, 200), end=(180, 140))
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
 kit.meter((0.52, 0.21), "Text", "112.3 KiB", bar=(kit.PALETTE.figure, kit.PALETTE.ash))
 kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
@@ -4102,13 +4111,13 @@ that is `.readings`. The parts are classes too: `.header`, a stage's title with
 its subtitle in a `.title_row`, `.content`, what a stage holds, `.column`, one part of the columns,
 and `.head`, the line over a section or a numbered figure; `.titles`, the
 lines of a panel or a title card, `.titled`, a panel's title with its note,
-and `.notes`; a numeral's `.number`; a table's `.cell`, with `.measured` after
+and `.notes`; a numeral's `.number` and `.aside`; a table's `.cell`, with `.measured` after
 the first column, `.left` beside it in a column of words, `.heads` and `.marked`;
 a dimension's `.span`; the `.track` and `.bar` of a meter and a
 gauge, each an `.arc` in a gauge; the `.parts` of a meter of several shares, each a `.bar` and a `.part`, `.second`, `.third`, and the `.rest` of the whole; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
 `.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
-`.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A
+`.under`, `.dark`, `.ruled`, `.between`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A
 `.chart` is drawn in its `color` and in variables its rule states: `chart-marked` for the accent,
 `chart-second` and `chart-third` for further series, `chart-words` for its numbers and `chart-axis`
 for its axis; `variables={"chart-marked": ...}` on a call is another for that one. A rule after

@@ -460,6 +460,18 @@ def test_a_numeral_is_far_larger_than_what_is_said_of_it_and_a_minor_one_stands_
     assert feet[0] == pytest.approx(feet[1], abs=1)
 
 
+def test_what_stands_beside_a_figure_takes_the_room_it_leaves_and_ends_at_its_foot():
+    for value in ("3", "34"):
+        tree = mounted(kit.numeral(value, aside=kit.table([("one", 1), ("two", 2)]), caption="Caption"), width=360)
+        (number,), (table,), (caption,) = (every(tree.root, name) for name in ("number", "table", "caption"))
+        assert table.bounds[0] > number.bounds[0] + number.bounds[2]
+        assert table.bounds[0] + table.bounds[2] == pytest.approx(360)
+        foot = number.bounds[1] + number.text.lines[0].baseline + number.padding[0]
+        last = every(tree.root, "cell")[-1]
+        assert last.bounds[1] + last.text.lines[0].baseline + last.padding[0] == pytest.approx(foot, abs=2)
+        assert caption.bounds[0] == 0 and caption.bounds[1] > foot
+
+
 def test_a_figure_of_more_than_four_characters_is_set_smaller_now_or_when_it_comes_to_be():
     def size(tree):
         return every(tree.root, "number")[0].inherited["font_size"]
@@ -577,6 +589,36 @@ def test_an_upright_dimension_has_its_length_at_its_right_or_with_its_row_turned
         (line,), (piece,) = every(tree.root, "span"), every(tree.root, "dimension")
         assert line.bounds[2:] == (9, 50)
         assert (piece.children[1].bounds[0] - line.bounds[0]) * sign > 0
+
+
+def test_a_dimension_between_two_points_lies_on_them_whichever_way_it_runs_and_whichever_comes_first():
+    for one, other in (((10, 40), (50, 40)), ((30, 10), (30, 50)), ((10, 50), (50, 10)), ((10, 20), (40, 60))):
+        for start, end in ((one, other), (other, one)):
+            piece = box(kit.dimension(start=start, end=end), color="#ff0000", position="relative", width=70, height=70)
+            rows = picture(mounted(piece, width=70, height=70), 70, 70)
+            red = {(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if pixel[1] < pixel[0] - 40}
+            for share in (0, 0.25, 0.5, 0.75, 1):
+                x, y = (a + share * (b - a) for a, b in zip(start, end))
+                assert any(math.dist((x, y), (across + 0.5, down + 0.5)) < 1.5 for across, down in red), (start, end, share)
+            middle, way = [(a + b) / 2 for a, b in zip(start, end)], math.dist(start, end)
+            assert all(math.dist(middle, place) < way / 2 + 6 for place in red)
+    for refused, said in (({"start": (0, 0)}, "both a 'start' and an 'end'"),
+                          ({"start": (0, 0), "end": (9, 0), "orientation": "horizontal"}, "not both")):
+        with pytest.raises(ValueError, match=said):
+            kit.dimension(1, **refused)
+
+
+def test_the_length_of_a_dimension_between_two_points_stands_out_of_its_box_on_the_side_its_direction_says():
+    def side(end, axis, turned=None):
+        tree = mounted(box(kit.dimension("a length", start=(60, 60), end=end, flex_direction=turned), position="relative", height=99))
+        piece, = every(tree.root, "dimension")
+        line, = every(tree.root, "span")
+        said, = (each for each in piece.children if each is not line)
+        assert line.bounds == piece.bounds and len(said.text.lines) == 1
+        return math.copysign(1, said.bounds[axis] - line.bounds[axis])
+
+    assert [side((64, 60), 1), side((64, 60), 1, "column-reverse")] == [-1, 1]
+    assert [side((60, 90), 0), side((60, 90), 0, "row-reverse")] == [1, -1]
 
 
 def test_the_rows_of_a_list_that_comes_and_goes_are_followed_by_the_pieces_that_show_one():
