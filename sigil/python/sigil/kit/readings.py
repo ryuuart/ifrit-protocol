@@ -7,7 +7,8 @@ measured value is ``.output`` wherever it stands, in a line that is
 ``.reading``. A ``.meter`` and a ``.gauge`` are a ``.track`` and the
 ``.bar`` over it, which in a gauge are each an ``.arc``; a ``.scrollbar``
 holds its ``.thumb``; a ``.timeline`` is a ``.rail`` over ``.marks``, each
-``.mark`` a ``.tick`` and an ``.eyebrow``, with ``.now`` where it stands at; a ``.legend`` is a list of
+``.mark`` a ``.tick`` and an ``.eyebrow``, the ``.first`` and the ``.last`` at the ends of the rail, with ``.now``
+where it stands at; a ``.legend`` is a list of
 ``.entry``, each a ``.swatch``, a ``.label`` and a ``.caption``; and a line
 of a ``.console`` carries the name of its level.
 """
@@ -91,7 +92,10 @@ def scrollbar(*, view: float, content: float, at: float | Readable[float] = 0.0,
 
 def timeline(marks: Iterable[float | tuple[float, str]], *, at: float | Readable[float] | None = None,
              **declared: Unpack[PieceKeywords]) -> Element:
-    """A rail with ticks under it, each at a share of the rail's length and centred over its name.
+    """A rail with ticks under it, each at a share of the rail's length and over the middle of its name.
+
+    The name at either end of the rail is ranged to that end, so that none
+    stands out of the column.
 
     A mark is ``(share, name)``, or a share alone for a lesser tick with no
     name. ``at`` is the share where it stands now, marked across the rail. A
@@ -159,10 +163,11 @@ def _reading(name: Any, value: Any) -> Element:
 
 
 def _mark(mark: float | tuple[float, str]) -> Element:
-    """A tick at its share of the rail, with its name centred under it."""
+    """A tick at its share of the rail, with its name centred under it, or ranged to the end of the rail it stands at."""
     at, name = mark if isinstance(mark, tuple) else (mark, None)
     tick = followed(lambda name: "tick" if present(name) else "tick minor", name)
-    return box(box(classes=tick), line("eyebrow", name), left=followed(_along, at), classes="mark")
+    return box(box(classes=tick), line("eyebrow", name), left=followed(_along, at),
+               classes=["mark", {"first": followed(lambda at: at <= 0, at), "last": followed(lambda at: at >= 1, at)}])
 
 
 def _share(value: float) -> float:

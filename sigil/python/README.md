@@ -3912,15 +3912,20 @@ either end is read as that end:
 - `sigil.kit.numeral(value, unit, label, caption)` is one figure as large as a
   sheet has them, in the accent: the value the sheet is about. Three digits and
   a sign fit four columns of a sheet 1200 wide, and more than four characters
-  are set smaller. `minor=True` is a smaller one in ink, for one of several. A
+  are set smaller. Its first stroke starts at the edge of the column, and its
+  unit stands as far from a 1 as from an 8. `minor=True` is a smaller one in ink, for one of several. A
   keyword of type (`color`, `font_size`, `letter_spacing`) is of the figure, and
   any other of the box round it.
 - `sigil.kit.table(rows, heads=, marked=)` is rows under hairlines, the first
   column at the left and the others ranged right. A cell is words, a number, a
   signal or an element, and the row in the place `marked`, counted from 0, is
   set in the accent; a place with no row is refused. `rows` may be a signal of
-  rows, and then the table has the rows it has now. The first column takes the room the others leave, unless
-  `grid_template_columns` says otherwise.
+  rows, and then the table has the rows it has now. `min_rows=` is how many
+  stand from the start, hairlines over nothing until they are filled, so that a
+  table that fills keeps its height; any other part that waits for its first
+  value holds the height of its full state by a `height=` of its own. The first
+  column takes the room the others leave, unless `grid_template_columns` says
+  otherwise.
 - `sigil.kit.output(readings)` lists measured values from a dict, each
   name at the left and its value at the right. A value is shown as it is
   given, so Python's own format says how many digits:
@@ -3937,7 +3942,12 @@ either end is read as that end:
   be `"horizontal"`.
 - `sigil.kit.timeline(marks, at=)` is a rail with a tick at each `(share, name)`
   and a lesser one at each bare share, marked across at the share `at` where it
-  stands now. A ruler is one too.
+  stands now. A name is centred under its tick, and at either end of the rail
+  ranged to that end. A ruler is one too.
+- `sigil.kit.strip(marks)` is a mark for each of many items, a colour or
+  `(colour, share)` for one that stands as high as a share of the strip. The
+  marks lie on whole units with one between, so that hundreds of them are as
+  even as three.
 - `sigil.kit.legend(entries)` is a list
   of `(colour, name)` or `(colour, name, note)`, and
   `sigil.kit.console(rows, visible=)` the last rows of a list, each text or
@@ -3953,6 +3963,7 @@ kit.table([("01", 0.42, "12.5 px"), ("02", 1.08, "8.0 px")], heads=("ball", "spe
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
 kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
 kit.timeline([(unit / 4, f"{unit}") for unit in range(5)], at=level)    # a ruler from 0 to 4
+kit.strip([kit.PALETTE.warm if place % 7 == 0 else kit.PALETTE.figure for place in range(120)])
 kit.console(log, visible=5, levels={"cue": kit.PALETTE.sky})
 kit.ticker("DOOR OPEN", "REVISION 12", scrolled=40 * time, gap=18)
 ```
@@ -4000,9 +4011,9 @@ and `.head`, the line over a section or a numbered figure; `.titles`, the
 lines of a panel or a title card, `.titled`, a panel's title with its note,
 and `.notes`; a numeral's `.number`; a table's `.cell`, with `.measured` after
 the first column, `.heads` and `.marked`; the `.track` and `.bar` of a meter and a
-gauge, each an `.arc` in a gauge; a dial's `.round` and `.hand`; a scrollbar's
+gauge, each an `.arc` in a gauge; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
-`.entry` and `.swatch`; a ticker's `.run`. `.minor`, `.long`, `.longer`, `.far`,
+`.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
 `.under`, `.dark`, `.ruled` and `.horizontal` stand beside another class, as in `.heading.minor`. A rule after
 the kit's restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:

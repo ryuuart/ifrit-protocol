@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Hashable, Iterable, Sequence
+from functools import lru_cache
 from typing import Any, Unpack
 
 from sigil.elements import Element, box, row, text
 from sigil.elements.keywords import PieceKeywords, Words
 from sigil.signals import Readable, computed, each
+from sigil.text import layout
+from .look import SANS
 from .pieces import followed, line, piece
 
 __all__ = ["numeral", "numbered", "signed", "table"]
@@ -34,7 +37,10 @@ def numeral(value: Words, unit: Words = None, *, label: Words = None, caption: W
     characters is set the largest and a longer one smaller, and neither is
     held to the column it stands in: a figure that is to keep one size, or
     has more than six characters, states its ``font_size``, which with
-    ``color`` and the other words for type is said of the figure alone::
+    ``color`` and the other words for type is said of the figure alone.
+    The strokes of the first character start at the edge of the column and
+    those of the last end as far from the unit, whichever they are: figures
+    are all of one width, and a 1 fills less of it than an 8::
 
         kit.numeral(reading, "px", font_size=90)
     """
@@ -42,17 +48,34 @@ def numeral(value: Words, unit: Words = None, *, label: Words = None, caption: W
     of_type = {name: declared.pop(name) for name in _OF_TYPE if name in declared}
     value = signed(value)
     size = [] if minor else [{"long": followed(lambda words: len(str(words)) > 4, value)}]
+    if not minor:
+        style = {"font_family": of_type.get("font_family", SANS), "font_weight": of_type.get("font_weight", 700)}
+        for side, margin in enumerate(("margin_left", "margin_right")):
+            of_type[margin] = followed(lambda words, family, weight, side=side: _bearing(str(words), side, family, weight),
+                                       value, *style.values())
     number = text(value, classes=[*f"number{register}".split(), *size], **of_type)
     unit = line(f"number{register} unit", unit)
     return piece("numeral", (
         line("label", label),
-        row(number, unit, align_items="baseline", gap=6) if unit else number,
+        row(number, unit, align_items="baseline", gap=6 if minor else 10) if unit else number,
         line("caption", caption),
     ), declared)
 
 
+@lru_cache(maxsize=256)
+def _bearing(words: str, side: int, family: Any, weight: Any) -> str:
+    """The margin that takes off the white at the left of a figure, side 0, or at its right, side 1."""
+    if not words.strip():
+        return "0"
+    # Only the character at that side is measured, since the others say nothing of its white.
+    made = layout(words[-1 if side else 0], font_family=family, font_weight=weight, font_size=100,
+                  font_variant_numeric="tabular-nums")
+    left, _, wide, _ = made.outline().bounds()
+    return f"{-(made.width - left - wide if side else left) / 100:.4f}em"
+
+
 def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]]], *, heads: Sequence[Words] | None = None,
-          marked: int | Readable[int | None] | None = None, **declared: Unpack[PieceKeywords]) -> Element:
+          marked: int | Readable[int | None] | None = None, min_rows: int = 0, **declared: Unpack[PieceKeywords]) -> Element:
     """Rows under hairlines, what each is about at the left and what was measured of it in columns ranged right.
 
     A cell is words, a number, a signal of either or an element. ``heads``
@@ -62,10 +85,12 @@ def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]]], *, 
 
     ``rows`` may be a signal or a computed of the rows, for a table that
     gains and loses them. A row of it is made when it first appears, so what
-    changes in a row that stays is a signal in its cell.
+    changes in a row that stays is a signal in its cell. ``min_rows`` is how
+    many rows stand from the start: those there is nothing for yet are
+    hairlines and room, so that a table that fills keeps its height.
     """
     if isinstance(rows, Readable):
-        return _following(rows, heads, marked, declared)
+        return _following(rows, heads, marked, min_rows, declared)
     rows = [tuple(cells) for cells in rows]
     if marked is not None and not isinstance(marked, Readable) and marked not in range(len(rows)):
         raise ValueError(f"'marked' is the place of one of the table's {len(rows)} rows, counted from 0, not {marked!r}")
@@ -73,10 +98,11 @@ def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]]], *, 
         _heads(heads),
         [_cells(cells, followed(lambda marked, place=place: marked == place, marked))
          for place, cells in enumerate(_even(rows, heads))],
+        _unfilled(len(rows), min_rows, rows, heads),
     ), {"grid_template_columns": _tracks(rows, heads), **declared})
 
 
-def _following(rows: Readable, heads: Sequence[Any] | None, marked: Any, declared: Any) -> Element:
+def _following(rows: Readable, heads: Sequence[Any] | None, marked: Any, min_rows: int, declared: Any) -> Element:
     """A table whose rows come and go."""
     listed = computed(lambda: numbered(_even([tuple(cells) for cells in rows()], heads)))
     places = computed(lambda: {row: place for place, row in enumerate(listed())})
@@ -84,7 +110,8 @@ def _following(rows: Readable, heads: Sequence[Any] | None, marked: Any, declare
     def shown(row: tuple[tuple, int]) -> list[Element]:
         return _cells(row[0], followed(lambda marked, places: marked is not None and places.get(row) == marked, marked, places))
 
-    return piece("table", (_heads(heads), each(listed, shown)), {
+    unfilled = computed(lambda: _unfilled(len(listed()), min_rows, rows(), heads)) if min_rows else None
+    return piece("table", (_heads(heads), each(listed, shown), unfilled), {
         "grid_template_columns": _tracks(None, heads) if heads is not None else computed(lambda: _tracks(rows(), None)),
         **declared})
 
@@ -132,6 +159,12 @@ def _heads(heads: Sequence[Any] | None) -> list[Element] | None:
 def _cells(cells: tuple, marked: Any) -> list[Element]:
     """The cells of one row, in the accent where it is the one that is spoken of."""
     return [_cell(column, signed(words) if column else words, {"marked": marked}) for column, words in enumerate(cells)]
+
+
+def _unfilled(filled: int, min_rows: int, rows: Any, heads: Sequence[Any] | None) -> list[Element]:
+    """The rows a table is short of the number it is to have, each as high as a line of words."""
+    columns = len(tuple(heads if heads is not None else next(iter(rows), ("",))))
+    return [_cell(column, "\N{NO-BREAK SPACE}", {}) for _ in range(filled, min_rows) for column in range(columns)]
 
 
 def _cell(column: int, content: Any, beside: Any) -> Element:

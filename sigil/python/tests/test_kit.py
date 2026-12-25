@@ -66,6 +66,7 @@ def test_each_piece_says_what_it_was_given_in_order_and_nothing_for_what_it_was_
         (kit.legend([("red", "hot", "note"), ("blue", "cold")]), ["hot", "note", "cold"]),
         (kit.console(["one", ("two", "warn")]), ["one", "two"]),
         (kit.ticker("one", "two"), ["one", "two"]),
+        (kit.strip(["red", ("blue", 0.5)]), []),
     ]
     assert [words(mounted(piece).root) for piece, _ in cases] == [said for _, said in cases]
 
@@ -81,7 +82,7 @@ def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_
         kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"),
         kit.meter(0.5, "Load"), kit.gauge(0.5), kit.timeline([0, (1, "end")]), kit.legend([("red", "hot", "note")]),
         kit.scrollbar(view=1, content=2), kit.scrollbar(view=1, content=2, orientation="horizontal"),
-        kit.console([("one", "warn"), ("two", "fail")]), kit.ticker("one"), kit.timeline([], at=0.5), kit.dial(0),
+        kit.console([("one", "warn"), ("two", "fail")]), kit.ticker("one"), kit.strip(["red"]), kit.timeline([], at=0.5), kit.dial(0),
         kit.numeral(1, "px"), kit.numeral("12,345"), kit.numeral(1, "px", minor=True), kit.listing("one"),
         kit.table([("one", 1), ("two", 2)], heads=("name", "count"), marked=0),
         title="A title that has a good deal more to say of itself", subtitle="Subtitle", footer="Footer"))
@@ -228,6 +229,15 @@ def test_the_wells_of_a_comparison_start_at_one_height_however_long_the_settings
 def test_the_code_of_a_section_stands_at_its_far_edge():
     code, = every(mounted(kit.section("Heading", note="Note", code="made()")).root, "far")
     assert code.bounds[0] + code.bounds[2] == pytest.approx(660, abs=1)
+
+
+def test_the_code_of_a_section_keeps_clear_of_the_words_before_it_or_goes_to_a_line_of_its_own():
+    for heading in ("Heading " * count for count in range(1, 12)):
+        tree = mounted(kit.section(heading.strip(), code="made(the, call)"), width=600)
+        (named,), (code,) = every(tree.root, "heading"), every(tree.root, "far")
+        x, y, width, _ = code.bounds
+        assert x + width == pytest.approx(600, abs=1)
+        assert y >= named.bounds[1] + named.bounds[3] or x + 14 - (named.bounds[0] + named.bounds[2]) >= 23.5
 
 
 def test_a_line_that_follows_a_signal_takes_no_room_while_that_says_nothing():

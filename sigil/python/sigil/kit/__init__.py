@@ -15,7 +15,7 @@ every piece is a function that answers an element of :mod:`sigil.elements`:
   :func:`title_card`, :func:`instrument` and :func:`thumbnail`;
 - what shows values: :func:`numeral`, :func:`table`, :func:`output`,
   :func:`meter`, :func:`gauge`, :func:`dial`, :func:`scrollbar`,
-  :func:`timeline`, :func:`legend` and :func:`console`;
+  :func:`timeline`, :func:`strip`, :func:`legend` and :func:`console`;
 - what shows code: :func:`listing`, and :func:`source`, which reads the
   words a call is written in, to label what it made with;
 - :func:`ticker`, a strip that runs past.
@@ -39,11 +39,12 @@ from .pieces import columns, comparison, figure, panel, section, stage, title_ca
 from .readings import console, gauge, legend, meter, output, scrollbar, timeline
 from .sheets import PLAIN_STYLESHEET, STYLESHEET, stylesheet
 from .source import listing, source
+from .strip import strip
 from .ticker import ticker
 
 __all__ = [
     "DARK", "MONO", "PAGE_STYLESHEET", "PALETTE", "PLAIN_STYLESHEET", "Palette", "SANS", "STYLESHEET", "columns",
     "comparison", "console", "dial", "figure", "gauge", "instrument", "legend", "listing", "meter", "numeral",
-    "orbit_camera", "output", "page", "page_stylesheet", "panel", "scrollbar", "section", "source", "stage", "studio",
-    "stylesheet", "table", "three_point", "thumbnail", "ticker", "timeline", "title_card", "well",
+    "orbit_camera", "output", "page", "page_stylesheet", "panel", "scrollbar", "section", "source", "stage", "strip",
+    "studio", "stylesheet", "table", "three_point", "thumbnail", "ticker", "timeline", "title_card", "well",
 ]

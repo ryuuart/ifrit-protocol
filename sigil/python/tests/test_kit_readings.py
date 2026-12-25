@@ -67,11 +67,89 @@ def test_a_scrollbars_thumb_is_the_share_shown_and_runs_from_one_end_of_its_trac
         kit.scrollbar(view=1, content=2, orientation="across")
 
 
-def test_a_timelines_marks_stand_at_their_shares_with_each_name_centred_on_its_tick():
-    tree = mounted(kit.timeline([(0, "start"), 0.25, (1, "a longer end")]))
-    assert [tick.bounds[0] for tick in every(tree.root, "tick")] == pytest.approx([0, 50, 200], abs=1)
-    for tick, name in zip(every(tree.root, "tick")[::2], every(tree.root, "eyebrow")):
-        assert name.bounds[0] + name.bounds[2] / 2 == pytest.approx(tick.bounds[0] + 0.5, abs=1)
+def test_a_timelines_marks_stand_at_their_shares_over_the_middle_of_their_names_and_at_either_end_over_its_edge():
+    tree = mounted(kit.timeline([(0, "start"), 0.25, (0.5, "half"), (1, "a longer end")]))
+    assert [tick.bounds[0] for tick in every(tree.root, "tick")] == pytest.approx([0, 50, 100, 199], abs=1)
+    first, half, last = (name.bounds for name in every(tree.root, "eyebrow"))
+    assert first[0] == pytest.approx(0, abs=0.5)
+    assert half[0] + half[2] / 2 == pytest.approx(100, abs=1)
+    assert last[0] + last[2] == pytest.approx(200, abs=0.5)
+
+
+def test_a_timelines_name_leaves_the_edge_as_its_mark_leaves_the_end_of_the_rail():
+    share = signal(0.0)
+    tree = mounted(kit.timeline([(share, "start")]))
+    assert every(tree.root, "eyebrow")[0].bounds[0] == pytest.approx(0, abs=0.5)
+    share.set(0.5)
+    tree.lay_out()
+    name = every(tree.root, "eyebrow")[0].bounds
+    assert name[0] + name[2] / 2 == pytest.approx(100, abs=1)
+
+
+def picture(tree: Tree, width: int, height: int) -> list[list[tuple[int, ...]]]:
+    """The colours of a tree's picture, row by row, over nothing."""
+    shown = _native.render_cpu(tree.paint(), width, height, 1.0, None, True)
+    return [[shown.pixel(x, y) for x in range(width)] for y in range(height)]
+
+
+def test_a_strip_lays_every_mark_on_whole_units_with_one_between_and_fills_its_width():
+    for count, width in ((163, 740), (29, 59), (3, 200)):
+        row = picture(mounted(kit.strip(["#141410"] * count), width=width, height=26), width, 26)[13]
+        assert len(set(row)) == 2  # the ink and the ground, and no mixture of them
+        marks = "".join("x" if pixel == row[0] else " " for pixel in row).split()
+        assert len(marks) == count
+        assert max(map(len, marks)) - min(map(len, marks)) <= 1
+        assert row.index(row[0]) == 0 and row[-1] != row[0] and row[-2] == row[0]
+
+
+def test_a_strips_mark_is_as_high_as_its_share_and_in_its_own_colour():
+    rows = picture(mounted(kit.strip([("#ff0000", 1), ("#0000ff", 0.5), ("#00ff00", 0)], height=20), width=30, height=20), 30, 20)
+    assert [rows[y][5][:3] for y in (1, 18)] == [(255, 0, 0)] * 2
+    assert rows[8][15] == rows[8][25] == rows[18][25] and rows[12][15][:3] == (0, 0, 255)
+    assert kit.strip(["red"]) == kit.strip(["red"])
+
+
+def edges(value, **given) -> tuple[int, int]:
+    """The first and the last column of a picture that a numeral's strokes reach."""
+    rows = picture(mounted(kit.numeral(value, **given), width=600), 600, 200)
+    ground = rows[199][599]
+    inked = [x for x in range(600) if any(row[x] != ground for row in rows)]
+    return inked[0], inked[-1]
+
+
+def test_a_numerals_strokes_start_at_the_edge_of_its_column_whichever_figure_it_opens_with():
+    for value in ("1", "82", "13.5", "05.9", "7%"):
+        assert edges(value)[0] <= 1
+    value = signal("82")
+    tree = mounted(kit.numeral(value))
+    value.set("13.5")
+    tree.lay_out()
+    assert every(tree.root, "number")[0].bounds == every(mounted(kit.numeral("13.5")).root, "number")[0].bounds
+
+
+def test_a_numerals_unit_stands_as_far_from_a_1_as_from_an_8():
+    def gap(value):
+        tree = mounted(kit.numeral(value, "em"), width=600)
+        _, unit = every(tree.root, "number")
+        return unit.bounds[0] - edges(value)[1]
+
+    assert gap("1") == pytest.approx(gap("8"), abs=1.5)
+    assert 4 < gap("1") < 12
+
+
+def test_a_table_that_fills_stands_as_high_from_the_start_and_has_no_more_than_the_rows_it_is_given_beyond_that():
+    def height(rows, **said):
+        tree = mounted(kit.table(rows, heads=("name", "count"), **said))
+        return every(tree.root, "table")[0].bounds[3]
+
+    full = height([("one", 1), ("two", 2), ("three", 3)])
+    assert [height([("one", 1)] * count, min_rows=3) for count in range(5)] == pytest.approx([full, full, full, full, full + 27])
+    rows = signal([])
+    tree = mounted(kit.table(rows, heads=("name", "count"), min_rows=3))
+    for count in (0, 2, 4):
+        rows.set([("one", 1)] * count)
+        tree.lay_out()
+        assert every(tree.root, "table")[0].bounds[3] == pytest.approx(height([("one", 1)] * count, min_rows=3))
 
 
 def test_a_timeline_marks_where_it_stands_across_its_rail_and_never_past_either_end():
