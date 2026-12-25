@@ -5949,7 +5949,10 @@ def meter():
 A feed that is opened anywhere else, in a sketch that is a class, a program or a function given to
 `effect`, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
 read, and its `open`, `error` and `latest` are the plain values there are at that moment, asked with no
-call: `if self.feed.error:`. In a class that is done in `update`:
+call: `if self.feed.error:`. A function given to `effect` answers what closes it, `return feed.close`.
+What is called again and again opens no feed: a function under `@use_frame`, a handler, a drawing, the
+function of a computed and one that hears a message refuse it by name, as they refuse a `box(...)`, since it
+would belong to nothing there. In a class it is read in `update`:
 
 ```python
 from sigil import sketch

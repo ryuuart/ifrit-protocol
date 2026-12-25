@@ -13,7 +13,7 @@ import pytest
 
 import sigil
 from sigil import effect, on_cleanup, on_mount, use_frame
-from sigil.elements import box, column, text
+from sigil.elements import box, canvas, column, text
 from sigil.feed import Feed, Message
 from sigil.signals import computed, each, error_boundary, signal, when
 from sigil.testing import mount
@@ -603,6 +603,35 @@ def test_a_function_that_hears_is_given_in_a_body_and_a_class_is_told_to_read(pl
         else:
             with showing(body) as page:
                 page.advance()
+
+
+@pytest.mark.parametrize("place", ["frame", "handler", "computed", "drawing", "message", "cleanup"])
+def test_a_feed_is_refused_where_it_would_belong_to_nothing_and_opens_no_line_there(place):
+    sender, outer = Sender(), Sender()
+
+    def opens(*given):
+        Feed(sender)
+
+    def body():
+        if place == "frame":
+            use_frame(opens)
+        elif place == "message":
+            Feed(outer, on_message=opens)
+        elif place == "cleanup":
+            on_cleanup(opens)
+        return column(box("press", on_click=opens), text(computed(opens)) if place == "computed" else None,
+                      canvas(opens, height=5) if place == "drawing" else None)
+
+    said = {"frame": "a function under @use_frame", "handler": "a handler", "computed": "the function of a computed",
+            "drawing": "a drawing", "message": "a function that hears a message", "cleanup": "a cleanup"}[place]
+    with pytest.raises(RuntimeError, match=rf"Feed\(\.\.\.\) is called inside {said}.*in the body of the component.*return feed.close"):
+        with showing(body) as page:
+            if place == "message":
+                outer.send(1)
+            if place == "handler":
+                page.click(page.find("press"))
+            page.advance()
+    assert sender.started == 0
 
 
 def test_a_feed_that_an_effect_opens_is_as_it_is_in_a_class_and_is_closed_by_what_the_effect_answers():

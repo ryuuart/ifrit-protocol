@@ -279,6 +279,10 @@ _HEARING = owners.Place("inside a function that hears a message, which is called
                         later=True)
 
 
+#: Where a feed is opened in a sketch that is a function: by a body, whose it is, or by an effect, which answers what closes it.
+_OPENING = (None, owners.BODY, owners.EFFECT)
+
+
 class _Listener:
     """A function that hears every message of a feed, for as long as the component that gave it goes on.
 
@@ -527,7 +531,9 @@ class Feed:
     for a sketch that has not read them: past it the oldest are let go.
 
     A feed is closed by :meth:`close`, as the component whose body opened it
-    ends, and by nothing holding it any more.
+    ends, and by nothing holding it any more. What is called again and again,
+    a function under :func:`~sigil.use_frame`, a handler, a drawing or the
+    function of a computed, opens none and refuses it.
     """
 
     def __init__(self, address: str | Source, /, *, on_message: Hears | None = None, decode: Callable[[Any], Any] | None = None,
@@ -539,7 +545,13 @@ class Feed:
         if on_message is not None:
             owners.running("Feed(..., on_message=...)",
                            "A sketch that is a class reads the messages in update(self), as in self.feed.read()")
-        owner = owners._owner if owners._place is owners.BODY else None
+        place = None if owners._owner is None else owners._place
+        if place not in _OPENING:
+            raise RuntimeError(f"Feed(...) is called {place.where}, where it would belong to no component and nothing would close it: "
+                               "call it in the body of the component, or in a function given to effect that answers what closes "
+                               "it, as in return feed.close. One whose address changes is that of a row, each(addresses, line), "
+                               "opened in the body of line")
+        owner = owners._owner if place is owners.BODY else None
         self._delimiter, self._capacity = delimiter, capacity
         self._is_of_an_address = isinstance(address, str)
         self._line: _Line | _Source | _Awaited
