@@ -153,7 +153,8 @@ and wider the further they fall and the larger the light is, in the scene's own
 units. One that has none casts them sharp all over. What is within the ball of
 a lamp or a spot, such as its bulb, is not in its way, and what is outside it,
 such as its shade, is. `Shadows::default()` is
-good for a scene of any size; `samples` is how many places of a light with a
+good for a scene of any size under a lamp, a spot or a rectangle, and under a sun
+for one that is a few units across or more (see the known limits); `samples` is how many places of a light with a
 size are asked whether they are seen, from 1 to 256, and `normal_bias` how many
 texels of a map a surface is lifted off itself, so that it does not shade
 itself: `None` is half of one for a light with a size, whose map is held against
@@ -451,7 +452,8 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   before the camera, so in a deep one those far off are coarser than those
   as near as what the camera looks at.
 - A map of a sun's shadows is a whole number of units wide at the least, so
-  in a scene well under a unit across those shadows are soft. They were
+  in a scene well under a unit across those shadows have ragged edges, and in one
+  smaller still they are smears beside where they belong. They were
   meant to be the same in every unit. A test should assert that a sun's
   shadow in a scene a hundredth of the size has as sharp an edge.
 - Under a bloom unlit surfaces and the background go through the tonemap
@@ -566,6 +568,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   the edge is as wide as the mean of the two would have it. A test of a better
   one should assert that two boards one over the other shade the floor as the
   sum over a hundred points of light does.
+- Bodies are looked for up to three quarters of the way from a surface to a light
+  that has a size, so the shadow of one held closer to a large light than that
+  ends in a faint rim where it was meant to fall off to nothing. A test should
+  assert that a board a tenth of the way before a window as wide as it is far
+  shades the floor as the sum over a hundred points of light does.
 - A shadow is as soft as the light is large only down to a texel and a half of
   its map, and a very wide one shows a fine grain, which more `samples` thin.
 - There is no round light but the ball of a `radius`: no disc.
