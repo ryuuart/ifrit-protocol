@@ -184,13 +184,28 @@ class Delivery:
                        **more)
 
     def forget(self) -> None:
-        """Lets go of what was reported and not handed on yet, which was meant for the version before."""
+        """Lets go of what was reported and not handed on yet, which was meant for the version before.
+
+        Where the pointer is now is no event, and is looked at in the next frame.
+        """
         self._reports.clear()
+        self._last, self._seen = self._report("pointer_move"), True
         for button in self._pressed.keys() - self._down:
             # Its release was among them.
             del self._pressed[button]
         if not self._pressed:
             self._kept = ()
+
+    def leave(self) -> None:
+        """Tells everything the pointer is over that it is left, as this version makes way for another.
+
+        That is told of what it is over there. Should it fail, this one goes
+        on with all it held before, so what the pointer is over stays noted.
+        """
+        for over, path in self._over.items():
+            if _stand(path):
+                self._tell("on_pointer_leave", over, None, self._last, _Way(self))
+        self._raise()
 
     def seen(self) -> None:
         """Notes that a picture is made, in which something may have moved under a pointer that rests."""
@@ -218,6 +233,10 @@ class Delivery:
         if self._looks_again():
             self._bring_up()
             self._come_and_go(self._met(self._last), self._last)
+        self._raise()
+
+    def _raise(self) -> None:
+        """Raises what the handlers raised since this was last asked."""
         problems, self._problems = self._problems, []
         owners.raise_all(problems, "several handlers raised")
 

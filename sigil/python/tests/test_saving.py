@@ -1415,6 +1415,57 @@ def test_a_press_queued_before_a_save_reaches_nothing_of_the_new_version(tmp_pat
     assert len(page.log) == 1
 
 
+HOVERED = """
+    @sketch(size=(40, 40), fps=10)
+    def page():
+        hovered = signal(False)
+
+        @use_frame
+        def look(frame):
+            note(hovered())
+
+        return box(box(width=20, height=20, margin_left=0, background="#ff0000",
+                       on_pointer_enter=lambda: hovered.set(True), on_pointer_leave=lambda: hovered.set(False)))
+    """
+
+
+def test_what_was_under_the_pointer_and_is_moved_from_there_by_a_save_is_left(tmp_path):
+    page = Saved(tmp_path, HOVERED)
+    page.live.session.pointer(5, 5)
+    page.step()
+    assert page.log == [False, True]
+    page.save(("margin_left=0", "margin_left=18"))
+    assert page.step(3).log == [False] * 3
+    page.live.session.pointer(30, 5)
+    assert page.step().log == [True]
+    # What is there still is come over again.
+    page.save(('"#ff0000"', '"#0000ff"'))
+    assert page.step(3).log[-1] is True and page.reports == []
+
+
+@pytest.mark.parametrize("edit", [("hovered.set(False)", "hovered.set(0)"), ('"#ff0000"', '"#0000ff"')], ids=["the handler", "the body"])
+@pytest.mark.parametrize("gone", [{"x": 30, "y": 30}, {"x": 5, "y": 5, "inside": False}], ids=["moved", "left the window"])
+def test_a_pointer_that_went_away_as_the_sketch_was_saved_is_over_nothing_after(tmp_path, edit, gone):
+    page = Saved(tmp_path, HOVERED)
+    page.live.session.pointer(5, 5)
+    page.step()
+    page.live.session.pointer(**gone)
+    page.save(edit)
+    assert not page.step(3).log[-1]
+
+
+def test_a_version_put_back_has_the_pointer_over_what_it_was_over(tmp_path):
+    page = Saved(tmp_path, HOVERED)
+    page.live.session.pointer(5, 5)
+    page.step()
+    page.save(("width=20,", "width=nothing,"))
+    assert "NameError" in page.reports[-1]
+    page.log
+    assert page.step(2).log == [True, True]
+    page.live.session.pointer(30, 30)
+    assert page.step().log == [False]
+
+
 def click(page):
     for pressed in (True, False):
         page.live.session.pointer(5, 5, pressed)

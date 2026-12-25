@@ -140,11 +140,11 @@ class Live:
         if self._outgoing is None:
             self._outgoing = undrawn
         else:
-            self._end(undrawn)
+            self._end(undrawn.finish)
 
         def revert() -> None:
             self.session, self._outgoing = self._outgoing, None
-            self._end(session)
+            self._end(session.finish)
 
         self._undo = revert
         self._taken()
@@ -160,14 +160,14 @@ class Live:
         self._patches.clear()
         if self._outgoing is not None:
             outgoing, self._outgoing = self._outgoing, None
-            self._end(outgoing)
+            self._end(outgoing.finish)
             del outgoing
             gc.collect()
 
-    def _end(self, session: Session) -> None:
-        """Ends a session that is shown no more. What that raises is reported, and stops nothing."""
+    def _end(self, ending: Callable[[], None]) -> None:
+        """Calls what ends a session, or begins to. What that raises is reported, and stops nothing."""
         try:
-            session.finish()
+            ending()
         except _STOPPING:
             raise
         except BaseException:
@@ -217,6 +217,7 @@ class Live:
             self._patches.append(undo)
             self._taken()
             return
+        self._end(self.session._leave)
         undo = save.patch()
         handing = save.handing()
         try:

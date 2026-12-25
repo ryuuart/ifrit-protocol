@@ -690,3 +690,9 @@ class Session:
         """Lets go of what was pressed for the version before this one and is not handed on yet."""
         if (events := self._events()) is not None:
             events.forget()
+
+    def _leave(self) -> None:
+        """Tells what the pointer is over that it is left, before another version takes over the values this one holds."""
+        if (events := self._events()) is not None:
+            with self._at_work(), _files.Within(self.sketch.path):
+                events.leave()
