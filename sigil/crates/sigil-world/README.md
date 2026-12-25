@@ -187,11 +187,11 @@ a lamp or a spot, such as its bulb, is not in its way, and what is outside it,
 such as its shade, is. `Shadows::default()` is good for a scene of any size
 under a lamp, a spot or a rectangle, and under a sun for one that is a few
 units across or more (see the known limits); `samples` is how many places of a
-light with a size are asked whether they are seen, from 1 to 256 and by eights
-for all but a rectangle, and
-`normal_bias` how many texels of a map a surface is lifted off itself, so that
-it does not shade itself: `None` is half of one for a light with a size, whose
-map is held against the surface as it leans, and 1.8 for one with none. A
+light with a size are asked whether they are seen, from 1 to 256, which for a
+lamp, a spot and a sun is rounded up to a multiple of eight, and `normal_bias`
+how many texels of a map a surface is lifted off itself, so that it does not
+shade itself: `None` is half of one for a light with a size, whose map is held
+against the surface as it leans, and 1.8 for one with none. A
 device has a number of shadow maps to give, and a scene that asks for more is
 refused by the number of lights it has them for: a lamp and a rectangle are of
 one count, and the spots of another, of which each sun takes four.

@@ -4239,11 +4239,12 @@ stands on what it shades and wider the further it falls, as one from a window
 is; a light with no size casts one that is sharp all along. There is nothing to
 set for a good one. For the rare scene that needs it, `shadow_samples=` is how
 many places of the light are asked whether a point sees them, 128 unless it says
-otherwise and at most 256, by eights for all but a rectangle: more take the
-grain out of a very wide shadow and cost as much more. `shadow_normal_bias=` is how many texels of the shadow map a
-surface is lifted off itself, a half unless it says otherwise and 1.8 for a
-light with no size: fewer let a shadow begin nearer to its caster, too few have surfaces shade themselves. A bulb
-modelled inside a light's own `radius` does not stand in its way, and a shade
+otherwise and at most 256; for a lamp, a spot and a sun it is rounded up to a
+multiple of eight. More take the grain out of a very wide shadow and cost more.
+`shadow_normal_bias=` is how many texels of the shadow map a surface is lifted
+off itself, a half unless it says otherwise and 1.8 for a light with no size:
+fewer let a shadow begin nearer to its caster, too few have surfaces shade
+themselves. A bulb modelled inside a light's own `radius` does not stand in its way, and a shade
 round it keeps the light in however close it comes, so long as it stands
 outside that `radius`.
 

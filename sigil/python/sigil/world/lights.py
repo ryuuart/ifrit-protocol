@@ -367,11 +367,12 @@ def directional_light(direction: Triple = (-1.0, -1.0, -1.0), *, color: Color | 
 
     A shadow is good as it is. ``shadow_samples`` is how many places of a
     light with a size each point is lit from, 128 unless it says otherwise
-    and at most 256, by eights for all but a rectangle: more are smoother in
-    a very wide shadow, and cost as much more. ``shadow_normal_bias`` is how many texels of the shadow map a
-    surface is lifted off itself, a half unless it says otherwise and 1.8 for
-    a light with no size: fewer let a shadow begin closer to what casts it,
-    and too few have surfaces shade themselves.
+    and at most 256; for a sun, a lamp and a spot it is rounded up to a
+    multiple of eight. More are smoother in a very wide shadow, and cost more.
+    ``shadow_normal_bias`` is how many texels of the shadow map a surface is
+    lifted off itself, a half unless it says otherwise and 1.8 for a light with
+    no size: fewer let a shadow begin closer to what casts it, and too few have
+    surfaces shade themselves.
 
     A light of any kind lights nothing while it is not ``visible``, and
     nothing is made for it when it shines again. That is of one made in the
