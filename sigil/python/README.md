@@ -311,7 +311,8 @@ def meeting():
 - **`thing.elements_from_point(x, y)`** is the things in this one that are seen
   at a point, the front one first and itself the last, as `z_index` and the order
   of the children have them. What is cut off there by an `overflow` is not among
-  them, nor is one on its way out, though that is still seen. No `key` is needed. A bare string is no thing
+  them, nor is one on its way out, though that is still seen, and off the frame
+  there is nothing. No `key` is needed. A bare string is no thing
   and is answered as the one it is in. The first of the list is what the pointer
   is over.
 - **`thing.place`** is where the layout put it in what holds it, with no

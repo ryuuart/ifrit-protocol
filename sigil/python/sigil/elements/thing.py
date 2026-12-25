@@ -277,7 +277,8 @@ class Thing(Element):
         A thing comes after all it holds, so this one is the last, where the
         point is in it. Each is asked by its :attr:`shape`. Passed over are
         those that are not displayed, are flattened, are on their way out, or
-        are cut off there by what they are in. A text given as a bare string
+        are cut off there by what they are in, and at a point off the frame
+        there are none, whatever runs over its edge. A text given as a bare string
         is no thing, and is answered as the thing it is in.
         """
         numbers(x=x, y=y)

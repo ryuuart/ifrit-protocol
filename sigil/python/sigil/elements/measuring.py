@@ -69,8 +69,10 @@ def from_point(placed: Placed, x: float, y: float) -> list[Any]:
     One on its way out, not displayed or flattened is passed over with all
     it holds, and so is what an element round it cuts off there. What is
     mounted of no thing, a text given as a bare string, counts as the
-    element it is in.
+    element it is in. Off the page there is nothing.
     """
+    if not (0.0 <= x < placed._tree.width and 0.0 <= y < placed._tree.height):
+        return []
     point: tuple[float, float] | None = (x, y)
     around = _around(placed)
     for each in around[:-1]:

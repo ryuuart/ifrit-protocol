@@ -606,6 +606,16 @@ def test_what_is_at_a_point_is_turned_missed_at_a_corner_and_cut_off():
     assert root.elements_from_point(160, 60) == [made["one way"], root] and root.elements_from_point(145, 80) == [root]
 
 
+def test_nothing_is_at_a_point_off_the_frame_whatever_runs_over_its_edge():
+    _, (over, before) = standing(lambda: at(190, 10), lambda: at(-10, -10))
+    page = over.parent
+    assert page.elements_from_point(199.5, 15) == [over, page] and page.elements_from_point(0, 0) == [before, page]
+    assert page.elements_from_point(200, 15) == over.elements_from_point(205, 15) == page.elements_from_point(-1, 5) == []
+    assert page.elements_from_point(5, 120) == []
+    # A shape is asked of by itself, and is not cut.
+    assert over.contains_point(205, 15) and before.contains_point(-1, 5)
+
+
 def test_a_bare_text_is_answered_as_the_thing_it_is_in():
     made = []
 
@@ -739,6 +749,8 @@ def common_area(one, other):
 
 def searched(root, x, y):
     """What is seen at a point, by asking every box there is and putting what is hit in the order it is painted in."""
+    if not (0 <= x < SIZE[0] and 0 <= y < SIZE[1]):
+        return []
     hit = []
     for piece in root.all():
         chain = [*piece.around(), piece]
