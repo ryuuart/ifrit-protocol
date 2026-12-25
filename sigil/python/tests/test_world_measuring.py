@@ -381,6 +381,23 @@ def test_how_it_is_seen_is_true_of_what_was_written_of_the_camera_and_the_elemen
     assert seen == [(20, 20, True), (20, 20, True), (25, 15, True), (20, 15, True), (20, 18, True), (20, 18, False)]
 
 
+def test_what_the_ray_sketch_finds_under_a_pointer_that_rests_is_drawn_once(needs_device):
+    drawn, shipped = [], sigil.load(SKETCHES / "ray_function.py")
+    mark = shipped.namespace["mark"]
+    shipped.namespace["mark"] = lambda pen, *given: (drawn.append(given), mark(pen, *given))
+    with mount(shipped, pixel_ratio=0.25) as page:
+        for x, y in ((700, 400), (500, 420)):
+            page.pointer(x, y)
+            page.advance()
+            drawn.clear()
+            page.advance(5)
+            assert not drawn
+        page.pointer(x + 20, y)
+        page.advance(5)
+        (_, ring, _), = drawn
+        assert ring
+
+
 def test_what_a_scene_alone_is_asked_is_refused_off_the_page_with_no_word_of_the_box_it_would_have_there():
     asked = []
 

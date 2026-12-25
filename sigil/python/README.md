@@ -536,9 +536,9 @@ the second in numbers and not in text; `measure` is beyond CSS, and is what Pixi
 `CanvasTextMetrics.measureText` and Skia's paragraphs answer. Before anything
 stands, in the body, `sigil.text.Paragraph(PASSAGE, font_size=20).measure(120)`
 measures text. Asked in a computed or a drawing they are warned of as `bounds` is:
-hand the answer on by a signal. What `text_rects` and `lines` answer is another list
-each time, which a signal takes for a change though it is equal, and what reads it
-would be drawn again in every frame. The `equals=eq` above has it drawn again only
+hand the answer on by a signal. What `text_rects`, `lines` and `elements_from_point`
+answer is another list each time, which a signal takes for a change though it is
+equal, and what reads it would be drawn again in every frame. The `equals=eq` above has it drawn again only
 where a rectangle is another. `sketches/flowing_text_function.py` puts a marker
 behind phrases as a stone drifts through the words, gives a ring the colour a card
 has come to, and opens a box to the height of what is in it.
@@ -5142,7 +5142,8 @@ def pointed():
   among them, the nearest first. **`scene.raycast(origin, direction)`** is those that a
   ray from a point of the scene meets, which need not be a ray that is seen: what a
   body is about to run into, or what it stands on. `scene.raycast(*scene.ray(x, y))` is
-  the first said as the second.
+  the first said as the second. Either is another list each time, as what `text_rects`
+  answers is, so a signal that hands it on is made by `signal([], equals=eq)`.
 - Each is an `Intersection`: `body`, `point`, where in the scene it is met, `distance`,
   how far along the ray that is in units of the scene, `normal`, which way the side
   that is met faces there, and `instance`, which of its places it is met at where it is
