@@ -251,7 +251,6 @@ meant to take.
 | An animated image: its frames, how long each lasts, and the one that shows at a time; and what a file holds, told without decoding it | `io.animation(source)` with `frame_at(time)`, and `io.probe(source)`, in `sigil.io` | `gif_frames` |
 | A page scrolled, told of the pointer, or changed by a script | `Page.scroll_to(x, y)`, `Page.hit_test(x, y)` and a way to hand it the pointer; its scripts are none on purpose | `web_panel` |
 | An event loop turned once a step and closed with the sketch | `context.loop`, an `asyncio` loop, in `sigil.context` | `python_market_tape` |
-| A small label on a ground of its own | `kit.chip(label)` | `python_market_tape` |
 | Delays bent by an easing, and the schedule of a run drawn under its text | `easing=` of `motion.stagger` and `motion.beat`; a piece of `sigil.kit` that takes the beats | `kinetic_card` |
 | A scroll bar that a signal moves, with arrows at its ends | `at=` a signal, of `kit.scrollbar` | `twoadvanced_equipment` |
 | The corners of a plotted line left sharp | `stroke_linejoin` of `sigil.plot.line` | `motion_engine` |

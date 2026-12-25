@@ -564,12 +564,13 @@ world holds it and returns it.
 | `frame_inputs.py` | one table of twelve values as six shader pictures |
 | `video.py` | one looping video file, written by the sketch, fitted by an element two ways, drawn by a pen at eight times at once and worn by half a drum in a lit scene |
 | `encode_write.py` | one picture put through PNG, WebP and JPEG and back, over the bytes each took |
-| `cjk_rules.py` | Japanese lines under a house prohibition, hung punctuation, trimmed brackets and tight setting |
+| `cjk_rules.py` | Japanese columns over em-square cells under a house prohibition, a hanging full stop and trimmed brackets, with the room each leaves in ems, and a line at four letter spacings over a ruler |
 | `optical_kerning.py` | one headline kerned by its face's table and by its letters' outlines |
-| `rich_slot_reserve.py` | a box standing in a line of text, and paragraphs with room kept about their lines |
+| `rich_slot_reserve.py` | a box standing in a line of text and room kept beside every line: six paragraphs with the room made in each, two lines over four times as large with what they measure, how deep a line is for every drop of the box, and a table of the depths |
 | `horizontal_flow.py` | lines that part round a star, and a paragraph opened by a large initial |
 | `python_text_fx.py` | a title that decodes, a word that flashes, a tint that sings along a line, letters that drop and squash, and a rolling wave |
-| `live_settling.py` | one passage at the end of four swells of its measure, over a count of the settings each kept and made again |
+| `live_settling.py` | what every frame of a moving measure costs in four runs of one passage, weighed, reused or degraded, over the last frame of each and the ways the passage breaks between its two measures |
+| `python_market_tape.py` | live data from two ordinary Python libraries, replayed from a recording: bitcoin's newest price across the page over its last trades by price and by size, a list of the newest, how many come each second, Chicago's temperature and wind, and each source over the lines that read it |
 | `decay_step.py` | a held clock, a step count, a decay and three springs, plotted over three seconds |
 | `set_stagger.py` | two rows of slabs dropping onto a lit floor, one from the left and one from both edges |
 | `l_systems.py` | a curve that fills its panel and a branching tree, each a word rewritten by a rule and walked by a turtle |

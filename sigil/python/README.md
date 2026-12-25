@@ -6823,9 +6823,8 @@ with what is published on the machine now.
   wells of two figures, one with a name of two lines, have one top.
 - Some sketches lay their own colours over the kit's stylesheet and were drawn for a
   dark ground, so on paper words of theirs, or lines, are too pale to read or are dark
-  on a dark panel: `cjk_rules`, `live_settling`, `rich_slot_reserve`, `cascade`,
-  `cue_deck`, `ember_decode`, `python_market_tape`, `mesh_codecs`, `text_on_path`,
-  `text_paints`, `grid_layouts`, `surface_components`, `resource_hub`, `border_weave`,
+  on a dark panel: `cascade`, `mesh_codecs`, `text_on_path`, `text_paints`,
+  `grid_layouts`, `surface_components`, `resource_hub`, `border_weave`,
   `routers_straight`, `live_values`, `shapes`, `contour_poses` and `paragraph_sheet`.
   In `pattern_sequence`, `kinetic_card` and `mesh_codecs` the last captions run over the
   footer, under a header that is taller than the one they were laid out for. Each
