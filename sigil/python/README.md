@@ -4510,7 +4510,8 @@ at once; each time shown together is read by a decoder of its own, up to
 eight, so that all of them play smoothly.
 
 **A still shows exactly the frame of its time**, every run: `render`, a
-plate, `run_to` and `Session.frame` wait until it has been decoded, and
+plate, `run_to` and `Session.frame` wait until it has been decoded, as every frame
+of a sketch under `sigil.testing.mount` does, and
 only the frames that are drawn are. **Live, nothing waits**: `watch`,
 `open` and `repl` wait for the first frame a session shows, and after it
 show the newest one decoded, whatever `--target` they draw with, which is the
@@ -5825,9 +5826,10 @@ def test_a_key_is_down_while_it_is_held():
 
 A picture is drawn as in a window, on the graphics device where the machine has
 one. `target="cpu"` has the same pixels on every machine, for a test that
-compares them, and refuses what only a device draws. One thing is not as in a
-window: what another program publishes does not reach a `Guest`, so that a test
-does not depend on what else is running.
+compares them, and refuses what only a device draws. Two things are not as in a
+window, so that a test does not depend on the machine or on what else is running:
+a `Video` shows the frame of its time in every picture, which waits for that as a
+still does, and what another program publishes does not reach a `Guest`.
 
 The module is named as NumPy's is. `find`, by words before anything else, is
 Testing Library's order, where a query by a selector is not to be had; its

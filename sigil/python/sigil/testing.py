@@ -16,9 +16,11 @@ time, so a test comes out the same on a fast machine and on a slow one. What
 is found is the thing the body made, to be assigned to and measured as the
 component itself does it.
 
-One thing is otherwise than in a window: what another program publishes does
-not reach a :mod:`sigil.guest`, which shows nothing here, so that a test does
-not depend on what else is running.
+Two things are otherwise than in a window, so that a test does not depend on
+the machine or on what else is running on it. A :class:`~sigil.video.Video`
+shows the frame of its time in every picture, which waits for that as a still
+does. And what another program publishes does not reach a :mod:`sigil.guest`,
+which shows nothing here.
 """
 
 from __future__ import annotations
@@ -61,6 +63,12 @@ class _Watched(Live):
     """A sketch run as a host runs one, with what the host would report of a failure kept for the test to raise."""
 
     problem: BaseException | None = None
+
+    def __init__(self, sketch: Sketch, target: str) -> None:
+        super().__init__(sketch=sketch, target=target, report=lambda message: None)
+        assert self.session is not None
+        # Between two frames no time passes on the wall, in which what is on its way could come by itself.
+        self.session._exact = True
 
     def _fail(self, doing: str) -> None:
         super()._fail(doing)
@@ -360,7 +368,7 @@ def mount(component: Callable[[], Any] | type | Sketch, /, *, size: tuple[float,
     sketch = _sketch(component, {"size": size, "fps": fps, "pixel_ratio": pixel_ratio})
     with warnings.catch_warnings():
         given = _noting()
-        live = _Watched(sketch=sketch, target=target, report=lambda message: None)
+        live = _Watched(sketch, target)
         page = Mounted(live, given)
         try:
             page._step(0.0)

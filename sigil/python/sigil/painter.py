@@ -39,6 +39,7 @@ from __future__ import annotations
 import bisect
 import weakref
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Callable, Iterator
 
@@ -178,6 +179,10 @@ def extent(maker) -> tuple[float, float]:
 # The painters at work, innermost last, so that a maker shown inside a
 # page finds the painter painting the page.
 _working: list["Painter"] = []
+
+#: Whether what is still on its way is waited for where a maker is asked if it would paint another picture, as
+#: :attr:`Painter.waits` says it of the picture itself.
+waits_to_know: ContextVar[bool] = ContextVar("waits_to_know", default=False)
 
 
 class Painter:
