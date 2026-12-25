@@ -10,7 +10,7 @@ import pytest
 import sigil
 from sigil import Graphics, Path as Outline, render_cpu, scales, shapes
 from sigil.elements import Tree, box, rule, var
-from sigil.plot import area, axis, bars, dimension, dots, label, line, paint, path, plot, rules
+from sigil.plot import area, axis, bars, dimension, dots, label, layers, line, paint, path, plot, rules
 from sigil.signals import computed, signal
 
 
@@ -547,3 +547,20 @@ def test_a_drawing_made_again_is_equal_and_is_not_painted_again():
     made = [plot(path(Outline.rect(0, 0, 8, 8), fill="red"), dimension("8", (0, 0), (8, 0), offset=4), view_box=(0, 0, 10, 10))
             for _ in range(2)]
     assert made[0] == made[1]
+
+
+def test_a_line_and_an_area_are_traced_again_only_where_a_scale_changed(monkeypatch):
+    traced = []
+    read = layers._runs
+    monkeypatch.setattr(layers, "_runs", lambda places: traced.append(1) or read(places))
+    now, top = signal(1.0), signal(10)
+    tree = Tree(200, 100, font_size=10)
+    tree.render(plot(area([3, 5, 4]), line([3, 5, 4]), computed(lambda: rules(x=[now()])), y=computed(lambda: (0, top()))))
+    tree.paint()
+    assert len(traced) == 2
+    now.set(1.5)
+    tree.paint()
+    assert len(traced) == 2
+    top.set(20)
+    tree.paint()
+    assert len(traced) == 4

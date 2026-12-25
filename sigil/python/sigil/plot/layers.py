@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field as attribute, replace
 from numbers import Real
 from typing import Any, Literal, NamedTuple, TypeAlias
 
@@ -337,6 +337,17 @@ class _Series(Layer):
     samples: int
     curve: str
     base: Any = None
+    #: Its paths by what traced each, with the scales they were traced for. What it holds never changes, so a plot that is
+    #: painted again because another layer of it moved goes through the data again only where a scale did.
+    _traced: dict = attribute(default_factory=dict, init=False, repr=False, compare=False)
+
+    def _kept(self, trace: Callable[[Field], Path | None], field: Field) -> Path | None:
+        """What a method of its own traces in a field, from the last time where the scales are the same."""
+        scales = (field.x, field.y)
+        kept = self._traced.get(trace.__name__)
+        if kept is None or kept[0] != scales:
+            kept = self._traced[trace.__name__] = (scales, trace(field))
+        return kept[1]
 
     @property
     def crisp(self) -> float | None:
@@ -369,7 +380,7 @@ class _Series(Layer):
         return path if runs else None
 
     def place(self, field, x):
-        across, path = field.x.center(x), self._outline(field)
+        across, path = field.x.center(x), self._kept(self._outline, field)
         if path is None or not math.isfinite(across):
             return None
         if self.crisp is not None and self.curve in _STEPS:
@@ -397,7 +408,7 @@ class _Line(_Series):
         return None if self.shape_rendering == "auto" else self.stroke_width
 
     def paint(self, graphics, field):
-        path = self._outline(field)
+        path = self._kept(self._outline, field)
         if path is not None:
             _pen(graphics, field.paint(self.stroke), self.stroke_width,
                  self.stroke_dasharray, "butt" if self.stroke_dasharray else "round")
@@ -414,7 +425,8 @@ class _Area(_Series):
             return found
         return found + [0.0 if base is None else base for _, _, base in self.data or ()]
 
-    def paint(self, graphics, field):
+    def _room(self, field: Field) -> Path:
+        """The outline of every run of the data, there along its values and back along its base."""
         path, foot = Path(), _based(field.y, None)
         for run in _runs(self._between(field, x, y, foot if base is None else base) for x, y, base in self.data):
             path.move_to(run[0][0], run[0][1])
@@ -424,9 +436,12 @@ class _Area(_Series):
             back = {"step-after": "step-before", "step-before": "step-after"}.get(self.curve, self.curve)
             _trace(path, [(x, base) for x, _, base in reversed(run)], back)
             path.close()
+        return path
+
+    def paint(self, graphics, field):
         graphics.no_stroke()
         graphics.fill(_faded(field.color, _AREA) if self.fill is None else field.paint(self.fill))
-        graphics.path(path)
+        graphics.path(self._kept(self._room, field))
 
     @staticmethod
     def _between(field: Field, x: Any, y: Any, base: Any) -> tuple | None:
