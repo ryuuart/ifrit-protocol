@@ -190,6 +190,19 @@ def test_what_is_scattered_of_the_surroundings_and_what_is_mirrored_are_dialled_
         assert twice.pixel(32, 32)[0] == pytest.approx(middle(thing), abs=1)
 
 
+def test_what_rough_metal_mirrors_more_than_once_is_dialled_with_what_is_scattered(needs_device):
+    kept, white = World(SIZE, SIZE), panorama("#ffffff")
+
+    def middle(rough, **dials):
+        ball = sphere(0.9, material=material(metallic=1.0, roughness=rough))
+        return shown(kept, ball, environment=environment(white, intensity=500, **dials)).pixel(32, 32)[0]
+
+    dark = [middle(rough, specular=0) for rough in (0.0, 0.5, 1.0)]
+    assert dark[0] == 0 and dark[2] > dark[1] + 20 > 60
+    assert middle(1.0, diffuse=2) > middle(1.0) + 20 and middle(0.0, diffuse=2) == middle(0.0)
+    assert [middle(rough, diffuse=0, specular=0) for rough in (0.0, 0.5, 1.0)] == [0, 0, 0]
+
+
 def test_the_dials_of_an_environment_may_be_followed_and_the_background_is_still_the_same_one(needs_device):
     level, turn, runs = signal(1.0), signal(0.0), []
     halves = panorama("#ff0000", "#0000ff", "#0000ff", "#ff0000")

@@ -222,7 +222,10 @@ Its `brightness` is what white in it stands for, in candela per square metre,
 and where it is see-through it gives as much less light. Its `diffuse` and its
 `specular` are how many times as much of that light a surface scatters and
 mirrors: with no `diffuse` a matte body is lit by the scene's lights alone, and
-with no `specular` a mirror is black. A coat and a sheen go by the second,
+with no `specular` a smooth mirror is black. The light that a rough metal
+mirrors more than once before it leaves is summed with what is scattered, by
+Bevy as by most renderers, so it goes by `diffuse`, and a rough metal is black
+only with neither. A coat and a sheen go by the second,
 light from behind a thin body by the first. Neither makes a pass of its own nor
 anything anew: they are two numbers the shader is handed with the view.
 

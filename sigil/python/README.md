@@ -5105,7 +5105,11 @@ it mirrors apart, each as many times what it would be, so 1 unless given:
 lamps and has metal shine with the room. `intensity` is of both, and a clear
 coat and a sheen go by `specular`. A plain white surface mirrors a little of
 what is round it too, so it is wholly black with `diffuse=0` only where its
-`material` has `specular=0`. The panorama seen as the `background` is as bright
+`material` has `specular=0`. Rough metal is the other way round. The light
+that goes from one ridge of it to the next before it leaves comes from all
+round, and goes by `diffuse`: with `specular=0` a smooth metal is black and a
+rough one is not, and a `diffuse` over 1 brightens a rough one. A metal of any
+roughness is black with both at 0. The panorama seen as the `background` is as bright
 whatever the two are. In a function sketch each of the four numbers may be a
 signal or a computed: `environment(room, specular=shine)` takes hold in the
 next picture, runs no function again and filters nothing anew, except that

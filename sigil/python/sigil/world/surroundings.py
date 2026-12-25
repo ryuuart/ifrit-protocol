@@ -69,7 +69,9 @@ def environment(source: Texture | Drawing, *, intensity: Amount = 1000.0, rotati
 
     ``diffuse`` is how many times as much of that light a surface
     scatters, which is what lights a matte one, and ``specular`` how many
-    times as much one mirrors, in its clear coat and its sheen too.
+    times as much one mirrors, in its clear coat and its sheen too. What
+    a rough metal mirrors more than once before it leaves goes by
+    ``diffuse``, so such a one is black only with both at 0.
     ``intensity`` is of both. A panorama that is seen as the background
     is as bright whatever they are.
 
