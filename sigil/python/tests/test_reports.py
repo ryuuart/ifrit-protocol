@@ -14,7 +14,7 @@ from sigil.elements import naming
 from sigil.live import Live
 from sigil.loader import load
 from sigil.session import Session
-from sigil.signals import ReadOnceWarning, computed, each, owner, signal
+from sigil.signals import ReadOnceWarning, each, owner, signal
 from sigil.testing import mount
 
 HEAD = """from sigil import sketch, use_bounds, use_frame

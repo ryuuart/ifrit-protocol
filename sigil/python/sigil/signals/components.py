@@ -26,7 +26,7 @@ it. Nothing here knows what the components answer.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable, Iterator, Reversible
+from collections.abc import Callable, Iterable, Iterator, Reversible
 from functools import partial
 from inspect import Parameter, signature
 from typing import Any, TypeVar

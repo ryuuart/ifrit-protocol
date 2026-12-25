@@ -27,8 +27,7 @@ before, and that is a failure for as long as it does.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable, Sequence
-from functools import partial
+from collections.abc import Callable, Hashable, Iterable
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
@@ -51,7 +50,7 @@ class Known(NamedTuple):
     """What is known of a list, or of a condition, as it is read."""
 
     #: The keys listed, in order.
-    keys: Sequence[Any]
+    keys: tuple[Any, ...]
     #: What is wrong with the list.
     wrong: Exception | None = None
     #: What was read, which a component may have looked at too.
@@ -95,9 +94,10 @@ class Made(NamedTuple):
     @property
     def called(self) -> str:
         """What the function is called or, where it is of a row, that beside others of one mistake."""
-        if self._is_of_an_item:
-            return f"row {_brief.repr(self.row[0])}"
-        return self.function if self.row is None else f"the {'fallback' if self.fallback else 'row'} of {self.function}"
+        if self.row is None:
+            return self.function
+        return (f"row {_brief.repr(self.row[0])}" if self._is_of_an_item
+                else f"the {'fallback' if self.fallback else 'row'} of {self.function}")
 
     @property
     def _is_of_an_item(self) -> bool:
