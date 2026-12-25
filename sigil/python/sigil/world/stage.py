@@ -168,6 +168,8 @@ class _Standing(_Reading):
         super().close()
         if self.thing._place is self:
             self.thing._place = None
+            for holder in self.thing._awaited:
+                holder.tell()
         if self.holds is not None:
             self.holds.close()
         if self.material is not None:
@@ -221,11 +223,13 @@ class _Holder:
     ``given`` is what it was called with. ``shown`` are the rows of an
     ``each`` or a ``when`` whose things stand here, each of which is told, so
     that it ends once they do not. The scene is at a ``depth`` of 0 and a
-    group one deeper than what holds it. One that is ``closed`` holds and
-    follows nothing any more.
+    group one deeper than what holds it. ``awaits`` are the things it is
+    given too that stand elsewhere, each of which tells it once it has left
+    there. One that is ``closed`` holds and follows nothing any more.
     """
 
-    __slots__ = ("stage", "given", "name", "depth", "number", "things", "follows", "shown", "ordered", "closed")
+    __slots__ = ("stage", "given", "name", "depth", "number", "things", "follows", "shown", "ordered", "awaits",
+                 "closed")
 
     def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, depth: int = 0) -> None:
         self.stage, self.given, self.name, self.depth = stage, given, name, depth
@@ -236,6 +240,7 @@ class _Holder:
         self.shown: set[Any] = set()
         #: The numbers in the order the engine has them.
         self.ordered: list[int] = []
+        self.awaits: dict[SceneThing, None] = {}
         self.closed = False
         self.tell()
 
@@ -281,8 +286,19 @@ class _Holder:
         except Exception as problem:
             raise following.failed(f"in {self.name}, what {following.brief(source)} answers", problem) from None
 
+    def wait(self, things: dict[SceneThing, None]) -> None:
+        """Awaits these things from now on, and no other."""
+        for thing in self.awaits:
+            if thing not in things:
+                thing._awaited = tuple(each for each in thing._awaited if each is not self)
+        for thing in things:
+            if thing not in self.awaits:
+                thing._awaited += (self,)
+        self.awaits = things
+
     def close(self) -> None:
         self.closed = True
+        self.wait({})
         self.follows.close()
         for row in self.shown:
             row._made.shown.discard(self.number)
@@ -409,17 +425,21 @@ class Stage:
 
     def _take(self, holder: _Holder, things: dict[SceneThing, None]) -> None:
         held: dict[SceneThing, _Standing] = {}
+        elsewhere: dict[SceneThing, None] = {}
         for thing in things:
             standing = holder.things.get(thing)
             if standing is None:
                 if thing._place is not None:
-                    self._problems.append(ValueError(
-                        f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
-                        "place, so call its component again for another"))
+                    elsewhere[thing] = None
+                    if thing not in holder.awaits:
+                        self._problems.append(ValueError(
+                            f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
+                            "place, so call its component again for another"))
                     continue
                 standing = thing._place = _Standing(self, thing, holder.depth)
                 self._told[standing] = None
             held[thing] = standing
+        holder.wait(elsewhere)
         if [*held] != [*holder.things]:
             self._settled = False
         holder.things = held

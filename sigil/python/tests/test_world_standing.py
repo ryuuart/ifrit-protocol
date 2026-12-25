@@ -437,6 +437,44 @@ def test_a_group_that_goes_as_its_own_list_is_told_of_lets_go_of_its_things_and_
         assert session.instance.wants() is False and len(stage_of(page.scene)._kept) == (3 if shown else 1)
 
 
+def test_a_thing_refused_a_second_place_goes_on_in_its_first_and_stands_in_the_other_once_it_has_left_that():
+    given, made = signal((True, False)), {}
+
+    def page():
+        ball = sphere(0.5, key="ball")
+        made["one"], made["other"] = (group(computed(lambda index=index: ball if given()[index] else None))
+                                      for index in range(2))
+        made["scene"] = scene(made["one"], made["other"])
+        return made["scene"]
+
+    session = standing(page)
+    session.frame()
+
+    def held():
+        root = stage_of(made["scene"])._root.things
+        return tuple(len(root[made[name]].holds.things) for name in ("one", "other"))
+
+    given.set((True, True))
+    with pytest.raises(ValueError, match=r"sphere\(key='ball'\) comes into group\(\), and stands in another already"):
+        session.frame()
+    assert held() == (1, 0)
+    given.set((True, 1))
+    session.frame()
+    assert held() == (1, 0), "it is said once"
+    given.set((False, 1))
+    session.frame()
+    assert held() == (0, 1)
+    # One it is no longer given does not take it.
+    given.set((True, 1))
+    with pytest.raises(ValueError, match="stands in another already"):
+        session.frame()
+    given.set((False, 1))
+    session.frame()
+    given.set((False, False))
+    session.frame()
+    assert held() == (0, 0)
+
+
 @pytest.mark.parametrize("first", ["left", "right"])
 def test_a_thing_goes_from_one_scene_to_another_and_back_whichever_was_written_first(first):
     there = signal("left")

@@ -115,6 +115,12 @@ class Shows(Protocol):
     def tell(self, word: str) -> None: ...
 
 
+class Awaits(Protocol):
+    """What is to hold a thing once that has left its place, and is to be told then."""
+
+    def tell(self) -> None: ...
+
+
 class _Word:
     """One word of a thing, read and assigned as an attribute."""
 
@@ -164,6 +170,8 @@ class SceneThing:
     _shown: tuple[Shows, ...]
     #: Which of those is its place in what holds it, if anything does. A scene may look through a camera it does not hold.
     _place: Shows | None = None
+    #: What was refused it because it has a place already, each of which is told once it has left that.
+    _awaited: tuple[Awaits, ...] = ()
     #: Whether the body gave it to something to hold.
     _held: bool
     #: What it holds itself, which only a group does.
