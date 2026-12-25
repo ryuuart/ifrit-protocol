@@ -26,8 +26,8 @@ from typing import TypeAlias, TypeVar
 from weakref import ref
 
 __all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
-           "line_of", "lines", "names_a_line", "noted", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
-           "unfollowed", "unraised", "warn", "worded", "written"]
+           "is_told_by", "line_of", "lines", "names_a_line", "noted", "raised_at", "ran", "renewed", "restated", "shown",
+           "stated_anew", "told", "unfollowed", "unraised", "warn", "worded", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -302,6 +302,28 @@ def beside(error: Raised, others: Iterable[BaseException]) -> Raised:
     if left:
         error.add_note(f"{_BESIDE}{left} other mistake{'s' if left > 1 else ''}")
     return error
+
+
+def is_told_by(error: BaseException, other: BaseException) -> bool:
+    """Whether another error tells all that one does, so that the two are one mistake: its words, by the lines it is of.
+
+    Those are the author's lines that it was raised on, which the other may
+    have come to by further ones. Where it was raised on none, as what the
+    layout refuses, they are those that it is blamed on.
+    """
+    if error is other:
+        return True
+    if type(error) is not type(other) or worded(error) != worded(other):
+        return False
+    if raised := raised_at(error):
+        return raised_at(other)[-len(raised):] == raised
+    blamed, others = _blamed_on(error), _blamed_on(other)
+    return not blamed.isdisjoint(others) if blamed else not others
+
+
+def _blamed_on(error: BaseException) -> set[Site]:
+    """The lines of an author's that an error says it is of, whatever it says is there."""
+    return {tuple(site) for _, site, _ in error.__dict__.get(_NOTED, {}).values()}
 
 
 def _said(error: BaseException) -> tuple[str, ...]:

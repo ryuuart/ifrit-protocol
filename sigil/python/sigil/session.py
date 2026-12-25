@@ -35,7 +35,7 @@ from . import compositor as composition
 from ._delivering import Delivery
 from ._device import device, forget, has_device
 from ._handing import Handing
-from ._reports import begins, beside, blame, told, warn
+from ._reports import begins, beside, blame, is_told_by, told, warn
 from .clock import Clock
 from .component import Component
 from .compositor import is_maker
@@ -555,9 +555,9 @@ class Session:
                  "The sketch goes on with the rows it has.", added[0].site)
 
     def _raised(self, known: BaseException | None = None) -> list[Exception]:
-        """What handlers raised since this was last asked, but for what is ``known``, by which the frame itself failed."""
+        """What handlers raised since this was last asked, but for what is told by ``known``, by which the frame itself failed."""
         problems = [] if (events := self._events()) is None else events.raised()
-        return problems if known is None else [each for each in problems if repr(each) != repr(known)]
+        return problems if known is None else [each for each in problems if not is_told_by(each, known)]
 
     def _tell(self, known: BaseException | None = None) -> None:
         """Raises what handlers raised in this frame, which went on all the same, or failed by what is ``known``."""

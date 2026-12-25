@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from sigil import _reports, cli, plates, sketch, world
+from sigil import _reports, cli, plates, sketch, use_frame, world
 from sigil.elements import Kind, Layout, Place, Rule, Tree, box, rule, span, text
 from sigil.elements import naming
 from sigil.live import Live
@@ -1178,6 +1178,72 @@ def test_one_mistake_in_the_handler_of_many_things_is_told_once_with_how_many(tm
         """)
     report, = reports
     assert report.count("ValueError: no such piece") == 1 and "and the same of 4 others" in report
+
+
+def test_a_handler_and_a_function_of_the_frame_that_raise_the_same_words_are_each_told_by_their_own_line(tmp_path):
+    _, reports = clicked(tmp_path, """
+        LEVELS = {"drums": 3}
+
+        @sketch(size=(100, 100))
+        def page():
+            who = signal("drums")
+
+            def press():
+                who.set("bass")
+                LEVELS["bass"]  # of the handler
+
+            @use_frame
+            def look(frame):
+                if who() == "bass":
+                    who.set("drums")
+                    LEVELS["bass"]  # of the frame
+
+            return box(width=50, height=50, on_click=press)
+        """, frames=1)
+    of_the_handler, of_the_frame = reports
+    assert of_the_handler.startswith("calling a handler failed:") and "# of the handler" in of_the_handler
+    assert of_the_frame.startswith("drawing a frame failed:") and named(of_the_frame) == ['LEVELS["bass"]  # of the frame']
+
+
+def test_a_frame_that_fails_by_the_words_a_handler_raised_too_says_both_lines():
+    levels = {"drums": 3}
+
+    def page():
+        who = signal("drums")
+
+        def press():
+            who.set("bass")
+            levels["bass"]  # of the handler
+
+        @use_frame
+        def look(frame):
+            levels[who()]  # of the frame
+
+        return box(width=50, height=50, on_click=press)
+
+    with mount(page) as page:
+        page.click(5, 5)
+        with pytest.raises(KeyError, match="bass") as raised:
+            page.advance()
+    said = _reports.told(raised.value)
+    assert "# of the frame" in said and said.count("and KeyError: 'bass'") == said.count("# of the handler") == 1
+
+
+def test_what_a_handler_wrote_and_a_function_of_the_frame_asks_about_is_told_once(tmp_path):
+    _, reports = clicked(tmp_path, """
+        @sketch(size=(100, 100))
+        def page():
+            wide = signal(20)
+            card = box(width=wide, height=20)
+
+            @use_frame
+            def look(frame):
+                card.bounds
+
+            return box(card, width=100, height=100, on_click=lambda: wide.set("wide"))
+        """, frames=1)
+    report, = reports
+    assert report.startswith("drawing a frame failed:") and "card.bounds" in named(report)
 
 
 def test_what_a_handler_wrote_and_the_picture_refuses_is_told_once_as_the_picture_that_failed(tmp_path):

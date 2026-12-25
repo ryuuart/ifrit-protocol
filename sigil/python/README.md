@@ -1076,7 +1076,8 @@ condition or a list. One that raises keeps none of the others from being called,
 goes on: the functions under `@use_frame` are called and the picture comes, with what the handler
 wrote until then. What it raised is reported after that, once while it goes on, by its own lines
 and then those of the thing: which word it was given by, and where that was assigned or else where
-the thing was made. Several that raise in one frame are one report. What was pressed, clicked or typed before a save and
+the thing was made. That is so too where a function of the frame raises the same words on a line of its own.
+Several that raise in one frame are one report. What was pressed, clicked or typed before a save and
 was not handed on yet reaches nothing of the new version. Where the pointer is does: as
 the body is about to run again what the pointer is over is told that it is left, and in the new version
 that it is come over, where it still is.

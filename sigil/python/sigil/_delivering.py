@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias
 
-from ._reports import noted
+from ._reports import is_told_by, noted
 from .elements import handlers, selector
 from .elements.element import Element
 from .events import KeyboardEvent, PointerEvent, WheelEvent
@@ -495,7 +495,7 @@ class Delivery:
 
         It is told once, though it is met again for everything that happened.
         """
-        if all(repr(problem) != repr(each) for each in self._problems):
+        if not any(is_told_by(problem, each) for each in self._problems):
             self._problems.append(problem)
 
     def _every(self) -> Iterator[Any]:
