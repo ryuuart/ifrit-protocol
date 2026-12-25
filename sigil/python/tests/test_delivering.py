@@ -1,7 +1,11 @@
 """Which things hear of a press, a move, the wheel and a key, in what order, and what one that raises or leaves does to the rest."""
 
-import pytest
+import re
 
+import pytest
+from conftest import SKETCHES
+
+import sigil
 from sigil import sketch, use_frame
 from sigil.elements import box, measuring, rule, text
 from sigil.events import KeyEvent, PointerEvent, WheelEvent
@@ -895,3 +899,41 @@ def test_an_event_made_by_hand_can_be_given_to_a_handler():
     assert event.has_pointer_capture() and (event.x, event.y) == (3, 4)
     event.release_pointer_capture()
     assert not event.has_pointer_capture()
+
+
+# -- the sketches that hear ------------------------------------------------------------------------
+
+
+def test_the_cube_under_the_pointer_is_pink_and_a_click_grows_it_and_another_shrinks_it_back(needs_device):
+    with mount(sigil.load(SKETCHES / "press_function.py"), pixel_ratio=0.25) as page:
+        left, right = page.find_all(selector="cuboid")
+
+        def colors():
+            return left.material.color(), right.material.color()
+
+        def listed():
+            """What the page lists as having heard the last move, and the last click, in order."""
+            names = [re.search(r"cube\(-?1\.3\)|group|scene|page|$", page.words(entry)).group()
+                     for entry in page.find_all(selector=".entry")]
+            return names[:4], names[4:]
+
+        whole = ["cube(-1.3)", "group", "scene", "page"]
+
+        page.advance(seconds=2)
+        assert colors() == ("orange", "hotpink") and listed()[0] == ["cube(1.3)", *whole[1:]]
+        place = page.find(selector="scene").project(left.to_global())
+        page.pointer(place.x, place.y)
+        page.advance(2)
+        assert colors() == ("hotpink", "orange")
+        for size in (1.5, 1):
+            page.click(place.x, place.y)
+            page.advance()
+            assert (left.scale.x, right.scale.x) == (size, 1)
+            assert listed() == (whole, whole)
+        # The floor lets the pointer through, so beside the cubes the scene is the nearest.
+        page.pointer(60, 600)
+        page.advance()
+        assert colors() == ("orange", "orange") and listed()[0] == ["scene", "page", "", ""]
+        page.pointer(0, 0, inside=False)
+        page.advance(seconds=6)
+        assert "hotpink" in colors()

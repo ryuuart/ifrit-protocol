@@ -605,6 +605,9 @@ def cubes() -> Element:
     return scene(cube(-1.2), cube(1.2), directional_light(direction=(-1, -2, -2)), camera((0, 0, 5)))
 ```
 
+It is React Three Fiber's first example, and `sketches/press_function.py` sets it on a
+page that lists what heard the last move and the last click.
+
 - **The event says where the body was met**, as `scene.raycast(x, y)` does, to the
   body and to all that holds it: `event.point` and `event.normal` in the scene, and
   `event.distance` from the camera. They are `None` of what lies on the page, and once
