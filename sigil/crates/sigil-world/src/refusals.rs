@@ -206,7 +206,7 @@ pub(crate) fn check_light(light: &Light, whose: impl Display) -> Result<()> {
                 Shadows::MOST_SAMPLES
             )));
         }
-        if !(normal_bias >= 0.0 && normal_bias.is_finite()) {
+        if let Some(normal_bias) = normal_bias.filter(|bias| !(*bias >= 0.0 && bias.is_finite())) {
             return Err(Error::Value(format!(
                 "{whose} casts shadows with a normal bias of {normal_bias}: it is a finite number of 0 or more"
             )));

@@ -35,6 +35,14 @@ pub(super) fn nudge(shadows: Shadows, sized: bool, finer: bool) -> f32 {
     if sized { samples as f32 / COUNTED } else { 0.0 }
 }
 
+/// How many texels of a light's map a surface is lifted off itself before it is
+/// asked what shades it, where that is not said.
+pub(super) fn lift(shadows: Shadows, sized: bool) -> f32 {
+    // The renderer blurs the shadow of a light with no size over as many
+    // texels as that, and so no texel of a surface shades its neighbour.
+    shadows.normal_bias.unwrap_or(if sized { 0.5 } else { 1.8 })
+}
+
 /// How far off the near side is of a map a lamp or a spot sees through, which
 /// is `half_angle` wide from its middle to its side: as far as leaves the ball
 /// the light comes from before the map, but for its corners, which lie on it.

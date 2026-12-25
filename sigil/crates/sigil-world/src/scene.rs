@@ -107,7 +107,10 @@ pub struct Shadows {
     /// How far a surface is lifted off itself before it is asked what shades
     /// it, in texels of the light's shadow map. Less lets a shadow begin
     /// nearer to what casts it, and too little has surfaces shade themselves.
-    pub normal_bias: f32,
+    /// `None` is as much as a light of its kind needs: half a texel for one
+    /// that has a size, whose map is held against the surface's own plane, and
+    /// 1.8 for one that has none, whose map is not.
+    pub normal_bias: Option<f32>,
 }
 
 impl Shadows {
@@ -117,9 +120,7 @@ impl Shadows {
 
 impl Default for Shadows {
     fn default() -> Self {
-        // As many texels as the renderer blurs the shadow of a light with no
-        // size over, so that no texel of a surface shades its neighbour.
-        Self { samples: 128, normal_bias: 1.8 }
+        Self { samples: 128, normal_bias: None }
     }
 }
 

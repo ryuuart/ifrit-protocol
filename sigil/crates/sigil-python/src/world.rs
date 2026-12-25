@@ -478,7 +478,7 @@ fn read_shadows(from: &Bound<'_, PyDict>) -> PyResult<Option<Shadows>> {
     Ok(if casts {
         Some(Shadows {
             samples: given(from, key!(from, "shadow_samples"))?.unwrap_or(usual.samples),
-            normal_bias: given(from, key!(from, "shadow_normal_bias"))?.unwrap_or(usual.normal_bias),
+            normal_bias: given(from, key!(from, "shadow_normal_bias"))?.or(usual.normal_bias),
         })
     } else {
         None

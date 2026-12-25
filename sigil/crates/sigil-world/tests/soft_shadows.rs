@@ -217,6 +217,39 @@ fn what_is_within_a_ball_of_light_casts_no_shadow() {
 }
 
 #[test]
+fn a_shadow_is_dark_at_the_foot_of_its_caster_under_a_low_window() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    // A strip that reaches down to the sheet, and a board that stands on it.
+    let strip = |shadows| Light::Rect {
+        position: [-4.0, 0.0, 1.2],
+        target: [0.0, 0.0, 1.2],
+        width: 3.0,
+        height: 0.3,
+        color: Color::WHITE,
+        intensity: LUMENS,
+        range: None,
+        shadows,
+    };
+    let board = Object {
+        translation: [-1.0, 0.0, 0.75],
+        ..object("board", Mesh::Box { size: [0.1, 1.2, 1.5], radius: 0.0 }, matte())
+    };
+    let mut lit = |shadows| {
+        let mut scene = sheet(matte(), vec![board.clone()], vec![strip(shadows)]);
+        scene.camera.position = [-0.7, 0.0, 8.0];
+        scene.camera.target = [-0.7, 0.0, 0.0];
+        scene.camera.orthographic = Some(0.4);
+        let frame = world.render(&scene).unwrap();
+        // From a hair behind the board to a third of a unit off.
+        let behind = (12..SIZE - 4).flat_map(|x| (20..SIZE - 20).map(move |y| (x, y)));
+        behind.map(|(x, y)| light(pixel(&frame, x, y))[0]).sum::<f32>()
+    };
+    let share = lit(casting()) / lit(None);
+    assert!(share < 0.02, "behind the foot of the board {share} of the light comes through");
+}
+
+#[test]
 fn a_shade_just_outside_a_ball_of_light_keeps_the_light_in() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
@@ -276,7 +309,7 @@ fn a_window_casts_the_shadows_it_was_given_beside_another_in_the_same_place() {
         _ => unreachable!(),
     };
     let few = Some(Shadows { samples: 4, ..Shadows::default() });
-    let lifted = Some(Shadows { normal_bias: 20.0, ..Shadows::default() });
+    let lifted = Some(Shadows { normal_bias: Some(20.0), ..Shadows::default() });
     for (what, own) in [("none", None), ("its own", casting())] {
         let alone = shown(vec![window(own)]);
         for other in [None, casting(), few, lifted] {
@@ -305,7 +338,7 @@ fn a_kept_scene_draws_the_soft_shadow_a_fresh_one_does() {
             Light::Rect { position: [0.8, 0.4, 5.0], target, width, height, color, intensity, range, shadows }
         }
     };
-    let few = Some(Shadows { samples: 8, normal_bias: 3.0 });
+    let few = Some(Shadows { samples: 8, normal_bias: Some(3.0) });
     for kind in 0..4 {
         let one = |radius, shadows| sized(radius, shadows)[kind].1.clone();
         let steps = [
@@ -355,6 +388,6 @@ fn a_light_whose_shadows_are_no_shadows_is_refused() {
     let Light::Directional { direction, color, illuminance, .. } = sun else { unreachable!() };
     let wide = Light::Directional { direction, color, illuminance, angular_size: PI, shadows: None };
     assert!(refused(wide).contains("angular size"));
-    let [_, _, _, (_, window)] = sized(1.0, Some(Shadows { normal_bias: f32::NAN, ..Shadows::default() }));
+    let [_, _, _, (_, window)] = sized(1.0, Some(Shadows { normal_bias: Some(f32::NAN), ..Shadows::default() }));
     assert!(refused(window).contains("normal bias"));
 }

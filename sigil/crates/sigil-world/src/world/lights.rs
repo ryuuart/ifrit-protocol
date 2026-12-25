@@ -66,7 +66,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
                 color: color(tint),
                 illuminance,
                 shadow_maps_enabled: casts,
-                shadow_normal_bias: shadows.normal_bias,
+                shadow_normal_bias: shadows::lift(shadows, angular_size > 0.0),
                 shadow_depth_bias: shadows::nudge(shadows, angular_size > 0.0, finer),
                 ..default()
             };
@@ -79,7 +79,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
                 range: range.unwrap_or(ENDLESS),
                 radius,
                 shadow_maps_enabled: casts,
-                shadow_normal_bias: shadows.normal_bias,
+                shadow_normal_bias: shadows::lift(shadows, radius > 0.0),
                 shadow_depth_bias: shadows::nudge(shadows, radius > 0.0, finer),
                 shadow_map_near_z: shadows::nearest(radius, FRAC_PI_4),
                 ..default()
@@ -94,7 +94,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
                 outer_angle: outer_cone_angle,
                 inner_angle: inner_cone_angle,
                 shadow_maps_enabled: casts,
-                shadow_normal_bias: shadows.normal_bias,
+                shadow_normal_bias: shadows::lift(shadows, radius > 0.0),
                 shadow_depth_bias: shadows::nudge(shadows, radius > 0.0, finer),
                 shadow_map_near_z: shadows::nearest(radius, outer_cone_angle),
                 ..default()
@@ -117,7 +117,8 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
 /// not enough: two that shine from both faces of one panel share that.
 fn marked(range: f32, shadows: Option<Shadows>) -> f32 {
     let mark = shadows.map_or(0, |Shadows { samples, normal_bias }| {
-        1 + samples.wrapping_mul(31).wrapping_add(normal_bias.to_bits().wrapping_mul(0x9e37_79b1) >> 16) % 255
+        let lifted = normal_bias.unwrap_or(-1.0);
+        1 + samples.wrapping_mul(31).wrapping_add(lifted.to_bits().wrapping_mul(0x9e37_79b1) >> 16) % 255
     });
     f32::from_bits(range.min(f32::MAX / 2.0).to_bits() + mark)
 }
@@ -139,7 +140,7 @@ fn shade_rectangle(entity: &mut EntityWorldMut<'_>, shadows: Option<Shadows>, ra
         color: Color::BLACK,
         range,
         shadow_maps_enabled: true,
-        shadow_normal_bias: shadows.normal_bias,
+        shadow_normal_bias: shadows::lift(shadows, true),
         shadow_depth_bias: shadows::nudge(shadows, true, finer),
         shadow_map_near_z: shadows::nearest(0.0, FRAC_PI_4),
         ..default()

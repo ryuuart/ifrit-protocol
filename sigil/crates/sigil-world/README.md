@@ -156,7 +156,8 @@ such as its shade, is. `Shadows::default()` is
 good for a scene of any size; `samples` is how many places of a light with a
 size are asked whether they are seen, from 1 to 256, and `normal_bias` how many
 texels of a map a surface is lifted off itself, so that it does not shade
-itself. A device has a number of shadow maps to give, and a scene that asks for
+itself: `None` is half of one for a light with a size, whose map is held against
+the plane of the surface, and 1.8 for one with none. A device has a number of shadow maps to give, and a scene that asks for
 more is refused by the number of lights it has them for: a lamp and a rectangle
 are of one count, and the spots of another, of which each sun takes four.
 
