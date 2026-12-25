@@ -20,12 +20,12 @@ EDIT THESE FIRST
 
 from math import exp
 
-from sigil import Graphics, Path, kit, sketch
+from sigil import Graphics, kit, sketch
 from sigil.compositor import Node, shader, stack
 from sigil.elements import Tree, grid, rule, text
 
 SIZE = (1280, 1962)
-INK, RED, GREY = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.cool
+INK, RED = kit.PALETTE.figure, kit.PALETTE.warm
 LUMINOUS_INK = "#9fe6ff"
 LAMP = "#ffb35c"
 LAMP_LETTERING = "#2a1606"
@@ -192,34 +192,10 @@ def broad_surface(graphics: Graphics, x: float, y: float, width: float, height: 
     graphics.text("OPEN", x + width / 2 + 3, y + height / 2)
 
 
-def chart(curves: list, across: float, ticks: tuple, label: str, words: str, *, dark: bool = False):
-    """Curves over a distance from 0 to ``across``, each a function of it from 0 to 1 and its colour."""
-    look = kit.DARK if dark else kit.PALETTE
-
-    def draw(pen: Graphics) -> None:
-        wide, high = pen.width, pen.height - 18
-        pen.no_fill()
-        for curve, color in curves:
-            pen.stroke(color)
-            pen.stroke_width(2)
-            path = Path()
-            path.move_to(0, high * (1 - curve(0)))
-            for step in range(1, 81):
-                path.line_to(wide * step / 80, high * (1 - curve(across * step / 80)))
-            pen.path(path)
-        pen.stroke(look.figure)
-        pen.stroke_width(1)
-        pen.line(0, high, wide, high)
-        pen.text_style(kit.SANS, 10)
-        for tick in ticks:
-            pen.line(wide * tick / across, high, wide * tick / across, high + 4)
-        pen.no_stroke()
-        pen.fill(look.ash)
-        for tick in ticks:
-            pen.text_align("left" if tick == 0 else "right" if tick == across else "center", "top")
-            pen.text(f"{tick:g}", wide * tick / across, high + 6)
-
-    return kit.figure(kit.well(draw, dark=dark, height=302, padding=(16, 16, 10)), label=label, caption=words, grid_column=5, grid_row="1 / 3")
+def chart(curves: dict, across: float, label: str, words: str, *, dark: bool = False, **said):
+    """Curves over a distance from 0 to ``across``, each a function of it from 0 to 1."""
+    return kit.figure(kit.well(kit.chart(curves, x=(0, across), y=(0, 1), y_ticks=(), flex_grow=1, **said), dark=dark, place="stretch",
+                               height=302, padding=(16, 16, 10)), label=label, caption=words, grid_column=5, grid_row="1 / 3")
 
 
 def falloff(sigma: float):
@@ -248,16 +224,16 @@ PARTS = [
          ("Reference", None, "The surface before any light is taken."),
          ("Soft", BROAD_SURFACE["Soft"], "A soft spill; the letters stay readable."),
          ("Deep", BROAD_SURFACE["Deep"], "A dilated body of light, a deep, long tail."),
-     ], lambda: chart([(gate(**BROAD_SURFACE["Soft"]), GREY), (gate(**BROAD_SURFACE["Deep"]), INK)], 1, (0, 0.3, 0.7, 1), "What is bright",
-                      "What share of a brightness is taken for light: soft in grey, deep in black.")),
+     ], lambda: chart({name: gate(**BROAD_SURFACE[name]) for name in ("Deep", "Soft")}, 1, "What is bright",
+                      "What share of a brightness is taken for light.", x_ticks=(0, 0.3, 0.7, 1), names_at={"Deep": 0.4, "Soft": 0.45})),
     ("The two halos apart", "Each is shown with the other's strength at zero: strength weights the near one, and tail the "
      "broad one, whose sigma is spread times as wide.", fine_type, [
          ("Both halos", HALOS["Both halos"], "The near halo inside the broad one."),
          ("Near halo alone", HALOS["Near halo alone"], "The near Gaussian, hugging each stroke."),
          ("Broad halo alone", HALOS["Broad halo alone"], "The broad Gaussian, sigma times spread."),
-     ], lambda: chart([(falloff(NEAR), kit.DARK.figure), (falloff(NEAR * HALO_BASE["spread"]), kit.DARK.warm)], 40, (0, 10, 20, 30, 40),
-                      "How far each reaches", "The weight of each by the units from the light, as large as the figures at the top: near in white, "
-                      "broad in red.", dark=True)),
+     ], lambda: chart({"near": falloff(NEAR), "broad": falloff(NEAR * HALO_BASE["spread"])}, 40, "How far each reaches",
+                      "The weight of each by the units from the light, as large as the figures at the top.", dark=True,
+                      x_ticks=5, marked="broad", names_at={"near": 2.5, "broad": 14})),
 ]
 
 # The parameter set, its coupled words side by side.
