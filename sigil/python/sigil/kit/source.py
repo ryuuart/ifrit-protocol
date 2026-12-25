@@ -23,7 +23,7 @@ def listing(*lines: Any, marked: str | Sequence[str] = (), accent: Color = PALET
     """Lines of code as they are written, with the words that do the work in the accent.
 
     ``marked`` is those words, one text or several, set so wherever they
-    stand::
+    stand whole: ``"border"`` is not marked in ``border_shape``::
 
         kit.listing("met = scene.raycast(x, y)", "met[0].point", marked=("raycast", "point"))
 
@@ -36,11 +36,17 @@ def listing(*lines: Any, marked: str | Sequence[str] = (), accent: Color = PALET
         whole = "\n".join(lines)
         if not words:
             return (whole,)
-        split = re.split(f"({'|'.join(map(re.escape, words))})", whole)
+        split = re.split(f"({'|'.join(map(_whole, words))})", whole)
         return tuple(span(part, color=accent, font_weight=700) if place % 2 else part
                      for place, part in enumerate(split) if part)
 
     return piece("listing", (text(followed(parts, *lines)),), declared)
+
+
+def _whole(word: str) -> str:
+    """The pattern of a word that is no part of a longer name."""
+    before, after = r"(?<!\w)" if re.match(r"\w", word) else "", r"(?!\w)" if re.search(r"\w$", word) else ""
+    return before + re.escape(word) + after
 
 
 def source(call: Callable[..., object]) -> str:

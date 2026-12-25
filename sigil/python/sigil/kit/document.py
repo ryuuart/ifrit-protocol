@@ -52,11 +52,12 @@ h2, p {{ margin: 0; font-size: 13px; }}
 .note {{ flex: 1 1 auto; font-size: 12px; color: var(--ash); }}
 .label {{ font-size: 12px; line-height: 1.2; }}
 .code {{ font-family: {MONO}; font-size: 11px; line-height: 1.25; color: var(--ash); }}
+.code.far {{ margin-left: auto; }}
 .caption {{ font-size: 11px; color: var(--ash); }}
 .index {{ padding: 1px 5px; font-size: 10.5px; font-weight: 700; background: var(--foreground); color: var(--background); }}
 .output {{ font-size: 11px; font-weight: 500; color: var(--foreground); font-variant-numeric: tabular-nums; }}
 .acting {{ font-weight: 700; color: var(--warm); }}
-.number {{ font-size: 132px; font-weight: 700; letter-spacing: -0.04em; line-height: 0.8; color: var(--warm);
+.number {{ font-size: 132px; font-weight: 700; letter-spacing: -0.02em; line-height: 0.8; color: var(--warm);
           font-variant-numeric: tabular-nums; }}
 .number.minor {{ font-size: 34px; font-weight: 500; letter-spacing: -0.02em; line-height: 1; color: var(--foreground); }}
 .table {{ width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }}

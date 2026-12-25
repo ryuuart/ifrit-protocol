@@ -27,7 +27,8 @@ such name is ``.header``, the title of a stage with its subtitle;
 lines of a panel or a title card, and ``.titled``, a panel's title with its
 note. A section, a heading or a title in the lesser register is
 ``.minor`` beside its own class, a title of many words is ``.title.long``,
-a well that is a dark field is ``.well.dark``, and whatever a rule is drawn
+a well that is a dark field is ``.well.dark``, the code at the far edge of a
+section is ``.code.far``, and whatever a rule is drawn
 along is ``.ruled``. A rule after the kit's restyles a piece everywhere,
 and a keyword on one call restyles that one::
 
@@ -98,7 +99,7 @@ def section(heading: Any, *content: Any, note: Any = None, code: Any = None, min
     """
     register = " minor" if minor else ""
     return piece(f"section{register}", (
-        box(line(f"heading{register}", heading), line("note", note), line("code", code), classes="head"),
+        box(line(f"heading{register}", heading), line("note", note), line("code far", code), classes="head"),
         content,
     ), declared)
 
@@ -224,5 +225,8 @@ def _placed(place: str) -> dict[str, str]:
     if not 1 <= len(words) <= 2 or any(word not in _PLACES for word in words):
         raise ValueError(f"'place' is one or two of {', '.join(_PLACES)}, down and then across, not {place!r}")
     down, across = words[0], words[-1]
-    # Content that stacks downward is as tall as it is, so stretched down it stands at the top.
+    if down == "stretch":
+        # A row of a grid takes the height there is, where what stacks downward is only as tall as it is.
+        return {"display": "grid", "align_items": "stretch", "justify_content": "stretch",
+                "justify_items": _PLACES[across]}
     return {"justify_content": _PLACES["start" if down == "stretch" else down], "align_items": _PLACES[across]}

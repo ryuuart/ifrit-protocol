@@ -62,6 +62,7 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         rule(".figure", gap=6, min_width=0),
         rule(".label", font_size=12, line_height=1.2),
         rule(".code", font_family=MONO, line_height=1.25, **small),
+        rule(".code.far", margin_left="auto"),
         rule(".caption", **small),
         rule(".index", align_self="flex-start", padding=(1, 5), font_size=10.5, font_weight=700, background=ink,
              color=var("kit-background", palette.background)),
@@ -82,7 +83,7 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         # What it says of its values.
         rule(".listing", font_family=MONO, font_size=12, line_height=1.55, white_space="pre"),
         rule(".numeral", gap=4),
-        rule(".number", font_size=132, font_weight=700, letter_spacing="-0.04em", line_height=0.8, color=accent,
+        rule(".number", font_size=132, font_weight=700, letter_spacing="-0.02em", line_height=0.8, color=accent,
              padding=(6, 0), margin_left="-0.05em", **figures),
         rule(".number.minor", font_size=34, font_weight=500, letter_spacing="-0.02em", line_height=1, color=ink, padding=0,
              margin_left=0),

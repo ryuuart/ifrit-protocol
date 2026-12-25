@@ -129,6 +129,8 @@ def test_place_stands_what_a_well_holds_down_and_then_across_and_refuses_any_oth
         (0, 0), (100, 80), (200, 160), (200, 0), (0, 80)]
     held = mounted(kit.well(box(key="held", height=40), place="end stretch", height=200), width=300)
     assert held.bounds("held") == (0, 160, 300, 40)
+    filled = mounted(kit.well(box(key="held"), place="stretch", height=200), width=300)
+    assert filled.bounds("held") == (0, 0, 300, 200)
     for wrong in ("middle", "", "start end start", 1):
         with pytest.raises(ValueError, match="'place'"):
             kit.well(place=wrong)
@@ -279,6 +281,7 @@ def test_a_listing_sets_its_marked_words_in_the_accent_wherever_they_stand_and_t
                 for part in content.parts]
 
     red = kit.PALETTE.warm
+    assert marked("ray, array, (ray_cast)", marked="ray") == [("ray", red), ", array, (ray_cast)"]
     assert marked("met = ray(x)", "met.ray", marked="ray") == ["met = ", ("ray", red), "(x)\nmet.", ("ray", red)]
     assert marked("raycast(x) + ray", marked=("ray", "raycast"), accent="#ffffff") == [
         ("raycast", "#ffffff"), "(x) + ", ("ray", "#ffffff")]

@@ -3714,7 +3714,7 @@ from sigil import kit
 from sigil.world import camera, material, sphere
 
 kit.studio(sphere(0.8, material=material("#1b1b18", roughness=0.3)), camera((0, 3, 6), fov=0.5),
-           reach=1.5, floor=-0.8, width=600, height=400)
+           reach=1.5, floor=-0.8)
 ```
 
 `sigil.kit.three_point` is three bare lights from far off, for a scene that has
@@ -3733,7 +3733,7 @@ and `.notes`; a numeral's `.number`; a table's `.cell`, with `.measured` after
 the first column, `.heads` and `.marked`; the `.track` and `.bar` of a meter and a
 gauge, each an `.arc` in a gauge; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
-`.entry` and `.swatch`; a ticker's `.run`. `.minor`, `.long`, `.dark`, `.ruled`
+`.entry` and `.swatch`; a ticker's `.run`. `.minor`, `.long`, `.far`, `.dark`, `.ruled`
 and `.horizontal` stand beside another class, as in `.heading.minor`. A rule after
 the kit's restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:

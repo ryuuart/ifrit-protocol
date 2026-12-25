@@ -38,7 +38,7 @@ def studio(*things: Any, reach: float = 2.0, floor: float | None = None, ground:
     scene that brings its own or whose subject hangs free. What else is
     stated is what :func:`sigil.world.scene` takes, a camera among it::
 
-        kit.studio(sphere(0.8, material=clay), camera((0, 3, 6), fov=0.5), reach=1.5, floor=-0.8, width=600, height=400)
+        kit.studio(sphere(0.8, material=clay), camera((0, 3, 6), fov=0.5), reach=1.5, floor=-0.8)
 
     The lamps have a size, so shadows are soft and near a body they are
     sharp. What a smooth surface mirrors is the room and its two windows.
@@ -49,8 +49,9 @@ def studio(*things: Any, reach: float = 2.0, floor: float | None = None, ground:
     around = (-0.44 * away, 0.8 * away, 0.4 * away)
     return scene(
         *things,
+        # A lamp as large as this one speckles a thin body at the usual distance from its own shadow.
         spot_light(around, radius=0.1 * away, intensity=lumens(2300, away), inner_cone_angle=0.45, outer_cone_angle=1.25,
-                   shadows=True),
+                   shadows=True, shadow_normal_bias=6),
         rect_light((0.7 * window, window, -0.8 * window), width=0.8 * window, height=0.35 * window,
                    intensity=lumens(500, 1.46 * window, width=0.8 * window, height=0.35 * window)),
         plane(20 * reach, 20 * reach, position=(0, floor, 0), rotation=(-math.pi / 2, 0, 0),
