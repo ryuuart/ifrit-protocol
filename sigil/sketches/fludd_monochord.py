@@ -13,8 +13,8 @@ the tones and semitones written on the plate's edge, and braces the regions
 between them into three worlds; it draws the octave, the fifth and the
 fourth as the share of a string that sounds, each under its proportion set
 on a curve; and at its foot stand the three partials, the one that sounds in
-red, over a scale of the seconds on which a mark follows the pluck into
-quiet.
+red, over a rule of the seconds, hatched the closer the louder the string
+is, on which a bridge follows the pluck into quiet.
 
 EDIT THESE FIRST
   EVERY, FADE — the seconds from pluck to pluck, and those in which a pluck falls to about a third.
@@ -33,6 +33,7 @@ from pathlib import Path as File
 import numpy as np
 
 from sigil import Graphics, Path, brush, io, motion, shapes, sketch
+from sigil.color import rgba
 from sigil.compositor import shader
 from sigil.text import Flow, hyphenate, layout
 
@@ -41,13 +42,28 @@ SWING = 8, 25
 STEPS = "TTSTTTSSTTTTTS"
 LETTERS = "Γ A B C D E F G a b c d e f gg".split()
 # What lies between each letter and the next. The Sun has the two steps about G to itself, and is drawn there.
-REGIONS = ["Aqua", "Aer", "Ignis", "☾Luna", "☿Mercurius", "♀Venus", None, None, "♂Mars", "♃Jupiter", "♄Saturnus",
+REGIONS = ["Aqua", "Aer", "Ignis", "Luna", "Mercurius", "Venus", None, None, "Mars", "Iupiter", "Saturnus",
            "Ephioniæ locus", "Epiphonomiæ regio", "Epiphaniæ ſedis pars"]
 WORLDS = [      # each world, the first and the last of the letters it lies between, and what stands there
     ("Empyrean", 11, 14, "The tuning figure lies beyond the cosmos."),
     ("Æthereal", 3, 11, "Planetary signs occupy the middle register, the Sun at the half of the string."),
     ("Elemental", 0, 3, "Fire, air, water and earth descend below."),
 ]
+# The strokes of each planet's sign in a square of twenty, each swelling to its middle.
+SIGNS = {
+    "Luna": ("M 15 2 C 4 1 2 15 14 18.5", "M 15 2 C 9 5 8.5 14 14 18.5"),
+    "Mercurius": ("M 10 4.4 C 3.6 4.4 3.6 13 10 13", "M 10 4.4 C 16.4 4.4 16.4 13 10 13",
+                  "M 5.4 0 C 6 3.4 8 4.4 10 4.4 C 12 4.4 14 3.4 14.6 0", "M 10 13 L 10 20.5", "M 5.8 17 L 14.2 17"),
+    "Venus": ("M 10 0 C 2.6 0 2.6 11 10 11", "M 10 0 C 17.4 0 17.4 11 10 11", "M 10 11 L 10 20.5",
+              "M 5.2 15.6 L 14.8 15.6"),
+    "Mars": ("M 7.6 7 C 0 7 0 18.6 7.6 18.6", "M 7.6 7 C 15.2 7 15.2 18.6 7.6 18.6", "M 11.6 8.6 L 17.4 2.2",
+             "M 11.8 3.4 C 14 3.2 16 2.8 17.8 1.8", "M 17.8 1.8 C 16.8 3.6 16.6 5.6 16.8 8"),
+    "Iupiter": ("M 3 5.6 C 3.6 0 11.4 0 10.6 6 C 10 10.6 6 13.4 2.4 14.8", "M 2.4 14.8 C 8 13.6 12 14 18 14.6",
+                "M 14.2 1.6 L 13.8 20.5"),
+    "Saturnus": ("M 7 0 L 6.8 13.6", "M 2.6 4.2 L 12.4 3.8",
+                 "M 6.9 9.6 C 9 5.6 15.4 6.6 14.4 11.6 C 13.8 14.6 10.6 16 11.6 19",
+                 "M 11.6 19 C 12.4 20.8 14.6 20.4 15.4 18.4"),
+}
 INTERVALS = [
     (173, "2 : 1", "Diapason", "Proportio dupla", Fraction(1, 2)),
     (419, "3 : 2", "Diapente", "Proportio sesquialtera", Fraction(2, 3)),
@@ -62,10 +78,10 @@ INK, RED = "#241f17", "#a5361f"
 SERIF = "Hoefler Text, Garamond, Palatino, serif"
 LEAF = 838, 1980
 LEFT, RIGHT = 60, 778                       # the edges of what is printed on the leaf
-SCALE = 628, 958                            # the head and the foot of the divided string, down the leaf
+SCALE = 624, 1003                           # the head and the foot of the divided string, down the leaf
 BESIDE = 176, 590                           # the ends of the drawn partials across the leaf
-DOWN = {1: 1541, 2: 1618, 3: 1695}          # how far down the leaf each partial is drawn
-QUIET = 1826, 44                            # the line the scale of seconds stands on, and how high a pluck begins
+DOWN = {1: 1566, 2: 1638, 3: 1710}          # how far down the leaf each partial is drawn
+QUIET = 1836, 22                            # the lower edge of the rule of seconds, and how tall it is
 
 PAGE = 2310, 2190
 SHEET = 1300, 1980
@@ -136,8 +152,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let lit = select(1.0, -1.0, min(q.x - params.mark.x, q.y - params.mark.y)
                               < min(params.mark.z - q.x, params.mark.w - q.y));
     let dent = exp(-pow((inside - 1.5) / 2.0, 2.0)) * lit - 0.6 * exp(-pow((inside + 2.5) / 2.4, 2.0)) * lit;
+    // The dent is shallow where lines of type were printed over the edge of the plate.
+    let over = smoothstep(-30.0, 10.0, q.x - params.type_over.x) * smoothstep(-30.0, 10.0, params.type_over.y - q.x)
+             * step(q.y, params.mark.y + 20.0);
     let film = smoothstep(0.0, 2.0, inside) * (0.017 + 0.02 * cloud(q / 90.0));
-    paper += (dent * 0.075 - film * vec3<f32>(0.9, 1.0, 1.15)) * params.pressed;
+    paper += (dent * 0.075 * (1.0 - 0.8 * over) - film * vec3<f32>(0.9, 1.0, 1.15)) * params.pressed;
     return vec4<f32>(paper, 1.0);
 }
 """
@@ -170,7 +189,11 @@ fn shade(inside: vec2<f32>) -> vec4<f32> {
     let at = uv * params.scan * PRINTED;
     let pressure = 0.90 + 0.10 * hash(floor(at * 1.7)) - 0.10 * cloud(at / 130.0);
     let trimmed = (1.0 - smoothstep(0.985, 0.996, uv.x)) * step(uv.y, 0.997);
-    let ink = smoothstep(0.17, 0.50, dark) * pressure * trimmed;
+    // The rays and the cloud are worn thin where they reach the edge of the copper, below the lines of type.
+    let edge = select(69.0, 60.0, at.x > 1106.0);
+    let below = at.y - edge - 26.0 * noise(vec2<f32>(at.x / 5.0, 3.0)) - 14.0 * noise(vec2<f32>(at.x / 31.0, 8.0));
+    let worn = select(1.0, smoothstep(-14.0, 16.0, below), at.x > 800.0 && at.y > edge);
+    let ink = smoothstep(0.17 + 0.3 * (1.0 - worn), 0.50 + 0.2 * (1.0 - worn), dark) * pressure * trimmed * worn;
     let colour = mix(vec3<f32>(0.115, 0.098, 0.070), vec3<f32>(0.66, 0.17, 0.09), cord * params.loudness);
     return vec4<f32>(colour * ink, ink);
 }
@@ -181,12 +204,12 @@ fn shade(inside: vec2<f32>) -> vec4<f32> {
 LETTERPRESS = NOISE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let at = uv * frame.resolution / frame.pixel_ratio;
-    let one = 0.55 / (frame.resolution / frame.pixel_ratio);
+    let one = 0.75 / (frame.resolution / frame.pixel_ratio);
     let c = sample(input0, uv);
     let near = 0.2 * (c + sample(input0, uv + vec2<f32>(one.x, 0.0)) + sample(input0, uv - vec2<f32>(one.x, 0.0))
                         + sample(input0, uv + vec2<f32>(0.0, one.y)) + sample(input0, uv - vec2<f32>(0.0, one.y)));
-    let spread = clamp(near.a * 1.32 + (noise(at * 0.9) - 0.55) * 0.34 * near.a, 0.0, 1.0);
-    let ink = spread * (1.03 - 0.14 * cloud(at / 75.0) - 0.08 * hash(floor(at * 1.3)));
+    let spread = clamp(near.a * (1.28 + 0.45 * noise(at / 9.0)) + (noise(at * 0.8) - 0.5) * 0.7 * near.a, 0.0, 1.0);
+    let ink = spread * (1.04 - 0.24 * cloud(at / 55.0) - 0.10 * hash(floor(at * 1.3)));
     return vec4<f32>(near.rgb / max(near.a, 0.001) * ink, ink);
 }
 """
@@ -228,11 +251,17 @@ def passage(pen, words, x, y, width, size=20, color=INK, notch=None, **style):
             "font_family": SERIF, "line_height": 1.18, "text_align": "justify"} | style), x, y)
 
 
-def flowers(pen, names, x, y, size, color=INK):
-    """A row of the printer's flowers that the type is cast with, each called by its key."""
+def flowers(pen, names, x, y, size, color=INK, uneven=0.26):
+    """A row of the printer's flowers cast with Hoefler Text, each called by its key, set by hand and inked unevenly.
+
+    They stand at places of that face's own, and no other face has them: where it is missing, boxes are drawn.
+    """
     pen.no_stroke()
-    pen.fill(color)
-    pen.text("".join(chr(0xF000 + ord(name)) for name in names), x, y, font_size=size)
+    chance = np.random.default_rng(len(names) + int(x + y))
+    for place, name in enumerate(names):
+        off, down, thin = chance.uniform((-0.012, -0.022, 0), (0.012, 0.022, uneven)) * (size, size, 1)
+        pen.fill((*rgba(color)[:3], 1 - thin))
+        pen.text(chr(0xF000 + ord(name)), x + place * size + off, y + down, font_size=size)
 
 
 def engrave(pen, path, width=1.6, color=INK, ends=0.35):
@@ -274,6 +303,13 @@ def bridge(pen, x, y, color=INK, size=9):
     pen.path(Path.polygon([(x, y), (x + size * 0.62, y + size * 1.5), (x - size * 0.62, y + size * 1.5)]))
 
 
+def sign(pen, name, x, y, size, color=INK):
+    """A planet's sign cut by a burin, in a square whose corner is at a place."""
+    share = size / 20
+    for stroke in SIGNS[name]:
+        engrave(pen, Path.from_svg(stroke).transformed((share, 0, 0, share, x, y)), 2.4, color, ends=0.42)
+
+
 def heading(pen, numeral, words, y):
     """A numeral in red and its heading, centred between two rules that swell."""
     middle = (LEFT + RIGHT) / 2
@@ -295,20 +331,20 @@ def reading_leaf() -> Graphics:
     draw_title(pen)
     heading(pen, "I.", "One string, several worlds.", 432)
     draw_initial(pen, "T", LEFT, 452, 98)
-    passage(pen, "he World is tuned as one string, by a hand out of a cloud. The stellar belt at d divides the "
-                 "luminous and material registers; curved inscriptions bind distance to ratio. The letters here, "
-                 "and the tones and semitones between them, are those of the plate: each letter stands where the "
-                 "string is truly stopped to sound it, and beside it is the part of the whole string, from the "
-                 "head, that then sounds.",
+    passage(pen, "he World is tuned as one string, by a hand out of a cloud. The Sun at its half divides the material "
+                 "part from the formal, and the stellar belt at d the planets from the Empyrean; curved inscriptions "
+                 "bind distance to ratio. The letters and the steps are those of the plate. A line leads from each "
+                 "letter to the place where the string is stopped to sound it, and beside it is the part of the "
+                 "whole, from the head, that then sounds.",
             LEFT, 452, RIGHT - LEFT, 21.5, notch=(110, 100))
     draw_scale(pen)
-    heading(pen, "II.", "Proportion becomes interval.", 1036)
+    heading(pen, "II.", "Proportion becomes interval.", 1081)
     for interval in INTERVALS:
         draw_interval(pen, *interval)
     passage(pen, "The geometry above uses sounding-length ratios, and the part that sounds is red. Frequency runs "
                  "inversely to the vibrating length: half of the string trembles twice as fast as the whole.",
-            LEFT, 1345, RIGHT - LEFT, 21.5)
-    heading(pen, "III.", "A pluck, then quiet.", 1467)
+            LEFT, 1381, RIGHT - LEFT, 21.5)
+    heading(pen, "III.", "A pluck, then quiet.", 1499)
     for partial in PARTIALS:
         draw_rest(pen, partial)
     draw_quiet(pen)
@@ -326,8 +362,11 @@ def draw_title(pen):
     pen.text_align("left")
     engrave(pen, Path.line(LEFT, 80, RIGHT, 80), 1.6, ends=0.8)
     size = (RIGHT - LEFT) / 20
-    flowers(pen, "abababababababababab", LEFT, 84 + size * 0.98, size)
-    flowers(pen, "cdcdcdcdcdcdcdcdcdcd", LEFT, 84 + size * 1.98, size)
+    for x in (LEFT, middle + 2 * size):
+        flowers(pen, "abababab", x, 84 + size * 0.98, size)
+        flowers(pen, "cdcdcdcd", x, 84 + size * 1.98, size)
+    # The Sun has the middle of the band, as it has the half of the string.
+    flowers(pen, "t", middle - 38, 84 + size + 27, 76)
     engrave(pen, Path.line(LEFT, 164, RIGHT, 164), 1.6, ends=0.8)
     pen.text_align("center")
     write(pen, "THE WORLD", middle + 6, 245, 76, letter_spacing=11)
@@ -345,7 +384,7 @@ def draw_initial(pen, letter, x, y, size):
         pen.rect(x, y, size, size)
         with pen.layer(blend_mode="destination-out"):
             for row, names in enumerate(("abab", "cdcd", "abab", "cdcd")):
-                flowers(pen, names, x + 4, y + 4 + (size - 8) * (row + 0.985) / 4, (size - 8) / 4)
+                flowers(pen, names, x + 4, y + 4 + (size - 8) * (row + 0.985) / 4, (size - 8) / 4, uneven=0)
         pen.text_align("center")
         pen.no_fill()
         pen.stroke(INK)
@@ -392,23 +431,22 @@ def draw_scale(pen):
             engrave(pen, Path.line(letter + 15, line, part - 82, line), 1.5, ends=0.8)
         else:
             dotted(pen, path, 0.95)
-            dotted(pen, Path.line(region + 58 if name == "G" else letter + 15, line, part - 82, line), 0.95)
+            dotted(pen, Path.line(region + 63 if name == "G" else letter + 15, line, part - 82, line), 0.95)
         pen.text_align("center")
-        write(pen, name, letter, line + 7, 24)
+        write(pen, name, letter, line + 7, 23)
         pen.text_align("right")
         write(pen, f"{share.numerator} : {share.denominator}" if index else "1", part, line + 6, 18.5)
     pen.text_align("left")
     for index, (step, name) in enumerate(zip(STEPS, REGIONS)):
-        line = foot - row * index - 6
-        if name and name[0] in "☾☿♀♂♃♄":
-            write(pen, name[0], region, line + 1, 21, font_family="STIX Two Math, Apple Symbols")
-            write(pen, name[1:], region + 25, line, 20, font_style="italic")
-        elif name:
-            write(pen, name, region, line, 20, font_style="italic")
+        line = foot - row * index - 9.5
+        if name in SIGNS:
+            sign(pen, name, region, line - 14.5, 17)
+        if name:
+            write(pen, name, region + (32 if name in SIGNS else 0), line, 20, font_style="italic")
         write(pen, "Tonus" if step == "T" else "Semiton.", step_at, line, 16, RED if step == "S" else INK,
               font_style="italic")
     flowers(pen, "t", region - 7, foot - row * 7 + 11, 32, RED)
-    write(pen, "Sol", region + 27, foot - row * 7 + 6, 20, font_style="italic")
+    write(pen, "Sol", region + 32, foot - row * 7 + 6, 20, font_style="italic")
     write(pen, "Terra", region, foot + 20, 20, font_style="italic")
 
     for name, low, high, meaning in WORLDS:
@@ -432,7 +470,7 @@ def brace(pen, x, top, bottom):
 
 def draw_interval(pen, x, ratio, name, proportion, share):
     """A string across a circle, the part of it that sounds in red and bowed out, under the proportion on a curve."""
-    y, radius, half = 1174, 107, 76
+    y, radius, half = 1213, 107, 76
     left, right = x - half, x + half
     stop = left + 2 * half * float(share)
 
@@ -510,37 +548,46 @@ def draw_rest(pen, partial):
     write(pen, name, right + 20, y + 17, 18.5, RED, font_style="italic")
 
 
+def second_at(second):
+    """How far across the leaf a second after the pluck stands on the rule."""
+    return BESIDE[0] + (BESIDE[1] - BESIDE[0]) * second / EVERY
+
+
 def draw_quiet(pen):
-    """The seconds from one pluck to the next, hatched as high as the string is loud."""
-    y, high = QUIET
+    """A rule of the seconds from one pluck to the next, hatched the closer the louder the string is."""
+    y, tall = QUIET
     left, right = BESIDE
-    across = np.linspace(left, right, 160)
-    loud = high * np.array([motion.decay(second, FADE) for second in np.linspace(0, EVERY, 160)])
+    seconds = np.linspace(0, EVERY, 2000)
+    cut = np.cumsum([motion.decay(second, FADE) for second in seconds])
+    cut /= cut[-1]
+    strokes = second_at(np.interp((np.arange(58) + 0.5) / 58, cut, seconds))
     pen.no_fill()
     pen.stroke(INK)
-    pen.stroke_width(0.75)
-    pen.lines(np.stack([across, y - loud, across, np.full(160, y)], axis=1))
-    engrave(pen, Path.polygon(np.stack([across, y - loud], axis=1), closed=False), 1.8, ends=0.7)
-    engrave(pen, Path.line(left, y, right, y), 2, ends=0.9)
+    pen.stroke_width(0.95)
+    pen.lines(np.stack([strokes + 2, np.full(58, y - tall), strokes - 2, np.full(58, y)], axis=1))
+    for edge in (y - tall, y):
+        engrave(pen, Path.line(left, edge, right, edge), 1.9, ends=0.9)
     pen.text_align("center")
     for second in range(EVERY + 1):
-        x = left + (right - left) * second / EVERY
-        pen.stroke(INK)
-        pen.stroke_width(1.2)
-        pen.line(x, y, x, y + (9 if second % 3 == 0 else 5))
+        x = second_at(second)
+        longer = 10 if second % 3 == 0 else 5
+        engrave(pen, Path.line(x, y - (tall if second % 3 == 0 else 0), x, y + longer), 1.7, ends=0.9)
         write(pen, str(second), x, y + 26, 16)
     pen.text_align("left")
-    write(pen, "Seconds", LEFT, y - 4, 23)
-    write(pen, "from the pluck", LEFT, y + 16, 17, font_style="italic")
-    write(pen, f"In {FADE:g} it is fallen", right + 24, y - 12, 18, font_style="italic")
-    write(pen, f"to {100 * motion.decay(FADE, FADE):.0f} parts of 100.", right + 24, y + 10, 18, font_style="italic")
+    write(pen, "Seconds", LEFT, y - 6, 23)
+    write(pen, "from the pluck", LEFT, y + 14, 17, font_style="italic")
+    whole, over = divmod(FADE, 1)
+    spoken = f"{'no one two three four five six seven eight nine ten'.split()[int(whole)]} seconds"
+    passage(pen, f"In {spoken}{' and a half' if over == 0.5 else ''} it is fallen to "
+                 f"{100 * motion.decay(FADE, FADE):.0f} parts of 100.",
+            right + 20, y - tall - 16, RIGHT - right - 20, 18, font_style="italic", text_align="left", line_height=1.12)
 
 
-def draw_second(pen, since, loudness):
-    """The mark on the scale at the second the pluck has come to, and as high as it still sounds."""
-    x, (y, high) = BESIDE[0] + (BESIDE[1] - BESIDE[0]) * since / EVERY, QUIET
-    engrave(pen, Path.line(x, y + 4, x, y - high - 6), 2.6, RED)
-    pen.circle(x, y - high * loudness, 4.5)
+def draw_second(pen, since):
+    """The bridge that stands on the rule of seconds at the second the pluck has come to."""
+    x, (y, tall) = second_at(since), QUIET
+    engrave(pen, Path.line(x, y - tall, x, y), 2.6, RED, ends=0.9)
+    pen.path(Path.polygon([(x, y - tall), (x + 6, y - tall - 13), (x - 6, y - tall - 13)]))
 
 
 def draw_colophon(pen):
@@ -589,11 +636,11 @@ def still_picture():
     pen.text_style(SERIF)
     with pen.state():
         pen.translate(*SHEET_AT)
-        lay_sheet(pen, *SHEET, 1, mark=(40, 176, 1262, 1890), pressed=1, gutter=1)
+        lay_sheet(pen, *SHEET, 1, mark=(40, 184, 1262, 1890), type_over=(260, 1160), pressed=1, gutter=1)
         pen.image(press(plate_in((0, 0, 1, 1)), (0, 0, 1, 1)), *CORNER, *PLATE)
     with pen.state():
         pen.translate(*LEAF_AT)
-        lay_sheet(pen, *LEAF, 4, mark=(0, 0, 1, 1), pressed=0, gutter=0)
+        lay_sheet(pen, *LEAF, 4, mark=(0, 0, 1, 1), type_over=(0, 1), pressed=0, gutter=0)
         pen.image(shader(LETTERPRESS, reading_leaf()), 0, 0, *LEAF)
     write(pen, "Robert Fludd, the World as a string.", 66, 2128, 23, "#b9b594", font_style="italic")
     return shader(TABLE, pen)
@@ -604,7 +651,7 @@ def caption(partial):
     under, beneath = Graphics(PLATE[0], 40), Graphics(LEAF[0], 40)
     for pen in (under, beneath):
         pen.text_style(SERIF)
-    write(under, "A living string, read beside the engraved world.", 30, 28, 25, font_style="italic")
+    write(under, "A living string: the cord of the engraving, plucked.", 30, 28, 25, font_style="italic")
     under.text_align("right")
     write(under, f"The {PARTIALS[partial][0]} partial,  {partial} : 1.", 1149, 28, 25, RED, font_style="italic")
     write(beneath, f"Partial {partial}; its nodes remain still as the string moves.", BESIDE[0], 28, 20,
@@ -632,9 +679,9 @@ class FluddMonochord:
             pen.image(under, CORNER[0], 1900, PLATE[0], 40)
         with pen.state():
             pen.translate(*LEAF_AT)
-            pen.image(beneath, 0, 1724, LEAF[0], 40)
+            pen.image(beneath, 0, 1737, LEAF[0], 40)
             self.draw_partials(pen, partial, loudness)
-            draw_second(pen, since, loudness)
+            draw_second(pen, since)
 
     def swing(self, partial):
         """How far a partial is through its swing, from -1 to 1."""
