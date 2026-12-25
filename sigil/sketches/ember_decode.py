@@ -25,6 +25,7 @@ from math import exp
 from sigil import Gradient, Graphics, glyphs, kit, motion, sketch
 from sigil.compositor import shader
 from sigil.elements import box, canvas, image, rule, text
+from sigil.plot import label, line
 from sigil.text import layout
 
 EACH, LASTS = 0.26, 1.0
@@ -209,44 +210,22 @@ def chart(line, time, room=22, names=66, spans=()):
     return canvas(draw, height=19 + room * len(line.units) + (16 if spans else 0))
 
 
-def light(pen):
+def light():
     """What a pixel gives off, by how far its unit is past the pixel's threshold."""
-    wide, high = pen.width, pen.height - 20
-
     def settled(past):
         return motion.smoothstep(0, SETTLES, past)
 
     def falling(past, strength, fall):
         return strength * exp(-fall * abs(past))
 
-    curves = (("settled", INK, settled, 2, None, 0.32, 1.06),
-              ("ember", EMBER, lambda past: falling(past, *GLOWS) * (1 - COOLS * settled(past)), 2, None, -0.22, 0.32),
-              ("white hot", WHITE_HOT, lambda past: falling(past, *WHITENS), 1, (3, 2), 0.135, WHITENS[0] - 0.13))
-    pen.text_style(kit.SANS, 10.5)
-    for name, color, curve, thick, dashes, x, y in curves:
-        pen.no_fill()
-        pen.stroke(color)
-        pen.stroke_width(thick)
-        pen.stroke_dasharray(dashes)
-        pen.polygon([(wide * step / 200, high * (1 - curve(step / 250 - 0.4) / 1.3)) for step in range(201)], closed=False)
-        pen.no_stroke()
-        pen.fill(color)
-        pen.text_align("center")
-        pen.text(name, wide * (x + 0.4) / 0.8, high * (1 - y / 1.3) - 4)
-    pen.stroke_width(1)
-    pen.stroke_dasharray(None)
-    pen.stroke(kit.DARK.ash)
-    # From the peak of the white to its name, over the curves between them.
-    pen.line(wide * 0.51, high * (1 - WHITENS[0] / 1.3), wide * 0.585, high * (1 - WHITENS[0] / 1.3))
-    pen.line(0, high, wide, high)
-    for past, align in ((-0.4, "left"), (-0.2, "center"), (0, "center"), (0.2, "center"), (0.4, "right")):
-        x = wide * (past + 0.4) / 0.8
-        pen.stroke(kit.DARK.ash)
-        pen.line(x, high, x, high + 4)
-        pen.no_stroke()
-        pen.fill(kit.DARK.ash)
-        pen.text_align(align)
-        pen.text(f"{past:+.1f}".replace("-", "\N{MINUS SIGN}") if past else "0", x, high + 16)
+    # The name of the white is led out from its peak, over the curves between them.
+    return kit.chart(
+        {"settled": line(settled, stroke=INK, stroke_width=2),
+         "ember": line(lambda past: falling(past, *GLOWS) * (1 - COOLS * settled(past)), stroke=EMBER, stroke_width=2)},
+        line(lambda past: falling(past, *WHITENS), stroke=WHITE_HOT, stroke_width=1, stroke_dasharray=(3, 2)),
+        line([(0, WHITENS[0]), (0.07, WHITENS[0])], stroke=kit.DARK.ash, stroke_width=1),
+        label("white hot", 0.08, WHITENS[0], text_align="left", color=WHITE_HOT),
+        x=(-0.4, 0.4), y=(0, 1.3), y_ticks=(), names_at={"settled": 0.3, "ember": -0.15}, flex_grow=1)
 
 
 @sketch(size=(1200, 1512), capture_at=2.4, duration=LOOP)
@@ -299,7 +278,7 @@ class EmberDecode:
             kit.columns(
                 kit.section("What a pixel waits for", kit.comparison(self.alone), code="weights=(SWEEP, SPECKLE, BLOTCH)",
                             note="Half way through, by one threshold alone and by all."),
-                kit.section("What it gives off", kit.figure(kit.well(light, dark=True, height=132, padding=(12, 14)),
+                kit.section("What it gives off", kit.figure(kit.well(light(), dark=True, place="stretch", height=132, padding=(12, 14)),
                             label="By how far it is past its threshold",
                             caption="How far through its burn the letter is, less the pixel's threshold."),
                             code="past = through - dot(…)"),
