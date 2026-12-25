@@ -697,10 +697,10 @@ def watches():
   told under *A list and a condition*.
 - **A row whose component raises, or answers what is no child, keeps no other out.** A
   list that becomes `a, bad, c` shows `a` and `c`, each at its place, and what the body
-  of `bad` had made has ended. A host names the row, what was raised and the line in the component for as
-  long as the row is listed, reports it once and goes on; a still is drawn without it
-  and warned of; in a test `advance` raises it once, and the next one goes on. The
-  component is run for that item again whenever the list changes, by a save, and where
+  of `bad` had made has ended. A host names the row, what was raised and the line in
+  the component for as long as the row is listed, reports it once and goes on; a still is
+  drawn without it and warned of; in a test `advance` raises it once, and the next one
+  goes on. The component is run for that item again whenever the list changes, by a save, and where
   another held what it was to hold as that lets go of it.
   With a row that fails from the start the sketch does not start, and a save by which
   another row fails is not taken. In Solid the error goes up to the boundary round
@@ -6491,6 +6491,14 @@ with what is published on the machine now.
   as each was. A test should assert that `first.render()` after `second` was
   painted is the picture it is before. Until then render a frame before asking for
   another.
+- A body that a panel shows in a scene of its own stays in that scene while the panel is
+  on its way out by its `ending_style`: another panel with a scene that is given the
+  same body goes without it until the first has gone, and the refusal of it is told once
+  and not for as long as that is so. It was meant to go over at once, as a thing of a
+  page and a body in a group do. A test should assert that of `when(first, lambda:
+  box(scene(ball), classes="fades"))` and `when(second, ...)` with the same body the
+  second scene holds it in the frame in which the two turn. Until then let the first
+  panel go at once, or make each scene a body of its own.
 - A body, a light or a camera made at the top of the file is a value, and a scene
   or a group in a sketch that is a function refuses it by printing all its
   fields, with no word of what to write. It was meant to say so, as the other

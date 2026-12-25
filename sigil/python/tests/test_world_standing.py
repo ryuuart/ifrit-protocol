@@ -1019,6 +1019,26 @@ def test_a_group_that_opens_before_another_with_its_body_shuts_holds_that_in_the
         assert mounted.children(mounted.find(key="other")) == [mounted.find(key="ball")] and not mounted.find_all(key="one")
 
 
+def test_a_row_whose_body_stands_in_another_group_is_told_of_until_it_has_that():
+    first, second = signal(True), signal(False)
+
+    def page():
+        ball = sphere(1, key="ball")
+        return scene(*(group(when(is_open, lambda: ball), key=key) for is_open, key in ((first, "one"), (second, "other"))))
+
+    with mount(page, size=(SIZE, SIZE), fps=10) as mounted:
+        second.set(True)
+        with pytest.raises(ValueError, match=r"comes into group\(.*stands in another already"):
+            mounted.advance()
+        for _ in range(10):
+            mounted.advance()
+            assert "stands in another already" in mounted._live.error and "raised for the row of when(" in mounted._live.error
+        first.set(False)
+        mounted.advance()
+        mounted.advance()
+        assert mounted.children(mounted.find(key="other")) == [mounted.find(key="ball")] and mounted._live.error is None
+
+
 def test_equal_items_are_bodies_of_their_own_in_a_scene(needs_device):
     colors, made = signal(["#c33", "#36c", "#c33"]), []
 
