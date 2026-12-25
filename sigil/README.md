@@ -488,6 +488,9 @@ world holds it and returns it.
 | `collisions.py` | elements that react to each other, described once: discs that bounce off one another, each counting its collisions, warming as the count rises, flashing when struck, ringed while another is close and while none has been struck as often |
 | `collisions_function.py` | pieces of several shapes that drift and turn as a function has them, each asked where it is seen and what it touches: red while two outlines overlap, what they share drawn in black and what only their boxes share hatched, a count of the pairs touching, a table of all the pairs, the meetings of the last seconds as bars, and a ring round the front one under a point that travels; a piece that is pressed goes with the pointer until it is let go |
 | `rows_function.py` | a list whose rows come, go and change places by the clock, each a component that runs once, turns its own mark and rests on its way out |
+| `fold_function.py` | two lists that fold open and shut and say so where they are empty, their rows numbered by the place they have, with equal tracks, and one whose component raises while the others go on |
+| `effects_function.py` | a pretend line opened by its address and closed as that changes, a level that says so once as it is crossed, a rule as wide as the title it was measured by as the page was mounted, and a log of all that was done |
+| `meters_function.py` | four meters that move by themselves, one of which fails and gives way to a fallback that names the error and offers to try again, while the others go on |
 | `tracks_function.py` | a list of tracks that grows as it plays, to be edited while it does: a save keeps every track there is; the one under the pointer is lit by a rule for `:hover` |
 | `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
@@ -513,6 +516,7 @@ world holds it and returns it.
 | `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, and one level in every piece that shows a value, a chart among them |
 | `generated_fills.py` | the stock fills of `sigil.fills` on swatches, on text and on a stroke |
 | `wires.py` | boxes joined by each kind of wire, wires through runs of stops, and curves through points |
+| `wires_function.py` | the same wires between boxes that move, turn, grow and are scaled, each with its length and the boxes' sizes under it: all of it follows where the boxes are seen, and nothing is written in a frame |
 | `glyph_effects.py` | a line of text per effect of `sigil.glyphs`, each caught in mid-flight |
 | `filters.py` | one badge under every filter of `sigil.filters` |
 | `masks_and_tiles.py` | a picture masked by a word and by a gradient, a tile repeated each way, a region cut from a sheet |
@@ -550,6 +554,7 @@ world holds it and returns it.
 | `document_styles.py` | one article in two voices, each from a stylesheet of its own |
 | `presence.py` | elements that enter, leave and change by transitions |
 | `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
+| `flowing_text_function.py` | the same words asked how they are set: a marker behind phrases as a stone drifts through them and in columns, a number and a rule for each line, a box that opens to the height of its words, and a ring and an ink that follow the colour a card has come to |
 | `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |
 | `mesh_codecs.py` | a ring written as PLY in text and in bytes, points with named properties and a Houdini group, each beside what its file holds and as it is read back |
 | `element_doors.py` | filters, a backdrop filter, masks, corner shapes and a motion path declared on elements |
@@ -638,10 +643,15 @@ and drops their machinery:
   preview and the file show pixels, so a frame they show is read back
   from the device; the window is sent pixels too wherever it cannot read
   the publication.
-- Pointer and key input reach a sketch as the state of a frame, `frame.pointer` or
+- In a sketch that is a class, pointer and key input are the state of a frame,
   `self.context.pointer`, and call no function of what they are over. A sketch asks
   what is at a point of its elements and, where it is a function, of its scenes;
   nothing answers that of a page the browser engine lays out, or of a scene a class
   renders in a world.
+- The marks of `sketches/rows_function.py` do not turn at the pace of the
+  turns counted beside them: it assigns `360 * turns()` to `rotate`, which
+  is an angle in radians. They were meant to have turned as often as is
+  counted. A test should assert that a mark at a whole number of turns
+  stands upright. Its still is another once that is mended.
 - Audio and capture devices are not adapted yet, and a video written of a
   sketch has no sound.

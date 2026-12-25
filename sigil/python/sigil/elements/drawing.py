@@ -29,6 +29,7 @@ from functools import partial
 from itertools import count
 
 from sigil import _native
+from sigil._reports import names_a_line
 from sigil.compositor import Node, is_maker, wanted
 from sigil.draw import _UNPAINTED, Graphics, _State
 from sigil.geometry import IDENTITY, Transform
@@ -481,6 +482,21 @@ class Drawing:
                 done.append((node, part, *self._drawn(placed, part)))
 
     def _drawn(self, placed, part: int, state=None, given=None) -> tuple[_native.Picture, bool]:
+        """One part of an element as :meth:`_draw` draws it, or its error, which names a line of the sketch."""
+        try:
+            return self._draw(placed, part, state, given)
+        except Exception as problem:
+            # One of an author's own function names the line in that already.
+            named = problem if names_a_line(problem) else self._tree._blamed(problem, placed)
+            component = self._tree._component_of(placed)
+            if component is not None:
+                component.break_off(named)
+                if component.ended_on_its_way_out():
+                    # Nothing takes its place there any more.
+                    return _native.Picture(), False
+            raise named
+
+    def _draw(self, placed, part: int, state, given) -> tuple[_native.Picture, bool]:
         """One part of an element, from its own corner, and whether it read what the tree is not told of.
 
         ``state`` is the settings an author's own drawing starts with, where
@@ -765,7 +781,7 @@ class Drawing:
         if _effected(placed):
             plain = False
             if filtering.composes(placed.own):
-                read *= filtering.density(_enlargement(standing), read, placed.place.width, placed.place.height)
+                read *= filtering.density(_enlargement(standing), read, placed._place.width, placed._place.height)
         return standing, read, plain
 
     def _beneath(self, placed) -> tuple[Graphics, Transform]:
@@ -828,7 +844,7 @@ def _effected(placed) -> bool:
 
 def _placing(placed) -> tuple:
     """How an element stands in what holds it, as the engine takes it."""
-    own, place, (across, down) = placed.own, placed.place, placed._offset
+    own, place, (across, down) = placed.own, placed._place, placed._offset
     transform = (1.0, 0.0, 0.0, 1.0, place.x + across, place.y + down)
     hidden = not painting.shown(placed)
     if not own:
@@ -842,7 +858,7 @@ def _placing(placed) -> tuple:
 
 def _says_the_same(placed) -> bool:
     """Whether an element's box and lines are known to be drawn the same while it states the same and stands the same."""
-    if placed.place.border.__class__ is not tuple:
+    if placed._place.border.__class__ is not tuple:
         return False
     for name, value in placed.own.items():
         if value.__class__ not in _SETTLED and name in _DECLARED and not _settled(value):

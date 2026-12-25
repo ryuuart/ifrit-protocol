@@ -11,6 +11,8 @@ from sigil import page as html
 from sigil.elements import Element, Span, Tree, box, rule
 from sigil.signals import computed, each, signal, when
 
+from conftest import boxed, pixels
+
 
 def mounted(piece: Element, *rules, width: float = 660, height: float = 400) -> Tree:
     """A tree holding one piece under the kit's stylesheet and any rules after it, laid out."""
@@ -106,20 +108,20 @@ def test_a_stage_fills_its_surface_and_keeps_its_footer_at_the_foot():
     tree = mounted(kit.stage("body", title="Title", footer="Footer"))
     stage, = every(tree.root, "stage")
     footer, = every(tree.root, "footer")
-    assert stage.bounds == (0, 0, 660, 400)
-    _, top, _, height = footer.bounds
+    assert boxed(stage) == (0, 0, 660, 400)
+    _, top, _, height = boxed(footer)
     assert top + height == 400 - 24
 
 
 def test_a_comparison_gives_every_figure_one_width_however_wide_what_it_holds_asks_to_be():
     tree = mounted(kit.comparison(kit.figure(box(width=400, height=10)), kit.figure("b"), kit.figure("c")))
-    widths = [each.bounds[2] for each in every(tree.root, "figure")]
+    widths = [each.place.width for each in every(tree.root, "figure")]
     assert widths == pytest.approx([(660 - 2 * 20) / 3] * 3, abs=1)
 
 
 def test_a_comparison_goes_on_in_further_rows_of_as_many_columns_as_it_is_told():
     tree = mounted(kit.comparison((kit.figure(f"{index}", height=30) for index in range(5)), columns=3, gap=10))
-    placed = [each.bounds for each in every(tree.root, "figure")]
+    placed = [boxed(each) for each in every(tree.root, "figure")]
     assert [(round(left), round(top)) for left, top, *_ in placed] == [(0, 0), (223, 0), (447, 0), (0, 40), (223, 40)]
     for columns in (0, 2.5, True):
         with pytest.raises(ValueError, match="'columns'"):
@@ -131,7 +133,7 @@ def test_a_well_centres_an_element_and_gives_a_function_all_the_room_inside_its_
     tree = Tree(300, 200, stylesheet=kit.STYLESHEET)
     tree.render(kit.well(box(width=100, height=40), height=200))
     tree.lay_out()
-    assert tree.root.children[0].children[0].bounds == (100, 80, 100, 40)
+    assert boxed(tree.root.children[0].children[0]) == (100, 80, 100, 40)
 
     tree.render(kit.well(lambda graphics: sizes.append((graphics.width, graphics.height)), height=200, padding=20))
     tree.paint()
@@ -187,7 +189,7 @@ def test_a_stage_draws_the_rule_under_its_title_again_once_the_section_that_open
 def test_a_subtitle_stands_beside_a_title_it_has_room_by_and_under_one_it_has_not():
     def stands(width):
         tree = mounted(kit.stage("body", title="A title", subtitle="What there is to say of it"), width=width)
-        (left, _, wide, _), (x, _, _, _) = (every(tree.root, name)[0].bounds for name in ("title", "subtitle"))
+        (left, _, wide, _), (x, _, _, _) = (boxed(every(tree.root, name)[0]) for name in ("title", "subtitle"))
         return x >= left + wide
 
     assert (stands(900), stands(260)) == (True, False)
@@ -197,7 +199,7 @@ def test_a_subtitle_starts_on_the_ninth_of_the_twelve_columns_whatever_it_and_th
     def starts(title, subtitle, width):
         tree = mounted(kit.stage(kit.columns("wide", box(key="narrow"), spans=(8, 4)), title=title, subtitle=subtitle), width=width)
         beside, = every(tree.root, "subtitle")
-        return beside.bounds[0] - tree.bounds("narrow")[0], beside.bounds[1]
+        return beside.origin[0] - tree.bounds("narrow")[0], beside.origin[1]
 
     for width in (900, 1200, 1480):
         for title, subtitle in (("Solids", "Few words"), ("Six ways", "A good many words, which go on " * 4)):
@@ -213,8 +215,8 @@ def test_a_title_is_set_smaller_the_more_it_says_so_that_it_keeps_to_one_line_be
     (named,), (beside,) = every(tree.root, "title"), every(tree.root, "subtitle")
     size = named.inherited["font_size"]
     assert size < every(mounted(kit.stage(title="Short")).root, "title")[0].inherited["font_size"] or len(title) < 27
-    assert named.bounds[3] < 1.5 * size
-    assert beside.bounds[0] > named.bounds[0] + 700
+    assert named.place.height < 1.5 * size
+    assert beside.origin[0] > named.origin[0] + 700
 
 
 def test_what_frames_a_sheet_is_in_the_looks_face_whatever_face_the_sheet_is_in():
@@ -234,7 +236,7 @@ def test_the_wells_of_a_comparison_start_at_one_height_however_long_the_settings
         return kit.figure(kit.well(height=40), label="Label", **said)
 
     tree = mounted(kit.comparison(well(), well(code="short=1"), well(code="a_long_setting=1, " * 6, caption="Caption")))
-    assert {each.bounds[1] for each in every(tree.root, "well")} == {every(tree.root, "well")[0].bounds[1]}
+    assert {each.origin[1] for each in every(tree.root, "well")} == {every(tree.root, "well")[0].origin[1]}
     # Over a list the words of code introduce it, and stand before it.
     assert words(mounted(kit.figure("one", "two", label="Label", code="code=1")).root) == ["Label", "code=1", "one", "two"]
     assert words(mounted(kit.figure(kit.well("one"), label="Label", code="code=1", caption="Caption")).root) == [
@@ -243,16 +245,16 @@ def test_the_wells_of_a_comparison_start_at_one_height_however_long_the_settings
 
 def test_the_code_of_a_section_stands_at_its_far_edge():
     code, = every(mounted(kit.section("Heading", note="Note", code="made()")).root, "far")
-    assert code.bounds[0] + code.bounds[2] == pytest.approx(660, abs=1)
+    assert code.origin[0] + code.place.width == pytest.approx(660, abs=1)
 
 
 def test_the_code_of_a_section_keeps_clear_of_the_words_before_it_or_goes_to_a_line_of_its_own():
     for heading in ("Heading " * count for count in range(1, 12)):
         tree = mounted(kit.section(heading.strip(), code="made(the, call)"), width=600)
         (named,), (code,) = every(tree.root, "heading"), every(tree.root, "far")
-        x, y, width, _ = code.bounds
+        x, y, width, _ = boxed(code)
         assert x + width == pytest.approx(600, abs=1)
-        assert y >= named.bounds[1] + named.bounds[3] or x + 14 - (named.bounds[0] + named.bounds[2]) >= 23.5
+        assert y >= named.origin[1] + named.place.height or x + 14 - (named.origin[0] + named.place.width) >= 23.5
 
 
 def test_a_line_that_follows_a_signal_takes_no_room_while_that_says_nothing():
@@ -271,7 +273,7 @@ def test_a_line_that_follows_a_signal_takes_no_room_while_that_says_nothing():
 def test_columns_share_twelve_with_one_gutter_and_go_on_in_a_further_row():
     def stands(*spans):
         tree = mounted(kit.columns(*(box(height=10) for _ in spans), spans=spans))
-        return [each.bounds[:3] for each in every(tree.root, "column")]
+        return [boxed(each)[:3] for each in every(tree.root, "column")]
 
     one = (660 - 11 * 20) / 12
     assert stands(8, 4) == [(0, 0, pytest.approx(8 * one + 140, abs=1)), (pytest.approx(8 * one + 160, abs=1), 0,
@@ -293,10 +295,27 @@ def test_a_dark_well_sets_the_pieces_in_it_light_on_dark_and_what_is_beside_it_a
     assert (well.own["background"], well.color) == (kit.DARK.background, kit.DARK.foreground)
 
 
+def test_a_stage_has_one_room_each_side_of_the_rule_under_its_title_and_of_the_hairline_over_its_footer():
+    tree = mounted(kit.stage(box(flex_grow=1, background="#00ff00"), title="Title", footer="Footer"))
+    header, content, footer = (every(tree.root, name)[0] for name in ("header", "content", "footer"))
+    assert (header.border, footer.border) == ((0, 0, 3, 0), (1, 0, 0, 0))
+    under = content.origin[1] - header.origin[1] - header.place.height
+    assert under == footer.origin[1] - content.origin[1] - content.place.height > 0
+    # Beside the words the room is that to their letters, which stand in from the edges of their line.
+    shown = pixels(tree)
+    ground = shown.pixel(0, 0)
+    inked = [y for y in range(400) if any(shown.pixel(x, y) != ground for x in range(40, 240))]
+    rule_over, rule_under = int(header.origin[1] + header.place.height) - 3, int(footer.origin[1])
+    above = rule_over - max(y for y in inked if y < rule_over) - 1
+    below = min(y for y in inked if y > rule_under) - rule_under - 1
+    assert (above, below) == pytest.approx((under, under), abs=2)
+
+
 def test_a_thumbnail_is_the_shown_width_in_layout_and_paints_the_whole_of_what_it_holds():
     tree = mounted(kit.thumbnail(box(key="held", width=320, height=180), size=(320, 180), width=160, key="shown"))
     assert tree.bounds("shown") == (0, 0, 160, 90)
-    assert (tree.hit_test(159, 89).element.key, tree.bounds("held")[2:]) == ("held", (320, 180))
+    assert (tree.hit_test(159, 89).element.key, tree.find("held").place[2:4]) == ("held", (320, 180))
+    assert tree.bounds("held") == pytest.approx((0, 0, 160, 90))
 
 
 def test_the_plain_stylesheet_differs_in_that_a_well_holds_its_content_at_the_top_left():
@@ -304,9 +323,19 @@ def test_the_plain_stylesheet_differs_in_that_a_well_holds_its_content_at_the_to
     tree.render(kit.well(box(key="held", height=10), height=60))
     tree.lay_out()
     well, = every(tree.root, "well")
-    assert tree.bounds("held") == (*well.bounds[:3], 10)
+    assert tree.bounds("held") == (*boxed(well)[:3], 10)
     assert [plain.selector for plain, house in zip(kit.PLAIN_STYLESHEET, kit.STYLESHEET, strict=True) if plain != house] == [
         ".well"]
+
+
+def test_a_well_has_square_corners_in_the_house_look_and_in_the_plain_one():
+    for stylesheet in (kit.STYLESHEET, kit.PLAIN_STYLESHEET):
+        tree = Tree(300, 400, stylesheet=stylesheet)
+        tree.render(kit.well(height=60))
+        tree.lay_out()
+        well, = every(tree.root, "well")
+        assert well.outline.bounds() == (0, 0, 300, 60)
+        assert set(well.outline.points()) == {(0, 0), (300, 0), (300, 60), (0, 60)}
 
 
 def test_a_later_rule_restyles_every_piece_of_a_class_and_a_keyword_or_a_class_one_of_them():

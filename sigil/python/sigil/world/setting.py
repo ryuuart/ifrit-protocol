@@ -21,7 +21,7 @@ TONEMAPS = ("none", "reinhard", "reinhard-luminance", "aces", "agx", "tony", "ne
 
 def _tonemap(_: str, tonemap: object) -> str:
     if tonemap not in TONEMAPS:
-        raise ValueError(f"'{tonemap}' is not a tonemap: use {', '.join(TONEMAPS)}")
+        raise ValueError(f"{tonemap!r} is not a tonemap: use {', '.join(TONEMAPS)}")
     return tonemap
 
 

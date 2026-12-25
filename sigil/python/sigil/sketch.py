@@ -40,6 +40,7 @@ import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
+from difflib import get_close_matches
 from types import CodeType, ModuleType
 from typing import TYPE_CHECKING, Any, TypeVar, overload
 
@@ -110,7 +111,10 @@ _SETTINGS = {item.name for item in fields(Settings)}
 def _settings(given: dict) -> Settings:
     unknown = sorted(set(given) - _SETTINGS)
     if unknown:
-        raise TypeError(f"{', '.join(unknown)} is not a sketch setting: use {', '.join(sorted(_SETTINGS))}")
+        near = {name: found for name in unknown for found in get_close_matches(name, sorted(_SETTINGS), 1)}
+        raise TypeError(f"{', '.join(unknown)} {'is not a sketch setting' if len(unknown) == 1 else 'are not sketch settings'}: "
+                        + (f"did you mean {' and '.join(near.values())}?" if len(near) == len(unknown)
+                           else f"use {', '.join(sorted(_SETTINGS))}"))
     return Settings(**given)
 
 

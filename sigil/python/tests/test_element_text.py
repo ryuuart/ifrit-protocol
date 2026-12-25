@@ -15,7 +15,7 @@ from sigil.elements import ink
 from sigil import text as typesetting
 from sigil.elements.kind import TEXT
 
-from conftest import pixels
+from conftest import boxed, pixels
 
 
 def test_a_text_whose_room_changes_by_less_than_the_unit_its_box_is_rounded_to_is_painted_in_the_lines_it_then_has(
@@ -96,7 +96,7 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
     placed = tree.find("mixed")
     # One paragraph: the span's size sets its own glyphs and the line they are on.
     assert [glyph.advance for glyph in placed.text.glyphs] == [6, 12, 12, 12, 6, 6]
-    assert placed.bounds == (0, 0, 54, 20)
+    assert boxed(placed) == (0, 0, 54, 20)
     # A span runs on over a line break.
     assert [(line.start, line.end) for line in tree.find("broken").text.lines] == [(0, 6), (6, 8)]
     # The element's colour paints what no span states one for; a shadow is cast in its own colour by every span.
@@ -344,7 +344,7 @@ def test_a_text_measures_as_wide_as_its_lines_with_their_indent_and_never_less_t
     together = tree.find("drawn together")
     assert [line.width for line in together.text.lines] == [-4]
     assert TEXT.measure(together, None, None, math.inf, math.inf)[0] == 0
-    assert together.bounds[2] == 0 and "glyphs 2" in tree.paint().transcript()
+    assert together.place.width == 0 and "glyphs 2" in tree.paint().transcript()
 
 
 def test_a_spans_color_stated_anew_is_painted_with_nothing_set_again(instrument, monkeypatch):

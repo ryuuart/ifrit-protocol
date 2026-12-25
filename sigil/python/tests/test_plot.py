@@ -205,7 +205,7 @@ def test_a_plot_is_as_large_as_a_picture_with_no_size_unless_it_is_told_and_a_ru
     tree = Tree(500, 400, stylesheet=[rule(".plot", height=90), rule(".wide", width=450)], align_items="flex-start")
     tree.render([plot(), plot(classes="wide"), plot(width=20, height=30)])
     tree.lay_out()
-    assert [placed.bounds[2:] for placed in tree.root.children] == [(300, 90), (450, 90), (20, 30)]
+    assert [placed.place[2:4] for placed in tree.root.children] == [(300, 90), (450, 90), (20, 30)]
 
 
 def test_what_is_no_layer_is_refused_and_lists_of_them_are_opened():

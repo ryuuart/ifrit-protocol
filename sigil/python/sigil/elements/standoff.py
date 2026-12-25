@@ -188,7 +188,7 @@ def margins(placed) -> tuple[float, float, float, float]:
     four = [0.0] if every is None else every.split()
     right = four[1] if len(four) > 1 else four[0]
     four = (four[0], right, four[2] if len(four) > 2 else four[0], four[3] if len(four) > 3 else right)
-    place = placed.parent.place
+    place = placed.parent._place
     room = place.width - place.padding[1] - place.padding[3] - place.border[1] - place.border[3]
 
     def units(side) -> float:
@@ -210,7 +210,7 @@ def of(placed, side: str) -> tuple:
     ``"bottom"`` or ``"height"`` for one that takes the whole height. An area made from equal values is equal, so it need be made
     only where they differ.
     """
-    settings, place = placed.settings, placed.place
+    settings, place = placed.settings, placed._place
     around = margins(placed)
     stated = settings.shape_outside
     # A shape may be a function equal to the one before that answers otherwise, which what the element states tells.
@@ -222,7 +222,7 @@ def of(placed, side: str) -> tuple:
 
 def _made(placed, side: str, around: tuple, stated, margin: float) -> Standoff:
     top, right, bottom, left = around
-    width, height = placed.place.width, placed.place.height
+    width, height = placed._place.width, placed._place.height
     room = (-left, -top, width + right, height + bottom)
     if stated is None or side in ("both", "height"):
         return Standoff((-FAR if side in ("left", "both") else room[0], -FAR if side in ("top", "height") else room[1],
@@ -246,7 +246,7 @@ _EXCHANGED = [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]
 
 def _shape(placed, stated, room: tuple) -> _native.Path:
     """The shape an element states, from its border box's corner."""
-    width, height = placed.place.width, placed.place.height
+    width, height = placed._place.width, placed._place.height
     if isinstance(stated, _native.Path) or callable(stated):
         return outlines.of(placed, stated)
     shape, box = (None, stated) if isinstance(stated, str) else stated
@@ -259,9 +259,9 @@ def _shape(placed, stated, room: tuple) -> _native.Path:
     else:
         distances = [0.0] * 4
         if box != "border-box":
-            distances = list(placed.place.border)
+            distances = list(placed._place.border)
         if box == "content-box":
-            distances = [edge + pad for edge, pad in zip(distances, placed.place.padding)]
+            distances = [edge + pad for edge, pad in zip(distances, placed._place.padding)]
         top, right, bottom, left = distances
         x, y, x1, y1 = left, top, width - right, height - bottom
         radii = outlines.inset(radii, *distances)

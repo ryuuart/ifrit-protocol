@@ -44,6 +44,7 @@ from . import breaks
 from . import columns as columned
 from . import decorating
 from . import lettering
+from . import naming
 from . import paint as painting
 from . import thread as threads
 from .handlers import NAMES as HANDLERS
@@ -95,6 +96,9 @@ class Kind:
         if taken:
             raise TypeError(f"{cls.__name__} declares '{taken[0]}', which every thing is given a handler by, a function that is "
                             "called when that happens: the declaration needs another name")
+        for names in (cls.declares, cls._given):
+            if isinstance(names, (frozenset, set)):
+                naming.DECLARED.update(names)
 
     def _given_to_hold(self, element: Any) -> Sequence[Any]:
         """What an element of the kind was given to hold, by which it is named to its author."""
@@ -696,7 +700,7 @@ class _Image(Kind):
         or a share: that much of the source stands at that much of the room.
         """
         if fit not in FITS:
-            raise ValueError(f"'{fit}' is not a way an image fits its box: use {', '.join(FITS)}")
+            raise ValueError(f"{fit!r} is not a way an image fits its box: use {', '.join(FITS)}")
         x, y, width, height = room
         natural_width, natural_height = natural
         if fit == "fill" or natural_width <= 0 or natural_height <= 0:

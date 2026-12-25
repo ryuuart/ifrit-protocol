@@ -22,9 +22,14 @@ pub(super) struct Turns(pub(super) Vec<Entity>);
 /// workaround: the renderer keeps the list of these bodies from frame to
 /// frame and notes where one is only when its mesh or its material is new, so
 /// one that moves keeps its turn, and one that is painted anew loses its place
-/// among those as far off. Each frame the bodies are told here where they are
-/// and are put in the scene's order, which the renderer's sort leaves among
-/// bodies as far off as each other.
+/// among those as far off. A body named in the renderer's
+/// `DirtySpecializations` would have it noted anew, at the cost of the pipeline
+/// of every body that moved being looked up again in every frame, and those as
+/// far off would be in the order of a hash. So each frame the bodies are told
+/// here where they are and are put in the scene's order, which the renderer's
+/// sort leaves among bodies as far off as each other. The camera has the
+/// renderer's `NoIndirectDrawing`, without which the device puts the bodies of
+/// one draw in an order of its own.
 pub(super) struct TurnsPlugin;
 
 impl Plugin for TurnsPlugin {

@@ -11,6 +11,8 @@ from sigil.plot import line, rules
 from sigil.signals import computed, signal
 from sigil.testing import mount
 
+from conftest import boxed
+
 
 def mounted(*pieces: Element, width: float = 200, height: float = 200) -> Tree:
     tree = Tree(width, height, stylesheet=kit.STYLESHEET)
@@ -29,7 +31,7 @@ def test_a_meters_bar_reaches_its_share_of_the_track_and_never_past_either_end()
     for share in (-1, 0, 0.25, 1, 2):
         tree = mounted(kit.meter(share))
         bar, = every(tree.root, "bar")
-        reached.append(bar.bounds[2] + bar.transform.coefficients[4])
+        reached.append(bar.place.width + bar.transform.coefficients[4])
     assert reached == pytest.approx([0, 0, 50, 200, 200])
 
 
@@ -341,7 +343,7 @@ def test_a_scrollbars_thumb_is_the_share_shown_and_runs_from_one_end_of_its_trac
     def thumb(orientation="vertical", **shown):
         tree = mounted(kit.scrollbar(orientation=orientation, **shown, **(
             {"height": 200} if orientation == "vertical" else {})))
-        x, y, width, height = every(tree.root, "thumb")[0].bounds
+        x, y, width, height = boxed(every(tree.root, "thumb")[0])
         return (y, height) if orientation == "vertical" else (x, width)
 
     for orientation in ("vertical", "horizontal"):
@@ -356,8 +358,8 @@ def test_a_scrollbars_thumb_is_the_share_shown_and_runs_from_one_end_of_its_trac
 
 def test_a_timelines_marks_stand_at_their_shares_over_the_middle_of_their_names_and_at_either_end_over_its_edge():
     tree = mounted(kit.timeline([(0, "start"), 0.25, (0.5, "half"), (1, "a longer end")]))
-    assert [tick.bounds[0] for tick in every(tree.root, "tick")] == pytest.approx([0, 50, 100, 199], abs=1)
-    first, half, last = (name.bounds for name in every(tree.root, "eyebrow"))
+    assert [tick.origin[0] for tick in every(tree.root, "tick")] == pytest.approx([0, 50, 100, 199], abs=1)
+    first, half, last = (boxed(name) for name in every(tree.root, "eyebrow"))
     assert first[0] == pytest.approx(0, abs=0.5)
     assert half[0] + half[2] / 2 == pytest.approx(100, abs=1)
     assert last[0] + last[2] == pytest.approx(200, abs=0.5)
@@ -366,10 +368,10 @@ def test_a_timelines_marks_stand_at_their_shares_over_the_middle_of_their_names_
 def test_a_timelines_name_leaves_the_edge_as_its_mark_leaves_the_end_of_the_rail():
     share = signal(0.0)
     tree = mounted(kit.timeline([(share, "start")]))
-    assert every(tree.root, "eyebrow")[0].bounds[0] == pytest.approx(0, abs=0.5)
+    assert every(tree.root, "eyebrow")[0].origin[0] == pytest.approx(0, abs=0.5)
     share.set(0.5)
     tree.lay_out()
-    name = every(tree.root, "eyebrow")[0].bounds
+    name = boxed(every(tree.root, "eyebrow")[0])
     assert name[0] + name[2] / 2 == pytest.approx(100, abs=1)
 
 
@@ -411,14 +413,14 @@ def test_a_numerals_strokes_start_at_the_edge_of_its_column_whichever_figure_it_
     tree = mounted(kit.numeral(value))
     value.set("13.5")
     tree.lay_out()
-    assert every(tree.root, "number")[0].bounds == every(mounted(kit.numeral("13.5")).root, "number")[0].bounds
+    assert boxed(every(tree.root, "number")[0]) == boxed(every(mounted(kit.numeral("13.5")).root, "number")[0])
 
 
 def test_a_numerals_unit_stands_as_far_from_a_1_as_from_an_8():
     def gap(value):
         tree = mounted(kit.numeral(value, "em"), width=600)
         _, unit = every(tree.root, "number")
-        return unit.bounds[0] - edges(value)[1]
+        return unit.origin[0] - edges(value)[1]
 
     assert gap("1") == pytest.approx(gap("8"), abs=1.5)
     assert 4 < gap("1") < 12
@@ -427,7 +429,7 @@ def test_a_numerals_unit_stands_as_far_from_a_1_as_from_an_8():
 def test_a_table_that_fills_stands_as_high_from_the_start_and_has_no_more_than_the_rows_it_is_given_beyond_that():
     def height(rows, **said):
         tree = mounted(kit.table(rows, heads=("name", "count"), **said))
-        return every(tree.root, "table")[0].bounds[3]
+        return every(tree.root, "table")[0].place.height
 
     full = height([("one", 1), ("two", 2), ("three", 3)])
     assert [height([("one", 1)] * count, min_rows=3) for count in range(5)] == pytest.approx([full, full, full, full, full + 27])
@@ -436,13 +438,13 @@ def test_a_table_that_fills_stands_as_high_from_the_start_and_has_no_more_than_t
     for count in (0, 2, 4):
         rows.set([("one", 1)] * count)
         tree.lay_out()
-        assert every(tree.root, "table")[0].bounds[3] == pytest.approx(height([("one", 1)] * count, min_rows=3))
+        assert every(tree.root, "table")[0].place.height == pytest.approx(height([("one", 1)] * count, min_rows=3))
 
 
 def test_a_timeline_marks_where_it_stands_across_its_rail_and_never_past_either_end():
     def now(at):
         mark, = every(mounted(kit.timeline([0, 1], at=at)).root, "now")
-        return mark.bounds[0] + mark.bounds[2] / 2
+        return mark.origin[0] + mark.place.width / 2
 
     assert [now(at) for at in (-1, 0, 0.25, 2)] == pytest.approx([0, 0, 50, 200], abs=1)
     assert every(mounted(kit.timeline([0, 1])).root, "now") == []
@@ -455,8 +457,8 @@ def test_a_numeral_is_far_larger_than_what_is_said_of_it_and_a_minor_one_stands_
     whole = kit.numeral(12, "px", label="Label", caption="Caption")
     assert size(whole, "number") > 3 * size(kit.numeral(12, minor=True), "number") > 6 * size(whole, "caption")
     number, unit = every(mounted(whole).root, "number")
-    assert unit.bounds[0] >= number.bounds[0] + number.bounds[2]
-    feet = [each.bounds[1] + each.text.lines[0].baseline + each.padding[0] for each in (number, unit)]
+    assert unit.origin[0] >= number.origin[0] + number.place.width
+    feet = [each.origin[1] + each.text.lines[0].baseline + each.padding[0] for each in (number, unit)]
     assert feet[0] == pytest.approx(feet[1], abs=1)
 
 
@@ -464,12 +466,12 @@ def test_what_stands_beside_a_figure_takes_the_room_it_leaves_and_ends_at_its_fo
     for value in ("3", "34"):
         tree = mounted(kit.numeral(value, aside=kit.table([("one", 1), ("two", 2)]), caption="Caption"), width=360)
         (number,), (table,), (caption,) = (every(tree.root, name) for name in ("number", "table", "caption"))
-        assert table.bounds[0] > number.bounds[0] + number.bounds[2]
-        assert table.bounds[0] + table.bounds[2] == pytest.approx(360)
-        foot = number.bounds[1] + number.text.lines[0].baseline + number.padding[0]
+        assert table.origin[0] > number.origin[0] + number.place.width
+        assert table.origin[0] + table.place.width == pytest.approx(360)
+        foot = number.origin[1] + number.text.lines[0].baseline + number.padding[0]
         last = every(tree.root, "cell")[-1]
-        assert last.bounds[1] + last.text.lines[0].baseline + last.padding[0] == pytest.approx(foot, abs=2)
-        assert caption.bounds[0] == 0 and caption.bounds[1] > foot
+        assert last.origin[1] + last.text.lines[0].baseline + last.padding[0] == pytest.approx(foot, abs=2)
+        assert caption.origin[0] == 0 and caption.origin[1] > foot
 
 
 def test_a_figure_of_more_than_four_characters_is_set_smaller_now_or_when_it_comes_to_be():
@@ -489,7 +491,7 @@ def test_what_a_call_says_of_a_numerals_type_is_said_of_its_figure_and_the_rest_
     (piece,), (number, unit), (label,) = (every(tree.root, name) for name in ("numeral", "number", "label"))
     assert (number.inherited["font_size"], number.color) == (40, "#00ff00")
     assert unit.color == "#00ff00" and label.color == kit.PALETTE.foreground
-    assert label.bounds[:2] == (10, 10) and piece.bounds[0] == 0
+    assert label.origin == (10, 10) and piece.origin[0] == 0
 
 
 def test_a_numeral_that_inherits_its_colour_starts_at_the_edge_of_its_column_as_one_in_the_accent_does():
@@ -497,7 +499,7 @@ def test_a_numeral_that_inherits_its_colour_starts_at_the_edge_of_its_column_as_
     tree = mounted(box(inheriting, color="#00ff00"), own)
     figures = every(tree.root, "number")
     assert [each.color for each in figures] == ["#00ff00"] * 2 + [kit.PALETTE.warm] * 2
-    assert figures[0].bounds[0] == figures[2].bounds[0] < 0
+    assert figures[0].origin[0] == figures[2].origin[0] < 0
 
 
 def test_the_type_of_a_table_and_of_a_meter_is_what_the_call_says():
@@ -521,13 +523,13 @@ def test_a_table_keeps_every_column_to_one_edge_and_sets_the_row_that_is_spoken_
     tree = mounted(kit.table(rows, heads=("name", "count", "size"), marked=1))
     cells = every(tree.root, "cell")
     for column in range(3):
-        edges = [cell.bounds[0] + (cell.bounds[2] if column else 0) for cell in cells[column::3]]
+        edges = [cell.origin[0] + (cell.place.width if column else 0) for cell in cells[column::3]]
         assert edges == [edges[0]] * 3
         # What is ranged right is the words and not their cells alone: a line of them ends where its cell does.
         for cell in cells[column:6:3] if column else ():
-            assert cell.text.lines[0].left + cell.text.lines[0].width == pytest.approx(cell.bounds[2] - 14, abs=0.6)
+            assert cell.text.lines[0].left + cell.text.lines[0].width == pytest.approx(cell.place.width - 14, abs=0.6)
     assert [cell.border[0] for cell in cells] == [0] * 3 + [1] * 6
-    assert cells[2].bounds[0] + cells[2].bounds[2] == 200
+    assert cells[2].origin[0] + cells[2].place.width == 200
     assert [cell.color for cell in cells[3::3]] == [kit.PALETTE.foreground, kit.PALETTE.warm]
     assert tree.bounds("own")[2:] == (30, 8)
     with pytest.raises(ValueError, match="cells"):
@@ -540,7 +542,7 @@ def test_a_table_keeps_every_column_to_one_edge_and_sets_the_row_that_is_spoken_
 def test_a_table_ranges_the_columns_it_is_told_are_words_left_with_their_heads():
     tree = mounted(kit.table([("one", "at the foot", 1), ("two", "above", 2)], heads=("name", "where", "count"), left=(1,)))
     column = every(tree.root, "cell")[1::3]
-    assert len({cell.bounds[0] for cell in column}) == 1
+    assert len({cell.origin[0] for cell in column}) == 1
     assert [cell.text.lines[0].left for cell in column] == [0, 0, 0]
     assert all(cell.text.lines[0].left > 0 for cell in every(tree.root, "cell")[2::3][:1])
 
@@ -561,15 +563,15 @@ def test_a_tag_is_light_on_ink_before_its_name_in_a_table_as_over_a_figure():
     assert in_a_row.rules[-1].declared == over_a_figure.rules[-1].declared
     assert in_a_row.color == over_a_figure.color == kit.PALETTE.background
     (tag,) = every(tree.root, "tag")
-    assert tag.children[1].bounds[0] >= in_a_row.bounds[0] + in_a_row.bounds[2]
+    assert tag.children[1].origin[0] >= in_a_row.origin[0] + in_a_row.place.width
     # The words of the row stand on one line, and it is as high as one with no tag.
     plain = mounted(kit.table([("one", 1)]))
-    assert every(tree.root, "cell")[0].bounds[3] == every(plain.root, "cell")[0].bounds[3]
+    assert every(tree.root, "cell")[0].place.height == every(plain.root, "cell")[0].place.height
 
 
 def test_the_names_after_tags_start_within_a_unit_of_one_another_however_narrow_a_letter_is():
     tree = mounted(kit.table([(kit.tag(letter, "name"),) for letter in "aif7"]))
-    begins = [tag.children[1].bounds[0] for tag in every(tree.root, "tag")]
+    begins = [tag.children[1].origin[0] for tag in every(tree.root, "tag")]
     assert max(begins) - min(begins) <= 1
 
 
@@ -605,7 +607,7 @@ def test_the_rows_of_a_list_that_comes_and_goes_are_followed_by_the_pieces_that_
 def test_a_dials_ticks_are_in_the_colour_of_the_words_round_it_the_sixth_of_them_longer():
     def tick(tree, angle, inward):
         (round_, ), shown = every(tree.root, "round"), _native.render_cpu(tree.paint(), 200, 200, 1.0, None, True)
-        x, y, across, _ = round_.bounds
+        x, y, across, _ = boxed(round_)
         reach = across / 2 - inward
         return shown.pixel(int(x + across / 2 + reach * math.cos(angle)), int(y + across / 2 + reach * math.sin(angle)))[:3]
 
@@ -622,7 +624,7 @@ def test_a_dials_hand_reaches_from_the_middle_of_its_round_the_way_the_angle_say
     for angle, end in ((0, (72, 36)), ("90deg", (36, 72)), (-math.pi / 2, (36, 0))):
         tree = mounted(kit.dial(angle))
         hand, = every(tree.root, "hand")
-        x, y, wide, high = hand.bounds
+        x, y, wide, high = boxed(hand)
         placed = hand.transform
         at = placed.apply(wide, high / 2)
         assert (x + at[0], y + at[1]) == pytest.approx(end, abs=0.6)
@@ -715,4 +717,4 @@ def test_a_rule_restyles_a_part_of_a_piece_and_a_keyword_one_bar():
     tree.render([kit.meter(0.5), kit.meter(0.5, bar="#ff0000")])
     tree.lay_out()
     assert [bar.own["background"] for bar in every(tree.root, "bar")] == ["#00ff00", "#ff0000"]
-    assert [track.bounds[3] for track in every(tree.root, "track")] == [3, 3]
+    assert [track.place.height for track in every(tree.root, "track")] == [3, 3]

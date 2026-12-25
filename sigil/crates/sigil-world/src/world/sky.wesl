@@ -7,6 +7,8 @@ import bevy_pbr::render::mesh_view_bindings::view;
 @if(TONEMAP_IN_SHADER && DEBAND_DITHER) import bevy_core_pipeline::tonemapping::screen_space_dither;
 @if(TONEMAP_IN_SHADER && DEBAND_DITHER) import bevy_render::maths::powsafe;
 
+@if(ENCODED) import bevy_render::color_operations::linear_rgb_to_srgb;
+
 struct Turned {
     // The cosine and the sine of how far the surroundings are turned.
     turn: vec2<f32>,
@@ -53,5 +55,7 @@ fn fragment(seen: Seen) -> @location(0) vec4<f32> {
     // The noise is added to the colour as it is encoded.
     shown = vec4<f32>(powsafe(powsafe(shown.rgb, 1.0 / 2.2) + screen_space_dither(seen.at.xy), 2.2), 1.0);
 }
+@if(ENCODED)
+    shown = vec4<f32>(linear_rgb_to_srgb(shown.rgb), shown.a);
     return shown;
 }

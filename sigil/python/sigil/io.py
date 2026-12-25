@@ -208,7 +208,7 @@ def encode(source: Image, format: str = "png", *, quality: float | None = None) 
     pillow = _pillow()
     pillow.init()
     if name.upper() not in pillow.SAVE:
-        raise ValueError(f"'{format}' is not a format an image is encoded in: use png, jpeg, webp, "
+        raise ValueError(f"{format!r} is not a format an image is encoded in: use png, jpeg, webp, "
                          "or another that Pillow writes")
     picture = to_pil(source)
     if name == "jpeg":

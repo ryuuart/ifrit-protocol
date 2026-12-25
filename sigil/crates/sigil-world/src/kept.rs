@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use slotmap::SlotMap;
 
 use crate::error::{Error, Result};
-use crate::refusals::{check_camera, check_light, check_mesh, check_setting, check_suns};
+use crate::refusals::{check_camera, check_light, check_mesh, check_setting};
 use crate::scene::{Setting, worn};
 use crate::{Placing, Texel};
 
@@ -134,11 +134,9 @@ impl KeptScene {
             return Ok(Vec::new());
         }
         let mut count = 0;
-        let mut suns = self.suns();
         for thing in &things {
-            self.check(thing, &mut count, &mut suns)?;
+            self.check(thing, &mut count)?;
         }
-        check_suns(suns)?;
         let mut named = Vec::with_capacity(count);
         for thing in things {
             self.stand(parent, thing, &mut named);
@@ -160,6 +158,7 @@ impl KeptScene {
             parent,
             position,
             placing: Placing::default(),
+            visible: true,
             kind,
             changed: Changed::empty(),
         });
@@ -289,8 +288,8 @@ impl KeptScene {
         Ok(gone)
     }
 
-    /// Writes properties of bodies, lights and cameras, in turn. One given
-    /// what it has changes nothing.
+    /// Writes properties of things, in turn. One given what it has changes
+    /// nothing.
     ///
     /// A name of a thing that was let go is refused as [`place`](Self::place)
     /// refuses one. A value that is wrong, or is given to a thing of another
@@ -306,12 +305,12 @@ impl KeptScene {
                 (Kind::Body(_), Property::Instances(_)) => {}
                 (Kind::Light(_), Property::Light(light)) => check_light(light, whose)?,
                 (Kind::Camera(_), Property::Camera(camera)) => check_camera(camera, whose)?,
+                (Kind::Group(_) | Kind::Body(_) | Kind::Light(_), Property::Visible(_)) => {}
                 (kind, property) => {
                     return Err(Error::Unfit { node: *id, is: kind.is(), what: property.what() });
                 }
             }
         }
-        check_suns(self.suns_after(&writes))?;
         let mut gone = Vec::new();
         for (id, property) in writes {
             let Some(node) = self.nodes.get_mut(id) else {
@@ -325,6 +324,7 @@ impl KeptScene {
                 }
                 (Kind::Light(kept), Property::Light(light)) => written(kept, light, Changed::LIGHT),
                 (Kind::Camera(kept), Property::Camera(camera)) => written(kept, camera, Changed::CAMERA),
+                (_, Property::Visible(visible)) => written(&mut node.visible, visible, Changed::VISIBLE),
                 (Kind::Body(body), Property::Material(material)) => {
                     let before = body.material;
                     let changed = written(&mut body.material, material, Changed::MATERIAL);
@@ -340,6 +340,9 @@ impl KeptScene {
             if !changed.is_empty() {
                 self.note(id, changed);
                 self.note_sheer(id);
+                if changed == Changed::VISIBLE {
+                    self.changes.reordered();
+                }
                 self.revision += 1;
             }
         }
@@ -357,20 +360,17 @@ impl KeptScene {
     }
 
     /// Refuses a thing that cannot stand in the scene, by its place among all
-    /// that are mounted with it, counted from 1, and counts the suns.
-    fn check(&self, thing: &Thing, count: &mut usize, suns: &mut usize) -> Result<()> {
+    /// that are mounted with it, counted from 1.
+    fn check(&self, thing: &Thing, count: &mut usize) -> Result<()> {
         *count += 1;
         let whose = format_args!("thing {count} of those mounted");
         match thing {
-            Thing::Group(things) => things.iter().try_for_each(|thing| self.check(thing, count, suns)),
+            Thing::Group(things) => things.iter().try_for_each(|thing| self.check(thing, count)),
             Thing::Body(body) => {
                 check_mesh(&body.mesh, whose)?;
                 self.known_material(body.material).map(|_| ())
             }
-            Thing::Light(light) => {
-                *suns += usize::from(light.is_sun());
-                check_light(light, whose)
-            }
+            Thing::Light(light) => check_light(light, whose),
             Thing::Camera(camera) => check_camera(camera, whose),
         }
     }
@@ -400,6 +400,11 @@ impl KeptScene {
             Some(Kind::Group(held)) => held,
             Some(_) => unreachable!("what holds a thing is a group"),
         }
+    }
+
+    /// Whether a thing is there to see: it is visible, and so is all it is in.
+    pub(crate) fn shown(&self, node: NodeId) -> bool {
+        self.outwards(node).all(|node| self.nodes[node].visible)
     }
 
     /// The groups a thing is in, itself first.

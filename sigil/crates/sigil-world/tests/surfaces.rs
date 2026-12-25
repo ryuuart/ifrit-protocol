@@ -10,7 +10,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use common::{Opened, SIZE, WHITE, flat, light, near, object, pixel, unlit};
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Anisotropy, Camera, Clearcoat, Environment, Instances, Light, Material, Mesh, Object, Place, Scene, Shadows, Sheen,
+    Ambient, Anisotropy, Camera, Clearcoat, Environment, Instances, Light, Material, Mesh, Object, Place, Samples, Scene, Shadows, Sheen,
     Texel, Tonemap, Transmission, World,
 };
 
@@ -509,6 +509,106 @@ fn a_thick_body_of_glass_bends_what_is_behind_it() {
 }
 
 #[test]
+fn what_stands_before_glass_is_not_seen_in_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let transmission = Some(Transmission { thickness: 3.0, ..Transmission::default() });
+    for (roughness, samples, bloom) in [
+        (0.0, Samples::Four, None),
+        (0.0, Samples::One, None),
+        (0.0, Samples::Sixteen, None),
+        (0.0, Samples::Four, Some(0.05)),
+        (0.4, Samples::Four, None),
+        (0.4, Samples::Sixteen, None),
+    ] {
+        world.sample(samples);
+        // The left of the ball sees the right of the scene, which a red sheet
+        // before the ball hides.
+        let glass = ball(Material { transmission: transmission.clone(), ior: 1.5, roughness, ..clear() });
+        let mut scene = Scene { bloom, ..halves(glass) };
+        let whole = bright(&world.render(&scene).unwrap(), 32 - 19, 32);
+        assert!(whole > 0.5, "{whole} with nothing before it");
+        scene.objects.push(Object {
+            translation: [2.1, 0.0, 2.0],
+            ..object("sheet", Mesh::Rectangle { width: 4.0, height: 9.0 }, unlit(Color::rgb(1.0, 0.0, 0.0)))
+        });
+        let frame = world.render(&scene).unwrap();
+        assert!(pixel(&frame, 60, 32)[0] > 200 && pixel(&frame, 60, 32)[1] < 60);
+        // A blur takes up a little of the sheet at its edge, and at the edge of
+        // the frame, and a bloom spreads the red of the sheet itself.
+        let (most, mean) = if roughness > 0.0 { (64, 6) } else if bloom.is_some() { (8, 4) } else { (2, 1) };
+        let left: Vec<[u8; 4]> = (0..SIZE).flat_map(|y| (0..24).map(move |x| (x, y))).map(|(x, y)| pixel(&frame, x, y)).collect();
+        let red: Vec<u32> = left.iter().map(|[red, green, ..]| u32::from(red.saturating_sub(*green))).collect();
+        let shown = (red.iter().max().unwrap(), red.iter().sum::<u32>() / red.len() as u32);
+        assert!(*shown.0 <= most && shown.1 <= mean, "{shown:?} at {roughness} {samples:?} {bloom:?}");
+        assert!(left.iter().all(|[.., alpha]| *alpha == 255));
+        // What is straight behind it is seen there, which is black.
+        assert!(bright(&frame, 32 - 19, 32) < 0.15);
+    }
+}
+
+#[test]
+fn the_edge_of_what_stands_before_glass_is_the_edge_it_is_without_the_glass_and_leaves_no_hole_in_the_frame() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // A red sheet whose edges lean, before a white ground: it hides the middle
+    // of the frame, and what is seen beside it is white however it is bent.
+    let turn = 0.35_f32;
+    let red = Object {
+        translation: [0.0, 0.0, 1.0],
+        rotation: [0.0, 0.0, turn.sin(), turn.cos()],
+        ..object("sheet", Mesh::Rectangle { width: 0.7, height: 0.9 }, unlit(Color::rgb(1.0, 0.0, 0.0)))
+    };
+    for (roughness, thickness, samples) in [
+        (0.0, 0.0, Samples::One),
+        (0.0, 0.0, Samples::Four),
+        (0.0, 0.0, Samples::Sixteen),
+        (0.0, 3.0, Samples::Four),
+        (0.0, 3.0, Samples::Sixteen),
+        (0.4, 0.0, Samples::Four),
+        (0.4, 3.0, Samples::Sixteen),
+    ] {
+        world.sample(samples);
+        let mut scene = Scene { background: Color::WHITE, ..under(sun(0.0), vec![red.clone()]) };
+        let bare = world.render(&scene).unwrap();
+        assert!(pixel(&bare, 32, 32) == [255, 0, 0, 255] && pixel(&bare, 2, 32) == [255; 4]);
+        let transmission = Some(Transmission { thickness, ..Transmission::default() });
+        scene.objects.push(pane(Material { transmission, ior: 1.5, specular: 0.0, roughness, ..clear() }));
+        let through = world.render(&scene).unwrap();
+        let shown = format!("at {roughness} {thickness} {samples:?}");
+        let covered = through.as_chunks::<4>().0.iter().map(|[.., alpha]| *alpha).min();
+        assert_eq!(covered, Some(255), "{shown}");
+        // A blur takes up a little of the sheet at its edge.
+        let apart = most_apart(&bare, &through);
+        assert!(apart <= if roughness > 0.0 { 64 } else { 2 }, "{apart} apart {shown}");
+    }
+}
+
+#[test]
+fn a_scene_with_glass_before_a_shown_panorama_is_the_same_over_any_background() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let place = (0..32 * 16).flat_map(|at| if at % 32 < 16 { [40, 90, 200, 255] } else { [220, 200, 90, 255] }).collect();
+    world.set_texture("place", 32, 16, place, Texel::Color).unwrap();
+    let environment = Environment { texture: "place".to_owned(), brightness: WHITE, rotation: 0.0, shown: true };
+    for roughness in [0.0, 0.4] {
+        let transmission = Some(Transmission { thickness: 3.0, ..Transmission::default() });
+        let glass = ball(Material { transmission, ior: 1.5, roughness, ..clear() });
+        // What stands before the ball is in the way of what is bent through it.
+        let red = Object {
+            translation: [2.1, 0.0, 2.0],
+            ..object("sheet", Mesh::Rectangle { width: 4.0, height: 9.0 }, unlit(Color::rgb(1.0, 0.0, 0.0)))
+        };
+        let mut scene = under(sun(0.0), vec![glass, red]);
+        scene.environment = Some(environment.clone());
+        scene.background = BLACK;
+        let covering = world.render(&scene).unwrap();
+        scene.background = Color::TRANSPARENT;
+        assert!(world.render(&scene).unwrap() == covering, "at a roughness of {roughness}");
+    }
+}
+
+#[test]
 fn rough_glass_blurs_what_is_behind_it_alike_in_any_unit() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
@@ -533,6 +633,38 @@ fn rough_glass_blurs_what_is_behind_it_alike_in_any_unit() {
     for unit in [0.01, 100.0] {
         assert!(shown(0.7, unit).abs_diff(rough) <= 1, "in a unit of {unit}");
     }
+}
+
+#[test]
+fn rough_glass_mixes_light_and_not_encoded_colour_and_is_no_brighter_where_there_is_nothing_behind_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // It mirrors nothing, and blurs over many pixels.
+    let rough = pane(Material { roughness: 0.8, ior: 1.5, specular: 0.0, ..clear() });
+    let white = |key: &str, width: f32, x: f32| Object {
+        translation: [x, 0.0, -1.0],
+        ..object(key, Mesh::Rectangle { width, height: 4.0 }, unlit(Color::WHITE))
+    };
+    let mut scene = Scene { background: BLACK, ..under(sun(0.0), vec![]) };
+    // White on half of every pair of pixels.
+    scene.objects = (0..32).map(|at| white(&format!("{at}"), 1.0 / 32.0, (at as f32 + 0.25) / 16.0 - 1.0)).collect();
+    scene.objects.push(rough.clone());
+    let frame = world.render(&scene).unwrap();
+    let across = || (16..48).flat_map(|y| (16..48).map(move |x| (x, y)));
+    let mean = across().map(|(x, y)| bright(&frame, x, y)).sum::<f32>() / 1024.0;
+    assert!((mean - 0.5).abs() < 0.06, "{mean}");
+
+    // White on the left, and nothing on the right.
+    let scene = Scene { background: Color::TRANSPARENT, objects: vec![white("half", 2.0, -1.0), rough], ..scene };
+    let texture = opened.texture(SIZE, SIZE);
+    world.render_into(&scene, &texture.create_view(&wgpu::TextureViewDescriptor::default())).unwrap();
+    let frame = opened.read(&texture);
+    let mut parted = 0;
+    for [red, green, blue, alpha] in frame.as_chunks::<4>().0.iter().copied() {
+        assert!([red, green, blue].iter().all(|part| part.abs_diff(alpha) <= 3), "{red} {green} {blue} of {alpha}");
+        parted += u32::from((40..215).contains(&alpha));
+    }
+    assert!(parted > 4 * SIZE, "{parted}");
 }
 
 #[test]

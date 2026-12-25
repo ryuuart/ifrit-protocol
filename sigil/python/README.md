@@ -117,20 +117,28 @@ is part of the body, and may use whatever the body may.
 sketch's clock as a live value: `time()` is another in every frame. It goes
 wherever a signal goes, `box(rotate=time)`, and is read in the function of a
 canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
-*Values that change* tells of.
+*Values that change* tells of. `sigil.use_bounds(card)` is asked likewise, for
+where a thing is seen: *What is to follow a thing*, below.
 
 | What | Runs |
 | --- | --- |
 | the top of the file | once, when it is opened, and once at each save |
 | the body | once, before the first frame, and once more at a save that edited what it ran |
 | the component given to `each` | once for each item, when that first appears in the list, and once more when the body it is in runs again; not where the list is put in another order |
+| the `fallback=` given to `each` | once each time the list comes to be empty, and at the start where it is |
+| what reads the place a row's component is given | as a computed, where another order of the list has moved that row |
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
+| the component given to `error_boundary` | once, as the body it is in runs, and once more each time that is tried again |
+| the fallback given to `error_boundary` | once each time that what it stands for has failed, in the frame in which it did |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
 | the function of a `canvas`, and a text's `move` | before the first picture, then when something it read has changed, or its size has, or the colour or type it starts in; if it shows a maker or a composition, in every picture |
 | a step of `paint=` | in every picture, as in a class |
+| a function given to `on_mount` | once, before the first picture its component is in, when all that is to be in it is laid out |
+| a function given to `effect` | before the first picture its component is in, then once in every frame in which its source is another, before the drawings |
 | a function given to `on_cleanup` | once, when its component ends: the body when the sketch does, a row when it is gone |
+| the function that one given to `effect` or `on_mount` answered | once: before that one is called again, and when its component ends |
 
 So a drawing that reads nothing is run once and costs nothing while it
 stands, and one that reads `time()` is run in every frame. A drawing follows
@@ -178,11 +186,10 @@ def orbit():
   was: `dot.opacity` is 1. Of a word of the type that Sigil has otherwise than CSS
   where nobody stated it, it is what Sigil has: `reading.white_space` is
   `"pre-wrap"`. It is never what a rule states, what is handed
-  down or what a transition is on its way through. Where the layout put the
-  thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
-  all that was assigned before; a thing that stands nowhere or is on its way out
-  has none, and in the body none stands yet. It is the layout's box and holds no transform:
-  `dot.shape` and `dot.place`, below, are the words to use. A few are read as
+  down or what a transition is on its way through: that is `dot.computed_style`.
+  Where the thing is seen is
+  `dot.bounds`, and what else is worked out of it is told of below, under *Where a
+  thing is*. A few are read as
   what their text says and not as the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
   `border`, `outline` and one side's border as `(width, style, colour)`,
   `transition` with every part spelled out, and `text_decoration`, `text_emphasis`
@@ -195,8 +202,10 @@ def orbit():
   where it is, so assigning one always is.
 - **A signal or a computed assigned is followed** from then on. A plain value
   assigned over one ends that, with one warning.
-- **A thing stands in one place.** Giving it to a second element is refused:
-  call its component again for another. One that a signal or a row gives a second
+- **A thing stands in one place at a time.** Giving it to a second element is refused
+  while the first has it: call its component again for another. Once the component
+  whose body gave it to an element has ended, or is on its way out, it may be given to
+  the next, as a wrapper that opens and shuts does, below. One that a signal or a row gives a second
   place is refused there, and goes on in its first; it stands in the other once
   it has left that. Measuring it, `tree.measure(dot)`, gives it none. A thing a condition or a list has taken
   away may still be assigned to; that shows nothing, and is no error.
@@ -248,22 +257,35 @@ it.
 A simulation is stepped apart from the pictures, so that it comes to the same at
 any frame rate. `@use_frame(time_step=1 / 240)` calls its function once for
 every whole step the clock has passed since the body ran, with that for
-`frame.delta` and the step's own time for `frame.time`. A frame goes so, once the
-handlers of what the pointer and the keys did have been called, as *What a thing
-hears* tells:
+`frame.delta` and the step's own time for `frame.time`. A frame goes so:
 
-1. The steps that are due, of whatever lengths, in the order of their times;
+1. The handlers of what the pointer and the keys did since the last frame are
+   called, as *What a thing hears* tells. Everything is still where the last
+   picture had it.
+2. The time is told. What a transition is moving is brought to where this frame shows it, and what
+   has gone by then ends. A thing no picture has shown yet is left as it was
+   stated, since nothing it is given before its first picture takes time.
+3. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start. One
    is due up to 1/240 of a second before its time, and by no more than a quarter
    of the shortest length in use, so that at a step of a display's own pace each
    frame has one, though its frames come a little unevenly.
-2. The other functions under `@use_frame`, in the order they were written.
-3. Lists and conditions: rows are made and let go, and the functions under
-   `@use_frame` of the new ones are called, again until no more appear.
-4. What else was assigned and written since the last picture is brought up:
-   live values, transitions, the layout.
-5. The drawings that read something which is another now.
-6. The picture, where anything it shows is another.
+4. The other functions under `@use_frame`, in the order they were written.
+5. Lists and conditions: rows whose item is gone rest, new ones are made, those that
+   moved are told their place, and the functions under `@use_frame` of the new ones
+   are called, again until no more appear. Rows that nothing shows any more end after
+   the picture. Solid 2 has the new made before the old end too, where Solid 1 ends
+   the old first.
+6. What else was assigned and written since the last picture is brought up:
+   live values, the transitions that begin in this frame, the layout.
+7. What `use_bounds` answered is told where its thing is now, what follows that is
+   brought up, rows of lists and conditions with it, and the page is laid out
+   again, until nothing is told of another.
+8. The functions given to `effect` whose sources are others, in the order they were
+   written, and those given to `on_mount` of what is new. Where that wrote or assigned
+   anything, 5 to 8 are gone through again for it, before anything is drawn.
+9. The drawings that read something which is another now.
+10. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -304,11 +326,15 @@ def meeting():
     return page
 ```
 
+- **`thing.bounds`** is where it is seen on the page: the upright rectangle round
+  its box, border included, with every transform of it and of what it is in. It is
+  a `sigil.arrange.Rectangle`, with `x`, `y`, `width`, `height` and `center`, and
+  whatever takes one takes it, such as `route.wire(one.bounds, other.bounds)`. Of
+  a thing that is turned it is larger than the thing.
 - **`thing.shape`** is its outline as it is seen on the page, a `sigil.Path`:
   the box with its corners rounded, or its `border_shape`, moved by its
   transforms and by those of everything it is in. What a path answers it
-  answers: `shape.bounds()` is the upright box round it,
-  `shape.nearest(x, y)` the place on it nearest a point, and
+  answers: `shape.nearest(x, y)` is the place on it nearest a point, and
   `paths.intersect(one.shape, other.shape)` what two have in common.
 - **`thing.intersects(other)`** says whether the shapes of two things overlap.
   Two that only share a side do not, and an overlap too narrow to tell from that,
@@ -335,9 +361,199 @@ def meeting():
 **An answer is true of what was written before that line,** by assignment or to a
 signal, in the same function too. The functions of a frame run in the order given
 above, so what one asks holds what those before it moved, and not what those after
-it will.
+it will. A thing in the middle of a transition is where this frame shows it, half
+way at half its time; one that is given another value there begins from where it
+is, so it is asked as it was until the next frame. What shows another maker is as
+large as that is now.
 
-A row alone comes and goes later, in step 3. In the function that wrote the
+**It is asked in a function under `@use_frame`,** in one given to `on_mount` or `effect`,
+which are called once all of this frame stands, or in a step of `paint=`, which
+runs in every picture. A handler asks too, and is told where the last picture had the
+thing, with what was written since. A computed and the drawing of a `canvas` are run again as a
+signal they read is another, and a thing that moves is none, so one that asks there
+says nothing of where the thing goes next: that is warned of, once for each line,
+and `use_bounds` is what to write. Where the answer of that moment is meant, `untrack`
+says so, as it does of a signal. A drawing is asked of the thing itself:
+`canvas(lambda pen: pen.circle(count(), 20, untrack(lambda: card.bounds.height)))`. A
+computed that is shown is worked out once before anything stands, where `bounds` is
+refused, so in one it is asked of `at = use_bounds(card)`, which is a rectangle of zeros
+until then and after that what the last picture showed:
+`text(computed(lambda: f"{count()} at {untrack(at).width:.0f}"))`.
+
+**What is to follow a thing asks for it once,** in the body. `at = use_bounds(card)`
+is a live value, the thing's `bounds` whenever `at()` is read, and it goes wherever
+a signal goes:
+
+```python
+from sigil import Graphics, route, sketch, use_bounds, use_time
+from sigil.elements import box, canvas, text
+from sigil.signals import computed, when
+
+@sketch(size=(640, 360))
+def joined():
+    time = use_time()
+    card = box(position="absolute", left=60, top=60, width=120, height=60, background="#30363d", rotate=time)
+    other = box(position="absolute", left=420, top=220, width=90, height=40, background="#30363d")
+    at, to = use_bounds(card), use_bounds(other)
+
+    def wire(pen: Graphics):
+        if at().width and to().width:       # both are there
+            pen.no_fill()
+            pen.stroke("#efb87e")
+            pen.path(route.wire(at(), to(), gap=4))
+
+    size = text(computed(lambda: f"{at().width:.0f} wide"))
+    return box(card, when(computed(lambda: time() % 4 < 3), lambda: other), size, canvas(wire, position="absolute", inset=0),
+               background="#101820", color="#e6edf3", padding=20)
+```
+
+- **It is told once a frame is laid out, and before its picture,** so what follows
+  it is right in the picture that moved the thing, the first among them, however
+  long the chain is: a drawing, a text, a width that the layout reads, the rows of
+  an `each` or a `when`. A drawing that reads it runs again only where the thing has
+  moved, and only what is asked for costs anything.
+- **In a function under `@use_frame` `at()` is what the last picture showed,** and
+  what follows it stands there as that picture had it. That is one of the two exceptions
+  to *an answer is true of what was written before that line*, the other being the rows
+  of lists and conditions, told of below. After `card.width = 120` the `bounds` of the
+  card are 120 wide, and those of a bar whose width is
+  `computed(lambda: at().width / 2)` are still the last picture's until this frame is
+  laid out. Work from the card itself there, `card.bounds.width / 2`.
+- Functions under `@use_frame` run in the order they were written, so one that asks
+  a thing before the function that moves it is a picture behind. What only follows
+  needs no function, and `use_bounds` has no such order.
+- **While the thing is not there it is a rectangle of zeros:** after it has gone,
+  while a condition leaves it out, and before the first layout. So what follows even
+  a thing that is always there is worked out once with zeros, and again before the
+  first picture. A drawing asks `if at().width:` first, for a wire to a rectangle of
+  zeros runs to the corner of the page, and what divides says what it is until then,
+  `computed(lambda: 100 / (at().width or 100))`, for a division by zero stops the
+  sketch as it starts. While a thing is on its way out it is where that is seen.
+- **It is a place on the page,** so what is put by it covers the page, as the canvas
+  above does with `position="absolute", inset=0`, or stands in a box that begins at
+  its corner. In a holder that stands elsewhere take that off, asked for in the same
+  way: with `hold = use_bounds(holder)` a mark is at
+  `left=computed(lambda: at().x - hold().x)`, less the holder's border. In one that is
+  turned or scaled that is not enough: a function under `@use_frame` puts it at
+  `holder.to_local(card.bounds.x, card.bounds.y)`.
+- **A thing in a `Tree` that the body made** and shows by `image(tree)` is told of as
+  well, as its `bounds` are: counted from the corner of that tree, and not of the page.
+- **The component of a row may hand on what it asked,** to a drawing outside the
+  list that joins them all, by `joined.append(use_bounds(card))` to a list that the
+  body made. It goes on while the row is on its way out, and is zeros for good once
+  that has ended. `on_cleanup(lambda: joined.remove(at))` takes it out of the list
+  then, where many come and go.
+- **Two that move each other** as they follow one another are laid out until they
+  come to rest. Those that have not after 100 rounds, or one more than there are of
+  these values where that is more, are shown as they are by then and go on from there
+  in the next frame. They are warned of once, each by its name and the line that asked
+  for it.
+
+A class asks `self.context.tree.bounds(key)` in each frame in its place. In its
+`draw` a thing in the middle of a transition is where the last picture showed it,
+since the tree is told the time as it is painted:
+`self.context.tree.update(self.context.clock.time)` before asking has it be where this
+one will. The name is
+React's way of saying it, `use_` and what is given. What it does is what
+`createElementBounds` does for Solid, and not what `useBounds` of drei does, which
+fits a camera to what it holds. `sketches/wires_function.py` is boxes that move, turn
+and grow with the wires between them, and writes nothing in any frame.
+
+**How its words are set, and what it looks like by now, is asked of it too,** in a
+function under `@use_frame`, and answered of all that was written before that line:
+
+```python
+from operator import eq
+
+from sigil import Frame, Graphics, sketch, use_frame
+from sigil.elements import box, canvas, rule, text
+from sigil.signals import signal
+
+PASSAGE = "Every thing you made can be asked where it is, and the phrase in it as well."
+SHEET = [rule(".card", background="#16324f", transition="background 1s", width=320, overflow="hidden"),
+         rule(".card.warm", background="#efb87e")]
+
+@sketch(size=(640, 360))
+def marked():
+    spots = signal([], equals=eq)       # a list that is equal is no change
+    words, note = text(PASSAGE, font_size=20), text(PASSAGE, font_size=14)
+    card, ring = box(note, classes="card"), box(width=60, height=60, border="8px solid")
+    start = PASSAGE.index("where it is")
+
+    @use_frame
+    def follow(frame: Frame):
+        words.width = 300 + 40 * frame.time
+        spots.set(words.text_rects(start, start + len("where it is")))      # one for each line it is on
+
+        card.classes = "card warm" if frame.time > 1 else "card"
+        look = card.computed_style
+        red, green, blue, _ = look.background
+        note.color = "#000000" if red + green + blue > 1.5 else "#ffffff"
+        ring.border_color = look.background
+
+        _, height = note.measure(320)       # how tall the note is in a room 320 wide
+        card.height = height * min(1, frame.time)
+
+    def markers(pen: Graphics):
+        pen.no_stroke()
+        pen.fill("#ffe08a")
+        for spot in spots():
+            pen.rect(*spot)
+
+    return box(canvas(markers, position="absolute", inset=0), words, card, ring,
+               background="#ffffff", gap=20, stylesheet=SHEET)
+```
+
+- **`thing.text_rects(start, end)`** is where the characters from `start` up to `end`
+  are seen on the page, counted as Python counts them: one `Rectangle` for each
+  line they are on, as tall as the line, so a phrase that is broken has two, and one
+  for each part where words of the other direction stand between. In
+  columns that read downward it is one for each of those. Every transform is in
+  them. White space a line was broken at takes no room, a range of nothing has no
+  rectangle, and a range past the text is refused. Letters that the type draws as
+  one shape, as most do with `fi`, have an equal share of it each, so any letter that
+  is seen has a rectangle; an accent, or a part of an emoji, has the whole of what it
+  is seen in. It is where the words are set, so what a `move=` does to each letter is
+  not in it, and a large first letter has a rectangle one line tall (*Known limits*). What is put there by `left` and
+  `top` in something else than the page is put at `holder.to_local(spot.x, spot.y)`.
+- **`thing.text`** is the `TextLayout` it is set as: its `lines`, each with its
+  `start`, `end`, `baseline` and `width`, its `glyphs`, and `text`, all the
+  characters it shows. They are counted from the corner of `thing.place.inner`, so
+  the first baseline is at `thing.to_global(inner.x + line.left, inner.y +
+  line.baseline)`, and `text_rects(line.start, line.end)` is a line on the page.
+- **`thing.measure(width=None)`** is the `(width, height)` it would have by itself in
+  a room `width` wide, or as wide as it wants: in the type, the colour and the
+  stylesheets it stands in, once what changes in it has come to its end. Nothing
+  that stands is touched. What it states of its own size is in that, so of a box
+  that opens and closes by its `height`, ask what is in it. By itself it shows no flow,
+  so a text with `flow_from=` has no height but what it states: measure the words that
+  are sent there.
+- **`thing.computed_style`** is what each declaration has come to, by the same names,
+  to be read: what rules, what holds it and transitions make of it, half way at
+  half the time. A colour is four numbers from 0 to 1, `currentcolor` with them, and
+  in a gradient or a stroke that has the thing's colour too. A
+  length is a number, and an angle is one of radians. `width`, `height`, `padding`,
+  the border's widths and those of each side are what the layout came to. Any other
+  percentage is text, `"10%"`, as is a `line_height` that is a length, `"24px"`,
+  since a number there is times the type. What nobody stated is what CSS has it be,
+  `"auto"` for a size or a place. What each answers is taken by the same name of
+  another thing. It is as it was when it was asked for, so ask again in each frame.
+  `border`, `outline` and the others that state several are asked by what they state.
+
+They are the DOM's `Range.getClientRects` and `getComputedStyle`, asked of the thing,
+the second in numbers and not in text; `measure` is beyond CSS, and is what Pixi's
+`CanvasTextMetrics.measureText` and Skia's paragraphs answer. Before anything
+stands, in the body, `sigil.text.Paragraph(PASSAGE, font_size=20).measure(120)`
+measures text. Asked in a computed or a drawing they are warned of as `bounds` is:
+hand the answer on by a signal. What `text_rects`, `lines` and `elements_from_point`
+answer is another list each time, which a signal takes for a change though it is
+equal, and what reads it would be drawn again in every frame. The `equals=eq` above has it drawn again only
+where a rectangle is another. `sketches/flowing_text_function.py` puts a marker
+behind phrases as a stone drifts through the words, gives a ring the colour a card
+has come to, and opens a box to the height of what is in it.
+
+A row alone comes and goes later, in step 5, or before the next handler is called
+where a handler wrote the signal. In the function that wrote the
 signal, one that a list or a condition brings is not there yet, and one that they
 take away is there still: it contains points, and `elements_from_point` finds it.
 A thing that a signal holds itself, as in `box(shows)` with `shows.set(None)`, is
@@ -352,13 +568,14 @@ out.
 in the body does and one that a condition left out, one that is not displayed
 and one that a scale of 0 flattens contain no point and intersect nothing, so a
 loop asks them like any other; `parent` is `None` where a thing stands nowhere.
-Its `shape`, `place`, `to_local` and `to_global` are refused there, with where to
-ask. The `shape` of one that is not displayed is a path with nothing in it, and
-that of a flattened one covers nothing; `to_local` of a flattened one is refused,
+Its `bounds`, `shape`, `place`, `to_local` and `to_global` are refused there, with
+where to ask. The `shape` of one that is not displayed is a path with nothing in
+it and its `bounds` have no size, and the `shape` of a flattened one covers
+nothing; `to_local` of a flattened one is refused,
 since no one point of it is there.
 
 **A thing on its way out is still seen, and answers until it has gone.** While its
-`ending_style` goes on, `shape`, `place`, `to_local`, `to_global`, `parent`,
+`ending_style` goes on, `bounds`, `shape`, `place`, `to_local`, `to_global`, `parent`,
 `contains_point` and `intersects` are of what the picture shows of it, and so they
 are of all it holds. Only `elements_from_point` passes it over, asked of it or of
 what holds it, so nothing that fades is what the pointer is over. What is assigned
@@ -366,9 +583,10 @@ to it meanwhile shows nothing and is in no answer. Once it has gone it stands
 nowhere, so a function that reads the `shape` of pieces that may go asks first
 whether `piece.parent` is there.
 
-`elements_from_point` is named after the DOM's `elementsFromPoint`, and `parent`
-after its `parentElement`. The rest goes beyond CSS and the DOM, whose
-`getBoundingClientRect` knows a turned element only by the upright box round it: a
+`elements_from_point` is named after the DOM's `elementsFromPoint`, `parent` after
+its `parentElement`, and `bounds` answers what its `getBoundingClientRect` and
+Pixi's `getBounds` do. The rest goes beyond CSS and the DOM, which know a turned
+element only by that upright box: a
 shape on the page is what a sketch that moves things needs. Its words are of the
 family of three.js's, which React Three Fiber's sketches use: `contains_point` of
 `containsPoint`, `intersects` of `intersectsBox` and `intersectsSphere`, and
@@ -386,6 +604,50 @@ again and again, and is refused with where to write it. What is there only
 while a condition holds is given by `when(condition, component)`, and what is
 there for every item of a list by `each(items, component)`.
 
+**A wrapper takes things and shows them.** It is a function that is given them, and
+what it shows only at times it puts in a `when`:
+
+```python
+from sigil import sketch
+from sigil.elements import Element, box, text
+from sigil.signals import Readable, each, signal, when
+
+def fold(is_open: Readable[bool], *children: Element | Readable):
+    return box(when(is_open, lambda: box(*children)))
+
+@sketch(size=(320, 200))
+def notes():
+    is_open, names = signal(True), signal(["First", "Second"])
+    return fold(is_open, text("Notes"), each(names, lambda name: text(name)))
+```
+
+A `Readable` is what `each`, `when` and `computed` answer, and what a signal is. To an
+editor a wrapper that takes `*children: Element` alone is given no list.
+
+The things in it are made once, by whoever calls it, and belong to that body. While
+it is shut they stand nowhere, what they follow is not worked out, and the functions
+that body gave to `use_frame` are called as ever; what is assigned to them meanwhile is
+seen as it opens. Each opening runs the component of the `when` and puts the very
+same things in a new box, or turns the old one back where that is still leaving. In
+Solid children are made as they are read, so anew at each opening, but where
+`children(...)` keeps them, which is what this is like.
+
+A list or a condition among them belongs to the caller's body too, so while the wrapper
+is shut, and before it first opens, its rows come and go and their functions under
+`@use_frame` are called: as it opens the list is up to date, and what runs in its rows
+has gone on. For rows that are only there while it is open write the `each` inside the
+component of the `when`, `when(is_open, lambda: box(each(names, star)))`, which makes them
+anew each time it opens. In Solid it is so of a list that is written between the tags too,
+since nothing there is made before the condition holds.
+
+Two that are open at one time cannot hold the same thing: the later one is left out,
+and is named as a row whose component raises is, below. It is made in the frame in which
+the other shuts, so a card may be in the list of one column before it is out of that of
+another. One that is on its way out has let go of what it held. Where it turns back
+while another has that, it is the one that is left out and named, until the other lets
+go; and where a row of a list turns back in the very change that brings another, it has
+its things still and the new one is left out.
+
 **A row is a component of its own.** What is given to `each` or `when` has a body
 that runs once, as the sketch's has, and may do whatever that may: make things,
 ask for the time, write signals, call `use_frame` and `on_cleanup`, and hold
@@ -394,7 +656,7 @@ further lists. `each` hands it the item:
 ```python
 from sigil import Frame, sketch, use_frame
 from sigil.elements import box, row, rule, text
-from sigil.signals import computed, each, signal, when
+from sigil.signals import each, signal
 
 FADES = rule(".fades", transition="opacity 400ms", starting_style=dict(opacity=0), ending_style=dict(opacity=0))
 
@@ -415,7 +677,7 @@ def watches():
 
         return row(mark, text(name), gap=16, classes="fades")
 
-    return box(each(names, star), when(computed(lambda: not names()), lambda: text("Nobody", classes="fades")),
+    return box(each(names, star, fallback=lambda: text("Nobody", classes="fades")),
                stylesheet=[FADES], background="#101820", color="#e6edf3", padding=40, gap=12)
 ```
 
@@ -432,25 +694,81 @@ def watches():
   run: its functions and its live values go on, and steps that passed meanwhile
   are not made up for. Once all of it has gone, what it gave to `on_cleanup` is
   called, that of the lists within it first.
+- **An empty list shows its `fallback=`,** a component that is given nothing. It is
+  a row like any other: its body runs once as the list comes to be empty, it leaves
+  as the first row comes, with its `ending_style` beside that, and what it gave to
+  `on_cleanup` is called once it has gone. A list that is emptied before then has
+  the same one back. `None` is an empty list, so a signal may hold it until a feed
+  has answered.
+- **A row knows its place** where its component has to be given two arguments: the
+  second is the place of the item in the list, from 0, a live value to be read as any
+  other. With `def star(name, place)` a row follows the order by
+  `translate_y=computed(lambda: 40 * place())`. As the list is put in another order no
+  body runs, and only the rows that moved are told, once the new rows are there and
+  before the live values are worked out; a function under `@use_frame` that ran
+  earlier in that frame had the place of before. A row on its way out keeps the place it
+  had. An argument with a default is not counted: `def star(name, size=24)` is given
+  the name alone. Neither is `*args`, so a decorator that calls the component as
+  `function(*args)` is written with `functools.wraps(function)`, which says what that
+  takes.
 - **What a row reads is there.** `flights()[number]` in a row of `each(flights,
   flight)` is never worked out for a number that is not in `flights` any more, and
   so it is with a list inside a row, one that comes back while it leaves too.
 - **A row may bring others about,** by writing the list itself or by holding one.
   They are made in the same frame, and where that has not come to an end after a
   hundred rounds it is an error that names the component.
-- **A list that is refused,** as one with two equal items is, or a component
-  that raises, leaves the rows there were of the items that are in the list
-  still, and makes none. Those of items that are gone rest and leave as ever. The
-  list is read again once it has changed.
+- **Two equal items are two rows.** `each([*"hello"], letter)` shows five, and a
+  list that loses one `l` ends one row. Which row an item has as the list changes is
+  told under *A list and a condition*.
+- **A row whose component raises, or answers what is no child, keeps no other out.** A
+  list that becomes `a, bad, c` shows `a` and `c`, each at its place, and what the body
+  of `bad` had made has ended. A host names the row and what was raised, by the lines of
+  the component and of the `each`, for as long as the row is listed, reports it once and
+  goes on; a still is drawn without it and warned of, at the line that raised; in a test
+  `advance` raises it once, and the next one goes on. Several that fail in one frame are
+  one report. The component is run for that item again whenever the list changes, by a
+  save, and where another held what it was to hold as that lets go of it. A list of the
+  same items written anew is no change, so one that is written in every frame has it run
+  once; a dictionary with another value is, and so is another value of a condition. With a row that fails from the start the sketch does not start, and a save by which
+  another row fails is not taken. In Solid the error goes up to the boundary round
+  the list, which shows its own fallback in the place of all of it; here one bad item costs
+  the others nothing, and a boundary is written in the component of the row, as
+  *What fails by itself* tells.
+- **So does a new row whose live value raises,** or that has a value which only the layout
+  refuses, as `text(name, width="wide")`. The body of
+  `flight` has run by the time `text(computed(lambda: flights()[number]))` is first
+  worked out, or a width is laid out. The row is left out then, however deep in it that was, every
+  other new one is shown, and it is told as one whose component raises is, by the line of the
+  value or of the thing that has it. What its body gave to be called later, under
+  `@use_frame` and to `effect` and `on_mount`, is not called while it is left out. It is not made anew:
+  it comes in the frame in which the value can be worked out, in its place. A row that
+  is there already goes on showing the last value it had, and that is reported once. What may be
+  missing is asked for so that it does not raise, `flights().get(number, "")`. In a scene a
+  thing that is refused is left out by itself, whatever row it is in, and is reported once.
+- **A list that is refused,** as one that holds a dictionary is, leaves the rows
+  there were of the items that are in the list still, and makes none. Those of
+  items that are gone rest and leave as ever. It is told as a row that failed is, and
+  the list is read again once it has changed.
 
 `sketches/rows_function.py` is a list that gains, loses and moves rows, each of
-which turns by itself.
+which turns by itself. `sketches/fold_function.py` is two that fold open and shut, with
+an empty state, equal tracks, numbers that follow the order and a row that fails.
 
 **A signal read in a body is read once,** in that of a row too. `text(f"{count()} pressed")`
 there shows what `count` was when the body ran, and never another, so it is
-warned of with its line. Give the signal, `text(count, " pressed")`, or a
-computed, `text(computed(lambda: f"{count()} pressed"))`; and where one reading
-is meant, `count.peek()` says so. A reading in order to write,
+warned of with its line, once the body has run. The warning names the signal, the function that read it and
+the way there from the body, "in dial, called by panel, called in the body of
+page", and says what to write in its place:
+
+- a value that is shown: the signal, `text(count, " pressed")`, or a computed,
+  `text(computed(lambda: f"{count()} pressed"))`;
+- one that decides, as in `if is_open():`, `when(is_open, component)`;
+- one that is looped over, as in `for name in names():`, `each(names, component)`.
+
+Where one reading is meant, `count.peek()` says so, and `untrack(function)` for all
+that a function reads. The warning is a `sigil.signals.ReadOnceWarning`, so a test has
+it be an error with `warnings.simplefilter("error", ReadOnceWarning)` and leaves
+all others as they are. As an error it keeps out every row that does so. A reading in order to write,
 `names.set([*names(), "Hat"])`, is not warned of: that is any that comes before
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
@@ -473,6 +791,255 @@ def notes():
     file.seek(0)
     return box(text(file.read() or "Nothing written"), padding=40)
 ```
+
+**A mistake is told by the lines of the sketch.** Where the line itself is wrong
+it is raised there, as `box(widht=3)` is. What comes to light only later, as the
+page is mounted, laid out or drawn, names the line that made the thing, below
+that of the component's caller, and none of the package's:
+
+```
+ValueError: on a box under BoxLayout: 'wide' is not a value of 'width'
+made here:
+  File "page.py", line 9, in page
+    return box(card("Drums"), background="#101820", color="#e6edf3")
+               ~~~~^^^^^^^^^
+  File "page.py", line 5, in card
+    return box(text(title), width="wide", padding=16)
+```
+
+- A word that was assigned names the line of the assignment, where nothing could
+  tell there: of a thing that stands nowhere yet, and of a signal that comes to a
+  wrong value in some later frame. That is so of every word, `align_items`, `margin_top`
+  and the values in a `starting_style` among them, and of no other word that the error
+  only quotes. In a scene two words may be at odds, as the `inner_cone_angle` of a light
+  that is wider than its `outer_cone_angle`: that names the line of the one that was
+  assigned last, or that changed.
+- A word that `replace` or `placed.set` gave an element names the line of that call.
+- What a rule states names the line of the rule, and a place that a layout of your own gives
+  wrongly that of its `arrange`. A size that a kind of your own measures wrongly names that
+  of its `measure`.
+- A computed that raises names its own line, and then that of the thing that follows it,
+  in a scene as on a page.
+- What a row's component raises, or a thing in it is refused, names the `each` or the
+  `when` too, and so does what is wrong with the list itself: an item that cannot be
+  hashed, or a computed of the list or the condition that raises. A component that answers
+  what is no child names the line it begins on.
+- What a handler raises names its own line, and then where it was assigned or, given with
+  the call, where its thing was made.
+- A word of a rule that is like one that something declares, as `widht`, is warned of once,
+  with the line of the rule, as its stylesheet comes into force, though no element matches it
+  yet. An element that is matched and does not take it is what raises.
+- One mistake that many things show, as a signal of a wrong value that each of a
+  hundred boxes follows, or a misspelt word in the component of a hundred rows, is told
+  once, with how many others it is of and the first few of these rows by their items.
+  Of many that say different things, as of a hundred rows that fail each by its name, the first five are
+  told and the others counted.
+- A sketch that returns no element, as where its `return` was forgotten, names the line
+  its function begins on, and a thing made at the top of the file that of its call.
+- After a save that moves the lines and changes nothing that ran, what goes on being told,
+  as of a row that is left out, names them where they are now.
+- While a save that does not run is on disk, what runs goes on being told by its own
+  lines, as they were read when it was run, and those of the file may be others.
+- In a class, an element named so is the one that `draw` or `setup` wrote, by its own
+  line alone.
+
+`python -m sigil watch` shows this under the picture and prints it, `render` and
+`plates` print it, and `sigil.testing.mount` raises the error with those lines
+among its `__notes__`, where pytest shows them. A thing notes its line as it is
+made, four calls at the most, and holds nothing of what those calls held.
+
+**What is to be done once a value is another** is given to `sigil.effect`, by the
+signal or the computed that it goes by. A line is opened by its address, and closed
+where the address is another; a sound is played as a level is crossed:
+
+```python
+from sigil import effect, sketch
+from sigil.elements import box, column, text
+from sigil.signals import computed, signal
+
+@sketch(size=(640, 360))
+def line():
+    address, level, notes = signal("studio"), signal(0.2), signal([])
+
+    @effect(address)
+    def listen(now):
+        notes.set([*notes(), f"{now} opened"])
+        return lambda: print(f"{now} closed")     # called before the next is opened, and at the end
+
+    is_loud = computed(lambda: level() > 0.8)
+
+    @effect(is_loud, defer=True)                  # not for what it is at the start
+    def tell(now, before):
+        print("loud" if now else "calm")
+
+    return column(text(computed(lambda: ", ".join(notes()))), box("hall", on_click=lambda: address.set("hall")),
+                  background="#101820", color="#e6edf3", padding=40)
+```
+
+- **It is called once in a frame, with the new value and the one before,** whatever
+  number of writes there were between. The first time, before the first picture, the
+  one before is `None`; with `defer=True` that first call is left out, and the value
+  the source has then is the one before of the next. A function that takes one
+  value is given the new one, and one that takes none is given nothing.
+- **A parameter with a default is not given,** so that `lambda now, name=name: tell(name, now)`,
+  written in a loop, keeps its name. To hear of the value before write `def listen(now, before)`:
+  in `def listen(now, before=None)` it is `None` each time.
+- **An equal value is no change,** as anywhere: a signal that is written and
+  written back within a frame calls nothing. A list that is another counts, though it is
+  equal; a computed that comes to an equal one is no other. So the condition goes into a
+  computed, as `is_loud` above, which is another only where the level is crossed.
+- **Only the source is followed.** What the function reads beside it is read as it
+  is, and calls nothing when it changes. For two sources take one of both,
+  `effect(computed(lambda: (address(), port())), listen)`.
+- **It answers what ends what it began:** a function of no arguments, as
+  `return file.close`. That is called before the function is called again, and at the end
+  of the component, among what `on_cleanup` was given there, the last first.
+  Anything else it answers is let go of, but for a coroutine, which would never run,
+  and a thing with a `close` that was not called for: those are refused.
+- **Everything stands when it is called:** rows have come and gone, the page is laid
+  out as this picture has it, and nothing is drawn. So `card.bounds` in it is where this
+  picture shows the card, and `use_bounds(card)` is a source too. What it writes and
+  assigns is in this picture: rows, live values and the layout are brought up for
+  it, and the functions whose sources are others by that are called too. In the first
+  picture nothing that it assigns takes a transition.
+- **Two that write each other's source** are called until neither is another. Those that
+  still are after 100 rounds are left as they are by then, go on in the next frame, and
+  are warned of once, with the line of each, and those of many rows that are written on one line
+  with that line once. A value that comes from another is a computed,
+  which can have no such round.
+- **It is of the component whose body it is in.** One of a row rests while the row is on
+  its way out, and acts for what changed meanwhile if that is back; it ends as the row does.
+- What it raises is told with its line and with that of the `effect`, all others of that
+  frame are called all the same, and the next frame goes on. It makes nothing, as a
+  function under `@use_frame` makes nothing. A save that alters it alone goes on
+  with the new one from the next change; one that runs the body again calls it afresh.
+
+**What is to be done once, as it is mounted,** is given to `sigil.on_mount`: to
+measure a thing and settle something by it, to say that the page is there. The body
+runs before anything stands, so a thing has no place there and `card.bounds` in it is
+refused. In a function given to `on_mount` everything has one:
+
+```python
+from sigil import on_mount, sketch
+from sigil.elements import box, column, text
+
+@sketch(size=(640, 360))
+def titles():
+    names = [text(name, font_size=32) for name in ("Drift", "Interlude", "Ember")]
+    bar = box(height=4, background="#e4002b")
+
+    @on_mount
+    def fit():
+        bar.width = max(name.bounds.width for name in names)
+
+    return column(*names, bar, align_items="flex-start", background="#f5f5f2", padding=40)
+```
+
+It is called once, before the first picture, and what it assigns is in that picture,
+without a transition. That of a row is called before the first picture the row is in, and
+not again where the row comes back while it is on its way out. It takes nothing, may
+answer what ends what it began, as a function given to `effect` may, and is called with
+those in the order they were written. What is to go on following a thing is
+`use_bounds(thing)`: a text that is another later has another width, and this is not
+called for it. The name is that of Solid 1's `onMount`; that it may answer a cleanup is
+Solid 2's `onSettled`.
+
+**What fails by itself** is given to `error_boundary`, with what stands there
+instead. With none a part that raises holds the whole picture, which stays the last that
+was right, and the error is reported. With one everything beside the part goes on:
+
+```python
+from collections.abc import Callable
+
+from sigil import sketch
+from sigil.elements import Element, box, column, row, text
+from sigil.signals import computed, error_boundary, signal
+
+@sketch(size=(640, 360))
+def meters() -> Element:
+    levels = {"bass": signal(0.4), "treble": signal(0.7)}
+
+    def meter(name: str) -> Element:
+        return row(text(name), box(width=computed(lambda: 300 * levels[name]()), height=8, background="#e4002b"),
+                   gap=16, align_items="center")
+
+    def broken(error: Exception, try_again: Callable[[], None]) -> Element:
+        return row(text(f"No meter: {error}"), box("Try again", on_click=try_again), gap=16)
+
+    return column(error_boundary(lambda: meter("bass"), broken), error_boundary(lambda: meter("treble"), broken),
+                  background="#101820", color="#e6edf3", padding=40, gap=16)
+```
+
+- **It takes a component and a fallback,** as `when` does, and is written where the part is to
+  stand, on a page or in a scene. Both run once, as any component does. The fallback
+  is given the error and a function that tries again, or the error alone, or
+  nothing, by how many arguments it has. One with a default is not given, as in `effect`: write
+  `def broken(error, try_again)`, since with `try_again=None` it has nothing to call.
+- **It covers what is of the part:** the body, a computed or another value shown in it, a
+  drawing and a step of `paint=`, a function under `@use_frame`, one given to `effect` or
+  `on_mount`, and a handler of a thing in it. So it is for the components called in its
+  body, and for the rows of a list there once they stand. The things
+  have to be made in the component: one that is made outside and only shown in it is laid out and drawn in the
+  part, but the functions of its own body are of that.
+- **The part ends, and then its fallback is made,** in the frame in which it failed,
+  so the picture of that frame has the fallback and never half a part. Its cleanups are called and its
+  things are gone at once, with no `ending_style`, and what it raises as it ends is
+  told with the error. What failed as it was drawn has the page laid out and drawn
+  again for that very picture. A drawing in which nothing is another is not run again. A part
+  in a row that is on its way out ends as well, and the row goes on leaving without it; if that is
+  back, the fallback is there.
+- **Trying again runs the component once more,** from its beginning, in the frame in which
+  it is asked for, so a click that asks has the part back in the very picture that follows it. Signals made in it
+  begin anew; what is to last is made outside. Where it fails again its fallback is
+  made anew too. `try_again` is called by a handler, a function of a frame or an effect; in the body of
+  the fallback it is refused, and once that fallback is gone it does nothing.
+- **The fallback stays until `try_again` is called,** also where the value that failed is right again. React and
+  Solid 1 have it so; in Solid 2 the part comes back by itself, as here a row does that was left out
+  for a value it shows. To have a part tried whenever something is another, give that to an effect in the
+  fallback, `effect(address, try_again, defer=True)`: `defer=True`, since what it is now is what failed.
+- **A part is tried once in a frame at the most.** One that is asked for in the very frame in which it
+  failed is tried in the next, and the fallback stands in the picture between. So a
+  fallback that waits for something may ask in every frame, `use_frame(lambda frame: try_again())`, or
+  by `on_mount(try_again)`: the part is run once a frame for as long as it fails,
+  and is there in the first in which it can be. What costs more than that is
+  tried as a clock says, `if frame.time > failed_at + 1: try_again()`, with `failed_at = time.peek()` in the body of the fallback.
+- **What the fallback raises goes to the next boundary out.** One boundary inside
+  another takes what is of its own part, so the smallest part gives way. With none further out it is
+  reported as anywhere else.
+- **A row that fails as it is made stays a row that is left out.** The boundary round its list does
+  not hear of it. For a fallback in the row's own place have its component answer
+  one, `each(names, lambda name: error_boundary(lambda: meter(name), broken))`. What is wrong with
+  the list itself, an item that cannot be hashed or a computed that raises, is of
+  the part the list is in. A sketch does not start with a row that fails, in a boundary
+  too; with a part that fails it starts, with the fallback.
+- **It is warned of once for each line that raised,** with that and what was raised, since a
+  fallback is easily taken for the picture that was meant. A host does not report it as a failure, for
+  the sketch goes on. A save that mends the part runs the body again and so the part.
+
+It is React's error boundary and Solid's `ErrorBoundary`, whose `fallback` is given the
+error and a `reset`, which is `try_again` here. Two things go beyond both. A function of a frame is
+covered, since here a part is as much what moves as what it is made of. So is a
+handler: theirs is not, as a click that fails leaves a page as it was. Here
+a handler writes what the pictures are made from, and may have stopped between two
+writes that belong together. Where a click may fail and the part is to go on, write `try` in the handler.
+
+`sketches/effects_function.py` has an effect that opens and closes, one that tells of a crossing
+and a thing measured as it is mounted; `sketches/meters_function.py` a part that fails and is tried again.
+
+**Which to write.** What is shown and follows from a value is a signal or a computed,
+where it is shown, and is no function of a frame at all. What moves by the clock is
+under `@use_frame`; what adds up over time, as a simulation does, is under
+`@use_frame(time_step=)`. Both run in every frame before anything is laid out, and decide
+what this frame shows. An `effect` runs only in a frame in which its value is another, after
+the layout: it is for what is outside the picture, a file, a line, a sound, a
+program, and for what has to be measured to be placed. What a click does is in its
+handler, which knows of the click.
+
+It is Solid 2's `createEffect`, which takes the source and the function apart as this
+does, with `defer` from Solid's `on`. There what the source is made of runs the function
+again though it comes to something equal; here an equal value does not.
+It differs from React's `useEffect` in that no list of what it reads is kept, and that it is
+called before the picture and not after.
 
 The decorator takes the same settings as over a class but `time_step`, since a
 function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is the sketch above to
@@ -528,7 +1095,7 @@ Every element is given one so, and in a scene every body, `group(...)` and
   the way: `on_context_menu` is `on_pointer_down` with `event.button == 2`, and React Three
   Fiber's `onPointerMissed` is the `on_click` of the scene or the page, whose
   `event.target` is then that itself. A rule states
-  none, and a light and a camera, which nothing points at, take none.
+  none and refuses each of these words, and a light and a camera, which nothing points at, take none.
 
 **Everything under the pointer hears, the nearest first.** An event goes to the
 thing that is seen at that point, as `elements_from_point` has it, then to what
@@ -634,8 +1201,9 @@ page that lists what heard the last move and the last click.
 
 **A drag keeps the pointer.** A pointer that is moved fast leaves the thing it drags, and that
 would hear no more of it. `event.set_pointer_capture()`, asked for while a button is held, has the
-thing whose handler that is hear every move, every other button and the release, wherever they are, and
-nothing else hear them:
+thing whose handler that is hear every move, every other button and the release, wherever they are. What
+holds the thing hears them after it, outward until `event.stop_propagation()`, as it hears everything else,
+and nothing that does not hold it hears them:
 
 ```python
 from sigil import sketch
@@ -660,7 +1228,7 @@ def page() -> Element:
 `sketches/collisions_function.py` has its pieces taken hold of so. The pointer
 is let go as the last button that is held comes up, by `event.release_pointer_capture()`, and when
 the thing or what holds it leaves. What was pressed and kept and is let go over the same
-thing is clicked. While it is kept nothing is come over or left, and `:hover` stays
+thing is clicked, and then what holds it. `event.target` is the thing that keeps it. While it is kept nothing is come over or left, and `:hover` stays
 where it was. Of a body `event.point` is where it is met while the pointer is over it, and
 `None` elsewhere. The DOM and React Three Fiber have the three on the element; here
 they are asked of the event, which says for which thing.
@@ -711,8 +1279,11 @@ What a handler writes is in the picture of that frame. It changes what is there
 and makes nothing, as what runs in every frame does; what comes and goes is shown by a
 condition or a list. One that raises keeps none of the others from being called, and the frame
 goes on: the functions under `@use_frame` are called and the picture comes, with what the handler
-wrote until then. What it raised is reported after that, once while it goes on, and says
-which word of which thing it was. What was pressed, clicked or typed before a save and
+wrote until then. An error boundary round the thing takes what it raised. With none it is
+reported after that, once while it goes on, by its own lines
+and then those of the thing: which word it was given by, and where that was assigned or else where
+the thing was made. That is so too where a function of the frame raises the same words on a line of its own.
+Several that raise in one frame are one report. What was pressed, clicked or typed before a save and
 was not handed on yet reaches nothing of the new version. Where the pointer is does: as
 the body is about to run again what the pointer is over is told that it is left, and in the new version
 that it is come over, where it still is.
@@ -1769,20 +2340,47 @@ assert label() == "level 6"           # runs it once more, and not again until l
 - **A write works nothing out.** `level.set(5)` marks what depends on the
   signal as out of date. A computed out of date runs when it is next read,
   so of several writes in a row the last is what it sees.
-- **A value equal to the one before is no change**, and nothing that
-  depends on it runs. Nor does anything where a computed comes to what it
-  was.
+- **Writing what a signal holds already is no change**, and nothing that
+  depends on it runs. An equal number, text, `None` or tuple of those is held
+  already, and so is an equal one of whatever else cannot be altered, as a colour.
+  Of what can be, a list, a dictionary, an array or an object of yours, only the
+  very same one is: another is taken, and whoever read it runs again, though the
+  two are equal. Python tells them apart by `hash()`, which refuses a list.
 - **A list is replaced, never altered.** One altered in place is the same list,
   so nothing that read it is told: write another,
-  `names.set([*names(), "Hat"])`. `set` refuses the very list, dictionary, set,
+  `names.set([*names(), "Hat"])`. That is what to write too where a thing that the
+  list holds was altered: `one.x = 10; balls.set([*balls()])`. `set` refuses the
+  very list, dictionary, set,
   deque or bytearray it holds when that has another length than as it was written,
   since it was altered then; an alteration that keeps the length is not found.
-  Nor is one of something the list holds: a copy of the list has the same thing in
-  it, altered too, and equals it, so write a list with another in its place.
-  Writing the same one again unaltered is no change.
+- **A computed that comes to something equal disturbs nobody.** It runs, and what
+  read it does not, whatever it answers: a list equal to the one before is no
+  change there. So one that answers a list of things that were altered says
+  nothing of it.
+- **`equals=` has either compare otherwise.** `signal(samples, equals=False)` takes
+  every write for a change, as for an array that is altered in place and written
+  again, and `computed(function, equals=False)` every run. A function there is
+  given the value before and the new one, at each write or run after the first, and
+  answers whether they are the same:
+  `signal(0.0, equals=lambda before, new: abs(before - new) < 0.01)`. Where they
+  are, the value before is kept. What it reads is not followed. One that raises, or
+  writes a signal, counts as a change, and is warned of once with its line. Over a
+  function it is written `@computed(equals=False)`.
 - **What a computed depends on is what it read the last time it ran**, so a
-  branch not taken is not depended on. `level.peek()` reads without
-  depending.
+  branch not taken is not depended on. `level.peek()` reads one without
+  depending on it, and `untrack(function)` runs a function at once and answers
+  what it does, with nothing that is read in it depended on, however deep:
+  `computed(lambda: count() * untrack(price))` runs again for `count` alone, with
+  what `price()` comes to then. A signal may be written in it where it may be
+  round it.
+- **`set` takes the value, and never a function that works it out.** A read is of
+  the value there is now, also straight after a write, so `count.set(count() + 1)`
+  is all there is to say, and `names.set([*names(), "Hat"])` for a list. Where the signal
+  holds a number, a text or a collection, a function that takes one value or none is
+  refused at that line. One that takes more is a value like any other: a signal that holds
+  the text of a colour takes a paint, `fill.set(lambda width, height: …)`. A function of one
+  value that is meant itself, such as an easing, is handed over as
+  `functools.partial(function)`. A signal that holds `None` or a function takes any.
 - **A computed only reads.** In a sketch that is a function an element made
   inside it is refused too. Writing a signal inside its function is
   refused, and so is one that reads itself. What its function raises, each
@@ -1795,6 +2393,31 @@ both extend, for the annotation of a function that takes either, and for
 `isinstance`. One of whole numbers serves there too. A plain function does
 not, though it is called alike, since nothing tells when its answer changes.
 
+**An argument that may be a plain value or a live one** is annotated with both,
+`str | Readable[str]`, and read with `access`, which answers what a signal or a
+computed holds and any other value as it is:
+
+```python
+from sigil import sketch
+from sigil.elements import box, text
+from sigil.signals import Readable, access, computed, signal
+
+def loud(words: str | Readable[str]):
+    return text(computed(lambda: access(words).upper()))
+
+@sketch(size=(320, 160))
+def words():
+    live = signal("live")
+    return box(loud("plain"), loud(live), background="#101820", color="#e6edf3", padding=40)
+```
+
+Whether it follows is up to who calls it: `loud("plain")` and `loud(live())` are
+given a text and never change, and `loud(live)` follows the signal. So hand over
+the signal itself. `access` is called where the value is made, in a
+computed, a drawing or a function of a frame, and runs with that. Called in the
+body it reads once, as `live()` there does, and is warned of the same. An
+argument that is only passed on needs none of it: `text(words)` takes either.
+
 A signal and a computed are neither true nor false themselves. `if level:`
 and `level and box(...)` raise `TypeError`, and an editor marks the `if` as it
 is typed: write `level()`. Nor is either a number: `level += 1`, and `dot.x += 1`
@@ -1802,11 +2425,38 @@ where x follows one, raise `TypeError` too, and `level.set(level.peek() + 1)` is
 what they are to say. `==` asks whether two are the same one, so they
 serve as keys of a dictionary.
 
+Nor does either go into a text by an f-string or `format()`: `f"{count} pressed"`
+raises `TypeError` at its line, since the text would have the signal's own name in
+it and never change. `text(count, " pressed")` follows it, `f"{count()} pressed"`
+has the value of that moment, and for looking at one `f"{count!r}"`, `str(count)`
+and `print(count)` say what it is and holds. Those are for reading a program by, and
+Python has no way to refuse them where a picture is meant: `"%s" % count`,
+`str(count) + " pressed"`, `f"{count!s}"` and a `string.Template` give the page the text
+`Signal(3)`, which never changes. Write `count()` there too, inside a computed.
+
 None of the three is to be extended, and a class that does is refused where
 it is written. A class with more to it holds a signal or a computed, and
 gives that one: `box(width=dial.level)`.
 
 Signals belong to the thread that runs the sketch.
+
+Signals, computeds, `untrack` and `equals=` are Solid's, and `access` is the word of
+its companion library solid-primitives. What differs here from there, and why:
+
+- `set` takes no function of the value before, where a setter of Solid's does: Python
+  has no way to tell such a function from one that is the value itself, and with
+  `count.peek()` there is nothing it would say that a plain value does not.
+- An equal value that a computed answers is no change, a list among them, and neither is
+  an equal tuple written to a signal, where Solid asks by `===` whether the two are the very
+  same one: a function that answers a list or a tuple makes another at every run, and what
+  reads it would run again for nothing. `equals=False` has every one be a change.
+- A signal is not written in a computed, in an `untrack` there no more than outside
+  it, where Solid allows it: a computed runs when it is read, so when the write would
+  happen, and whether, would be up to who reads.
+- An argument of a component is the plain value it is called with, where a property in
+  Solid is read anew each time it is asked for: a call in Python works its arguments out
+  first, and nothing stands between that and the function. So a live one is handed over
+  as the signal itself, and `access` reads either.
 
 `each(items, component)` and `when(condition, component)` of the same module
 answer computeds too: of what a component makes for every item of a list, and
@@ -1814,7 +2464,8 @@ of what one makes while a condition holds. *A list and a condition* below
 tells of them.
 
 Elements take both where a value goes, as *An element that follows a signal*
-tells. Whatever else keeps something worked out from a value (a meter that
+tells. A function alone is not followed, and `width=lambda: count() * 2` is refused
+where it is written: wrap it, `width=computed(lambda: count() * 2)`. Whatever else keeps something worked out from a value (a meter that
 prints, a plot, a plug-in's drawing) follows the value the way the element
 tree does, by a `sigil.signals.Watcher`:
 
@@ -2014,10 +2665,13 @@ measures its content as that is not two finite numbers is refused when
 the tree is laid out, naming the kind, and a length it measures below
 zero is none.
 
-What an element cannot declare is refused when a tree mounts it, because
-that is when its layout is known: the refusal names the layout, the kind
-of element, and every name that would have been taken, or says of
-`vertical_align` and `initial_letter` that a span states them. A paint or type
+A keyword that nothing declares is refused where it is written, with the name
+it is nearest to: `box(widht=3)` is told "'widht' is not something a box declares:
+did you mean 'width'?". Of `vertical_align` and `initial_letter` it says that a span
+states them. A name that some layout takes is refused when a tree mounts the
+element under another, because that is when its layout is known, and so is any
+name of an element made at the top of a file, where the layout may be written
+further down. A paint or type
 declaration, a span or a `Shadow` given a length that is not one is
 refused where it is written, naming the declaration: `text("a",
 font_size="big")` is refused by `text`. So is a `background`, `border_color` or
@@ -2415,7 +3069,7 @@ border round one is one width, colour and style on every side, since only
 a box is grown or has four sides.
 
 The transform declarations paint an element away from where layout put
-it, moving no sibling and leaving its `bounds` where they were:
+it, moving no sibling and leaving its `place` where it was:
 
 - `translate_x`, `translate_y`: a length, or text such as `"50%"`, that
   much of the element's own width or height;
@@ -2783,7 +3437,10 @@ Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:
 
 - `tree.find(key)` is the `sigil.elements.Placed` element:
-  its `bounds` and `content` rectangles on the surface, its `children`,
+  its `place` in what holds it, `x`, `y`, `width` and `height` with its
+  `padding` and `border`; its `origin`, `(x, y)`, the corner of its box on the
+  surface, and its `content` rectangle there, all of them where the layout put
+  them, before any transform; its `children`,
   and for text its `text`, the `sigil.text.TextLayout` with every glyph. Its
   `element` is the description as it was written; its `own` paint, the
   type it `inherited`, what it `shows` and its layout `settings` are what
@@ -2796,9 +3453,10 @@ so a sketch can stand between any two:
   is the very value the element holds, so a write would change the
   description itself; `placed.set` is how one is changed. An element a
   later description left out, or a render that raised let go, refuses
-  its `bounds`, `padding`, `border`, `inner`, `content`, `outline`,
+  its `place`, `origin`, `padding`, `border`, `inner`, `content`, `outline`,
   `transform`, `text`, a new `offset` and `set` with `ValueError`.
-  `tree.bounds(key)` is the rectangle alone, and
+  `tree.bounds(key)` is where one is seen, the upright `Rectangle` of the surface
+  round its box with every transform in it, and
   `tree.hit_test(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box
   cuts it off.
@@ -2861,7 +3519,7 @@ from sigil import Path
 from sigil.elements import box, paint, text
 
 def hatch(graphics, placed):                       # a step is any function of these two
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     with graphics.layer(clip=placed.outline):      # the element's outline, whatever it is
         graphics.stroke("#c8743a")
         for along in range(-int(height), int(width), 13):
@@ -3050,8 +3708,9 @@ tree = Tree(480, 480, layout=Ring())
 tree.render([box(text("I"), span=60, lift=1, background="#e6edf3"), box(background="#58a6ff"), box(background="#58a6ff")])
 ```
 
-`box(padding=8)` on that tree is refused: "'padding' is not something a
-box declares under Ring. Ring takes lift, span; ...".
+`box(padding=8)` on that tree is refused as it is mounted: "'padding' is not
+something a box declares under Ring: Ring takes lift, span". A name that no layout
+there is takes is refused where the element is written.
 
 The box layout is extended the same way. A subclass of `BoxLayout` whose
 `Settings` extends `BoxSettings` takes the settings it adds beside those of
@@ -3428,7 +4087,7 @@ tree.render([
 ])
 level.set(0.9)
 bar, reading = tree.find("bar"), tree.find("reading")
-assert bar and bar.bounds[2] == 360
+assert bar and bar.place.width == 360
 assert reading and reading.shows == "Level 90%"
 ```
 
@@ -3673,16 +4332,16 @@ tells. What is said here is so there too, where it does not say otherwise:
 
 ```python
 from sigil.elements import Tree, box, row, rule, text
-from sigil.signals import computed, each, signal, when
+from sigil.signals import each, signal, when
 
 AWAY = dict(opacity=0, height=0)
 STYLESHEET = [rule(".track", height=40, transition="300ms ease-out", starting_style=AWAY, ending_style=AWAY)]
 
-tracks = signal(["Drums", "Bass"])
+tracks, is_recording = signal(["Drums", "Bass"]), signal(False)
 tree = Tree(480, 180, color="#e6edf3")
 tree.render(box(
-    each(tracks, lambda name: text(name, classes="track")),
-    when(computed(lambda: not tracks()), lambda: text("No tracks")),
+    each(tracks, lambda name: text(name, classes="track"), fallback=lambda: text("No tracks")),
+    when(is_recording, lambda: text("Recording")),
     stylesheet=STYLESHEET,
 ))
 drums = tree.find("Drums")
@@ -3695,12 +4354,27 @@ range, whose changes are followed, or such a collection itself. A dictionary giv
 its keys, and the signal that holds one is written another,
 `state.set({**state(), "Hat": 0.4})`. A signal that holds a view of one shows
 its dictionary as that is now, so of an alteration that keeps the length nothing is
-known. The component is handed the item as it is. An iterator is refused, since it
-can be read only once, and so is a set, which has no order, and a text, which is
+known. The component is handed the item as it is, and with a second argument that has
+no default its place in the list as a live value too, `def track(name, place)`. While there is no item, the
+`fallback=` is there, and `None` is a list with none. An iterator is refused, since
+it can be read only once, and so is a set, which has no order, and a text, which is
 one item: `[*word]` is a list of its letters.
 
-**An item is what its row is known by,** so two equal ones are refused, and so is
-one that cannot be hashed, as a dictionary cannot.
+**An item is what its row is known by,** so one that cannot be hashed is refused, as a
+dictionary cannot. Two are equal as two keys of a dictionary are: `==` is asked only of
+those with one hash, so items of several kinds may stand in one list. Two equal ones are
+two rows, and which is which is told so:
+
+- What the list begins with and ends with as it did before keeps its rows, each by its
+  place. Of what is between, a list that has only lost some has the rest in the order
+  they were: where the first of two equal items is taken out, the first of their rows
+  goes. In any other list equal items are paired in the order they occur, the first
+  with the first. Solid 2 has the same rule.
+- An item that finds none that way takes the row of an equal one that is on its way
+  out, the first that left. Solid has nothing that leaves in time, and makes a new one.
+- `tree.find("l")` is the first of them.
+
+What becomes of the rows:
 
 - An item that is new runs the component once. Another order moves the elements
   and runs nothing, and neither does an item equal to the one before. The row of an
@@ -3743,8 +4417,9 @@ item may be an object that holds signals, which the component gives to what show
 them. An object altered in place, without one, is the very item its row was made
 for, and the row goes on showing what it did.
 
-**Values with no name** are listed by position, each read in a computed, so that
-two equal ones are two rows and none leaves as they move:
+**Values that change where they stand** are listed by position, each read in a
+computed, so that none leaves as they move. Listed themselves, a level that goes from
+0.2 to 0.5 would be one item gone and another come:
 
 ```python
 from sigil.elements import Tree, box, row
@@ -3759,7 +4434,7 @@ tree = Tree(480, 240)
 tree.render(row(each(range(3), bar), gap=4, align_items="flex-end"))
 levels.set([0.5, 0.5, 0.1])
 second = tree.find(1)
-assert second and second.bounds[3] == 100
+assert second and second.place.height == 100
 ```
 
 Things that move are objects that hold signals, and are the items themselves:
@@ -3776,11 +4451,13 @@ still leaving too, where in a body the panel that turns back is the one it was.
 of many, list the one: `each(computed(lambda: [page()]), show)` runs `show` with the
 page there is, and once more as another comes.
 
-**What is refused**, two equal items or a component that raises or answers
-what is no child, changes nothing of the list, and the error names the list and
-the item. Given to either, a function that is not a computed is refused,
-`each(lambda: ..., card)`, and so is an element where the component goes, which
-is given without calling it.
+**What is refused**, an item that cannot be hashed or a component that raises or answers
+what is no child, changes nothing of the list where no body holds it, and the error
+names the list and the item. In a body a row whose component raises or answers what is
+no child keeps no other out, and neither does a new row with a live value that raises, or with
+a value that the layout refuses, as *A sketch that is a function* tells. Given to either, a function that is not a computed is refused,
+`each(lambda: ..., card)`, and so is an element where the component goes, which is
+given without calling it.
 
 **In a `draw`,** which describes everything in every frame, write
 `[card(item) for item in items]`. An `each` called there is a new one in each
@@ -4418,7 +5095,8 @@ world shown as a small figure that should stay sharp.
 
 **Alpha is read as `alpha_mode` says**, in glTF's words: `"opaque"`, which is
 what a material is unless told, leaves it unread, `"blend"` shows what is
-behind through it, and `"mask"` cuts the surface away where it is less than
+behind through it, mixed as a see-through mark on a page is, but with a
+`bloom` as light, and `"mask"` cuts the surface away where it is less than
 `alpha_cutoff`, 0.5 unless given.
 
 **A material's maps are drawings too.** `roughness_texture` and
@@ -4477,7 +5155,10 @@ picture = world.image()
   become `attenuation_color` after `attenuation_distance` of the body, in the
   scene's units, so a body with no `thickness` colours nothing but by its own
   `color`. Only what is in the frame is seen through glass, and of more than
-  four bodies of glass some are not seen through each other.
+  four bodies of glass some are not seen through each other. What stands
+  before a body of glass is left out of it where the scene has a `background`
+  that covers; before one that is see-through, or not given, it may show in
+  glass that bends or blurs.
 - `diffuse_transmission` lets the light on the back of a surface out at its
   front in the surface's own colour, with nothing seen through it: paper, a
   leaf.
@@ -4530,11 +5211,12 @@ stands on what it shades and wider the further it falls, as one from a window
 is; a light with no size casts one that is sharp all along. There is nothing to
 set for a good one. For the rare scene that needs it, `shadow_samples=` is how
 many places of the light are asked whether a point sees them, 128 unless it says
-otherwise and at most 256: more take the grain out of a very wide shadow and
-cost as much more. `shadow_normal_bias=` is how many texels of the shadow map a
-surface is lifted off itself, a half unless it says otherwise and 1.8 for a
-light with no size: fewer let a shadow begin nearer to its caster, too few have surfaces shade themselves. A bulb
-modelled inside a light's own `radius` does not stand in its way, and a shade
+otherwise and at most 256; for a lamp, a spot and a sun it is rounded up to a
+multiple of eight. More take the grain out of a very wide shadow and cost more.
+`shadow_normal_bias=` is how many texels of the shadow map a surface is lifted
+off itself, a half unless it says otherwise and 1.8 for a light with no size:
+fewer let a shadow begin nearer to its caster, too few have surfaces shade
+themselves. A bulb modelled inside a light's own `radius` does not stand in its way, and a shade
 round it keeps the light in however close it comes, so long as it stands
 outside that `radius`.
 
@@ -4568,7 +5250,8 @@ falls on, from where the bodies are in that frame. Nothing of it is Python: a
 component that made a light has run once, and assigning `window.width = 3` in a
 frame, or giving it a signal, is all that a softer shadow takes. A scene may
 have as many lights that cast shadows as the graphics device has shadow maps
-for, hundreds on most, and one with more is refused by that number.
+for, hundreds on most, and one with more is refused by that number. A light that
+is hidden takes none and is not counted.
 
 That many are for lights with no size. A soft shadow is worked out for every
 point its light falls on, from dozens of places of the light, so each such
@@ -4581,10 +5264,11 @@ second.
 
 A scene has at most ten directional lights, with shadows or without, for each
 of them reaches everything there is and the renderer works through a list of
-that length for every point it lights. One with more is refused. No soft shadow
-needs several: `angular_size=` on one gives it, and light from all round is an
-`environment`. The other lights reach as far as their `range`, and there may be
-any number of them.
+that length for every point it lights. One with more is refused in the picture
+that would show them; hidden ones are not counted, so a scene may hold twenty and
+show a few by turns. No soft shadow needs several: `angular_size=` on one gives
+it, and light from all round is an `environment`. The other lights reach as far
+as their `range`, and there may be any number of them.
 
 **What surrounds a scene lights it too.** `ambient_intensity` is light from
 every side, in candela per square metre: 80 of white unless given. With an
@@ -4751,13 +5435,21 @@ def turning():
   given is seen nowhere itself, so an assignment to that is refused, but for its
   material, which is theirs: `dot.material.color` and `many.material.color` are one.
 - **What comes and goes** is what `each` and `when` answer, in the scene or in a
-  group: `scene(each(names, ball), when(lit, lamp))`. A body stands in one place,
-  and one a component made ends with that component. One made in the body that
+  group: `scene(each(names, ball), when(lit, lamp))`. A body stands in one place at
+  a time, and one a component made ends with that component. One made in the body that
   has left may come back, as `computed(lambda: held if shown() else None)` has a
-  group do with all that is in it; while it is gone, nothing it follows is worked
+  group do with all that is in it, and may be held by a new group each time,
+  `when(is_open, lambda: group(*bodies))`; while it is gone, nothing it follows is worked
   out. One that a signal takes from one group or scene and gives to another goes in
   one frame, in whatever order they were written. A scene holds its things
   whether or not it is seen itself. A light and a camera may stand in a group too, and are carried by it.
+- **What is only not to be seen** is hidden: `visible=False` with the call of a
+  body, a group or a light, `lamp.visible = False` later, or a signal, or a computed,
+  of whose value the truth is asked. It draws nothing, casts no shadow, lights nothing,
+  and the pointer and a ray go on to what is behind it, as if it were not there. A
+  hidden group hides all that is in it, whatever that says of itself, but a camera,
+  which sees from there all the same. *A lamp that is hidden and one that is not
+  there*, below, tells it from what a condition leaves out.
 - **The camera** is the only one in the scene, or the one `camera=` names, which
   may stand in it, in another scene or in none: to look through one is not to
   hold it. With several and none named the scene is refused, and
@@ -4774,6 +5466,7 @@ def turning():
 | a call of a shape, a light, a camera or a material | once, as the component it is in runs |
 | an assignment | noted at once, and drawn with every other in the next picture; one in a function under `@use_frame` is in that very picture |
 | the function of a computed that a thing follows | before a picture, if something it read has changed |
+| `visible`, assigned or followed | like any other word: the next picture has the thing or has it no more, and `raycast` finds it or passes over it from the line after the assignment on |
 | what a condition or a list let go | is out of the scene, and its component ended, in the frame it is gone from, whether or not the scene is seen |
 | the picture | where something that was assigned or followed is another, or a material wears a drawing that goes on by itself |
 
@@ -4783,6 +5476,38 @@ reaches the renderer together, and two assignments to one body are one write of
 where it is. Bodies of equal shapes share one mesh, and those of nothing stated
 one material, so many of a kind cost what they are and not what each was called
 with.
+
+**A lamp that is hidden and one that is not there** look the same. What a condition
+leaves out has ended: the component it came of is over, its functions of a frame and
+its handlers with it, and when the condition holds again the component runs anew, with
+new bodies, signals that start where they start, and its shapes and shadows made again
+in that frame. What is hidden stands where it stood: its functions of a
+frame go on running, what it follows is still followed, a drawing it wears is still
+painted, `to_global`, `to_local` and `bounds` answer, `bounds` of the group it is in
+goes round it too, and nothing is made when it is shown again. So `visible` is for what
+blinks, comes and goes often, or is to be there without a wait; `when` is for what is
+over, and for what would cost much while nobody sees it.
+
+```python
+from sigil import Frame, sketch, use_frame, use_time
+from sigil.elements import box
+from sigil.signals import computed
+from sigil.world import cuboid, group, point_light, scene, sphere
+
+@sketch(size=(640, 360), capture_at=1.2)
+def beacon():
+    time = use_time()
+    lamp = group(sphere(0.12), point_light((0, 0, 0.6), intensity=120_000, shadows=True),
+                 position=(0, 1, 0.6), visible=computed(lambda: time() % 1 < 0.5))
+    blocks = [cuboid(0.7, 0.7, 0.7, position=(x, 0, 0)) for x in (-1.2, 0, 1.2)]
+
+    @use_frame
+    def turn(frame: Frame):
+        for block in blocks:
+            block.rotation.y += frame.delta
+
+    return box(scene(lamp, *blocks, ambient_intensity=250), background="#101418")
+```
 
 A component that runs once is Solid's. That a scene is an element which fills its
 parent, that a body is changed by hand in the function of a frame, and the words
@@ -4799,6 +5524,8 @@ else here in these:
   there it shines from a `position` toward a `target`, and lights are stated in lux
   and lumens. There is no element for the light from all round, which is the
   scene's `ambient_intensity`.
+- `visible` of a body or a group. A ray still meets there what it hides, and here it does
+  not.
 - `body.mesh`, which is the shape alone, there the `geometry`. A mesh there is the
   shape with its material and its place, which here is the body.
 - A plain value assigned over a signal, which ends the following, where a binding
@@ -4842,7 +5569,10 @@ def reaching():
   goes round every body in it, however deep, and that of many of one body round all of
   them. A light and a camera take up no room, and a group in which nothing does is a
   point, where it stands. So a ground is laid at `figure.bounds.min[1]`, and
-  `figure.bounds.center` is what a camera is turned to.
+  `figure.bounds.center` is what a camera is turned to. One that is not `visible` is
+  where it is all the same and is counted in, where an element with `display="none"` takes up
+  nothing. `use_bounds` is of the things of the page and refuses these: a signal hands the
+  answer on.
 
 The scene itself is asked where on the page a point of it is seen, so that a label,
 a line or a dial of the page sits on what stands in it:
@@ -4882,7 +5612,8 @@ hides for as long as it is there.
   that a body stands before.
 - **`scene.ray(x, y)`** is the way back, and a point of the page is all that lies
   behind it: an `origin`, where the camera is, and a `direction` one unit long. With a
-  camera that has no perspective it starts on the plane the camera is on.
+  camera that has no perspective it starts on the plane the camera is on, or on that
+  of its `near` where that is under 0 and so behind it.
 
 What is there, on that ray or on any other, is the third question:
 
@@ -4913,7 +5644,8 @@ def pointed():
   among them, the nearest first. **`scene.raycast(origin, direction)`** is those that a
   ray from a point of the scene meets, which need not be a ray that is seen: what a
   body is about to run into, or what it stands on. `scene.raycast(*scene.ray(x, y))` is
-  the first said as the second.
+  the first said as the second. Either is another list each time, as what `text_rects`
+  answers is, so a signal that hands it on is made by `signal([], equals=eq)`.
 - Each is an `Intersection`: `body`, `point`, where in the scene it is met, `distance`,
   how far along the ray that is in units of the scene, `normal`, which way the side
   that is met faces there, and `instance`, which of its places it is met at where it is
@@ -4924,7 +5656,8 @@ def pointed():
   `double_sided`. It is met once, where it is met first, and many of one body once for
   each of their places. What a material leaves out of the picture by its `alpha_mode`
   or its alpha is met all the same.
-- **What is not shown is not met:** a body that a condition leaves out, or that a scale
+- **What is not shown is not met:** a body that is not `visible`, or is in a group that is
+  not, one that a condition leaves out, or that a scale
   of 0 leaves no more than a line or a point of, and at a point of the page what is
   nearer than the camera's `near`. A body that a scale of 0 flattens one way, as
   `card.scale = (3, 2, 0)` does, is still drawn, and is met as any other. A
@@ -4946,10 +5679,12 @@ signal, in the same function too, and no picture is waited for or made. That is 
 the camera and of the room the page gives the scene as well: asking after a write that
 the layout reads has the page laid out. The
 functions of a frame run in the order they were given, so what one asks holds what
-those before it moved. A row of an `each` or a `when` alone comes and goes after
-them all, as it does on the page. In a frame in which nothing is asked nothing is
+those before it moved. The rows of an `each` or a `when` alone come and go when
+those of the page do: after all these functions where one of them wrote the signal,
+and before the first where a handler did. In a frame in which nothing is asked nothing is
 worked out. The renderer counts in numbers of about seven digits, and so do the
-answers: `0.1` comes back as `0.10000000149`.
+answers: `0.1` comes back as `0.10000000149`. Asked in a computed or a drawing, any of
+them is warned of with its line, since that is not run again as the thing moves.
 
 What was written may be what cannot be, as where a computed that a `position` follows
 raises. A question that depends on it is refused then, in the words the picture would
@@ -6196,8 +6931,8 @@ point to point, and below 0 it swings wider. `closed=True` brings it back
 to its first point.
 
 A wire joins two rectangles, each `(x, y, width, height)`, a `Rectangle` or
-what `tree.find(key)` answers, so
-`route.wire(tree.find("mic"), tree.find("mixer"))` follows the layout. A
+a thing by its `bounds`, so
+`route.wire(tree.bounds("mic"), tree.bounds("mixer"))` follows the layout. A
 rectangle of no size is a point: a port, or a bend in the open. It joins
 the sides that face each other until `source_side=` or `target_side=`
 says `"top"`, `"right"`, `"bottom"` or `"left"`, and its `kind` is one of
@@ -6218,8 +6953,9 @@ joined by the circle about it, so a run that keeps to a ring follows it.
 
 `gap=` keeps both ends clear of the boxes. A wire painted under the boxes
 it joins is a step in the `paint` list of the element that holds them,
-which paints from that element's corner, so it first translates back by
-the corner of `placed.bounds`; `sketches/wires.py` is written so.
+which paints from that element's corner. So it reads each box by its `origin`
+and the size of its `place`, and first translates back by the holder's own
+`placed.origin`; `sketches/wires.py` is written so.
 
 `sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
 point, such as the pointer's.
@@ -6597,7 +7333,7 @@ assigns to it and asks where it is as the component does: its `shape`, `place`,
 `intersects`, `elements_from_point`. In a sketch that is a class the elements are
 values, which `draw` makes anew for every frame, so there is no thing to assign to:
 what is found is the `Placed` of the element, which says where it stands, by its
-`bounds` as `(x, y, width, height)` and its `place`, and an editor offers no more.
+`place` and its `origin`, and an editor offers no more.
 To change what is seen there, change what the class reads.
 
 - **By the words it shows**: all that a text shows, a line break and a run of
@@ -6726,8 +7462,9 @@ than putting every later one back.
 else; a restart begins everything over.** What becomes of a save goes by what was
 edited:
 
-- *Code that runs later*, a function under `@use_frame` or `on_cleanup`, a
-  drawing, a function given for a declaration such as `background`, the function
+- *Code that runs later*, a function under `@use_frame` or given to `effect`,
+  `on_mount` or `on_cleanup`, a drawing, a function given for a declaration such as
+  `background`, the function
   of a computed, or something at the top of the file that only those use, is put in the place of the code that runs. The body is not run
   again: every variable, signal and thing goes on as it is, what is drawn is
   drawn anew, a computed is worked out again, and what `functools.cache` kept of a
@@ -6938,16 +7675,32 @@ of a sketch the sketchbook keeps. `new` with no name makes one from
 today's date, and `list` gives each sketch's name, when it last changed
 and the first line of its docstring. `info` also says whether the page
 engine was found, where the sketchbook is, and whether Syphon was found,
-with what is published on the machine now.
+with what is published on the machine now. A mistake in a sketch is printed by
+the sketch's own lines, and the command answers 2.
 
 ## Known limits
 
-- Nothing catches an error for a part of a page: one raised by the body of a row
-  or by a handler is reported, and no fallback is shown in that part's place. A
-  boundary that does was meant to be there for what makes and shows things, and
-  not for a handler, whose error leaves the page as it was, as in Solid and
-  React. The test is to be called
-  `test_a_handler_that_raises_is_reported_and_leaves_the_boundary_round_it_as_it_was`.
+- An element that states nothing but children, a key and classes, and one that is a
+  bare text, notes no line where it is a value, in a class or in what a signal
+  holds: what is wrong with it is told by the line of the nearest element round it
+  that states something, or by none. A test should assert that `Tree.render(box(
+  Element(kind)))`, where the kind's `depends` raises, names the line. Until then
+  the message names the element.
+- A signal that is set from another thread than the sketch's is taken, and nothing is
+  said, though a frame may be in the middle of reading it. It was meant to be
+  refused at that line, naming `feed`. A test should assert that `count.set(1)` in a
+  `threading.Thread` raises and says so. Until then hand what comes from elsewhere
+  over by a `sigil.feed`, which is read on the sketch's thread.
+- An `error_boundary` does not take what the `measure` of a kind of your own raises, nor
+  the `arrange` of a layout: the picture stays the last that was right and it is reported, as with no
+  boundary. A `measure` was meant to be of the part its element is in; an
+  `arrange` is of the whole page. A test should assert that beside a part with an
+  element whose `measure` raises everything else goes on moving, with the
+  fallback in the part's place. Until then have `measure` answer a size whatever it is given.
+- In a scene a body in a new row whose `position` follows a computed that raises is left
+  out alone, but is reported once and no more, and the functions of that row are called all the
+  same. It was meant to be told of for as long as it is left out, as on a page. A test should
+  assert that ten frames later the status of the host names the row still.
 - A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
   whose elements are values and hear nothing, and nothing is said. It was meant to be
   refused there with what to write. A test should assert that the first picture of a
@@ -6993,20 +7746,30 @@ with what is published on the machine now.
   as each was. A test should assert that `first.render()` after `second` was
   painted is the picture it is before. Until then render a frame before asking for
   another.
+- A body that a panel shows in a scene of its own stays in that scene while the panel is
+  on its way out by its `ending_style`: another panel with a scene that is given the
+  same body goes without it until the first has gone, and the refusal of it is told once
+  and not for as long as that is so. It was meant to go over at once, as a thing of a
+  page and a body in a group do. A test should assert that of `when(first, lambda:
+  box(scene(ball), classes="fades"))` and `when(second, ...)` with the same body the
+  second scene holds it in the frame in which the two turn. Until then let the first
+  panel go at once, or make each scene a body of its own.
 - A body, a light or a camera made at the top of the file is a value, and a scene
   or a group in a sketch that is a function refuses it by printing all its
   fields, with no word of what to write. It was meant to say so, as the other
   refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
   above the function, is refused with the advice to call `sphere` in the body.
   `material(...)` made there is taken, and `instances(BALL, ...)` too.
-- A thing that a `transition` is moving is asked where it is as the last picture
-  had it, though the clock has gone on: transitions are brought up after the
-  functions under `@use_frame`. With `transition="translate 1s linear"` and
-  `dot.translate_x = 100`, `dot.shape` asked in the next frames is one frame
-  behind what that frame shows. It was meant to be where this frame paints it. A
-  test should assert that `dot.shape.bounds()` in a function under `@use_frame`
-  is the box of the pixels of the very picture that follows. Until then move by
-  hand, by assignment, what has to be measured to the frame.
+- A place, a scale or a turn of a body that is a finite number too large for the
+  renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
+  by the line that made the body. It was meant to be refused where it is written. A
+  test should assert that the assignment itself raises.
+- A change that jumps as it begins, one with a delay below 0 or an easing such as
+  `steps(4, start)`, is asked in the function that stated it as it was before the
+  jump, which the picture of that frame shows already. It was meant to be where
+  that picture has it. A test should assert that with `transition="left 1s linear
+  -500ms"` and `dot.left = 100` the function that assigned it is told of 50. In
+  every frame after that one the answer is what is shown.
 - A span takes a colour and no custom property, so the words `sigil.kit.listing`
   marks are of the accent on paper wherever the lines stand. It was meant to
   follow the palette, as the kit's other pieces do. A test should assert that a
@@ -7144,6 +7907,13 @@ with what is published on the machine now.
   of them belongs to a piece.
 - An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
   the edge of the room also where the lines beside it are centred.
+- `thing.text_rects` answers the rectangle of an `initial_letter` as wide as the letter
+  and one line tall, from the top of its first line, though the letter reaches down
+  over as many lines as it says. A marker behind the first words so ends in the middle
+  of it. It was meant to be the room the letter takes. A test should assert that with
+  `span("T", initial_letter=3)` first in a text the pixels of the T lie in
+  `text_rects(0, 1)[0]`. Until then make that marker as tall as the lines the letter is
+  beside, which `text_rects` of the words on them says.
 - The columns of a vertical text go on from one part of a page to the next in a
   layout of `sigil.text`, through `Flow.columns` and `Flow.frames`, and not in
   `sigil.elements`: `column_count` and `column_width` say nothing of one, where in
@@ -7221,10 +7991,7 @@ with what is published on the machine now.
 - In a page, CSS `backdrop-filter`, masks and filters other than blur and
   drop shadow are not drawn; see `crates/sigil-page`. An element of
   `sigil.elements` takes all three.
-- Input is the pointer and keys as a host reports them, and no function is called
-  for a thing the pointer is over: one under `@use_frame` asks what is there, by
-  `page.elements_from_point(x, y)` of the elements and `scene.raycast(x, y)` of the
-  bodies of a scene. Nothing answers it of a `sigil.page.Page` or of a scene that a
+- Nothing says what is under the pointer in a `sigil.page.Page` or in a scene that a
   `World` renders, and what is met on a body is a point of space, not one of the
   drawing the body wears.
 - A press that is let go before the next frame is seen by no function under
@@ -7232,13 +7999,12 @@ with what is published on the machine now.
   It was meant to be seen in one frame, as `pointer.just_pressed` has it in a
   class. A test should assert that after `page.pointer(5, 5, True)`,
   `page.pointer(5, 5, False)` and `page.advance()` one frame function was told of a
-  press. Until then a sketch that is to miss none is a class. The keys are alike.
-- A drawing that asks a thing where it is, `dot.bounds` or `dot.shape`, is not run
-  again as that moves, and nothing is said: it follows signals alone. It was
-  meant to follow what it measured, or to refuse. A test should assert that a
-  `canvas` that notes `dot.bounds[2]` notes another as the signal that `dot.width`
-  follows is written. Until then ask in a function under `@use_frame`, and hand it
-  on by a signal.
+  press. Until then a function given by `on_pointer_down` misses none. The keys are alike,
+  by `on_key_down`.
+- A function given for a `background` or a `border_shape` that asks another thing
+  where it is, `dot.bounds`, is not run again as that moves, and nothing is said.
+  It was meant to be warned of, as a `canvas` that asks is. A test should assert
+  that such a function warns once with what to write.
 - A session that a function under `@use_frame` ends, by `session.finish()`, has its
   cleanups run and then raises an `AttributeError` from the package. It was meant
   to end with that frame. A test should assert that `session.frame()` answers or

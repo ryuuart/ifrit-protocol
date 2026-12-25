@@ -13,6 +13,7 @@ EDIT THESE FIRST
 """
 
 from math import cos, hypot, pi, sin, tau
+from operator import eq
 
 from sigil import Frame, Gradient, Graphics, sketch, use_frame
 from sigil.elements import box, canvas, grid, row, rule, span, text
@@ -56,9 +57,10 @@ def wander(seconds: float) -> tuple[float, float]:
 
 @sketch(size=(1440, 892), capture_at=16.5)
 def under():
-    met = signal([])                                                # all that is under the point, the nearest first
+    met = signal([], equals=eq)                                     # all that is under the point, the nearest first
     nearest = computed(lambda: met()[0] if met() else None)
-    point, ring, stem = signal((0.0, 0.0)), signal([]), signal([])  # where the point is in the picture, and what is drawn there
+    point = signal((0.0, 0.0))                                      # where the point is in the picture, and what is drawn there
+    ring, stem = signal([], equals=eq), signal([], equals=eq)       # a list that is equal is no change, and is not drawn again
     past = signal([])                                               # the time and the distance, for eight seconds
 
     stand = bodies(nearest)

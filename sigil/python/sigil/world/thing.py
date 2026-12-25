@@ -19,27 +19,29 @@ import numbers
 import operator
 import sys
 import warnings
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import fields
 from difflib import get_close_matches
 from functools import partial
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Protocol, Self, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Never, Protocol, Self, TypeAlias, TypeVar
 
 from sigil import _native
 from sigil._checked import Vector, _vector
 from sigil._length import number
+from sigil._reports import Raised, Site, about, blame_made, unfollowed
 from sigil.color import Color
 from sigil.elements import Element, following, handlers
 from sigil.elements.clean import same
 from sigil.signals import Readable
 from sigil.signals import owner as owners
+from sigil.signals import values as reading
 from .values import Read
 
 if TYPE_CHECKING:
     from sigil.elements._declared import Attribute
 
 __all__ = ["Amount", "Box3", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
-           "is_following", "made", "point", "words"]
+           "is_following", "made", "point", "seen", "unhidden", "words"]
 
 Made = TypeVar("Made")
 
@@ -57,8 +59,6 @@ else:
     Numbers = Size = Shade = Switch = Any
 
 _AXES = ("x", "y", "z")
-# Where functions run that are called once a thing may stand, and that may just have written what brings it.
-_RUNS_LATER = (owners.FRAME, handlers.HANDLER)
 
 
 def is_following(value: object) -> bool:
@@ -183,6 +183,8 @@ class Stands(Shows, Protocol):
 
     def asked(self, whole: bool) -> tuple[_native.KeptScene, int]: ...
 
+    def component(self) -> owners.Owner | None: ...
+
 
 class Awaits(Protocol):
     """What is to hold a thing once that has left its place, and is to be told then."""
@@ -214,8 +216,9 @@ class SceneThing:
     computed assigned is followed from then on, and a plain value assigned
     over one ends that and says so once.
 
-    A thing stands in one place: a scene, or a group that does. It goes with
-    the component whose body made it.
+    A thing stands in one place at a time: a scene, or a group that does,
+    and another once the component that gave it to the first has ended. It
+    goes with the component whose body made it.
     """
 
     #: How each word it takes is read, by its name.
@@ -224,6 +227,8 @@ class SceneThing:
     _unsaid: ClassVar[Mapping[str, Any]] = {}
     #: The words that are three numbers.
     _triples: ClassVar[frozenset[str]] = frozenset()
+    #: The words that are refused together, as an angle within another is, which no assignment of one can tell of.
+    _together: ClassVar[frozenset[str]] = frozenset()
     #: The words that are not assigned, each with what to write in place of that.
     _fixed: ClassVar[Mapping[str, str]] = {}
     #: Where it goes, for a refusal of it elsewhere.
@@ -243,16 +248,20 @@ class SceneThing:
     _left: bool = False
     #: What was refused it because it has a place already, each of which is told once it has left that.
     _awaited: tuple[Awaits, ...] = ()
-    #: Whether the body gave it to something to hold.
-    _held: bool
+    #: The components whose bodies gave it to something to hold.
+    _holders: owners.Holders
     #: What it holds itself, which only a group does.
     _holds: tuple[Any, ...] = ()
+    #: Where it was made, and where each word was assigned whose value could not be told right or wrong there, and each handler.
+    _site: Site = ()
+    _assigned: dict[str, Site] | None = None
     #: Each handler it was given, by its word, which only what is met by the pointer is.
     _hears: dict[str, Any] | None = None
 
     def __init__(self, **given: Any) -> None:
         own = self.__dict__
-        own["_given"], own["_shown"], own["_held"] = dict(self._unsaid), (), False
+        own["_site"] = owners.nearest()
+        own["_given"], own["_shown"], own["_holders"] = dict(self._unsaid), (), ()
         for name, value in given.items():
             self._given[name] = self._taken(name, value)
 
@@ -317,7 +326,9 @@ class SceneThing:
         if name in self._fixed:
             raise AttributeError(f"'{name}' of {self!r} is given where it is called, and is not assigned afterwards"
                                  + self._fixed[name])
-        self._note(name, self._taken(name, value))
+        taken = self._taken(name, value)
+        self._lead(name, taken)
+        self._note(name, taken)
 
     def _assign_part(self, name: str, axis: int, value: Any) -> None:
         """Has one of three numbers be another and leaves the other two as they are written."""
@@ -325,6 +336,7 @@ class SceneThing:
         self._may_change(said)
         if value.__class__ not in following.FOLLOWED:
             value = number(said, value)
+        self._lead(name, value)
         whole = self._three(name)
         if whole.__class__ is not tuple:
             self._ends(name)
@@ -332,6 +344,17 @@ class SceneThing:
         elif is_following(whole[axis]) and not is_following(value):
             self._ends(said)
         self._put(name, (*whole[:axis], value, *whole[axis + 1:]))
+
+    def _lead(self, name: str, value: Any) -> None:
+        """Notes the line that assigns what may turn out wrong later: what is followed, and what has to go with another word."""
+        assigned = self._assigned
+        if name in self._together or is_following(value):
+            # The one assigned last comes last.
+            self._assigned = {**{word: site for word, site in (assigned or {}).items() if word != name}, name: owners.nearest()}
+        elif assigned and name in assigned:
+            # A part of three may follow a signal still.
+            if name not in self._triples:
+                del assigned[name]
 
     def _taken(self, name: str, value: Any) -> Any:
         """A value as it is held, refused where it was written if it cannot be one of the word."""
@@ -347,7 +370,10 @@ class SceneThing:
                 return tuple(part if part.__class__ in following.FOLLOWED else number(f"{name}.{axis}", part)
                              for axis, part in zip(_AXES, value))
             return tuple(value)
-        return self._reads[name](name, value)
+        try:
+            return self._reads[name](name, value)
+        except (TypeError, ValueError) as problem:
+            raise unfollowed(problem, value)
 
     def _note(self, name: str, value: Any) -> None:
         """Holds what was written for a word, and says so where that ends what was followed."""
@@ -376,7 +402,7 @@ class SceneThing:
 
     def _present(self, values: Mapping[str, Any]) -> Any:
         """The value it is with ``values`` for its words, or a refusal of those that do not go together."""
-        return self._value(**values)
+        return self._value(**{name: value for name, value in values.items() if name != "visible"})
 
     def _words_now(self) -> dict[str, Any]:
         """What each of its words comes to at this moment."""
@@ -390,9 +416,13 @@ class SceneThing:
         """What it is with ``values`` for its words, as text."""
         return self._present(values).describe()
 
+    def _said(self, values: Mapping[str, Any]) -> str:
+        """That text, which says so of a thing that is hidden."""
+        return ("" if values.get("visible", True) else "hidden ") + self._described(values)
+
     def describe(self) -> str:
         """What it is at this moment as text, for reading and for comparing."""
-        return self._described(self._words_now())
+        return self._said(self._words_now())
 
     def _standing(self, name: str, whole: bool = False) -> tuple[_native.KeptScene, int]:
         """The scene it stands in as the engine keeps it, with all that was written until now, and what it is there.
@@ -401,7 +431,8 @@ class SceneThing:
         stands nowhere, or where something written was that says where it is
         or, with ``whole``, how large.
         """
-        if self._place is None and owners._place in _RUNS_LATER:
+        reading._warn_of_passing(partial(reading._asked_once, name, self))
+        if self._place is None and owners._place is not None and owners._place.later:
             # A signal written in this function may be what brings it.
             for shows in [*owners._owner.work.shows][:1]:
                 shows.find()
@@ -414,14 +445,29 @@ class SceneThing:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene any more: its component has ended, or "
                              "a condition or a list has let go of it. Ask while it is there, in the component that made it")
         raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene: it does once the body has returned "
-                         "what holds it, and while no condition leaves it out, so ask in a function under @use_frame")
+                         "what holds it, and while no condition leaves it out, so ask in a function under @use_frame, or once "
+                         "in one given to on_mount")
+
+    def _component(self) -> owners.Owner | None:
+        """The component it stands in, or ``None`` while it stands nowhere."""
+        return None if self._place is None else self._place.component()
 
     def _held_by(self, holder: str) -> None:
-        """Notes that a body gave it to what holds it, which one thing alone does."""
-        if self._held:
+        """Notes that a body gave it to what holds it, which one thing alone does at a time."""
+        holders = owners.held_by_one_more(self._holders)
+        if holders is None:
             raise ValueError(f"{self!r} is given to {holder}, and stands in another already: a thing stands in one "
                              "place, so call its component again for another")
-        self._held = True
+        self._holders = holders
+
+    def _blamed(self, error: Raised) -> Raised:
+        """An error of the thing, with the line of the sketch that it is of."""
+        return blame_made(error, self._site, self._assigned)
+
+    def _at_odds(self, error: Raised, changed: Collection[str]) -> Raised:
+        """An error of words that do not go together, with the line of the last one that was assigned, of those that ``changed``."""
+        words = [word for word in self._together if word in changed] or [*self._together]
+        return self._blamed(about(error, *[word for word in reversed(self._assigned or {}) if word in words], *words))
 
     def _noted(self) -> tuple[partial[None], tuple[Any, ...]]:
         """What gives back all that is written of it now, and what is written there and held in it."""
@@ -459,12 +505,30 @@ def words(value: type) -> dict[str, Any]:
     return {field.name: field.default for field in fields(value)}
 
 
+def seen(name: str, visible: Any) -> bool:
+    """Whether a thing is there to see. Text is refused: CSS hides an element by that, and here any would show the thing."""
+    if isinstance(visible, str):
+        raise TypeError(f"'{name}' of a thing in a scene takes True or False, or a signal or a computed of that, not {visible!r}")
+    return bool(visible)
+
+
+def unhidden(called: str) -> Never:
+    """Refuses to hide a value, which stands nowhere to be shown again."""
+    raise TypeError(f"'visible' is given to {called}(...) in a sketch that is a class or in none, whose scene is described "
+                    "anew in every frame: leave the thing out of a frame that does not show it, or write the sketch as a "
+                    "function under @sketch")
+
+
 def made(called: str, value: Callable[..., Made], thing: Callable[..., Made], **given: Any) -> Made:
     """What a call answers: the ``thing`` in the body of a component, and the ``value`` in a sketch that is a class."""
     place = owners._place
     if place is not None:
         place.making(called)
-    return (thing if place is owners.BODY else value)(**given)
+    if place is owners.BODY:
+        return thing(**given)
+    if given.pop("visible", True) is not True:
+        unhidden(called)
+    return value(**given)
 
 
 def gathered(things: Iterable[Any], holder: str, read: bool = False) -> tuple[Any, ...]:

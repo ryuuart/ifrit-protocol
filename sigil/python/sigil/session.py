@@ -29,11 +29,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sigil.signals import owner as owners
+from sigil.signals.rows import Failure, joined, newly
 from . import _files, _native
 from . import compositor as composition
 from ._delivering import Delivery
 from ._device import device, forget, has_device
 from ._handing import Handing
+from ._reports import begins, beside, blame, is_told_by, told, warn
 from .clock import Clock
 from .component import Component
 from .compositor import is_maker
@@ -279,7 +281,7 @@ class ComposedFrame:
         """
         pixel_ratio = self.pixel_ratio if pixel_ratio is None else pixel_ratio
         if target not in ("auto", "cpu", "device", "live"):
-            raise ValueError(f"'{target}' is not a render target: use auto, cpu, device or live")
+            raise ValueError(f"{target!r} is not a render target: use auto, cpu, device or live")
         if target == "cpu" and self.needs_device:
             raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing, "
                              "a texture on the device or a world in it, which only a graphics device draws: "
@@ -337,6 +339,8 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        # What kept rows of a function out in the last frame, as was warned of.
+        self._failed: list[Failure] = []
         # The pixels a unit its last frame was drawn at, live on the
         # graphics device; ``None`` when it was drawn otherwise.
         self._live: float | None = None
@@ -405,10 +409,13 @@ class Session:
         self._set_up = returned if isinstance(returned, Element) else None
         if self._set_up is not None:
             self.context.tree.render(self._set_up)
+            if self.sketch._is_function:
+                instance.stood()
         elif returned is not None:
-            raise TypeError(f"{type(instance).__name__}.setup() returns nothing, or a description of what the sketch "
-                            f"shows, one element such as box(...), not {returned!r}: a maker is held on the sketch "
-                            f"and returned from draw()")
+            problem = TypeError(f"{type(instance).__name__}.setup() returns nothing, or a description of what the sketch "
+                                f"shows, one element such as box(...), not {returned!r}: a maker is held on the sketch "
+                                f"and returned from draw()")
+            raise blame(problem, "it is written here", begins(getattr(instance, "setup", None)))
 
     def finish(self) -> None:
         """Runs ``finish`` and lets the instance go."""
@@ -437,6 +444,7 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        self._failed = []
         self._live = None
         self._running = False
         # A sketch whose tree calls back into it is in a cycle with its context, which only the collector undoes,
@@ -478,6 +486,9 @@ class Session:
         ``pixel_ratio`` is the pixels a unit the frame is to be drawn at, the
         sketch's own when left out: it draws at any, and what in it is
         made of pixels lands on whole ones at that.
+
+        A row of a list whose component raises is left out of the frame, and
+        is warned of once, at the line that raised.
         """
         return self._frame(time, self._live, pixel_ratio, waits=self._waits())
 
@@ -521,16 +532,40 @@ class Session:
         return self._exact or self._live is None and not self._running
 
     def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None, waits: bool) -> ComposedFrame:
-        self._turn(time)
-        composed = self._compose(live, pixel_ratio, waits)
-        self._settle()
+        try:
+            self._turn(time)
+            composed = self._compose(live, pixel_ratio, waits)
+            self._settle()
+        except Exception as problem:
+            # What is raised tells of what keeps a list from being shown, which then is not warned of too.
+            self._failed = self._failures()
+            raise beside(problem, self._raised(problem))
+        self._warn_of_failures()
         self._tell()
         return composed
 
-    def _tell(self) -> None:
-        """Raises what handlers raised in this frame, which went on all the same."""
-        if (events := self._events()) is not None:
-            events.tell()
+    def _failures(self) -> list[Failure]:
+        """What keeps rows out of the lists of a function: a component that raised, or a list that was refused."""
+        return self.instance.failures() if self.instance is not None and self.sketch._is_function else []
+
+    def _warn_of_failures(self) -> None:
+        """Warns of what has come to keep rows out, at the line that the first of it was raised at."""
+        before, self._failed = self._failed, self._failures()
+        added = newly(self._failed, {each.said for each in before})
+        if added:
+            warn(f"making a row failed:\n{told(joined([each.error for each in added]))}\n"
+                 "The sketch goes on with the rows it has.", added[0].site)
+
+    def _raised(self, known: BaseException | None = None) -> list[Exception]:
+        """What handlers raised since this was last asked, but for what is told by ``known``, by which the frame itself failed."""
+        problems = [] if (events := self._events()) is None else events.raised()
+        return problems if known is None else [each for each in problems if not is_told_by(each, known)]
+
+    def _tell(self, known: BaseException | None = None) -> None:
+        """Raises what handlers raised in this frame, which went on all the same, or failed by what is ``known``."""
+        problems = self._raised(known)
+        if problems:
+            raise beside(problems[0], problems[1:])
 
     def _settle(self) -> None:
         """Ends what has left the picture, now that this is as it is."""
@@ -574,9 +609,10 @@ class Session:
         elif isinstance(product, composition.Layer):
             product = composition.stack(product)
         elif not (isinstance(product, composition.Node) or is_maker(product)):
-            raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
-                            "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Video, a Guest, or a "
-                            f"composition such as stack(...) or layer(...) of them, not {product!r}")
+            problem = TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
+                                "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Video, a Guest, or a "
+                                f"composition such as stack(...) or layer(...) of them, not {product!r}")
+            raise blame(problem, "it is written here", begins(getattr(self.instance, "draw", None)))
         if self._set_up is not None:
             described = context._described()
             if described is not None and all(held is not self._set_up for held in described.root.element.children):
@@ -703,3 +739,4 @@ class Session:
         if (events := self._events()) is not None:
             with self._at_work(), _files.Within(self.sketch.path):
                 events.leave()
+            self._tell()

@@ -286,6 +286,41 @@ fn a_suns_shadows_follow_the_scene_as_it_grows_and_shrinks() {
 }
 
 #[test]
+fn a_long_board_out_of_the_frame_shades_what_its_near_end_is_over_whatever_lights_it() {
+    let Some(opened) = Opened::new() else { return };
+    let (color, position) = (Color::WHITE, [0.0, 0.0, 12.0]);
+    let intensity = 0.5 * WHITE * PI * 4.0 * PI * 144.0;
+    let shadows = Some(Shadows::default());
+    let lights = [
+        Light::Directional { direction: [0.0, 0.0, -1.0], color, illuminance: 0.5 * WHITE * PI, angular_size: 0.0, shadows },
+        Light::Point { position, color, intensity, range: None, radius: 0.0, shadows },
+        Light::Spot {
+            position,
+            target: [0.0; 3],
+            color,
+            intensity,
+            range: None,
+            inner_cone_angle: 0.4,
+            outer_cone_angle: 0.5,
+            radius: 0.0,
+            shadows,
+        },
+    ];
+    for lamp in lights {
+        let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
+        scene.lights.push(lamp.clone());
+        let mut world = opened.world(SIZE, SIZE).unwrap();
+        let mut shown = |scene: &Scene| light(pixel(&world.render(scene).unwrap(), 32, 32))[0];
+        let open = shown(&scene);
+        // It is behind the camera, and its middle far off to the side.
+        let board = object("board", Mesh::Box { size: [40.0, 4.0, 0.1], radius: 0.0 }, Material::default());
+        scene.objects.push(Object { translation: [19.0, 0.0, 8.0], ..board });
+        let shaded = shown(&scene);
+        assert!(open > 0.45 && shaded < 0.01, "{lamp:?} shows {open} and {shaded} under the board");
+    }
+}
+
+#[test]
 fn a_spots_light_is_whole_in_its_inner_cone_and_gone_outside_its_outer_one() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");

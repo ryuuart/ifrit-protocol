@@ -26,7 +26,8 @@ from sigil.signals import Computed, Signal, Watcher
 from .following import FOLLOWED
 from .placed import Placed
 
-__all__ = ["Stretch", "alike", "flat", "is_row", "leaving", "paired", "row_key", "stretches", "without", "woven"]
+__all__ = ["Stretch", "alike", "flat", "is_kept_row", "is_row", "leaving", "paired", "row_key", "row_round",
+           "stretches", "without", "woven"]
 
 _numbers = count()
 
@@ -200,7 +201,7 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
     with the row of the same key, and any other with any other. A stretch
     that is leaving is only ever its own source's again, but for a row,
     which is known by its key, and all that a row holds which was leaving
-    and is ``returning``.
+    and is ``returning``. Of equal rows one that is not leaving is taken first.
     """
     mounted = [each for each in old if each.__class__ is Stretch]
     described = [place for place, each in enumerate(new) if each.__class__ in FOLLOWED]
@@ -216,7 +217,7 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
     if any(was[place] is None for place in described):
         claimed = {each for each in was if each is not None}
         others: dict = {}
-        for stretch in reversed(mounted):
+        for stretch in sorted(reversed(mounted), key=lambda stretch: not stretch._leaving):
             if stretch not in claimed and (returning or not stretch._leaving or is_row(stretch.source)):
                 others.setdefault(_alike(stretch.source), []).append(stretch)
         for place in described:
@@ -234,6 +235,21 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
 def is_row(source: Signal | Computed) -> bool:
     """Whether a live child is what a component of an ``each`` or a ``when`` answered."""
     return source._made is not None and source._made.row is not None
+
+
+def is_kept_row(source: Signal | Computed) -> bool:
+    """Whether a live child is a row whose component was run once, so that it can be left out by itself."""
+    return source._made is not None and source._made.number is not None
+
+
+def row_round(held: Sequence, wanted: Placed | Stretch) -> Computed | None:
+    """The innermost row whose component was run once that has an element or a stretch in it, of those a list holds."""
+    for each in stretches(held):
+        if wanted in each.held:
+            if is_kept_row(each.source):
+                return each.source
+            return row_round(held, each)
+    return None
 
 
 def row_key(source: Signal | Computed, items: tuple):

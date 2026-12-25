@@ -3,15 +3,89 @@
 use std::borrow::Cow;
 
 use bevy::asset::RenderAssetUsages;
-use bevy::math::Affine3A;
+use bevy::math::{Affine3A, DVec3};
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 
-use crate::scene;
+use crate::refusals::check_mesh;
+use crate::{Error, scene};
 
 mod rounded;
 
 use rounded::rounded;
+
+impl scene::Mesh {
+    /// Triangles given point by point, as [`Mesh::Triangles`](scene::Mesh::Triangles)
+    /// has them. Without `normals` a point faces the way the triangles round
+    /// it do, each counting for as much as it is large, and one that is in no
+    /// triangle, or in some that face against each other, faces +z. Points are
+    /// drawn in numbers of half the length they are given in, and which way they
+    /// face is found from them as given, so that it is the same however far from
+    /// the origin they are.
+    ///
+    /// # Errors
+    ///
+    /// Where the lists are not as long as each other, or the indices are not
+    /// whole triangles over them.
+    pub fn triangles(
+        positions: Vec<[f64; 3]>,
+        normals: Option<Vec<[f32; 3]>>,
+        uvs: Vec<[f32; 2]>,
+        indices: Vec<u32>,
+    ) -> Result<Self, Error> {
+        let faces = normals.is_none();
+        let normals = normals.unwrap_or_else(|| vec![[0.0; 3]; positions.len()]);
+        let drawn = positions.iter().map(|point| point.map(|part| part as f32));
+        let mut mesh = Self::Triangles {
+            positions: drawn.collect(),
+            normals: normals.into(),
+            uvs: uvs.into(),
+            indices: indices.into(),
+        };
+        check_mesh(&mesh, "a body")?;
+        if let Self::Triangles { positions: drawn, normals, indices, .. } = &mut mesh
+            && faces
+        {
+            *normals = facing(&positions, drawn, indices).into();
+        }
+        Ok(mesh)
+    }
+}
+
+/// The way each point faces by the triangles it is in, which are whole.
+///
+/// The renderer adds up what each triangle says for the points it is in, and
+/// leaves one nothing says anything of with no way at all. What a triangle says
+/// is worked out here: the renderer's own `compute_area_weighted_normals` takes
+/// its sides from points of seven digits, which far from where they are counted
+/// from have few left for how they differ, and loses one that is tiny.
+fn facing(positions: &[[f64; 3]], drawn: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
+    let sides = |[corner, second, third]: [usize; 3]| {
+        let [corner, second, third] = [corner, second, third].map(|index| DVec3::from(positions[index]));
+        [second - corner, third - corner]
+    };
+    let whole = indices.as_chunks::<3>().0;
+    let longest = whole.iter().flat_map(|triangle| sides(triangle.map(|index| index as usize)));
+    let longest = longest.map(|side| side.abs().max_element()).fold(f64::MIN_POSITIVE, f64::max);
+    let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, drawn.to_vec())
+        .with_inserted_indices(Indices::U32(indices.to_vec()));
+    mesh.compute_custom_smooth_normals(|triangle, _, normals| {
+        let [along, up] = sides(triangle).map(|side| side / longest);
+        // As long as the triangle is large, so that the larger count for more.
+        let says = along.cross(up).as_vec3();
+        for index in triangle {
+            normals[index] += says;
+        }
+    });
+    let Some(VertexAttributeValues::Float32x3(mut normals)) = mesh.remove_attribute(Mesh::ATTRIBUTE_NORMAL) else {
+        unreachable!("a mesh is given three numbers a point")
+    };
+    for normal in normals.iter_mut().filter(|normal| **normal == [0.0; 3]) {
+        *normal = [0.0, 0.0, 1.0];
+    }
+    normals
+}
 
 /// What the edges of a box can be rounded to of what is asked for.
 fn rounding(size: [f32; 3], radius: f32) -> f32 {

@@ -40,9 +40,11 @@ impl World {
     /// Says whether a light casts soft shadows, which the shader of every
     /// surface has a part for that costs one without them something as well.
     ///
-    /// workaround: the renderer tells the pipelines of a view apart by what it
-    /// knows of a view and has no room for more. How shadows are filtered is
-    /// one of those, and of its ways the one that goes by the frames before is
+    /// workaround: the renderer tells the pipelines of a view apart by its
+    /// `MeshPipelineKey`, which has no name for anything of a caller's. The key
+    /// a material adds is the material's, and every one would be written anew
+    /// when a scene's first soft shadow comes. How shadows are filtered is in
+    /// the view's, and of its ways the one that goes by the frames before is
     /// of no use here, so it stands for that part (`finish.rs`).
     pub(super) fn soften(&mut self, soft: bool) {
         let filter = if soft { ShadowFilteringMethod::Temporal } else { ShadowFilteringMethod::Gaussian };
@@ -80,7 +82,7 @@ impl World {
             };
             entity.insert((tonemapping, exposure));
             entity.get_mut::<Camera>().expect("the camera entity has a camera").clear_color =
-                ClearColorConfig::Custom(color(setting.background));
+                ClearColorConfig::Custom(cleared(setting));
             // A bloom spreads light that is brighter than white, so the frame
             // keeps such light until the bloom is over, and the tone curve is
             // drawn over all of it. With no bloom each surface is brought into
@@ -106,6 +108,14 @@ impl World {
 
         self.setting = Some(setting.clone());
     }
+}
+
+/// What a frame is filled with before anything is drawn: the background as the
+/// frame holds it, multiplied by its coverage.
+fn cleared(setting: &Setting) -> Color {
+    let sigil_core::Color { r, g, b, a } = setting.background;
+    let held = if setting.bloom.is_some() { color(setting.background).to_linear() } else { LinearRgba::new(r, g, b, a) };
+    Color::LinearRgba(LinearRgba { alpha: a, ..held * a })
 }
 
 pub(super) fn color(color: sigil_core::Color) -> Color {

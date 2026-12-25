@@ -112,9 +112,11 @@ class PointerEvent(_Event):
     def set_pointer_capture(self) -> None:
         """Has the thing whose handler this is keep the pointer until no button is held.
 
-        While it does, it alone hears what the pointer does, wherever on the
-        page or off it that is. It is for a drag, and is asked for while a
-        button is held, as in the handler of ``on_pointer_down``.
+        While it does, what the pointer does goes to it, wherever on the page
+        or off it that is, then to each thing that holds it, outward until a
+        handler ends it, and to nothing else. It is for a drag, and is asked
+        for while a button is held, as in the handler of
+        ``on_pointer_down``.
         """
         self._sent.keep(self.current_target)
 

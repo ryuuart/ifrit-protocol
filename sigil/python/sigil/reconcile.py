@@ -42,11 +42,15 @@ def pair(old: Sequence[Mounted], new: Sequence[Described],
         # rule pairs them in place: that is checked first, as it is what a
         # tree described again mostly meets. Every child in ``old`` was
         # hashed when it was matched, so this hashes nothing.
-        for mounted, described in zip(old, new):
-            if described_as(described) != mounted_as(mounted):
-                break
-        else:
-            return list(old), []
+        try:
+            for mounted, described in zip(old, new):
+                if described_as(described) != mounted_as(mounted):
+                    break
+            else:
+                return list(old), []
+        except Exception:
+            # A key that is compared with none but its kind. A dict, which asks only those of one hash, tells below.
+            pass
     waiting: dict[tuple[bool, Hashable], list[Mounted]] = {}
     for mounted in old:
         waiting.setdefault(mounted_as(mounted), []).append(mounted)

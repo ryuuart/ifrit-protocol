@@ -130,7 +130,7 @@ def tile(drawing: Drawing, *,
     area=(width, height))``.
     """
     if image_rendering not in ("auto", "pixelated"):
-        raise ValueError(f"'{image_rendering}' is not an image_rendering: use auto or pixelated")
+        raise ValueError(f"{image_rendering!r} is not an image_rendering: use auto or pixelated")
     if image_rendering != "auto" and not isinstance(drawing, Image):
         raise TypeError("a tile takes an image_rendering for an image: a drawing is made as fine as it is shown")
     ways = _WAYS.get(repeat) if isinstance(repeat, str) else tuple(_AXIS_WAYS.get(way) for way in repeat)

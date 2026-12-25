@@ -1,5 +1,11 @@
 //! The pass that works out what a matte surface scatters of all that is
 //! round it.
+//!
+//! The renderer's own, in `environment_filter.wesl`, looks along 1024 directions
+//! for each way a surface can face. It takes them by chance, others for each,
+//! and at the sharpest level of what surrounds the scene, so a small bright
+//! part of that is found by a few more of them here than there, and a body has
+//! blotches. Weighing everything on a small level once has none.
 
 use super::{COLOUR, FACES, level, pass, pipeline};
 

@@ -382,7 +382,7 @@ def hatch(region: Path, spacing: float | Sequence[float] = 8.0, *, angle: float 
     the spacing, by the chance of ``seed``.
     """
     if fill_rule not in ("nonzero", "evenodd"):
-        raise ValueError(f"'{fill_rule}' is not a fill rule: use nonzero or evenodd")
+        raise ValueError(f"{fill_rule!r} is not a fill rule: use nonzero or evenodd")
     return hatch_path(region, _run("spacing", spacing), read_angle("angle", angle), number("jitter", jitter),
                       _chance(seed), fill_rule == "evenodd")
 

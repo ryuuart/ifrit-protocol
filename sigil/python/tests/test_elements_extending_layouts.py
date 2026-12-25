@@ -10,6 +10,8 @@ import pytest
 from sigil import Path
 from sigil.elements import PAINT, BoxLayout, Element, Kind, Layout, Place, Tree, box, canvas, rule, text
 
+from conftest import boxed
+
 
 class Placing(Layout):
     """Gives the root the surface and every child of it what ``places`` says for its key, answering ``answers``."""
@@ -36,7 +38,7 @@ def test_an_arrange_that_answers_what_is_no_placed_element_is_refused_naming_the
     tree = Tree(60, 60, layout=layout)
     tree.render(described)
     for question in range(2):
-        with pytest.raises(TypeError, match="^Placing.arrange answers the placed elements .* is not a placed element$"):
+        with pytest.raises(TypeError, match="^Placing.arrange answers the placed elements .* is not a placed element\n"):
             tree.bounds("a")
     # Mended, it is asked again, and what it had already placed need not be among what it answers.
     layout.answers = lambda root: []
@@ -293,7 +295,7 @@ def test_an_element_leaves_out_of_the_flow_under_a_layout_that_has_a_position_an
     tree.render(described("ac"))
     for time in (0, 0.5):
         tree.update(time)
-        assert leaving.leaving and leaving.bounds == (40, 0, 40, 10) and leaving.own.get("opacity", 1) == 1 - time
+        assert leaving.leaving and boxed(leaving) == (40, 0, 40, 10) and leaving.own.get("opacity", 1) == 1 - time
         assert [tree.bounds(key)[0] for key in "ac"] == [0, 40] and len(tree) == 4
     tree.update(1)
     assert len(tree) == 3 and leaving.parent is None
@@ -357,7 +359,7 @@ def test_a_field_the_settings_work_out_for_themselves_is_no_setting_and_follows_
                  box(key="c", layout=Ring.Settings(turn=3.0), turn=5.0), box(key="d", layout=Ring.Settings(), classes="x")])
     assert [tree.find(key).settings.twice for key in "abcd"] == [6, 6, 10, 8]
     assert Ring.settings().keys() == {"turn"}
-    with pytest.raises(TypeError, match="'twice' is not something a box declares under Ring. Ring takes turn;"):
+    with pytest.raises(TypeError, match="'twice' is not something a box declares: each declaration has"):
         tree.render(box(twice=3.0))
 
 
@@ -509,10 +511,10 @@ def test_a_layout_reads_an_elements_settings_again_only_where_one_of_them_is_ano
     asked.clear()
     placed.set(background="#ff0000")
     placed.set(across=5, opacity=0.5)
-    assert (asked, placed.bounds) == ([], (5, 0, 10, 10))
+    assert (asked, boxed(placed)) == ([], (5, 0, 10, 10))
     placed.set(across=20)
-    assert (asked, placed.bounds) == (["box"], (20, 0, 10, 10))
+    assert (asked, boxed(placed)) == (["box"], (20, 0, 10, 10))
     placed.set(across=Following(30))
-    assert placed.bounds == (30, 0, 10, 10)
+    assert boxed(placed) == (30, 0, 10, 10)
     placed.set(across=Following(40))
-    assert placed.bounds == (40, 0, 10, 10)
+    assert boxed(placed) == (40, 0, 10, 10)

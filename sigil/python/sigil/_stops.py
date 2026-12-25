@@ -47,7 +47,7 @@ def _place(value, turning: bool = False) -> float:
                 pass
             else:
                 return lengths.ranged("a stop", share, "a place", value) / 100.0
-        raise ValueError(f"'{value}' is not where a stop stands: write a number, 0 to 1 across the gradient, or text "
+        raise ValueError(f"{value!r} is not where a stop stands: write a number, 0 to 1 across the gradient, or text "
                          f"such as '20%' or {"'90deg'" if turning else "'12px'"}")
     return lengths.number("a stop", value, "a place: a number, 0 to 1 across the gradient, or a percentage")
 

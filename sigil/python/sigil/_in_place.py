@@ -24,6 +24,7 @@ from enum import Enum
 from functools import lru_cache, partial
 from typing import Any
 
+from sigil._reports import renewed
 from sigil.signals import Computed
 from sigil.signals.owner import Owner, Site
 from . import reload
@@ -337,6 +338,9 @@ class _Taking:
             # What a body ran does what it did, so an instruction is where it was.
             return tuple([(codes.get(code, code), offset) for code, offset in site])
 
+        # What a thing notes of the line that made it is looked for on the line that has it now.
+        renewed(codes)
+        undo.append(partial(renewed, {now: before for before, now in codes.items()}))
         for owner in owners:
             undo.append(partial(setattr, owner, "given", owner.given))
             owner.given = [each._replace(site=led(each.site)) for each in owner.given]

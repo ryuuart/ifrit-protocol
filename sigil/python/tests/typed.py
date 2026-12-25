@@ -16,14 +16,15 @@ from math import sin
 from typing import Any, Unpack, assert_type
 
 import sigil
-from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame, use_time
+from sigil import Context, Frame, Graphics, Path, effect, on_cleanup, on_mount, sketch, use_bounds, use_frame, use_time
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
+from sigil.elements.computed_style import ComputedStyle
 from sigil.elements.keywords import PieceKeywords
 from sigil.events import PointerEvent, WheelEvent
-from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
+from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, error_boundary, signal, untrack, when
 from sigil.testing import Mounted, mount
-from sigil.text import TabStop
+from sigil.text import TabStop, TextLayout
 from sigil.world import (
     Body, Box3, Group, Intersection, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances,
     material, point_light, scene, sphere,
@@ -119,6 +120,34 @@ def page() -> Element:
 
     time.set(0.0)  # pyright: ignore[reportAttributeAccessIssue]
     on_cleanup(3)  # pyright: ignore[reportArgumentType]
+
+    @effect(time)
+    def act(now: float, before: float | None) -> Callable[[], None]:
+        return close
+
+    assert_type(act(1.0, None), Callable[[], None])
+    effect(time, lambda now, before: assert_type(now, float) and assert_type(before, float | None), defer=True)
+    effect(time, lambda now: print(now))
+    effect(time, close)
+    effect(time, lambda one, two, three: None)  # pyright: ignore[reportArgumentType]
+    effect(3, print)  # pyright: ignore[reportArgumentType]
+
+    def broken(error: Exception, try_again: Callable[[], object]) -> Element:
+        return box(text(f"{error}"), on_click=try_again)
+
+    assert_type(error_boundary(lambda: box(), broken), Computed[Computed[Any] | None])
+    error_boundary(lambda: box(), lambda error, try_again: box(assert_type(error, Exception).__notes__, on_click=try_again))
+    error_boundary(lambda: box(), lambda error: text(str(error)))
+    error_boundary(lambda: box(), lambda: text("gone"))
+    error_boundary(lambda: box(), lambda one, two, three: None)  # pyright: ignore[reportArgumentType]
+    error_boundary(lambda name: box(), lambda: None)  # pyright: ignore[reportArgumentType]
+    box(error_boundary(lambda: box(), lambda: None))
+
+    @on_mount
+    def fit() -> None:
+        pass
+
+    on_mount(lambda now: None)  # pyright: ignore[reportArgumentType]
     return box(text("Hello", font_size=32), canvas(swing, height=120), rotate=time)
 
 
@@ -129,6 +158,10 @@ assert_type(page(), Element)
 def moving() -> Element:
     level = signal(0.5)
     dot = box(width=10)
+    at = use_bounds(dot)
+    assert_type(at, Readable[Rectangle])
+    assert_type(at().width, float)
+    dot.height = computed(lambda: at().width / 2)
 
     @use_frame
     def follow(frame: Frame) -> None:
@@ -140,10 +173,23 @@ def moving() -> Element:
         dot.translate_x = 5 * frame.time
         dot.width = level
         dot.repaint()
-        assert_type(dot.bounds, tuple[float, float, float, float])
+        assert_type(dot.bounds, Rectangle)
         assert_type(dot.shape, Path)
         assert_type(dot.place.width, float)
         assert_type(dot.place.inner, Rectangle)
+        assert_type(dot.text, TextLayout)
+        assert_type(dot.text_rects(0, 1), list[Rectangle])
+        assert_type(dot.measure(120), tuple[float, float])
+        look = dot.computed_style
+        assert_type(look, ComputedStyle)
+        assert_type(look.width, float)
+        assert_type(look.padding_left, float)
+        assert_type(look.opacity, float | Any)
+        assert_type(look.background, Any)
+        red, green, _, _ = look.background
+        dot.border_color = look.background
+        look.width = 5  # pyright: ignore[reportAttributeAccessIssue]
+        look.backgroud  # pyright: ignore[reportAttributeAccessIssue]
         assert_type(dot.parent, Element | None)
         assert_type(dot.to_local(1, 2), tuple[float, float])
         assert_type(dot.to_global(1, 2), tuple[float, float])
@@ -245,6 +291,12 @@ def meter(name: str, level: Readable[float]) -> Element:
     return box(text(name), box(width=computed(lambda: f"{level():.0%}"), height=8))
 
 
+def loud(words: str | Readable[str], times: float | Readable[float] = 1) -> Element:
+    assert_type(access(words), str)
+    assert_type(access(times), float)
+    return text(computed(lambda: access(words).upper()), opacity=times)
+
+
 def listing(names: Readable[Collection[str]]) -> int:
     return len(names())
 
@@ -268,10 +320,30 @@ def louder() -> float:
 
 assert_type(louder, Computed[float])
 
+
+@computed(equals=lambda before, new: abs(before - new) < 0.1)
+def nearly() -> float:
+    return loudness()
+
+
+assert_type(nearly, Computed[float])
+assert_type(signal(0.5, equals=False), Signal[float])
+assert_type(signal(0.5, equals=lambda before, new: before.is_integer() and new > 1), Signal[float])
+assert_type(computed(lambda: [1.5], equals=lambda before, new: len(before) == len(new)), Computed[list[float]])
+assert_type(untrack(lambda: loudness() > 0.8), bool)
+assert_type(untrack(names), list[str])
+signal(0.5, equals=True)  # pyright: ignore[reportArgumentType]
+
 meter("A signal", loudness)
 meter("A computed", louder)
 meter("One of whole numbers", count)
 meter("One of whole numbers", computed(lambda: count() * 2))
+loud("plain")
+loud(signal("live"), count)
+assert_type(access(count), int)
+assert_type(access("plain"), str)
+assert_type(access(None), None)
+loud(3)  # pyright: ignore[reportArgumentType]
 listing(names)
 listing(computed(lambda: ("Red", "Green")))
 raising(loudness)
@@ -292,10 +364,39 @@ def track(name: str) -> Element:
 
 
 assert_type(each(names, track), Computed[list[Computed[Any]]])
+each(names, lambda name, place: text(name.upper(), computed(lambda: place() + 1)))
+each(names, lambda name, place: text(place.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each(names, lambda name, place, more: text(name))  # pyright: ignore[reportArgumentType]
+
+
+def numbered(name: str, place: Readable[int], height: float = 20) -> Element:
+    return text(name, translate_y=computed(lambda: height * place()))
+
+
+def coloured(name: str, place: Readable[int]) -> Element:
+    return text(name, color=["red", "green"][assert_type(place.peek(), int) % 2])
+
+
+each(names, coloured)
+
+
+def scaled(name: str, height: float = 20) -> Element:
+    return text(name, height=height)
+
+
+each(names, numbered)
+each(names, scaled)
+each(names, each)  # pyright: ignore[reportArgumentType]
 assert_type(when(louder, lambda: text("Loud")), Computed[Computed[Any] | None])
 box(each(names, lambda name: text(name.upper())), each({"Red": 1}.items(), lambda item: text(item[0].upper(), item[1] + 1)))
 each(computed(lambda: range(3)), lambda index: box(width=index * 2))
 each(names, lambda name: text(name.tiny()))  # pyright: ignore[reportAttributeAccessIssue]
+each(names, track, fallback=lambda: text("Nothing"))
+each(names, track, fallback=text("Nothing"))  # pyright: ignore[reportArgumentType]
+awaited: Signal[list[str] | None] = signal(None)
+each(awaited, track)
+each(awaited, lambda name: text(name.upper()))
+each(None, track)
 each({"Red": 1}, track)
 each({"Red": 1}.keys(), track)
 each({1: "Red"}.values(), track)
@@ -368,6 +469,12 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     lamp.shadows = True
     lamp.radius = 3  # pyright: ignore[reportAttributeAccessIssue]
     point_light().position.y = 4
+    lamp.visible = louder
+    ball.visible = False
+    group(ball, visible=computed(lambda: angle() > 1)).visible = True
+    ball.visible = "hidden"  # pyright: ignore[reportAttributeAccessIssue]
+    sphere(1, visible="hidden")  # pyright: ignore[reportArgumentType]
+    camera().visible = False  # pyright: ignore[reportAttributeAccessIssue]
     seen = camera((0, 0, angle), fov=angle)
     seen.position.z = angle
     fit_camera(angle).fov = 0.4
@@ -426,7 +533,8 @@ class Slides:
 with mount(Slides) as slides:
     slide = slides.find("one")
     assert_type(slide, Placed)
-    assert_type(slide.bounds, tuple[float, float, float, float])
+    assert_type(slide.origin, tuple[float, float])
+    assert_type(slide.place.width, float)
     slide.translate_x = 30  # pyright: ignore[reportAttributeAccessIssue]
     slide.shape  # pyright: ignore[reportAttributeAccessIssue]
 

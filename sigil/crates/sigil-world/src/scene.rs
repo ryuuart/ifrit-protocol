@@ -101,14 +101,16 @@ pub struct Environment {
 pub struct Shadows {
     /// How many places of a light that has a size are asked whether they are
     /// seen, for each point it lights. More make a wide shadow smoother, and
-    /// cost as much more. In a frame of [`Samples::Sixteen`], where four
-    /// points make a pixel, each has half as many. A light with no size asks for none of them.
+    /// cost more. For a lamp, a spot and a sun it is rounded up to a multiple
+    /// of eight. In a frame of
+    /// [`Samples::Sixteen`], where four points make a pixel, each has half as
+    /// many. A light with no size asks for none of them.
     pub samples: u32,
     /// How far a surface is lifted off itself before it is asked what shades
     /// it, in texels of the light's shadow map. Less lets a shadow begin
     /// nearer to what casts it, and too little has surfaces shade themselves.
     /// `None` is as much as a light of its kind needs: half a texel for one
-    /// that has a size, whose map is held against the surface's own plane, and
+    /// that has a size, whose map is held against a surface as it leans, and
     /// 1.8 for one that has none, whose map is not.
     pub normal_bias: Option<f32>,
 }
@@ -293,7 +295,9 @@ impl PartialEq for Mesh {
 pub enum Alpha {
     /// Alpha is ignored and the surface hides what is behind it.
     Opaque,
-    /// The surface covers what is behind it in proportion to its alpha.
+    /// The surface covers what is behind it in proportion to its alpha, mixed
+    /// as on a page: by the mean of their encoded colours, or under a bloom by
+    /// that of their light.
     Blend,
     /// The surface is cut away wherever its alpha is under the threshold.
     Mask(f32),

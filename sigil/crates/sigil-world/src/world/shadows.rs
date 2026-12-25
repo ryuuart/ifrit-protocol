@@ -96,7 +96,8 @@ pub(super) struct Measured(pub(super) u64);
 /// Where a body is in the world is told by all it is in, which the renderer
 /// works out for what moved, so this comes right after that and before
 /// anything reads how deep the scene is. It looks at the bodies only when one
-/// of them moved, came or went, or the camera is another, or a sun came.
+/// of them moved, came, went, or was hidden or shown, or the camera is another,
+/// or a sun came. One that is hidden is no part of the scene.
 pub(super) struct DepthPlugin;
 
 impl Plugin for DepthPlugin {
@@ -106,6 +107,7 @@ impl Plugin for DepthPlugin {
             (
                 measure
                     .after(TransformSystems::Propagate)
+                    .after(VisibilitySystems::VisibilityPropagate)
                     .after(CameraUpdateSystems)
                     .before(VisibilitySystems::UpdateFrusta)
                     .before(SimulationLightSystems::UpdateDirectionalLightCascades)
@@ -118,15 +120,23 @@ impl Plugin for DepthPlugin {
     }
 }
 
-/// Bodies that stand elsewhere in the world than they did, or reach further or
-/// less far, the new ones among them.
-type Moved = (With<Reach>, Or<(Changed<GlobalTransform>, Changed<Reach>)>);
+/// Bodies that stand elsewhere in the world than they did, reach further or
+/// less far, or were hidden or shown, the new ones among them.
+type Moved = (With<Reach>, Or<(Changed<GlobalTransform>, Changed<Reach>, Changed<InheritedVisibility>)>);
+
+/// Every body, and whether it is there to see.
+type Reaching = (&'static GlobalTransform, &'static Reach, &'static InheritedVisibility);
+
+/// Where the bodies that are there to see are, and how far each reaches.
+fn seen<'a>(bodies: &'a Query<Reaching>) -> impl Iterator<Item = (&'a GlobalTransform, &'a Reach)> {
+    bodies.iter().filter(|(.., visible)| visible.get()).map(|(stands, reach, _)| (stands, reach))
+}
 
 fn measure(
     sight: Res<Sight>,
     moved: Query<(), Moved>,
     mut gone: RemovedComponents<Reach>,
-    bodies: Query<(&GlobalTransform, &Reach)>,
+    bodies: Query<Reaching>,
     mut views: Query<(&mut ClusterConfig, &mut Projection)>,
     mut suns: Query<(&mut CascadeShadowConfig, Ref<DirectionalLight>)>,
     mut measured: ResMut<Measured>,
@@ -139,7 +149,7 @@ fn measure(
         return;
     }
     measured.0 += 1;
-    let depth = Depth::of(camera, bodies.iter());
+    let depth = Depth::of(camera, seen(&bodies));
     let far = depth.deepest.max(camera.far);
     for (mut parts, mut projection) in &mut views {
         *parts = lit_parts(far);
@@ -162,12 +172,11 @@ fn measure(
 /// view it is for, and lays what is before that flat on its near side. A body
 /// so laid is in the way, which is all a sharp shadow asks, but how far off
 /// it is, by which a soft one widens, is lost.
-fn raise(mut suns: Query<(&DirectionalLight, &mut Cascades)>, bodies: Query<(&GlobalTransform, &Reach)>) {
+fn raise(mut suns: Query<(&DirectionalLight, &mut Cascades)>, bodies: Query<Reaching>) {
     for (_, mut maps) in suns.iter_mut().filter(|(sun, _)| sun.shadow_maps_enabled && sun.shadow_depth_bias > 0.0) {
         for map in maps.cascades.values_mut().flatten() {
             let (toward, near) = (map.world_from_cascade.z_axis.xyz(), map.world_from_cascade.w_axis.xyz());
-            let above = bodies
-                .iter()
+            let above = seen(&bodies)
                 .map(|(stands, reach)| (stands.translation() - near).dot(toward) + reach.0 * stretch(stands))
                 .fold(0.0, f32::max);
             // Depth is 1 on the near side of a map and 0 on its far side, which stays.

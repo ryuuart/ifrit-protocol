@@ -107,6 +107,22 @@ fn a_ray_through_where_a_point_is_seen_goes_through_the_point() {
 }
 
 #[test]
+fn a_ray_with_no_perspective_starts_on_the_plane_of_the_camera_however_far_off_is_still_seen() {
+    for (near, starts) in [(0.1, 5.0), (0.0, 5.0), (-2.0, 7.0)] {
+        for far in [10.0, 1.0e3, 1.0e5, 1.0e6, 1.0e7] {
+            let mut scene = KeptScene::new();
+            let _ = mount(&mut scene, None, vec![painted(Mesh::Sphere { radius: 1.0 }, Color::WHITE, false, None)]);
+            let camera = Camera { position: [0.0, 0.0, 5.0], target: [0.0; 3], orthographic: Some(4.0), near, far, ..Camera::default() };
+            let _ = mount(&mut scene, None, vec![Said::Camera(camera)]);
+            let Ray { origin, direction } = scene.ray([48.0, 16.0], [64.0, 64.0]).unwrap();
+            assert_eq!((origin, direction), ([1.0, 1.0, starts], [0.0, 0.0, -1.0]), "near {near}, far {far}");
+            let met = scene.raycast_from([32.0, 32.0], [64.0, 64.0]).unwrap();
+            assert!((met[0].distance - (starts - 1.0)).abs() < 1.0e-5, "{} away, near {near}, far {far}", met[0].distance);
+        }
+    }
+}
+
+#[test]
 fn a_point_is_seen_by_how_high_and_wide_the_frame_is_and_is_in_front_or_not() {
     let mut scene = KeptScene::new();
     // A quarter turn takes in as far up as it is away, and no camera is as one that says nothing, five units off.
@@ -121,6 +137,19 @@ fn a_point_is_seen_by_how_high_and_wide_the_frame_is_and_is_in_front_or_not() {
     assert_eq!(fronts.map(|seen| seen.in_front), [true, false, false, false]);
     assert!(fronts.iter().all(|seen| seen.at.iter().all(|part| part.is_finite())));
     assert!(scene.project([0.0; 3], [400.0, 0.0]).unwrap_err().to_string().contains("shows no scene"));
+}
+
+#[test]
+fn a_point_exactly_beside_the_camera_is_told_as_off_the_frame_on_the_side_it_is_on() {
+    let mut scene = KeptScene::new();
+    let _ = mount(&mut scene, None, vec![Said::Camera(Camera { position: [0.0, 0.0, 5.0], ..Camera::default() })]);
+    for (point, right, down) in [([0.0, 1.0, 5.0], None, Some(false)), ([0.0, -1.0, 5.0], None, Some(true)), ([1.0, 0.0, 5.0], Some(true), None),
+        ([-1.0, 0.0, 5.0], Some(false), None), ([2.0, 1.0, 5.0], Some(true), Some(false)), ([0.0, 0.0, 5.0], None, None)] {
+        let Projected { at: [x, y], in_front } = scene.project(point, [640.0, 360.0]).unwrap();
+        assert!(!in_front && x.is_finite() && y.is_finite());
+        assert!(!(0.0..=640.0).contains(&x) || !(0.0..=360.0).contains(&y), "{point:?} at {x}, {y}");
+        assert!(right.is_none_or(|right| right == (x > 640.0)) && down.is_none_or(|down| down == (y > 360.0)), "{point:?} at {x}, {y}");
+    }
 }
 
 #[test]
@@ -273,6 +302,18 @@ fn a_ray_between_two_triangles_or_through_a_corner_meets_the_surface() {
 
 const COLORS: [Color; 6] = [Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 1.0, 0.0), Color::rgb(0.0, 0.0, 1.0), Color::rgb(1.0, 1.0, 0.0),
     Color::rgb(0.0, 1.0, 1.0), Color::rgb(1.0, 0.0, 1.0)];
+
+#[test]
+fn a_ray_meets_a_triangle_however_small_it_is() {
+    for side in [1.0e-2f32, 3.0e-4, 1.0e-6] {
+        let positions = vec![[0.0; 3], [side.into(), 0.0, 0.0], [0.0, side.into(), 0.0]];
+        let mesh = Mesh::triangles(positions, None, vec![[0.0; 2]; 3], vec![0, 1, 2]).unwrap();
+        let mut scene = KeptScene::new();
+        let _ = mount(&mut scene, None, vec![painted(mesh, Color::WHITE, false, None)]);
+        let met = scene.raycast(&along_z(side / 4.0, side / 4.0, 1.0)).unwrap();
+        assert_eq!(met.iter().map(|met| met.normal).collect::<Vec<_>>(), [[0.0, 0.0, 1.0]], "a side of {side}");
+    }
+}
 
 /// At how many pixels of a frame another body is drawn than is met first, each
 /// known by its colour, with every body that is met told to `met_at`.

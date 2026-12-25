@@ -224,14 +224,14 @@ def test_the_classes_and_the_stylesheet_of_a_thing_are_assigned():
     assert session.frame(0.3).render("cpu").pixel(11, 5) == BLACK
 
 
-def test_the_bounds_are_where_it_is_laid_out_with_all_that_was_assigned_before():
+def test_the_bounds_are_where_it_is_seen_with_all_that_was_assigned_before():
     _, square = held(lambda: box(width=10, height=20), padding=5)
     assert square.bounds == (5, 5, 10, 20)
     square.width, square.margin_top = 30, 4
     assert square.bounds == (5, 9, 30, 20)
-    # A transform moves what is drawn and nothing that is laid out.
+    # A transform moves what is seen and nothing that is laid out.
     square.translate_y = 7
-    assert square.bounds == (5, 9, 30, 20)
+    assert square.bounds == (5, 16, 30, 20) and square.place[:4] == (5, 9, 30, 20)
 
 
 def test_an_equal_assignment_is_none():
@@ -492,7 +492,7 @@ def test_repaint_runs_a_drawing_again_that_read_a_plain_list():
     (lambda made: setattr(made, "widht", 3), AttributeError, "a box declares no 'widht': did you mean 'width'"),
     (lambda made: setattr(made, "opacity", "loud"), Exception, "opacity"),
     (lambda made: setattr(made, "width", "wide"), ValueError, "width"),
-    (lambda made: setattr(made, "bounds", 1), AttributeError, "assign what the layout reads"),
+    (lambda made: setattr(made, "bounds", 1), AttributeError, "it is where it is seen, to be read: assign what moves it"),
     (lambda made: setattr(made, "key", "a"), AttributeError, "where it is called"),
     (lambda made: made.colour, AttributeError, "did you mean 'color'"),
     (lambda made: made.height, AttributeError, "bounds, which is"),

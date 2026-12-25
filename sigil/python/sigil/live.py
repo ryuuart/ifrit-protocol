@@ -23,15 +23,16 @@ import gc
 import os
 import sys
 import time
-import traceback
 from collections.abc import Callable
 
 from . import _bound, guest, loader, reload
 from ._handing import Handing
 from ._keeping import Kept
 from ._native import Image
+from ._reports import told
 from ._saving import Save, goes_on
 from .session import Drawn, Session
+from .signals.rows import Failure, joined, newly
 from .sketch import Sketch, _from_namespace
 
 __all__ = ["CATCH_UP", "Live", "Playback", "run"]
@@ -95,13 +96,22 @@ class Live:
         self._outgoing: Session | None = None
         # The version that took up the values of the one before and has not drawn yet, to begin anew where it cannot.
         self._took: Sketch | None = None
+        # What keeps rows of the running function out, and the same as an error says it.
+        self._failures: list[Failure] = []
+        self._without: str | None = None
+        # Whether the lines that says may have moved since it was made, as another version was taken or put back.
+        self._moved = False
+        # What handlers raised in the last frame in which any did, as an error says it, until a picture is made without.
+        self._raised: str | None = None
         # Whether the error is of a version that was put back: it stands
         # while the code before it draws, until another version is taken.
         self._rejected = False
         if self.path is not None:
+            # Nothing to fall back on yet, so the first failure is the caller's, who is told of it once.
+            tell, self._report = self._report, lambda message: None
             self._load()
+            self._report = tell
             if self.session is None:
-                # Nothing to fall back on yet, so the first failure is the caller's.
                 raise RuntimeError(self.error or f"{self.path} could not be read")
         else:
             self._start(sketch or loader.empty())
@@ -148,6 +158,8 @@ class Live:
 
         self._undo = revert
         self._taken()
+        # What it started without, the one before was without as well, and it was told of there.
+        self._take_failures()
 
     def _settle(self) -> None:
         """Holds on to the version that runs: nothing of the one before it is needed any more.
@@ -176,9 +188,9 @@ class Live:
     def _taken(self) -> None:
         self.session._forget()
         self.generation += 1
-        self.error = None
+        self.error = self._raised = None
         self._rejected = False
-        self._dirty = self._owed = True
+        self._dirty = self._owed = self._moved = True
 
     def _reload(self, sketch: Sketch) -> None:
         """Gives the running instance a new version's code, keeping its data and its clock."""
@@ -248,8 +260,9 @@ class Live:
             undo()
             raise
         self._patches.append(undo)
-        self._report(f"{sketch.name} began anew, since its new version could not go on from the values it had: "
-                     + f"{type(problem).__name__}: {problem}")
+        assert problem is not None, "it is called while what the version raised is handled"
+        self._report(f"{sketch.name} began anew, since its new version could not go on from the values it had:\n"
+                     f"{told(problem)}")
 
     def _put_back(self) -> bool:
         """Puts back the version that last drew, where another took its place and has not drawn; says whether one had."""
@@ -262,6 +275,7 @@ class Live:
         if self._kept is not None:
             self._kept.put_back()
         self._undo = self._took = self._kept = None
+        self._moved = True
         return True
 
     def _load(self) -> None:
@@ -311,12 +325,9 @@ class Live:
     @staticmethod
     def _problem(doing: str) -> str:
         """What the exception being handled says to someone writing a sketch."""
-        kind, problem, trace = sys.exc_info()
-        # The frames of this package are of no use to someone fixing a sketch.
-        frames = [frame for frame in traceback.extract_tb(trace)
-                  if not frame.filename.startswith(os.path.dirname(__file__) + os.sep)]
-        lines = traceback.format_list(frames) + traceback.format_exception_only(kind, problem)
-        return f"{doing} failed:\n" + "".join(lines).rstrip()
+        problem = sys.exception()
+        assert problem is not None, "an exception is being handled"
+        return f"{doing} failed:\n{told(problem)}"
 
     def poll(self) -> bool:
         """Reads the sketch again if a file it is made of changed; says whether it did."""
@@ -394,16 +405,19 @@ class Live:
         self._dirty = False
         try:
             frame = self.session._next(self.playback.time, self.pixel_ratio, self._owed)
+            added = self._take_failures()
+            if added:
+                self._tell(added)
             if frame is None:
+                self._is_well(drew=False)
                 # The last frame stands, and where something in that stands in for a picture on its way, it is looked for.
                 self._dirty = self.drawn is not None and self.drawn._behind
-                self._tell()
                 return None
             self.drawn = frame.draw(self.target, self.pixel_ratio)
         except _STOPPING:
             raise
-        except BaseException:
-            self._tell()
+        except BaseException as problem:
+            self._take_raised(drew=False, known=problem)
             took = self._took
             if took is not None:
                 self._put_back()
@@ -420,6 +434,8 @@ class Live:
             if self._put_back():
                 self._rejected = True
                 self._dirty = True
+            # What the error is of may have said them too, and they are told once.
+            self._take_failures()
             self._owed = True
             return None
         self._owed = False
@@ -428,18 +444,56 @@ class Live:
         self.session._running = True
         if self.drawn._behind:
             self._dirty = True
-        if not self._tell() and self.error is not None and not self._rejected and not self.error.startswith("reading"):
-            self.error = None
+        self._is_well(drew=True)
         return self.drawn
 
-    def _tell(self) -> bool:
-        """Reports what handlers raised in this frame, which goes on and is shown all the same; says whether any did."""
+    def _is_well(self, drew: bool) -> None:
+        """Has the error be what still stands after a frame that went well, and lets go of that of a frame before.
+
+        That is what handlers raised, which nothing else of the frame was
+        kept from by, and what keeps rows out, for as long as it does.
+        """
+        self._take_raised(drew)
+        if not self._rejected and (self.error is None or not self.error.startswith("reading")):
+            self.error = "\n\n".join(said for said in (self._raised, self._without) if said) or None
+
+    def _take_failures(self) -> list[Failure]:
+        """Takes what keeps rows of the running function out now, and answers what of it is new."""
+        before, self._failures = self._failures, self.session._failures()
+        said = [each.said for each in before]
+        if self._moved or said != [each.said for each in self._failures]:
+            self._moved = False
+            self._without = (f"making a row failed:\n{told(joined([each.error for each in self._failures]))}"
+                             if self._failures else None)
+        return newly(self._failures, {*said})
+
+    def _tell(self, added: list[Failure]) -> None:
+        """Reports what has come to keep rows out, or raises it where a version has not drawn yet, which then is not taken."""
+        problem = joined([each.error for each in added])
+        if self._undo is not None or self._patches:
+            raise problem
+        stands = self.error
         try:
-            self.session._tell()
+            raise problem
+        except Exception:
+            self._fail("making a row")
+        self.error = stands
+
+    def _take_raised(self, drew: bool, known: BaseException | None = None) -> None:
+        """Reports what handlers raised in this frame, once while they go on raising it, and lets go of it at a picture without.
+
+        What the frame itself failed by, which is ``known``, is told as that and not twice.
+        """
+        stands, self.error = self.error, self._raised
+        try:
+            self.session._tell(known)
         except Exception:
             self._fail("calling a handler")
-            return True
-        return False
+            self._raised = self.error
+        else:
+            if drew:
+                self._raised = None
+        self.error = stands
 
     def status(self) -> dict:
         width, height = self.session.settings.size

@@ -40,6 +40,7 @@ from warnings import WarningMessage
 from . import _bound
 from ._checked import numbers
 from ._native import Image
+from ._reports import beside
 from .elements import Element, Placed
 from .elements.counts import Counts
 from .elements.kind import TEXT
@@ -74,7 +75,7 @@ class _Watched(Live):
     """A sketch run as a host runs one, with what the host would report of a failure kept for the test to raise."""
 
     def __init__(self, sketch: Sketch, target: str) -> None:
-        self.problems: list[BaseException] = []
+        self.problem: BaseException | None = None
         super().__init__(sketch=sketch, target=target, report=lambda message: None)
         assert self.session is not None
         # Between two frames no time passes on the wall, in which what is on its way could come by itself.
@@ -83,8 +84,8 @@ class _Watched(Live):
     def _fail(self, doing: str) -> None:
         super()._fail(doing)
         problem = sys.exception()
-        assert problem is not None, "a failure is reported as its exception is handled"
-        self.problems.append(problem)
+        assert problem is not None, "an exception is being handled"
+        self.problem = problem if self.problem is None else beside(self.problem, [problem])
 
 
 class Mounted(Generic[Found]):
@@ -95,7 +96,8 @@ class Mounted(Generic[Found]):
 
     An error of the component's own, raised in a function under
     :func:`~sigil.use_frame`, in a drawing or in a row that comes, is raised
-    by the call of a method here that led to it, as it is.
+    by the call of a method here that led to it, as it is. That of a row is
+    raised once, and the frame it was raised in is drawn with the others.
     """
 
     #: The warnings raised since the component was mounted, those of its body the first, whoever raised them: the
@@ -295,7 +297,7 @@ class Mounted(Generic[Found]):
         :class:`LookupError` that shows what stands. In a sketch that is a
         class, whose elements are values made anew for every frame, the
         answer is the :class:`~sigil.elements.Placed` of the element: it is
-        asked for its ``bounds`` and its ``place``, and is not assigned to.
+        asked for its ``place`` and its ``origin``, and is not assigned to.
         """
         found = self.find_all(words, selector=selector, key=key)
         if len(found) == 1:
@@ -453,11 +455,9 @@ class Mounted(Generic[Found]):
     def _raise(self) -> None:
         """Raises what went wrong in the component since this was last asked."""
         live = self._running()
-        problems, live.problems = live.problems, []
-        if len(problems) == 1:
-            raise problems[0]
-        if problems:
-            raise BaseExceptionGroup("several things went wrong in one frame", problems)
+        problem, live.problem = live.problem, None
+        if problem is not None:
+            raise problem
 
     def _end(self) -> None:
         """Ends what was mounted, and lets go of what it held, such as an open video."""

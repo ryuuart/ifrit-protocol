@@ -1,8 +1,9 @@
 //! A box whose edges and corners are rounded.
 //!
-//! The renderer's own solids have sharp edges, but for a capsule's, and its
-//! way of giving a flat shape depth cuts an edge off at a slant and keeps the
-//! rest sharp.
+//! The renderer's own solids have sharp edges, but for a capsule's. An
+//! `Extrusion`, which gives a flat shape depth, sets its walls square on its two
+//! faces, so a rectangle with round corners would keep every edge round those
+//! faces sharp.
 
 use std::f32::consts::FRAC_PI_4;
 

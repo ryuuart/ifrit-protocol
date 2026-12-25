@@ -13,9 +13,10 @@ import dataclasses
 from types import MappingProxyType, MethodType
 from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
 
+from sigil._reports import about, stated_anew
 from sigil.signals import Computed, Signal
 from sigil.signals import owner as owners
-from . import border, covering, following, shorthand, style, variable
+from . import border, covering, following, naming, shorthand, style, variable
 from . import span as spans
 from . import stylesheet as stylesheets
 from ._declared import Attribute, Attributes
@@ -33,6 +34,9 @@ from .span import _UNORDERED, Span, _unordered, flat
 
 if TYPE_CHECKING:
     from sigil._native import Path
+    from sigil.arrange import Rectangle
+    from sigil.text import TextLayout
+    from .computed_style import ComputedStyle
     from .placed import Place
 
 __all__ = ["Element"]
@@ -113,7 +117,7 @@ class Element(Attributes, Hears):
 
     __slots__ = (*_ASSIGNED, "kind", "children", "key", "options", "painters",
                  "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole",
-                 "_opens", "_hears")
+                 "_opens", "_site", "_hears")
 
     if TYPE_CHECKING:
         # Given where an element is made, and only read of it afterwards.
@@ -133,7 +137,7 @@ class Element(Attributes, Hears):
         stylesheet: Attribute[Any, Styles]
         content: Attribute[Any, Any]
         @property
-        def bounds(self) -> tuple[float, float, float, float]: ...
+        def bounds(self) -> Rectangle: ...
         @property
         def shape(self) -> Path: ...
         @property
@@ -145,6 +149,12 @@ class Element(Attributes, Hears):
         def contains_point(self, x: float, y: float) -> bool: ...
         def intersects(self, other: Element) -> bool: ...
         def elements_from_point(self, x: float, y: float) -> list[Element]: ...
+        @property
+        def text(self) -> TextLayout: ...
+        def text_rects(self, start: int, end: int) -> list[Rectangle]: ...
+        def measure(self, width: float | None = None) -> tuple[float, float]: ...
+        @property
+        def computed_style(self) -> ComputedStyle: ...
         def repaint(self) -> None: ...
     else:
         # The same, for what asks the class what its slots hold.
@@ -210,6 +220,16 @@ class Element(Attributes, Hears):
         ``None`` taking them away. The children, the key and the rest stay,
         and are refused here: each is given where the element is described.
         """
+        replaced = self._replaced(content, declared)
+        words = {*declared, *(part for name in declared if name in shorthand.NAMES for part in shorthand.several(name, None))}
+        if content is not None:
+            words.add("content")
+        object.__setattr__(replaced, "_site", stated_anew(self._site, words, owners.nearest()))
+        return replaced
+
+    def _replaced(self, content, declared: Mapping[str, Any]) -> "Element":
+        """What :meth:`replace` answers, as made on the line that wrote the element."""
+        declared = {**declared}
         for name in declared:
             if name in style._GIVEN and name not in ("classes", "stylesheet"):
                 raise TypeError(f"'{name}' is given to an element where it is described, not set: "
@@ -246,6 +266,7 @@ class Element(Attributes, Hears):
             _following(replaced)
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(replaced, "options", self.options)
+        object.__setattr__(replaced, "_site", self._site)
         return replaced
 
     def _stated(self, settings: dict, own: dict, inherited: dict, relative: bool, varies: bool = False,
@@ -261,7 +282,7 @@ class Element(Attributes, Hears):
         stated.content, stated.options = self.content, self.options
         stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._declared, stated._typed, stated._whole = self._declared, self._typed, self._whole
-        stated._opens, stated._hears = self._opens, None
+        stated._opens, stated._site, stated._hears = self._opens, self._site, None
         stated._unresolved = self._unresolved or relative
         stated._varies = varies
         stated._asked = [*(self._asked or ()), *asked] if asked else self._asked
@@ -394,18 +415,27 @@ class _Following(_Made):
         It is told apart from one that was described so by what it stands
         for, and equals, as a whole, whatever equals this one.
         """
-        content = self.content
-        if content is not None and _is_live(content):
-            content = (spans if isinstance(content, Span) else following).bound(content, values)
-            if self.kind is TEXT:
-                content = _worded(content if isinstance(content, Span) else Span(content))
-            self.kind.check_content(content)
-        present = _described(_new(Element), self.kind, self.children, content, self.options,
-                             {name: following.bound(value, values) for name, value in self._declared.items()},
-                             self.painters, self.key, self._typed, _named(self.classes, values),
-                             stylesheets.present(self.stylesheet, values) if self.stylesheet.__class__ is tuple
-                             else self.stylesheet)
+        content, stylesheet, word = self.content, self.stylesheet, "content"
+        try:
+            if content is not None and _is_live(content):
+                content = (spans if isinstance(content, Span) else following).bound(content, values)
+                if self.kind is TEXT:
+                    content = _worded(content if isinstance(content, Span) else Span(content))
+                self.kind.check_content(content)
+            word = "classes"
+            classes = _named(self.classes, values)
+            word = "stylesheet"
+            if stylesheet.__class__ is tuple:
+                stylesheet = stylesheets.present(stylesheet, values)
+            declared = {}
+            for word, value in self._declared.items():
+                declared[word] = following.bound(value, values)
+        except Exception as problem:
+            raise about(problem, word)
+        present = _described(_new(Element), self.kind, self.children, content, self.options, declared,
+                             self.painters, self.key, self._typed, classes, stylesheet)
         object.__setattr__(present, "_whole", self._whole)
+        object.__setattr__(present, "_site", self._site)
         object.__setattr__(present, "_asked", [*(present._asked or ()), self._asked])
         return present
 
@@ -698,7 +728,11 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
         element._unresolved = (content is not None and content.__class__ is not str
                                and isinstance(content, Span) and content._unresolved)
         element._varies = 0
+    if layout is None and not naming.SETTINGS.issuperset(element._settings):
+        naming.refuse_unknown(kind, element._settings)
     element._asked = asked
+    # Where it was written, for a report of what is wrong with it once it is mounted. It is no part of what it states.
+    element._site = owners.nearest(3)
     # Everything the element states, as it was written, and the same of each
     # of its children. Two elements whose wholes are equal are alike, as
     # ``_alike`` has it of the same parts, and so is all they hold; and
@@ -728,7 +762,7 @@ def _undeclared(kind: Kind, children: tuple, content: str | None, options, key, 
     element.classes = named = _NO_CLASSES if classes is None else _CLASSES[classes] or class_names(classes)
     element.stylesheet = element.painters = element._typed = element._asked = None
     element._declared = element._settings = element._own = element._inherited = style.NOTHING
-    element._unresolved, element._varies, element._opens, element._hears = False, 0, False, None
+    element._unresolved, element._varies, element._opens, element._site, element._hears = False, 0, False, (), None
     element._whole = (kind, key, content, named, None, options, style.NOTHING, None, None, None,
                       [child._whole for child in children] if children else None)
     element.__class__ = _Made
@@ -764,9 +798,18 @@ def opened(value) -> tuple:
     return tuple(gathered)
 
 
-def _gather(children, gathered: list, read: bool = False) -> None:
+def check_answer(answered) -> None:
+    """Refuses what a component answered that is no child of an element and nothing that stands in a scene."""
+    if isinstance(answered, Iterator):
+        raise TypeError(f"a component answered {answered!r}, whose code runs only as that is gone through, after the "
+                        "component: return a list of the things, and do not yield them")
+    _gather((answered,), [], True, True)
+
+
+def _gather(children, gathered: list, read: bool = False, anywhere: bool = False) -> None:
     """Adds children as given to ``gathered``: lists and generators opened, ``None``, ``True`` and ``False`` dropped,
-    text made a text. With ``read`` they are the value of a live child, where a generator would run too late."""
+    text made a text. With ``read`` they are the value of a live child, where a generator would run too late, and with
+    ``anywhere`` what stands in a scene is passed over."""
     for child in children:
         if child.__class__ is _Made or child.__class__ in following.FOLLOWED or child.__class__ is _Following:
             gathered.append(child)
@@ -784,7 +827,9 @@ def _gather(children, gathered: list, read: bool = False) -> None:
                 raise TypeError(f"a signal or a computed that is a child answers an element, text or a list of them, "
                                 f"not {child!r}, which runs after the function has finished, so that nothing it reads "
                                 f"is followed: answer a list, such as [text(name) for name in names]")
-            _gather(child, gathered, read)
+            _gather(child, gathered, read, anywhere)
+        elif anywhere and getattr(child, "_stands", False):
+            continue
         elif callable(child):
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: call it, or to have what it "
                             f"answers followed wrap it, computed(...)")

@@ -313,8 +313,8 @@ struct Panorama {
     texture: Option<wgpu::Texture>,
     /// What a matte surface scatters of the cube.
     ///
-    /// workaround: the renderer works this out from a few directions it takes
-    /// by chance, the same few for ways that lie close together, and a matte
+    /// workaround: the renderer works this out from directions it takes by
+    /// chance, others for each way a surface can face, and a matte
     /// body lit by it is blotched. This weighs everything there is.
     scattered: Option<Handle<Image>>,
     scattered_texture: Option<wgpu::Texture>,
@@ -352,6 +352,14 @@ impl Panorama {
         self.name = Some(name.to_owned());
         self.doubted = false;
         self.stop(world);
+        // Each texel of what the renderer makes looks in one set of directions
+        // moved by a chance of its own, so a small bright spot comes out strewn
+        // over a rough surface. The renderer's feature `bluenoise_texture` takes
+        // that chance from a drawing of noise it carries in place of numbers it
+        // works out. The directions are as few and each texel as far off: the
+        // specks lie elsewhere, as many and as bright, and either way they are the
+        // same in every frame, so that none evens out another's. So the feature is
+        // off.
         let mut filter = world.spawn(GeneratedEnvironmentMapLight {
             environment_map: self.cube.clone().unwrap_or_default(),
             ..default()

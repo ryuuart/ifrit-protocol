@@ -187,7 +187,7 @@ def _osc_message(raw: bytes) -> OscMessage:
             elif kind == "t":
                 value = value / (1 << 32) - _EPOCH
         else:
-            raise ValueError(f"'{kind}' is not a type of OSC argument")
+            raise ValueError(f"{kind!r} is not a type of OSC argument")
         arrays[-1].append(value)
     if len(arrays) > 1:
         raise ValueError("an OSC message leaves an array open")

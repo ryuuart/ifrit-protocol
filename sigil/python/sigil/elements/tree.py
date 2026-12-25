@@ -26,15 +26,19 @@ import math
 from contextlib import suppress
 from functools import partial
 from typing import Iterable, Iterator
+from weakref import ref
 
 from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
+from sigil._reports import Raised, about, begins, beside, blame, blame_made, is_blamed, unfollowed
+from sigil.arrange import Rectangle
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
 from sigil.signals import Watcher, signal
-from . import clean, decorating
+from sigil.signals import owner as owners
+from . import clean, decorating, measuring, observed
 from . import outline as outlines
 from . import paint as painting
 from . import slots
@@ -46,7 +50,7 @@ from . import transform as transforming
 from . import transition as transitions
 from .asked import changeable
 from .border import JOINED, SIDES
-from .change import Change, Opening, Refused
+from .change import Change, LeftOut, Opening, Refused
 from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
@@ -175,12 +179,23 @@ class Tree:
         self._live: tuple[_native.Picture, _native.Picture, dict] | None = None
         # The tree of its own an element is measured on, once one was asked for.
         self._measuring: Tree | None = None
+        # Whether what is volatile is being asked what its size depends on.
+        self._watching = False
         # Whether a thing is mounted here as the value it is now, and goes on standing where it does, as in a tree that
         # only measures.
         self._borrows = False
+        # What the one box an element is measured in hands down to it, where that is what a standing element does.
+        self._handed: tuple | None = None
         # Whether a function that draws what an element shows is asked again only once something it read has changed,
         # as in the tree of a sketch that is a function, and not in every paint.
         self._follows_drawings = False
+        # What is kept for the sketch that is a function whose tree this is, where the bounds it follows are.
+        self._work: owners.Work | None = None
+        # The component whose body made the tree, where one did.
+        self._made_by: ref[owners.Owner] | None = None
+        if owners._place is owners.BODY and owners._owner is not None:
+            owners._owner.work.trees.add(self)
+            self._made_by = ref(owners._owner)
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
@@ -240,12 +255,20 @@ class Tree:
             self._rem = self._size
             # What was refused is not what its signal holds, so it is read again wherever this description comes to it.
             self._try_again()
-            self._change = change = Change(False)
-            self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
-                                         (ROOT, None, self._rem), 0)[0]
+            change = Change(False)
+            while True:
+                self._change = change
+                root = self._reconcile(None, [] if self._root is None else [self._root], [surface], (ROOT, None, self._rem), 0)[0]
+                if not change.left_out:
+                    break
+                # What was mounted is let go of, and all of it described once more without the rows that were refused.
+                self._let_go(RuntimeError("it is described again"))
+                self._rem = self._size
+                change = Change(False, {**change.without, **change.left_out})
+            self._root = root
             self._accept(change, self._decided(change))
             for thing, _ in self._standing_twice():
-                raise _twice(thing)
+                raise thing._blamed(_twice(thing))
             for each, refused in self._refused.items():
                 # Described as it is, so passed over: it is raised again, as a new tree would raise it.
                 self._hear_again(each, refused.said)
@@ -286,9 +309,9 @@ class Tree:
         self._counts = self.counts
         self._drawing.close()
         self._drawing = Drawing(self)
-        for refused in self._refused.values():
-            refused.close()
-        self._heard, self._refused, self._marked, self._unordered = {}, {}, {}, {}
+        for each in [*self._refused]:
+            self._taken(each)
+        self._heard, self._marked, self._unordered = {}, {}, {}
         self._written, self._moved, self._unshown = {}, [], set()
         # An element is mounted after the element it is in, so the latest mounted is let go first.
         for placed in reversed(mounted.values()):
@@ -300,6 +323,19 @@ class Tree:
             except BaseException as problem:
                 error.add_note(f"letting go of {placed!r}, the layout raised {problem!r}")
             placed.parent = None
+
+    def _blamed(self, error: Raised, placed: Placed | None) -> Raised:
+        """An error of what an element states, with the line of the sketch that wrote it, or what it is in where it has none."""
+        # One that comes with a change is not known by its thing before that stands.
+        coming = {} if self._change is None else dict(self._change.standing)
+        while placed is not None:
+            thing = coming.get(placed) or placed._thing or placed._left
+            if thing is not None:
+                return thing._blamed(error)
+            if is_blamed(blame_made(error, placed.element._site)):
+                return error
+            placed = placed.parent
+        return error
 
     def _refuse_while_busy(self, called: str) -> None:
         """Refuses a call that changes what is mounted while the tree renders, lays out or paints."""
@@ -449,6 +485,11 @@ class Tree:
         as what is set on any lasts until it is described again. A row that
         was on its way out turns back with all it held then, and with
         ``returning`` so does any live child that was, which is in such a row.
+
+        A row that holds nothing yet, or no more, or that comes back with one
+        it is in, and that something in is refused for, is noted as left out,
+        for the change to be taken up again without it. The rows after it are gone into all the same, so that all
+        such are known by then.
         """
         change = self._change
         first = stretch is None
@@ -456,6 +497,10 @@ class Tree:
             stretch = Stretch(owner)
         returning = stretch._leaving and (returning or slots.is_row(source))
         watcher, value, heard = stretch.watcher, stretch.value, self._heard.pop(stretch, None)
+        around = change.turning
+        change.turning = around or returning
+        may_be_left_out = not trimming and slots.is_kept_row(source) and (change.turning or value is stretch)
+        begun = len(change.awaited)
         if heard is not None:
             change.heard.append((stretch, heard))
         try:
@@ -464,13 +509,16 @@ class Tree:
                 change.watching.append(watcher)
                 change.awaited.append(source)
                 heard = {source: None}
-            if heard is not None:
+            if source in change.without:
+                # Its own, so that whatever is read next is another.
+                value = stretch
+            elif heard is not None:
                 try:
                     value = watcher.read()
                 except Exception as problem:
-                    change.named = failed(_standing_in(owner, source), problem)
+                    change.named = self._blamed(failed(_standing_in(owner, source), problem), owner)
                     raise change.named
-            items = stretch.items if value is stretch.value else opened(value)
+            items = () if source in change.without else stretch.items if value is stretch.value else opened(value)
             held = stretch.held
             if trimming:
                 standing = [each for each in held if not each._leaving]
@@ -490,11 +538,19 @@ class Tree:
         except (RecursionError, MemoryError):
             raise
         except Exception as problem:
+            named = problem
             if problem is not change.named:
                 # An error that comes from further in says already which live child it is of.
-                change.named = refusal(_standing_in(owner, source), problem)
-                raise change.named from problem
-            raise
+                named = change.named = self._blamed(_in_a_child(owner, source, problem), owner)
+                named.__cause__ = problem
+            if may_be_left_out:
+                change.left_out[source] = LeftOut(named, tuple(change.awaited[begun:]))
+                return stretch
+            if named is problem:
+                raise
+            raise named from problem
+        finally:
+            change.turning = around
         if result != held:
             change.levels.append((stretch, held, result))
         change.openings.append(Opening(stretch, source, watcher, value, items))
@@ -561,11 +617,13 @@ class Tree:
         """
         leaving, gone = [], []
         for each in change.gone:
+            # Of a component that has ended already nothing is left to be seen.
+            ended = each.__class__ is Stretch and slots.is_kept_row(each.source) and each.source._made.owner.has_ended
             for placed in slots.flat((each,)):
-                if not placed._leaving:
+                if ended or not placed._leaving:
                     if change.returning:
                         self._note(placed, change)
-                    (leaving if self._leave(placed, change) else gone).append(placed)
+                    (gone if ended or not self._leave(placed, change) else leaving).append(placed)
         if self._moving:
             dropped, at_once = {each for each in change.gone if each.__class__ is Stretch}, set(gone)
             for holder, before, _ in change.levels:
@@ -647,6 +705,10 @@ class Tree:
         if change.levels or leaving:
             self._keyed.reordered()
         self._put_in_order(waiting)
+        for stretch, source, *_ in change.openings if change.without else ():
+            if source in change.without:
+                problem, awaited = change.without[source]
+                self._refuse(stretch, {source: problem}, awaited)
 
     def _stood(self, placed: Placed, thing: Thing | None) -> None:
         """Has ``thing`` stand in a mounted element, or none, in place of the one that did or that was on its way out there."""
@@ -707,12 +769,12 @@ class Tree:
                 # Its own, so that whatever is read next is another.
                 stretch.value = stretch
                 self._take_out([brought])
-                found.setdefault(stretch, []).append(_twice(thing))
+                found.setdefault(stretch, []).append(thing._blamed(_twice(thing)))
         problems = []
         for stretch, (first, *others) in found.items():
             self._refuse(stretch, {stretch.source: first}, ())
             if str(first) not in said.get(stretch, {}).values():
-                problems.append(_note_beside(first, others))
+                problems += self._unhanded(stretch, beside(first, others))
         return problems
 
     def _write(self, thing: Thing) -> None:
@@ -735,7 +797,7 @@ class Tree:
                 continue
             changes = _changes(standing, wanted)
             if len(changes) < 2:
-                problems.append(refused)
+                problems += self._unhanded(placed, refused)
             else:
                 for change in changes:
                     changed = standing.replace(**change)
@@ -743,9 +805,28 @@ class Tree:
                     if refused is None:
                         standing = changed
                     else:
-                        problems.append(refused)
+                        problems += self._unhanded(placed, refused)
             thing._element = standing
         return problems
+
+    def _component_of(self, each: Placed | Stretch) -> owners.Owner | None:
+        """The component that an element or a live child stands in: that of the row it is in, else the one that made the tree."""
+        holder = each.owner if each.__class__ is Stretch else each.parent
+        while holder is not None:
+            row = None if holder._held is None else slots.row_round(holder._held, each)
+            if row is not None:
+                return row._made.owner
+            each, holder = holder, holder.parent
+        return None if self._made_by is None else self._made_by()
+
+    def _hand(self, each: Placed | Stretch, problem: Exception) -> bool:
+        """Hands what is wrong with an element or a live child to the nearest error boundary round it, if there is one."""
+        component = self._component_of(each)
+        return component is not None and component.handed(problem)
+
+    def _unhanded(self, each: Placed | Stretch, problem: Exception) -> list[Exception]:
+        """What is wrong with an element or a live child in a list, to be raised, unless a boundary round it takes it."""
+        return [] if self._hand(each, problem) else [problem]
 
     def _refused_of(self, placed: Placed, element: Element) -> Exception | None:
         """States a mounted element as ``element``, or answers why it is left as it was."""
@@ -754,7 +835,7 @@ class Tree:
         except Exception as problem:
             if self._root is None or isinstance(problem, (RecursionError, MemoryError)):
                 raise
-            return problem
+            return self._blamed(problem, placed)
         return None
 
     def _know(self, row: Stretch, key) -> None:
@@ -875,8 +956,12 @@ class Tree:
 
         ``awaited`` are signals that the refused change had begun to follow.
         Nothing mounted follows those, so nobody else would tell of them.
+        A list and a row are told too, for that to be known for as long as it
+        is so.
         """
         self._taken(each)
+        if each.__class__ is Stretch and each.source._made is not None and each.source._made.refuse is not None:
+            each.source._made.refuse(each.number, next(iter(problems.values())))
         self._refused[each] = refused = Refused({source: str(problem) for source, problem in problems.items()}, [])
         for source in dict.fromkeys(awaited):
             watcher = Watcher(source, partial(self._hear_again, each, tuple(problems)))
@@ -889,6 +974,8 @@ class Tree:
         refused = self._refused.pop(each, None)
         if refused is not None:
             refused.close()
+            if each.__class__ is Stretch and each.source._made is not None and each.source._made.refuse is not None:
+                each.source._made.refuse(each.number, None)
 
     def _follow(self, placed: Placed, element: Element) -> Element:
         """Has an element follow, once the change is accepted, the signals of ``element`` in place of its own, and
@@ -910,7 +997,10 @@ class Tree:
         if follows:
             if self._change.returning:
                 self._change.awaited += element._followed()
-            following = Following(element, before, partial(self._hear, placed), heard)
+            try:
+                following = Following(element, before, partial(self._hear, placed), heard)
+            except Exception as problem:
+                raise self._blamed(problem, placed)
         if before is not None or follows:
             placed._following = following
             self._change.followed.append((before, following))
@@ -993,16 +1083,23 @@ class Tree:
                     except Exception as problem:
                         if self._root is None:
                             raise
-                        if str(problem) not in said.get(each, {}).values():
-                            problems.append(problem)
+                        # A row that is left out was told so, and that is told for as long as it is.
+                        if str(problem) not in said.get(each, {}).values() and not (
+                                holding is not None and slots.is_kept_row(each.source)):
+                            problems += self._unhanded(each, problem)
             self._put_in_order()
             if self._moved:
                 problems += self._refuse_second_places(said)
             for placed in list(self._marked) if elements else ():
                 del self._marked[placed]
-                self._remade(placed)
+                try:
+                    self._remade(placed)
+                except Exception as problem:
+                    if not self._hand(placed, problem):
+                        raise
+                    self._marked.pop(placed, None)
         except BaseException as error:
-            _note_beside(error, problems)
+            beside(error, problems)
             raise
         finally:
             if self._unordered:
@@ -1011,7 +1108,7 @@ class Tree:
         if self._stale is _HEARD and not self._told():
             self._stale = False
         if problems:
-            raise _note_beside(problems[0], problems[1:])
+            raise beside(problems[0], problems[1:])
 
     def _catch_up_children(self) -> None:
         """Has every element there is to be be mounted, and what is not to be let go, where a live child was told of."""
@@ -1034,11 +1131,15 @@ class Tree:
 
     def _reopened(self, stretch: Stretch) -> None:
         """Brings the children one live child stands for up to its value, or leaves everything as it was and raises."""
-        owner = stretch.owner
-        self._change = change = Change(True)
-        rem = self._rem
+        owner, rem = stretch.owner, self._rem
+        change = Change(True)
         try:
-            self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
+            while True:
+                self._change = change
+                self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
+                if not change.left_out:
+                    break
+                change = self._without_left_out(change, rem)
             decided = self._decided(change)
         except BaseException as problem:
             self._take_back(change, rem, problem)
@@ -1047,7 +1148,10 @@ class Tree:
                     or self._root is None):
                 raise
             self._heard.pop(stretch, None)
-            named = problem if problem is change.named else refusal(_standing_in(owner, stretch.source), problem)
+            named = problem if problem is change.named else self._blamed(
+                _in_a_child(owner, stretch.source, problem), owner)
+            if named is not problem:
+                named.__cause__ = problem
             self._refuse(stretch, {stretch.source: named}, change.awaited)
             if named is problem:
                 raise
@@ -1055,6 +1159,14 @@ class Tree:
         finally:
             self._change = None
         self._settle(change, decided, owner)
+
+    def _without_left_out(self, change: Change, rem: float) -> Change:
+        """Takes back a change in which rows were refused, and answers the one to be taken up in its place."""
+        problem = next(iter(change.left_out.values())).problem
+        self._take_back(change, rem, problem)
+        if self._root is None:
+            raise problem
+        return Change(True, {**change.without, **change.left_out})
 
     def _take_back(self, change: Change, rem: float, error: BaseException) -> None:
         """Leaves everything as it was before a refused change; what that had taken up to read is still to be read."""
@@ -1108,7 +1220,7 @@ class Tree:
                     try:
                         value = following.read(source)
                     except (TypeError, RuntimeError) as raised:
-                        problems[source] = raised
+                        problems[source] = self._blamed(raised, placed)
                     else:
                         if value is not following.values[source]:
                             changed[source] = value
@@ -1134,7 +1246,7 @@ class Tree:
         news = [problem for problem in problems.values() if str(problem) not in said]
         self._refuse(placed, problems, awaited)
         first, *others = news or problems.values()
-        raise _note_beside(first, others)
+        raise beside(first, others)
 
     def _show(self, placed: Placed, changed: dict, awaited: list) -> Exception | None:
         """States a mounted element with other values of some signals it follows, or answers why it is left as it was.
@@ -1146,7 +1258,7 @@ class Tree:
         try:
             present = following.shown(values)
         except (TypeError, ValueError, RuntimeError) as problem:
-            return problem
+            return self._blamed(problem, placed)
         shown, described = following.present, following.described
         if ((described.classes.__class__ is tuple or described.stylesheet.__class__ is tuple)
                 and present.content is shown.content and present._alike(shown)):
@@ -1156,7 +1268,7 @@ class Tree:
         try:
             self._state_anew(placed, present, awaited)
         except Exception as problem:
-            return refused(following.described, changed, problem)
+            return self._blamed(refused(following.described, changed, problem), placed)
         following.take(values, present)
         return None
 
@@ -1204,21 +1316,27 @@ class Tree:
         is refused as well, is added to ``awaited``.
         """
         try:
-            self._stated_anew(placed, element, Change(True))
+            self._stated_anew(placed, element, Change(True), False)
             return
         except Exception:
             if self._root is None or placed not in _around(each.owner if each.__class__ is Stretch else each.parent
                                                            for each in self._heard):
                 raise
         change = Change(True)
-        try:
-            self._stated_anew(placed, element, change, True)
-        except Exception:
-            awaited += change.awaited
-            raise
+        rem = self._rem
+        while change is not None:
+            try:
+                self._stated_anew(placed, element, change, True)
+            except Exception:
+                awaited += change.awaited
+                raise
+            change = self._without_left_out(change, rem) if change.left_out else None
 
-    def _stated_anew(self, placed: Placed, element: Element, change: Change, told: bool = False) -> None:
-        """States one mounted element and what it reaches as one ``change``, with ``told`` as what was told of is now."""
+    def _stated_anew(self, placed: Placed, element: Element, change: Change, told: bool) -> None:
+        """States one mounted element and what it reaches as one ``change``, with ``told`` as what was told of is now.
+
+        One in which rows are to be left out is not taken, and is to be taken back.
+        """
         context = self._context_of(placed.parent)
         # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
         styling = self._styling(placed, element)
@@ -1236,6 +1354,8 @@ class Tree:
             if placed.parent is None:
                 self._rem = placed.inherited["font_size"]
             self._state_inside(placed, change, told and not _unchanged(passed, self._context_of(placed)))
+            if change.left_out:
+                return
             if change.heard or change.unfit:
                 # Something else is to be done than state what stands there.
                 decided = self._decided(change)
@@ -1285,6 +1405,8 @@ class Tree:
         """What an element passes down to the elements in it; for ``None``, what the root is stated under."""
         if placed is None:
             return (ROOT, None, self._rem)
+        if self._handed is not None and self._measures_in(placed):
+            return self._handed
         return (placed.inherited, placed._scope, self._rem)
 
     def _describe_children(self, placed: Placed, element: Element, level: int, first: bool) -> None:
@@ -1317,6 +1439,8 @@ class Tree:
         the stylesheets in force, its kind, its classes and whether it holds a
         stylesheet are the same, so it is not looked up again.
         """
+        if self._handed is not None and self._measures_in(placed):
+            return self._handed[1], stylesheets.UNMATCHED, self._ending(placed, element)
         outer = None if placed.parent is None else placed.parent._scope
         if element.stylesheet is None:
             if outer is None:
@@ -1384,6 +1508,13 @@ class Tree:
         finds what reaches it unchanged.
         """
         self._counts.stated += 1
+        try:
+            self._state_it(placed, before, element, context, styling, resolution, settings)
+        except Exception as problem:
+            raise self._blamed(problem, placed)
+
+    def _state_it(self, placed: Placed, before: Element | None, element: Element, context: tuple,
+                  styling: tuple | None, resolution: tuple | None, settings) -> None:
         held = (placed.own, placed.inherited, placed.shows, placed.settings, placed._styled)
         inherited = context[0]
         scope, matched, styled = self._styling(placed, element) if styling is None else styling
@@ -1468,11 +1599,14 @@ class Tree:
             for name in ("ending_style", "starting_style"):
                 # Read as it is mounted, so one that cannot be is refused where it was written.
                 if name in styled._own:
-                    over = styled._overlaid(styled._own[name])
-                    self._checked(over._own, element.kind)
-                    typed, own, _, *_ = self._resolution(placed, over, inherited)
-                    settings = (target.settings if over._settings == styled._settings
-                                else _read(self.layout, element, over, matched, sizes))
+                    try:
+                        over = styled._overlaid(styled._own[name])
+                        self._checked(over._own, element.kind)
+                        typed, own, _, *_ = self._resolution(placed, over, inherited)
+                        settings = (target.settings if over._settings == styled._settings
+                                    else _read(self.layout, element, over, matched, sizes))
+                    except Exception as problem:
+                        raise about(problem, name, instead=True)
                     shown = Values(typed, own, settings) if name == "starting_style" else None
         shown = self._at_size(changing.state(plan, target, shown, self._following, placed._pinned), target, styled)
         if changing.under_way:
@@ -1486,7 +1620,10 @@ class Tree:
         """How the declarations beside ``own`` change, naming only what an element of ``kind`` may declare."""
         plan = transitions.plan(own)
         if plan is not None:
-            transitions.check(plan.properties, kind.declares | INHERITED | self.layout.settings().keys(), kind.name)
+            try:
+                transitions.check(plan.properties, kind.declares | INHERITED | self.layout.settings().keys(), kind.name)
+            except ValueError as problem:
+                raise about(problem, "transition_property")
         return plan
 
     def _at_size(self, shown: Values, target: Values, styled: Element) -> Values:
@@ -1521,9 +1658,16 @@ class Tree:
             self._catch_up()
         self._advance(float(time))
 
-    def _advance(self, now: float | None) -> None:
-        """Has everything under way show what it does ``now``, each element after those it is in."""
-        self._unshown.clear()
+    def _advance(self, now: float | None, before_the_picture: bool = False) -> None:
+        """Has everything under way show what it does ``now``, each element after those it is in.
+
+        ``before_the_picture`` is while what the picture of that time shows
+        may still be stated otherwise. What no picture has shown yet is still
+        known for that then, so that nothing it is stated to show meanwhile is
+        a change that takes time.
+        """
+        if not before_the_picture:
+            self._unshown.clear()
         if self._moving and (self._waiting or now != self._time):
             self._waiting = False
             left = []
@@ -1581,12 +1725,35 @@ class Tree:
 
     def _watch(self) -> None:
         """Asks again what the content of each element whose kind says it is volatile depends on."""
-        for placed in self._watched:
-            self._measured(placed, False)
+        if self._watching:
+            # A kind asks where something is to answer this very question.
+            return
+        self._watching = True
+        try:
+            for placed in self._watched:
+                self._measured(placed, False)
+        finally:
+            self._watching = False
+
+    def _stand_as_shown(self) -> None:
+        """Has every element stand where the next picture would show it, for a question that is asked before that."""
+        if self._busy is None:
+            self._watch()
+        self.lay_out()
+
+    def _stand_at(self, time: float | None) -> None:
+        """Has every element stand where a picture of ``time`` that shows this tree would have it, for a question asked before that."""
+        # A tree no picture has told the time of keeps none.
+        if self._busy is None and self._time is not None:
+            self._advance(time, before_the_picture=True)
+        self._stand_as_shown()
 
     def _measured(self, placed: Placed, mounted: bool) -> None:
         """Asks a measured element's kind what its content's size depends on, and has it measured anew if that changed."""
-        depends = placed.element.kind.depends(placed)
+        try:
+            depends = placed.element.kind.depends(placed)
+        except Exception as problem:
+            raise self._blamed(problem, placed)
         if mounted or not (depends is placed.depends or clean.same(depends, placed.depends)):
             placed.depends, placed.state = depends, {}
             self.layout.remeasure(placed)
@@ -1691,18 +1858,19 @@ class Tree:
                 answered = [changed]
             for placed in answered:
                 if placed.__class__ is not Placed:
-                    raise TypeError(f"{type(self.layout).__name__}.arrange answers the placed elements it gave another "
-                                    f"place, or None where any may have one, and {placed!r} is not a placed element")
+                    raise _arranged(self.layout, TypeError(
+                        f"{type(self.layout).__name__}.arrange answers the placed elements it gave another place, or None "
+                        f"where any may have one, and {placed!r} is not a placed element"))
             placings = [*answered, *self._unlocated]
         for placed in self._mounted.values() if placings is None else placings:
             # One worked out where it stands was looked at then.
-            if placed.place is None or placed.place is not placed._located:
+            if placed._place is None or placed._place is not placed._located:
                 _refuse_no_place(self.layout, placed)
         return answered
 
     def _locate(self, placed: Placed, left: float, top: float) -> None:
         """Works out where each place is on the surface, from where it is in the box it is in."""
-        place = placed.place
+        place = placed._place
         before = placed._located
         if before is not place:
             placed._located = place
@@ -1721,7 +1889,7 @@ class Tree:
         for placed in sorted({id(placed): placed for placed in changed}.values(), key=depth):
             if id(placed) not in self._mounted:
                 continue
-            place, before = placed.place, placed._located
+            place, before = placed._place, placed._located
             if before is not place:
                 placed._located = place
                 clean.located(placed, before)
@@ -1734,7 +1902,7 @@ class Tree:
 
     def _shift(self, placed: Placed, left: float, top: float) -> None:
         """Works out where an element and what is in it stand on the surface, the one it is in standing at ``left``, ``top``."""
-        place = placed.place
+        place = placed._place
         placed._origin = (left + place.x, top + place.y)
         for child in placed.children:
             self._shift(child, *placed._origin)
@@ -1778,17 +1946,64 @@ class Tree:
             self._catch_up()
         if self._root is None:
             return True
-        self._advance(time)
-        self._watch()
-        self.lay_out()
+        self._bring_to(time)
         return bool(self._moving) or self._drawing.wants(time)
 
+    def _stand_before(self, time: float) -> None:
+        """Has all that is mounted stand as the picture of a time will show it, for what is called then and may state it otherwise."""
+        if self._told():
+            self._catch_up()
+        self._bring_to(time, before_the_picture=True)
+
+    def _bring_to(self, now: float | None, before_the_picture: bool = False) -> None:
+        """Has all that is mounted stand as the picture of a time shows it, and what follows where things are seen with it.
+
+        ``before_the_picture`` is as for :meth:`_advance`.
+        """
+        work = self._work
+        if work is None or not work.observed or self._busy not in (None, "painting"):
+            self._advance(now, before_the_picture)
+            self._watch()
+            self.lay_out()
+            return
+
+        def lay_out() -> None:
+            self._advance(now, before_the_picture=True)
+            self._watch()
+            self.lay_out()
+
+        # What was written in between is brought up as it is laid out again, as before a paint.
+        busy, self._busy = self._busy, None
+        try:
+            observed.settle(self, work, now, lay_out)
+        finally:
+            self._busy = busy
+            if not before_the_picture:
+                self._unshown.clear()
+
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
+        work = self._work
+        if work is None or work.settle is None or not work.has_boundaries:
+            # One that is shown in the tree of a sketch is painted again with that.
+            return self._painted_once(painter, live)
+        while True:
+            work.is_painting = True
+            try:
+                return self._painted_once(painter, live)
+            except owners.BrokenOff:
+                pass
+            finally:
+                work.is_painting = False
+            busy, self._busy = self._busy, None
+            try:
+                work.settle()
+            finally:
+                self._busy = busy
+
+    def _painted_once(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         if self._root is None:
             return _native.Picture(), {}
-        self._advance(painter.time if painter is not None and painter.told else self._time)
-        self._watch()
-        self.lay_out()
+        self._bring_to(painter.time if painter is not None and painter.told else self._time)
         drawing, before = self._drawing, self._drawing.picture
         picture, parts = drawing.whole(), {}
         self._counts.kept += picture is before
@@ -1842,10 +2057,18 @@ class Tree:
             self._catch_up_children()
         return self._keyed.find(key, lambda: self._walk(self._root))
 
-    def bounds(self, key) -> tuple[float, float, float, float] | None:
-        """``(x, y, width, height)`` of the element with a key."""
+    def bounds(self, key) -> Rectangle | None:
+        """Where the element with a key is seen: the upright rectangle of the surface round its box, border included.
+
+        Every transform of it and of what it is in is in that. Where the
+        layout put it is the ``place`` and the ``origin`` of what :meth:`find`
+        answers.
+        """
         placed = self.find(key)
-        return None if placed is None else placed.bounds
+        if placed is None:
+            return None
+        self._stand_as_shown()
+        return measuring.bounds(placed)
 
     def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
         """``(width, height)`` of the box an element would have on this surface, before it is described there.
@@ -1857,14 +2080,7 @@ class Tree:
         come to. Nothing mounted is touched. Only a tree laid out in boxes
         measures: another layout places its elements by one another.
         """
-        if type(self.layout) is not BoxLayout:
-            raise TypeError(f"a tree measures an element under BoxLayout, not under {type(self.layout).__name__}, "
-                            f"which gives an element its size where it places it")
-        if self._measuring is None:
-            self._measuring = Tree(self.width, self.height, **self._declared)
-            self._measuring._borrows = True
-        alone = self._measuring
-        alone.resize(self.width, self.height)
+        alone = self._beside()
         # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
         # with everything a rule for every box may state taken back.
         alone.render(_box(element, stylesheet=_BARE, position="absolute", left=0, top=0, width=width))
@@ -1873,12 +2089,40 @@ class Tree:
         measured = alone._root.children[0].children
         if len(measured) != 1:
             raise TypeError(f"a tree measures one element, not {element!r}")
-        size = measured[0].bounds[2:]
-        if element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
+        size = measured[0].place[2:4]
+        if alone._handed is not None or element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
             # Its size was asked for once, so nothing it follows is watched from here on; and a thing is another when it
             # is next measured, though it is the same one.
             alone.render(None)
         return size
+
+    def _measure_standing(self, placed: Placed, element: Element, width: float | None) -> tuple[float, float]:
+        """What :meth:`measure` answers of what stands at ``placed``, in what that is handed down where it stands."""
+        alone = self._beside()
+        if placed.settings.position in ("absolute", "fixed"):
+            # It keeps what is placed against it, and gives none of the room to where it stands.
+            element = element.replace(position="relative")
+        size, alone._size, alone._handed = alone._size, self._rem, self._context_of(placed.parent)
+        try:
+            return self.measure(element, width)
+        finally:
+            alone._size, alone._handed = size, None
+
+    def _beside(self) -> Tree:
+        """The tree an element is measured in, as large as this one, or a refusal where the layout is another than boxes."""
+        if type(self.layout) is not BoxLayout:
+            raise TypeError(f"a tree measures an element under BoxLayout, not under {type(self.layout).__name__}, "
+                            f"which gives an element its size where it places it")
+        if self._measuring is None:
+            self._measuring = Tree(self.width, self.height, **self._declared)
+            self._measuring._borrows = True
+        self._measuring.resize(self.width, self.height)
+        return self._measuring
+
+    @staticmethod
+    def _measures_in(placed: Placed) -> bool:
+        """Whether an element is the box another is measured in: the one in the root."""
+        return placed.parent is not None and placed.parent.parent is None
 
     def hit_test(self, x: float, y: float) -> Placed | None:
         """The topmost element with a key whose box holds a point, as the elements are painted.
@@ -1889,7 +2133,7 @@ class Tree:
         """
         if self._root is None:
             return None
-        self.lay_out()
+        self._stand_as_shown()
         return self._hit(self._root, x, y)
 
     @staticmethod
@@ -1909,7 +2153,7 @@ class Tree:
             return None
         x, y = x - placed.offset[0], y - placed.offset[1]
         left, top = placed._origin
-        moved = transforming.matrix(placed.own, placed.place.width, placed.place.height, placed.place.x, placed.place.y)
+        moved = transforming.matrix(placed.own, placed._place.width, placed._place.height, placed._place.x, placed._place.y)
         if moved is not None:
             # The point is taken back through the transform, to where it
             # falls on the element as layout placed it.
@@ -1919,21 +2163,21 @@ class Tree:
                 # A transform that flattens the element paints nothing of it.
                 return None
             x, y = x + left, y + top
-        width, height = placed.place.width, placed.place.height
+        width, height = placed._place.width, placed._place.height
         inside = left <= x < left + width and top <= y < top + height
         # What the element holds is hit only in the room inside its border,
         # in each direction it is cut off in.
         across, down = painting.clips(placed)
         if across or down:
-            border_top, border_right, border_bottom, border_left = placed.place.border
+            border_top, border_right, border_bottom, border_left = placed._place.border
             held = ((not across or left + border_left <= x < left + width - border_right)
                     and (not down or top + border_top <= y < top + height - border_bottom))
         else:
             held = True
         if held:
             children = placed.children
-            if any(child.place.z_index for child in children):
-                children = sorted(children, key=lambda child: child.place.z_index)
+            if any(child._place.z_index for child in children):
+                children = sorted(children, key=lambda child: child._place.z_index)
             for child in reversed(children):
                 found = self._hit(child, x, y)
                 if found is not None:
@@ -1978,9 +2222,9 @@ def _pinned(placed: Placed, ending, taken) -> dict:
     while within.parent is not None and getattr(within.settings, "position", None) in (None, "static"):
         within = within.parent
     left, top = (one - other for one, other in zip(placed._origin, within._origin))
-    top_edge, _, _, left_edge = within.place.border
-    stands = {"left": left - left_edge, "top": top - top_edge, "width": placed.place.width,
-              "height": placed.place.height, "box_sizing": "border-box",
+    top_edge, _, _, left_edge = within._place.border
+    stands = {"left": left - left_edge, "top": top - top_edge, "width": placed._place.width,
+              "height": placed._place.height, "box_sizing": "border-box",
               **{f"margin_{side}": 0.0 for side in SIDES}}
     return {name: value for name, value in stands.items() if name not in ending and name in taken}
 
@@ -2011,15 +2255,20 @@ def _answers_otherwise(typed: dict, before: dict) -> bool:
 
 def _refuse_no_place(layout: Layout, placed: Placed) -> None:
     """Refuses what ``layout`` gave an element for its place where that is not a :class:`Place` of finite numbers."""
-    place, wrong = placed.place, TypeError
+    place, wrong = placed._place, TypeError
     if isinstance(place, Place):
         x, y, width, height, padding, border, z = place
         with suppress(TypeError):
             if len(padding) == len(border) == 4 and all(map(math.isfinite, (x, y, width, height, z, *padding, *border))):
                 return
             wrong = ValueError
-    raise wrong(f"{type(layout).__name__} gives {placed.element!r} the place {place!r}: a place is a Place of finite "
-                f"numbers, such as Place(x, y, width, height)")
+    raise _arranged(layout, wrong(f"{type(layout).__name__} gives {placed.element!r} the place {place!r}: a place is a "
+                                  "Place of finite numbers, such as Place(x, y, width, height)"))
+
+
+def _arranged(layout: Layout, error: Raised) -> Raised:
+    """An error of what a layout's ``arrange`` answered or gave, with the line that begins."""
+    return blame(error, "it arranges here", begins(type(layout).arrange))
 
 
 def _read(layout: Layout, element: Element, styled: Element, matched: stylesheets.Matched, sizes: tuple):
@@ -2030,17 +2279,28 @@ def _read(layout: Layout, element: Element, styled: Element, matched: stylesheet
     refuses it, each rule's settings that nothing over it states are read
     alone, the strongest rule first, and the first refused is refused
     again naming the rule's selector, and what the element starts from or
-    ends as where the rule states it there.
+    ends as where the rule states it there. Where no rule is to blame, each
+    setting of the element's own is read alone, for the refusal to say which
+    it is about.
     """
     try:
         return layout.read(styled, *sizes)
-    except (TypeError, ValueError):
-        for where, decided in matched.deciding(element):
-            style.refuse_options(decided.keys() - layout.settings().keys(), element.kind._given, where)
+    except (TypeError, ValueError) as problem:
+        for rule, where, decided in matched.deciding(element):
+            try:
+                style.refuse_options(decided.keys() - layout.settings().keys(), element.kind._given, where)
+            except TypeError as refused:
+                raise blame(refused, "the rule is written here", rule._site)
             try:
                 layout.read(element._stated(decided, {}, {}, False), *sizes)
             except (TypeError, ValueError) as refused:
-                raise type(refused)(f"{where}: {refused}") from None
+                raise blame(type(refused)(f"{where}: {refused}"), "the rule is written here", rule._site) from None
+        for name in [name for name in element._settings if name in styled._settings]:
+            try:
+                layout.read(element._stated({name: styled._settings[name]}, {}, {}, False), *sizes)
+            except (TypeError, ValueError) as alone:
+                if str(alone) == str(problem):
+                    raise about(unfollowed(problem, styled._settings[name]), name)
         raise
 
 
@@ -2162,11 +2422,9 @@ def _standing_in(owner: Placed, source) -> str:
     return f"in {owner.element!r}, a child follows {brief(source)}"
 
 
-def _note_beside(error: BaseException, others: list[Exception]) -> BaseException:
-    """An error that says in its notes what else was refused in the same pass."""
-    for problem in others:
-        error.add_note(f"and {type(problem).__name__}: {problem}")
-    return error
+def _in_a_child(owner: Placed, source, problem: Exception) -> Exception:
+    """``problem`` as an error of what a live child stands for, which is about no word of what holds that."""
+    return about(refusal(_standing_in(owner, source), problem), "children", instead=True)
 
 
 def _around(some: Iterable[Placed]) -> set[Placed]:

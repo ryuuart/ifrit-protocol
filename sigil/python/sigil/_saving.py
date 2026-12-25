@@ -20,6 +20,7 @@ from ._edits import Edits
 from ._handing import Handing
 from ._in_place import take_in_place
 from ._keeping import Kept
+from ._reports import ran
 from .session import Session
 from .sketch import _MARK, Sketch
 
@@ -59,6 +60,7 @@ class Save:
             # The functions of a file beside the sketch may be held by anything.
             return None
         held = self._edits.holding_as_before(path)
+        ran(after.texts[path], held.values())
         undo = take_in_place(self._edits, path, session.instance.owner, running.make, running.namespace, saved.namespace, held)
         if undo is None:
             return None

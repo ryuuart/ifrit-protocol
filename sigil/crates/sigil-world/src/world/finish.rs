@@ -1,6 +1,7 @@
 //! The renderer's material with what it leaves out: a surface that is not
 //! lit is not taken through the scene's tone curve either, one that is may
-//! have a sheen, and what is seen through one keeps its colour.
+//! have a sheen, what is seen through one keeps its colour, a body can
+//! have a colour of its own, and a frame that holds encoded colour is given it.
 
 use bevy::asset::uuid_handle;
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -10,6 +11,7 @@ use bevy::render::render_resource::{AsBindGroup, FragmentState, RenderPipelineDe
 use bevy::shader::{Shader, ShaderDefVal};
 
 use super::view::color;
+use crate::exchange::NUMBERS;
 
 /// The material every object is drawn in.
 pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;
@@ -21,6 +23,9 @@ const CAST: Handle<Shader> = uuid_handle!("81f4c2b7-3d6e-4a19-a05c-e97d2b46f813"
 const LIT: Handle<Shader> = uuid_handle!("0a4bb1f6-52d7-4e0c-8a39-c6e2f7d1936b");
 const RECTANGLE: Handle<Shader> = uuid_handle!("c47b6f10-2e9d-4a83-b5d1-8f3a6c0e9b27");
 const SOFT: Handle<Shader> = uuid_handle!("5e8a1c94-7f23-4d06-96be-2b7c0f4d8a65");
+/// The shader of a surface that is not lit.
+const UNLIT: Handle<Shader> = uuid_handle!("e2a6d8f1-4b7c-4c25-8d90-3f5b1e7a9c64");
+const COLORED: Handle<Shader> = uuid_handle!("97c3e5b0-1f8a-4d62-ae47-6b2d0c9f8315");
 const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
 const SHEEN: Handle<Shader> = uuid_handle!("b1d7a5c2-93fe-4c39-8a0a-5a6f6c2e9d18");
 
@@ -36,6 +41,8 @@ impl Plugin for Finishing {
         for (handle, source, path) in [
             (FRAGMENT, include_str!("finish.wesl"), "embedded://sigil_world/world/finish.wesl"),
             (CAST, include_str!("cast.wesl"), "embedded://sigil_world/world/cast.wesl"),
+            (UNLIT, include_str!("unlit.wesl"), "embedded://sigil_world/world/unlit.wesl"),
+            (COLORED, include_str!("colored.wesl"), "embedded://sigil_world/world/colored.wesl"),
             (LIT, include_str!("lit.wesl"), "embedded://sigil_world/world/lit.wesl"),
             (RECTANGLE, include_str!("rectangle.wesl"), "embedded://sigil_world/world/rectangle.wesl"),
             (SHEEN, include_str!("sheen.wesl"), "embedded://sigil_world/world/sheen.wesl"),
@@ -69,6 +76,9 @@ pub(super) struct Added {
     sheen: Option<Vec4>,
     /// Whether the frame behind the surface is seen through it.
     through: bool,
+    /// Whether each body has a colour of its own, which is its mesh tag, in
+    /// place of the material's.
+    colored: bool,
 }
 
 /// What the shader is given of a material.
@@ -86,8 +96,9 @@ impl From<&Added> for Given {
 }
 
 /// The renderer's material `base` with what a `material` asks for that it
-/// leaves out.
-pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material) -> Finish {
+/// leaves out, for bodies in its colour or, `colored`, each in one of its own.
+/// The colour of `base` is then white.
+pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material, colored: bool) -> Finish {
     let sheen = material.sheen.and_then(|sheen| {
         let tint = color(sheen.color).to_linear().to_vec3();
         // Light is what makes a sheen, and a black one sends none back.
@@ -97,6 +108,7 @@ pub(super) fn finish(base: StandardMaterial, material: &crate::scene::Material) 
         lit: !material.unlit,
         sheen,
         through: base.specular_transmission > 0.0,
+        colored,
     };
     Finish { base, extension }
 }
@@ -107,6 +119,7 @@ pub(super) struct Kind {
     lit: bool,
     sheen: bool,
     through: bool,
+    colored: bool,
 }
 
 impl From<&Added> for Kind {
@@ -115,6 +128,7 @@ impl From<&Added> for Kind {
             lit: added.lit,
             sheen: added.sheen.is_some(),
             through: added.through,
+            colored: added.colored,
         }
     }
 }
@@ -127,13 +141,17 @@ impl MaterialExtension for Added {
         key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         let kind = key.bind_group_data;
-        // The passes that find shadows come this way too, and are of a
-        // surface's shape and not its light. The renderer has no shader of
+        // The passes that find shadows, and how deep the scene is behind
+        // glass, come this way too, and are of a surface's shape and not its
+        // light. The renderer has no shader of
         // fragments there for a surface with no holes.
         if descriptor.vertex.shader_defs.contains(&ShaderDefVal::from("PREPASS_PIPELINE")) {
             let shader_defs = descriptor.vertex.shader_defs.clone();
             let cast = descriptor.fragment.get_or_insert_with(|| FragmentState { shader_defs, ..default() });
             cast.shader = CAST;
+            if kind.colored {
+                cast.shader_defs.push("COLORED".into());
+            }
             return Ok(());
         }
         let Some(fragment) = &mut descriptor.fragment else {
@@ -149,6 +167,10 @@ impl MaterialExtension for Added {
             defines.retain(|define| *define != told);
             defines.extend(["SHADOW_FILTER_METHOD_GAUSSIAN".into(), "SOFT".into()]);
         }
+        // Into a frame of plain numbers each surface writes encoded colour.
+        if key.mesh_key.target_format() == NUMBERS {
+            defines.push("ENCODED".into());
+        }
         let in_range = ShaderDefVal::from("TONEMAP_IN_SHADER");
         if !kind.lit {
             defines.retain(|define| *define != in_range);
@@ -163,14 +185,12 @@ impl MaterialExtension for Added {
             let stage = ShaderDefVal::from("STANDARD_MATERIAL_SPECULAR_TRANSMISSION");
             defines.retain(|define| *define != in_range && *define != stage);
         }
-        for (added, define) in [(kind.sheen, "SHEEN"), (kind.through, "THROUGH")] {
+        for (added, define) in [(kind.sheen, "SHEEN"), (kind.through, "THROUGH"), (kind.colored, "COLORED")] {
             if added {
                 defines.push(define.into());
             }
         }
-        if kind.lit {
-            fragment.shader = FRAGMENT;
-        }
+        fragment.shader = if kind.lit { FRAGMENT } else { UNLIT };
         Ok(())
     }
 }

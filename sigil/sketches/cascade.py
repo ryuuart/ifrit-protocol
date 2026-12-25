@@ -205,10 +205,10 @@ class Cascade:
 
     def tags(self, pen):
         """The number of each part of the card, over its top left corner."""
-        left, top = self.tree.bounds("Card")[:2]
+        left, top = self.tree.find("Card").origin
         numbered = (placed for placed, depth in parts_of(self.tree.find("Card")) if depth == 1)
         for number, placed in enumerate(numbered, 1):
-            x, y = placed.bounds[:2]
+            x, y = placed.origin
             pen.no_stroke()
             pen.fill(INK)
             pen.rect(x - left, y - top - 19, 16, 15)

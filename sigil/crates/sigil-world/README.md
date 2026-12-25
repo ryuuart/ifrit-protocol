@@ -21,10 +21,14 @@ before a bloom and before its `Tonemap` brings what is brighter than white
 into range; a background that is a colour and unlit surfaces keep their
 colours, but under a bloom. An object is a `Mesh` (a rectangle, a box with
 sharp edges or with its edges rounded to a `radius`, a sphere, a cylinder, a
-torus, or `Triangles` given point by point), a `Material` and a placement. An object with `Instances` is its one body at each of many
-`Place`s inside its own placement, each in a colour of its own where it is
-given colours: the bodies share a mesh, and those of one colour a material,
-so the renderer draws them together. A mesh of triangles holds its lists
+torus, or `Triangles` given point by point), a `Material` and a placement.
+`Mesh::triangles` makes the last of lists and checks them, and has each point
+face the way its triangles do where it is given no normals, which is the same
+wherever the points lie and in whatever unit. An object with
+`Instances` is its one body at each of many `Place`s inside its own placement,
+each in a colour of its own where it is given colours: the bodies share a mesh
+and a material whatever their colours, so the renderer draws them together, and
+a colour that changes makes no material. A mesh of triangles holds its lists
 shared, so a scene described again with the same lists is copied and
 compared without reading them, and a mesh that stays the same costs a render
 nothing however many points it has. A material names the pixels it wears,
@@ -54,7 +58,7 @@ and a frame costs what was written since the one before.
 | `order` | states the whole of what a group or the scene holds, in order; one that another held goes over with all it holds |
 | `release` | lets go of things, each with all it holds |
 | `place` | says where bodies and groups are: a list of names, each with a `Placing` |
-| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those |
+| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those, and whether a body, a group or a light is visible |
 | `add_materials` | adds a list of `Material`s for bodies to wear, and answers a name for each |
 | `set_materials` | makes materials others: a list of their names, each with a `Material` |
 | `release_materials` | lets go of materials |
@@ -89,6 +93,18 @@ the camera's `up` rolled with it. How far a light reaches and how large it is,
 and all a camera has but its points, are in the scene's own units however large
 its group is scaled.
 
+A body, a group or a light that is given `Property::Visible(false)` is hidden,
+and a group hides all it holds with it, what says otherwise of itself among
+them. Nothing hidden is drawn, casts a shadow, lights anything or is met by a
+ray, and a frame is what it would be without it. It stays all it is: its name,
+its place, its mesh, its material and its pipelines, so nothing is made when it
+is shown again, and where it is and the box round it are told all the while. A
+camera is not hidden, and sees the same from a group that is.
+
+How many lights there may be is asked as a scene is rendered, of those that are
+not hidden, since a light is hidden or shown after it is mounted and a hidden one
+takes nothing of what Bevy has to give. A scene may hold any number.
+
 A scene is seen through its camera. With several, one is named, or the scene is
 not drawn; the name goes with the camera when that is let go. A scene with none
 is seen as `Camera::default()` sees it.
@@ -97,9 +113,8 @@ A name is never given twice. In `place`, `set` and `set_materials` the name of
 a thing or a material that was let go is passed over and answered, and every
 other write goes through, so a write that comes too late stops no other. Every other mistake refuses the whole
 call and leaves the scene as it was: a place that is no number, a mesh, a
-material, a light or a camera that cannot be drawn, more suns than the renderer
-draws, a property that a thing of that kind has not, a material to wear that
-is not there; and in `mount`, `order`, `release` and `release_materials`, which
+material, a light or a camera that cannot be drawn, a property that a thing of
+that kind has not, a material to wear that is not there; and in `mount`, `order`, `release` and `release_materials`, which
 say what there is and how it is held, any unknown name.
 Each is an `Error` that tells what is wrong with which.
 
@@ -107,8 +122,8 @@ Where a thing is follows from what was placed, so it is told at any time, with n
 world and nothing rendered, and is true of the last write. A light and a camera
 have no space of their own and refuse to be asked, and so does a thing that is
 flattened of the way back. What a frame shows where goes by the camera as it is now,
-not as the renderer last had it, and by the renderer's own matrices. `Projected`
-says besides whether the point is in front.
+not as the renderer last had it, and is told by Bevy's own `Camera`, which is made
+for the question. `Projected` says besides whether the point is in front.
 
 A ray meets a body on the triangles that are drawn of it, on the side that would be
 seen, and so at each pixel of a frame what is met first is what is drawn there, but for
@@ -172,10 +187,11 @@ a lamp or a spot, such as its bulb, is not in its way, and what is outside it,
 such as its shade, is. `Shadows::default()` is good for a scene of any size
 under a lamp, a spot or a rectangle, and under a sun for one that is a few
 units across or more (see the known limits); `samples` is how many places of a
-light with a size are asked whether they are seen, from 1 to 256, and
-`normal_bias` how many texels of a map a surface is lifted off itself, so that
-it does not shade itself: `None` is half of one for a light with a size, whose
-map is held against the plane of the surface, and 1.8 for one with none. A
+light with a size are asked whether they are seen, from 1 to 256, which for a
+lamp, a spot and a sun is rounded up to a multiple of eight, and `normal_bias`
+how many texels of a map a surface is lifted off itself, so that it does not
+shade itself: `None` is half of one for a light with a size, whose map is held
+against the surface as it leans, and 1.8 for one with none. A
 device has a number of shadow maps to give, and a scene that asks for more is
 refused by the number of lights it has them for: a lamp and a rectangle are of
 one count, and the spots of another, of which each sun takes four.
@@ -229,8 +245,9 @@ Among what is refused are:
 - a light's `radius` under 0, an `angular_size` that is not from 0 to less
   than half a turn, and a rectangle with no width or height
 - shadows of no `samples` or more than 256, and a `normal_bias` under 0
-- more lights that cast shadows than the device has shadow maps for
-- more than ten directional lights. Bevy writes that number into the layout of
+- more lights that cast shadows than the device has shadow maps for, those that
+  are hidden not counted
+- more than ten directional lights that are not hidden. Bevy writes that number into the layout of
   what its shaders read of a view and into the shaders themselves, so it is no
   setting. Lamps, spots and rectangles are kept in lists of any length, and are
   short only of shadow maps
@@ -246,12 +263,21 @@ Among what is refused are:
 A background with alpha under one leaves the frame see-through there, and
 what is seen of it through glass as see-through as the glass is.
 
+A frame holds encoded colour, and is mixed as every other picture is: the
+samples of a pixel at the edge of a body, and an `Alpha::Blend` surface with
+what is behind it, by the mean of their encoded numbers. A half covering red
+sheet is so the same over a colour as over nothing in a frame that is laid on
+that colour. Light is what is mixed where light is: what falls on a surface,
+what rough glass gathers of what is behind it, and a frame with a bloom, which is
+encoded once the light has spread. Under a bloom `Samples::Sixteen` mixes both
+ways: the four samples Bevy takes as light, and the four points of the finer
+frame, encoded by then, as encoded numbers.
+
 `World::sample` says in how many places each pixel is looked at, which is how
-many steps the edge of a body has. `Samples::One` leaves it in or out.
+many even steps the edge of a body has. `Samples::One` leaves it in or out.
 `Samples::Four`, the one unless it is said, has the renderer draw each edge in
 four. `Samples::Sixteen` has it draw a frame twice as fine each way with four a
-pixel, which `exchange.rs` gathers into the one that is handed on by the mean of
-its encoded numbers, as an edge is drawn in every other picture. Every surface
+pixel, which `exchange.rs` gathers into the one that is handed on. Every surface
 is then lit four times a pixel, and a soft shadow is made of twice as many
 samples. It takes the device's memory for a frame four times as large, which is
 for the caller to weigh: a frame is refined whenever that is asked for, but one
@@ -268,10 +294,9 @@ would have asked for itself. Every texture the world makes or is handed
 is one of that device's:
 
 - `render_into` has the camera render straight into the texture it is
-  handed, through a view that encodes the light it writes. Over a
-  see-through background Bevy leaves light multiplied by coverage, which
-  is not what a composition reads, so that frame is rendered into the
-  world's own texture and carried over by one pass.
+  handed. Under a bloom and over a see-through background Bevy leaves light
+  multiplied by coverage, which is not what a composition reads, so that frame
+  is rendered into the world's own texture and carried over by one pass.
 - `set_texture_from` reads a texture where it is: for colour, sRGB
   multiplied by its coverage, as a composition leaves one; for numbers,
   the numbers.
@@ -300,12 +325,22 @@ renders, so of several worlds on a device the one at fault is refused.
   the scene of that frame. Bevy can find it on the device from what it read
   back of the frames before, which leaves lights out of the first frames and
   of those after many lights come at once.
-- Bevy draws an edge in two, four or eight samples, and averages them as
-  light, by which an edge before a bright ground is nearly all ground. The
-  graphics devices of the Mac have no eight. Its passes that smooth a finished
-  frame find edges by their contrast, and soften the drawings that bodies wear;
-  its smoothing over time goes by the frames before, and one drawn once has
-  none. So the finer frame is this crate's.
+- Bevy draws a frame with no bloom in the format of the texture it is handed,
+  and averages the samples of a pixel and blends a surface with what is behind
+  it as that format holds them. The view this crate hands it is of plain
+  numbers (`Rgba8Unorm`), and the shader of each surface encodes what it writes.
+  In a format that the device encodes as sRGB they would be mixed as light, by
+  which the edge of a dark body before a bright ground is nearly all ground.
+  Bevy's own word for this, `CompositingSpace::Srgb`, is for a `Camera2d`, and
+  is passed over with a warning for any other.
+- Bevy draws an edge in two, four or eight samples, and the
+  graphics devices of the Mac have no eight. Its `Fxaa` and `Smaa`
+  smooth a finished frame, once the samples of each pixel are mixed. They find
+  edges by contrast, so they pale the thin strokes of small type on the drawings
+  that bodies wear, over four samples a pixel as over one. Over one, which is what
+  `Smaa` is made for, a bar less than a pixel wide is a row of dashes before they
+  come to it and stays one. Its smoothing over time goes by the frames before, and one drawn
+  once has none. So the finer frame is this crate's.
 - Bevy brings a frame with no bloom into range in the shader of each
   surface, an unlit one with the rest. Objects wear Bevy's material with one
   part more (`world/finish.rs`), which takes what is unlit out of that. A
@@ -319,28 +354,53 @@ renders, so of several worlds on a device the one at fault is refused.
 - Every surface that is lit is drawn with this crate's shader,
   `world/finish.wesl`: Bevy's stages in Bevy's order, with a sheen and with
   what is seen through a surface added where a material asks for them. An unlit
-  surface keeps Bevy's shader.
+  surface is drawn with `world/unlit.wesl`, the stages Bevy has for one. Bevy's
+  own shader writes light, and these encode it where there is no bloom.
 - Bevy lights a surface in one function that cannot be asked for a part of
   what it does, nor handed a shadow. `world/lit.wesl` goes through the lights
   in its place, each of them once, with the functions Bevy has for each part:
   what a lamp, a spot, a sun and the surroundings give is Bevy's. What a
   rectangle of light gives is worked out in `world/rectangle.wesl`, by Bevy's
-  way and from Bevy's tables but without the list of corners that makes one
-  rectangle cost more than all else of a surface.
-- A soft shadow is this crate's, `world/soft.wesl`, read from Bevy's shadow
+  way and from Bevy's tables but without its list of corners, which a graphics
+  device keeps in memory and not in registers.
+- A soft shadow is worked out in `world/soft.wesl`, from Bevy's shadow
   maps. The shader has the part for them only in a scene with a light that has
   a size and casts shadows, so that one without pays nothing for them. For each
   point it first looks for bodies in the cone from the point to the whole of the
   light, which says how far off what stands in the way is, and then how much of
-  the light a body that far off covers: a quarter as many looks as `samples`,
-  and then `samples`. Bevy has soft shadows, for all but a
-  rectangle. How wide they are follows from the texels of a map and not from
-  the size of the light, and they are eight samples turned about at each pixel
-  for the frames before to smooth, which one frame drawn once has none of. A
-  light with no size keeps Bevy's own shadow untouched.
+  the light a body that far off covers, in as many places as `samples`. For a
+  lamp, a spot and a sun Bevy's functions do both, those that look for what is
+  in the way (`search_for_blockers_in_shadow_cubemap` and
+  `search_for_blockers_in_shadow_map`) and those that filter
+  (`sample_shadow_cubemap_jittered` and `sample_shadow_map_jimenez_fourteen`).
+  Each of them looks in eight places that lie one way, and holds all eight against
+  one depth, so that by itself it leaves grain, and has a wide shadow lie over
+  every surface that leans. So they are asked many times over. Those that look for
+  what is in the way go over the same sixteen discs, each wider than the last,
+  whatever `samples` is; those that filter go over an eighth as many small discs
+  as `samples`, which lie all over the light's cone, each held against the plane of
+  the surface where it is. Where some of what is in the way is much lower than the
+  rest, the low part is filtered by itself, no wider than its own shadow, so that a
+  body's foot is dark under the wide shadow of its top. A shadow that only a few of
+  the discs found the body of is thinned by how few, so that it ends evenly.
+- Bevy's finished soft shadows, made of the same functions, are not as wide as the
+  light's size asks for: a lamp's (`sample_shadow_cubemap_pcss`) is a small
+  constant share of that, a spot's (`sample_shadow_map_pcss`) is counted in
+  texels of its map, and a sun's goes by how far off the far side of its map is.
+  A light with no size keeps Bevy's own shadow untouched.
+- Bevy's `ContactShadows`, which would darken the foot of a body, stay off. They
+  walk to the middle of a light alone, which lays a hard edge into a soft shadow,
+  and take every body to be as thick, by one length. In a frame of several samples
+  a pixel they go by the depth of one of them, and so leave dark points on a lit
+  floor that is seen aslant.
+- A rectangle of light is no disc, so its shadow is looked for in places of this
+  crate's own, laid evenly over the rectangle and each held against the plane of the
+  surface.
 - What is within the ball of a lamp or a spot is left out of its shadow map by
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
-  each map, which is flat, and would leave out what stands beside the ball too.
+  each map, which is flat, and would leave out what stands beside the ball too, and
+  layers (`RenderLayers`), which leave out whole bodies: one that holds a bulb and
+  reaches into the ball would darken all that is behind it.
 - A rectangle of light that casts shadows holds a black lamp in its middle, by
   whose shadow map the shader finds what is before the rectangle. Bevy hands the
   shader nothing that says whose a lamp is, so the two are told by where they
@@ -363,11 +423,31 @@ renders, so of several worlds on a device the one at fault is refused.
   range of a display: Bevy's undoes the tone curve and draws it again, which
   has no answer for black and changes the colour of what is unlit. Here the
   curve is drawn over the surface's own light, and what is seen through it is
-  added after.
+  added after. Bevy passes over what stands before the glass where it is told
+  how deep the frame is, by a `DepthPrepass`, which draws each opaque body twice.
+  The camera has one only while glass is seen before a background that covers or
+  a panorama that is shown, and Bevy's answer there, that nothing is, becomes what is straight behind the
+  glass, or two pixels beside that where the edge of what stands there goes
+  through the pixel. The copy is a texture in the format that is decoded as it is read
+  (`world/through.rs`), and is swapped in for the one of plain numbers, as the
+  frame is, that Bevy makes and would have rough glass blur the encoded numbers
+  of. Bevy's lies unused beside it, so while glass is shown in a frame with no
+  bloom the device holds one texture of the frame's size more than is read, of the
+  finer frame's with `Samples::Sixteen`.
 - Bodies that show what is behind them, by a transmission `factor` or by
   `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
   of its mesh is, and those as far off as each other in the scene's order
-  (`world/turns.rs`).
+  (`world/turns.rs`). The camera has Bevy's `NoIndirectDrawing`: Bevy would
+  otherwise have the device cull the bodies and count them into their draw, in
+  whatever order it gets to them, and one description would come out as two
+  pictures. Bodies that share a mesh are one draw all the same; what it takes is
+  a draw from the processor for each different shape, which is felt from
+  thousands of them on. Bevy's `NoAutomaticBatching` on those bodies alone would
+  keep them in order too, at a draw for each of them, and a crowd of one shape
+  is the commoner scene. A second camera, which draws nothing, goes without
+  `NoIndirectDrawing`: Bevy culls what a lamp or a spot shades on the device
+  whatever the first one says, and hands the device the sizes of bodies only
+  where some camera is without it.
 - A light keeps its entity for as long as it is of its kind, whatever else of it
   changes, and with it what the renderer made for its shadows. A described light
   is told from the others by its place among them.
@@ -375,18 +455,28 @@ renders, so of several worlds on a device the one at fault is refused.
   hand on the group's scale and lean to it. Where it is in the world is worked
   out here (`KeptScene::space`), and the camera's place with it: when it is
   written to, or a group moved.
+- What is hidden has Bevy's `Visibility::Hidden`, and all else of a body or a group
+  `Inherited`, so what is in a hidden group is hidden by Bevy, which passes that down
+  as it does where things are. A light in a group is told apart, as its place is and
+  for the same reason (`KeptScene::shown`).
 - A body or a group is an entity, and one in a group is a child of the group's,
   so where it is in the world is worked out by Bevy, for what moved. A body
   with instances is a parent whose bodies are its children.
 - Bodies of one shape share a mesh, made for the first of them and let go
-  with the last (`world/meshes.rs`). A body whose shape changes takes another
+  with the last by Bevy's own count of who holds it (`world/meshes.rs`). A body whose shape changes takes another
   and leaves its equals alone; one that changes in two frames running is taken
   to go on changing, and has a mesh of its own that is written in place.
 - A material is one asset of the renderer's, made when a body first wears it and
   written in place (`world/stand.rs`), so all that wear it follow with nothing
-  written to them; only those whose mesh, shadows or turn it has a say in, or
-  that have colours of their own, are gone over. An object of a described scene
-  has one to itself.
+  written to them; only those whose mesh, shadows or turn it has a say in are
+  gone over. An object of a described scene has one to itself.
+- A colour a body has of its own at its place is Bevy's `MeshTag`, a number for
+  each entity that the renderer hands the shader and has no use for itself, and
+  the material such bodies wear is a second asset whose colour is white. What
+  Bevy's shaders make of a surface is multiplied by it, in `world/finish.wesl`
+  where the surface is lit, in `world/unlit.wesl` where it is not, and in
+  `world/cast.wesl` for what a light's shadow map is told of a body that is cut
+  out or seen through.
 - How deep the scene is goes by where its bodies are in the world, so it is
   worked out in Bevy's own schedule, after they are placed and before the
   shadows and the lights are laid out (`world/shadows.rs`). It is worked out
@@ -410,7 +500,10 @@ renders, so of several worlds on a device the one at fault is refused.
   leans as if it faced less far up or down than it does.
 - A panorama is laid on the six faces of a cube by a pass of this crate, and
   Bevy filters the cube on the device into what a surface mirrors at each
-  roughness. What a matte surface scatters is worked out by a second pass of
+  roughness. It moves the directions a texel looks in by a chance, and its
+  feature `bluenoise_texture`, which takes that from a drawing of noise it
+  carries, is off: that lays the specks of a small bright spot elsewhere and
+  makes them no fewer and no fainter. What a matte surface scatters is worked out by a second pass of
   this crate, from everything on a small level of the cube, each texel weighed
   by how far the surface is turned to it. Bevy filters every frame whatever it
   is given, so it is given the cube in an entity that is gone once the cube
@@ -447,9 +540,9 @@ device when the world next renders: its largest level from the bytes or
 the texture it was given, each smaller one from the level above by a
 pass. Levels of colour are averaged in linear light and weighted by
 coverage, so a see-through edge keeps its colour; levels of numbers are
-plain means. Bevy's own pass for making the levels needs storage
-textures, which an sRGB texture cannot be, so the passes are this
-crate's.
+plain means. Bevy's own passes for making the levels (`MipGenerationJobs`)
+take no sRGB format and one layer of a texture, and weigh nothing by its
+coverage, so the passes are this crate's.
 
 A name given pixels of the size and kind it has keeps its texture, and
 is filled in place. `World::retain_textures` forgets those a caller does not
@@ -485,7 +578,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   meant to be the same in every unit. A test should assert that a sun's
   shadow in a scene a hundredth of the size has as sharp an edge.
 - Under a bloom unlit surfaces and the background go through the tonemap
-  with the rest of the frame.
+  with the rest of the frame, and edges and `Alpha::Blend` surfaces are mixed as
+  light, so the edge of a dark body before a bright ground looks thin. With
+  `Samples::Sixteen` it looks less so, since only each four of the sixteen are,
+  and its steps are uneven. They were meant to be mixed as without a bloom. A test
+  should assert that the edge of a black board before a white ground goes in the
+  same even steps with a bloom of nearly nothing as with none.
 - A frame is rendered whole every time it is asked for. Whether the
   scene or what it wears changed is for the caller to know, and not to
   ask.
@@ -563,11 +661,34 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   light that casts shadows and a floor leaves the floor lit, and a coloured
   one lights it in that colour.
 - Only what is in the frame is seen through glass: what is outside it, or
-  hidden behind something else, cannot be bent into view. What stands before
-  the glass is in the copy too, so a bent or a blurred view may take it up. A
-  test should assert that a ball just outside the frame is seen in a thick
-  body of glass that bends the view toward it, and that one before the glass
-  is not seen in it.
+  hidden behind something else, cannot be bent into view. Where a bent view
+  comes to what stands before the glass, what is straight behind the glass is
+  shown, unbent, so that a thick ball is a clear bubble on one side of a post
+  before it and a lens on the other. A test should assert that a ball just outside the frame is seen in a
+  thick body of glass that bends the view toward it.
+- Rough glass shows a trace of the edge of what stands before it: Bevy looks at
+  how deep the frame is in one sample of one point where it reads a mean of four,
+  and finds nothing nearer past the edge of the frame, whose last points it reads.
+  A test should assert that a red sheet before a rough ball leaves no pixel of
+  the ball redder than it is green by more than one does before a clear one.
+- Rough glass shows a woven grain where what is behind it has a strong contrast.
+  Bevy reads the frame at sixteen places round the one a pixel sees, turned by an
+  amount that differs from pixel to pixel in a fixed pattern, and leaves it to the
+  frames after to even that out, which one drawn once has not. Its quality `Ultra`
+  reads twice as many and leaves the weave fainter, not gone. `Samples::Sixteen` thins it. It was
+  meant to be a smooth blur. A test should assert that a rough pane before a board
+  half black and half white shows, down each column, one brightness.
+- What a thick body of clear glass magnifies is the frame as it was drawn, one
+  colour a pixel, so small type seen large in a ball is soft and an edge in it is
+  ragged. `Samples::Sixteen` has it read a frame twice as fine each way. It was
+  meant to be as sharp as what stands beside the ball. A test should assert that a
+  leaning edge seen three times as large through a ball is no wider than one seen
+  without it.
+- Over a see-through background, with no panorama shown, what stands before glass is in what is seen
+  through it, where the view is bent or blurred. It was meant to be left out, as
+  it is before a background that covers. A test should assert of a scene with a
+  background of no alpha that a red sheet before a thick ball of glass is not
+  seen in the ball.
 - `attenuation_color` colours what is seen through a body and not the light
   that `diffuse` scatters through it. glTF's volume colours both. A test
   should assert that a thick leaf with a green `attenuation_color`, lit from
@@ -583,6 +704,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   see-through as an opaque pane does. A test should assert that a pane with a
   `factor` of 1, a `specular` of 0 and a white of half alpha, blended over a
   clear background, leaves the frame clear.
+- Rough glass over a background that is partly see-through and has a colour
+  shows it too dark, since what it gathers of many points of the frame is
+  decoded before their coverage is told apart from their colour. It was meant to
+  show it as clear glass does. A test should assert that a pane with a `factor`
+  of 1, a `specular` of 0 and a `roughness` of 0.8 leaves a white background of
+  half alpha as it is.
 - Rough glass before pure black goes through Bevy's guard against stray
   bright points, which takes the `min` of a colour and of what is no number;
   a device may answer either. It was meant to be black. A test should assert
@@ -593,14 +720,24 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - A soft shadow is worked out from what the middle of the light sees. A body
   that only the rim of the light is hidden by, behind another that hides it from
   the middle, shades nothing, and where bodies at two heights shade one point
-  the edge is as wide as the mean of the two would have it. A test of a better
-  one should assert that two boards one over the other shade the floor as the
-  sum over a hundred points of light does.
+  the edge is as wide as the mean of the two would have it. So the ground under
+  the near side of a ball that stands on it, and close behind the foot of a box, is
+  lighter under a large light than it should be. A test of a better one should
+  assert that two boards one over the other shade the floor as the sum over a
+  hundred points of light does.
 - Bodies are looked for up to three quarters of the way from a surface to a light
   that has a size, so the shadow of one held closer to a large light than that
   ends in a faint rim where it was meant to fall off to nothing. A test should
   assert that a board a tenth of the way before a window as wide as it is far
   shades the floor as the sum over a hundred points of light does.
+- Where a wide shadow of a small body lies in that of a larger one, or has all but
+  come to nothing, it ends in a faint edge, with a short row of dots along it
+  where it is darkest. The renderer looks for bodies in the same eight ways from
+  every point, and mixes the depth of a body with that of what lies behind it at
+  its outline, so what is found changes at a line. It was meant to fade evenly. A
+  test should assert, of a ball beside a board under a lamp with a `radius` of a
+  quarter of its distance, that parts of the floor two pixels wide lie no further
+  from the sum of sharp lamps than their neighbours do.
 - A shadow is as soft as the light is large only down to a texel and a half of
   its map, and a very wide one shows a fine grain, which more `samples` thin.
 - There is no round light but the ball of a `radius`: no disc.
@@ -615,6 +752,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   place was meant to light as the place does. A test should assert that a
   panorama with one spot a thousand times as bright as the rest lights a
   matte ball from that side.
+- A small bright spot in a panorama is mirrored by a rough surface as a strew of
+  specks, since Bevy looks in no more than some hundreds of directions for each
+  texel of what it filters. It was meant to be one soft shine. A test should assert that a metal ball with a
+  `roughness` of 0.5 under a dark panorama with a sun a few degrees across has no
+  pixel much brighter than the mean of those round it.
 - A side of the cube a panorama is made into has 1024 texels at most, so one
   over 4096 wide loses detail, shown or mirrored. A test should assert that
   lines a texel wide in a panorama of 8192 are told apart where it is shown.
@@ -642,11 +784,14 @@ is named with it goes, and the test should pass without it.
   much of it a surface mirrors; the test is
   `a_surface_that_mirrors_nothing_is_black_under_a_rectangle_seen_along_it` in
   `tests/surfaces.rs`.
-- `rect_light` in `pbr_lighting.wesl` keeps the corners of a rectangle that are
-  above a surface in arrays it writes to at a place told only as it runs, which
-  a graphics device keeps in memory. `world/rectangle.wesl` stands in for it and
-  keeps none; the tests are those in `tests/lights.rs` that look at a
-  rectangle's light.
+- `ltc_integrate_quad` in `pbr_lighting.wesl` keeps the corners of a rectangle
+  that are above a surface in arrays it writes to at a place told only as it
+  runs, which a graphics device keeps in memory. `filled` in
+  `world/rectangle.wesl` stands in for it, for a sheen too, goes round the sides by
+  the renderer's `ltc_integrate_edge` and keeps none; the tests are those in
+  `tests/lights.rs` that look at a rectangle's light, and
+  `a_wide_rectangle_shines_on_a_sheen_as_the_pieces_it_is_cut_into_do` in
+  `tests/sheen.rs`.
 - `specular_anisotropy` in `pbr_lighting.wesl` squares a roughness that has
   been squared already. glTF squares it once. The root taken in
   `world/lit.wesl` for the lamps and the suns goes; the tests are
@@ -659,8 +804,9 @@ is named with it goes, and the test should pass without it.
   clear coat. `turned_round` in `world/finish.wesl` turns the rest; the test is
   `the_back_of_a_double_sided_surface_is_lit_as_its_front_is` in
   `tests/surfaces.rs`.
-- The filter of a panorama gathers what a matte surface scatters from
-  directions taken at random, which blotches a body. The pass in
+- The filter of a panorama (`environment_filter.wesl`) gathers what a matte
+  surface scatters from 1024 directions taken by chance for each texel, at the
+  sharpest level, which blotches a body. The pass in
   `exchange/scatter.rs` stands in for it; the test is
   `a_matte_body_is_lit_evenly_by_all_that_it_faces` in
   `tests/surroundings.rs`.
@@ -674,17 +820,18 @@ is named with it goes, and the test should pass without it.
   them each frame; the test is
   `the_device_holds_no_more_after_hundreds_of_lights_that_came_and_went` in
   `tests/memory.rs`.
-- The soft shadows of `shadow_sampling.wesl` are as wide as constants of its own
-  have them, counted in a map's texels, and are too few samples to be drawn
-  once; a rectangle of light has no shadow map at all. `world/soft.wesl` stands
-  in for both, told how many samples a light has through its
+- The soft shadows of `shadow_sampling.wesl` are not as wide as the light is
+  large, by constants of its own for a lamp and a spot, and are too few samples
+  to be drawn once; a rectangle of light has no shadow map at all.
+  `world/soft.wesl` calls the functions under the first with the width, the turns
+  and the lean they lack, and stands in for the second. It is told how many samples a light has through its
   `shadow_depth_bias` (`shadows::nudge`), the one number of a light's shadows
   that is free. With a width in the scene's units, a sample count and a map for
-  a rectangle in the renderer, it goes; the tests are those in
+  a rectangle in the renderer, both go; the tests are those in
   `tests/soft_shadows.rs`. Whether a scene has soft shadows at all is told to
-  the shader by the view's `ShadowFilteringMethod` (`World::soften`), since the
-  renderer has no room for a caller's own word in what tells its pipelines
-  apart.
+  the shader by the view's `ShadowFilteringMethod` (`World::soften`), since
+  `MeshPipelineKey`, by which the renderer tells the pipelines of a view apart,
+  has no name for anything of a caller's.
 - Each map of a sun begins at the part of the view it is for, and lays the
   bodies before that flat on its near side, so how far off they are is lost.
   `raise` in `world/shadows.rs` takes the maps of a sun with a size up to the

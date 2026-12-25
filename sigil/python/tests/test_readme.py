@@ -2,6 +2,8 @@ import importlib
 import pathlib
 import re
 
+import pytest
+
 README = pathlib.Path(__file__).resolve().parents[1] / "README.md"
 
 
@@ -130,6 +132,52 @@ def test_the_ring_a_layout_of_its_own_places_every_element_it_holds():
         assert (placed.place.width, placed.place.height) == (placed.settings.span,) * 2
     held = root.children[0].children[0]
     assert held.place == held.place._replace(x=0, y=0, width=60, height=60)
+
+
+def sketch_of_the_guide(name: str):
+    """A sketch that is a function as the guide's own code has it."""
+    source, = (source for where, source in programs() if where.startswith("python/") and f"\ndef {name}():" in source)
+    namespace: dict = {}
+    exec(compile(source, f"the guide's {name}", "exec"), namespace)
+    return namespace[name]
+
+
+def test_the_ring_the_guide_puts_beside_a_card_has_its_colour_and_a_phrase_of_two_lines_is_marked_on_both():
+    from sigil.testing import mount
+
+    def share(picture, spot, wanted):
+        """How much of the picture in a rectangle has a colour."""
+        there = [picture.pixel(x, y)[:3] for x in range(int(spot.x) + 1, int(spot.x + spot.width) - 1)
+                 for y in range(int(spot.y) + 1, int(spot.y + spot.height) - 1)]
+        return there.count(wanted) / len(there)
+
+    with mount(sketch_of_the_guide("marked"), pixel_ratio=1, target="cpu") as page:
+        lines = set()
+        for time in (0.5, 0.5, 1, 1):
+            page.advance(seconds=time)
+            words, card, ring = page.children()[0].children[1:]
+            looks, picture = card.computed_style, page.image()
+            assert ring.computed_style.border_color == looks.background and looks.background[3] == 1
+            colour = tuple(round(part * 255) for part in looks.background[:3])
+            corner = picture.pixel(int(ring.bounds.x) + 4, int(ring.bounds.y) + 30)[:3]
+            assert corner == pytest.approx(colour, abs=1) and card.bounds.height > 10
+            start = words.text.text.index("where it is")
+            spots = words.text_rects(start, start + len("where it is"))
+            lines.add(len(spots))
+            assert all(share(picture, spot, (0xFF, 0xE0, 0x8A)) > 0.5 for spot in spots)
+        assert lines == {1, 2}
+
+
+def test_the_wire_the_guide_draws_between_two_things_is_not_there_while_one_of_them_is_not():
+    from sigil.testing import mount
+
+    with mount(sketch_of_the_guide("joined"), pixel_ratio=1, target="cpu") as page:
+        for seconds, wired in ((0.5, True), (3, False), (1, True)):
+            page.advance(seconds=seconds)
+            data = page.image().rgba8()
+            # The pixels of about the colour of the wire.
+            lit = [at for at in range(0, len(data), 4) if data[at] > data[at + 2] + 20]
+            assert len(lit) > 100 if wired else not lit
 
 
 def shown(name, *has):

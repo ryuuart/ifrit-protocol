@@ -152,7 +152,8 @@ pub(crate) fn check_material(material: &scene::Material, whose: impl Display) ->
     Ok(())
 }
 
-/// Refuses more suns than the renderer draws, which would leave some out.
+/// Refuses more suns that are not hidden than the renderer draws, which would
+/// leave some out.
 pub(crate) fn check_suns(suns: usize) -> Result<()> {
     if suns > MAX_DIRECTIONAL_LIGHTS {
         return Err(Error::Value(format!(
@@ -164,11 +165,11 @@ pub(crate) fn check_suns(suns: usize) -> Result<()> {
     Ok(())
 }
 
-/// Refuses more lights that cast shadows than a device has shadow maps for,
-/// of which the renderer would leave some without. The device keeps the maps
-/// in the layers of a texture and says how many of those one may have: a sun
-/// takes one for each part of the scene's depth, a spot one, and a lamp or a
-/// rectangle six in a texture of their own, one a way it shines.
+/// Refuses more lights that cast shadows and are not hidden than a device has
+/// shadow maps for, of which the renderer would leave some without. The device
+/// keeps the maps in the layers of a texture and says how many of those one may
+/// have: a sun takes one for each part of the scene's depth, a spot one, and a
+/// lamp or a rectangle six in a texture of their own, one a way it shines.
 pub(crate) fn check_shadowed<'a>(lights: impl Iterator<Item = &'a Light>, layers: u32) -> Result<()> {
     let (mut suns, mut spots, mut lamps) = (0, 0, 0);
     for light in lights.filter(|light| light.shadows().is_some()) {

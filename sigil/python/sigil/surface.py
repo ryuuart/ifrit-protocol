@@ -57,7 +57,7 @@ def amount(drawing: Drawing, *, mode: Mode = "alpha", outside: float = 0.0, insi
     ``inside`` where it is white and ``outside`` where it is black.
     """
     if mode not in ("alpha", "luminance"):
-        raise ValueError(f"'{mode}' is not what counts of a drawing: use alpha or luminance")
+        raise ValueError(f"{mode!r} is not what counts of a drawing: use alpha or luminance")
     numbers(outside=outside, inside=inside)
     return shader(AMOUNT, node(drawing), outside=outside, inside=inside, luminance=float(mode == "luminance"))
 

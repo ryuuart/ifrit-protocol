@@ -116,11 +116,11 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
     scene that is not seen there, or is cut off there, has none. In the body
     no scene stands on the page yet, and either is refused.
     """
-    if owners._place is owners.BODY and scene._standing() is None:
+    if owners._place is owners.BODY and scene._standing("raycast") is None:
         scene._where("raycast")
     if isinstance(x, numbers.Real) and isinstance(y, numbers.Real):
         checked(x=x, y=y)
-        placed: Placed | None = scene._standing()
+        placed: Placed | None = scene._standing("raycast")
         if (placed is None or measuring.flattened(placed) is not None or not measuring.displayed(placed)
                 or measuring.reached(placed, x, y) is None):
             return []

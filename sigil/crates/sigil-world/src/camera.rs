@@ -2,26 +2,26 @@
 //! and what follows from them: which point of a frame shows a point of the
 //! scene, and what lies behind a point of a frame.
 //!
-//! The renderer's camera has both, but answers by what it worked out as it last
-//! rendered, so they are one frame late and need a world. Here they are worked
-//! out with the renderer's own matrices from the camera as it is.
+//! The renderer's camera answers both, by what it holds of a frame and by where
+//! it is told that it stands. The one in its world holds those of the frame it
+//! last drew, so one is made here of the camera as it is, and no world is asked.
 
-use bevy::camera::{OrthographicProjection, PerspectiveProjection, Projection, ScalingMode};
-use bevy::math::{Affine3A, Mat4, Vec2, Vec3};
+use bevy::camera::{
+    ComputedCameraValues, OrthographicProjection, PerspectiveProjection, Projection, RenderTargetInfo, ScalingMode,
+};
+use bevy::math::{UVec2, Vec2, Vec3};
+use bevy::prelude::{GlobalTransform, Ray3d};
 use bevy::transform::components::Transform;
 
 use crate::error::{Error, Result};
 use crate::scene::Camera;
 
-/// How far before or behind a camera a point is at the least, for one beside it to be seen at a number.
-const BESIDE: f32 = 1.0e-6;
-
 /// Where a point of a scene comes to in a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Projected {
     /// Counted from the frame's upper left corner, across and down. It is
-    /// past the edges where the point is seen beside the frame, and says
-    /// nothing of one that is not in front.
+    /// past the edges where the point is seen beside the frame, and where it
+    /// is beside the camera, and says nothing else of one that is not in front.
     pub at: [f32; 2],
     /// Whether the point is before the camera, and no nearer than its `near`.
     pub in_front: bool,
@@ -37,12 +37,14 @@ pub struct Ray {
 
 /// What a frame of a size shows through a camera.
 pub(crate) struct View {
-    stands: Affine3A,
-    clip_from_view: Mat4,
+    /// The renderer's camera, with a frame of one by one.
+    sees: bevy::camera::Camera,
+    stands: GlobalTransform,
     size: Vec2,
     near: f32,
-    /// How far off what is furthest may be to be seen.
-    far: f32,
+    /// How far off what is furthest may be to be seen, which a camera with a
+    /// perspective says nothing of.
+    far: Option<f32>,
 }
 
 impl Camera {
@@ -81,40 +83,61 @@ impl View {
         }
         let mut projection = camera.projection();
         projection.update(width, height);
-        Ok(Self {
-            stands: camera.transform().compute_affine(),
+        // A frame of one by one, so that a point of it is told in shares of
+        // the frame, whose own size is no whole number.
+        let frame = RenderTargetInfo { physical_size: UVec2::ONE, scale_factor: 1.0 };
+        let computed = ComputedCameraValues {
             clip_from_view: projection.get_clip_from_view(),
+            target_info: Some(frame),
+            ..ComputedCameraValues::default()
+        };
+        Ok(Self {
+            sees: bevy::camera::Camera { computed, ..bevy::camera::Camera::default() },
+            stands: GlobalTransform::from(camera.transform()),
             size: Vec2::from(size),
             near: camera.near,
-            far: if camera.orthographic.is_some() { camera.far } else { f32::INFINITY },
+            far: camera.orthographic.map(|_| camera.far),
         })
     }
 
     pub(crate) fn project(&self, point: [f32; 3]) -> Projected {
-        let before = self.stands.inverse().transform_point3(Vec3::from(point));
-        let clip = self.clip_from_view * before.extend(1.0);
-        let depth = if clip.w.abs() < BESIDE { BESIDE.copysign(clip.w) } else { clip.w };
-        let across = Vec2::new(clip.x, -clip.y) / depth;
-        Projected { at: ((across + 1.0) / 2.0 * self.size).to_array(), in_front: -before.z >= self.near }
+        let point = Vec3::from(point);
+        let before = self.stands.affine().inverse().transform_point3(point);
+        // One just before or behind the camera is seen further off than there
+        // are numbers for, and one beside it nowhere: the renderer has no answer
+        // for one that is level with it or straight above, which is told as past
+        // the frame too, on the side it is on.
+        let beside = || Vec3::INFINITY.copysign(before);
+        let seen = self.sees.world_to_ndc(&self.stands, point).unwrap_or_else(beside);
+        let at = (Vec2::new(seen.x, -seen.y) + 1.0) / 2.0 * self.size;
+        let at = at.clamp(Vec2::splat(f32::MIN), Vec2::splat(f32::MAX));
+        Projected { at: at.to_array(), in_front: -before.z >= self.near }
     }
 
     /// The ray through a point of the frame, from the camera with a
     /// perspective, and with none from the plane the camera is on, or from
     /// what is nearest where that is behind it. With it, how far along it is
     /// what is nearest and what is furthest of all that is seen.
-    pub(crate) fn ray(&self, at: [f32; 2]) -> (Ray, [f32; 2]) {
-        let across = Vec2::from(at) / self.size * 2.0 - 1.0;
-        // What is nearest is at a depth of 1 to the renderer.
-        let nearest = self.clip_from_view.inverse().project_point3(Vec3::new(across.x, -across.y, 1.0));
-        let (from, toward) = if self.far.is_finite() {
-            (nearest.with_z((-self.near).max(0.0)), Vec3::NEG_Z)
-        } else {
-            (Vec3::ZERO, nearest)
+    pub(crate) fn ray(&self, at: [f32; 2]) -> Result<(Ray, [f32; 2])> {
+        let Ok(Ray3d { origin: nearest, direction }) = self.sees.viewport_to_world(&self.stands, Vec2::from(at) / self.size)
+        else {
+            let [across, down] = at;
+            return Err(Error::Value(format!("no ray goes through {across}, {down} of a frame: both are numbers")));
         };
-        let ray = Ray {
-            origin: self.stands.transform_point3(from).to_array(),
-            direction: self.stands.transform_vector3(toward).normalize().to_array(),
+        let (origin, seen) = match self.far {
+            // The renderer's ray begins at what is nearest, which it finds the
+            // less exactly the further off what is furthest is. It is right
+            // across the frame, and how far along it is to begin is known.
+            Some(far) => {
+                let begins = self.near.min(0.0);
+                let along = direction.dot(nearest - self.stands.translation());
+                (nearest + direction * (begins - along), [self.near - begins, far - begins])
+            }
+            None => {
+                let ahead = direction.dot(*self.stands.forward());
+                (self.stands.translation(), [self.near / ahead, f32::INFINITY])
+            }
         };
-        (ray, [from.distance(nearest), self.far + from.z])
+        Ok((Ray { origin: origin.to_array(), direction: direction.to_array() }, seen))
     }
 }

@@ -23,7 +23,7 @@ def read(name: str, value) -> float:
                 except ValueError:
                     break
                 return lengths.ranged(name, amount, "an angle", value) * radians
-        raise ValueError(f"'{value}' is not an angle for '{name}': write a number of radians, "
+        raise ValueError(f"{value!r} is not an angle for '{name}': write a number of radians, "
                          f"or text ending in {', '.join(sorted(UNITS))}")
     return lengths.number(name, value, "a number of radians or CSS angle text")
 

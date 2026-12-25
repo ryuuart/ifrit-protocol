@@ -29,7 +29,8 @@ def written(value):
 
 def slots(element):
     """What an element holds in every slot, each told from an equal one of another class, and which dicts are the shared ones."""
-    held = {name: getattr(element, name) for name in Element.__slots__ if name != "children"}
+    # The line it was written on is no part of what it is.
+    held = {name: getattr(element, name) for name in Element.__slots__ if name not in ("children", "_site")}
     held["children"] = [slots(child) for child in element.children]
     # Two makers' functions are the same one here, so what a value is written as tells ``1`` from ``True`` and ``-0.0`` from ``0.0``.
     return ({name: (value, written(value), type(value)) for name, value in held.items()}, element.__class__,

@@ -1,7 +1,7 @@
 //! Kept scenes to which anything happens, by chance, with what was told of
 //! them, from which another scene is made afresh.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use fastrand::Rng;
 use sigil_core::Color;
@@ -113,6 +113,8 @@ pub struct Told {
     pub materials: Vec<(MaterialId, Material)>,
     pub held: HashMap<Option<NodeId>, Vec<NodeId>>,
     pub through: Option<NodeId>,
+    /// Those that are not visible.
+    pub hidden: HashSet<NodeId>,
 }
 
 pub fn is_group(thing: &Said) -> bool {
@@ -142,6 +144,7 @@ impl Told {
             let _ = self.things.remove(&gone);
             let _ = self.held.remove(&Some(gone));
             let _ = self.wears.remove(&gone);
+            let _ = self.hidden.remove(&gone);
             self.through = self.through.filter(|through| *through != gone);
         }
     }
@@ -174,6 +177,8 @@ impl Told {
         let placed = self.things.iter().filter(|(_, (_, _, thing))| matches!(thing, Said::Group(_) | Said::Body(_)));
         let places: Vec<_> = placed.map(|(node, (_, placing, _))| (anew[node], *placing)).collect();
         assert_eq!(scene.place(&places).unwrap(), []);
+        let hidden = self.hidden.iter().map(|node| (anew[node], Property::Visible(false))).collect();
+        assert_eq!(scene.set(hidden).unwrap(), []);
         scene.look_through(self.through.map(|through| anew[&through])).unwrap();
         (scene, anew)
     }
@@ -291,7 +296,7 @@ pub fn happen(chance: &mut Rng, scene: &mut KeptScene, told: &mut Told) {
         .collect();
     let parent = groups[chance.usize(..groups.len())];
     let some = (!nodes.is_empty()).then(|| nodes[chance.usize(..nodes.len())]);
-    match (chance.u8(0..18), some) {
+    match (chance.u8(0..21), some) {
         (0..=2, _) | (_, None) => come(chance, scene, told, parent),
         (3, _) => {
             let group = scene.mount(parent, vec![Thing::Group(Vec::new())]).unwrap()[0];
@@ -339,6 +344,10 @@ pub fn happen(chance: &mut Rng, scene: &mut KeptScene, told: &mut Told) {
             let (id, material) = told.materials.swap_remove(chance.usize(..told.materials.len()));
             scene.release_materials(&[id]).unwrap();
             assert_eq!(scene.set_materials(vec![(id, material)]).unwrap(), [id]);
+        }
+        (18.., Some(node)) if !matches!(told.things[&node].2, Said::Camera(_)) => {
+            let visible = !told.hidden.insert(node) && told.hidden.remove(&node);
+            assert_eq!(scene.set(vec![(node, Property::Visible(visible))]).unwrap(), []);
         }
         (11 | 12, Some(node)) if told.wears.contains_key(&node) => {
             let (id, material) = material_to_wear(chance, scene, told);
