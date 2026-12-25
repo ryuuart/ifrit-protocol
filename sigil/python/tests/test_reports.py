@@ -929,6 +929,16 @@ def test_a_warning_made_an_error_keeps_every_row_out_that_does_the_same_and_goes
     assert len(reports) == 3
 
 
+def test_a_misspelt_word_of_a_rule_made_an_error_refuses_the_stylesheet_each_time_it_comes_into_force():
+    sheet, wrong = signal([]), [rule(".never", widht=3)]
+    with warnings.catch_warnings(), mount(lambda: box(text("a"), stylesheet=sheet), target="cpu") as mounted:
+        warnings.simplefilter("error")
+        for _ in range(3):
+            sheet.set([*wrong])
+            with pytest.raises(UserWarning, match="did you mean 'width'"):
+                mounted.advance()
+
+
 # -- where it is told ---------------------------------------------------------------------------
 
 

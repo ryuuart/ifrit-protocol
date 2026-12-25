@@ -174,7 +174,7 @@ def warn(said: str | Warning, site: Site, what: str | None = None, place: traceb
 
     Where whoever runs the sketch has such a warning be an error, that says
     ``what`` is on the lines of the site, which it is given where it is not
-    raised on them.
+    raised on them. It is raised each time then, and not once for the line.
     """
     place = place or shown(*site[-1])
     # The line is shown with the warning, as it was last saved.
@@ -182,6 +182,9 @@ def warn(said: str | Warning, site: Site, what: str | None = None, place: traceb
     try:
         warnings.warn_explicit(said, UserWarning, place.filename, place.lineno or 1)
     except Warning as error:
+        code, offset = site[-1]
+        if id(code) in _ASKED:
+            _ASKED[id(code)][1].discard(offset)
         raise error if what is None else blame(error, what, site)
 
 
