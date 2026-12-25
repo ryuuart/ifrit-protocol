@@ -35,7 +35,7 @@ import sigil
 from sigil import Graphics, io, kit, sketch
 from sigil.elements import box, canvas, image, rule, text
 
-INK, RED, GREY, HAIR, PAPER = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "sky", "background"))
+INK, RED, GREY, FAINT, PAPER = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "sky", "background"))
 FIRST = "the first state on disk", "10 20\n40 64\n86 30\n120 78\n150 44\n", (3, INK)
 SECOND = "the second, after the write", "16 70\n52 26\n96 62\n128 22\n158 68\n", (6, RED)
 
@@ -49,7 +49,7 @@ STYLESHEET = [
     rule(".way", gap=5),
     rule(".words", width=146, font_size=22, font_weight=500, line_height=1.15, letter_spacing=-0.5),
     rule(".route", flex_direction="row", justify_content="space-between", height=120, padding=10, gap=0),
-    rule(".nothing", width=150, height=100, border=(1, "solid", HAIR), align_items="center", justify_content="center",
+    rule(".nothing", width=150, height=100, border=(1, "solid", FAINT), align_items="center", justify_content="center",
          font_family=kit.MONO, font_size=14),
     rule(".listing", font_size=11, line_height=1.45),
 ]
@@ -104,18 +104,20 @@ class Hub:
 
 def stamp(file):
     """When a file was last written and how large it is, or None where there is no file."""
-    if not file.exists():
+    try:
+        state = file.stat()
+    except FileNotFoundError:
         return None
-    state = file.stat()
     return state.st_mtime_ns, state.st_size
 
 
 def fetch(address, file):
     """Keep what the network has at an address as a file, and say whether it answered."""
     try:
-        file.write_bytes(urlopen(address, timeout=2).read())
+        fetched = urlopen(address, timeout=2).read()
     except OSError:
         return False
+    file.write_bytes(fetched)
     return True
 
 
@@ -125,9 +127,9 @@ def read_points(file):
 
 
 READERS = {
-    "notes.txt": (Path.read_text, "Path.read_text", "As text."),
-    "cloud.pts": (read_points, "read_points", "As points, by a reader of this sketch's own."),
-    "chart.png": (io.image, "io.image", "As an image."),
+    "notes.txt": (Path.read_text, "Path.read_text", "As text.", lambda words: f"{len(words)} characters"),
+    "cloud.pts": (read_points, "read_points", "As points, by a reader of this sketch's own.", lambda points: f"{len(points)} points"),
+    "chart.png": (io.image, "io.image", "As an image.", lambda picture: f"{picture.width} × {picture.height}"),
 }
 
 
@@ -212,9 +214,11 @@ def reload(folder):
     asked = step(kit.tag(3, "asked for once more"), read(hub), again)
 
     held_then, let_go = steps[2][1], steps[2][1] - steps[3][1]
-    later, resized = (sum(new[part] != old[part] for old, new in zip(before, after)) for part in (0, 1))
-    names = [box(text(name, classes="heading"), text(code, classes="code"), text(said, classes="caption"), classes="way")
-             for name, (_, code, said) in READERS.items()]
+    stamps = [(name, *("new" if new != old else "the same" for old, new in zip(first, second)))
+              for name, first, second in zip(READERS, before, after)]
+    names = [box(text(name, classes="heading"), text(code, classes="code"), text(said, classes="caption"),
+                 text(f"{much(first)} → {much(second)}", classes="caption", margin_top="auto"), classes="way")
+             for (name, (_, code, said, much)), first, second in zip(READERS.items(), held, asked)]
     fields = zip(names, shown(held), shown(again), shown(asked, RED))
     return kit.columns(
         kit.section(
@@ -231,8 +235,8 @@ def reload(folder):
             note=f"In red, what the second writing holds. {MOUNT} is the folder.", code="hub.load(address, read)"),
         kit.section(
             "What poll() lets go of",
-            kit.numeral(let_go, caption=f"of the {held_then} answers held. {later} of their files have another time of writing "
-                                        f"by now, and {resized} another size as well."),
+            kit.numeral(let_go, caption=f"of the {held_then} answers held, one for each file that was written anew",
+                        aside=kit.table(stamps, heads=("What poll() compares", "written", "size"))),
             kit.table([(name, f"{first:,} B", f"{second:,} B") for name, (_, first), (_, second) in zip(READERS, before, after)],
                       heads=("How large each file is", "as read", "now")),
             kit.table(steps, heads=("Step by step", "held", "changed", "opened"), marked=3),
@@ -243,7 +247,7 @@ def reload(folder):
 def route(tried, there):
     """The way to an answer: by the network where it was tried, which strikes it out, then to the kept file."""
     def draw(graphics):
-        start, middle, high, low = 5, 56, 20, 66
+        start, middle, high, low = 5, 48, 20, 66
         graphics.text_style(kit.SANS, 11)
 
         def said(words, x, y, color=GREY):
@@ -266,13 +270,17 @@ def route(tried, there):
             line(INK, (start, low), (middle, low))
         if there:
             line(INK, (middle, low), (graphics.width, low))
-        graphics.stroke(RED if asked else HAIR)
+        else:
+            graphics.stroke_dasharray([4, 4])
+            line(FAINT, (middle, low), (graphics.width, low))
+            graphics.stroke_dasharray([])
+        graphics.stroke(RED if asked else FAINT)
         graphics.fill(RED if tried else kit.PALETTE.cell)
         graphics.circle(middle, high, 8)
         if tried is False:
             line(RED, (middle - 5, high - 5), (middle + 5, high + 5))
             line(RED, (middle - 5, high + 5), (middle + 5, high - 5))
-        graphics.stroke(INK if there else HAIR)
+        graphics.stroke(INK if there else FAINT)
         graphics.fill(INK if there else kit.PALETTE.cell)
         graphics.rect(middle - 7, low - 7, 14, 14)
         graphics.no_stroke()
@@ -280,7 +288,8 @@ def route(tried, there):
         graphics.circle(start, low, 5)
         said("network", middle + 14, high - 2, RED if asked else GREY)
         said("not asked" if not asked else "answers" if tried else "refuses", middle + 14, high + 11, RED if asked else GREY)
-        said("kept file" if there else "no file", middle - 20, low + 24, INK if there else GREY)
+        graphics.text_align("center")
+        said("kept file" if there else "no file", middle, low + 24, INK if there else GREY)
 
     return canvas(draw, flex_grow=1, align_self="stretch")
 
@@ -323,7 +332,7 @@ def written(*methods, marked, caption):
                       label=" and ".join(method.__name__ for method in methods), caption=caption)
 
 
-@sketch(size=(1200, 1368), tags=("Runtime/Resources",))
+@sketch(size=(1200, 1356), tags=("Runtime/Resources",))
 class ResourceHub:
     def setup(self):
         with tempfile.TemporaryDirectory() as folder:
