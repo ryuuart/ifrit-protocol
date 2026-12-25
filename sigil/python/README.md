@@ -1679,7 +1679,8 @@ of what one makes while a condition holds. *A list and a condition* below
 tells of them.
 
 Elements take both where a value goes, as *An element that follows a signal*
-tells. Whatever else keeps something worked out from a value (a meter that
+tells. A function alone is not followed, and `width=lambda: count() * 2` is refused
+where it is written: wrap it, `width=computed(lambda: count() * 2)`. Whatever else keeps something worked out from a value (a meter that
 prints, a plot, a plug-in's drawing) follows the value the way the element
 tree does, by a `sigil.signals.Watcher`:
 

@@ -25,7 +25,7 @@ from sigil import color as colors
 from sigil import io
 from sigil import text as typesetting
 from sigil._checked import numbers
-from sigil._reports import Raised, Site, blame_made
+from sigil._reports import Raised, Site, blame_made, unfollowed
 from sigil.signals import owner as owners
 from . import border, covering, element as elements, flowing, following, measuring, naming, shorthand, style, stylesheet, transition, variable
 from .clean import same
@@ -336,13 +336,13 @@ class Thing(Element):
         elif name in shorthand.NAMES and not following.holds(value):
             self._know(name, "assigned")
             # All are read before one is noted, so that one that is refused leaves none of the others.
-            parts = {each: part if part is None else self._taken(each, held(part))
+            parts = {each: part if part is None else self._read(each, held(part))
                      for each, part in shorthand.several(name, value).items()}
             for each, part in parts.items():
                 self._note(each, part)
         else:
             self._know(name, "assigned")
-            self._note(name, value if value is None else self._taken(name, held(value)))
+            self._note(name, value if value is None else self._read(name, held(value)))
         if _altered_in_place(value):
             self.repaint()
 
@@ -393,6 +393,13 @@ class Thing(Element):
         near = naming.near(kind, name, LAYOUT if placed is None else placed._tree.layout.settings())
         raise AttributeError(f"a {kind.name} declares no '{name}'" + (f": did you mean '{near}'?" if near else
                              ": what it takes is what it could be given where it is made"))
+
+    def _read(self, name: str, value: Any) -> Any:
+        """What :meth:`_taken` answers, or its refusal, which of a function says how what it answers is followed."""
+        try:
+            return self._taken(name, value)
+        except (TypeError, ValueError) as problem:
+            raise unfollowed(problem, value)
 
     def _taken(self, name: str, value: Any) -> Any:
         """A value as it is kept, refused where it was written if it cannot be one of ``name``."""

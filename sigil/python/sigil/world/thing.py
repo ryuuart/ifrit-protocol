@@ -26,7 +26,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeAlias, TypeVar
 
 from sigil._length import number
-from sigil._reports import Raised, Site, about, blame_made
+from sigil._reports import Raised, Site, about, blame_made, unfollowed
 from sigil.color import Color
 from sigil.elements import Element, following
 from sigil.elements.clean import same
@@ -335,7 +335,10 @@ class SceneThing:
                 return tuple(part if part.__class__ in following.FOLLOWED else number(f"{name}.{axis}", part)
                              for axis, part in zip(_AXES, value))
             return tuple(value)
-        return self._reads[name](name, value)
+        try:
+            return self._reads[name](name, value)
+        except (TypeError, ValueError) as problem:
+            raise unfollowed(problem, value)
 
     def _note(self, name: str, value: Any) -> None:
         """Holds what was written for a word, and says so where that ends what was followed."""

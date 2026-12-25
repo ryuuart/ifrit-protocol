@@ -1,12 +1,13 @@
 """What a mistake in a sketch is told as: the author's own lines, wherever it comes to light."""
 
+import re
 import sys
 import textwrap
 from dataclasses import dataclass
 
 import pytest
 
-from sigil import _reports, cli, plates, sketch
+from sigil import _reports, cli, plates, sketch, world
 from sigil.elements import Kind, Layout, Place, Rule, Tree, box, rule, span, text
 from sigil.elements import naming
 from sigil.live import Live
@@ -14,7 +15,7 @@ from sigil.signals import computed, each, owner, signal
 from sigil.testing import mount
 
 HEAD = """from sigil import sketch, use_frame
-from sigil.elements import box, canvas, image, row, rule, text
+from sigil.elements import box, canvas, image, row, rule, span, text
 from sigil.signals import computed, each, signal, when
 from sigil.world import camera, cuboid, group, material, scene
 """
@@ -562,6 +563,41 @@ def test_what_a_mounted_element_was_set_to_follow_names_the_line_of_the_set():
         tree.paint()
     [note] = refused.value.__notes__
     assert note.startswith("'width' was given here:") and f"line {given}, in test_what_a_mounted" in note
+
+
+@pytest.mark.parametrize("shown", [
+    "box(width=lambda: count() * 2)", "box(opacity=lambda: count() / 2)", "text('a', font_size=lambda: count())",
+    "text(lambda: count() * 2)", "text(span('a', color=lambda: 'red'))", "box(classes=lambda: 'on')",
+    "box(starting_style=dict(opacity=0), margin=lambda: count())"])
+def test_a_function_where_a_value_goes_is_told_to_be_wrapped_for_what_it_answers_to_be_followed(tmp_path, shown):
+    told = Told(tmp_path, f"""
+        @sketch
+        def page():
+            count = signal(1)
+            return box({shown})  #1
+    """)
+    assert told.text.count("to have what it answers followed wrap it, computed(...)") == 1, told.text
+    assert told.names((1, "page")), told.text
+
+
+def test_a_function_assigned_to_a_thing_or_to_a_body_of_a_scene_is_told_to_be_wrapped():
+    follow = re.escape("to have what it answers followed wrap it, computed(...)")
+
+    def page():
+        with pytest.raises(TypeError, match=f"'width' takes a number.*{follow}$"):
+            box().width = lambda: 3
+        for word, given in (("position", lambda: (0, 0, 0)), ("rotation", lambda: 0), ("scale", lambda: 1)):
+            with pytest.raises(TypeError, match=f"three.*{follow}$"):
+                setattr(world.cuboid(1, 1, 1), word, given)
+        return box()
+
+    with mount(page):
+        pass
+
+
+def test_a_rule_which_follows_nothing_is_not_told_to_wrap_a_function():
+    with pytest.raises(TypeError, match="'opacity' takes a number, not <function[^:]*$"):
+        rule("box", opacity=lambda: 1)
 
 
 def test_each_of_several_mistakes_names_its_own_line(tmp_path):

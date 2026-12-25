@@ -34,6 +34,7 @@ from typing import Iterable, Iterator, Unpack
 from sigil import color as colors
 from sigil import _length as lengths
 from sigil import _native
+from sigil._reports import unfollowed
 from sigil.text import _RUBY_SIZE, _SHORTHANDS, SPAN_STYLE, STYLE
 from . import following, shorthand
 from ._declared import SpanDeclarations, TypeDeclarations
@@ -94,11 +95,12 @@ class Span:
                 try:
                     colors.rgba(value)
                 except (TypeError, ValueError) as problem:
-                    raise type(problem)(f"a span's 'color' takes a colour, not {value!r}: {problem}") from None
+                    raise unfollowed(type(problem)(f"a span's 'color' takes a colour, not {value!r}"
+                                                   f"{'' if callable(value) else f': {problem}'}"), value) from None
         if several := _SHORTHANDS.keys() & style.keys():
             live = any(following.holds(style[name]) for name in several)
             style = shorthand.spread(style) if live else shorthand.expanded(style, False)
-        self.style = {name: read(name, value) for name, value in style.items() if value is not None} if style else {}
+        self.style = {name: _read(name, value) for name, value in style.items() if value is not None} if style else {}
         # Whether this span, or one inside it, states an em or a rem: a
         # length read as one is kept as the text it was written in.
         unresolved = follows = False
@@ -220,7 +222,15 @@ def _parts(parts) -> Iterator:
         elif part.__class__ in following.LIVE:
             yield part
         else:
-            raise TypeError(f"a part of a text is a string, a number or a span, not {part!r}")
+            raise unfollowed(TypeError(f"a part of a text is a string, a number or a span, not {part!r}"), part)
+
+
+def _read(name: str, value) -> object:
+    """What a span states, as painting takes it."""
+    try:
+        return read(name, value)
+    except (TypeError, ValueError) as problem:
+        raise unfollowed(problem, value)
 
 
 def flat(content) -> tuple[str, tuple[tuple[int, int, dict], ...], tuple[tuple[int, int, str, dict], ...]]:

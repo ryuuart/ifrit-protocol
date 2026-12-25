@@ -30,7 +30,7 @@ from typing import Iterable, Iterator
 from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
-from sigil._reports import Raised, about, begins, beside, blame, blame_made, is_blamed
+from sigil._reports import Raised, about, begins, beside, blame, blame_made, is_blamed, unfollowed
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
@@ -2073,7 +2073,7 @@ def _read(layout: Layout, element: Element, styled: Element, matched: stylesheet
                 layout.read(element._stated({name: styled._settings[name]}, {}, {}, False), *sizes)
             except (TypeError, ValueError) as alone:
                 if str(alone) == str(problem):
-                    raise about(problem, name)
+                    raise about(unfollowed(problem, styled._settings[name]), name)
         raise
 
 

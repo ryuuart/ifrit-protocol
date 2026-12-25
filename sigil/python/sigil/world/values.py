@@ -135,9 +135,13 @@ _NO_TURN = 1e-22
 
 def _turns(_: str, value) -> tuple[float, ...]:
     """A rotation as it is written: three turns, or the four numbers of a quaternion."""
-    parts = tuple(float(part) for part in value)
+    wrong = f"a rotation is three turns about x, y and z, or a quaternion of four numbers, not {value!r}"
+    try:
+        parts = tuple(float(part) for part in value)
+    except (TypeError, ValueError):
+        raise TypeError(wrong) from None
     if len(parts) not in (3, 4):
-        raise TypeError("a rotation is three turns about x, y and z, or a quaternion of four numbers")
+        raise TypeError(wrong)
     if not math.isfinite(sum(parts)):
         raise ValueError(f"a rotation is of finite numbers, not {value!r}")
     if len(parts) == 4 and math.hypot(*parts) < _NO_TURN:

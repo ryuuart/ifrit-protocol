@@ -17,16 +17,21 @@ import linecache
 import os
 import traceback
 from collections.abc import Iterable
+from functools import partial
 from itertools import islice
-from types import CodeType
+from types import BuiltinFunctionType, CodeType, FunctionType, MethodType
 from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
-__all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "ran",
-           "renewed", "restated", "shown", "stated_anew", "told", "written"]
+__all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "is_blamed",
+           "lines", "names_a_line", "ran", "renewed", "restated", "shown", "stated_anew", "told", "unfollowed", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
+# What is a function and nothing more, unlike what draws, which may be called too.
+_FUNCTIONS = (FunctionType, MethodType, BuiltinFunctionType, partial)
+# What a function is wrapped in for what it answers to be followed.
+_WRAP = "computed(...)"
 # That of Python's own library, which a sketch may call and is no sketch itself.
 _LIBRARY = os.path.dirname(os.path.abspath(os.__file__)) + os.sep
 
@@ -150,6 +155,13 @@ def about(error: Raised, *words: str, instead: bool = False) -> Raised:
     """
     said = () if instead else error.__dict__.get(_ABOUT, ())
     error.__dict__[_ABOUT] = tuple(word for word in said if word in words) or said or words
+    return error
+
+
+def unfollowed(error: Raised, given: object) -> Raised:
+    """Has the refusal of a function, given where a value that may follow a signal goes, say how what it answers is followed."""
+    if isinstance(given, _FUNCTIONS) and _WRAP not in str(error):
+        error.args = (f"{error}: to have what it answers followed wrap it, {_WRAP}",)
     return error
 
 

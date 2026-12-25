@@ -26,6 +26,7 @@ import re
 from collections.abc import Iterator, Mapping
 from typing import NamedTuple
 
+from sigil._reports import unfollowed
 from .kept import Kept
 
 __all__ = ["Compound", "classes", "parsed"]
@@ -137,8 +138,9 @@ def classes(given) -> frozenset[str]:
     try:
         names = tuple(names)
     except TypeError:
-        raise TypeError(f"'classes' takes names in one text separated by spaces, a list of names, or a dictionary with "
-                        f"a condition for each name, not {given!r}{_none_for(given)}") from None
+        raise unfollowed(TypeError(
+            f"'classes' takes names in one text separated by spaces, a list of names, or a dictionary with a condition "
+            f"for each name, not {given!r}{_none_for(given)}"), given) from None
     if any(name.__class__ is not str and isinstance(name, Mapping) for name in names):
         names = tuple(name for each in names for name in (_carried(each) if isinstance(each, Mapping) else (each,)))
     for name in names:

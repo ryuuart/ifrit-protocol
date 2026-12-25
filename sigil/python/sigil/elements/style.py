@@ -58,7 +58,7 @@ from sigil import _position as positions
 from sigil import _travel as travel
 from sigil import color as colors
 from sigil import text as typesetting
-from sigil._reports import about
+from sigil._reports import about, unfollowed
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, covering, effect, ink, lettering
 from . import outline, shadow, shorthand, stroke, transform, transition, variable
@@ -730,16 +730,19 @@ def declarations(kind, given: dict, typed=None, *, reading: bool = True) -> tupl
                 if name not in _PARTED or late == variable.FOLLOWS:
                     declared[name] = value
                     continue
-        if name in kind._reads:
-            if reading:
-                value = _read_by(kind._reads[name], name, value)
-                relative = relative or name in _RELATIVE and _unresolved(name, value)
-        elif name in READ:
-            if reading:
-                value, holds = _reading(name, value)
-                relative = relative or holds
-            elif not relative and name in _RELATIVE:
-                relative = _unresolved(name, value)
+        try:
+            if name in kind._reads:
+                if reading:
+                    value = _read_by(kind._reads[name], name, value)
+                    relative = relative or name in _RELATIVE and _unresolved(name, value)
+            elif name in READ:
+                if reading:
+                    value, holds = _reading(name, value)
+                    relative = relative or holds
+                elif not relative and name in _RELATIVE:
+                    relative = _unresolved(name, value)
+        except (TypeError, ValueError) as problem:
+            raise unfollowed(problem, value)
         declared[name] = value
     if silent:
         for name in [name for name, value in given.items() if value is None]:
