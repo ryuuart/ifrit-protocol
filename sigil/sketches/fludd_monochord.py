@@ -296,8 +296,8 @@ def reading_leaf() -> Graphics:
     heading(pen, "I.", "One string, several worlds.", 432)
     draw_initial(pen, "T", LEFT, 452, 98)
     passage(pen, "he World is tuned as one string, by a hand out of a cloud. The stellar belt at d divides the "
-                 "luminous and material registers; curved inscriptions bind distance to ratio. The letters here, and the tones "
-                 "and semitones between them, are those of the plate: each letter stands where the string is truly "
+                 "luminous and material registers; curved inscriptions bind distance to ratio. The letters here, and the "
+                 "tones and semitones between them, are those of the plate: each letter stands where the string is truly "
                  "stopped to sound it, and beside it is the part of the whole string, from the head, that then sounds.",
             LEFT, 452, RIGHT - LEFT, 21.5, notch=(110, 100))
     draw_scale(pen)
