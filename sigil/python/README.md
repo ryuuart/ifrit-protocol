@@ -4026,6 +4026,15 @@ frame, or giving it a signal, is all that a softer shadow takes. A scene may
 have as many lights that cast shadows as the graphics device has shadow maps
 for, hundreds on most, and one with more is refused by that number.
 
+That many are for lights with no size. A soft shadow is worked out for every
+point its light falls on, from dozens of places of the light, so each such
+light costs a good part of a frame, more in a scene that fills the window and on
+a denser display. A page that is to keep its pace has one or a few of them, as a
+studio has one key light, and gives the others no size or no shadows. Where it is
+still slow, `samples=4` on the scene is the first thing to try, for each pixel is
+then lit once and not four times, and fewer `shadow_samples=` on the light the
+second.
+
 A scene has at most ten directional lights, with shadows or without, for each
 of them reaches everything there is and the renderer works through a list of
 that length for every point it lights. One with more is refused. No soft shadow
