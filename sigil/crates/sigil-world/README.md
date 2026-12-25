@@ -23,7 +23,8 @@ colours, but under a bloom. An object is a `Mesh` (a rectangle, a box with
 sharp edges or with its edges rounded to a `radius`, a sphere, a cylinder, a
 torus, or `Triangles` given point by point), a `Material` and a placement.
 `Mesh::triangles` makes the last of lists and checks them, and has each point
-face the way its triangles do where it is given no normals. An object with
+face the way its triangles do where it is given no normals, which is the same
+wherever the points lie and in whatever unit. An object with
 `Instances` is its one body at each of many `Place`s inside its own placement,
 each in a colour of its own where it is given colours: the bodies share a mesh
 and a material whatever their colours, so the renderer draws them together, and

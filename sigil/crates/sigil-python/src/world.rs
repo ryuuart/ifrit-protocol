@@ -41,7 +41,7 @@ impl Triangles {
     /// its front. With no `normals` each point faces the way its triangles do.
     #[new]
     fn new(
-        positions: Vec<[f32; 3]>,
+        positions: Vec<[f64; 3]>,
         normals: Option<Vec<[f32; 3]>>,
         uvs: Vec<[f32; 2]>,
         indices: Vec<u32>,
