@@ -358,13 +358,16 @@ to it meanwhile shows nothing and is in no answer. Once it has gone it stands
 nowhere, so a function that reads the `shape` of pieces that may go asks first
 whether `piece.parent` is there.
 
-`contains_point` and `elements_from_point` are named after the DOM's
-`isPointInFill` and `elementsFromPoint`, and `parent` after its `parentElement`.
-The rest goes beyond CSS and the DOM, whose `getBoundingClientRect` knows a turned
-element only by the upright box round it: a shape on the page is what a sketch
-that moves things needs, `intersects` is the word of three.js for it, and
-`to_local` and `to_global` are its `worldToLocal` and `localToWorld`, as React
-Three Fiber's sketches use them, where the page is the world.
+`elements_from_point` is named after the DOM's `elementsFromPoint`, and `parent`
+after its `parentElement`. The rest goes beyond CSS and the DOM, whose
+`getBoundingClientRect` knows a turned element only by the upright box round it: a
+shape on the page is what a sketch that moves things needs. Its words are of the
+family of three.js's, which React Three Fiber's sketches use: `contains_point` of
+`containsPoint`, `intersects` of `intersectsBox` and `intersectsSphere`, and
+`to_local` and `to_global` of `worldToLocal` and `localToWorld`, where the page is
+the world. So the point given to `contains_point` is one of the page, as the
+pointer's is, and not one counted from the thing, which the DOM's `isPointInFill`
+and Pixi's `containsPoint` take.
 
 `sketches/collisions_function.py` is pieces of many shapes that drift, turn, and
 are asked in every frame what they touch.
