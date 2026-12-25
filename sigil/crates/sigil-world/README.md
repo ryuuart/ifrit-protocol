@@ -429,8 +429,11 @@ renders, so of several worlds on a device the one at fault is refused.
   a panorama that is shown, and Bevy's answer there, that nothing is, becomes what is straight behind the
   glass, or two pixels beside that where the edge of what stands there goes
   through the pixel. The copy is a texture in the format that is decoded as it is read
-  (`world/through.rs`), where Bevy would make one of plain numbers, as the
-  frame is, and have rough glass blur the encoded numbers.
+  (`world/through.rs`), and is swapped in for the one of plain numbers, as the
+  frame is, that Bevy makes and would have rough glass blur the encoded numbers
+  of. Bevy's lies unused beside it, so while glass is shown in a frame with no
+  bloom the device holds one texture of the frame's size more than is read, of the
+  finer frame's with `Samples::Sixteen`.
 - Bodies that show what is behind them, by a transmission `factor` or by
   `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
   of its mesh is, and those as far off as each other in the scene's order

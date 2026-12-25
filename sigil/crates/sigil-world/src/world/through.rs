@@ -27,6 +27,8 @@ impl Plugin for ThroughPlugin {
 /// format, and one that holds encoded colour would be blurred by rough glass
 /// as the encoded numbers. A copy in the format that encodes the same numbers
 /// is decoded by the device where it is read, so what is mixed there is light.
+/// The renderer has no word for the format of its copy and has made it by then:
+/// it stays on the device, unused, for as long as glass is shown.
 fn read_as_light(
     mut copies: Query<&mut ViewTransmissionTexture>,
     mut textures: ResMut<TextureCache>,
