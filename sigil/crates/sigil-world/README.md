@@ -386,7 +386,12 @@ renders, so of several worlds on a device the one at fault is refused.
   whatever order it gets to them, and one description would come out as two
   pictures. Bodies that share a mesh are one draw all the same; what it takes is
   a draw from the processor for each different shape, which is felt from
-  thousands of them on.
+  thousands of them on. Bevy's `NoAutomaticBatching` on those bodies alone would
+  keep them in order too, at a draw for each of them, and a crowd of one shape
+  is the commoner scene. A second camera, which draws nothing, goes without
+  `NoIndirectDrawing`: Bevy culls what a lamp or a spot shades on the device
+  whatever the first one says, and hands the device the sizes of bodies only
+  where some camera is without it.
 - A light keeps its entity for as long as it is of its kind, whatever else of it
   changes, and with it what the renderer made for its shadows. A described light
   is told from the others by its place among them.

@@ -281,6 +281,12 @@ impl World {
                 Transform::IDENTITY,
             ))
             .id();
+        // workaround: the renderer culls what a lamp and a spot shade on the
+        // device whatever the camera says, and tells the device how large
+        // bodies are only where a camera leaves its draws to it, so a body
+        // whose middle a light does not reach would shade nothing. This camera
+        // draws nothing and is there to be that one.
+        let _ = world.spawn(Camera { is_active: false, ..Camera::default() });
         Ok(Self {
             apps,
             device,
