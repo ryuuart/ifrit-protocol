@@ -6,7 +6,7 @@ import pytest
 from conftest import SKETCHES
 
 import sigil
-from sigil import sketch, use_frame
+from sigil import on_cleanup, sketch, use_frame
 from sigil.elements import box, measuring, rule, selector, text
 from sigil.events import KeyEvent, PointerEvent, WheelEvent
 from sigil.signals import computed, each, signal, when
@@ -589,6 +589,22 @@ def test_what_is_there_once_a_row_is_gone_hears_the_next_move_and_the_gone_one_n
         page.pointer(21, 20)
         page.advance()
         assert heard == ["b pointer_enter", "b pointer_move"]
+
+
+def test_a_row_that_goes_from_under_the_pointer_is_told_nothing_and_clears_what_it_chose_as_it_ends():
+    items, chosen, left = signal(["a", "b"]), signal(None), []
+
+    def row(name):
+        on_cleanup(lambda: chosen.peek() == name and chosen.set(None))
+        return box(width=50, height=50, on_pointer_enter=lambda: chosen.set(name), on_pointer_leave=lambda: left.append(name))
+
+    with showing(lambda: box(each(items, row))) as page:
+        page.pointer(20, 20)
+        page.advance()
+        assert chosen() == "a"
+        items.set([])
+        page.advance(2)
+        assert chosen() is None and left == []
 
 
 def test_a_second_press_in_a_frame_meets_what_the_first_one_left(heard):

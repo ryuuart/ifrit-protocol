@@ -576,6 +576,9 @@ def page() -> Element:
   the move, so `on_pointer_leave=lambda: chosen.set(None)` beside
   `on_pointer_enter=lambda: chosen.set(row)` never leaves the next row unchosen. Each time the
   nearest is told first.
+- **A thing that goes is told nothing**, as in React Three Fiber: where the row under the
+  pointer is taken away, `chosen` still has it. Clear it where the row is taken from its list,
+  or in the row's own component: `on_cleanup(lambda: chosen.peek() == row and chosen.set(None))`.
 - **To have the nearest alone be lit**, end its coming: `event.stop_propagation()` in the
   handler of `on_pointer_enter` keeps the pointer from whatever would come after the thing,
   what holds it and what lies further back, for as long as it is over the thing. Those
