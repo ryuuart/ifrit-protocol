@@ -18,8 +18,9 @@ EDIT THESE FIRST
 from math import sin, tau
 from re import findall
 
-from sigil import Graphics, kit, shapes, sketch, use_time
+from sigil import Path, kit, shapes, sketch, use_time
 from sigil.elements import box, row, rule, text
+from sigil.plot import dimension, path, plot
 from sigil.signals import computed
 
 INK, RED, GREY, HAIR = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.rule
@@ -38,30 +39,12 @@ STARS = [
 def specimen(index: int, label: str, settings: dict, caption: str):
     star = shapes.star(5, **settings)
     left, top, width, height = star.bounds()
-
-    def draw(pen: Graphics):
-        """The star, the circle of radius 1 it is made on, and how wide and how high it came out."""
-        unit = 88
-        pen.translate(pen.width / 2 - 8, pen.height / 2 - 6)
-        pen.no_stroke()
-        pen.fill(INK)
-        with pen.state():
-            pen.scale(unit)
-            pen.path(star)
-        pen.no_fill()
-        pen.stroke(RED)
-        pen.circle(0, 0, unit)
-        below, beside = 1.13 * unit, 1.16 * unit
-        pen.stroke(GREY)
-        for start, end in (((left, None), (left + width, None)), ((None, top), (None, top + height))):
-            (x, y), (across, down) = ((beside if a is None else a * unit, below if b is None else b * unit)
-                                      for a, b in (start, end))
-            pen.line(x, y, across, down)
-            for end_x, end_y in ((x, y), (across, down)):
-                pen.line(end_x - 3, end_y - 3, end_x + 3, end_y + 3)
-
+    drawn = plot(path(star, fill=INK), path(Path.circle(0, 0, 1), stroke=RED, stroke_width=1),
+                 dimension(f"{width:.2f}", (left, 1), (left + width, 1), anchor="bottom", offset=10),
+                 dimension(f"{height:.2f}", (1, top), (1, top + height), anchor="right", offset=10),
+                 origin=(100, 124), unit=84, color=GREY, font_size=11)
     return kit.figure(
-        kit.well(draw, height=276), index=f"{index}", label=label, caption=caption,
+        kit.well(drawn, height=276, place="stretch"), index=f"{index}", label=label, caption=caption,
         code=["shapes.star(5)", *(f"{name}={value!r}" for name, value in settings.items())][-1],
     ), (label, *(f"{measure:.2f}" for measure in (star.length(), width, height)))
 
@@ -127,7 +110,7 @@ def kit_pieces():
     figures, measured = zip(*(specimen(index + 1, *star) for index, star in enumerate(STARS)))
     return kit.stage(
         kit.columns(
-            kit.section("One star, three corners", kit.comparison(figures), code="kit.comparison(kit.figure(kit.well(draw), …), …)",
+            kit.section("One star, three corners", kit.comparison(figures), code="kit.comparison(kit.figure(kit.well(drawn), …), …)",
                         note="Its points lie on the red circle, of radius 1."),
             kit.section("One level", kit.numeral(reading, caption="of the way, there and back in six seconds"), kit.chart(
                             lately, at=0, x=(-6, 0), y=(0, 1), x_ticks=(), y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=52),
