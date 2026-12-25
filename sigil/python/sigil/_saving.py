@@ -19,6 +19,7 @@ from . import reload
 from ._edits import Edits
 from ._handing import Handing
 from ._in_place import take_in_place
+from ._keeping import Kept
 from .session import Session
 from .sketch import _MARK, Sketch
 
@@ -43,6 +44,11 @@ class Save:
         # The namespace of each file, as it was and as it is.
         self._before, self._after = ({sketch.path: sketch.namespace, **{
             module.__file__: vars(module) for module in sketch._read.modules.values()}} for sketch in (running, saved))
+
+    def keeping(self) -> Kept:
+        """All that the running version holds, to be put back where the one saved fails."""
+        return Kept(self._session.instance.owner,
+                    [(namespace, self._edits.brought_in(file)) for file, namespace in self._before.items()])
 
     def in_place(self) -> Callable[[], None] | None:
         """Puts the edited code in the place of what runs, and answers what undoes it, or ``None`` where a body is to run again."""

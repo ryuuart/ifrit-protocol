@@ -308,6 +308,110 @@ def test_code_taken_in_place_that_fails_is_put_back_and_the_state_goes_on(tmp_pa
     assert page.live.error is None and page.log[-1][1:3] == (5, 5)
 
 
+SHARED = """
+    import array
+    from collections import Counter, OrderedDict, deque
+    from random import Random
+    from types import SimpleNamespace
+    import numpy
+
+    LEVEL, SCORES = signal(0), [1]
+    TICKS = 0
+
+    class Ball:
+        made = 0
+        def __init__(self): self.x, self.trail = 0, [0]
+
+    class Slotted:
+        __slots__ = ("x", "y")
+        def __init__(self): self.x = 0
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        note("body")
+        score, trail, times = signal(0), [1, 2, 3], 5
+        ball, small, plain = Ball(), Slotted(), SimpleNamespace(x=0)
+        names, seen, last = {"a": [0], "b": 1}, {1, 2}, deque([1, 2], maxlen=2)
+        many, ordered, chance = Counter(a=2), OrderedDict(b=1, a=2), Random(3)
+        numbers, whole, raw = numpy.zeros(3), array.array("i", [1, 2]), bytearray(b"ab")
+        lines = signal([signal(1)])
+        doubled = computed(lambda: score() * 2 + len(trail))
+        dot = box(width=5, height=5)
+        shown = box(dot, each(lines, lambda line: box(width=line)))
+
+        def turn(frame):
+            pass
+        turn.steps = 0
+
+        @use_frame
+        def look(frame):
+            nonlocal times
+            global TICKS
+            quiet = 1
+            note(repr((score.peek(), trail, times, ball.x, ball.trail, vars(plain), Ball.made, small.x, hasattr(small, "y"),
+                  names, seen, [*last], many, [*ordered], chance.getstate() == Random(3).getstate(), numbers.tolist(),
+                  whole.tolist(), raw, [line.peek() for line in lines.peek()], doubled.peek(), LEVEL.peek(), SCORES, TICKS,
+                  turn.steps, dot.width, dot.background, dot.opacity)))
+
+        @use_frame(time_step=0.05)
+        def step(frame):
+            note("step")
+
+        return shown
+"""
+DAMAGE = """score.set(700); trail.clear(); times += 100; ball.x = 9; ball.trail.append(1); plain.y = 3
+        Ball.made += 1; Ball.extra = 1; small.x = 4; small.y = 5; names["a"].append(1); names["c"] = 2; del names["b"]
+        seen.add(3); last.append(9); many["a"] += 4; ordered.move_to_end("b"); chance.random(); numbers[1] = 8
+        whole.append(4); raw.extend(b"c"); lines.peek()[0].set(8); lines.set([*lines.peek(), signal(2)]); doubled.peek()
+        LEVEL.set(5); SCORES.append(2); TICKS += 1; turn.steps = 7
+        dot.width = 33; dot.background = "red"; dot.opacity = 0.5
+        FAILS"""
+
+
+@pytest.mark.parametrize("further", [(), (('note("body")', 'note("body"); pad = 2'),)], ids=["put in place", "the body run again"])
+@pytest.mark.parametrize("fails", ["nope", "dot.width = -3"], ids=["in the function", "in what it shows"])
+def test_a_version_that_fails_in_its_first_frame_leaves_nothing_of_what_it_did(tmp_path, further, fails):
+    page = Saved(tmp_path, SHARED).step(2)
+    before = page.log[-3:]
+    assert before[:2] == ["step", "step"]
+    page.save(("quiet = 1", DAMAGE.replace("FAILS", fails)), *further)
+    page.step(1)
+    assert page.live.error is not None and ("began anew" in "".join(page.reports)) is bool(further)
+    page.log
+    page.step(2)
+    assert page.log[-3:] == before
+
+
+def test_a_body_that_fails_leaves_nothing_of_what_it_did_to_what_goes_on(tmp_path):
+    page = Saved(tmp_path, """
+        discs = [[0], [1]]
+
+        def show(disc):
+            @use_frame
+            def turn(frame): note(disc)
+            WORK
+            return box()
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(each(range(2), lambda index: show(discs[index])))
+    """.replace("WORK", "pass")).step(1)
+    page.log
+    page.save(("    pass\n", "    disc.append(5); 1 / 0\n"))
+    page.step(2)
+    log = page.log
+    assert "ZeroDivisionError" in page.live.error and log[-2:] == [[0], [1]]
+
+
+def test_two_versions_saved_before_a_picture_are_put_back_together(tmp_path):
+    page = Saved(tmp_path, COUNTS).step(2)
+    page.log
+    page.save(("times += 1", "times += 10"))
+    page.save(("times += 10", "times += 1000; plain.clear(); tally.total = 0; nope"))
+    page.step(2)
+    assert page.log[-1] == (4, 4, 4, 104, 8) and "nope" in page.live.error
+
+
 def test_an_edit_of_the_body_runs_it_again_and_every_untouched_variable_takes_up_its_value(tmp_path):
     page = Saved(tmp_path, COUNTS).step(2)
     page.log

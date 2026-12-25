@@ -27,6 +27,7 @@ from collections.abc import Callable
 
 from . import _bound, guest, loader, reload
 from ._handing import Handing
+from ._keeping import Kept
 from ._native import Image
 from ._saving import Save, goes_on
 from .session import Drawn, Session
@@ -86,6 +87,8 @@ class Live:
         # of code that versions since then gave to what goes on running.
         self._undo = None
         self._patches: list[Callable[[], None]] = []
+        # What the running function held as it was first saved since the last picture, which goes back with its code.
+        self._kept: Kept | None = None
         # The session that last drew, while another that takes its place has not.
         self._outgoing: Session | None = None
         # The version that took up the values of the one before and has not drawn yet, to begin anew where it cannot.
@@ -143,7 +146,7 @@ class Live:
 
     def _settle(self) -> None:
         """Holds on to the version that runs: nothing of the one before it is needed any more."""
-        self._undo = self._took = None
+        self._undo = self._took = self._kept = None
         self._patches.clear()
         if self._outgoing is not None:
             outgoing, self._outgoing = self._outgoing, None
@@ -193,8 +196,10 @@ class Live:
     def _save(self, sketch: Sketch) -> None:
         """Puts what was edited of a running function in its place, or has its body run again with the values it had."""
         save = Save(self.session, sketch)
+        kept = save.keeping()
         undo = save.in_place()
         if undo is not None:
+            self._kept = self._kept or kept
             self._patches.append(undo)
             self._taken()
             return
@@ -206,10 +211,13 @@ class Live:
             raise
         except BaseException:
             undo()
+            # Its body may have altered what it shares with the one that goes on.
+            kept.put_back()
             if not handing.handed:
                 raise
             self._begin_anew(sketch)
         else:
+            self._kept = self._kept or kept
             self._patches.append(undo)
             self._took = sketch if handing.handed else None
 
@@ -236,7 +244,9 @@ class Live:
             self._patches.pop()()
         if self._undo is not None:
             self._undo()
-        self._undo = self._took = None
+        if self._kept is not None:
+            self._kept.put_back()
+        self._undo = self._took = self._kept = None
         return True
 
     def _load(self) -> None:

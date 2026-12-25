@@ -548,6 +548,10 @@ class Edits:
             # What stands under the name of the file is not run where that is imported, as a sketch is.
             if ("__name__", None) not in statement.reads for each in self._bindings(after, statement.reads))
 
+    def brought_in(self, file: str) -> set[str]:
+        """The names at the top of a file, as it was, that it has from modules which are none of the sketch's."""
+        return {name for name, (module, _) in self._before[file].top.imported.items() if module not in self._modules}
+
     # -- what was asked ------------------------------------------------------------
 
     def before(self, code: CodeType) -> Scope | None:

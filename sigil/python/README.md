@@ -5211,7 +5211,9 @@ run then, once, after the new body has. A new version that raises, in a row or i
 its first frame, with values it was given begins anew without them, which is
 reported. Only one that fails then too, or is not read, or fails in its body,
 is given up: its cleanups run, and the one before it never stopped. Code that was put in
-place and fails in its first frame is put back. A function under another name is
+place and fails in its first frame is put back. Either way what the failed version did to
+the variables, signals, things and lists that the one before it holds is put back
+with it, so that goes on as if nothing had been saved. A function under another name is
 another sketch and begins from its start, and so does one declared at a prompt.
 
 A restart ends the running one, runs the file again from its top as it was last
@@ -5547,6 +5549,11 @@ with what is published on the machine now.
   not seen to be in it either, so an edit of one that only the table names is put in
   place and what the body made of it stands; it was meant to have the body run again,
   as one that a decorator registers has.
+- What a version that failed did to an object of another package that is none of
+  Python's own containers, an array or a `random.Random`, stays, as does what it drew
+  on a `Graphics` or took from a generator. A row whose item it took out of a list
+  before it failed, in a drawing, is back and begins anew. Both were meant to be as
+  they were before the save.
 - An edited function that only later code calls has the body run again where a
   decorator over it made something else of it than `functools.cache` does or a
   function that calls it and holds nothing more, such as one that keeps what it
