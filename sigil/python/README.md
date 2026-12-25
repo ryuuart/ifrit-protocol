@@ -476,6 +476,53 @@ The decorator takes the same settings as over a class but `time_step`, since a
 function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is the sketch above to
 start from.
 
+### What a thing hears
+
+What is to be done when something happens to a thing is a function, given to it
+by the word for what happens:
+
+```python
+from sigil import sketch
+from sigil.elements import Element, box, rule, text
+from sigil.signals import signal
+
+SHEET = [rule(".button", padding=12, border_radius=6, background="#e4002b", color="white")]
+
+def counter() -> Element:
+    count = signal(0)
+    return box(text(count, " clicks"), classes="button",
+               on_click=lambda: count.set(count() + 1))
+
+@sketch(size=(640, 360))
+def page() -> Element:
+    return box(counter(), counter(), stylesheet=SHEET, padding=40, gap=16, align_items="start")
+```
+
+Every element is given one so, and in a scene every body, `group(...)` and
+`instances(...)`, and an element of a kind of your own without its declaring it.
+
+| Word | When it is called |
+| --- | --- |
+| `on_click` | the main button was pressed and let go over it |
+| `on_double_click` | that happened twice within half a second, at about one place |
+| `on_pointer_down`, `on_pointer_up` | any button went down, or came up, over it |
+| `on_pointer_move` | the pointer moved over it |
+| `on_pointer_enter`, `on_pointer_leave` | the pointer came over it, or left it |
+| `on_wheel` | the wheel was turned over it |
+| `on_key_down`, `on_key_up` | a key went down, or came up, wherever the pointer is |
+
+- **It is called with what happened, or with nothing,** as it asks:
+  `on_click=lambda: count.set(0)`, and `on_click=lambda event: print(event.x)`.
+  A function whose parameters all have defaults asks for nothing, so
+  `lambda row=row: choose(row)`, written in a loop, is called with its row.
+- **It is assigned later like anything else**, `button.on_click = undo`, and
+  `None` takes it away. That states and draws nothing: the next click calls the
+  new one. What was given is read back by the same word.
+- **It is a function and no value**: `on_click=count` for a signal, and
+  `on_click=grow()` for a function that was called already, are refused with what
+  to write. `onClick` and `on_clicked` are refused with `on_click`. A rule states
+  none, and a light and a camera, which nothing points at, take none.
+
 ### What a sketch is given
 
 Before `setup` runs, the instance of a class finds `self.context`, a

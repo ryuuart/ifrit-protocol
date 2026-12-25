@@ -46,6 +46,7 @@ from . import decorating
 from . import lettering
 from . import paint as painting
 from . import thread as threads
+from .handlers import NAMES as HANDLERS
 from .placed import Placed
 from .span import flat
 from .style import FITS, PAINT, SETTING, TEXT_OPTIONS, TYPE
@@ -88,9 +89,28 @@ class Kind:
     # What an element of the kind that is a thing is asked besides what every thing is, by name: a function of the thing.
     _answers: Mapping[str, Callable[..., Any]] = {}
 
+    def __init_subclass__(cls, **settings: Any) -> None:
+        super().__init_subclass__(**settings)
+        taken = sorted(HANDLERS.intersection(getattr(cls, "declares", ())))
+        if taken:
+            raise TypeError(f"{cls.__name__} declares '{taken[0]}', which every thing is given a handler by, a function that is "
+                            "called when that happens: the declaration needs another name")
+
     def _given_to_hold(self, element: Any) -> Sequence[Any]:
         """What an element of the kind was given to hold, by which it is named to its author."""
         return element.children
+
+    def _met(self, placed: Placed, x: float, y: float) -> Sequence[tuple[tuple[Any, ...], Any]]:
+        """What it shows that is no element and is seen at a point of the page, the nearest first.
+
+        Each is a thing with those round it, inside first, as far as the
+        element, and where it was met.
+        """
+        return ()
+
+    def _stand_in(self, placed: Placed) -> Sequence[Any]:
+        """The things it shows that are no elements, each before what it holds."""
+        return ()
 
     def check_content(self, content: Any) -> None:
         """Raises for content that an element of the kind cannot show, saying what it takes.

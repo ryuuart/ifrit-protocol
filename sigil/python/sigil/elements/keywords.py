@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias, TypedDict
 
 from sigil.signals import Readable
 from ._declared import Declarations, ImageDeclarations, TextDeclarations
+from .handlers import Handlers
 from .paint import Step
 from .span import Span
 from .stylesheet import Rule, Stylesheet
@@ -34,7 +35,7 @@ Classes: TypeAlias = _Class | Iterable[_Class] | None
 Steps: TypeAlias = Step | Sequence[Step] | None
 
 
-class _Beside(TypedDict, total=False):
+class _Beside(Handlers, total=False):
     stylesheet: Styles | object
     layout: object
 

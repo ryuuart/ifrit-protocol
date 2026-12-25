@@ -61,6 +61,7 @@ from sigil import text as typesetting
 from sigil.text import STYLE as _TEXT_STYLE
 from . import border, covering, effect, ink, lettering
 from . import outline, shadow, shorthand, stroke, transform, transition, variable
+from .handlers import NAMES as _HANDLERS
 from .held import held
 from .kept import Kept
 from .transform import TRANSFORM
@@ -112,6 +113,7 @@ _GIVEN = {
               "such as width=120",
     "classes": "they are the names a selector matches the element by",
     "stylesheet": "it is the rules that apply to the element and everything in it",
+    **dict.fromkeys(sorted(_HANDLERS), "it is a function that is called when that happens to the one thing it is given to"),
 }
 
 #: The names an element of any kind takes for itself, so that nothing it
