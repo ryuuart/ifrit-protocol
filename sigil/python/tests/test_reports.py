@@ -12,6 +12,8 @@ from sigil import _reports, cli, plates, sketch, world
 from sigil.elements import Kind, Layout, Place, Rule, Tree, box, rule, span, text
 from sigil.elements import naming
 from sigil.live import Live
+from sigil.loader import load
+from sigil.session import Session
 from sigil.signals import computed, each, owner, signal
 from sigil.testing import mount
 
@@ -23,7 +25,10 @@ from sigil.world import camera, cuboid, group, material, scene
 
 
 class Told:
-    """The one report of a sketch file, or the one that says ``said``, and the lines that are marked ``#1`` and on."""
+    """The one report of a sketch file, or the one that says ``said``, and the lines that are marked ``#1`` and on.
+
+    ``stands`` is what a host goes on saying of one that started.
+    """
 
     def __init__(self, folder, source, frames=3, said=""):
         self.path = folder / "page.py"
@@ -37,6 +42,7 @@ class Told:
         else:
             for _ in range(frames):
                 live.step(0.1)
+            self.stands = live.error
         self.reports = [report for report in self.reports if said in report]
         assert len(self.reports) == 1, self.reports
         self.text = self.reports[0]
@@ -358,6 +364,94 @@ def test_a_row_that_answers_no_child_names_the_line_its_component_begins_on_that
     """)
     assert "it is written here:" in told.text and "answered by the component of row 'bad' of each(" in told.text
     assert told.names(begins, (2, "page")), told.text
+
+
+def test_a_live_value_that_raises_in_a_new_row_is_told_by_its_line_as_it_is_reported_and_for_as_long_as_it_keeps_the_row_out(tmp_path):
+    told = Told(tmp_path, """
+        def star(name):
+            return text(computed(lambda: {"a": "first"}[name]))  #1
+
+        @sketch
+        def page():
+            names = signal(["a"])
+
+            @use_frame
+            def change(frame):
+                names.set(["a", "bad"])
+
+            return box(each(names, star))  #2
+    """)
+    assert told.text.startswith("drawing a frame failed:") and told.stands.startswith("making a row failed:")
+    for said in (told.text, told.stands):
+        # The value, and the thing that shows it by the way there from the list.
+        assert said.count("  File ") == 3 and _reports.PACKAGE not in said, said
+        assert [said.count(told.line(1, "<lambda>")), said.count(told.line(1, "star")), said.count(told.line(2, "page"))] == [1, 1, 1]
+
+
+def test_a_thing_that_a_row_may_not_hold_names_its_own_line_for_as_long_as_the_row_is_left_out(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            card, left, right = text("card"), signal(["a"]), signal([])  #1
+
+            @use_frame
+            def change(frame):
+                right.set(["b"])
+
+            return box(row(each(left, lambda name: card)), row(each(right, lambda name: card)))
+    """)
+    assert "is shown in two places" in told.text and told.names((1, "page")), told.text
+    assert told.stands.count(told.line(1, "page")) == told.stands.count("  File ") == 1, told.stands
+    assert "raised for row 'b' of each(" in told.stands and "which is left out" in told.stands
+
+
+def test_of_many_rows_that_fail_in_one_frame_the_first_are_told_with_their_lines_and_the_others_counted(tmp_path):
+    for items, first, rest in (("range(300)", 5, "and 295 other mistakes"), ("[1] * 300", 1, "and the same of 299 others")):
+        told = Told(tmp_path, f"""
+            def star(number):
+                raise ValueError(f"no star {{number}}")  #1
+
+            @sketch
+            def page():
+                numbers = signal([])
+
+                @use_frame
+                def change(frame):
+                    numbers.set({items})
+
+                return box(each(numbers, star))  #2
+        """)
+        assert told.text == told.stands and told.text.count("ValueError: no star") == first and told.text.endswith(rest), told.text
+        assert told.text.count(told.line(1, "star")) == told.text.count(told.line(2, "page")) == first
+        assert told.text.count("  File ") == 2 * first
+
+
+def test_the_warning_of_a_still_without_a_row_is_at_the_line_that_raised_and_says_that_of_the_list_too(tmp_path):
+    path = tmp_path / "page.py"
+    path.write_text(HEAD + textwrap.dedent("""
+        def star(name):
+            return text({"a": "first"}[name])  #1
+
+        @sketch
+        def page():
+            names = signal(["a"])
+
+            @use_frame
+            def change(frame):
+                names.set(["a", "bad"])
+
+            return box(each(names, star))  #2
+    """))
+    lines = path.read_text().splitlines()
+    raised, listed = (next(number for number, line in enumerate(lines, 1) if line.endswith(mark)) for mark in ("#1", "#2"))
+    session = Session(load(str(path)))
+    with pytest.warns(UserWarning, match="making a row failed") as warned:
+        for turn in range(3):
+            session.frame(turn / 10)
+    [warning] = warned
+    said = str(warning.message)
+    assert (warning.filename, warning.lineno) == (str(path), raised) and _reports.PACKAGE not in said
+    assert said.count("  File ") == 2 and f"line {raised}, in star" in said and f"line {listed}, in page" in said
 
 
 def test_two_lists_that_are_wrong_in_one_frame_each_name_their_line(tmp_path):
