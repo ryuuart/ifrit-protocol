@@ -5177,8 +5177,9 @@ signal, in the same function too, and no picture is waited for or made. That is 
 the camera and of the room the page gives the scene as well: asking after a write that
 the layout reads has the page laid out. The
 functions of a frame run in the order they were given, so what one asks holds what
-those before it moved. A row of an `each` or a `when` alone comes and goes after
-them all, as it does on the page. In a frame in which nothing is asked nothing is
+those before it moved. The rows of an `each` or a `when` alone come and go when
+those of the page do: after all these functions where one of them wrote the signal,
+and before the first where a handler did. In a frame in which nothing is asked nothing is
 worked out. The renderer counts in numbers of about seven digits, and so do the
 answers: `0.1` comes back as `0.10000000149`. Asked in a computed or a drawing, any of
 them is warned of with its line, since that is not run again as the thing moves.

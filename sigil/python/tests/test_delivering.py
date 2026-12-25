@@ -1252,6 +1252,31 @@ def test_a_frame_hands_on_what_happened_before_it_tells_the_time_steps_calls_lay
         assert ran == [("handler", 0.1, 1.0), ("step", 0.2, 0.0), ("frame", 0.2, 0.0), ("drawing", 0.2, 0.0)]
 
 
+def test_a_function_of_the_frame_finds_the_row_of_a_scene_that_a_handler_brought_and_not_yet_one_that_a_function_did():
+    met, listed = [], []
+
+    def held():
+        rows = signal([])
+        listed.append(rows)
+        space = scene(cuboid(1, 1, 1, on_click=lambda: rows.set([2])), each(rows, lambda x: cuboid(1, 1, 1, position=(x, 0, 0))),
+                      camera((0, 0, 5)))
+
+        @use_frame
+        def ask(frame):
+            if frame.time > 0.25 and len(rows()) == 1:
+                rows.set([2, -2])
+            met.append([len(space.raycast((x, 0, 5), (0, 0, -1))) for x in (2, -2)])
+
+        return box(space)
+
+    with mount(held, size=(200, 200), fps=10) as page:
+        page.advance()
+        met.clear()
+        page.click(100, 100)
+        page.advance(3)
+        assert met == [[1, 0], [1, 0], [1, 1]]
+
+
 def test_a_row_that_failed_or_is_on_its_way_out_hears_nothing_and_the_others_do(heard):
     names = []
 
