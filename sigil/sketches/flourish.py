@@ -1,476 +1,675 @@
-"""A binding of oxblood morocco, tooled in gold about a cartouche of vellum, under a lamp that wanders over it.
+"""A typefounder's proof of one flower, which makes nine frames and has nothing added to it, only turned.
 
-The gold is laid while it is watched: a guilloche, a row of beads and stars, and a vine that
-rolls into scrolls run from the corners to the middle of each edge. Every tool was pressed
-at a slant of its own, so the marks flash one after another as the lamp goes by, and a band
-of light crosses the whole board. The four corner pieces turn against one another, dust of
-the leaf drifts over, and every four seconds the seal changes its wax and their bosses flare.
+A founder of the eighteenth century cast ornament as he cast letters: small
+square pieces that a compositor sets side by side, their stems meeting at the
+edges, until they are a border. This one is Aurélie, cut on two punches, the
+flower and its pendant, which is its mirror image. A stem comes to the middle
+of each of its sides, square to the side and of one thickness, so a neighbour
+joins it whichever way either is turned. Its four corners are as unlike as ink
+allows: a sun under a hatched crescent, a black leaf, an open scroll, and two
+berries on a bare tendril. Two hundred and twenty-four of them stand round a
+title page, and which corners meet decides what the frame looks like.
 
-All the gold is one drawing in which a colour is not a colour. ``laid(when, slant, tone)``
-says when a mark is laid, which way it leans and how bright its leaf is, and ``GILDING``
-makes metal of that.
+The left column is the small stock, by the bodies it is cast on. The right one
+has the two punches at four times their size, the nine combinations, the
+bodies, and a bill of what stands in the frame. The sheet is made in the order
+a shop would work: the rules, the punch, the stock, the frame piece by piece
+from its corner round, the words, and the one line in red. Then it rests, and
+every so often a turning runs round the frame behind a few red pieces, each
+flower is lifted, turned and put back where it was, and it is the next frame.
 
 EDIT THESE FIRST
-  GOLD, BRONZE, OXBLOOD, VELLUM — the leaf, its shade, the leather and the panel.
-  SCROLLS, AXIS — how many scrolls the vine has from a corner to each middle, and how far in it runs.
-  LAYING — how many seconds the gold takes to be laid.
-  NAME, MOTTO, CLOSING — the words.
+  COMBINATIONS — the nine frames, each four letters: the corner that the first four flowers turn to one middle.
+  REST, TURNING — how long a frame is left to be read, and how long the turning takes to go round it.
+  TABLE — the rows of small stock: the body, the pieces that repeat, the room between them, and how a row ends.
+  aurelie() — the flower: every line of it is a `shoot`, which grows from a place on another.
 """
 
-from math import pi, sin, tau
+import math
+from collections import defaultdict
+from dataclasses import dataclass
 
 import numpy as np
 
-from sigil import Graphics, Path, brush, fills, motion, paths, shapes, sketch, use_time
-from sigil.compositor import shader, stack
-from sigil.elements import Shadow, Tree, box, canvas, image, linear_gradient, paint, rule, span, text
+from sigil import Graphics, Path, motion, paths, shapes, sketch, text, use_time
+from sigil.elements import box, canvas
 from sigil.signals import computed
 
-NAME = "AURELIA"
-MOTTO = ("A vine draws itself around the frame. Turning medallions and drifting gold catch the light; three "
-         "weights of rule hold the border still around a breathing seal.")
-CLOSING = "Carved frame · moving gilt · living vine"
+COMBINATIONS = ["abdc", "aaaa", "abcb", "ccaa", "ccbd", "baab", "acdd", "acca", "abad"]
+STILL, REST, TURNING = 12.0, 6.0, 4.5               # when all is printed, and the two parts of the time after it
 
-WIDTH, HEIGHT = 900, 640
-GOLD, BRIGHT, BRONZE = "#d9a74a", "#fff0b8", "#7a4a1c"
-OXBLOOD, EDGE, DARK = "#430f15", "#110509", "#190709"
-VELLUM, INK, RUBRIC = "#dcc798", "#35200f", "#9c2a22"
-GEMS = ["#a5281f", "#2f5f8c", "#4d6b35", "#d9a63c"]
+PAPER, INK, RED = "#f0efea", "#171411", "#d0371c"
+FACE, TITLE = "'Hoefler Text', 'Big Caslon', serif", "'Big Caslon', 'Hoefler Text', serif"
 
-FRAME, AXIS, FIELD = 43, 107, 153           # how far in the guilloche, the vine and the bowed fillet run
-SCROLLS = {WIDTH / 2: 5, HEIGHT / 2: 3}     # from a corner to the middle of an edge that long
-LAYING = 4.0
-PANEL = 224, 188, 452, 264                  # the cartouche
-LABEL = 321, 210, 258, 60                   # the piece of leather its name is tooled on
-MEDALLION = 84
+WIDTH, HEIGHT = 1968, 1300
+POINT = 4 / 3                                       # every body is so many of these
+MEASURE = 384                                       # the width of a column, which every body here divides
+LEFT, RIGHT, MIDDLE = 112, 1472, WIDTH / 2
+HEAD, FOOT = 106, 1194                              # the outer rules of the three parts, and the last line of each
+CELL, COLUMNS, ROWS, DEEP = 48, 16, 20, 4           # a flower, and the frame of them: across, down and through
+FRAME_LEFT, FRAME_TOP = MIDDLE - COLUMNS * CELL / 2, HEAD + 64
+PAGE_TOP = FRAME_TOP + DEEP * CELL                  # the opening in the frame
 
-
-# The gold: what every mark is drawn in, and the metal it is made into.
-
-
-def laid(when=0.0, slant=0.0, tone=0.6):
-    """A mark's colour, or those of many: when it is laid, which way it leans, and its leaf from bronze to bright."""
-    return np.stack(np.broadcast_arrays(np.clip(when, 0, 1), np.mod(slant, 1), tone), axis=-1).astype(float)
-
-
-def slants(count: int, seed: str):
-    return motion.random(np.arange(count), seed=seed)
-
-
-GILDING = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let unit = frame.pixel_ratio / frame.resolution;
-    let at = uv / unit;
-    let mark = sample(input0, uv);
-    let said = mark.rgb / max(mark.a, 0.001);
-    let soft = sample(input1, uv);
-    let come = params.span * (1.0 - pow(1.0 - clamp(frame.time / params.laying, 0.0, 1.0), 2.2));
-
-    // The groove a mark is pressed into, and the slant its tool was held at.
-    let across = vec2<f32>(unit.x * 0.7, 0.0);
-    let down = vec2<f32>(0.0, unit.y * 0.7);
-    let slope = vec2<f32>(sample(input1, uv + across).a - sample(input1, uv - across).a,
-                          sample(input1, uv + down).a - sample(input1, uv - down).a);
-    let turn = 6.2832 * said.g;
-    let normal = normalize(vec3<f32>(slope * 1.1 + 0.30 * vec2<f32>(cos(turn), sin(turn)), 1.0));
-    let lamp = vec3<f32>(450.0 + 520.0 * sin(0.45 * frame.time - 0.9), 300.0 - 330.0 * cos(0.31 * frame.time), 330.0);
-    let toward = normalize(lamp - vec3<f32>(at, 0.0));
-    let glint = pow(max(dot(normal, normalize(toward + vec3<f32>(0.0, 0.0, 1.0))), 0.0), 70.0);
-    let sweep = (at.x + 0.2 * at.y - (180.0 * frame.time) % 1400.0 + 100.0) / 80.0;
-
-    let worn = 0.86 + 0.14 * sin(at.x * 0.71 + 3.0 * sin(at.y * 0.23)) * sin(at.y * 0.53 + 2.0 * sin(at.x * 0.19));
-    var leaf = mix(params.bronze.rgb, params.gold.rgb, smoothstep(0.0, 0.6, said.b));
-    leaf = mix(leaf, params.bright.rgb, 0.7 * smoothstep(0.6, 1.0, said.b)) * (1.0 + 0.2 * said.b * said.b);
-    leaf *= worn * (0.66 + 0.42 * max(dot(normal, toward), 0.0));
-    let fresh = come - said.r;
-    let hot = exp(-max(fresh, 0.0) * 22.0) * step(frame.time, params.laying);
-    leaf += params.bright.rgb * (0.75 * glint + 0.30 * exp(-sweep * sweep) + 0.8 * hot);
-
-    // The leather it is pressed into: dark at the brink toward the lamp, lit at the other.
-    let pressed = smoothstep(0.0, 0.03, come - soft.r / max(soft.a, 0.001));
-    let brink = dot(slope, normalize(toward.xy + vec2<f32>(0.0001)));
-    let shadow = pressed * clamp(0.40 * soft.a + 0.9 * max(-brink, 0.0), 0.0, 0.8);
-    let lit = pressed * 0.16 * max(brink, 0.0);
-    let cover = mark.a * smoothstep(0.0, 0.03, fresh);
-    let ground = vec4<f32>(params.bright.rgb * lit, shadow);
-    return vec4<f32>(min(leaf, vec3<f32>(1.0)), 1.0) * cover + ground * (1.0 - cover);
-}
-"""
-
-# Goatskin: pebbled by a noise, lit from the upper left, darker toward the edges of the board.
-LEATHER = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let unit = frame.pixel_ratio / frame.resolution;
-    let here = sample(input0, uv).r;
-    let lean = sample(input0, uv + unit * vec2<f32>(0.9, 1.1)).r - here;
-    let away = length((uv - vec2<f32>(0.46, 0.42)) * vec2<f32>(1.0, 0.86));
-    let color = mix(params.oxblood.rgb, params.edge.rgb, smoothstep(0.08, 0.72, away));
-    return vec4<f32>(color * (0.80 + 0.45 * here + 1.7 * lean), 1.0);
-}
-"""
-
-
-# The tools. Each is drawn about its own origin, and points along x where it points at all.
-
-LEAF = Path.from_svg("M0 0C2.5 -3.6 7 -3.8 11 0C7 3.8 2.5 3.6 0 0ZM2.6 0L8.4 .45L8.4 -.45Z")
-BEAD, LOZENGE = Path.circle(0, 0, 1), Path.polygon([(0, -2.4), (2.4, 0), (0, 2.4), (-2.4, 0)])
-STAR = shapes.star(6, inner_radius=0.42)
-TREFOIL = Path.from_svg("M0 .7L4 .7C3 4.6 7.4 5 7.6 1.6C9.6 3 12.6 1.6 14 0C12.6 -1.6 9.6 -3 7.6 -1.6"
-                        "C7.4 -5 3 -4.6 4 -.7L0 -.7Z")
-
-
-def stem(pen, points, width, when, tone=0.6):
-    """A line through close points that is as wide at each as it is told and leans the way it runs.
-
-    It is beads laid closer than they are wide, not a stroke: a stroke has
-    one colour from end to end, and here a colour is where in the laying a
-    part of the line comes and which way it leans.
-    """
-    along, down = np.gradient(points, axis=0).T
-    pen.instances(BEAD, points, scale=np.broadcast_to(width, len(points)) / 2,
-                  fill=laid(when, np.arctan2(down, along) / tau, tone))
-
-
-def rosette(pen, x, y, radius, petals, when):
-    """Petals round a boss, each leaning its own way."""
-    turns = tau * np.arange(petals) / petals
-    pen.instances(LEAF, np.full((petals, 2), (x, y), float), rotate=turns, scale=radius / 11,
-                  fill=laid(when, turns / tau, 0.75))
-    pen.instances(BEAD, [(x, y)], scale=0.22 * radius, fill=laid([when], 0.3, 1))
-
-
-def scrolls(pen, half: float):
-    """The vine from a corner to the middle of an edge: a stem over and under circles, and a volute into each."""
-    count = SCROLLS[half]
-    apart = (half - AXIS) / (count + 0.5)
-    radius = apart / 2
-    for index in range(count):
-        x, side = AXIS + apart * (index + 1), 1 if index % 2 else -1
-        begins = (0.12 + 0.8 * index / (count + 1), 0.12 + 0.8 * (index + 1) / (count + 1))
-
-        def around(angle, reach):
-            return np.stack([x + reach * np.cos(angle), AXIS + side * reach * np.sin(angle)], axis=-1)
-
-        # The stem goes half way round the circle, and what branches from its end goes on round and inward.
-        over, inward = np.linspace(pi, 0, 220), np.linspace(0, -2.35 * pi, 420)
-        reach = 6 + (radius - 6) * (1 + inward / (2.35 * pi)) ** 1.15
-        stem(pen, around(over, radius), 2.4, np.linspace(*begins, 220))
-        stem(pen, around(inward, reach), np.linspace(2.2, 1.0, 420), begins[1] + np.linspace(0, 0.12, 420))
-        rosette(pen, x, AXIS, 6.5, 6, begins[1] + 0.12)
-
-        # Leaves on the outer side of both, each leaning on the way its stem goes and smaller as the volute closes.
-        angles = np.array([0.84, 0.70, 0.54, 0.36, 0.2, -0.22, -0.42, -0.62, -0.82, -1.02, -1.24, -1.5, -1.8]) * pi
-        out = np.interp(-angles, -inward, reach)
-        # None grows where a sprig stands, nor where the last scroll meets its mirrored twin in the middle of the edge.
-        clear = (angles < (0.8 if index else 1) * pi) & (np.abs(angles) > (0.3 if index == count - 1 else 0) * pi)
-        angles, out = angles[clear], out[clear]
-        when = np.interp(-angles, (-pi, 0, 2.35 * pi), (*begins, begins[1] + 0.12)) + 0.02
-        pen.instances(LEAF, around(angles, out), rotate=side * (angles - 0.9),
-                      scale=np.where(angles > 0, 1.1, 0.74) * (0.7 + out / 100),
-                      fill=laid(when, slants(len(angles), f"leaf{half}{index}"), 0.55))
-
-        # A sprig in the gap two circles leave, on a stalk from where the vine crosses its axis.
-        foot = x - radius
-        if index:
-            pen.instances(TREFOIL, [(foot, AXIS + side * 11)], rotate=side * pi / 2, scale=0.95,
-                          fill=laid([begins[0] + 0.05], 0.1 * index, 0.7))
-        pen.instances(BEAD, [(foot, AXIS + side * (radius - 1)), (foot, AXIS - side * (radius - 1))], scale=1.3,
-                      fill=laid([begins[0] + 0.05] * 2, 0.4, 0.9))
-
-
-def edge(pen, half: float):
-    """All that runs beside an edge from a corner to its middle: x goes along it, and y in from it."""
-    start = FRAME + MEDALLION / 2
-
-    def when(x):
-        return 0.55 * (np.asarray(x, float) - start) / (half - start)
-
-    # Three weights of rule.
-    for y, width, tone in ((FRAME - 9, 2.4, 0.6), (FRAME + 9, 1.1, 0.5), (FRAME + 24, 0.6, 0.35)):
-        x = np.arange(start - 6, half + 0.5, 0.5)
-        stem(pen, np.stack([x, np.full_like(x, y)], axis=1), width, when(x), tone)
-
-    # The guilloche: two strands that cross at every node, one of them broken there by turns.
-    node = 13
-    x = np.arange(start - 4, half + 0.2, 0.3)
-    from_middle = (half - x) / node
-    nearest = np.rint(from_middle)
-    for strand in (0, 1):
-        under = (np.abs(from_middle - nearest) < 0.2) & (nearest % 2 == strand)
-        y = FRAME + (1 if strand else -1) * 4.6 * np.sin(pi * from_middle)
-        stem(pen, np.stack([x, y], axis=1)[~under], 1.7, when(x)[~under], 0.6)
-    eyes = np.arange(half - node / 2, start, -node)
-    pen.instances(BEAD, np.stack([eyes, np.full_like(eyes, FRAME)], axis=1), scale=1.5,
-                  fill=laid(when(eyes), slants(len(eyes), f"eye{half}"), 1))
-
-    # A star, a dash, a bead and a dash, over and over.
-    stars = np.arange(half, start + 4, -29.5)
-    row = FRAME + 16.5
-    pen.instances(STAR, np.stack([stars, np.full_like(stars, row)], axis=1), scale=4.6,
-                  fill=laid(when(stars), slants(len(stars), f"star{half}"), 0.8))
-    beads = stars[:-1] - 14.75
-    pen.instances(LOZENGE, np.stack([beads, np.full_like(beads, row)], axis=1),
-                  fill=laid(when(beads), slants(len(beads), f"bead{half}"), 0.9))
-    dashes = np.concatenate([beads - 6.6, beads + 6.6])
-    pen.instances(Path.rect(-2.4, -0.45, 4.8, 0.9), np.stack([dashes, np.full_like(dashes, row)], axis=1),
-                  fill=laid(when(dashes), 0.25, 0.5))
-
-    # Outside the frame a lace of trefoils, large and small by turns.
-    crests = np.arange(half, start, -17.5)
-    pen.instances(TREFOIL, np.stack([crests, np.full_like(crests, FRAME - 11)], axis=1), rotate=-pi / 2,
-                  scale=np.where(np.arange(len(crests)) % 2, 0.8, 1.35),
-                  fill=laid(when(crests), slants(len(crests), f"crest{half}"), 0.6))
-
-    scrolls(pen, half)
-
-    # The fillet round the open field, bowed inward, and what stands where two halves meet.
-    x = np.arange(FIELD, half + 0.5, 0.5)
-    for inset, width in ((0, 1.6), (4, 0.6)):
-        bow = FIELD + inset + 11 * np.sin(pi / 2 * (x - FIELD) / (half - FIELD))
-        stem(pen, np.stack([x, bow], axis=1), width, 0.5 + 0.4 * (x - FIELD) / (half - FIELD), 0.55)
-    for facing in (-1, 1):
-        pen.instances(TREFOIL, [(half, AXIS + facing * 9)], rotate=facing * pi / 2, scale=1.05,
-                      fill=laid([0.93], 0.5, 0.75))
-    pen.instances(STAR, [(half, AXIS)], scale=5.5, fill=laid([0.94], 0.2, 1))
-
-
-def corner(pen):
-    """What a corner has beside its two edges: a ring in which they begin, and the tools about it."""
-    turn = np.linspace(0, tau, 420)
-    stem(pen, np.stack([AXIS + 30.8 * np.cos(turn), AXIS + 30.8 * np.sin(turn)], axis=1), 2.4, 0.08)
-    stem(pen, np.stack([AXIS + 24 * np.cos(turn), AXIS + 24 * np.sin(turn)], axis=1), 0.8, 0.1)
-    rosette(pen, AXIS, AXIS, 21, 8, 0.12)
-    around = tau * (np.arange(8) + 0.5) / 8
-    pen.instances(BEAD, np.stack([AXIS + 18 * np.cos(around), AXIS + 18 * np.sin(around)], axis=1), scale=1.4,
-                  fill=laid(0.14, around / tau, 0.9))
-    # The scrolls begin at the ring on two sides, so its own tools stand on the diagonal between them.
-    for tool, turns, away, scale in ((TREFOIL, [pi / 4], 34, 1.0), (BEAD, [0.12 * pi, 0.38 * pi], 36, 1.3)):
-        pen.instances(tool, np.stack([AXIS + away * np.cos(turns), AXIS + away * np.sin(turns)], axis=1), rotate=turns,
-                      scale=scale, fill=laid([0.16] * len(turns), 0.35, 0.8))
-    pen.instances(STAR, [(FIELD, FIELD)], scale=4.4, fill=laid([0.5], 0.7, 0.9))
-
-
-def beaded_line(pen):
-    """A line of beads down the middle, from the frame through the vine to the panel; the field beside it is bare."""
-    for side in (-1, 1):
-        for begins, ends in ((FRAME + 28, AXIS - 25), (AXIS + 29, PANEL[1] - 12)):
-            beads = HEIGHT / 2 + side * (HEIGHT / 2 - np.linspace(begins, ends, round((ends - begins) / 5.2) + 1))
-            pen.instances(BEAD, np.stack([np.full_like(beads, WIDTH / 2), beads], axis=1), scale=1.4,
-                          fill=laid(0.94, slants(len(beads), "line"), 0.85))
-
-
-def cartouche_rules(pen):
-    """Two fillets round the vellum, and a flower in each of its scooped corners."""
-    x, y, width, height = PANEL
-    outline = vellum(width, height).transformed((1, 0, 0, 1, x, y))
-    pen.no_fill()
-    for away, weight, tone in ((4, 2.6, 0.75), (8.5, 0.8, 0.5)):
-        pen.stroke(tuple(laid(0.6, 0.1, tone)))
-        pen.stroke_width(weight)
-        pen.path(paths.offset(outline, away, linejoin="round"))
-    pen.no_stroke()
-    for across, down in ((x, y), (x + width, y), (x, y + height), (x + width, y + height)):
-        rosette(pen, across, down, 11, 8, 0.7)
-
-
-def gold(pen: Graphics):
-    pen.no_stroke()
-    for right in (1, -1):
-        for lower in (1, -1):
-            with pen.state():
-                pen.apply((right, 0, 0, lower, 0 if right > 0 else WIDTH, 0 if lower > 0 else HEIGHT))
-                corner(pen)
-                edge(pen, WIDTH / 2)
-                pen.apply((0, 1, 1, 0, 0, 0))       # the upright edge is the level one with x and y changed about
-                edge(pen, HEIGHT / 2)
-    beaded_line(pen)
-    cartouche_rules(pen)
-    # The fillet inside the scallops of the label, which follows them lobe for lobe.
-    x, y, width, height = LABEL
-    pen.no_fill()
-    pen.stroke(tuple(laid(0.5, 0.1, 0.7)))
-    pen.stroke_width(1.4)
-    pen.path(paths.offset(scalloped(width, height), -3.5, linejoin="round").transformed((1, 0, 0, 1, x, y)))
-
-
-def corner_piece(pen: Graphics):
-    """A turning medallion: a cushion ruled with fine lines, in a wreath of twelve flames."""
-    middle = MEDALLION / 2
-    cushion = shapes.superellipse(1.6, radius=0.62 * middle, x=middle, y=middle)
-    pen.no_fill()
-    pen.stroke(tuple(laid(0, 0.3, 0.45)))
-    pen.stroke_width(0.8)
-    pen.path(brush.hatch(cushion, 3.2, angle="33deg"))
-    for path, weight, tone in ((cushion, 2.2, 0.7), (Path.circle(middle, middle, 0.70 * middle), 0.7, 0.5)):
-        pen.stroke(tuple(laid(0, 0.8, tone)))
-        pen.stroke_width(weight)
-        pen.path(path)
-    pen.no_stroke()
-    turns = tau * np.arange(24) / 24
-    rim = np.stack([np.cos(turns), np.sin(turns)], axis=1) * 0.76 * middle + middle
-    pen.instances(LEAF, rim[::2], rotate=turns[::2], scale=0.88, fill=laid(0.02, slants(12, "flame"), 0.75))
-    pen.instances(BEAD, rim[1::2], scale=1.3, fill=laid(0.02, slants(12, "pearl"), 0.95))
-
-
-# The panel.
-
-
-def vellum(width, height):
-    return shapes.inset(width, height, corner_radius=17, corner_shape="scoop")
-
-
-def scalloped(width, height, lobe=12):
-    """A box whose sides are runs of small lobes."""
-    inset = lobe / 2
-    corners = [(inset, inset), (width - inset, inset), (width - inset, height - inset), (inset, height - inset)]
-    path = Path()
-    path.move_to(*corners[0])
-    for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):
-        length = abs(x1 - x0) + abs(y1 - y0)
-        along, down, lobes = (x1 - x0) / length, (y1 - y0) / length, round(length / lobe)
-        for index in range(lobes):
-            middle, end = (index + 0.5) * length / lobes, (index + 1) * length / lobes
-            path.quadratic_curve_to(x0 + along * middle + down * 0.6 * lobe, y0 + down * middle - along * 0.6 * lobe,
-                                    x0 + along * end, y0 + down * end)
-    path.close()
-    return path
-
-
-def frieze(pen: Graphics):
-    """Sixteen painted stones, each cut to four facets, on a hairline."""
-    pen.stroke(INK)
-    pen.stroke_width(0.5)
-    pen.line(0, 8, pen.width, 8)
-    pen.no_stroke()
-    for index in range(16):
-        with pen.state():
-            pen.translate(9 + 18 * index, 8)
-            pen.fill(INK)
-            pen.polygon([(0, -7), (7, 0), (0, 7), (-7, 0)])
-            for facet, light in (([(-6, 0), (0, -6), (0, 0)], "#ffffff80"), ([(0, -6), (6, 0), (0, 0)], "#ffffff26"),
-                                 ([(6, 0), (0, 6), (0, 0)], "#00000059"), ([(0, 6), (-6, 0), (0, 0)], "#0000001a")):
-                for color in (GEMS[index % 4], light):
-                    pen.fill(color)
-                    pen.polygon(facet)
-            pen.fill("#ffffffcc")
-            pen.circle(-1.8, -2.2, 0.8)
-
-
-def strewn(pen: Graphics):
-    """Thirty specks of leaf that came off on the vellum, one to a cell and off its middle."""
-    cells = np.stack(np.divmod(np.arange(30), 6), axis=1)[:, ::-1]
-    off = np.stack([slants(30, "across"), slants(30, "down")], axis=1)
-    pen.no_stroke()
-    pen.fill("#8a5a1e66")
-    pen.instances(shapes.star(4, inner_radius=0.4), (cells + 0.15 + 0.7 * off) * (pen.width / 6, pen.height / 5),
-                  scale=1.8)
-
-
-def pressed(pen: Graphics):
-    """What is stamped in the wax: a ring and a flower of six, each line dark on one side and lit on the other."""
-    pen.no_fill()
-    for off, color in ((-0.5, "#00000059"), (0.5, "#ffffff40")):
-        with pen.state():
-            pen.translate(22 + off, 22 + off)
-            pen.stroke(color)
-            pen.circle(0, 0, 13)
-            for turn in range(6):
-                pen.rotate(tau / 6)
-                pen.path(LEAF)
-
-
-SHEET = [
-    rule(":root", font_family="Hoefler Text, Garamond, Georgia, serif", color=INK),
-    rule(".over, .inlay, .panel, .label, .sheen", position="absolute"),
-    rule(".over", inset=0),
-    # The dark onlays the frame and the corner pieces are tooled on.
-    rule(".band", position="absolute", inset=FRAME - 9, border=(18, "solid", DARK)),
-    rule(".inlay", width=MEDALLION - 14, height=MEDALLION - 14, border_radius=MEDALLION, background="#2e190d",
-         box_shadow=Shadow(0, 0, 3, 1, color="#00000099")),
-    rule(".panel", left=PANEL[0], top=PANEL[1], width=PANEL[2], height=PANEL[3], border_shape=vellum,
-         padding=(90, 34, 0), gap=9, align_items="center", box_shadow=[
-             Shadow(0, 0, 26, color="#6b3f1290", inset=True), Shadow(0, 5, 16, color="#000000b0")]),
-    rule(".label", left=LABEL[0], top=LABEL[1], width=LABEL[2], height=LABEL[3], border_shape=scalloped,
-         background=linear_gradient("#6b191c", "#471013"), align_items="center", justify_content="center",
-         box_shadow=[Shadow(0, 1, 4, color="#2a100880"), Shadow(0, 0, 9, color="#1a040680", inset=True)]),
-    rule(".name", font_size=35, letter_spacing=6, padding_left=6, text_box_trim="trim-both",
-         text_box_edge="cap alphabetic"),
-    rule(".bloom", color="#ffc864", text_stroke=(2, "#ffc864"), blur=6, mix_blend_mode="plus-lighter"),
-    rule(".seal", position="relative", width=44, height=44, background="#6f4720",
-         border_shape=shapes.star(12, inner_radius=0.72), transition="background 600ms", stroke="#e8c678",
-         stroke_width=1.2),
-    rule(".seal.warm", background=RUBRIC),
-    rule(".motto", font_size=13.5, line_height=1.32, text_align="justify"),
-    rule(".closing", font_size=12.5, font_style="italic", color=RUBRIC, letter_spacing=0.2),
-    rule(".sheen", top=0, left=-200, width=220, height="100%", skew_x="-12deg", mix_blend_mode="plus-lighter",
-         background=linear_gradient("to right", "#ffd98a00", "#ffd98a30", "#ffd98a00")),
+BODIES = {"Nompareille": 6, "Mignone": 7, "Petit-texte": 8, "Petit-romain": 10, "Philoſophie": 11, "Cicéro": 12,
+          "Saint-auguſtin": 14, "Gros-romain": 18, "Petit-parangon": 20, "Paleſtine": 24, "Petit-canon": 28,
+          "Triſmégiſte": 36}
+#: After the name of a piece `|` is its pendant, and `>`, `v` and `<` turn it by one, two or three quarters.
+TABLE = [
+    ("Petit-texte", [("etoile", 0.7, "etoile"), ("losange", 0.35, "losange"), ("dent", 0, "dent")]),
+    ("Petit-romain", [("fuseau perle", 0.12, "fuseau"), ("trefle", 0.35, "treflev treflev"),
+                      ("ramille ramille|", 0.1, "ramille ramille|")]),
+    ("Cicéro", [("lis", 0.4, "lisv"), ("gland gland|", 0.3, "gland"), ("crosse etoile crosse|", 0.15, "crosse etoile crosse|")]),
+    ("Gros-romain", [("palmette", 0.06, "palmette"), ("arcade", 0, "arcade"), ("vigne", 0, "vigne"),
+                     ("rose crosse crosse|", 0.08, "rose")]),
+    ("Paleſtine", [("grenade", 0.06, "grenade> grenadev"), ("tulipe grenade", 0.1, "tulipe"), ("soleil", 0.1, "rose")]),
+    ("Triſmégiſte", [("aurelie", 0.12, "aurelie> aureliev aurelie<"), ("aurelie|", 0.12, "aurelie|< aurelie|v aurelie|>")]),
 ]
 
-
-def flare(time: float) -> float:
-    """How bright the bosses are: they come up as the gold is laid, and flash at every fourth second."""
-    if time < 4:
-        return min(time / 1.3, 1)
-    return motion.tween(time % 4, 1, 0.55, 1.1, easing="quint-out")
+PATTERNS = [pattern.split() for _, rows in TABLE for pattern, _, _ in rows]
 
 
-@sketch(size=(WIDTH, HEIGHT), capture_at=6)
-def flourish():
-    time = use_time()
-    corners = [(x, y) for y in (FRAME, HEIGHT - FRAME) for x in (FRAME, WIDTH - FRAME)]
+def number(mark: str) -> int:
+    """What a piece goes by: the first row it stands in."""
+    return next(index for index, pattern in enumerate(PATTERNS, 1) if mark in pattern)
 
-    def turning(index: int, x: float, y: float):
-        way = 1 if index in (0, 3) else -1
-        return box(
-            canvas(corner_piece, position="absolute", inset=0),
-            box(position="absolute", inset=MEDALLION / 2 - 10, border_shape=shapes.star(8, inner_radius=0.5),
-                background=tuple(laid(0.02, 0.15 * index, 1)), opacity=computed(lambda: flare(time()))),
-            position="absolute", left=x - MEDALLION / 2, top=y - MEDALLION / 2, width=MEDALLION, height=MEDALLION,
-            rotate=computed(lambda: way * tau * 7 / 360 * time()),
-            scale=computed(lambda: 1 + 0.05 * sin(1.3 * time() + index * pi / 2)))
 
-    # Everything that is gold, in the colours of `laid`. The program over it reads the time. The label and the name
-    # are laid out here and again in the page, for the leather and the glow under the gold: the classes "label" and
-    # "name" place both, so what moves one belongs in them.
-    name = text(NAME, classes="name", color=tuple(laid(0.1, 0, 1)), transition="translate_y 1s quint-out",
-                starting_style=dict(translate_y=-18))
-    gilt = Tree(WIDTH, HEIGHT, stylesheet=SHEET)
-    gilt.render([canvas(gold, classes="over"), [turning(index, *at) for index, at in enumerate(corners)],
-                 box(name, classes="label", background="transparent", box_shadow=None)])
-    metal = shader(GILDING, gilt, stack(gilt).blurred(0.9), gold=GOLD, bright=BRIGHT, bronze=BRONZE,
-                   laying=LAYING, span=1.15)
+ENGRAVED, FOLDED, STOCKED = 0.4, 3.0, 0.8           # when the flower is cut, its pendant struck, the stock begun
+FRAMED = 2.4, 8.2                                   # the first piece of the frame is set, and the last
+SETTLES = 0.24                                      # how long a piece takes to come to rest
 
-    motes = np.random.default_rng(4).uniform((0, 0, 7, 0), (WIDTH, HEIGHT, 12, tau), (90, 4))
 
-    def dust(pen: Graphics):
-        x, y, speed, phase = motes.T
-        at = np.stack([(x + speed * time()) % WIDTH, y + 10 * np.sin(0.7 * time() + phase)], axis=1)
-        glow = 0.08 + 0.5 * (0.5 + 0.5 * np.sin(1.6 * time() + 3 * phase)) ** 3
+# The graver ---------------------------------------------------------------------------------------------------------
+
+def shoot(x: float, y: float, heading: float, length: float, *bends: float) -> np.ndarray:
+    """A line that grows from a place: rows of x, y and heading. It bends by so many degrees to a unit, evenly along."""
+    share = np.linspace(0, 1, 241)
+    bend = np.interp(share, np.linspace(0, 1, len(bends)), bends) * length / 240 if len(bends) > 1 else np.zeros(241)
+    turned = np.radians(heading + np.concatenate([[0], np.cumsum((bend[1:] + bend[:-1]) / 2)]))
+    middle = (turned[1:] + turned[:-1]) / 2
+    along = np.concatenate([[[0, 0]], np.cumsum(np.stack([np.cos(middle), np.sin(middle)], 1) * length / 240, axis=0)])
+    return np.column_stack([along + (x, y), turned])
+
+
+def on(line: np.ndarray, share: float, turn: float = 0) -> tuple[float, float, float]:
+    """A place so far along a line, and its heading there with a turn, for another to grow from."""
+    x, y, heading = line[round(share * (len(line) - 1))]
+    return x, y, math.degrees(heading) + turn
+
+
+def outline(line: np.ndarray, widths: np.ndarray, lean: float, shares: np.ndarray) -> Path:
+    """The two sides of a line of these widths as one curve; `lean` gives more of the width to its left side."""
+    across = np.stack([np.sin(line[:, 2]), -np.cos(line[:, 2])], 1) * widths[:, None]
+    at = np.round(shares * (len(line) - 1)).astype(int)
+    made = Path()
+    for start, side in ((True, (line[:, :2] + across * (0.5 + lean))[at]), (False, (line[:, :2] - across * (0.5 - lean))[at[::-1]])):
+        for kind, values in shapes.curve(side.tolist()).segments():
+            {"M": made.move_to if start else made.line_to, "L": made.line_to, "C": made.bezier_curve_to}[kind](*values)
+    made.close()
+    return made
+
+
+def stem(line: np.ndarray, start: float, middle: float, end: float) -> Path:
+    """A line that swells between its ends."""
+    share = np.linspace(0, 1, len(line))
+    widths = start + (end - start) * share + (middle - (start + end) / 2) * np.sin(np.pi * share)
+    return outline(line, widths, 0, np.linspace(0, 1, 21))
+
+
+def leaf(line: np.ndarray, width: float, lean: float = 0, root: float = 1.2, belly: float = 0.52, tip: float = 1.4) -> Path:
+    """A blade that swells to its belly and runs out to a point; the smaller `tip`, the blunter."""
+    share = np.linspace(0, 1, len(line))
+    swell = tip * belly / (1 - belly)
+    body = share ** swell * (1 - share) ** tip / (belly ** swell * (1 - belly) ** tip)
+    return outline(line, root * np.sqrt(1 - share) + width * body, lean, 1 - (1 - np.linspace(0, 1, 15)) ** 2)
+
+
+def blade(x: float, y: float, heading: float, length: float, width: float, *bends: float, **shape) -> Path:
+    return leaf(shoot(x, y, heading, length, *bends), width, **shape)
+
+
+def dot(x: float, y: float, radius: float) -> Path:
+    return shapes.circle(radius=radius, x=x, y=y)
+
+
+def curl(line: np.ndarray, start: float, middle: float, end: float, ball: float) -> Path:
+    """A stem that ends in a ball."""
+    return paths.union(stem(line, start, middle, end), dot(*line[-1, :2], ball))
+
+
+def spray(lobes: list[Path], gap: float = 1.5) -> Path:
+    """Leaves laid one over another, each cut round by a white line."""
+    made = Path()
+    for lobe in lobes:
+        made = paths.union(paths.subtract(made, paths.offset(lobe, gap, linejoin="round")), lobe)
+    return made
+
+
+def turned(path: Path, degrees: float) -> Path:
+    """About the middle of the body."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return path.transformed((c, s, -s, c, 50 - 50 * c + 50 * s, 50 - 50 * s - 50 * c))
+
+
+def around(path: Path, count: int) -> Path:
+    return paths.union(*(turned(path, 360 * index / count) for index in range(count)))
+
+
+def both(*parts: Path) -> Path:
+    """What is given and its reflection across the middle of the body."""
+    half = paths.union(*parts)
+    return paths.union(half, half.transformed((-1, 0, 0, 1, 100, 0)))
+
+
+def polished(path: Path, least: float = 0.06) -> Path:
+    """The same outline without its crumbs. Joining and cutting curves leaves hundreds of pieces too short to see where
+    they met, and a frame draws every piece of a flower as many times as the flower stands in it."""
+    made, at = Path(), (math.inf, math.inf)
+    for piece in path.subpaths():
+        if abs(piece.area()) < 0.5:                 # no speck is left standing, and no hole that would fill with ink
+            continue
+        for kind, values in piece.segments():
+            if kind != "Z" and max(math.dist(at, values[place:place + 2]) for place in range(0, len(values), 2)) < least:
+                continue
+            {"M": made.move_to, "L": made.line_to, "Q": made.quadratic_curve_to, "C": made.bezier_curve_to, "Z": made.close}[kind](*values)
+            at = values[-2:] if values else at
+    return made
+
+
+def aurelie() -> tuple[Path, list[Path]]:
+    """The square flower, 100 to a side, and what the point scribes of it, in order: its stems, then its leaves."""
+    joint, quarter = 3.0, 25 * math.pi               # how thick a stem is at an edge, and a quarter turn about a corner
+    crescent, bow = shoot(0, 50, 0, quarter, -3.6 / math.pi, -3.6 / math.pi), shoot(50, 100, -90, quarter, 3.6 / math.pi, 3.6 / math.pi)
+    volute = shoot(*on(bow, 0.20), 104, 1.0, 1.9, 3.2, 5, 8, 14)
+    rib = shoot(*on(bow, 0.42, -11), 72, -2.6, 0.55, 2.75, 0.8, -0.3)
+    tendril = shoot(0, 50, 0, 92, 0.2, 1.9, 2.6, 3.0, 4.6, 10)
+    side = shoot(*on(tendril, 0.62, -2), 27, 1.8, 4.4)
+    # a: the sun, under a crescent hatched across
+    share = np.linspace(0, 1, len(crescent))
+    swell, fine, inner = joint + 10 * np.sin(np.pi * share) ** 1.2, np.linspace(0, 1, 33), slice(11, -11)
+    moon = outline(crescent, swell, 0, fine)
+    hollow = outline(crescent[inner], np.maximum(0.1, swell[inner] - 4.2), 0, fine)
+    rungs = [Path.polygon([(radius * math.cos(angle + lean), radius * math.sin(angle + lean))
+                           for radius, lean in ((41, -0.024), (59, 0.012), (59, 0.05), (41, 0.014))])
+             for angle in np.radians(np.arange(1, 19) * 90 / 19)]
+    rays = [(9 * math.cos(angle), 9 * math.sin(angle), math.degrees(angle)) for angle in np.radians((0, 30, 60, 90))]
+    petals = [blade(*ray, 25, 10.6, 0, root=2, belly=0.5) for ray in rays]
+    slits = [blade(*on(shoot(*ray, 10, 0), 0.3), 12, 1.9, 0, root=0.4) for ray in rays]
+    seeds = [dot(31 * math.cos(angle), 31 * math.sin(angle), 2.1) for angle in np.radians((15, 45, 75))]
+    # b: the great leaf, its lobes from the lowest to the one in the corner
+    lobes = [blade(*on(rib, at, turn), length, width, *bends, root=3) for at, turn, length, width, bends in (
+        (0.30, 54, 43, 12, (-1.2, 0.6)), (0.26, -46, 38, 11, (2.0, 0.4)), (0.40, 40, 38.5, 15, (-0.9, 0.8)),
+        (0.36, -40, 41, 15, (1.7, -0.3)), (0.50, 28, 32.5, 15, (-0.5, 0.9)), (0.48, -34, 34, 15, (1.5, -0.9)),
+        (0.52, 0, 39.5, 16, (0.4, -0.4)))]
+    # c: the scroll, between two leaves, and d: the berries
+    stems = [stem(bow, joint, 6.4, joint), stem(rib[:145], 3, 6, 3), curl(volute, 3.2, 4.8, 1.8, 3.9),
+             curl(tendril, joint, 4, 1.5, 3.3), curl(side, 1.6, 2, 1.3, 3.4)]
+    leaves = [blade(*on(bow, 0.10, 100), 50, 7, -0.6, -1.4, -2.4, lean=0.1), blade(*on(volute, 0.30, -20), 28, 7, 1.8, 5.6, lean=0.2),
+              blade(*on(tendril, 0.16, 40), 24, 6.4, 1, 5, lean=0.1), blade(*on(tendril, 0.38, -30), 32, 7, 1.4, 5.5, lean=-0.1)]
+    whole = paths.union(paths.subtract(moon, paths.subtract(hollow, *rungs)), paths.subtract(paths.union(*petals), *slits),
+                        dot(0, 0, 6.5), *seeds, *stems, spray(lobes), *leaves)
+    body = Path.rect(0, 0, 100, 100)
+    return polished(paths.intersect(whole, body)), [paths.intersect(path, body) for path in (
+        stems[0], moon, *stems[1:], *leaves, *lobes, *petals, *seeds)]
+
+
+# The small stock: each piece 100 high ---------------------------------------------------------------------------------
+
+def etoile():
+    return around(blade(50, 50, -90, 49, 17, 0, root=5, belly=0.6), 6)
+
+
+def losange():
+    diamond = Path.polygon([(50, 2), (98, 50), (50, 98), (2, 50)])
+    return paths.union(paths.subtract(diamond, paths.offset(diamond, -10)), paths.offset(diamond, -20))
+
+
+def dent():
+    return Path.polygon([(0, 100), (0, 88), (50, 4), (100, 88), (100, 100)])
+
+
+def perle():
+    return paths.union(paths.subtract(dot(50, 50, 30), dot(50, 50, 19)), dot(50, 50, 9))
+
+
+def fuseau():
+    spindle = paths.intersect(dot(50, 5, 67), dot(50, 95, 67))
+    return paths.union(paths.subtract(spindle, paths.offset(spindle, -6)), paths.offset(spindle, -12))
+
+
+def trefle():
+    return both(dot(50, 21, 17), dot(27, 47, 16), dot(50, 42, 9), stem(shoot(50, 44, 90, 56, 0), 7, 5, 9),
+                blade(50, 92, 195, 38, 11, 1.5, 0.5))
+
+
+def ramille():
+    return paths.union(blade(6, 94, -45, 122, 24, 0, root=3), blade(26, 74, -92, 62, 18, 0.9, 0.4, root=3),
+                       blade(26, 74, 2, 62, 18, -0.9, -0.4, root=3), dot(12, 36, 7), dot(64, 88, 7))
+
+
+def lis():
+    return both(blade(50, 68, -90, 68, 27, 0, root=5, belly=0.55), curl(shoot(46, 66, -103, 72, -1.4, -1.2, -3.6, -7), 5, 13, 4, 6),
+                Path.rect(25, 68, 25, 7), stem(shoot(48, 72, 120, 30, 1, 2), 7, 8, 2), stem(shoot(50, 74, 90, 25, 0), 10, 8, 2))
+
+
+def gland():
+    nut = blade(38, 48, 90, 50, 32, 0, root=14, belly=0.35, tip=0.6)
+    cup = paths.subtract(paths.intersect(dot(38, 46, 23), Path.rect(0, 0, 100, 44)), dot(29, 36, 2.6), dot(38, 31, 2.6), dot(47, 36, 2.6))
+    return paths.union(nut, cup, stem(shoot(38, 25, -80, 34, 1, 5), 5, 4, 6), blade(52, 10, 42, 72, 21, 0.4, 1.4, 1, root=3, lean=0.1),
+                       blade(42, 14, 205, 40, 15, -1.6, -0.6, root=3))
+
+
+def crosse():
+    scroll = shoot(92, 22, 200, 196, -0.4, -1.6, -1.7, -2.1, -3.3, -6.6)
+    return paths.union(curl(scroll, 2, 15, 4, 7), dot(92, 22, 6), blade(*on(scroll, 0.26, 40), 40, 13, 1.5, 1),
+                       blade(*on(scroll, 0.46, 34), 38, 12, 1.5, 1), blade(*on(scroll, 0.10, -150), 26, 9, -1, -2))
+
+
+def palmette():
+    rays = [blade(50, 76, -90 - angle, length, width, bend, 2 * bend, root=2, belly=0.76, tip=0.5)
+            for angle, length, width, bend in ((0, 74, 17, 0), (24, 68, 14, -0.15), (48, 58, 13, -0.35), (72, 48, 12, -0.6))]
+    return both(*rays, dot(50, 78, 7), stem(shoot(50, 88, 182, 42, 0, 1.2), 3, 5, 2), Path.rect(0, 95, 50.5, 5))
+
+
+def arcade():
+    beads = [dot(50 - 43 * math.cos(angle), 56 - 43 * math.sin(angle), 4.2) for angle in np.linspace(0, math.pi, 10)]
+    return paths.union(*beads, trefle().transformed((0.56, 0, 0, 0.56, 22, 31)), Path.rect(0, 93, 100, 7))
+
+
+def vigne():
+    """A running vine, one wave of it, twice as wide as it is high."""
+    wave = shapes.parametric(lambda x: (x, 50 - 22 * math.sin(math.tau * x / 200)), start=-6, end=206, samples=60).points()
+    line = np.array([(x, y, math.atan2(-22 * math.tau / 200 * math.cos(math.tau * x / 200), 1)) for x, y in wave])
+    grape = [dot(150 + across, 20 + down, 7.6) for across, down in ((-17, -10), (0, -12), (17, -10), (-9, 4), (9, 4), (0, 18))]
+    return paths.intersect(paths.union(
+        outline(line, np.full(len(line), 7.0), 0, np.linspace(0, 1, 40)), *grape, stem(shoot(150, 74, -90, 34, 0), 5, 4, 4),
+        spray([blade(50, 40, 90 + turn, length, 22, *bends, root=4) for turn, length, bends in (
+            (62, 46, (-1, 0.5)), (-62, 46, (1, -0.5)), (30, 56, (-0.6, 0.6)), (-30, 56, (0.6, -0.6)), (0, 58, (0, 0)))], 3),
+        curl(shoot(24, 34, 250, 62, 1, 3, 7, 10), 4, 4, 3, 5), curl(shoot(176, 66, 70, 62, 1, 3, 7, 10), 4, 4, 3, 5),
+        blade(112, 58, 60, 40, 12, 1.2, 1)), Path.rect(0, 0, 200, 100))
+
+
+def rose():
+    petals = paths.subtract(around(dot(50, 24, 20), 5), around(dot(50, 24, 13.5), 5))
+    return paths.union(paths.subtract(petals, dot(50, 50, 20)), around(dot(50, 28, 6), 5), turned(around(blade(50, 26, -90, 25, 9, 0), 5), 36),
+                       paths.subtract(dot(50, 50, 15.5), dot(50, 50, 10.5)), dot(50, 50, 5.5))
+
+
+def grenade():
+    """An open fruit under a crown, between two scrolls."""
+    shell = shapes.ellipse(radius_x=21, radius_y=25, x=50, y=47)
+    seeds = [dot(50 + 13 * math.cos(angle), 48 + 17.5 * math.sin(angle), 1.8) for angle in np.arange(14) * math.tau / 14]
+    scroll = shoot(50, 73, 110, 68, 3.2, 2.4, 1.8, 3, 8)
+    return paths.union(paths.subtract(shell, paths.offset(shell, -3.6)), shapes.ellipse(radius_x=7.5, radius_y=12, x=50, y=48), *seeds, both(
+        blade(50, 24, -90, 23, 8, 0, root=4), blade(48, 24, -115, 24, 7, 1, -2), curl(scroll, 5, 4.4, 2.2, 4.4),
+        blade(*on(scroll, 0.44, 50), 52, 11, 0.8, -0.4, -1.2), blade(*on(scroll, 0.30, -62), 17, 7, 1.5), dot(50, 90, 5)))
+
+
+def tulipe():
+    """Three petals and two behind them, on a stem with its leaves."""
+    outer, middle = blade(48, 66, 200, 70, 20, 2.6, 0.6, -0.6, root=4, lean=0.1), blade(50, 66, -90, 60, 26, 0, root=5, belly=0.5)
+    cup = paths.union(both(outer), Path())
+    return paths.union(paths.subtract(cup, paths.offset(middle, 2.4)), paths.subtract(middle, blade(50, 58, -90, 36, 3, 0, root=0.5)), both(
+        stem(shoot(50, 62, 90, 38, 0), 4.4, 3.4, 4.4), blade(50, 92, 200, 52, 13, 0.8, 1.2, -0.6, root=3), blade(50, 97, 184, 34, 7, 0.4, 0.6),
+        curl(shoot(42, 66, 190, 40, 1.5, 0, 3), 2.4, 2.4, 1.6, 3.6)))
+
+
+def soleil():
+    rays = paths.union(blade(50, 26, -90, 26, 5, 0, root=4, belly=0.3), turned(blade(50, 27, -90, 16, 3, 0, root=3, belly=0.3), 11.25))
+    return paths.union(around(rays, 16), paths.subtract(dot(50, 50, 19), dot(50, 50, 15.4)), around(blade(50, 47, -90, 11, 5, 0), 6))
+
+
+FLOWER, SCRIBED = aurelie()
+PUNCHES = {punch.__name__: polished(punch()) for punch in (
+    etoile, losange, dent, perle, fuseau, trefle, ramille, lis, gland, crosse, palmette, arcade, vigne, rose, grenade, tulipe, soleil)}
+PUNCHES["aurelie"] = FLOWER
+WIDE = {"vigne": 2}                                 # every other piece is as wide as its body, and can be turned
+CASTS = {name: punch.transformed((1, 0, 0, 1, -50 * WIDE.get(name, 1), -50)) for name, punch in PUNCHES.items()}
+
+
+# The forme ----------------------------------------------------------------------------------------------------------
+
+class Forme:
+    """Pieces standing where they were set, by the punch they were cast from."""
+
+    def __init__(self):
+        self.pieces = defaultdict(list)
+
+    def put(self, token: str, x: float, y: float, body: float, begins: float, quarter: int = 0):
+        """A piece by its middle. It lies a hair off square, as metal does."""
+        name = token.rstrip("|>v<")
+        quarter += next((" >v<".index(sign) for sign in ">v<" if sign in token[len(name):]), 0)
+        chance = np.random.default_rng(abs(hash((round(x), round(y)))))
+        slip, lean = chance.normal(0, 0.12, 2), chance.normal(0, 0.004)
+        self.pieces[name].append((x + slip[0], y + slip[1], body / 100, -1 if "|" in token else 1, quarter * math.pi / 2 + lean, begins))
+
+    def print(self, pen: Graphics, now: float, ink: str):
+        """All that are set by now. A piece comes a little turned and settles against the last."""
         pen.no_stroke()
-        pen.instances(BEAD, at, scale=0.5 + 0.09 * (speed - 7) ** 1.5, blend_mode="plus-lighter",
-                      fill=np.column_stack([np.full((90, 3), (1, 0.84, 0.5)), glow]))
+        pen.fill(ink)
+        for name, pieces in self.pieces.items():
+            rows = np.array(pieces)
+            rows = rows[rows[:, 5] <= now]
+            x, y, scale, side, angle, begins = rows.T
+            loose = (1 - np.clip((now - begins) / SETTLES, 0, 1)) ** 3
+            pen.instances(CASTS[name], np.stack([x + 5 * loose, y], 1), rotate=angle + 0.5 * loose, scale=np.stack([scale * side, scale], 1))
 
-    grain = fills.turbulence(type="fractalNoise", base_frequency=0.32, num_octaves=3, seed=5)
-    calf = fills.turbulence("#c5a970", ("#dcc798", 0.45), ("#ead9b0", 0.75), type="fractalNoise",
-                            base_frequency=0.022, num_octaves=4, seed=7)
-    initial, _, rest = MOTTO.partition(" ")
-    panel = box(
-        canvas(strewn, position="absolute", inset=22),
-        box(canvas(pressed, position="absolute", inset=0),
-            classes=["seal", {"warm": computed(lambda: int(time() / 4) % 2 == 1)}],
-            scale=computed(lambda: 1 + 0.06 * sin(1.1 * time())), paint=[paint.box, paint.bevel(depth=1.2, size=4)]),
-        text(span(initial, initial_letter=2, color=RUBRIC, letter_spacing=3), rest, classes="motto"),
-        canvas(frieze, width=288, height=16),
-        text(CLOSING, classes="closing"), classes="panel", background=calf)
 
-    return box(
-        image(shader(LEATHER, grain, oxblood=OXBLOOD, edge=EDGE), classes="over"),
-        box(classes="band"),
-        [box(classes="inlay", left=x - MEDALLION / 2 + 7, top=y - MEDALLION / 2 + 7) for x, y in corners],
-        panel,
-        box(text(NAME, classes="name bloom", transition="opacity 1.2s linear", starting_style=dict(opacity=0)),
-            classes="label"),
-        box(classes="sheen", translate_x=computed(lambda: 180 * time() % 1400 - 100)),
-        image(metal, classes="over"),
-        canvas(dust, classes="over"),
-        background=EDGE, stylesheet=SHEET, overflow="hidden")
+def set_table(forme: Forme) -> tuple[list, list]:
+    """The rows of the stock, spread to the foot of the sheet; answers its numbers and the names of its bodies."""
+    numbers, names = [], []
+    air = (FOOT - FRAME_TOP - sum(len(rows) * BODIES[name] * POINT for name, rows in TABLE) - 27 * len(TABLE)) / (
+        sum(len(rows) for _, rows in TABLE) + 0.45 * (len(TABLE) - 1) - 0.15)
+    y, begins = FRAME_TOP, STOCKED
+    for name, rows in TABLE:
+        body = BODIES[name] * POINT
+        names.append((name + ".", y + 16, begins))
+        y += 27 + 0.85 * air - 6
+        for pattern, room, tail in rows:
+            unit, tail = pattern.split(), tail.split()
+            wide = lambda tokens: sum(body * WIDE.get(token.rstrip("|>v<"), 1) for token in tokens)
+            count = int((MEASURE - wide(tail) + room * body + 0.01) // (wide(unit) + room * body * len(unit)))
+            run = unit * count + tail
+            step = (MEASURE - wide(run)) / (len(run) - 1)
+            x = LEFT
+            for place, token in enumerate(run):
+                forme.put(token, x + wide([token]) / 2, y + body / 2, body, begins + place * 0.011)
+                x += wide([token]) + step
+            numbers.append((str(len(numbers) + 1), y + body / 2 + 5.4, begins))
+            y += body + air
+            begins += 0.26
+        y += 0.45 * air - 0.85 * air + 6
+    return numbers, names
+
+
+def set_border(black: Forme, red: Forme) -> dict[str, int]:
+    """The band and the saw, set from the top left corner round with their heads outward; answers how many of each."""
+    counts = defaultdict(int)
+    for size, gap, marks, corner in ((32, 18.7, ("grenade", "tulipe"), "rose"), (POINT * 8, 4, ("dent",), "losange")):
+        left, top = FRAME_LEFT - gap - size / 2, FRAME_TOP - gap - size / 2
+        across, down = COLUMNS * CELL + 2 * gap + size, ROWS * CELL + 2 * gap + size
+        passed = 0
+        for quarter, (x, y, over, under, length) in enumerate((
+                (left, top, 1, 0, across), (left + across, top, 0, 1, down),
+                (left + across, top + down, -1, 0, across), (left, top + down, 0, -1, down))):
+            count = round(length / size)
+            for place in range(count):
+                mark, at = marks[(place - 1) % len(marks)] if place else corner, length * place / count
+                counts[mark] += 1
+                (red if mark in ("tulipe", "losange") else black).put(mark, x + over * at, y + under * at, size,
+                    motion.lerp(*FRAMED, (passed + at) / (2 * (across + down))), quarter)
+            passed += length
+    return counts
+
+
+def lie(word: str, column: np.ndarray, row: np.ndarray) -> np.ndarray:
+    """How many quarters each flower is turned in a combination. The four letters are the corners that the first four
+    flowers turn to the middle of sixteen; the other twelve mirror them, and every sixteen of the frame are alike."""
+    over, under = column % 4, row % 4
+    letters = np.array(["abcd".index(letter) for letter in word])
+    corner = letters[np.minimum(under, 3 - under) * 2 + np.minimum(over, 3 - over)]
+    middle = np.where(under < 2, np.where(over < 2, 2, 3), np.where(over < 2, 1, 0))     # clockwise from the top left
+    pendant = (column + row) % 2                                                          # whose letters run the other way
+    return (middle - (corner ^ pendant)) % 4
+
+
+class Frame:
+    """The flowers of the frame, in the order a hand goes round it from the outer ring in."""
+
+    def __init__(self):
+        places = []
+        for ring in range(DEEP):
+            right, foot = COLUMNS - 1 - ring, ROWS - 1 - ring
+            round_ = ([(at, ring) for at in range(ring, right)] + [(right, at) for at in range(ring, foot)]
+                      + [(at, foot) for at in range(right, ring, -1)] + [(ring, at) for at in range(foot, ring, -1)])
+            places += [(column, row, ring, index / len(round_)) for index, (column, row) in enumerate(round_)]
+        self.column, self.row = np.array(places, dtype=float)[:, :2].astype(int).T
+        self.ring, self.share = np.array(places, dtype=float)[:, 2:].T
+        self.begins = motion.lerp(*FRAMED, (self.ring + self.share) / DEEP)
+        self.starts = 0.88 * self.share + 0.012 * self.ring           # its turn in a turning, as a share of it
+        self.ways = [lie(word, self.column, self.row) for word in COMBINATIONS]
+        self.steps = [(way - self.ways[index - 1] + 1) % 4 - 1 for index, way in enumerate(self.ways)]    # to come to each
+
+    def quarters(self, turning: float) -> np.ndarray:
+        """How each flower lies when so many turnings have gone by."""
+        before = int(turning)
+        done = np.clip((turning % 1 - self.starts) / 0.1, 0, 1)
+        return self.ways[before % 9] + self.steps[(before + 1) % 9] * done * done * (3 - 2 * done)
+
+    def print(self, pen: Graphics, now: float, turning: float):
+        quarters = self.quarters(turning)
+        loose = (1 - np.clip((now - self.begins) / SETTLES, 0, 1)) ** 3
+        angle = quarters * math.pi / 2 + 0.5 * loose
+        lift = CELL / 100 / (np.abs(np.cos(angle)) + np.abs(np.sin(angle)))    # lifted, it turns inside its own square
+        side = 1 - 2 * ((self.column + self.row) % 2)
+        place = np.stack([FRAME_LEFT + (self.column + 0.5) * CELL + 5 * loose, FRAME_TOP + (self.row + 0.5) * CELL], 1)
+        leads = np.zeros(len(place), bool)
+        if turning % 1:
+            for ring in range(DEEP):                # the last to be taken up in each ring
+                leads[np.flatnonzero((self.ring == ring) & (self.starts <= turning % 1))[-1:]] = True
+        pen.no_stroke()
+        for ink, chosen in ((INK, ~leads), (RED, leads)):
+            chosen = chosen & (self.begins <= now)
+            pen.fill(ink)
+            pen.instances(CASTS["aurelie"], place[chosen], rotate=angle[chosen], scale=np.stack([lift * side, lift], 1)[chosen])
+
+
+FRAME = Frame()
+
+
+# Type ---------------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Line:
+    """Type set once, by its first baseline, and when its first letter is printed and its last."""
+
+    set_: text.TextLayout
+    x: float
+    y: float
+    begins: float
+    lasts: float
+    ink: str
+
+    def print(self, pen: Graphics, now: float, ink: str | None = None):
+        if now < self.begins:
+            return
+        pen.fill(ink or self.ink)
+        glyphs, top = self.set_.glyphs, self.y - self.set_.lines[0].baseline
+        shown = math.ceil(len(glyphs) * (now - self.begins) / self.lasts) if self.lasts else len(glyphs)
+        pen.glyphs(self.set_, [self.set_.rest(glyph) for glyph in glyphs[:shown]], self.x, top)
+
+
+def line(words: str, x: float, y: float, size: float, begins: float, align: str = "center", lasts: float = 0.0,
+         ink: str = INK, width: float | None = None, **style) -> Line:
+    set_ = text.layout(words, width=width, font_size=size, **{"font_family": FACE, "text_align": align if width else "left", **style})
+    spaced = style.get("letter_spacing", 0)          # which stands after the last letter too
+    return Line(set_, x - (0 if width else {"left": 0, "center": (set_.width - spaced) / 2, "right": set_.width - spaced}[align]),
+                y, begins, lasts, ink)
+
+
+def sample(index: int) -> tuple[float, float]:
+    """Where a combination stands in the right column."""
+    return RIGHT + index % 3 * 136, 387 + index // 3 * 151
+
+
+def quad(index: int) -> tuple[float, float]:
+    """Where a body stands in the row of them, and how large it is."""
+    bodies = [points * POINT for points in BODIES.values()]
+    return RIGHT + sum(bodies[:index]) + index * (MEASURE - sum(bodies)) / (len(bodies) - 1), bodies[index]
+
+
+def set_type(numbers: list, names: list) -> list[Line]:
+    italic, open_ = dict(font_style="italic"), dict(letter_spacing=3)
+    lines = [
+        line("VIGNETTES.", LEFT + MEASURE / 2, HEAD + 34, 23, 0.6, lasts=0.4, letter_spacing=5, **italic),
+        line("COMBINAISONS.", RIGHT + MEASURE / 2, HEAD + 34, 23, 0.6, lasts=0.5, letter_spacing=5, **italic),
+        line("1", LEFT - 26, HEAD + 34, 24, 1, "right"), line("3", RIGHT + MEASURE + 22, HEAD + 34, 24, 1.1, "left"),
+        line("A", MIDDLE, HEIGHT - 70, 15, 11), line("FILETS.", RIGHT + MEASURE, HEIGHT - 70, 13, 11.1, "right", letter_spacing=2),
+        line(f"La Fleur, N° {number('aurelie')}.", RIGHT + 88, 363, 15, 2.9, lasts=0.2), line(f"Le Pendant, N° {number('aurelie|')}.", RIGHT + 296, 363, 15, 4.1, lasts=0.2),
+        line("Sous chacune, les lettres que les quatre premières pièces tournent vers ſon milieu ; puis les quarts "
+             "de tour faits dans tout le Cadre pour y venir.", RIGHT, 846, 13.6, 8, "justify", 0.8, width=MEASURE,
+             line_height=1.2, font_feature_settings='"dlig" 0', **italic),
+        line("Pièces du Cadre.", RIGHT + MEASURE / 2, 1012, 20, 9, lasts=0.2),
+        # the title page
+        line("ÉPREUVE", MIDDLE, PAGE_TOP + 62, 30, 8.4, lasts=0.3, letter_spacing=10),
+        line("D’UNE SEULE", MIDDLE, PAGE_TOP + 85, 11.5, 8.7, lasts=0.2, **open_),
+        line("FLEUR DE FONTE,", MIDDLE, PAGE_TOP + 114, 22.5, 8.8, lasts=0.3, **open_),
+        line("NOMMÉE", MIDDLE, PAGE_TOP + 136, 11.5, 9.1, lasts=0.2, **open_),
+        line("AURÉLIE,", MIDDLE + 3, PAGE_TOP + 199, 58, 11, ink=RED, font_family=TITLE, letter_spacing=3),
+        line("gravée en deux Poinçons,", MIDDLE, PAGE_TOP + 232, 20, 9.2, lasts=0.3, **italic),
+        line("la Fleur & ſon Pendant.", MIDDLE, PAGE_TOP + 258, 20, 9.4, lasts=0.3),
+        line(text.hyphenate(
+            "Chaque pièce porte au milieu de ſes quatre faces le bout d’une tige : de quelque côté qu’on la tourne, les tiges "
+            "ſe rejoignent. De deux cent vingt-quatre on a compoſé ce Cadre ; & ſans en changer aucune, mais en les "
+            "tournant où elles ſont, on en tire neuf.", "fr"), MIDDLE - 156, PAGE_TOP + 350, 15.5,
+            9.6, "justify", 1.0, width=312, line_height=1.27, font_feature_settings='"dlig" 0', spans=[(0, 1, dict(initial_letter=2))]),
+        line("Tournez-la, Lecteur : Fleur de fonte ne ſe fane point.", MIDDLE, PAGE_TOP + 474, 14.4, 10.4, lasts=0.3, **italic),
+        line("À LYON,", MIDDLE, PAGE_TOP + 509, 15, 10.7, lasts=0.1, **open_),
+        line("Chez le Fondeur, rue Mercière, à la Fleur retournée.", MIDDLE, PAGE_TOP + 527, 12.6, 10.7, lasts=0.2),
+        line("M. M. XXVI.", MIDDLE, PAGE_TOP + 545, 12.5, 10.9, lasts=0.1, letter_spacing=2),
+    ]
+    lines += [line(words, LEFT + MEASURE / 2, y, 20, begins, lasts=0.2) for words, y, begins in names]
+    lines += [line(words, LEFT - 26, y, 17, begins, "right") for words, y, begins in numbers]
+    for letters, x, begins in (("abcd", RIGHT, 3.1), ("badc", RIGHT + 208, 4.2)):
+        for letter, (over, under) in zip(letters, ((-9, 12), (185, 12), (185, 174), (-9, 174))):
+            lines.append(line(letter, x + over, FRAME_TOP + under, 16, begins, ink=RED, **italic))
+    for index, word in enumerate(COMBINATIONS):
+        x, y = sample(index)
+        lines += [line(" ".join(word), x + 52, y + 129, 15, 5.8 + index * 0.24, "center", **italic),
+                  line(f"{np.abs(FRAME.steps[index]).sum()} q.", x + 112, y + 129, 12.5, 6 + index * 0.24, "right")]
+    lines += [line(str(points), quad(index)[0] + quad(index)[1] / 2, 956, 11.5, 8 + index * 0.05) for index, points in enumerate(BODIES.values())]
+    lines.append(line("Grandeur des Corps, en Points.", RIGHT + MEASURE / 2, 975, 13.6, 8.6, lasts=0.2, **italic))
+    return lines
+
+
+# The sketch ---------------------------------------------------------------------------------------------------------
+
+def draw_rule(pen: Graphics, x: float, y: float, length: float, weight: float, drawn: float = 1, down: bool = False, joint: float = 1):
+    """A rule by its upper left corner, laid from there; a long one is pieced from two lengths of metal, and shows it."""
+    for start, end in ((0, joint * length - 0.6), (joint * length, length)):
+        end = min(end, drawn * length)
+        if end > start:
+            pen.rect(*((x, y + start, weight, end - start) if down else (x + start, y, end - start, weight)))
+
+
+def draw_rules(pen: Graphics, now: float):
+    pen.no_stroke()
+    pen.fill(INK)
+    laid = lambda begins, lasts=0.7: motion.tween(now, 0, 1, lasts, delay=begins, easing="quad-in-out")
+    for x in (LEFT, RIGHT):
+        for y, weight, begins in ((HEAD, 4, 0.1), (HEAD + 7, 1, 0.1), (HEAD + 48, 1, 0.3)):
+            draw_rule(pen, x, y, MEASURE, weight, laid(begins))
+    draw_rule(pen, LEFT - 15, FRAME_TOP, FOOT - FRAME_TOP, 1, laid(0.5, 1.2), down=True, joint=0.62)
+    boxes = [(FRAME_LEFT - 64, HEAD, 4, 0.2), (FRAME_LEFT - 57, HEAD + 7, 1, 0.4), (FRAME_LEFT + 201, PAGE_TOP + 9, 1, 8.2), (FRAME_LEFT + 205, PAGE_TOP + 13, 2.4, 8.2)]
+    for index, (x, y, weight, begins) in enumerate(boxes):
+        across, down, joint = WIDTH - 2 * x, HEAD + FOOT - 2 * y, 0.38 + 0.21 * (index % 2) if index < 2 else 1
+        draw_rule(pen, x, y, across, weight, laid(begins), joint=joint)
+        draw_rule(pen, WIDTH - x - weight, y, down, weight, laid(begins + 0.3), down=True, joint=1 - 0.7 * joint if joint < 1 else 1)
+        draw_rule(pen, x, y + down - weight, across, weight, laid(begins + 0.6), joint=1.1 - joint if joint < 1 else 1)
+        draw_rule(pen, x, y, down, weight, laid(begins + 0.3), down=True, joint=joint)
+    draw_rule(pen, MIDDLE - 40, PAGE_TOP + 488, 80, 1, laid(10.6, 0.3))
+    for y, begins in ((PAGE_TOP + 9, 4.3), (886, 8), (986, 8.8)):
+        draw_rule(pen, RIGHT, y, MEASURE, 1, laid(begins, 0.5))
+    for index in range(len(BODIES)):
+        if now > 8 + index * 0.05:
+            x, body = quad(index)
+            pen.rect(x, 943 - body, body, body)
+
+
+def cut_flower(pen: Graphics, now: float):
+    """The flower at four times its size: the point runs along each stem and then into each leaf, and what it has gone
+    round is left standing when the ground is cut away. The pendant is struck off it, so it is the flower turned over."""
+    size = 176 / 100
+    with pen.state():
+        pen.translate(RIGHT, FRAME_TOP)
+        pen.scale(size)
+        cut = motion.tween(now, 0, 1, 0.6, delay=ENGRAVED + 2.1)
+        pen.stroke_width(0.4)
+        for index, part in enumerate(SCRIBED if cut < 1 else []):
+            scribed = motion.tween(now, 0, 1, 0.42, delay=ENGRAVED + 0.072 * index, easing="quad-in-out")
+            pen.no_fill()
+            pen.stroke(INK)
+            if scribed:
+                pen.stroke_dasharray([part.length() * scribed + 0.01, 1e4])
+                pen.path(part)
+        pen.stroke_dasharray(None)
+        pen.no_stroke()
+        pen.fill(INK)
+        if cut:
+            with pen.layer(clip=Path.polygon([(0, 0), (210 * cut, 0), (0, 210 * cut)])):
+                pen.path(FLOWER)
+        folded = motion.tween(now, 0, 1, 0.8, delay=FOLDED, easing="cubic-in-out")
+        if folded:
+            pen.translate(50 + 208 / size * folded, 50)
+            pen.scale(math.cos(math.pi * folded), 1)
+            pen.translate(-50, -50)
+            pen.path(FLOWER)
+
+
+@sketch(size=(WIDTH, HEIGHT), pixel_ratio=2, capture_at=STILL + 0.5, duration=STILL + (REST + TURNING) * len(COMBINATIONS),
+        tags=("Typography/Ornament", "Patterns/Tiling", "Studies/Print"))
+def flourish():
+    clock = use_time()
+    time = computed(lambda: min(clock(), STILL))    # nothing but the frame is drawn again once the sheet is printed
+
+    def turned_at() -> float:
+        """How many turnings have gone by: a whole number while the frame rests."""
+        after = max(0.0, clock() - STILL)
+        return after // (REST + TURNING) + max(0.0, after % (REST + TURNING) - REST) / TURNING
+
+    turning = computed(turned_at)
+
+    black, red = Forme(), Forme()
+    lines = set_type(*set_table(black))
+    counts = set_border(black, red)
+    for index, word in enumerate(COMBINATIONS):
+        left, top = sample(index)
+        column, row = np.arange(16) % 4, np.arange(16) // 4
+        for place, quarter in enumerate(lie(word, column, row)):
+            black.put("aurelie|" if (column[place] + row[place]) % 2 else "aurelie", left + 28 * column[place] + 14, top + 28 * row[place] + 14,
+                      28, 5.6 + index * 0.24 + place * 0.012, int(quarter))
+    for place, mark in ((-1, "crosse"), (0, "soleil"), (1, "crosse|")):
+        black.put(mark, MIDDLE + 36 * place, PAGE_TOP + 294, 32, 9.5 + 0.05 * place)
+
+    flowers = len(FRAME.ring)
+    bill = [("Fleurs & Pendans, droits", None), ("tournés d’un quart", None), ("de deux quarts", None), ("de trois quarts", None),
+            *((f"{words}, N° {number(mark)}", counts[mark]) for words, mark in (
+                ("Grenades", "grenade"), ("Tulipes", "tulipe"), ("Dents de ſcie", "dent"), ("Roſes", "rose"), ("Lozanges", "losange"))),
+            ("En tout", flowers + sum(counts.values()))]
+    for index, (words, count) in enumerate(bill):
+        y, begins = FOOT - 18 * (len(bill) - 1 - index), 9.1 + index * 0.12
+        inset = 14 if 0 < index < 4 else 0
+        name = line(words, RIGHT + inset, y, 15, begins, "left", 0.1)
+        dots = int((MEASURE - inset - name.set_.width - 44) / 8)
+        lines += [name, line("." * dots, RIGHT + MEASURE - 36, y, 14, begins + 0.1, "right", 0.1, letter_spacing=8 - 3.5)]
+        if count is not None:
+            lines.append(line(str(count), RIGHT + MEASURE, y, 15, begins + 0.1, "right"))
+    numerals = [line(str(index + 1), sample(index)[0], sample(index)[1] + 129, 16, 5.8 + index * 0.24, "left") for index in range(9)]
+
+    def print_sheet(pen: Graphics):
+        now = time()
+        draw_rules(pen, now)
+        cut_flower(pen, now)
+        black.print(pen, now, INK)
+        red.print(pen, now, RED)
+        for each in lines:
+            each.print(pen, now)
+
+    def print_frame(pen: Graphics):
+        FRAME.print(pen, time(), turning())
+
+    def print_figures(pen: Graphics):
+        """What changes with the frame: the number it is set in, in red beside a star, and how its flowers lie."""
+        now = time()
+        current = round(turning()) % 9 if now > FRAMED[1] else None
+        for index, numeral in enumerate(numerals):
+            numeral.print(pen, now, RED if index == current else INK)
+        if current is not None:
+            x, y = sample(current)
+            star = Forme()
+            star.put("etoile", x + 17, y + 124, 11, 0)
+            star.print(pen, now, RED)
+        lying = np.bincount(np.round(FRAME.quarters(turning())).astype(int) % 4, minlength=4)
+        for index, count in enumerate(lying):
+            line(str(count), RIGHT + MEASURE, FOOT - 18 * (len(bill) - 1 - index), 15, 9.2 + index * 0.12, "right").print(pen, now)
+
+    return box(*(canvas(drawing, position="absolute", inset=0) for drawing in (print_sheet, print_frame, print_figures)), background=PAPER)
