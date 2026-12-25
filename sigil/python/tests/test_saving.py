@@ -613,6 +613,81 @@ def test_a_list_in_a_signal_that_was_added_to_is_as_long_as_the_signal_knows_aft
     assert page.log == [1, 5] and page.reports == []
 
 
+FILLED = """
+    from random import shuffle
+    import bisect
+
+    def scatter(points, most):
+        for index in range(most): points.append(index)
+
+    def spread(points, most):
+        scatter(points, most)
+
+    @dataclass
+    class Dot:
+        x: float = 0
+        v: float = 1
+        def place(self, x):
+            self.x = x + 0
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        pad = 1
+        points = []
+        def add(point):
+            points.append(point)
+        STATEMENT
+        dots = [Dot(), Dot()]
+        for dot in dots: dot.v = 5
+        for index, dot in enumerate(dots):
+            other = dot
+            other.v += 1
+        first = dots[0]
+        first.x = 7
+        dots[1].place(3)
+        turns = 0
+        @use_frame
+        def turn(frame):
+            nonlocal turns
+            turns += 1
+            points.append("later"); dots[0].x += 1
+            note((turns, points[:3], len(points), [dot.v for dot in dots], [dot.x for dot in dots]))
+        return box(padding=pad)
+"""
+
+
+@pytest.mark.parametrize("statement, edit, noted", [
+    ("scatter(points, 3)", ("scatter(points, 3)", "scatter(points, 9)"), (4, [0, 1, 2], 10, [6, 6], [11, 3])),
+    ("scatter(points, 3)", ("append(index)", "append(index * 2)"), (4, [0, 2, 4], 4, [6, 6], [11, 3])),
+    ("spread(points, 3)", ("range(most)", "range(most + 1)"), (4, [0, 1, 2], 5, [6, 6], [11, 3])),
+    ("add(5)", ("add(5)", "add(6)"), (4, [6, "later"], 2, [6, 6], [11, 3])),
+    ("bisect.insort(points, 5)", ("(points, 5)", "(points, 6)"), (4, [6, "later"], 2, [6, 6], [11, 3])),
+    ("scatter(points, 1)", ("dot.v = 5", "dot.v = 50"), (4, [0, "later", "later"], 5, [51, 51], [8, 3])),
+    ("scatter(points, 1)", ("other.v += 1", "other.v += 2"), (4, [0, "later", "later"], 5, [7, 7], [8, 3])),
+    ("scatter(points, 1)", ("first.x = 7", "first.x = 70"), (4, [0, "later", "later"], 5, [6, 6], [71, 3])),
+    ("scatter(points, 1)", ("x + 0", "x + 5"), (4, [0, "later", "later"], 5, [6, 6], [8, 8])),
+], ids=["a call", "what it calls", "what that calls", "a function in the body", "one of another package", "a loop",
+        "a name for an item in a loop", "a name for an item", "a method"])
+def test_what_a_statement_puts_in_a_variable_shows_once_that_is_edited(tmp_path, statement, edit, noted):
+    page = Saved(tmp_path, FILLED.replace("STATEMENT", statement)).step(2)
+    page.log
+    page.save(edit)
+    page.step()
+    assert page.log == [noted] and page.reports == []
+
+
+@pytest.mark.parametrize("edit", [("pad = 1", "pad = 2"), ("print(end=str(points)[:0])", "print(end=str(points)[:-99])"),
+                                  ("count(points, 1)", "count(points, 2)"), ("seen = 1", "seen = 2")],
+                         ids=["another line", "one that only prints", "a call that only reads", "what that call does"])
+def test_a_line_that_only_reads_a_variable_begins_nothing(tmp_path, edit):
+    page = Saved(tmp_path, FILLED.replace("STATEMENT", "count(points, 1)\n        print(end=str(points)[:0])").replace(
+        "    def spread", "    def count(points, most):\n        seen = 1\n        return len(points)\n\n    def spread")).step(2)
+    page.log
+    page.save(edit)
+    page.step()
+    assert page.log == [(4, ["later"] * 3, 4, [6, 6], [11, 3])] and page.reports == []
+
+
 def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):
     page = Saved(tmp_path, DIALS.replace('dial("a", 1), dial("b", 100)', '*[dial(name, 1) for name in ("a", "b")]')).step(2)
     page.log

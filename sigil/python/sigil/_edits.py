@@ -13,7 +13,10 @@ From that :class:`Edits` answers these questions:
 
 The statements that begin a variable are those outside every function
 written in it: those that bind its name, those that go on to fill or change
-what it holds, and the loops and conditions that they stand in. A parameter
+what it holds, and the loops and conditions that they stand in. What a
+variable holds is also changed by a name that stands for a part of it, as
+``first = dots[0]`` and ``for dot in dots`` make one, and by a statement that
+is a call of a function which does so. A parameter
 begins with what the call of its function has for it, and with its default
 where that leaves it out.
 """
@@ -21,6 +24,7 @@ where that leaves it out.
 from __future__ import annotations
 
 import ast
+import builtins
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from difflib import SequenceMatcher
@@ -36,6 +40,8 @@ _COMPREHENSIONS = {ast.ListComp: "<listcomp>", ast.SetComp: "<setcomp>", ast.Dic
 _SCOPES = (*_FUNCTIONS, ast.ClassDef, ast.Lambda, *_COMPREHENSIONS)
 #: The methods of a class that say how one of it begins.
 _BEGINS = {"__new__", "__init__", "__post_init__"}
+#: What Python has by itself, of which these alone change what they are given.
+_BUILT_IN, _CHANGING = frozenset(dir(builtins)), {"setattr", "delattr"}
 
 #: A name that is read, with the attribute asked of it where one is.
 _Read = tuple[str, str | None]
@@ -75,8 +81,16 @@ class Scope:
         self.calls: list[Call] = []
         #: What is imported here from a module, by the name it has here: the module, and the name it has there.
         self.imported: dict[str, tuple[str, str]] = {}
+        #: The modules imported here, by the names they have here.
+        self.modules: dict[str, str] = {}
         #: The statements of a file that bind and change no name of it, which are run for what they do.
         self.others: list[str] = []
+        #: What each name bound here may be a part of, by the names those have.
+        self.parts: dict[str, set[str]] = defaultdict(set)
+        #: The names of no variable begun here whose value a statement here changes: parameters, and those bound further out.
+        self.changes: set[str] = set()
+        #: The statements that are a call, made for what it does.
+        self.acts: list[tuple[Call, _Statement]] = []
         #: The scope it became, or was.
         self.other: Scope | None = None
         self.code: CodeType | None = None
@@ -97,6 +111,16 @@ class Scope:
                 return scope
             scope = scope.outer
         return None
+
+    def stand_for(self, names: set[str]) -> set[str]:
+        """Some names with those of all that they may be parts of."""
+        found = set(names)
+        waiting = [*names]
+        for name in waiting:
+            further = self.parts.get(name, set()) - found
+            found |= further
+            waiting += further
+        return found - self.modules.keys()
 
     def all(self) -> Iterator[Scope]:
         """This one and every one in it, each before those that are in it."""
@@ -173,6 +197,10 @@ class _Reader:
             self._look(scope, node, names)
         if isinstance(statement, ast.ExceptHandler) and statement.name:
             names.add(statement.name)
+        self._name_parts(scope, statement)
+        scope.changes |= names & scope.elsewhere.keys()
+        if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+            scope.acts.append((self.ends[statement.value.end_lineno, statement.value.end_col_offset], noted))
         for name in names - scope.parameters - scope.elsewhere.keys():
             if not isinstance(statement, (ast.Import, ast.ImportFrom)):
                 self._note(scope, name, noted)
@@ -181,6 +209,8 @@ class _Reader:
                 name = alias.asname or alias.name.split(".")[0]
                 if isinstance(statement, ast.ImportFrom) and statement.module is not None:
                     scope.imported[name] = statement.module, alias.name
+                elif isinstance(statement, ast.Import):
+                    scope.modules[name] = alias.name if alias.asname else name
                 self._note(scope, name, _statement([type(statement)(**{**_fields(statement), "names": [alias]})], within))
         elif isinstance(scope.node, ast.Module) and not names and not (
                 isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)):
@@ -214,10 +244,10 @@ class _Reader:
         elif isinstance(node, ast.MatchMapping) and node.rest:
             names.add(node.rest)
         elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            names |= {root for root in [_root(node)] if root is not None and root in scope.begun}
+            names |= self._changed(scope, node)
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
             # A call for what it does, such as items.append(3), goes on to fill what the name holds.
-            names |= {root for root in [_root(node.value.func)] if root is not None and root in scope.begun}
+            names |= self._changed(scope, node.value.func)
         if isinstance(node, ast.Call):
             call = self.ends[node.end_lineno, node.end_col_offset] = Call(node, scope)
             scope.calls.append(call)
@@ -227,6 +257,34 @@ class _Reader:
                 self.calls[node.func.value.id, node.func.attr].append(call)
         for part in ast.iter_child_nodes(node):
             self._look(scope, part, names)
+
+    @staticmethod
+    def _changed(scope: Scope, node: ast.expr) -> set[str]:
+        """The names begun in a scope that something which is written to is a part of; the others it is one of are noted there."""
+        names = scope.stand_for(_held_by(node))
+        scope.changes |= names - scope.begun.keys()
+        return names & scope.begun.keys()
+
+    @staticmethod
+    def _name_parts(scope: Scope, statement: ast.AST) -> None:
+        """Notes what the names that a statement binds are parts of."""
+        def name(target: ast.expr, of: ast.expr, item: bool) -> None:
+            if isinstance(target, (ast.Tuple, ast.List)):
+                several = _side_by_side(of, item, len(target.elts))
+                for index, each in enumerate(target.elts):
+                    name(each, of if several is None else several[index], item)
+            elif isinstance(target, ast.Starred):
+                name(target.value, of, item)
+            elif isinstance(target, ast.Name):
+                scope.parts[target.id] |= _held_by(of) - {target.id}
+
+        if isinstance(statement, (ast.For, ast.AsyncFor)):
+            name(statement.target, statement.iter, True)
+        elif isinstance(statement, ast.Assign):
+            for target in statement.targets:
+                name(target, statement.value, False)
+        elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
+            name(statement.target, statement.value, False)
 
     # -- the code of a scope -----------------------------------------------------
 
@@ -265,11 +323,36 @@ def _fields(node: ast.AST) -> dict:
     return dict(ast.iter_fields(node))
 
 
-def _root(node: ast.expr) -> str | None:
-    """The name that attributes and items are asked of, one after another."""
-    while isinstance(node, (ast.Attribute, ast.Subscript)):
-        node = node.value
-    return node.id if isinstance(node, ast.Name) else None
+def _held_by(node: ast.expr) -> set[str]:
+    """The names of what an expression may be, or be a part or an item of: ``dots`` for ``dots[0]`` and ``sorted(dots)`` alike."""
+    if isinstance(node, ast.Name):
+        return {node.id}
+    if isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred, ast.NamedExpr)):
+        return _held_by(node.value)
+    if isinstance(node, ast.Call):
+        of = node.func
+        if isinstance(of, ast.Attribute) or isinstance(of, ast.Name) and of.id in _BUILT_IN:
+            return set().union(*map(_held_by, [*([of.value] if isinstance(of, ast.Attribute) else []), *node.args]))
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return set().union(*map(_held_by, node.elts))
+    if isinstance(node, ast.IfExp):
+        return _held_by(node.body) | _held_by(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return set().union(*map(_held_by, node.values))
+    if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        return set().union(*[_held_by(each.iter) for each in node.generators])
+    return set()
+
+
+def _side_by_side(node: ast.expr, item: bool, many: int) -> list[ast.expr] | None:
+    """What each of several names is given by an expression, or by an ``item`` of one, where that is written side by side."""
+    if not item:
+        parts = node.elts if isinstance(node, (ast.Tuple, ast.List)) else []
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.args and node.func.id in ("zip", "enumerate"):
+        parts = [ast.Constant(0), node.args[0]] if node.func.id == "enumerate" else node.args
+    else:
+        parts = []
+    return [*parts] if len(parts) == many and not any(isinstance(each, ast.Starred) for each in parts) else None
 
 
 def _statement(nodes: Iterable[ast.AST], within: tuple[_Statement, ...]) -> _Statement:
@@ -324,11 +407,105 @@ class Edits:
             # One that was moved, as from a loop into a comprehension, reads as it did.
             _pair_by(*([call for scope in read.top.all() for call in scope.calls] for read in (
                 self._before[file], self._after[file])), lambda call: call.statement.text)
+        for version in (self._before, self._after):
+            self._note_fills(version)
         # The scope of each code, by the file and by what the code is, which no two of one file are alike in.
         self._scopes = [{(file, scope.code): scope for file, read in version.items() for scope in read.top.all()
                          if scope.code is not None} for version in (self._before, self._after)]
         # Whether each name of a scope of the new version that was asked for begins otherwise, in a run it was led to so.
         self._anew: dict[tuple, bool] = {}
+
+    # -- what calls change ---------------------------------------------------------
+
+    def _note_fills(self, version: Mapping[str, _Reader]) -> None:
+        """Has each statement that is a call begin the variables beside it whose value that call changes."""
+        changed: dict[Scope, set[tuple[Scope, str]]] = {}
+        methods = [method for read in version.values() for kind in read.top.inner if isinstance(kind.node, ast.ClassDef)
+                   for method in kind.inner]
+        for read in version.values():
+            for scope in read.top.all():
+                fills = []
+                for call, statement in scope.acts:
+                    fills += [(name, statement) for where, name in self._changed_by(version, call, changed) if where is scope]
+                    if isinstance(call.node.func, ast.Attribute):
+                        # What a method of the sketch's own does is no part of how its class reads, nor of the statement.
+                        run = _statement([each.node for each in methods if each.name == call.node.func.attr], ())
+                        fills += [(name, run) for name in scope.stand_for(_held_by(call.node.func)) if run.text]
+                kept = {each.name for each in scope.inner} | scope.modules.keys()
+                for name, statement in fills:
+                    if name in scope.begun and name not in kept and statement not in scope.begun[name]:
+                        scope.begun[name].append(statement)
+
+    def _changed_by(self, version: Mapping[str, _Reader], call: Call, changed: dict) -> set[tuple[Scope, str]]:
+        """The variables whose value a call changes, each by where it is bound."""
+        node, scope, given = call.node, call.scope, []
+        found: set[tuple[Scope, str]] = set()
+        function = self._function(version, scope, node.func)
+        if function is not None:
+            for where, name in self._changes(version, function, changed):
+                if where is not function:
+                    found.add((where, name))
+                elif (argument := _argument(node, function, name)) is not None:
+                    given += node.args if argument is node else [argument]
+        elif self._is_unknown(scope, node.func):
+            given = [*node.args, *(each.value for each in node.keywords)]
+        for name in scope.stand_for(set().union(*map(_held_by, given))):
+            where = scope.binding(name)
+            if where is not None:
+                found.add((where, name))
+        return found
+
+    def _changes(self, version: Mapping[str, _Reader], function: Scope, changed: dict) -> set[tuple[Scope, str]]:
+        """The variables bound outside a function whose value it changes, and its own parameters, as names bound in it."""
+        found = changed.get(function)
+        if found is None:
+            # One that calls itself changes no more by that.
+            found = changed[function] = set()
+            for name in function.changes:
+                where = function.binding(name)
+                if where is not None:
+                    found.add((where, name))
+            for call, _ in function.acts:
+                found |= {(where, name) for where, name in self._changed_by(version, call, changed)
+                          if where is not function or name in function.parameters}
+        return found
+
+    def _function(self, version: Mapping[str, _Reader], scope: Scope, called: ast.expr) -> Scope | None:
+        """The function of the sketch's files that a call runs, that which begins the objects of a class among them."""
+        if isinstance(called, ast.Name):
+            top, name = scope.binding(called.id), called.id
+            if top is not None and name in top.imported:
+                module, name = top.imported[name]
+                read = version.get(self._modules.get(module, ""))
+                top = None if read is None else read.top
+        elif isinstance(called, ast.Attribute) and isinstance(called.value, ast.Name):
+            bound = scope.binding(called.value.id)
+            read = None if bound is None else version.get(self._modules.get(bound.modules.get(called.value.id, ""), ""))
+            top, name = None if read is None else read.top, called.attr
+        else:
+            return None
+        found = [] if top is None else [each for each in top.inner if each.name == name]
+        if len(found) == 1 and isinstance(found[0].node, ast.ClassDef):
+            found = [each for each in found[0].inner if each.name == "__init__"]
+        return found[0] if len(found) == 1 and isinstance(found[0].node, _FUNCTIONS) else None
+
+    def _is_unknown(self, scope: Scope, called: ast.expr) -> bool:
+        """Whether nothing is known of a function but that it comes from another package, so it may change what it is given."""
+        module = None
+        if isinstance(called, ast.Name):
+            bound = scope.binding(called.id)
+            if bound is None:
+                return called.id in _CHANGING
+            module = bound.imported.get(called.id, (None, None))[0]
+        else:
+            root = called
+            while isinstance(root, ast.Attribute):
+                root = root.value
+            bound = scope.binding(root.id) if isinstance(root, ast.Name) else None
+            module = None if bound is None else bound.modules.get(root.id)
+        return module is not None and module.split(".")[0] != "sigil" and module not in self._modules
+
+    # -- what was asked ------------------------------------------------------------
 
     def before(self, code: CodeType) -> Scope | None:
         """The scope that a code of the old version was written as."""
