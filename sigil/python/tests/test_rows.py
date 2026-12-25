@@ -9,7 +9,7 @@ import weakref
 
 import pytest
 
-from sigil import on_cleanup, sketch, use_frame, use_time
+from sigil import effect, on_cleanup, on_mount, sketch, use_frame, use_time
 from sigil.elements import box, canvas, column, row, text
 from sigil.live import Live
 from sigil.session import Session
@@ -1243,7 +1243,12 @@ def test_a_row_that_answers_what_is_no_child_keeps_no_other_out_and_is_named_for
     assert live.error is None and len(reports) == 1
 
 
-def test_a_list_kept_back_by_a_live_value_of_a_new_row_is_told_of_for_as_long_as_it_shows_the_one_before():
+def words(live):
+    """What the rows of the element known as "page" show, but for the time that is the last there."""
+    return [row.shows for row in live.session.context.tree.find("page").children[:-1]]
+
+
+def test_a_new_row_whose_live_value_raises_is_left_out_alone_and_is_named_until_that_can_be_worked_out():
     names, cities, reports = signal(["a"]), signal({"a": "Rome", "c": "Oslo"}), []
     live = Live(sketch=sketch(size=(200, 90), fps=10)(
         lambda: column(each(names, lambda name: text(computed(lambda: cities()[name]))), text(use_time()), key="page")),
@@ -1252,17 +1257,17 @@ def test_a_list_kept_back_by_a_live_value_of_a_new_row_is_told_of_for_as_long_as
     names.set(["a", "bad", "c"])
     for _ in range(10):
         live.step(0.1)
-        assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["Rome"]
+        assert words(live) == ["Rome", "Oslo"]
         assert "row 'bad' of each(" in live.error and "KeyError: 'bad'" in live.error and live.status()["error"] == live.error
-    assert len(reports) == 1
+    assert len(reports) == 1 and reports[0].startswith("making a row failed:")
     cities.set({**cities(), "bad": "Bergen"})
     live.step(0.1)
-    assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["Rome", "Bergen", "Oslo"]
+    assert words(live) == ["Rome", "Bergen", "Oslo"]
     live.step(0.1)
     assert live.error is None and len(reports) == 1
 
 
-def test_a_value_that_the_layout_refuses_in_a_new_row_keeps_the_list_as_it_was_and_is_told_of_for_as_long():
+def test_a_new_row_with_a_value_that_the_layout_refuses_is_left_out_alone_and_is_named_for_as_long_as_it_is_listed():
     names, reports = signal(["a", "b"]), []
     live = Live(sketch=sketch(size=(200, 90), fps=10)(
         lambda: column(each(names, lambda name: text(name, width="wide" if name == "bad" else 20)), text(use_time()), key="page")),
@@ -1271,14 +1276,126 @@ def test_a_value_that_the_layout_refuses_in_a_new_row_keeps_the_list_as_it_was_a
     names.set(["a", "bad", "c"])
     for _ in range(10):
         live.step(0.1)
-        assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["a", "b"]
+        assert words(live) == ["a", "c"]
         assert "row 'bad' of each(" in live.error and "'wide' is not a value of 'width'" in live.error
     assert len(reports) == 1
     names.set(["a", "c"])
     live.step(0.1)
     live.step(0.1)
-    assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["a", "c"]
-    assert live.error is None and len(reports) == 1
+    assert words(live) == ["a", "c"] and live.error is None and len(reports) == 1
+
+
+def test_every_new_row_that_is_refused_is_left_out_however_deep_and_each_is_named():
+    outer, inner, wrong = signal([]), signal([1]), signal({"b", 2})
+
+    def value(name):
+        def worked_out():
+            if name in wrong():
+                raise LookupError(f"nothing for {name}")
+            return str(name)
+        return computed(worked_out)
+
+    def group(name):
+        return row(text(value(name)), each(inner, lambda number: text(value(number))), key=name)
+
+    with mount(lambda: column(each(outer, group), key="page"), **SMALL) as page:
+        outer.set(["a", "b", "c"])
+        with pytest.raises(RuntimeError, match="nothing for b"):
+            page.advance()
+        assert [thing.key for thing in page.children(page.find(key="page"))] == ["a", "c"]
+        inner.set([1, 2, 3])
+        with pytest.raises(RuntimeError, match="nothing for 2"):
+            page.advance()
+        assert [len(page.children(page.find(key=name))) for name in "ac"] == [3, 3]
+        wrong.set({2})
+        # What is in b is told of now that it is shown.
+        with pytest.raises(RuntimeError, match="nothing for 2"):
+            page.advance()
+        assert [len(page.children(page.find(key=name))) for name in "abc"] == [3, 3, 3]
+        wrong.set(set())
+        page.advance()
+        assert [len(page.children(page.find(key=name))) for name in "abc"] == [4, 4, 4] and page._live.error is None
+
+
+def test_what_goes_as_a_refused_row_comes_goes_all_the_same_and_the_others_keep_their_motion():
+    names = signal(["a", "b"])
+
+    def star(name):
+        shown = box(key=name, width=10, height=10, translate_x=computed(lambda: {"bad": None}.get(name, 5) + 1),
+                    transition="opacity 1s linear", ending_style={"opacity": 0}, starting_style={"opacity": 0})
+        return shown
+
+    with listed(names, star) as page:
+        page.advance(3)
+        first = page.find(key="a")
+        shown = first.computed_style.opacity
+        names.set(["bad", "a"])
+        with pytest.raises(RuntimeError, match="NoneType"):
+            page.advance()
+        assert page.find(key="a") is first and page.leaving()
+        assert first.computed_style.opacity == pytest.approx(shown + 0.1, abs=0.02)
+        page.advance(seconds=1.1)
+        assert page.leaving() == [] and first.computed_style.opacity == 1
+
+
+def test_a_row_that_is_left_out_rests_with_all_it_gave_until_it_is_shown():
+    names, cities, told = signal(["a"]), signal({"a": 1}), []
+
+    def star(name):
+        shown = box(width=computed(lambda: 10 * cities()[name]), height=5)
+        use_frame(lambda frame: told.append(("frame", name, shown.bounds.width)))
+        on_mount(lambda: told.append(("mounted", name, shown.bounds.width)))
+        effect(cities, lambda: told.append(("effect", name)), defer=True)
+        on_cleanup(lambda: told.append(("ended", name)))
+        return shown
+
+    with listed(names, star) as page:
+        names.set(["a", "b"])
+        with pytest.raises(RuntimeError, match="KeyError: 'b'"):
+            page.advance()
+        page.advance(3)
+        assert {name for _, name, *_ in told} == {"a"}
+        told.clear()
+        cities.set({"a": 1, "b": 3})
+        page.advance()
+        assert [what for what in told if what[1] == "b"] == [("frame", "b", 30), ("mounted", "b", 30)]
+        page.advance()
+        assert told[-1] == ("frame", "b", 30)
+        names.set(["a"])
+        page.advance()
+        assert told[-1] == ("ended", "b")
+
+
+def test_a_sketch_does_not_start_with_a_row_that_cannot_be_shown():
+    with pytest.raises(RuntimeError, match="KeyError: 'b'") as raised:
+        with listed(signal(["a", "b"]), lambda name: text(computed(lambda: {"a": "Rome"}[name]))):
+            pass
+    assert any("row 'b' of each(" in note for note in raised.value.__notes__)
+
+
+def test_pages_whose_rows_are_refused_at_random_are_as_ones_made_afresh():
+    dice = random.Random(3)
+    items = [*"abcdef"]
+
+    def page_of(names, wrong):
+        def star(name):
+            return box(width=computed(lambda: "wide" if name in wrong() else 3 * (1 + items.index(name))), height=6,
+                       background="#ff0000" if name in "ace" else "#00ff00", margin=1)
+        return lambda: column(each(names, star), background="#000000")
+
+    for _ in range(12):
+        names, wrong = signal(["a"]), signal(frozenset())
+        with mount(page_of(names, wrong), **SMALL) as page:
+            for _ in range(12):
+                # A row that stands goes on as it was where its value is refused, so only one that is not there is made wrong.
+                now = names()
+                wrong.set(frozenset(name for name in items if name not in now and dice.random() < 0.4)
+                          | {name for name in wrong() if name in now and dice.random() < 0.7})
+                names.set(dice.sample(items, dice.randrange(6)))
+                with contextlib.suppress(ValueError):
+                    page.advance()
+                with mount(page_of(signal([name for name in names() if name not in wrong()]), signal(frozenset())), **SMALL) as fresh:
+                    assert page.image() == fresh.image(), (names(), wrong())
 
 
 def test_a_row_kept_out_since_its_thing_stands_elsewhere_is_told_of_until_it_has_that():
@@ -1479,17 +1596,18 @@ def test_a_still_has_the_other_rows_and_warns_once_of_the_one_that_failed_at_its
     assert image.pixel(25, 15) == RED
 
 
-def test_a_list_that_cannot_be_shown_is_raised_by_the_frame_it_comes_in_and_the_next_ones_warn_of_nothing(recwarn):
+def test_a_row_that_cannot_be_shown_is_warned_of_once_at_the_line_that_raised():
     names = signal(["a"])
     session = Session(sketch(size=(60, 30), fps=10)(
         lambda: box(each(names, lambda name: text(computed(lambda: {"a": "Rome"}[name]))))))
     session.frame()
     names.set(["bad"])
-    with pytest.raises(RuntimeError, match="KeyError: 'bad'"):
+    with pytest.warns(UserWarning, match="KeyError: 'bad'") as warned:
         session.frame()
-    session.frame()
-    session.frame()
-    assert not recwarn
+        session.frame()
+        session.frame()
+    one, = warned
+    assert one.filename == __file__
 
 
 def test_a_list_that_is_refused_is_warned_of_at_the_line_it_is_made_at():

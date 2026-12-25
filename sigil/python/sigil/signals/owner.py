@@ -196,11 +196,13 @@ class Work:
     handler was ever given by to a thing of the sketch. ``acting`` are the
     effects whose source may be another since they last acted, as
     :mod:`sigil.signals.effects` keeps them, and ``has_effects`` says
-    whether there ever was one.
+    whether there ever was one. ``has_returned`` says that a row which was
+    left out is shown, whose functions of a frame are still to be called.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
-                 "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects")
+                 "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
+                 "has_returned")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -220,7 +222,7 @@ class Work:
         self.rows: Callable[[], object] | None = None
         self.heard: set[str] = set()
         self.acting: dict[Any, None] = {}
-        self.has_effects = False
+        self.has_effects = self.has_returned = False
 
 
 class Owner:
@@ -275,9 +277,9 @@ class Owner:
         self.given += [Given(function, site) for function in functions]
 
     def rests(self) -> bool:
-        """Whether the row it is of, or one round it, is on its way out."""
+        """Whether the row it is of, or one round it, is on its way out, or is left out."""
         # The outermost is asked first, since what an inner list reads may be gone with the row that is round it.
-        return self.outer is not None and (self.outer.rests() or self.row.is_leaving())
+        return self.outer is not None and (self.outer.rests() or self.row.out or self.row.is_leaving())
 
     def has_left(self) -> bool:
         """Whether the row it is of, or one round it, is shown nowhere any more and ends with this frame."""

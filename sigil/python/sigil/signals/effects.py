@@ -151,7 +151,7 @@ def act(work: owners.Work, stand: Callable[[], object], brought: Callable[[], ob
     late: dict[Effect, None] = {}
     for turn in range(MOST):
         # Where a thing is seen may be what an effect follows.
-        if work.acting or work.observed:
+        if work.acting or work.observed or work.failing or work.has_returned:
             stand()
         acted, problems = [], []
         for each in _due(work):

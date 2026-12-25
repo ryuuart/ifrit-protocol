@@ -26,7 +26,8 @@ from sigil.signals import Computed, Signal, Watcher
 from .following import FOLLOWED
 from .placed import Placed
 
-__all__ = ["Stretch", "alike", "flat", "is_row", "leaving", "paired", "row_key", "stretches", "without", "woven"]
+__all__ = ["Stretch", "alike", "flat", "is_kept_row", "is_row", "leaving", "paired", "row_key", "stretches",
+           "without", "woven"]
 
 _numbers = count()
 
@@ -234,6 +235,11 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
 def is_row(source: Signal | Computed) -> bool:
     """Whether a live child is what a component of an ``each`` or a ``when`` answered."""
     return source._made is not None and source._made.row is not None
+
+
+def is_kept_row(source: Signal | Computed) -> bool:
+    """Whether a live child is a row whose component was run once, so that it can be left out by itself."""
+    return source._made is not None and source._made.number is not None
 
 
 def row_key(source: Signal | Computed, items: tuple):

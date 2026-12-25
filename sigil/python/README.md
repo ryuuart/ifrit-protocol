@@ -731,16 +731,17 @@ def watches():
   another row fails is not taken. In Solid the error goes up to the boundary round
   the list, which shows its own fallback in the place of all of it; there is no
   boundary here.
-- **A live value of a new row that raises keeps the list as it was,** and so does a value
-  that only the layout refuses, as `text(name, width="wide")`. The body of
+- **So does a new row whose live value raises,** or that has a value which only the layout
+  refuses, as `text(name, width="wide")`. The body of
   `flight` has run by the time `text(computed(lambda: flights()[number]))` is first
-  worked out, or a width is laid out, so where that is refused nothing of the change is
-  shown, neither the other new rows nor that some have gone. A host reports it once and
-  names the row and what was raised, by the line of the value or of the thing that has it,
-  for as long as it is so, and the change is shown once
-  the value can be worked out, or the list has changed to one where all can. What may be
-  missing is asked for so that it does not raise, `flights().get(number, "")`. A row that
-  is there already goes on showing the last value it had.
+  worked out, or a width is laid out. The row is left out then, however deep in it that was, every
+  other new one is shown, and it is told as one whose component raises is, by the line of the
+  value or of the thing that has it. What its body gave to be called later, under
+  `@use_frame` and to `effect` and `on_mount`, is not called while it is left out. It is not made anew:
+  it comes in the frame in which the value can be worked out, in its place. A row that
+  is there already goes on showing the last value it had, and that is reported once. What may be
+  missing is asked for so that it does not raise, `flights().get(number, "")`. In a scene a
+  thing that is refused is left out by itself, whatever row it is in, and is reported once.
 - **A list that is refused,** as one that holds a dictionary is, leaves the rows
   there were of the items that are in the list still, and makes none. Those of
   items that are gone rest and leave as ever. It is told as a row that failed is, and
@@ -4362,8 +4363,8 @@ page there is, and once more as another comes.
 **What is refused**, an item that cannot be hashed or a component that raises or answers
 what is no child, changes nothing of the list where no body holds it, and the error
 names the list and the item. In a body a row whose component raises or answers what is
-no child keeps no other out, and a live value that raises in a new row, or a value that the
-layout refuses there, keeps the list as it was, as *A sketch that is a function* tells. Given to either, a function that is not a computed is refused,
+no child keeps no other out, and neither does a new row with a live value that raises, or with
+a value that the layout refuses, as *A sketch that is a function* tells. Given to either, a function that is not a computed is refused,
 `each(lambda: ..., card)`, and so is an element where the component goes, which is
 given without calling it.
 
@@ -7286,6 +7287,10 @@ the sketch's own lines, and the command answers 2.
   not for a handler, whose error leaves the page as it was, as in Solid and
   React. The test is to be called
   `test_a_handler_that_raises_is_reported_and_leaves_the_boundary_round_it_as_it_was`.
+- In a scene a body in a new row whose `position` follows a computed that raises is left
+  out alone, but is reported once and no more, and the functions of that row are called all the
+  same. It was meant to be told of for as long as it is left out, as on a page. A test should
+  assert that ten frames later the status of the host names the row still.
 - A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
   whose elements are values and hear nothing, and nothing is said. It was meant to be
   refused there with what to write. A test should assert that the first picture of a
@@ -7349,14 +7354,6 @@ the sketch's own lines, and the command answers 2.
   renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
   by the line that made the body. It was meant to be refused where it is written. A
   test should assert that the assignment itself raises.
-- In a sketch that is a function, a live value that raises as it is first worked out
-  in a new row of an `each`, or a value that the layout refuses in one, such as
-  `width="wide"`, holds back the whole change of the list: one that becomes
-  `a, bad, c` goes on showing `a` alone, and says why for as long as it does. It was
-  meant to leave that row out and no other, as where the component itself raises. A
-  test should assert for either that `a` and `c` are shown, that `bad` is named with what was
-  raised, and that it comes once a live value can be worked out. Until then have the
-  live value answer something where its item is missing, as `flights().get(number, "")` does.
 - A change that jumps as it begins, one with a delay below 0 or an easing such as
   `steps(4, start)`, is asked in the function that stated it as it was before the
   jump, which the picture of that frame shows already. It was meant to be where

@@ -9,19 +9,25 @@ Where a refusal is to leave the tree as it was, each kept element is noted
 too, as it stood before it was first touched, and is given all of that
 back. What it held is put back and not worked out again, so no code of an
 author's runs for it.
+
+A new row of a list that is refused does not refuse the change. It is
+found as the change is taken up, which is then taken back and taken up once more
+``without`` what that row holds.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from operator import attrgetter
-from typing import Any, Iterator, NamedTuple
+from types import MappingProxyType
+from typing import Any, NamedTuple
 
 from sigil.signals import Computed, Signal, Watcher
 from .following import Following
 from .placed import Placed
 from .slots import Stretch
 
-__all__ = ["Change", "Opening", "Refused"]
+__all__ = ["Change", "LeftOut", "Opening", "Refused"]
 
 # All a placed element holds of its statement.
 _NAMES = ("element", "_given", "inherited", "own", "shows", "rules", "depends", "state", "settings", "_sizes", "_scope",
@@ -37,6 +43,13 @@ class Opening(NamedTuple):
     watcher: Watcher
     value: object
     items: tuple
+
+
+class LeftOut(NamedTuple):
+    """What a new row was refused, and the signals that something in it had begun to follow."""
+
+    problem: Exception
+    awaited: tuple[Signal | Computed, ...]
 
 
 class Refused:
@@ -77,9 +90,9 @@ class Change:
     """What is still to be done of one change, and with ``returning`` what puts back the elements it touched."""
 
     __slots__ = ("mounted", "gone", "levels", "openings", "watching", "followed", "heard", "named", "awaited", "unfit",
-                 "standing", "_noted")
+                 "standing", "without", "left_out", "_noted")
 
-    def __init__(self, returning: bool):
+    def __init__(self, returning: bool, without: Mapping[Computed, LeftOut] = MappingProxyType({})):
         #: The elements mounted, each after the one it is in.
         self.mounted: list[Placed] = []
         #: The elements and stretches no longer described.
@@ -101,6 +114,9 @@ class Change:
         self.unfit: list[Placed] = []
         #: The elements that something else than before stands in now, each with the thing or with none.
         self.standing: list[tuple[Placed, Any]] = []
+        #: The rows that are shown without anything in them, and those that are to be, since something in them was refused.
+        self.without = without
+        self.left_out: dict[Computed, LeftOut] = {}
         self._noted: dict[Placed, tuple] | None = {} if returning else None
 
     @property

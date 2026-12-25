@@ -381,7 +381,7 @@ def test_a_live_value_that_raises_in_a_new_row_is_told_by_its_line_as_it_is_repo
 
             return box(each(names, star))  #2
     """)
-    assert told.text.startswith("drawing a frame failed:") and told.stands.startswith("making a row failed:")
+    assert told.text.startswith("making a row failed:") and told.stands.startswith("making a row failed:")
     for said in (told.text, told.stands):
         # The value, and the thing that shows it by the way there from the list.
         assert said.count("  File ") == 3 and _reports.PACKAGE not in said, said

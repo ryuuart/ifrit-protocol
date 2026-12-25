@@ -49,7 +49,7 @@ from . import transform as transforming
 from . import transition as transitions
 from .asked import changeable
 from .border import JOINED, SIDES
-from .change import Change, Opening, Refused
+from .change import Change, LeftOut, Opening, Refused
 from .changing import Changing, Values
 from .containing import depth
 from .counts import Counts
@@ -251,9 +251,17 @@ class Tree:
             self._rem = self._size
             # What was refused is not what its signal holds, so it is read again wherever this description comes to it.
             self._try_again()
-            self._change = change = Change(False)
-            self._root = self._reconcile(None, [] if self._root is None else [self._root], [surface],
-                                         (ROOT, None, self._rem), 0)[0]
+            change = Change(False)
+            while True:
+                self._change = change
+                root = self._reconcile(None, [] if self._root is None else [self._root], [surface], (ROOT, None, self._rem), 0)[0]
+                if not change.left_out:
+                    break
+                # What was mounted is let go of, and all of it described once more without the rows that were refused.
+                self._let_go(RuntimeError("it is described again"))
+                self._rem = self._size
+                change = Change(False, {**change.without, **change.left_out})
+            self._root = root
             self._accept(change, self._decided(change))
             for thing, _ in self._standing_twice():
                 raise thing._blamed(_twice(thing))
@@ -473,6 +481,11 @@ class Tree:
         as what is set on any lasts until it is described again. A row that
         was on its way out turns back with all it held then, and with
         ``returning`` so does any live child that was, which is in such a row.
+
+        A row that holds nothing yet, or no more, and that something in is
+        refused for, is noted as left out, for the change to be taken up again
+        without it. The rows after it are gone into all the same, so that all
+        such are known by then.
         """
         change = self._change
         first = stretch is None
@@ -480,6 +493,8 @@ class Tree:
             stretch = Stretch(owner)
         returning = stretch._leaving and (returning or slots.is_row(source))
         watcher, value, heard = stretch.watcher, stretch.value, self._heard.pop(stretch, None)
+        may_be_left_out = not trimming and slots.is_kept_row(source) and (returning or value is stretch)
+        begun = len(change.awaited)
         if heard is not None:
             change.heard.append((stretch, heard))
         try:
@@ -488,13 +503,16 @@ class Tree:
                 change.watching.append(watcher)
                 change.awaited.append(source)
                 heard = {source: None}
-            if heard is not None:
+            if source in change.without:
+                # Its own, so that whatever is read next is another.
+                value = stretch
+            elif heard is not None:
                 try:
                     value = watcher.read()
                 except Exception as problem:
                     change.named = self._blamed(failed(_standing_in(owner, source), problem), owner)
                     raise change.named
-            items = stretch.items if value is stretch.value else opened(value)
+            items = () if source in change.without else stretch.items if value is stretch.value else opened(value)
             held = stretch.held
             if trimming:
                 standing = [each for each in held if not each._leaving]
@@ -514,11 +532,17 @@ class Tree:
         except (RecursionError, MemoryError):
             raise
         except Exception as problem:
+            named = problem
             if problem is not change.named:
                 # An error that comes from further in says already which live child it is of.
-                change.named = self._blamed(_in_a_child(owner, source, problem), owner)
-                raise change.named from problem
-            raise
+                named = change.named = self._blamed(_in_a_child(owner, source, problem), owner)
+                named.__cause__ = problem
+            if may_be_left_out:
+                change.left_out[source] = LeftOut(named, tuple(change.awaited[begun:]))
+                return stretch
+            if named is problem:
+                raise
+            raise named from problem
         if result != held:
             change.levels.append((stretch, held, result))
         change.openings.append(Opening(stretch, source, watcher, value, items))
@@ -671,6 +695,10 @@ class Tree:
         if change.levels or leaving:
             self._keyed.reordered()
         self._put_in_order(waiting)
+        for stretch, source, *_ in change.openings if change.without else ():
+            if source in change.without:
+                problem, awaited = change.without[source]
+                self._refuse(stretch, {source: problem}, awaited)
 
     def _stood(self, placed: Placed, thing: Thing | None) -> None:
         """Has ``thing`` stand in a mounted element, or none, in place of the one that did or that was on its way out there."""
@@ -1026,7 +1054,9 @@ class Tree:
                     except Exception as problem:
                         if self._root is None:
                             raise
-                        if str(problem) not in said.get(each, {}).values():
+                        # A row that is left out was told so, and that is told for as long as it is.
+                        if str(problem) not in said.get(each, {}).values() and not (
+                                holding is not None and slots.is_kept_row(each.source)):
                             problems.append(problem)
             self._put_in_order()
             if self._moved:
@@ -1067,11 +1097,15 @@ class Tree:
 
     def _reopened(self, stretch: Stretch) -> None:
         """Brings the children one live child stands for up to its value, or leaves everything as it was and raises."""
-        owner = stretch.owner
-        self._change = change = Change(True)
-        rem = self._rem
+        owner, rem = stretch.owner, self._rem
+        change = Change(True)
         try:
-            self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
+            while True:
+                self._change = change
+                self._opened(owner, stretch, stretch.source, self._context_of(owner), depth(owner) + 1, True)
+                if not change.left_out:
+                    break
+                change = self._without_left_out(change, rem)
             decided = self._decided(change)
         except BaseException as problem:
             self._take_back(change, rem, problem)
@@ -1091,6 +1125,14 @@ class Tree:
         finally:
             self._change = None
         self._settle(change, decided, owner)
+
+    def _without_left_out(self, change: Change, rem: float) -> Change:
+        """Takes back a change in which rows were refused, and answers the one to be taken up in its place."""
+        problem = next(iter(change.left_out.values())).problem
+        self._take_back(change, rem, problem)
+        if self._root is None:
+            raise problem
+        return Change(True, {**change.without, **change.left_out})
 
     def _take_back(self, change: Change, rem: float, error: BaseException) -> None:
         """Leaves everything as it was before a refused change; what that had taken up to read is still to be read."""
@@ -1240,21 +1282,27 @@ class Tree:
         is refused as well, is added to ``awaited``.
         """
         try:
-            self._stated_anew(placed, element, Change(True))
+            self._stated_anew(placed, element, Change(True), False)
             return
         except Exception:
             if self._root is None or placed not in _around(each.owner if each.__class__ is Stretch else each.parent
                                                            for each in self._heard):
                 raise
         change = Change(True)
-        try:
-            self._stated_anew(placed, element, change, True)
-        except Exception:
-            awaited += change.awaited
-            raise
+        rem = self._rem
+        while change is not None:
+            try:
+                self._stated_anew(placed, element, change, True)
+            except Exception:
+                awaited += change.awaited
+                raise
+            change = self._without_left_out(change, rem) if change.left_out else None
 
-    def _stated_anew(self, placed: Placed, element: Element, change: Change, told: bool = False) -> None:
-        """States one mounted element and what it reaches as one ``change``, with ``told`` as what was told of is now."""
+    def _stated_anew(self, placed: Placed, element: Element, change: Change, told: bool) -> None:
+        """States one mounted element and what it reaches as one ``change``, with ``told`` as what was told of is now.
+
+        One in which rows are to be left out is not taken, and is to be taken back.
+        """
         context = self._context_of(placed.parent)
         # Styled, resolved and read before anything changes, so a refusal leaves the element as it was.
         styling = self._styling(placed, element)
@@ -1272,6 +1320,8 @@ class Tree:
             if placed.parent is None:
                 self._rem = placed.inherited["font_size"]
             self._state_inside(placed, change, told and not _unchanged(passed, self._context_of(placed)))
+            if change.left_out:
+                return
             if change.heard or change.unfit:
                 # Something else is to be done than state what stands there.
                 decided = self._decided(change)

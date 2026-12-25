@@ -409,6 +409,8 @@ class Session:
         self._set_up = returned if isinstance(returned, Element) else None
         if self._set_up is not None:
             self.context.tree.render(self._set_up)
+            if self.sketch._is_function:
+                instance.stood()
         elif returned is not None:
             problem = TypeError(f"{type(instance).__name__}.setup() returns nothing, or a description of what the sketch "
                                 f"shows, one element such as box(...), not {returned!r}: a maker is held on the sketch "

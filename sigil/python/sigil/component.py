@@ -54,6 +54,8 @@ class Component:
         self.owner.work.check = check_answer
         #: What hands on the values of a version before, where there was one, once the body has run.
         self.handing: Handing | None = None
+        # That again, until what the body returned stands.
+        self._before: Handing | None = None
         # What the body returned, once it has.
         self._shown: Element | None = None
 
@@ -77,6 +79,17 @@ class Component:
         self.context.tree._work = self.owner.work
         return shown
 
+    def stood(self) -> None:
+        """Refuses to start without a row that is to be there from the start, but where the version before went on so.
+
+        It is asked once the body has run, and again once what it returned is described.
+        """
+        failed = [each.error for each in self.failures() if self._before is None or not self._before.went_without(each)]
+        if failed:
+            raise rows.joined(failed)
+        if self._shown is not None:
+            self._before = None
+
     def _bring_up_first(self) -> None:
         """Runs the components of the rows there are from the start, with every value handed on before one is run."""
         work, handing, self.handing = self.owner.work, self.handing, None
@@ -87,10 +100,8 @@ class Component:
             rows.bring_up(work)
         finally:
             work.begin = None
-        # A sketch does not start without a row it is to have from the start, but where the version before went on so.
-        failed = [each.error for each in self.failures() if handing is None or not handing.went_without(each)]
-        if failed:
-            raise rows.joined(failed)
+        self._before = handing
+        self.stood()
 
     def turn(self) -> None:
         """Hands on what happened, tells what follows the time what it is, calls what is to be called in a frame, has rows come and
@@ -123,14 +134,28 @@ class Component:
         What they write is brought up after each round: rows come and go,
         and the page is laid out again before the next.
         """
-        if self.owner.work.has_effects and self.context._described() is not None:
-            effects.act(self.owner.work, self._stand_before, self._bring_rows)
+        work = self.owner.work
+        # A row that is left out may be shown now, and what it gave is then to be called as that of a new one is.
+        if (work.has_effects or work.failing or work.has_returned) and self.context._described() is not None:
+            effects.act(work, self._stand_before, self._bring_rows)
 
     def _stand_before(self) -> None:
-        """Has all stand as the picture of this frame will show it, for what is called before that."""
-        described = self.context._described()
-        assert described is not None, "what is described stays so until something of it is refused, which is raised"
-        described._stand_before(self.context.clock.time)
+        """Has all stand as the picture of this frame will show it, for what is called before that.
+
+        What a row holds that was left out until now is to stand too, once what it gave was called.
+        """
+        work = self.owner.work
+        for _ in range(rows.MOST):
+            described = self.context._described()
+            assert described is not None, "what is described stays so until something of it is refused, which is raised"
+            described._stand_before(self.context.clock.time)
+            if rows.are_told(work):
+                self._bring_rows()
+            elif work.has_returned:
+                work.has_returned = False
+                frame.call(work, self.context)
+            else:
+                return
 
     def _bring_rows(self) -> None:
         """Has rows come and go as what their lists and conditions follow was written, and calls what the new ones gave to be called."""

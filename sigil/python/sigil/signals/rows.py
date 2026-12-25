@@ -20,9 +20,10 @@ keeps no other from coming. What was raised is a :class:`Failure`, which
 :func:`failures` answers for as long as the list is as it was then: the
 component is run again once that changes, which an equal list written anew is
 not, and where another held what it was to hold, in the frame in which that lets
-go of it. What shows a list may refuse it too,
-as where a live value in a new row raises. It goes on showing the list as it was
-before, and that is a failure for as long as it does.
+go of it. What shows a list may refuse it too. A row that a value in it cannot be
+shown of is ``out``: what it made is not mounted, and it rests, while all others
+stand. A list that nothing can show goes on being shown as it was before. Either
+is a failure for as long as that is so.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from . import owner as owners
 from .pairing import paired
 from .values import Computed, Readable, Signal, Watcher, _again, _brief, _same
 
-__all__ = ["Failure", "Known", "Made", "Row", "Rows", "bring_up", "failures", "joined", "let_go", "newly"]
+__all__ = ["Failure", "Known", "Made", "Row", "Rows", "are_told", "bring_up", "failures", "joined", "let_go", "newly"]
 
 #: How often rows may bring others about in one frame.
 MOST = 100
@@ -144,14 +145,16 @@ class Row:
     ``place`` what holds the row's place in the list for a component that is
     given it, else ``None``.
 
-    ``leaving`` says that its key is no longer listed.
+    ``leaving`` says that its key is no longer listed, and ``out`` that
+    something in it is refused where it is to be shown, so that it is not.
     """
 
-    __slots__ = ("rows", "key", "owner", "component", "place", "child", "leaving")
+    __slots__ = ("rows", "key", "owner", "component", "place", "child", "leaving", "out")
 
     def __init__(self, rows: Rows, key: Hashable, made: Made, component: Callable[[], object],
                  place: Signal[int] | None = None) -> None:
         self.rows, self.key, self.component, self.place, self.leaving = rows, key, made.component, place, False
+        self.out = False
         self.owner = owners.Owner(called(made.component), rows.owner.time, rows.owner, self)
         said = "raised"
         try:
@@ -174,6 +177,9 @@ class Row:
 
     def refuse(self, place: Hashable, error: Exception | None) -> None:
         """Notes what keeps a place from showing it, or with ``None`` that nothing does."""
+        if self.out and error is None:
+            self.owner.work.has_returned = True
+        self.out = error is not None
         self.rows.refuse(place, error, self)
 
     def is_leaving(self) -> bool:
@@ -474,6 +480,11 @@ def newly(now: list[Failure], before: set[Said]) -> list[Failure]:
 def joined(errors: list[Exception]) -> Exception:
     """The first of some errors as another to raise, which says the others in its notes, each with its lines."""
     return beside(_again(errors[0]), errors[1:])
+
+
+def are_told(work: owners.Work) -> bool:
+    """Whether a list may be another than its rows were last brought up to."""
+    return bool(_told(work))
 
 
 def _told(work: owners.Work) -> list[Rows]:
