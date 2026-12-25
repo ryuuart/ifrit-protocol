@@ -15,7 +15,7 @@
   ],
   "letters": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "K", "L", "M",
               "N", "O", "P", "Q", "R", "S", "T", "V", "X", "Y", "Z", "&"],
-  "signs": ["ARIES", "TAVRVS", "GEM   INI", "CANCER", "LEO", "VIRGO",
+  "signs": ["ARIES", "TAVRVS", "GEMINI", "CANCER", "LEO", "VIRGO",
             "LIBRA", "SCORPIVS", "SAGITTARIVS", "CAPRICORNVS", "AQVARIVS", "PISCES"],
   "months": [
     {"name": "IAN", "days": 31}, {"name": "FEB", "days": 28},

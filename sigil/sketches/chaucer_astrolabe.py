@@ -114,9 +114,8 @@ SUN_ASCENSION, SUN_DECLINATION = of_zodiac(SUN)
 CHAUCER = -acos((sin(ALTITUDE) - sin(LATITUDE) * sin(SUN_DECLINATION)) / (cos(LATITUDE) * cos(SUN_DECLINATION)))
 
 
-# Latten. One light stands at the upper left, whatever turns beneath it.
-
-LATTEN = """
+# What the grounds share: a number by chance for a place, and those of a lattice blended between its points.
+NOISE = """
 fn hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
 fn noise(p: vec2<f32>) -> f32 {
     let i = floor(p);
@@ -124,6 +123,12 @@ fn noise(p: vec2<f32>) -> f32 {
     return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), f.x),
                mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
+"""
+
+
+# Latten. One light stands at the upper left, whatever turns beneath it.
+
+LATTEN = NOISE + """
 // The beaten face: broad shallow dents.
 fn beaten(q: vec2<f32>) -> f32 { return noise(q / 46.0) + 0.45 * noise(q / 19.0 + 7.0); }
 
@@ -157,8 +162,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let grain = noise(q * 0.9) * 0.55 + noise(q * vec2<f32>(1.9, 2.1)) * 0.45 - 0.5;
     let tarnish = smoothstep(0.45, 0.95, noise(q / 88.0 + 21.0) * 0.65 + noise(q / 23.0) * 0.35);
 
-    let tone = clamp(params.level + dot(p, light) * 0.00022 + 0.24 * lean + 0.24 * fans + 0.05 * (ring - 0.5) * params.lathe
-                     + 0.10 * grain - 0.10 * tarnish + 0.34 * edge, 0.0, 1.0);
+    let tone = clamp(params.level + dot(p, light) * 0.00022 + 0.24 * lean + 0.24 * fans
+                     + 0.05 * (ring - 0.5) * params.lathe + 0.10 * grain - 0.10 * tarnish + 0.34 * edge, 0.0, 1.0);
     let dark = vec3<f32>(0.235, 0.145, 0.055);
     let body = vec3<f32>(0.625, 0.475, 0.205);
     let pale = vec3<f32>(1.0, 0.875, 0.575);
@@ -222,7 +227,8 @@ def limb_sheet(pen):
     throne = Path.from_svg("M -118 -531 C -92 -548, -96 -574, -70 -578 C -50 -581, -52 -606, -30 -612 "
                            "C -24 -640, 24 -640, 30 -612 C 52 -606, 50 -581, 70 -578 C 96 -574, 92 -548, 118 -531 Z")
     lobes = [shapes.circle(radius=9.5, x=11 * cos(turn), y=-576 + 11 * sin(turn)) for turn in np.arange(4) * pi / 2]
-    pen.path(paths.subtract(throne, *lobes, shapes.circle(radius=6, x=-70, y=-556), shapes.circle(radius=6, x=70, y=-556)))
+    rivets = [shapes.circle(radius=6, x=x, y=-556) for x in (-70, 70)]
+    pen.path(paths.subtract(throne, *lobes, *rivets))
 
 
 def limb_cuts(pen):
@@ -320,17 +326,19 @@ def rete_sheet(pen, stars):
     bars = [Path.rect(-R + 4, -BAR / 2, 2 * R - 8, BAR), Path.rect(-BAR / 2, -R + 4, BAR, 2 * R - 8)]
     for part in (ring, zodiac, *bars, shapes.star(12, inner_radius=0.55, waist=0.16, radius=0.115 * R)):
         pen.path(part)
-    foil(pen, -0.665 * R, 4, 0.115 * R)
-    foil(pen, 0.245 * R, 4, 0.085 * R)
-    for side in (-1, 1):
-        with pen.state():
-            pen.rotate(side * pi / 2)
-            foil(pen, -0.80 * R, 3, 0.09 * R)
+    foil(pen, -0.72 * R, 4, 0.11 * R)
+    foil(pen, 0.66 * R, 3, 0.10 * R)
     for index, (entry, star) in enumerate(zip(SKY["stars"], stars)):
         if entry["name"] == "ALHABOR":
             hound(pen, star, HOUND)
         else:
             pen.path(flame(star, 1 if index % 2 else -1))
+
+
+def almury_sheet(pen):
+    """The almury: the tooth at the head of Capricorn, riveted on the ring with its point at the limb."""
+    pen.path(Path.polygon([(0, 1.012 * R), (-0.052 * R, 0.925 * R), (-0.017 * R, 0.937 * R), (0, 0.90 * R),
+                           (0.017 * R, 0.937 * R), (0.052 * R, 0.925 * R)]))
 
 
 def rete_cuts(pen, stars):
@@ -352,7 +360,10 @@ def rete_cuts(pen, stars):
     engrave(pen, marks, 0.9, 0.85)
     for index, name in enumerate(SKY["signs"]):
         start, end = turn_of(30 * index), turn_of(30 * index + 30)
-        letter(pen, name, ZODIAC - 11 - (BAND - 14) / 2, start - (start - end) % tau / 2, 18, y=ZODIAC_DOWN, spacing=1.2)
+        if name == "GEMINI":                    # Alkab and Alnath have their tips in the middle of this sign
+            name = "GEM   INI"
+        letter(pen, name, ZODIAC - 11 - (BAND - 14) / 2, start - (start - end) % tau / 2, 18, y=ZODIAC_DOWN,
+               spacing=1.2)
     for entry, star in zip(SKY["stars"], stars):
         letter(pen, entry["name"], R - RIM / 2 - 1, -radians(entry.get("written", entry["ra"])), 12.5, spacing=0.8)
         if entry["name"] == "ALHABOR":
@@ -442,6 +453,22 @@ def stud(pen, x, y, radius):
     pen.circle(x, y, radius)
 
 
+def sunshine(pen, x, y, turn):
+    """The sun in its degree: white silver over the brass, the label too, whose edge runs through its middle."""
+    with pen.state():
+        pen.translate(PIN[0] + x, PIN[1] + y)
+        pen.rotate(turn)
+        with pen.layer(blur=9):
+            pen.no_stroke()
+            pen.fill("#fff3c4b0")
+            pen.circle(0, 0, 22)
+        with pen.layer(shadow=(3, 4, 5, CAST)):
+            pen.stroke("#3a1206")
+            pen.stroke_width(1.6)
+            pen.fill(Gradient.radial(0, 0, 32, [("#ffffff", 0.25), ("#efe0b4", 1)]))
+            pen.path(shapes.star(12, inner_radius=0.36, waist=0.16, radius=32))
+
+
 NOTHING = Graphics(1, 1)
 CAST = "#120a02c8"
 
@@ -453,6 +480,7 @@ def fore_side(hour):
                    level=0.40, lathe=0.8)
     limb = latten(piece(CASE, PIN, limb_sheet), piece(CASE, PIN, limb_cuts), level=0.50, lathe=1, rim=5)
     sheet, cuts = (piece(CASE, (0, 0), partial(draw, stars=stars)) for draw in (rete_sheet, rete_cuts))
+    tooth = piece(CASE, (0, 0), almury_sheet)
     label, marks = piece(CASE, (0, 0), label_sheet), piece(CASE, (0, 0), label_cuts)
     pin = latten(piece(CASE, PIN, pin_sheet, radians(-28)), NOTHING, level=0.72)
 
@@ -474,14 +502,9 @@ def fore_side(hour):
         with pen.layer(clip=Path.circle(*PIN, 1.004 * R)), pen.layer(shadow=(8, 11, 13, CAST)):
             rete = latten(piece(CASE, PIN, sheet, turn), piece(CASE, PIN, cuts, turn), level=0.60, rim=4, turn=turn)
             pen.image(rete, 0, 0, *CASE)
-        with pen.state():
-            pen.translate(*PIN)
-            pen.rotate(turn)
-            sun = on_rete(SUN_ASCENSION, SUN_DECLINATION)
-            pen.stroke("#4a1408")
-            pen.stroke_width(1.2)
-            pen.fill(GILT)
-            pen.path(shapes.star(12, inner_radius=0.5, waist=0.2, radius=25, x=sun[0], y=sun[1]))
+        with pen.layer(shadow=(3, 4, 5, CAST)):
+            almury = latten(piece(CASE, PIN, tooth, turn), NOTHING, level=0.78, rim=4, turn=turn)
+            pen.image(almury, 0, 0, *CASE)
         for entry, star in zip(SKY["stars"], stars):
             x, y = turned(star, turn)
             stud(pen, PIN[0] + x, PIN[1] + y, entry.get("tip", 5.5))
@@ -491,6 +514,7 @@ def fore_side(hour):
             pen.image(laid, 0, 0, *CASE)
         with pen.layer(shadow=(3, 4, 5, CAST)):
             pen.image(pin, 0, 0, *CASE)
+        sunshine(pen, *turned(on_rete(SUN_ASCENSION, SUN_DECLINATION), turn), turn)
 
     return canvas(still, classes="whole"), canvas(turning, classes="whole")
 
@@ -529,14 +553,7 @@ def back_side(height):
 
 # The leaf.
 
-VELLUM = """
-fn hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p) * fract(p) * (3.0 - 2.0 * fract(p));
-    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), f.x),
-               mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
-}
+VELLUM = NOISE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * frame.resolution / frame.pixel_ratio;
     let cloud = noise(p / 310.0) * 0.5 + noise(p / 97.0) * 0.3 + noise(p / 31.0) * 0.2;
@@ -551,13 +568,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(color, 1.0);
 }
 """
-VELVET = """
-fn hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
+VELVET = NOISE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = floor(uv * frame.resolution / frame.pixel_ratio);
     let pool = exp(-2.6 * pow(length((uv - vec2<f32>(0.44, 0.36)) * vec2<f32>(1.0, 1.2)), 1.6));
     let nap = hash(p) * 0.5 + hash(floor(p / vec2<f32>(1.0, 3.0))) * 0.5 - 0.5;
-    return vec4<f32>(mix(vec3<f32>(0.018, 0.021, 0.036), vec3<f32>(0.115, 0.145, 0.225), pool) * (1.0 + 0.28 * nap), 1.0);
+    let cloth = mix(vec3<f32>(0.018, 0.021, 0.036), vec3<f32>(0.115, 0.145, 0.225), pool);
+    return vec4<f32>(cloth * (1.0 + 0.28 * nap), 1.0);
 }
 """
 
@@ -602,12 +619,13 @@ def clock(hour):
 def ensample():
     """Chaucer's own words, and what he read reckoned again."""
     words, (hours, minutes) = WORDS["chaucer"], clock(CHAUCER)
-    *reading, gloss = [line["words"].format(declination=f"{SUN_DECLINATION * 180 / pi:+.2f}°",
-                                            hourAngle=f"{-CHAUCER * 180 / pi:.2f}° east",
-                                            time=f"{hours}:{minutes:02d}") for line in words["reading"]]
-    initial = span("T", initial_letter=3, color=BLUE, font_family=LOMBARDIC, font_style="normal")
-    return headed("chaucer", text([initial, words["quote"][2:-1]], font_style="italic"),
-                  (text(line) for line in reading), text(gloss, classes="red", font_style="italic"))
+    found = {"declination": f"{SUN_DECLINATION * 180 / pi:+.2f}°", "hourAngle": f"{-CHAUCER * 180 / pi:.2f}° east",
+             "time": f"{hours}:{minutes:02d}"}
+    first, rest = words["quote"][0], words["quote"][1:]
+    initial = span(first.upper(), initial_letter=3, color=BLUE, font_family=LOMBARDIC, font_style="normal")
+    return headed("chaucer", text([initial, rest], font_style="italic"),
+                  (text(line.format(**found)) for line in words["reading"]),
+                  text(words["gloss"], classes="red", font_style="italic"))
 
 
 def provenance():
@@ -623,7 +641,8 @@ def star_table(hour):
         height = computed(lambda: altitude(declination, hour() + SUN_ASCENSION - ascension))
         now = computed(lambda: "{}° {:02d}′".format(*degrees(height())) if height() >= 0 else "under the erthe")
         figures = f"{entry['ra']:.2f}°", f"{entry['dec']:+.2f}°".replace("-", "−"), f"{seen(declination) / R:.3f}"
-        return [text(entry["name"], font_family=LOMBARDIC, letter_spacing=1), text(entry["modern"], font_style="italic"),
+        return [text(entry["name"], font_family=LOMBARDIC, letter_spacing=1),
+                text(entry["modern"], font_style="italic"),
                 *(text(figure, classes="end") for figure in figures),
                 text(now, classes="end", color=computed(lambda: RED if height() >= 0 else "#7a654990"))]
 
@@ -637,25 +656,28 @@ def star_table(hour):
 @sketch(size=(2400, 1600), capture_at=2, tags=("Data/Astronomy", "Studies/Science"))
 def chaucer_astrolabe():
     time = use_time()
-    hour = computed(lambda: CHAUCER + tau * motion.tween(time() % (REST + DAY), 0, 1, DAY, delay=REST, easing="sine-in-out"))
+    beat = computed(lambda: time() % (REST + DAY))
+    hour = computed(lambda: CHAUCER + tau * motion.tween(beat(), 0, 1, DAY, delay=REST, easing="sine-in-out"))
     height = computed(lambda: altitude(SUN_DECLINATION, hour()))
 
     def pointed():
         hours, minutes = clock(hour())
         letter = SKY["letters"][floor((hour() / tau * 24 + 0.5) % 24) - 1]
-        return f"the label on {letter} · {hours % 12 or 12}:{minutes:02d} of the clokke, {'before' if hours < 12 else 'after'} noon"
+        half = "before" if hours < 12 else "after"
+        return f"the label on {letter} · {hours % 12 or 12}:{minutes:02d} of the clokke, {half} noon"
 
     def taken():
         if height() < 0:
             return "the sonne is under the erthe, and the rule lieth level"
         return "the altitude taken with the rule: {} degrees and {} minutes".format(*degrees(height()))
 
-    masthead = WORDS["masthead"]
+    masthead, front = WORDS["masthead"], WORDS["front"]
     return box(
         box(text(masthead["title"], classes="masthead"), text(masthead["subtitle"], classes="under red", font_size=24),
             classes="placed", left=60, top=38, gap=8),
         box(fore_side(hour), classes="placed case"),
-        text(WORDS["front"], classes="placed caption", top=1476),
+        box(classes="placed line", left=60, right=60, top=126),
+        text(computed(lambda: front["set" if beat() <= REST else "turned"]), classes="placed caption", top=1476),
         text(computed(pointed), classes="placed caption", top=1506, color=GILT, font_size=22),
         (box(classes="placed bound", left=left) for left in (1216, 1221, 2354, 2359)),
         row(headed("back", back_side(height), under=computed(taken), width=632),

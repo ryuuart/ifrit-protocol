@@ -3,10 +3,12 @@
     "title": "ASTROLABIVM · ANNO DOMINI M CCC XXVI",
     "subtitle": "compowned after the latitude of Oxenford · 51° 50′"
   },
-  "front": "the fore side · the rete over the plate of Oxenford, set as Chaucer set it on the 12th day of March 1391",
+  "front": {
+    "set": "the fore side · the rete over the plate of Oxenford, set as Chaucer set it on the 12th day of March 1391",
+    "turned": "the fore side · the rete turned on from where Chaucer set it on the 12th day of March 1391"
+  },
   "back": {
     "title": "THE BAK",
-    "subtitle": "the altitude taken with the rule: 25 degrees and 30 minutes",
     "umbraRecta": "VMBRA RECTA",
     "umbraVersa": "VMBRA VERSA"
   },
@@ -29,12 +31,12 @@
   "chaucer": {
     "title": "CHAVCER'S OWNE ENSAMPLE",
     "subtitle": "A Treatise on the Astrolabe, II.3",
-    "quote": "“the yeer of oure lord 1391, the 12 day of March … I took the altitude of my sonne, and fond that it was 25 degrees and 30 of minutes … fond the poynte of my label in the bordure, up-on a capital lettre that is cleped an X … and fond that it was 9 of the clokke of the day.”",
+    "quote": "the yeer of oure lord 1391, the 12 day of March … I took the altitude of my sonne, and fond that it was 25 degrees and 30 of minutes … fond the poynte of my label in the bordure, up-on a capital lettre that is cleped an X … and fond that it was 9 of the clokke of the day.",
     "reading": [
-      {"words": "sonne in 1° of Aries · declinacioun {declination}", "class": "figure"},
-      {"words": "set on the almicanteras of 25° 30′\nhour angle {hourAngle}", "class": "figure"},
-      {"words": "label on X, the 21st lettre · {time} of the clokke", "class": "figure"},
-      {"words": "Chaucer read 9 of the clokke: one hour-letter is all the reading a 132 mm instrument can give.", "class": "gloss"}
-    ]
+      "sonne in 1° of Aries · declinacioun {declination}",
+      "set on the almicanteras of 25° 30′\nhour angle {hourAngle}",
+      "label on X, the 21st lettre · {time} of the clokke"
+    ],
+    "gloss": "Chaucer read 9 of the clokke: one hour-letter is all the reading a 132 mm instrument can give."
   }
 }
