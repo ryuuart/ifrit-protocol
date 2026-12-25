@@ -585,16 +585,19 @@ what it shows only at times it puts in a `when`:
 ```python
 from sigil import sketch
 from sigil.elements import Element, box, text
-from sigil.signals import Readable, signal, when
+from sigil.signals import Readable, each, signal, when
 
-def fold(is_open: Readable[bool], *children: Element):
+def fold(is_open: Readable[bool], *children: Element | Readable):
     return box(when(is_open, lambda: box(*children)))
 
 @sketch(size=(320, 200))
 def notes():
-    is_open = signal(True)
-    return fold(is_open, text("First"), text("Second"))
+    is_open, names = signal(True), signal(["First", "Second"])
+    return fold(is_open, text("Notes"), each(names, lambda name: text(name)))
 ```
+
+A `Readable` is what `each`, `when` and `computed` answer, and what a signal is. To an
+editor a wrapper that takes `*children: Element` alone is given no list.
 
 The things in it are made once, by whoever calls it, and belong to that body. While
 it is shut they stand nowhere, what they follow is not worked out, and the functions

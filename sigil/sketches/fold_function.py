@@ -70,7 +70,7 @@ STYLESHEET = [
 ]
 
 
-def fold(title: str, count: Readable[int], is_open: Readable[bool], *children: Element) -> Element:
+def fold(title: str, count: Readable[int], is_open: Readable[bool], *children: Element | Readable) -> Element:
     """A heading over what is there while it is open."""
     height = computed(lambda: HEIGHT * max(count(), 1))
     return column(
@@ -111,8 +111,8 @@ def fold_function() -> Element:
         count = computed(lambda: len(names()))
         return fold(
             title, count, is_open,
-            box(each(computed(lambda: range(count())), slot)),
-            box(each(names, track, fallback=lambda: text("Nothing on this side", classes="nothing"))),
+            each(computed(lambda: range(count())), slot),
+            each(names, track, fallback=lambda: text("Nothing on this side", classes="nothing")),
         )
 
     return row(
