@@ -29,7 +29,8 @@ from sigil import _length as lengths
 from sigil import _native
 from sigil.draw import Graphics
 from sigil.geometry import coefficients
-from . import band, corner, ink
+from sigil.paths import around_corners
+from . import band, ink
 from . import outline as outlines
 
 __all__ = ["ALIGNMENTS", "LENGTHS", "NAMES", "READ", "Stroke", "declared", "dashes", "draw", "said", "strokes"]
@@ -265,7 +266,7 @@ class _Line:
                       if first < before + length and last > before]
             before += length
             if stroke.corners is not None:
-                within = _both(within, corner.stretches(contour, stroke.corners))
+                within = _both(within, around_corners(contour, stroke.corners))
             if within == [(0.0, length)]:
                 self._draw(contour, width, pattern, stroke.dashoffset)
                 continue

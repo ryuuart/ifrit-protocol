@@ -6025,6 +6025,31 @@ graphics.path(badge)
   the inner one is cut off. What it answers is straight lines, and it
   crosses itself where the path bends more tightly than it is moved
 
+**Corners.** `sigil.paths.corners(path)` answers where a path turns, and
+`sigil.paths.around_corners(path, reach)` the stretches of it within `reach` of a
+corner, each from one distance along it to another, in order and apart:
+
+```python
+from sigil import paths, shapes
+
+star = shapes.star(5, radius=60)
+for corner in paths.corners(star):
+    print(f"{corner.distance:.0f} units along, at {corner.point}, it turns by {corner.turn:.2f}")
+
+near = paths.around_corners(star, 12)
+share = sum(end - start for start, end in near) / star.length()
+```
+
+A `Corner` has its `point`, its `distance` along the path, its `turn` in
+radians, to the right above 0, and the angle the path heads at `before` it and
+`after`. A corner that is rounded is one, a curve between two straight lines: its
+`length` is that of the curve and its place the middle of that, and at a point the
+`length` is 0. A path has a corner where it turns by more than 30 degrees at a
+point, or by more than the `threshold_angle` of the call says, `"10deg"`, so the
+sides a circle is flattened to have none. `around_corners` is what an element's
+`stroke_corners` draws; a stretch round the start of a closed path is two, at
+either end of it.
+
 **Weaving.** `sigil.paths.weave(graphics, strands, stroke)` draws paths
 that pass over and under one another where they cross, or where one crosses
 itself:
