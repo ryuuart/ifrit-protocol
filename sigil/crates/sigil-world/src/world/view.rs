@@ -40,9 +40,11 @@ impl World {
     /// Says whether a light casts soft shadows, which the shader of every
     /// surface has a part for that costs one without them something as well.
     ///
-    /// workaround: the renderer tells the pipelines of a view apart by what it
-    /// knows of a view and has no room for more. How shadows are filtered is
-    /// one of those, and of its ways the one that goes by the frames before is
+    /// workaround: the renderer tells the pipelines of a view apart by its
+    /// `MeshPipelineKey`, which has no name for anything of a caller's. The key
+    /// a material adds is the material's, and every one would be written anew
+    /// when a scene's first soft shadow comes. How shadows are filtered is in
+    /// the view's, and of its ways the one that goes by the frames before is
     /// of no use here, so it stands for that part (`finish.rs`).
     pub(super) fn soften(&mut self, soft: bool) {
         let filter = if soft { ShadowFilteringMethod::Temporal } else { ShadowFilteringMethod::Gaussian };

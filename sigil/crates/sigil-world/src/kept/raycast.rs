@@ -1,11 +1,20 @@
 //! Which bodies of a scene a ray meets.
 //!
-//! The renderer's own picking goes over what a world last rendered, by meshes
-//! that world keeps a copy of, where these are the device's alone, and brings
-//! the ray into the space of each body, which one that is flattened has none
-//! of. So a ray is brought here into that space too, or the triangles that are
-//! drawn of a flattened body out into the scene, and tried on each of them, in
-//! numbers of twice the length, by which it misses nothing between two.
+//! Bevy has `ray_mesh_intersection` for this, in `bevy_picking`, a function of
+//! a ray and of lists of points that asks for no world and no frame. It does
+//! not serve. It tries a triangle in numbers of seven digits and allows
+//! nothing past its sides, so a ray that goes where two triangles meet is
+//! often met by neither, and one with sides of a few thousandths is met by none
+//! (`determinant < f32::EPSILON`, in the units of the body). It brings the ray
+//! into the space of the body, which one that is flattened has none of, and
+//! tells there which side is the front, which is the other one where the body
+//! is mirrored. And it carries the way a surface faces as it carries a point,
+//! so that the side of a stretched ball leans wrongly.
+//!
+//! Here a ray is brought into the space of a body too, or the triangles that
+//! are drawn of a flattened one out into the scene, and tried on each of them
+//! in numbers of twice the length and a hair past its sides, by which it
+//! misses nothing between two.
 
 use bevy::math::{DAffine3, DMat3, DVec3};
 use bevy::transform::components::GlobalTransform;

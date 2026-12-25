@@ -33,7 +33,9 @@ import bevy_pbr::render::mesh_view_bindings::view;
 // front, and the renderer turns it round only where the mesh says nothing of
 // which way its texture runs. Where it does, the renderer turns what a normal
 // map says, and nothing else: with no such map the back is lit as the front
-// is, and a clear coat is whichever there is.
+// is, and a clear coat is whichever there is. A mesh says it only for a surface
+// with a normal map or a drawn out shine, and every other is the renderer's to
+// turn.
 @if(VERTEX_TANGENTS || STANDARD_MATERIAL_NORMAL_MAP)
 fn turned_round(given: PbrInput, is_front: bool) -> PbrInput {
     var surface = given;

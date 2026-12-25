@@ -334,10 +334,12 @@ renders, so of several worlds on a device the one at fault is refused.
   light, which says how far off what stands in the way is, and then how much of
   the light a body that far off covers: a quarter as many looks as `samples`,
   and then `samples`. Bevy has soft shadows, for all but a
-  rectangle. How wide they are follows from the texels of a map and not from
-  the size of the light, and they are eight samples turned about at each pixel
-  for the frames before to smooth, which one frame drawn once has none of. A
-  light with no size keeps Bevy's own shadow untouched.
+  rectangle. None is as wide as the light's size asks for: a lamp's
+  (`sample_shadow_cubemap_pcss`) is a small constant share of that, a spot's
+  (`sample_shadow_map_pcss`) is counted in texels of its map, and a sun's goes by
+  how far off the far side of its map is. And they are eight samples turned
+  about at each pixel for the frames before to smooth, which one frame drawn
+  once has none of. A light with no size keeps Bevy's own shadow untouched.
 - What is within the ball of a lamp or a spot is left out of its shadow map by
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
   each map, which is flat, and would leave out what stands beside the ball too.
@@ -447,9 +449,9 @@ device when the world next renders: its largest level from the bytes or
 the texture it was given, each smaller one from the level above by a
 pass. Levels of colour are averaged in linear light and weighted by
 coverage, so a see-through edge keeps its colour; levels of numbers are
-plain means. Bevy's own pass for making the levels needs storage
-textures, which an sRGB texture cannot be, so the passes are this
-crate's.
+plain means. Bevy's own passes for making the levels (`MipGenerationJobs`)
+take no sRGB format and one layer of a texture, and weigh nothing by its
+coverage, so the passes are this crate's.
 
 A name given pixels of the size and kind it has keeps its texture, and
 is filled in place. `World::retain_textures` forgets those a caller does not
@@ -659,8 +661,9 @@ is named with it goes, and the test should pass without it.
   clear coat. `turned_round` in `world/finish.wesl` turns the rest; the test is
   `the_back_of_a_double_sided_surface_is_lit_as_its_front_is` in
   `tests/surfaces.rs`.
-- The filter of a panorama gathers what a matte surface scatters from
-  directions taken at random, which blotches a body. The pass in
+- The filter of a panorama (`environment_filter.wesl`) gathers what a matte
+  surface scatters from 1024 directions taken by chance for each texel, at the
+  sharpest level, which blotches a body. The pass in
   `exchange/scatter.rs` stands in for it; the test is
   `a_matte_body_is_lit_evenly_by_all_that_it_faces` in
   `tests/surroundings.rs`.
@@ -674,17 +677,17 @@ is named with it goes, and the test should pass without it.
   them each frame; the test is
   `the_device_holds_no_more_after_hundreds_of_lights_that_came_and_went` in
   `tests/memory.rs`.
-- The soft shadows of `shadow_sampling.wesl` are as wide as constants of its own
-  have them, counted in a map's texels, and are too few samples to be drawn
-  once; a rectangle of light has no shadow map at all. `world/soft.wesl` stands
-  in for both, told how many samples a light has through its
+- The soft shadows of `shadow_sampling.wesl` are not as wide as the light is
+  large, by constants of its own for a lamp and a spot, and are too few samples
+  to be drawn once; a rectangle of light has no shadow map at all.
+  `world/soft.wesl` stands in for both, told how many samples a light has through its
   `shadow_depth_bias` (`shadows::nudge`), the one number of a light's shadows
   that is free. With a width in the scene's units, a sample count and a map for
   a rectangle in the renderer, it goes; the tests are those in
   `tests/soft_shadows.rs`. Whether a scene has soft shadows at all is told to
-  the shader by the view's `ShadowFilteringMethod` (`World::soften`), since the
-  renderer has no room for a caller's own word in what tells its pipelines
-  apart.
+  the shader by the view's `ShadowFilteringMethod` (`World::soften`), since
+  `MeshPipelineKey`, by which the renderer tells the pipelines of a view apart,
+  has no name for anything of a caller's.
 - Each map of a sun begins at the part of the view it is for, and lays the
   bodies before that flat on its near side, so how far off they are is lost.
   `raise` in `world/shadows.rs` takes the maps of a sun with a size up to the

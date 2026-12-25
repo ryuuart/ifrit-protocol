@@ -80,9 +80,11 @@ impl KeptScene {
     /// The space of what holds a thing, or the thing's own where it is given
     /// itself, in the scene's.
     ///
-    /// The renderer works out where a body is by the same steps, but only once
-    /// a frame is under way, and hands on the scale and the lean of a group. A
-    /// light and a camera take neither, so where they are is told by this.
+    /// The renderer works out where a body is by the same steps, and its
+    /// `TransformHelper` tells that at any time, but of the entities of a world,
+    /// and a kept scene has things and no world. A light and a camera take
+    /// neither the scale nor the lean of a group, which the renderer would hand
+    /// on, so where they are is told by this.
     pub(crate) fn space(&self, parent: Option<NodeId>) -> GlobalTransform {
         let Some(parent) = parent else { return GlobalTransform::IDENTITY };
         let inwards = self.outwards(parent).map(|node| self.nodes[node].placing.transform());

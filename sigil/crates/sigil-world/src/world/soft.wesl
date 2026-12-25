@@ -2,13 +2,20 @@
 //! it shades, and wider the further it falls.
 //!
 //! The renderer has soft shadows of its own, for a lamp, a spot and a sun,
-//! and none for a rectangle of light. Theirs did not serve. How wide they
-//! are follows from the texels of a map and not from the size of the light
-//! in the scene's units, so that a lamp as large as a head has a shadow as
-//! sharp as a point's; and eight samples, turned about from pixel to pixel,
-//! are to be smoothed by the frames before, which leaves grain in a frame
-//! that is drawn once. Its shadow maps are what is read here, and through its
-//! own bindings.
+//! and none for a rectangle of light. They are not as wide as the light is
+//! large. `sample_shadow_cubemap_pcss` makes a lamp's `POINT_SHADOW_SCALE`
+//! times `POINT_SHADOW_TEMPORAL_OFFSET_SCALE` times the lamp's distance of what
+//! its size asks for, which is a small part of it at any distance in a room.
+//! `sample_shadow_map_pcss` counts a spot's in texels of a map with a fixed
+//! number of them to a unit, and divides a sun's by how far what is shaded is
+//! from the far side of its map, where the light is infinitely far off. All of
+//! them are eight samples, turned about from pixel to pixel for the frames
+//! before to smooth, which leaves grain in a frame that is drawn once. The
+//! functions under those two, which look for what is in the way and filter,
+//! are told by whoever calls them how wide to look. They hold all eight places
+//! against the one depth of the point that is shaded, where this holds each
+//! against the plane of its surface. The renderer's shadow maps are what is
+//! read here, and through its own bindings.
 //!
 //! A map says how far off the nearest body is, seen from the middle of the
 //! light. What is seen from a point toward every part of the light is worked

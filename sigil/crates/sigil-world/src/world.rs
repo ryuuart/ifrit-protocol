@@ -537,6 +537,11 @@ impl World {
     }
 
     /// The target's pixels, copied off the device.
+    ///
+    /// The renderer's own `Readback` reads an image that is an asset of its
+    /// own, and the target is a texture of the device that it was shown a view
+    /// of. A frame gathered from a finer one is written once the renderer is
+    /// done, so within its frame there would be nothing to read yet.
     fn read(&self) -> Result<Vec<u8>> {
         // Rows in a copy are padded to the device's row alignment.
         let row = self.width as usize * 4;

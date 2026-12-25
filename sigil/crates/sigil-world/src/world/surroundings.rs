@@ -313,8 +313,8 @@ struct Panorama {
     texture: Option<wgpu::Texture>,
     /// What a matte surface scatters of the cube.
     ///
-    /// workaround: the renderer works this out from a few directions it takes
-    /// by chance, the same few for ways that lie close together, and a matte
+    /// workaround: the renderer works this out from directions it takes by
+    /// chance, others for each way a surface can face, and a matte
     /// body lit by it is blotched. This weighs everything there is.
     scattered: Option<Handle<Image>>,
     scattered_texture: Option<wgpu::Texture>,
