@@ -25,6 +25,7 @@ which shows nothing here.
 
 from __future__ import annotations
 
+import gc
 import inspect
 import math
 import re
@@ -360,8 +361,14 @@ class Mounted(Generic[Found]):
             raise problem
 
     def _end(self) -> None:
+        """Ends what was mounted, and lets go of what it held, such as an open video."""
         session, self._live = self._session(), None
-        session.finish()
+        try:
+            session.finish()
+        finally:
+            # Its elements and its context are in cycles, and the collector seldom comes by itself.
+            del session
+            gc.collect()
 
 
 @overload
@@ -406,14 +413,14 @@ def mount(component: Callable[[], Any] | type | Sketch, /, *, size: tuple[float,
 
     As the block begins, the body has run and the first picture is drawn, at
     0 seconds. As it ends the component does: its cleanups run, also where the
-    block raised, and nothing it followed is followed any longer. An error in
+    block raised, nothing it followed is followed any longer, and what it
+    held, such as an open video, is let go. An error in
     a cleanup is raised there, or noted on the one that the block raised.
     """
     sketch = _sketch(component, {"size": size, "fps": fps, "pixel_ratio": pixel_ratio})
     with warnings.catch_warnings():
         given = _noting()
-        live = _Watched(sketch, target)
-        page = Mounted(live, given)
+        page = Mounted(_Watched(sketch, target), given)
         try:
             page._step(0.0)
             yield page

@@ -5762,7 +5762,7 @@ as it is. `size=`, `fps=` and `pixel_ratio=` stand in place of the sketch's own.
 | `page.advance()` | one whole frame, `1 / fps` seconds on: the steps, the frame functions, rows that come and go, and a picture where it would show anything new |
 | `page.advance(10)`, `page.advance(seconds=2)` | as many whole frames one after another; seconds that come to no whole number of frames end in a shorter one |
 | `page.pointer(x, y)`, `page.key("a")` | nothing yet: the next frame has it |
-| as the block ends, also where it raised | the cleanups, once; nothing is followed any longer, and the page answers nothing more |
+| as the block ends, also where it raised | the cleanups, once; nothing is followed any longer, what the component held, such as an open video, is let go, and the page answers nothing more |
 
 **`page.find("0 beats")` answers the thing itself**, the one the body made. A test
 assigns to it and asks where it is as the component does: its `shape`, `place`,
