@@ -110,7 +110,7 @@ def kit_pieces():
     figures, measured = zip(*(specimen(index + 1, *star) for index, star in enumerate(STARS)))
     return kit.stage(
         kit.columns(
-            kit.section("One star, three corners", kit.comparison(figures), code="kit.comparison(kit.figure(kit.well(drawn), …), …)",
+            kit.section("One star, three corners", kit.comparison(figures), code="kit.comparison(kit.figure(…), …)",
                         note="Its points lie on the red circle, of radius 1."),
             kit.section("One level", kit.numeral(reading, caption="of the way, there and back in six seconds"), kit.chart(
                             lately, at=0, x=(-6, 0), y=(0, 1), x_ticks=(), y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=52),
