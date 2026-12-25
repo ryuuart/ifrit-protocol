@@ -604,6 +604,50 @@ def test_the_rows_of_a_list_that_comes_and_goes_are_followed_by_the_pieces_that_
                 assert page.image().to_png() == fresh.image().to_png()
 
 
+# Each piece that follows a list of rows, made of a signal of words with a row for each.
+LISTS = {
+    "table": lambda names: kit.table(computed(lambda: names() and [(name, 1) for name in names()])),
+    "legend": lambda names: kit.legend(computed(lambda: names() and [("red", name) for name in names()])),
+    "console": lambda names: kit.console(computed(lambda: names() and [(name, "cue") for name in names()]))}
+
+
+@pytest.mark.parametrize("made", LISTS.values(), ids=LISTS)
+def test_of_two_equal_rows_the_one_that_is_taken_out_is_the_one_that_leaves(made):
+    names = signal(["tick", "door", "tick", "last"])
+    fading = rule(".cell, .entry, .cue", transition="opacity 1s linear", ending_style={"opacity": 0})
+
+    def tops(things):
+        return sorted({round(thing.bounds.y) for thing in things})
+
+    with mount(lambda: box(made(names), stylesheet=[kit.STYLESHEET, fading])) as page:
+        rows = page.find_all(selector=".cell, .entry, .cue")
+        first = tops(rows)[0]
+        names.set(["door", "tick", "last"])
+        page.advance(seconds=0.5)
+        assert len(tops(rows)) == 4 and tops(page.leaving()) == [first]
+
+
+@pytest.mark.parametrize("made", LISTS.values(), ids=LISTS)
+def test_a_piece_whose_list_has_not_come_yet_has_no_rows(made):
+    names = signal(None)
+    with mount(lambda: box(made(names), stylesheet=kit.STYLESHEET)) as page:
+        assert page.words() == ""
+        names.set(["door"])
+        page.advance()
+        assert "door" in page.words()
+        names.set(None)
+        page.advance()
+        assert page.words() == ""
+
+
+@pytest.mark.parametrize("made", [kit.table, kit.legend, kit.console])
+def test_a_row_that_cannot_be_told_from_others_is_refused_by_name_with_what_to_list(made):
+    rows = signal([("door", ["open"])])
+    with pytest.raises(TypeError, match=r"\('door', \['open'\]\) cannot be hashed, so no row is known by it: list what names each"):
+        with mount(lambda: box(made(rows), stylesheet=kit.STYLESHEET)):
+            pass
+
+
 def test_a_dials_ticks_are_in_the_colour_of_the_words_round_it_the_sixth_of_them_longer():
     def tick(tree, angle, inward):
         (round_, ), shown = every(tree.root, "round"), _native.render_cpu(tree.paint(), 200, 200, 1.0, None, True)

@@ -11,7 +11,7 @@ of ``.marked``, and one of a further column of words ``.measured.left``. A
 
 from __future__ import annotations
 
-from collections.abc import Collection, Hashable, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from functools import lru_cache
 from typing import Any, Unpack
 
@@ -23,7 +23,7 @@ from sigil.text import layout
 from .look import SANS
 from .pieces import followed, line, piece
 
-__all__ = ["numeral", "numbered", "signed", "table", "tag"]
+__all__ = ["listed", "numeral", "signed", "table", "tag"]
 
 # What of a numeral's keywords is said of its figure and not of the box round it and its lines.
 _OF_TYPE = ("color", "font_family", "font_size", "font_stretch", "font_style", "font_variation_settings", "font_weight",
@@ -85,7 +85,7 @@ def _bearing(words: str, side: int, family: Any, weight: Any) -> str:
     return f"{-(made.width - left - wide if side else left) / 100:.4f}em"
 
 
-def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]]], *, heads: Sequence[Words] | None = None,
+def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]] | None], *, heads: Sequence[Words] | None = None,
           marked: int | Readable[int | None] | None = None, left: Collection[int] = (), min_rows: int = 0,
           **declared: Unpack[PieceKeywords]) -> Element:
     """Rows under hairlines, what each is about at the left and what was measured of it in columns ranged right.
@@ -100,14 +100,16 @@ def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]]], *, 
         kit.table([(kit.tag(1, "Halo"), "under it", 0.14)], heads=("", "where", "share"), left=(1,))
 
     ``rows`` may be a signal or a computed of the rows, for a table that
-    gains and loses them. A row of it is made when it first appears, so what
-    changes in a row that stays is a signal in its cell. ``min_rows`` is how
-    many rows stand from the start: those there is nothing for yet are
-    hairlines and room, so that a table that fills keeps its height.
+    gains and loses them as :func:`sigil.signals.each` does its items:
+    ``None`` is no rows, and each is known by what is in it. A row of it is
+    made when it first appears, so what changes in a row that stays is a
+    signal in its cell. ``min_rows`` is how many rows stand from the start:
+    those there is nothing for yet are hairlines and room, so that a table
+    that fills keeps its height.
     """
     if isinstance(rows, Readable):
         return _following(rows, heads, marked, left, min_rows, declared)
-    rows = [tuple(cells) for cells in rows]
+    rows = [tuple(cells) for cells in listed(rows)]
     if marked is not None and not isinstance(marked, Readable) and marked not in range(len(rows)):
         raise ValueError(f"'marked' is the place of one of the table's {len(rows)} rows, counted from 0, not {marked!r}")
     return piece("table", (
@@ -130,27 +132,20 @@ def tag(index: Words, *name: Any, **declared: Unpack[PieceKeywords]) -> Element:
 def _following(rows: Readable, heads: Sequence[Any] | None, marked: Any, left: Collection[int], min_rows: int,
                declared: Any) -> Element:
     """A table whose rows come and go."""
-    listed = computed(lambda: numbered(_even([tuple(cells) for cells in rows()], heads)))
-    places = computed(lambda: {row: place for place, row in enumerate(listed())})
+    given = computed(lambda: _even([tuple(cells) for cells in listed(rows())], heads))
 
-    def shown(row: tuple[tuple, int]) -> list[Element]:
-        return _cells(row[0], followed(lambda marked, places: marked is not None and places.get(row) == marked, marked, places),
-                      left)
+    def shown(cells: tuple, place: Readable[int]) -> list[Element]:
+        return _cells(cells, marked is not None and followed(lambda marked, place: marked == place, marked, place), left)
 
-    unfilled = computed(lambda: _unfilled(len(listed()), min_rows, rows(), heads)) if min_rows else None
-    return piece("table", (_heads(heads, left), each(listed, shown), unfilled), {
-        "grid_template_columns": _tracks(None, heads) if heads is not None else computed(lambda: _tracks(rows(), None)),
+    unfilled = computed(lambda: _unfilled(len(given()), min_rows, given(), heads)) if min_rows else None
+    return piece("table", (_heads(heads, left), each(given, shown), unfilled), {
+        "grid_template_columns": _tracks(None, heads) if heads is not None else computed(lambda: _tracks(given(), None)),
         **declared})
 
 
-def numbered(items: Iterable[Hashable]) -> list[tuple[Any, int]]:
-    """Items that may be equal, each with how many like it came before, so that no two are."""
-    met: dict[Any, int] = {}
-    listed = []
-    for item in items:
-        met[item] = met.get(item, -1) + 1
-        listed.append((item, met[item]))
-    return listed
+def listed(items: Iterable[Any] | None) -> list[Any]:
+    """What a piece is given to list, as a list, with nothing in it where that is ``None``."""
+    return [] if items is None else [*items]
 
 
 def signed(words: Any) -> Any:

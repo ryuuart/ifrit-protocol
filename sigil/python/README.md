@@ -4657,6 +4657,9 @@ either end is read as that end:
   `sigil.kit.console(rows, visible=)` the last rows of a list, each text or
   `(text, level)`: the stylesheet sets `warn` and `fail` in the accent, and
   `levels=` colours any other. Either may be given a signal of its list.
+  A signal of rows here and in a table is followed as `each` follows its items:
+  `None` is no rows, two equal rows are two, and a row that cannot be hashed, as one
+  that holds a list, is refused.
 - `sigil.kit.ticker(*content, scrolled=, gap=)` is a row that runs past a
   window with no seam. `scrolled` is how many units it has run to the
   left, and the loop is as long as the row is laid out.

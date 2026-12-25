@@ -25,7 +25,7 @@ from sigil.elements import Element, box, row, rule, text
 from sigil.elements.keywords import PieceKeywords, Words
 from sigil.signals import Readable, computed, each
 from sigil._angle import read as read_angle
-from .numbers import numbered, signed
+from .numbers import listed, signed
 from .pieces import followed, line, piece, present
 
 __all__ = ["console", "gauge", "legend", "meter", "output", "scrollbar", "timeline"]
@@ -140,7 +140,7 @@ def timeline(marks: Iterable[float | tuple[float, str]], *, at: float | Readable
     ), declared)
 
 
-def legend(entries: Iterable[tuple] | Readable[Iterable[tuple]], **declared: Unpack[PieceKeywords]) -> Element:
+def legend(entries: Iterable[tuple] | Readable[Iterable[tuple] | None], **declared: Unpack[PieceKeywords]) -> Element:
     """What each colour stands for: a list of ``(colour, name)`` or ``(colour, name, note)``.
 
     In the place of a colour an entry may give whatever a box is filled
@@ -153,10 +153,10 @@ def legend(entries: Iterable[tuple] | Readable[Iterable[tuple]], **declared: Unp
         return row(color if isinstance(color, Element) else box(classes="swatch", background=color),
                    *(text(words, classes=name) for name, words in zip(("label", "caption"), said)), classes="entry")
 
-    return piece("legend", (_each(entries, entry),), declared)
+    return piece("legend", (_each(followed(listed, entries), entry),), declared)
 
 
-def console(rows: Iterable[Words | tuple[Words, Any]] | Readable[Iterable[Any]], *, visible: int | None = None,
+def console(rows: Iterable[Words | tuple[Words, Any]] | Readable[Iterable[Any] | None], *, visible: int | None = None,
             levels: Mapping[str, Any] | None = None, **declared: Unpack[PieceKeywords]) -> Element:
     """Lines in one voice, the last ``visible`` of those given, each in the colour of its level.
 
@@ -168,8 +168,8 @@ def console(rows: Iterable[Words | tuple[Words, Any]] | Readable[Iterable[Any]],
     if visible is not None and visible < 0:
         raise ValueError(f"'visible' is a number of rows, not {visible!r}")
 
-    def last(rows: Iterable[Any]) -> list[Any]:
-        rows = list(rows)
+    def last(rows: Iterable[Any] | None) -> list[Any]:
+        rows = listed(rows)
         return rows if visible is None else rows[max(0, len(rows) - visible):]
 
     if levels:
@@ -180,11 +180,9 @@ def console(rows: Iterable[Words | tuple[Words, Any]] | Readable[Iterable[Any]],
         given[0], classes=given[1] or None) if isinstance(given, tuple) else text(given)),), declared)
 
 
-def _each(items: Any, made: Callable[[Any], Element]) -> Any:
+def _each(items: list[Any] | Readable[list[Any]], made: Callable[[Any], Element]) -> Any:
     """An element for each item there is, or for each there is at the time where they come and go."""
-    if not isinstance(items, Readable):
-        return [made(item) for item in items]
-    return each(computed(lambda: numbered(items())), lambda item: made(item[0]))
+    return each(items, made) if isinstance(items, Readable) else [made(item) for item in items]
 
 
 def _reading(name: Any, value: Any) -> Element:
