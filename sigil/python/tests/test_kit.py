@@ -211,7 +211,7 @@ def test_a_part_that_fails_first_in_a_stage_gives_way_to_its_fallback_and_the_st
         [warned] = mounted.warnings
         assert "ZeroDivisionError" in str(warned.message)
         level.set(2)
-        mounted.click("again")
+        mounted.click(mounted.find("again"))
         mounted.advance()
         assert shown(mounted) == ("Title 0 a second the rest", 1)
 
