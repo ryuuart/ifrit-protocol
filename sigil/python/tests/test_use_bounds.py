@@ -306,6 +306,19 @@ def test_a_thing_in_a_tree_that_an_image_shows_is_told_of_as_its_bounds_are_in_e
     assert [width for _, width in there] == [40] * 6 + [50, 50, 0, 0]
 
 
+def test_what_divides_by_it_says_what_it_is_before_the_first_layout():
+    """What follows is worked out with zeros once, though the thing is there from the start."""
+    worked_out = []
+
+    def body():
+        card = box(width=50, height=20)
+        at = use_bounds(card)
+        return box(card, box(width=30, height=5, scale=computed(lambda: worked_out.append(at().width) or 100 / (at().width or 100))))
+
+    with mounted(body) as page:
+        assert worked_out == [0, 50] and page.children()[0].children[1].bounds.width == pytest.approx(60)
+
+
 # -- whose it is -------------------------------------------------------------------------------
 
 

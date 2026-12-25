@@ -149,3 +149,15 @@ def test_the_ring_the_guide_puts_beside_a_card_has_its_colour_and_a_phrase_of_tw
             lines.add(len(spots))
             assert all(share(picture, spot, (0xFF, 0xE0, 0x8A)) > 0.5 for spot in spots)
         assert lines == {1, 2}
+
+
+def test_the_wire_the_guide_draws_between_two_things_is_not_there_while_one_of_them_is_not():
+    from sigil.testing import mount
+
+    with mount(sketch_of_the_guide("joined"), pixel_ratio=1, target="cpu") as page:
+        for seconds, wired in ((0.5, True), (3, False), (1, True)):
+            page.advance(seconds=seconds)
+            data = page.image().rgba8()
+            # The pixels of about the colour of the wire.
+            lit = [at for at in range(0, len(data), 4) if data[at] > data[at + 2] + 20]
+            assert len(lit) > 100 if wired else not lit

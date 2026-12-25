@@ -154,9 +154,10 @@ def use_bounds(thing: Element, /) -> Readable[Rectangle]:
         at, to = use_bounds(card), use_bounds(other)
 
         def wire(pen: Graphics):
-            pen.no_fill()
-            pen.stroke("#8bd0bd")
-            pen.path(route.wire(at(), to(), gap=4))
+            if at().width and to().width:
+                pen.no_fill()
+                pen.stroke("#8bd0bd")
+                pen.path(route.wire(at(), to(), gap=4))
 
         size = text(computed(lambda: f"{at().width:.0f} wide"))
 
@@ -167,6 +168,9 @@ def use_bounds(thing: Element, /) -> Readable[Rectangle]:
     follows it stands there as that had it: ask the thing itself,
     ``card.bounds``, for where it is by then. While the thing is not there it is a rectangle
     of zeros, and so it is for good once the component that asked has ended.
+    What follows it is worked out with zeros before the first layout too, so
+    a drawing asks ``if at().width:`` first, and what divides says what it is
+    until then, as ``100 / (at().width or 100)`` does.
 
     Two that go on moving each other never come to rest. They are shown as
     they are after 100 rounds, or one more than there are of these values

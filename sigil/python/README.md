@@ -361,7 +361,7 @@ a signal goes:
 ```python
 from sigil import Graphics, route, sketch, use_bounds, use_time
 from sigil.elements import box, canvas, text
-from sigil.signals import computed
+from sigil.signals import computed, when
 
 @sketch(size=(640, 360))
 def joined():
@@ -371,12 +371,13 @@ def joined():
     at, to = use_bounds(card), use_bounds(other)
 
     def wire(pen: Graphics):
-        pen.no_fill()
-        pen.stroke("#efb87e")
-        pen.path(route.wire(at(), to(), gap=4))
+        if at().width and to().width:       # both are there
+            pen.no_fill()
+            pen.stroke("#efb87e")
+            pen.path(route.wire(at(), to(), gap=4))
 
     size = text(computed(lambda: f"{at().width:.0f} wide"))
-    return box(card, other, size, canvas(wire, position="absolute", inset=0),
+    return box(card, when(computed(lambda: time() % 4 < 3), lambda: other), size, canvas(wire, position="absolute", inset=0),
                background="#101820", color="#e6edf3", padding=20)
 ```
 
@@ -394,10 +395,13 @@ def joined():
 - Functions under `@use_frame` run in the order they were written, so one that asks
   a thing before the function that moves it is a picture behind. What only follows
   needs no function, and `use_bounds` has no such order.
-- **While the thing is not there it is a rectangle of zeros,** before it first is and
-  after it has gone alike. While it is on its way out it is where that is seen.
-- **A thing in a `Tree` that the body made** and shows by `image(tree)` is told of as
-  well, as its `bounds` are: counted from the corner of that tree, and not of the page.
+- **While the thing is not there it is a rectangle of zeros:** after it has gone,
+  while a condition leaves it out, and before the first layout. So what follows even
+  a thing that is always there is worked out once with zeros, and again before the
+  first picture. A drawing asks `if at().width:` first, for a wire to a rectangle of
+  zeros runs to the corner of the page, and what divides says what it is until then,
+  `computed(lambda: 100 / (at().width or 100))`, for a division by zero stops the
+  sketch as it starts. While a thing is on its way out it is where that is seen.
 - **The component of a row may hand on what it asked,** to a drawing outside the
   list that joins them all, by `joined.append(use_bounds(card))` to a list that the
   body made. It goes on while the row is on its way out, and is zeros for good once
