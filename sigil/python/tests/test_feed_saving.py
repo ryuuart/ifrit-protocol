@@ -245,6 +245,33 @@ def test_an_edit_of_what_hears_leaves_the_feed_as_it_is_and_is_heard_by_from_the
     assert page.log == ["started", 10] and page.live.session is session
 
 
+@pytest.mark.parametrize("edit", [
+    ("total.set(total() + 1)", "total.set(total() + 1)\n        note('more')"), ("def ticks", "# what ticks\ndef ticks"),
+], ids=["a line of what hears", "a comment above"])
+def test_an_edit_that_moves_where_a_feed_is_opened_and_then_one_of_the_body_start_its_source_once_and_lose_nothing(played, edit):
+    page = played(HEARS.replace("Feed(ticks, on_message=lambda message: note(message.data))", """
+        total = signal(0)
+
+        def heard(message):
+            total.set(total() + 1)
+            note((message.data, total()))
+
+        Feed(ticks, on_message=heard)""")).step()
+    arrive, = ARRIVES
+    arrive("a")
+    page.step()
+    for number, width in enumerate((5, 6)):
+        page.save(edit if number == 0 else ("SPEED = 1", "SPEED = 1\n# more"))
+        arrive("b")
+        page.save((f"width={width}", f"width={width + 1}"))
+        arrive("c")
+        page.step(2)
+        arrive("d")
+        page.step()
+    heard = [each for each in page.log if each != "more"]
+    assert heard == ["started", *zip("abcdbcd", range(1, 8))] and ARRIVES == [arrive] and page.reports == []
+
+
 def test_the_feed_of_each_row_goes_on_with_the_line_of_the_row_of_its_key(played):
     page = played("""
         from test_feed_saving import ARRIVES

@@ -373,6 +373,10 @@ class _Taking:
             for rows in owner.lists:
                 undo.append(partial(setattr, rows, "site", rows.site))
                 rows.site = led(rows.site)
+        # Which feed of the next version goes on as which is told by them too.
+        for feed in owners[0].work.feeds:
+            undo.append(partial(setattr, feed, "calls", feed.calls))
+            feed.calls = led(feed.calls)
 
 
 def _defined(top: Scope, name: str) -> Scope | None:
