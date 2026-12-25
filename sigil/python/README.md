@@ -5766,7 +5766,11 @@ as it is. `size=`, `fps=` and `pixel_ratio=` stand in place of the sketch's own.
 
 **`page.find("0 beats")` answers the thing itself**, the one the body made. A test
 assigns to it and asks where it is as the component does: its `shape`, `place`,
-`intersects`, `elements_from_point`.
+`intersects`, `elements_from_point`. In a sketch that is a class the elements are
+values, which `draw` makes anew for every frame, so there is no thing to assign to:
+what is found is the `Placed` of the element, which says where it stands, by its
+`bounds` as `(x, y, width, height)` and its `place`, and an editor offers no more.
+To change what is seen there, change what the class reads.
 
 - **By the words it shows**: all that a text shows, a line break and a run of
   spaces counted as one space, or a pattern found somewhere in it,

@@ -31,9 +31,9 @@ import re
 import sys
 import warnings
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
-from typing import Any, overload
+from typing import TYPE_CHECKING, Any, Generic, overload
 from warnings import WarningMessage
 
 from . import _bound
@@ -51,6 +51,16 @@ from .sketch import Settings, Sketch, _asks, _parameters, as_sketch, declared
 from .world.objects import Group
 from .world.stage import Stage
 from .world.thing import SceneThing
+
+if TYPE_CHECKING:
+    from typing_extensions import TypeVar
+
+    # What find() answers for words: the element of a sketch that is a function, and of a class where one stands.
+    Found = TypeVar("Found", default=Element)
+else:
+    from typing import TypeVar
+
+    Found = TypeVar("Found")
 
 __all__ = ["Mounted", "mount"]
 
@@ -75,8 +85,11 @@ class _Watched(Live):
         self.problem = sys.exception()
 
 
-class Mounted:
+class Mounted(Generic[Found]):
     """A component that is mounted, for as long as the block of :func:`mount` lasts.
+
+    To an editor it is a ``Mounted[Element]`` where that is a function, and
+    a ``Mounted[Placed]`` where it is a class, by what :meth:`find` answers.
 
     An error of the component's own, raised in a function under
     :func:`~sigil.use_frame`, in a drawing or in a row that comes, is raised
@@ -193,7 +206,7 @@ class Mounted:
     # -- what stands --------------------------------------------------------------
 
     @overload
-    def find(self, words: str | re.Pattern[str], /, *, selector: str | None = None, key: Any = None) -> Element: ...
+    def find(self, words: str | re.Pattern[str], /, *, selector: str | None = None, key: Any = None) -> Found: ...
 
     @overload
     def find(self, words: None = None, /, *, selector: str | None = None, key: Any = None) -> Any: ...
@@ -214,8 +227,9 @@ class Mounted:
 
         What is on its way out is passed over. None, or more than one, is a
         :class:`LookupError` that shows what stands. In a sketch that is a
-        class, whose elements are values, the answer is the
-        :class:`~sigil.elements.Placed` of the element.
+        class, whose elements are values made anew for every frame, the
+        answer is the :class:`~sigil.elements.Placed` of the element: it is
+        asked for its ``bounds`` and its ``place``, and is not assigned to.
         """
         found = self.find_all(words, selector=selector, key=key)
         if len(found) == 1:
@@ -228,7 +242,7 @@ class Mounted:
 
     @overload
     def find_all(self, words: str | re.Pattern[str], /, *, selector: str | None = None,
-                 key: Any = None) -> list[Element]: ...
+                 key: Any = None) -> list[Found]: ...
 
     @overload
     def find_all(self, words: None = None, /, *, selector: str | None = None, key: Any = None) -> list[Any]: ...
@@ -350,9 +364,24 @@ class Mounted:
         session.finish()
 
 
+@overload
+def mount(component: Callable[[], Element], /, *, size: tuple[float, float] | None = None, fps: float | None = None,
+          pixel_ratio: float | None = None, target: str = "live") -> AbstractContextManager[Mounted[Element]]: ...
+
+
+@overload
+def mount(component: type, /, *, size: tuple[float, float] | None = None, fps: float | None = None,
+          pixel_ratio: float | None = None, target: str = "live") -> AbstractContextManager[Mounted[Placed]]: ...
+
+
+@overload
+def mount(component: Sketch, /, *, size: tuple[float, float] | None = None, fps: float | None = None,
+          pixel_ratio: float | None = None, target: str = "live") -> AbstractContextManager[Mounted[Any]]: ...
+
+
 @contextmanager
 def mount(component: Callable[[], Any] | type | Sketch, /, *, size: tuple[float, float] | None = None,
-          fps: float | None = None, pixel_ratio: float | None = None, target: str = "live") -> Iterator[Mounted]:
+          fps: float | None = None, pixel_ratio: float | None = None, target: str = "live") -> Iterator[Mounted[Any]]:
     """Mounts a component for as long as a ``with`` block lasts, and answers the :class:`Mounted` to test it by.
 
     ``component`` is a function that takes nothing and returns an element,
@@ -363,8 +392,10 @@ def mount(component: Callable[[], Any] | type | Sketch, /, *, size: tuple[float,
         with mount(lambda: dial(level)) as page: ...
         with mount(lambda: scene(arm(length=2))) as page: ...
 
-    A class under :func:`~sigil.sketch` is mounted too, and so is a sketch
-    read from its file, ``mount(sigil.load("sketches/clock.py"))``.
+    A sketch read from its file is mounted too,
+    ``mount(sigil.load("sketches/clock.py"))``, and so is a class under
+    :func:`~sigil.sketch`, in which what is found is measured and not
+    assigned to.
 
     ``size`` is the width and the height of the frame, ``fps`` how many
     frames a second has and ``pixel_ratio`` how many pixels a unit has: each
