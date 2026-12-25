@@ -357,8 +357,9 @@ impl Panorama {
         // over a rough surface. The renderer's feature `bluenoise_texture` takes
         // that chance from a drawing of noise it carries in place of numbers it
         // works out. The directions are as few and each texel as far off: the
-        // specks lie elsewhere, as many and as bright, and a frame drawn once has
-        // no later one to even them out. So the feature is off.
+        // specks lie elsewhere, as many and as bright, and either way they are the
+        // same in every frame, so that none evens out another's. So the feature is
+        // off.
         let mut filter = world.spawn(GeneratedEnvironmentMapLight {
             environment_map: self.cube.clone().unwrap_or_default(),
             ..default()
