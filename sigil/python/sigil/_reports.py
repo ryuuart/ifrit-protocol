@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import linecache
 import os
+import re
 import traceback
 import warnings
 from collections.abc import Iterable
@@ -57,6 +58,9 @@ _ABOUT = "_sigil_about"
 # How a note of these begins its lines, and one of another error that was raised along with the one it is on.
 _FILE = ':\n  File "'
 _BESIDE = "and "
+# How an error of the package says a name that is meant, and how Python adds another to one of a missing attribute.
+_MENDED = "did you mean '"
+_GUESSED = re.compile(r"\. Did you mean: '[^'\n]*'\?(?=\n?$)")
 # How many that say something else are said beside an error.
 _SHOWN = 4
 
@@ -292,12 +296,18 @@ def names_a_line(error: BaseException) -> bool:
             or error.__cause__ is not None and names_a_line(error.__cause__))
 
 
+def _itself(error: BaseException) -> list[str]:
+    """What an error says, as Python shows it, without the name that Python guesses where the error names the right one."""
+    said = traceback.format_exception_only(error)
+    return [_GUESSED.sub("", line) for line in said] if _MENDED in str(error) else said
+
+
 def told(error: BaseException) -> str:
     """An error as someone writing a sketch is told it: the lines of theirs it came through, and what it says."""
     (frames, cause), before = _raised_on(error), ""
     if cause is not None:
         before = f"{told(cause)}\n\nThe above exception was the direct cause of the following exception:\n\n"
-    said = "".join([*traceback.format_list(frames), *traceback.format_exception_only(error)]).rstrip()
+    said = "".join([*traceback.format_list(frames), *_itself(error)]).rstrip()
     if isinstance(error, BaseExceptionGroup):
         said += "".join(f"\n\n{told(each)}" for each in error.exceptions)
     return before + said

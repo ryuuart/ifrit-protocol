@@ -715,6 +715,21 @@ def test_elements_and_rules_written_alike_on_two_lines_are_equal():
     assert (tree.counts - before).stated == 0
 
 
+def test_a_misspelt_name_of_a_computed_style_is_told_with_the_one_name_it_is_nearest_to(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            card = box(width=10, height=10)
+
+            @use_frame
+            def ask(frame):
+                card.computed_style.widht  #1
+
+            return box(card)
+    """, frames=1)
+    assert told.names((1, "ask")) and told.text.endswith("a box has no declaration 'widht': did you mean 'width'?"), told.text
+
+
 def test_a_warning_made_an_error_names_the_line_where_none_of_the_sketchs_was_running(tmp_path):
     loop = """
         def chased():
