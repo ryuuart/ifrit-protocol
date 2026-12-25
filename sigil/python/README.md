@@ -511,6 +511,8 @@ made here:
 - What a row's component raises, or a thing in it is refused, names the `each` or the
   `when` too, and so does what is wrong with the list itself: two items that are equal,
   or a computed of the list or the condition that raises.
+- One mistake that many things show, as a signal of a wrong value that each of a
+  hundred boxes follows, is told once, with how many others it is of.
 - A sketch that returns no element, as where its `return` was forgotten, names the line
   its function begins on, and a thing made at the top of the file that of its call.
 - In a class, an element named so is the one that `draw` or `setup` wrote, by its own

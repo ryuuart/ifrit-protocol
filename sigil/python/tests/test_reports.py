@@ -223,6 +223,56 @@ def test_a_list_and_a_condition_that_raise_name_their_own_line_and_the_one_they_
         assert what in told.text and told.names((1, "chosen"), (2, "page")), told.text
 
 
+def test_one_wrong_signal_that_many_follow_is_told_once_with_how_many(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            wide = signal(3)
+
+            @use_frame
+            def change(frame):
+                wide.set("wide")
+
+            return row(*[box(width=wide) for _ in range(300)])  #1
+    """)
+    assert told.names((1, "page")) and told.text.count("follows Signal('wide')") == 1, told.text
+    assert told.text.endswith("\nand the same of 299 others"), told.text
+
+
+def test_of_many_mistakes_in_one_frame_the_first_few_are_told_and_the_others_counted(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            wide = signal(3)
+
+            @use_frame
+            def change(frame):
+                wide.set("wide")
+
+            return row(*[box(width=wide, key=f"bar {each}") for each in range(30)])  #1
+    """)
+    assert told.text.count("follows Signal('wide')") == 5 and told.text.endswith("\nand 25 other mistakes"), told.text
+
+
+def test_computeds_that_raise_in_one_frame_each_name_their_own_line(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            sizes = signal(dict(wide=2, high=3))
+            first = computed(lambda: sizes()["wide"])  #1
+            second = computed(lambda: sizes()["high"])  #2
+
+            @use_frame
+            def change(frame):
+                sizes.set({})
+
+            return box(
+                box(width=first),  #3
+                box(width=second))  #4
+    """)
+    assert told.names((1, "<lambda>"), (3, "page"), (2, "<lambda>"), (4, "page")), told.text
+
+
 def test_two_lists_that_are_wrong_in_one_frame_each_name_their_line(tmp_path):
     told = Told(tmp_path, """
         @sketch

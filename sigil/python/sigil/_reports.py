@@ -43,6 +43,8 @@ _ABOUT = "_sigil_about"
 # How a note of these begins its lines, and one of another error that was raised along with the one it is on.
 _FILE = ':\n  File "'
 _BESIDE = "and "
+# How many that say something else are said beside an error.
+_SHOWN = 4
 
 # The code that took the place of one that a site may still hold, as a save gives it to what is running. What ran does
 # in either the same at the same offsets, on other lines.
@@ -136,17 +138,51 @@ def restated(error: BaseException, raised: Raised) -> Raised:
 
 
 def beside(error: Raised, others: Iterable[BaseException]) -> Raised:
-    """Has an error say those that were raised along with it, each with its lines."""
-    for other in others:
-        if other is not error:
-            error.add_note("\n".join((f"{_BESIDE}{type(other).__name__}: {other}", *getattr(other, "__notes__", ()))))
+    """Has an error say those that were raised along with it, each with its lines.
+
+    One signal may be followed by every thing of a page, so those that say
+    the same are said once with how many there are, and of many that differ
+    only the first few.
+    """
+    alike: dict[tuple[str, ...], int] = {}
+    for each in (error, *(other for other in others if other is not error)):
+        said = _said(each)
+        alike[said] = alike.get(said, 0) + 1
+    first, *rest = alike.items()
+    for said, times in (first, *rest[:_SHOWN]):
+        if said is not first[0]:
+            error.add_note(_BESIDE + "\n".join(said))
+        if times > 1:
+            error.add_note(f"{_BESIDE}the same of {times - 1} other{'s' if times > 2 else ''}")
+    left = sum(times for _, times in rest[_SHOWN:])
+    if left:
+        error.add_note(f"{_BESIDE}{left} other mistake{'s' if left > 1 else ''}")
     return error
+
+
+def _said(error: BaseException) -> tuple[str, ...]:
+    """What an error says beside another: itself, the lines it was raised on where those are an author's, and its notes."""
+    frames, _ = _raised_on(error)
+    raised = ("raised here:\n" + "".join(traceback.format_list(frames)).rstrip("\n"),) if frames else ()
+    return f"{type(error).__name__}: {error}", *raised, *getattr(error, "__notes__", ())
 
 
 def _own(error: BaseException) -> list[traceback.FrameSummary]:
     """The author's lines among those an error came through."""
     return [frame for frame in traceback.extract_tb(error.__traceback__)
             if not frame.filename.startswith((PACKAGE, "<frozen "))]
+
+
+def _raised_on(error: BaseException) -> tuple[list[traceback.FrameSummary], BaseException | None]:
+    """The author's lines that an error came through, and what caused it.
+
+    Where the package says of an error what it is of, the two are one: the
+    lines are those the first came through.
+    """
+    frames, cause = _own(error), error.__cause__
+    while cause is not None and not frames and str(cause) in str(error):
+        frames, cause = _own(cause), cause.__cause__
+    return frames, cause
 
 
 def names_a_line(error: BaseException) -> bool:
@@ -157,14 +193,8 @@ def names_a_line(error: BaseException) -> bool:
 
 
 def told(error: BaseException) -> str:
-    """An error as someone writing a sketch is told it: the lines of theirs it came through, and what it says.
-
-    Where the package says of an error what it is of, the two are told as
-    one: the lines are those the first came through.
-    """
-    frames, cause, before = _own(error), error.__cause__, ""
-    while cause is not None and not frames and str(cause) in str(error):
-        frames, cause = _own(cause), cause.__cause__
+    """An error as someone writing a sketch is told it: the lines of theirs it came through, and what it says."""
+    (frames, cause), before = _raised_on(error), ""
     if cause is not None:
         before = f"{told(cause)}\n\nThe above exception was the direct cause of the following exception:\n\n"
     said = "".join([*traceback.format_list(frames), *traceback.format_exception_only(error)]).rstrip()

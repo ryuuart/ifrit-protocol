@@ -638,7 +638,7 @@ def test_what_a_component_raised_is_told_before_what_a_frame_function_then_raise
         names.set(["bad"])
         with pytest.raises(ValueError, match="no such row") as raised:
             mounted.advance()
-        assert "and KeyError: 'good'" in raised.value.__notes__
+        assert raised.value.__notes__[-1].startswith("and KeyError: 'good'\nraised here:\n")
 
 
 def test_a_component_that_raises_as_the_sketch_starts_has_it_not_start_and_ends_what_was_made():
