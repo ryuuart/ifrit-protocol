@@ -18,22 +18,25 @@ trim. Nothing moves.
 EDIT THESE FIRST
   FACE — the faces tried for the Japanese, in order.
   LARGE, SMALL — the size of the first pair of columns and of the rest, which the depths are multiples of.
-  SPACINGS — the ems of room given to every character of the line at the foot.
+  SPACINGS — the ems of room given to every character of the line at the foot, which its column holds up to 0.3.
 """
 
+from math import ceil
+
 from sigil import kit, sketch
-from sigil.elements import Tree, canvas, rule, text
+from sigil.elements import Tree, canvas, row, rule, text
 from sigil.text import layout
 
 FACE = "'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif"
 LARGE, SMALL = 56, 38
 SPACINGS = (0, 0.06, 0.12, 0.25)
+TRIMS = ("space-all", "normal", "trim-both", "trim-all")
 ROW = 54
 
 SENTENCE, STOPPED, BRACKETS = "日本語と組版を学ぶ。", "文字を組む。", "「組版」「余白」「行間」"
 SPACED = "文字の間に流れる白い空間"
 INK, RED, ROSE, HAIR, GREY = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "rose", "rule", "ash"))
-STYLESHEET = [kit.STYLESHEET, rule(".well", padding=(28, 0, 0)), rule(".number", margin_left="-0.075em")]
+STYLESHEET = [kit.STYLESHEET, rule(".well", padding=(28, 0, 0)), rule(".title.long", font_size=56)]
 # A table of lines: each stands in the middle of its row, and fills the height of it.
 LINES = [rule(".cell", padding=0, justify_content="center"), rule(".cell.measured", padding=(0, 0, 0, 14)),
          rule(".cell.heads", padding=(0, 0, 5))]
@@ -87,10 +90,8 @@ def columns(words: str, em: float, depth: int, red: str = "", room=left_over, **
     return canvas(draw, width=made.width, height=max(depth * em + 2, made.height))
 
 
-def across(name: str, words: str, em: float, room, **declared):
-    """A row of a table: words in one line across, over hairlines an em apart and the ``room`` in it filled, and its length in ems."""
-    made = set_in(words, em, **declared)
-
+def across(name: str, made, em: float, longest: int, room):
+    """A row of a table: a line across with the ``room`` in it filled, under a tick for every em, and its length in ems."""
     def draw(pen):
         top = (pen.height - em) / 2
         pen.no_stroke()
@@ -98,8 +99,11 @@ def across(name: str, words: str, em: float, room, **declared):
         for _, start, long in room(made, em):
             pen.rect(start * em, top, long * em, em)
         pen.fill(HAIR)
-        for mark in range(int(made.width / em) + 1):
-            pen.rect(mark * em, 0, 1, pen.height)
+        for mark in range(longest + 1):
+            pen.rect(mark * em, 0, 1, 5)
+        pen.fill(GREY)
+        for end in (0, made.width):
+            pen.rect(end, 0, 1, pen.height)
         pen.fill(INK)
         pen.glyphs(made, map(made.rest, made.glyphs), 0, top + made.lines[0].ascent - made.baseline)
 
@@ -129,11 +133,15 @@ def pair(*settings, height: float):
                           for label, shown, code, caption in settings)
 
 
-def lines(scale, rows):
-    return kit.table(rows, heads=("stated", scale, "ems"), grid_template_columns="76px 1fr auto", stylesheet=LINES)
+def lines(words: str, em: float, step: int, room, settings):
+    """A table of one line set several ways, each by its name, under a ruler of ems numbered every ``step``."""
+    made = {name: set_in(words, em, **declared) for name, declared in settings.items()}
+    longest = ceil(max(line.width for line in made.values()) / em - 0.001)
+    return kit.table([across(name, line, em, longest, room) for name, line in made.items()],
+                     heads=("stated", ruler(em, longest, step), "ems"), grid_template_columns="76px 1fr auto", stylesheet=LINES)
 
 
-@sketch(size=(1200, 1296), capture_at=0.05)
+@sketch(size=(1200, 1312), capture_at=0.05)
 class CjkRules:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
@@ -144,6 +152,7 @@ class CjkRules:
             SENTENCE, LARGE, writing_mode="vertical-rl", height=4 * LARGE, **declared).lines] for name, declared in {
                 "unstated": {}, '"組"': dict(no_line_start="組"), '"組学"': dict(no_line_start="組学")}.items()}
         ruled = held['"組"']
+        counted = ("No", "One", "Two", "Three", "Four", "Five", "Six")
         return kit.stage(
             kit.columns(
                 kit.section("A character that may not open a column", pair(
@@ -151,8 +160,11 @@ class CjkRules:
                     ("With the rule", columns(SENTENCE, LARGE, 4, red="組", no_line_start="組"), 'no_line_start="組"',
                      "と goes along with it, and 組 stands second."), height=4 * LARGE + 58),
                     index=1, note="Four characters deep, read from the right.", code='writing_mode="vertical-rl"'),
-                kit.section("What the rule costs", kit.numeral(
-                    f"{4 - ruled[0]:g}", "em", caption="left at the foot of the first column, where と was"),
+                kit.section("What the rule costs", row(
+                    kit.numeral(f"{4 - ruled[0]:g}", "em", caption="left at the foot, where と was",
+                                flex_grow=1, flex_basis=0),
+                    kit.figure(columns(SENTENCE, 28, 4, red="組学", no_line_start="組学"), code='"組学"'),
+                    gap=20, align_items="flex-end"),
                     kit.table([(name, *(f"{count:g}" for count in counts)) for name, counts in held.items()],
                               heads=("Characters in the column", "first", "second", "third"), marked=1),
                     kit.listing("layout(words, height=4 * em,", '       writing_mode="vertical-rl",', '       no_line_start="組")',
@@ -175,17 +187,15 @@ class CjkRules:
                     index=3, code="text_spacing_trim=…"),
                 spans=(8, 4)),
             kit.columns(
-                kit.section("One line, four spacings", lines(ruler(38, 15, 1), (
-                    across(f'"{spacing}em"', SPACED, 38, after_each, letter_spacing=f"{spacing}em") for spacing in SPACINGS)),
+                kit.section(f"One line, {counted[len(SPACINGS)].lower()} spacings", lines(SPACED, 38, 1, after_each, {
+                    f'"{spacing}em"': dict(letter_spacing=f"{spacing}em") for spacing in SPACINGS}),
                     index=4, note="Every character is followed by the room stated.", code="letter_spacing=…"),
-                kit.section("The brackets in one line", lines(ruler(18, 12, 2), (
-                    across(f'"{trim}"', BRACKETS, 18, between_brackets, text_spacing_trim=trim)
-                    for trim in ("space-all", "normal", "trim-both", "trim-all"))),
+                kit.section("The brackets in one line", lines(BRACKETS, 18, 2, between_brackets, {
+                    f'"{trim}"': dict(text_spacing_trim=trim) for trim in TRIMS}),
                     code="text_spacing_trim=…"),
                 spans=(8, 4)),
             title="At the edge of a Japanese line",
-            subtitle="What stands at the foot of a column and at the head of the next. Red is the character a rule is about, "
-                     "pale red the room that is left, in ems.",
+            subtitle="Red is the character a rule is about, and pale red the room that is left, in ems.",
             footer="Strict line breaking comes first: no_line_start adds to what it forbids. hanging_punctuation and "
                    "text_spacing_trim change the room round marks.")
 
