@@ -701,10 +701,11 @@ is named with it goes, and the test should pass without it.
   much of it a surface mirrors; the test is
   `a_surface_that_mirrors_nothing_is_black_under_a_rectangle_seen_along_it` in
   `tests/surfaces.rs`.
-- `rect_light` in `pbr_lighting.wesl` keeps the corners of a rectangle that are
-  above a surface in arrays it writes to at a place told only as it runs, which
-  a graphics device keeps in memory. `world/rectangle.wesl` stands in for it and
-  keeps none; the tests are those in `tests/lights.rs` that look at a
+- `ltc_integrate_quad` in `pbr_lighting.wesl` keeps the corners of a rectangle
+  that are above a surface in arrays it writes to at a place told only as it
+  runs, which a graphics device keeps in memory. `filled` in
+  `world/rectangle.wesl` stands in for it, goes round the sides by the renderer's
+  `ltc_integrate_edge` and keeps none; the tests are those in `tests/lights.rs` that look at a
   rectangle's light.
 - `specular_anisotropy` in `pbr_lighting.wesl` squares a roughness that has
   been squared already. glTF squares it once. The root taken in

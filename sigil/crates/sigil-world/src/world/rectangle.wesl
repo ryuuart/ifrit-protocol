@@ -2,12 +2,14 @@
 //! it mirrors of the whole of it.
 //!
 //! The way is the renderer's own, linearly transformed cosines by Heitz and
-//! others, read from its tables. It has a function for it that does not serve
-//! in two things. It keeps the corners that are above the surface in a list as
-//! long as there are such corners, which a graphics device keeps in memory and
-//! not in registers, and one rectangle then costs more than all else of a
-//! surface. And it has every surface mirror all of what comes along it, one
-//! that is described as mirroring nothing too.
+//! others, read from its tables and gone round by its `ltc_integrate_edge`. Its
+//! `rect_light` does not serve, since it has every surface mirror all of what
+//! comes along it, one that is described as mirroring nothing too. Nor does
+//! `ltc_integrate_quad` under that, which gives what `filled` does: it keeps the
+//! corners, and those that are above the surface, in arrays that it goes through
+//! by a number worked out on the way. A graphics device keeps such arrays in
+//! memory and not in registers, so that a few rectangles cost more than all else
+//! of a frame. Here each side is gone round by name, and no corner is kept.
 
 import bevy_pbr::render::{
     mesh_view_bindings as view_bindings,
