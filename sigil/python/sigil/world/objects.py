@@ -172,7 +172,7 @@ class _Placing(SceneThing):
         :meth:`to_global` is. Where nothing in it takes up room it is a point,
         where the thing itself is. three.js has it as ``Box3.setFromObject``.
         """
-        kept, number = self._standing("bounds")
+        kept, number = self._standing("bounds", whole=True)
         least, most = kept.bounds(number)
         return Box3(tuple(least), tuple(most))
 
@@ -238,11 +238,11 @@ class Body(_Placing, Object):
         super().__init__(**given)
         self._called = called
 
-    def _standing(self, name: str) -> tuple[_native.KeptScene, int]:
+    def _standing(self, name: str, whole: bool = False) -> tuple[_native.KeptScene, int]:
         if self._drawn_at_many:
             raise ValueError(f"'{name}' is asked of {self!r}, which was given to instances() and is seen nowhere itself: ask "
                              f"what that answered, as in many.{name}")
-        return super()._standing(name)
+        return super()._standing(name, whole)
 
     def _may_change(self, name: str) -> None:
         super()._may_change(name)

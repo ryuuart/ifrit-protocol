@@ -203,26 +203,99 @@ def test_a_body_whose_component_has_ended_is_refused_in_words_that_say_so():
         kept["Vega"].to_global()
 
 
-def test_a_word_that_is_refused_is_said_of_the_picture_and_the_thing_is_asked_as_it_was():
-    seen = []
+def test_a_question_is_refused_where_something_written_of_what_it_is_of_is_and_the_picture_is_too():
+    asked = []
 
     def page():
         ball = sphere(0.2, position=(1, 0, 0))
+        beside = sphere(0.2, position=(2, 0, 0))
+        within = group(beside)
+        holder = group(ball, position=(0, 1, 0))
+        stage = scene(holder, within, camera((0, 0, 5)))
 
         @use_frame
         def ask(frame):
-            if frame.time:
-                ball.position.x = 2
-                ball.quaternion = (0, 0, 0, 0)
-                seen.append(ball.to_global())
-                seen.append(ball.to_global())
+            if not frame.time:
+                return
+            ball.position.x = 2
+            ball.quaternion = (0, 0, 0, 0)
+            for _ in range(2):
+                for question in (ball.to_global, lambda: ball.to_local((0, 0, 0)), lambda: ball.bounds, lambda: holder.bounds,
+                                 lambda: stage.raycast(32, 32), lambda: stage.raycast((0, 0, 5), (0, 0, -1))):
+                    with pytest.raises(ValueError, match="sphere.*quaternion of four finite numbers"):
+                        question()
+                # What it says nothing of is answered.
+                assert (holder.to_global(), beside.to_global()) == ((0, 1, 0), (2, 0, 0))
+                assert within.bounds.center == (2, 0, 0) and stage.project((0, 0, 0)) == near((32, 32, True))
+            holder.scale = computed(lambda: 1 / 0)
+            with pytest.raises(RuntimeError, match="'scale'.*division by zero"):
+                ball.to_global()
+            asked.append(True)
 
-        return scene(ball)
+        return stage
 
     session = standing(page)
-    with pytest.raises(ValueError, match="quaternion of four finite numbers"):
+    with pytest.raises(RuntimeError, match="'scale'.*division by zero") as refused:
         session.frame(0.1).render("device")
-    assert seen == [(1, 0, 0), (1, 0, 0)]
+    assert asked and "quaternion of four finite numbers" in "".join(refused.value.__notes__)
+
+
+def _wrong_for_a_moment(things):
+    """Each way what is written may be wrong for a moment: how it becomes so, how it is mended, and a question it is of."""
+    ball, arm, stage, dial, listed, eye = (things[name] for name in ("ball", "arm", "stage", "dial", "listed", "eye"))
+    return {
+        "a signal": (lambda: dial.set(0), lambda: dial.set(2), ball.to_global),
+        "a place": (lambda: setattr(ball, "quaternion", (0, 0, 0, 0)), lambda: setattr(ball, "rotation", (0, 0, 0)), ball.to_global),
+        "what holds it": (lambda: setattr(arm, "scale", computed(lambda: 1 / 0)), lambda: setattr(arm, "scale", 1), ball.to_global),
+        "a camera": (lambda: setattr(eye, "far", 0.01), lambda: setattr(eye, "far", 100), lambda: stage.project((0, 0, 0))),
+        "a list": (lambda: listed.set(None), lambda: listed.set([things["other"]]), lambda: arm.bounds),
+        "a second place": (lambda: listed.set([ball]), lambda: listed.set([]), lambda: stage.raycast(1, 1)),
+        "a material": (lambda: setattr(ball.material, "double_sided", computed(lambda: 1 / 0)),
+                       lambda: setattr(ball.material, "double_sided", True), lambda: stage.raycast((0, 0, 5), (0, 0, -1))),
+        "words of a material together": (lambda: (setattr(ball.material, "relief", things["drawing"]),
+                                                 setattr(ball.material, "normal_texture", things["drawing"])),
+                                         lambda: setattr(ball.material, "normal_texture", None),
+                                         lambda: stage.raycast((0, 0, 5), (0, 0, -1))),
+        "a shape": (lambda: setattr(ball, "mesh", computed(lambda: 1 / 0)), lambda: setattr(ball, "mesh", things["other"].mesh), lambda: arm.bounds),
+    }
+
+
+@pytest.mark.parametrize("wrong", ["a signal", "a place", "what holds it", "a camera", "a list", "a second place", "a material",
+                                   "words of a material together", "a shape"])
+@pytest.mark.filterwarnings("ignore:.*followed a signal, and the plain value")
+@pytest.mark.parametrize("first", [True, False], ids=["in the first frame", "in a later one"])
+def test_what_is_wrong_for_a_moment_is_said_of_a_question_then_and_of_no_picture_after(wrong, first, needs_device):
+    def page(asks):
+        dial, listed = signal(1), signal([])
+        ball = sphere(0.5, position=(computed(lambda: 1 / dial()), 0, 0), material=material("red", unlit=True), key="ball")
+        arm = group(ball, computed(lambda: [*listed()]), key="arm")
+        eye = camera((0, 0, 5))
+        stage = scene(arm, eye)
+        spoil, mend, question = _wrong_for_a_moment({"ball": ball, "arm": arm, "stage": stage, "dial": dial, "listed": listed,
+                                                     "eye": eye, "other": sphere(0.2, position=(-1, 0, 0)),
+                                                     "drawing": Graphics(8, 8)})[wrong]
+
+        @use_frame
+        def happen(frame):
+            if first is not bool(frame.time):
+                question()
+                spoil()
+                for _ in range(2 if asks else 0):
+                    with pytest.raises((RuntimeError, TypeError, ValueError)):
+                        question()
+                mend()
+                if asks:
+                    question()
+
+        return stage
+
+    pictures = []
+    for asks in (False, True):
+        session = Session(sketch(size=(SIZE, SIZE), fps=10)(lambda: page(asks)))
+        for moment in (0, 0.1):
+            picture = bytes(session.frame(moment).render("device").rgba8())
+        pictures.append(picture)
+    assert pictures[0] == pictures[1] and any(pictures[0])
 
 
 # -- where it is seen --------------------------------------------------------------

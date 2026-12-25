@@ -129,18 +129,18 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
         if not (0.0 <= across < room.width and 0.0 <= down < room.height) or (
                 painting._cuts_content(placed) and not painting.content_outline(placed).contains(room.x + across, room.y + down)):
             return []
-        found = stage.seen().raycast_from(across, down, room.width, room.height)
+        found = stage.seen(bodies=True).raycast_from(across, down, room.width, room.height)
     elif isinstance(x, numbers.Real) or isinstance(y, numbers.Real):
         raise TypeError(f"'raycast' takes a point of the page, raycast(x, y), or a ray, raycast(origin, direction), not {x!r} "
                         f"and {y!r}")
     else:
         stage = scene.content
-        stage.bring_up()
+        kept = stage.met()
         # What was written may be what ends it.
         if stage.ended:
             raise ValueError(f"'raycast' is asked of {scene!r}, whose component has ended, and nothing stands in it any more: "
                              "ask while it is there, in the component that made it")
-        found = stage._kept.raycast(a_point(x), a_point(y))
+        found = kept.raycast(a_point(x), a_point(y))
     return [Intersection(distance, tuple(point), tuple(normal), stage.thing(body), instance)
             for distance, point, normal, body, instance in found]
 

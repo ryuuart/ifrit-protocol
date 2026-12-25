@@ -179,7 +179,7 @@ class Shows(Protocol):
 class Stands(Shows, Protocol):
     """The place of a thing in what holds it, which is asked where that is."""
 
-    def asked(self) -> tuple[_native.KeptScene, int]: ...
+    def asked(self, whole: bool) -> tuple[_native.KeptScene, int]: ...
 
 
 class Awaits(Protocol):
@@ -388,17 +388,19 @@ class SceneThing:
         """What it is at this moment as text, for reading and for comparing."""
         return self._described(self._words_now())
 
-    def _standing(self, name: str) -> tuple[_native.KeptScene, int]:
+    def _standing(self, name: str, whole: bool = False) -> tuple[_native.KeptScene, int]:
         """The scene it stands in as the engine keeps it, with all that was written until now, and what it is there.
 
-        That is for ``name`` to be asked of it, which is refused where it stands nowhere.
+        That is for ``name`` to be asked of it, which is refused where it
+        stands nowhere, or where something written was that says where it is
+        or, with ``whole``, how large.
         """
         if self._place is None and owners._place is owners.FRAME:
             # A signal written in this function may be what brings it.
             for shows in [*owners._owner.work.shows][:1]:
-                shows.catch_up()
+                shows.find()
         while (place := self._place) is not None:
-            found = place.asked()
+            found = place.asked(whole)
             # What it is brought up to may have taken it away, or have put it elsewhere.
             if self._place is place:
                 return found

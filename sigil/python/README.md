@@ -4403,6 +4403,13 @@ them all, as it does on the page. In a frame in which nothing is asked nothing i
 worked out. The renderer counts in numbers of about seven digits, and so do the
 answers: `0.1` comes back as `0.10000000149`.
 
+What was written may be what cannot be, as where a computed that a `position` follows
+raises. A question that depends on it is refused then, in the words the picture would
+be, and any other is answered. Nothing stays noted of it: once it is put right, in the
+same function or a later one, the next question is answered and the picture has nothing
+wrong. Where it is not, the picture says so once and shows the thing as it was before,
+and that is where it is from then on until it is written again.
+
 **A thing that stands in no scene refuses,** and says where to ask: every one in the
 body, since the scene holds it once that has returned, one that a condition leaves
 out, and one whose component has ended. So does the body that was given to
