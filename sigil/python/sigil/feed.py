@@ -617,7 +617,10 @@ class Feed:
 
     @property
     def open(self) -> State[bool]:
-        """Whether messages can arrive: the port is held, the server answered, the file is there."""
+        """Whether messages can arrive: the port is held, the server answered, the file is there.
+
+        Of a source of an author's own it says that it was started and is not closed, and no more.
+        """
         return self._is_open if self._heard is None else self._heard.open
 
     @property
@@ -626,7 +629,10 @@ class Feed:
 
     @property
     def error(self) -> State[str | None]:
-        """Why the feed is not open, or why the last message could not be read; ``None`` while all is well."""
+        """Why the feed is not open, or why the last message could not be read; ``None`` while all is well.
+
+        What goes wrong in a source of an author's own that says by a message, handing the error to ``arrive``.
+        """
         return self._wrong if self._heard is None else self._heard.error
 
     @property

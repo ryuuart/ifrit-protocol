@@ -422,6 +422,27 @@ def test_what_a_source_hands_over_is_the_message_whatever_it_is_unless_decode_ma
         assert repr(feeds[0].latest) == f"<Feed({sender!r}).latest>"
 
 
+def test_a_source_whose_thread_ended_is_still_open_and_what_went_wrong_there_is_shown_where_a_message_says_it():
+    def failing(arrive):
+        def run():
+            try:
+                raise OSError("the desk is gone")
+            except OSError as error:
+                arrive(error)
+
+        running = threading.Thread(target=run)
+        running.start()
+        return running.join
+
+    def body():
+        problem = signal("")
+        feed = Feed(failing, on_message=lambda message: problem.set(str(message.data)))
+        return text(computed(lambda: f"{feed.open()} {feed.error()} {problem()}"))
+
+    with showing(body) as page:
+        until(lambda: page.advance() is not None and page.find_all("True None the desk is gone"), "the error being shown")
+
+
 def test_a_source_serves_a_class_that_reads_and_is_stopped_as_the_feed_is_closed_or_held_by_nothing():
     sender = Sender()
     feed = Feed(sender)

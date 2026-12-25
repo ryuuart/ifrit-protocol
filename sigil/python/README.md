@@ -5912,7 +5912,8 @@ def meter():
   `when(feed.open, dial)` or `text(feed.error)`. They are told at the start of a frame, before the
   messages are heard, and what follows them is brought up in the frames in which they are another and
   in no other: a thousand messages that came since the last frame bring a follower of `feed.latest` up
-  once. What needs every message has `on_message`.
+  once. What needs every message has `on_message`. Of a source of your own, below, `open` says no more than
+  that it was started and is not closed, and `error` only that a message could not be read.
 - **Several components hear one feed** by `feed.listen(function)`, each written in its own body, with
   the feed given to it as any other argument is. A function hears for as long as the component that
   gave it goes on, so that of a row whose item is gone hears nothing more, and what `listen` answers,
@@ -6050,6 +6051,11 @@ alone, so it gives nothing to `use_frame` and makes no things; what it needs of 
 sketch it is handed by something made for that, as a `queue.Queue` that a function of the frame puts into.
 An `async def` is run on such a thread, by `asyncio.run`.
 
+What goes wrong in a source is for it to say, by a message too. A feed knows nothing of the thread or the
+controller behind it: where that ended `feed.open` stays true and `feed.error` is `None`, and an error on the thread is
+printed by Python and told to nobody else. So `run` catches what may be raised, `except OSError as error: arrive(error)`,
+and the function that hears it writes a signal that the page shows, or closes the feed.
+
 What a source sends depends on when its thread runs, so a sketch that is to draw the same picture
 at every run tells it the time: a function of the frame puts `frame.time` into a queue and waits until the thread
 answers in another that it has sent what is due, and the next frame hears it. `sketches/departures_function.py` does so.
@@ -6106,7 +6112,8 @@ event loop is there; and every one is heard, in order, as `wsMessageIterable` of
 it, where a signal made of a source keeps the latest alone. That one is `feed.latest`, as
 `createWSMessage` has it, and `feed.open` and `feed.error` are what `createWSState` tells. `listen` is the word of that
 library's event bus, whose answer ends it too. A source is what Solid's `from` takes: a function that
-is given what to call and answers what ends it.
+is given what to call and answers what ends it. In Solid 2 that is given a second function too, by which it
+says that it failed, and here it is not.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time
@@ -7859,6 +7866,11 @@ the sketch's own lines, and the command answers 2.
   the version before still holds it warns that it did not open, and opens within a second
   once that has ended. It was meant to take the line over. A test should assert that
   of messages sent all the while each is heard once where such a row was there before the save too.
+- A source of an author's own has no way to say that it ended or failed, so `feed.open` is true
+  until the feed is closed, over a thread that is no more too. It was meant to say, as it does of an address,
+  whether messages can arrive, and `feed.error` why not. A test should assert that a source which says that it
+  failed, in the way that is chosen for that, has `feed.open()` be false and `feed.error()` tell why in the
+  next frame. Until then a message says so.
 - In a sketch that is a function the classes of a module beside it are changed
   in place too, but any edit of such a module has the body run again, though
   only code that runs later was edited. A class written inside a function or
