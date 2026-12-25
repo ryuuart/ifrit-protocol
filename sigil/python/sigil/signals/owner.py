@@ -415,13 +415,15 @@ def warn_once(work: Work, said: Callable[[], str | Warning], site: Site, what: s
     """Warns of the line a site leads to as :func:`~sigil._reports.warn` does, but for one warned of so already.
 
     ``said`` is asked for what to say only then. A line that is warned of
-    one ``kind`` is warned of another too.
+    one ``kind`` is warned of another too. Where whoever runs the sketch has
+    the warning be an error, that is raised each time, so that the rows of
+    one component fail alike.
     """
     code, offset = site[-1]
     line = kind, code.co_filename, line_of(code, offset)
     if line not in work.warned:
-        work.warned.add(line)
         warn(said(), site, what)
+        work.warned.add(line)
 
 
 def _author(frame: FrameType | None) -> FrameType | None:

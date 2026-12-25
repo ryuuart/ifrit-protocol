@@ -14,7 +14,7 @@ from sigil.elements import naming
 from sigil.live import Live
 from sigil.loader import load
 from sigil.session import Session
-from sigil.signals import computed, each, owner, signal
+from sigil.signals import ReadOnceWarning, computed, each, owner, signal
 from sigil.testing import mount
 
 HEAD = """from sigil import sketch, use_bounds, use_frame
@@ -909,6 +909,24 @@ def test_a_warning_made_an_error_names_the_line_where_none_of_the_sketchs_was_ru
         assert "asked for here:" in told.text and told.names((2, "page"), (1, "chased"))
         told = Told(tmp_path, misspelt, said="did you mean 'width'?")
         assert "the rule is written here:" in told.text and told.names((1, "<module>"))
+
+
+def test_a_warning_made_an_error_keeps_every_row_out_that_does_the_same_and_goes_on_doing_so_as_the_list_changes():
+    names, count, reports = signal([]), signal(1), []
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(
+        lambda: box(each(names, lambda name: text(name if name == "good" else f"{name} {count()}")), key="page")),
+        target="cpu", report=reports.append)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ReadOnceWarning)
+        for listed in (["a", "good", "b", "c"], ["a", "good", "b", "c", "d"], ["e", "good"]):
+            names.set(listed)
+            for _ in range(3):
+                live.step(0.1)
+            assert [shown.shows for shown in live.session.context.tree.find("page").children] == ["good"]
+            others = [name for name in listed if name not in ("good", listed[0])]
+            assert f"by the component of row '{listed[0]}' of" in live.error and live.error.count("ReadOnceWarning: ") == 1
+            assert not others or f"the same of {len(others)} others: row 'b'" in live.error
+    assert len(reports) == 3
 
 
 # -- where it is told ---------------------------------------------------------------------------

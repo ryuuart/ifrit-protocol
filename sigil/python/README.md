@@ -750,7 +750,7 @@ page", and says what to write in its place:
 Where one reading is meant, `count.peek()` says so, and `untrack(function)` for all
 that a function reads. The warning is a `sigil.signals.ReadOnceWarning`, so a test has
 it be an error with `warnings.simplefilter("error", ReadOnceWarning)` and leaves
-all others as they are. A reading in order to write,
+all others as they are. As an error it keeps out every row that does so. A reading in order to write,
 `names.set([*names(), "Hat"])`, is not warned of: that is any that comes before
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
