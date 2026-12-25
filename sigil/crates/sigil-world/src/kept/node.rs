@@ -86,6 +86,13 @@ pub enum Property {
     /// stays all it is and draws, shades and lights nothing, no ray meets it,
     /// and neither does any of it come of what it holds.
     Visible(bool),
+    /// Whether a body casts shadows, for whatever light. What a group says of
+    /// it is so for each it holds that says `None`, and what no group says of
+    /// either is so: a body casts them.
+    CastShadow(Option<bool>),
+    /// Whether the shadows of others, and its own, fall on a body, which is
+    /// said and left to a group in the same way.
+    ReceiveShadow(Option<bool>),
 }
 
 impl Property {
@@ -98,6 +105,8 @@ impl Property {
             Self::Light(_) => "a light",
             Self::Camera(_) => "a camera",
             Self::Visible(_) => "whether it is visible",
+            Self::CastShadow(_) => "whether it casts shadows",
+            Self::ReceiveShadow(_) => "whether shadows fall on it",
         }
     }
 }
@@ -118,6 +127,8 @@ bitflags! {
         const LIGHT = 1 << 6;
         const CAMERA = 1 << 7;
         const VISIBLE = 1 << 8;
+        /// What part it has in the shadows, or what it is in says of that.
+        const SHADED = 1 << 9;
     }
 }
 
@@ -132,6 +143,8 @@ pub(crate) struct Node {
     pub(crate) placing: Placing,
     /// Whether it is there to see, for as long as all it is in is.
     pub(crate) visible: bool,
+    pub(super) casts: Option<bool>,
+    pub(super) receives: Option<bool>,
     pub(crate) kind: Kind,
     /// While there is anything here, the thing is in the scene's list of
     /// those that changed.

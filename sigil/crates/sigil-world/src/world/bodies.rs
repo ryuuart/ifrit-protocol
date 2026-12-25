@@ -10,8 +10,7 @@ use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 
 use super::finish::Finish;
-use super::materials::shade_from_behind;
-use crate::scene;
+use super::materials::{Shaded, shade};
 use crate::Instances;
 
 #[derive(Default)]
@@ -26,7 +25,7 @@ pub(super) struct Within<'a> {
     pub(super) mesh: &'a Handle<Mesh>,
     /// One for bodies in colours of their own where they have any.
     pub(super) material: &'a Handle<Finish>,
-    pub(super) made_of: &'a scene::Material,
+    pub(super) shaded: Shaded,
 }
 
 impl Bodies {
@@ -42,14 +41,15 @@ impl Bodies {
         }
     }
 
-    /// Has every body wear another material, or what the one it wears became.
+    /// Has every body wear another material, or what the one it wears became,
+    /// and be shaded as they all are.
     pub(super) fn repaint(&self, world: &mut bevy::ecs::world::World, body: &Within<'_>) {
         for entity in &self.entities {
             let worn = MeshMaterial3d(body.material.clone());
             if world.get::<MeshMaterial3d<Finish>>(*entity) != Some(&worn) {
                 let _ = world.entity_mut(*entity).insert(worn);
             }
-            shade_from_behind(world, *entity, body.made_of);
+            shade(world, *entity, body.shaded);
         }
     }
 
@@ -64,7 +64,7 @@ impl Bodies {
             let Some(entity) = self.entities.get(index) else {
                 let worn = (Mesh3d(body.mesh.clone()), MeshMaterial3d(body.material.clone()), tag(index));
                 let entity = world.spawn((worn, place.transform(), ChildOf(body.object))).id();
-                shade_from_behind(world, entity, body.made_of);
+                shade(world, entity, body.shaded);
                 self.entities.push(entity);
                 continue;
             };

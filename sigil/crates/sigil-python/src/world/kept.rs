@@ -144,7 +144,9 @@ impl KeptScene {
     /// value as `mount` takes it. A body's property is `"mesh"`, `"material"`
     /// or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
     /// which are all of it. `"visible"` is whether a body, a group or a light
-    /// is there to see, with all that it holds. Answers the numbers of those
+    /// is there to see, with all that it holds. `"cast_shadow"` and
+    /// `"receive_shadow"` are what a body or a group says of its part in the
+    /// shadows, `None` for what holds it to say. Answers the numbers of those
     /// that were let go, which stop no other.
     fn set(&self, writes: Vec<(u64, String, Bound<'_, PyAny>)>) -> PyResult<Vec<u64>> {
         let writes = writes.into_iter().map(|(node, property, value)| {
@@ -155,10 +157,12 @@ impl KeptScene {
                 "light" => Property::Light(read_light(value.cast()?)?),
                 "camera" => Property::Camera(read_camera(value.cast()?)?),
                 "visible" => Property::Visible(value.extract()?),
+                "cast_shadow" => Property::CastShadow(value.extract()?),
+                "receive_shadow" => Property::ReceiveShadow(value.extract()?),
                 other => {
                     return Err(PyValueError::new_err(format!(
-                        "'{other}' is not a property of a thing: use mesh, material, instances, light, camera or \
-                         visible"
+                        "'{other}' is not a property of a thing: use mesh, material, instances, light, camera, visible, \
+                         cast_shadow or receive_shadow"
                     )));
                 }
             };

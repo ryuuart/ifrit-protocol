@@ -520,6 +520,10 @@ pub struct Object {
     /// With these the body is drawn once at each of their places, every
     /// one inside the object's own, and not where the object itself is.
     pub instances: Option<Instances>,
+    /// Whether it casts shadows, for whatever light.
+    pub cast_shadow: bool,
+    /// Whether the shadows of others, and its own, fall on it.
+    pub receive_shadow: bool,
 }
 
 /// How light brighter than a screen can show is brought into range.

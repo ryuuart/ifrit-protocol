@@ -528,6 +528,8 @@ fn read_object(from: &Bound<'_, PyDict>) -> PyResult<Object> {
         rotation: field(from, key!(from, "rotation"))?,
         scale: field(from, key!(from, "scale"))?,
         instances: read_instances(from)?,
+        cast_shadow: field(from, key!(from, "cast_shadow"))?,
+        receive_shadow: field(from, key!(from, "receive_shadow"))?,
     })
 }
 

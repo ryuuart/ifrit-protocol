@@ -227,6 +227,8 @@ mod tests {
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 scale: [1.0; 3],
                 instances: None,
+                cast_shadow: true,
+                receive_shadow: true,
             };
             world.render(&Scene { lights: vec![lamp], objects: vec![ball], ..Scene::default() }).unwrap();
             let renderer = world.apps.sub_apps.get(&RenderApp.intern()).unwrap().world();

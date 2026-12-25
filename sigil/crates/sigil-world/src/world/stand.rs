@@ -11,7 +11,7 @@ use super::World;
 use super::bodies::{Bodies, Within};
 use super::finish::Finish;
 use super::lights::{aimed, light_up, of_kind};
-use super::materials::{build_material, shade_from_behind};
+use super::materials::{Shaded, build_material, shade};
 use super::meshes::{Shape, Worn};
 use super::shadows::Reach;
 use super::turns::Turns;
@@ -128,7 +128,9 @@ impl World {
             match &node.kind {
                 Kind::Body(body) => {
                     let material = kept.material(body.material);
-                    self.stand_body(*id, body, material, (node.placing.transform(), seen(node.visible)), *changed);
+                    let (casts, receives) = kept.shaded(*id);
+                    let shaded = Shaded { casts, receives, from_behind: material.lit_from_behind() };
+                    self.stand_body(*id, body, (material, shaded), (node.placing.transform(), seen(node.visible)), *changed);
                 }
                 Kind::Group(_) => {
                     carried |= changed.intersects(Changed::PLACED | Changed::HELD | Changed::VISIBLE);
@@ -276,7 +278,7 @@ impl World {
         let _ = self.standing.insert(id, Stands { entity, dress: None });
     }
 
-    fn stand_body(&mut self, id: NodeId, body: &Body, of: &Material, stands: Placed, changed: Changed) {
+    fn stand_body(&mut self, id: NodeId, body: &Body, (of, shaded): (&Material, Shaded), stands: Placed, changed: Changed) {
         let Self { apps, standing, painted, meshes, textures, counts, .. } = self;
         let world = apps.main.world_mut();
         let colored = body.instances.as_ref().is_some_and(|instances| instances.colors().is_some());
@@ -290,7 +292,7 @@ impl World {
             world.resource_mut::<Assets<Finish>>().add(build_material(of, textures, colored))
         });
         let material = material.clone();
-        let mut repainted = changed.intersects(Changed::NEW | Changed::MATERIAL);
+        let mut repainted = changed.intersects(Changed::NEW | Changed::MATERIAL | Changed::SHADED);
 
         let (stood, mut dress) = match standing.remove(id) {
             Some(Stands { entity, dress: Some(dress) }) => (Some(entity), dress),
@@ -354,7 +356,7 @@ impl World {
                     object: entity,
                     mesh: &dress.mesh.handle,
                     material: &dress.material,
-                    made_of: of,
+                    shaded,
                 };
                 if repainted {
                     bodies.repaint(world, &within);
@@ -363,7 +365,7 @@ impl World {
                     bodies.place(world, instances, &within);
                 }
             }
-            _ if repainted || respawned => shade_from_behind(world, entity, of),
+            _ if repainted || respawned => shade(world, entity, shaded),
             _ => {}
         }
         let _ = standing.insert(id, Stands { entity, dress: Some(dress) });
@@ -426,6 +428,7 @@ impl World {
 mod tests {
     use bevy::app::AppLabel;
     use bevy::core_pipeline::prepass::DepthPrepass;
+    use bevy::light::{NotShadowCaster, NotShadowReceiver};
     use bevy::render::RenderApp;
     use bevy::render::render_resource::PipelineCache;
     use sigil_core::Color;
@@ -497,5 +500,62 @@ mod tests {
         assert_eq!(made(&world), hidden);
         let _ = set(&mut world, false);
         assert_eq!(made(&world), hidden);
+    }
+
+    #[test]
+    fn what_casts_no_shadow_and_takes_none_has_nothing_made_for_it() {
+        let Some(mut world) = on_a_device() else { return };
+        let mut scene = KeptScene::new();
+        let glow = Material { transmission: Some(Transmission { factor: 0.0, diffuse: 0.5, ..Transmission::default() }), ..Material::default() };
+        let materials = scene.add_materials(vec![Material::default(), glow]).unwrap();
+        let place = |x: f32| Place { translation: [x, 0.0, 0.0], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
+        let many = || Instances::new(vec![place(-1.0), place(1.0)], None).unwrap();
+        let body = |material: usize, instances: Option<Instances>| {
+            Thing::Body(Body { mesh: Mesh::Sphere { radius: 0.5 }, material: materials[material], instances })
+        };
+        let sun = Light::Directional {
+            direction: [-1.0, -2.0, -1.0],
+            color: Color::WHITE,
+            illuminance: 2_000.0,
+            angular_size: 0.1,
+            shadows: Some(Shadows::default()),
+        };
+        let things = vec![Thing::Camera(Camera::default()), Thing::Light(sun), Thing::Group(vec![body(0, None), body(1, Some(many()))]), body(0, None)];
+        let nodes = scene.mount(None, things).unwrap();
+        let _ = world.render_kept(&mut scene).unwrap();
+        let first = made(&world);
+        let whole = [(nodes[3], 1), (nodes[4], 2), (nodes[5], 1)];
+        let marked = |world: &World| {
+            let has = |entity: &bevy::prelude::Entity| {
+                let entity = world.apps.main.world().entity(*entity);
+                (entity.contains::<NotShadowCaster>(), entity.contains::<NotShadowReceiver>())
+            };
+            whole.map(|(node, count)| {
+                let drawn = world.standing[node].drawn();
+                assert_eq!(drawn.len(), count);
+                assert!(drawn.iter().all(|entity| has(entity) == has(&drawn[0])));
+                has(&drawn[0])
+            })
+        };
+        let none = (false, false);
+        for (node, property, says) in [
+            (nodes[2], Property::CastShadow(Some(false)), [(true, false), (true, false), none]),
+            (nodes[4], Property::CastShadow(Some(true)), [(true, false), none, none]),
+            (nodes[5], Property::ReceiveShadow(Some(false)), [(true, false), none, (false, true)]),
+            (nodes[2], Property::ReceiveShadow(Some(false)), [(true, true), (false, true), (false, true)]),
+            (nodes[2], Property::CastShadow(None), [(false, true), (false, true), (false, true)]),
+        ] {
+            let _ = scene.set(vec![(node, property)]).unwrap();
+            let _ = world.render_kept(&mut scene).unwrap();
+            assert_eq!(marked(&world), says);
+            assert_eq!(made(&world), first);
+        }
+        // A body that is drawn at one more place is told the same there.
+        let more = Instances::new(vec![place(-1.0), place(0.0), place(1.0)], None).unwrap();
+        let _ = scene.set(vec![(nodes[4], Property::Instances(Some(more)))]).unwrap();
+        let _ = world.render_kept(&mut scene).unwrap();
+        let drawn = world.standing[nodes[4]].drawn();
+        assert_eq!(drawn.len(), 3);
+        assert!(drawn.iter().all(|entity| world.apps.main.world().entity(*entity).contains::<NotShadowReceiver>()));
     }
 }

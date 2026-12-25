@@ -58,6 +58,10 @@ class Object:
     key: str | None = None
     #: Where the body is drawn within the object's own placement, when it is drawn at many places.
     instances: "Instances | None" = None
+    #: Whether it casts shadows, and whether they fall on it. One that says ``None`` does as the group it is in says, and
+    #: does both where none says.
+    cast_shadow: bool | None = None
+    receive_shadow: bool | None = None
 
     def replace(self, *, position: Sequence[float] | None = None, rotation: Sequence[float] | None = None,
                 scale: float | Sequence[float] | None = None, key: Hashable = None) -> "Object":
@@ -80,6 +84,7 @@ class Object:
             placed.append(f"scaled {_numbers(self.scale)}")
         if self.instances is not None:
             placed.append(self.instances.describe())
+        placed += _shading(self.cast_shadow, self.receive_shadow)
         return f"object {key}: {self.mesh.describe()} {' '.join(placed)}\n  {self.material.describe()}"
 
 
@@ -113,6 +118,17 @@ def _size(_: str, scale: Any) -> Vector:
     return (float(scale),) * 3
 
 
+def _shades(name: str, shades: Any) -> bool | None:
+    """What a thing says of its part in the shadows, where it says anything."""
+    return None if shades is None else seen(name, shades)
+
+
+def _shading(casts: bool | None, receives: bool | None) -> list[str]:
+    """What a thing says of its part in the shadows, as text."""
+    said = [] if casts is None else ["casting a shadow" if casts else "casting no shadow"]
+    return said if receives is None else [*said, "taking shadows" if receives else "taking no shadows"]
+
+
 def _named(_: str, key: Any) -> Hashable:
     """A key as it was given, which is what a thing is found by."""
     try:
@@ -126,7 +142,9 @@ def _named(_: str, key: Any) -> Hashable:
 
 _AT_REST: Mapping[str, Any] = {
     "position": (0.0, 0.0, 0.0), "rotation": (0.0, 0.0, 0.0), "scale": (1.0, 1.0, 1.0), "key": None,
-    "visible": True}
+    "visible": True, "cast_shadow": None, "receive_shadow": None}
+#: The words by which a thing has a part in the shadows, which a value takes too.
+_SHADES = ("cast_shadow", "receive_shadow")
 
 
 class ThingKeywords(Handlers, total=False):
@@ -134,6 +152,9 @@ class ThingKeywords(Handlers, total=False):
 
     #: Whether it is there to see, with all it holds.
     visible: bool | Readable[Any]
+    #: Whether it casts shadows, and whether they fall on it. What a group says is so for each it holds that says nothing.
+    cast_shadow: bool | Readable[Any] | None
+    receive_shadow: bool | Readable[Any] | None
     pointer_events: Literal["auto", "none"] | Readable[Any] | None
 
 
@@ -150,7 +171,7 @@ class _Placing(SceneThing, Hears):
     """
 
     _reads = {"position": lambda _, point: _vector(point, "where an object is"), "rotation": _turns, "scale": _size,
-              "key": _named, "visible": seen}
+              "key": _named, "visible": seen, "cast_shadow": _shades, "receive_shadow": _shades}
     _unsaid = _AT_REST
     _triples = frozenset({"position", "rotation", "scale"})
     _fixed = {"key": ""}
@@ -161,6 +182,8 @@ class _Placing(SceneThing, Hears):
         scale: Attribute[Vector3, Triple | Amount]
         key: Hashable
         visible: Switch
+        cast_shadow: Attribute[bool | None, bool | Readable[Any] | None]
+        receive_shadow: Attribute[bool | None, bool | Readable[Any] | None]
 
     def __init__(self, **given: Any) -> None:
         hears, passed = handlers.given(given, self._called), given.pop("pointer_events", None)
@@ -285,6 +308,9 @@ class Body(_Placing, Object):
     calls the order ``"ZYX"``, and ``quaternion`` the same as four numbers.
     One that is not ``visible`` stays all it is, and is not drawn, casts no
     shadow and is met by no pointer and no ray.
+    With ``cast_shadow`` ``False`` it is seen and casts none, and with
+    ``receive_shadow`` ``False`` none fall on it, its own neither. One that
+    says ``None`` of either does as the group it is in.
     ``mesh`` is its shape, a geometry there. ``material`` is what it is made of: one read of a body that was
     given none, or one made at the top of the file, is from then on this
     body's own.
@@ -346,7 +372,8 @@ class Group(_Placing):
 
     def _described(self, values: Mapping[str, Any]) -> str:
         return (f"group{'' if self.key is None else f' {self.key}'} at {_numbers(values['position'])} turned "
-                f"{_numbers(_rotation(values['rotation']))} scaled {_numbers(values['scale'])}")
+                f"{_numbers(_rotation(values['rotation']))} scaled {_numbers(values['scale'])}"
+                + "".join(f" {said}" for said in _shading(values["cast_shadow"], values["receive_shadow"])))
 
 
 def _three_turns(turned: Sequence[float]) -> Vector:
@@ -376,11 +403,12 @@ def _shaped(make: Callable[Given, Object]) -> Callable[Given, Body]:
         if place is not None:
             place.making(called)
         if not takes >= named.keys():
-            # Beside its own, a shape is given what the body it is to be hears, and whether that is seen.
+            # Beside its own, a shape is given what the body it is to be hears, whether that is seen, and its shadows.
             said = {name: named.pop(name) for name in [*named] if name not in takes}
             _check_said(make, said)
-            if place is owners.BODY:
-                named.update(said)
+            if place is not owners.BODY:
+                return replace(make(*given, **named), **_shaded(said))
+            named.update(said)
         if place is not owners.BODY:
             return make(*given, **named)
         placing = {name: named.pop(name) for name in (*_AT_REST, "material", *_HEARD) if name in named}
@@ -406,13 +434,18 @@ def _takes(make: Callable[..., Any]) -> frozenset[str]:
                      if word.kind not in (word.VAR_POSITIONAL, word.VAR_KEYWORD))
 
 
+def _shaded(said: Mapping[str, Any]) -> dict[str, bool | None]:
+    """What a value is given of its part in the shadows."""
+    return {name: _shades(name, said[name]) for name in _SHADES if name in said}
+
+
 def _check_said(make: Callable[..., Any], said: Mapping[str, Any]) -> None:
     """Refuses what a call of ``make`` was given beside its own if it is no word of a thing, or a value is asked for."""
     called = make.__name__
-    others = [name for name in said if name not in _HEARD and name != "visible"]
+    others = [name for name in said if name not in _HEARD and name not in _AT_REST]
     handlers.refused(others, called)
     if others:
-        near = naming.nearest(others[0], {*_takes(make), *_HEARD, "visible"})
+        near = naming.nearest(others[0], {*_takes(make), *_HEARD, *_AT_REST})
         raise TypeError(f"{called}() got an unexpected keyword argument '{others[0]}'" + (f". Did you mean '{near}'?" if near else ""))
     if owners._place is not owners.BODY:
         handlers.given({**said}, called)
@@ -449,7 +482,9 @@ def group(*things: Any, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | N
     :class:`Group`, which is moved as a body is, holds lights, cameras and
     other groups too, and whatever :func:`~sigil.signals.each` and
     :func:`~sigil.signals.when` answer. One that is not ``visible`` hides
-    all it holds, and lights nothing by it.
+    all it holds, and lights nothing by it. Its ``cast_shadow`` and its
+    ``receive_shadow`` are those of everything it holds that says nothing of
+    its own, however deep.
     """
     place = owners._place
     if place is not None:
@@ -463,6 +498,7 @@ def group(*things: Any, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | N
     turned = (0.0, 0.0, 0.0, 1.0) if rotation is None else _rotation(rotation)
     scale = float(scale)
     placed: list[Object] = []
+    shaded = _shaded(said)
 
     def take(thing) -> None:
         if thing is None:
@@ -473,7 +509,8 @@ def group(*things: Any, position: Triple = (0.0, 0.0, 0.0), rotation: Triple | N
             placed.append(replace(
                 thing, position=(x + position[0], y + position[1], z + position[2]),
                 rotation=_after(thing.rotation, turned), scale=tuple(part * scale for part in thing.scale),
-                key=thing.key if key is None else f"{key}/{own}"))
+                key=thing.key if key is None else f"{key}/{own}",
+                **{name: value for name, value in shaded.items() if getattr(thing, name) is None}))
         elif isinstance(thing, (list, tuple)) or hasattr(thing, "__next__"):
             for inner in thing:
                 take(inner)
@@ -526,8 +563,9 @@ def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rot
     is moved as one too, and the arrays are followed where a signal or a
     computed holds them. The ``body`` made there for it is seen nowhere
     itself: its material is that of what comes back, and nothing else is
-    assigned to it afterwards. ``visible`` and a handler are given to this
-    call and not to that body, and a handler is told by ``event.instance`` which of the places it was.
+    assigned to it afterwards. ``visible``, ``cast_shadow``,
+    ``receive_shadow`` and a handler are given to this call and not to that
+    body, and a handler is told by ``event.instance`` which of the places it was.
     """
     place = owners._place
     if place is not None:
@@ -541,10 +579,15 @@ def instances(body: Object | Mesh, position: "ArrayLike | Readable[Any]", *, rot
             ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.0)), ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0))):
         raise ValueError("instances() says where each body is: "
                          "give it one with no position, rotation or scale of its own")
+    for name in _SHADES:
+        if (body._given[name] if isinstance(body, Body) else getattr(body, name)) is not None:
+            raise ValueError(f"'{name}' is given to the body that instances() draws at many places, all of which it is said "
+                             f"of together: write instances(..., {name}=...)")
     arrays = (position, rotation, scale, color)
     key = body.key if key is None else key
     if place is not owners.BODY:
-        return replace(body, instances=_places(*arrays), key=None if key is None else str(key))  # type: ignore[return-value]
+        return replace(body, instances=_places(*arrays), key=None if key is None else str(key),  # type: ignore[return-value]
+                       **_shaded(said))
     places = computed(lambda: _places(*_bound(arrays))) if is_following(arrays) else _places(*arrays)
     if isinstance(body, Body):
         if body._hears:

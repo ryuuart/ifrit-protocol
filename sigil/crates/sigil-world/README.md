@@ -58,7 +58,7 @@ and a frame costs what was written since the one before.
 | `order` | states the whole of what a group or the scene holds, in order; one that another held goes over with all it holds |
 | `release` | lets go of things, each with all it holds |
 | `place` | says where bodies and groups are: a list of names, each with a `Placing` |
-| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those, and whether a body, a group or a light is visible |
+| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those, whether a body, a group or a light is visible, and what part a body or a group has in the shadows |
 | `add_materials` | adds a list of `Material`s for bodies to wear, and answers a name for each |
 | `set_materials` | makes materials others: a list of their names, each with a `Material` |
 | `release_materials` | lets go of materials |
@@ -100,6 +100,14 @@ ray, and a frame is what it would be without it. It stays all it is: its name,
 its place, its mesh, its material and its pipelines, so nothing is made when it
 is shown again, and where it is and the box round it are told all the while. A
 camera is not hidden, and sees the same from a group that is.
+
+What part a body has in the shadows is `Property::CastShadow` and
+`Property::ReceiveShadow`, each `Some(true)`, `Some(false)` or `None`. A group is
+told either as a body is, and has a say for all it holds: a body does as it says
+itself, or else as the nearest group round it that says anything, or else casts
+shadows and has them fall on it. It is so for every kind of light and for the light
+that comes through a body from behind, and nothing is made or built when it changes.
+An `Object` of a described scene, which is in no group, states both.
 
 How many lights there may be is asked as a scene is rendered, of those that are
 not hidden, since a light is hidden or shown after it is mounted and a hidden one
@@ -459,6 +467,13 @@ renders, so of several worlds on a device the one at fault is refused.
   `Inherited`, so what is in a hidden group is hidden by Bevy, which passes that down
   as it does where things are. A light in a group is told apart, as its place is and
   for the same reason (`KeptScene::shown`).
+- What casts no shadow has Bevy's `NotShadowCaster`, which keeps it out of the maps
+  of every light, a rectangle's black lamp among them, and what none falls on has
+  `NotShadowReceiver`, a bit of a body's flags that `world/lit.wesl` and
+  `world/sheen.wesl` go by where they ask for the shadow of any light. Bevy passes
+  neither down, so `KeptScene::shaded` looks for who has the say, a write to a group
+  has every body in it gone over (`note_shaded`), and each of a body's instances is
+  marked (`shade` in `world/materials.rs`).
 - A body or a group is an entity, and one in a group is a child of the group's,
   so where it is in the world is worked out by Bevy, for what moved. A body
   with instances is a parent whose bodies are its children.

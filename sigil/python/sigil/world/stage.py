@@ -49,6 +49,9 @@ __all__ = ["Stage"]
 _LIGHTS = (DirectionalLight, PointLight, SpotLight, RectLight)
 _PLACED = ("position", "rotation", "scale")
 _AT_REST = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+# The words by which a thing, and what a group holds, has a part in the scene, with what the engine has it say until it is
+# told. Each is written by its own name.
+_PART: Mapping[str, Any] = {"visible": True, "cast_shadow": None, "receive_shadow": None}
 # What every body wears that is given no material.
 _PLAIN = Material()
 
@@ -227,7 +230,7 @@ class _Standing(_Reading):
         if of.__class__ is _Holder:
             return of.of is not None and of.of.is_in(self)
         return self.stands_by(refused) or (of.__class__ is _Standing and isinstance(of.thing, (Body, Group))
-                                           and of.is_in(self) and refused.word not in ("material", "visible"))
+                                           and of.is_in(self) and refused.word != "material" and refused.word not in _PART)
 
     def asked(self, whole: bool) -> tuple[_native.KeptScene, int]:
         """The scene as the engine keeps it, brought up to all that was written until now, and what this is there.
@@ -823,11 +826,10 @@ class Stage:
                     writes.append((standing, (standing.number, "instances", _places(present["instances"]))))
                 if "material" in changed:
                     writes.append((standing, (standing.number, "material", standing.material.number)))
-            elif changed != {"visible"}:
+            elif not changed <= _PART.keys():
                 self._describe(standing)
                 writes.append((standing, (standing.number, *standing.lowered)))
-            if "visible" in changed:
-                writes.append((standing, (standing.number, "visible", present["visible"])))
+            writes += ((standing, (standing.number, word, present[word])) for word in _PART if word in changed)
             standing.changed = set()
         for placed, rows in (turns, quaternions):
             if placed:
@@ -873,11 +875,10 @@ class Stage:
                 standing.number = number
                 if number is not None:
                     self._numbered[number] = standing.thing
-                # A thing comes with every other word than these: it is at rest in what holds it, and seen.
+                # A thing comes with every other word than these: it is at rest in what holds it, and has all its part.
                 standing.changed = {"position"} if standing.lowered is None and tuple(
                     standing.present[word] for word in _PLACED) != _AT_REST else set()
-                if not standing.present.get("visible", True):
-                    standing.changed.add("visible")
+                standing.changed.update(word for word, unsaid in _PART.items() if standing.present.get(word, unsaid) != unsaid)
                 self._changed[standing] = None
         order = [standing.number for standing in every if standing.number is not None]
         if order != holder.ordered:

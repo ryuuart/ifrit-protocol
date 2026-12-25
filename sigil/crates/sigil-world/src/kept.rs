@@ -159,6 +159,8 @@ impl KeptScene {
             position,
             placing: Placing::default(),
             visible: true,
+            casts: None,
+            receives: None,
             kind,
             changed: Changed::empty(),
         });
@@ -210,6 +212,7 @@ impl KeptScene {
             self.held_mut(before).retain(|other| *other != child);
             self.nodes[child].parent = parent;
             self.note(child, Changed::HELD);
+            self.note_shaded(child);
         }
         for (position, child) in (0..).zip(children) {
             self.nodes[*child].position = position;
@@ -306,6 +309,7 @@ impl KeptScene {
                 (Kind::Light(_), Property::Light(light)) => check_light(light, whose)?,
                 (Kind::Camera(_), Property::Camera(camera)) => check_camera(camera, whose)?,
                 (Kind::Group(_) | Kind::Body(_) | Kind::Light(_), Property::Visible(_)) => {}
+                (Kind::Group(_) | Kind::Body(_), Property::CastShadow(_) | Property::ReceiveShadow(_)) => {}
                 (kind, property) => {
                     return Err(Error::Unfit { node: *id, is: kind.is(), what: property.what() });
                 }
@@ -325,6 +329,8 @@ impl KeptScene {
                 (Kind::Light(kept), Property::Light(light)) => written(kept, light, Changed::LIGHT),
                 (Kind::Camera(kept), Property::Camera(camera)) => written(kept, camera, Changed::CAMERA),
                 (_, Property::Visible(visible)) => written(&mut node.visible, visible, Changed::VISIBLE),
+                (_, Property::CastShadow(casts)) => written(&mut node.casts, casts, Changed::SHADED),
+                (_, Property::ReceiveShadow(receives)) => written(&mut node.receives, receives, Changed::SHADED),
                 (Kind::Body(body), Property::Material(material)) => {
                     let before = body.material;
                     let changed = written(&mut body.material, material, Changed::MATERIAL);
@@ -342,6 +348,9 @@ impl KeptScene {
                 self.note_sheer(id);
                 if changed == Changed::VISIBLE {
                     self.changes.reordered();
+                }
+                if changed == Changed::SHADED {
+                    self.note_shaded(id);
                 }
                 self.revision += 1;
             }
@@ -405,6 +414,13 @@ impl KeptScene {
     /// Whether a thing is there to see: it is visible, and so is all it is in.
     pub(crate) fn shown(&self, node: NodeId) -> bool {
         self.outwards(node).all(|node| self.nodes[node].visible)
+    }
+
+    /// Whether a body casts shadows, and whether they fall on it: as it says,
+    /// or else as the nearest group it is in that does.
+    pub(crate) fn shaded(&self, node: NodeId) -> (bool, bool) {
+        let said = |of: fn(&Node) -> Option<bool>| self.outwards(node).find_map(|node| of(&self.nodes[node])).unwrap_or(true);
+        (said(|node| node.casts), said(|node| node.receives))
     }
 
     /// The groups a thing is in, itself first.

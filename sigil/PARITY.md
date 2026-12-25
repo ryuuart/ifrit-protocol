@@ -51,7 +51,7 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 | nothing is absent, and something is by hand | 34 |
 | something is absent | 17 |
 
-Of the 17, one thing is absent for 9, two for 6 and three for 2. Point
+Of the 17, one thing is absent for 9, two for 7 and three for 1. Point
 operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 2 with something by
 hand and 3 with something absent.
@@ -80,7 +80,6 @@ picture: an element turned in depth.
 | Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
 | A texture another engine holds on the device, taken as it is | `importNative` | 1 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture and a video's frames come in; nothing in Python makes one from another engine's |
 | Substance materials | `substance::` | 1 | 1 | none |
-| A body that casts no shadow under a light that casts them | `castShadow(false)` | 1 | 0 | `shadows` is a light's: every body in its way casts one, a see-through one too; bodies in a world of their own, laid over the lit one through a matte of what stands before them, cast none on it (`scene_surfaces`) |
 | Compute passes on the device | `diligent::runtime` | 1 | 1 | a fragment program over a frame, and the last frame fed back |
 
 ## What is set aside
@@ -139,7 +138,7 @@ well, 181; and with washes that bleed and lines bent by a field as well,
 | Stock shapes: star, squircle, sector, annulus, blob, arrow, spiral, ticks | `shapes::star`, `squircle`, `sector`, `annulus`, `blob`, `arrow`, `spiral`, `chamfered`, `notched`, `ticks`, `arc` | 48 | `sigil.shapes`: `star`, `regular_polygon`, `superellipse`, `parallelogram`, `blob`, `arrow`, `spiral` and `ticks`; one `sector` that is a slice, a ring or an arc; and CSS's `circle`, `ellipse`, `inset`, `rect`, `xywh`, `polygon` and `path`, whose rectangles and polygons take a `corner_radius` and CSS's `corner_shape`, which says the squircle, the chamfer and the notch, and a rectangle's radius may be CSS text such as `"min(26px, 45%)"`; `rounded` bends the corners of any shape. Each answers a `Path` for the pen, an element's `border_shape` or a layer's `clip`; in an element `contain` holds one to its proportions and `inscribed` lays it by the circle it is written about |
 | Shadows and blur | `Filter::shadow`, `Filter::blur` | 36 | `box_shadow`, `text_shadow`, `blur`; the pen's `layer(shadow=, blur=)` |
 | Tables and JSON | `data::Json`, `data::Table`, `data::Database` | 36 | Python's own libraries |
-| A lit scene of bodies | `world::Frame`, `mesh`, `group`, `camera`, `directionalLight`, `pointLight`, `spotLight`, `ToneCurve` | 35 | `sigil.world`; a `point_light` or a `spot_light` is stated by the light it delivers at a distance with `lumens`, a spot's edge by its `inner_cone_angle` and `outer_cone_angle`, a scene has an `exposure`, and `tonemap` is one of six curves or none; `sigil.kit.orbit_camera` is a camera that goes round. In a sketch that is a function the `scene` is an element, and its bodies, groups, lights and cameras are assigned to, follow signals, come and go with `each` and `when`, and are hidden and shown again by `visible` |
+| A lit scene of bodies | `world::Frame`, `mesh`, `group`, `camera`, `directionalLight`, `pointLight`, `spotLight`, `castShadow`, `ToneCurve` | 35 | `sigil.world`; a `point_light` or a `spot_light` is stated by the light it delivers at a distance with `lumens`, a spot's edge by its `inner_cone_angle` and `outer_cone_angle`, a scene has an `exposure`, and `tonemap` is one of six curves or none; `sigil.kit.orbit_camera` is a camera that goes round; `cast_shadow=False` and `receive_shadow=False` leave a body, or all a group holds, out of the shadows. In a sketch that is a function the `scene` is an element, and its bodies, groups, lights and cameras are assigned to, follow signals, come and go with `each` and `when`, and are hidden and shown again by `visible` |
 | Things placed round rings and ellipses and along paths | `arrange::onRing`, `onEllipse`, `along`, `cellRect`, `Turn` | 32 | `sigil.arrange`: `along` a path by a count or a spacing, over the whole of it or a part; `ring`, an ellipse by two radii and an arc by a start and a sweep; `cells` of a rectangle, and `union` for a block of them; `on_path` and `on_ring` for one place. How each turns is CSS's `offset-rotate`, and each place's `transform` puts a drawing there. An element of a tree goes along a path by `offset_path`, `offset_distance` and `offset_rotate` |
 | A page that states its own surface for a scene's light | `surface::program`, `surface::unlit`, `normalFromHeight`, `compose::relief` | 29 | `sigil.surface`: `relief(drawing)` is a material whose drawing stands out of its sheet or sinks into it; `amount`, `height` and `normal` make the maps of metal, roughness, height and facing from a drawing painted once; a material takes a `normal_texture`, and `unlit` shows a drawing as it is. Not said: an occlusion map, and unlit for a part of a sheet |
 | Filters past blur and shadow: bevel, blur along a direction, an outline of what is drawn, a filter on what lies beneath, a filter of the sketch's own | `Filter::bevel`, `directionalBlur`, `stroke`, `of`; `backdropFilter` | 27 | `sigil.filters`, each a function from a drawing to a composition: CSS's ten filter functions and `css(drawing, "blur(4px) saturate(1.4)")` for CSS's own text; `blur` with its own deviation across and down, along an angle; `morphology`, `color_matrix` and `displacement_map` in SVG's words; `outline`; `bevel`; one of the sketch's own is a `shader` over the drawing. What is filtered is a graphics or a tree of its own, shown with `image`. An element declares them with `filter`. Not said: a bevel that reflects a picture, a blur that a map varies |
@@ -492,7 +491,7 @@ what is set aside is told beside them and counts for neither.
 | `ceramic_glaze` | environment dials, layer maps | scattered points, painted surroundings |  |
 | `sticker_collection` |  |  |  |
 | `metal_instrument` | depth, environment dials | painted surroundings |  |
-| `glass_forms` | thin films, environment dials, shadowless bodies | painted surroundings, light that adds | points |
+| `glass_forms` | thin films, environment dials | painted surroundings, light that adds | points |
 | `compute_variant` | compute |  | points |
 | `flipbook_fire` |  | light that adds | points |
 | `metal_linework` | environment dials, layer maps | painted surroundings, lights seen | points |

@@ -4705,6 +4705,9 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   any value a dict can hold as a key;
   `replace` answers a copy of an object with any of the four stated anew;
   `sigil.world.group` moves several objects as one body
+- its part in the shadows, on every shape, on a group and on `instances`:
+  `cast_shadow=False` has it cast none and `receive_shadow=False` has none fall on it.
+  What a group says is so for each in it that says nothing
 - one body many times: `sigil.world.instances(body, position, rotation=,
   scale=, color=)`, where the arrays are a row a place, as
   `graphics.instances` takes them, `position` and `scale` with a z and
@@ -5159,6 +5162,12 @@ def turning():
   hidden group hides all that is in it, whatever that says of itself, but a camera,
   which sees from there all the same. *A lamp that is hidden and one that is not
   there*, below, tells it from what a condition leaves out.
+- **The shadows a body has a part in** are said of the body: `cast_shadow=False` has it
+  seen and cast none, whatever light has `shadows=True`, and `receive_shadow=False` has
+  none fall on it, its own neither. A group says either for all that is in it, however
+  deep, and what is in it may say otherwise for itself: the nearest that says `True` or
+  `False` has it, and `None`, which is what each says until it is told, leaves it to the
+  one around. Of many bodies it is said together, `instances(..., cast_shadow=False)`.
 - **The camera** is the only one in the scene, or the one `camera=` names, which
   may stand in it, in another scene or in none: to look through one is not to
   hold it. With several and none named the scene is refused, and
@@ -5176,6 +5185,7 @@ def turning():
 | an assignment | noted at once, and drawn with every other in the next picture; one in a function under `@use_frame` is in that very picture |
 | the function of a computed that a thing follows | before a picture, if something it read has changed |
 | `visible`, assigned or followed | like any other word: the next picture has the thing or has it no more, and `raycast` finds it or passes over it from the line after the assignment on |
+| `cast_shadow` and `receive_shadow`, assigned or followed, of a body or of a group it is in | in the next picture, for which nothing is made anew |
 | what a condition or a list let go | is out of the scene, and its component ended, in the frame it is gone from, whether or not the scene is seen |
 | the picture | where something that was assigned or followed is another, or a material wears a drawing that goes on by itself |
 
@@ -5235,6 +5245,9 @@ else here in these:
   scene's `ambient_intensity`.
 - `visible` of a body or a group. A ray still meets there what it hides, and here it does
   not.
+- `cast_shadow` and `receive_shadow`. Here a body does both until it is told not to, and a
+  group says them for what it holds. There a body does neither until it is told to, and
+  what a group says of them is of nothing.
 - `body.mesh`, which is the shape alone, there the `geometry`. A mesh there is the
   shape with its material and its place, which here is the body.
 - A plain value assigned over a signal, which ends the following, where a binding

@@ -115,6 +115,8 @@ fn scene(lights: &[Light], frame: usize) -> Scene {
         rotation,
         scale: [1.0; 3],
         instances: None,
+        cast_shadow: true,
+        receive_shadow: true,
     };
     Scene {
         camera: Camera { position: [0.0, 3.0, 6.0], ..Camera::default() },

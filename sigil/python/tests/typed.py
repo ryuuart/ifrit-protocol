@@ -474,6 +474,12 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     group(ball, visible=computed(lambda: angle() > 1)).visible = True
     ball.visible = "hidden"  # pyright: ignore[reportAttributeAccessIssue]
     sphere(1, visible="hidden")  # pyright: ignore[reportArgumentType]
+    ball.cast_shadow = False
+    many.receive_shadow = louder
+    many.cast_shadow = None
+    group(ball, cast_shadow=False, receive_shadow=computed(lambda: angle() > 1))
+    sphere(1, cast_shadow="none")  # pyright: ignore[reportArgumentType]
+    lamp.cast_shadow = False  # pyright: ignore[reportAttributeAccessIssue]
     camera().visible = False  # pyright: ignore[reportAttributeAccessIssue]
     seen = camera((0, 0, angle), fov=angle)
     seen.position.z = angle

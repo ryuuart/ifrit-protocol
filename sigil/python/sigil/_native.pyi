@@ -1298,7 +1298,9 @@ class KeptScene:
         value as `mount` takes it. A body's property is `"mesh"`, `"material"`
         or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
         which are all of it. `"visible"` is whether a body, a group or a light
-        is there to see, with all that it holds. Answers the numbers of those
+        is there to see, with all that it holds. `"cast_shadow"` and
+        `"receive_shadow"` are what a body or a group says of its part in the
+        shadows, `None` for what holds it to say. Answers the numbers of those
         that were let go, which stop no other.
         """
 

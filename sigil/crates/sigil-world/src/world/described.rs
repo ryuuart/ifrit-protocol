@@ -71,6 +71,8 @@ impl Described {
                 }
             };
             places.push((node, placing(object)));
+            writes.push((node, Property::CastShadow(Some(object.cast_shadow))));
+            writes.push((node, Property::ReceiveShadow(Some(object.receive_shadow))));
             nodes.push(node);
             let _ = keys.insert(key, (node, material));
         }

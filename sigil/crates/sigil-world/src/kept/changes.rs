@@ -108,6 +108,18 @@ impl KeptScene {
         node.changed |= how;
     }
 
+    /// Notes that a thing, and with a group each it holds, may have another
+    /// part in the shadows. The renderer passes that down to none of them.
+    pub(super) fn note_shaded(&mut self, id: NodeId) {
+        let mut left = vec![id];
+        while let Some(id) = left.pop() {
+            self.note(id, Changed::SHADED);
+            if let Kind::Group(held) = &self.nodes[id].kind {
+                left.extend(held);
+            }
+        }
+    }
+
     /// Notes whether a thing that was written to shows what is behind it.
     pub(super) fn note_sheer(&mut self, id: NodeId) {
         let sheer = self.nodes[id].body().is_some_and(|body| self.material(body.material).shows_behind());

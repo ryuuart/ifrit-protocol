@@ -89,6 +89,7 @@ class Scene:
         wearing = Wearing(painter)
         objects = [{"key": key, "mesh": item.mesh._lower(), "translation": item.position, "rotation": item.rotation,
                     "scale": item.scale, "instances": None if item.instances is None else item.instances._native,
+                    "cast_shadow": item.cast_shadow is not False, "receive_shadow": item.receive_shadow is not False,
                     "material": wearing.material(item.material)} for key, item in zip(self._keys, self.objects)]
         setting = lowered(self._setting, wearing)
         return ({**setting, "camera": self.camera._lower(), "lights": [light._lower() for light in self.lights],

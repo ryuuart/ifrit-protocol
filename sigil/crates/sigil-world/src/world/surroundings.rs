@@ -519,6 +519,8 @@ mod tests {
                 rotation: [0.0, 0.0, 0.0, 1.0],
                 scale: [1.0; 3],
                 instances: None,
+                cast_shadow: true,
+                receive_shadow: true,
             }],
             ..Scene::default()
         };

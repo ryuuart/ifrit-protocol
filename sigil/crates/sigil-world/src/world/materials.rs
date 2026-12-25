@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use bevy::camera::Exposure;
-use bevy::light::TransmittedShadowReceiver;
+use bevy::light::{NotShadowCaster, NotShadowReceiver, TransmittedShadowReceiver};
 use bevy::prelude::*;
 
 use super::finish::{Finish, finish};
@@ -78,16 +78,28 @@ fn head_on(material: &scene::Material) -> LinearRgba {
     LinearRgba::rgb(part(tint.red), part(tint.green), part(tint.blue))
 }
 
-/// Has the light that comes through a body from behind blocked by what
-/// stands in its way, where the body's material lets such light through.
-pub(super) fn shade_from_behind(world: &mut bevy::ecs::world::World, body: Entity, material: &scene::Material) {
-    let through = material.lit_from_behind();
-    let mut body = world.entity_mut(body);
-    if through != body.contains::<TransmittedShadowReceiver>() {
-        if through {
-            body.insert(TransmittedShadowReceiver);
-        } else {
-            body.remove::<TransmittedShadowReceiver>();
+/// The part a body has in the shadows of a scene.
+#[derive(Clone, Copy)]
+pub(super) struct Shaded {
+    pub(super) casts: bool,
+    pub(super) receives: bool,
+    /// Whether what stands in the way of the light that comes through it from
+    /// behind blocks that.
+    pub(super) from_behind: bool,
+}
+
+/// Has a body the renderer draws be shaded so. The renderer passes none of it
+/// down, so each body of an object that is drawn at many places is told.
+pub(super) fn shade(world: &mut bevy::ecs::world::World, body: Entity, shaded: Shaded) {
+    fn mark<M: Component + Default>(body: &mut EntityWorldMut<'_>, marked: bool) {
+        if marked && !body.contains::<M>() {
+            body.insert(M::default());
+        } else if !marked && body.contains::<M>() {
+            body.remove::<M>();
         }
     }
+    let mut body = world.entity_mut(body);
+    mark::<NotShadowCaster>(&mut body, !shaded.casts);
+    mark::<NotShadowReceiver>(&mut body, !shaded.receives);
+    mark::<TransmittedShadowReceiver>(&mut body, shaded.from_behind);
 }

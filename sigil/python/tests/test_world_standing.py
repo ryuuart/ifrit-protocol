@@ -1095,6 +1095,125 @@ def test_a_value_is_not_hidden_but_left_out(make):
         make()
 
 
+# -- what part a thing has in the shadows ---------------------------------------------
+
+
+OVERHEAD = {
+    "sun": lambda **soft: directional_light((0, -1, 0), intensity=2_000, shadows=True, angular_size=soft.get("size", 0.0)),
+    "lamp": lambda **soft: point_light((0, 6, 0), intensity=900_000, shadows=True, radius=soft.get("size", 0.0)),
+    "spot": lambda **soft: spot_light((0, 6, 0), intensity=900_000, shadows=True, radius=soft.get("size", 0.0)),
+    "rectangle": lambda **soft: rect_light((0, 6, 0), width=soft.get("size", 0.05), height=soft.get("size", 0.05),
+                                           intensity=300_000, shadows=True),
+}
+#: The bodies above the ground, left and right, as one body each and as one drawn at both places.
+APART = ((-0.8, 1.5, 0), (0.8, 1.5, 0))
+
+
+def ground(*things, lit=OVERHEAD["lamp"], floor=None, **soft):
+    """Things over a floor that is seen from under them, four units across."""
+    return scene(cuboid(8, 0.2, 8, **(floor or {})), *things, lit(**soft), background="#000", ambient_intensity=60, tonemap="none",
+                 camera=camera((0, 1, 0), up=(0, 0, -1), orthographic=4))
+
+
+def under(pixels):
+    """How bright the floor is under the left body, under the right one, and between them."""
+    return [pixels[4 * (SIZE // 2 * SIZE + x) + 1] for x in (SIZE // 2 - 15, SIZE // 2 + 15, SIZE // 2)]
+
+
+def shaded(pixels):
+    left, right, between = under(pixels)
+    return left < 0.75 * between, right < 0.75 * between
+
+
+@pytest.mark.parametrize("soft", [{}, {"size": 0.1}], ids=["hard", "soft"])
+@pytest.mark.parametrize("light", OVERHEAD)
+def test_one_told_to_cast_no_shadow_leaves_the_ground_under_it_lit_while_its_neighbours_shadow_stands(needs_device, light, soft):
+    casts, made = signal(True), {}
+
+    def page():
+        made["scene"] = ground(sphere(0.4, position=APART[0], cast_shadow=casts), sphere(0.4, position=APART[1]),
+                               lit=OVERHEAD[light], **soft)
+        return made["scene"]
+
+    session = standing(page)
+    both = drawn(session)
+    assert shaded(both) == (True, True)
+    casts.set(False)
+    one = drawn(session)
+    assert shaded(one) == (False, True) and abs(under(one)[1] - under(both)[1]) <= 3
+    before = counts(made["scene"])
+    casts.set(True)
+    assert drawn(session) == both
+    assert told(before, counts(made["scene"])) == {}, "nothing is made anew for it"
+
+
+@pytest.mark.parametrize("light", OVERHEAD)
+def test_one_told_to_take_no_shadow_is_as_bright_under_anothers_as_beside_it(needs_device, light):
+    many = lambda: instances(sphere(0.4), APART)
+
+    def pixels(over=lambda: None, **floor):
+        return drawn(standing(lambda: ground(over(), lit=OVERHEAD[light], floor=floor)))
+
+    assert shaded(pixels(many)) == (True, True)
+    assert shaded(pixels(lambda: group(many(), cast_shadow=False))) == (False, False)
+    alone = pixels(receive_shadow=False)
+    assert alike(pixels(many, receive_shadow=False), alone)
+
+
+def test_a_group_says_it_for_what_it_holds_and_a_child_may_say_otherwise_in_a_function_and_in_a_class(needs_device):
+    """What a sketch that is a class is told of a group is what one that is a function is told."""
+    def over():
+        return group(group(sphere(0.4, position=APART[0]), sphere(0.4, position=APART[1], cast_shadow=True)), cast_shadow=False)
+
+    kept = drawn(standing(lambda: ground(over())))
+    assert shaded(kept) == (False, True)
+    assert alike(kept, afresh_of(lambda: ground(over())))
+
+
+def afresh_of(make):
+    shown = World(SIZE, SIZE)
+    shown.render(make())
+    return bytes(shown.image().rgba8())
+
+
+def test_what_is_assigned_to_a_body_that_stands_and_taken_back_is_in_the_next_picture(needs_device):
+    made = {}
+
+    def page():
+        made.update(left=sphere(0.4, position=APART[0]), right=sphere(0.4, position=APART[1]))
+        made["held"] = group(made["left"], made["right"])
+        made["scene"] = ground(made["held"])
+        return made["scene"]
+
+    session = standing(page)
+    assert shaded(drawn(session)) == (True, True)
+    before = counts(made["scene"])
+    for thing, says, expected in (("held", False, (False, False)), ("left", True, (True, False)), ("held", True, (True, True)),
+                                  ("left", False, (False, True)), ("left", None, (True, True)), ("held", None, (True, True))):
+        made[thing].cast_shadow = says
+        assert made[thing].cast_shadow is says
+        assert shaded(drawn(session)) == expected, (thing, says)
+    assert told(before, counts(made["scene"])) == {}
+    made["left"].cast_shadow = False
+    assert "casting no shadow" in made["left"].describe() and "shadow" not in made["right"].describe()
+
+
+def test_what_it_says_of_the_shadows_is_asked_only_the_truth_and_of_what_can_have_a_part_in_them():
+    def page():
+        with pytest.raises(TypeError, match="'cast_shadow' of a thing in a scene takes True or False"):
+            sphere(1, cast_shadow="none")
+        with pytest.raises(ValueError, match=r"'receive_shadow' is given to the body .* write instances\(\.\.\., receive_shadow="):
+            instances(sphere(1, receive_shadow=False), [(0, 0, 0)])
+        with pytest.raises(TypeError, match="Did you mean 'cast_shadow'"):
+            sphere(1, cast_shadows=False)
+        return scene(sphere(1, cast_shadow=None))
+
+    standing(page).frame()
+    assert sphere(1, cast_shadow=0).cast_shadow is False
+    with pytest.raises(ValueError, match="'cast_shadow' is given to the body"):
+        instances(sphere(1, cast_shadow=False), [(0, 0, 0)])
+
+
 # -- a kept picture is a fresh one --------------------------------------------------
 
 
@@ -1111,6 +1230,12 @@ class Told:
     # What a signal adds to each part of its place that follows it.
     follows: dict = dataclasses.field(default_factory=dict)
     visible: bool = True
+    cast_shadow: bool | None = None
+    receive_shadow: bool | None = None
+
+    @property
+    def shades(self):
+        return dict(cast_shadow=self.cast_shadow, receive_shadow=self.receive_shadow)
 
     @property
     def place(self):
@@ -1126,7 +1251,7 @@ def described(told):
     """What a sketch that is a class writes for it, but for the lights in it: nothing of what is hidden."""
     if not told.visible:
         return None
-    placed = dict(position=told.place, rotation=tuple(told.rotation), scale=told.scale)
+    placed = dict(position=told.place, rotation=tuple(told.rotation), scale=told.scale, **told.shades)
     if told.kind == "group":
         return group([described(each) for each in told.holds if each.kind != "lamp"], **placed)
     return shape(told.kind, material=material(told.color, roughness=0.5), **placed)
@@ -1241,7 +1366,8 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
         kind = chance.choice(["ball", "block", "ring", "lamp"] + ["group"] * (depth < 2))
         return Told(kind, [chance.uniform(-2, 2) for _ in range(3)], [chance.uniform(-3, 3) for _ in range(3)],
                     chance.uniform(0.4, 1.2), chance.choice(["#c33", "#3c6", "#36c", "#eee"]), [],
-                    visible=chance.random() < 0.8)
+                    visible=chance.random() < 0.8, cast_shadow=chance.choice([None, None, False, True]),
+                    receive_shadow=chance.choice([None, None, False, True]))
 
     def component(number):
         """A row: the thing its number is told of, whose own things are the rows of a list of its own."""
@@ -1249,11 +1375,11 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
         placed = dict(position=tuple(said.position), rotation=tuple(said.rotation), scale=said.scale, visible=said.visible)
         if said.kind == "group":
             lists[number] = signal([])
-            made = group(each(lists[number], component), **placed)
+            made = group(each(lists[number], component), **placed, **said.shades)
         elif said.kind == "lamp":
             made = point_light(tuple(said.position), color=said.color, intensity=40_000, visible=said.visible)
         else:
-            made = shape(said.kind, material=material(said.color, roughness=0.5), **placed)
+            made = shape(said.kind, material=material(said.color, roughness=0.5), **placed, **said.shades)
         things[number] = made
         return made
 
@@ -1261,7 +1387,7 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
     root = Told("group", [0, 0, 0], [0, 0, 0], 1, "", [])
     model_of[-1] = root, 0
     lists[-1] = signal([])
-    page = lambda: scene(each(lists[-1], component), directional_light((-1, -2, -1.5)), camera((0, 0, 8)), background="#556")
+    page = lambda: scene(each(lists[-1], component), directional_light((-1, -2, -1.5), shadows=True), camera((0, 0, 8)), background="#556")
     session = standing(page)
     session.frame()
 
@@ -1311,6 +1437,10 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
                     setattr(thing.position, "xyz"[axis], computed(lambda value=value: value + shift()))
                 if chance.random() < 0.4:
                     thing.visible = said.visible = not said.visible
+                if said.kind != "lamp" and chance.random() < 0.4:
+                    word = chance.choice(["cast_shadow", "receive_shadow"])
+                    setattr(said, word, chance.choice([None, False, True]))
+                    setattr(thing, word, getattr(said, word))
                 if said.kind != "lamp":
                     said.rotation[axis] = value
                     setattr(thing.rotation, "xyz"[axis], value)
@@ -1322,7 +1452,7 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
         if chance.random() < 0.5:
             shift.set(chance.uniform(-1, 1))
         if chance.random() < 0.4:
-            expected = afresh(described(root), *lamps(root), directional_light((-1, -2, -1.5)), camera((0, 0, 8)), background="#556")
+            expected = afresh(described(root), *lamps(root), directional_light((-1, -2, -1.5), shadows=True), camera((0, 0, 8)), background="#556")
             assert alike(drawn(session), expected, 3), (seed, step)
 
 

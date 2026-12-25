@@ -93,6 +93,8 @@ fn a_kept_scene_and_a_described_one_of_the_same_things_are_one_frame() {
         rotation: [0.0, 0.0, 0.0, 1.0],
         scale: [1.0; 3],
         instances: instances.clone(),
+        cast_shadow: true,
+        receive_shadow: true,
     });
     let objects = objects.collect();
     let scene = Scene { camera, background, ambient, environment, lights, objects, exposure, bloom, tonemap };
