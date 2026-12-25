@@ -17,7 +17,7 @@ from functools import partial
 
 import pytest
 
-from sigil import Graphics, color, compositor, elements, fills, motion, signals, world
+from sigil import Graphics, color, compositor, elements, fills, kit, motion, plot, signals, world
 from sigil.signals import Readable, Watcher, computed, signal, untrack
 
 
@@ -1646,10 +1646,14 @@ def test_a_function_of_equals_that_writes_or_answers_what_is_not_true_or_false_i
     lambda given: color.mix("red", "blue", 0.5, given), lambda given: motion.steps(3, given),
     lambda given: compositor.layer(Graphics(4, 4), blend_mode=given), lambda given: Graphics(4, 4).arc(0, 0, 1, 1, 0, 1, given),
     lambda given: fills.turbulence(0.1, type=given),
+    lambda given: plot.line([1, 2, 3], curve=given), lambda given: plot.area([1, 2, 3], curve=given),
+    lambda given: kit.chart([1, 2, 3], curve=given),
     lambda given: world.scene(world.cuboid(1, 1, 1), tonemap=given).content._lower()])
 def test_a_signal_where_only_one_of_some_words_goes_is_refused_by_what_it_is(call):
-    with pytest.raises((TypeError, ValueError), match=r"Signal\('any'\)"):
+    with pytest.raises((TypeError, ValueError), match=r"Signal\('any'\)") as refused:
         call(signal("any"))
+    # A refusal that puts the signal into its own words would be refused for that, in place of what was wrong.
+    assert "f-string" not in str(refused.value)
 
 
 # A function where a value goes

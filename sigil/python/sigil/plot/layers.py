@@ -630,7 +630,7 @@ def _coordinates(data: Any, x: Channel | None, y: Channel | None, base: Any) -> 
 
 def _curve(name: str) -> str:
     if name not in _CURVES:
-        raise ValueError(f"'{name}' is not a curve: use {', '.join(_CURVES[:-1])} or {_CURVES[-1]}")
+        raise ValueError(f"{name!r} is not a curve: use {', '.join(_CURVES[:-1])} or {_CURVES[-1]}")
     return name
 
 
