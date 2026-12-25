@@ -14,8 +14,9 @@ every piece is a function that answers an element of :mod:`sigil.elements`:
   :func:`comparison`, :func:`figure`, :func:`well`, :func:`panel`,
   :func:`title_card`, :func:`instrument` and :func:`thumbnail`;
 - what shows values: :func:`numeral`, :func:`table`, :func:`output`,
-  :func:`meter`, :func:`gauge`, :func:`dial`, :func:`scrollbar`,
-  :func:`timeline`, :func:`strip`, :func:`legend` and :func:`console`;
+  :func:`meter`, :func:`gauge`, :func:`dial`, :func:`dimension`,
+  :func:`scrollbar`, :func:`timeline`, :func:`strip`, :func:`legend` and
+  :func:`console`, with :func:`tag` for the number a thing is spoken of by;
 - what shows code: :func:`listing`, and :func:`source`, which reads the
   words a call is written in, to label what it made with;
 - :func:`ticker`, a strip that runs past.
@@ -30,11 +31,12 @@ camera that goes round its subject.
 """
 
 from .dial import dial
+from .dimension import dimension
 from .document import PAGE_STYLESHEET, page, page_stylesheet
 from .instrument import instrument, thumbnail
 from .light import orbit_camera, studio, three_point
 from .look import DARK, MONO, PALETTE, SANS, Palette
-from .numbers import numeral, table
+from .numbers import numeral, table, tag
 from .pieces import columns, comparison, figure, panel, section, stage, title_card, well
 from .readings import console, gauge, legend, meter, output, scrollbar, timeline
 from .sheets import PLAIN_STYLESHEET, STYLESHEET, stylesheet
@@ -44,7 +46,7 @@ from .ticker import ticker
 
 __all__ = [
     "DARK", "MONO", "PAGE_STYLESHEET", "PALETTE", "PLAIN_STYLESHEET", "Palette", "SANS", "STYLESHEET", "columns",
-    "comparison", "console", "dial", "figure", "gauge", "instrument", "legend", "listing", "meter", "numeral",
+    "comparison", "console", "dial", "dimension", "figure", "gauge", "instrument", "legend", "listing", "meter", "numeral",
     "orbit_camera", "output", "page", "page_stylesheet", "panel", "scrollbar", "section", "source", "stage", "strip",
-    "studio", "stylesheet", "table", "three_point", "thumbnail", "ticker", "timeline", "title_card", "well",
+    "studio", "stylesheet", "table", "tag", "three_point", "thumbnail", "ticker", "timeline", "title_card", "well",
 ]

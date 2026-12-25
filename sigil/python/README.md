@@ -3828,7 +3828,10 @@ tree.render(kit.stage(
   accent: it is for what is live, what changed or what is being spoken of, and
   everything else is ink or grey. `rose` is a tint to lay behind something in
   the accent. `cool`, a dark grey, and `sky`, a middle one, are for further
-  bars, dots and shapes that a sheet must tell apart.
+  bars, dots and shapes that a sheet must tell apart. A sheet has one very large
+  figure in the accent, and any other large number on it is ink
+  (`color=kit.PALETTE.foreground`, or `minor=True`): of two in red neither is the
+  one spoken of.
 - *Rules.* A heavy one lies over a section and under the title of a sheet that
   opens with none, and a hairline between the rows of a table.
 - *Type.* A large tight title, one very large figure where a sheet is about a
@@ -3843,6 +3846,10 @@ tree.render(kit.stage(
 - *A dark field* is for what gives off light, which paper cannot show:
   `kit.well(..., dark=True)` is one dark module of a sheet that stays paper, and
   what stands in it is set light on dark, in the colours of `sigil.kit.DARK`.
+  Type in a gradient or in colours of its own stands on whichever field keeps
+  clear of both ends of it, the palest part and the darkest. A colour that is
+  dark enough for paper on the whole may still have an orange in it that small
+  type is lost in there.
 - *A scene* stands in soft light on a ground of its own, one module of the
   sheet: `sigil.kit.studio`, below.
 
@@ -3914,18 +3921,30 @@ either end is read as that end:
   a sign fit four columns of a sheet 1200 wide, and more than four characters
   are set smaller. Its first stroke starts at the edge of the column, and its
   unit stands as far from a 1 as from an 8. `minor=True` is a smaller one in ink, for one of several. A
-  keyword of type (`color`, `font_size`, `letter_spacing`) is of the figure, and
-  any other of the box round it.
-- `sigil.kit.table(rows, heads=, marked=)` is rows under hairlines, the first
-  column at the left and the others ranged right. A cell is words, a number, a
+  keyword of type (`font_size`, `letter_spacing`) is of the figure, `color` of the
+  figure and its unit, which with `"currentcolor"` are in the colour of the
+  words round them, and any other keyword is of the box round it all.
+- `sigil.kit.table(rows, heads=, marked=, left=)` is rows under hairlines, the first
+  column at the left and the others ranged right, but for those whose places,
+  counted from 0, are in `left`: a column of words is ranged left with its head. A
+  cell is words, a number, a
   signal or an element, and the row in the place `marked`, counted from 0, is
-  set in the accent; a place with no row is refused. `rows` may be a signal of
+  set in the accent, its code and its captions too; a place with no row is refused. `rows` may be a signal of
   rows, and then the table has the rows it has now. `min_rows=` is how many
   stand from the start, hairlines over nothing until they are filled, so that a
   table that fills keeps its height; any other part that waits for its first
   value holds the height of its full state by a `height=` of its own. The first
   column takes the room the others leave, unless `grid_template_columns` says
   otherwise.
+- `sigil.kit.tag(index, name)` is the number a figure or a section has as its
+  `index`, the same light on ink, before a name in the row of a table that
+  speaks of it, or by itself over a part of a picture.
+- `sigil.kit.dimension(length)` is a line with a tick at each end and its length
+  over it, as wide as the box it is given and laid over a picture by that box's
+  place (`position="absolute", left=40, bottom=20, width=255`).
+  `orientation="vertical"` stands it up with its length at the right, or at the
+  left with `flex_direction="row-reverse"`. It is in the colour of the words round
+  it, so on a dark field it is light.
 - `sigil.kit.output(readings)` lists measured values from a dict, each
   name at the left and its value at the right. A value is shown as it is
   given, so Python's own format says how many digits:
@@ -3960,6 +3979,8 @@ either end is read as that end:
 ```python
 level = 0.5 + 0.4 * math.sin(time)
 kit.table([("01", 0.42, "12.5 px"), ("02", 1.08, "8.0 px")], heads=("ball", "speed", "radius"), marked=1)
+kit.table([(kit.tag(1, "Halo"), "under it", 0.14), (kit.tag(2, "Rim"), "within", 0.09)], heads=("", "where", "share"), left=[1])
+kit.dimension("170.00", width=255)
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
 kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
 kit.timeline([(unit / 4, f"{unit}") for unit in range(5)], at=level)    # a ruler from 0 to 4
@@ -4010,11 +4031,12 @@ its subtitle in a `.title_row`, `.content`, what a stage holds, `.column`, one p
 and `.head`, the line over a section or a numbered figure; `.titles`, the
 lines of a panel or a title card, `.titled`, a panel's title with its note,
 and `.notes`; a numeral's `.number`; a table's `.cell`, with `.measured` after
-the first column, `.heads` and `.marked`; the `.track` and `.bar` of a meter and a
+the first column, `.left` beside it in a column of words, `.heads` and `.marked`;
+a dimension's `.span`; the `.track` and `.bar` of a meter and a
 gauge, each an `.arc` in a gauge; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
 `.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
-`.under`, `.dark`, `.ruled` and `.horizontal` stand beside another class, as in `.heading.minor`. A rule after
+`.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A rule after
 the kit's restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:
 
@@ -6823,10 +6845,9 @@ with what is published on the machine now.
   wells of two figures, one with a name of two lines, have one top.
 - Some sketches lay their own colours over the kit's stylesheet and were drawn for a
   dark ground, so on paper words of theirs, or lines, are too pale to read or are dark
-  on a dark panel: `cascade`, `mesh_codecs`, `text_on_path`, `text_paints`,
-  `grid_layouts`, `surface_components`, `resource_hub`, `border_weave`,
+  on a dark panel: `resource_hub`, `border_weave`,
   `routers_straight`, `live_values`, `shapes`, `contour_poses` and `paragraph_sheet`.
-  In `pattern_sequence`, `kinetic_card` and `mesh_codecs` the last captions run over the
+  In `pattern_sequence` and `kinetic_card` the last captions run over the
   footer, under a header that is taller than the one they were laid out for. Each
   was meant to be read whole. A look at its still, and no test, says when it is.
   Until one is laid out anew, `kit.stylesheet(kit.DARK)` in place of

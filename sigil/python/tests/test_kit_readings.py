@@ -189,8 +189,16 @@ def test_what_a_call_says_of_a_numerals_type_is_said_of_its_figure_and_the_rest_
     tree = mounted(kit.numeral("1234567", "px", label="Label", font_size=40, color="#00ff00", padding=10))
     (piece,), (number, unit), (label,) = (every(tree.root, name) for name in ("numeral", "number", "label"))
     assert (number.inherited["font_size"], number.color) == (40, "#00ff00")
-    assert unit.color == kit.PALETTE.warm and label.color == kit.PALETTE.foreground
+    assert unit.color == "#00ff00" and label.color == kit.PALETTE.foreground
     assert label.bounds[:2] == (10, 10) and piece.bounds[0] == 0
+
+
+def test_a_numeral_that_inherits_its_colour_starts_at_the_edge_of_its_column_as_one_in_the_accent_does():
+    inheriting, own = kit.numeral("69", "%", color="currentcolor"), kit.numeral("69", "%")
+    tree = mounted(box(inheriting, color="#00ff00"), own)
+    figures = every(tree.root, "number")
+    assert [each.color for each in figures] == ["#00ff00"] * 2 + [kit.PALETTE.warm] * 2
+    assert figures[0].bounds[0] == figures[2].bounds[0] < 0
 
 
 def test_the_type_of_a_table_and_of_a_meter_is_what_the_call_says():
@@ -228,6 +236,60 @@ def test_a_table_keeps_every_column_to_one_edge_and_sets_the_row_that_is_spoken_
     for nowhere in (-1, 2):
         with pytest.raises(ValueError, match="'marked'"):
             kit.table(rows, marked=nowhere)
+
+
+def test_a_table_ranges_the_columns_it_is_told_are_words_left_with_their_heads():
+    tree = mounted(kit.table([("one", "at the foot", 1), ("two", "above", 2)], heads=("name", "where", "count"), left=(1,)))
+    column = every(tree.root, "cell")[1::3]
+    assert len({cell.bounds[0] for cell in column}) == 1
+    assert [cell.text.lines[0].left for cell in column] == [0, 0, 0]
+    assert all(cell.text.lines[0].left > 0 for cell in every(tree.root, "cell")[2::3][:1])
+
+
+def test_what_is_grey_in_the_row_that_is_spoken_of_is_in_the_accent_too():
+    def said(name):
+        return box("one", classes=name)
+
+    tree = mounted(kit.table([("one", said("code")), ("two", said("caption"))], marked=0),
+                   kit.table([("one", said("code")), ("two", said("caption"))], marked=1))
+    assert [each.color for name in ("code", "caption") for each in every(tree.root, name)] == [
+        kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.ash, kit.PALETTE.warm]
+
+
+def test_a_tag_is_light_on_ink_before_its_name_in_a_table_as_over_a_figure():
+    tree = mounted(kit.table([(kit.tag(1, "one"), 1)], marked=0), kit.figure(index=1, label="one"))
+    in_a_row, over_a_figure = every(tree.root, "index")
+    assert in_a_row.rules[-1].declared == over_a_figure.rules[-1].declared
+    assert in_a_row.color == over_a_figure.color == kit.PALETTE.background
+    (tag,) = every(tree.root, "tag")
+    assert tag.children[1].bounds[0] >= in_a_row.bounds[0] + in_a_row.bounds[2]
+    # The words of the row stand on one line, and it is as high as one with no tag.
+    plain = mounted(kit.table([("one", 1)]))
+    assert every(tree.root, "cell")[0].bounds[3] == every(plain.root, "cell")[0].bounds[3]
+
+
+def test_the_names_after_tags_start_within_a_unit_of_one_another_however_narrow_a_letter_is():
+    tree = mounted(kit.table([(kit.tag(letter, "name"),) for letter in "aif7"]))
+    begins = [tag.children[1].bounds[0] for tag in every(tree.root, "tag")]
+    assert max(begins) - min(begins) <= 1
+
+
+def test_a_dimension_is_as_long_as_its_box_with_a_tick_at_each_end_in_the_colour_of_the_words_round_it():
+    piece = box(kit.dimension(width=40), color="#ff0000", align_items="flex-start")
+    rows = picture(mounted(piece, width=60, height=9), 60, 9)
+    red = [(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if pixel[:3] == (255, 0, 0)]
+    assert {x for x, y in red if y == 0} == {0, 39} == {x for x, y in red if y == 8}
+    assert {x for x, y in red if y == 4} == set(range(40))
+    with pytest.raises(ValueError, match="'orientation'"):
+        kit.dimension(orientation="down")
+
+
+def test_an_upright_dimension_has_its_length_at_its_right_or_with_its_row_turned_round_at_its_left():
+    for turned, sign in ((None, 1), ("row-reverse", -1)):
+        tree = mounted(kit.dimension("0.14", orientation="vertical", height=50, flex_direction=turned), width=80)
+        (line,), (piece,) = every(tree.root, "span"), every(tree.root, "dimension")
+        assert line.bounds[2:] == (9, 50)
+        assert (piece.children[1].bounds[0] - line.bounds[0]) * sign > 0
 
 
 def test_the_rows_of_a_list_that_comes_and_goes_are_followed_by_the_pieces_that_show_one():
@@ -352,7 +414,7 @@ def test_pieces_given_equal_values_are_equal_so_a_tree_states_nothing_again():
         return box(kit.meter(0.5, "Load"), kit.gauge(0.5, "50%"), kit.scrollbar(view=1, content=3, at=0.5),
                    kit.timeline([(0, "start"), 0.5]), kit.legend([("red", "hot")]),
                    kit.console([("one", "own")], levels={"own": "red"}), kit.ticker("one", scrolled=4),
-                   kit.dial(1), kit.numeral(4, "px"), kit.table([("one", 1)], marked=0), kit.listing("one", marked="one"),
+                   kit.dial(1), kit.dimension(4), kit.numeral(4, "px"), kit.table([("one", 1)], marked=0), kit.listing("one", marked="one"),
                    kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"))
 
     assert whole() == whole()
