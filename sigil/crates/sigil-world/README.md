@@ -370,9 +370,10 @@ renders, so of several worlds on a device the one at fault is refused.
   texels of its map, and a sun's goes by how far off the far side of its map is.
   A light with no size keeps Bevy's own shadow untouched.
 - Bevy's `ContactShadows`, which would darken the foot of a body, stay off. They
-  go by the middle of a light and one length for how thick every body is, lay a
-  hard edge into a soft shadow and leave dark points all over what is lit aslant,
-  for frames that follow to smooth.
+  walk to the middle of a light alone, which lays a hard edge into a soft shadow,
+  and take every body to be as thick, by one length. In a frame of several samples
+  a pixel they go by the depth of one of them, and so leave dark points on a lit
+  floor that is seen aslant.
 - A rectangle of light is no disc, so its shadow is looked for in places of this
   crate's own, laid evenly over the rectangle and each held against the plane of the
   surface.
