@@ -7879,6 +7879,11 @@ the sketch's own lines, and the command answers 2.
   silence, and a frame that is being made at that moment may show it, half show it or miss it. It was meant
   to refuse, as a signal does. A test should assert that `label.content = "on air"` on another thread raises
   `RuntimeError` naming the thread and `Feed`, and leaves `label.content` as it was.
+- A signal that another thread both makes and reads there, while a computed or a drawing is being worked out
+  on the sketch's thread, is taken for one that this follows, so it is worked out again as that changes.
+  It was meant to follow what it read itself. A test should assert that a computed which waits while another
+  thread makes a signal and reads it has among its sources only those that it read. Until then a thread keeps
+  what is its own in plain values.
 - A source of an author's own has no way to say that it ended or failed, so `feed.open` is true
   until the feed is closed, over a thread that is no more too. It was meant to say, as it does of an address,
   whether messages can arrive, and `feed.error` why not. A test should assert that a source which says that it
