@@ -34,7 +34,6 @@ SMALL, LARGE, WIDE = 36, 80, 112
 HEIGHTS = (20, SMALL, 56, LARGE, 112, 140)
 SECONDS = 8
 NUMBERS = 22  # the room beside a run of them for the heights at its right
-FIELD = 900  # the width of the eight columns the large gel stands on
 
 TINT = (0.10, 0.64, 0.96)
 PALE = (0.78, 0.96, 1)
@@ -146,7 +145,7 @@ def cards(time):
     return kit.comparison(
         (kit.figure(call(), kit.listing(kit.source(call), marked=word, classes="call")) for word, call in worn),
         kit.figure(kit.well(text("The card itself", classes="label"),
-                            kit.listing(kit.source(card), marked=("ground", "content"), font_size=11), classes="card"),
+                            kit.listing(kit.source(card), marked=("ground", "content"), font_size=11, line_height=1.75), classes="card"),
                    text("What differs from card to card is what it is given.", classes="caption")),
         columns=3, row_gap=18)
 
@@ -192,9 +191,9 @@ def large():
     # come from the flat of the gel's top or of its foot, where all of them are measured.
     marks = []
     for y, anchor, side, flat, out, names in (
-            (0, "left", 0, ends, -20 / scale, ["highlight, down", "highlight, height"]),
-            (LARGE, "left", 0, ends, -20 / scale, ["halo, down", "halo, blur"]),
-            (0, "right", WIDE, WIDE - ends, WIDE + 20 / scale, ["recess, spread", "recess, down", "recess, blur"])):
+            (0, "left", 0, ends, -15 / scale, ["highlight, down", "highlight, height"]),
+            (LARGE, "left", 0, ends, -15 / scale, ["halo, down", "halo, blur"]),
+            (0, "right", WIDE, WIDE - ends, WIDE + 15 / scale, ["recess, spread", "recess, down", "recess, blur"])):
         marks.append(level(flat, out, y, (1, 1, 1, 0.35)))
         for name in names:
             marks.append(dimension(words[name], (side, y), (side, y + lengths[name]), anchor=anchor, offset=20))
@@ -214,7 +213,7 @@ def large():
                   label(f"{at:g}", x, at * LARGE, text_align="left", offset=(28, 0))]
     return kit.well(
         box(gel(LARGE), position="absolute", left=left, top=top, scale=scale, transform_origin="0 0"),
-        plot(marks, view_box=(-left / scale, -top / scale, FIELD / scale, 556 / scale), position="absolute", inset=0, font_size=11),
+        plot(marks, origin=(left, top), unit=scale, position="absolute", inset=0, font_size=11),
         dark=True, height=556, position="relative")
 
 
