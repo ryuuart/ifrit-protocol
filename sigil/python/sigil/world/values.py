@@ -4,15 +4,33 @@ from __future__ import annotations
 
 import math
 import numbers
-from typing import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import fields
+from typing import Any, ClassVar, Protocol, TypeAlias
 
 from sigil import _native
 from sigil._checked import Vector, _vector
 from sigil.color import in_range
 
-__all__ = ["Quaternion", "quaternion"]
+__all__ = ["Quaternion", "Read", "quaternion", "read_fields"]
 
 Quaternion = tuple[float, float, float, float]
+
+#: How something that is stated by a name is read: given the name and what was written, it answers what is held.
+Read: TypeAlias = Callable[[str, Any], Any]
+
+
+class _Stated(Protocol):
+    _reads: ClassVar[Mapping[str, Read]]
+
+
+def read_fields(made: _Stated) -> None:
+    """Has each field of a dataclass that was just made hold what its reader makes of it, those left as they are aside."""
+    given, reads = vars(made), made._reads
+    for field in fields(made):  # type: ignore[arg-type]
+        value = given[field.name]
+        if value is not field.default:
+            object.__setattr__(made, field.name, reads[field.name](field.name, value))
 
 
 #: The most light the renderer can count.

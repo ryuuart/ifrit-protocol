@@ -1,0 +1,105 @@
+"""What a scene states beside the things in it: the light from all round it, what lies behind it and how it is seen."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from typing import Any
+
+from .materials import Texture, _is_drawing
+from .surroundings import Environment, environment
+from .values import _brightness, _color, _read_color
+from .wearing import Wearing
+
+__all__ = ["READ", "TONEMAPS", "UNSTATED", "lowered", "settled"]
+
+#: How light brighter than a screen can show may be brought into range. ``reinhard`` takes red, green and blue each on
+#: its own, which pales a bright colour, and ``reinhard-luminance`` how bright the colour is, which keeps its hue;
+#: ``neutral`` is the Khronos group's curve, which leaves a colour nearly as it is until it nears white.
+TONEMAPS = ("none", "reinhard", "reinhard-luminance", "aces", "agx", "tony", "neutral")
+
+
+def _tonemap(_: str, tonemap: object) -> str:
+    if tonemap not in TONEMAPS:
+        raise ValueError(f"'{tonemap}' is not a tonemap: use {', '.join(TONEMAPS)}")
+    return tonemap
+
+
+def _exposure(_: str, exposure: Any) -> float:
+    if not 0 < exposure < math.inf:
+        raise ValueError(f"a scene's exposure is more than 0, not {exposure!r}")
+    return float(exposure)
+
+
+#: How each setting is read, by its name. The background is read with the environment beside it, by :func:`settled`.
+READ = {
+    "ambient_intensity": lambda name, amount: _brightness(name, amount, "candela per square metre"),
+    "ambient_color": lambda _, color: _read_color(color),
+    "ambient_ground_color": lambda _, color: _read_color(color),
+    "environment": lambda _, around: around if isinstance(around, Environment) else environment(around),
+    "exposure": _exposure,
+    "bloom": lambda _, strength: float(strength),
+    "tonemap": _tonemap,
+}
+
+#: What each setting is where nothing is said of it.
+UNSTATED: Mapping[str, Any] = {
+    "background": None, "ambient_intensity": 80.0, "ambient_color": "white", "ambient_ground_color": None,
+    "environment": None, "exposure": 1.0, "bloom": None, "tonemap": "tony",
+}
+
+
+def settled(given: Mapping[str, Any]) -> dict[str, Any]:
+    """Every setting of a scene from those that are given, ``None`` saying nothing, or a refusal of what does not go together."""
+    given = {name: value for name, value in given.items() if value is not None}
+    # Each is read in the order they stand in, so that of several that cannot be the same one is refused every time.
+    stated = {name: read(name, given[name]) for name, read in READ.items() if name in given}
+    around = stated.get("environment")
+    if around is not None:
+        tinted = "ambient_color" in stated and _color(stated["ambient_color"])[:3] != (1.0, 1.0, 1.0)
+        beside = [name for name in ("ambient_intensity", "ambient_color", "ambient_ground_color")
+                  if (tinted if name == "ambient_color" else name in stated)]
+        if beside:
+            raise ValueError("a scene's environment is all of the light around it, in place of the ambient light: "
+                             f"drop {' and '.join(beside)}, or drop environment")
+        stated["ambient_intensity"] = None
+    if "background" in given:
+        stated["background"] = _seen(given["background"], around)
+    return {**UNSTATED, **stated}
+
+
+def _seen(background: Any, around: Environment | None) -> Any:
+    """What is seen where no object is: a colour as it was given, or the scene's own environment."""
+    if not (isinstance(background, Environment) or _is_drawing(background)):
+        return _read_color(background)
+    if around is None:
+        raise ValueError("a background that is a panorama is the scene's environment, seen: "
+                         "give the same one as scene(environment=...)")
+    # A drawing given on its own says nothing of how fine it is, how bright it is or how far it is turned.
+    if isinstance(background, Environment):
+        same = around._is(background)
+    elif isinstance(background, Texture):
+        same = background._identity() == around.texture._identity()
+    else:
+        same = background is around.texture.source
+    if not same:
+        raise ValueError("a scene has one panorama, its environment, and this background is another: "
+                         "give both the same one, or a background that is a colour")
+    return around
+
+
+def lowered(setting: Mapping[str, Any], wearing: Wearing) -> dict[str, Any]:
+    """The settings of a scene, settled, as the renderer takes them, the panorama among what ``wearing`` has ready."""
+    background, brightness, ground = (setting[name] for name in ("background", "ambient_intensity", "ambient_ground_color"))
+    ambient: dict[str, Any] = {"color": _color(setting["ambient_color"]), "brightness": 0.0 if brightness is None else brightness}
+    if ground is not None:
+        ambient["ground"] = _color(ground)
+    surrounded = isinstance(background, Environment)
+    stated = {
+        "background": ((0.0, 0.0, 0.0, 1.0) if surrounded else (0.0, 0.0, 0.0, 0.0) if background is None
+                       else _color(background)),
+        "ambient": ambient, "exposure": setting["exposure"], "bloom": setting["bloom"], "tonemap": setting["tonemap"],
+    }
+    if setting["environment"] is not None:
+        stated["environment"] = wearing.environment(setting["environment"], surrounded)
+    return stated

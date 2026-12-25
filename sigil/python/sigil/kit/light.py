@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import replace
 
 from sigil.color import Color
 from sigil._angle import read as angle
+from sigil._checked import _vector
 from sigil.world.lights import DirectionalLight, directional_light
 from sigil.world.view import Camera, camera
 
@@ -56,7 +56,7 @@ def orbit_camera(time: float, radius: float = 6.0, height: float = 2.0, *, perio
     for name, value in (("time", time), ("height", height)):
         if not math.isfinite(value):
             raise ValueError(f"an orbit's {name} is a finite number, not {value!r}")
-    seen = camera(target=target, fov=fov, near=near, far=far)
-    x, y, z = seen.target
+    x, y, z = _vector(target, "a camera's target")
     around = angle("azimuth", azimuth) + math.tau * (time / period % 1.0)
-    return replace(seen, position=(x + radius * math.sin(around), y + height, z + radius * math.cos(around)))
+    return camera((x + radius * math.sin(around), y + height, z + radius * math.cos(around)), (x, y, z), fov=fov,
+                  near=near, far=far)

@@ -3,37 +3,19 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Sequence
+from typing import ClassVar
 
 from sigil import _angle as angles
 from sigil._checked import Vector, _vector, endless, number
 from sigil.color import Color
-from .values import _brightness, _color, _hex, _numbers, _read_color
+from .values import Read, _brightness, _color, _hex, _numbers, _read_color, read_fields
 
 __all__ = [
     "DirectionalLight", "PointLight", "RectLight", "SpotLight", "directional_light", "lumens", "point_light",
     "rect_light", "spot_light",
 ]
-
-
-@dataclass(frozen=True)
-class DirectionalLight:
-    """Parallel light from far away, travelling along ``direction``."""
-
-    direction: Vector = (-1.0, -1.0, -1.0)
-    color: object = "white"
-    #: In lux, since light from so far off is as strong everywhere.
-    intensity: float = 10_000.0
-    shadows: bool = False
-
-    def _lower(self) -> dict:
-        return {"kind": "directional", "direction": self.direction, "color": _color(self.color),
-                "illuminance": self.intensity, "shadows": self.shadows}
-
-    def describe(self) -> str:
-        return (f"directional light along {_numbers(self.direction)} {_hex(self.color)} {self.intensity:g} lux"
-                + (" casting shadows" if self.shadows else ""))
 
 
 def _reach(distance: float | None) -> str:
@@ -57,6 +39,61 @@ def _ball(radius: float) -> str:
     return "" if radius == 0.0 else f" from a ball of radius {radius:g}"
 
 
+def _side(name: str, size: float) -> float:
+    size = number(name, size)
+    if size <= 0.0:
+        raise ValueError(f"a rectangle of light's {name} is more than 0 units, not {size!r}")
+    return size
+
+
+def _cone(name: str, angle: float | str) -> float:
+    """How far off its axis a spot light ends."""
+    outer = angles.read(name, angle)
+    if not 0 < outer < math.pi / 2:
+        raise ValueError(f"a spot light's {name} is more than 0 and less than 90deg, not {angle!r}")
+    return outer
+
+
+def _in(unit: str) -> Read:
+    return lambda name, amount: _brightness(name, amount, unit)
+
+
+def _at(what: str) -> Read:
+    return lambda _, point: _vector(point, what)
+
+
+#: How each field that lights share is read, by its name.
+_READ: dict[str, Read] = {
+    "color": lambda _, color: _read_color(color), "intensity": _in("lumens"), "range": lambda _, far: _range(far),
+    "shadows": lambda _, casts: bool(casts), "radius": lambda _, radius: _radius(radius),
+}
+
+
+@dataclass(frozen=True)
+class DirectionalLight:
+    """Parallel light from far away, travelling along ``direction``."""
+
+    direction: Vector = (-1.0, -1.0, -1.0)
+    color: object = "white"
+    #: In lux, since light from so far off is as strong everywhere.
+    intensity: float = 10_000.0
+    shadows: bool = False
+
+    _reads: ClassVar[Mapping[str, Read]] = {
+        **_READ, "direction": _at("a directional light's direction"), "intensity": _in("lux")}
+
+    def __post_init__(self) -> None:
+        read_fields(self)
+
+    def _lower(self) -> dict:
+        return {"kind": "directional", "direction": self.direction, "color": _color(self.color),
+                "illuminance": self.intensity, "shadows": self.shadows}
+
+    def describe(self) -> str:
+        return (f"directional light along {_numbers(self.direction)} {_hex(self.color)} {self.intensity:g} lux"
+                + (" casting shadows" if self.shadows else ""))
+
+
 @dataclass(frozen=True)
 class PointLight:
     """Light from a point in every direction."""
@@ -73,6 +110,11 @@ class PointLight:
     #: How large the ball is that the light comes from: what a smooth
     #: surface mirrors of the light is that large.
     radius: float = 0.0
+
+    _reads: ClassVar[Mapping[str, Read]] = {**_READ, "position": _at("a point light's position")}
+
+    def __post_init__(self) -> None:
+        read_fields(self)
 
     def _lower(self) -> dict:
         lowered = {"kind": "point", "position": self.position, "color": _color(self.color),
@@ -103,6 +145,18 @@ class SpotLight:
     shadows: bool = False
     #: How large the ball is that the light comes from, as a point light's.
     radius: float = 0.0
+
+    _reads: ClassVar[Mapping[str, Read]] = {
+        **_READ, "position": _at("a spot light's position"), "target": _at("a spot light's target"),
+        "outer_cone_angle": _cone,
+        "inner_cone_angle": lambda name, angle: None if angle is None else angles.read(name, angle)}
+
+    def __post_init__(self) -> None:
+        read_fields(self)
+        inner, outer = self.inner_cone_angle, self.outer_cone_angle
+        if inner is not None and not 0 <= inner <= outer:
+            raise ValueError("a spot light's inner_cone_angle is from 0 to its outer_cone_angle, "
+                             f"{math.degrees(outer):.6g}deg, not {inner!r}")
 
     def _inner(self) -> float:
         return 0.8 * self.outer_cone_angle if self.inner_cone_angle is None else self.inner_cone_angle
@@ -140,6 +194,16 @@ class RectLight:
     #: How far off its middle the light has been brought to nothing, as a point light's.
     range: float | None = None
 
+    _reads: ClassVar[Mapping[str, Read]] = {
+        **_READ, "position": _at("a rectangle of light's position"), "target": _at("a rectangle of light's target"),
+        "width": _side, "height": _side}
+
+    def __post_init__(self) -> None:
+        read_fields(self)
+        if self.position == self.target:
+            raise ValueError("a rectangle of light is turned toward a target that is not where it stands, "
+                             f"{_numbers(self.position)}")
+
     def _lower(self) -> dict:
         return {"kind": "rect", "position": self.position, "target": self.target, "width": self.width,
                 "height": self.height, "color": _color(self.color), "intensity": self.intensity,
@@ -153,8 +217,7 @@ class RectLight:
 def directional_light(direction: Sequence[float] = (-1.0, -1.0, -1.0), *, color: Color = "white",
                       intensity: float = 10_000.0, shadows: bool = False) -> DirectionalLight:
     """Light from as far off as the sun is, travelling along ``direction``, its ``intensity`` in lux."""
-    return DirectionalLight(_vector(direction, "a directional light's direction"), _read_color(color),
-                            _brightness("intensity", intensity, "lux"), shadows)
+    return DirectionalLight(direction, color, intensity, shadows)
 
 
 def point_light(position: Sequence[float] = (0.0, 2.0, 2.0), *, color: Color = "white",
@@ -167,9 +230,7 @@ def point_light(position: Sequence[float] = (0.0, 2.0, 2.0), *, color: Color = "
     large, and a smooth surface mirrors it that large, though dimmer than
     such a ball would be; it lights a matte surface as it would without.
     """
-    return PointLight(_vector(position, "a point light's position"), _read_color(color),
-                _brightness("intensity", intensity, "lumens"), _range(range), shadows,
-                _radius(radius))
+    return PointLight(position, color, intensity, range, shadows, radius)
 
 
 def lumens(illuminance: float, distance: float, *, width: float | None = None, height: float | None = None) -> float:
@@ -221,17 +282,7 @@ def spot_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[flo
     middle on, one as wide as the outer a hard edge; left out, it is four
     fifths of the outer.
     """
-    outer = angles.read("outer_cone_angle", outer_cone_angle)
-    if not 0 < outer < math.pi / 2:
-        raise ValueError("a spot light's outer_cone_angle is more than 0 and less than 90deg, "
-                         f"not {outer_cone_angle!r}")
-    inner = None if inner_cone_angle is None else angles.read("inner_cone_angle", inner_cone_angle)
-    if inner is not None and not 0 <= inner <= outer:
-        raise ValueError("a spot light's inner_cone_angle is from 0 to its outer_cone_angle, "
-                         f"{math.degrees(outer):.6g}deg, not {inner_cone_angle!r}")
-    return SpotLight(_vector(position, "a spot light's position"), _vector(target, "a spot light's target"),
-                     _read_color(color), _brightness("intensity", intensity, "lumens"), _range(range), inner,
-                     outer, shadows, _radius(radius))
+    return SpotLight(position, target, color, intensity, range, inner_cone_angle, outer_cone_angle, shadows, radius)
 
 
 def rect_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[float] = (0.0, 0.0, 0.0), *,
@@ -246,17 +297,4 @@ def rect_light(position: Sequence[float] = (0.0, 3.0, 3.0), target: Sequence[flo
     middle, and :func:`lumens` gives the ``intensity`` that delivers so much
     light so far away.
     """
-    position = _vector(position, "a rectangle of light's position")
-    target = _vector(target, "a rectangle of light's target")
-    if position == target:
-        raise ValueError("a rectangle of light is turned toward a target that is not where it stands, "
-                         f"{_numbers(position)}")
-    return RectLight(position, target, _side("width", width), _side("height", height), _read_color(color),
-                     _brightness("intensity", intensity, "lumens"), _range(range))
-
-
-def _side(name: str, size: float) -> float:
-    size = number(name, size)
-    if size <= 0.0:
-        raise ValueError(f"a rectangle of light's {name} is more than 0 units, not {size!r}")
-    return size
+    return RectLight(position, target, width, height, color, intensity, range)

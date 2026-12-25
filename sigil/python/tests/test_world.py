@@ -11,7 +11,7 @@ from sigil.world import (
     Mesh, World, camera, cuboid, curved_plane, directional_light, dodecahedron, fit_camera, group, heightfield, lathe,
     lumens, material, model, parametric, plane, point_light, quaternion, scene, sphere, spot_light, texture,
 )
-from sigil.world import scenes, values
+from sigil.world import setting, values
 
 
 def test_a_scene_is_values_with_objects_told_apart_by_key_or_place():
@@ -398,7 +398,7 @@ def test_a_tonemap_brings_bright_light_into_range(needs_device):
     # What is not lit is not brought into range, and neither is the background.
     orange = World(16, 16)
     unlit = plane(1, 9, position=(0.5, 0, 0), material=material("#ff9433", unlit=True))
-    for tonemap in scenes.TONEMAPS:
+    for tonemap in setting.TONEMAPS:
         orange.render(scene(unlit, camera(orthographic=2.0), background="#339966", tonemap=tonemap, exposure=3))
         image_ = orange.image()
         assert image_.pixel(12, 8) == pytest.approx((255, 148, 51, 255), abs=1), tonemap
