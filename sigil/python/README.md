@@ -3756,8 +3756,7 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
         return self.world
 ```
 
-- shapes: `plane`, `cuboid` (its edges rounded where it is given a `radius=`,
-  which is what catches the light along them), `sphere`, `cylinder`, `torus`, `curved_plane` (a
+- shapes: `plane`, `cuboid`, `sphere`, `cylinder`, `torus`, `curved_plane` (a
   plane rolled about a vertical axis), `heightfield` (a plane pushed toward
   the viewer by a function), `lathe` (a profile turned about y,
   as `sigil.solids.lathe` turns it, which needs NumPy),
@@ -3766,6 +3765,11 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   a mesh of triangles keeps its points as it was given them and is read
   into the renderer once, so a large one made once and shown every frame
   costs nothing for its size
+- rounded edges: `cuboid(1, 1, 1, radius=0.07)` turns its edges and corners over,
+  which is what catches the light along them, and is as large as a sharp one. A
+  radius is no more than half of the least side, however much is asked for. The
+  mesh is made once, and again only where a size or the radius follows a signal
+  that changes
 - placement, on every shape: `position`, `rotation` (three turns about x,
   y, z or a quaternion from `sigil.world.quaternion`), `scale`, `key`;
   `replace` answers a copy of an object with any of the four stated anew;

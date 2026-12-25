@@ -46,7 +46,7 @@ def test_every_name_the_guide_spells_exists():
                         "inverse", "apply"):
             assert hasattr(sigil.Graphics, verb), verb
     worlds = text.split("## Worlds")[1].split("## Composition")[0]
-    for shape in re.findall(r"- shapes: (.*?)\n- placement", worlds, re.S)[0].split("`")[1::2]:
+    for shape in re.findall(r"- shapes: (.*?)\n- ", worlds, re.S)[0].split("`")[1::2]:
         assert hasattr(sigil.world, shape.split(".")[-1]), shape
 
 
