@@ -4097,7 +4097,10 @@ def turning():
   of a camera, `lamp.intensity`, `seen.fov`; every field of a material,
   `body.material.color`; and of the scene all it states, `stage.exposure`,
   `stage.camera`, with every declaration of an element. A name one does not
-  take and a value it cannot be are refused at the line that wrote them.
+  take and a value it cannot be are refused at the line that wrote them. What only
+  the renderer finds wrong, such as a `quaternion` of four zeros, is refused by
+  the name of the thing as the next picture is made: that thing alone stays as it was, and
+  everything else assigned in the frame is shown from then on.
 - **A place, a rotation and a scale are a `sigil.world.Vector3`**, whose `x`,
   `y` and `z` are read and assigned by themselves: `body.rotation.y += 0.1`. So
   are a light's `position` and `direction`, and a camera's `target` and `up`.

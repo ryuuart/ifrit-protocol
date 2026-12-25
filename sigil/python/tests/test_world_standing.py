@@ -180,6 +180,51 @@ def test_a_scene_that_nothing_changes_is_not_drawn_again():
     assert session.instance.wants()
 
 
+def test_a_size_that_is_not_finite_is_refused_where_it_is_written():
+    def page():
+        ball = sphere(1, scale=2)
+        for wrong in (math.nan, math.inf, (1, math.nan, 1)):
+            with pytest.raises(ValueError, match=r"a scale is (one finite number, or three|three finite numbers), not"):
+                ball.scale = wrong
+        assert ball.scale == (2, 2, 2)
+        return scene(ball, sphere(1))
+
+    standing(page).frame()
+    with pytest.raises(ValueError, match="a scale is one finite number"):
+        sphere(1, scale=math.inf)
+    with pytest.raises(ValueError, match="a scale is one finite number"):
+        sphere(1).replace(scale=math.nan)
+
+
+@pytest.mark.parametrize("word, wrong, said", [
+    ("quaternion", (0, 0, 0, 0), "a quaternion of four finite numbers that are not all 0"),
+    ("position", (1e39, 0, 0), "a position"),
+])
+def test_what_the_renderer_refuses_of_one_body_is_refused_of_that_alone_and_the_others_are_as_was_assigned(
+        needs_device, word, wrong, said):
+    made = {}
+
+    def page():
+        made.update(good=sphere(0.4), wrong=sphere(0.4, key="wrong"), last=sphere(0.4, position=(1, 0, 0)),
+                    lamp=point_light((0, 0, 3)))
+        made["good"].quaternion = made["last"].quaternion = quaternion(0.1, 0, 0)
+        made["wrong"].quaternion = quaternion(0, 0, 0)
+        return scene(*made.values())
+
+    session = standing(page)
+    drawn(session)
+    made["good"].position.y = 1
+    setattr(made["wrong"], word, wrong)
+    made["last"].position.y = -1
+    made["lamp"].intensity = 90_000
+    with pytest.raises(ValueError, match=rf"the placing of sphere\(key='wrong'\) takes {said}"):
+        session.frame()
+    turned = quaternion(0.1, 0, 0)
+    expected = afresh(sphere(0.4, position=(0, 1, 0), rotation=turned), sphere(0.4),
+                      sphere(0.4, position=(1, -1, 0), rotation=turned), point_light((0, 0, 3), intensity=90_000))
+    assert alike(drawn(session), expected)
+
+
 # -- what follows a signal ---------------------------------------------------------
 
 

@@ -555,8 +555,8 @@ class Stage:
             self._unstood = []
         if not self._settled:
             self._settled = self._mount(self._root, None)
-        turns: tuple[list[int], list[float]] = [], []
-        quaternions: tuple[list[int], list[float]] = [], []
+        turns: tuple[list[_Standing], list[float]] = [], []
+        quaternions: tuple[list[_Standing], list[float]] = [], []
         writes: list[tuple[SceneThing, tuple[int, str, Any]]] = []
         for standing in self._changed:
             changed, present = standing.changed, standing.present
@@ -564,8 +564,8 @@ class Stage:
                 continue
             if standing.lowered is None:
                 if not changed.isdisjoint(_PLACED):
-                    nodes, rows = turns if len(present["rotation"]) == 3 else quaternions
-                    nodes.append(standing.number)
+                    placed, rows = turns if len(present["rotation"]) == 3 else quaternions
+                    placed.append(standing)
                     rows += *present["position"], *present["rotation"], *present["scale"]
                 if "mesh" in changed:
                     writes.append((standing.thing, (standing.number, "mesh", present["mesh"]._lower())))
@@ -577,9 +577,9 @@ class Stage:
                 self._describe(standing)
                 writes.append((standing.thing, (standing.number, *standing.lowered)))
             standing.changed = set()
-        for nodes, rows in (turns, quaternions):
-            if nodes:
-                self._kept.place(array("Q", nodes), array("d", rows))
+        for placed, rows in (turns, quaternions):
+            if placed:
+                self._place(placed, rows)
         if writes:
             self._one_by_one(self._kept.set, writes)
         self._changed.clear()
@@ -587,6 +587,24 @@ class Stage:
         if self._unworn:
             self._kept.release_materials([number for number in self._unworn if number is not None])
             self._unworn = []
+
+    def _place(self, placed: list[_Standing], rows: list[float]) -> None:
+        """Says where things are, with as many of ``rows`` for each, all in one call.
+
+        Where the engine refuses one, which refuses the call, each is given to
+        it by itself: the others are where they say, and the one is named and
+        stays where it was.
+        """
+        try:
+            self._kept.place(array("Q", [standing.number for standing in placed]), array("d", rows))
+        except ValueError as problem:
+            if len(placed) == 1:
+                said = str(problem).replace(f"node {placed[0].number}", repr(placed[0].thing))
+                self._problems.append(ValueError(said))
+                return
+            each = len(rows) // len(placed)
+            for index, standing in enumerate(placed):
+                self._place([standing], rows[index * each:(index + 1) * each])
 
     def _mount(self, holder: _Holder, parent: int | None) -> bool:
         """Mounts what came into a holder, in the order it stands there, and then what came into each group in it.

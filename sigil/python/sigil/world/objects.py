@@ -60,7 +60,7 @@ class Object:
                 scale: float | Sequence[float] | None = None, key: str | None = None) -> "Object":
         """A copy of this object that stands, is turned, is as large or is keyed as given, and is otherwise as it was."""
         if scale is not None:
-            scale = (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
+            scale = _size("scale", scale)
         return replace(
             self,
             position=self.position if position is None else _vector(position, "where an object is"),
@@ -103,7 +103,11 @@ def _made_of(_: str, material: Any) -> Material | None:
 
 
 def _size(_: str, scale: Any) -> Vector:
-    return (float(scale),) * 3 if isinstance(scale, (int, float)) else _vector(scale, "a scale")
+    if not isinstance(scale, (int, float)):
+        return _vector(scale, "a scale")
+    if not math.isfinite(scale):
+        raise ValueError(f"a scale is one finite number, or three, not {scale!r}")
+    return (float(scale),) * 3
 
 
 # -- what stands -----------------------------------------------------------
