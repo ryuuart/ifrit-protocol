@@ -221,12 +221,12 @@ def _warn_of_misspelt(rule: Rule) -> None:
     declares such a name may be made later; an element that is matched and
     does not declare it refuses it.
     """
-    for where, stated in (("", rule.declared), *((f"'{moment}': ", rule.declared.get(moment, {}))
-                                                 for moment in ("starting_style", "ending_style"))):
-        for name, near in naming.misspelt(stated).items():
-            if first_of(rule._site):
-                warn(f"in the rule '{rule.selector}': {where}'{name}' is not something an element declares: did you mean "
-                     f"'{near}'?", rule._site)
+    found = [f"{where}'{name}' is not something an element declares: did you mean '{near}'?"
+             for where, stated in (("", rule.declared), *((f"'{moment}': ", rule.declared.get(moment, {}))
+                                                          for moment in ("starting_style", "ending_style")))
+             for name, near in naming.misspelt(stated).items()]
+    if found and first_of(rule._site):
+        warn(f"in the rule '{rule.selector}': {' '.join(found)}", rule._site)
 
 
 def _flattened(given: Iterable) -> Iterator:

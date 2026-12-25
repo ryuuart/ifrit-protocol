@@ -50,7 +50,8 @@ def misspelt(names: Iterable[str]) -> dict[str, str]:
     unknown = [name for name in names if name not in SETTINGS and name not in DECLARED]
     if not unknown:
         return {}
-    known = _known(DECLARED, SETTINGS)
+    # What a span alone states is spelt right, and is refused where it is matched, saying so.
+    known = _known(DECLARED, SETTINGS, typesetting.SPAN_STYLE)
     return {name: near for name in unknown if name not in known and (near := _nearest(name, known)) is not None}
 
 

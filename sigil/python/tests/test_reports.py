@@ -96,6 +96,11 @@ def test_a_misspelt_word_of_a_rule_is_warned_of_once_by_the_line_of_the_rule_tho
 
 
 @pytest.mark.filterwarnings("error")
+def test_a_word_of_a_span_in_a_rule_is_not_taken_for_a_misspelt_one():
+    Tree(20, 20, stylesheet=[rule(".never", vertical_align="super")]).render(box())
+
+
+@pytest.mark.filterwarnings("error")
 def test_a_rule_may_state_what_a_kind_or_a_layout_written_below_it_takes():
     sheet = [rule(".dial", needel_width=3), rule(".fan", colum_gaps=4), rule(".other", quite_unlike_anything=5)]
 
