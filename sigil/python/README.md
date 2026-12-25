@@ -482,6 +482,37 @@ def notes():
     return box(text(file.read() or "Nothing written"), padding=40)
 ```
 
+**A mistake is told by the lines of the sketch.** Where the line itself is wrong
+it is raised there, as `box(widht=3)` is. What comes to light only later, as the
+page is mounted, laid out or drawn, names the line that made the thing, below
+that of the component's caller, and none of the package's:
+
+```
+ValueError: on a box under BoxLayout: 'wide' is not a value of 'width'
+made here:
+  File "page.py", line 9, in page
+    return box(card("Drums"), background="#101820", color="#e6edf3")
+               ~~~~^^^^^^^^^
+  File "page.py", line 5, in card
+    return box(text(title), width="wide", padding=16)
+```
+
+- A word that was assigned names the line of the assignment, where nothing could
+  tell there: of a thing that stands nowhere yet, and of a signal that comes to a
+  wrong value in some later frame.
+- What a rule states names the line of the rule, and a place that a layout of your own gives
+  wrongly that of its `arrange`.
+- A computed that raises names its own line, and then that of the thing that follows it.
+- What a row's component raises, or a thing in it is refused, names the `each` or the
+  `when` too.
+- In a class, an element named so is the one that `draw` or `setup` wrote, by its own
+  line alone.
+
+`python -m sigil watch` shows this under the picture and prints it, `render` and
+`plates` print it, and `sigil.testing.mount` raises the error with those lines
+among its `__notes__`, where pytest shows them. A thing notes its line as it is
+made, four calls at the most, and holds nothing of what those calls held.
+
 The decorator takes the same settings as over a class but `time_step`, since a
 function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is the sketch above to
 start from.
@@ -6233,10 +6264,22 @@ of a sketch the sketchbook keeps. `new` with no name makes one from
 today's date, and `list` gives each sketch's name, when it last changed
 and the first line of its docstring. `info` also says whether the page
 engine was found, where the sketchbook is, and whether Syphon was found,
-with what is published on the machine now.
+with what is published on the machine now. A mistake in a sketch is printed by
+the sketch's own lines, and the command answers 2.
 
 ## Known limits
 
+- An element that states nothing but children, a key and classes, and one that is a
+  bare text, notes no line where it is a value, in a class or in what a signal
+  holds: what is wrong with it is told by the line of the nearest element round it
+  that states something, or by none. A test should assert that `Tree.render(box(
+  Element(kind)))`, where the kind's `depends` raises, names the line. Until then
+  the message names the element.
+- A signal that is set from another thread than the sketch's is taken, and nothing is
+  said, though a frame may be in the middle of reading it. It was meant to be
+  refused at that line, naming `feed`. A test should assert that `count.set(1)` in a
+  `threading.Thread` raises and says so. Until then hand what comes from elsewhere
+  over by a `sigil.feed`, which is read on the sketch's thread.
 - A sketch that is a function is painted in every frame, though nothing in it
   changed, while it shows something that does not say whether it goes on: a
   step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page

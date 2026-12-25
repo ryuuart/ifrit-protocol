@@ -1,0 +1,403 @@
+"""What a mistake in a sketch is told as: the author's own lines, wherever it comes to light."""
+
+import sys
+import textwrap
+
+import pytest
+
+from sigil import _reports, cli, plates
+from sigil.elements import Layout, Place, Rule, Tree, box, rule, text
+from sigil.live import Live
+from sigil.signals import computed, each, owner, signal
+from sigil.testing import mount
+
+HEAD = """from sigil import sketch, use_frame
+from sigil.elements import box, canvas, image, row, rule, text
+from sigil.signals import computed, each, signal, when
+from sigil.world import camera, cuboid, group, material, scene
+"""
+
+
+class Told:
+    """The report of a sketch file, and the lines of the file that are marked ``#1``, ``#2`` and on."""
+
+    def __init__(self, folder, source, frames=3):
+        self.path = folder / "page.py"
+        self.source = HEAD + textwrap.dedent(source)
+        self.path.write_text(self.source)
+        self.reports = []
+        try:
+            live = Live(self.path, target="cpu", report=self.reports.append)
+        except RuntimeError as problem:
+            self.reports.append(str(problem))
+        else:
+            for _ in range(frames):
+                live.step(0.1)
+        assert len(self.reports) == 1, self.reports
+        self.text = self.reports[0]
+
+    def line(self, mark, name):
+        """The line of a mark, as a report names it."""
+        number = next(number for number, line in enumerate(self.source.splitlines(), 1) if line.endswith(f"#{mark}"))
+        return f'File "{self.path}", line {number}, in {name}\n'
+
+    def names(self, *lines):
+        """Whether these are the lines it names, in this order, and each once."""
+        return self.text.count("  File ") == len(lines) and self.text.count(_reports.PACKAGE) == 0 and (
+            [self.text.find(self.line(*each)) for each in lines] == sorted(self.text.find(self.line(*each)) for each in lines)
+            and all(self.line(*each) in self.text for each in lines))
+
+
+# -- the line -----------------------------------------------------------------------------------
+
+
+def test_a_misspelt_keyword_and_a_wrong_value_name_the_component_and_the_line_that_called_it(tmp_path):
+    for written, said in (("widht=3", "TypeError: 'widht' is not something a box declares: did you mean 'width'?"),
+                          ("width='wide'", "ValueError: on a box under BoxLayout: 'wide' is not a value of 'width'"),
+                          ("opacity='half'", "TypeError: 'opacity' takes a number")):
+        told = Told(tmp_path, f"""
+            def card(title):
+                return box(text(title), {written})  #1
+
+            @sketch
+            def page():
+                return box(card("Drums"))  #2
+        """)
+        assert said in told.text and told.names((2, "page"), (1, "card")), told.text
+
+
+def test_a_computed_that_raises_in_a_text_names_its_own_line_and_the_texts(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            total = signal(0)
+
+            def share():
+                return 1 / total()  #1
+
+            return box(text("Share"),
+                       text(computed(share)))  #2
+    """)
+    assert told.names((1, "share"), (2, "page")) and "made here:" in told.text, told.text
+    assert "'content' follows Computed(share: raises ZeroDivisionError" in told.text
+
+
+def test_a_value_that_becomes_wrong_later_names_the_line_of_what_follows_it(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            wide = signal(10)
+
+            @use_frame
+            def change(frame):
+                if frame.time > 0.05:
+                    wide.set("wide")
+
+            return box(box(width=wide),  #1
+                       text("b"))
+    """)
+    assert told.names((1, "page")) and "'width' follows Signal('wide')" in told.text, told.text
+
+
+def test_what_a_rule_states_wrongly_names_the_line_of_the_rule(tmp_path):
+    told = Told(tmp_path, """
+        SHEET = [
+            rule(".title", padding=4),
+            rule(".card", padding=16, width="wide"),  #1
+        ]
+
+        @sketch
+        def page():
+            return box(box(classes="card"), stylesheet=SHEET)
+    """)
+    assert told.names((1, "<module>")) and "in the rule '.card'" in told.text, told.text
+    assert "the rule is written here:" in told.text
+
+
+def test_what_was_assigned_names_the_line_that_assigned_it_where_nothing_could_tell_there(tmp_path):
+    told = Told(tmp_path, """
+        def narrow(thing):
+            thing.display = "sideways"  #1
+
+        @sketch
+        def page():
+            shown = box(width=3)
+            narrow(shown)  #2
+            return box(shown)
+    """)
+    assert told.names((2, "page"), (1, "narrow")) and "'display' was assigned here:" in told.text, told.text
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            shown, wide = box(), signal("wide")
+
+            @use_frame
+            def change(frame):
+                shown.width = wide  #1
+
+            return box(shown)
+    """)
+    assert told.names((1, "change")) and "'width' was assigned here:" in told.text, told.text
+
+
+def test_a_thing_of_a_row_names_the_list_that_the_row_is_of(tmp_path):
+    told = Told(tmp_path, """
+        def named(name):
+            return text(name, width="wide")  #1
+
+        @sketch
+        def page():
+            return box(each(["a"], named))  #2
+    """)
+    assert told.names((2, "page"), (1, "named")), told.text
+
+
+def test_a_component_of_a_row_that_raises_names_its_line_and_where_it_was_given(tmp_path):
+    told = Told(tmp_path, """
+        def named(name):
+            return text(name[3])  #1
+
+        @sketch
+        def page():
+            return box(each(["a"], named))  #2
+    """)
+    assert told.names((1, "named"), (2, "page")) and "raised by the component of row 'a' of each(['a'], named)" in told.text
+
+
+def test_what_a_live_child_comes_to_names_the_line_of_what_holds_it(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            shows = signal(None)
+
+            @use_frame
+            def change(frame):
+                shows.set(object)
+
+            return box(text("a"), row(shows))  #1
+    """)
+    assert told.names((1, "page")) and "a child follows Signal(<class 'object'>" in told.text, told.text
+
+
+def test_a_thing_that_comes_to_stand_in_two_places_names_the_line_that_made_it(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            shows, mark = signal(None), box()  #1
+
+            @use_frame
+            def change(frame):
+                shows.set(mark)
+
+            return box(mark, row(shows))
+    """)
+    assert told.names((1, "page")) and "is shown in two places" in told.text, told.text
+
+
+def test_a_drawing_that_raises_names_its_line_alone_and_one_that_is_refused_as_it_is_painted_that_of_the_thing(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            def draw(pen):
+                pen.circle(1, 2)  #1
+
+            return box(canvas(draw, height=20))
+    """)
+    assert told.names((1, "draw")), told.text
+
+
+def test_a_thing_of_a_scene_names_the_line_that_made_it_or_that_assigned_what_it_follows(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            place = signal((0, 0, 0))
+
+            @use_frame
+            def change(frame):
+                place.set("far")
+
+            return scene(cuboid(1, 1, 1),
+                         cuboid(1, 1, 1, position=place), height=40)  #1
+    """, frames=1)
+    assert told.names((1, "page")) and "'position'" in told.text, told.text
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            place, body = signal("far"), cuboid(1, 1, 1)
+
+            @use_frame
+            def change(frame):
+                body.position = place  #1
+
+            return scene(body, height=40)
+    """, frames=1)
+    assert told.names((1, "change")) and "'position' was assigned here:" in told.text, told.text
+
+
+def test_an_element_that_a_class_describes_names_the_line_that_wrote_it(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        class Page:
+            def draw(self):
+                return box(text("a"), box(width="wide"))  #1
+    """)
+    assert told.names((1, "draw")), told.text
+    with pytest.raises(ValueError) as refused:
+        Tree(20, 20).render(box(box(height="tall")))
+    here = test_an_element_that_a_class_describes_names_the_line_that_wrote_it
+    assert refused.value.__notes__[0].startswith("made here:\n") and here.__name__ in refused.value.__notes__[0]
+
+
+def test_a_place_that_a_layout_gives_wrongly_names_the_line_of_its_arrange():
+    class Emptying(Layout):
+        def arrange(self, root, width, height):
+            root.place, root.children[0].place = Place(0, 0, width, height), None
+
+    class Answering(Layout):
+        def arrange(self, root, width, height):
+            return [3]
+
+    for layout, said in ((Emptying, "Emptying gives <box with 0 children> the place None"),
+                         (Answering, "Answering.arrange answers the placed")):
+        tree = Tree(20, 20, layout=layout())
+        tree.render(box())
+        with pytest.raises(TypeError, match=said) as refused:
+            tree.lay_out()
+        assert f"line {layout.arrange.__code__.co_firstlineno}, in arrange" in refused.value.__notes__[0]
+
+
+def test_an_element_that_is_restated_goes_by_the_line_that_wrote_it():
+    tree = Tree(20, 20)
+    wide = signal(3)
+    tree.render(box(key="a", width=wide)); made = sys._getframe().f_lineno
+    tree.find("a").set(height=4)
+    wide.set("wide")
+    with pytest.raises(ValueError, match="'width' follows") as refused:
+        tree.paint()
+    assert f"line {made}, in test_an_element_that_is_restated" in refused.value.__notes__[0]
+
+
+def test_each_of_several_mistakes_names_its_own_line(tmp_path):
+    told = Told(tmp_path, """
+        @sketch
+        def page():
+            wide = signal(3)
+
+            @use_frame
+            def change(frame):
+                wide.set("wide")
+
+            return box(box(width=wide),  #1
+                       box(height=wide))  #2
+    """)
+    assert told.names((1, "page"), (2, "page")) and "\nand ValueError: " in told.text, told.text
+
+
+# -- what noting it costs, and that it is no part of what an element is ---------------------------
+
+
+def test_a_thing_notes_no_more_calls_however_deep_it_is_made():
+    noted, looked = {}, {}
+
+    def deep(calls):
+        return box(width=3) if not calls else deep(calls - 1)
+
+    def counted(calls):
+        steps = 0
+
+        def count(frame, event, argument):
+            nonlocal steps
+            steps += event == "opcode" and frame.f_code is owner.nearest.__code__
+
+        def trace(frame, event, argument):
+            if frame.f_code is owner.nearest.__code__:
+                frame.f_trace_opcodes = True
+                frame.f_trace = lambda *given: (count(*given), frame.f_trace)[1]
+                return frame.f_trace
+
+        before = sys.gettrace()
+        sys.settrace(trace)
+        try:
+            noted[calls] = deep(calls)._element._site
+        finally:
+            sys.settrace(before)
+        looked[calls] = steps
+
+    def page():
+        for calls in (4, 50, 200):
+            counted(calls)
+        return box()
+
+    with mount(page):
+        pass
+    assert [len(site) for site in noted.values()] == [owner.MOST] * 3
+    assert looked[4] and looked[4] == looked[50] == looked[200]
+
+
+def test_a_thing_holds_no_frame_and_nothing_of_what_the_functions_that_made_it_held():
+    def page():
+        page.made = box(width=3)
+        return box(page.made)
+
+    with mount(page):
+        assert all(type(code).__name__ == "code" and type(offset) is int for code, offset in page.made._element._site)
+
+
+def test_elements_and_rules_written_alike_on_two_lines_are_equal():
+    one = box(text("a"), width=3)
+    other = box(text("a"), width=3)
+    assert one == other and one._site != other._site
+    assert rule(".a", width=3) == Rule(".a", width=3)
+    tree = Tree(20, 20)
+    tree.render(one)
+    before = tree.counts
+    tree.render(other)
+    assert (tree.counts - before).stated == 0
+
+
+# -- where it is told ---------------------------------------------------------------------------
+
+
+def test_a_save_that_moves_the_lines_has_the_report_name_where_the_line_is_now(tmp_path):
+    from test_saving import Saved
+    page = Saved(tmp_path, """
+        def ink():
+            return "#ff0000"
+
+        @sketch
+        def page():
+            wide = signal(3)
+
+            @use_frame
+            def change(frame):
+                if frame.time > 0.35:
+                    wide.set("wide")
+
+            return box(box(width=wide), background=computed(ink))
+    """)
+    page.save(('    return "#ff0000"', '    # Another\n    # and another.\n    return "#00ff00"'))
+    page.step(5)
+    [report] = page.reports
+    number = page.source.splitlines().index("    return box(box(width=wide), background=computed(ink))") + 1
+    assert f"line {number}, in page\n    return box(box(width=wide)" in report
+
+
+def test_the_command_line_tells_a_sketchs_mistake_by_its_lines_alone(tmp_path, capsys):
+    path = tmp_path / "page.py"
+    path.write_text(HEAD + "@sketch\ndef page():\n    return box(width='wide')\n")
+    for command in (["render", str(path), "-o", str(tmp_path / "page.png")],
+                    ["watch", str(path), "--no-preview", "--duration", "0.1", "--out", str(tmp_path / "page.png")]):
+        assert cli.main(command) == 2
+        said = capsys.readouterr().err
+        assert said.count("'wide' is not a value of 'width'") == 1 and f'File "{path}", line 7, in page' in said
+        assert _reports.PACKAGE not in said and "Traceback" not in said
+    [result] = plates.check([path], tmp_path)
+    assert result.status == "failed" and f'File "{path}", line 7, in page' in result.detail
+
+
+def test_an_error_of_the_package_itself_is_no_sketchs():
+    with pytest.raises(OSError) as raised:
+        open("/nowhere/at/all")
+    assert _reports.names_a_line(raised.value)
+    raised.value.__traceback__ = None
+    assert not _reports.names_a_line(raised.value) and _reports.told(raised.value).startswith("FileNotFoundError")

@@ -26,6 +26,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeAlias, TypeVar
 
 from sigil._length import number
+from sigil._reports import Raised, Site, blame_made
 from sigil.color import Color
 from sigil.elements import Element, following
 from sigil.elements.clean import same
@@ -218,9 +219,13 @@ class SceneThing:
     _held: bool
     #: What it holds itself, which only a group does.
     _holds: tuple[Any, ...] = ()
+    #: Where it was made, and where each word was assigned whose value could not be told right or wrong there.
+    _site: Site = ()
+    _assigned: dict[str, Site] | None = None
 
     def __init__(self, **given: Any) -> None:
         own = self.__dict__
+        own["_site"] = owners.nearest()
         own["_given"], own["_shown"], own["_held"] = dict(self._unsaid), (), False
         for name, value in given.items():
             self._given[name] = self._taken(name, value)
@@ -284,7 +289,9 @@ class SceneThing:
         if name in self._fixed:
             raise AttributeError(f"'{name}' of {self!r} is given where it is called, and is not assigned afterwards"
                                  + self._fixed[name])
-        self._note(name, self._taken(name, value))
+        taken = self._taken(name, value)
+        self._lead(name, taken)
+        self._note(name, taken)
 
     def _assign_part(self, name: str, axis: int, value: Any) -> None:
         """Has one of three numbers be another and leaves the other two as they are written."""
@@ -292,6 +299,7 @@ class SceneThing:
         self._may_change(said)
         if value.__class__ not in following.FOLLOWED:
             value = number(said, value)
+        self._lead(name, value)
         whole = self._three(name)
         if whole.__class__ is not tuple:
             self._ends(name)
@@ -299,6 +307,11 @@ class SceneThing:
         elif is_following(whole[axis]) and not is_following(value):
             self._ends(said)
         self._put(name, (*whole[:axis], value, *whole[axis + 1:]))
+
+    def _lead(self, name: str, value: Any) -> None:
+        """Notes the line that assigns what is followed, which may come to a wrong value later."""
+        if is_following(value):
+            self._assigned = {**(self._assigned or {}), name: owners.nearest()}
 
     def _taken(self, name: str, value: Any) -> Any:
         """A value as it is held, refused where it was written if it cannot be one of the word."""
@@ -367,6 +380,10 @@ class SceneThing:
             raise ValueError(f"{self!r} is given to {holder}, and stands in another already: a thing stands in one "
                              "place, so call its component again for another")
         self._held = True
+
+    def _blamed(self, error: Raised) -> Raised:
+        """An error of the thing, with the line of the sketch that it is of."""
+        return blame_made(error, self._site, self._assigned)
 
     def _noted(self) -> tuple[partial[None], tuple[Any, ...]]:
         """What gives back all that is written of it now, and what is written there and held in it."""

@@ -312,29 +312,42 @@ def here() -> Site:
     return tuple(reversed(calls))
 
 
-def nearest() -> Site:
+def nearest(passed: int = 1) -> Site:
     """The author's calls that lead to what is being made or written now, the nearest :data:`MOST` in a body, else the one.
 
-    In a body they go on to those that led to the row it is of.
+    In a body they go on to those that led to the row it is of. ``passed`` is
+    how many of the package's own calls there are at the least up to the
+    author's, which need not be looked at.
     """
+    frame: FrameType | None = sys._getframe(passed)
     in_body = _place is BODY
+    if not in_body and not _OURS[frame.f_code.co_filename]:
+        # An element that is a value is described in every frame, so its line is noted by the shortest way.
+        return ((frame.f_code, frame.f_lasti),)
     most, calls = MOST if in_body else 1, []
-    frame: FrameType | None = sys._getframe(1)
     while frame is not None:
         code = frame.f_code
-        if not code.co_filename.startswith(PACKAGE):
+        if not _OURS[code.co_filename]:
             calls.append((code, frame.f_lasti))
             if len(calls) == most:
                 break
         elif code is _BODY_RUNS:
             break
         frame = frame.f_back
-    calls.reverse()
     if in_body and _owner is not None and _owner.called and len(calls) < most:
-        return (*_owner.called, *calls)[-most:]
-    return tuple(calls)
+        return (*_owner.called, *calls[::-1])[-most:]
+    return tuple(calls[::-1])
 
 
+class _Ours(dict[str, bool]):
+    """Whether a file is one of the package's own, by its name, told once for each."""
+
+    def __missing__(self, file: str) -> bool:
+        self[file] = ours = file.startswith(PACKAGE)
+        return ours
+
+
+_OURS = _Ours()
 # What every body is run by, round which no call of the author's is part of it.
 _BODY_RUNS = Owner.run.__code__
 

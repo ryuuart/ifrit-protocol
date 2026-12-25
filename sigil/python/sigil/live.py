@@ -23,13 +23,13 @@ import gc
 import os
 import sys
 import time
-import traceback
 from collections.abc import Callable
 
 from . import _bound, guest, loader, reload
 from ._handing import Handing
 from ._keeping import Kept
 from ._native import Image
+from ._reports import told
 from ._saving import Save, goes_on
 from .session import Drawn, Session
 from .sketch import Sketch, _from_namespace
@@ -99,9 +99,11 @@ class Live:
         # while the code before it draws, until another version is taken.
         self._rejected = False
         if self.path is not None:
+            # Nothing to fall back on yet, so the first failure is the caller's, who is told of it once.
+            tell, self._report = self._report, lambda message: None
             self._load()
+            self._report = tell
             if self.session is None:
-                # Nothing to fall back on yet, so the first failure is the caller's.
                 raise RuntimeError(self.error or f"{self.path} could not be read")
         else:
             self._start(sketch or loader.empty())
@@ -246,8 +248,9 @@ class Live:
             undo()
             raise
         self._patches.append(undo)
-        self._report(f"{sketch.name} began anew, since its new version could not go on from the values it had: "
-                     + f"{type(problem).__name__}: {problem}")
+        assert problem is not None, "it is called while what the version raised is handled"
+        self._report(f"{sketch.name} began anew, since its new version could not go on from the values it had:\n"
+                     f"{told(problem)}")
 
     def _put_back(self) -> bool:
         """Puts back the version that last drew, where another took its place and has not drawn; says whether one had."""
@@ -309,12 +312,9 @@ class Live:
     @staticmethod
     def _problem(doing: str) -> str:
         """What the exception being handled says to someone writing a sketch."""
-        kind, problem, trace = sys.exc_info()
-        # The frames of this package are of no use to someone fixing a sketch.
-        frames = [frame for frame in traceback.extract_tb(trace)
-                  if not frame.filename.startswith(os.path.dirname(__file__) + os.sep)]
-        lines = traceback.format_list(frames) + traceback.format_exception_only(kind, problem)
-        return f"{doing} failed:\n" + "".join(lines).rstrip()
+        problem = sys.exception()
+        assert problem is not None, "an exception is being handled"
+        return f"{doing} failed:\n{told(problem)}"
 
     def poll(self) -> bool:
         """Reads the sketch again if a file it is made of changed; says whether it did."""

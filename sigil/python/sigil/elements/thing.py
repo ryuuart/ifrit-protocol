@@ -25,6 +25,7 @@ from sigil import color as colors
 from sigil import io
 from sigil import text as typesetting
 from sigil._checked import numbers
+from sigil._reports import Raised, Site, blame_made
 from sigil.signals import owner as owners
 from . import border, covering, element as elements, flowing, following, measuring, naming, shorthand, style, stylesheet, transition, variable
 from .clean import same
@@ -89,7 +90,7 @@ class Thing(Element):
     yet or no longer, shows nothing until it stands somewhere.
     """
 
-    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "__weakref__")
+    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "_assigned", "__weakref__")
 
     #: What it states, as the element a tree mounts, without what was assigned since.
     _element: Element
@@ -101,6 +102,8 @@ class Thing(Element):
     _last: Placed | None
     #: Whether the body gave it to an element to hold.
     _given: bool
+    #: Where each word was assigned whose value could not be told right or wrong there.
+    _assigned: dict[str, Site] | None
 
     def __init__(self, *given: Any, **declared: Any) -> None:
         # An element made by its class is a thing in a body too.
@@ -453,6 +456,7 @@ class Thing(Element):
                     and (value is not None or self._element._typed is None)
                     and (not joined or self._element._declared.keys().isdisjoint(covering.SIDES.get(name, ())))):
                 return
+        self._lead(name, value)
         live = elements._is_live if name == "content" else following.holds
         if present is not None and live(present) and not live(value):
             warnings.warn(f"'{name}' of {self!r} followed a signal, and the plain value assigned here ends that: "
@@ -460,6 +464,19 @@ class Thing(Element):
         written[name] = value
         if self._placed is not None:
             self._placed._tree._write(self)
+
+    def _lead(self, name: str, value: Any) -> None:
+        """Notes the line that assigns a word, where what is wrong with the value would come to light only later."""
+        if self._placed is None or following.holds(value) or variable.holds(value) or value.__class__ is Span:
+            if self._assigned is None:
+                self._assigned = {}
+            self._assigned[name] = owners.nearest()
+        elif self._assigned:
+            self._assigned.pop(name, None)
+
+    def _blamed(self, error: Raised) -> Raised:
+        """An error of the thing, with the line of the sketch that it is of."""
+        return blame_made(error, self._element._site, self._assigned)
 
     # -- what a tree takes ------------------------------------------------------
 
@@ -472,7 +489,10 @@ class Thing(Element):
         if written:
             self._written = {}
             given = {name: value for name, value in written.items() if name != "content"}
-            self._element = self._element.replace(content=written.get("content"), **given)
+            try:
+                self._element = self._element.replace(content=written.get("content"), **given)
+            except (TypeError, ValueError) as problem:
+                raise self._blamed(problem)
         return self._element
 
     @property
@@ -499,6 +519,9 @@ def _stand(thing: Thing, element: Element) -> Element:
                                      "stands in one place, so call its component again for another")
                 child._given = True
     thing._element, thing._written, thing._placed, thing._last, thing._given = element, {}, None, None, False
+    thing._assigned = None
+    if not element._site:
+        object.__setattr__(element, "_site", owners.nearest(3))
     return thing
 
 

@@ -21,6 +21,7 @@ from functools import partial
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
+from sigil._reports import lines
 from . import owner as owners
 from .values import Computed, Readable, Signal, Watcher, _again, _brief
 
@@ -87,7 +88,7 @@ class Row:
             if self.owner.work.begin is not None:
                 self.owner.work.begin(self)
         except BaseException as error:
-            error.add_note(f"raised by the component of {made!r}")
+            error.add_note(f"raised by the component of {made!r}, which is given here:\n{lines((*rows.owner.called, *rows.site))}")
             for problem in self.owner.ended():
                 error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
             raise

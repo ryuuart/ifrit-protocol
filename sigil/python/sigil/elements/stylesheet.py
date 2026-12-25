@@ -41,6 +41,7 @@ from itertools import groupby
 from types import MappingProxyType
 from typing import Iterable, Iterator, Mapping, Unpack
 
+from sigil.signals import owner as owners
 from . import border, covering, following, shorthand, style, transition
 from ._declared import RuleDeclarations
 from .asked import changeable, live
@@ -62,7 +63,7 @@ class Rule:
     alike are equal, and neither changes.
     """
 
-    __slots__ = ("selector", "declared", "_taken", "_compounds", "_changeable")
+    __slots__ = ("selector", "declared", "_taken", "_compounds", "_changeable", "_site")
 
     def __init__(self, selector: str, /, **declared: Unpack[RuleDeclarations]):
         compounds = parsed(selector)
@@ -94,6 +95,8 @@ class Rule:
         object.__setattr__(self, "_compounds", compounds)
         # Whether it states a maker or a function that may answer otherwise than one equal to it.
         object.__setattr__(self, "_changeable", any(map(changeable, read.values())))
+        # Where it was written, for a report of what only a layout refuses of it.
+        object.__setattr__(self, "_site", owners.nearest())
 
     def __setattr__(self, name, value):
         raise AttributeError("a rule is a value and does not change: write another")
@@ -302,31 +305,31 @@ class Matched:
         return element._stated(border.settled(settings, own), own, inherited, self.relative,
                                self.varies or element._varies, self.asked)
 
-    def deciding(self, element) -> Iterator[tuple[str, dict]]:
-        """Where each rule, strongest first, states the layout settings it decides for ``element``, with those settings.
+    def deciding(self, element) -> Iterator[tuple[Rule, str, dict]]:
+        """Each rule, strongest first, with where in it the layout settings it decides for ``element`` are, and those settings.
 
         Those are the ones nothing over it states: what the element is
         stated with, and then what it starts from and what it ends as.
         """
-        yield from self._decided(element._settings, [(f"in the rule '{each.selector}'", each.declared)
+        yield from self._decided(element._settings, [(each, f"in the rule '{each.selector}'", each.declared)
                                                      for each in reversed(self.rules)], element.kind)
         for moment in ("starting_style", "ending_style"):
             yield from self._decided(element._own.get(moment, ()), [
-                (f"in the rule '{each.selector}': '{moment}'", each.declared[moment])
+                (each, f"in the rule '{each.selector}': '{moment}'", each.declared[moment])
                 for each in reversed(self.rules) if moment in each.declared], element.kind)
 
     @staticmethod
-    def _decided(over, levels: list[tuple[str, dict]], kind) -> Iterator[tuple[str, dict]]:
+    def _decided(over, levels: list[tuple[Rule, str, dict]], kind) -> Iterator[tuple[Rule, str, dict]]:
         """The layout settings each of ``levels``, strongest first, decides under what states the names ``over`` them."""
         taken = {each for name in over for each in covering.covered(name)}
-        for where, stated in levels:
+        for each, where, stated in levels:
             decided = {name: value for name, value in stated.items() if name not in taken}
-            taken.update(each for name in decided for each in covering.covered(name))
+            taken.update(side for name in decided for side in covering.covered(name))
             # What takes a variable is no setting until it is bound, and what is taken back is none.
             decided = style.declarations(kind, {name: value for name, value in decided.items()
                                                 if value is not UNSET and not holds(value)}, reading=False)[0]
             if decided:
-                yield where, decided
+                yield each, where, decided
 
 
 #: What an element is matched by where no stylesheet is in force.

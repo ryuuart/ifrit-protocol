@@ -32,6 +32,7 @@ import os
 import sys
 
 from . import _native
+from ._reports import names_a_line, told
 
 __all__ = ["main"]
 
@@ -100,8 +101,14 @@ def main(arguments: list[str] | None = None) -> int:
                 "list": _list, "plates": _plates, "info": _info}[options.command](options)
     except KeyboardInterrupt:
         return 130
-    except (OSError, LookupError, ValueError, _native.MissingProgramError) as problem:
-        print(f"sigil: {problem}", file=sys.stderr)
+    except Exception as problem:
+        # What a sketch raised is told by its own lines, and anything else but a refusal is this program's own failure.
+        if names_a_line(problem):
+            print(told(problem), file=sys.stderr)
+        elif isinstance(problem, (OSError, LookupError, ValueError, _native.MissingProgramError)):
+            print(f"sigil: {problem}", file=sys.stderr)
+        else:
+            raise
         return 2
 
 
@@ -216,7 +223,13 @@ def _live(options) -> int:
     from .prompt import Prompt, vocabulary
 
     if options.sketch:
-        live = Live(sketchbook.find(options.sketch), target=options.target, pixel_ratio=options.pixel_ratio)
+        path = sketchbook.find(options.sketch)
+        try:
+            live = Live(path, target=options.target, pixel_ratio=options.pixel_ratio)
+        except RuntimeError as problem:
+            # It says already what the sketch raised.
+            print(problem, file=sys.stderr)
+            return 2
     else:
         settings = {"size": _size(options.size)} if options.size else {}
         live = Live(sketch=loader.empty(**settings), target=options.target, pixel_ratio=options.pixel_ratio)

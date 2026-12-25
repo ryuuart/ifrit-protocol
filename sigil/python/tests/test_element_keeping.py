@@ -114,7 +114,7 @@ def test_a_render_that_raises_wherever_it_raises_leaves_nothing_mounted_and_the_
 
     failing = {
         "the description": ([box(key="kept"), object()], TypeError),
-        "stating": ([box(key="kept"), box(colour="red")], TypeError),
+        "stating": ([box(key="kept"), box(width="wide")], ValueError),
         "the layout's mounted": ([box(key="kept"), box(key="new")], RuntimeError),
         "the layout's released": ([box(key="kept")], RuntimeError),
         "a kind's depends": ([box(key="kept"), Element(Fragile(), key="new")], RuntimeError),
@@ -1157,8 +1157,8 @@ def test_an_element_let_go_refuses_what_layout_would_give_it_as_it_refuses_a_sta
                               f"out, or a render that raised let everything go"] * 2 for name in asked}
     # A render that raises lets every element go.
     b = tree.find("b")
-    with pytest.raises(TypeError):
-        tree.render(box(colour="red"))
+    with pytest.raises(ValueError, match="'wide' is not"):
+        tree.render(box(width="wide"))
     with pytest.raises(ValueError, match="'bounds' is asked of an element no longer mounted"):
         b.bounds
 

@@ -29,6 +29,7 @@ from functools import partial
 from itertools import count
 
 from sigil import _native
+from sigil._reports import names_a_line
 from sigil.compositor import Node, is_maker, wanted
 from sigil.draw import _UNPAINTED, Graphics, _State
 from sigil.geometry import IDENTITY, Transform
@@ -481,6 +482,14 @@ class Drawing:
                 done.append((node, part, *self._drawn(placed, part)))
 
     def _drawn(self, placed, part: int, state=None, given=None) -> tuple[_native.Picture, bool]:
+        """One part of an element as :meth:`_draw` draws it, or its error, which names a line of the sketch."""
+        try:
+            return self._draw(placed, part, state, given)
+        except Exception as problem:
+            # One of an author's own function names the line in that already.
+            raise problem if names_a_line(problem) else self._tree._blamed(problem, placed)
+
+    def _draw(self, placed, part: int, state, given) -> tuple[_native.Picture, bool]:
         """One part of an element, from its own corner, and whether it read what the tree is not told of.
 
         ``state`` is the settings an author's own drawing starts with, where

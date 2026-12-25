@@ -23,6 +23,7 @@ from itertools import chain
 from types import MappingProxyType
 from typing import Any
 
+from sigil._reports import restated
 from sigil.signals import Computed, Signal, Watcher
 
 __all__ = ["FOLLOWED", "Following", "LIVE", "Part", "bound", "brief", "failed", "holds", "refusal", "refused", "sources"]
@@ -119,7 +120,7 @@ def refusal(where: str, problem: Exception) -> Exception:
     """``problem`` as an error that says ``where`` first: of its own class where it refuses a value."""
     for kind in (TypeError, ValueError):
         if isinstance(problem, kind):
-            return kind(f"{where}: {problem}")
+            return restated(problem, kind(f"{where}: {problem}"))
     return failed(where, problem)
 
 
@@ -127,7 +128,7 @@ def failed(where: str, problem: Exception) -> RuntimeError:
     """An error of code that is not the package's, which is no refusal of a value whatever its class."""
     raised = RuntimeError(f"{where}: {type(problem).__name__}: {problem}")
     raised.__cause__ = problem
-    return raised
+    return restated(problem, raised)
 
 
 def _where(element, followed: Iterable[Signal | Computed]) -> str:

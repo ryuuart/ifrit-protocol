@@ -1025,7 +1025,7 @@ def test_a_tree_places_by_whatever_layout_it_is_given(instrument):
 
     # A layout's settings are its own: the box layout's are not this one's, and the refusal says what is.
     assert Fan.settings() == {"width": "float", "height": "float", "lift": "float"}
-    with pytest.raises(TypeError, match="'padding' is not something a box declares under Fan: Fan takes height, lift, width$"):
+    with pytest.raises(TypeError, match="'padding' is not something a box declares under Fan: Fan takes height, lift, width\n"):
         tree.render(box(padding=4))
 
     # A setting named as a declaration of type would never reach its layout, so the tree refuses the layout.

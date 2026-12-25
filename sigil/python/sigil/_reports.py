@@ -16,15 +16,19 @@ from __future__ import annotations
 import linecache
 import os
 import traceback
+from collections.abc import Iterable
 from itertools import islice
 from types import CodeType
 from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary
 
-__all__ = ["PACKAGE", "Site", "blame", "is_blamed", "lines", "names_a_line", "renewed", "told"]
+__all__ = ["PACKAGE", "Site", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "renewed", "restated",
+           "told"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
+# That of Python's own library, which a sketch may call and is no sketch itself.
+_LIBRARY = os.path.dirname(os.path.abspath(os.__file__)) + os.sep
 
 #: Calls of an author's that were under way, the outermost first: the code each is written in, and the offset of the
 #: instruction there. It holds no frame, and so nothing of what the functions held.
@@ -32,8 +36,9 @@ Site: TypeAlias = tuple[tuple[CodeType, int], ...]
 
 Raised = TypeVar("Raised", bound=BaseException)
 
-# How a note of these begins its lines.
+# How a note of these begins its lines, and one of another error that was raised along with the one it is on.
 _FILE = ':\n  File "'
+_BESIDE = "and "
 
 # The code that took the place of one that a site may still hold, as a save gives it to what is running. What ran does
 # in either the same at the same offsets, on other lines.
@@ -58,6 +63,9 @@ def lines(site: Site) -> str:
             seen.add(code)
             code = _RENEWED[code]
         line, last, column, end = next(islice(code.co_positions(), offset // 2, None), (code.co_firstlineno, None, None, None))
+        if column == end:
+            # Where a function begins is no one place on its line.
+            column = end = None
         linecache.checkcache(code.co_filename)
         shown.append(traceback.FrameSummary(code.co_filename, line or code.co_firstlineno, code.co_name,
                                             end_lineno=last, colno=column, end_colno=end))
@@ -66,13 +74,38 @@ def lines(site: Site) -> str:
 
 def is_blamed(error: BaseException) -> bool:
     """Whether an error says already which line it is of."""
-    return any(_FILE in note for note in getattr(error, "__notes__", ()))
+    return any(_FILE in note and not note.startswith(_BESIDE) for note in getattr(error, "__notes__", ()))
 
 
 def blame(error: Raised, what: str, site: Site) -> Raised:
     """Has an error say ``what`` is on the lines of a site, once: the nearest to the mistake says it first."""
     if site and not is_blamed(error):
         error.add_note(f"{what}:\n{lines(site)}")
+    return error
+
+
+def blame_made(error: Raised, made: Site, assigned: dict[str, Site] | None) -> Raised:
+    """Has an error of a thing say the line that made it, or the one that ``assigned`` the word it is about."""
+    if assigned and not is_blamed(error):
+        said = str(error)
+        for name, site in assigned.items():
+            if f"'{name}'" in said:
+                return blame(error, f"'{name}' was assigned here", site)
+    return blame(error, "made here", made)
+
+
+def restated(error: BaseException, raised: Raised) -> Raised:
+    """Has an error ``raised`` in the place of another, which says more of the same, say the lines that one does."""
+    for note in getattr(error, "__notes__", ()):
+        raised.add_note(note)
+    return raised
+
+
+def beside(error: Raised, others: Iterable[BaseException]) -> Raised:
+    """Has an error say those that were raised along with it, each with its lines."""
+    for other in others:
+        if other is not error:
+            error.add_note("\n".join((f"{_BESIDE}{type(other).__name__}: {other}", *getattr(other, "__notes__", ()))))
     return error
 
 
@@ -84,7 +117,8 @@ def _own(error: BaseException) -> list[traceback.FrameSummary]:
 
 def names_a_line(error: BaseException) -> bool:
     """Whether a report of an error has a line of the author's to name."""
-    return (is_blamed(error) or bool(_own(error)) or isinstance(error, SyntaxError)
+    return (is_blamed(error) or isinstance(error, SyntaxError)
+            or any(not frame.filename.startswith(_LIBRARY) for frame in _own(error))
             or error.__cause__ is not None and names_a_line(error.__cause__))
 
 

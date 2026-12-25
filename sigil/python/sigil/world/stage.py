@@ -27,6 +27,7 @@ from typing import Any
 from sigil import _native
 from sigil._bound import bind
 from sigil._device import device
+from sigil._reports import beside
 from sigil.compositor import wanted
 from sigil.elements import following
 from sigil.elements.clean import same
@@ -119,7 +120,7 @@ class _Reading:
                         raise TypeError("a signal holds a value and not another signal: have a computed read it")
                     value = self.thing._reads[word](word, present)
                 except Exception as problem:
-                    self.stage._problems.append(following.refusal(f"in {self.thing!r}, '{word}'", problem))
+                    self.stage._problems.append(self.thing._blamed(following.refusal(f"in {self.thing!r}, '{word}'", problem)))
                     continue
             elif follows is not None:
                 follows.close()
@@ -262,8 +263,8 @@ class _Holder:
                         rows.add(each)
                     take(gathered((values[each],), self.name, read=True))
                 elif each in found:
-                    raise ValueError(f"{each!r} is twice in {self.name}: a thing stands in one place, so call its "
-                                     "component again for another")
+                    raise each._blamed(ValueError(f"{each!r} is twice in {self.name}: a thing stands in one place, so "
+                                                  "call its component again for another"))
                 else:
                     found[each] = None
 
@@ -437,9 +438,9 @@ class Stage:
                 if thing._place is not None:
                     elsewhere[thing] = None
                     if thing not in holder.awaits:
-                        self._problems.append(ValueError(
+                        self._problems.append(thing._blamed(ValueError(
                             f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
-                            "place, so call its component again for another"))
+                            "place, so call its component again for another")))
                     continue
                 standing = thing._place = _Standing(self, thing, holder.depth)
                 self._told[standing] = None
@@ -466,7 +467,7 @@ class Stage:
                 try:
                     worn.be(reading.thing._present(reading.present))
                 except Exception as problem:
-                    self._problems.append(following.refusal(f"in {reading.thing!r}", problem))
+                    self._problems.append(reading.thing._blamed(following.refusal(f"in {reading.thing!r}", problem)))
 
     def _wear(self, standing: _Standing, material: Material) -> None:
         worn = self._worn.get(id(material))
@@ -511,9 +512,7 @@ class Stage:
         problems, self._problems = self._problems, []
         self._drawn = not problems
         if problems:
-            for problem in problems[1:]:
-                problems[0].add_note(f"and {type(problem).__name__}: {problem}")
-            raise problems[0]
+            raise beside(problems[0], problems[1:])
         return Staged(self, self, {}, wearing.wears)
 
     def _write_setting(self, wearing: Wearing) -> None:
@@ -549,7 +548,8 @@ class Stage:
             return [*write([each for _, each in writes])]
         except ValueError as problem:
             if len(writes) == 1:
-                self._problems.append(following.refusal(f"in {writes[0][0]!r}", problem))
+                of, refused = writes[0][0], following.refusal(f"in {writes[0][0]!r}", problem)
+                self._problems.append(of._blamed(refused) if isinstance(of, SceneThing) else refused)
                 return [None]
         return [answer for each in writes for answer in self._one_by_one(write, [each]) or [None]]
 
@@ -605,7 +605,7 @@ class Stage:
         except ValueError as problem:
             if len(placed) == 1:
                 said = str(problem).replace(f"node {placed[0].number}", repr(placed[0].thing))
-                self._problems.append(ValueError(said))
+                self._problems.append(placed[0].thing._blamed(ValueError(said)))
                 return
             each = len(rows) // len(placed)
             for index, standing in enumerate(placed):
@@ -650,7 +650,7 @@ class Stage:
         try:
             made = standing.thing._present(standing.present)
         except Exception as problem:
-            self._problems.append(following.refusal(f"in {standing.thing!r}", problem))
+            self._problems.append(standing.thing._blamed(following.refusal(f"in {standing.thing!r}", problem)))
         else:
             standing.lowered = ("camera" if isinstance(standing.thing, Camera) else "light", made._lower())
 

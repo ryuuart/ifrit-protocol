@@ -36,7 +36,7 @@ def test_an_arrange_that_answers_what_is_no_placed_element_is_refused_naming_the
     tree = Tree(60, 60, layout=layout)
     tree.render(described)
     for question in range(2):
-        with pytest.raises(TypeError, match="^Placing.arrange answers the placed elements .* is not a placed element$"):
+        with pytest.raises(TypeError, match="^Placing.arrange answers the placed elements .* is not a placed element\n"):
             tree.bounds("a")
     # Mended, it is asked again, and what it had already placed need not be among what it answers.
     layout.answers = lambda root: []
