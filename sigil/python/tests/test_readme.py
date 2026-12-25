@@ -175,3 +175,15 @@ def test_the_first_example_clicked_by_the_place_of_one_cube_finds_it_grown_and_t
         page.pointer(0, 0)
         page.advance()
         assert (left.scale.x, right.scale.x) == (1, 1) and right.material.color() == "orange"
+
+
+def test_the_piece_of_the_guide_goes_as_far_as_it_is_dragged():
+    from sigil.testing import mount
+
+    with mount(shown("page", "def piece(left: float)")) as page:
+        one, other = page.children(page.children()[0])
+        for x, y, held in ((150, 150, True), (330, 160, True), (600, 20, True), (600, 20, False), (100, 100, False)):
+            page.pointer(x, y, held)
+            page.advance()
+        assert (one.translate_x, one.translate_y) == (450, -130)
+        assert (other.translate_x, other.translate_y) == (0, 0)

@@ -615,6 +615,38 @@ def cubes() -> Element:
 - **A light and a camera hear nothing**, and a page that a body wears is not
   reached through the body: the body is what hears.
 
+**A drag keeps the pointer.** A pointer that is moved fast leaves the thing it drags, and that
+would hear no more of it. `event.set_pointer_capture()`, asked for while a button is held, has the
+thing whose handler that is hear every move and the release, wherever they are, and
+nothing else hear them:
+
+```python
+from sigil import sketch
+from sigil.elements import Element, box
+from sigil.events import PointerEvent
+
+def piece(left: float) -> Element:
+    def drag(event: PointerEvent) -> None:
+        if event.has_pointer_capture():
+            it.translate_x += event.movement_x
+            it.translate_y += event.movement_y
+
+    it = box(position="absolute", left=left, top=120, width=80, height=80, background="#e4002b",
+             on_pointer_down=lambda event: event.set_pointer_capture(), on_pointer_move=drag)
+    return it
+
+@sketch(size=(640, 360))
+def page() -> Element:
+    return box(piece(120), piece(320), background="#f4f2ed")
+```
+
+It is let go as the button comes up, by `event.release_pointer_capture()`, and when
+the thing or what holds it leaves. What was pressed and kept and is let go over the same
+thing is clicked. While it is kept nothing is come over or left, and `:hover` stays
+where it was. Of a body `event.point` is where it is met while the pointer is over it, and
+`None` elsewhere. The DOM and React Three Fiber have the three on the element; here
+they are asked of the event, which says for which thing.
+
 **A look that follows the pointer needs no handler.** In a stylesheet `:hover` holds
 for what the pointer is over and `:active` for what the main button is held down on,
 and a `transition` goes from one look to the other:
