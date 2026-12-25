@@ -22,7 +22,7 @@ EDIT THESE FIRST
   PITCH — the distance between the fourth well's rules, no less than the tallest card.
 """
 
-from math import ceil, radians, tan
+from math import ceil, cos, radians, sin, tan
 
 from sigil import kit, sketch
 from sigil.elements import Tree, box, grid, rule, text
@@ -122,11 +122,12 @@ def filled():
 def sheared():
     """A stack leaned by its foot, where the last card stands, with every card leaned back upright.
 
-    A line from the upright to each card is how far the lean has moved it.
+    A line from the upright to each card is how far the lean has moved it,
+    and an arc under the last is how far the line leans.
     """
     *stack, last = (card(index, skew_x=f"{SHEAR}deg", transform_origin="left top") for index in range(CARDS))
     tops = [sum(TALL[card % 3] + APART for card in range(index)) for index in range(CARDS)]
-    slope, upright = tan(radians(SHEAR)), 138
+    slope, upright = tan(radians(SHEAR)), 200
     moved = [(TOP + top + TALL[index % 3] / 2, slope * (tops[-1] - top)) for index, top in enumerate(tops)]
 
     def lines(pen):
@@ -138,6 +139,8 @@ def sheared():
         pen.stroke_width(1.5)
         foot = TOP + tops[-1]
         pen.line(upright + slope * foot, 0, upright - slope * (pen.height - foot), pen.height)
+        pen.no_fill()
+        pen.polygon([(upright - 50 * sin(radians(turn)), foot + 50 * cos(radians(turn))) for turn in range(SHEAR + 1)], closed=False)
 
     return kit.well(
         lines,
@@ -146,21 +149,23 @@ def sheared():
         text("moved, px", classes="placed caption", left=upright - 94, width=80, text_align="right", top=11),
         (text(f"{far:.1f}", classes="placed size", left=upright - 70, width=56, text_align="right", top=y - 6)
          for y, far in moved),
-        kit.numeral(f"{SHEAR}°", minor=True, color=RED, classes="placed", right=14, bottom=10))
+        kit.numeral(f"-{SHEAR}°", minor=True, color=RED, classes="placed", right=WIDE + 60 - upright + 24, bottom=8))
 
 
 def on_rules():
     """The rules, a card let down to each until its letters stand on it, and how far each was let down.
 
-    A rule is laid over its card, right under the letters, where it is seen that they stand on it.
+    A rule is laid over its card, right under the letters, where it is seen that they stand on it. The number at
+    its other end stands on it too.
     """
+    figures = layout("0", font_family=kit.SANS, font_size=12, font_weight=500, line_height=1).baseline
     lowered = [PITCH - PAD[0] - SET[index % 3].baseline for index in range(CARDS)]
     return kit.well(
         text("let down, px", classes="placed caption", right=14, top=11),
         box((box(card(index, translate_y=down), height=PITCH, align_items="start") for index, down in enumerate(lowered)),
             classes="placed", left=LEFT, top=TOP),
-        ((box(classes="placed", left=LEFT, right=54, top=TOP + (index + 1) * PITCH + 1, height=2, background=RED),
-          text(f"{down:.1f}", classes="placed size", right=14, top=TOP + (index + 1) * PITCH - 9))
+        ((box(classes="placed", left=LEFT, right=14, top=TOP + (index + 1) * PITCH + 1, height=2, background=RED),
+          text(f"{down:.1f}", classes="placed size", right=14, top=TOP + (index + 1) * PITCH - figures))
          for index, down in enumerate(lowered)))
 
 
@@ -173,22 +178,19 @@ def outcomes(division, columns, width):
     def cell(wide, high, rows):
         return [f"{wide:.0f} × {(high - (rows - 1) * GUTTER) / rows:.0f}"] * len(SIZES)
 
-    def read(words, **declared):
-        return text(words, text_align="left", line_height="16px", **declared)
-
     own = [f"{setting.width + 2 * PAD[1]:.0f} × {tall:.0f}" for setting, tall in zip(SET, TALL)]
     ways = [
         ("By itself", 'text("01 Aa", font_size=12)', "", own),
-        ("1  Run a programme", f"grid(cards, {division})", "place and size", cell(width * UNIT, DEEP, ceil(CARDS / columns))),
-        ("2  Fill the module", f'grid(cards, grid_template_columns="repeat({COLUMNS}, minmax(0px, 1fr))")', "place and size",
+        (kit.tag(1, "Run a programme"), f"grid(cards, {division})", "place and size", cell(width * UNIT, DEEP, ceil(CARDS / columns))),
+        (kit.tag(2, "Fill the module"), f'grid(cards, grid_template_columns="repeat({COLUMNS}, minmax(0px, 1fr))")', "place and size",
          cell((WIDE - (COLUMNS - 1) * GUTTER) / COLUMNS, HIGH, ROWS)),
-        ("3  Follow a shear", f'box(cards, skew_x="-{SHEAR}deg")', "place only", own),
-        ("4  Share a baseline", f"box(text(…, translate_y={PITCH} - baseline), height={PITCH})", "place only", own),
+        (kit.tag(3, "Follow a shear"), f'box(text(…, skew_x="{SHEAR}deg"), skew_x="-{SHEAR}deg")', "place only", own),
+        (kit.tag(4, "Share a baseline"), f"box(text(…, translate_y={PITCH} - baseline), height={PITCH})", "place only", own),
     ]
     return kit.table(
-        [(name, read(call, classes="code"), read(changed), *stands) for name, call, changed, stands in ways],
-        heads=("", read("made by"), read("what changes"), *(f"{index:02}, set at {size}" for index, size in enumerate(SIZES, 1))),
-        marked=1, grid_template_columns="216px 460px minmax(0px, 1fr) repeat(3, 148px)")
+        [(name, text(call, classes="code", line_height="16px"), changed, *stands) for name, call, changed, stands in ways],
+        heads=("", "made by", "what changes", *(f"{index:02}, set at {size}" for index, size in enumerate(SIZES, 1))),
+        left=[1, 2], marked=1, grid_template_columns="216px 460px minmax(0px, 1fr) repeat(3, 148px)")
 
 
 @sketch(size=(1440, 1478), capture_at=0.05)
@@ -204,7 +206,7 @@ class GridLayouts:
         self.tree.render(kit.stage(
             kit.columns(
                 way(1, "Run a programme", division, programme(columns, width),
-                    f"One to six columns of one measure, always two units apart. The programme steps every {HOLD} s, "
+                    f"One to six columns of one measure, always two units apart, and {GUTTER} px between rows. It steps every {HOLD} s, "
                     "and the cards flow into the columns there are."),
                 kit.section(
                     "How wide a column is", kit.numeral(width, "units", font_size=200),
