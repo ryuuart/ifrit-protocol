@@ -36,6 +36,7 @@ from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil._bound import bind
+from sigil._reports import begins, blame
 from . import baseline as baselines
 from . import clean, covering
 from . import flowing, naming
@@ -727,9 +728,11 @@ class BoxLayout(Layout):
             across, down = measured
             across, down = float(across), float(down)
         except (TypeError, ValueError):
-            raise TypeError(f"a {kind.name} measured its content as {measured!r}: a size is two numbers") from None
+            raise blame(TypeError(f"a {kind.name} measured its content as {measured!r}: a size is two numbers"),
+                        "it measures here", begins(type(kind).measure)) from None
         if not (math.isfinite(across) and math.isfinite(down)):
-            raise ValueError(f"a {kind.name} measured its content as {measured!r}: a size is two finite numbers")
+            raise blame(ValueError(f"a {kind.name} measured its content as {measured!r}: a size is two finite numbers"),
+                        "it measures here", begins(type(kind).measure))
         return (max(across, 0.0), max(down, 0.0))
 
 

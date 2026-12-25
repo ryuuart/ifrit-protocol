@@ -506,7 +506,8 @@ made here:
   assigned last, or that changed.
 - A word that `replace` or `placed.set` gave an element names the line of that call.
 - What a rule states names the line of the rule, and a place that a layout of your own gives
-  wrongly that of its `arrange`.
+  wrongly that of its `arrange`. A size that a kind of your own measures wrongly names that
+  of its `measure`.
 - A computed that raises names its own line, and then that of the thing that follows it,
   in a scene as on a page.
 - What a row's component raises, or a thing in it is refused, names the `each` or the

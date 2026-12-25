@@ -600,6 +600,27 @@ def test_a_rule_which_follows_nothing_is_not_told_to_wrap_a_function():
         rule("box", opacity=lambda: 1)
 
 
+@pytest.mark.parametrize("size", ['"wide"', "None", "(3, float('nan'))"])
+def test_a_kind_that_measures_no_size_names_where_it_measures(tmp_path, size, capsys):
+    told = Told(tmp_path, f"""
+        from sigil.elements import Element, Kind
+
+        class Gauge(Kind):
+            measured = True
+
+            def measure(self, placed, known_width, known_height, width, height):  #1
+                return {size}
+
+        @sketch
+        def page():
+            return box(Element(Gauge()))
+    """)
+    assert told.names((1, "measure")) and "it measures here:" in told.text, told.text
+    assert cli.main(["render", str(told.path), "-o", str(tmp_path / "page.png")]) == 2
+    said = capsys.readouterr().err
+    assert "Traceback" not in said and "it measures here:" in said
+
+
 def test_each_of_several_mistakes_names_its_own_line(tmp_path):
     told = Told(tmp_path, """
         @sketch
