@@ -18,7 +18,15 @@
     "depth": "High Color  (8 sets)",
     "buttons": ["OK", "Add...", "Delete", "Help"]
   },
-  "menu": ["New...", "Open", "-", "Print", "Properties...", "-", "Close"],
+  "menu": [
+    {"words": "New..."},
+    {"words": "Open", "cascade": true},
+    {"separator": true},
+    {"words": "Print", "insensitive": true},
+    {"words": "Properties..."},
+    {"separator": true},
+    {"words": "Close"}
+  ],
   "derivation": "XmGetColors( bg ) - live",
   "date": ["Jul", "22"],
   "workspaces": ["One", "Two", "Three", "Four"],
