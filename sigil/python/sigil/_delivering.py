@@ -275,16 +275,16 @@ class Delivery:
         self._bring_up()
 
     def _hand_to_keeper(self, word: str, report: _Report) -> None:
-        """Tells what keeps the pointer, and nothing else, what that did."""
+        """Tells what keeps the pointer what that did, and then what holds that, from the inside out."""
         keeper = self._kept[0]
         released = word == "on_pointer_up"
         # Where a body is met is known only by asking, and whether the pointer is over what keeps it at the end.
         hits = self._met(report) if released or word == "on_pointer_down" or not isinstance(keeper, Element) else []
-        over = [_Hit((keeper,), hit.met) for hit in hits if keeper in hit.path]
+        over = [_Hit(self._kept, hit.met) for hit in hits if keeper in hit.path]
         if word == "on_pointer_down":
-            self._pressed[report.button] = {each: self._kept for hit in over for each in hit.overs()}
+            self._pressed[report.button] = _with_holders(over)
         pressed = self._pressed.pop(report.button, {}) if released else {}
-        reached = self._send(word, over[:1] or [_Hit((keeper,), None)], report)
+        reached = self._send(word, over[:1] or [_Hit(self._kept, None)], report)
         if word == "on_pointer_down" and report.button == 0:
             self._active = reached
         if pressed and report.button == 0:

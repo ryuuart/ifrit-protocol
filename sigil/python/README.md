@@ -997,8 +997,9 @@ page that lists what heard the last move and the last click.
 
 **A drag keeps the pointer.** A pointer that is moved fast leaves the thing it drags, and that
 would hear no more of it. `event.set_pointer_capture()`, asked for while a button is held, has the
-thing whose handler that is hear every move, every other button and the release, wherever they are, and
-nothing else hear them:
+thing whose handler that is hear every move, every other button and the release, wherever they are. What
+holds the thing hears them after it, outward until `event.stop_propagation()`, as it hears everything else,
+and nothing that does not hold it hears them:
 
 ```python
 from sigil import sketch
@@ -1023,7 +1024,7 @@ def page() -> Element:
 `sketches/collisions_function.py` has its pieces taken hold of so. The pointer
 is let go as the last button that is held comes up, by `event.release_pointer_capture()`, and when
 the thing or what holds it leaves. What was pressed and kept and is let go over the same
-thing is clicked. While it is kept nothing is come over or left, and `:hover` stays
+thing is clicked, and then what holds it. `event.target` is the thing that keeps it. While it is kept nothing is come over or left, and `:hover` stays
 where it was. Of a body `event.point` is where it is met while the pointer is over it, and
 `None` elsewhere. The DOM and React Three Fiber have the three on the element; here
 they are asked of the event, which says for which thing.

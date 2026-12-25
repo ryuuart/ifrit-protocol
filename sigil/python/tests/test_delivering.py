@@ -727,10 +727,10 @@ def test_a_press_on_one_place_of_many_and_a_release_on_another_is_a_click_of_nei
         page.advance()
         page.pointer(right.x, right.y, False)
         page.advance()
-        assert clicked == [] and heard.taken() == ([] if keeps else ["group click"])
+        assert clicked == [] and heard.taken() == ["group click"]
         page.click(right.x, right.y)
         page.advance()
-        assert clicked[0] == 1 and bool(heard) is not keeps
+        assert clicked[0] == 1 and heard
 
 
 def test_a_body_moved_under_a_resting_pointer_hears_one_coming(heard):
@@ -1066,11 +1066,68 @@ def test_a_kept_pointer_is_kept_until_the_last_button_is_let_go(heard):
         assert heard == ["kept pointer_up", "kept pointer_leave", "other pointer_move"]
 
 
-def test_a_kept_press_that_is_let_go_over_its_thing_is_a_click_of_it_alone(heard):
+def test_what_a_kept_pointer_does_is_heard_by_what_keeps_it_then_by_what_holds_that_and_by_nothing_else(heard):
+    every = ("on_pointer_down", "on_pointer_move", "on_pointer_up", "on_wheel")
+    with showing(lambda: place(0, 0, 390, 190, place(0, 0, 90, 90, place(0, 0, 50, 50, **keeping(heard)), **heard.by("holder", *every)),
+                               place(100, 0, 90, 90, **heard.by("beside", *every)), **heard.by("page", *every)),
+                 lambda: place(100, 100, 90, 90, **heard.by("over", *every))) as page:
+
+        def told(word):
+            page.advance()
+            return heard.taken() == [f"{name} {word}" for name in ("kept", "holder", "page")]
+
+        page.pointer(20, 20)
+        page.advance()
+        heard.clear()
+        page.pointer(20, 20, True)
+        assert told("pointer_down")
+        # Over a thing beside it, over one that lies on the page, and off the page.
+        for x, y in ((120, 20), (120, 120), (-50, 900)):
+            page.pointer(x, y, inside=y < 200)
+            assert told("pointer_move")
+        page.pointer(120, 20)
+        assert told("pointer_move")
+        page.pointer(120, 20, True, button=2)
+        assert told("pointer_down")
+        page.wheel(0, 3)
+        page.advance()
+        assert heard.taken() == ["holder wheel", "page wheel"]
+        for button in (2, 0):
+            page.pointer(120, 20, False, button=button)
+            page.advance()
+            assert heard.taken()[:3] == ["kept pointer_up", "holder pointer_up", "page pointer_up"]
+        page.pointer(121, 20)
+        page.advance()
+        assert heard == ["beside pointer_move", "page pointer_move"]
+
+
+def test_a_handler_ends_what_a_kept_pointer_does_for_what_holds_its_thing(heard):
+    def drag(event):
+        heard.append((event.current_target.key, event.target.key))
+        if event.current_target.key == "middle":
+            event.stop_propagation()
+
+    with showing(lambda: place(0, 0, 300, 100, place(0, 0, 90, 90, place(
+            0, 0, 50, 50, key="kept", on_pointer_move=drag, on_pointer_down=lambda event: event.set_pointer_capture()),
+            key="middle", on_pointer_move=drag), key="page", on_pointer_move=drag)) as page:
+        page.pointer(20, 20, True)
+        page.advance()
+        heard.clear()
+        page.pointer(200, 20)
+        page.advance()
+        assert heard == [("kept", "kept"), ("middle", "kept")]
+
+
+def test_a_kept_press_that_is_let_go_over_its_thing_is_a_click_of_it_and_of_what_holds_it(heard):
     with showing(lambda: place(0, 0, 90, 90, place(0, 0, 50, 50, **keeping(heard)), **heard.by("holder", "on_click"))) as page:
         page.click(20, 20)
         page.advance()
-        assert heard[-2:] == ["kept pointer_up", "kept click"]
+        assert heard.taken()[-3:] == ["kept pointer_up", "kept click", "holder click"]
+        # Let go over the holder alone, a drag has clicked nothing.
+        page.pointer(20, 20, True)
+        page.pointer(70, 70, False)
+        page.advance()
+        assert not any("click" in each for each in heard)
 
 
 def test_the_pointer_is_kept_by_the_thing_whose_handler_asks_and_let_go_where_that_does(heard):
