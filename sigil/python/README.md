@@ -3703,7 +3703,9 @@ it can be read only once, and so is a set, which has no order, and a text, which
 one item: `[*word]` is a list of its letters.
 
 **An item is what its row is known by,** so one that cannot be hashed is refused, as a
-dictionary cannot. Two equal ones are two rows, and which is which is told so:
+dictionary cannot. Two are equal as two keys of a dictionary are: `==` is asked only of
+those with one hash, so items of several kinds may stand in one list. Two equal ones are
+two rows, and which is which is told so:
 
 - What the list begins with and ends with as it did before keeps its rows, each by its
   place. Of what is between, a list that has only lost some has the rest in the order

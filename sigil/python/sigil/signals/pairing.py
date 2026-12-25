@@ -50,4 +50,5 @@ def _without_some(before: Sequence[Hashable], now: Sequence[Hashable], start: in
 
 def _are_one(one: Hashable, other: Hashable) -> bool:
     """Whether two items are equal as a dict has its keys be."""
-    return one is other or one == other
+    # Two whose hashes differ are never asked, since == of an author's own may take none but its kind.
+    return one is other or hash(one) == hash(other) and bool(one == other)

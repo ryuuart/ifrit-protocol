@@ -660,6 +660,51 @@ def test_which_of_several_equal_rows_an_item_keeps_is_as_solid_has_it(before, af
             number for number in range(len(before)) if number not in kept]
 
 
+class OfItsKind:
+    """An item that is compared with none but its kind."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __eq__(self, other):
+        return self.name == other.name
+
+    def __hash__(self):
+        return hash(self.name)
+
+
+class ByItself:
+    """An item that is known by itself, whose == answers no truth value."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __eq__(self, other):
+        class Several:
+            def __bool__(self):
+                raise ValueError("the truth value of several is ambiguous")
+        return Several()
+
+    __hash__ = object.__hash__
+
+
+@pytest.mark.parametrize("items", [(OfItsKind("a"), None), (ByItself("a"), ByItself("b")), (OfItsKind("a"), "b", 3)])
+def test_items_are_asked_whether_they_are_equal_only_where_their_hashes_are_as_the_keys_of_a_dict_are(items):
+    names, ran = signal([*items]), []
+
+    def component(item):
+        ran.append(item)
+        return box(key=getattr(item, "name", item))
+
+    with listed(names, component) as mounted:
+        page, = mounted.children()
+        for order in (items[::-1], items, items[1:], items[::-1]):
+            names.set([*order])
+            mounted.advance()
+            assert [row.key for row in mounted.children(page)] == [getattr(item, "name", item) for item in order]
+        assert len(ran) == len(items) + 1
+
+
 def test_an_equal_item_that_is_new_takes_the_first_row_of_it_that_is_on_its_way_out_and_never_one_that_stays():
     names, told = signal([*"aab"]), []
 
