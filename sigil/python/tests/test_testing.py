@@ -665,7 +665,8 @@ def test_the_cubes_of_turning_turn_by_their_speeds_and_the_second_goes_with_the_
     with mount(sigil.load(SKETCHES / "turning_function.py")) as shown:
         assert shown.find("2 calls") and shown.find("frame 1")
         first, second = shown.children(shown.find_all(selector="scene")[0])[:2]
-        samples = shown.find_all(selector="model")[2:]
+        # The first four cuboids are the two cubes and the hand under each; those after them stand in the row of samples.
+        samples = shown.find_all(selector="cuboid")[4:]
         still = [(tuple(cube.rotation), tuple(cube.scale)) for cube in samples]
         assert len(still) == 9
         for seconds in range(4):
