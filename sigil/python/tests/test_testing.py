@@ -94,6 +94,20 @@ def test_what_is_mounted_runs_as_under_a_host(monkeypatch):
     assert pictures == host.pictures < 21
 
 
+def test_as_the_block_begins_every_frame_function_has_run_but_those_that_are_stepped():
+    ran = []
+
+    def page():
+        use_frame(time_step=0.1)(lambda frame: ran.append("stepped"))
+        use_frame(lambda frame: ran.append(frame.delta))
+        return box()
+
+    with mount(page, fps=10) as shown:
+        assert ran == [0] and shown.time == 0
+        shown.advance()
+        assert ran == [0, "stepped", 0.1]
+
+
 def test_a_press_arrives_through_the_entry_of_the_host_and_is_seen_in_the_next_frame(monkeypatch):
     delivered, told = [], []
     monkeypatch.setattr("sigil.testing._deliver", lambda *given: (delivered.append(given[1]), live._deliver(*given)))

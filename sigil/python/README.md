@@ -5757,7 +5757,7 @@ as it is. `size=`, `fps=` and `pixel_ratio=` stand in place of the sketch's own.
 
 | When | What runs |
 | --- | --- |
-| as the block begins | the body, once; the functions under `@use_frame`, with a `delta` of 0; the first picture, at 0 seconds |
+| as the block begins | the body, once; the functions under `@use_frame`, with a `delta` of 0, but for those with a `time_step`, since no step has passed; the first picture, at 0 seconds |
 | between two calls of the page | nothing: the clock stands, however long the test takes |
 | `page.advance()` | one whole frame, `1 / fps` seconds on: the steps, the frame functions, rows that come and go, and a picture where it would show anything new |
 | `page.advance(10)`, `page.advance(seconds=2)` | as many whole frames one after another; seconds that come to no whole number of frames end in a shorter one |
