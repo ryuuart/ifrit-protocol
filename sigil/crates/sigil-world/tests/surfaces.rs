@@ -10,7 +10,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use common::{Opened, SIZE, WHITE, flat, light, near, object, pixel, unlit};
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Anisotropy, Camera, Clearcoat, Environment, Instances, Light, Material, Mesh, Object, Place, Scene, Sheen,
+    Ambient, Anisotropy, Camera, Clearcoat, Environment, Instances, Light, Material, Mesh, Object, Place, Scene, Shadows, Sheen,
     Texel, Tonemap, Transmission, World,
 };
 
@@ -23,7 +23,8 @@ fn sun(shown: f32) -> Light {
         direction: [0.0, 0.0, -1.0],
         color: Color::WHITE,
         illuminance: shown * WHITE * PI,
-        shadows: false,
+        angular_size: 0.0,
+        shadows: None,
     }
 }
 
@@ -121,7 +122,7 @@ fn brushed(roughness: f32, strength: f32, rotation: f32) -> Scene {
         intensity: 0.02 * WHITE * PI * 4.0 * PI * 4.0,
         range: None,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     };
     let look = Material {
         color: Color::rgb(0.8, 0.8, 0.8),
@@ -214,7 +215,7 @@ fn aside() -> Light {
         intensity: 0.4 * WHITE * PI * 4.0 * PI * 13.5,
         range: None,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     }
 }
 
@@ -282,11 +283,12 @@ fn a_world_that_changes_a_surfaces_layers_draws_what_a_new_one_does() {
 fn light_from_behind_comes_through_a_leaf_and_a_body_in_its_way_blocks_it() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
-    let behind = |shadows| Light::Directional {
+    let behind = |shadows: bool| Light::Directional {
         direction: [0.0, 0.0, 1.0],
         color: Color::WHITE,
         illuminance: 0.5 * WHITE * PI,
-        shadows,
+        angular_size: 0.0,
+        shadows: shadows.then(Shadows::default),
     };
     let leaf = |diffuse: f32| {
         let through = Transmission { factor: 0.0, diffuse, ..Transmission::default() };
@@ -581,6 +583,7 @@ fn a_rectangle_of_light_that_comes_and_goes_lights_every_kind_of_surface() {
         color: Color::WHITE,
         intensity: 0.8 * WHITE * PI * 4.0,
         range: None,
+        shadows: None,
     };
     // Blue is the least of every one of these colours, and none is all light.
     let bright = |frame: &[u8], x, y| light(pixel(frame, x, y))[2];
@@ -612,6 +615,7 @@ fn soft_box(shown: f32) -> Light {
         color: Color::WHITE,
         intensity: shown * WHITE * PI * 4.0,
         range: None,
+        shadows: None,
     }
 }
 
@@ -705,6 +709,7 @@ fn a_surface_that_mirrors_nothing_is_black_under_a_rectangle_seen_along_it() {
             color: Color::WHITE,
             intensity: WHITE * PI * 4.0,
             range: None,
+            shadows: None,
         }];
         world.render(&scene).unwrap().as_chunks::<4>().0.iter().map(|pixel| light(*pixel)[0]).fold(0.0, f32::max)
     };
@@ -746,7 +751,7 @@ fn a_surface_said_to_face_away_is_lit_from_the_side_it_is_said_to_face() {
         uvs: vec![[0.5; 2]; 3].into(),
         indices: vec![0, 1, 2].into(),
     };
-    let behind = Light::Directional { direction: [0.0, 0.0, 1.0], color: Color::WHITE, illuminance: 0.5 * WHITE * PI, shadows: false };
+    let behind = Light::Directional { direction: [0.0, 0.0, 1.0], color: Color::WHITE, illuminance: 0.5 * WHITE * PI, angular_size: 0.0, shadows: None };
     let look = Material { roughness: 1.0, specular: 0.0, ..Material::default() };
     let frame = world.render(&under(behind, vec![object("reversed", mesh, look)])).unwrap();
     for (x, y) in [(32, 32), (12, 40), (50, 20)] {

@@ -34,8 +34,8 @@ import bevy_pbr::render::{
     pbr_lighting as lighting,
     pbr_lighting::LAYER_BASE,
     pbr_types::PbrInput,
-    shadows,
 };
+import package::world::soft;
 import bevy_render::maths::{PI, orthonormalize};
 
 @if(ENVIRONMENT_MAP)
@@ -232,7 +232,8 @@ const POINTS: u32 = 4u;
 /// tables for what one mirrors that are of another lobe than this. So the
 /// amount is the renderer's, and what a sheen does with it is the mean of
 /// what it does with light from points spread over the rectangle, each
-/// counted by the light it gives.
+/// counted by the light it gives. `visible` is how much of it is seen past
+/// what stands in the way.
 fn gather_rectangle(
     gathered: ptr<function, Gathered>,
     cloth: Cloth,
@@ -240,6 +241,7 @@ fn gather_rectangle(
     coat: f32,
     P: vec3<f32>,
     light: RectLight,
+    visible: f32,
 ) {
     let across = light.right * light.width * 0.5;
     let up = light.up * light.height * 0.5;
@@ -282,7 +284,7 @@ fn gather_rectangle(
         dot(to_middle, to_middle),
         1.0 / max(light.range * light.range, 0.0001),
     );
-    let given = light.color.rgb * filled * falloff;
+    let given = light.color.rgb * filled * falloff * visible;
     (*gathered).shine += shine / total * PI * given;
     (*gathered).taken += taken / total * given * (*base).diffuse_color * (1.0 - coat * 0.04);
 }
@@ -385,17 +387,7 @@ fn cover(surface: PbrInput, instance: u32, lit: vec4<f32>) -> vec4<f32> {
             given *= share_of_spot(light_id, L);
         }
         if shadowed && ((*light).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
-            if is_spot {
-                given *= shadows::fetch_spot_shadow(
-                    light_id,
-                    P,
-                    surface.world_normal,
-                    (*light).shadow_map_near_z,
-                    surface.frag_coord.xy,
-                );
-            } else {
-                given *= shadows::fetch_point_shadow(light_id, P, surface.world_normal, surface.frag_coord.xy);
-            }
+            given *= soft::of_lamp(light_id, is_spot, P.xyz, surface.world_normal, surface.frag_coord.xy);
         }
         gather(&gathered, cloth, &base, coat, L, given);
     }
@@ -404,13 +396,7 @@ fn cover(surface: PbrInput, instance: u32, lit: vec4<f32>) -> vec4<f32> {
         let light = &view_bindings::lights.directional_lights[i];
         var given = (*light).color.rgb;
         if shadowed && ((*light).flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
-            given *= shadows::fetch_directional_shadow(
-                i,
-                P,
-                surface.world_normal,
-                view_z,
-                surface.frag_coord.xy,
-            );
+            given *= soft::of_sun(i, P.xyz, surface.world_normal, view_z, surface.frag_coord.xy);
         }
         gather(&gathered, cloth, &base, coat, (*light).direction_to_light, given);
     }
@@ -418,7 +404,11 @@ fn cover(surface: PbrInput, instance: u32, lit: vec4<f32>) -> vec4<f32> {
     @if(AREA_LIGHT_LUTS)
     for (var i = ranges.first_rect_light_index_offset; i < ranges.first_reflection_probe_index_offset; i++) {
         let light = lighting::unpack_clustered_rect_light(clustering::get_clusterable_object_id(i));
-        gather_rectangle(&gathered, cloth, &base, coat, P.xyz, light);
+        var visible = 1.0;
+        if shadowed {
+            visible = soft::of_rectangle(light, ranges, P.xyz, surface.world_normal, surface.frag_coord.xy);
+        }
+        gather_rectangle(&gathered, cloth, &base, coat, P.xyz, light, visible);
     }
 
     @if(ENVIRONMENT_MAP)
@@ -437,7 +427,7 @@ fn cover(surface: PbrInput, instance: u32, lit: vec4<f32>) -> vec4<f32> {
     bare.material.emissive = vec4(0.0);
     bare.material.specular_transmission = 0.0;
     bare.material.diffuse_transmission = 0.0;
-    over = pbr_functions::apply_pbr_lighting(bare).rgb;
+    over = max(pbr_functions::apply_pbr_lighting(bare).rgb + soft::exchanged(bare, bare), vec3(0.0));
     under -= over;
     let coat_NdotV = max(dot(surface.clearcoat_N, surface.V), 0.0001);
     through_coat -= coat * lighting::F_Schlick(0.04, 1.0, coat_NdotV);

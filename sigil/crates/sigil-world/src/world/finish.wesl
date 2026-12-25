@@ -13,6 +13,7 @@ import bevy_pbr::render::{
     pbr_types::{PbrInput, STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT},
 };
 import package::world::mirrored;
+import package::world::soft;
 
 @if(SHEEN)
 import package::world::sheen;
@@ -97,13 +98,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 }
 
     var color: vec4<f32>;
+    @if(STANDARD_MATERIAL_ANISOTROPY)
+    var drawn_out = surface;
 @if(STANDARD_MATERIAL_ANISOTROPY) {
     // workaround: the renderer squares a roughness into the width of a shine,
     // and squares it once more where the shine is drawn out, which leaves it a
     // hair wide. The root takes one square back for the lights whose shine is
     // drawn out. What surrounds the scene is left out with them, and added as
     // rough as the surface is.
-    var drawn_out = surface;
     drawn_out.material.perceptual_roughness = sqrt(surface.material.perceptual_roughness);
     drawn_out.diffuse_occlusion = vec3(0.0);
     drawn_out.specular_occlusion = 0.0;
@@ -114,7 +116,14 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 @else {
     color = apply_pbr_lighting(surface);
 }
-    color = vec4(max(color.rgb - mirrored::beyond_specular(surface), vec3(0.0)), color.a);
+    var lit = color.rgb - mirrored::beyond_specular(surface);
+@if(STANDARD_MATERIAL_ANISOTROPY) {
+    lit += soft::exchanged(drawn_out, surface);
+}
+@else {
+    lit += soft::exchanged(surface, surface);
+}
+    color = vec4(max(lit, vec3(0.0)), color.a);
 
     @if(SHEEN)
     color = sheen::cover(surface, in.instance_index, color);

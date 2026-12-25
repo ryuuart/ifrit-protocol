@@ -135,7 +135,9 @@ is seen, is refused, and so is a `specular_color` with a part over 1.
 ## Lights with a size
 
 A point and a spot may have a `radius`, the ball their light comes from. A
-smooth surface mirrors it that large; a matte one is lit as by a point.
+smooth surface mirrors it that large; a matte one is lit as by a point. A
+directional light may have an `angular_size`, how wide what gives it is seen
+from the scene, in radians.
 
 `Light::Rect` is a rectangle that lights from one face, the one turned to its
 `target`: what is behind it gets nothing. Its `width` lies level, but for one
@@ -143,8 +145,19 @@ that faces straight up or down, whose width lies along x. Its `range` is
 counted from its middle, so one shorter than the rectangle is wide leaves part
 of what stands before it dark. Its lumens all leave by that face, where a
 point's go out every way, so straight before it, at a distance many times its
-size, it delivers four times what a point of as many lumens does. It casts no
-shadow.
+size, it delivers four times what a point of as many lumens does.
+
+A light of any kind casts shadows where its `shadows` are `Some(Shadows)`. One
+that has a size casts them soft: sharp where a body stands on what it shades,
+and wider the further they fall and the larger the light is, in the scene's own
+units. One that has none casts them sharp all over. What is within the ball of
+a lamp or a spot, such as its bulb, is not in its way. `Shadows::default()` is
+good for a scene of any size; `samples` is how many places of a light with a
+size are asked whether they are seen, from 1 to 256, and `normal_bias` how many
+texels of a map a surface is lifted off itself, so that it does not shade
+itself. A device has a number of shadow maps to give, and a scene that asks for
+more is refused by the number of lights it has them for: a lamp and a rectangle
+are of one count, and the spots of another, of which each sun takes four.
 
 ## What surrounds a scene
 
@@ -191,7 +204,10 @@ Among what is refused are:
   or without an end
 - an `ior` under 1, a `thickness` under 0, an `attenuation_distance` of 0 or less
   (it may be infinite)
-- a light's `radius` under 0, and a rectangle with no width or height
+- a light's `radius` under 0, an `angular_size` that is not from 0 to less
+  than half a turn, and a rectangle with no width or height
+- shadows of no `samples` or more than 256, and a `normal_bias` under 0
+- more lights that cast shadows than the device has shadow maps for
 - more than ten directional lights, the most the renderer draws
 - an environment whose `brightness` or `rotation` is no number it can have,
   whose texture was given as numbers, or that the device cannot filter,
@@ -267,6 +283,17 @@ renders, so of several worlds on a device the one at fault is refused.
   the functions Bevy has for each part and exchanges it: what a surface with a
   drawn out shine mirrors of its surroundings and of a rectangle of light, and
   what one that mirrors next to nothing was given of a rectangle.
+- A soft shadow is this crate's, `world/soft.wesl`, read from Bevy's shadow
+  maps and exchanged for the shadow Bevy lit the surface with. For each point
+  it first looks for bodies in the cone from the point to the whole of the
+  light, which says how far off what stands in the way is, and then how much of
+  the light a body that far off covers. Bevy has soft shadows, for all but a
+  rectangle. How wide they are follows from the texels of a map and not from
+  the size of the light, and they are eight samples turned about at each pixel
+  for the frames before to smooth, which one frame drawn once has none of. A
+  light with no size keeps Bevy's own shadow untouched.
+- A rectangle of light that casts shadows holds a black lamp in its middle, by
+  whose shadow map the shader finds what is before the rectangle.
 - At the edge of a body the way it faces, carried between the points of its
   mesh, runs past what can be seen, and a mirror ball would be edged with
   specks of what is on its other side. The shader brings it back to the last
@@ -501,10 +528,14 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 ### Lights and surroundings
 
-- A rectangle of light casts no shadows: Bevy makes none for it, and
-  `Light::Rect` has no `shadows`. It was meant to be a soft box. A test
-  should assert that a body between a rectangle and a floor darkens the floor
-  under it, with an edge softer the larger the rectangle is.
+- A soft shadow is worked out from what the middle of the light sees. A body
+  that only the rim of the light is hidden by, behind another that hides it from
+  the middle, shades nothing, and where bodies at two heights shade one point
+  the edge is as wide as the mean of the two would have it. A test of a better
+  one should assert that two boards one over the other shade the floor as the
+  sum over a hundred points of light does.
+- A shadow is as soft as the light is large only down to a texel and a half of
+  its map, and a very wide one shows a fine grain, which more `samples` thin.
 - There is no round light but the ball of a `radius`: no disc.
 - A lamp or a spot with a `radius` is mirrored as large as the ball and too
   dim, the more so the larger it is, by Bevy's rough measure of how a shine
@@ -572,3 +603,17 @@ is named with it goes, and the test should pass without it.
   them each frame; the test is
   `the_device_holds_no_more_after_hundreds_of_lights_that_came_and_went` in
   `tests/memory.rs`.
+- The soft shadows of `shadow_sampling.wesl` are as wide as constants of its own
+  have them, counted in a map's texels, and are too few samples to be drawn
+  once; a rectangle of light has no shadow map at all. `world/soft.wesl` stands
+  in for both, told how many samples a light has through its
+  `shadow_depth_bias` (`shadows::nudge`), the one number of a light's shadows
+  that is free. With a width in the scene's units, a sample count and a map for
+  a rectangle in the renderer, it goes, and no light is worked out twice; the
+  tests are those in `tests/soft_shadows.rs`.
+- Each map of a sun begins at the part of the view it is for, and lays the
+  bodies before that flat on its near side, so how far off they are is lost.
+  `raise` in `world/shadows.rs` takes the maps of a sun with a size up to the
+  highest body; the test is
+  `a_light_with_a_size_casts_a_shadow_wider_far_from_its_caster_than_near_it`
+  in `tests/soft_shadows.rs`.

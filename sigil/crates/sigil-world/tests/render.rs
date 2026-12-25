@@ -105,7 +105,8 @@ fn a_world_renders_what_a_scene_describes() {
         direction: [1.0, 0.0, -0.3],
         color: Color::WHITE,
         illuminance: 8000.0,
-        shadows: false,
+        angular_size: 0.0,
+        shadows: None,
     });
     scene.objects.push(object("ball", Mesh::Sphere { radius: 0.9 }, Material::default()));
     let frame = world.render(&scene).unwrap();
@@ -146,7 +147,8 @@ fn a_world_renders_what_a_scene_describes() {
             direction,
             color: Color::WHITE,
             illuminance: 1500.0,
-            shadows: false,
+            angular_size: 0.0,
+            shadows: None,
         }];
         world.render(scene).unwrap()
     };
@@ -305,7 +307,8 @@ fn a_world_renders_what_a_scene_describes() {
         direction: [0.0, 0.0, -1.0],
         color: Color::WHITE,
         illuminance: 1500.0,
-        shadows: false,
+        angular_size: 0.0,
+        shadows: None,
     }];
     slab.objects.push(object(
         "slab",

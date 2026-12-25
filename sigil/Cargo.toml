@@ -110,6 +110,9 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_window",
     "tonemapping_luts",
     "area_light_luts",
+    # Two samplers that read a shadow map as the depths it holds and not as
+    # what passes a comparison. The soft shadows it is named for stay off.
+    "experimental_pbr_pcss",
     "ktx2",
     "zstd_rust",
     "hdr",

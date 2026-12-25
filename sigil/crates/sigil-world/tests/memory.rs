@@ -4,7 +4,7 @@ mod common;
 
 use common::{Opened, SIZE, object};
 use sigil_core::Color;
-use sigil_world::{Light, Material, Mesh, Object, Scene};
+use sigil_world::{Light, Material, Mesh, Object, Scene, Shadows};
 
 /// How many frames the lights take to go once round.
 const ROUND: usize = 40;
@@ -16,8 +16,8 @@ fn turning(frame: usize) -> [Light; 3] {
     let color = Color::WHITE;
     let position = [3.0 * across, 4.0, 3.0 * along];
     [
-        Light::Directional { direction: [across, -1.0, along], color, illuminance: 5_000.0, shadows: true },
-        Light::Point { position, color, intensity: 60_000.0, range: None, radius: 0.0, shadows: true },
+        Light::Directional { direction: [across, -1.0, along], color, illuminance: 5_000.0, angular_size: 0.0, shadows: Some(Shadows::default()) },
+        Light::Point { position, color, intensity: 60_000.0, range: None, radius: 0.0, shadows: Some(Shadows::default()) },
         Light::Spot {
             position,
             target: [0.0; 3],
@@ -27,7 +27,7 @@ fn turning(frame: usize) -> [Light; 3] {
             inner_cone_angle: 0.3,
             outer_cone_angle: 0.6,
             radius: 0.0,
-            shadows: true,
+            shadows: Some(Shadows::default()),
         },
     ]
 }

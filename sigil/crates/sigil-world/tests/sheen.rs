@@ -10,7 +10,8 @@ use std::f32::consts::PI;
 use common::{SIZE, WHITE, Opened, flat, light, object, pixel, unlit};
 use sigil_core::Color;
 use sigil_world::{
-    Alpha, Anisotropy, Clearcoat, Instances, Light, Material, Mesh, Object, Place, Scene, Sheen, Tonemap, Transmission,
+    Alpha, Anisotropy, Clearcoat, Instances, Light, Material, Mesh, Object, Place, Scene, Shadows, Sheen, Tonemap,
+    Transmission,
 };
 
 fn sheen(color: Color, roughness: f32) -> Option<Sheen> {
@@ -34,7 +35,8 @@ fn sun(shown: f32) -> Light {
         direction: [0.0, 0.0, -1.0],
         color: Color::WHITE,
         illuminance: shown * WHITE * PI,
-        shadows: false,
+        angular_size: 0.0,
+        shadows: None,
     }
 }
 
@@ -106,7 +108,7 @@ fn every_kind_of_light_shines_on_a_sheen() {
         intensity: lumens,
         range: None,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     };
     let spot = Light::Spot {
         position: [0.0, 0.0, far],
@@ -117,7 +119,7 @@ fn every_kind_of_light_shines_on_a_sheen() {
         inner_cone_angle: 0.3,
         outer_cone_angle: 0.4,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     };
     // A rectangle as small as this from as far is a lamp that faces the
     // ball, and gives as much there for a quarter of the lumens.
@@ -129,6 +131,7 @@ fn every_kind_of_light_shines_on_a_sheen() {
         color: Color::WHITE,
         intensity: lumens / 4.0,
         range: None,
+        shadows: None,
     };
     let mut lit = |light: Light| {
         let mut scene = ball(cloth(0.0, sheen(Color::WHITE, 0.6)));
@@ -165,6 +168,7 @@ fn a_wide_rectangle_shines_on_a_sheen_as_the_pieces_it_is_cut_into_do() {
                 color: Color::WHITE,
                 intensity: 40.0 * WHITE / (cut * cut) as f32,
                 range: None,
+                shadows: None,
             });
         }
         world.render(&scene).unwrap()
@@ -235,7 +239,7 @@ fn a_spot_shines_on_a_sheen_only_inside_its_cone_and_a_lamp_within_its_range() {
         inner_cone_angle: 0.06,
         outer_cone_angle: 0.08,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     });
     let frame = world.render(&scene).unwrap();
     assert!(shown(&frame, -0.9)[0] > 0.05 && shown(&frame, 0.9) == [0.0; 3]);
@@ -245,7 +249,7 @@ fn a_spot_shines_on_a_sheen_only_inside_its_cone_and_a_lamp_within_its_range() {
         intensity: WHITE * PI * 4.0 * PI * 100.0,
         range: Some(5.0),
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     }];
     assert_eq!(shown(&world.render(&scene).unwrap(), 0.9), [0.0; 3]);
 }
@@ -260,9 +264,10 @@ fn a_sheen_does_not_shine_with_light_that_is_blocked() {
             direction: [-1.0, 0.0, -1.0],
             color: Color::WHITE,
             illuminance: WHITE * PI,
-            shadows,
+            angular_size: 0.0,
+            shadows: shadows.then(Shadows::default),
         },
-        &|shadows| Light::Point { position, color: Color::WHITE, intensity: lumens, range: None, radius: 0.0, shadows },
+        &|shadows| Light::Point { position, color: Color::WHITE, intensity: lumens, range: None, radius: 0.0, shadows: shadows.then(Shadows::default) },
         &|shadows| Light::Spot {
             position,
             target: [0.0; 3],
@@ -272,7 +277,7 @@ fn a_sheen_does_not_shine_with_light_that_is_blocked() {
             inner_cone_angle: 0.4,
             outer_cone_angle: 0.5,
             radius: 0.0,
-            shadows,
+            shadows: shadows.then(Shadows::default),
         },
     ];
     for light in lights {
@@ -338,7 +343,7 @@ fn lamps_on_every_side_show_a_sheen_as_the_ambient_light_does() {
                     intensity: 0.5 * WHITE * (4.0 * PI / count as f32) * 4.0 * PI * far * far,
                     range: None,
                     radius: 0.0,
-                    shadows: false,
+                    shadows: None,
                 }
             })
             .collect();

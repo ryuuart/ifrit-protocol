@@ -5,7 +5,7 @@ import math
 import pytest
 
 from sigil.world import (
-    World, camera, directional_light, lumens, material, plane, point_light, rect_light, scene, sphere, spot_light,
+    World, camera, cuboid, directional_light, lumens, material, plane, point_light, rect_light, scene, sphere, spot_light,
 )
 from sigil.world.values import _linear
 
@@ -34,7 +34,9 @@ def test_a_rectangle_of_light_is_a_light_of_a_scene():
     assert window._lower() == {
         "kind": "rect", "position": (0.0, 2.0, 3.0), "target": (0.0, 1.0, 0.0), "width": 2.0, "height": 0.5,
         "color": pytest.approx((1.0, 238 / 255, 204 / 255, 1.0)), "intensity": 5000.0, "range": 8.0,
+        "shadows": False,
     }
+    assert rect_light(shadows=True).describe().endswith(" lumens casting shadows")
     for name in ("width", "height"):
         for refused in (0, -1, math.nan):
             with pytest.raises(ValueError, match=name):
@@ -43,6 +45,52 @@ def test_a_rectangle_of_light_is_a_light_of_a_scene():
         rect_light(range=0)
     with pytest.raises(ValueError, match="toward a target that is not where it stands"):
         rect_light((1, 1, 1), (1, 1, 1))
+
+
+def test_a_sun_says_how_wide_it_is():
+    sun = directional_light((0, -1, 0), angular_size="0.5deg", shadows=True)
+    assert sun.angular_size == math.radians(0.5) == sun._lower()["angular_size"]
+    assert sun.describe() == "directional light along (0 -1 0) #ffffff 10000 lux from 0.5deg of the sky casting shadows"
+    assert directional_light().angular_size == 0.0 and "sky" not in directional_light().describe()
+    for refused in (-0.1, "180deg", math.nan):
+        with pytest.raises(ValueError, match="angular_size"):
+            directional_light(angular_size=refused)
+
+
+def test_a_light_says_of_its_shadows_only_what_was_stated():
+    for made in (point_light, spot_light, rect_light, directional_light):
+        assert made(shadows=True)._lower() == {**made()._lower(), "shadows": True}
+        stated = made(shadows=True, shadow_samples=96, shadow_normal_bias=0.5)
+        assert stated._lower() == {**made()._lower(), "shadows": True, "shadow_samples": 96, "shadow_normal_bias": 0.5}
+        for refused in (0, 257):
+            with pytest.raises(ValueError, match="'shadow_samples' is at"):
+                made(shadow_samples=refused)
+        with pytest.raises(TypeError, match="'shadow_samples' takes a whole number"):
+            made(shadow_samples=1.5)
+        with pytest.raises(ValueError, match="shadow_normal_bias"):
+            made(shadow_normal_bias=-1)
+
+
+@pytest.mark.parametrize("light, size", [
+    (lambda size: point_light((0, 0, 6), intensity=lumens(0.5 * WHITE, 6), radius=size, shadows=True), 1.0),
+    (lambda size: rect_light((0, 0, 6), intensity=lumens(0.5 * WHITE, 6, width=2 * size, height=2 * size), width=2 * size,
+                             height=2 * size, shadows=True), 1.0),
+    (lambda size: directional_light((0, 0, -1), intensity=0.5 * WHITE, angular_size=size, shadows=True), 0.33),
+])
+def test_a_light_that_becomes_larger_casts_a_softer_shadow(needs_device, light, size):
+    world = World(64, 64)
+
+    def edge(size: float) -> int:
+        """How many pixels right of the middle are half in the shadow of a board that hides the light from the left."""
+        world.render(scene(light(size), plane(9, 9, material=material(roughness=1)),
+                           cuboid(4, 4, 0.01, position=(-2, 0, 1.5)), camera((0, 0, 5), orthographic=2),
+                           ambient_intensity=0, tonemap="none"))
+        image = world.image()
+        row = [_linear(red / 255) for red in (image.pixel(x, 32)[0] for x in range(32, 64))]
+        return sum(part < 0.95 * row[-1] for part in row)
+
+    small, large = edge(size / 4), edge(size)
+    assert small <= 4 and large >= 2 * small, (small, large)
 
 
 def test_what_measures_no_light_is_refused_by_name():

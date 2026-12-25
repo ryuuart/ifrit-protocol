@@ -11,7 +11,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 use sigil_world::{
     Alpha, Ambient, Anisotropy, Camera, Clearcoat, Counts, Environment, Light, Material, Mesh, Object, Place, Scene, Setting,
-    Sheen, Texel, Tonemap, Transmission,
+    Shadows, Sheen, Texel, Tonemap, Transmission,
 };
 
 use crate::convert::{color, colors, failed, refused, rows};
@@ -458,6 +458,20 @@ fn read_environment(from: &Bound<'_, PyDict>) -> PyResult<Environment> {
     })
 }
 
+/// The shadows a light casts, which one that casts none has nothing said of.
+fn read_shadows(from: &Bound<'_, PyDict>) -> PyResult<Option<Shadows>> {
+    let casts: bool = field(from, key!(from, "shadows"))?;
+    let usual = Shadows::default();
+    Ok(if casts {
+        Some(Shadows {
+            samples: given(from, key!(from, "shadow_samples"))?.unwrap_or(usual.samples),
+            normal_bias: given(from, key!(from, "shadow_normal_bias"))?.unwrap_or(usual.normal_bias),
+        })
+    } else {
+        None
+    })
+}
+
 fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
     let kind: String = field(from, key!(from, "kind"))?;
     Ok(match kind.as_str() {
@@ -465,7 +479,8 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             direction: field(from, key!(from, "direction"))?,
             color: colored(from, key!(from, "color"))?,
             illuminance: field(from, key!(from, "illuminance"))?,
-            shadows: field(from, key!(from, "shadows"))?,
+            angular_size: given(from, key!(from, "angular_size"))?.unwrap_or(0.0),
+            shadows: read_shadows(from)?,
         },
         "point" => Light::Point {
             position: field(from, key!(from, "position"))?,
@@ -473,7 +488,7 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             intensity: field(from, key!(from, "intensity"))?,
             range: field(from, key!(from, "range"))?,
             radius: given(from, key!(from, "radius"))?.unwrap_or(0.0),
-            shadows: field(from, key!(from, "shadows"))?,
+            shadows: read_shadows(from)?,
         },
         "spot" => Light::Spot {
             position: field(from, key!(from, "position"))?,
@@ -484,7 +499,7 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             inner_cone_angle: field(from, key!(from, "inner_cone_angle"))?,
             outer_cone_angle: field(from, key!(from, "outer_cone_angle"))?,
             radius: given(from, key!(from, "radius"))?.unwrap_or(0.0),
-            shadows: field(from, key!(from, "shadows"))?,
+            shadows: read_shadows(from)?,
         },
         "rect" => Light::Rect {
             position: field(from, key!(from, "position"))?,
@@ -494,6 +509,7 @@ fn read_light(from: &Bound<'_, PyDict>) -> PyResult<Light> {
             color: colored(from, key!(from, "color"))?,
             intensity: field(from, key!(from, "intensity"))?,
             range: field(from, key!(from, "range"))?,
+            shadows: read_shadows(from)?,
         },
         other => {
             return Err(PyValueError::new_err(format!(

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
 from sigil import _angle as angles
-from sigil._checked import Vector, _vector, endless, number
+from sigil._checked import Vector, _vector, count, endless, number
 from sigil.color import Color
 from sigil.signals import Readable
 from .thing import Amount, Numbers, SceneThing, Shade, Size, Switch, Triple, made, words
@@ -35,6 +35,31 @@ def _range(distance: float | None) -> float | None:
 
 def _radius(radius: float) -> float:
     return number("radius", radius, "how large the ball a light comes from is, 0 or more", least=0.0)
+
+
+def _angular_size(name: str, angle: float | str) -> float:
+    size = angles.read(name, angle)
+    if not 0 <= size < math.pi:
+        raise ValueError(f"a directional light's {name} is from 0 to less than 180deg, not {angle!r}")
+    return size
+
+
+def _samples(name: str, samples: int | None) -> int | None:
+    return None if samples is None else count(name, samples, least=1, most=256)
+
+
+def _bias(name: str, bias: float | None) -> float | None:
+    return None if bias is None else number(name, bias, "how many texels a surface is lifted, 0 or more", least=0.0)
+
+
+def _shadowed(light: DirectionalLight | PointLight | SpotLight | RectLight, lowered: dict) -> dict:
+    """A light's description with its shadows, of which only what was stated is said."""
+    said = {name: value for name in ("shadow_samples", "shadow_normal_bias") if (value := getattr(light, name)) is not None}
+    return {**lowered, "shadows": light.shadows, **said}
+
+
+def _casting(light: DirectionalLight | PointLight | SpotLight | RectLight) -> str:
+    return " casting shadows" if light.shadows else ""
 
 
 def _ball(radius: float) -> str:
@@ -68,6 +93,7 @@ def _at(what: str) -> Read:
 _READ: dict[str, Read] = {
     "color": lambda _, color: _read_color(color), "intensity": _in("lumens"), "range": lambda _, far: _range(far),
     "shadows": lambda _, casts: bool(casts), "radius": lambda _, radius: _radius(radius),
+    "shadow_samples": _samples, "shadow_normal_bias": _bias,
 }
 
 
@@ -79,21 +105,31 @@ class DirectionalLight:
     color: object = "white"
     #: In lux, since light from so far off is as strong everywhere.
     intensity: float = 10_000.0
+    #: How wide what gives the light is, seen from the scene, in radians.
+    #: The sun is half a degree wide.
+    angular_size: float = 0.0
     shadows: bool = False
+    #: How many places of a light with a size its shadow is made from, or
+    #: ``None`` for as many as serve.
+    shadow_samples: int | None = None
+    #: How far a surface is lifted off itself before it is asked what shades
+    #: it, in texels of the shadow map, or ``None`` for as far as serves.
+    shadow_normal_bias: float | None = None
 
     _reads: ClassVar[Mapping[str, Read]] = {
-        **_READ, "direction": _at("a directional light's direction"), "intensity": _in("lux")}
+        **_READ, "direction": _at("a directional light's direction"), "intensity": _in("lux"),
+        "angular_size": _angular_size}
 
     def __post_init__(self) -> None:
         read_fields(self)
 
     def _lower(self) -> dict:
-        return {"kind": "directional", "direction": self.direction, "color": _color(self.color),
-                "illuminance": self.intensity, "shadows": self.shadows}
+        return _shadowed(self, {"kind": "directional", "direction": self.direction, "color": _color(self.color),
+                                "illuminance": self.intensity, "angular_size": self.angular_size})
 
     def describe(self) -> str:
         return (f"directional light along {_numbers(self.direction)} {_hex(self.color)} {self.intensity:g} lux"
-                + (" casting shadows" if self.shadows else ""))
+                + (f" from {math.degrees(self.angular_size):.6g}deg of the sky" if self.angular_size else "") + _casting(self))
 
 
 @dataclass(frozen=True)
@@ -109,9 +145,13 @@ class PointLight:
     #: and has no end.
     range: float | None = None
     shadows: bool = False
-    #: How large the ball is that the light comes from: what a smooth
-    #: surface mirrors of the light is that large.
+    #: How large the ball is that the light comes from: its shadows are as
+    #: soft as such a ball's, and what a smooth surface mirrors of it is
+    #: that large.
     radius: float = 0.0
+    #: As a directional light's.
+    shadow_samples: int | None = None
+    shadow_normal_bias: float | None = None
 
     _reads: ClassVar[Mapping[str, Read]] = {**_READ, "position": _at("a point light's position")}
 
@@ -120,12 +160,13 @@ class PointLight:
 
     def _lower(self) -> dict:
         lowered = {"kind": "point", "position": self.position, "color": _color(self.color),
-                   "intensity": self.intensity, "range": self.range, "shadows": self.shadows}
+                   "intensity": self.intensity, "range": self.range}
+        lowered = _shadowed(self, lowered)
         return lowered if self.radius == 0.0 else {**lowered, "radius": self.radius}
 
     def describe(self) -> str:
         return (f"point light at {_numbers(self.position)} {_hex(self.color)} {self.intensity:g} lumens"
-                + _ball(self.radius) + _reach(self.range) + (" casting shadows" if self.shadows else ""))
+                + _ball(self.radius) + _reach(self.range) + _casting(self))
 
 
 @dataclass(frozen=True)
@@ -147,6 +188,9 @@ class SpotLight:
     shadows: bool = False
     #: How large the ball is that the light comes from, as a point light's.
     radius: float = 0.0
+    #: As a directional light's.
+    shadow_samples: int | None = None
+    shadow_normal_bias: float | None = None
 
     _reads: ClassVar[Mapping[str, Read]] = {
         **_READ, "position": _at("a spot light's position"), "target": _at("a spot light's target"),
@@ -166,15 +210,15 @@ class SpotLight:
     def _lower(self) -> dict:
         lowered = {"kind": "spot", "position": self.position, "target": self.target,
                    "color": _color(self.color), "intensity": self.intensity, "range": self.range,
-                   "inner_cone_angle": self._inner(), "outer_cone_angle": self.outer_cone_angle,
-                   "shadows": self.shadows}
+                   "inner_cone_angle": self._inner(), "outer_cone_angle": self.outer_cone_angle}
+        lowered = _shadowed(self, lowered)
         return lowered if self.radius == 0.0 else {**lowered, "radius": self.radius}
 
     def describe(self) -> str:
         inner, outer = math.degrees(self._inner()), math.degrees(self.outer_cone_angle)
         return (f"spot light at {_numbers(self.position)} toward {_numbers(self.target)} {_hex(self.color)} "
                 f"{self.intensity:g} lumens{_ball(self.radius)}{_reach(self.range)} whole within {inner:.6g}deg and gone by "
-                f"{outer:.6g}deg" + (" casting shadows" if self.shadows else ""))
+                f"{outer:.6g}deg" + _casting(self))
 
 
 @dataclass(frozen=True)
@@ -195,6 +239,11 @@ class RectLight:
     intensity: float = 1_000_000.0
     #: How far off its middle the light has been brought to nothing, as a point light's.
     range: float | None = None
+    #: Shadows as soft as the rectangle is large.
+    shadows: bool = False
+    #: As a directional light's.
+    shadow_samples: int | None = None
+    shadow_normal_bias: float | None = None
 
     _reads: ClassVar[Mapping[str, Read]] = {
         **_READ, "position": _at("a rectangle of light's position"), "target": _at("a rectangle of light's target"),
@@ -207,13 +256,14 @@ class RectLight:
                              f"{_numbers(self.position)}")
 
     def _lower(self) -> dict:
-        return {"kind": "rect", "position": self.position, "target": self.target, "width": self.width,
-                "height": self.height, "color": _color(self.color), "intensity": self.intensity,
-                "range": self.range}
+        return _shadowed(self, {"kind": "rect", "position": self.position, "target": self.target, "width": self.width,
+                                "height": self.height, "color": _color(self.color), "intensity": self.intensity,
+                                "range": self.range})
 
     def describe(self) -> str:
         return (f"rectangle of light {self.width:g} by {self.height:g} at {_numbers(self.position)} "
-                f"toward {_numbers(self.target)} {_hex(self.color)} {self.intensity:g} lumens" + _reach(self.range))
+                f"toward {_numbers(self.target)} {_hex(self.color)} {self.intensity:g} lumens" + _reach(self.range)
+                + _casting(self))
 
 
 class DirectionalLightThing(SceneThing, DirectionalLight):
@@ -227,7 +277,10 @@ class DirectionalLightThing(SceneThing, DirectionalLight):
         direction: Numbers
         color: Shade
         intensity: Size
+        angular_size: Size
         shadows: Switch
+        shadow_samples: Size
+        shadow_normal_bias: Size
 
 
 class PointLightThing(SceneThing, PointLight):
@@ -243,6 +296,8 @@ class PointLightThing(SceneThing, PointLight):
         intensity: Size
         range: Size
         shadows: Switch
+        shadow_samples: Size
+        shadow_normal_bias: Size
         radius: Size
 
 
@@ -262,6 +317,8 @@ class SpotLightThing(SceneThing, SpotLight):
         inner_cone_angle: Size
         outer_cone_angle: Size
         shadows: Switch
+        shadow_samples: Size
+        shadow_normal_bias: Size
         radius: Size
 
 
@@ -280,27 +337,54 @@ class RectLightThing(SceneThing, RectLight):
         color: Shade
         intensity: Size
         range: Size
+        shadows: Switch
+        shadow_samples: Size
+        shadow_normal_bias: Size
 
 
 def directional_light(direction: Triple = (-1.0, -1.0, -1.0), *, color: Color | Readable[object] = "white",
-                      intensity: Amount = 10_000.0, shadows: bool | Readable[object] = False) -> DirectionalLightThing:
-    """Light from as far off as the sun is, travelling along ``direction``, its ``intensity`` in lux."""
+                      intensity: Amount = 10_000.0, angular_size: Amount | str = 0.0,
+                      shadows: bool | Readable[object] = False, shadow_samples: Amount | None = None,
+                      shadow_normal_bias: Amount | None = None) -> DirectionalLightThing:
+    """Light from as far off as the sun is, travelling along ``direction``, its ``intensity`` in lux.
+
+    ``angular_size`` is how wide what gives it is, seen from the scene, in
+    radians or as CSS text: ``"0.5deg"`` is the sun's, and an overcast sky
+    is a good part of it all. With ``shadows`` it casts them, which are
+    sharp where a body stands on what it shades and soften away from it as
+    much as the light is wide; from a light with no size they are sharp all
+    over.
+
+    A shadow is good as it is. ``shadow_samples`` is how many places of a
+    light with a size each point is lit from, 48 unless it says otherwise
+    and at most 256: more are smoother in a very wide shadow, and cost as
+    much more. ``shadow_normal_bias`` is how many texels of the shadow map a
+    surface is lifted off itself, 1.8 unless it says otherwise: fewer let a
+    shadow begin closer to what casts it, and too few have surfaces shade
+    themselves.
+    """
     return made("directional_light", DirectionalLight, DirectionalLightThing, direction=direction, color=color,
-                intensity=intensity, shadows=shadows)
+                intensity=intensity, angular_size=angular_size, shadows=shadows, shadow_samples=shadow_samples,
+                shadow_normal_bias=shadow_normal_bias)
 
 
 def point_light(position: Triple = (0.0, 2.0, 2.0), *, color: Color | Readable[object] = "white",
                 intensity: Amount = 1_000_000.0, range: Amount | None = None, radius: Amount = 0.0,
-                shadows: bool | Readable[object] = False) -> PointLightThing:
+                shadows: bool | Readable[object] = False, shadow_samples: Amount | None = None,
+                shadow_normal_bias: Amount | None = None) -> PointLightThing:
     """Light from ``position`` in every direction, which falls off with the square of the distance.
 
     Its ``intensity`` is in lumens. With a ``range`` it is brought smoothly
     to nothing that far off. With a ``radius`` it comes from a ball that
-    large, and a smooth surface mirrors it that large, though dimmer than
-    such a ball would be; it lights a matte surface as it would without.
+    large: its ``shadows`` soften with how far they fall, and a smooth
+    surface mirrors it that large, though dimmer than such a ball would be;
+    it lights a matte surface as it would without. What is within the ball,
+    such as the bulb it stands for, casts no shadow. ``shadow_samples`` and
+    ``shadow_normal_bias`` are as a directional light's.
     """
     return made("point_light", PointLight, PointLightThing, position=position, color=color, intensity=intensity,
-                range=range, shadows=shadows, radius=radius)
+                range=range, shadows=shadows, radius=radius, shadow_samples=shadow_samples,
+                shadow_normal_bias=shadow_normal_bias)
 
 
 def lumens(illuminance: float, distance: float, *, width: float | None = None, height: float | None = None) -> float:
@@ -340,10 +424,12 @@ def lumens(illuminance: float, distance: float, *, width: float | None = None, h
 def spot_light(position: Triple = (0.0, 3.0, 3.0), target: Triple = (0.0, 0.0, 0.0), *,
                color: Color | Readable[object] = "white", intensity: Amount = 1_000_000.0, range: Amount | None = None,
                inner_cone_angle: Amount | str | None = None, outer_cone_angle: Amount | str = math.radians(30.0),
-               radius: Amount = 0.0, shadows: bool | Readable[object] = False) -> SpotLightThing:
+               radius: Amount = 0.0, shadows: bool | Readable[object] = False,
+               shadow_samples: Amount | None = None, shadow_normal_bias: Amount | None = None) -> SpotLightThing:
     """A cone of light from ``position`` toward ``target``.
 
-    ``intensity``, ``range`` and ``radius`` are as a point light's.
+    ``intensity``, ``range``, ``radius`` and what is said of its shadows are
+    as a point light's.
 
     Its light is whole as far off the way it is aimed as
     ``inner_cone_angle`` and falls to nothing at ``outer_cone_angle``, each
@@ -354,20 +440,26 @@ def spot_light(position: Triple = (0.0, 3.0, 3.0), target: Triple = (0.0, 0.0, 0
     """
     return made("spot_light", SpotLight, SpotLightThing, position=position, target=target, color=color,
                 intensity=intensity, range=range, inner_cone_angle=inner_cone_angle,
-                outer_cone_angle=outer_cone_angle, shadows=shadows, radius=radius)
+                outer_cone_angle=outer_cone_angle, shadows=shadows, radius=radius, shadow_samples=shadow_samples,
+                shadow_normal_bias=shadow_normal_bias)
 
 
 def rect_light(position: Triple = (0.0, 3.0, 3.0), target: Triple = (0.0, 0.0, 0.0), *,
                width: Amount = 1.0, height: Amount = 1.0, color: Color | Readable[object] = "white",
-               intensity: Amount = 1_000_000.0, range: Amount | None = None) -> RectLightThing:
+               intensity: Amount = 1_000_000.0, range: Amount | None = None,
+               shadows: bool | Readable[object] = False, shadow_samples: Amount | None = None,
+               shadow_normal_bias: Amount | None = None) -> RectLightThing:
     """Light from one face of a rectangle at ``position``, turned toward ``target``: a window, a soft box, a tube.
 
     It wraps round what it lights, and a smooth surface mirrors it as a
     rectangle ``width`` by ``height``. The width lies level unless the
-    light faces straight up or down. Nothing behind it is lit, and it
-    casts no shadows. ``range`` is as a point light's, counted from its
+    light faces straight up or down. Nothing behind it is lit. Its
+    ``shadows`` soften with how far they fall and as much as it is large,
+    each way by itself. ``range`` is as a point light's, counted from its
     middle, and :func:`lumens` gives the ``intensity`` that delivers so much
-    light so far away.
+    light so far away. ``shadow_samples`` and ``shadow_normal_bias`` are as
+    a directional light's.
     """
     return made("rect_light", RectLight, RectLightThing, position=position, target=target, width=width,
-                height=height, color=color, intensity=intensity, range=range)
+                height=height, color=color, intensity=intensity, range=range, shadows=shadows,
+                shadow_samples=shadow_samples, shadow_normal_bias=shadow_normal_bias)

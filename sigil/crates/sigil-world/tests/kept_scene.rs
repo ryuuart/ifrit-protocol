@@ -10,7 +10,7 @@ use fastrand::Rng;
 use sigil_core::Color;
 use sigil_world::{
     Alpha, Ambient, Anisotropy, Body, Camera, Counts, Error, Instances, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Object,
-    Place, Placing, Property, Rotation, Scene, Setting, Texel, Thing, Transmission, World,
+    Place, Placing, Property, Rotation, Scene, Setting, Shadows, Texel, Thing, Transmission, World,
 };
 
 /// Under a sky.
@@ -33,12 +33,12 @@ const EYE: Camera = Camera {
 };
 
 fn lamp(position: [f32; 3], intensity: f32) -> Light {
-    Light::Point { position, color: Color::WHITE, intensity, range: None, radius: 0.0, shadows: false }
+    Light::Point { position, color: Color::WHITE, intensity, range: None, radius: 0.0, shadows: None }
 }
 
 /// A sun that casts shadows.
 fn sun(direction: [f32; 3]) -> Light {
-    Light::Directional { direction, color: Color::WHITE, illuminance: 2_000.0, shadows: true }
+    Light::Directional { direction, color: Color::WHITE, illuminance: 2_000.0, angular_size: 0.0, shadows: Some(Shadows::default()) }
 }
 
 /// A camera, a lamp that casts no shadows and, where it is asked for, a sun
@@ -269,8 +269,8 @@ fn some_light(chance: &mut Rng) -> Light {
     let (position, target) = ([part(3.0), 3.0 + part(2.0), 3.0 + part(2.0)], [part(1.0), part(1.0), 0.0]);
     let color = Color::rgb(1.0, 0.9, 0.7);
     match chance.u8(0..4) {
-        0 => Light::Directional { direction: target, color, illuminance: 1_000.0, shadows: chance.bool() },
-        1 => Light::Point { position, color, intensity: 30_000.0, range: None, radius: 0.2, shadows: chance.bool() },
+        0 => Light::Directional { direction: target, color, illuminance: 1_000.0, angular_size: 0.0, shadows: chance.bool().then(Shadows::default) },
+        1 => Light::Point { position, color, intensity: 30_000.0, range: None, radius: 0.2, shadows: chance.bool().then(Shadows::default) },
         2 => Light::Spot {
             position,
             target,
@@ -280,9 +280,9 @@ fn some_light(chance: &mut Rng) -> Light {
             inner_cone_angle: 0.2,
             outer_cone_angle: 0.5,
             radius: 0.0,
-            shadows: chance.bool(),
+            shadows: chance.bool().then(Shadows::default),
         },
-        _ => Light::Rect { position, target, width: 2.0, height: 0.5, color, intensity: 10_000.0, range: None },
+        _ => Light::Rect { position, target, width: 2.0, height: 0.5, color, intensity: 10_000.0, range: None, shadows: None },
     }
 }
 
@@ -773,7 +773,7 @@ fn a_light_in_a_group_shines_from_where_the_group_takes_it_and_toward_a_target_i
             inner_cone_angle: 0.1,
             outer_cone_angle: 0.4,
             radius: 0.0,
-            shadows: true,
+            shadows: Some(Shadows::default()),
         },
         |position, target, _| Light::Rect {
             position,
@@ -783,6 +783,7 @@ fn a_light_in_a_group_shines_from_where_the_group_takes_it_and_toward_a_target_i
             color: Color::WHITE,
             intensity: 60_000.0,
             range: None,
+            shadows: None,
         },
     ];
     let shining = |light: Light| {
@@ -813,6 +814,7 @@ fn a_rectangle_of_light_is_rolled_with_its_group() {
             color: Color::WHITE,
             intensity: 60_000.0,
             range: None,
+            shadows: None,
         };
         let ball = Look { material: Material { roughness: 0.1, metallic: 1.0, ..Material::default() }, ..ball(1.0, Color::WHITE) };
         let things = vec![Said::Camera(EYE), Said::Group(vec![Said::Light(light)]), thing(ball)];
@@ -860,7 +862,7 @@ fn a_scale_of_what_holds_a_light_or_a_camera_moves_it_and_leaves_its_measures() 
             intensity: 60_000.0,
             range: Some(4.0),
             radius: 0.5,
-            shadows: true,
+            shadows: Some(Shadows::default()),
         };
         let camera = Camera { position: near(EYE.position), ..EYE };
         let polished = Look { material: Material { roughness: 0.2, ..Material::default() }, ..ball(1.0, Color::WHITE) };

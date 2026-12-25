@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use bevy::light::SunDisk;
 use bevy::pbr::{BinUnpackingBindGroups, UniformAllocationBindGroups};
 use bevy::prelude::*;
 use bevy::render::view::ExtractedView;
@@ -9,7 +10,7 @@ use bevy::render::{Render, RenderApp, RenderSystems};
 
 use super::view::color;
 use super::shadows;
-use crate::scene::Light;
+use crate::scene::{Light, Shadows};
 
 /// How far a light with no range of its own is told to reach. The renderer
 /// takes some light off all the way to where it ends, which this is far
@@ -50,57 +51,90 @@ fn forget(
 
 /// Has an entity give the light of a scene's. One that gives a light of
 /// another kind is to be exchanged first.
+///
+/// The renderer's own soft shadows stay off: a light with a size has those of
+/// this crate's shader, which is told of it by [`shadows::nudge`].
 pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light) {
+    let casts = light.shadows();
+    let shadows = casts.unwrap_or_default();
+    let casts = casts.is_some();
     match *light {
-        Light::Directional { color: tint, illuminance, shadows: casts, .. } => entity.insert(DirectionalLight {
-            color: color(tint),
-            illuminance,
-            shadow_maps_enabled: casts,
-            shadow_normal_bias: shadows::LIFT,
-            shadow_depth_bias: shadows::NUDGE,
-            ..default()
-        }),
-        Light::Point { color: tint, intensity, range, radius, shadows: casts, .. } => entity.insert(PointLight {
-            color: color(tint),
-            intensity,
-            range: range.unwrap_or(ENDLESS),
-            radius,
-            shadow_maps_enabled: casts,
-            shadow_normal_bias: shadows::LIFT,
-            shadow_depth_bias: shadows::NUDGE,
-            shadow_map_near_z: shadows::NEAREST,
-            ..default()
-        }),
-        Light::Spot {
-            color: tint,
-            intensity,
-            range,
-            inner_cone_angle,
-            outer_cone_angle,
-            radius,
-            shadows: casts,
-            ..
-        } => entity.insert(SpotLight {
-            color: color(tint),
-            intensity,
-            range: range.unwrap_or(ENDLESS),
-            radius,
-            outer_angle: outer_cone_angle,
-            inner_angle: inner_cone_angle,
-            shadow_maps_enabled: casts,
-            shadow_normal_bias: shadows::LIFT,
-            shadow_depth_bias: shadows::NUDGE,
-            shadow_map_near_z: shadows::NEAREST,
-            ..default()
-        }),
-        Light::Rect { width, height, color: tint, intensity, range, .. } => entity.insert(RectLight {
-            color: color(tint),
-            intensity,
-            range: range.unwrap_or(ENDLESS),
-            width,
-            height,
-        }),
+        Light::Directional { color: tint, illuminance, angular_size, .. } => {
+            let sun = DirectionalLight {
+                color: color(tint),
+                illuminance,
+                shadow_maps_enabled: casts,
+                shadow_normal_bias: shadows.normal_bias,
+                shadow_depth_bias: shadows::nudge(shadows, angular_size > 0.0),
+                ..default()
+            };
+            entity.insert((sun, SunDisk { angular_size, ..default() }));
+        }
+        Light::Point { color: tint, intensity, range, radius, .. } => {
+            entity.insert(PointLight {
+                color: color(tint),
+                intensity,
+                range: range.unwrap_or(ENDLESS),
+                radius,
+                shadow_maps_enabled: casts,
+                shadow_normal_bias: shadows.normal_bias,
+                shadow_depth_bias: shadows::nudge(shadows, radius > 0.0),
+                shadow_map_near_z: radius.max(shadows::NEAREST),
+                ..default()
+            });
+        }
+        Light::Spot { color: tint, intensity, range, inner_cone_angle, outer_cone_angle, radius, .. } => {
+            entity.insert(SpotLight {
+                color: color(tint),
+                intensity,
+                range: range.unwrap_or(ENDLESS),
+                radius,
+                outer_angle: outer_cone_angle,
+                inner_angle: inner_cone_angle,
+                shadow_maps_enabled: casts,
+                shadow_normal_bias: shadows.normal_bias,
+                shadow_depth_bias: shadows::nudge(shadows, radius > 0.0),
+                shadow_map_near_z: radius.max(shadows::NEAREST),
+                ..default()
+            });
+        }
+        Light::Rect { width, height, color: tint, intensity, range, .. } => {
+            let range = range.unwrap_or(ENDLESS);
+            entity.insert(RectLight { color: color(tint), intensity, range, width, height });
+            shade_rectangle(entity, casts.then_some(shadows), range);
+        }
+    }
+}
+
+/// Has a rectangle of light cast shadows, or none.
+///
+/// workaround: the renderer has no shadow map for a rectangle, and has one for
+/// a lamp. So a rectangle that casts shadows holds a black lamp in its middle,
+/// by whose map the shader finds what stands in its way. The lamp is an entity
+/// of its own, since the renderer finds a light by its entity.
+fn shade_rectangle(entity: &mut EntityWorldMut<'_>, shadows: Option<Shadows>, range: f32) {
+    let held = entity.get::<Children>().and_then(|children| children.first().copied());
+    let Some(shadows) = shadows else {
+        entity.despawn_related::<Children>();
+        return;
     };
+    let lamp = PointLight {
+        color: Color::BLACK,
+        range,
+        shadow_maps_enabled: true,
+        shadow_normal_bias: shadows.normal_bias,
+        shadow_depth_bias: shadows::nudge(shadows, true),
+        shadow_map_near_z: shadows::NEAREST,
+        ..default()
+    };
+    match held {
+        Some(held) => entity.world_scope(|world| {
+            world.entity_mut(held).insert(lamp);
+        }),
+        None => {
+            entity.with_child((lamp, Transform::IDENTITY));
+        }
+    }
 }
 
 /// Whether an entity gives a light of the kind of one of a scene's.

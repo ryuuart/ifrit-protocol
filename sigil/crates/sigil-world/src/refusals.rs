@@ -1,12 +1,13 @@
 //! What a scene is refused for before any of it is shown.
 
+use std::f32::consts::PI;
 use std::fmt::Display;
 
-use bevy::pbr::MAX_DIRECTIONAL_LIGHTS;
+use bevy::pbr::{MAX_CASCADES_PER_LIGHT, MAX_DIRECTIONAL_LIGHTS};
 use sigil_core::Color;
 
 use crate::error::{Error, Result};
-use crate::scene::{self, Light, Setting};
+use crate::scene::{self, Light, Setting, Shadows};
 
 /// Refuses a setting nothing can be shown in.
 pub(crate) fn check_setting(setting: &Setting) -> Result<()> {
@@ -156,17 +157,65 @@ pub(crate) fn check_suns(suns: usize) -> Result<()> {
     Ok(())
 }
 
+/// Refuses more lights that cast shadows than a device has shadow maps for,
+/// of which the renderer would leave some without. The device keeps the maps
+/// in the layers of a texture and says how many of those one may have: a sun
+/// takes one for each part of the scene's depth, a spot one, and a lamp or a
+/// rectangle six in a texture of their own, one a way it shines.
+pub(crate) fn check_shadowed<'a>(lights: impl Iterator<Item = &'a Light>, layers: u32) -> Result<()> {
+    let (mut suns, mut spots, mut lamps) = (0, 0, 0);
+    for light in lights.filter(|light| light.shadows().is_some()) {
+        match light {
+            Light::Directional { .. } => suns += 1,
+            Light::Spot { .. } => spots += 1,
+            Light::Point { .. } | Light::Rect { .. } => lamps += 1,
+        }
+    }
+    let most = layers as usize / 6;
+    if lamps > most {
+        return Err(Error::Value(format!(
+            "the scene has {lamps} point lights and rectangles of light that cast shadows: this graphics device has \
+             shadow maps for {most}, so leave shadows off the others"
+        )));
+    }
+    let of_suns = suns * MAX_CASCADES_PER_LIGHT;
+    let most = (layers as usize).saturating_sub(of_suns);
+    if of_suns > layers as usize || spots > most {
+        return Err(Error::Value(format!(
+            "the scene has {spots} spot lights and {suns} suns that cast shadows: beside those suns this graphics \
+             device has shadow maps for {most} spot lights, so leave shadows off the others"
+        )));
+    }
+    Ok(())
+}
+
 /// Refuses a light, which `whose` names, that is nowhere or whose own size is
 /// none.
 pub(crate) fn check_light(light: &Light, whose: impl Display) -> Result<()> {
+    if let Some(Shadows { samples, normal_bias }) = light.shadows() {
+        if !(1..=Shadows::MOST_SAMPLES).contains(&samples) {
+            return Err(Error::Value(format!(
+                "{whose} casts shadows of {samples} samples: they have from 1 to {}",
+                Shadows::MOST_SAMPLES
+            )));
+        }
+        if !(normal_bias >= 0.0 && normal_bias.is_finite()) {
+            return Err(Error::Value(format!(
+                "{whose} casts shadows with a normal bias of {normal_bias}: it is a finite number of 0 or more"
+            )));
+        }
+    }
     match *light {
-        Light::Directional { direction, .. } => return check_points([("direction", direction)], whose),
+        Light::Directional { direction, .. } => check_points([("direction", direction)], &whose)?,
         Light::Point { position, .. } => check_points([("position", position)], &whose)?,
         Light::Spot { position, target, .. } | Light::Rect { position, target, .. } => {
             check_points([("position", position), ("target", target)], &whose)?;
         }
     }
     match *light {
+        Light::Directional { angular_size, .. } if !(0.0..PI).contains(&angular_size) => Err(Error::Value(format!(
+            "{whose} has an angular size of {angular_size}: it is an angle in radians from 0 to less than pi"
+        ))),
         Light::Point { radius, .. } | Light::Spot { radius, .. } if !(radius >= 0.0 && radius.is_finite()) => {
             Err(Error::Value(format!("{whose} has a radius of {radius}: it is a finite number of 0 or more")))
         }

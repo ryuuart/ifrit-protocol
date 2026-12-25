@@ -39,7 +39,7 @@ pub use kept::{Body, KeptScene, MaterialId, NodeId, Property, Thing};
 pub use placing::{Placing, Rotation};
 pub use texel::Texel;
 pub use scene::{
-    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Setting, Sheen,
+    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Setting, Shadows, Sheen,
     Tonemap, Transmission,
 };
 pub use world::{Counts, World};

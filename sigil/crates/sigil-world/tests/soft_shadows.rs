@@ -1,0 +1,271 @@
+//! The shadows of lights that have a size, read back from the device.
+//!
+//! Every case here needs a graphics device. Setting `SIGIL_NO_GPU` skips
+//! them on a machine that has none; without it a missing device fails.
+
+mod common;
+
+use std::f32::consts::PI;
+
+use common::{SIZE, WHITE, Opened, flat, light, object, pixel};
+use sigil_core::Color;
+use sigil_world::{
+    Ambient, Anisotropy, Clearcoat, Light, Material, Mesh, Object, Scene, Shadows, Sheen, Transmission,
+};
+
+/// How far over the sheet every light here stands.
+const HIGH: f32 = 6.0;
+
+const LUMENS: f32 = 0.5 * WHITE * PI * 4.0 * PI * HIGH * HIGH;
+
+fn casting() -> Option<Shadows> {
+    Some(Shadows::default())
+}
+
+fn matte() -> Material {
+    Material { color: Color::WHITE, roughness: 1.0, ..Material::default() }
+}
+
+/// A sheet as large as the frame, seen straight on, and what is over it.
+fn sheet(look: Material, over: Vec<Object>, lights: Vec<Light>) -> Scene {
+    let mut scene = flat();
+    scene.ambient = Ambient { brightness: 0.0, ..Ambient::default() };
+    scene.objects = vec![object("sheet", Mesh::Rectangle { width: 9.0, height: 9.0 }, look)];
+    scene.objects.extend(over);
+    scene.lights = lights;
+    scene
+}
+
+/// A board over the left half of the sheet, whose edge runs up the middle of
+/// the frame: near the sheet at the bottom, and far from it at the top.
+fn leaning_board() -> Object {
+    let (low, high) = (0.15_f32, 2.15_f32);
+    let half = (high - low).atan2(2.0) / 2.0;
+    Object {
+        translation: [-2.0, 0.0, (low + high) / 2.0],
+        rotation: [half.sin(), 0.0, 0.0, half.cos()],
+        ..object("board", Mesh::Box { size: [4.0, 2.0_f32.hypot(high - low), 0.01] }, matte())
+    }
+}
+
+/// The lights that have a size, each as large as `radius` all round.
+fn sized(radius: f32, shadows: Option<Shadows>) -> [(&'static str, Light); 4] {
+    let (color, position, target) = (Color::WHITE, [0.0, 0.0, HIGH], [0.0; 3]);
+    let sun = Light::Directional {
+        direction: [0.0, 0.0, -1.0],
+        color,
+        illuminance: 0.5 * WHITE * PI,
+        angular_size: 2.0 * (radius / HIGH).atan(),
+        shadows,
+    };
+    let lamp = Light::Point { position, color, intensity: LUMENS, range: None, radius, shadows };
+    let spot = Light::Spot {
+        position,
+        target,
+        color,
+        intensity: LUMENS,
+        range: None,
+        inner_cone_angle: 0.6,
+        outer_cone_angle: 0.7,
+        radius,
+        shadows,
+    };
+    let (width, height) = (2.0 * radius, 2.0 * radius);
+    let window = Light::Rect { position, target, width, height, color, intensity: LUMENS / 4.0, range: None, shadows };
+    [("a sun", sun), ("a lamp", lamp), ("a spot", spot), ("a window", window)]
+}
+
+/// How many pixels of a row, right of the middle, are neither lit whole nor
+/// not at all: half of how wide the edge of the shadow is there.
+fn edge(frame: &[u8], row: u32) -> usize {
+    let lit = |x| light(pixel(frame, x, row))[0];
+    let whole = lit(SIZE - 1);
+    assert!(whole > 0.3, "the far side of the frame is lit, not {whole}");
+    (SIZE / 2..SIZE).filter(|x| lit(*x) < 0.96 * whole).count()
+}
+
+const TOP: u32 = 6;
+const BOTTOM: u32 = SIZE - 7;
+
+#[test]
+fn a_light_with_a_size_casts_a_shadow_wider_far_from_its_caster_than_near_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let mut edges = |light| {
+        let frame = world.render(&sheet(matte(), vec![leaning_board()], vec![light])).unwrap();
+        (edge(&frame, BOTTOM), edge(&frame, TOP))
+    };
+    for (what, light) in sized(1.0, casting()) {
+        let (near, far) = edges(light);
+        assert!(near <= 2 && far >= 6, "{what}'s shadow has an edge of {near} pixels near its caster and {far} far from it");
+    }
+    // One twice as large casts a shadow whose edge is about twice as wide.
+    for ((what, small), (_, large)) in sized(0.4, casting()).into_iter().zip(sized(0.8, casting())) {
+        let ((_, small), (_, large)) = (edges(small), edges(large));
+        assert!((1.6 * small as f32..2.6 * small as f32).contains(&(large as f32)), "{what}: {small} and {large} pixels");
+    }
+}
+
+#[test]
+fn a_light_with_no_size_casts_a_sharp_shadow_that_asks_for_no_samples() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    // A window always has a size.
+    for kind in 0..3 {
+        let mut shown = |samples| {
+            let shadows = Some(Shadows { samples, ..Shadows::default() });
+            let (what, light) = sized(0.0, shadows)[kind].clone();
+            (what, world.render(&sheet(matte(), vec![leaning_board()], vec![light])).unwrap())
+        };
+        let (what, frame) = shown(48);
+        assert!(edge(&frame, TOP) <= 2 && edge(&frame, BOTTOM) <= 2, "{what}'s shadow is sharp all along");
+        assert_eq!(frame, shown(1).1, "{what} with no size has the renderer's own shadow, however many samples it is given");
+    }
+}
+
+/// A board over the whole sheet that the camera, which is under it, does not
+/// see, and the scene it is in. `side` is which side of the sheet the camera is
+/// on, over it or under, and the sheet faces that way.
+fn covered(look: Material, light: Light, side: f32) -> Scene {
+    let board = Object {
+        translation: [0.0, 0.0, 4.0],
+        ..object("board", Mesh::Box { size: [30.0, 30.0, 0.01] }, matte())
+    };
+    let mut scene = sheet(look, vec![board], vec![light]);
+    if side < 0.0 {
+        scene.objects[0].rotation = [0.0, 1.0, 0.0, 0.0];
+    }
+    scene.camera.position = [0.0, 0.0, side * 3.0];
+    scene.camera.far = 6.0;
+    scene
+}
+
+#[test]
+fn every_surface_wholly_in_a_soft_shadow_gets_nothing_of_the_light() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let sheen = Some(Sheen { color: Color::WHITE, roughness: 0.4 });
+    let coat = Some(Clearcoat { factor: 1.0, roughness: 0.1 });
+    let looks = [
+        ("matte", 1.0, matte()),
+        ("polished", 1.0, Material { roughness: 0.2, metallic: 1.0, ..matte() }),
+        ("one that mirrors nothing", 1.0, Material { specular: 0.0, roughness: 0.3, ..matte() }),
+        ("brushed", 1.0, Material {
+            anisotropy: Some(Anisotropy { strength: 0.8, rotation: 0.3 }),
+            roughness: 0.4,
+            metallic: 1.0,
+            ..matte()
+        }),
+        ("a cloth", 1.0, Material { sheen, ..matte() }),
+        ("lacquered", 1.0, Material { clearcoat: coat, ..matte() }),
+        ("a lacquered cloth", 1.0, Material { clearcoat: coat, sheen, ..matte() }),
+        // Seen from behind, by the light that comes through it.
+        ("a leaf", -1.0, Material {
+            transmission: Some(Transmission { factor: 0.0, diffuse: 0.8, ..Transmission::default() }),
+            ..matte()
+        }),
+    ];
+    for (surface, side, look) in looks {
+        let kinds = sized(0.5, casting()).into_iter().zip(sized(0.5, None));
+        for ((what, casts), (_, casts_none)) in kinds {
+            let mut middle = |light| {
+                let frame = world.render(&covered(look.clone(), light, side)).unwrap();
+                pixel(&frame, SIZE / 2 + 1, SIZE / 2 + 1)
+            };
+            let (dark, lit) = (middle(casts), middle(casts_none));
+            assert!(lit[0] > 40, "{surface} under {what} that casts no shadow shows {lit:?}");
+            assert!(dark[..3].iter().all(|part| *part <= 1), "{surface} wholly in the shadow of {what} shows {dark:?}");
+        }
+    }
+}
+
+#[test]
+fn what_is_within_a_ball_of_light_casts_no_shadow() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let mut lit = |under: f32, across: f32| {
+        let shade = Object {
+            translation: [0.0, 0.0, HIGH - under],
+            ..object("shade", Mesh::Box { size: [across, across, 0.05] }, matte())
+        };
+        let [_, (_, lamp), ..] = sized(0.5, casting());
+        let mut scene = sheet(matte(), vec![shade], vec![lamp]);
+        scene.camera.position = [0.0, 0.0, 3.0];
+        light(pixel(&world.render(&scene).unwrap(), 32, 32))[0]
+    };
+    assert!(lit(0.3, 0.4) > 0.45, "a bulb inside the light it gives is not in its way");
+    assert!(lit(1.0, 3.0) < 0.05, "a shade under the light is");
+}
+
+#[test]
+fn a_kept_scene_draws_the_soft_shadow_a_fresh_one_does() {
+    let Some(opened) = Opened::new() else { return };
+    let mut kept = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let moved = |light: Light| match light {
+        Light::Directional { color, illuminance, angular_size, shadows, .. } => {
+            Light::Directional { direction: [0.2, 0.1, -1.0], color, illuminance, angular_size, shadows }
+        }
+        Light::Point { color, intensity, range, radius, shadows, .. } => {
+            Light::Point { position: [0.8, 0.4, 5.0], color, intensity, range, radius, shadows }
+        }
+        Light::Spot { target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows, .. } => {
+            let position = [0.8, 0.4, 5.0];
+            Light::Spot { position, target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows }
+        }
+        Light::Rect { target, width, height, color, intensity, range, shadows, .. } => {
+            Light::Rect { position: [0.8, 0.4, 5.0], target, width, height, color, intensity, range, shadows }
+        }
+    };
+    let few = Some(Shadows { samples: 8, normal_bias: 3.0 });
+    for kind in 0..4 {
+        let one = |radius, shadows| sized(radius, shadows)[kind].1.clone();
+        let steps = [
+            ("made", vec![one(1.0, casting())]),
+            ("moved", vec![moved(one(1.0, casting()))]),
+            ("resized", vec![moved(one(0.3, casting()))]),
+            ("with other shadows", vec![moved(one(0.3, few))]),
+            ("with none", vec![moved(one(0.3, None))]),
+            ("with shadows again", vec![one(0.6, casting())]),
+            ("removed", vec![]),
+            ("back", vec![one(0.6, casting())]),
+        ];
+        for (step, lights) in steps {
+            let what = sized(1.0, None)[kind].0;
+            let scene = sheet(matte(), vec![leaning_board()], lights);
+            let fresh = opened.world(SIZE, SIZE).unwrap().render(&scene).unwrap();
+            assert!(kept.render(&scene).unwrap() == fresh, "{what} {step} is drawn as it would be anew");
+        }
+    }
+}
+
+#[test]
+fn more_lights_that_cast_shadows_than_the_device_has_maps_for_are_refused() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let layers = world.device().0.limits().max_texture_array_layers as usize;
+    let [(_, sun), (_, lamp), (_, spot), (_, window)] = sized(1.0, casting());
+    let mut refused = |lights| world.render(&sheet(matte(), vec![], lights)).unwrap_err().to_string();
+    let mut lamps = vec![lamp; layers / 6];
+    lamps.push(window);
+    let told = refused(lamps);
+    assert!(told.contains(&format!("{} point lights", layers / 6 + 1)) && told.contains(&format!("for {}", layers / 6)), "{told}");
+    // Each sun takes four of the maps the spots have theirs from.
+    let mut spots = vec![spot; layers - 3];
+    spots.push(sun);
+    let told = refused(spots);
+    assert!(told.contains(&format!("{} spot lights and 1 suns", layers - 3)) && told.contains(&format!("{} spot lights,", layers - 4)), "{told}");
+}
+
+#[test]
+fn a_light_whose_shadows_are_no_shadows_is_refused() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let mut refused = |light| world.render(&sheet(matte(), vec![], vec![light])).unwrap_err().to_string();
+    let [(_, sun), (_, lamp), ..] = sized(1.0, Some(Shadows { samples: 0, ..Shadows::default() }));
+    assert!(refused(lamp).contains("from 1 to 256"));
+    let Light::Directional { direction, color, illuminance, .. } = sun else { unreachable!() };
+    let wide = Light::Directional { direction, color, illuminance, angular_size: PI, shadows: None };
+    assert!(refused(wide).contains("angular size"));
+    let [_, _, _, (_, window)] = sized(1.0, Some(Shadows { normal_bias: f32::NAN, ..Shadows::default() }));
+    assert!(refused(window).contains("normal bias"));
+}

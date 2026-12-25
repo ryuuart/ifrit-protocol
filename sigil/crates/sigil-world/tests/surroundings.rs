@@ -10,7 +10,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use common::{Opened, SIZE, WHITE, flat, light, near, object, pixel, unlit};
 use sigil_core::Color;
-use sigil_world::{Ambient, Camera, Environment, Light, Material, Mesh, Object, Scene, Texel, Tonemap, World};
+use sigil_world::{Ambient, Camera, Environment, Light, Material, Mesh, Object, Scene, Shadows, Texel, Tonemap, World};
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -281,7 +281,8 @@ fn a_world_that_kept_state_shows_an_environment_as_a_new_one_does() {
         direction: [-0.3, -1.0, -0.5],
         color: Color::WHITE,
         illuminance: WHITE,
-        shadows: true,
+        angular_size: 0.0,
+        shadows: Some(Shadows::default()),
     });
     lit.ambient.brightness = 3.0;
     let mut kept = opened.world(SIZE, SIZE).unwrap();

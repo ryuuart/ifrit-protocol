@@ -10,6 +10,7 @@
 import bevy_pbr::render::{
     clustered_forward as clustering,
     mesh_view_bindings as view_bindings,
+    mesh_view_types::RectLight,
     pbr_functions,
     pbr_lighting as lighting,
     pbr_lighting::LAYER_BASE,
@@ -61,6 +62,24 @@ fn described(surface: PbrInput) -> lighting::LightingInput {
     return input;
 }
 
+/// The far side of a surface that light comes through, as the renderer's
+/// lights are told of it: matte, and as far behind as the surface is thick.
+@if(STANDARD_MATERIAL_DIFFUSE_TRANSMISSION)
+fn described_behind(surface: PbrInput) -> lighting::LightingInput {
+    let material = surface.material;
+    var input: lighting::LightingInput;
+    input.P = surface.world_position.xyz - surface.world_normal * material.thickness;
+    input.V = -surface.V;
+    input.diffuse_color = material.base_color.rgb * (1.0 - material.metallic)
+        * (1.0 - material.specular_transmission) * material.diffuse_transmission;
+    input.F_ab = vec2(0.1);
+    input.layers[LAYER_BASE].N = -surface.N;
+    input.layers[LAYER_BASE].NdotV = 1.0;
+    input.layers[LAYER_BASE].perceptual_roughness = 1.0;
+    input.layers[LAYER_BASE].roughness = 1.0;
+    return input;
+}
+
 /// Which lights reach the part of the frame a surface is seen in.
 fn reaching(surface: PbrInput) -> clustering::ClusterableObjectIndexRanges {
     let view_z = (view_bindings::view.view_from_world * surface.world_position).z;
@@ -105,19 +124,29 @@ fn rectangles_as_rough(surface: PbrInput, lit: PbrInput) -> vec3<f32> {
 }
 
 /// What a surface was given of the rectangles that it does not mirror.
-///
+fn beyond_specular(surface: PbrInput) -> vec3<f32> {
+    let beyond = beyond(surface);
+    if beyond.share <= 0.0 {
+        return vec3(0.0);
+    }
+    return rectangles(surface, beyond.input) * beyond.share;
+}
+
+/// A surface that only mirrors, and how much of what it would is not there.
+struct Beyond {
+    input: lighting::LightingInput,
+    share: f32,
+}
+
 /// workaround: every surface mirrors all of the light that comes along it,
 /// but for one that is described as mirroring next to nothing. The renderer
 /// takes that light from it under every light but a rectangle.
-fn beyond_specular(surface: PbrInput) -> vec3<f32> {
+fn beyond(surface: PbrInput) -> Beyond {
     let material = surface.material;
     let dielectric = pbr_functions::calculate_F0_dielectric(material.reflectance);
     let head_on = mix(dielectric, material.base_color.rgb, material.metallic);
     // As the renderer has it for the other lights.
     let along = saturate(dot(head_on, vec3(50.0 * 0.33)));
-    if along >= 1.0 {
-        return vec3(0.0);
-    }
     var input = described(surface);
     input.diffuse_color = vec3(0.0);
     input.metallic = 0.0;
@@ -128,5 +157,19 @@ fn beyond_specular(surface: PbrInput) -> vec3<f32> {
         * lighting::F_Schlick(0.04, 1.0, input.layers[LAYER_CLEARCOAT].NdotV);
     input.clearcoat_strength = 0.0;
 }
-    return rectangles(surface, input) * (1.0 - along) * through_coat * through_coat;
+    return Beyond(input, (1.0 - along) * through_coat * through_coat);
+}
+
+/// What one rectangle gives a surface before the frame's exposure, with what
+/// the surface does not mirror left out.
+@if(AREA_LIGHT_LUTS)
+fn from_rectangle(surface: PbrInput, given: RectLight) -> vec3<f32> {
+    var rectangle = given;
+    var input = described(surface);
+    var light = lighting::rect_light(&rectangle, &input, true);
+    var beyond = beyond(surface);
+    if beyond.share > 0.0 {
+        light -= lighting::rect_light(&rectangle, &beyond.input, true) * beyond.share;
+    }
+    return light;
 }

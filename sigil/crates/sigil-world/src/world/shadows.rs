@@ -9,23 +9,27 @@
 use bevy::camera::CameraUpdateSystems;
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::light::cluster::{ClusterConfig, ClusterFarZMode, ClusterZConfig};
-use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, SimulationLightSystems};
+use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, Cascades, SimulationLightSystems};
 use bevy::math::Vec3A;
+use bevy::math::Vec4Swizzles;
 use bevy::prelude::*;
 
 use super::lights::ENDLESS;
 use crate::Instances;
-use crate::scene::Camera;
+use crate::scene::{Camera, Shadows};
 
-/// How far a surface is lifted off itself, along the way it faces, before
-/// it is looked for in a shadow map. The renderer counts it in diagonals of
-/// a texel of the map, and it is as many as the map is blurred over, so
-/// that no texel of a surface shades its neighbour.
-pub(super) const LIFT: f32 = 1.8;
-
-/// How far a surface is brought toward the light as well: a length, which
-/// the lift leaves nothing for.
-pub(super) const NUDGE: f32 = 0.0;
+/// How far the renderer brings a surface toward the light, along with lifting
+/// it off itself: a length, which the lift leaves nothing for.
+///
+/// workaround: the renderer hands a surface's shader nothing of a light that
+/// is a scene's own to say, and this is the one number of a light's shadows
+/// that is not used otherwise. So it holds how many samples the shadow of a
+/// light with a size has, as many times too small as the shader takes it for:
+/// a length no scene could show.
+pub(super) fn nudge(shadows: Shadows, sized: bool) -> f32 {
+    const COUNTED: f32 = (1u64 << 40) as f32;
+    if sized { shadows.samples as f32 / COUNTED } else { 0.0 }
+}
 
 /// How close to a lamp or a spot a body still casts its shadow: closer than
 /// anything in a scene. A shadow map holds how near a body is as a fraction
@@ -78,12 +82,17 @@ impl Plugin for DepthPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Sight>().init_resource::<Measured>().add_systems(
             PostUpdate,
-            measure
-                .after(TransformSystems::Propagate)
-                .after(CameraUpdateSystems)
-                .before(VisibilitySystems::UpdateFrusta)
-                .before(SimulationLightSystems::UpdateDirectionalLightCascades)
-                .before(SimulationLightSystems::AssignLightsToClusters),
+            (
+                measure
+                    .after(TransformSystems::Propagate)
+                    .after(CameraUpdateSystems)
+                    .before(VisibilitySystems::UpdateFrusta)
+                    .before(SimulationLightSystems::UpdateDirectionalLightCascades)
+                    .before(SimulationLightSystems::AssignLightsToClusters),
+                raise
+                    .after(SimulationLightSystems::UpdateDirectionalLightCascades)
+                    .before(SimulationLightSystems::UpdateLightFrusta),
+            ),
         );
     }
 }
@@ -122,6 +131,32 @@ fn measure(
     let cascades = depth.cascades();
     for (mut shared, _) in &mut suns {
         *shared = cascades.clone();
+    }
+}
+
+/// Has the maps of a sun that has a size reach up to the highest of the bodies
+/// between it and what is lit.
+///
+/// workaround: the renderer has each map of a sun begin at the part of the
+/// view it is for, and lays what is before that flat on its near side. A body
+/// so laid is in the way, which is all a sharp shadow asks, but how far off
+/// it is, by which a soft one widens, is lost.
+fn raise(mut suns: Query<(&DirectionalLight, &mut Cascades)>, bodies: Query<(&GlobalTransform, &Reach)>) {
+    for (_, mut maps) in suns.iter_mut().filter(|(sun, _)| sun.shadow_maps_enabled && sun.shadow_depth_bias > 0.0) {
+        for map in maps.cascades.values_mut().flatten() {
+            let (toward, near) = (map.world_from_cascade.z_axis.xyz(), map.world_from_cascade.w_axis.xyz());
+            let above = bodies
+                .iter()
+                .map(|(stands, reach)| (stands.translation() - near).dot(toward) + reach.0 * stretch(stands))
+                .fold(0.0, f32::max);
+            // Depth is 1 on the near side of a map and 0 on its far side, which stays.
+            let deep = map.clip_from_cascade.z_axis.z.recip();
+            let share = deep / (deep + above);
+            map.world_from_cascade.w_axis += (toward * above).extend(0.0);
+            map.clip_from_cascade.z_axis.z *= share;
+            let squeezed = Mat4::from_scale(Vec3::new(1.0, 1.0, share));
+            map.clip_from_world = squeezed * map.clip_from_world;
+        }
     }
 }
 

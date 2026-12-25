@@ -17,6 +17,7 @@ pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;
 /// The shader of every surface that is lit.
 const FRAGMENT: Handle<Shader> = uuid_handle!("2f0c8d0e-6a5b-4b0f-9b57-0d3f0a1c7e41");
 const MIRRORED: Handle<Shader> = uuid_handle!("0a4bb1f6-52d7-4e0c-8a39-c6e2f7d1936b");
+const SOFT: Handle<Shader> = uuid_handle!("5e8a1c94-7f23-4d06-96be-2b7c0f4d8a65");
 const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
 const SHEEN: Handle<Shader> = uuid_handle!("b1d7a5c2-93fe-4c39-8a0a-5a6f6c2e9d18");
 
@@ -33,6 +34,7 @@ impl Plugin for Finishing {
             (FRAGMENT, include_str!("finish.wesl"), "embedded://sigil_world/world/finish.wesl"),
             (MIRRORED, include_str!("mirrored.wesl"), "embedded://sigil_world/world/mirrored.wesl"),
             (SHEEN, include_str!("sheen.wesl"), "embedded://sigil_world/world/sheen.wesl"),
+            (SOFT, include_str!("soft.wesl"), "embedded://sigil_world/world/soft.wesl"),
             (THROUGH, include_str!("through.wesl"), "embedded://sigil_world/world/through.wesl"),
         ] {
             shaders

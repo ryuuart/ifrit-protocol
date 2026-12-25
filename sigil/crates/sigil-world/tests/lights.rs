@@ -9,7 +9,7 @@ use std::f32::consts::{FRAC_PI_4, PI};
 
 use common::{SIZE, WHITE, Opened, flat, light, object, pixel};
 use sigil_core::Color;
-use sigil_world::{Ambient, Camera, Light, Material, Mesh, Object, Scene, Tonemap};
+use sigil_world::{Ambient, Camera, Light, Material, Mesh, Object, Scene, Shadows, Tonemap};
 
 /// A matte sheet that fills the frame, under nothing but ambient light.
 fn matte(color: Color, ambient: Ambient) -> Scene {
@@ -65,9 +65,9 @@ fn a_light_with_no_range_falls_off_with_distance_alone() {
         intensity: lumens(distance),
         range,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     };
-    let spot = |distance: f32, shadows| Light::Spot {
+    let spot = |distance: f32, shadows: bool| Light::Spot {
         position: [0.0, 0.0, distance],
         target: [0.0; 3],
         color: Color::WHITE,
@@ -76,7 +76,7 @@ fn a_light_with_no_range_falls_off_with_distance_alone() {
         inner_cone_angle: 0.4,
         outer_cone_angle: 0.5,
         radius: 0.0,
-        shadows,
+        shadows: shadows.then(Shadows::default),
     };
     for (lamp, lit) in [
         (point(3.0, None), true),
@@ -108,7 +108,7 @@ fn a_light_lights_the_first_frame_a_world_draws() {
         inner_cone_angle: 0.4,
         outer_cone_angle: 0.5,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     };
     let lamp = |z: f32, range: Option<f32>, share: f32| Light::Point {
         position: [0.0, 0.0, z],
@@ -116,7 +116,7 @@ fn a_light_lights_the_first_frame_a_world_draws() {
         intensity: lumens(z) * share,
         range,
         radius: 0.0,
-        shadows: false,
+        shadows: None,
     };
     for (what, lights) in [
         ("a spot", vec![spot]),
@@ -150,7 +150,7 @@ fn many_lights_that_come_at_once_all_light_the_frame_they_come_in() {
             intensity: 0.5 * WHITE * PI * 4.0 * PI * 9.0 / count as f32,
             range: None,
             radius: 0.0,
-            shadows: false,
+            shadows: None,
         };
         scene.lights = (0..count).map(lamp).collect();
         let kept = world.render(&scene).unwrap();
@@ -214,21 +214,22 @@ fn shadows_are_the_same_whatever_unit_a_scene_is_in() {
     let Some(opened) = Opened::new() else { return };
     let (width, height) = (320, 240);
     let lumens = 0.8 * WHITE * PI * 4.0 * PI * 9.0;
-    let sun = |shadows| Light::Directional {
+    let sun = |shadows: bool| Light::Directional {
         direction: [-0.6, -1.0, -0.4],
         color: Color::WHITE,
         illuminance: 0.8 * WHITE * PI,
-        shadows,
+        angular_size: 0.0,
+        shadows: shadows.then(Shadows::default),
     };
-    let lamp = |shadows| Light::Point {
+    let lamp = |shadows: bool| Light::Point {
         position: [2.4, 0.9, 1.6],
         color: Color::WHITE,
         intensity: lumens,
         range: Some(7.0),
         radius: 0.0,
-        shadows,
+        shadows: shadows.then(Shadows::default),
     };
-    let spot = |shadows| Light::Spot {
+    let spot = |shadows: bool| Light::Spot {
         position: [2.0, 2.6, 2.0],
         target: [0.0; 3],
         color: Color::WHITE,
@@ -237,7 +238,7 @@ fn shadows_are_the_same_whatever_unit_a_scene_is_in() {
         inner_cone_angle: 0.5,
         outer_cone_angle: 0.7,
         radius: 0.0,
-        shadows,
+        shadows: shadows.then(Shadows::default),
     };
     let lights: [&dyn Fn(bool) -> Light; 3] = [&sun, &lamp, &spot];
     for light in lights {
@@ -268,7 +269,8 @@ fn a_suns_shadows_follow_the_scene_as_it_grows_and_shrinks() {
         direction: [-0.6, -1.0, -0.4],
         color: Color::WHITE,
         illuminance: 0.8 * WHITE * PI,
-        shadows: true,
+        angular_size: 0.0,
+        shadows: Some(Shadows::default()),
     };
     let mut far = stood(1.0, &sun);
     far.objects[2].translation[2] = -60.0;
@@ -299,7 +301,7 @@ fn a_spots_light_is_whole_in_its_inner_cone_and_gone_outside_its_outer_one() {
             inner_cone_angle,
             outer_cone_angle: 0.2,
             radius: 0.0,
-            shadows: false,
+            shadows: None,
         }];
         let frame = world.render(&scene).unwrap();
         [32, 43, 55, 60].map(|x| light(pixel(&frame, x, 32))[0])
@@ -325,6 +327,7 @@ fn rectangle(position: [f32; 3], target: [f32; 3], [width, height]: [f32; 2], sh
         color: Color::WHITE,
         intensity: shown * WHITE * PI * width * height,
         range: None,
+        shadows: None,
     }
 }
 
@@ -424,7 +427,7 @@ fn a_lamp_with_a_radius_is_mirrored_larger_and_lights_a_matte_surface_as_a_point
         intensity,
         range: None,
         radius,
-        shadows: false,
+        shadows: None,
     };
     let spot = |radius| Light::Spot {
         position: [0.0, 0.0, 3.0],
@@ -435,7 +438,7 @@ fn a_lamp_with_a_radius_is_mirrored_larger_and_lights_a_matte_surface_as_a_point
         inner_cone_angle: 0.6,
         outer_cone_angle: 0.8,
         radius,
-        shadows: false,
+        shadows: None,
     };
     let lights: [&dyn Fn(f32) -> Light; 2] = [&point, &spot];
     for lamp in lights {
@@ -470,14 +473,14 @@ fn a_lamp_with_a_radius_is_mirrored_larger_and_lights_a_matte_surface_as_a_point
 fn a_light_of_no_size_is_refused() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
-    let sun = Light::Directional { direction: [0.0, -1.0, 0.0], color: Color::WHITE, illuminance: 1.0, shadows: false };
+    let sun = Light::Directional { direction: [0.0, -1.0, 0.0], color: Color::WHITE, illuminance: 1.0, angular_size: 0.0, shadows: None };
     let lamp = Light::Point {
         position: [0.0; 3],
         color: Color::WHITE,
         intensity: 1.0,
         range: None,
         radius: -1.0,
-        shadows: false,
+        shadows: None,
     };
     for (light, says) in [
         (lamp, "radius of -1: it is a finite number of 0 or more"),
@@ -525,7 +528,7 @@ fn more_suns_than_can_be_drawn_are_refused() {
     let suns = |count: usize| {
         let mut scene = matte(Color::WHITE, Ambient { brightness: 0.0, ..Ambient::default() });
         let illuminance = 0.5 * WHITE * PI / count as f32;
-        scene.lights = vec![Light::Directional { direction: [0.0, 0.0, -1.0], color: Color::WHITE, illuminance, shadows: false }; count];
+        scene.lights = vec![Light::Directional { direction: [0.0, 0.0, -1.0], color: Color::WHITE, illuminance, angular_size: 0.0, shadows: None }; count];
         scene
     };
     let shown = bright(&world.render(&suns(10)).unwrap(), 32, 32);

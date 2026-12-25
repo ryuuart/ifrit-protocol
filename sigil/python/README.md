@@ -3789,7 +3789,7 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
 - lights: `directional_light`, whose `intensity` is in lux and of which a
   scene has ten at most, and `point_light`, `spot_light` and `rect_light`,
   whose `intensity` is in lumens;
-  `shadows=True` casts, on all but a `rect_light`. The light of a point, a
+  `shadows=True` casts, as soft as the light is large. The light of a point, a
   spot or a rectangle falls off with the square of the distance
   and has no end, unless a `range=` brings it to nothing that far off;
   `range=math.inf` is no end too. `sigil.world.lumens(illuminance,
@@ -3937,14 +3937,16 @@ picture = world.image()
 
 `sketches/surface_layers.py` shows each over the call that made it.
 
-**A light can have a size.** `radius=` on a `point_light` or a `spot_light` is
-the ball its light comes from: a smooth surface mirrors it that large, though
-dimmer than a ball that sends out so much light is, and a matte one is lit as it
-would be without. `rect_light(position, target, width=, height=)` is a
+**A light can have a size, and its shadows are then soft.** `radius=` on a
+`point_light` or a `spot_light` is the ball its light comes from: a smooth
+surface mirrors it that large, though dimmer than a ball that sends out so much
+light is, and a matte one is lit as it would be without. `angular_size=` on a
+`directional_light` is how wide what gives it is, seen from the scene, in
+radians or as `"0.5deg"`, which is the sun's. `rect_light(position, target, width=, height=)` is a
 rectangle that lights from one face, a window or a soft box. Its width lies
 level unless it faces straight up or down, and its `range` is counted from its
 middle. It wraps round what it lights and is mirrored as a rectangle. It
-lights nothing behind it and casts no shadows. All of its lumens leave by that
+lights nothing behind it. All of its lumens leave by that
 face, so `lumens` is given its size as well, and answers the intensity that
 delivers so many lux before its middle:
 
@@ -3962,6 +3964,40 @@ world.render(scene(
 ))
 picture = world.image()
 ```
+
+With `shadows=True` such a light casts a shadow that is sharp where a body
+stands on what it shades and wider the further it falls, as one from a window
+is; a light with no size casts one that is sharp all along. There is nothing to
+set for a good one. For the rare scene that needs it, `shadow_samples=` is how
+many places of the light are asked whether a point sees them, 48 unless it says
+otherwise and at most 256: more take the grain out of a very wide shadow and
+cost as much more. `shadow_normal_bias=` is how many texels of the shadow map a
+surface is lifted off itself, 1.8 unless it says otherwise: fewer let a shadow
+begin nearer to its caster, too few have surfaces shade themselves. A bulb
+modelled inside a light's own `radius` does not stand in its way.
+
+```python
+from math import radians
+
+from sigil.world import World, camera, cuboid, lumens, material, plane, rect_light, scene
+
+window = rect_light((-2, 4, 1.5), width=1.5, height=1.5, intensity=lumens(4000, 4.7, width=1.5, height=1.5), shadows=True)
+world = World(320, 180)
+world.render(scene(
+    window,
+    cuboid(0.3, 1.8, 0.3, position=(0, 0.9, 0), material=material("#b0303a")),
+    plane(9, 9, rotation=(radians(-90), 0, 0), material=material("#e9e6df", roughness=1)),
+    camera((0, 2.4, 4.4), (0, 0.6, 0)),
+))
+picture = world.image()
+```
+
+The shadow is found in every frame by the renderer, for each point the light
+falls on, from where the bodies are in that frame. Nothing of it is Python: a
+component that made a light has run once, and assigning `window.width = 3` in a
+frame, or giving it a signal, is all that a softer shadow takes. A scene may
+have as many lights that cast shadows as the graphics device has shadow maps
+for, hundreds on most, and one with more is refused by that number.
 
 **What surrounds a scene lights it too.** `ambient_intensity` is light from
 every side, in candela per square metre: 80 of white unless given. With an
@@ -6165,8 +6201,7 @@ with what is published on the machine now.
   longer run, and an input is a maker or a composition, never an `Image`. A
   table goes in as a graphics one unit high that an image of one row,
   `sigil.io.image` of an array, is painted into, which the program samples.
-- In a world a relief is lit, not displaced, a `rect_light` casts no shadows,
-  no layer of a material wears a drawing, and there is no thin film, no glass
+- In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
   `crates/sigil-world`.

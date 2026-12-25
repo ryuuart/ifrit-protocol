@@ -10,7 +10,8 @@ use std::time::Instant;
 
 use sigil_core::Color;
 use sigil_world::{
-    Ambient, Body, Camera, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Placing, Property, Setting, Thing, World,
+    Ambient, Body, Camera, KeptScene, Light, Material, MaterialId, Mesh, NodeId, Placing, Property, Setting, Shadows, Thing,
+    World,
 };
 
 const BODIES: usize = 1000;
@@ -108,7 +109,7 @@ fn main() {
 /// Where the sun shines from in a frame.
 fn sun(shadows: bool, frame: usize) -> Light {
     let across = (frame as f32 * 0.05).sin();
-    Light::Directional { direction: [across, -2.0, -1.5], color: Color::WHITE, illuminance: 5_000.0, shadows }
+    Light::Directional { direction: [across, -2.0, -1.5], color: Color::WHITE, illuminance: 5_000.0, angular_size: 0.0, shadows: shadows.then(Shadows::default) }
 }
 
 fn paint(index: usize) -> Material {

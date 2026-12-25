@@ -14,6 +14,7 @@ use super::materials::{build_material, shade_from_behind};
 use super::meshes::{Shape, Worn};
 use super::shadows::Reach;
 use super::turns::Turns;
+use crate::refusals::check_shadowed;
 use crate::kept::{Changed, KeptScene, Kind, MaterialId, NodeId};
 use crate::scene::{Light, Material};
 use crate::Body;
@@ -63,10 +64,11 @@ impl World {
     /// anything is written, by the name `named` gives the thing that does.
     pub(super) fn stand(&mut self, kept: &mut KeptScene, named: &dyn Fn(NodeId) -> String) -> Result<()> {
         self.check_worn(kept, named)?;
+        check_shadowed(kept.lights().map(|(_, light)| light), self.device.limits().max_texture_array_layers)?;
         let camera = kept.seen_from()?;
         self.see(kept.setting());
         // A sun that casts no shadows asks nothing of how deep the scene is.
-        self.look(camera, kept.lights().any(|(_, light)| !matches!(light, Light::Directional { shadows: false, .. })));
+        self.look(camera, kept.lights().any(|(_, light)| !matches!(light, Light::Directional { shadows: None, .. })));
         let anew = std::mem::take(&mut self.anew);
         if !anew.is_empty() {
             kept.repaint(&anew);

@@ -96,6 +96,32 @@ pub struct Environment {
     pub shown: bool,
 }
 
+/// The shadows a light casts, as far as they are more than whether it does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadows {
+    /// How many places of a light that has a size are asked whether they are
+    /// seen, for each point it lights. More make a wide shadow smoother, and
+    /// cost as much more. A light with no size asks for none of them.
+    pub samples: u32,
+    /// How far a surface is lifted off itself before it is asked what shades
+    /// it, in texels of the light's shadow map. Less lets a shadow begin
+    /// nearer to what casts it, and too little has surfaces shade themselves.
+    pub normal_bias: f32,
+}
+
+impl Shadows {
+    /// The most samples a light may ask for.
+    pub const MOST_SAMPLES: u32 = 256;
+}
+
+impl Default for Shadows {
+    fn default() -> Self {
+        // As many texels as the renderer blurs the shadow of a light with no
+        // size over, so that no texel of a surface shades its neighbour.
+        Self { samples: 48, normal_bias: 1.8 }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Light {
     /// Parallel light from far away, travelling along `direction`.
@@ -104,7 +130,11 @@ pub enum Light {
         color: Color,
         /// In lux.
         illuminance: f32,
-        shadows: bool,
+        /// How wide what gives the light is, seen from the scene, in
+        /// radians: 0 for light whose every ray goes one way. The wider it
+        /// is, the sooner its shadows soften away from what casts them.
+        angular_size: f32,
+        shadows: Option<Shadows>,
     },
     /// Light from a point in every direction.
     Point {
@@ -116,11 +146,12 @@ pub enum Light {
         /// leaves it to fall off with the square of the distance alone.
         range: Option<f32>,
         /// How large the ball is that the light comes from. Its light
-        /// falls on a surface as a point's does, and what a smooth surface
-        /// mirrors of it is that large, and dimmer than a ball that sends
-        /// out so much light is.
+        /// falls on a surface as a point's does, its shadows are as soft as
+        /// such a ball's, and what a smooth surface mirrors of it is that
+        /// large, and dimmer than a ball that sends out so much light is.
+        /// What is in the ball casts no shadow.
         radius: f32,
-        shadows: bool,
+        shadows: Option<Shadows>,
     },
     /// A cone of light from a point toward a target.
     Spot {
@@ -139,11 +170,11 @@ pub enum Light {
         outer_cone_angle: f32,
         /// As a point's.
         radius: f32,
-        shadows: bool,
+        shadows: Option<Shadows>,
     },
     /// Light from one face of a rectangle, as a window or a soft box
     /// gives: it wraps round what it lights, and a smooth surface mirrors
-    /// it as a rectangle. It casts no shadows.
+    /// it as a rectangle. Its shadows are as soft as it is large.
     Rect {
         /// The middle of the rectangle.
         position: [f32; 3],
@@ -160,6 +191,7 @@ pub enum Light {
         intensity: f32,
         /// As a point's, counted from the middle of the rectangle.
         range: Option<f32>,
+        shadows: Option<Shadows>,
     },
 }
 
@@ -167,6 +199,16 @@ impl Light {
     /// Whether the light comes from one direction, as a sun's.
     pub(crate) fn is_sun(&self) -> bool {
         matches!(self, Self::Directional { .. })
+    }
+
+    /// The shadows it casts, if it casts any.
+    pub fn shadows(&self) -> Option<Shadows> {
+        match *self {
+            Self::Directional { shadows, .. }
+            | Self::Point { shadows, .. }
+            | Self::Spot { shadows, .. }
+            | Self::Rect { shadows, .. } => shadows,
+        }
     }
 }
 
