@@ -451,6 +451,8 @@ fn read_environment(from: &Bound<'_, PyDict>) -> PyResult<Environment> {
     Ok(Environment {
         texture: field(from, key!(from, "texture"))?,
         brightness: field(from, key!(from, "brightness"))?,
+        diffuse: field(from, key!(from, "diffuse"))?,
+        specular: field(from, key!(from, "specular"))?,
         rotation: field(from, key!(from, "rotation"))?,
         shown: field(from, key!(from, "shown"))?,
     })

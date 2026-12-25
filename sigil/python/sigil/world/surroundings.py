@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 from sigil import _angle as angles
 from sigil._checked import number
 from sigil._drawn import Drawing
+from sigil.elements import following
+from sigil.signals import computed
+from sigil.signals import owner as owners
 from .materials import Texture, texture
+from .thing import Amount, is_following
 
 __all__ = ["Environment", "environment"]
 
@@ -24,19 +29,27 @@ class Environment:
     #: How far the surroundings are turned about the y axis, in radians,
     #: anticlockwise seen from above.
     rotation: float = 0.0
+    #: How many times as much of it a surface scatters, and how many times as much one mirrors.
+    diffuse: float = 1.0
+    specular: float = 1.0
+
+    def _weighed(self) -> tuple[float, ...]:
+        return self.intensity, self.rotation, self.diffuse, self.specular
 
     def _is(self, other: "Environment") -> bool:
-        """Whether two are one panorama, as bright and turned as far."""
-        return (self.texture._identity() == other.texture._identity()
-                and (self.intensity, self.rotation) == (other.intensity, other.rotation))
+        """Whether two are one panorama, as bright, turned as far and weighed alike."""
+        return self.texture._identity() == other.texture._identity() and self._weighed() == other._weighed()
 
     def describe(self) -> str:
         return (f"environment {self.texture.describe()}"
                 + ("" if self.intensity == 1000.0 else f" at {self.intensity:g} candela per square metre")
-                + ("" if self.rotation == 0.0 else f" turned {math.degrees(self.rotation):.6g}deg"))
+                + ("" if self.rotation == 0.0 else f" turned {math.degrees(self.rotation):.6g}deg")
+                + ("" if self.diffuse == 1.0 else f" scattered {self.diffuse:g} times")
+                + ("" if self.specular == 1.0 else f" mirrored {self.specular:g} times"))
 
 
-def environment(source: Texture | Drawing, *, intensity: float = 1000.0, rotation: float | str = 0.0) -> Environment:
+def environment(source: Texture | Drawing, *, intensity: Amount = 1000.0, rotation: Amount | str = 0.0,
+                diffuse: Amount = 1.0, specular: Amount = 1.0) -> Environment:
     """The surroundings of a scene, as ``scene(..., environment=...)`` takes them.
 
     ``source`` is a panorama, given as whatever :func:`texture` takes: a
@@ -51,9 +64,18 @@ def environment(source: Texture | Drawing, *, intensity: float = 1000.0, rotatio
     surface under a white panorama as white. Nothing in the panorama is
     brighter than its white, so a sun painted in it lights no more than a
     white wall would and casts no shadows: give the scene a light as well.
-    ``rotation`` turns the
-    surroundings about the y axis, anticlockwise seen from above, in
-    radians or as CSS text, such as ``"45deg"``.
+    ``rotation`` turns the surroundings about the y axis, anticlockwise
+    seen from above, in radians or as CSS text, such as ``"45deg"``.
+
+    ``diffuse`` is how many times as much of that light a surface
+    scatters, which is what lights a matte one, and ``specular`` how many
+    times as much one mirrors, in its clear coat and its sheen too.
+    ``intensity`` is of both. A panorama that is seen as the background
+    is as bright whatever they are.
+
+    In the body of a component each of the four may be a signal or a
+    computed. What it answers is then a computed of the surroundings, which
+    ``scene(environment=...)`` and ``background`` follow.
     """
     if isinstance(source, str):
         raise TypeError(f"an environment is a picture of the surroundings, not the name '{source}': "
@@ -66,5 +88,18 @@ def environment(source: Texture | Drawing, *, intensity: float = 1000.0, rotatio
     if not 0.99 <= width / (2.0 * height) <= 1.01:
         raise ValueError("an environment is a panorama of everything round a point, twice as wide as it is high, "
                          f"not {panorama.describe()}: draw it {2 * height:g} by {height:g}")
+    weighed = {"intensity": intensity, "rotation": rotation, "diffuse": diffuse, "specular": specular}
+    if owners._place is owners.BODY and is_following((*weighed.values(),)):
+        followed = [*following.sources((*weighed.values(),))]
+        return computed(lambda: _weighed(  # type: ignore[return-value]
+            panorama, **following.bound(weighed, {each: each() for each in followed})))
+    return _weighed(panorama, **weighed)
+
+
+def _weighed(panorama: Texture, *, intensity: Any, rotation: Any, diffuse: Any, specular: Any) -> Environment:
+    """A panorama as the surroundings, with numbers for how bright it is and how far it is turned."""
+    times = "how many times as much of the surroundings is {}, 0 or more"
     return Environment(panorama, number("intensity", intensity, "candela per square metre, 0 or more", least=0.0),
-                       angles.read("rotation", rotation))
+                       angles.read("rotation", rotation),
+                       number("diffuse", diffuse, times.format("scattered"), least=0.0),
+                       number("specular", specular, times.format("mirrored"), least=0.0))

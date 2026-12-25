@@ -9,6 +9,7 @@ use bevy::prelude::*;
 
 use super::World;
 use super::shadows::Sight;
+use super::surroundings::weighed;
 use crate::scene::{self, Setting, Tonemap};
 
 impl World {
@@ -103,7 +104,7 @@ impl World {
 
         if before.map(|before| (&before.ambient, &before.environment)) != Some((&setting.ambient, &setting.environment)) {
             let light = self.surroundings.light(&self.queue, &setting.ambient);
-            world.entity_mut(self.camera).insert(light);
+            world.entity_mut(self.camera).insert((light, weighed(setting.environment.as_ref())));
         }
 
         self.setting = Some(setting.clone());

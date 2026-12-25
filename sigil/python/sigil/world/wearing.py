@@ -45,7 +45,7 @@ class Wearing:
     def environment(self, around: Environment, shown: bool) -> dict:
         """The surroundings as the renderer takes them, seen where nothing else is with ``shown``."""
         return {"texture": self._drawing(around.texture), "brightness": around.intensity,
-                "rotation": around.rotation, "shown": shown}
+                "diffuse": around.diffuse, "specular": around.specular, "rotation": around.rotation, "shown": shown}
 
     def _source(self, texture: Texture) -> composition.Node:
         """A drawing as a composition reads it: itself, the maker painted, or the picture or image held."""

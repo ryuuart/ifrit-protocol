@@ -84,6 +84,12 @@ pub struct Environment {
     /// what casts light of its own is a [`Light`]. Where the panorama is
     /// see-through it gives as much less light.
     pub brightness: f32,
+    /// How much of that light a surface scatters, as many times what it would:
+    /// with none, what mirrors nothing is lit by the scene's lights alone.
+    pub diffuse: f32,
+    /// How much of it a surface mirrors, its coat and its sheen among it.
+    /// Neither changes the panorama where it is seen itself.
+    pub specular: f32,
     /// How far the surroundings are turned about the y axis, in radians,
     /// anticlockwise seen from above.
     pub rotation: f32,

@@ -167,6 +167,26 @@ fn mirrored_along(surface: PbrInput) -> f32 {
     return saturate(dot(head_on, vec3(50.0 * 0.33)));
 }
 
+/// What a surface gets of its surroundings, with what it scatters and what it
+/// mirrors each weighed as the scene says. The renderer hands the two weights
+/// over as the colour of its own ambient light, which nothing here adds. A
+/// weight of one is not multiplied by, for that rounds the sum anew. With
+/// `mirrored_alone` what it scatters is left out.
+@if(ENVIRONMENT_MAP)
+fn surroundings(
+    input: ptr<function, lighting::LightingInput>,
+    ranges: ptr<function, clustering::ClusterableObjectIndexRanges>,
+    mirrored_alone: bool,
+) -> environment_map::EnvironmentMapLight {
+    var around = environment_map::environment_map_light(input, ranges, mirrored_alone);
+    let weights = view_bindings::lights.ambient_color.rg;
+    if any(weights != vec2(1.0)) {
+        around.diffuse *= weights.x;
+        around.specular *= weights.y;
+    }
+    return around;
+}
+
 /// What surrounds the scene, as a surface scatters it and mirrors it.
 fn from_surroundings(
     surface: PbrInput,
@@ -179,7 +199,7 @@ fn from_surroundings(
     var ranges = given;
     @if(STANDARD_MATERIAL_ANISOTROPY)
     pbr_functions::bend_normal_for_anisotropy(&input);
-    let around = environment_map::environment_map_light(&input, &ranges, false);
+    let around = surroundings(&input, &ranges, false);
     light = around.diffuse * surface.diffuse_occlusion + around.specular * surface.specular_occlusion;
 @if(STANDARD_MATERIAL_DIFFUSE_TRANSMISSION) {
     var behind = described_behind(surface);
@@ -187,7 +207,7 @@ fn from_surroundings(
     behind.diffuse_color = vec3(1.0);
     behind.F0_dielectric = vec3(1.0);
     behind.layers[LAYER_BASE].R = -surface.V;
-    light += environment_map::environment_map_light(&behind, &ranges, false).diffuse * color;
+    light += surroundings(&behind, &ranges, false).diffuse * color;
 }
 }
     return light;

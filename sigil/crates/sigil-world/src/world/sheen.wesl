@@ -38,9 +38,6 @@ import bevy_pbr::render::{
 import package::world::{lit, rectangle, soft};
 import bevy_render::maths::{PI, orthonormalize};
 
-@if(ENVIRONMENT_MAP)
-import bevy_pbr::light_probe::environment_map;
-
 @if(STANDARD_MATERIAL_CLEARCOAT)
 import bevy_pbr::render::pbr_lighting::LAYER_CLEARCOAT;
 
@@ -306,7 +303,7 @@ fn from_surroundings(
     mirror.layers[LAYER_BASE].roughness = cloth.roughness * cloth.roughness;
     @if(STANDARD_MATERIAL_CLEARCOAT)
     mirror.layers[LAYER_CLEARCOAT] = mirror.layers[LAYER_BASE];
-    return environment_map::environment_map_light(&mirror, ranges, true).specular
+    return lit::surroundings(&mirror, ranges, true).specular
         * min(cloth.sent, 1.0) * surface.specular_occlusion;
 }
 

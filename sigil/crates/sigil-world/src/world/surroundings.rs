@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use bevy::app::{AppLabel, SubApps};
 use bevy::asset::RenderAssetUsages;
-use bevy::light::{EnvironmentMapLight, GeneratedEnvironmentMapLight, GlobalAmbientLight};
+use bevy::light::{AmbientLight, EnvironmentMapLight, GeneratedEnvironmentMapLight, GlobalAmbientLight};
 use bevy::pbr::generate::{GeneratorBindGroups, GeneratorPipelines};
 use bevy::prelude::*;
 use bevy::render::RenderApp;
@@ -132,13 +132,15 @@ impl Surroundings {
         let Environment {
             texture,
             brightness,
+            diffuse,
+            specular,
             rotation,
             ..
         } = environment;
-        if !(*brightness >= 0.0 && brightness.is_finite()) {
-            return Err(Error::new(format!(
-                "an environment's brightness is a finite number of 0 or more, not {brightness}"
-            )));
+        for (what, amount) in [("brightness", brightness), ("diffuse", diffuse), ("specular", specular)] {
+            if !(*amount >= 0.0 && amount.is_finite()) {
+                return Err(Error::new(format!("an environment's {what} is a finite number of 0 or more, not {amount}")));
+            }
         }
         if !rotation.is_finite() {
             return Err(Error::new(format!("an environment's rotation is a finite number of radians, not {rotation}")));
@@ -254,6 +256,19 @@ impl Surroundings {
             self.panorama.clear(world);
         }
     }
+}
+
+/// How much of what surrounds the scene a surface scatters and how much it
+/// mirrors, for the camera to have the shader told.
+///
+/// workaround: the renderer weighs what a surface scatters of an
+/// `EnvironmentMapLight` and what it mirrors by one `intensity`, and has no
+/// other number for either. Its own ambient light is a colour that the shader
+/// of every surface is handed with the view, and that no shader here adds, so
+/// its red and its green hold the two.
+pub(super) fn weighed(environment: Option<&Environment>) -> AmbientLight {
+    let (diffuse, specular) = environment.map_or((1.0, 1.0), |around| (around.diffuse, around.specular));
+    AmbientLight { color: Color::linear_rgb(diffuse, specular, 0.0), brightness: 1.0, ..default() }
 }
 
 impl World {
@@ -510,7 +525,7 @@ mod tests {
             world.set_texture(name, 4, 2, texels([255, 0, 0, 255]), Texel::Color).unwrap();
         }
         let scene = |texture: &str, rotation: f32, brightness: f32| Scene {
-            environment: Some(Environment { texture: texture.to_owned(), brightness, rotation, shown: true }),
+            environment: Some(Environment { texture: texture.to_owned(), brightness, diffuse: 1.0, specular: 1.0, rotation, shown: true }),
             objects: vec![Object {
                 key: "ball".to_owned(),
                 mesh: Mesh::Sphere { radius: 1.0 },

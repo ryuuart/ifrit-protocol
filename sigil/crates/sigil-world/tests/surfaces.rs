@@ -590,7 +590,7 @@ fn a_scene_with_glass_before_a_shown_panorama_is_the_same_over_any_background() 
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let place = (0..32 * 16).flat_map(|at| if at % 32 < 16 { [40, 90, 200, 255] } else { [220, 200, 90, 255] }).collect();
     world.set_texture("place", 32, 16, place, Texel::Color).unwrap();
-    let environment = Environment { texture: "place".to_owned(), brightness: WHITE, rotation: 0.0, shown: true };
+    let environment = Environment { texture: "place".to_owned(), brightness: WHITE, diffuse: 1.0, specular: 1.0, rotation: 0.0, shown: true };
     for roughness in [0.0, 0.4] {
         let transmission = Some(Transmission { thickness: 3.0, ..Transmission::default() });
         let glass = ball(Material { transmission, ior: 1.5, roughness, ..clear() });
@@ -779,7 +779,7 @@ fn the_back_of_a_double_sided_surface_is_lit_as_its_front_is() {
 fn striped(world: &mut World, object: Object) -> Scene {
     let stripes: Vec<u8> = (0..256 * 128).flat_map(|at| [[0, 0, 0, 255], [255; 4]][at / 16 % 2]).collect();
     world.set_texture("stripes", 256, 128, stripes, Texel::Color).unwrap();
-    let around = Environment { texture: "stripes".to_owned(), brightness: 0.8 * WHITE, rotation: 0.0, shown: false };
+    let around = Environment { texture: "stripes".to_owned(), brightness: 0.8 * WHITE, diffuse: 1.0, specular: 1.0, rotation: 0.0, shown: false };
     Scene { environment: Some(around), objects: vec![object], ..flat() }
 }
 

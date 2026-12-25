@@ -4999,7 +4999,7 @@ picture = world.image()
 
 `environment=` is the surroundings as a drawing: a panorama that lights every
 surface and is what a smooth one mirrors. It takes whatever `color_texture=`
-does, or `sigil.world.environment(drawing, intensity=, rotation=)`:
+does, or `sigil.world.environment(drawing, intensity=, rotation=, diffuse=, specular=)`:
 
 ```python
 from sigil import Gradient, Graphics
@@ -5032,6 +5032,18 @@ which at an `exposure` of 1 is about where a white matte surface under a
 white panorama shows as white. Nothing in it is brighter than white: a sun
 painted in it lights no more than a white wall and casts no shadows, so give
 the scene a light as well.
+
+`diffuse` and `specular` turn what a surface scatters of the panorama and what
+it mirrors apart, each as many times what it would be, so 1 unless given:
+`environment(room, diffuse=0.15, specular=2)` leaves matte bodies to the scene's
+lamps and has metal shine with the room. `intensity` is of both, and a clear
+coat and a sheen go by `specular`. A plain white surface mirrors a little of
+what is round it too, so it is wholly black with `diffuse=0` only where its
+`material` has `specular=0`. The panorama seen as the `background` is as bright
+whatever the two are. In a function sketch each of the four numbers may be a
+signal or a computed: `environment(room, specular=shine)` takes hold in the
+next picture, runs no function again and filters nothing anew, except that
+another drawing is another panorama.
 
 An environment takes the place of the ambient light, so one given beside
 `ambient_intensity`, `ambient_color` or `ambient_ground_color` is refused.

@@ -10,7 +10,9 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use common::{Opened, SIZE, WHITE, flat, light, near, object, pixel, unlit};
 use sigil_core::Color;
-use sigil_world::{Ambient, Camera, Environment, Light, Material, Mesh, Object, Scene, Shadows, Texel, Tonemap, World};
+use sigil_world::{
+    Ambient, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Scene, Shadows, Sheen, Texel, Tonemap, Transmission, World,
+};
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -50,6 +52,8 @@ fn environment(brightness: f32) -> Environment {
     Environment {
         texture: "place".to_owned(),
         brightness,
+        diffuse: 1.0,
+        specular: 1.0,
         rotation: 0.0,
         shown: false,
     }
@@ -139,6 +143,62 @@ fn a_mirror_shows_what_the_panorama_has_in_each_direction() {
             assert!(near(got, want), "turned {rotation}, {direction:?} at {x},{y} shows {got:?}, not {want:?}");
         }
     }
+}
+
+/// What is all round weighed apart: so much of it scattered, and so much mirrored.
+fn weighed(diffuse: f32, specular: f32) -> Environment {
+    Environment { diffuse, specular, ..environment(0.5 * WHITE) }
+}
+
+#[test]
+fn what_a_surface_scatters_of_the_surroundings_and_what_it_mirrors_are_weighed_apart() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    give(&mut world, "place", panorama(|_, _| [255; 4]));
+    let mut middle = |material: fn() -> Material, around: Environment| {
+        light(pixel(&world.render(&under(ball(material()), around)).unwrap(), 32, 32))[0]
+    };
+    for (diffuse, specular) in [(1.0, 1.0), (0.0, 1.0), (1.0, 0.0), (0.5, 1.5), (1.5, 0.5), (0.0, 0.0)] {
+        for (material, weight) in [(matte as fn() -> Material, diffuse), (mirror, specular)] {
+            let got = middle(material, weighed(diffuse, specular));
+            assert!((got - 0.5 * weight).abs() < 0.02, "{diffuse} scattered and {specular} mirrored show {got}");
+        }
+    }
+}
+
+#[test]
+fn every_layer_that_mirrors_the_surroundings_is_weighed_with_them_and_light_from_behind_with_what_is_scattered() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    give(&mut world, "place", panorama(|_, _| [255; 4]));
+    let black = || Material { color: Color::BLACK, ..matte() };
+    let coated = Material { clearcoat: Some(Clearcoat { factor: 1.0, roughness: 0.0 }), ..black() };
+    let velvet = Material { sheen: Some(Sheen { color: Color::WHITE, roughness: 0.5 }), ..black() };
+    let paper = Material { transmission: Some(Transmission { factor: 0.0, diffuse: 1.0, ..Transmission::default() }), ..matte() };
+    for (material, mirrors) in [(coated, true), (velvet, true), (paper, false)] {
+        let mut bright = |around: Environment| {
+            let frame = world.render(&under(ball(material.clone()), around)).unwrap();
+            frame.chunks(4).map(|pixel| f32::from(pixel[1])).sum::<f32>()
+        };
+        let (whole, scattered, mirrored) = (bright(weighed(1.0, 1.0)), bright(weighed(1.0, 0.0)), bright(weighed(0.0, 1.0)));
+        assert!(whole > 1000.0);
+        let (kept, gone) = if mirrors { (mirrored, scattered) } else { (scattered, mirrored) };
+        assert!(kept == whole && gone < 0.01 * whole, "{material:?}: {whole}, {scattered} scattered and {mirrored} mirrored");
+    }
+}
+
+#[test]
+fn a_panorama_that_is_seen_is_as_bright_however_its_light_is_weighed_and_so_is_ambient_light_after_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    give(&mut world, "place", six_ways());
+    let away = Object { translation: [90.0, 0.0, 0.0], ..ball(matte()) };
+    let seen = |diffuse, specular| Environment { shown: true, ..weighed(diffuse, specular) };
+    let first = world.render(&under(away.clone(), seen(1.0, 1.0))).unwrap();
+    assert!(world.render(&under(away, seen(0.2, 3.0))).unwrap() == first);
+    let ambient = world.render(&between(ball(matte()), Color::WHITE, None, 0.5 * WHITE)).unwrap();
+    let mut fresh = opened.world(SIZE, SIZE).unwrap();
+    assert!(fresh.render(&between(ball(matte()), Color::WHITE, None, 0.5 * WHITE)).unwrap() == ambient);
 }
 
 #[test]
@@ -357,6 +417,8 @@ fn an_environment_that_cannot_be_shown_is_refused_and_changes_nothing() {
         (environment(f32::NAN), "brightness"),
         (environment(-1.0), "brightness"),
         (environment(f32::INFINITY), "brightness"),
+        (Environment { diffuse: -1.0, ..environment(WHITE) }, "diffuse"),
+        (Environment { specular: f32::INFINITY, ..environment(WHITE) }, "specular"),
         (Environment { rotation: f32::NAN, ..environment(WHITE) }, "rotation"),
         (Environment { texture: "numbers".to_owned(), ..environment(WHITE) }, "given as colour"),
         (Environment { texture: "nothing".to_owned(), ..environment(WHITE) }, "'nothing'"),

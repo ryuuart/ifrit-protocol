@@ -4,9 +4,10 @@ import math
 
 import pytest
 
-from sigil import Graphics, Image, Picture
+from sigil import Graphics, Image, Picture, Session, sketch
 from sigil.compositor import solid
 from sigil.painter import Painter
+from sigil.signals import computed, signal
 from sigil.world import World, camera, environment, material, plane, scene, sphere, texture
 
 
@@ -41,6 +42,10 @@ def test_an_environment_is_a_panorama_twice_as_wide_as_high():
         environment(sky, intensity=-1)
     with pytest.raises(ValueError, match="'45' is not an angle for 'rotation'"):
         environment(sky, rotation="45")
+    assert (around.diffuse, around.specular) == (1.0, 1.0)
+    for name, what in (("diffuse", "scattered"), ("specular", "mirrored")):
+        with pytest.raises(ValueError, match=f"'{name}' takes how many times as much of the surroundings is {what}, 0 or more"):
+            environment(sky, **{name: -1})
 
 
 def test_a_scene_is_surrounded_by_ambient_light_or_by_an_environment():
@@ -65,7 +70,8 @@ def test_a_background_may_be_the_scenes_own_environment_and_no_other_panorama():
         assert scene(environment=around, background=background).background is around
     fine = environment(texture(sky, density=2))
     assert scene(environment=fine, background=sky).background is fine
-    for background in (other, environment(sky), texture(sky, density=2)):
+    for background in (other, environment(sky), texture(sky, density=2),
+                       environment(sky, intensity=500, rotation=1, diffuse=0.5)):
         with pytest.raises(ValueError, match="a scene has one panorama, its environment"):
             scene(environment=around, background=background)
     with pytest.raises(ValueError, match=r"give the same one as scene\(environment=...\)"):
@@ -89,6 +95,8 @@ def test_what_surrounds_a_scene_is_told_in_its_description():
     assert told(environment=turned, background=turned) == (
         "scene background its environment, environment graphics 64 by 32 at 500 candela per square metre "
         "turned 45deg, tonemap tony")
+    assert told(environment=environment(sky, diffuse=0.15, specular=2)) == (
+        "scene background none, environment graphics 64 by 32 scattered 0.15 times mirrored 2 times, tonemap tony")
 
 
 def test_what_surrounds_a_scene_crosses_only_where_it_has_it():
@@ -104,7 +112,8 @@ def test_what_surrounds_a_scene_crosses_only_where_it_has_it():
 
     # The panorama is a surface of the frame, as every drawing in a world is, and one with what else wears it.
     lowered, wears = crossed(plane(1, 1, material=material(color_texture=sky)), environment=sky, background=sky)
-    assert lowered["environment"] == {"texture": "texture", "brightness": 1000.0, "rotation": 0.0, "shown": True}
+    assert lowered["environment"] == {"texture": "texture", "brightness": 1000.0, "diffuse": 1.0, "specular": 1.0,
+                                      "rotation": 0.0, "shown": True}
     assert lowered["objects"][0]["material"]["texture"] == "texture" and wears == {"texture": "texture"}
     # An image is handed over as it is, under a name no object's can be.
     held = Image.from_rgba8(2, 1, bytes(8))
@@ -160,6 +169,57 @@ def test_a_scene_is_lit_by_its_environment_and_mirrors_it(needs_device):
     ball = shown(kept, mirror, environment=halves)
     assert strongest(ball.pixel(32, 32)) == "r"
     assert strongest(shown(kept, mirror, environment=environment(halves, rotation="180deg")).pixel(32, 32)) == "b"
+
+
+def test_what_is_scattered_of_the_surroundings_and_what_is_mirrored_are_dialled_apart(needs_device):
+    kept, white = World(SIZE, SIZE), panorama("#ffffff")
+    matte = plane(9, 9, material=material(roughness=1.0, specular=0.0))
+    mirror = sphere(0.9, material=material(metallic=1.0, roughness=0.0))
+
+    def middle(thing, **dials):
+        return shown(kept, thing, environment=environment(white, intensity=500, **dials)).pixel(32, 32)[0]
+
+    # With none scattered a white surface that mirrors nothing is black, while a mirror still shows the panorama.
+    assert middle(matte, diffuse=0) == 0 and middle(mirror, diffuse=0) == middle(mirror) > 150
+    # With none mirrored it is the other way round.
+    assert middle(mirror, specular=0) == 0 and middle(matte, specular=0) == middle(matte) > 150
+    # Each is as many times as much as the panorama gives, and the intensity is of both.
+    assert middle(matte, diffuse=2) > middle(matte) and middle(mirror, specular=0.5) < middle(mirror)
+    for thing in (matte, mirror):
+        twice = shown(kept, thing, environment=environment(white, intensity=250, diffuse=2, specular=2))
+        assert twice.pixel(32, 32)[0] == pytest.approx(middle(thing), abs=1)
+
+
+def test_the_dials_of_an_environment_may_be_followed_and_the_background_is_still_the_same_one(needs_device):
+    level, turn, runs = signal(1.0), signal(0.0), []
+    halves = panorama("#ff0000", "#0000ff", "#0000ff", "#ff0000")
+
+    @sketch(size=(SIZE, SIZE))
+    def lit():
+        runs.append(1)
+        around = environment(halves, intensity=500, rotation=turn, diffuse=level, specular=computed(lambda: 2 * level()))
+        return scene(sphere(0.6, material=material(roughness=0.4)), camera(orthographic=2.0),
+                     environment=around, background=around, tonemap="none")
+
+    session = Session(lit)
+
+    def seen(amount, turned):
+        level.set(amount)
+        turn.set(turned)
+        got = bytes(session.frame().render("device").rgba8())
+        around = environment(halves, intensity=500, rotation=turned, diffuse=amount, specular=2 * amount)
+        fresh = Session(sketch(size=(SIZE, SIZE))(lambda: scene(
+            sphere(0.6, material=material(roughness=0.4)), camera(orthographic=2.0),
+            environment=around, background=around, tonemap="none")))
+        assert bytes(fresh.frame().render("device").rgba8()) == got
+        return got
+
+    before = seen(1.0, 0.0)
+    assert len({before, seen(0.25, 0.0), seen(0.25, math.pi)}) == 3
+    assert seen(1.0, 0.0) == before and runs == [1]
+    with pytest.raises(RuntimeError, match="'environment' follows .*'diffuse' takes how many times as much"):
+        level.set(-1.0)
+        session.frame()
 
 
 def test_an_environment_is_turned_anticlockwise_seen_from_above(needs_device):

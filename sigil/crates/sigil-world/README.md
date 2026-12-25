@@ -218,7 +218,12 @@ is high (equirectangular). The middle of the sheet is what is seen looking
 along -z, what is to the right of that is in its right half, and its top is
 straight above; `rotation` turns it about y, anticlockwise seen from above.
 Its `brightness` is what white in it stands for, in candela per square metre,
-and where it is see-through it gives as much less light.
+and where it is see-through it gives as much less light. Its `diffuse` and its
+`specular` are how many times as much of that light a surface scatters and
+mirrors: with no `diffuse` a matte body is lit by the scene's lights alone, and
+with no `specular` a mirror is black. A coat and a sheen go by the second,
+light from behind a thin body by the first. Neither makes a pass of its own nor
+anything anew: they are two numbers the shader is handed with the view.
 
 With `shown` the panorama is seen where no object is, in place of the
 background. It covers the frame, over a see-through background too, and it
@@ -259,7 +264,8 @@ Among what is refused are:
   what its shaders read of a view and into the shaders themselves, so it is no
   setting. Lamps, spots and rectangles are kept in lists of any length, and are
   short only of shadow maps
-- an environment whose `brightness` or `rotation` is no number it can have,
+- an environment whose `brightness`, `diffuse`, `specular` or `rotation` is no
+  number it can have,
   whose texture was given as numbers, or that the device cannot filter,
   which takes compute shaders
 
@@ -793,6 +799,14 @@ is named with it goes, and the test should pass without it.
   `seen_aside` in `world/finish.wesl` turns the direction it is seen from
   aside by a hair; the tests are those in `tests/lights.rs` that look at a
   rectangle's light with no perspective.
+- An `EnvironmentMapLight` and a `GeneratedEnvironmentMapLight` have one
+  `intensity`, by which `compute_radiances` in `environment_map.wesl` multiplies
+  what is scattered and what is mirrored together. `surroundings` in
+  `world/lit.wesl` weighs the two after it, by numbers that `weighed` in
+  `world/surroundings.rs` hands over as the colour of the renderer's
+  `AmbientLight`, which no shader here adds; the test is
+  `what_a_surface_scatters_of_the_surroundings_and_what_it_mirrors_are_weighed_apart`
+  in `tests/surroundings.rs`.
 - `rect_light` in `pbr_lighting.wesl` has every surface mirror all of a
   rectangle that is seen along it, one that mirrors nothing too, where the
   other lights fall away with it. `given` in `world/rectangle.wesl` is told how
