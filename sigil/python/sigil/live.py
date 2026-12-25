@@ -38,7 +38,8 @@ __all__ = ["CATCH_UP", "Live", "Playback", "run"]
 
 #: The most seconds the clock moves for one shown frame, so that a stall
 #: (a slow frame, a sleep, a breakpoint) is not followed by every step it
-#: missed.
+#: missed. One whole frame of a sketch that shows fewer than four a second
+#: is longer, and is not cut short.
 CATCH_UP = 0.25
 
 # What asks the program to stop, which passes through. Anything else a
@@ -375,7 +376,7 @@ class Live:
         return None if self.drawn is None else self.drawn.image()
 
     def step(self, delta: float) -> Drawn | None:
-        """Moves the clock by ``delta`` seconds of wall time, at most :data:`CATCH_UP`, and draws.
+        """Moves the clock by ``delta`` seconds of wall time, at most :data:`CATCH_UP` or one frame of the sketch, and draws.
 
         Returns the new frame as it was drawn, or ``None`` when there is
         nothing new to show: the clock is paused and nothing changed, a
@@ -385,7 +386,7 @@ class Live:
         video's that was just sought does, is drawn again until that has
         come.
         """
-        moved = self.playback.tick(min(delta, CATCH_UP))
+        moved = self.playback.tick(min(delta, max(CATCH_UP, 1.0 / self.session.settings.fps)))
         if not (moved or self._dirty):
             return None
         self._dirty = False

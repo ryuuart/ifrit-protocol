@@ -2,27 +2,25 @@
 
 import gc
 import random
-import warnings
 import weakref
 
 import pytest
 
-from sigil import Session, on_cleanup, sketch, use_frame, use_time
+from sigil import on_cleanup, use_frame, use_time
 from sigil.elements import box, canvas, column, text
 from sigil.signals import computed, each, signal, when
+from sigil.testing import mount
 
 RED, BLACK = (255, 0, 0, 255), (0, 0, 0, 255)
 LEAVING = dict(transition="opacity 1s linear", ending_style={"opacity": 0})
 
 
-def paged(body, **settings):
-    """A session of a sketch whose function is ``body``."""
-    return Session(sketch(**{"size": (120, 60), "fps": 10, **settings})(body))
+SMALL = {"size": (120, 60), "fps": 10, "target": "cpu"}
 
 
-def listed(names, component, **around):
-    """A session of a page that shows a list alone, on black."""
-    return paged(lambda: column(each(names, component), background="#000000", **around))
+def listed(names, component):
+    """Mounts a page that shows a list alone, on black."""
+    return mount(lambda: column(each(names, component), background="#000000"), **SMALL)
 
 
 def noting(told, **declared):
@@ -35,15 +33,6 @@ def noting(told, **declared):
     return component
 
 
-def play(session, frames):
-    """The pictures of the next frames of a session, by the number of each."""
-    return [session.frame(number / 10) for number in frames]
-
-
-def pixels(frame):
-    return bytes(frame.render("cpu").rgba8())
-
-
 # -- once for each item ---------------------------------------------------------------------
 
 
@@ -54,14 +43,12 @@ def test_a_component_runs_once_for_each_item_and_not_for_another_order_or_what_i
         ran.append(name)
         return text(computed(lambda: f"{name} {level()}"), key=name)
 
-    session = listed(names, named)
-    session.frame(0.0)
-    names.set(["b", "c", "a"])
-    level.set(2)
-    session.frame(0.1)
-    assert ran == ["a", "b", "c"]
-    page, = session.context.tree.root.children
-    assert [placed.shows for placed in page.children] == ["b 2", "c 2", "a 2"]
+    with listed(names, named) as mounted:
+        names.set(["b", "c", "a"])
+        level.set(2)
+        mounted.advance()
+        assert ran == ["a", "b", "c"]
+        assert mounted.children(mounted.children()[0]) == [mounted.find(words) for words in ("b 2", "c 2", "a 2")]
 
 
 def test_a_thing_that_a_row_made_is_the_same_after_the_list_is_put_in_another_order_and_keeps_its_motion():
@@ -75,14 +62,15 @@ def test_a_thing_that_a_row_made_is_the_same_after_the_list_is_put_in_another_or
             things[name].translate_x += 10
         return things[name]
 
-    session = listed(names, square)
-    play(session, range(3))
-    before = dict(things)
-    names.set(["b", "a"])
-    shown = session.frame(0.3).render("cpu")
-    assert things == before and [thing.translate_x for thing in things.values()] == [40, 40]
-    assert shown.pixel(45, 5) == RED == shown.pixel(45, 15) and shown.pixel(5, 5) == BLACK
-    assert things["b"].bounds[1] == 0 and things["a"].bounds[1] == 10
+    with listed(names, square) as mounted:
+        mounted.advance(2)
+        before = dict(things)
+        names.set(["b", "a"])
+        mounted.advance()
+        shown = mounted.image()
+        assert things == before and [thing.translate_x for thing in things.values()] == [40, 40]
+        assert shown.pixel(45, 5) == RED == shown.pixel(45, 15) and shown.pixel(5, 5) == BLACK
+        assert things["b"].bounds[1] == 0 and things["a"].bounds[1] == 10
 
 
 def test_a_signal_may_be_set_in_a_rows_body_and_the_list_itself_may():
@@ -97,12 +85,11 @@ def test_a_signal_may_be_set_in_a_rows_body_and_the_list_itself_may():
     def page():
         return column(text(count, key="count"), each(names, named))
 
-    session = paged(page)
-    session.frame(0.0)
-    assert session.context.tree.find("count").shows == "2" and session.context.tree.find("of a")
-    names.set(["a", "of a", "b"])
-    session.frame(0.1)
-    assert session.context.tree.find("count").shows == "3"
+    with mount(page, **SMALL) as mounted:
+        assert mounted.find("2", key="count") and mounted.find(key="of a")
+        names.set(["a", "of a", "b"])
+        mounted.advance()
+        assert mounted.find("3", key="count")
 
 
 def test_a_row_may_hold_a_list_and_a_condition_or_nothing():
@@ -112,13 +99,11 @@ def test_a_row_may_hold_a_list_and_a_condition_or_nothing():
     def group(name):
         return box(each(parts[name], lambda part: text(part, key=part)), when(is_open, lambda: text("open", key="open")))
 
-    session = paged(lambda: column(each(parts, group), each(["none"], lambda name: None)))
-    session.frame(0.0)
-    tree = session.context.tree
-    assert tree.find("a") and tree.find("b") and tree.find("open")
-    is_open.set(False)
-    session.frame(0.1)
-    assert tree.find("b") and tree.find("open") is None
+    with mount(lambda: column(each(parts, group), each(["none"], lambda name: None)), **SMALL) as mounted:
+        assert mounted.find(key="a") and mounted.find(key="b") and mounted.find(key="open")
+        is_open.set(False)
+        mounted.advance()
+        assert mounted.find(key="b") and not mounted.find_all(key="open")
 
 
 # -- the first picture -----------------------------------------------------------------------
@@ -137,13 +122,14 @@ def test_the_first_picture_of_a_row_made_in_any_frame_shows_it_in_its_place(movi
             held.translate_x = 50
         return held
 
-    session = listed(names, square)
-    first = session.frame(0.0).render("cpu")
-    assert first.pixel(55, 5) == RED and first.pixel(5, 5) == BLACK
-    names.set(["a", "b"])
-    second = session.frame(0.1).render("cpu")
-    assert second.pixel(55, 15) == RED and second.pixel(5, 15) == BLACK
-    assert told == [("a", 0.0, True), ("a", 0.1, True), ("b", 0.0, True)]
+    with listed(names, square) as mounted:
+        first = mounted.image()
+        assert first.pixel(55, 5) == RED and first.pixel(5, 5) == BLACK
+        names.set(["a", "b"])
+        mounted.advance()
+        second = mounted.image()
+        assert second.pixel(55, 15) == RED and second.pixel(5, 15) == BLACK
+        assert told == [("a", 0.0, True), ("a", 0.1, True), ("b", 0.0, True)]
 
 
 def test_a_row_that_a_frame_function_brings_about_is_in_that_very_picture():
@@ -156,8 +142,10 @@ def test_a_row_that_a_frame_function_brings_about_is_in_that_very_picture():
                 names.set(["late"])
         return column(each(names, lambda name: box(width=10, height=10, background="#ff0000")), background="#000000")
 
-    before, after = play(paged(page), range(2))
-    assert before.render("cpu").pixel(5, 5) == BLACK and after.render("cpu").pixel(5, 5) == RED
+    with mount(page, **SMALL) as mounted:
+        assert mounted.image().pixel(5, 5) == BLACK
+        mounted.advance()
+        assert mounted.image().pixel(5, 5) == RED
 
 
 def test_a_row_that_a_rows_frame_function_brings_about_has_its_own_called_in_that_frame_and_no_other_again():
@@ -171,12 +159,11 @@ def test_a_row_that_a_rows_frame_function_brings_about_has_its_own_called_in_tha
                 names.set([*names(), "c"])
         return box()
 
-    session = listed(names, square)
-    session.frame(0.0)
-    names.set(["a", "b"])
-    told.clear()
-    session.frame(0.1)
-    assert told == ["a", "b", "c"]
+    with listed(names, square) as mounted:
+        names.set(["a", "b"])
+        told.clear()
+        mounted.advance()
+        assert told == ["a", "b", "c"]
 
 
 def test_the_steps_of_a_rows_function_are_counted_from_when_the_row_was_made():
@@ -186,13 +173,13 @@ def test_the_steps_of_a_rows_function_are_counted_from_when_the_row_was_made():
         use_frame(time_step=0.05)(lambda frame: told.append(round(frame.time, 6)))
         return box()
 
-    session = listed(names, stepping)
-    play(session, range(3))
-    names.set(["a"])
-    session.frame(0.3)
-    assert told == []
-    session.frame(0.4)
-    assert told == [0.35, 0.4]
+    with listed(names, stepping) as mounted:
+        mounted.advance(2)
+        names.set(["a"])
+        mounted.advance()
+        assert told == []
+        mounted.advance()
+        assert told == [0.35, 0.4]
 
 
 def test_the_time_a_row_asks_for_is_that_of_the_sketch():
@@ -202,12 +189,11 @@ def test_the_time_a_row_asks_for_is_that_of_the_sketch():
         time = use_time()
         return text(computed(lambda: f"{time():.1f}"), key=name)
 
-    session = listed(names, timed)
-    session.frame(0.0)
-    names.set(["a"])
-    for number in (1, 2):
-        session.frame(number / 10)
-        assert session.context.tree.find("a").shows == f"{number / 10}"
+    with listed(names, timed) as mounted:
+        names.set(["a"])
+        for number in (1, 2):
+            mounted.advance()
+            assert mounted.find(f"{number / 10}", key="a")
 
 
 # -- rest, waking and the end -----------------------------------------------------------------
@@ -215,27 +201,25 @@ def test_the_time_a_row_asks_for_is_that_of_the_sketch():
 
 def test_a_row_with_nothing_that_leaves_ends_in_the_frame_its_item_is_gone_in():
     names, told = signal(["a", "b"]), []
-    session = listed(names, noting(told))
-    session.frame(0.0)
-    told.clear()
-    names.set(["b"])
-    session.frame(0.1)
-    assert told == [("b", 0.1, 0.1), ("ended", "a")]
-    names.set(["b", "a"])
-    session.frame(0.2)
-    assert told[2:] == [("b", 0.2, 0.1), ("made", "a"), ("a", 0.2, 0.0)]
+    with listed(names, noting(told)) as mounted:
+        told.clear()
+        names.set(["b"])
+        mounted.advance()
+        assert told == [("b", 0.1, 0.1), ("ended", "a")]
+        names.set(["b", "a"])
+        mounted.advance()
+        assert told[2:] == [("b", 0.2, 0.1), ("made", "a"), ("a", 0.2, 0.0)]
 
 
 def test_the_functions_of_a_row_on_its_way_out_rest_and_it_ends_once_it_has_gone():
     names, told = signal(["a"]), []
-    session = listed(names, noting(told, **LEAVING))
-    session.frame(0.0)
-    told.clear()
-    names.set([])
-    play(session, range(1, 11))
-    assert told == [] and session.context.tree.find("a") is None and len(session.context.tree.root.children[0].children) == 1
-    session.frame(1.1)
-    assert told == [("ended", "a")] and session.context.tree.root.children[0].children == []
+    with listed(names, noting(told, **LEAVING)) as mounted:
+        told.clear()
+        names.set([])
+        mounted.advance(10)
+        assert told == [] and not mounted.find_all(key="a") and [thing.key for thing in mounted.leaving()] == ["a"]
+        mounted.advance()
+        assert told == [("ended", "a")] and mounted.leaving() == []
 
 
 def test_an_item_that_comes_back_while_it_leaves_has_the_row_it_had_and_its_functions_go_on():
@@ -245,18 +229,16 @@ def test_an_item_that_comes_back_while_it_leaves_has_the_row_it_had_and_its_func
         things.append(noting(told, **LEAVING)(name))
         return things[-1]
 
-    session = listed(names, component)
-    session.frame(0.0)
-    placed, = session.context.tree.root.children[0].children
-    names.set([])
-    play(session, range(1, 6))
-    told.clear()
-    names.set(["a"])
-    session.frame(0.6)
-    assert len(things) == 1 and session.context.tree.find("a") is placed and not placed.leaving
-    assert told == [("a", 0.6, 0.1)]
-    play(session, range(7, 30))
-    assert ("ended", "a") not in told and things[0].bounds is not None
+    with listed(names, component) as mounted:
+        names.set([])
+        mounted.advance(5)
+        told.clear()
+        names.set(["a"])
+        mounted.advance()
+        assert things == [mounted.find(key="a")]
+        assert told == [("a", 0.6, 0.1)]
+        mounted.advance(23)
+        assert ("ended", "a") not in told and things[0].bounds is not None
 
 
 def test_the_steps_that_pass_while_a_row_leaves_are_not_made_up_for():
@@ -266,13 +248,13 @@ def test_the_steps_that_pass_while_a_row_leaves_are_not_made_up_for():
         use_frame(time_step=0.05)(lambda frame: told.append(round(frame.time, 6)))
         return box(**LEAVING)
 
-    session = listed(names, stepping)
-    play(session, range(2))
-    names.set([])
-    play(session, range(2, 5))
-    names.set(["a"])
-    play(session, range(5, 7))
-    assert told == [0.05, 0.1, 0.55, 0.6]
+    with listed(names, stepping) as mounted:
+        mounted.advance()
+        names.set([])
+        mounted.advance(3)
+        names.set(["a"])
+        mounted.advance(2)
+        assert told == [0.05, 0.1, 0.55, 0.6]
 
 
 def test_what_a_row_reads_is_never_worked_out_once_its_item_is_gone():
@@ -291,16 +273,15 @@ def test_what_a_row_reads_is_never_worked_out_once_its_item_is_gone():
             pen.rect(0, 0, flights()[number], 5)
         return box(thing, canvas(bars, width=20, height=5), **LEAVING)
 
-    session = listed(flights, flight)
-    session.frame(0.0)
-    drawn.clear()
-    flights.set({"b": 3})
-    play(session, range(1, 5))
-    assert drawn == ["b"]
-    flights.set({"b": 3, "a": 7})
-    session.frame(0.5)
-    assert drawn == ["b", "b", "a"]
-    play(session, range(6, 30))
+    with listed(flights, flight) as mounted:
+        drawn.clear()
+        flights.set({"b": 3})
+        mounted.advance(4)
+        assert drawn == ["b"]
+        flights.set({"b": 3, "a": 7})
+        mounted.advance()
+        assert drawn == ["b", "b", "a"]
+        mounted.advance(24)
 
 
 def test_what_a_list_and_a_condition_inside_a_row_read_is_not_worked_out_once_the_items_row_is_gone():
@@ -316,15 +297,14 @@ def test_what_a_list_and_a_condition_inside_a_row_read_is_not_worked_out_once_th
             return text(person, key=person)
         return box(each(computed(lambda: look(name)), member), when(computed(lambda: len(look(name)) > 1), box), **LEAVING)
 
-    session = listed(crews, crew)
-    session.frame(0.0)
-    asked.clear()
-    crews.set({"b": ["two", "three"]})
-    play(session, range(1, 5))
-    assert set(asked) == {"b"} and session.context.tree.find("three")
-    crews.set({"b": ["two"], "a": ["one", "four"]})
-    session.frame(0.5)
-    assert session.context.tree.find("four")
+    with listed(crews, crew) as mounted:
+        asked.clear()
+        crews.set({"b": ["two", "three"]})
+        mounted.advance(4)
+        assert set(asked) == {"b"} and mounted.find(key="three")
+        crews.set({"b": ["two"], "a": ["one", "four"]})
+        mounted.advance()
+        assert mounted.find(key="four")
 
 
 def test_a_row_that_comes_back_without_an_item_of_the_list_in_it_asks_nothing_for_that_item():
@@ -339,14 +319,13 @@ def test_a_row_that_comes_back_without_an_item_of_the_list_in_it_asks_nothing_fo
             return box(text(computed(lambda: str(look()))), canvas(lambda pen: pen.circle(look(), 2, 1), height=5), key=who)
         return box(each(computed(lambda: [*crews()[name]]), member), **LEAVING)
 
-    session = listed(crews, ship)
-    session.frame(0.0)
-    crews.set({})
-    session.frame(0.1)
-    asked.clear()
-    crews.set({"Vega": {"Ann": 5}})
-    session.frame(0.2)
-    assert set(asked) == {"Ann"} and session.context.tree.find("Ann") and not session.context.tree.find("Bo")
+    with listed(crews, ship) as mounted:
+        crews.set({})
+        mounted.advance()
+        asked.clear()
+        crews.set({"Vega": {"Ann": 5}})
+        mounted.advance()
+        assert set(asked) == {"Ann"} and mounted.find(key="Ann") and not mounted.find_all(key="Bo")
 
 
 def test_a_drawing_that_was_never_shown_is_not_run_for_a_row_on_its_way_out():
@@ -356,15 +335,14 @@ def test_a_drawing_that_was_never_shown_is_not_run_for_a_row_on_its_way_out():
         return box(canvas(lambda pen: drawn.append(name), height=5), opacity=0, transition="opacity 1s linear",
                    ending_style={"opacity": 1})
 
-    session = listed(names, component)
-    session.frame(0.0)
-    assert drawn == []
-    names.set([])
-    play(session, range(1, 4))
-    assert session.context.tree.root.children[0].children and drawn == []
-    names.set(["a"])
-    session.frame(0.4)
-    assert drawn == ["a"]
+    with listed(names, component) as mounted:
+        assert drawn == []
+        names.set([])
+        mounted.advance(3)
+        assert mounted.leaving() and drawn == []
+        names.set(["a"])
+        mounted.advance()
+        assert drawn == ["a"]
 
 
 @pytest.mark.parametrize("seed", range(12))
@@ -384,21 +362,21 @@ def test_what_the_rows_of_nested_lists_read_is_there_after_any_history(seed):
             return shown[name, number]
         return box(each(computed(lambda: data()[name]), inner), text(computed(lambda: str(data()[name]))), **LEAVING)
 
-    session = listed(data, outer)
-    for frame in range(60):
-        if chance.random() < 0.6:
-            present = {name: [*numbers] for name, numbers in data.peek().items()}
-            for name in chance.sample("abc", 2):
-                if chance.random() < 0.4:
-                    present.pop(name, None)
-                else:
-                    present[name] = chance.sample(range(4), chance.randint(0, 3))
-            data.set(dict(chance.sample([*present.items()], len(present))))
-        session.frame(frame / 5)
-        assert {(name, number) for name, numbers in data.peek().items() for number in numbers} <= shown.keys()
-    data.set({})
-    play(session, (150, 170, 190))
-    assert not shown
+    with mount(lambda: column(each(data, outer)), **{**SMALL, "fps": 5}) as mounted:
+        for _ in range(60):
+            if chance.random() < 0.6:
+                present = {name: [*numbers] for name, numbers in data.peek().items()}
+                for name in chance.sample("abc", 2):
+                    if chance.random() < 0.4:
+                        present.pop(name, None)
+                    else:
+                        present[name] = chance.sample(range(4), chance.randint(0, 3))
+                data.set(dict(chance.sample([*present.items()], len(present))))
+            mounted.advance()
+            assert {(name, number) for name, numbers in data.peek().items() for number in numbers} <= shown.keys()
+        data.set({})
+        mounted.advance(seconds=3)
+        assert not shown
 
 
 def test_a_drawing_of_a_row_on_its_way_out_stands_as_it_was():
@@ -411,14 +389,15 @@ def test_a_drawing_of_a_row_on_its_way_out_stands_as_it_was():
             pen.rect(0, 0, level(), 10)
         return canvas(draw, height=10, transition="opacity 1s step-end", ending_style={"opacity": 0})
 
-    session = listed(names, bars)
-    session.frame(0.0)
-    names.set([])
-    level.set(20)
-    assert session.frame(0.1).render("cpu").pixel(90, 5) == RED
-    names.set(["a"])
-    back = session.frame(0.2).render("cpu")
-    assert back.pixel(90, 5) == BLACK and back.pixel(10, 5) == RED
+    with listed(names, bars) as mounted:
+        names.set([])
+        level.set(20)
+        mounted.advance()
+        assert mounted.image().pixel(90, 5) == RED
+        names.set(["a"])
+        mounted.advance()
+        back = mounted.image()
+        assert back.pixel(90, 5) == BLACK and back.pixel(10, 5) == RED
 
 
 def test_a_row_inside_another_rests_with_it_and_ends_before_it():
@@ -428,30 +407,28 @@ def test_a_row_inside_another_rests_with_it_and_ends_before_it():
         on_cleanup(lambda: told.append(("ended", name)))
         return box(each(["a", "b"], noting(told)), **LEAVING)
 
-    session = listed(groups, group)
-    session.frame(0.0)
-    told.clear()
-    groups.set([])
-    play(session, range(1, 11))
-    assert told == []
-    session.frame(1.1)
-    assert sorted(told[:2]) == [("ended", "a"), ("ended", "b")] and told[2:] == [("ended", "g")]
+    with listed(groups, group) as mounted:
+        told.clear()
+        groups.set([])
+        mounted.advance(10)
+        assert told == []
+        mounted.advance()
+        assert sorted(told[:2]) == [("ended", "a"), ("ended", "b")] and told[2:] == [("ended", "g")]
 
 
 def test_a_list_inside_a_row_on_its_way_out_makes_no_row_until_that_is_back():
     groups, names, told = signal(["g"]), signal(["a"]), []
-    session = listed(groups, lambda name: box(each(names, noting(told)), **LEAVING))
-    session.frame(0.0)
-    groups.set([])
-    session.frame(0.1)
-    told.clear()
-    names.set(["a", "b"])
-    session.frame(0.2)
-    assert told == []
-    groups.set(["g"])
-    session.frame(0.3)
-    # The list is as it should be before anything of the row goes on.
-    assert told == [("made", "b"), ("a", 0.3, 0.1), ("b", 0.3, 0.0)]
+    with listed(groups, lambda name: box(each(names, noting(told)), **LEAVING)) as mounted:
+        groups.set([])
+        mounted.advance()
+        told.clear()
+        names.set(["a", "b"])
+        mounted.advance()
+        assert told == []
+        groups.set(["g"])
+        mounted.advance()
+        # The list is as it should be before anything of the row goes on.
+        assert told == [("made", "b"), ("a", 0.3, 0.1), ("b", 0.3, 0.0)]
 
 
 def test_the_row_of_another_list_is_another_though_it_has_the_same_key():
@@ -467,17 +444,15 @@ def test_the_row_of_another_list_is_another_though_it_has_the_same_key():
         lists = [each(["a"], of(side)) for side in range(2)]
         return column(computed(lambda: lists[second()]), background="#000000")
 
-    session = paged(page)
-    play(session, range(3))
-    tree = session.context.tree
-    first = tree.find("a")
-    second.set(True)
-    session.frame(0.3)
-    # The square of the one leaves beside that of the other.
-    assert first.leaving and tree.find("a") is not first and squares[1].bounds is not None
-    second.set(False)
-    session.frame(0.4)
-    assert tree.find("a") is first and not first.leaving
+    with mount(page, **SMALL) as mounted:
+        mounted.advance(2)
+        second.set(True)
+        mounted.advance()
+        # The square of the one leaves beside that of the other.
+        assert mounted.find(key="a") is squares[1] and squares[0].contains_point(5, 5) and squares[1].bounds is not None
+        second.set(False)
+        mounted.advance()
+        assert mounted.find(key="a") is squares[0]
 
 
 def test_the_rows_end_with_the_sketch_before_its_own_body():
@@ -491,10 +466,8 @@ def test_the_rows_end_with_the_sketch_before_its_own_body():
         on_cleanup(lambda: told.append("page"))
         return box(each(["a"], noting(told)), when(signal(True), panel))
 
-    session = paged(page)
-    session.frame(0.0)
-    told.clear()
-    session.finish()
+    with mount(page, **SMALL):
+        told.clear()
     assert sorted(told[:2], key=str) == [("ended", "a"), "panel"] and told[2:] == ["page"]
 
 
@@ -508,14 +481,13 @@ def test_a_cleanup_of_a_row_that_raises_stops_no_other_row_from_ending():
         on_cleanup(end)
         return box()
 
-    session = listed(names, component)
-    session.frame(0.0)
-    names.set([])
-    with pytest.raises(ExceptionGroup) as raised:
-        session.frame(0.1)
-    assert len(raised.value.exceptions) == 2 and sorted(told) == ["a", "b"]
-    session.frame(0.2)
-    assert len(told) == 2
+    with listed(names, component) as mounted:
+        names.set([])
+        with pytest.raises(ExceptionGroup) as raised:
+            mounted.advance()
+        assert len(raised.value.exceptions) == 2 and sorted(told) == ["a", "b"]
+        mounted.advance()
+        assert len(told) == 2
 
 
 def test_what_a_row_made_is_let_go_once_the_row_has_ended():
@@ -530,12 +502,11 @@ def test_what_a_row_made_is_let_go_once_the_row_has_ended():
         use_frame(lambda frame: held)
         return text(computed(lambda: held and name), key=name)
 
-    session = listed(names, component)
-    session.frame(0.0)
-    names.set(["b"])
-    play(session, range(1, 3))
-    gc.collect()
-    assert made["a"]() is None and made["b"]() is not None
+    with listed(names, component) as mounted:
+        names.set(["b"])
+        mounted.advance(2)
+        gc.collect()
+        assert made["a"]() is None and made["b"]() is not None
 
 
 # -- a condition ------------------------------------------------------------------------------
@@ -551,16 +522,14 @@ def test_a_condition_runs_its_component_and_its_fallback_each_time_it_turns():
             return text(name, key=name)
         return component
 
-    session = paged(lambda: box(when(level, shown("open"), fallback=shown("closed"))))
-    tree = session.context.tree
-    for number, (now, ran_by_then) in enumerate([
-        (0, ["closed"]), (0.0, []), (3, ["open", "closed ended"]), (4, []), (0, ["closed", "open ended"]),
-    ]):
-        level.set(now)
-        ran.clear()
-        session.frame(number / 10)
-        assert ran == ran_by_then
-        assert (tree.find("open") is None) == (not now) and (tree.find("closed") is None) == bool(now)
+    with mount(lambda: box(when(level, shown("open"), fallback=shown("closed"))), **SMALL) as mounted:
+        assert ran == ["closed"] and mounted.find("closed") and not mounted.find_all("open")
+        for now, ran_by_then in ((0.0, []), (3, ["open", "closed ended"]), (4, []), (0, ["closed", "open ended"])):
+            level.set(now)
+            ran.clear()
+            mounted.advance()
+            assert ran == ran_by_then
+            assert len(mounted.find_all("open")) == bool(now) and len(mounted.find_all("closed")) == (not now)
 
 
 def test_a_condition_that_turns_back_while_its_panel_leaves_shows_the_panel_it_had():
@@ -570,16 +539,15 @@ def test_a_condition_that_turns_back_while_its_panel_leaves_shows_the_panel_it_h
         ran.append("panel")
         return box(key="panel", **LEAVING)
 
-    session = paged(lambda: box(when(is_open, panel, fallback=lambda: box(key="closed", **LEAVING))))
-    session.frame(0.0)
-    placed = session.context.tree.find("panel")
-    is_open.set(False)
-    session.frame(0.1)
-    # The one leaves while the other is there.
-    assert placed.leaving and session.context.tree.find("closed")
-    is_open.set(True)
-    session.frame(0.2)
-    assert session.context.tree.find("panel") is placed and ran == ["panel"]
+    with mount(lambda: box(when(is_open, panel, fallback=lambda: box(key="closed", **LEAVING))), **SMALL) as mounted:
+        shown = mounted.find(key="panel")
+        is_open.set(False)
+        mounted.advance()
+        # The one leaves while the other is there.
+        assert shown.shape and not mounted.find_all(key="panel") and mounted.find(key="closed")
+        is_open.set(True)
+        mounted.advance()
+        assert mounted.find(key="panel") is shown and ran == ["panel"]
 
 
 # -- refused ------------------------------------------------------------------------------------
@@ -599,25 +567,24 @@ def test_a_list_that_is_refused_keeps_the_rows_it_still_lists_and_is_read_again_
             raise ValueError("no such row")
         return shown
 
-    session = listed(names, component)
-    session.frame(0.0)
-    told.clear()
-    names.set(wrong)
-    with pytest.raises((TypeError, ValueError), match=says) as raised:
-        session.frame(0.1)
-    if "bad" in wrong:
-        assert "row 'bad' of each(" in raised.value.__notes__[0]
-    # What was made for the list that was refused has ended, and the rows before it go on where it has their items.
-    made = [name for what, *name in told if what == "made"]
-    assert sorted(made) == sorted(name for what, *name in told if what == "ended")
-    told.clear()
-    session.frame(0.2)
-    assert told == [*((name, 0.2, 0.1) for name in kept), *(("ended", name) for name in "ab" if name not in kept)]
-    told.clear()
-    names.set(["b", "c"])
-    session.frame(0.3)
-    assert [what for what in told if what[0] in ("made", "ended")] == [
-        *(("made", name) for name in "bc" if name not in kept), *(("ended", name) for name in "a" if name in kept)]
+    with listed(names, component) as mounted:
+        told.clear()
+        names.set(wrong)
+        with pytest.raises((TypeError, ValueError), match=says) as raised:
+            mounted.advance()
+        if "bad" in wrong:
+            assert "row 'bad' of each(" in raised.value.__notes__[0]
+        # What was made for the list that was refused has ended, and the rows before it go on where it has their items.
+        made = [name for what, *name in told if what == "made"]
+        assert sorted(made) == sorted(name for what, *name in told if what == "ended")
+        told.clear()
+        mounted.advance()
+        assert told == [*((name, 0.2, 0.1) for name in kept), *(("ended", name) for name in "ab" if name not in kept)]
+        told.clear()
+        names.set(["b", "c"])
+        mounted.advance()
+        assert [what for what in told if what[0] in ("made", "ended")] == [
+            *(("made", name) for name in "bc" if name not in kept), *(("ended", name) for name in "a" if name in kept)]
 
 
 @pytest.mark.parametrize("after, says", [({"b": 2}, "the mistake in b"), ({"b": 2, "c": 2}, "the mistake in b"),
@@ -636,21 +603,20 @@ def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_co
         use_frame(lambda frame: look(name))
         return square
 
-    session = listed(computed(lambda: [*data(), *more()]), component)
-    session.frame(0.0)
-    asked.clear()
-    data.set(after)
-    more.set([] if after else ["c", "c"])
-    with pytest.raises(ValueError, match=says):
-        session.frame(0.1)
-    # Nothing more is raised, and the row that was there leaves as any does.
-    session.frame(0.2)
-    assert session.context.tree.find("a") is None and len(session.context.tree.root.children[0].children) == 1
-    assert "a" not in asked
-    data.set({"a": 5})
-    more.set([])
-    session.frame(0.3)
-    assert session.context.tree.find("a") and set(asked) == {"a"}
+    with listed(computed(lambda: [*data(), *more()]), component) as mounted:
+        asked.clear()
+        data.set(after)
+        more.set([] if after else ["c", "c"])
+        with pytest.raises(ValueError, match=says):
+            mounted.advance()
+        # Nothing more is raised, and the row that was there leaves as any does.
+        mounted.advance()
+        assert not mounted.find_all(key="a") and [thing.key for thing in mounted.leaving()] == ["a"]
+        assert "a" not in asked
+        data.set({"a": 5})
+        more.set([])
+        mounted.advance()
+        assert mounted.find(key="a") and set(asked) == {"a"}
 
 
 def test_what_a_component_raised_is_told_before_what_a_frame_function_then_raises():
@@ -668,12 +634,11 @@ def test_what_a_component_raised_is_told_before_what_a_frame_function_then_raise
     def page():
         return box(each(names, component), each(names, lambda name: component("good")))
 
-    session = paged(page)
-    session.frame(0.0)
-    names.set(["bad"])
-    with pytest.raises(ValueError, match="no such row") as raised:
-        session.frame(0.1)
-    assert "and KeyError: 'good'" in raised.value.__notes__
+    with mount(page, **SMALL) as mounted:
+        names.set(["bad"])
+        with pytest.raises(ValueError, match="no such row") as raised:
+            mounted.advance()
+        assert "and KeyError: 'good'" in raised.value.__notes__
 
 
 def test_a_component_that_raises_as_the_sketch_starts_has_it_not_start_and_ends_what_was_made():
@@ -687,8 +652,8 @@ def test_a_component_that_raises_as_the_sketch_starts_has_it_not_start_and_ends_
         on_cleanup(lambda: ended.append("page"))
         return box(each(["a", "bad"], component))
 
-    with pytest.raises(ZeroDivisionError):
-        paged(page).frame(0.0)
+    with pytest.raises(ZeroDivisionError), mount(page, **SMALL):
+        pass
     assert ended == ["bad", "a", "page"]
 
 
@@ -700,22 +665,24 @@ def test_rows_that_go_on_making_rows_are_an_error_with_a_name(late):
         names.set([*names(), number + 1])
         return box()
 
-    session = listed(names, endless)
-    if late:
-        session.frame(0.0)
+    says = r"rows go on making rows: after 100 rounds of one frame endless\(\)"
+    if not late:
+        with pytest.raises(RuntimeError, match=says), listed(names, endless):
+            pass
+        return
+    with listed(names, endless) as mounted:
         names.set([0])
-    with pytest.raises(RuntimeError, match=r"rows go on making rows: after 100 rounds of one frame endless\(\)"):
-        session.frame(0.1 if late else 0.0)
-    if late:
-        session.frame(0.2)
+        with pytest.raises(RuntimeError, match=says):
+            mounted.advance()
+        mounted.advance()
 
 
 def test_a_component_that_shows_itself_without_end_is_an_error_with_a_name():
     def nested(name):
         return box(each([name], nested))
 
-    with pytest.raises(RuntimeError, match=r"rows go on making rows.*nested\(\)"):
-        paged(lambda: box(each(["a"], nested))).frame(0.0)
+    with pytest.raises(RuntimeError, match=r"rows go on making rows.*nested\(\)"), listed(["a"], nested):
+        pass
 
 
 @pytest.mark.parametrize("make, says", [
@@ -724,13 +691,14 @@ def test_a_component_that_shows_itself_without_end_is_an_error_with_a_name():
     (lambda items: use_frame(lambda frame: each(items, text)) and box(), r"each.* is called inside a function under @use_frame"),
 ])
 def test_a_list_or_a_condition_made_where_no_body_runs_is_refused(make, says):
-    with pytest.raises(RuntimeError, match=says):
-        paged(lambda: box(make(signal(["a"])))).frame(0.0)
+    with pytest.raises(RuntimeError, match=says), mount(lambda: box(make(signal(["a"]))), **SMALL):
+        pass
 
 
 def test_a_live_value_is_no_component_in_a_body():
-    with pytest.raises(TypeError, match=r"whose body runs once.*lambda: text\(name\)"):
-        paged(lambda: box(when(signal(True), signal("a")))).frame(0.0)
+    with (pytest.raises(TypeError, match=r"whose body runs once.*lambda: text\(name\)"),
+          mount(lambda: box(when(signal(True), signal("a"))))):
+        pass
 
 
 def test_a_signal_read_in_the_body_of_a_row_is_warned_of_once_for_all_the_rows():
@@ -739,13 +707,10 @@ def test_a_signal_read_in_the_body_of_a_row_is_warned_of_once_for_all_the_rows()
     def named(name):
         return text(f"{name} {count()}")
 
-    with warnings.catch_warnings(record=True) as given:
-        warnings.simplefilter("always")
-        session = listed(names, named)
-        session.frame(0.0)
+    with pytest.warns(UserWarning), listed(names, named) as mounted:
         names.set(["a", "b", "c"])
-        session.frame(0.1)
-    one, = given
+        mounted.advance()
+    one, = mounted.warnings
     assert "in the body of named" in str(one.message) and one.lineno == named.__code__.co_firstlineno + 1
 
 
@@ -769,35 +734,35 @@ def test_a_list_after_any_history_shows_what_a_new_page_of_that_list_does_and_ha
     returned = 0
     for seed in range(20):
         pick, names, alive = random.Random(seed), signal([]), {}
-        session = shown(names, alive)
-        for number in range(25):
-            listing = list(names())
-            for _ in range(pick.randrange(3)):
-                chance = pick.random()
-                if chance < 0.5:
-                    name = pick.choice("abcdefgh")
-                    if name not in listing:
-                        listing.insert(pick.randrange(len(listing) + 1), name)
-                        returned += name in alive
-                elif listing and chance < 0.8:
-                    del listing[pick.randrange(len(listing))]
-                else:
-                    pick.shuffle(listing)
-            names.set(listing)
-            session.frame(number / 10)
-            page, = session.context.tree.root.children
-            assert {placed.key for placed in page.children} == set(alive)
-            assert [placed.key for placed in page.children if not placed.leaving] == listing
-        fresh = shown(signal(names()), {})
-        for number in range(25, 32):
-            kept, new = session.frame(number / 10), fresh.frame(number / 10)
-        assert pixels(kept) == pixels(new) and list(sorted(alive)) == sorted(names())
+        with shown(names, alive) as kept:
+            for _ in range(25):
+                listing = list(names())
+                for _ in range(pick.randrange(3)):
+                    chance = pick.random()
+                    if chance < 0.5:
+                        name = pick.choice("abcdefgh")
+                        if name not in listing:
+                            listing.insert(pick.randrange(len(listing) + 1), name)
+                            returned += name in alive
+                    elif listing and chance < 0.8:
+                        del listing[pick.randrange(len(listing))]
+                    else:
+                        pick.shuffle(listing)
+                names.set(listing)
+                kept.advance()
+                page, = kept.children()
+                assert [square.key for square in kept.children(page)] == listing
+                assert sorted(square.key for square in [*kept.children(page), *kept.leaving()]) == sorted(alive)
+            with shown(signal(names()), {}) as fresh:
+                fresh.advance(25 + 7)
+                kept.advance(7)
+                assert bytes(kept.image().rgba8()) == bytes(fresh.image().rgba8()) and sorted(alive) == sorted(names())
     assert returned > 20
 
 
 def test_a_list_that_stands_asks_for_no_picture_and_one_that_changed_does():
     names = signal(["a"])
-    session = listed(names, text)
-    assert session._next(0.0, None, True) and session._next(0.1, None, False) is None
-    names.set(["a", "b"])
-    assert session._next(0.2, None, False) and session._next(0.3, None, False) is None
+    with listed(names, text) as mounted:
+        assert mounted.advance() == 0
+        names.set(["a", "b"])
+        assert mounted.advance() == 1 and mounted.advance() == 0

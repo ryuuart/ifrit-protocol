@@ -1,4 +1,6 @@
 import gc
+import inspect
+import os
 import sys
 import textwrap
 import threading
@@ -7,12 +9,13 @@ import weakref
 
 import pytest
 
-from sigil import Image, Session, _native, elements, page, sketch, use_time
+from sigil import Image, Session, _native, elements, page, sketch, use_frame, use_time
 from sigil.compositor import shader
 from sigil.elements import box, canvas, image
 from sigil.live import Live
 from sigil.session import device
 from sigil.sketch import as_sketch
+from sigil.testing import mount
 from sigil.video import Video, VideoFrame, save
 from sigil.world import World, camera, material, plane, scene
 
@@ -433,6 +436,70 @@ def test_a_page_that_shows_a_video_is_painted_while_that_plays_and_once_for_what
     # It goes on from the frame it stood at, from the first that is painted after that is said.
     assert painted(6 / FPS)
     comes_to(11 / FPS, 8)
+
+
+@pytest.mark.parametrize("make", [
+    lambda watched: lambda: box(image(watched())),
+    lambda watched: lambda: scene(plane(2, 2, material=material(color_texture=watched(), unlit=True)), camera((0, 0, 1))),
+    lambda watched: sketch(type("Shows", (), {"setup": lambda self: setattr(self, "video", watched()),
+                                              "draw": lambda self: self.video})),
+], ids=["in a page", "worn in a scene", "in a class"])
+def test_in_a_test_every_frame_waits_for_the_frame_of_the_video_at_its_time_each_time(make, clip, needs_device):
+    videos = []
+
+    def watched():
+        video = Video(clip)
+        videos.append(Told(video))
+        return video
+
+    for _ in range(3):
+        # Two frames of the sketch to one of the video, and between two of those in time.
+        with mount(make(watched), size=(WIDTH, HEIGHT), fps=2 * FPS) as shown:
+            shown.advance(seconds=0.25 / FPS)
+            told = []
+            for _ in range(2 * FRAMES - 1):
+                told.append((number(shown.image().pixel(5, 5)), shown.advance()))
+        assert [index for index, _ in told] == [count // 2 for count in range(2 * FRAMES - 1)]
+        if not inspect.isclass(make(watched)):
+            # The second frame of each two shows what the first does, and is known to without a picture.
+            assert [pictures for _, pictures in told] == [count % 2 for count in range(2 * FRAMES - 1)]
+        assert videos[-1].asked and all(waits for _, waits in videos[-1].asked)
+
+
+def test_what_was_mounted_has_closed_its_video_as_the_block_ends(clip, needs_device):
+    def files():
+        """How many files this process has open."""
+        return len(os.listdir("/dev/fd"))
+
+    def page():
+        square = box(image(Video(clip)), width=20)
+        use_frame(lambda frame: setattr(square, "translate_x", frame.time))
+        return square
+
+    def closes(count):
+        """Whether no more than so many are open in a while: the system closes a video on a thread of its own."""
+        started = time.monotonic()
+        while files() > count and time.monotonic() - started < 5.0:
+            time.sleep(0.005)
+        return files() <= count
+
+    gc.collect()
+    # Nothing here has the collector come, and it does not by itself.
+    gc.disable()
+    try:
+        with mount(lambda: box(width=1)) as shown:
+            shown.advance()
+        before = files()
+        for _ in range(3):
+            with mount(page) as shown:
+                shown.advance(2)
+                assert files() > before
+            assert closes(before)
+        with pytest.raises(ZeroDivisionError), mount(page):
+            1 / 0
+        assert closes(before)
+    finally:
+        gc.enable()
 
 
 def test_a_video_nothing_holds_is_let_go(clip, needs_device):

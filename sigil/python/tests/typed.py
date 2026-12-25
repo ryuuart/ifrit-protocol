@@ -9,6 +9,7 @@ checker does not refuse it.
 
 from __future__ import annotations
 
+import re
 from collections import deque
 from collections.abc import Callable, Collection
 from math import sin
@@ -17,9 +18,10 @@ from typing import Any, Unpack, assert_type
 import sigil
 from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame, use_time
 from sigil.arrange import Rectangle
-from sigil.elements import Element, Shadow, box, canvas, rule, ruby, span, text
+from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
+from sigil.testing import Mounted, mount
 from sigil.text import TabStop
 from sigil.world import (
     Body, Group, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances, material,
@@ -354,3 +356,37 @@ shown = "loud" if louder else "quiet"  # pyright: ignore[reportGeneralTypeIssues
 silent = not louder  # pyright: ignore[reportGeneralTypeIssues]
 assert_type(loudness == louder, bool)
 assert_type({loudness: "left", louder: "right"}[loudness], str)
+
+
+# A test
+
+
+with mount(page, size=(320, 180)) as mounted:
+    assert_type(mounted, Mounted)
+    reading = mounted.find("0 seconds")
+    assert_type(reading, Element)
+    reading.opacity = 0.5
+    reading.widht = 3  # pyright: ignore[reportAttributeAccessIssue]
+    mounted.find(selector="cuboid").position.x += 1
+    assert_type(mounted.find_all("a", selector=".row"), list[Element])
+    assert_type(mounted.advance(seconds=0.5), int)
+    mount(page, title="one")  # pyright: ignore[reportCallIssue]
+
+
+@sketch
+class Slides:
+    def draw(self):
+        return box(text("one"))
+
+
+# What a class shows is measured, and is not assigned to.
+with mount(Slides) as slides:
+    slide = slides.find("one")
+    assert_type(slide, Placed)
+    assert_type(slide.bounds, tuple[float, float, float, float])
+    slide.translate_x = 30  # pyright: ignore[reportAttributeAccessIssue]
+    slide.shape  # pyright: ignore[reportAttributeAccessIssue]
+
+
+def two_words_of(mounted: Mounted) -> list[Element]:
+    return mounted.find_all(re.compile("two"))

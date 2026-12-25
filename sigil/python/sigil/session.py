@@ -40,7 +40,7 @@ from .context import Context
 from .draw import Graphics
 from .elements.element import Element
 from .keys import Keys
-from .painter import Deferred, Names, Painter, Staged, sources
+from .painter import Deferred, Names, Painter, Staged, sources, waits_to_know
 from .pointer import Pointer
 from .size import Size
 from .sketch import Sketch, as_sketch
@@ -341,6 +341,8 @@ class Session:
         self._live: float | None = None
         # Whether its frames are shown as they come, whatever they are drawn with, so that the next waits for nothing.
         self._running = False
+        # Whether they wait all the same, each to show exactly what is of its time, as the frames of a test do.
+        self._exact = False
         self._fewer_collections = fewer_collections
         # Lets the collector's threshold go, once, when called or when the session is no more.
         self._release: weakref.finalize | None = None
@@ -499,14 +501,22 @@ class Session:
         with self._at_work(), _files.Within(self.sketch.path):
             self._turn(time)
             composed = None
-            if owed or not self.sketch._is_function or self.instance.wants():
+            if owed or not self.sketch._is_function or self._wants():
                 composed = self._compose(self._live, pixel_ratio, self._waits())
             self._settle()
             return composed
 
+    def _wants(self) -> bool:
+        """Whether a function's picture of the present time may show anything the last one did not, waiting to know it where that would."""
+        before = waits_to_know.set(self._waits())
+        try:
+            return self.instance.wants()
+        finally:
+            waits_to_know.reset(before)
+
     def _waits(self) -> bool:
         """Whether the next frame waits for what is still on its way: none does of a sketch whose frames are shown as they come."""
-        return self._live is None and not self._running
+        return self._exact or self._live is None and not self._running
 
     def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None, waits: bool) -> ComposedFrame:
         self._turn(time)

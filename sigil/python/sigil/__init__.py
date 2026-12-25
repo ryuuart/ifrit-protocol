@@ -58,6 +58,8 @@ The pieces, each a module that stands on its own:
     What a sketch is, the one run of a function that is one, what that does in every frame, and either being run.
 ``sigil.live``, ``sigil.prompt``
     A sketch kept running while its file is edited, and a prompt inside it.
+``sigil.testing``
+    A sketch or a component mounted for a test: found, moved on in time and measured.
 ``sigil.plates``
     A sketch's still kept beside it, and checked against.
 ``sigil.sketchbook``

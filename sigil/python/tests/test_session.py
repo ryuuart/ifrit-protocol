@@ -632,7 +632,8 @@ def test_only_what_runs_a_sketch_imports_the_session_and_no_module_imports_itsel
         imports[name] = {found_name for found_name in found & modules.keys()
                          if found_name != name and not name.startswith(found_name + ".")}
 
-    runners = {"sigil", "sigil._saving", "sigil.cli", "sigil.live", "sigil.plates", "sigil.sketchbook", "sigil.prompt"}
+    runners = {"sigil", "sigil._saving", "sigil.cli", "sigil.live", "sigil.plates", "sigil.sketchbook", "sigil.prompt",
+               "sigil.testing"}
     importers = {name for name, found in imports.items() if "sigil.session" in found}
     assert {name for name in importers if not name.startswith("sigil.host.")} <= runners
 

@@ -372,6 +372,11 @@ class Stage:
         """What the scene was given to hold."""
         return self._root.given
 
+    def standing(self, group: Group | None = None) -> list[SceneThing]:
+        """What stands in the scene now, or in a group of it, in order: the things of the rows that show in place of these."""
+        holder = self._root if group is None else getattr(group._place, "holds", None)
+        return [] if holder is None else [*holder.things]
+
     def end(self) -> None:
         """Follows nothing more, and lets go of everything in it."""
         self._root.close()

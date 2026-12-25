@@ -14,8 +14,8 @@ The frames stay on the graphics device from the decoder to the frame they
 are shown in, so whatever shows a video needs a device.
 
 **A still shows exactly the frame of its time**, on every run, and waits
-until it has been decoded. **A frame shown live waits for nothing**: it
-shows the newest frame decoded by then. Which of the two it is, whoever
+until it has been decoded, as a frame of a sketch in a test does.
+**A frame shown live waits for nothing**: it shows the newest frame decoded by then. Which of the two it is, whoever
 draws the sketch's frames says and the sketch does not.
 
 On a Mac the system reads ``.mp4``, ``.mov`` and ``.m4v`` files. Every other
@@ -39,7 +39,7 @@ from . import _files, _native
 from ._bound import bind
 from ._checked import number
 from ._device import device
-from .painter import Deferred
+from .painter import Deferred, waits_to_know
 
 __all__ = ["Video", "VideoFrame", "save"]
 
@@ -229,7 +229,7 @@ class Video:
             # All that is looked at for one moment is shown together.
             self._looked, self._turn = clock, self._turn + 1
         at = self._playback.current_time(clock) if time is None else self._playback.within(time)
-        found, behind = self._native.frame(self._turn, at, False)
+        found, behind = self._native.frame(self._turn, at, waits_to_know.get())
         shown, stood_in = self._found[time]
         return found is not shown or stood_in and not behind
 
