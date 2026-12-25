@@ -1490,6 +1490,30 @@ def test_a_handler_that_raises_is_reported_once_while_the_sketch_is_shown_going_
     assert page.live.error is None
 
 
+def test_a_drag_goes_on_where_the_body_ran_again_while_the_button_was_held(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(40, 40), fps=10)
+        def page():
+            def move(event):
+                if event.pressed and not event.has_pointer_capture():
+                    event.set_pointer_capture()
+                note(event.x)
+
+            return box(box(width=20, height=20, background="#ff0000", on_pointer_move=move))
+        """)
+    page.live.session.pointer(5, 5, True)
+    page.step()
+    page.save(('"#ff0000"', '"#0000ff"'))
+    page.step()
+    page.log
+    for x, held in ((6, None), (30, None), (31, False), (32, None)):
+        page.live.session.pointer(x, 5, held)
+        page.step()
+        if x == 6:
+            page.save(("note(event.x)", "note(0 + event.x)"))
+    assert page.log == [6, 30, 31] and page.reports == []
+
+
 def click(page):
     for pressed in (True, False):
         page.live.session.pointer(5, 5, pressed)

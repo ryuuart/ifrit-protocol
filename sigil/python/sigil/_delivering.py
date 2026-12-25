@@ -198,7 +198,7 @@ class Delivery:
         for button in self._pressed.keys() - self._down:
             # Its release was among them.
             del self._pressed[button]
-        if not self._pressed:
+        if not self._down:
             self._kept = ()
 
     def leave(self) -> None:
@@ -423,7 +423,8 @@ class Delivery:
 
     def keep(self, path: tuple[Any, ...]) -> None:
         """Has the first of a path keep the pointer, which goes on until the button is let go or one of the path is gone."""
-        if not self._pressed:
+        # As it was at what is being handed on, since the button may be up by now.
+        if not self._last.buttons:
             raise RuntimeError(f"{path[0]!r} is to keep the pointer while no button is held, so nothing would have it let go: "
                                "call event.set_pointer_capture() in the handler of on_pointer_down, or while event.pressed")
         self._kept = path
