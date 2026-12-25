@@ -3756,7 +3756,8 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
         return self.world
 ```
 
-- shapes: `plane`, `cuboid`, `sphere`, `cylinder`, `torus`, `curved_plane` (a
+- shapes: `plane`, `cuboid` (its edges rounded where it is given a `radius=`,
+  which is what catches the light along them), `sphere`, `cylinder`, `torus`, `curved_plane` (a
   plane rolled about a vertical axis), `heightfield` (a plane pushed toward
   the viewer by a function), `lathe` (a profile turned about y,
   as `sigil.solids.lathe` turns it, which needs NumPy),

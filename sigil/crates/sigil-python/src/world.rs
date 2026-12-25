@@ -564,8 +564,8 @@ fn read_places(given: &Bound<'_, PyAny>) -> PyResult<Option<sigil_world::Instanc
     Ok(Some(instances.get().inner.clone()))
 }
 
-/// A mesh is its kind followed by that kind's measures; triangles are
-/// followed by the `Triangles` they are.
+/// A mesh is its kind followed by that kind's measures, a box's radius only
+/// where its edges are rounded; triangles are followed by the `Triangles` they are.
 fn read_mesh(from: &Bound<'_, PyTuple>) -> PyResult<Mesh> {
     let kind: String = from.get_item(0)?.extract()?;
     let measure = |index: usize| -> PyResult<f32> { from.get_item(index)?.extract() };
@@ -576,6 +576,7 @@ fn read_mesh(from: &Bound<'_, PyTuple>) -> PyResult<Mesh> {
         },
         "box" => Mesh::Box {
             size: [measure(1)?, measure(2)?, measure(3)?],
+            radius: if from.len() > 4 { measure(4)? } else { 0.0 },
         },
         "sphere" => Mesh::Sphere { radius: measure(1)? },
         "cylinder" => Mesh::Cylinder {

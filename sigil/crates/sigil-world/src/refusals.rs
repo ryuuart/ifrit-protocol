@@ -51,8 +51,13 @@ fn check_points<const COUNT: usize>(points: [(&str, [f32; 3]); COUNT], whose: im
 }
 
 /// Refuses the mesh of a thing, which `whose` names, whose lists do not
-/// describe whole triangles.
+/// describe whole triangles, or whose edges are rounded by no radius.
 pub(crate) fn check_mesh(mesh: &scene::Mesh, whose: impl Display) -> Result<()> {
+    if let scene::Mesh::Box { radius, .. } = mesh
+        && !(0.0..f32::INFINITY).contains(radius)
+    {
+        return Err(Error::Value(format!("{whose} is a box with a radius of {radius}: it is 0 or more, 0 for sharp edges")));
+    }
     let scene::Mesh::Triangles {
         positions,
         normals,

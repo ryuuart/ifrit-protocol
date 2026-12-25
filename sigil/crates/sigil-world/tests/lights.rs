@@ -200,9 +200,9 @@ fn stood(unit: f32, light: &Light) -> Scene {
             sun => sun,
         }],
         objects: vec![
-            at("ground", Mesh::Box { size: long([6.0, 0.4, 6.0]) }, 0.9, [0.0, -0.2, 0.0]),
+            at("ground", Mesh::Box { size: long([6.0, 0.4, 6.0]), radius: 0.0 }, 0.9, [0.0, -0.2, 0.0]),
             at("ball", Mesh::Sphere { radius: 0.6 * unit }, 0.7, [-0.8, 0.6, 0.3]),
-            at("block", Mesh::Box { size: long([0.7, 1.2, 0.7]) }, 0.7, [0.9, 0.6, -0.4]),
+            at("block", Mesh::Box { size: long([0.7, 1.2, 0.7]), radius: 0.0 }, 0.7, [0.9, 0.6, -0.4]),
         ],
         tonemap: Tonemap::None,
         ..Scene::default()

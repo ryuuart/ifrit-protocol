@@ -225,7 +225,7 @@ fn some_mesh(chance: &mut Rng) -> Mesh {
     match chance.u8(0..4) {
         0 => Mesh::Sphere { radius: 0.5 },
         1 => Mesh::Sphere { radius: 0.3 + 0.5 * chance.f32() },
-        2 => Mesh::Box { size: [0.8, 0.6, 1.0] },
+        2 => Mesh::Box { size: [0.8, 0.6, 1.0], radius: 0.0 },
         _ => Mesh::Torus { minor: 0.2, major: 0.6 },
     }
 }
@@ -703,7 +703,7 @@ fn turns_are_made_about_x_then_y_then_z() {
     let mut world = opened.world(SIZE, SIZE).unwrap();
     let mut shown = |rotation: Rotation| {
         let mut scene = stage(false);
-        let body = Look { mesh: Mesh::Box { size: [1.0, 2.0, 3.0] }, ..ball(1.0, Color::WHITE) };
+        let body = Look { mesh: Mesh::Box { size: [1.0, 2.0, 3.0], radius: 0.0 }, ..ball(1.0, Color::WHITE) };
         let node = mount(&mut scene, None, vec![thing(body)])[0];
         let _ = scene.place(&[(node, Placing { rotation, ..Placing::default() })]).unwrap();
         world.render_kept(&mut scene).unwrap()
@@ -787,7 +787,7 @@ fn a_light_in_a_group_shines_from_where_the_group_takes_it_and_toward_a_target_i
         },
     ];
     let shining = |light: Light| {
-        let body = Look { mesh: Mesh::Box { size: [1.0, 1.0, 1.0] }, ..ball(1.0, color) };
+        let body = Look { mesh: Mesh::Box { size: [1.0, 1.0, 1.0], radius: 0.0 }, ..ball(1.0, color) };
         let polished = Look { material: Material { roughness: 0.1, metallic: 1.0, ..Material::default() }, ..ball(0.8, color) };
         vec![Said::Camera(EYE), Said::Group(vec![Said::Light(light)]), thing(body), Said::Group(vec![thing(polished)])]
     };
@@ -832,7 +832,7 @@ fn a_group_that_moves_takes_its_lights_and_camera_with_it_frame_by_frame() {
     let mut scene = KeptScene::new();
     scene.set_setting(setting()).unwrap();
     let rig = || Said::Group(vec![Said::Group(vec![Said::Light(sun([-1.0, -2.0, -1.5]))]), Said::Camera(EYE)]);
-    let body = || thing(Look { mesh: Mesh::Box { size: [1.0, 2.0, 1.0] }, ..ball(1.0, Color::WHITE) });
+    let body = || thing(Look { mesh: Mesh::Box { size: [1.0, 2.0, 1.0], radius: 0.0 }, ..ball(1.0, Color::WHITE) });
     let nodes = mount(&mut scene, None, vec![rig(), body()]);
     let mut before = world.render_kept(&mut scene).unwrap();
     for step in 1..4 {

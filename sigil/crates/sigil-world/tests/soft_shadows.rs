@@ -44,7 +44,7 @@ fn leaning_board() -> Object {
     Object {
         translation: [-2.0, 0.0, (low + high) / 2.0],
         rotation: [half.sin(), 0.0, 0.0, half.cos()],
-        ..object("board", Mesh::Box { size: [4.0, 2.0_f32.hypot(high - low), 0.01] }, matte())
+        ..object("board", Mesh::Box { size: [4.0, 2.0_f32.hypot(high - low), 0.01], radius: 0.0 }, matte())
     }
 }
 
@@ -129,7 +129,7 @@ fn a_light_with_no_size_casts_a_sharp_shadow_that_asks_for_no_samples() {
 fn covered(look: Material, light: Light, side: f32) -> Scene {
     let board = Object {
         translation: [0.0, 0.0, 4.0],
-        ..object("board", Mesh::Box { size: [30.0, 30.0, 0.01] }, matte())
+        ..object("board", Mesh::Box { size: [30.0, 30.0, 0.01], radius: 0.0 }, matte())
     };
     let mut scene = sheet(look, vec![board], vec![light]);
     if side < 0.0 {
@@ -186,7 +186,7 @@ fn what_is_within_a_ball_of_light_casts_no_shadow() {
     let mut lit = |under: f32, across: f32| {
         let shade = Object {
             translation: [0.0, 0.0, HIGH - under],
-            ..object("shade", Mesh::Box { size: [across, across, 0.05] }, matte())
+            ..object("shade", Mesh::Box { size: [across, across, 0.05], radius: 0.0 }, matte())
         };
         let [_, (_, lamp), ..] = sized(0.5, casting());
         let mut scene = sheet(matte(), vec![shade], vec![lamp]);

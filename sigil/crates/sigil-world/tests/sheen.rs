@@ -287,7 +287,7 @@ fn a_sheen_does_not_shine_with_light_that_is_blocked() {
         scene.objects.push(Object {
             translation: [3.0, 0.0, 3.0],
             rotation: [0.0, (PI / 8.0).sin(), 0.0, (PI / 8.0).cos()],
-            ..object("board", Mesh::Box { size: [2.6, 2.6, 0.1] }, cloth(0.0, None))
+            ..object("board", Mesh::Box { size: [2.6, 2.6, 0.1], radius: 0.0 }, cloth(0.0, None))
         });
         let mut most = |shadows| {
             scene.lights = vec![light(shadows)];

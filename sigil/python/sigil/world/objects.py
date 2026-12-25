@@ -416,11 +416,20 @@ def plane(width: Amount, height: Amount, *, position: Triple = (0.0, 0.0, 0.0), 
 
 
 @_shaped
-def cuboid(width: Amount, height: Amount, depth: Amount, *, position: Triple = (0.0, 0.0, 0.0),
-           rotation: Triple | None = None, scale: Amount | Triple = 1.0, key: str | None = None,
-           material: Worn = None) -> Object:
-    """A box in space: a solid of six flat faces that meet at right angles."""
-    return _object(Mesh("box", (float(width), float(height), float(depth))),
+def cuboid(width: Amount, height: Amount, depth: Amount, *, radius: Amount = 0.0,
+           position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None, scale: Amount | Triple = 1.0,
+           key: str | None = None, material: Worn = None) -> Object:
+    """A box in space: a solid of six faces at right angles, whose edges and corners are rounded to ``radius``.
+
+    They are sharp unless a radius is given. One is no more than half of the
+    least side, however much is asked for, by which a cube is a ball. The box
+    is as large with it as without, and a texture lies on each face as on a
+    sharp one's, from edge to edge.
+    """
+    if not 0 <= radius < math.inf:
+        raise ValueError(f"the radius of a cuboid's edges is 0 or more, 0 for sharp ones, not {radius!r}")
+    rounded = (float(radius),) if radius else ()
+    return _object(Mesh("box", (float(width), float(height), float(depth), *rounded)),
                    position=position, rotation=rotation, scale=scale, key=key, material=material)
 
 

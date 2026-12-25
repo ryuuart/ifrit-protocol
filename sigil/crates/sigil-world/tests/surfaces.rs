@@ -296,7 +296,7 @@ fn light_from_behind_comes_through_a_leaf_and_a_body_in_its_way_blocks_it() {
     };
     let blocking = || Object {
         translation: [0.5, 0.0, -1.0],
-        ..object("block", Mesh::Box { size: [0.4, 0.4, 0.1] }, Material::default())
+        ..object("block", Mesh::Box { size: [0.4, 0.4, 0.1], radius: 0.0 }, Material::default())
     };
     let mut shown = |diffuse, shadows| {
         let frame = world.render(&under(behind(shadows), vec![leaf(diffuse), blocking()])).unwrap();

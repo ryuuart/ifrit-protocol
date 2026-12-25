@@ -11,6 +11,10 @@ use bevy::prelude::*;
 
 use crate::scene;
 
+mod rounded;
+
+use rounded::rounded;
+
 /// What tells one mesh of the renderer from another: the shape, and what
 /// the material on it needs to know of the way its texture runs.
 ///
@@ -32,20 +36,20 @@ impl Shape {
         }
     }
 
-    fn key(&self) -> (u8, [u32; 3], [usize; 4]) {
+    fn key(&self) -> (u8, [u32; 4], [usize; 4]) {
         fn list<T>(list: &Arc<[T]>) -> usize {
             Arc::as_ptr(list).cast::<T>().addr()
         }
         let none = [0; 4];
-        let measured = |kind, measures: [f32; 3]| (kind, measures.map(f32::to_bits), none);
+        let measured = |kind, measures: [f32; 4]| (kind, measures.map(f32::to_bits), none);
         match &self.mesh {
-            scene::Mesh::Rectangle { width, height } => measured(0, [*width, *height, 0.0]),
-            scene::Mesh::Box { size } => measured(1, *size),
-            scene::Mesh::Sphere { radius } => measured(2, [*radius, 0.0, 0.0]),
-            scene::Mesh::Cylinder { radius, height } => measured(3, [*radius, *height, 0.0]),
-            scene::Mesh::Torus { minor, major } => measured(4, [*minor, *major, 0.0]),
+            scene::Mesh::Rectangle { width, height } => measured(0, [*width, *height, 0.0, 0.0]),
+            scene::Mesh::Box { size: [width, height, depth], radius } => measured(1, [*width, *height, *depth, *radius]),
+            scene::Mesh::Sphere { radius } => measured(2, [*radius, 0.0, 0.0, 0.0]),
+            scene::Mesh::Cylinder { radius, height } => measured(3, [*radius, *height, 0.0, 0.0]),
+            scene::Mesh::Torus { minor, major } => measured(4, [*minor, *major, 0.0, 0.0]),
             scene::Mesh::Triangles { positions, normals, uvs, indices } => {
-                (5, [0; 3], [list(positions), list(normals), list(uvs), list(indices)])
+                (5, [0; 4], [list(positions), list(normals), list(uvs), list(indices)])
             }
         }
     }
@@ -159,11 +163,19 @@ impl Meshes {
     }
 }
 
+/// What the edges of a box can be rounded to of what is asked for.
+fn rounding(size: [f32; 3], radius: f32) -> f32 {
+    radius.min(Vec3::from(size).min_element() / 2.0).max(0.0)
+}
+
 /// How far a shape reaches from its own origin.
 fn radius(mesh: &scene::Mesh) -> f32 {
     match mesh {
         scene::Mesh::Rectangle { width, height } => width.hypot(*height) / 2.0,
-        scene::Mesh::Box { size } => Vec3::from(*size).length() / 2.0,
+        scene::Mesh::Box { size, radius } => {
+            let radius = rounding(*size, *radius);
+            (Vec3::from(*size) / 2.0 - radius).length() + radius
+        }
         scene::Mesh::Sphere { radius } => *radius,
         scene::Mesh::Cylinder { radius, height } => radius.hypot(height / 2.0),
         scene::Mesh::Torus { minor, major } => minor + major,
@@ -210,7 +222,10 @@ fn lay_down(mesh: &mut Mesh) {
 fn unoriented(mesh: &scene::Mesh) -> Mesh {
     match mesh {
         scene::Mesh::Rectangle { width, height } => Rectangle::new(*width, *height).into(),
-        scene::Mesh::Box { size } => Cuboid::new(size[0], size[1], size[2]).into(),
+        scene::Mesh::Box { size, radius } => match rounding(*size, *radius) {
+            0.0 => Cuboid::from_size(Vec3::from(*size)).into(),
+            radius => rounded(Vec3::from(*size), radius),
+        },
         scene::Mesh::Sphere { radius } => Sphere::new(*radius).mesh().uv(64, 32),
         scene::Mesh::Cylinder { radius, height } => Cylinder::new(*radius, *height).mesh().resolution(64).build(),
         scene::Mesh::Torus { minor, major } => Torus::new(*major - *minor, *major + *minor).into(),

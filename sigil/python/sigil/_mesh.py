@@ -86,7 +86,10 @@ class Mesh:
             positions, _, _, indices = self.measures
             packed = struct.pack(f"<{len(positions) * 3}f", *(part for point in positions for part in point))
             return f"mesh of {len(positions)} points in {len(indices) // 3} triangles {zlib.crc32(packed):08x}"
-        return f"{self.kind} {' by '.join(f'{measure:g}' for measure in self.measures)}"
+        measures = [f"{measure:g}" for measure in self.measures]
+        if self.kind == "box" and len(measures) > 3:
+            return f"box {' by '.join(measures[:3])} rounded {measures[3]}"
+        return f"{self.kind} {' by '.join(measures)}"
 
 
 def _facing(positions: Sequence[Vector], indices: Sequence[int]) -> list[Vector]:

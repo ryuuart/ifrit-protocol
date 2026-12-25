@@ -19,9 +19,9 @@ inner cone and falls to nothing at its outer one, each half as wide as its
 cone. The scene's `exposure` is how many times brighter its light is seen,
 before a bloom and before its `Tonemap` brings what is brighter than white
 into range; a background that is a colour and unlit surfaces keep their
-colours, but under a bloom. An object is a `Mesh` (a rectangle, box, sphere,
-cylinder, torus, or `Triangles` given point by point), a `Material` and a
-placement. An object with `Instances` is its one body at each of many
+colours, but under a bloom. An object is a `Mesh` (a rectangle, a box with
+sharp edges or with its edges rounded to a `radius`, a sphere, a cylinder, a
+torus, or `Triangles` given point by point), a `Material` and a placement. An object with `Instances` is its one body at each of many
 `Place`s inside its own placement, each in a colour of its own where it is
 given colours: the bodies share a mesh, and those of one colour a material,
 so the renderer draws them together. A mesh of triangles holds its lists
@@ -204,6 +204,7 @@ Among what is refused are:
   or without an end
 - an `ior` under 1, a `thickness` under 0, an `attenuation_distance` of 0 or less
   (it may be infinite)
+- a box whose `radius` is under 0 or without an end
 - a light's `radius` under 0, an `angular_size` that is not from 0 to less
   than half a turn, and a rectangle with no width or height
 - shadows of no `samples` or more than 256, and a `normal_bias` under 0

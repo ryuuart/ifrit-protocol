@@ -224,6 +224,33 @@ def test_a_maker_that_shows_itself_is_refused(needs_device, needs_page_engine):
         Session(Loop).frame(0.0)
 
 
+def test_a_cuboid_with_a_radius_is_rounded_and_without_one_is_sharp(needs_device):
+    assert cuboid(1, 2, 3).mesh._lower() == cuboid(1, 2, 3, radius=0).mesh._lower() == ("box", 1.0, 2.0, 3.0)
+    assert cuboid(1, 2, 3, radius=0.25).mesh.describe() == "box 1 by 2 by 3 rounded 0.25"
+    for refused in (-0.1, math.inf, math.nan):
+        with pytest.raises(ValueError, match="radius of a cuboid's edges is 0 or more"):
+            cuboid(1, 1, 1, radius=refused)
+    shown = World(64, 64)
+
+    def drawn(body):
+        shown.render(scene(body, directional_light((0, 0, -1), intensity=0.4 * WHITE), camera(orthographic=2.0),
+                           background="black", ambient_intensity=0, tonemap="none", samples=1))
+        return shown.image()
+
+    stone = material(roughness=1.0)
+    sharp, round_, ball = (drawn(cuboid(1.5, 1.5, 1.5, radius=radius, material=stone)) for radius in (0, 0.3, 9))
+    corner, edge, middle = (9, 9), (9, 32), (32, 32)
+    assert light(sharp, *corner) == light(sharp, *edge) == light(sharp, *middle) == pytest.approx(0.4, abs=0.02)
+    assert light(round_, *corner) == 0 and light(round_, *middle) == light(sharp, *middle)
+    assert 0 < light(round_, *edge) < 0.75 * light(round_, *middle)
+    # As far as the flat runs it is lit alike, and from there on less and less.
+    along = [light(round_, x, 32) for x in range(32, 56)]
+    assert all(near >= far - 0.004 for near, far in zip(along, along[1:]))
+    assert max(near - far for near, far in zip(along[:-2], along[1:-1])) < 0.1
+    whole = drawn(sphere(0.75, material=stone))
+    assert sum(abs(light(ball, x, 32) - light(whole, x, 32)) for x in range(64)) / 64 < 0.01
+
+
 def test_a_mesh_given_point_by_point_is_read_once_however_many_frames_show_it(needs_device, monkeypatch):
     from sigil import _native
 

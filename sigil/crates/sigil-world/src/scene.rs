@@ -219,7 +219,10 @@ pub enum Mesh {
     /// A flat sheet in the x-y plane facing +z, textured edge to edge with
     /// the texture's top at +y.
     Rectangle { width: f32, height: f32 },
-    Box { size: [f32; 3] },
+    /// A solid of six faces. Its edges and corners are rounded to `radius`,
+    /// which is no more than half of its least side however much is asked for,
+    /// and are sharp where that is 0.
+    Box { size: [f32; 3], radius: f32 },
     Sphere { radius: f32 },
     /// Standing along y.
     Cylinder { radius: f32, height: f32 },
@@ -250,7 +253,7 @@ impl PartialEq for Mesh {
         }
         match (self, other) {
             (Self::Rectangle { width, height }, Self::Rectangle { width: w, height: h }) => (width, height) == (w, h),
-            (Self::Box { size }, Self::Box { size: other }) => size == other,
+            (Self::Box { size, radius }, Self::Box { size: s, radius: r }) => (size, radius) == (s, r),
             (Self::Sphere { radius }, Self::Sphere { radius: other }) => radius == other,
             (Self::Cylinder { radius, height }, Self::Cylinder { radius: r, height: h }) => (radius, height) == (r, h),
             (Self::Torus { minor, major }, Self::Torus { minor: n, major: m }) => (minor, major) == (n, m),

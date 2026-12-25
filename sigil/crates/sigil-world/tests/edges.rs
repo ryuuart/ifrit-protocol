@@ -98,7 +98,7 @@ fn a_world_told_to_look_in_more_or_fewer_places_draws_what_a_new_one_does() {
             object("wall", Mesh::Rectangle { width: 4.0, height: 4.0 }, Material { roughness: 1.0, ..Material::default() }),
             Object {
                 translation: [-0.6, 0.0, 1.0],
-                ..object("board", Mesh::Box { size: [1.0, 1.0, 0.02] }, Material::default())
+                ..object("board", Mesh::Box { size: [1.0, 1.0, 0.02], radius: 0.0 }, Material::default())
             },
         ],
         ..flat()
