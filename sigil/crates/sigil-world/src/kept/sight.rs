@@ -62,7 +62,8 @@ impl KeptScene {
 
     /// The ray through a point of a frame of a size: all that may be seen
     /// there. With a perspective it starts at the camera, and with none on the
-    /// plane the camera is on.
+    /// plane the camera is on, or on that of its `near` where that is behind
+    /// it.
     pub fn ray(&self, at: [f32; 2], size: [f32; 2]) -> Result<Ray> {
         Ok(View::new(&self.seen_from()?, size)?.ray(at)?.0)
     }

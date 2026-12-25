@@ -122,11 +122,13 @@ impl View {
             return Err(Error::Value(format!("no ray goes through {across}, {down} of a frame: both are numbers")));
         };
         let (origin, seen) = match self.far {
-            // The renderer's ray begins at what is nearest.
+            // The renderer's ray begins at what is nearest, which it finds the
+            // less exactly the further off what is furthest is. It is right
+            // across the frame, and how far along it is to begin is known.
             Some(far) => {
-                let nearest_along = self.near.max(0.0);
-                let behind = (-self.near).max(0.0);
-                (nearest - direction * nearest_along, [nearest_along, far + behind])
+                let begins = self.near.min(0.0);
+                let along = direction.dot(nearest - self.stands.translation());
+                (nearest + direction * (begins - along), [self.near - begins, far - begins])
             }
             None => {
                 let ahead = direction.dot(*self.stands.forward());

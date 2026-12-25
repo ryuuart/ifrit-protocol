@@ -107,6 +107,22 @@ fn a_ray_through_where_a_point_is_seen_goes_through_the_point() {
 }
 
 #[test]
+fn a_ray_with_no_perspective_starts_on_the_plane_of_the_camera_however_far_off_is_still_seen() {
+    for (near, starts) in [(0.1, 5.0), (0.0, 5.0), (-2.0, 7.0)] {
+        for far in [10.0, 1.0e3, 1.0e5, 1.0e6, 1.0e7] {
+            let mut scene = KeptScene::new();
+            let _ = mount(&mut scene, None, vec![painted(Mesh::Sphere { radius: 1.0 }, Color::WHITE, false, None)]);
+            let camera = Camera { position: [0.0, 0.0, 5.0], target: [0.0; 3], orthographic: Some(4.0), near, far, ..Camera::default() };
+            let _ = mount(&mut scene, None, vec![Said::Camera(camera)]);
+            let Ray { origin, direction } = scene.ray([48.0, 16.0], [64.0, 64.0]).unwrap();
+            assert_eq!((origin, direction), ([1.0, 1.0, starts], [0.0, 0.0, -1.0]), "near {near}, far {far}");
+            let met = scene.raycast_from([32.0, 32.0], [64.0, 64.0]).unwrap();
+            assert!((met[0].distance - (starts - 1.0)).abs() < 1.0e-5, "{} away, near {near}, far {far}", met[0].distance);
+        }
+    }
+}
+
+#[test]
 fn a_point_is_seen_by_how_high_and_wide_the_frame_is_and_is_in_front_or_not() {
     let mut scene = KeptScene::new();
     // A quarter turn takes in as far up as it is away, and no camera is as one that says nothing, five units off.
