@@ -696,7 +696,7 @@ and may follow a signal. What is asked is no event: `elements_from_point` and
 | before each of those | what the one before it wrote is there: a dialog it opened is what a second click meets, and a thing it took away hears no more |
 | before a press | the coming and the leaving that brought the pointer there |
 | after a picture, at the start of the next frame | the coming and the leaving of what moved under a pointer that rests |
-| a frame in which nothing happened | no handler, and nothing is asked |
+| a frame in which nothing happened | no handler; what is under the pointer is asked where the last picture was a new one and something hears of a coming or a `:hover` is stated, and otherwise nothing |
 
 What a handler writes is in the picture of that frame. It changes what is there
 and makes nothing, as what runs in every frame does; what comes and goes is shown by a
@@ -6627,6 +6627,18 @@ with what is published on the machine now.
   class whose `draw` returns `box(stylesheet=[rule(".a:hover", opacity=0)])` is refused
   with the advice to write the sketch as a function. Until then ask
   `self.context.tree.hit_test` in `update` and give the element a class.
+- What is under the pointer is looked for among all the elements of the page, one
+  after another, at each event and, once a sketch has an `on_pointer_enter`, an
+  `on_pointer_leave` or a `:hover`, again after every picture while the pointer
+  rests, though nothing moved near it. Each element there is costs time in that, and
+  with thousands of them a frame may not have it. It was meant to be a walk in Rust that
+  passes over what the pointer is nowhere near, and to be left out after a
+  picture in which nothing was placed anew. A test should assert that of ten thousand
+  boxes in a page where one other box moves, only those near a resting pointer are
+  asked. Until then draw what is many in one `canvas`, or put
+  it in a box with `overflow="hidden"`, whose content is asked only while the pointer
+  is over that; `pointer_events="none"` spares nothing here. The bodies of a scene are
+  walked in Rust.
 - `pointer_events` that a signal changes under a pointer that rests is not seen until
   the next picture or the next event, since nothing that is painted changed. The thing
   was meant to be left, or come over, in the next frame. A test should assert that

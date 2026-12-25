@@ -243,7 +243,7 @@ class Delivery:
     def _looks_again(self) -> bool:
         """Whether something else may be under the pointer than was last found there, and anything is to be told of it."""
         return (self._seen and not self._kept and bool(self._last.inside or self._over)
-                and (handlers.heard(*_COMING) or selector.named("hover")))
+                and (handlers.heard(self._owner.work, *_COMING) or selector.named("hover")))
 
     def _hand(self, report: _Report) -> None:
         self._bring_up()
@@ -254,7 +254,7 @@ class Delivery:
         self._last = report
         if self._kept:
             self._hand_to_keeper(word, report)
-        elif (handlers.heard(*((word, *_COMING) if word == "on_pointer_move" else _OF_POINTER))
+        elif (handlers.heard(self._owner.work, *((word, *_COMING) if word == "on_pointer_move" else _OF_POINTER))
               or word != "on_wheel" and selector.named("hover", "active")):
             # For the sake of nobody nothing is asked.
             hits = self._met(report)
@@ -305,7 +305,7 @@ class Delivery:
                 self._send("on_double_click", twice, report)
 
     def _press_key(self, word: str, report: _Report) -> None:
-        if not handlers.heard(word):
+        if not handlers.heard(self._owner.work, word):
             return
         for thing in [thing for thing in self._every() if (thing._hears or {}).get(word) is not None]:
             self._call(word, thing, KeyEvent(type=report.word, current_target=thing, key=report.key, **_modifiers(report)))

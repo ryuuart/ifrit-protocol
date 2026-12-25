@@ -173,10 +173,11 @@ class Work:
     ``begin`` is called with each row as it is made, once its body has
     run, or is ``None``. ``stand`` has each element that a signal written
     since brought or took be mounted or let go, for one to be asked where it
-    is, or is ``None`` where nothing is mounted for the sketch.
+    is, or is ``None`` where nothing is mounted for the sketch. ``heard`` are
+    the words a handler was ever given by to a thing of the sketch.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand")
+    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "heard")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -187,6 +188,7 @@ class Work:
         self.shows: dict[Any, None] = {}
         self.begin: Callable[[Any], object] | None = None
         self.stand: Callable[[], object] | None = None
+        self.heard: set[str] = set()
 
 
 class Owner:

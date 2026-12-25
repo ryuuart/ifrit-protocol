@@ -7,7 +7,7 @@ from conftest import SKETCHES
 
 import sigil
 from sigil import sketch, use_frame
-from sigil.elements import box, measuring, rule, text
+from sigil.elements import box, measuring, rule, selector, text
 from sigil.events import KeyEvent, PointerEvent, WheelEvent
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
@@ -223,6 +223,32 @@ def test_a_frame_with_no_event_asks_nothing_of_the_measuring(heard, monkeypatch)
         page.advance(2)
         asked.clear()
         assert page.advance(5) == 0 and asked == []
+
+
+def test_a_sketch_that_hears_of_no_coming_asks_for_none_whatever_another_did(heard, monkeypatch):
+    asked = []
+    from_point = measuring.from_point
+    with showing(lambda: place(0, 0, 50, 50, **heard.by("a", *COMES))) as page:
+        page.advance()
+    # A rule for a state that any stylesheet named is asked for, wherever that was.
+    monkeypatch.setattr(selector, "_named", set())
+    monkeypatch.setattr(measuring, "from_point", lambda *given: asked.append(given) or from_point(*given))
+
+    def turning():
+        thing = place(0, 0, 50, 50, **heard.by("b", "on_click"))
+
+        @use_frame
+        def turn(frame):
+            thing.rotate = frame.time
+
+        return thing
+
+    with showing(turning) as page:
+        page.pointer(20, 20)
+        assert page.advance(5) == 5 and asked == []
+        page.click(20, 20)
+        page.advance()
+        assert heard == ["b click"]
 
 
 # -- the way of an event --------------------------------------------------------------

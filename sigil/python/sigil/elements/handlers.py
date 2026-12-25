@@ -78,8 +78,8 @@ HANDLER = owners.Place("inside a handler, such as the function given to on_click
                        "while a condition holds is given by when(condition, component), and what is there for every "
                        "item of a list by each(items, component)")
 
-# The words a handler was ever given by. What is asked only for the sake of one is not asked while nobody has given it. It
-# only grows, and a word in it that nothing listens by any more costs a question and changes no answer.
+# The words a handler was given by where no sketch was running, as a test gives one, which may be to a thing of any. Those
+# of a running sketch are kept with it.
 _heard: set[str] = set()
 
 # Each word without its strokes, and what others call the same.
@@ -123,7 +123,7 @@ def checked(name: str, function: Any, of: object) -> Any:
         named = getattr(function, "__name__", "it").replace("<lambda>", "it")
         raise TypeError(f"'{name}' of {of!r} calls its function with the event, or with nothing where that takes nothing, and "
                         f"{function!r} asks for more: give what is missing, as in {name}=lambda event: {named}(event, row)")
-    _heard.add(name)
+    (_heard if owners._owner is None else owners._owner.work.heard).add(name)
     return function
 
 
@@ -151,9 +151,14 @@ def noted(*functions: Any) -> None:
     owners.give(*(function for function in functions if function.__class__ in (FunctionType, MethodType, partial)))
 
 
-def heard(*names: str) -> bool:
-    """Whether a handler was ever given by any of some words."""
-    return not _heard.isdisjoint(names)
+def heard(work: owners.Work, *names: str) -> bool:
+    """Whether a handler may have been given by any of some words to a thing of the sketch that ``work`` is of.
+
+    What is asked only for the sake of one is not asked while nobody has
+    given it. A word that nothing listens by any more is still answered: it
+    costs a question and changes nothing.
+    """
+    return not (work.heard.isdisjoint(names) and _heard.isdisjoint(names))
 
 
 def call(function: Any, event: object) -> None:
