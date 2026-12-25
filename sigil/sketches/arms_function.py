@@ -6,10 +6,10 @@ holds it. Where the sphere is follows from the groups it stands in, and nothing
 in the sketch puts it there.
 
 The turns follow the time, so the page can work out by itself where the sphere
-is at any second of a round: those are the dots. All else on the page reads the
-same turns. The frames say who holds whom, the dials have their zero where the
-holder points, and the last column is what the three turns come to. Black is an
-arm's own, red is the scene's.
+is at any second of a round, and draws its way on the floor straight under it.
+All else on the page reads the same turns. The frames say who holds whom, the
+dials have their zero where the holder points, and the last column is what the
+three turns come to. Black is an arm's own, red is the scene's.
 
 EDIT THESE FIRST
   ARMS — how long each arm is, and how many turns it makes in a round, below 0 the other way.
@@ -19,42 +19,49 @@ EDIT THESE FIRST
 
 from cmath import rect
 from inspect import getsource
-from math import cos, pi, sin, tau
+from math import cos, floor, pi, sin, tau
 
-from sigil import Graphics, curves, shapes, sketch, use_time
+from sigil import Graphics, Path, curves, shapes, sketch, use_time
 from sigil.elements import Element, box, canvas, row, rule, span, text
 from sigil.signals import computed
 from sigil.world import camera, cuboid, cylinder, directional_light, group, instances, material, plane, scene, sphere
 
-ARMS = [(2.0, 1), (1.25, 4), (0.75, -8)]
+ARMS = [(1.9, 1), (1.15, 4), (0.95, -8)]
 ROUND = 32
-INK, PAPER, RED, FAINT, HAIR = "#111111", "#f4f2ed", "#e4002b", "#6b6862", "#cbc7be"
-POST, RISE, BALL = 0.3, 0.2, 0.36
-WIDE, HIGH, SIDE = 904, 540, 436
+POST, RISE, BALL = 0.3, 0.2, 0.28
+INK, PAPER, RED, GREY, HAIR, FIELD = "#141410", "#f4f2ed", "#e4002b", "#66625a", "#c9c4b8", "#e6e2d7"
+WIDE, HIGH, SIDE, GUTTER = 899, 640, 437, 24
+JOINT, BAR = material(INK, roughness=1, specular=0), material("#eceae4", roughness=0.8)
 
 STYLESHEET = [
-    rule(":root", background=PAPER, color=INK, padding=(28, 40), font_family="Helvetica Neue", font_size=12, line_height=1.4),
-    rule(".apart", justify_content="space-between"),
-    rule(".title", font_size=76, font_weight=700, letter_spacing=-3.4, line_height=1),
+    rule(":root", background=PAPER, color=INK, padding=(32, 40), font_family="Helvetica Neue", font_size=12, line_height=1.4,
+         font_variant_numeric="tabular-nums"),
+    rule(".columns", gap=GUTTER),
+    rule(".apart", justify_content="space-between", align_items="baseline"),
+    rule(".section", border_top=(3, "solid", INK), padding_top=8),
+    rule(".title", font_size=72, font_weight=700, letter_spacing=-3, line_height=1),
     rule(".heading", font_size=13, font_weight=700),
-    rule(".note", color=FAINT),
-    rule(".code", font_family="Menlo", font_size=11, line_height=1.7),
-    rule(".frame", padding=(7, 11, 11), border=(1, "solid", INK), background="white", color=INK, gap=8),
-    rule(".own", width=64, text_align="right"),
-    rule(".resulting", width=74, text_align="right", color=RED),
-    rule(".large", font_size=86, font_weight=700, letter_spacing=-3, line_height=1),
-    rule(".small", font_size=10, color=FAINT),
-    rule(".over", position="absolute", top=12, color="white"),
+    rule(".note", color=GREY),
+    rule(".code", font_family="Menlo", font_size=11),
+    rule(".frame", border=(1, "solid", INK), padding=(0, 8, 8)),
+    rule(".name", height=27, line_height="27px"),
+    rule(".turns", height=28, line_height="27px", border_top=(1, "solid", HAIR)),
+    rule(".turn", width=84, text_align="right"),
+    rule(".large", font_size=76, font_weight=700, letter_spacing=-3, line_height=1),
+    rule(".middling", font_size=34, font_weight=500, letter_spacing=-1, line_height=1),
+    rule(".small", font_size=10, color=GREY),
+    rule(".over", position="absolute", color="white"),
     rule(".entry", padding=(3, 0), border_top=(1, "solid", HAIR)),
+    rule(".red", color=RED),
 ]
 
 
 def arm(length, turn, *held):
     """A bar, and what it is given to hold at its far end."""
-    dark = material(INK, roughness=0.5)
     return group(
-        cylinder(0.23, 0.22, material=dark),
-        cuboid(length, 0.12, 0.28, position=(length / 2, 0, 0)),
+        cylinder(0.24, 0.26, material=JOINT),
+        cuboid(length, 0.18, 0.28, material=BAR,
+               position=(length / 2, 0, 0)),
         group(*held, position=(length, RISE, 0)),
         rotation=(0, turn, 0),
     )
@@ -85,183 +92,242 @@ def signed(number: float, digits: int = 2) -> str:
 def ticks(pen: Graphics, count: int, radius: float, short: float, long: float):
     """Marks inward from a circle, every sixth of them the long one."""
     for tick in range(count):
-        way = rect(1, tau * tick / count)
+        out = rect(1, tau * tick / count)
         near = radius - (short if tick % 6 else long)
-        pen.line(near * way.real, near * way.imag, radius * way.real, radius * way.imag)
+        pen.line(near * out.real, near * out.imag, radius * out.real, radius * out.imag)
 
 
-def floor() -> Graphics:
-    """What lies under the arms, 100 to a unit: a ring for each unit, and the degrees round the post."""
+def way(end: int, unit: float) -> Path:
+    """The way of the near end of an arm, or of the sphere, through a round, seen from above."""
+    places = [joints(step / 10)[end] for step in range(10 * ROUND)]
+    return shapes.polygon([(unit * x, unit * z) for x, _, z in places])
+
+
+def ground() -> Graphics:
+    """What lies under the arms, 100 to a unit: a ring for each unit, the degrees round the post, the way of the sphere."""
     pen = Graphics(3000, 3000)
     pen.clear(RED)
     pen.translate(1500, 1500)
     pen.no_fill()
-    pen.stroke("#ffffff90")
-    pen.stroke_width(1.5)
+    pen.stroke("#ffffff66")
+    pen.stroke_width(1.25)
     for ring in range(1, 5):
         pen.circle(0, 0, 100 * ring)
     pen.line(-400, 0, 400, 0)
     pen.line(0, -400, 0, 400)
+    pen.path(way(3, 100))
+    pen.stroke("white")
     ticks(pen, 72, 400, 8, 16)
-    pen.no_stroke()
-    pen.fill("white")
-    pen.text_align("center", "middle")
-    pen.text_style("Helvetica Neue", 18, font_weight=500)
-    for angle in range(0, 360, 30):
-        pen.text(f"{angle}°", 430 * cos(angle * pi / 180), -430 * sin(angle * pi / 180))
     return pen
 
 
-@sketch(size=(1440, 1000), capture_at=24.8)
+@sketch(size=(1440, 1160), capture_at=24.8)
 def arms():
     time = use_time()
     one, two, three = (computed(lambda index=index: turns(time())[index]) for index in range(3))
-    seen = camera((0, 7.6, 8.2), (0, 0, 0.35), fov=0.6)
-    moments = [step / 10 for step in range(10 * ROUND)]
+    seen = camera((0, 11, 6.5), (0, 0, 0.4), fov=0.66)
+
+    def behind() -> list[tuple[float, float, float]]:
+        """Where the sphere was at each fifth of a second, for eight seconds, down on the floor."""
+        ways = [joints((floor(5 * time()) - step) / 5)[-1] for step in range(40)]
+        return [(x, 0.01, z) for x, _, z in ways]
 
     space = scene(
         group(
             arm(ARMS[0][0], one,
                 arm(ARMS[1][0], two,
                     arm(ARMS[2][0], three,
-                        sphere(BALL, material=material(INK, roughness=0.25))))),
+                        sphere(BALL, material=material(INK, roughness=0.8))))),
             position=(0, POST, 0),
         ),
-        instances(sphere(1, material=material(unlit=True)), [joints(moment)[-1] for moment in moments],
-                  scale=computed(lambda: [0.036 if moment < time() % ROUND else 0.014 for moment in moments])),
-        plane(30, 30, rotation=(-pi / 2, 0, 0), material=material(color_texture=floor(), roughness=1, specular=0)),
-        directional_light((-0.6, -1.6, -0.5), intensity=2300, shadows=True),
+        instances(cylinder(1, 0.02, material=material(unlit=True)), computed(behind),
+                  scale=[0.055 - 0.001 * step for step in range(40)]),
+        plane(30, 30, rotation=(-pi / 2, 0, 0), material=material(color_texture=ground(), roughness=1, specular=0)),
+        directional_light((0.8, -1, 0.35), intensity=3200, shadows=True),
         seen,
-        ambient_intensity=360, tonemap="none",
+        ambient_intensity=230, tonemap="none",
     )
 
-    def flags(pen: Graphics):
-        """A number over each joint, on a line that stands on it, and a letter on the sphere."""
+    def numbers(pen: Graphics):
+        """The number of each arm on its near end, a letter on the sphere, and the degrees round the floor."""
         def on_page(x: float, y: float, z: float) -> tuple[float, float]:
             left, top, _, _ = curves.project(curves.curve([(x, y, z), (x, y + 0.01, z)]), seen, WIDE, HIGH).bounds()
             return left, top
 
         *near_ends, ball = joints(time())
-        pen.text_style("Helvetica Neue", 13, font_weight=700)
+        left, top = on_page(*ball)
+        pen.no_stroke()
         pen.text_align("center", "middle")
+        pen.fill("white")
+        pen.text_style("Helvetica Neue", 11, font_weight=500)
+        for angle in range(0, 360, 30):
+            x, y = on_page(4.3 * cos(angle * pi / 180), 0, -4.3 * sin(angle * pi / 180))
+            if abs(complex(x - left, y - top)) > 36:
+                pen.text(f"{angle}°", x, y)
+        pen.text_style("Helvetica Neue", 11, font_weight=700)
         for index, (x, y, z) in enumerate(near_ends):
-            left, top = on_page(x, y + 0.11, z)
-            high = 32 + 18 * index
+            x, y = on_page(x, y + 0.13, z)
+            pen.fill(INK)
+            pen.rect(x - 10, y - 8, 20, 16)
+            pen.fill("white")
+            pen.text(f"0{index + 1}", x, y)
+        pen.text_style("Helvetica Neue", 15, font_weight=700)
+        pen.text("S", left, top)
+
+    def adds(end: int) -> Element:
+        """What the arms up to one of them come to: the way of its far end, seen from above, and the arms now."""
+        unit = 135 / 8.8
+        round_way = way(end, unit)
+
+        def plan(pen: Graphics):
+            pen.translate(pen.width / 2, pen.height / 2)
+            pen.no_fill()
+            pen.stroke(HAIR)
+            pen.circle(0, 0, 4 * unit)
+            pen.stroke(RED)
+            pen.path(round_way)
             pen.stroke(INK)
-            pen.line(left, top, left, top - high)
+            pen.stroke_width(3)
+            places = [(unit * x, unit * z) for x, _, z in joints(time())[:end + 1]]
+            for near, far in zip(places, places[1:]):
+                pen.line(*near, *far)
             pen.no_stroke()
             pen.fill(INK)
-            pen.rect(left - 11, top - high - 22, 22, 22)
-            pen.fill("white")
-            pen.text(f"{index + 1}", left, top - high - 11)
-        pen.text_style("Helvetica Neue", 18, font_weight=700)
-        pen.text("S", *on_page(*ball))
+            pen.circle(*places[-1], 5)
 
-    def cell(start: int, stop: int, heading: str, note: str, *entries, color: str = INK, width: float = 288) -> Element:
-        """What the own turns of some arms come to together: as a number, on a dial, and through a round."""
+        return box(text(" holds ".join(f"0{number + 1}" for number in range(end)), classes="small", color=INK),
+                   canvas(plan, height=135, background=FIELD), flex_grow=1, flex_basis=0, gap=5)
+
+    def cell(start: int, stop: int, heading: str, sign: str, *entries, width: float, beside=None, color: str = INK) -> Element:
+        """What the own turns of some arms come to together: on a dial, as a number, and through a round."""
         def turn() -> float:
             return sum(turns(time())[start:stop])
 
         def dial(pen: Graphics):
-            pen.translate(56, 56)
+            pen.translate(50, 50)
             pen.rotate(-sum(turns(time())[:start]))
             pen.no_stroke()
             pen.fill(f"{color}2e")
-            pen.path(shapes.sector(start=-(turn() % tau), end=0, radius=43))
+            pen.path(shapes.sector(start=-(turn() % tau), end=0, radius=38))
             pen.no_fill()
             pen.stroke(color)
-            pen.circle(0, 0, 55)
-            ticks(pen, 24, 55, 5, 10)
+            pen.circle(0, 0, 49)
+            ticks(pen, 24, 49, 5, 9)
             pen.stroke_dasharray([2, 3])
-            pen.line(0, 0, 55, 0)
+            pen.line(0, 0, 49, 0)
             pen.stroke_dasharray([])
             pen.rotate(-turn())
             pen.stroke_width(5)
-            pen.line(0, 0, 43, 0)
+            pen.line(0, 0, 38, 0)
 
         def through(pen: Graphics):
-            laps = sum(rounds for _, rounds in ARMS[start:stop])
+            laps, left, high = sum(rounds for _, rounds in ARMS[start:stop]), 32, 56
+            wide = pen.width - left
             pen.text_style("Helvetica Neue", 10)
+            pen.fill(GREY)
+            pen.text("360°", 0, 8)
+            pen.text("0°", 0, high)
             for part in range(5):
-                across = pen.width * part / 4
+                across = left + wide * part / 4
                 pen.stroke(HAIR)
-                pen.line(across, 0, across, 40)
+                pen.line(across, 0, across, high)
                 pen.no_stroke()
-                pen.fill(FAINT)
                 pen.text_align("left" if part == 0 else "right" if part == 4 else "center")
-                pen.text(f"{ROUND * part / 4:g} s", across, 54)
+                pen.text(f"{ROUND * part / 4:g} s", across, high + 14)
             pen.stroke(color)
             for lap in range(abs(laps)):
-                low, high = (40, 0) if laps > 0 else (0, 40)
-                pen.line(pen.width * lap / abs(laps), low, pen.width * (lap + 1) / abs(laps), high)
+                foot, top = (high, 0) if laps > 0 else (0, high)
+                pen.line(left + wide * lap / abs(laps), foot, left + wide * (lap + 1) / abs(laps), top)
             pen.no_stroke()
             pen.fill(color)
-            pen.circle(pen.width * (time() / ROUND % 1), 40 * (1 - turn() / tau % 1), 4)
+            pen.circle(left + wide * (time() / ROUND % 1), high * (1 - turn() / tau % 1), 4)
 
         return box(
-            row(text(heading, classes="heading"), text(note, classes="note"), classes="apart"),
-            row(text(computed(lambda: degrees(turn())), classes="large"), canvas(dial, width=112, height=112),
-                classes="apart", align_items="center"),
-            text("Through a round, from 0° at the foot to 360° at the top", classes="small"),
-            canvas(through, height=60),
-            [row(text(name, classes="note"), text(value, color=INK), classes="apart entry") for name, value in entries],
-            width=width, border_top=(3, "solid", color), padding_top=8, gap=6, color=color,
+            text(heading, classes="heading"),
+            row(canvas(dial, width=100, height=100), text(computed(lambda: degrees(turn())), classes="large"), beside,
+                text(sign, position="absolute", right=-14, font_size=40, line_height=1),
+                gap=16, align_items="center", position="relative"),
+            canvas(through, height=74),
+            box([row(text(name, classes="note"), text(value, color=INK), classes="apart entry") for name, value in entries]),
+            width=width, gap=10, color=color,
         )
 
-    def own(index: int) -> Element:
+    def own(index: int, sign: str) -> Element:
         length, rounds = ARMS[index]
-        return cell(index, index + 1, f"{index + 1}  Own turn", "from where its holder points",
-                    ("length", f"{length:.2f}"), ("turns in a round", signed(rounds, 0)))
-
-    def frame(name: str, own_turn, resulting, *held, **look) -> Element:
-        return box(row(text(name, classes="code", flex_grow=1), text(own_turn, classes="own"),
-                       text(resulting, classes="resulting")), held, classes="frame", **look)
+        return cell(index, index + 1, f"0{index + 1}  Own turn", sign, ("length", f"{length:.2f}"),
+                    ("turns in a round", signed(rounds, 0)), width=(WIDE - 2 * GUTTER) / 3)
 
     def held_arm(index: int, *held) -> Element:
-        return frame(f"{index + 1}  arm({ARMS[index][0]}, turn, …)", computed(lambda: degrees(turns(time())[index])),
-                     computed(lambda: degrees(sum(turns(time())[:index + 1]))), *held)
+        return box(text(f"0{index + 1}  arm({ARMS[index][0]}, turn, …)", classes="code name"), held, classes="frame")
 
-    def reach() -> str:
-        x, _, z = joints(time())[-1]
-        return f"{signed(x)},  {signed(-z)}"
+    def turned(own_turn, resulting) -> Element:
+        return row(text(own_turn, classes="turn"), text(resulting, classes="turn red"), classes="turns")
 
+    def place(axis: int) -> Element:
+        return box(text(f"{'xyz'[axis]} of the sphere", classes="small"),
+                   text(computed(lambda: signed(joints(time())[-1][axis])), classes="middling"), gap=2)
+
+    lesson = "group(*held, position=(length, RISE, 0)),"
+    before, _, after = getsource(arm).strip().partition(lesson)
+    nested = f"arm({ARMS[0][0]}, one, arm({ARMS[1][0]}, two, arm({ARMS[2][0]}, three, sphere({BALL}))))"
     return box(
         row(
-            text("Arms that hold arms", classes="title"),
+            text("Arms that hold arms", classes="title", width=WIDE),
             text("A group is a space that things stand in, and is not seen itself. A component that takes things, and "
                  "answers a group that holds them, is a container: arm() is one.", width=SIDE, font_size=14),
-            classes="apart", align_items="flex-end", margin_bottom=16,
+            classes="columns", align_items="flex-end", margin_bottom=18,
         ),
         row(
             box(
-                space, canvas(flags, position="absolute", inset=0),
-                text("The way of the sphere through a round: a dot for every tenth of a second, large where it has been. "
-                     "The rings are a unit apart.", classes="over", left=16, width=216, text_wrap="balance"),
-                box(text(computed(lambda: f"{time() % ROUND:.1f} s"), font_size=44, font_weight=700, letter_spacing=-1.5, line_height=1),
-                    text(f"of a round of {ROUND}"), classes="over", right=16, align_items="flex-end", gap=2),
-                width=WIDE, height=HIGH, position="relative",
+                row(text("The scene", classes="heading"), text(nested, classes="code note"), classes="apart", margin_bottom=8),
+                box(
+                    space, canvas(numbers, position="absolute", inset=0),
+                    text("The way of the sphere, straight under it on the floor. The dots are the last "
+                         "eight seconds, and the line is the whole round. The rings are a unit apart.",
+                         classes="over", left=16, top=14, width=200, text_wrap="balance"),
+                    box(text(computed(lambda: f"{time() % ROUND:.1f} s"), classes="middling", font_weight=700),
+                        text(f"of a round of {ROUND}"), classes="over", top=14, right=16, align_items="flex-end", gap=2),
+                    width=WIDE, height=HIGH, position="relative",
+                ),
+                classes="section",
             ),
             box(
-                text("Who holds whom", classes="heading"),
+                row(text("Who holds whom", classes="heading"),
+                    row(text("own turn", classes="turn"), text("in the scene", classes="turn red")), classes="apart"),
                 text("Each arm is told its own turn. What holds it carries it round as well.", classes="note"),
-                frame("scene(…)", "own turn", span("in the scene", color="white"),
-                      held_arm(0, held_arm(1, held_arm(2, frame(f"S  sphere({BALL})", "0°",
-                                                                span(computed(lambda: degrees(sum(turns(time())))), color="white"),
-                                                                background=INK, color="white")))),
-                      background=RED, color="white", margin=(8, 0, 22)),
-                text("The container", classes="heading"),
-                text("All there is of an arm. It does not know that it is held.", classes="note"),
-                text(getsource(arm).strip(), classes="code", margin_top=6),
-                width=SIDE,
+                row(
+                    box(text("scene(…)", classes="code name", height=25, line_height="25px"),
+                        held_arm(0, held_arm(1, held_arm(2, box(text(f"S   sphere({BALL})", classes="code name"),
+                                                                background=INK, color="white", padding_left=8)))),
+                        classes="frame", border=(3, "solid", RED), flex_grow=1),
+                    box(turned("", "0°"),
+                        [turned(computed(lambda index=index: degrees(turns(time())[index])),
+                                computed(lambda index=index: degrees(sum(turns(time())[:index + 1])))) for index in range(3)],
+                        turned("0°", computed(lambda: degrees(sum(turns(time()))))),
+                        text("in the scene = own turn + its holder's in the scene, whole turns left out", classes="small",
+                             line_height=1.2, margin_top=-1, padding_top=5, border_top=(1, "solid", HAIR)), width=168),
+                    margin=(8, 0, 20), gap=16,
+                ),
+                row(text("What each holder adds", classes="heading"), text("arm(…, arm(…))", classes="code note"), classes="apart"),
+                text("The way of the far end through a round, seen from above.", classes="note"),
+                row(adds(1), adds(2), adds(3), gap=16, margin=(4, 0, 20)),
+                row(text("The container", classes="heading"), text("*held", classes="code note"), classes="apart"),
+                text("All there is of an arm. In red, where what it is given stands.", classes="note"),
+                text(before, span(lesson, color=RED, font_weight=700), after, classes="code", line_height=1.7, margin_top=4),
+                width=SIDE, classes="section",
             ),
-            gap=20,
+            classes="columns",
         ),
+        row(text(span("Each arm's own turn, and what they add up to", font_size=13, font_weight=700, color=INK),
+                 "   A dial has its zero, the dotted line, where the holder points.", classes="note", white_space="pre"),
+            text("rotation=(0, turn, 0)", classes="code note"), classes="apart section", margin=(GUTTER, 0, 12)),
         row(
-            own(0), own(1), own(2),
-            cell(0, 3, "1 + 2 + 3  Turn in the scene", "whole turns left out",
-                 ("sphere, right of the post and back", computed(reach)),
-                 ("turns in a round", signed(sum(rounds for _, rounds in ARMS), 0)), color=RED, width=SIDE),
-            gap=20, margin_top=20,
+            own(0, "+"), own(1, "+"), own(2, "="),
+            cell(0, 3, "01 + 02 + 03  Turn in the scene", "",
+                 ("whole turns left out", computed(lambda: signed(sum(turns(time())) // tau, 0))),
+                 ("turns in a round", signed(sum(rounds for _, rounds in ARMS), 0)), color=RED, width=SIDE,
+                 beside=box(place(0), place(2), gap=4, position="absolute", right=0)),
+            classes="columns",
         ),
         stylesheet=STYLESHEET,
     )
