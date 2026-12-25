@@ -3993,6 +3993,16 @@ modelled inside a light's own `radius` does not stand in its way, and a shade
 round it keeps the light in however close it comes, so long as it stands
 outside that `radius`.
 
+What stands in the way is found from what the middle of the light sees, and
+what is hidden from there by something else is not known. So where one body
+shades what another shades too, a little light comes through that should not: a
+body standing in another's shadow loses some of its own, and the ground between
+the two, or under a crowd of small ones, is grey with a fine pattern in it where
+it should be dark. It shows the more the larger the light is and the further apart
+the two bodies are. A smaller `radius=` or a smaller rectangle makes it less, and
+`shadow_samples=` does not; light from all round, an `ambient_intensity` or an
+`environment`, hides it.
+
 ```python
 from math import radians
 
