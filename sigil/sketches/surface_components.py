@@ -152,29 +152,9 @@ def cards(time):
 
 def trace(time):
     """The height of the resizing gel over the last seconds, between its two heights."""
-    def draw(pen: Graphics):
-        across, foot = pen.width - 30, pen.height - 6
-        rise = (foot - 6) / (LARGE - SMALL)
-        pen.text_style(kit.SANS, 11, font_variant_numeric="tabular-nums")
-        pen.text_align("right", "middle")
-        for high in (SMALL, LARGE):
-            pen.stroke(kit.PALETTE.rule)
-            pen.line(0, foot - rise * (high - SMALL), across, foot - rise * (high - SMALL))
-            pen.no_stroke()
-            pen.fill(kit.PALETTE.ash)
-            pen.text(f"{high}", pen.width, foot - rise * (high - SMALL))
-        turns = [time - SECONDS, *(2 * turn for turn in range(int((time - SECONDS) // 2) + 1, int(time // 2) + 1)), time]
-        points = [(across * (1 + (at - time) / SECONDS), foot - rise * (height((start + end) / 2) - SMALL))
-                  for start, end in zip(turns, turns[1:]) for at in (start, end)]
-        pen.no_fill()
-        pen.stroke(RED)
-        pen.stroke_width(2.5)
-        pen.polygon(points, closed=False)
-        pen.no_stroke()
-        pen.fill(RED)
-        pen.circle(*points[-1], 5)
-
-    return canvas(draw, height=74)
+    turns = [time - SECONDS, *(2 * turn for turn in range(int((time - SECONDS) // 2) + 1, int(time // 2) + 1)), time]
+    return kit.chart([(turn, height(turn)) for turn in turns], curve="step-after", marked=True, at=time,
+                     x_ticks=(), y_ticks=(SMALL, LARGE), y=(SMALL, LARGE), height=74)
 
 
 def readings(time):
@@ -186,7 +166,7 @@ def readings(time):
                     trace(time), code="height(time)"),
         kit.section("The live ground", box(kit.strip([(live(at), wave(at)) for at in past], height=84),
                                            kit.timeline([(second / SECONDS, f"\N{MINUS SIGN}{SECONDS - second} s" if second < SECONDS else "now")
-                                                         for second in range(0, SECONDS + 1, 2)]), margin_right=30),
+                                                         for second in range(0, SECONDS + 1, 2)]), margin_right=20),
                     kit.table([(name, least, most, text(now, color=RED, font_weight=700)) for name, least, most, now in
                                zip(("red", "green", "blue"), channels(DEEP), channels(RED), channels(live(time)))],
                               heads=("Channel, of 255", "at its darkest", "at its reddest", "now")),
