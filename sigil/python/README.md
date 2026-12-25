@@ -131,6 +131,7 @@ where a thing is seen: *What is to follow a thing*, below.
 | the component given to `error_boundary` | once, as the body it is in runs, and once more each time that is tried again |
 | the fallback given to `error_boundary` | once each time that what it stands for has failed, in the frame in which it did |
 | the function given to a `Feed` as `on_message` | once for every message, at the start of a frame, before those under `@use_frame` |
+| a function given to `feed.listen` | the same, for as long as the component that gave it goes on |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
@@ -5902,8 +5903,15 @@ def meter():
   messages are heard, and what follows them is brought up in the frames in which they are another and
   in no other: a thousand messages that came since the last frame bring a follower of `feed.latest` up
   once. What needs every message has `on_message`.
-- **A row on its way out hears nothing.** What arrives meanwhile waits, and is heard if the
-  row comes back.
+- **Several components hear one feed** by `feed.listen(function)`, each written in its own body, with
+  the feed given to it as any other argument is. A function hears for as long as the component that
+  gave it goes on, so that of a row whose item is gone hears nothing more, and what `listen` answers,
+  a function of no arguments, stops it earlier. Each message is heard by `on_message` and then by those
+  that listen, in the order they were given, before the next message is. One that begins to listen in
+  the middle of a frame hears from the next frame on.
+- **A row on its way out hears nothing.** What arrives meanwhile at a feed of its own waits, and is
+  heard if the row comes back. What it would have heard by `listen` was heard by the others, and is not
+  made up for.
 - **A message whose function raises costs that message alone.** The next one is heard, the
   frame goes on, and it is told once, by the line that raised and the one that gave the function.
   Inside an `error_boundary` it goes to that, as what a handler raises does.
@@ -6021,7 +6029,8 @@ its component is Solid's `onCleanup`, and what `createWS` of its library solid-p
 message is heard in the next frame and not as it arrives, since a frame is what a turn of the
 event loop is there; and every one is heard, in order, as `wsMessageIterable` of that library has
 it, where a signal made of a source keeps the latest alone. That one is `feed.latest`, as
-`createWSMessage` has it, and `feed.open` and `feed.error` are what `createWSState` tells.
+`createWSMessage` has it, and `feed.open` and `feed.error` are what `createWSState` tells. `listen` is the word of that
+library's event bus, whose answer ends it too.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time

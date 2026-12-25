@@ -120,7 +120,7 @@ def test_a_row_on_its_way_out_hears_nothing_and_hears_what_waited_where_it_is_ba
         # One that hears a message by which its row goes hears no other.
         send(opened[0], b"2", b"3")
         until(lambda: len(opened[0]._line.arrived) == 2, "two messages arriving")
-        opened[0]._heard.listeners[0].function = lambda message: (log.append(message.data), names.set([]))
+        [*opened[0]._heard.listeners][0].function = lambda message: (log.append(message.data), names.set([]))
         page.advance(20)
         assert log == [1, 2] and not opened[0].open()
 
@@ -221,6 +221,88 @@ def test_a_thousand_messages_in_a_frame_bring_what_follows_the_latest_up_once_an
             opened[0]._line.deliver(b"%d" % number, "udp://here")
         page.advance()
         assert log == [*range(1000)] and len(ran) == 1 and ran[0].data == 999
+
+
+def test_of_three_that_listen_the_one_whose_row_left_hears_nothing_more_and_the_others_every_message():
+    names, opened, log = signal(["one", "two", "three"]), [], []
+
+    def listening(feed, name):
+        feed.listen(lambda message: log.append((name, message.data)))
+        return text(name)
+
+    def body():
+        feed = Feed(LOOPBACK, on_message=lambda message: log.append(("feed", message.data)))
+        opened.append(feed)
+        return column(each(names, lambda name: listening(feed, name)))
+
+    def sent(page, *numbers):
+        log.clear()
+        for number in numbers:
+            opened[0]._line.deliver(b"%d" % number, "udp://here")
+        page.advance()
+        return log
+
+    with showing(body) as page:
+        # Every one hears a message before the next is heard.
+        assert sent(page, 1, 2) == [(name, number) for number in (1, 2) for name in ("feed", "one", "two", "three")]
+        names.set(["one", "three"])
+        page.advance()
+        assert sent(page, 3) == [("feed", 3), ("one", 3), ("three", 3)] and len(opened[0]._heard.listeners) == 3
+        names.set(["two", "one", "three"])
+        page.advance()
+        assert sent(page, 4) == [("feed", 4), ("one", 4), ("three", 4), ("two", 4)]
+
+
+def test_a_row_on_its_way_out_does_not_listen_and_what_came_meanwhile_is_not_made_up_for():
+    names, opened, log = signal(["one"]), [], []
+
+    def listening(name):
+        opened[0].listen(lambda message: log.append(message.data))
+        return box(width=5, height=5, transition="opacity 1s linear", ending_style={"opacity": 0})
+
+    def body():
+        opened.append(Feed(LOOPBACK))
+        return column(each(names, listening))
+
+    with showing(body) as page:
+        names.set([])
+        page.advance()
+        opened[0]._line.deliver(b"1", "udp://here")
+        page.advance(2)
+        names.set(["one"])
+        page.advance()
+        opened[0]._line.deliver(b"2", "udp://here")
+        page.advance()
+        assert log == [2]
+
+
+def test_what_listen_answers_stops_it_and_a_feed_no_component_opened_is_not_listened_to():
+    opened, stops, log = [], [], []
+
+    def body():
+        feed = Feed(LOOPBACK)
+        opened.append(feed)
+        for name in "ab":
+            stops.append(feed.listen(lambda message, name=name: log.append((name, message.data))))
+        return box()
+
+    def hear_nothing_of_the_message():
+        log.append("heard")
+
+    with showing(body) as page:
+        opened[0]._line.deliver(b"1", "udp://here")
+        page.advance()
+        assert log == [("a", 1), ("b", 1)]
+        stops[0]()
+        stops[0]()
+        opened[0]._line.deliver(b"2", "udp://here")
+        page.advance()
+        assert log[2:] == [("b", 2)]
+        with pytest.raises(RuntimeError, match=r"listen\(\) of a feed is called outside the body of a component"):
+            opened[0].listen(hear_nothing_of_the_message)
+    with Feed(LOOPBACK) as outside, pytest.raises(RuntimeError, match="was opened outside the body of a component"):
+        with showing(lambda: (outside.listen(hear_nothing_of_the_message), box())[1]):
+            pass
 
 
 def test_a_message_that_cannot_be_read_costs_only_itself_and_is_warned_of_once_at_the_line_that_reads_it():

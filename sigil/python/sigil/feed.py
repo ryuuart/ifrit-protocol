@@ -234,12 +234,13 @@ _HEARING = owners.Place("inside a function that hears a message, which is called
 class _Listener:
     """A function that hears every message of a feed, for as long as the component that gave it goes on.
 
-    ``said`` is what an error of it says it is.
+    ``said`` is what an error of it says it is, and ``among`` are those that
+    hear with it.
     """
 
-    __slots__ = ("function", "owner", "said", "is_done", "_site", "_takes")
+    __slots__ = ("function", "owner", "said", "is_done", "_among", "_site", "_takes")
 
-    def __init__(self, function: Any, owner: owners.Owner, said: str) -> None:
+    def __init__(self, function: Any, owner: owners.Owner, said: str, among: dict[_Listener, None]) -> None:
         if not callable(function) or isinstance(function, Readable):
             raise TypeError(f"{said} takes a function that hears a message, not {_brief.repr(function)}: give it without calling "
                             "it, as in lambda message: level.set(message.data)")
@@ -254,6 +255,8 @@ class _Listener:
         #: Whether it is to hear nothing more.
         self.is_done = False
         self._site: Site = owners.nearest()
+        self._among = among
+        among[self] = None
 
     def hear(self, message: Message, problems: list[Exception]) -> None:
         """Calls the function with a message, and adds what that raised to ``problems``, but for what an error boundary takes."""
@@ -272,7 +275,9 @@ class _Listener:
                 problems.append(problem)
 
     def stop(self) -> None:
+        """Has the function hear nothing more."""
         self.is_done = True
+        self._among.pop(self, None)
 
 
 class _Heard:
@@ -287,7 +292,7 @@ class _Heard:
     def __init__(self, feed: Feed, owner: owners.Owner) -> None:
         self.feed, self.owner, self.site = feed, owner, owners.nearest()
         #: Those that hear, in the order they were given.
-        self.listeners: list[_Listener] = []
+        self.listeners: dict[_Listener, None] = {}
         self._open: Signal[bool] = Signal(False)
         self._error: Signal[str | None] = Signal(None)
         self._latest: Signal[Message | None] = Signal(None)
@@ -411,7 +416,7 @@ class Feed:
         self._unreadable: str | None = None
         self._heard = None if owner is None else _Heard(self, owner)
         if self._heard is not None and on_message is not None:
-            self._heard.listeners.append(_Listener(on_message, owner, f"the on_message of {self._named}"))
+            _Listener(on_message, owner, f"the on_message of {self._named}", self._heard.listeners)
         self._decode = decode or _plain
         self._unread: deque[Message] = deque(maxlen=capacity)
         self._warned = False
@@ -475,6 +480,41 @@ class Feed:
         unread = list(self._unread)
         self._unread.clear()
         return unread
+
+    def listen(self, function: Hears, /) -> Callable[[], None]:
+        """Has a function hear every message from the next one on, and answers what stops that.
+
+        It is called in the body of a component, of any that the feed is
+        given to, and the function hears for as long as that component goes
+        on::
+
+            def dial(desk: Feed, name: str):
+                value = signal(0.0)
+
+                def turned(message: Message):
+                    if message.data["name"] == name:
+                        value.set(message.data["value"])
+
+                desk.listen(turned)
+                return text(value)
+
+        Several that listen hear each message in the order they were given,
+        after ``on_message``, and all of them before the next message. While
+        the row that one is of is on its way out it hears nothing, and what
+        came meanwhile is not made up for. The answer is a function of no
+        arguments that has it hear nothing more before its component ends.
+
+        The feed is one that a body opened.
+        """
+        owner = owners.running("listen() of a feed", "A sketch that is a class goes through the messages in update(self), as in "
+                               "self.feed.read()")
+        if self._heard is None:
+            raise RuntimeError(f"{self._named} was opened outside the body of a component, so no frame has its messages heard: open "
+                               "it in the body that makes those who listen, and give it to them")
+        listener = _Listener(function, owner, f"the function that listens to {self._named}", self._heard.listeners)
+        owner.cleanups.append(listener.stop)
+        owner.give(function)
+        return listener.stop
 
     def close(self) -> None:
         """Stops listening and lets the address go; what has arrived can still be read, and is heard no more."""
