@@ -6941,10 +6941,9 @@ with what is published on the machine now.
   `subgrid`: where one name wraps, its well starts lower than the others. The
   parts of all of them were meant to stand level. A test should assert that the
   wells of two figures, one with a name of two lines, have one top.
-- Some sketches lay their own colours over the kit's stylesheet and were drawn for a
-  dark ground, so on paper words of theirs, or lines, are too pale to read or are dark
-  on a dark panel: `resource_hub`, `border_weave`,
-  `routers_straight`, `live_values`, `shapes`, `contour_poses` and `paragraph_sheet`.
+- The sketch `paragraph_sheet` lays its own colours over the kit's stylesheet and was
+  drawn for a dark ground, so on paper words of its, or lines, are too pale to read or
+  are dark on a dark panel.
   In `pattern_sequence` and `kinetic_card` the last captions run over the
   footer, under a header that is taller than the one they were laid out for. Each
   was meant to be read whole. A look at its still, and no test, says when it is.

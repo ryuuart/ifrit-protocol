@@ -484,14 +484,14 @@ world holds it and returns it.
 | `text_vertical.py` | Japanese in columns that read downward, written on glyph by glyph, Latin lying on its side among characters that stand |
 | `hello_page.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
-| `live_values.py` | elements described once that follow signals: a dial of the sketch's own, its figure, a class that turns it warm, a line that names the loudest |
+| `live_values.py` | elements described once that follow signals: three dials of the sketch's own, each with its figure and a class that turns it warm, over its level through one round; the loudest at its largest with a line that names it, and all three on one scale; and a mark for every frame in which an arc, a figure, a class or the line changed, counted |
 | `collisions.py` | elements that react to each other, described once: discs that bounce off one another, each counting its collisions, warming as the count rises, flashing when struck, ringed while another is close and while none has been struck as often |
 | `collisions_function.py` | pieces of several shapes that drift and turn as a function has them, each asked where it is seen and what it touches: red while two outlines overlap, what they share drawn in black and what only their boxes share hatched, a count of the pairs touching, a table of all the pairs, the meetings of the last seconds as bars, and a ring round the front one under a point that travels; a piece that is pressed goes with the pointer until it is let go |
 | `rows_function.py` | a list whose rows come, go and change places by the clock, each a component that runs once, turns its own mark and rests on its way out |
 | `tracks_function.py` | a list of tracks that grows as it plays, to be edited while it does: a save keeps every track there is; the one under the pointer is lit by a rule for `:hover` |
 | `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
-| `shapes.py` | an element's shape and the steps that paint it: a path stretched over the box, a function of its size, one step handed another shape, a step of the sketch's own |
+| `shapes.py` | an element's shape and the steps that paint it: a star taken apart into its shadow, its fill, a hatch of the sketch's own and its border; three ways to say an outline; a path and a function of the box's size measured in three boxes; one step handed another shape; and a word cut to its circle |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
 | `document.py` | one document tree in two voices it inherits from a stylesheet |
 | `kit_specimen.py` | six arrangements worked out in Python on one specimen sheet |
@@ -521,7 +521,7 @@ world holds it and returns it.
 | `feed_meter.py` | numbers arriving on a UDP feed, the newest and a trail of the last hundred |
 | `flock.py` | a flock, a fountain and a cloth: points under forces, stepped from a seed |
 | `curves_in_space.py` | a curve through points in space as a tube, with bodies set along it by its frames |
-| `routers_straight.py` | six wires joining the same two boxes: a chord, an elbow, an arc and runs through stops |
+| `routers_straight.py` | six wires joining the same two boxes, a chord, an elbow, an arc and runs through stops: over one another on a grid with the length of each, then one by one with the setting each goes by measured in red and three variations of it |
 | `python_kit_pieces.py` | instruments built from the kit: a plot, a legend, meters, a ticker, a console, a panel |
 | `flocking.py` | three flocks, each led by one of separation, alignment and cohesion |
 | `noise_sheet.py` | noise against chance: a curve, a map and a walk |
@@ -537,7 +537,8 @@ world holds it and returns it.
 | `strokes.py` | borders by side and style, outlines, and strokes with caps, joins and dashes, part of the way round |
 | `layout_rules.py` | boxes placed out of the flow by their containing block, and texts stood on one baseline |
 | `repeats.py` | gradients that repeat and reflect, an image as a pattern, and hard pixels |
-| `border_weave.py` | a rule round a chamfered plaque: whole, at the corners, between them, and doubled |
+| `resource_hub.py` | a hub of the sketch's own asked for three files before and after they are written anew and after `poll()`, with what it holds at each step; and a picture on the network asked for under three policies, kept beforehand and not, each with the way its answer came |
+| `border_weave.py` | a rule round a chamfered plaque five ways: whole, at the corners, between them, doubled, and on a circle, which has no corner; one corner enlarged with its measures, the five laid out straight, and the corner rule at other reaches and on other outlines |
 | `data_scales.py` | eleven scales, each drawn as the curve it makes of its domain |
 | `data_sources.py` | one table of cities asked three questions, as bars |
 | `python_instrument_board.py` | three readings and an envelope of bars that enter on a stagger |
