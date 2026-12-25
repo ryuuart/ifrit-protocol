@@ -141,11 +141,13 @@ class _Standing(_Reading):
 
     __slots__ = ("number", "holds", "material", "changed", "lowered")
 
-    def __init__(self, stage: Stage, thing: SceneThing) -> None:
+    def __init__(self, stage: Stage, thing: SceneThing, depth: int = 0) -> None:
         super().__init__(stage, thing)
         self.number: int | None = None
-        #: What is in it, where it is a group.
-        self.holds: _Holder | None = _Holder(stage, thing._holds, repr(thing)) if isinstance(thing, Group) else None
+        #: What is in it, where it is a group, which is ``depth`` groups deep.
+        self.holds: _Holder | None = None
+        if isinstance(thing, Group):
+            self.holds = _Holder(stage, thing._holds, repr(thing), depth + 1)
         #: What it wears, where it is a body.
         self.material: _Worn | None = None
         #: The words that are to be written to the engine.
@@ -212,13 +214,15 @@ class _Holder:
 
     ``given`` is what it was called with. ``shown`` are the rows of an
     ``each`` or a ``when`` whose things stand here, each of which is told, so
-    that it ends once they do not.
+    that it ends once they do not. The scene is at a ``depth`` of 0 and a
+    group one deeper than what holds it. One that is ``closed`` holds and
+    follows nothing any more.
     """
 
-    __slots__ = ("stage", "given", "name", "number", "things", "follows", "shown", "ordered")
+    __slots__ = ("stage", "given", "name", "depth", "number", "things", "follows", "shown", "ordered", "closed")
 
-    def __init__(self, stage: Stage, given: tuple[Any, ...], name: str) -> None:
-        self.stage, self.given, self.name = stage, given, name
+    def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, depth: int = 0) -> None:
+        self.stage, self.given, self.name, self.depth = stage, given, name, depth
         self.number = next(_numbers)
         #: Each thing in it with how it stands, in order.
         self.things: dict[SceneThing, _Standing] = {}
@@ -226,6 +230,7 @@ class _Holder:
         self.shown: set[Any] = set()
         #: The numbers in the order the engine has them.
         self.ordered: list[int] = []
+        self.closed = False
         self.tell()
 
     def tell(self) -> None:
@@ -271,6 +276,7 @@ class _Holder:
             raise following.failed(f"in {self.name}, what {following.brief(source)} answers", problem) from None
 
     def close(self) -> None:
+        self.closed = True
         self.follows.close()
         for row in self.shown:
             row._made.shown.discard(self.number)
@@ -366,15 +372,19 @@ class Stage:
         while self._lists:
             told, self._lists = [*self._lists], {}
             found: list[tuple[_Holder, dict[SceneThing, None]]] = []
-            for holder in told:
+            # What goes from anywhere goes first, so that it may come anywhere else. The outermost are asked before
+            # those in them, since one in a group that goes is closed with it and is not to be asked or filled.
+            for holder in sorted(told, key=lambda holder: holder.depth):
+                if holder.closed:
+                    continue
                 try:
-                    found.append((holder, holder.opened()))
+                    things = holder.opened()
                 except Exception as problem:
                     self._problems.append(problem)
-            # What goes from anywhere goes first, so that it may come anywhere else.
-            for holder, things in found:
+                    continue
                 for thing in [thing for thing in holder.things if thing not in things]:
                     self._let_go(holder, thing)
+                found.append((holder, things))
             for holder, things in found:
                 self._take(holder, things)
         self._stand_aside()
@@ -422,7 +432,7 @@ class Stage:
                         f"{thing!r} comes into {holder.name}, and stands in another already: a thing stands in one "
                         "place, so call its component again for another"))
                     continue
-                standing = _Standing(self, thing)
+                standing = _Standing(self, thing, holder.depth)
                 self._told[standing] = None
             held[thing] = standing
         if [*held] != [*holder.things]:

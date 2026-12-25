@@ -410,6 +410,33 @@ def test_a_thing_changes_its_place_from_one_group_to_another(needs_device):
     assert alike(drawn(session), afresh(sphere(0.5, position=(1, 0, 0)), directional_light()))
 
 
+def test_a_group_that_goes_as_its_own_list_is_told_of_lets_go_of_its_things_and_comes_back_with_them(needs_device):
+    state, reach, asked = signal({"open": True, "count": 0}), signal(0.5), []
+
+    def across():
+        asked.append(reach())
+        return reach()
+
+    def page():
+        knob = sphere(0.4, position=(computed(across), 0, 0))
+        held = group(computed(lambda: [knob] if state()["count"] >= 0 else []), position=(0, 0.5, 0))
+        page.scene = scene(computed(lambda: held if state()["open"] else None), directional_light())
+        return page.scene
+
+    session = standing(page)
+    drawn(session)
+    for count, shown in enumerate((False, True, False, True), 1):
+        state.set({"open": shown, "count": count})
+        reach.set(0.5 + count / 10)
+        asked.clear()
+        there = [group(sphere(0.4, position=(reach.peek(), 0, 0)), position=(0, 0.5, 0))] if shown else []
+        assert alike(drawn(session), afresh(*there, directional_light()))
+        assert bool(asked) is shown, "what a thing that is gone follows is not worked out"
+        reach.set(reach.peek() + 0.01)
+        session.frame()
+        assert session.instance.wants() is False and len(stage_of(page.scene)._kept) == (3 if shown else 1)
+
+
 # -- cameras -----------------------------------------------------------------------
 
 
@@ -716,3 +743,47 @@ def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(nee
         if chance.random() < 0.4:
             expected = afresh(described(root), *lamps(root), directional_light((-1, -2, -1.5)), camera((0, 0, 8)), background="#556")
             assert alike(drawn(session), expected, 3), (seed, step)
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_things_that_go_anywhere_and_come_back_are_drawn_as_the_scene_described_afresh(needs_device, seed):
+    chance = random.Random(seed)
+    # Every holder reads the one signal that says what each of them holds, so all are told of every change.
+    groups, bodies, state = ["g0", "g1", "g2"], ["ball", "block", "ring", "lamp"], signal({})
+    model = {name: Told("group" if name in groups else name, [chance.uniform(-1, 1) for _ in range(3)],
+                        [chance.uniform(-3, 3) for _ in range(3)], chance.uniform(0.6, 1.1),
+                        chance.choice(["#c33", "#3c6", "#36c"]), []) for name in groups + bodies}
+    model["root"] = Told("group", [0, 0, 0], [0, 0, 0], 1, "", [])
+    things = {}
+
+    def holds(name):
+        return computed(lambda: [things[each] for each in state().get(name, ())])
+
+    def page():
+        for name, said in model.items():
+            placed = dict(position=tuple(said.position), rotation=tuple(said.rotation), scale=said.scale)
+            if name in groups:
+                things[name] = group(holds(name), **placed)
+            elif name == "lamp":
+                things[name] = point_light(tuple(said.position), color=said.color, intensity=40_000)
+            elif name != "root":
+                things[name] = shape(name, material=material(said.color, roughness=0.5), **placed)
+        return scene(holds("root"), directional_light((-1, -2, -1.5)), camera((0, 0, 6)), background="#556")
+
+    session = standing(page)
+    session.frame()
+    for step in range(16):
+        held = {name: [] for name in ("root", *groups)}
+        for name in chance.sample(groups + bodies, 7):
+            # A group stands in the scene or in one before it, so that none comes to be in itself.
+            within = ["root", *(groups[:groups.index(name)] if name in groups else groups)]
+            if chance.random() < 0.75:
+                held[chance.choice(within)].append(name)
+        state.set(held)
+        for name, each in held.items():
+            model[name].holds[:] = [model[one] for one in each]
+        moved = chance.choice(groups + bodies)
+        model[moved].position[0] = things[moved].position.x = chance.uniform(-1, 1)
+        expected = afresh(described(model["root"]), *lamps(model["root"]), directional_light((-1, -2, -1.5)),
+                          camera((0, 0, 6)), background="#556")
+        assert alike(drawn(session), expected, 3), (seed, step)

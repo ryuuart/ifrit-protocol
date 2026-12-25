@@ -4114,8 +4114,10 @@ def turning():
   that was made at the top of the file, which stays a value there.
 - **What comes and goes** is what `each` and `when` answer, in the scene or in a
   group: `scene(each(names, ball), when(lit, lamp))`. A body stands in one place,
-  and one a component made ends with that component. A light and a camera may
-  stand in a group too, and are carried by it.
+  and one a component made ends with that component. One made in the body that
+  has left may come back, as `computed(lambda: held if shown() else None)` has a
+  group do with all that is in it; while it is gone, nothing it follows is worked
+  out. A light and a camera may stand in a group too, and are carried by it.
 - **The camera** is the only one in the scene, or the one `camera=` names, which
   may stand in it or not. With several and none named the scene is refused, and
   with none it is seen from `(0, 0, 5)`.
