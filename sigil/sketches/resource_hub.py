@@ -25,9 +25,7 @@ EDIT THESE FIRST
 """
 
 import tempfile
-from inspect import getsource
 from pathlib import Path
-from textwrap import dedent
 from urllib.parse import quote
 from urllib.request import urlopen
 
@@ -326,9 +324,8 @@ def network(folder):
 
 
 def written(*methods, marked, caption):
-    """Methods of the hub as they stand in this file, each without the line that says what it is for."""
-    lines = [dedent(getsource(method)).splitlines() for method in methods]
-    return kit.figure([kit.listing(first, *rest, marked=marked) for first, _, *rest in lines],
+    """Methods of the hub as they stand in this file."""
+    return kit.figure([kit.listing(kit.source(method), marked=marked) for method in methods],
                       label=" and ".join(method.__name__ for method in methods), caption=caption)
 
 
