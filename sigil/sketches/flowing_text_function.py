@@ -11,6 +11,7 @@ EDIT THESE FIRST
 """
 
 from math import sin, tau
+from operator import eq
 
 from sigil import Frame, Graphics, kit, sketch, use_frame
 from sigil.elements import Element, box, canvas, rule, text
@@ -95,12 +96,12 @@ def flowing_text():
 
     # The lines of a text whose room is made wider and narrower.
     ruled = text(STORY, classes="body", margin_left=30)
-    lines = signal([])
+    lines = signal([], equals=eq)  # drawn again only where a line is another
 
     @use_frame
     def count(frame: Frame):
         ruled.width = 370 + 100 * sin(frame.time * tau / 8)
-        lines.set(list(ruled.text.lines))
+        lines.set(ruled.text.lines)
 
     def rules(pen: Graphics):
         pen.stroke_width(1)

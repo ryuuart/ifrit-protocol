@@ -340,7 +340,9 @@ class Thing(Element):
         set, before a ``move`` has put each letter elsewhere. Where words of the other direction part what was
         asked for on a line there is one for each part, from left to right.
         One that is not displayed has none, and one that stands nowhere is
-        refused.
+        refused. It is another list each time, so a signal that hands it on
+        in every frame is ``signal([], equals=operator.eq)``, for which an
+        equal one is no change.
         """
         for name, value in (("start", start), ("end", end)):
             if value.__class__ is not int:

@@ -1,6 +1,8 @@
 """How a thing's words are set, asked of it: its layout, where a stretch of it is seen, and how large it would be in another room."""
 
 import pathlib
+import sys
+from operator import eq
 
 import pytest
 
@@ -12,6 +14,7 @@ from sigil.glyphs import Move
 from sigil.signals import computed, each, signal
 from sigil.testing import mount
 from sigil.text import Paragraph, TextLayout
+from test_readme import sketch_of_the_guide
 
 SKETCHES = pathlib.Path(__file__).resolve().parents[2] / "sketches"
 SIZE = (400, 300)
@@ -254,6 +257,61 @@ def test_a_marker_put_behind_a_phrase_is_there_in_the_picture_in_which_the_words
             assert tuple(kept["marker"].bounds) == pytest.approx(tuple(
                 kept["words"].text_rects(start, start + len("where it is"))[0]), abs=0.6)
             shown.advance(seconds=0.4)
+
+
+def test_words_that_stand_still_and_are_asked_in_every_frame_have_no_picture_made_where_an_equal_list_is_no_change():
+    def pictures(**compared):
+        @sketch(size=SIZE)
+        def page():
+            words, spots, lines = text(PASSAGE, width=170), signal([], **compared), signal([], **compared)
+
+            @use_frame
+            def ask(frame):
+                spots.set(words.text_rects(0, len(PASSAGE)))
+                lines.set(words.text.lines)
+
+            def markers(pen):
+                for spot, line in zip(spots(), lines(), strict=True):
+                    pen.rect(spot.x, spot.y, line.width, spot.height)
+
+            return box(canvas(markers, position="absolute", inset=0), words)
+
+        with mount(page) as shown:
+            return shown.advance(5)
+
+    assert pictures(equals=eq) == 0
+    # Another list is a change to a signal that is told nothing else.
+    assert pictures() == 5
+
+
+@pytest.mark.parametrize("load, drawing, asked", [
+    (lambda: sketch_of_the_guide("marked"), "markers",
+     lambda words: words.text_rects(PASSAGE.index("where it is"), PASSAGE.index("where it is") + len("where it is"))),
+    (lambda: sigil.load(SKETCHES / "flowing_text_function.py"), "rules", lambda words: words.text.lines),
+], ids=["the guide's markers", "the sketch's lines"])
+def test_what_is_drawn_by_the_places_of_words_is_drawn_again_only_where_one_of_them_is_another(load, drawing, asked):
+    runs = []
+
+    def count(frame, event, _):
+        if event == "call" and frame.f_code.co_name == drawing:
+            runs.append(drawing)
+
+    with mount(load(), fps=30) as page:
+        def words():
+            drawn = next(each for each in page.find_all(selector="canvas") if each.parent.children[0] is each)
+            return drawn.parent.children[1]
+
+        changes, before = 0, asked(words())
+        outer = sys.getprofile()
+        for _ in range(90):
+            sys.setprofile(count)
+            try:
+                page.advance()
+            finally:
+                sys.setprofile(outer)
+            now = asked(words())
+            changes, before = changes + (now != before), now
+        assert len(runs) == changes and 1 < changes < 60
 
 
 # -- how large it would be -----------------------------------------------------------------------

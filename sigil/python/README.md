@@ -438,6 +438,8 @@ and grow with the wires between them, and writes nothing in any frame.
 function under `@use_frame`, and answered of all that was written before that line:
 
 ```python
+from operator import eq
+
 from sigil import Frame, Graphics, sketch, use_frame
 from sigil.elements import box, canvas, rule, text
 from sigil.signals import signal
@@ -448,7 +450,7 @@ SHEET = [rule(".card", background="#16324f", transition="background 1s", width=3
 
 @sketch(size=(640, 360))
 def marked():
-    spots = signal([])
+    spots = signal([], equals=eq)       # a list that is equal is no change
     words, note = text(PASSAGE, font_size=20), text(PASSAGE, font_size=14)
     card, ring = box(note, classes="card"), box(width=60, height=60, border="8px solid")
     start = PASSAGE.index("where it is")
@@ -518,7 +520,10 @@ the second in numbers and not in text; `measure` is beyond CSS, and is what Pixi
 `CanvasTextMetrics.measureText` and Skia's paragraphs answer. Before anything
 stands, in the body, `sigil.text.Paragraph(PASSAGE, font_size=20).measure(120)`
 measures text. Asked in a computed or a drawing they are warned of as `bounds` is:
-hand the answer on by a signal. `sketches/flowing_text_function.py` puts a marker
+hand the answer on by a signal. What `text_rects` and `lines` answer is another list
+each time, which a signal takes for a change though it is equal, and what reads it
+would be drawn again in every frame. The `equals=eq` above has it drawn again only
+where a rectangle is another. `sketches/flowing_text_function.py` puts a marker
 behind phrases as a stone drifts through the words, gives a ring the colour a card
 has come to, and opens a box to the height of what is in it.
 
