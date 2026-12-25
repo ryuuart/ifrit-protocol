@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from threading import current_thread, get_ident
 from types import CodeType, FrameType
 from typing import Any, NamedTuple, TypeAlias, TypeVar
 from weakref import WeakSet, ref
@@ -202,11 +203,18 @@ class Work:
     whose functions of a frame are still to be called, and ``is_painting``
     that the picture of the sketch is being painted. ``settle`` has rows come
     and go and effects act by what was written meanwhile, or is ``None``.
+    ``feeds`` are what brings messages from outside, in the order the bodies
+    opened them, each with a ``hear`` that has those heard which came since the
+    last frame, and answers what was raised. ``handing`` is asked by its
+    ``feed_before``, while the bodies are run in the place of those of a
+    version before, for the feed whose line one of these is to take over, and
+    is ``None`` otherwise. ``thread`` is the one that runs the sketch.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
                  "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
-                 "has_boundaries", "caught", "has_returned", "is_painting", "settle")
+                 "has_boundaries", "caught", "has_returned", "is_painting", "settle", "feeds", "handing",
+                 "thread")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -229,6 +237,9 @@ class Work:
         self.has_effects = self.has_boundaries = self.has_returned = self.is_painting = False
         self.caught: list[Any] = []
         self.settle: Callable[[], object] | None = None
+        self.feeds: dict[Any, None] = {}
+        self.handing: Any = None
+        self.thread = get_ident()
 
 
 class BrokenOff(BaseException):
@@ -484,14 +495,23 @@ def _author(frame: FrameType | None) -> FrameType | None:
     return frame
 
 
+def at_work() -> Owner | None:
+    """The owner whose function is running on this thread. A thread that runs beside the sketch's is at work for none."""
+    return _owner if _owner is not None and _owner.work.thread == get_ident() else None
+
+
 def running(called: str, instead: str) -> Owner:
     """The owner of the component whose body is running, or a refusal of ``called``, which is for a body alone.
 
     ``instead`` is what a sketch that is a class writes.
     """
-    if _owner is not None and _place is not None and _place.makes:
-        return _owner
-    where = "outside the body of a component" if _place is None else _place.where
+    owner = at_work()
+    if owner is not None and _place is not None and _place.makes:
+        return owner
+    if owner is None and _owner is not None:
+        where = f"on the thread '{current_thread().name}', and a component is of the thread that runs the sketch alone"
+    else:
+        where = "outside the body of a component" if _place is None else _place.where
     raise RuntimeError(f"{called} is called {where}: call it in the body, which is the function under @sketch or one "
                        f"that it calls. {instead}")
 

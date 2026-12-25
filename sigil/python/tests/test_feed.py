@@ -39,6 +39,20 @@ def send(feed, *datagrams):
             sender.sendto(datagram, (where.hostname, where.port))
 
 
+def free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
+        one.bind(("127.0.0.1", 0))
+        return one.getsockname()[1]
+
+
+def post(port, *numbers):
+    """Sends numbers to a port of this machine, and gives the thread that listens there the time to take them."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sending:
+        for number in numbers:
+            sending.sendto(b"%d" % number, ("127.0.0.1", port))
+    time.sleep(0.02)
+
+
 def threads():
     return [thread for thread in threading.enumerate() if thread.name.startswith("sigil feed")]
 

@@ -123,7 +123,8 @@ class Live:
 
         One that takes the place of another ends that first. Where either is
         a function, the other goes on until the new one has drawn, and stays
-        where that fails. ``handing`` gives a function the values of another.
+        where that fails. ``handing`` gives a function the values of another,
+        and has its feeds go on with the lines of that.
         """
         session = Session(sketch)
         session._handing = handing
@@ -150,6 +151,7 @@ class Live:
         if self._outgoing is None:
             self._outgoing = undrawn
         else:
+            session._take_lines(undrawn)
             self._end(undrawn.finish)
 
         def revert() -> None:
@@ -172,6 +174,7 @@ class Live:
         self._patches.clear()
         if self._outgoing is not None:
             outgoing, self._outgoing = self._outgoing, None
+            self.session._take_lines(outgoing)
             self._end(outgoing.finish)
             del outgoing
             gc.collect()
@@ -253,9 +256,10 @@ class Live:
         problem = sys.exception()
         # Read once more, since the values were given to the names at the top of its file too.
         sketch = loader.load(sketch.path, sketch._read.texts[sketch.path])
-        undo = Save(self.session, sketch).patch()
+        save = Save(self.session, sketch)
+        undo = save.patch()
         try:
-            self._start(sketch)
+            self._start(sketch, save.handing(values=False))
         except BaseException:
             undo()
             raise

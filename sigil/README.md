@@ -491,6 +491,8 @@ world holds it and returns it.
 | `fold_function.py` | two lists that fold open and shut and say so where they are empty, their rows numbered by the place they have, with equal tracks, and one whose component raises while the others go on |
 | `effects_function.py` | a pretend line opened by its address and closed as that changes, a level that says so once as it is crossed, a rule as wide as the title it was measured by as the page was mounted, and a log of all that was done |
 | `meters_function.py` | four meters that move by themselves, one of which fails and gives way to a fallback that names the error and offers to try again, while the others go on |
+| `departures_function.py` | a board of departures fed by messages from a thread of the sketch's own, each a row that comes as it is heard and goes as others follow, with how many were heard and how many missed; one in a hundred cannot be read and costs itself alone, and the thread is told the time by the frames, so the picture is the same at every run |
+| `listeners_function.py` | one feed that three components listen to, one of which leaves and is back later, counting from none |
 | `tracks_function.py` | a list of tracks that grows as it plays, to be edited while it does: a save keeps every track there is; the one under the pointer is lit by a rule for `:hover` |
 | `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |

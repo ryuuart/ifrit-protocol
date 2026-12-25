@@ -20,6 +20,11 @@ of a file. Nothing else of a body is there any more once that has run.
   thing, a maker, and what is open until it is closed. Such a variable
   has what the new run gave it.
 
+A feed is one of these last, and what it listens to goes on all the same: the
+line itself is handed to the feed that the new body opens in the place of the
+one before, for the same address or by the same source. :meth:`Handing.feed_before` says
+which that is, and it takes the line over once the new version has drawn.
+
 Nothing of the version before is changed, but that the two then hold some of
 the same values.
 """
@@ -28,6 +33,7 @@ from __future__ import annotations
 
 import copy
 import gc
+import threading
 import types
 import weakref
 from collections import deque
@@ -53,6 +59,7 @@ _SIGNALS, _OTHERS, _RUN = 1, 2, 4
 _PLAIN = (int, float, complex, str, bytes, bool, type(None), type(Ellipsis), range, slice, types.ModuleType,
           types.BuiltinFunctionType, weakref.ref)
 _GOING = (types.GeneratorType, types.CoroutineType, types.AsyncGeneratorType, types.FrameType)
+_SHARED = (type(threading.Lock()), type(threading.RLock()), threading.Condition, threading.Semaphore)
 # The views of a dictionary, each with what makes one.
 _VIEWS = {type(view({})): view for view in (dict.keys, dict.values, dict.items)}
 _NOTHING = object()
@@ -75,8 +82,10 @@ def code_of(function: Any) -> types.CodeType | None:
 
 
 def _held(owner: Owner) -> list[Given]:
-    """The functions a body gave to be called later, which are what holds its variables, and the components of its lists."""
-    return [*owner.given, *(Given(component, rows.site) for rows in owner.lists for component in rows.components)]
+    """The functions a body gave to be called later, which are what holds its variables, the components of its lists and
+    the sources of its feeds."""
+    return [*owner.given, *(Given(component, rows.site) for rows in owner.lists for component in rows.components),
+            *(Given(each.address, each.calls) for each in owner.work.feeds if each.owner is owner and callable(each.address))]
 
 
 class Handing:
@@ -86,11 +95,14 @@ class Handing:
     those beside it, by the path of each, and ``owner`` that of the old
     body. The classes the two share are to be given their new code first.
     :meth:`body` is called once the new body has run, and :meth:`row` with
-    each row as it is made.
+    each row as it is made; neither where it ``hands_values`` not, and says
+    only which feeds are to go on, by :meth:`feed_before`, which is asked while
+    the bodies run.
     """
 
-    def __init__(self, edits: Edits, before: dict[str, dict], after: dict[str, dict], owner: Owner) -> None:
+    def __init__(self, edits: Edits, before: dict[str, dict], after: dict[str, dict], owner: Owner, hands_values: bool = True) -> None:
         self._edits, self._before, self._after, self._outermost = edits, before, after, owner
+        self.hands_values = hands_values
         # The names of the modules the sketch's own classes are of.
         self._modules = {namespace.get("__name__") for namespace in (*before.values(), *after.values())}
         self._globals = {id(namespace) for namespace in before.values()}
@@ -111,6 +123,9 @@ class Handing:
         self._lists: dict[Rows, Rows] = {}
         # The rows of each list of the version before by what each item is in the new one, those of equal items last first.
         self._rows: dict[Rows, dict[Hashable, list[Row]]] = {}
+        # The row each row of the new version was, once that was asked, and the feeds whose line another is to have.
+        self._rows_before: dict[Row, Row | None] = {}
+        self._feeds: set[object] = set()
 
     # -- whose values ------------------------------------------------------------
 
@@ -126,24 +141,113 @@ class Handing:
                              self._edits.begins_anew(top, name))
                             for name in list(top.begun) if name in old and name in namespace
                             and not isinstance(namespace[name], types.ModuleType)])
+        self._begin_sources(after)
 
     def row(self, row: Row) -> None:
-        """Hands on what the later functions of a row hold, where the version before had a row of its key.
+        """Hands on what the later functions of a row hold, where the version before had a row of its key."""
+        before = self._row_before(row)
+        if before is not None:
+            self._owner(before.owner, row.owner, row.component)
+        self._begin_sources(row.owner)
+
+    def _begin_sources(self, owner: Owner) -> None:
+        """Has the feeds of a body listen that were given a source, now that this holds what it is to."""
+        for each in [*owner.work.feeds]:
+            if each.owner is owner and callable(each.address):
+                each.begin_source(self.feed_before(each))
+
+    def _row_before(self, row: Row) -> Row | None:
+        """The row of the version before that a row is, or ``None``.
 
         Rows of equal keys take up those of before in the order of the list,
         which is the order they are made in.
         """
+        if row not in self._rows_before:
+            self._rows_before[row] = before = self._take_row(row)
+            if before is not None and not self._are_one(before.component, row.component):
+                self._rows_before[row] = None
+        return self._rows_before[row]
+
+    def _take_row(self, row: Row) -> Row | None:
         rows = self._lists.get(row.rows)
         if rows is None:
-            return
+            return None
         known = self._rows.get(rows)
         if known is None:
             known = self._rows[rows] = {}
             for each in reversed(rows.listed()):
                 known.setdefault(self._now(each.key), []).append(each)
-        before = known[row.key].pop() if known.get(row.key) else None
-        if before is not None and self._are_one(before.component, row.component):
-            self._owner(before.owner, row.owner, row.component)
+        return known[row.key].pop() if known.get(row.key) else None
+
+    def feed_before(self, opened: Any) -> Any:
+        """The feed of the version before that one a body opens now goes on in the place of, or ``None``.
+
+        For an address it is the one that was opened at the same place in the
+        body for the same address, else one that the same component opened for
+        that elsewhere, else the only one there is of it. For a source it is
+        the one at the same place, where the source is as it was and holds the
+        very things that the new one does; it is asked for once those are
+        handed on.
+        """
+        owner, row = self._outermost, opened.owner.row
+        if row is not None:
+            before = self._row_before(row)
+            owner = None if before is None else before.owner
+        calls = self._calls(opened.calls, False)
+        waiting = [each for each in self._outermost.work.feeds if each not in self._feeds]
+        # Where no values are handed on, no list of rows is known for the one it was, so any component will do.
+        own = [each for each in waiting if each.owner is owner or not self.hands_values]
+        there = [each for each in own if self._calls(each.calls, True) == calls]
+        if isinstance(opened.address, str):
+            own, there, waiting = ([each for each in some if each.address == opened.address] for some in (own, there, waiting))
+            found = [*there, *own, *(waiting if len(waiting) == 1 else ())]
+        else:
+            found = [each for each in there if self._is_as_it_was(each.address, opened)]
+        if not found:
+            return None
+        self._feeds.add(found[0])
+        return found[0].feed
+
+    def _is_as_it_was(self, source: Any, opened: Any) -> bool:
+        """Whether the source a feed is opened by now is the one it was, with nothing of it edited nor of what it reads."""
+        call = self._edits.call(*opened.calls[-1]) if opened.calls else None
+        return (callable(source) and call is not None and not self._edits.is_given_anew(call, self._led(opened.calls))
+                and self._does_the_same(source, opened.address, set()))
+
+    def _does_the_same(self, then: Any, now: Any, seen: set[int]) -> bool:
+        """Whether a value of the version before is as good as the one that stands in its place, so that what holds it may go on.
+
+        It is where they are the same object, or equal ones that nothing
+        alters, or functions whose text is the same and that hold and read
+        what is as good.
+        """
+        if then is now or id(now) in seen:
+            return True
+        if type(then) is not type(now):
+            return False
+        seen.add(id(now))
+        if isinstance(then, types.ModuleType):
+            return then.__name__ == now.__name__
+        if isinstance(then, tuple):
+            parts = [*zip(then, now)] if len(then) == len(now) else None
+        elif isinstance(then, partial):
+            parts = [(then.func, now.func), (then.args, now.args), *((then.keywords.get(name), each) for name, each in now.keywords.items())]
+        elif isinstance(then, types.MethodType):
+            if self._edits.asks_an_edited_method([now.__name__]):
+                return False
+            parts = [(then.__self__, now.__self__), (then.__func__, now.__func__)]
+        elif isinstance(then, types.FunctionType):
+            parts = [(_defaults(then).get(name), each) for name, each in _defaults(now).items()]
+            parts += [(_content(before), _content(after)) for before, after in zip(then.__closure__ or (), now.__closure__ or ())]
+            parts += [(then.__globals__[name], now.__globals__[name]) for name in _names(now.__code__)
+                      if name in then.__globals__ and name in now.__globals__]
+            if not self._are_one(then, now) or self._edits.asks_an_edited_method(_names(now.__code__)):
+                return False
+        elif isinstance(then, type):
+            return then.__qualname__ == now.__qualname__
+        else:
+            return isinstance(then, _PLAIN) and then == now
+        return parts is not None and all(self._does_the_same(*each, seen) for each in parts)
 
     def went_without(self, failure: Failure) -> bool:
         """Whether the version before was without a row too, since something raised the same."""
@@ -175,10 +279,13 @@ class Handing:
             self._lists[now] = then
             anew = self._edits.is_listed_anew(self._edits.call(*now.site[-1]) if now.site else None, self._led(now.site))
             self._once(variables, now, None, now.go_through, then.made.given, now.made.given, anew)
+        # The object that a source is a method of is a variable that the feed holds, for the source to go on by it.
+        sources = {id(each.address): each for each in after.work.feeds
+                   if each.owner is after and isinstance(each.address, types.MethodType)}
         pairs = []
         for then, now in self._pairs(*([(each, each) for each in _held(owner)] for owner in (before, after))):
             pairs.append((then.function, now.function))
-            self._functions(then.function, now, variables, anchors)
+            self._functions(then.function, now, variables, anchors, sources.get(id(now.function)))
         self._hand(variables, anchors)
         frames = {id(called.function): called for called in before.frames}
         for then, now in pairs:
@@ -280,8 +387,11 @@ class Handing:
             self._dealt[id(holder), which] = holder
             variables.append(variable)
 
-    def _functions(self, before: Any, given: Given, variables: list[tuple], anchors: list) -> None:
-        """Pairs what two functions hold that are one: their variables, what is bound to them, and the object a method is of."""
+    def _functions(self, before: Any, given: Given, variables: list[tuple], anchors: list, source_of: Any = None) -> None:
+        """Pairs what two functions hold that are one: their variables, what is bound to them, and the object a method is of.
+
+        That is taken as it is for the source of a feed, ``source_of``, and is filled for any other.
+        """
         led = self._led(given.site)
         call = self._edits.call(*given.site[-1]) if given.site else None
         waiting, seen = [(before, given.function)], set()
@@ -299,8 +409,12 @@ class Handing:
                     waiting.append((old, new))
                 waiting.append((then.func, now.func))
             elif isinstance(then, types.MethodType) and isinstance(now, types.MethodType):
-                anchors.append((then.__self__, now.__self__, None if call is None else self._edits.is_asked_anew(
-                    call, now.__name__, led)))
+                asked = None if call is None else self._edits.is_asked_anew(call, now.__name__, led)
+                if source_of is not None and now is given.function:
+                    self._once(variables, source_of, None, source_of.have_source_of, then.__self__, now.__self__,
+                               self._is_made_otherwise(type(now.__self__)) if asked is None else asked)
+                else:
+                    anchors.append((then.__self__, now.__self__, asked))
                 waiting.append((then.__func__, now.__func__))
             elif isinstance(then, types.FunctionType) and isinstance(now, types.FunctionType):
                 scope = self._edits.after(now.__code__)
@@ -516,6 +630,9 @@ class Handing:
         kind = type(value)
         if kind.__module__ in self._modules:
             return False
+        # What threads wait for each other by is open for as long as anything holds it, and so is a queue, which is made of those.
+        if isinstance(value, _SHARED):
+            return False
         # What says how it is noted down is a thing of a scene, which stands in the version whose body made it.
         return is_maker(value) or hasattr(kind, "_noted") or hasattr(kind, "__exit__") or callable(getattr(kind, "close", None))
 
@@ -525,6 +642,11 @@ def _content(cell: Any) -> Any:
         return cell.cell_contents
     except ValueError:
         return _NOTHING
+
+
+def _names(code: types.CodeType) -> set[str]:
+    """The names that a function and those written in it read, or may, at the top of its file."""
+    return {*code.co_names, *(name for each in code.co_consts if isinstance(each, types.CodeType) for name in _names(each))}
 
 
 def _bind(function: partial, which: int | str, value: Any) -> None:

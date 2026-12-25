@@ -1,6 +1,13 @@
 """Messages from outside: what another program, a controller or a server sends while a sketch runs.
 
-A :class:`Feed` is opened on an address in ``setup`` and read in
+A :class:`Feed` that is opened in the body of a component has each message
+heard by a function, at the start of a frame, and is closed as that component
+ends::
+
+    level = signal(0.0)
+    Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
+
+In a sketch that is a class it is opened in ``setup`` and read in
 ``update``::
 
     self.feed = Feed("udp://0.0.0.0:9000")
@@ -14,60 +21,50 @@ It listens on a thread of its own, so a frame never waits for a message,
 and it keeps trying: a server that is not up yet, one that went away and
 a port another program holds are tried again until they answer.
 
-What a message is made of is read when the sketch asks for it, on the
-sketch's own thread: ``data`` is JSON where the bytes are JSON, else
+What a message is made of is read on the sketch's own thread, as it is
+heard or when the sketch asks for it: ``data`` is JSON where the bytes are JSON, else
 text, else the bytes, or whatever the function given as ``decode``
 answers. :func:`osc` and :func:`json_lines` are two such functions.
 """
 
 from __future__ import annotations
 
-import base64
-import errno
 import gc
-import hashlib
 import json
-import os
-import selectors
-import socket
 import struct
-import threading
-import time
 import warnings
 import weakref
 from collections import deque
 from collections.abc import Callable, Iterator
-from typing import Any, NamedTuple
-from urllib.parse import SplitResult, unquote, urlsplit
+from contextlib import contextmanager
+from dataclasses import dataclass
+from threading import current_thread, get_ident
+from types import MethodType
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
+
+from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
+from sigil._reports import Site, blame, noted, raised_at
+from sigil.signals import owner as owners
+from sigil.signals.values import Computed, Readable, Signal, _brief
+from ._lines import _Datagrams, _Line, _line, _Source
 
 __all__ = ["Feed", "Message", "OscMessage", "json_lines", "osc"]
 
-# Seconds before an address that did not open, or was lost, is tried again.
-_RETRY = 1.0
-# Seconds between two looks at a file for what was added to it.
-_LOOK = 0.05
-# Seconds a file has stood still before its last line, which nothing ends, is taken as whole.
-_STILL = 0.5
-# How many of the bytes read last tell a file that was added to from one written anew.
-_KNOWN = 4096
-# Seconds a server has to take a call and answer it.
-_ANSWER = 5.0
-# Seconds close() waits for the thread to let go of its socket.
-_LET_GO = 0.5
-# The longest message taken, in bytes: a length past it is a sender's mistake.
-_LONGEST = 64 << 20
-# Bytes asked of a socket or a file at once; no datagram is longer.
-_CHUNK = 1 << 16
 
+@dataclass(frozen=True, eq=False, slots=True)
+class Message:
+    """One message: what it says, when it arrived and who sent it.
 
-class Message(NamedTuple):
-    """One message: what it says, when it arrived and who sent it."""
+    It is known by itself, as an object is and not as a tuple: two that say
+    the same are two, and one whose ``data`` is a dictionary or a list can be
+    an item of ``each`` all the same, or the key of a dictionary.
+    """
 
     #: What the message says, decoded.
     data: Any
     #: When it arrived, in seconds as ``time.time()`` counts them.
     time_stamp: float
-    #: Where it came from, as an address: ``udp://192.168.1.20:53412``.
+    #: Where it came from, as an address: ``udp://192.168.1.20:53412``, or what a source of your own is called.
     origin: str
 
 
@@ -209,373 +206,289 @@ def _osc_text(raw: bytes, at: int) -> tuple[str, int]:
     return raw[at:end].decode("utf-8"), end + 4 - (end - at) % 4
 
 
-# -- listening ------------------------------------------------------------
+# -- a line handed over ---------------------------------------------------
 
 
-class _Closed(Exception):
-    """Raised on a line's thread when its feed was closed."""
+class _Awaited:
+    """The line of another ``feed``, as one has it that is to take it over once that has ended, or as one that gave it away.
 
-
-class _Line:
-    """An address being listened to, on a thread of its own.
-
-    It knows nothing of the feed it listens for, so a feed nobody holds
-    any more is let go of, and closes the line as it goes. ``arrived``
-    is all the two threads share: one adds at its end, the other takes
-    from its front.
+    It says of itself what the line does, or where the other is of the same
+    run of a sketch, and so ``beside`` it, that this is not open: two may be
+    there at once then, of which one hears. The messages of the line are none
+    of this, and it is not this that closes it.
     """
 
-    def __init__(self, parts: SplitResult, delimiter: bytes | None, capacity: int):
-        self.parts = parts
-        self.url = parts.geturl()
-        self.delimiter = delimiter
-        #: Each message's bytes, when it arrived and where from.
-        self.arrived: deque[tuple[bytes, float, str]] = deque(maxlen=capacity)
-        self.open = False
-        self.error: str | None = None
-        self._rest = bytearray()
+    def __init__(self, feed: Feed, line: _Line | _Source, beside: bool = False) -> None:
+        self.feed, self.line, self.beside = feed, line, beside
+        self.arrived: deque[tuple[Any, float, str]] = deque()
+        self.let_go_of = 0
         self._closing = False
-        # Closing one end is what wakes a thread that waits on the other.
-        self._bell, self._heard = socket.socketpair()
-        self._thread = threading.Thread(target=self._run, name=f"sigil feed {self.url}", daemon=True)
 
     @property
-    def place(self) -> str:
-        """What two lines on one address have in common."""
-        return self.url
+    def url(self) -> str:
+        return self.line.url
+
+    @property
+    def place(self) -> object:
+        return self.line.place
+
+    @property
+    def open(self) -> bool:
+        return self.line.open and not self.beside
+
+    @property
+    def error(self) -> str | None:
+        return "another feed of this sketch is listening there" if self.beside else self.line.error
 
     def start(self) -> None:
-        try:
-            self.prepare()
-        except (OSError, ValueError) as problem:
-            self.error = _reason(problem)
-        self._thread.start()
+        pass
 
     def close(self) -> None:
         self._closing = True
-        self._bell.close()
-        if self._thread.is_alive() and self._thread is not threading.current_thread():
-            self._thread.join(_LET_GO)
 
-    # What a kind of address does its own way.
 
-    def prepare(self) -> None:
-        """What is done before the feed is handed to the sketch; none of it waits."""
+# -- its state ------------------------------------------------------------
 
-    def listen(self) -> None:
-        """Takes messages until the far end is gone; raises whatever keeps it from listening."""
-        raise NotImplementedError
+Answer = TypeVar("Answer", covariant=True)
 
-    def let_go(self) -> None:
-        """Closes what is still held when the thread ends."""
+if TYPE_CHECKING:
 
-    # What every kind of address is made of.
+    class State(Readable[Answer]):
+        """What a feed says of itself: in a component a live value, read by calling it, and anywhere else the value there is now.
 
-    def _run(self) -> None:
-        try:
-            while True:
-                try:
-                    self.listen()
-                    self.error = "the far end closed"
-                except _Closed:
-                    raise
-                except Exception as problem:
-                    self.error = _reason(problem)
-                self.open = False
-                self.wait(seconds=_RETRY)
-        except _Closed:
-            pass
-        finally:
-            self.open = False
-            self.let_go()
-            self._heard.close()
+        An editor cannot tell which of the two a line is about, so it knows what a call answers and lets the rest by.
+        """
 
-    def opened(self) -> None:
-        self.error = None
-        self.open = True
+        def __bool__(self) -> bool: ...  # pyright: ignore[reportIncompatibleMethodOverride]
+        def __getattr__(self, name: str) -> Any: ...
 
-    def wait(self, waited: socket.socket | None = None, seconds: float | None = None) -> bool:
-        """Waits for a socket to have something to read; says whether it does, or the time ran out."""
-        with selectors.DefaultSelector() as selector:
-            selector.register(self._heard, selectors.EVENT_READ)
-            if waited is not None:
-                selector.register(waited, selectors.EVENT_READ)
-            ready = selector.select(seconds)
-        if self._closing:
-            raise _Closed
-        return bool(ready)
 
-    def deliver(self, raw: bytes, origin: str) -> None:
-        if self._closing:
-            raise _Closed
-        self.arrived.append((raw, time.time(), origin))
+# -- who hears ------------------------------------------------------------
 
-    def split(self, chunk: bytes, origin: str) -> None:
-        """Delivers what a stream carries between one delimiter and the next, keeping what is not ended yet."""
-        delimiter, rest = self.delimiter, self._rest
-        if delimiter is None:
-            self.deliver(chunk, origin)
+#: A function that hears a message: it takes that, or nothing.
+Hears: TypeAlias = Callable[[Message], object] | Callable[[], object]
+
+#: What is given ``arrive``, a function to be called with each message, and answers a function of no arguments that stops it.
+Source: TypeAlias = Callable[[Callable[[Any], None]], Callable[[], object]]
+
+#: A source as it is started.
+_STARTING = owners.Place("inside a source, which a feed starts once and which goes on by itself from there",
+                         "call it in the body of the component", later=True)
+#: A function that hears while it is called, and what reads the bytes of a message.
+_HEARING = owners.Place("inside a function that hears a message, which is called for each that arrives",
+                        "call it in the body of the component, and have the function here write a signal: what is there for "
+                        "every message is given by each(messages, component), of a signal that holds a list of them",
+                        later=True)
+
+
+#: Where a feed is opened in a sketch that is a function: by a body, whose it is, or by an effect, which answers what closes it.
+_OPENING = (None, owners.BODY, owners.EFFECT)
+
+
+class _LetGo(UserWarning):
+    """Has a line be warned of messages that were let go, where it is warned already of one that could not be read."""
+
+
+class _Listener:
+    """A function that hears every message of a feed, for as long as the component that gave it goes on.
+
+    ``said`` is what an error of it says it is, and ``among`` are those that
+    hear with it.
+    """
+
+    __slots__ = ("function", "owner", "said", "is_done", "_among", "_site", "_takes")
+
+    def __init__(self, function: Any, owner: owners.Owner, said: str, among: dict[_Listener, None]) -> None:
+        if not callable(function) or isinstance(function, Readable):
+            raise TypeError(f"{said} takes a function that hears a message, not {_brief.repr(function)}: give it without calling "
+                            "it, as in lambda message: level.set(message.data)")
+        if only_begins(function):
+            raise TypeError(f"{said} is given {function!r}, {NEVER_RUNS}")
+        taken = takes(function, 1)
+        if taken is None:
+            named = getattr(function, "__name__", "it").replace("<lambda>", "it")
+            raise TypeError(f"{said} calls its function with the message, or with nothing where that takes nothing, and "
+                            f"{function!r} asks for more: give what is missing, as in lambda message: {named}(message, row)")
+        self.function, self.owner, self.said, self._takes = function, owner, said, taken
+        #: Whether it is to hear nothing more.
+        self.is_done = False
+        self._site: Site = owners.nearest()
+        self._among = among
+        among[self] = None
+
+    def hear(self, message: Message, problems: list[Exception]) -> None:
+        """Calls the function with a message, and adds what that raised to ``problems``, but for what an error boundary takes."""
+        if self.is_done or self.owner.rests():
             return
-        since = max(0, len(rest) - len(delimiter) + 1)
-        rest += chunk
-        if rest.find(delimiter, since) < 0:
-            if len(rest) > _LONGEST:
-                rest.clear()
-                raise ValueError("a message is longer than any that is taken")
-            return
-        *whole, last = bytes(rest).split(delimiter)
-        self._rest = bytearray(last)
-        for piece in whole:
-            if delimiter == b"\n":
-                piece = piece.removesuffix(b"\r")
-            if piece:
-                self.deliver(piece, origin)
-
-
-class _Datagrams(_Line):
-    """``udp://host:port``: every datagram sent to a port of this machine is a message."""
-
-    _socket: socket.socket | None = None
-
-    @property
-    def place(self) -> str:
-        return f"udp:{self.parts.port}"
-
-    def prepare(self) -> None:
-        host, port = self.parts.hostname or "0.0.0.0", self.parts.port
-        family, kind, protocol, _, where = socket.getaddrinfo(host, port, type=socket.SOCK_DGRAM)[0]
-        bound = socket.socket(family, kind, protocol)
         try:
-            bound.bind(where)
-        except OSError:
-            bound.close()
-            raise
-        bound.setblocking(False)
-        self._socket = bound
-        self.url = _address("udp", self.parts.hostname or "", bound.getsockname()[1])
-        self.opened()
+            with owners.At(_HEARING, self.owner):
+                answered = self.function(*(message,)[:self._takes])
+            check_ran(answered, self.said)
+        except Exception as problem:
+            noted(problem, f"raised by {self.said}, which is given here", self._site)
+            if self.owner.handed(problem):
+                # The part it is of is over, though that ends only as rows are next brought up.
+                self.is_done = True
+            else:
+                problems.append(problem)
 
-    def listen(self) -> None:
-        if self._socket is None:
-            self.prepare()
-        while True:
-            try:
-                raw, (host, port, *_) = self._socket.recvfrom(_CHUNK)
-            except BlockingIOError:
-                self.wait(self._socket)
-                continue
-            self.deliver(raw, _address("udp", host, port))
-
-    def let_go(self) -> None:
-        if self._socket is not None:
-            self._socket.close()
+    def stop(self) -> None:
+        """Has the function hear nothing more."""
+        self.is_done = True
+        self._among.pop(self, None)
 
 
-class _Stream(_Line):
-    """``tcp://host:port``: a server is called, and each line it sends is a message."""
+class _Heard:
+    """The messages of a ``feed`` handed on in the frames of the sketch whose component, ``owner``, opened it.
 
-    # What a socket raises that has nothing to read yet.
-    _waits: tuple[type[OSError], ...] = (BlockingIOError,)
+    ``address`` is what the feed was given, which with the calls that led to
+    it says which feed of another version of the sketch it is.
 
-    def call(self, port: int | None = None) -> socket.socket:
-        """The server, called at the port the address names or else at ``port``."""
-        called = socket.create_connection((self.parts.hostname, self.parts.port or port), timeout=_ANSWER)
-        called.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-        return called
+    ``open``, ``error`` and ``latest`` are what the feed says of itself, as
+    live values. They are written once in a frame, however much arrived.
+    """
 
-    def chunks(self, called: socket.socket) -> Iterator[bytes]:
-        """What the server sends, as it comes, until it closes."""
-        called.setblocking(False)
-        while not self._closing:
-            try:
-                chunk = called.recv(_CHUNK)
-            except self._waits:
-                if not self.wait(called, None if self.open else _ANSWER):
-                    raise TimeoutError("the server did not answer") from None
-                continue
-            if not chunk:
-                return
-            yield chunk
-        raise _Closed
+    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error",
+                 "_latest", "_is_warned", "_is_warned_of_loss")
 
-    def listen(self) -> None:
-        self._rest = bytearray()
-        with self.call() as called:
-            self.opened()
-            for chunk in self.chunks(called):
-                self.split(chunk, self.url)
+    def __init__(self, feed: Feed, address: str | Source, owner: owners.Owner) -> None:
+        self.feed, self.address, self.owner, self.site = feed, address, owner, owners.nearest()
+        #: All the calls within the body that led to it.
+        self.calls: Site = owners.here()
+        #: Those that hear, in the order they were given.
+        self.listeners: dict[_Listener, None] = {}
+        self._is_warned = self._is_warned_of_loss = False
+        self._open: Signal[bool] = Signal(False)
+        self._error: Signal[str | None] = Signal(None)
+        self._latest: Signal[Message | None] = Signal(None)
+        # What is handed out is not to be written.
+        self.open, self.error, self.latest = (self._told(name) for name in ("open", "error", "latest"))
 
+    def _told(self, name: str) -> Computed[Any]:
+        value: Computed[Any] = Computed(getattr(self, f"_{name}"))
+        value._called = f"{self.feed._named}.{name}"
+        return value
 
-_TEXT, _BINARY, _CLOSE, _PING, _PONG = 1, 2, 8, 9, 10
+    def have_source_of(self, holder: object) -> None:
+        """Has the source, a method that has not been started, be that of another object."""
+        assert isinstance(self.address, MethodType) and isinstance(self.feed._line, _Source)
+        self.address = self.feed._line.source = MethodType(self.address.__func__, holder)
 
+    def begin_source(self, before: Feed | None) -> None:
+        """Starts the source that the feed was given, or has it await the line of one of the version before."""
+        try:
+            self.feed._begin(before)
+        except Exception as error:
+            raise blame(error, "raised by the source that is given to a feed here", self.site)
+        self._tell()
 
-class _WebSocket(_Stream):
-    """``ws://host/path`` and ``wss://``: a server is called, and each message it sends is one."""
+    def begin(self) -> None:
+        self.owner.cleanups.append(self.feed._end)
+        self.owner.work.feeds[self] = None
+        self._tell()
 
-    def call(self, port: int | None = None) -> socket.socket:
-        if self.parts.scheme == "ws":
-            return super().call(80)
-        import ssl
+    def _tell(self) -> None:
+        """Writes what the feed says of itself now, where that is another."""
+        feed = self.feed
+        self._open.set(feed._is_open)
+        self._error.set(feed._wrong)
+        self._latest.set(feed._latest)
 
-        self._waits = (BlockingIOError, ssl.SSLWantReadError)
-        return ssl.create_default_context().wrap_socket(super().call(443), server_hostname=self.parts.hostname)
+    def hear(self) -> list[Exception]:
+        """Has what arrived since the last frame heard, message by message, and answers what was raised that no boundary took.
 
-    def listen(self) -> None:
-        host = self.parts.netloc.rpartition("@")[2]
-        origin = f"{self.parts.scheme}://{host}"
-        key = base64.b64encode(os.urandom(16)).decode()
-        path = (self.parts.path or "/") + (f"?{self.parts.query}" if self.parts.query else "")
-        with self.call() as called:
-            called.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\n"
-                           f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
-                           .encode())
-            received, message = bytearray(), bytearray()
-            try:
-                for chunk in self.chunks(called):
-                    received += chunk
-                    if not self.open:
-                        if not _answered(received, key):
-                            continue
-                        self.opened()
-                    while (frame := _frame(received)) is not None:
-                        last, kind, payload = frame
-                        if kind == _PING:
-                            _send(called, _PONG, payload)
-                        elif kind == _CLOSE:
-                            _send(called, _CLOSE, payload[:2])
-                            return
-                        elif kind <= _BINARY:
-                            message += payload
-                            if len(message) > _LONGEST:
-                                raise ValueError("a message is longer than any that is taken")
-                            if last:
-                                self.deliver(bytes(message), origin)
-                                message.clear()
-            except _Closed:
-                _send(called, _CLOSE, struct.pack(">H", 1000))
-                raise
+        While the row it is of is on its way out what arrives waits.
+        """
+        problems: list[Exception] = []
+        if self.owner.rests():
+            return problems
+        if self.feed._waits_beside():
+            self._warn_of_another(problems)
+        if self.feed._line.let_go_of:
+            self._warn_of_what_was_let_go(self.feed._line.was_let_go(), problems)
+        with owners.At(_HEARING, self.owner):
+            arrived = self.feed._take(lambda said, problem: self._warn(said, problem, problems))
+            self._tell()
+        for message in arrived:
+            for each in [*self.listeners]:
+                if self in self.owner.work.feeds:
+                    each.hear(message, problems)
+        return problems
 
+    def _warn(self, said: str, problem: Exception, problems: list[Exception]) -> None:
+        """Warns of a message that could not be read, by the line of the author's that was to read it."""
+        raised = raised_at(problem)
+        with self._warning(problems):
+            owners.warn_once(self.owner.work, lambda: said, raised or self.site, "raised here" if raised else "opened here")
 
-def _answered(received: bytearray, key: str) -> bool:
-    """Takes the server's answer to the call off ``received`` once it is all there; raises when it is a refusal."""
-    end = received.find(b"\r\n\r\n")
-    if end < 0:
-        if len(received) > _CHUNK:
-            raise ValueError("the server did not answer as a WebSocket server does")
-        return False
-    status, *lines = received[:end].decode("latin-1").split("\r\n")
-    del received[:end + 4]
-    if status.split(" ")[1:2] != ["101"]:
-        raise ValueError(f"the server refused the call: {status}")
-    headers = {name.strip().lower(): value.strip() for name, _, value in (line.partition(":") for line in lines)}
-    digest = hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()
-    if headers.get("sec-websocket-accept") != base64.b64encode(digest).decode():
-        raise ValueError("the server did not answer as a WebSocket server does")
-    return True
+    def _warn_of_another(self, problems: list[Exception]) -> None:
+        """Warns, once, that another feed of the sketch hears what is sent where this one listens."""
+        if not self._is_warned:
+            self._is_warned = True
+            with self._warning(problems):
+                self.warn_of_another()
 
+    def warn_of_another(self) -> None:
+        self._is_warned = True
+        owners.warn_once(self.owner.work, lambda: (
+            f"{self.feed.url} is where another feed of this sketch listens, which hears what is sent there alone for as long "
+            "as its component goes on: open one feed in the body round both, give it to them, and have each hear by "
+            "feed.listen(function)"), self.site, "opened here")
 
-def _frame(received: bytearray) -> tuple[bool, int, bytes] | None:
-    """Takes a frame off ``received``: whether it ends its message, its kind and what it carries."""
-    if len(received) < 2:
-        return None
-    first, length = received[0], received[1]
-    if first & 0x70 or length & 0x80:
-        raise ValueError("the server sent a frame that was not agreed on")
-    begins = 2
-    if length >= 126:
-        begins, layout = (4, ">H") if length == 126 else (10, ">Q")
-        if len(received) < begins:
-            return None
-        (length,) = struct.unpack_from(layout, received, 2)
-        if length > _LONGEST:
-            raise ValueError("a message is longer than any that is taken")
-    if len(received) < begins + length:
-        return None
-    payload = bytes(received[begins:begins + length])
-    del received[:begins + length]
-    return bool(first & 0x80), first & 0x0F, payload
+    def _warn_of_what_was_let_go(self, count: int, problems: list[Exception]) -> None:
+        """Warns, once, that ``count`` messages came which no function will hear, where one was to, since more did than are kept."""
+        capacity = self.feed._capacity
+        if self.listeners and not self._is_warned_of_loss:
+            self._is_warned_of_loss = True
+            with self._warning(problems):
+                owners.warn_once(self.owner.work, lambda: (
+                    f"{count} message{'s' if count > 1 else ''} to {self.feed._named} will be heard by nobody: {capacity + count} came "
+                    f"since any was last heard, and the newest {capacity} are kept. Have it keep as many as may come between two "
+                    f"frames, as in Feed(..., capacity={2 * (capacity + count)})"), self.site, "opened here", _LetGo)
 
+    @contextmanager
+    def _warning(self, problems: list[Exception]) -> Iterator[None]:
+        """Adds a warning to ``problems`` where whoever runs the sketch has it be an error, but for what a boundary takes."""
+        try:
+            yield
+        except Warning as error:
+            if not self.owner.handed(error):
+                problems.append(error)
 
-def _send(called: socket.socket, kind: int, payload: bytes) -> None:
-    """Sends a frame of at most 125 bytes, masked as a client's are; a server that is gone is not told."""
-    mask = os.urandom(4)
-    masked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
-    try:
-        called.settimeout(_LET_GO)
-        called.sendall(bytes((0x80 | kind, 0x80 | len(payload))) + mask + masked)
-        called.setblocking(False)
-    except OSError:
-        pass
+    def refuse_thread(self, called: str, instead: str) -> None:
+        """Refuses what is asked of the feed on another thread than the sketch's, which may be in the middle of hearing it."""
+        if get_ident() != self.owner.work.thread:
+            raise RuntimeError(f"{called}() of {self.feed._named} is called on the thread '{current_thread().name}', and a feed that "
+                               f"a component opened is of the thread that runs the sketch alone: {instead}")
 
-
-class _File(_Line):
-    """``file:path``: each line a file holds is a message, and each line added to it."""
-
-    _at = 0
-    _which: tuple[int, int] | None = None
-    #: When the file was last written, as it says itself, and what stood in it just before the place read up to.
-    _written = 0
-    _known = b""
-    #: When it was last seen to change, by the clock of this program.
-    _changed = 0.0
-
-    def prepare(self) -> None:
-        """Reads what was added since the last look, or all of a file that was replaced or written anew."""
-        with open(unquote(self.parts.path), "rb") as file:
-            status = os.fstat(file.fileno())
-            which = status.st_dev, status.st_ino
-            if which != self._which or (status.st_mtime_ns, status.st_size) != (self._written, self._at):
-                self._changed, self._written = time.monotonic(), status.st_mtime_ns
-                file.seek(max(0, self._at - len(self._known)))
-                if which != self._which or file.read(len(self._known)) != self._known:
-                    self._which, self._at, self._known, self._rest = which, 0, b"", bytearray()
-                    file.seek(0)
-                while chunk := file.read(_CHUNK):
-                    self._at += len(chunk)
-                    self._known = (self._known + chunk)[-_KNOWN:]
-                    self.split(chunk, self.url)
-        if self._rest and (time.monotonic() - self._changed >= _STILL or time.time() - status.st_mtime >= _STILL):
-            last, self._rest = bytes(self._rest), bytearray()
-            self.deliver(last.removesuffix(b"\r") if self.delimiter == b"\n" else last, self.url)
-        self.opened()
-
-    def listen(self) -> None:
-        while True:
-            self.prepare()
-            self.wait(seconds=_LOOK)
-
-
-_LINES: dict[str, type[_Line]] = {
-    "udp": _Datagrams, "tcp": _Stream, "ws": _WebSocket, "wss": _WebSocket, "file": _File,
-}
-
-
-def _line(url: str, delimiter: bytes | None, capacity: int) -> _Line:
-    parts = urlsplit(url)
-    kind = _LINES.get(parts.scheme)
-    if kind is None:
-        raise ValueError(f"'{url}' is not an address a feed listens to: use one that begins with "
-                         "udp:, tcp:, ws:, wss: or file:")
-    if parts.scheme in ("udp", "tcp") and parts.port is None:
-        raise ValueError(f"'{url}' names no port: write {parts.scheme}://host:port")
-    if parts.scheme in ("tcp", "ws", "wss") and not parts.hostname:
-        raise ValueError(f"'{url}' names no server: write {parts.scheme}://host:port")
-    if parts.scheme == "file" and not parts.path:
-        raise ValueError(f"'{url}' names no file: write file:path")
-    return kind(parts, delimiter, capacity)
-
-
-def _address(scheme: str, host: str, port: int) -> str:
-    return f"{scheme}://[{host}]:{port}" if ":" in host else f"{scheme}://{host}:{port}"
-
-
-def _reason(problem: Exception) -> str:
-    if isinstance(problem, OSError) and problem.errno == errno.EADDRINUSE:
-        return "another feed or program is listening there"
-    return getattr(problem, "strerror", None) or str(problem) or type(problem).__name__
+    def end(self) -> None:
+        self.owner.work.feeds.pop(self, None)
+        if self._open._value:
+            self._open._hold(False)
 
 
 # -- the feed -------------------------------------------------------------
+
+def _source_called(source: Any) -> str:
+    """What a source is called, refused where it is written if it cannot be one."""
+    if not callable(source) or isinstance(source, Readable):
+        raise TypeError(f"a feed listens to an address, such as 'udp://0.0.0.0:9000', or to a function that is given arrive and "
+                        f"answers what stops it, not to {_brief.repr(source)}")
+    called = getattr(source, "__name__", None) or _brief.repr(source)
+    if only_begins(source):
+        raise TypeError(f"{called}() is given to a feed to start what sends messages, and is an async def or has a yield in it, so "
+                        "calling it starts nothing: write a plain def that starts a thread, which may run it by asyncio.run, and "
+                        "answers what stops that")
+    if takes(source, 1) != 1:
+        raise TypeError(f"{called}() is given to a feed to start what sends messages, and is called with arrive, a function that "
+                        f"takes each of them, and nothing else: write def {called.strip('<>')}(arrive)")
+    return called
+
+
+def _as_it_is(value: Any) -> Iterator[Any]:
+    """What a source of an author's own handed over is one message, whatever it is."""
+    return iter((value,))
+
 
 _feeds: "weakref.WeakSet[Feed]" = weakref.WeakSet()
 
@@ -583,7 +496,42 @@ _feeds: "weakref.WeakSet[Feed]" = weakref.WeakSet()
 class Feed:
     """The messages that arrive at an address, listened for off the frame's thread.
 
-    ``url`` says where they come from:
+    One that is opened in the body of a component belongs to that, and is
+    closed as the component ends. There ``on_message`` is a function that
+    hears every message once, in the order they came, and up to ``capacity``
+    of them in a frame: it is called on the sketch's thread, at the start of a
+    frame and before the functions under :func:`~sigil.use_frame`, with the
+    :class:`Message`, or with nothing where it takes nothing. What it writes is in the picture of that frame::
+
+        level = signal(0.0)
+        Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
+
+    :attr:`open`, :attr:`error` and :attr:`latest` are live values there. Each
+    is read by calling it, as ``feed.latest()`` in a computed, or handed to
+    what is to follow it, ``text(feed.error)``.
+
+    Anywhere else, as in a sketch that is a class, a feed is read with
+    :meth:`read`, and these three are the values there are at that moment.
+
+    In the place of an address it takes a function, a source of your own. It
+    is called once, as the feed is opened, with ``arrive``, starts whatever
+    sends, and answers a function of no arguments that stops that. ``arrive``
+    may be called from any thread, and what it is given is the data of a
+    message, heard on the sketch's thread as any other is::
+
+        def dials(arrive):
+            port = controller.open(callback=arrive)
+            return port.close
+
+        Feed(dials, on_message=turned)
+
+    It is stopped once, as the feed is closed, and what it hands to ``arrive``
+    after that is heard by nobody. Where a save has the body run again it goes
+    on once that has run, and until then the feed is not open and its latest
+    is ``None``. ``decode`` is given what ``arrive`` was, where
+    there is one, and ``delimiter`` is of no use to it.
+
+    An address says where the messages come from:
 
     ``udp://0.0.0.0:9000``
         what is sent to a port of this machine, each datagram a message.
@@ -607,68 +555,278 @@ class Feed:
     ``delimiter`` is what ends a message of ``tcp:`` and ``file:``;
     ``None`` takes the bytes as they come, for a ``decode`` that finds the
     messages in them itself. ``capacity`` is how many messages are kept
-    for a sketch that has not read them: past it the oldest are let go.
+    for a sketch that has not heard or read them: past it the oldest are let
+    go, and where a function was to hear them the first time is warned of.
 
-    A feed is closed by :meth:`close`, and by nothing holding it any more.
+    A feed is closed by :meth:`close`, as the component whose body opened it
+    ends, and by nothing holding it any more. What is called again and again,
+    a function under :func:`~sigil.use_frame`, a handler, a drawing or the
+    function of a computed, opens none and refuses it.
     """
 
-    def __init__(self, url: str, *, decode: Callable[[bytes], Any] | None = None,
+    def __init__(self, address: str | Source, /, *, on_message: Hears | None = None, decode: Callable[[Any], Any] | None = None,
                  delimiter: bytes | None = b"\n", capacity: int = 1024):
         if delimiter == b"":
             raise ValueError("a delimiter is at least one byte: None takes the bytes as they come")
         if capacity < 1:
             raise ValueError("a feed keeps at least one message")
-        self._decode = decode or _plain
-        self._line = _line(url, delimiter, capacity)
+        if on_message is not None:
+            owners.running("Feed(..., on_message=...)",
+                           "A sketch that is a class reads the messages in update(self), as in self.feed.read()")
+        at_work = owners.at_work()
+        place = None if at_work is None else owners._place
+        if place not in _OPENING:
+            raise RuntimeError(f"Feed(...) is called {place.where}, where it would belong to no component and nothing would close it: "
+                               "call it in the body of the component, or in a function given to effect that answers what closes "
+                               "it, as in return feed.close. One whose address changes is that of a row, each(addresses, line), "
+                               "opened in the body of line")
+        owner = at_work if place is owners.BODY else None
+        self._delimiter, self._capacity = delimiter, capacity
+        self._is_of_an_address = isinstance(address, str)
+        self._line: _Line | _Source | _Awaited
+        if isinstance(address, str):
+            self._line, self._named = _line(address, delimiter, capacity), f"Feed({address!r})"
+        else:
+            called = _source_called(address)
+            self._line, self._named = _Source(address, called, capacity), f"Feed({called})"
         self._latest: Message | None = None
-        self._unread: deque[Message] = deque(maxlen=capacity)
         self._unreadable: str | None = None
         self._warned = False
+        self._heard = None if owner is None else _Heard(self, address, owner)
+        if self._heard is not None and on_message is not None:
+            _Listener(on_message, owner, f"the on_message of {self._named}", self._heard.listeners)
+        self._decode = decode or (_plain if isinstance(address, str) else _as_it_is)
+        self._unread: deque[Message] = deque(maxlen=capacity)
         # A sketch started again may have left the feed it had in a cycle,
         # which holds the address until the cycle is collected.
-        if any(feed._line.place == self._line.place for feed in list(_feeds) if not feed._line._closing):
+        if any(feed._line.place == self._line.place for feed in list(_feeds) if feed._heard is None and not feed._line._closing):
             gc.collect()
-        self._line.start()
-        _feeds.add(self)
         self._letting_go = weakref.finalize(self, self._line.close)
-        if isinstance(self._line, _Datagrams) and not self._line.open:
-            warnings.warn(f"{url} did not open, and is tried again until it does: {self._line.error}", stacklevel=2)
+        handing = None if owner is None else owner.work.handing
+        # What a source holds is handed on once the body has run, and only then is it known whether it is as it was.
+        if handing is None or isinstance(address, str) or not handing.hands_values:
+            self._begin(None if handing is None else handing.feed_before(self._heard))
+        _feeds.add(self)
+        if self._heard is not None:
+            self._heard.begin()
+            owner.give(*(each for each in (on_message, decode) if each is not None))
+        if self._heard is not None and self._waits_beside():
+            self._heard.warn_of_another()
+        elif isinstance(self._line, _Datagrams) and not self._line.open:
+            said = f"{address} did not open, and is tried again until it does: {self._line.error}"
+            if self._heard is None:
+                warnings.warn(said, stacklevel=2)
+            else:
+                owners.warn_once(owner.work, lambda: said, self._heard.site, "opened here")
 
     @property
     def url(self) -> str:
-        """The address, with the port the system picked where it was asked to."""
+        """The address, with the port the system picked where it was asked to, or what a source of your own is called."""
         return self._line.url
 
     @property
-    def open(self) -> bool:
-        """Whether messages can arrive: the port is held, the server answered, the file is there."""
+    def open(self) -> State[bool]:
+        """Whether messages can arrive: the port is held, the server answered, the file is there.
+
+        Of a source of an author's own it says that it was started and is not closed, and no more.
+        """
+        return self._is_open if self._heard is None else self._heard.open
+
+    @property
+    def _is_open(self) -> bool:
         return self._line.open and not self._line._closing
 
     @property
-    def error(self) -> str | None:
-        """Why the feed is not open, or why the last message could not be read; ``None`` while all is well."""
+    def error(self) -> State[str | None]:
+        """Why the feed is not open, or why the last message could not be read; ``None`` while all is well.
+
+        What goes wrong in a source of an author's own that says by a message, handing the error to ``arrive``.
+        """
+        return self._wrong if self._heard is None else self._heard.error
+
+    @property
+    def _wrong(self) -> str | None:
         return self._line.error or self._unreadable
 
     @property
-    def latest(self) -> Message | None:
-        """The newest message, read or not; ``None`` until one arrives."""
-        self._take()
-        return self._latest
+    def latest(self) -> State[Message | None]:
+        """The newest message, read or not; ``None`` until one arrives.
+
+        In a component that is the last of those that a frame has heard: a
+        thousand that came since the frame before are one change of it.
+        """
+        self._take_unheard()
+        return self._latest if self._heard is None else self._heard.latest
 
     def read(self) -> list[Message]:
-        """Every message since the last read, oldest first."""
-        self._take()
+        """Every message since the last read, oldest first.
+
+        Of a feed that a body opened they are those that came by the start of
+        this frame, heard by a function or not.
+        """
+        if self._heard is not None:
+            self._heard.refuse_thread("read", "read it in a function under @use_frame, or have on_message hear each message")
+        self._take_unheard()
         unread = list(self._unread)
         self._unread.clear()
         return unread
 
+    def listen(self, function: Hears, /) -> Callable[[], None]:
+        """Has a function hear every message from the next one on, and answers what stops that.
+
+        It is called in the body of a component, of any that the feed is
+        given to, and the function hears for as long as that component goes
+        on::
+
+            def dial(desk: Feed, name: str):
+                value = signal(0.0)
+
+                def turned(message: Message):
+                    if message.data["name"] == name:
+                        value.set(message.data["value"])
+
+                desk.listen(turned)
+                return text(value)
+
+        Several that listen hear each message in the order they were given,
+        after ``on_message``, and all of them before the next message. While
+        the row that one is of is on its way out it hears nothing, and what
+        came meanwhile is not made up for. The answer is a function of no
+        arguments that has it hear nothing more before its component ends.
+
+        The feed is one that a body opened.
+        """
+        if self._heard is not None:
+            self._heard.refuse_thread("listen", "call it in the body of the component that is to hear")
+        owner = owners.running("listen() of a feed", "A sketch that is a class goes through the messages in update(self), as in "
+                               "self.feed.read()")
+        if self._heard is None:
+            raise RuntimeError(f"{self._named} was opened outside the body of a component, so no frame has its messages heard: open "
+                               "it in the body that makes those who listen, and give it to them")
+        listener = _Listener(function, owner, f"the function that listens to {self._named}", self._heard.listeners)
+        owner.cleanups.append(listener.stop)
+        owner.give(function)
+        return listener.stop
+
     def close(self) -> None:
-        """Stops listening and lets the address go; what has arrived can still be read."""
+        """Stops listening and lets the address go; what has arrived can still be read, and is heard no more.
+
+        One that a body opened is closed on the thread that runs the sketch.
+        Where another knows that it is over, a message says so: a source hands
+        ``arrive`` one that has the function given as ``on_message`` close the feed.
+        """
+        if self._heard is not None:
+            self._heard.refuse_thread("close", "send a message that says it is over, as arrive(None) in a source, and close the "
+                                      "feed where that is heard, in the function given as on_message; it closes by itself as "
+                                      "its component ends")
+        self._end()
+
+    def _end(self) -> None:
+        if self._heard is not None:
+            self._heard.end()
+            waiting = [each for each in self._heard.owner.work.feeds if each.feed._awaits(self)]
+            if waiting:
+                # One that hears before one on its way out.
+                min(waiting, key=lambda each: each.owner.rests()).feed._take_over(self, True)
         self._letting_go()
 
-    def _take(self) -> None:
-        """Decodes what has arrived; a message that cannot be read is passed over."""
-        arrived = self._line.arrived
+    def _begin(self, before: Feed | None) -> None:
+        """Starts listening, or awaits the line of a feed of the version ``before``, and says until then what that says.
+
+        Where another feed of the sketch listens there already it is the line
+        of that which is awaited, since a port is held once.
+        """
+        if before is None:
+            holds_a_port = self._heard is not None and isinstance(self._line, _Datagrams)
+            for each in self._heard.owner.work.feeds if holds_a_port else ():
+                line = each.feed._line.line if isinstance(each.feed._line, _Awaited) else each.feed._line
+                if isinstance(line, _Datagrams) and line.has_port_of(self._line):
+                    self._listen_by(_Awaited(each.feed, line, True))
+                    return
+            owners.run(_STARTING, self._line.start)
+            return
+        # One that has not drawn itself awaits the line of the version before that.
+        awaited = before
+        while isinstance(awaited._line, _Awaited):
+            awaited = awaited._line.feed
+        self._listen_by(_Awaited(awaited, awaited._line))
+        self._latest, self._unreadable, self._warned = before._latest, before._unreadable, before._warned
+
+    def _listen_by(self, line: _Line | _Source | _Awaited) -> None:
+        """Has another line in the place of the one there was, which this feed is not to close."""
+        self._letting_go.detach()
+        self._line, self._letting_go = line, weakref.finalize(self, line.close)
+
+    def _take_line(self, work: owners.Work) -> None:
+        """Takes the line that it awaits over from the feed of the version of a sketch before, if ``work`` is of that.
+
+        What nobody has heard or read there is heard and read here.
+        """
+        awaited = self._line
+        if not isinstance(awaited, _Awaited) or awaited.feed._heard is None or awaited.feed._heard.owner.work is not work:
+            return
+        before = awaited.feed
+        if isinstance(before._line, _Awaited):
+            # Two of the version before listened at one port, and the other of this one that did has the line now.
+            self._listen_by(_Awaited(before._line.feed, awaited.line, True))
+            return
+        self._unread += before._unread
+        before._unread.clear()
+        self._take_over(before, False)
+
+    def _take_over(self, before: Feed, beside: bool) -> None:
+        """Takes the line of another feed, with what nobody has heard yet, which then awaits it in turn."""
+        line = before._line
+        if isinstance(line, _Awaited):
+            # It is still with the version before, and this one is to have it from that.
+            before._listen_by(_Awaited(self, line.line, beside))
+            self._listen_by(line)
+            return
+        before._listen_by(_Awaited(self, line, beside))
+        if line.arrived.maxlen != self._capacity:
+            line.keep(self._capacity)
+        if isinstance(line, _Line):
+            line.delimiter = self._delimiter
+        self._listen_by(line)
+
+    def _holder(self) -> Feed:
+        """The feed of the same run of the sketch that has the line this one awaits, or is to have it, or this one itself."""
+        feed = self
+        while isinstance(feed._line, _Awaited) and feed._line.beside:
+            feed = feed._line.feed
+        return feed
+
+    def _awaits(self, other: Feed) -> bool:
+        """Whether it awaits what another feed of the sketch has."""
+        return self is not other and self._holder() is other
+
+    def _waits_beside(self) -> bool:
+        """Whether another feed of the sketch listens where this one is to, and has the line of one that rests taken over.
+
+        So a component that takes the place of another goes on where that
+        left off, and that does in turn where it is back before it ended.
+        """
+        holder = self._holder()
+        if holder is self or isinstance(holder._line, _Awaited):
+            # Where it is awaited too the version before has it, until this one has drawn.
+            return False
+        if not holder._heard.owner.rests():
+            return True
+        self._take_over(holder, True)
+        return False
+
+    def _take_unheard(self) -> None:
+        """Takes what has arrived as it is asked for, where no frame does."""
+        if self._heard is None:
+            # Of the calls there are, the fifth out is the author's.
+            self._take(lambda said, problem: warnings.warn(said, stacklevel=5))
+
+    def _take(self, warn: Callable[[str, Exception], object]) -> list[Message]:
+        """Decodes what has arrived, and answers the messages; one that cannot be read is passed over.
+
+        The first that cannot is told to ``warn``, with what it raised.
+        """
+        arrived, taken = self._line.arrived, []
         # As many as there are now, so that a flood does not hold the frame.
         for _ in range(len(arrived)):
             raw, stamp, origin = arrived.popleft()
@@ -679,12 +837,14 @@ class Feed:
                 self._unreadable = f"a message from {origin} could not be read: {type(problem).__name__}: {problem}"
                 if not self._warned:
                     self._warned = True
-                    warnings.warn(self._unreadable, stacklevel=3)
+                    warn(self._unreadable, problem)
                 continue
             self._unreadable = None
-            for value in values:
-                self._latest = Message(value, stamp, origin)
-                self._unread.append(self._latest)
+            taken += [Message(value, stamp, origin) for value in values]
+        if taken:
+            self._latest = taken[-1]
+            self._unread += taken
+        return taken
 
     def __enter__(self) -> "Feed":
         return self
@@ -693,4 +853,4 @@ class Feed:
         self.close()
 
     def __repr__(self) -> str:
-        return f"Feed({self.url!r}, open={self.open})"
+        return f"Feed({repr(self.url) if self._is_of_an_address else self.url}, open={self._is_open})"

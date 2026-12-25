@@ -130,6 +130,8 @@ where a thing is seen: *What is to follow a thing*, below.
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
 | the component given to `error_boundary` | once, as the body it is in runs, and once more each time that is tried again |
 | the fallback given to `error_boundary` | once each time that what it stands for has failed, in the frame in which it did |
+| the function given to a `Feed` as `on_message` | once for every message, at the start of a frame, before those under `@use_frame` |
+| a function given to `feed.listen` | the same, for as long as the component that gave it goes on |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
@@ -265,27 +267,32 @@ every whole step the clock has passed since the body ran, with that for
 2. The time is told. What a transition is moving is brought to where this frame shows it, and what
    has gone by then ends. A thing no picture has shown yet is left as it was
    stated, since nothing it is given before its first picture takes time.
-3. The steps that are due, of whatever lengths, in the order of their times;
+3. The messages that came from outside since the last frame are heard, feed by feed in
+   the order the bodies opened them and message by message in the order they came. It is
+   before the functions of the frame, so that those act on what arrived, and once the time
+   is told, so that a function that hears a message and asks where a thing is or what time it is
+   is answered as they are.
+4. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start. One
    is due up to 1/240 of a second before its time, and by no more than a quarter
    of the shortest length in use, so that at a step of a display's own pace each
    frame has one, though its frames come a little unevenly.
-4. The other functions under `@use_frame`, in the order they were written.
-5. Lists and conditions: rows whose item is gone rest, new ones are made, those that
+5. The other functions under `@use_frame`, in the order they were written.
+6. Lists and conditions: rows whose item is gone rest, new ones are made, those that
    moved are told their place, and the functions under `@use_frame` of the new ones
    are called, again until no more appear. Rows that nothing shows any more end after
    the picture. Solid 2 has the new made before the old end too, where Solid 1 ends
    the old first.
-6. What else was assigned and written since the last picture is brought up:
+7. What else was assigned and written since the last picture is brought up:
    live values, the transitions that begin in this frame, the layout.
-7. What `use_bounds` answered is told where its thing is now, what follows that is
+8. What `use_bounds` answered is told where its thing is now, what follows that is
    brought up, rows of lists and conditions with it, and the page is laid out
    again, until nothing is told of another.
-8. The functions given to `effect` whose sources are others, in the order they were
+9. The functions given to `effect` whose sources are others, in the order they were
    written, and those given to `on_mount` of what is new. Where that wrote or assigned
-   anything, 5 to 8 are gone through again for it, before anything is drawn.
-9. The drawings that read something which is another now.
-10. The picture, where anything it shows is another.
+   anything, 6 to 9 are gone through again for it, before anything is drawn.
+10. The drawings that read something which is another now.
+11. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -773,7 +780,8 @@ all others as they are. As an error it keeps out every row that does so. A readi
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
 
-**What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
+**What the body opened, it closes,** but for a feed, which is closed by itself, and goes on over a
+save: *Messages from outside*. `sigil.on_cleanup(function)` has a function
 of no arguments called once when its component ends. The body of the sketch ends
 when that is closed or started again, when a save has had it run again and that
 new run has drawn, and also when it raises after that line. A row ends when it is
@@ -2438,7 +2446,15 @@ None of the three is to be extended, and a class that does is refused where
 it is written. A class with more to it holds a signal or a computed, and
 gives that one: `box(width=dial.level)`.
 
-Signals belong to the thread that runs the sketch.
+**Signals belong to the thread that runs the sketch.** Read or written on another, a signal and a
+computed raise `RuntimeError` at that line and stay as they were, since a frame may be in the middle of
+reading them. They are known by the thread that made them, so one is made in the body or at the top of a file, and one that
+another thread made is refused where the sketch reads it. What another thread has to say is brought over by a feed:
+`Feed(source, on_message=lambda message: level.set(message.data))`, as *Messages from outside* tells, where
+`source` starts the thread. So `computed` takes no `async def`, which it refuses where it is given: what
+that answers is only to be waited for. The things of the tree, `label.content = "on air"`, are of the sketch's
+thread too, but nothing refuses it where another assigns to them: what a frame that is being drawn then
+shows is not said.
 
 Signals, computeds, `untrack` and `equals=` are Solid's, and `access` is the word of
 its companion library solid-primitives. What differs here from there, and why:
@@ -6158,8 +6174,87 @@ what `wait` allows for. `python -m sigil info` prints the same list.
 ## Messages from outside: `sigil.feed`
 
 A controller, another program or a server sends messages while a sketch
-runs. A `sigil.feed.Feed` is opened on their address in `setup` and read
-in `update`:
+runs. A `sigil.feed.Feed` is opened on their address in the body of a component,
+with a function that hears them:
+
+```python
+from sigil import sketch
+from sigil.elements import box
+from sigil.feed import Feed
+from sigil.signals import computed, signal
+
+@sketch(size=(640, 360))
+def meter():
+    level = signal(0.0)
+    Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
+    return box(box(height=360, width=computed(lambda: 640 * level()), background="#efb87e"), background="#14161c")
+```
+
+- **Every message is heard once, in the order they came,** on the sketch's own thread, at
+  the start of a frame: after the time is told and before the functions under
+  `@use_frame`, as *A sketch that is a function* lists. What the function writes is in the
+  picture of that frame, and a message that comes in the middle of a frame is heard in the next.
+  The function is given the message, or nothing where it takes nothing. It makes no things, as
+  a handler makes none: it writes a signal. A frame hears up to `capacity` of them, 1024 unless `Feed(..., capacity=)`
+  says more: past it the oldest are let go, and the first time is warned of, at the line of the
+  feed, with how many were.
+- **The feed belongs to the component that opened it,** and is closed as that ends: with
+  the sketch, with the row of an `each` or a `when`, with the part of an `error_boundary` that
+  failed. Nothing is heard after that. It needs no name and no `close()`, which closes it earlier.
+  It is closed, read and listened to on the sketch's own thread, and refuses another, as a signal does. A
+  thread that knows that all is over says so by a message, and the feed is closed where that is heard:
+  `on_message=lambda message: feed.close() if message.data is None else level.set(message.data)`.
+- **Its state is live.** `feed.open` says whether messages can arrive, `feed.error` why not, or why
+  the last message could not be read, and `None` while all is well, and `feed.latest` is the newest
+  message, or `None` until one comes. Each is a live value, read by calling it,
+  `computed(lambda: feed.error() or "Listening")`, or handed to what is to follow it,
+  `when(feed.open, dial)` or `text(feed.error)`. They are told at the start of a frame, before the
+  messages are heard, and what follows them is brought up in the frames in which they are another and
+  in no other: a thousand messages that came since the last frame bring a follower of `feed.latest` up
+  once. What needs every message has `on_message`. Of a source of your own, below, `open` says no more than
+  that it was started and is not closed, and `error` only that a message could not be read.
+- **Several components hear one feed** by `feed.listen(function)`, each written in its own body, with
+  the feed given to it as any other argument is. A function hears for as long as the component that
+  gave it goes on, so that of a row whose item is gone hears nothing more, and what `listen` answers,
+  a function of no arguments, stops it earlier. Each message is heard by `on_message` and then by those
+  that listen, in the order they were given, before the next message is. One that begins to listen in
+  the middle of a frame hears from the next frame on. `sketches/listeners_function.py` has three, one
+  of which leaves and comes back.
+- **A row on its way out hears nothing.** What arrives meanwhile at a feed of its own waits, and is
+  heard if the row comes back. What it would have heard by `listen` was heard by the others, and is not
+  made up for.
+- **A message whose function raises costs that message alone.** The next one is heard, the
+  frame goes on, and it is told once, by the line that raised and the one that gave the function.
+  Inside an `error_boundary` it goes to that, as what a handler raises does.
+- **A message that cannot be read costs that message alone too.** It is passed over, and the
+  first of a feed is warned of, at the line of the function given as `decode` that raised.
+- **An address that changes** is that of a row: `each(addresses, line)`, or
+  `each(computed(lambda: [address()]), line)`, with the feed opened in the body of `line`, which is
+  closed and opened anew as the address is another.
+- **Two components that take turns at one port** each open it for themselves, as the two of a
+  `when` do that both hear `udp://0.0.0.0:9000`. A port is held once, so the one that comes takes the open
+  line over from the one that goes, on its way out or gone, with whatever nobody had heard yet, and hears
+  from the next frame on; where the first is back before it ended, it takes that over in turn. Two that are to
+  hear at the same time are given one feed and hear by `listen`: where the body opens a second
+  at the port of a first the first alone hears, the second says so by `error`, and its line is warned of.
+- **A save loses no message and hears none twice.** An edit of code that runs later, `on_message` and
+  what `listen` was given with it, leaves the feed as it is. Where the body runs again the new version
+  opens no second line: once it has drawn, the line of the one before is handed to it, with whatever had
+  arrived and nobody had heard, what `read()` has yet to answer, and `latest`. Until then the one before
+  has it, so a version that fails costs nothing. Which feed goes on as which is told by the component,
+  the row by the item it is of, and by the address, first at the same place in the body and else anywhere in it. One
+  whose address was edited, and one the new version opens no more, is closed once that has drawn. A
+  restart closes every feed and opens them anew.
+- While a host is paused no frame is, so nothing is heard: the messages wait, as many as `capacity`
+  says, and a warning says as it goes on that others were let go.
+
+A feed that is opened anywhere else, in a sketch that is a class, a program, a function given to
+`effect` or on another thread, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
+read, and its `open`, `error` and `latest` are the plain values there are at that moment, asked with no
+call: `if self.feed.error:`. A function given to `effect` answers what closes it, `return feed.close`.
+What is called again and again opens no feed: a function under `@use_frame`, a handler, a drawing, the
+function of a computed and one that hears a message refuse it by name, as they refuse a `box(...)`, since it
+would belong to nothing there. In a class it is read in `update`:
 
 ```python
 from sigil import sketch
@@ -6182,10 +6277,33 @@ class Meter:
         canvas.rect(0, 0, 640 * self.level, 360)
 ```
 
-`feed.read()` gives every message since the last read, oldest first, and
-`feed.latest` the newest, read or not, or `None` before the first. A
+`feed.read()` gives every message since the last read, oldest first, of a feed that a body
+opened those that came by the start of the frame. `feed.latest` is the newest, read or not, or `None` before the first. A
 `sigil.feed.Message` is its `data`, its `time_stamp` in seconds as
 `time.time()` counts them, and its `origin`, the address it came from.
+
+A message is known by itself: two that say the same are two. So messages are the items of a
+list as they are, whatever their data is, with nothing to tell them apart by:
+
+```python
+from sigil import sketch
+from sigil.elements import column, text
+from sigil.feed import Feed, Message
+from sigil.signals import each, signal
+
+@sketch(size=(640, 360))
+def log():
+    messages = signal([])
+
+    def heard(message: Message):
+        messages.set([*messages(), message][-8:])
+
+    def line(message: Message):
+        return text(str(message.data))
+
+    Feed("udp://0.0.0.0:9000", on_message=heard)
+    return column(each(messages, line), padding=20, gap=8)
+```
 
 | Address | What arrives |
 | --- | --- |
@@ -6194,7 +6312,65 @@ class Meter:
 | `ws://host/path`, `wss://host/path` | what a WebSocket server sends |
 | `file:path` | the lines a file holds, there before the first frame, then each line added to it; a file written anew is read again from its start |
 
-A feed listens on a thread of its own, so a frame never waits for a
+**Any other source** is a function that is written where an address would be: a controller, a library
+that calls back, a thread of your own. It is called once, as the feed is opened, with `arrive`, starts
+whatever sends, and answers a function of no arguments that stops that:
+
+```python
+from threading import Event, Thread
+
+from sigil import sketch
+from sigil.elements import text
+from sigil.feed import Feed
+from sigil.signals import signal
+
+def ticks(arrive):
+    ended = Event()
+
+    def run():
+        count = 0
+        while not ended.wait(0.5):
+            count += 1
+            arrive(count)
+
+    Thread(target=run, daemon=True).start()
+    return ended.set
+
+@sketch(size=(640, 360))
+def counting():
+    count = signal(0)
+    Feed(ticks, on_message=lambda message: count.set(message.data))
+    return text(count, " ticks")
+```
+
+`arrive(value)` may be called from any thread and answers at once. The value is the `data` of a message,
+as it is or as `decode` makes it, and the message's `origin` is what the source is called. The source is stopped once, as the feed is
+closed, and what it hands over after that is heard by nobody. The function itself is called that once
+alone, so it gives nothing to `use_frame` and makes no things; what it needs of the
+sketch it is handed by something made for that, as a `queue.Queue` that a function of the frame puts into.
+An `async def` is run on such a thread, by `asyncio.run`.
+
+What goes wrong in a source is for it to say, by a message too. A feed knows nothing of the thread or the
+controller behind it: where that ended `feed.open` stays true and `feed.error` is `None`, and an error on the thread is
+printed by Python and told to nobody else. So `run` catches what may be raised, `except OSError as error: arrive(error)`,
+and the function that hears it writes a signal that the page shows, or closes the feed.
+
+What a source sends depends on when its thread runs, so a sketch that is to draw the same picture
+at every run tells it the time: a function of the frame puts `frame.time` into a queue and waits until the thread
+answers in another that it has sent what is due, and the next frame hears it. `sketches/departures_function.py` does so.
+
+Over a save a source goes on as an address does, where it is given at the same place, nothing of
+it was edited nor of what it reads and calls, and what it holds is what the new version has too: a number, a queue, an
+object of a class of the sketch's that holds such things. A method is a source as a function is: `Feed(desk.open)` goes on
+where `Feed(lambda arrive: desk.open(arrive))` does. A signal and a computed are others in the new version,
+and so is an object that holds one, or a file, or that has given another of its methods to be called later.
+Whether it goes on is known only once the body has run: in the body that a save runs again the
+feed of a source is not open yet and its `latest` is `None`, where the feed of an address has both as they
+were; a computed, an effect and a function under `@use_frame` find them so for either. Any other source is
+started anew, and the one before stopped once the new version has drawn, so for a frame both run. A queue the two take from is the same one: stop each by an `Event` of its own, as
+above, and not by something put into the queue, which the other may take.
+
+A feed of an address listens on a thread of its own, so a frame never waits for a
 message, and it keeps trying: a server that is not up yet or went away, a
 file that is not there and a port another program holds are tried again
 until they answer. `feed.open` says whether messages can arrive and
@@ -6204,7 +6380,7 @@ message is passed over and `latest` stands.
 Data is JSON where the bytes are JSON, else text, else the bytes.
 `decode=` takes a function of the bytes instead, and one that yields
 gives a message for each value it yields. It runs on the sketch's thread,
-when the feed is read. `sigil.feed.osc` is one, for Open Sound Control,
+when the message is heard or the feed is read. `sigil.feed.osc` is one, for Open Sound Control,
 whose messages are an `address` and typed `arguments`:
 
 ```python
@@ -6227,12 +6403,22 @@ of JSON. A stream is cut at each newline unless `delimiter=` says what
 ends a message; `delimiter=None` hands `decode` the bytes as they come.
 The last line of a file is a message with nothing to end it, once the file
 has stood still for half a second.
-Up to `capacity` messages wait to be read, and past it the oldest are let
-go.
+Up to `capacity` messages, 1024 unless it is said, wait to be heard or read, and past it the
+oldest are let go: warned of once where a function was to hear them, and in silence where they were only to be read.
 
-Saving a sketch keeps its feed open. A feed is closed by `feed.close()`,
-which belongs in `finish`, and otherwise once nothing holds it: a sketch
+Saving keeps a feed open: a sketch that is a class goes on with the one it has, and a function as
+told above. In a class a feed is closed by `feed.close()`, which belongs in `finish`, and otherwise once nothing holds it: a sketch
 started again on an address its last run still held gets the address.
+
+`on_message` is the web's `onmessage`, written as every handler here is. That a feed ends with
+its component is Solid's `onCleanup`, and what `createWS` of its library solid-primitives does. A
+message is heard in the next frame and not as it arrives, since a frame is what a turn of the
+event loop is there; and every one is heard, in order, as `wsMessageIterable` of that library has
+it, where a signal made of a source keeps the latest alone. That one is `feed.latest`, as
+`createWSMessage` has it, and `feed.open` and `feed.error` are what `createWSState` tells. `listen` is the word of that
+library's event bus, whose answer ends it too. A source is what Solid's `from` takes: a function that
+is given what to call and answers what ends it. In Solid 2 that is given a second function too, by which it
+says that it failed, and here it is not.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time
@@ -7507,7 +7693,9 @@ whatever those statements read: with `names = signal(START)` an edited `START` b
 the names anew. So does an edited `__init__` or field what the class made. A parameter begins with what its call gives
 for it, and with its default where that gives nothing. A variable that holds a thing the
 body made, a maker such as a `Graphics`, or what is open until it is closed, such
-as a file, always has what the new run gave it.
+as a file, always has what the new run gave it. A `Feed` is made anew too, and takes over the line
+of the one before with what had arrived, as *Messages from outside* tells. A lock and a
+`queue.Queue` are the ones they were, since a thread may be waiting on them.
 
 The version before goes on until the new one has drawn a frame, and its cleanups
 run then, once, after the new body has. A new version that raises, in a row or in
@@ -7691,11 +7879,6 @@ the sketch's own lines, and the command answers 2.
   that states something, or by none. A test should assert that `Tree.render(box(
   Element(kind)))`, where the kind's `depends` raises, names the line. Until then
   the message names the element.
-- A signal that is set from another thread than the sketch's is taken, and nothing is
-  said, though a frame may be in the middle of reading it. It was meant to be
-  refused at that line, naming `feed`. A test should assert that `count.set(1)` in a
-  `threading.Thread` raises and says so. Until then hand what comes from elsewhere
-  over by a `sigil.feed`, which is read on the sketch's thread.
 - An `error_boundary` does not take what the `measure` of a kind of your own raises, nor
   the `arrange` of a layout: the picture stays the last that was right and it is reported, as with no
   boundary. A `measure` was meant to be of the part its element is in; an
@@ -8030,6 +8213,25 @@ the sketch's own lines, and the command answers 2.
   enumeration in the file that names the same members with the same values
   stays the one it was, its methods too; of one that names others, a member
   held from before the save is none.
+- A feed that a saved version opens only as a frame of it is made, in a row that a function
+  under `@use_frame` brought about, is handed no line, since those are matched as the body has run. On an address that
+  the version before still holds it warns that it did not open, and opens within a second
+  once that has ended. It was meant to take the line over. A test should assert that
+  of messages sent all the while each is heard once where such a row was there before the save too.
+- A thing of the tree that is assigned to on another thread than the sketch's takes the value in
+  silence, and a frame that is being made at that moment may show it, half show it or miss it. It was meant
+  to refuse, as a signal does. A test should assert that `label.content = "on air"` on another thread raises
+  `RuntimeError` naming the thread and `Feed`, and leaves `label.content` as it was.
+- A signal that another thread both makes and reads there, while a computed or a drawing is being worked out
+  on the sketch's thread, is taken for one that this follows, so it is worked out again as that changes.
+  It was meant to follow what it read itself. A test should assert that a computed which waits while another
+  thread makes a signal and reads it has among its sources only those that it read. Until then a thread keeps
+  what is its own in plain values.
+- A source of an author's own has no way to say that it ended or failed, so `feed.open` is true
+  until the feed is closed, over a thread that is no more too. It was meant to say, as it does of an address,
+  whether messages can arrive, and `feed.error` why not. A test should assert that a source which says that it
+  failed, in the way that is chosen for that, has `feed.open()` be false and `feed.error()` tell why in the
+  next frame. Until then a message says so.
 - In a sketch that is a function the classes of a module beside it are changed
   in place too, but any edit of such a module has the body run again, though
   only code that runs later was edited. A class written inside a function or
