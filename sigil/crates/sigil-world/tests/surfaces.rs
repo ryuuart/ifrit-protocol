@@ -536,6 +536,38 @@ fn rough_glass_blurs_what_is_behind_it_alike_in_any_unit() {
 }
 
 #[test]
+fn rough_glass_mixes_light_and_not_encoded_colour_and_is_no_brighter_where_there_is_nothing_behind_it() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // It mirrors nothing, and blurs over many pixels.
+    let rough = pane(Material { roughness: 0.8, ior: 1.5, specular: 0.0, ..clear() });
+    let white = |key: &str, width: f32, x: f32| Object {
+        translation: [x, 0.0, -1.0],
+        ..object(key, Mesh::Rectangle { width, height: 4.0 }, unlit(Color::WHITE))
+    };
+    let mut scene = Scene { background: BLACK, ..under(sun(0.0), vec![]) };
+    // White on half of every pair of pixels.
+    scene.objects = (0..32).map(|at| white(&format!("{at}"), 1.0 / 32.0, (at as f32 + 0.25) / 16.0 - 1.0)).collect();
+    scene.objects.push(rough.clone());
+    let frame = world.render(&scene).unwrap();
+    let across = || (16..48).flat_map(|y| (16..48).map(move |x| (x, y)));
+    let mean = across().map(|(x, y)| bright(&frame, x, y)).sum::<f32>() / 1024.0;
+    assert!((mean - 0.5).abs() < 0.06, "{mean}");
+
+    // White on the left, and nothing on the right.
+    let scene = Scene { background: Color::TRANSPARENT, objects: vec![white("half", 2.0, -1.0), rough], ..scene };
+    let texture = opened.texture(SIZE, SIZE);
+    world.render_into(&scene, &texture.create_view(&wgpu::TextureViewDescriptor::default())).unwrap();
+    let frame = opened.read(&texture);
+    let mut parted = 0;
+    for [red, green, blue, alpha] in frame.as_chunks::<4>().0.iter().copied() {
+        assert!([red, green, blue].iter().all(|part| part.abs_diff(alpha) <= 3), "{red} {green} {blue} of {alpha}");
+        parted += u32::from((40..215).contains(&alpha));
+    }
+    assert!(parted > 4 * SIZE, "{parted}");
+}
+
+#[test]
 fn glass_is_seen_through_glass_and_leaves_nothing_behind() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();

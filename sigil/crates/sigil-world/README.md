@@ -263,12 +263,19 @@ Among what is refused are:
 A background with alpha under one leaves the frame see-through there, and
 what is seen of it through glass as see-through as the glass is.
 
+A frame holds encoded colour, and is mixed as every other picture is: the
+samples of a pixel at the edge of a body, and an `Alpha::Blend` surface with
+what is behind it, by the mean of their encoded numbers. A half covering red
+sheet is so the same over a colour as over nothing in a frame that is laid on
+that colour. Light is what is mixed where light is: what falls on a surface,
+what rough glass gathers of what is behind it, and all of a frame with a bloom,
+which is encoded once the light has spread.
+
 `World::sample` says in how many places each pixel is looked at, which is how
-many steps the edge of a body has. `Samples::One` leaves it in or out.
+many even steps the edge of a body has. `Samples::One` leaves it in or out.
 `Samples::Four`, the one unless it is said, has the renderer draw each edge in
 four. `Samples::Sixteen` has it draw a frame twice as fine each way with four a
-pixel, which `exchange.rs` gathers into the one that is handed on by the mean of
-its encoded numbers, as an edge is drawn in every other picture. Every surface
+pixel, which `exchange.rs` gathers into the one that is handed on. Every surface
 is then lit four times a pixel, and a soft shadow is made of twice as many
 samples. It takes the device's memory for a frame four times as large, which is
 for the caller to weigh: a frame is refined whenever that is asked for, but one
@@ -285,10 +292,9 @@ would have asked for itself. Every texture the world makes or is handed
 is one of that device's:
 
 - `render_into` has the camera render straight into the texture it is
-  handed, through a view that encodes the light it writes. Over a
-  see-through background Bevy leaves light multiplied by coverage, which
-  is not what a composition reads, so that frame is rendered into the
-  world's own texture and carried over by one pass.
+  handed. Under a bloom and over a see-through background Bevy leaves light
+  multiplied by coverage, which is not what a composition reads, so that frame
+  is rendered into the world's own texture and carried over by one pass.
 - `set_texture_from` reads a texture where it is: for colour, sRGB
   multiplied by its coverage, as a composition leaves one; for numbers,
   the numbers.
@@ -317,8 +323,15 @@ renders, so of several worlds on a device the one at fault is refused.
   the scene of that frame. Bevy can find it on the device from what it read
   back of the frames before, which leaves lights out of the first frames and
   of those after many lights come at once.
-- Bevy draws an edge in two, four or eight samples, and averages them as
-  light, by which an edge before a bright ground is nearly all ground. The
+- Bevy draws a frame with no bloom in the format of the texture it is handed,
+  and averages the samples of a pixel and blends a surface with what is behind
+  it as that format holds them. The view this crate hands it is of plain
+  numbers (`Rgba8Unorm`), and the shader of each surface encodes what it writes.
+  In a format that the device encodes as sRGB they would be mixed as light, by
+  which the edge of a dark body before a bright ground is nearly all ground.
+  Bevy's own word for this, `CompositingSpace::Srgb`, is for a `Camera2d`, and
+  is passed over with a warning for any other.
+- Bevy draws an edge in two, four or eight samples, and the
   graphics devices of the Mac have no eight. Its passes that smooth a finished
   frame find edges by their contrast, and soften the drawings that bodies wear;
   its smoothing over time goes by the frames before, and one drawn once has
@@ -336,7 +349,8 @@ renders, so of several worlds on a device the one at fault is refused.
 - Every surface that is lit is drawn with this crate's shader,
   `world/finish.wesl`: Bevy's stages in Bevy's order, with a sheen and with
   what is seen through a surface added where a material asks for them. An unlit
-  surface keeps Bevy's shader, but for bodies in colours of their own.
+  surface is drawn with `world/unlit.wesl`, the stages Bevy has for one. Bevy's
+  own shader writes light, and these encode it where there is no bloom.
 - Bevy lights a surface in one function that cannot be asked for a part of
   what it does, nor handed a shadow. `world/lit.wesl` goes through the lights
   in its place, each of them once, with the functions Bevy has for each part:
@@ -404,7 +418,9 @@ renders, so of several worlds on a device the one at fault is refused.
   range of a display: Bevy's undoes the tone curve and draws it again, which
   has no answer for black and changes the colour of what is unlit. Here the
   curve is drawn over the surface's own light, and what is seen through it is
-  added after.
+  added after. The copy is a texture in the format that is decoded as it is read
+  (`world/through.rs`), where Bevy would make one of plain numbers, as the
+  frame is, and have rough glass blur the encoded numbers.
 - Bodies that show what is behind them, by a transmission `factor` or by
   `Alpha::Blend`, are drawn the farthest first, each as far off as the middle
   of its mesh is, and those as far off as each other in the scene's order
@@ -546,7 +562,8 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   meant to be the same in every unit. A test should assert that a sun's
   shadow in a scene a hundredth of the size has as sharp an edge.
 - Under a bloom unlit surfaces and the background go through the tonemap
-  with the rest of the frame.
+  with the rest of the frame, and edges and `Alpha::Blend` surfaces are mixed as
+  light, so the edge of a dark body before a bright ground looks thin.
 - A frame is rendered whole every time it is asked for. Whether the
   scene or what it wears changed is for the caller to know, and not to
   ask.
@@ -644,6 +661,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   see-through as an opaque pane does. A test should assert that a pane with a
   `factor` of 1, a `specular` of 0 and a white of half alpha, blended over a
   clear background, leaves the frame clear.
+- Rough glass over a background that is partly see-through and has a colour
+  shows it too dark, since what it gathers of many points of the frame is
+  decoded before their coverage is told apart from their colour. It was meant to
+  show it as clear glass does. A test should assert that a pane with a `factor`
+  of 1, a `specular` of 0 and a `roughness` of 0.8 leaves a white background of
+  half alpha as it is.
 - Rough glass before pure black goes through Bevy's guard against stray
   bright points, which takes the `min` of a colour and of what is no number;
   a device may answer either. It was meant to be black. A test should assert

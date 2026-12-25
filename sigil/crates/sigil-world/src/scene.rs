@@ -295,7 +295,9 @@ impl PartialEq for Mesh {
 pub enum Alpha {
     /// Alpha is ignored and the surface hides what is behind it.
     Opaque,
-    /// The surface covers what is behind it in proportion to its alpha.
+    /// The surface covers what is behind it in proportion to its alpha, mixed
+    /// as on a page: by the mean of their encoded colours, or under a bloom by
+    /// that of their light.
     Blend,
     /// The surface is cut away wherever its alpha is under the threshold.
     Mask(f32),

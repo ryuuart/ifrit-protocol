@@ -270,7 +270,8 @@ fn a_world_renders_what_a_scene_describes() {
 
     // A texture of the device gives a name its pixels without leaving the
     // device. Colour comes multiplied by its coverage, as a composition
-    // leaves it: a half-covering white shows as white seen half through.
+    // leaves it: a half-covering white shows as white seen half through, which
+    // before black is the grey a composition makes of them.
     world.resize(SIZE, SIZE).unwrap();
     let composed = opened.drawn(2, 2, &[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 128, 128, 128, 128]);
     world.set_texture_from("composed", &composed, Texel::Color);
@@ -289,7 +290,7 @@ fn a_world_renders_what_a_scene_describes() {
     assert!(near(pixel(&frame, 19, 19), [255, 0, 0, 255]), "top left {:?}", pixel(&frame, 19, 19));
     assert!(near(pixel(&frame, 44, 19), [0, 255, 0, 255]), "top right {:?}", pixel(&frame, 44, 19));
     assert!(near(pixel(&frame, 19, 44), [0, 0, 255, 255]), "bottom left {:?}", pixel(&frame, 19, 44));
-    assert!(near(pixel(&frame, 44, 44), [188, 188, 188, 255]), "bottom right {:?}", pixel(&frame, 44, 44));
+    assert!(near(pixel(&frame, 44, 44), [128, 128, 128, 255]), "bottom right {:?}", pixel(&frame, 44, 44));
     // The same name given a texture again shows the new one, and one seen
     // small shows the mean of what it was given.
     let stripes: Vec<u8> = (0..64 * 64).flat_map(|at| if at % 2 == 0 { [255, 255, 255, 255] } else { [0, 0, 0, 255] }).collect();

@@ -1,7 +1,7 @@
 //! The renderer's material with what it leaves out: a surface that is not
 //! lit is not taken through the scene's tone curve either, one that is may
-//! have a sheen, what is seen through one keeps its colour, and a body can
-//! have a colour of its own.
+//! have a sheen, what is seen through one keeps its colour, a body can
+//! have a colour of its own, and a frame that holds encoded colour is given it.
 
 use bevy::asset::uuid_handle;
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -11,6 +11,7 @@ use bevy::render::render_resource::{AsBindGroup, FragmentState, RenderPipelineDe
 use bevy::shader::{Shader, ShaderDefVal};
 
 use super::view::color;
+use crate::exchange::NUMBERS;
 
 /// The material every object is drawn in.
 pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;
@@ -22,7 +23,7 @@ const CAST: Handle<Shader> = uuid_handle!("81f4c2b7-3d6e-4a19-a05c-e97d2b46f813"
 const LIT: Handle<Shader> = uuid_handle!("0a4bb1f6-52d7-4e0c-8a39-c6e2f7d1936b");
 const RECTANGLE: Handle<Shader> = uuid_handle!("c47b6f10-2e9d-4a83-b5d1-8f3a6c0e9b27");
 const SOFT: Handle<Shader> = uuid_handle!("5e8a1c94-7f23-4d06-96be-2b7c0f4d8a65");
-/// The shader of a surface that is not lit, of a body in a colour of its own.
+/// The shader of a surface that is not lit.
 const UNLIT: Handle<Shader> = uuid_handle!("e2a6d8f1-4b7c-4c25-8d90-3f5b1e7a9c64");
 const COLORED: Handle<Shader> = uuid_handle!("97c3e5b0-1f8a-4d62-ae47-6b2d0c9f8315");
 const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
@@ -165,6 +166,10 @@ impl MaterialExtension for Added {
             defines.retain(|define| *define != told);
             defines.extend(["SHADOW_FILTER_METHOD_GAUSSIAN".into(), "SOFT".into()]);
         }
+        // Into a frame of plain numbers each surface writes encoded colour.
+        if key.mesh_key.target_format() == NUMBERS {
+            defines.push("ENCODED".into());
+        }
         let in_range = ShaderDefVal::from("TONEMAP_IN_SHADER");
         if !kind.lit {
             defines.retain(|define| *define != in_range);
@@ -184,11 +189,7 @@ impl MaterialExtension for Added {
                 defines.push(define.into());
             }
         }
-        if kind.lit {
-            fragment.shader = FRAGMENT;
-        } else if kind.colored {
-            fragment.shader = UNLIT;
-        }
+        fragment.shader = if kind.lit { FRAGMENT } else { UNLIT };
         Ok(())
     }
 }

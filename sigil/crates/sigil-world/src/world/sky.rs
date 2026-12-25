@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError};
 use bevy::shader::ShaderRef;
 
+use crate::exchange::NUMBERS;
 use crate::scene::Environment;
 
 /// What the surroundings are drawn in: light, taken through the exposure of
@@ -52,10 +53,15 @@ impl Material for Seen {
         _: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
-        _: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         descriptor.vertex.buffers = vec![layout.0.get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0)])?];
         descriptor.primitive.cull_mode = None;
+        if key.mesh_key.target_format() == NUMBERS
+            && let Some(fragment) = &mut descriptor.fragment
+        {
+            fragment.shader_defs.push("ENCODED".into());
+        }
         // It hides nothing, not even what is as far off as it is.
         if let Some(depth) = &mut descriptor.depth_stencil {
             depth.depth_write_enabled = Some(false);

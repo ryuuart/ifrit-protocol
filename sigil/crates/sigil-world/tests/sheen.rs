@@ -440,7 +440,7 @@ fn a_sheen_is_as_see_through_as_its_surface_and_is_on_both_sides_of_one() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
     // A sheet turned most of the way from where it is seen.
-    let mut lit = |alpha, coverage: f32, turn: f32| {
+    let mut shown = |alpha, coverage: f32, turn: f32| {
         let look = Material {
             color: Color::rgba(0.0, 0.0, 0.0, coverage),
             double_sided: true,
@@ -454,11 +454,13 @@ fn a_sheen_is_as_see_through_as_its_surface_and_is_on_both_sides_of_one() {
             ..object("sheet", Mesh::Rectangle { width: 9.0, height: 9.0 }, look)
         });
         scene.lights.push(sun(1.0));
-        light(pixel(&world.render(&scene).unwrap(), 32, 32))[0]
+        pixel(&world.render(&scene).unwrap(), 32, 32)
     };
-    let whole = lit(Alpha::Opaque, 1.0, 1.2);
+    let (whole, half) = (shown(Alpha::Opaque, 1.0, 1.2), shown(Alpha::Blend, 0.5, 1.2));
+    assert!((whole[0] / 2).abs_diff(half[0]) <= 2, "{half:?} of {whole:?}");
+    let mut lit = |alpha, coverage, turn| light(shown(alpha, coverage, turn))[0];
+    let whole = light(whole)[0];
     assert!(whole > 0.05);
-    assert!((lit(Alpha::Blend, 0.5, 1.2) - whole / 2.0).abs() < 0.01);
     assert_eq!(lit(Alpha::Mask(0.5), 0.4, 1.2), 0.0);
     assert!((lit(Alpha::Mask(0.5), 0.6, 1.2) - whole).abs() < 0.005);
     assert!((lit(Alpha::Opaque, 1.0, PI + 1.2) - whole).abs() < 0.005);

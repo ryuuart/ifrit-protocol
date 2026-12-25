@@ -37,6 +37,7 @@ mod sky;
 mod stand;
 mod surroundings;
 mod textures;
+mod through;
 mod turns;
 mod view;
 
@@ -48,6 +49,7 @@ use sky::SkyPlugin;
 use stand::{Painted, Standing};
 use surroundings::Surroundings;
 use textures::{Pixels, Worn};
+use through::ThroughPlugin;
 use turns::TurnsPlugin;
 
 /// How many times a frame is rendered again while the renderer is still
@@ -58,9 +60,15 @@ const PATIENCE: usize = 400;
 /// The one texture view a world's camera renders into.
 const TARGET: ManualTextureViewHandle = ManualTextureViewHandle(0);
 
-/// The format the renderer writes a frame through: it writes light, and
-/// the device encodes it as sRGB on the way in.
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+/// The format the renderer writes a frame through. It draws in that of the
+/// view it is handed, so with no bloom that is one of plain numbers, and the
+/// shader of each surface encodes what it gives: the samples of a pixel, and
+/// a surface with what is seen past it, are then mixed as they are in every
+/// other picture. A bloom has the renderer draw light in a texture of its own,
+/// which the device encodes as sRGB on its way into the frame.
+fn format(bloom: bool) -> wgpu::TextureFormat {
+    if bloom { exchange::COLOUR } else { exchange::NUMBERS }
+}
 
 /// What the graphics device last objected to, kept for the render that
 /// was under way to refuse with.
@@ -230,6 +238,7 @@ impl World {
             );
             app.add_plugins(finish::Finishing);
             app.add_plugins(SkyPlugin);
+            app.add_plugins(ThroughPlugin);
             app.add_plugins(TurnsPlugin);
             app.add_plugins(DepthPlugin);
             app.add_plugins(ForgetPlugin);
@@ -265,7 +274,7 @@ impl World {
         surroundings.made(&apps)?;
         let world = apps.main.world_mut();
         let target = target_texture(&device, width, height);
-        aim(world, target.create_view(&wgpu::TextureViewDescriptor::default()), width, height);
+        aim(world, &target, false);
         let exchange = Exchange::new(&device);
         let camera = world
             .spawn((
@@ -386,7 +395,7 @@ impl World {
     ///
     /// `target` is a view of a texture of the frame's size in
     /// `Rgba8Unorm` that may also be viewed as `Rgba8UnormSrgb`, which is
-    /// how the renderer writes it. The frame is on the device's queue when
+    /// how one with a bloom is written. The frame is on the device's queue when
     /// this returns, ahead of anything submitted after.
     pub fn render_into(&mut self, scene: &Scene, target: &wgpu::TextureView) -> Result<()> {
         self.described(scene, |world, kept, named| world.show_into(kept, named, target))
@@ -425,14 +434,11 @@ impl World {
 
     fn show(&mut self, scene: &mut KeptScene, named: &dyn Fn(NodeId) -> String) -> Result<Vec<u8>> {
         if self.fine.is_some() {
-            let own = self.target.create_view(&wgpu::TextureViewDescriptor {
-                format: Some(exchange::NUMBERS),
-                ..wgpu::TextureViewDescriptor::default()
-            });
+            let own = seen_as(&self.target, exchange::NUMBERS);
             self.show_into(scene, named, &own)?;
         } else {
-            let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
-            self.draw(scene, named, own)?;
+            let own = self.target.clone();
+            self.draw(scene, named, &own)?;
         }
         self.read()
     }
@@ -453,34 +459,32 @@ impl World {
                 texture.height()
             )));
         }
-        if let Some(fine) = &self.fine {
-            let fine = fine.create_view(&wgpu::TextureViewDescriptor::default());
-            self.draw(scene, named, fine.clone())?;
-            self.carry(&self.exchange.gather, &fine, target);
-        } else if scene.setting().background.a < 1.0 {
-            // Over a see-through background the renderer leaves light
-            // multiplied by its coverage, which is not what encoded colour
-            // multiplied by its coverage holds; the frame is rendered
-            // apart and carried over.
-            let own = self.target.create_view(&wgpu::TextureViewDescriptor::default());
-            self.draw(scene, named, own.clone())?;
-            self.carry(&self.exchange.uncover, &own, target);
+        let bloom = scene.setting().bloom.is_some();
+        if let Some(fine) = self.fine.clone() {
+            self.draw(scene, named, &fine)?;
+            let gather = if bloom { &self.exchange.gather_light } else { &self.exchange.gather };
+            self.carry(gather, &fine, bloom, target);
+        } else if bloom && scene.setting().background.a < 1.0 {
+            // Under a bloom and over a see-through background the renderer
+            // leaves light multiplied by its coverage, which is not what
+            // encoded colour multiplied by its coverage holds; the frame is
+            // rendered apart and carried over.
+            let own = self.target.clone();
+            self.draw(scene, named, &own)?;
+            self.carry(&self.exchange.uncover, &own, bloom, target);
         } else {
-            let lit = texture.create_view(&wgpu::TextureViewDescriptor {
-                format: Some(FORMAT),
-                ..wgpu::TextureViewDescriptor::default()
-            });
-            self.draw(scene, named, lit)?;
+            self.draw(scene, named, texture)?;
         }
         Ok(())
     }
 
     /// Has the device write `target` from a frame that was rendered apart.
-    fn carry(&self, pass: &Rewrite, from: &wgpu::TextureView, target: &wgpu::TextureView) {
+    fn carry(&self, pass: &Rewrite, from: &wgpu::Texture, bloom: bool, target: &wgpu::TextureView) {
+        let from = seen_as(from, format(bloom));
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("sigil world frame"),
         });
-        pass.run(&self.device, &mut encoder, from, target);
+        pass.run(&self.device, &mut encoder, &from, target);
         let _ = self.queue.submit([encoder.finish()]);
     }
 
@@ -489,12 +493,12 @@ impl World {
         (&self.device, &self.queue)
     }
 
-    /// Renders a scene into `view`, which the renderer writes light through.
+    /// Renders a scene into a texture, as [`format`] says.
     fn draw(
         &mut self,
         scene: &mut KeptScene,
         named: &dyn Fn(NodeId) -> String,
-        view: wgpu::TextureView,
+        into: &wgpu::Texture,
     ) -> Result<()> {
         self.objections.listen(&self.device);
         if let Some(environment) = &scene.setting().environment {
@@ -504,8 +508,7 @@ impl World {
         let environment = scene.setting().environment.as_ref();
         self.turn_to_panorama(environment);
         let world = self.apps.main.world_mut();
-        let size = view.texture().size();
-        aim(world, view, size.width, size.height);
+        aim(world, into, scene.setting().bloom.is_some());
         // The camera sizes itself from its target when the target is set.
         world.entity_mut(self.camera).insert(RenderTarget::TextureView(TARGET));
         self.fill()?;
@@ -598,10 +601,11 @@ impl World {
         for line in mapped.chunks(padded) {
             pixels.extend_from_slice(&line[..row]);
         }
-        // Over a see-through background the renderer leaves light multiplied by
-        // its coverage, and a frame that was gathered from a finer one holds
-        // encoded colour so; the frame is handed on undone of that.
-        let gathered = self.fine.is_some();
+        // Over a see-through background a frame holds encoded colour multiplied
+        // by its coverage, but for one that the renderer left under a bloom,
+        // which holds light so; the frame is handed on undone of that.
+        let bloom = self.setting.as_ref().is_some_and(|setting| setting.bloom.is_some());
+        let encoded_so = self.fine.is_some() || !bloom;
         if self.setting.as_ref().is_some_and(|setting| setting.background.a < 1.0) {
             let (decode, encode) = (decoding(), encoding());
             for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -611,7 +615,7 @@ impl World {
                 }
                 let covered = f32::from(alpha) / 255.0;
                 for channel in &mut pixel[..3] {
-                    *channel = if gathered {
+                    *channel = if encoded_so {
                         (f32::from(*channel) / covered).round().min(255.0) as u8
                     } else {
                         encoded(encode, decode[*channel as usize] / covered)
@@ -643,7 +647,7 @@ fn target_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Textu
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: FORMAT,
+        format: exchange::COLOUR,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::COPY_SRC
             | wgpu::TextureUsages::TEXTURE_BINDING,
@@ -651,14 +655,22 @@ fn target_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Textu
     })
 }
 
-/// Makes a view the one the world's camera renders into.
-fn aim(world: &mut bevy::ecs::world::World, view: wgpu::TextureView, width: u32, height: u32) {
+fn seen_as(texture: &wgpu::Texture, format: wgpu::TextureFormat) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        format: Some(format),
+        ..wgpu::TextureViewDescriptor::default()
+    })
+}
+
+/// Has the world's camera render into a texture.
+fn aim(world: &mut bevy::ecs::world::World, texture: &wgpu::Texture, bloom: bool) {
+    let view_format = format(bloom);
     world.resource_mut::<ManualTextureViews>().insert(
         TARGET,
         ManualTextureView {
-            texture_view: view.into(),
-            size: UVec2::new(width, height),
-            view_format: FORMAT,
+            texture_view: seen_as(texture, view_format).into(),
+            size: UVec2::new(texture.width(), texture.height()),
+            view_format,
         },
     );
 }

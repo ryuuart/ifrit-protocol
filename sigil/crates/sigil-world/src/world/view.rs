@@ -82,7 +82,7 @@ impl World {
             };
             entity.insert((tonemapping, exposure));
             entity.get_mut::<Camera>().expect("the camera entity has a camera").clear_color =
-                ClearColorConfig::Custom(color(setting.background));
+                ClearColorConfig::Custom(cleared(setting));
             // A bloom spreads light that is brighter than white, so the frame
             // keeps such light until the bloom is over, and the tone curve is
             // drawn over all of it. With no bloom each surface is brought into
@@ -108,6 +108,14 @@ impl World {
 
         self.setting = Some(setting.clone());
     }
+}
+
+/// What a frame is filled with before anything is drawn: the background as the
+/// frame holds it, multiplied by its coverage.
+fn cleared(setting: &Setting) -> Color {
+    let sigil_core::Color { r, g, b, a } = setting.background;
+    let held = if setting.bloom.is_some() { color(setting.background).to_linear() } else { LinearRgba::new(r, g, b, a) };
+    Color::LinearRgba(LinearRgba { alpha: a, ..held * a })
 }
 
 pub(super) fn color(color: sigil_core::Color) -> Color {

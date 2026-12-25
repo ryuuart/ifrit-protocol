@@ -17,6 +17,9 @@ import package::world::lit;
 @if(COLORED)
 import package::world::colored;
 
+@if(ENCODED)
+import bevy_render::color_operations::linear_rgb_to_srgb;
+
 @if(SHEEN)
 import package::world::sheen;
 
@@ -114,6 +117,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // seen through draws here and any other in the renderer's last stage.
     @if(THROUGH && THROUGH_IN_RANGE)
     color = tone_mapping(color, view.color_grading);
+    @if(THROUGH)
+    var whole = false;
 @if(THROUGH) {
     var under = 1.0;
     @if(SHEEN)
@@ -121,11 +126,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let seen = through::seen(surface, under);
     let mode = surface.material.flags & STANDARD_MATERIAL_FLAGS_ALPHA_MODE_RESERVED_BITS;
     // One that is blended has its coverage from its own alpha.
-    let whole = mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE || mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK;
+    whole = mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_OPAQUE || mode == STANDARD_MATERIAL_FLAGS_ALPHA_MODE_MASK;
     color = vec4(color.rgb + seen.light, select(color.a, 1.0 - seen.open, whole));
 }
 
     var out: FragmentOutput;
     out.color = main_pass_post_lighting_processing(surface, color);
+@if(ENCODED) {
+    // What takes its coverage from what is seen through it is light multiplied
+    // by that, and the frame is to hold encoded colour multiplied by it.
+    var covered = 1.0;
+    @if(THROUGH)
+    covered = select(1.0, max(color.a, 1.0e-4), whole);
+    out.color = vec4(linear_rgb_to_srgb(out.color.rgb / covered) * covered, out.color.a);
+}
     return out;
 }

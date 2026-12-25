@@ -20,6 +20,9 @@ import bevy_pbr::{
     },
 };
 
+@if(ENCODED)
+import bevy_render::color_operations::{linear_rgb_to_srgb, srgb_to_linear_rgb};
+
 /// workaround: how deep in the view a rough surface is taken to be when what
 /// is behind it is blurred. The renderer divides by how deep it is, in the scene's
 /// units, and one scene in metres and in centimetres would not look alike.
@@ -67,6 +70,15 @@ fn seen(surface: PbrInput, under: f32) -> Through {
     var behind: vec4<f32>;
     if roughness == 0.0 {
         behind = fetch_transmissive_background_non_rough(place, surface.frag_coord.xyz);
+        // Each point of the frame holds encoded colour multiplied by its
+        // coverage, and is read decoded; what is wanted is light multiplied
+        // by it. What rough glass sees is of many points, nearly all of them
+        // covered whole or not at all, where the two are one.
+@if(ENCODED) {
+        if behind.a > 0.0 && behind.a < 1.0 {
+            behind = vec4(srgb_to_linear_rgb(linear_rgb_to_srgb(behind.rgb) / behind.a) * behind.a, behind.a);
+        }
+}
     } else {
         behind = fetch_transmissive_background(place, surface.frag_coord.xyz, DEPTH, roughness);
     }

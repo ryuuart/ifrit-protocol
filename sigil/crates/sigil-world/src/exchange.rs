@@ -35,10 +35,10 @@ fn encode(light: vec3<f32>) -> vec3<f32> {
 }
 ";
 
-/// Light multiplied by its coverage, as the renderer leaves a frame over a
-/// see-through background, into encoded colour multiplied by its coverage,
-/// as a composition reads a texture. Read through a view that decodes and
-/// written through one that does not.
+/// Light multiplied by its coverage, as the renderer leaves a frame with a
+/// bloom over a see-through background, into encoded colour multiplied by its
+/// coverage, as a composition reads a texture. Read through a view that decodes
+/// and written through one that does not.
 const COVERED_LIGHT_TO_COVERED_COLOUR: &str = "
 fn rewrite(at: vec2<i32>) -> vec4<f32> {
     let lit = textureLoad(texels, at, 0);
@@ -83,6 +83,18 @@ fn rewrite(at: vec2<i32>) -> vec4<f32> {
 const AS_IT_IS: &str = "
 fn rewrite(at: vec2<i32>) -> vec4<f32> {
     return textureLoad(texels, at, 0);
+}
+";
+
+/// The mean of the four texels of a frame twice as fine each way that stand in
+/// a pixel's place, where they are encoded already.
+const FOUR_OF_COVERED_COLOUR: &str = "
+fn rewrite(at: vec2<i32>) -> vec4<f32> {
+    var covered = vec4<f32>(0.0);
+    for (var which = 0; which < 4; which++) {
+        covered += textureLoad(texels, at * 2 + vec2<i32>(which & 1, which >> 1), 0);
+    }
+    return covered * 0.25;
 }
 ";
 
@@ -136,10 +148,12 @@ pub(crate) fn levels(width: u32, height: u32) -> u32 {
 /// The passes textures cross the world's edge by.
 #[derive(Debug)]
 pub(crate) struct Exchange {
-    /// A frame over a see-through background, on its way out.
+    /// A frame with a bloom over a see-through background, on its way out.
     pub(crate) uncover: Rewrite,
     /// A frame twice as fine each way, on its way out.
     pub(crate) gather: Rewrite,
+    /// The same of one with a bloom, which holds light.
+    pub(crate) gather_light: Rewrite,
     straighten: Rewrite,
     copy: Rewrite,
     smaller_colour: Rewrite,
@@ -153,7 +167,8 @@ impl Exchange {
         let smaller = |body: &str, format| Rewrite::new(device, &format!("{FOUR_ABOVE}{body}"), format);
         Self {
             uncover: Rewrite::new(device, COVERED_LIGHT_TO_COVERED_COLOUR, NUMBERS),
-            gather: Rewrite::new(device, FOUR_OF_COVERED_LIGHT_TO_COVERED_COLOUR, NUMBERS),
+            gather: Rewrite::new(device, FOUR_OF_COVERED_COLOUR, NUMBERS),
+            gather_light: Rewrite::new(device, FOUR_OF_COVERED_LIGHT_TO_COVERED_COLOUR, NUMBERS),
             straighten: Rewrite::new(device, COVERED_COLOUR_TO_COLOUR, NUMBERS),
             copy: Rewrite::new(device, AS_IT_IS, NUMBERS),
             smaller_colour: smaller(SMALLER_COLOUR, COLOUR),

@@ -4127,7 +4127,8 @@ world shown as a small figure that should stay sharp.
 
 **Alpha is read as `alpha_mode` says**, in glTF's words: `"opaque"`, which is
 what a material is unless told, leaves it unread, `"blend"` shows what is
-behind through it, and `"mask"` cuts the surface away where it is less than
+behind through it, mixed as a see-through mark on a page is, but with a
+`bloom` as light, and `"mask"` cuts the surface away where it is less than
 `alpha_cutoff`, 0.5 unless given.
 
 **A material's maps are drawings too.** `roughness_texture` and
