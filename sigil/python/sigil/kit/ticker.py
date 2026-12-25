@@ -8,7 +8,7 @@ from typing import Any, ClassVar, Unpack
 from sigil.draw import Graphics
 from sigil.elements import Element, paint, row
 from sigil.elements.keywords import PieceKeywords
-from sigil.signals import Readable
+from sigil.signals import Readable, access
 from .pieces import piece
 
 __all__ = ["ticker"]
@@ -48,8 +48,7 @@ class _Repeated:
         if length <= 0:
             return
         with graphics.layer(clip=placed.outline):
-            scrolled = self.scrolled() if isinstance(self.scrolled, Readable) else self.scrolled
-            along = -(scrolled % length)
+            along = -(access(self.scrolled) % length)
             while along < width:
                 with graphics.state():
                     graphics.translate(along, 0)

@@ -19,7 +19,7 @@ from sigil.elements.element import Element
 from sigil.elements.keywords import PieceKeywords
 from sigil.elements.kind import Kind
 from sigil.scales import Scale
-from sigil.signals import Readable, computed
+from sigil.signals import Readable, access, computed
 
 from .layers import Field, Layer, _Axis
 
@@ -266,7 +266,7 @@ def plot(*layers: Any, x: Any = None, y: Any = None, view_box: Any = None, origi
     classes = declared.pop("classes", None)
     classes = "plot" if classes is None else f"plot {classes}" if isinstance(classes, str) else ("plot", *classes)
     if any(isinstance(given, Readable) for given in (*layers, x, y, view_box, origin, unit)):
-        content = computed(lambda: _Plot.of(map(_now, layers), _now(x), _now(y), clip, _now(view_box), _now(origin), _now(unit)))
+        content = computed(lambda: _Plot.of(map(access, layers), access(x), access(y), clip, access(view_box), access(origin), access(unit)))
     else:
         content = _Plot.of(layers, x, y, clip, view_box, origin, unit)
     return Element(_PLOT, content=content, classes=classes, **declared)
@@ -275,11 +275,6 @@ def plot(*layers: Any, x: Any = None, y: Any = None, view_box: Any = None, origi
 def _set(words: str, width: float | None, type: Mapping) -> typesetting.TextLayout:
     """Words in a type: one line of them, or lines broken at a width, within a word that is wider than it."""
     return typesetting.layout(words, **(type if width is None else {**type, "overflow_wrap": "anywhere"}), width=width)
-
-
-def _now(given: Any) -> Any:
-    """What a signal or a computed has now, and anything else as it is."""
-    return given() if isinstance(given, Readable) else given
 
 
 def paint(graphics, *layers: Any, x: Any = None, y: Any = None, view_box: Any = None, origin: Any = None, unit: Any = None,
