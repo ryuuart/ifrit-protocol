@@ -70,15 +70,19 @@ class Effect:
         self.owner.work.acting[self] = None
 
     def act(self, problems: list[Exception]) -> bool:
-        """Acts if its source is another than it was, ending first what it began before, and says whether it did.
+        """Acts if its source is another than it was, ending first what it began before.
 
-        What was raised is added to ``problems``.
+        It answers whether anything may be another by that. What was raised is
+        added to ``problems``, but for what an error boundary takes.
         """
         self.owner.work.acting.pop(self, None)
         try:
             value = self._watcher.read()
         except Exception as error:
-            problems.append(blame(error, f"raised by what {self!r} follows, which is given here", self.site))
+            blame(error, f"raised by what {self!r} follows, which is given here", self.site)
+            if self.owner.handed(error):
+                return True
+            problems.append(error)
             return False
         if not self._is_another(value):
             return False
@@ -99,7 +103,7 @@ class Effect:
             raised.append(error)
         for problem in raised:
             noted(problem, f"raised by {self!r}, which is given here", self.site, repr(self))
-        problems += raised
+        problems += [problem for problem in raised if not self.owner.handed(problem)]
         return True
 
     def _is_another(self, value: Any) -> bool:
@@ -151,7 +155,7 @@ def act(work: owners.Work, stand: Callable[[], object], brought: Callable[[], ob
     late: dict[Effect, None] = {}
     for turn in range(MOST):
         # Where a thing is seen may be what an effect follows.
-        if work.acting or work.observed or work.failing or work.has_returned:
+        if work.acting or work.observed or work.has_boundaries or work.failing or work.has_returned:
             stand()
         acted, problems = [], []
         for each in _due(work):

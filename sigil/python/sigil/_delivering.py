@@ -423,7 +423,9 @@ class Delivery:
                       repr(thing))
             else:
                 problem.add_note(said)
-            self._problems.append(problem)
+            component = thing._component()
+            if component is None or not component.handed(problem):
+                self._problems.append(problem)
 
     # -- keeping the pointer --------------------------------------------------------
 

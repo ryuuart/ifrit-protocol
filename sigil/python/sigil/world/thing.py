@@ -183,6 +183,8 @@ class Stands(Shows, Protocol):
 
     def asked(self, whole: bool) -> tuple[_native.KeptScene, int]: ...
 
+    def component(self) -> owners.Owner | None: ...
+
 
 class Awaits(Protocol):
     """What is to hold a thing once that has left its place, and is to be told then."""
@@ -445,6 +447,10 @@ class SceneThing:
         raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene: it does once the body has returned "
                          "what holds it, and while no condition leaves it out, so ask in a function under @use_frame, or once "
                          "in one given to on_mount")
+
+    def _component(self) -> owners.Owner | None:
+        """The component it stands in, or ``None`` while it stands nowhere."""
+        return None if self._place is None else self._place.component()
 
     def _held_by(self, holder: str) -> None:
         """Notes that a body gave it to what holds it, which one thing alone does at a time."""

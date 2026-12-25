@@ -196,13 +196,16 @@ class Work:
     handler was ever given by to a thing of the sketch. ``acting`` are the
     effects whose source may be another since they last acted, as
     :mod:`sigil.signals.effects` keeps them, and ``has_effects`` says
-    whether there ever was one. ``has_returned`` says that a row which was
-    left out is shown, whose functions of a frame are still to be called.
+    whether there ever was one, as ``has_boundaries`` does of an error
+    boundary. ``has_returned`` says that a row which was left out is shown,
+    whose functions of a frame are still to be called, and ``is_painting``
+    that the picture of the sketch is being painted. ``settle`` has rows come
+    and go and effects act by what was written meanwhile, or is ``None``.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
                  "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
-                 "has_returned")
+                 "has_boundaries", "has_returned", "is_painting", "settle")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -222,7 +225,16 @@ class Work:
         self.rows: Callable[[], object] | None = None
         self.heard: set[str] = set()
         self.acting: dict[Any, None] = {}
-        self.has_effects = self.has_returned = False
+        self.has_effects = self.has_boundaries = self.has_returned = self.is_painting = False
+        self.settle: Callable[[], object] | None = None
+
+
+class BrokenOff(BaseException):
+    """What is being painted is no longer to be shown, since an error boundary took what a part of it raised.
+
+    It is no error, and nothing that looks after errors on the way is to
+    take it for one.
+    """
 
 
 class Owner:
@@ -241,10 +253,11 @@ class Owner:
     The owner of a sketch has no other round it. That of a ``row`` is within
     ``outer``, that of the component whose body made the list, and is
     ``depth`` owners deep. ``called`` are the calls that led to that list.
+    ``boundary`` is what takes what is raised in the component, or ``None``.
     """
 
     __slots__ = ("name", "time", "outer", "row", "called", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended",
-                 "_reads", "__weakref__")
+                 "boundary", "_reads", "__weakref__")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
@@ -257,6 +270,7 @@ class Owner:
         self.lists: list[Any] = []
         self.given: list[Given] = []
         self.has_ended = False
+        self.boundary: Any = None
         # What the body read itself, by the code that did and the signal, each with its lines and the calls that led to
         # the first reading there. Those that were read in order to write are let go of as the signal is written.
         self._reads: dict[tuple[CodeType, object], dict[int, Site]] = {}
@@ -275,6 +289,21 @@ class Owner:
         """Notes functions that the body, which is running, gives to be called later."""
         site = here()
         self.given += [Given(function, site) for function in functions]
+
+    def handed(self, error: Exception) -> bool:
+        """Hands what was raised in the component to the nearest error boundary round it, and says whether one took it."""
+        each: Owner | None = self
+        while each is not None:
+            if each.boundary is not None and each.boundary.take(error):
+                return True
+            each = each.outer
+        return False
+
+    def break_off(self, error: Exception) -> None:
+        """Breaks off the picture that is being painted, where an error boundary takes what was raised as that was."""
+        # Where the author's own code has a thing drawn nothing would paint it again, and what is raised is theirs.
+        if self.work.is_painting and self.handed(error):
+            raise BrokenOff
 
     def rests(self) -> bool:
         """Whether the row it is of, or one round it, is on its way out, or is left out."""

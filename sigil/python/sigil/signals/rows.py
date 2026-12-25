@@ -24,6 +24,9 @@ go of it. What shows a list may refuse it too. A row that a value in it cannot b
 shown of is ``out``: what it made is not mounted, and it rests, while all others
 stand. A list that nothing can show goes on being shown as it was before. Either
 is a failure for as long as that is so.
+
+What is wrong with a list itself is handed to the nearest error boundary round
+it, as :mod:`sigil.signals.boundary` has one, and is a failure only with none.
 """
 
 from __future__ import annotations
@@ -86,6 +89,8 @@ class Made(NamedTuple):
     #: Where a component is run once, what a place that shows it calls, by a number of its own, with what keeps it from
     #: being shown there as it is now, and with ``None`` once nothing does.
     refuse: Callable[[Hashable, Exception | None], None] | None = None
+    #: For a row whose component is run once the owner of what that made.
+    owner: owners.Owner | None = None
 
     @property
     def alike(self) -> tuple[object, ...]:
@@ -105,6 +110,8 @@ class Made(NamedTuple):
         return self.function == "each" and self.row is not None and not self.fallback
 
     def __repr__(self) -> str:
+        if self.function == "error_boundary":
+            return f"{'the fallback of ' if self.fallback else ''}error_boundary({called(self.component)})"
         # The key comes first, since a long text is cut short in its middle.
         function = f"{self.called} of each" if self._is_of_an_item else self.called
         return f"{function}({_brief.repr(self.given)}, {called(self.component)})"
@@ -156,6 +163,7 @@ class Row:
         self.rows, self.key, self.component, self.place, self.leaving = rows, key, made.component, place, False
         self.out = False
         self.owner = owners.Owner(called(made.component), rows.owner.time, rows.owner, self)
+        self.owner.boundary = rows if rows.guards(key) else None
         said = "raised"
         try:
             answered = self.owner.run(component)
@@ -173,7 +181,7 @@ class Row:
                 error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
             raise
         self.child: Computed[Any] = Computed(lambda: answered)
-        self.child._made = made._replace(shown=set(), number=next(_numbers), refuse=self.refuse)
+        self.child._made = made._replace(shown=set(), number=next(_numbers), refuse=self.refuse, owner=self.owner)
 
     def refuse(self, place: Hashable, error: Exception | None) -> None:
         """Notes what keeps a place from showing it, or with ``None`` that nothing does."""
@@ -247,6 +255,14 @@ class Rows:
     def owners(self) -> list[owners.Owner]:
         """The owner of each row there is, those on their way out among them."""
         return [row.owner for row in (*self._listed, *self._left)]
+
+    def guards(self, key: Hashable) -> bool:
+        """Whether what is raised in the row of a key is handed to this, by :meth:`take`."""
+        return False
+
+    def take(self, error: Exception) -> bool:
+        """Takes what was raised in a row that this guards, or answers that it does not."""
+        return False
 
     @property
     def children(self) -> Readable[tuple[Computed[Any], ...]]:
@@ -348,13 +364,13 @@ class Rows:
         return Failure(self._blamed(error) if row is None else error, raised_at(error) or self.called, row, self._number)
 
     def _fail(self, failed: list[Failure]) -> None:
-        """Takes what keeps rows out now."""
-        self.failures = failed
+        """Takes what keeps rows out now, but for what is wrong with the list itself where a boundary takes that."""
+        self.failures = [each for each in failed if each.row is not None or not self.owner.handed(each.error)]
         self._note_failing()
 
     def refuse(self, place: Hashable, error: Exception | None, row: Row | None = None) -> None:
         """Notes what keeps a place from showing the list, or one ``row`` of it, as it is now, or with ``None`` that nothing does."""
-        if error is None:
+        if error is None or row is None and self.owner.handed(error):
             self.refused.pop(place, None)
         else:
             kept = _again(error)

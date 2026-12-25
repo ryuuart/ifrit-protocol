@@ -128,6 +128,8 @@ where a thing is seen: *What is to follow a thing*, below.
 | the `fallback=` given to `each` | once each time the list comes to be empty, and at the start where it is |
 | what reads the place a row's component is given | as a computed, where another order of the list has moved that row |
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
+| the component given to `error_boundary` | once, as the body it is in runs, and once more each time that is tried again |
+| the fallback given to `error_boundary` | once each time that what it stands for has failed, in the frame in which it did |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
@@ -729,8 +731,9 @@ def watches():
   same items written anew is no change, so one that is written in every frame has it run
   once; a dictionary with another value is, and so is another value of a condition. With a row that fails from the start the sketch does not start, and a save by which
   another row fails is not taken. In Solid the error goes up to the boundary round
-  the list, which shows its own fallback in the place of all of it; there is no
-  boundary here.
+  the list, which shows its own fallback in the place of all of it; here one bad item costs
+  the others nothing, and a boundary is written in the component of the row, as
+  *What fails by itself* tells.
 - **So does a new row whose live value raises,** or that has a value which only the layout
   refuses, as `text(name, width="wide")`. The body of
   `flight` has run by the time `text(computed(lambda: flights()[number]))` is first
@@ -936,6 +939,74 @@ those in the order they were written. What is to go on following a thing is
 `use_bounds(thing)`: a text that is another later has another width, and this is not
 called for it. The name is that of Solid 1's `onMount`; that it may answer a cleanup is
 Solid 2's `onSettled`.
+
+**What fails by itself** is given to `error_boundary`, with what stands there
+instead. With none a part that raises holds the whole picture, which stays the last that
+was right, and the error is reported. With one everything beside the part goes on:
+
+```python
+from collections.abc import Callable
+
+from sigil import sketch
+from sigil.elements import Element, box, column, row, text
+from sigil.signals import computed, error_boundary, signal
+
+@sketch(size=(640, 360))
+def meters() -> Element:
+    levels = {"bass": signal(0.4), "treble": signal(0.7)}
+
+    def meter(name: str) -> Element:
+        return row(text(name), box(width=computed(lambda: 300 * levels[name]()), height=8, background="#e4002b"),
+                   gap=16, align_items="center")
+
+    def broken(error: Exception, try_again: Callable[[], None]) -> Element:
+        return row(text(f"No meter: {error}"), box("Try again", on_click=try_again), gap=16)
+
+    return column(error_boundary(lambda: meter("bass"), broken), error_boundary(lambda: meter("treble"), broken),
+                  background="#101820", color="#e6edf3", padding=40, gap=16)
+```
+
+- **It takes a component and a fallback,** as `when` does, and is written where the part is to
+  stand, on a page or in a scene. Both run once, as any component does. The fallback
+  is given the error and a function that tries again, or the error alone, or
+  nothing, by how many arguments it has.
+- **It covers what is of the part:** the body, a computed or another value shown in it, a
+  drawing and a step of `paint=`, a function under `@use_frame`, one given to `effect` or
+  `on_mount`, and a handler of a thing in it. So it is for the components called in its
+  body, and for the rows of a list there once they stand. The things
+  have to be made in the component: one that is made outside and only shown in it is laid out and drawn in the
+  part, but the functions of its own body are of that.
+- **The part ends, and then its fallback is made,** in the frame in which it failed,
+  so the picture of that frame has the fallback and never half a part. Its cleanups are called and its
+  things are gone at once, with no `ending_style`, and what it raises as it ends is
+  told with the error. What failed as it was drawn has the page laid out and drawn
+  again for that very picture. A drawing in which nothing is another is not run again.
+- **Trying again runs the component once more,** from its beginning, in the frame in which
+  it is asked for, so a click that asks has the part back in the very picture that follows it. Signals made in it
+  begin anew; what is to last is made outside. Where it fails again its fallback is
+  made anew too. `try_again` is called by a handler, a function of a frame or an effect; in the body of
+  the fallback it is refused, and once that fallback is gone it does nothing.
+  A part that is tried again at once and fails at once is left at that after 100 times
+  in one frame, and its error goes the way of one that no boundary takes.
+- **What the fallback raises goes to the next boundary out.** One boundary inside
+  another takes what is of its own part, so the smallest part gives way. With none further out it is
+  reported as anywhere else.
+- **A row that fails as it is made stays a row that is left out.** The boundary round its list does
+  not hear of it. For a fallback in the row's own place have its component answer
+  one, `each(names, lambda name: error_boundary(lambda: meter(name), broken))`. What is wrong with
+  the list itself, an item that cannot be hashed or a computed that raises, is of
+  the part the list is in. A sketch does not start with a row that fails, in a boundary
+  too; with a part that fails it starts, with the fallback.
+- **It is warned of once for each line that raised,** with that and what was raised, since a
+  fallback is easily taken for the picture that was meant. A host does not report it as a failure, for
+  the sketch goes on. A save that mends the part runs the body again and so the part.
+
+It is React's error boundary and Solid's `ErrorBoundary`, whose `fallback` is given the
+error and a `reset`, which is `try_again` here. Two things go beyond both. A function of a frame is
+covered, since here a part is as much what moves as what it is made of. So is a
+handler: theirs is not, as a click that fails leaves a page as it was. Here
+a handler writes what the pictures are made from, and may have stopped between two
+writes that belong together. Where a click may fail and the part is to go on, write `try` in the handler.
 
 **Which to write.** What is shown and follows from a value is a signal or a computed,
 where it is shown, and is no function of a frame at all. What moves by the clock is
@@ -1190,7 +1261,8 @@ What a handler writes is in the picture of that frame. It changes what is there
 and makes nothing, as what runs in every frame does; what comes and goes is shown by a
 condition or a list. One that raises keeps none of the others from being called, and the frame
 goes on: the functions under `@use_frame` are called and the picture comes, with what the handler
-wrote until then. What it raised is reported after that, once while it goes on, by its own lines
+wrote until then. An error boundary round the thing takes what it raised. With none it is
+reported after that, once while it goes on, by its own lines
 and then those of the thing: which word it was given by, and where that was assigned or else where
 the thing was made. That is so too where a function of the frame raises the same words on a line of its own.
 Several that raise in one frame are one report. What was pressed, clicked or typed before a save and
@@ -7280,13 +7352,12 @@ the sketch's own lines, and the command answers 2.
   refused at that line, naming `feed`. A test should assert that `count.set(1)` in a
   `threading.Thread` raises and says so. Until then hand what comes from elsewhere
   over by a `sigil.feed`, which is read on the sketch's thread.
-- Nothing catches an error for a part of a page: one raised by the body of a row
-  leaves that row out and is reported, one raised by a handler is reported, and
-  neither has a fallback shown in that part's place. A
-  boundary that does was meant to be there for what makes and shows things, and
-  not for a handler, whose error leaves the page as it was, as in Solid and
-  React. The test is to be called
-  `test_a_handler_that_raises_is_reported_and_leaves_the_boundary_round_it_as_it_was`.
+- An `error_boundary` does not take what the `measure` of a kind of your own raises, nor
+  the `arrange` of a layout: the picture stays the last that was right and it is reported, as with no
+  boundary. A `measure` was meant to be of the part its element is in; an
+  `arrange` is of the whole page. A test should assert that beside a part with an
+  element whose `measure` raises everything else goes on moving, with the
+  fallback in the part's place. Until then have `measure` answer a size whatever it is given.
 - In a scene a body in a new row whose `position` follows a computed that raises is left
   out alone, but is reported once and no more, and the functions of that row are called all the
   same. It was meant to be told of for as long as it is left out, as on a page. A test should

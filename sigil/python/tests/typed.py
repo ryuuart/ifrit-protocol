@@ -22,7 +22,7 @@ from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, spa
 from sigil.elements.computed_style import ComputedStyle
 from sigil.elements.keywords import PieceKeywords
 from sigil.events import PointerEvent, WheelEvent
-from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, signal, untrack, when
+from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, error_boundary, signal, untrack, when
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop, TextLayout
 from sigil.world import (
@@ -131,6 +131,17 @@ def page() -> Element:
     effect(time, close)
     effect(time, lambda one, two, three: None)  # pyright: ignore[reportArgumentType]
     effect(3, print)  # pyright: ignore[reportArgumentType]
+
+    def broken(error: Exception, try_again: Callable[[], object]) -> Element:
+        return box(text(f"{error}"), on_click=try_again)
+
+    assert_type(error_boundary(lambda: box(), broken), Computed[Computed[Any] | None])
+    error_boundary(lambda: box(), lambda error, try_again: box(assert_type(error, Exception).__notes__, on_click=try_again))
+    error_boundary(lambda: box(), lambda error: text(str(error)))
+    error_boundary(lambda: box(), lambda: text("gone"))
+    error_boundary(lambda: box(), lambda one, two, three: None)  # pyright: ignore[reportArgumentType]
+    error_boundary(lambda name: box(), lambda: None)  # pyright: ignore[reportArgumentType]
+    box(error_boundary(lambda: box(), lambda: None))
 
     @on_mount
     def fit() -> None:

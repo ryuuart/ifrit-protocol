@@ -26,6 +26,7 @@ import math
 from contextlib import suppress
 from functools import partial
 from typing import Iterable, Iterator
+from weakref import ref
 
 from sigil import _native
 from sigil import text as typesetting
@@ -190,8 +191,11 @@ class Tree:
         self._follows_drawings = False
         # What is kept for the sketch that is a function whose tree this is, where the bounds it follows are.
         self._work: owners.Work | None = None
+        # The component whose body made the tree, where one did.
+        self._made_by: ref[owners.Owner] | None = None
         if owners._place is owners.BODY and owners._owner is not None:
             owners._owner.work.trees.add(self)
+            self._made_by = ref(owners._owner)
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
@@ -609,11 +613,13 @@ class Tree:
         """
         leaving, gone = [], []
         for each in change.gone:
+            # Of a component that has ended already nothing is left to be seen.
+            ended = each.__class__ is Stretch and slots.is_kept_row(each.source) and each.source._made.owner.has_ended
             for placed in slots.flat((each,)):
-                if not placed._leaving:
+                if ended or not placed._leaving:
                     if change.returning:
                         self._note(placed, change)
-                    (leaving if self._leave(placed, change) else gone).append(placed)
+                    (gone if ended or not self._leave(placed, change) else leaving).append(placed)
         if self._moving:
             dropped, at_once = {each for each in change.gone if each.__class__ is Stretch}, set(gone)
             for holder, before, _ in change.levels:
@@ -764,7 +770,7 @@ class Tree:
         for stretch, (first, *others) in found.items():
             self._refuse(stretch, {stretch.source: first}, ())
             if str(first) not in said.get(stretch, {}).values():
-                problems.append(beside(first, others))
+                problems += self._unhanded(stretch, beside(first, others))
         return problems
 
     def _write(self, thing: Thing) -> None:
@@ -787,7 +793,7 @@ class Tree:
                 continue
             changes = _changes(standing, wanted)
             if len(changes) < 2:
-                problems.append(refused)
+                problems += self._unhanded(placed, refused)
             else:
                 for change in changes:
                     changed = standing.replace(**change)
@@ -795,9 +801,28 @@ class Tree:
                     if refused is None:
                         standing = changed
                     else:
-                        problems.append(refused)
+                        problems += self._unhanded(placed, refused)
             thing._element = standing
         return problems
+
+    def _component_of(self, each: Placed | Stretch) -> owners.Owner | None:
+        """The component that an element or a live child stands in: that of the row it is in, else the one that made the tree."""
+        holder = each.owner if each.__class__ is Stretch else each.parent
+        while holder is not None:
+            row = None if holder._held is None else slots.row_round(holder._held, each)
+            if row is not None:
+                return row._made.owner
+            each, holder = holder, holder.parent
+        return None if self._made_by is None else self._made_by()
+
+    def _hand(self, each: Placed | Stretch, problem: Exception) -> bool:
+        """Hands what is wrong with an element or a live child to the nearest error boundary round it, if there is one."""
+        component = self._component_of(each)
+        return component is not None and component.handed(problem)
+
+    def _unhanded(self, each: Placed | Stretch, problem: Exception) -> list[Exception]:
+        """What is wrong with an element or a live child in a list, to be raised, unless a boundary round it takes it."""
+        return [] if self._hand(each, problem) else [problem]
 
     def _refused_of(self, placed: Placed, element: Element) -> Exception | None:
         """States a mounted element as ``element``, or answers why it is left as it was."""
@@ -1057,13 +1082,18 @@ class Tree:
                         # A row that is left out was told so, and that is told for as long as it is.
                         if str(problem) not in said.get(each, {}).values() and not (
                                 holding is not None and slots.is_kept_row(each.source)):
-                            problems.append(problem)
+                            problems += self._unhanded(each, problem)
             self._put_in_order()
             if self._moved:
                 problems += self._refuse_second_places(said)
             for placed in list(self._marked) if elements else ():
                 del self._marked[placed]
-                self._remade(placed)
+                try:
+                    self._remade(placed)
+                except Exception as problem:
+                    if not self._hand(placed, problem):
+                        raise
+                    self._marked.pop(placed, None)
         except BaseException as error:
             beside(error, problems)
             raise
@@ -1948,6 +1978,25 @@ class Tree:
                 self._unshown.clear()
 
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
+        work = self._work
+        if work is None or work.settle is None or not work.has_boundaries:
+            # One that is shown in the tree of a sketch is painted again with that.
+            return self._painted_once(painter, live)
+        while True:
+            work.is_painting = True
+            try:
+                return self._painted_once(painter, live)
+            except owners.BrokenOff:
+                pass
+            finally:
+                work.is_painting = False
+            busy, self._busy = self._busy, None
+            try:
+                work.settle()
+            finally:
+                self._busy = busy
+
+    def _painted_once(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         if self._root is None:
             return _native.Picture(), {}
         self._bring_to(painter.time if painter is not None and painter.told else self._time)

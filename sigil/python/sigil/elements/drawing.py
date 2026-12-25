@@ -487,7 +487,11 @@ class Drawing:
             return self._draw(placed, part, state, given)
         except Exception as problem:
             # One of an author's own function names the line in that already.
-            raise problem if names_a_line(problem) else self._tree._blamed(problem, placed)
+            named = problem if names_a_line(problem) else self._tree._blamed(problem, placed)
+            component = self._tree._component_of(placed)
+            if component is not None:
+                component.break_off(named)
+            raise named
 
     def _draw(self, placed, part: int, state, given) -> tuple[_native.Picture, bool]:
         """One part of an element, from its own corner, and whether it read what the tree is not told of.

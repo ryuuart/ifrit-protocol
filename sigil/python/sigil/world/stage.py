@@ -180,13 +180,15 @@ class _Standing(_Reading):
     does not hold, which others may look through or hold too.
     """
 
-    __slots__ = ("number", "within", "holds", "material", "changed", "lowered")
+    __slots__ = ("number", "within", "holds", "material", "changed", "lowered", "row")
 
     def __init__(self, stage: Stage, thing: SceneThing, within: _Holder | None = None) -> None:
         super().__init__(stage, thing)
         self.number: int | None = None
         #: What it is among, or ``None`` for a camera that nothing in the scene holds.
         self.within = within
+        #: The row whose component answered it, where one did.
+        self.row: Computed[Any] | None = None
         #: What is in it, where it is a group.
         self.holds: _Holder | None = None
         if isinstance(thing, Group):
@@ -237,6 +239,10 @@ class _Standing(_Reading):
         """
         kept = self.stage.brought_up(self.takes_up if whole else self.stands_by)
         return kept, self.number or 0
+
+    def component(self) -> owners.Owner | None:
+        """The component whose row it is in, the innermost, or else the one that made the scene."""
+        return next((each.row._made.owner for each in self.outward() if each.row is not None), self.stage._owner)
 
     def close(self) -> None:
         super().close()
@@ -490,6 +496,15 @@ class Stage:
         """Everything that stands in the scene, each group before what is in it."""
         return self._every(self._root)
 
+    def component_of(self, of: _Reading | _Holder | _Worn) -> owners.Owner | None:
+        """The component that a thing stands in: that of the row it is in, else the one that made the scene.
+
+        That of a material is the one that the first body wearing it stands in.
+        """
+        standing = of.of if isinstance(of, _Holder) else of if isinstance(of, _Standing) else next(
+            (each for each in self.every() if each.material is of or each.material is not None and each.material.reading is of), None)
+        return self._owner if standing is None else standing.component()
+
     def end(self) -> None:
         """Follows nothing more, and lets go of everything in it."""
         self.ended = True
@@ -562,6 +577,7 @@ class Stage:
                     continue
                 standing = thing._place = _Standing(self, thing, holder)
                 self._told[standing] = None
+            standing.row = things[thing]
             held[thing] = standing
         holder.wait(elsewhere)
         if [*held] != [*holder.things]:
@@ -716,11 +732,22 @@ class Stage:
         self._write_things()
         if others:
             self._look()
-        problems, self._problems = [refused.problem for refused in self._problems], []
+        refused, self._problems = self._problems, []
+        found = [(self.component_of(each.of), each.problem) for each in refused]
         if self._blind is not None:
-            problems.append(ValueError(self._blind))
-        self._drawn = not problems
+            found.append((self._owner, ValueError(self._blind)))
+        self._drawn = not found
+        problems, broken_off = [], None
+        for component, problem in found:
+            try:
+                if component is not None:
+                    component.break_off(problem)
+                problems.append(problem)
+            except owners.BrokenOff as raised:
+                broken_off = raised
         _raise(problems)
+        if broken_off is not None:
+            raise broken_off
         return Staged(self, self, {}, wearing.wears)
 
     def _write_setting(self, wearing: Wearing) -> None:

@@ -88,8 +88,12 @@ class _Called:
         self._last: int | None = None
 
     def call(self, frame: Frame) -> None:
-        with owners.At(owners.FRAME, self.owner):
-            self.function(frame)
+        try:
+            with owners.At(owners.FRAME, self.owner):
+                self.function(frame)
+        except Exception as error:
+            if not self.owner.handed(error):
+                raise
 
     def due(self, time: float, until: float) -> range:
         """The number of each whole step up to ``until`` that was not taken yet, in a frame at ``time``.

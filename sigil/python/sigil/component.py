@@ -76,7 +76,7 @@ class Component:
         self._bring_up_first()
         self._shown = shown
         self.context.tree._follows_drawings = True
-        self.context.tree._work = self.owner.work
+        self.context.tree._work, self.owner.work.settle = self.owner.work, self._settle
         return shown
 
     def stood(self) -> None:
@@ -136,13 +136,14 @@ class Component:
         """
         work = self.owner.work
         # A row that is left out may be shown now, and what it gave is then to be called as that of a new one is.
-        if (work.has_effects or work.failing or work.has_returned) and self.context._described() is not None:
+        if (work.has_effects or work.has_boundaries or work.failing or work.has_returned) and self.context._described() is not None:
             effects.act(work, self._stand_before, self._bring_rows)
 
     def _stand_before(self) -> None:
         """Has all stand as the picture of this frame will show it, for what is called before that.
 
-        What a row holds that was left out until now is to stand too, once what it gave was called.
+        A part that failed as it was brought to stand gives way to its fallback, which is to stand too, and so is what a
+        row holds that was left out until now.
         """
         work = self.owner.work
         for _ in range(rows.MOST):
@@ -156,6 +157,11 @@ class Component:
                 frame.call(work, self.context)
             else:
                 return
+
+    def _settle(self) -> None:
+        """Has a part give way that failed as it was painted, for the picture to be painted anew."""
+        self._bring_rows()
+        self._act()
 
     def _bring_rows(self) -> None:
         """Has rows come and go as what their lists and conditions follow was written, and calls what the new ones gave to be called."""

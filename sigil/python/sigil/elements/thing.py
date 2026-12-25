@@ -446,6 +446,11 @@ class Thing(Element):
         """Whether what is asked may be followed by ``use_bounds``, which tells of the thing's box on the page and nothing else."""
         return name not in _OF_LOOKS and name not in self._element.kind._answers
 
+    def _component(self) -> owners.Owner | None:
+        """The component it stands in, or ``None`` while it stands nowhere."""
+        placed = self._placed
+        return None if placed is None else placed._tree._component_of(placed)
+
     @property
     def _mounted(self) -> Placed | None:
         """Where it is mounted, or while it is on its way out where it was, as it was last laid out."""
