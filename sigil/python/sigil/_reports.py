@@ -22,8 +22,8 @@ from types import CodeType
 from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
-__all__ = ["PACKAGE", "Restated", "Site", "about", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "ran",
-           "renewed", "restated", "stated_anew", "told", "written"]
+__all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "ran",
+           "renewed", "restated", "shown", "stated_anew", "told", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -105,7 +105,7 @@ def _line_of_def(code: CodeType) -> int:
     return first
 
 
-def _shown(code: CodeType, offset: int) -> traceback.FrameSummary:
+def shown(code: CodeType, offset: int) -> traceback.FrameSummary:
     """A call as Python shows one of a traceback, on the lines that ran."""
     seen = set()
     while code in _RENEWED and code not in seen:
@@ -124,7 +124,7 @@ def _shown(code: CodeType, offset: int) -> traceback.FrameSummary:
 
 def lines(site: Site) -> str:
     """The calls of a site as Python shows those of a traceback."""
-    return "".join(traceback.format_list([_shown(code, offset) for code, offset in site])).rstrip("\n")
+    return "".join(traceback.format_list([shown(code, offset) for code, offset in site])).rstrip("\n")
 
 
 def is_blamed(error: BaseException) -> bool:
@@ -210,13 +210,13 @@ def _said(error: BaseException) -> tuple[str, ...]:
     return f"{type(error).__name__}: {error}", *raised, *getattr(error, "__notes__", ())
 
 
-def _own(error: BaseException) -> list[traceback.FrameSummary]:
-    """The author's lines among those an error came through."""
+def authored(error: BaseException) -> list[traceback.FrameSummary]:
+    """The author's lines among those an error came through, the one it was raised on last."""
     frames, link = [], error.__traceback__
     while link is not None:
         code = link.tb_frame.f_code
         if not code.co_filename.startswith((PACKAGE, "<frozen ")):
-            frames.append(_shown(code, link.tb_lasti))
+            frames.append(shown(code, link.tb_lasti))
         link = link.tb_next
     return frames
 
@@ -227,16 +227,16 @@ def _raised_on(error: BaseException) -> tuple[list[traceback.FrameSummary], Base
     Where the package says of an error what it is of, the two are one: the
     lines are those the first came through.
     """
-    frames, cause = _own(error), error.__cause__
+    frames, cause = authored(error), error.__cause__
     while cause is not None and not frames and str(cause) in str(error):
-        frames, cause = _own(cause), cause.__cause__
+        frames, cause = authored(cause), cause.__cause__
     return frames, cause
 
 
 def names_a_line(error: BaseException) -> bool:
     """Whether a report of an error has a line of the author's to name."""
     return (is_blamed(error) or isinstance(error, SyntaxError)
-            or any(not frame.filename.startswith(_LIBRARY) for frame in _own(error))
+            or any(not frame.filename.startswith(_LIBRARY) for frame in authored(error))
             or error.__cause__ is not None and names_a_line(error.__cause__))
 
 

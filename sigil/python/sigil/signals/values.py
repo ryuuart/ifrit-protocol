@@ -61,17 +61,20 @@ short is as if it had not begun.
 
 from __future__ import annotations
 
+import linecache
 import sys
+import warnings
 from collections import deque
 from functools import partial
 from inspect import signature
 from numbers import Number
 from reprlib import Repr
-from types import BuiltinMethodType, FunctionType, MemberDescriptorType, MethodType
+from types import BuiltinMethodType, CodeType, FunctionType, MemberDescriptorType, MethodType
 from typing import (
     TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, cast, overload)
 from weakref import ref
 
+from sigil._reports import authored, begins, shown
 from . import owner as owners
 
 __all__ = ["Computed", "Readable", "Signal", "Watcher", "access", "computed", "signal", "untrack"]
@@ -201,10 +204,35 @@ def _answers_same(equals: Callable[[Any, Any], object], before: object, after: o
         _reads = _Unfollowed(outer)
         _reads.writes = False
         return bool(equals(before, after))
-    except Exception:
-        return False
+    except Exception as error:
+        wrong = error
     finally:
         _reads = outer
+    _warn_of_equals(equals, wrong)
+    return False
+
+
+# The codes that raised where a function of equals= was asked, by their identity: each is told of once, and anew as
+# another version of the sketch runs.
+_WARNED: dict[int, ref[CodeType]] = {}
+
+
+def _warn_of_equals(equals: Callable[[Any, Any], object], error: Exception) -> None:
+    """Warns that a function given for ``equals=`` raised, on the line of the author's that is to blame."""
+    # What it answers may be what cannot be asked whether it is true, and it may be no function of Python's.
+    site = begins(equals) or owners.nearest()
+    code = site[-1][0]
+    told = _WARNED.get(id(code))
+    if told is not None and told() is code:
+        return
+    _WARNED[id(code)] = ref(code)
+    # Not a line of what the function calls in another package.
+    raised = [frame for frame in authored(error) if frame.filename == code.co_filename]
+    place = raised[-1] if raised else shown(*site[-1])
+    linecache.checkcache(place.filename)
+    warnings.warn_explicit(
+        f"the function of equals= raised {type(error).__name__}: {error}: what is new counts as a change until it "
+        f"answers whether the value before and the new one are the same", UserWarning, place.filename, place.lineno or 1)
 
 
 def _comparing(equals: Any) -> Any:

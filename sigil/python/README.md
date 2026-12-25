@@ -1600,8 +1600,8 @@ assert label() == "level 6"           # runs it once more, and not again until l
   given the value before and the new one, at each write or run after the first, and
   answers whether they are the same:
   `signal(0.0, equals=lambda before, new: abs(before - new) < 0.01)`. Where they
-  are, the value before is kept. What it reads is not followed, and one that raises
-  counts as a change. Over a function it is written `@computed(equals=False)`.
+  are, the value before is kept. What it reads is not followed. One that raises, or
+  writes a signal, counts as a change, and is warned of once with its line. Over a function it is written `@computed(equals=False)`.
 - **What a computed depends on is what it read the last time it ran**, so a
   branch not taken is not depended on. `level.peek()` reads one without
   depending on it, and `untrack(function)` runs a function at once and answers

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import copy
 import gc
+import operator
 import random
 import re
 import sys
 import traceback
 import tracemalloc
+import warnings
 import weakref
 from collections import deque
 from functools import partial
@@ -273,7 +275,8 @@ def test_a_signal_asks_the_function_it_is_given_with_the_value_before_and_the_ne
 def test_a_comparison_that_raises_or_cannot_be_told_has_said_that_the_value_changed():
     for equals in (lambda before, new: fail(ValueError("no")), lambda before, new: Refusing().missing):
         level = signal(1, equals=equals)
-        level.set(1)
+        with pytest.warns(UserWarning, match="equals= raised"):
+            level.set(1)
         read = Counted(level)
         total = computed(read, equals=equals)
         after = Counted(total)
@@ -327,7 +330,8 @@ def test_a_comparison_follows_nothing_it_reads_and_writes_nothing():
     assert near() == 10 and function.runs == 2
     # Refused, and so a change.
     count = signal(1, equals=lambda before, new: written.set(9) or True)
-    count.set(2)
+    with pytest.warns(UserWarning, match="equals= raised RuntimeError"):
+        count.set(2)
     assert (count(), written()) == (2, 0)
 
 
@@ -1598,6 +1602,38 @@ def test_untrack_takes_a_function_and_nothing_is_read_in_it_while_watchers_are_t
     watcher.read()
     with pytest.raises(RuntimeError, match="while watchers are being told"):
         count.set(4)
+
+
+def test_a_function_of_equals_that_raises_is_warned_of_once_by_its_line_and_what_is_new_is_a_change():
+    def alike(before, new):
+        return before.nothing == new
+    line = alike.__code__.co_firstlineno + 1
+    level, other = signal(1, equals=alike), signal(1, equals=alike)
+    doubled = computed(lambda: level() * 2)
+    doubled()
+    with warnings.catch_warnings(record=True) as given:
+        warnings.simplefilter("always")
+        level.set(2), level.set(3), other.set(2)
+    assert (doubled(), other()) == (6, 2)
+    [warning] = given
+    assert (warning.filename, warning.lineno) == (__file__, line)
+    assert "equals= raised AttributeError: 'int' object has no attribute 'nothing'" in str(warning.message)
+
+
+def test_a_function_of_equals_that_writes_or_answers_what_is_not_true_or_false_is_warned_of():
+    noted = signal(0)
+
+    class Neither:
+        def __bool__(self):
+            raise ValueError("neither")
+
+    for equals, said in ((lambda before, new: noted.set(new), "RuntimeError"),
+                         (lambda before, new: Neither(), "ValueError: neither"), (operator.gt, "TypeError")):
+        level = signal("a", equals=equals)
+        with pytest.warns(UserWarning, match=f"equals= raised {said}") as given:
+            level.set(2)
+        assert given[0].filename == __file__ and level() == 2
+    assert noted() == 0
 
 
 # A signal where only a plain value goes
