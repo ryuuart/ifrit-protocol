@@ -1,12 +1,12 @@
 {
   "words": {
     "bench": "[ BENCH ]",
-    "repair": "NANOCIRCUIT  ·  TIER III",
+    "circuit": "NANOCIRCUIT",
     "nodes": "POWER NODES",
     "hints": ["[HOLD ENTER]  WELD", "[ESC]  EXIT"]
   },
 
-  "held": 2,
+  "left": 0,
   "respec": 5000,
 
   "circuits": {
@@ -37,7 +37,7 @@
         { "kind": "CAP", "name": "CAPACITY",   "base": 4,   "step": 1,     "unit": "SHOTS" },
         { "kind": "REL", "name": "RELOAD",     "base": 3.0, "step": -0.25, "unit": "SEC" },
         { "kind": "CHR", "name": "CHARGE",     "base": 0.8, "step": -0.2,  "unit": "SEC" },
-        { "kind": "SPC", "name": "STASIS",     "base": 0,   "step": 1,     "unit": "COIL" }
+        { "kind": "SPC", "name": "STASIS",     "grants": ["NOT FITTED", "FITTED"], "unit": "SPECIAL" }
       ]
     },
 
@@ -65,7 +65,7 @@
       "statistics": [
         { "kind": "HP",  "name": "HIT POINTS", "base": 100, "step": 25, "unit": "PTS" },
         { "kind": "AIR", "name": "AIR",        "base": 60,  "step": 30, "unit": "SEC" },
-        { "kind": "DMG", "name": "DAMAGE",     "base": 100, "step": 25, "unit": "%" }
+        { "kind": "DMG", "name": "DAMAGE",     "base": 100, "step": 25, "unit": "PERCENT" }
       ]
     },
 
@@ -95,18 +95,53 @@
   "healthy": 0.7,
 
   "parts": [
-    { "name": "RECEIVER",    "wide": 130, "outline": [[0, -60], [0, 70], [40, 95], [330, 95], [360, 70], [360, -60], [320, -80], [40, -80]] },
-    { "name": "GUIDE RAIL",  "wide": 144, "outline": [[60, 0], [300, 0], [300, 10], [60, 10]], "at": [0, 62], "apart": [0, -24], "raised": "REL", "count": 0 },
-    { "name": "ENERGY CELL", "wide": 92,  "outline": [[0, 0], [30, 0], [30, 48], [23, 58], [7, 58], [0, 48]], "at": [42, 95], "apart": [39, 0], "raised": "CAP", "count": 4 },
-    { "name": "REAR GRIP",   "wide": 42,  "outline": [[72, -80], [132, -80], [104, -205], [46, -205]] },
-    { "name": "FORE HANDLE", "wide": 40,  "outline": [[392, 60], [392, 128], [416, 150], [574, 150], [598, 128], [598, 60], [570, 60], [570, 122], [420, 122], [420, 60]] },
-    { "name": "TUBE",        "turned": [[360, 0], [360, 46], [620, 46], [620, 0]] },
-    { "name": "CHARGE COIL", "turned": [[0, 0], [0, 78], [26, 78], [26, 0]], "at": [386, 0], "apart": [48, 0], "raised": "CHR", "count": 2 },
-    { "name": "HEAD",        "turned": [[590, 0], [590, 60], [640, 108], [724, 108], [724, 0]] },
-    { "name": "STRIKE RING", "turned": [[0, 0], [0, 122], [13, 122], [13, 0]], "at": [724, 0], "apart": [19, 0], "raised": "ALT", "count": 0 },
-    { "name": "EMITTER",     "turned": [[724, 0], [724, 84], [744, 94], [756, 94], [756, 0]], "pushed": true },
-    { "name": "TINE",        "wide": 26,  "outline": [[756, -13], [756, 13], [866, 8], [866, -8]], "round": 80, "count": 3, "pushed": true },
-    { "name": "STASIS COIL", "turned": [[790, 62], [790, 104], [808, 104], [808, 62]], "raised": "SPC", "count": 0, "pushed": true }
+    { "name": "SIDE PLATE", "finish": "paint", "wide": 12, "across": [-59, 59], "mark": [120, -60, "below"], "stencil": [36, -58],
+      "outline": [[0, -52], [0, 62], [34, 92], [322, 92], [356, 62], [356, -52], [322, -76], [34, -76]] },
+    { "name": "SPINE", "finish": "dark", "wide": 106, "mark": [341, 88, "above"],
+      "outline": [[6, -66], [6, 84], [40, 99], [318, 99], [350, 84], [350, -66]] },
+    { "name": "SCREW", "finish": "steel", "wide": 6, "across": [-66, 66], "disc": 6, "mark": [20, 48, "above"],
+      "places": [[20, 48], [336, 48], [20, -40], [336, -40]] },
+    { "name": "NODE PLATE", "finish": "dark", "wide": 4, "across": [67], "mark": [322, -52, "below"],
+      "outline": [[198, -62], [198, -4], [328, -4], [328, -62]] },
+    { "name": "LINK PIN", "finish": "brass", "wide": 9, "across": [71], "disc": 6, "raised": "o", "count": 0, "mark": [213, -48, "below"],
+      "at": [213, -20], "apart": [20, 0], "wraps": [6, -26], "comes": [0, 0, 70] },
+    { "name": "GUIDE RAIL", "finish": "steel", "wide": 7, "across": [-68, 68], "raised": "REL", "count": 0, "mark": [286, 68, "above"],
+      "outline": [[56, 0], [56, 8], [318, 8], [318, 0]], "at": [0, 64], "apart": [0, -16], "comes": [0, 0, 60] },
+    { "name": "CELL RAIL", "finish": "steel", "wide": 62, "mark": [34, 104, "above"],
+      "outline": [[28, 98], [28, 113], [36, 113], [36, 108], [326, 108], [326, 113], [334, 113], [334, 98]] },
+    { "name": "ENERGY CELL", "finish": "cell", "wide": 54, "raised": "CAP", "count": 4, "mark": [52, 130, "above"],
+      "outline": [[0, 0], [0, 38], [6, 46], [26, 46], [32, 38], [32, 0]], "at": [40, 108], "apart": [40, 0], "comes": [0, 90, 0] },
+    { "name": "CONTACT", "finish": "brass", "wide": 9, "across": [-14, 14], "raised": "CAP", "count": 4, "mark": [136, 157, "above"],
+      "outline": [[8, 46], [8, 51], [24, 51], [24, 46]], "at": [40, 108], "apart": [40, 0], "comes": [0, 90, 0] },
+    { "name": "REAR GRIP", "finish": "rubber", "wide": 34, "mark": [54, -148, "left"],
+      "outline": [[62, -70], [128, -70], [122, -90], [125, -99], [115, -116], [117, -126], [106, -142], [104, -166], [46, -166], [47, -150], [58, -122], [60, -96]] },
+    { "name": "TRIGGER", "finish": "steel", "wide": 12, "mark": [152, -94, "below"],
+      "outline": [[146, -72], [160, -72], [158, -92], [147, -108], [143, -105], [150, -91]] },
+    { "name": "GUARD", "finish": "dark", "wide": 18, "mark": [194, -116, "below"],
+      "outline": [[190, -72], [206, -72], [206, -98], [188, -122], [116, -122], [117, -114], [184, -114], [198, -95], [198, -78], [190, -78]] },
+    { "name": "TUBE", "finish": "gun", "mark": [566, -36, "below"], "turned": [[346, 0], [346, 42], [610, 42], [610, 0]] },
+    { "name": "CLAMP", "finish": "dark", "count": 2, "mark": [381, -44, "below"], "at": [372, 0], "apart": [200, 0],
+      "turned": [[0, 0], [0, 50], [3, 54], [15, 54], [18, 50], [18, 0]] },
+    { "name": "FORE HANDLE", "finish": "paint", "wide": 30, "mark": [480, 142, "above"],
+      "outline": [[374, 46], [374, 126], [398, 148], [564, 148], [588, 126], [588, 46], [572, 46], [572, 120], [558, 132], [404, 132], [390, 120], [390, 46]] },
+    { "name": "CHARGE COIL", "finish": "copper", "raised": "CHR", "count": 2, "mark": [412, -62, "below"], "at": [398, 0], "apart": [42, 0], "comes": [0, 0, 160],
+      "turned": [[0, 0], [0, 74], [3, 74], [3, 63], [4.0, 64], [6.75, 69], [9.5, 64], [12.25, 69], [15.0, 64], [17.75, 69], [20.5, 64], [23.25, 69], [25, 63], [25, 74], [28, 74], [28, 0]] },
+    { "name": "HEAD", "finish": "steel", "mark": [686, 95, "above"],
+      "turned": [[596, 0], [596, 50], [606, 58], [640, 100], [648, 104], [656, 104], [656, 86], [661, 86], [661, 104], [669, 104], [669, 86], [674, 86], [674, 104], [682, 104], [682, 86], [687, 86], [687, 104], [695, 104], [695, 86], [700, 86], [700, 104], [708, 104], [708, 86], [713, 86], [713, 104], [722, 104], [724, 108], [724, 0]] },
+    { "name": "STRIKE RING", "finish": "copper", "raised": "ALT", "count": 0, "mark": [730, 112, "above"], "at": [724, 0], "apart": [19, 0], "comes": [230, 0, 0],
+      "turned": [[0, 95], [0, 119], [3, 122], [10, 122], [13, 119], [13, 95]] },
+    { "name": "EMITTER", "finish": "gun", "pushed": true, "mark": [746, 86, "above"],
+      "turned": [[640, 0], [640, 84], [728, 84], [736, 94], [752, 94], [756, 90], [756, 67], [742, 62], [742, 0]] },
+    { "name": "GLASS", "finish": "glass", "pushed": true, "mark": [752, -30, "below"],
+      "turned": [[742, 0], [742, 61], [747, 58], [752, 47], [755, 31], [757, 14], [757, 0]] },
+    { "name": "AIMING LAMP", "finish": "lamp", "pushed": true, "round": 79, "phase": 180, "count": 3, "mark": [760, -77, "below"],
+      "turned": [[754, 0], [754, 8], [760, 7], [763, 4], [764, 0]] },
+    { "name": "TINE", "finish": "gun", "wide": 24, "pushed": true, "round": 78, "count": 3, "mark": [838, 78, "above"],
+      "outline": [[754, -15], [754, 15], [776, 15], [784, 9], [850, 6], [866, 1], [866, -4], [850, -10], [784, -12], [776, -15]] },
+    { "name": "STASIS COIL", "finish": "copper", "raised": "SPC", "count": 0, "pushed": true, "mark": [808, 98, "above"], "comes": [140, 0, 0],
+      "turned": [[798, 90], [798, 104], [801, 107], [815, 107], [818, 104], [818, 90]] },
+    { "name": "CABLE", "finish": "rubber", "thick": 7, "mark": [480, -88, "below"],
+      "bent": [[344, -58], [372, -82], [440, -92], [540, -84], [606, -74], [650, -88]] }
   ],
 
   "opens":  [0.1, 1.0],
