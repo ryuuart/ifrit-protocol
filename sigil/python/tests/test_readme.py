@@ -81,6 +81,10 @@ def programs():
 def run(where: str, source: str) -> dict:
     namespace = {"__name__": "readme"}
     exec(compile(source, where, "exec"), namespace)
+    # A test that a program shows is run as well, as pytest would.
+    for name, test in [*namespace.items()]:
+        if name.startswith("test_"):
+            test()
     return namespace
 
 

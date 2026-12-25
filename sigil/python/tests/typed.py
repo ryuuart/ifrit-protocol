@@ -20,6 +20,7 @@ from sigil.arrange import Rectangle
 from sigil.elements import Element, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, when
+from sigil.testing import Mounted, mount
 from sigil.text import TabStop
 from sigil.world import (
     Body, Group, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances, material,
@@ -354,3 +355,19 @@ shown = "loud" if louder else "quiet"  # pyright: ignore[reportGeneralTypeIssues
 silent = not louder  # pyright: ignore[reportGeneralTypeIssues]
 assert_type(loudness == louder, bool)
 assert_type({loudness: "left", louder: "right"}[loudness], str)
+
+
+# A test
+
+
+with mount(page, size=(320, 180)) as mounted:
+    assert_type(mounted, Mounted)
+    reading = mounted.find("0 seconds")
+    assert_type(reading, Element)
+    reading.opacity = 0.5
+    reading.widht = 3  # pyright: ignore[reportAttributeAccessIssue]
+    mounted.find(selector="cuboid").position.x += 1
+    assert_type(mounted.find_all("a", selector=".row"), list[Element])
+    assert_type(mounted.advance(seconds=0.5), int)
+    mounted.find(3)  # pyright: ignore[reportCallIssue]
+    mount(page, title="one")  # pyright: ignore[reportCallIssue]

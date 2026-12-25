@@ -5715,6 +5715,126 @@ something else has set it since. The collector still runs.
 that makes sessions of its own calls `session.finish()` on each, or lets go
 of it and of its frames, since a `ComposedFrame` holds the session it came from.
 
+## Testing a sketch: `sigil.testing`
+
+`sigil.testing.mount` runs a component for as long as a `with` block lasts, as a
+window would run it, and answers a page to look at it by. The test is a plain
+function that `pytest` finds:
+
+```python
+from sigil import Frame, use_frame
+from sigil.elements import Element, box, text
+from sigil.signals import signal
+from sigil.testing import mount
+
+def counter() -> Element:
+    beats = signal(0)
+
+    @use_frame(time_step=0.5)
+    def beat(frame: Frame):
+        beats.set(beats.peek() + 1)
+
+    return box(text(beats, " beats"), padding=20)
+
+def test_a_counter_beats_twice_a_second():
+    with mount(counter) as page:
+        reading = page.find("0 beats")
+        page.advance(seconds=2)
+        assert page.find("4 beats") is reading
+        reading.translate_x = 100
+        assert reading.contains_point(125, 25)
+        assert page.advance() == 1
+```
+
+What is mounted is a function that takes nothing and returns an element, under
+`@sketch` or not. One that takes something is called in a function written
+there, `mount(lambda: dial(level))`, and so is one that answers a body,
+`mount(lambda: scene(arm()))`. A sketch is read from its file with
+`mount(sigil.load("sketches/clock.py"))`, and a class under `@sketch` is mounted
+as it is. `size=`, `fps=` and `pixel_ratio=` stand in place of the sketch's own.
+
+| When | What runs |
+| --- | --- |
+| as the block begins | the body, once; the functions under `@use_frame`, with a `delta` of 0; the first picture, at 0 seconds |
+| between two calls of the page | nothing: the clock stands, however long the test takes |
+| `page.advance()` | one whole frame, `1 / fps` seconds on: the steps, the frame functions, rows that come and go, and a picture where it would show anything new |
+| `page.advance(10)`, `page.advance(seconds=2)` | as many whole frames one after another; seconds that come to no whole number of frames end in a shorter one |
+| `page.pointer(x, y)`, `page.key("a")` | nothing yet: the next frame has it |
+| as the block ends, also where it raised | the cleanups, once; nothing is followed any longer, and the page answers nothing more |
+
+**`page.find("0 beats")` answers the thing itself**, the one the body made. A test
+assigns to it and asks where it is as the component does: its `shape`, `place`,
+`intersects`, `elements_from_point`.
+
+- **By the words it shows**: all that a text shows, a line break and a run of
+  spaces counted as one space, or a pattern found somewhere in it,
+  `page.find(re.compile("beats"))`. Words are found where they are displayed, as
+  they are written and not as a `text_transform` sets them. A bare string is no
+  thing, and is answered as the one it is in.
+- **By a selector**, as a rule of a stylesheet has it, where the words change or
+  there are none: `page.find(selector=".reading")`. The things of a scene go by
+  the function that makes them, `page.find(selector="cuboid")`.
+- **By its key**, `page.find(key="ball")`, a body's too. Given together, all hold.
+
+`find` raises for none, and for more than one, and shows what stands with those
+it found marked. `find_all` answers every one, in the order they stand, or an
+empty list. What is on its way out is not found. `page.children(thing)` is what
+stands in an element, a scene or a group now, in order, with the rows of a list
+in place of the list: `page.children(page.find(selector="scene"))[0]` is the
+first body. `page.outline()` is what stands, as text, to print or to compare.
+
+What a signal brings to a thing that stands is found as soon as it is written. A
+new row of a list comes with the next frame, as it does in a window.
+
+**What came of it.** `page.advance()` answers how many of its frames had a
+picture, so `page.advance(10) == 0` says that all stands still. `page.image()` is
+the last picture as pixels. `page.counts` is the work done for the elements so
+far, of which `arranged` is how many times they were laid out, and
+`page.counts - before` is the work since. `page.warnings` lists every warning
+since the component was mounted, and each is shown as it would have been. An error in the
+component is raised by the call that led to it, and the next frame goes on, as a
+window does. `page.time` is the seconds on the sketch's clock.
+
+`page.pointer(x, y, pressed=True)` holds the pointer down at a point until
+`pressed=False` lets it go, and `inside=False` has it leave the frame. It goes
+the way a window's own goes, and a component reads it as `frame.pointer`:
+
+```python
+from sigil import Frame, use_frame
+from sigil.elements import Element, box, rule
+from sigil.signals import signal
+from sigil.testing import mount
+
+def key() -> Element:
+    is_down = signal(False)
+    cap = box(classes=["cap", {"down": is_down}], width=60, height=60)
+
+    @use_frame
+    def press(frame: Frame):
+        is_down.set(frame.pointer.pressed and cap.contains_point(frame.pointer.x, frame.pointer.y))
+
+    return box(cap, stylesheet=[rule(".cap", background="#101820"), rule(".down", background="#e4002b")])
+
+def test_a_key_is_down_while_it_is_held():
+    with mount(key) as page:
+        for x, held, found in ((30, True, 1), (90, True, 0), (30, True, 1), (30, False, 0)):
+            page.pointer(x, 30, held)
+            page.advance()
+            assert len(page.find_all(selector=".cap.down")) == found
+```
+
+A picture is drawn as in a window, on the graphics device where the machine has
+one. `target="cpu"` has the same pixels on every machine, for a test that
+compares them, and refuses what only a device draws. One thing is not as in a
+window: what another program publishes does not reach a `Guest`, so that a test
+does not depend on what else is running.
+
+The module is named as NumPy's is. `find`, by words before anything else, is
+Testing Library's order, where a query by a selector is not to be had; its
+`find` waits for what is to come, and this one does not, since nothing comes
+until the clock is moved. `advance` is `advanceFrames` of React Three Fiber's test
+renderer, and here every frame is a whole one.
+
 ## Live: `sigil.live`, `sigil.prompt`
 
 `python -m sigil watch SKETCH` shows a sketch in a browser tab and reads
@@ -6186,6 +6306,23 @@ with what is published on the machine now.
   `sigil.elements` takes all three.
 - Input is the pointer and keys as a host reports them. Nothing
   hit-tests an element of a page or a surface in a world.
+- A press that is let go before the next frame is seen by no function under
+  `@use_frame`: `frame.pointer.pressed` is how the pointer is as the frame begins.
+  It was meant to be seen in one frame, as `pointer.just_pressed` has it in a
+  class. A test should assert that after `page.pointer(5, 5, True)`,
+  `page.pointer(5, 5, False)` and `page.advance()` one frame function was told of a
+  press. Until then a sketch that is to miss none is a class. The keys are alike.
+- A drawing that asks a thing where it is, `dot.bounds` or `dot.shape`, is not run
+  again as that moves, and nothing is said: it follows signals alone. It was
+  meant to follow what it measured, or to refuse. A test should assert that a
+  `canvas` that notes `dot.bounds[2]` notes another as the signal that `dot.width`
+  follows is written. Until then ask in a function under `@use_frame`, and hand it
+  on by a signal.
+- A session that a function under `@use_frame` ends, by `session.finish()`, has its
+  cleanups run and then raises an `AttributeError` from the package. It was meant
+  to end with that frame. A test should assert that `session.frame()` answers or
+  says what to write, and that the cleanups ran once. Until then note in the
+  function that it is over, and end it after the frame.
 - A guest receives through Syphon, on a Mac, and nowhere else. Its
   colour is taken to be multiplied by its alpha, which is how Syphon's
   publishers leave it.
