@@ -47,7 +47,7 @@ from typing import Iterable, Iterator, Mapping, Unpack
 
 from sigil._reports import first_of, warn
 from sigil.signals import owner as owners
-from . import border, covering, following, naming, shorthand, style, transition
+from . import border, covering, following, handlers, naming, shorthand, style, transition
 from ._declared import RuleDeclarations
 from .asked import changeable, live
 from .clean import same
@@ -81,6 +81,9 @@ class Rule:
             if name in style._GIVEN:
                 raise TypeError(f"in the rule '{selector}': '{name}' is given to an element itself, "
                                 f"not a declaration a rule states: {style._GIVEN[name]}")
+            if callable(value) and (word := handlers.meant(name) or handlers.way(name)) is not None:
+                raise TypeError(f"in the rule '{selector}': '{name}' is no declaration, and a rule states no handler: "
+                                + (f"give an element itself '{word}'" if word in handlers.NAMES else word))
             if value is None:
                 continue
             if following.holds(value):

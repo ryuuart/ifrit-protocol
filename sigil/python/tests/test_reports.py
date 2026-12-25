@@ -1200,3 +1200,9 @@ def test_a_list_that_a_handler_wrote_and_that_is_refused_is_told_once_as_that_of
         """)
     report, = reports
     assert report.startswith("making a row failed:") and "cannot be hashed" in report and live.error == report
+
+
+@pytest.mark.parametrize("word, said", [("on_clicked", "give an element itself 'on_click'"), ("on_context_menu", "event.button == 2")])
+def test_a_misspelt_handler_in_a_rule_is_refused_where_the_rule_is_written(word, said):
+    with pytest.raises(TypeError, match=f"in the rule '.a': '{word}' is no declaration, and a rule states no handler: .*{said}"):
+        rule(".a", **{word: print})

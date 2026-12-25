@@ -890,7 +890,7 @@ Every element is given one so, and in a scene every body, `group(...)` and
   the way: `on_context_menu` is `on_pointer_down` with `event.button == 2`, and React Three
   Fiber's `onPointerMissed` is the `on_click` of the scene or the page, whose
   `event.target` is then that itself. A rule states
-  none, and a light and a camera, which nothing points at, take none.
+  none and refuses each of these words, and a light and a camera, which nothing points at, take none.
 
 **Everything under the pointer hears, the nearest first.** An event goes to the
 thing that is seen at that point, as `elements_from_point` has it, then to what
