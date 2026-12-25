@@ -1,11 +1,14 @@
 """Live values: a sheet described once, whose elements follow signals that update() writes.
 
 setup() returns the description and there is no draw(). In every frame
-update() writes three levels from the clock, and only what shows one is
-stated again: an arc, the figure inside it, the class that turns its field
-warm, the line that names the loudest. Under each dial stands its level
-through one round, and below that a mark for every frame in which its arc,
-its figure or its class came out other than it was, counted.
+update() writes three levels from the clock, and of the dials and the line
+that names the loudest only what follows a level that moved is changed: an
+arc, the figure inside it, the class that turns its field warm. Under each
+dial stands its level through one round, and below that a mark for every
+frame in which its arc, its figure or its class came out other than it was.
+
+The clock, for the dots on the curves, and those marks are signals of their
+own, which update() writes too, and are not counted among the changes.
 
 EDIT THESE FIRST
   CHANNELS — each dial's name, and how many seconds its level takes to rise and fall.
@@ -16,7 +19,7 @@ EDIT THESE FIRST
 from math import asin, pi, radians
 
 from sigil import kit, motion, sketch
-from sigil.elements import PAINT, Element, Kind, rule, text, var
+from sigil.elements import PAINT, Element, Kind, box, rule, text, var
 from sigil.plot import area
 from sigil.signals import computed, signal
 
@@ -27,6 +30,12 @@ LATELY = 60  # how many frames there is a mark for
 INK, HAIR = kit.PALETTE.figure, kit.PALETTE.rule
 WARM = 0.5 - asin(2 * LOUD - 1) / pi  # the share of a round a level is at LOUD or over
 
+
+def level_at(name, time):
+    return motion.sine(time, 0, 1, period=CHANNELS[name])
+
+
+
 STYLESHEET = [
     kit.STYLESHEET,
     rule(".channel", height=286, padding_top=10, variables=dict(lit=INK), transition="background 200ms"),
@@ -34,7 +43,12 @@ STYLESHEET = [
     rule(".ring", width=250, height=250, align_items="center", justify_content="center", color=var("lit")),
     rule(".percent", font_size=64, font_weight=700, letter_spacing="-0.03em", font_variant_numeric="tabular-nums", color=INK),
     rule(".title", font_size=72),
-    rule(".loudest", font_size=27, font_weight=700, letter_spacing="-0.02em"),
+    rule(".line", font_size=32, font_weight=700, letter_spacing="-0.02em"),
+    rule(".standing", position="absolute", top=-20, translate_x="-50%"),
+    rule(".standing.loudest", z_index=1, variables={"kit-foreground": kit.PALETTE.warm}),
+    rule(".frames", position="absolute", right=0, top=10, font_size=12, font_weight=700, font_variant_numeric="tabular-nums"),
+    rule(".together", border_top=(1, "solid", kit.PALETTE.sky), position="relative"),
+    rule(".most", position="absolute", left="100%", top=-7, padding_left=5, font_size=10, color=kit.PALETTE.ash),
 ]
 
 
@@ -75,119 +89,126 @@ DIAL = Dial()
 def channel(index, name, time, level, reading, loud) -> Element:
     """A dial that follows a level, with its figure inside it, warm while the level is loud, over one round of that level."""
     period = CHANNELS[name]
-
-    def round_of(seconds):
-        return motion.sine(seconds, 0, 1, period=period)
+    # A point for every hundredth of a round, worked out here once: the curve stands still, and the dot moves on it.
+    round_of = [(period * step / 100, level_at(name, period * step / 100)) for step in range(101)]
 
     return kit.figure(
         kit.well(Element(DIAL, text(reading, classes="percent"), level=level, classes="ring"),
                  classes=["channel", {"loud": loud}]),
-        kit.chart(round_of, area(lambda seconds: max(LOUD, round_of(seconds)), base=LOUD, fill=kit.PALETTE.warm),
+        kit.chart(round_of, area([(at, max(LOUD, level)) for at, level in round_of], base=LOUD, fill=kit.PALETTE.warm),
                   x=(0, period), y=(0, 1), x_ticks={0: "0 s", period: f"{period} s"}, y_ticks=(0, LOUD, 1), y_tick_format=".0%",
                   at=computed(lambda: time() % period), height=100),
         index=index, label=name)
 
 
-def lately(shares, height, pitch=3) -> Element:
-    """A mark for each of the last frames, as high as its share, over a line where that is none."""
-    return kit.strip(computed(lambda: [(INK, share) if share else (HAIR, 1 / height) for share in shares()]),
-                     width=pitch * LATELY, height=height)
+class Changes:
+    """In which frames each of some live values came out other than it was: how often in all, and in which of the last."""
 
-
-class Followed:
-    """A live value, and in which frames it came out other than it was: how many, and which of the last ones."""
-
-    def __init__(self, value):
-        self.value, self.was = value, value()
-        self.count, self.lately = signal(0), signal((False,) * LATELY)
+    def __init__(self, values):
+        self.values, self.were = values, [value() for value in values]
+        self.counts, self.lately = signal((0,) * len(values)), signal(((False,) * len(values),) * LATELY)
+        self.frames = signal(0)
 
     def look(self):
-        now = self.value()
-        self.lately.set((*self.lately()[1:], now != self.was))
-        self.count.set(self.count() + (now != self.was))
-        self.was = now
+        """Compare every value with what it was a frame ago."""
+        now = [value() for value in self.values]
+        changed = tuple(new != old for new, old in zip(now, self.were))
+        self.were = now
+        self.counts.set(tuple(map(sum, zip(self.counts(), changed))))
+        self.lately.set((*self.lately()[1:], changed))
+        self.frames.set(self.frames() + 1)
 
-    def row(self, name, pitch=3):
-        return name, lately(self.lately, 14, pitch), computed(lambda: f"{self.count():,}")
+    def row(self, name, value, pitch=3):
+        """A name, a mark for each of the last frames in which its value changed, over a line where it did not, and how often it did."""
+        place = self.values.index(value)
+        marks = computed(lambda: [INK if frame[place] else (HAIR, 1 / 14) for frame in self.lately()])
+        return name, kit.strip(marks, width=pitch * LATELY, height=14), computed(lambda: f"{self.counts()[place]:,}")
+
+    def together(self, pitch, height=40):
+        """How many of them all changed in each of the last frames, under a line as high as all of them would be."""
+        whole = len(self.values)
+        bars = kit.strip(computed(lambda: [(INK, sum(frame) / whole) for frame in self.lately()]), height=height)
+        return box(bars, text(f"{whole}", classes="most"), width=pitch * LATELY, classes="together")
 
 
 @sketch(size=(1440, 892), capture_at=1.4)
 class LiveValues:
     def setup(self):
-        self.levels = {name: signal(0.0) for name in CHANNELS}
-        self.time, self.frames = signal(0.0), signal(0)
+        # As they are at the start, so that the first picture is of the first frame.
+        self.levels = {name: signal(level_at(name, 0)) for name in CHANNELS}
+        self.time = signal(0.0)
         loudest = computed(lambda: max(self.levels, key=lambda name: self.levels[name]()))
-        dials = {name: self.follow(level) for name, level in self.levels.items()}
-        line = Followed(loudest)
-        self.followed = [line, *(one for parts in dials.values() for one in parts.values())]
+        dials = {name: self.shown(level) for name, level in self.levels.items()}
+        self.changes = Changes([loudest, *(value for parts in dials.values() for value in parts.values())])
         return kit.stage(
             kit.columns(
                 kit.section("Three dials", kit.comparison(
-                    channel(index, name, self.time, *(one.value for one in parts.values()))
-                    for index, (name, parts) in enumerate(dials.items(), 1)),
+                    channel(index, name, self.time, *parts.values()) for index, (name, parts) in enumerate(dials.items(), 1)),
                     note=f"Warm from {LOUD:.0%} up, the heavy tick.", code="channel(index, name, …)"),
-                self.loudest(loudest, [parts["Figure"].value for parts in dials.values()]),
+                self.loudest(loudest, [parts["Figure"] for parts in dials.values()]),
                 spans=(8, 4)),
             kit.columns(
-                kit.section("How often each was stated again", kit.comparison(
-                    kit.table((one.row(part) for part, one in parts.items()), grid_template_columns="1fr 194px 50px")
+                kit.section("How often each changed", kit.comparison(
+                    kit.table((self.changes.row(part, value) for part, value in parts.items()),
+                              grid_template_columns="1fr 194px 50px")
                     for parts in dials.values()),
-                    note=f"A black mark is a frame in which it changed, of the last {LATELY}.",
-                    code=computed(lambda: f"{self.frames():,} frames")),
-                self.together(line),
+                    text(computed(lambda: f"{self.changes.frames():,}"), " frames", classes="frames"),
+                    note=f"A black mark is a frame in which it did, of the last {LATELY}. The marks themselves are not counted.",
+                    position="relative"),
+                self.together(loudest),
                 spans=(8, 4)),
             kit.columns(
                 kit.section("Runs once for each dial", kit.listing(
                     "Element(DIAL, …, level=level)", 'classes=["channel", {"loud": loud}]', marked=("level=level", '"loud": loud')),
                     text("It is given the signal, not what that holds.", classes="caption")),
                 kit.section("Runs in every frame", kit.listing(
-                    "self.levels[name].set(", "    motion.sine(time, 0, 1, period=period))", marked="set"),
+                    "for name, level in self.levels.items():", "    level.set(level_at(name, time))", marked="set"),
                     text("A write marks what depends on it, and works nothing out.", classes="caption")),
                 kit.section("Worked out when it is read", kit.listing(
                     'reading = computed(lambda: f"{level():.0%}")', "loud = computed(lambda: level() >= LOUD)", marked="computed"),
-                    text("What comes out as it was states nothing again.", classes="caption"))),
+                    text("A value that comes out the same changes nothing.", classes="caption"))),
             title="Described once",
-            subtitle="setup() returns this sheet and there is no draw(). update() writes three levels, "
-                     "and only what follows one is stated again.",
+            subtitle="setup() returns this sheet and there is no draw(). update() writes a level "
+                     "for each dial, and of a dial only what comes out different is changed.",
             stylesheet=STYLESHEET,
         )
 
     def loudest(self, name, readings):
-        """The level of the loudest at its largest, its name, where it stands, and its row among them all."""
-        level = computed(lambda: self.levels[name()]())
+        """The level of the loudest at its largest, its name, where all three stand, and its row among them."""
+        level, place = computed(lambda: self.levels[name()]()), computed(lambda: [*CHANNELS].index(name()))
+        # Each stands on the ruler by its number, and the loudest over the others where two meet.
+        standing = [kit.tag(index, classes=["standing", {"loudest": computed(lambda index=index: place() == index - 1)}],
+                            left=computed(lambda each=each: f"{100 * each():.2f}%"))
+                    for index, each in enumerate(self.levels.values(), 1)]
         return kit.section(
             "The loudest", kit.numeral(computed(lambda: f"{level():.0%}"), font_size=178),
-            text(name, " is the loudest.", classes="loudest"),
-            kit.timeline([(0, "0%"), (0.25, "25%"), (0.5, "50%"), (LOUD, f"{LOUD:.0%}, warm"), (1, "100%")],
-                         at=level, margin_top="auto"),
+            text(name, " is the loudest.", classes="line"),
+            box(kit.timeline([(0, "0%"), (0.25, "25%"), (0.5, "50%"), (LOUD, f"{LOUD:.0%}, warm"), (1, "100%")]), standing,
+                position="relative", margin=("auto", 0), top=6),
             kit.table([(kit.tag(index, name), reading, f"{period} s", f"{WARM * period:.1f} s")
                        for index, ((name, period), reading) in enumerate(zip(CHANNELS.items(), readings), 1)],
-                      heads=("", "level", "up and down", "warm for"),
-                      marked=computed(lambda: [*CHANNELS].index(name())), margin_top="auto"),
+                      heads=("All three", "level", "up and down", "warm for"), marked=place),
             code="max(self.levels, key=…)", flex_grow=1)
 
     def together(self, line):
         """In which frames the line changed, and how many of all that is followed did in each."""
-        every = self.followed
+        changes, whole = self.changes, len(self.changes.values)
+        every, possible = computed(lambda: sum(changes.counts())), computed(lambda: whole * changes.frames())
         return kit.section(
             "The line, and all together", kit.table([
-                line.row("Line", 5),
-                (f"All {len(every)}", lately(lambda: [sum(frame) / len(every) for frame in zip(*(one.lately() for one in every))], 41, 5),
-                 computed(lambda: f"{sum(one.count() for one in every):,}")),
-            ], grid_template_columns="1fr 314px 50px"),
-            note=computed(lambda: f"Each in every frame would be {len(every) * self.frames():,}."))
+                changes.row("Line", line, 5), (f"All {whole}", changes.together(5), computed(lambda: f"{every():,}")),
+            ], grid_template_columns="43px 314px 1fr"),
+            note=computed(lambda: f"{every() / max(1, possible()):.0%} of the {possible():,} that are possible."))
 
-    def follow(self, level):
+    def shown(self, level):
         """What a dial shows of its level."""
         reading = computed(lambda: f"{level():.0%}")
         loud = computed(lambda: level() >= LOUD)
-        return {"Arc": Followed(level), "Figure": Followed(reading), "Class": Followed(loud)}
+        return {"Arc": level, "Figure": reading, "Class": loud}
 
     def update(self):
         time = self.context.clock.time
+        for name, level in self.levels.items():
+            level.set(level_at(name, time))
         self.time.set(time)
-        for name, period in CHANNELS.items():
-            self.levels[name].set(motion.sine(time, 0, 1, period=period))
-        self.frames.set(self.frames() + 1)
-        for one in self.followed:
-            one.look()
+        self.changes.look()
