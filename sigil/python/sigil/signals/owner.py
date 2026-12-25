@@ -187,7 +187,7 @@ class Owner:
     ``depth`` owners deep.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "given", "_reads", "_writes")
+    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "given", "_reads")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
@@ -197,9 +197,9 @@ class Owner:
         self.frames: list[Any] = []
         self.lists: list[Any] = []
         self.given: list[Any] = []
-        # What the body read itself, by the code and the line that did, and what it wrote, by the code.
-        self._reads: dict[tuple[CodeType, int, object], None] = {}
-        self._writes: set[tuple[CodeType, object]] = set()
+        # What the body read itself, by the code that did and the signal, each with its lines. Those that were read in
+        # order to write are let go of as the signal is written.
+        self._reads: dict[tuple[CodeType, object], dict[int, None]] = {}
 
     def run(self, component: Callable[[], Any]) -> Any:
         """Runs the body of the component, and answers what it does."""
@@ -209,7 +209,7 @@ class Owner:
             self._warn()
             return answered
         finally:
-            self._reads, self._writes = {}, set()
+            self._reads = {}
 
     def rests(self) -> bool:
         """Whether the row it is of, or one round it, is on its way out."""
@@ -243,11 +243,10 @@ class Owner:
     def _warn(self) -> None:
         """Warns of each line that read a signal while the body ran, which reads it once and never again.
 
-        A function that writes the signal too, as one that adds to a list
-        does, reads it in order to, and is passed over.
+        A function that writes the signal after it read it, as one that adds
+        to a list does, read it in order to, and that reading is passed over.
         """
-        lines = {(code.co_filename, line): None for code, line, source in self._reads
-                 if (code, source) not in self._writes}
+        lines = {(code.co_filename, line): None for (code, _), read in self._reads.items() for line in read}
         for file, line in lines:
             if (file, line) in self.work.warned:
                 continue
@@ -273,14 +272,14 @@ def read_in_body(source: object) -> None:
     """Notes that a body reads a signal by calling it, which nothing follows."""
     author = _author(sys._getframe(2))
     if _owner is not None and author is not None:
-        _owner._reads[author.f_code, author.f_lineno, source] = None
+        _owner._reads.setdefault((author.f_code, source), {})[author.f_lineno] = None
 
 
 def written_in_body(source: object) -> None:
-    """Notes that a body writes a signal."""
+    """Notes that a body writes a signal, which is what the same function read it for until now."""
     author = _author(sys._getframe(2))
     if _owner is not None and author is not None:
-        _owner._writes.add((author.f_code, source))
+        _owner._reads.pop((author.f_code, source), None)
 
 
 def _author(frame: FrameType | None) -> FrameType | None:

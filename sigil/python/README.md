@@ -323,8 +323,10 @@ which turns by itself.
 there shows what `count` was when the body ran, and never another, so it is
 warned of with its line. Give the signal, `text(count, " pressed")`, or a
 computed, `text(computed(lambda: f"{count()} pressed"))`; and where one reading
-is meant, `count.peek()` says so. A function called in the body that reads a
-signal in order to write it, `names.set([*names(), "Hat"])`, is not warned of.
+is meant, `count.peek()` says so. A reading in order to write,
+`names.set([*names(), "Hat"])`, is not warned of: that is any that comes before
+the same function writes the signal, so one that is shown and then written over
+goes unsaid. What is read after the last writing is warned of.
 
 **What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
 of no arguments called once when its component ends. The body of the sketch ends

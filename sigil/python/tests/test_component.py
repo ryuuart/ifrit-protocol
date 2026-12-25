@@ -420,6 +420,20 @@ def test_a_signal_read_in_a_function_the_body_calls_and_a_computed_are_warned_of
     assert [one.lineno for one in given] == [meter.__code__.co_firstlineno + 1]
 
 
+def test_a_signal_read_after_the_body_wrote_it_is_warned_of():
+    def page():
+        names = signal(["a"])
+        names.set([*names(), "b"])
+        names.set([
+            *names(),
+            "c",
+        ])
+        return text(f"{len(names())} names")
+
+    [one] = warned(page)
+    assert one.lineno == page.__code__.co_firstlineno + 7
+
+
 def test_one_reading_that_is_meant_or_that_something_follows_is_not_warned_of():
     def page():
         count, names = signal(3), signal(["a"])
