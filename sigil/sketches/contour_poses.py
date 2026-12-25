@@ -112,12 +112,12 @@ WAVED = band(wave)
 
 INK, RED, GREY, FAINT, TINT = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "sky", "rose"))
 STRONG = dict(font_size=12, font_weight=700, color=RED)
-CELL, STAR_HIGH, HEXAGON_HIGH = 210, 274, 218
+STAR_HIGH, HEXAGON_HIGH = 274, 218
 BESIDE = 11  # how far from the outline the dots of what is asked past its ends stand
 
 
 def stroke(start, end, color=INK, width=1.0):
-    return path(Path.line(*start, *end), stroke=color, stroke_width=width)
+    return path(Path.line(*start, *end), stroke=color, stroke_width=width, shape_rendering="crisp-edges")
 
 
 def kept(stretches, scale, color, width):
@@ -131,7 +131,7 @@ def numbered(number, x, y, **placed):
     return label(f"{number}", x, y, color=kit.PALETTE.background, background=INK, padding=(1, 5), font_weight=700, font_size=10, **placed)
 
 
-def large(wide, high, scale, x, y):
+def large(high, scale, x, y):
     """The star in a field, its outline ruled, its corners numbered, and what one distance on it answers."""
     def ruled(distance, reach):
         """A place square to the outline at a distance along it, so far outside it on the page."""
@@ -161,10 +161,10 @@ def large(wide, high, scale, x, y):
              label(f"{degrees(HERE.angle):.1f}°", HERE.x, HERE.y, offset=(32, -14), **STRONG),
              path(Path.circle(*seam, 9 / scale), stroke=RED, stroke_width=3),
              label(f"0 and {LENGTH:.1f}", *seam, offset=(0, -22), **STRONG),
-             view_box=(-x / scale, -y / scale, wide / scale, high / scale), position="absolute", inset=0),
+             origin=(x, y), unit=scale, position="absolute", inset=0),
         box("The outline sets off from the ringed seam and goes round clockwise. A number on ink is a corner. "
             "x and y are counted from the middle, to the right and down.",
-            by_the_middle(width=270, high=146, scale=2.3),
+            by_the_middle(high=146, scale=2.2),
             said("How far along", f"{AT}", f"AT = {AT}", f"units, {AT / LENGTH:.1%} of the way"),
             said("Where it is", f"{HERE.x:.1f}, {HERE.y:.1f}", "place.x, place.y"),
             said("Which way it runs", f"{degrees(HERE.angle):.1f}°", "place.angle"),
@@ -173,7 +173,7 @@ def large(wide, high, scale, x, y):
         height=high, position="relative")
 
 
-def by_the_middle(width, high, scale):
+def by_the_middle(high, scale):
     """The place and the one aside of it, each as far from the middle of the star as it says, on the outline round them."""
     foot, reach = (HERE.x, 0), 5 / scale
     return plot(
@@ -181,10 +181,10 @@ def by_the_middle(width, high, scale):
         stroke((-reach, 0), (reach, 0), width=1.5), stroke((0, -reach), (0, reach), width=1.5),
         label("middle", 0, 0, offset=(-34, -18), text_align="left"),
         dimension(f"x {HERE.x:.1f}", (0, 0), foot, anchor="bottom", offset=6),
-        dimension(f"y {HERE.y:.1f}".replace("-", "−"), foot, (HERE.x, HERE.y), anchor="left"),
+        dimension(f"y {HERE.y:.1f}", foot, (HERE.x, HERE.y), anchor="left", offset=10),
         stroke((HERE.x, HERE.y), THERE, RED, 2), dots([(HERE.x, HERE.y, 4.5), (*THERE, 3)], radius=lambda place: place[2], fill=RED),
         label(f"{ASIDE}", THERE[0], (HERE.y + THERE[1]) / 2, offset=(14, 0), color=RED, font_weight=700),
-        view_box=(-34 / scale, (24 - high) / scale, width / scale, high / scale), clip=True, height=high, font_size=11)
+        origin=(34, high - 28), unit=scale, clip=True, height=high, font_size=11)
 
 
 def measured():
@@ -203,25 +203,20 @@ def measured():
 
 def heading(high):
     """Which way the star runs against the distance along it, over the stretches near a corner and between two."""
-    def stretches(graphics, field):
-        graphics.no_stroke()
-        for color, parts in ((TINT, NEAR), (INK, BETWEEN)):
-            graphics.fill(color)
-            for start, end in parts:
-                graphics.rect(field.x(start) + 1, field.bottom - 6, field.x(end) - field.x(start) - 2, 6)
-
+    least, most = -120, 410
+    stretches = [path(Path.rect(start + 0.5, least, end - start - 1, 17), fill=color, shape_rendering="crisp-edges")
+                 for color, parts in ((TINT, NEAR), (INK, BETWEEN)) for start, end in parts]
     return kit.chart(HEADINGS, stretches, (stroke((distance, start), (distance, end), RED, 4) for distance, start, end in JUMPS), (
         numbered(number, distance, end, offset=(0 if distance else 8, -14 if end > start else 14))
-        for number, (distance, start, end) in enumerate(JUMPS, 1)), x=(0, LENGTH), y=(-120, 410), height=high, y_margin=62,
+        for number, (distance, start, end) in enumerate(JUMPS, 1)), x=(0, LENGTH), y=(least, most), height=high, y_margin=62,
                      x_ticks={**{distance: f"{distance}" for distance in range(0, 600, 50)}, LENGTH: f"{LENGTH:.1f}"},
                      y_ticks={0: "0° right", 90: "90° down", 180: "180° left", 270: "270° up", 360: "360° right"})
 
 
 def figured(figure, *layers, high, middle, scale=1.0):
     """A field of the lower rows, its layers round a figure that stands in the middle of them."""
-    view_box = (-CELL / 2 / scale, -middle / scale, CELL / scale, high / scale)
-    return kit.well(plot(*layers, label(figure, 0, 2, font_size=26, font_weight=500, letter_spacing=-0.5), view_box=view_box),
-                    height=high, place="stretch")
+    return kit.well(plot(*layers, label(figure, 0, 2, font_size=26, font_weight=500, letter_spacing=-0.5),
+                         origin=("50%", middle), unit=scale), height=high, place="stretch")
 
 
 def small_star(figure, *layers, under, past=0.0):
@@ -299,7 +294,7 @@ class ContourPoses:
     def setup(self):
         return kit.stage(
             kit.columns(
-                kit.section("The star by the distance along it", large(900, 560, 2.9, 292, 296),
+                kit.section("The star by the distance along it", large(560, 2.9, 292, 296),
                             note=f"A small tick is 10 units. In red, the seam, and what is asked at {AT}.",
                             code=f"place = arrange.on_path(star, {AT})"),
                 measured(), spans=(8, 4)),
@@ -321,7 +316,7 @@ class ContourPoses:
                     cell("Found", "corners(star)", "Come to in black, and left in red.", tangents()),
                     cell("Near one", f"around_corners(star, {WINDOW})", f"The outline within {WINDOW} units of a turn.",
                          cut(NEAR, RED)),
-                    cell("Between two", "pairwise(near)", "What the windows leave of it.", cut(BETWEEN, INK)),
+                    cell("Between two", "BETWEEN", "What the windows leave of it.", cut(BETWEEN, INK)),
                 ), note="What is near a corner and what is between two come to the whole length.")),
             kit.columns(
                 kit.section("A line moved aside", kit.comparison(
