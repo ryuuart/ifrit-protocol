@@ -19,6 +19,7 @@ from typing import Any, Literal, Protocol, TypeAlias
 from ._checked import endless, numbers
 from ._native import Path
 from .shapes import _handle, _turn
+from .signals import Readable
 
 __all__ = ["End", "Kind", "Side", "through", "wire"]
 
@@ -182,6 +183,9 @@ def _round(made: Path, center: Point, start: Point, end: Point) -> None:
 
 def _edges(name: str, rectangle: Any, gap: float) -> Edges:
     """The edges of what a wire joins, ``gap`` out from it all round."""
+    if isinstance(rectangle, Readable):
+        raise TypeError(f"'{name}' is a rectangle, and {rectangle!r} is a live value that holds one: call it, as in "
+                        "route.wire(at(), to()) for what use_bounds(thing) answered as at")
     bounds = getattr(rectangle, "bounds", rectangle)
     try:
         if hasattr(bounds, "width"):

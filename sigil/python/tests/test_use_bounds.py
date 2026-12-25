@@ -499,6 +499,23 @@ def test_it_is_asked_in_a_body_of_a_thing_and_refused_elsewhere_with_what_to_wri
         pass
 
 
+@pytest.mark.parametrize("follows, wanted", [
+    (lambda at: box(width=at), r"'width' takes .* not Rectangle\(.*\): give one part of it, .* computed\(lambda: at\(\).width\)"),
+    (lambda at: box(padding=at), r"'padding' takes .* computed\(lambda: at\(\).width\)"),
+    (lambda at: box(translate_x=at), r"'translate_x' takes a length: .* computed\(lambda: at\(\).width\)"),
+    (lambda at: box(width=at.width), r"a signal has no attribute 'width': what it holds is asked by calling it, as in at\(\).width"),
+    (lambda at: canvas(lambda pen: pen.path(route.wire(at, at)), width=9, height=9),
+     r"'source' is a rectangle, and Signal\(.*\) is a live value that holds one: call it, as in route.wire\(at\(\), to\(\)\)"),
+])
+def test_a_live_value_that_is_not_called_or_given_whole_to_one_number_is_refused_with_what_to_write(follows, wanted):
+    def body():
+        card = box(width=20, height=10)
+        return box(card, follows(use_bounds(card)))
+
+    with pytest.raises((TypeError, AttributeError), match=wanted), mounted(body):
+        pass
+
+
 # -- a kept page and one made anew ---------------------------------------------------------------
 
 

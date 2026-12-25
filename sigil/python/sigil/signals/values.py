@@ -292,6 +292,15 @@ class Readable(Generic[Answer]):
         """The value, noted as read by the computed whose function is running."""
         raise NotImplementedError
 
+    if not TYPE_CHECKING:
+        # A type checker that knew of it would take any name for an attribute.
+        def __getattr__(self, name: str) -> NoReturn:
+            raise AttributeError(
+                f"a {type(self).__name__.lower()} has no attribute '{name}'"
+                + ("" if name[0] == "_" else ": what it holds is asked by calling it, as in "
+                   f"at().{name} for one named at, and in computed(lambda: at().{name}) for that to be followed")
+            )
+
     def __bool__(self) -> NoReturn:
         # Annotated as never answering, which has a type checker report the test too.
         raise TypeError(

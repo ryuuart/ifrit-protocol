@@ -389,6 +389,8 @@ def length(name: str, value) -> str:
     if isinstance(value, str):
         return value
     if isinstance(value, (tuple, list)):
+        if lengths.one_of(value):
+            raise TypeError(f"'{name}' takes a number or CSS text, not {value!r}{lengths.one_of(value)}")
         parts = []
         for part in value:
             if isinstance(part, (tuple, list)):
