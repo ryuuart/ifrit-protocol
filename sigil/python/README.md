@@ -4056,7 +4056,7 @@ from sigil.elements import box, row, text
 from sigil.signals import Readable, computed
 from sigil.world import camera, cuboid, directional_light, material, scene
 
-INK, RED, GROUND, HAIR = "#111111", "#e4002b", "#f5f5f2", "#c9c9c4"
+INK, RED, GROUND = "#111111", "#e4002b", "#f5f5f2"
 
 
 def cube(x: float, speed: float, color: str, scale: float | Readable[float] = 1.0):
