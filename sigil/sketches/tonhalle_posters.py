@@ -17,9 +17,9 @@ lit from the left, are photographed through dot screens. The same speaker is
 in a coarse film and, a step lower, in one of half the pitch. Capitals are
 exposed out of focus beside small type cut flush to its strip. The hairlines
 are the circles of the left sheet, about the same centre, and break into
-beads where they were screened with the picture. The three evenings run down the edge as
-strips between black bars, and the figure at the foot is a bar of music: one
-whole, two halves, four quarters.
+beads where they were screened with the picture. The three evenings run down
+the edge as strips between black bars, and the figure at the foot is a bar
+of music: one whole, two halves, four quarters.
 
 The arcs are drawn at an even pace, each ring in twice the time of the one
 inside it, while the films are laid down one after another. Then one fine
@@ -63,9 +63,9 @@ ARCS = [                                        # ring, and two angles in degree
     (1, -157.50, -90.00),
     (2, 0.00, 78.75),
     (2, -135.00, -45.00),
-    (3, -150.00, 90.00),
-    (4, -150.00, 45.00),
-    (5, -150.00, 101.25),
+    (3, -157.50, 90.00),
+    (4, -157.50, 45.00),
+    (5, -157.50, 101.25),
     (6, 45.00, 67.50),
 ]
 TITLE = "beethoven"
