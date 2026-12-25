@@ -3936,6 +3936,11 @@ either end is read as that end:
   value holds the height of its full state by a `height=` of its own. The first
   column takes the room the others leave, unless `grid_template_columns` says
   otherwise.
+- `sigil.kit.chart(series)` is a line over an axis, with hairlines across it and
+  their numbers at the right. A series is values, pairs, a mapping of one number
+  to another or a function of x, and several are a mapping of a name to each,
+  whose names stand at the ends of the lines in place of a legend. It is told of
+  below.
 - `sigil.kit.tag(index, name)` is the number a figure or a section has as its
   `index`, the same light on ink, before a name in the row of a table that
   speaks of it, or by itself over a part of a picture.
@@ -3991,6 +3996,61 @@ kit.console(log, visible=5, levels={"cue": kit.PALETTE.sky})
 kit.ticker("DOOR OPEN", "REVISION 12", scrolled=40 * time, gap=18)
 ```
 
+**A chart.** The shortest call is a whole one: a line in ink from the first datum
+to the last, a tick wherever there is room for its words, and nothing out past the
+ends of it. What it is told says what the sheet is about:
+
+```python
+from math import exp
+
+from sigil import kit, scales
+
+def falloff(radius):
+    return lambda distance: exp(-distance * distance / (2 * radius * radius))
+
+kit.chart([3, 5, 4, 7])
+kit.chart([82.1, 82.4, 81.9, 82.7], mark="area", curve="step-after", at=3, marked=True, height=140)
+kit.chart({"near": falloff(2), "broad": falloff(14)}, x=(0, 40), marked="broad", names_at={"near": 2, "broad": 14})
+kit.chart({"thin": 3, "medium": 5, "wide": 9}, mark="bar", marked="wide")
+kit.chart(lambda size: 1 + size * size / 16, x=(0, 120), x_ticks={0: "0 px", 60: "60", 120: "120 px"},
+          y=scales.log((1, 1000)), y_ticks=(1, 10, 100, 1000), y_tick_format=",")
+```
+
+- `mark` is `"line"`, `"area"`, a line over a tint of the room under it, or
+  `"bar"`, a bar for each name with its value written at its end. Bars run across
+  where the names come second, `[(3, "thin"), (5, "wide")]`, and the first is the
+  topmost. `curve` is a plot's: `"linear"`, `"monotone-x"`, `"step"`,
+  `"step-before"` or `"step-after"`.
+- `marked` is what is spoken of, in the accent: the name of a series or of a bar,
+  `True` for the only series, or `(start, end)` for a stretch along x. The other
+  series are ink and then greys.
+- `at` is where it stands now: a dot on every line, and an upright through it
+  where the lines go on. A series, `at` and `marked` may be signals.
+- `names_at` puts a name beside its line at that x, one for all or a mapping of
+  a name to its own. Left out, the names stand past the ends, clear of one another,
+  and the numbers at the left.
+- `x` and `y` are a plot's scales or domains, so `scales.log` goes by tens.
+  `x_ticks` and `y_ticks` are about how many, the values that have one, or a
+  mapping of a value to its words, and with `()` there is no axis.
+  `x_tick_format` and `y_tick_format` are how a number is written.
+
+What none of that says is said with `sigil.plot`, which it is made of. Layers, or
+functions of a graphics and the plot's field, come after the series and are drawn
+over it, under the names and the dots; a layer given as a series is drawn as it is:
+
+```python
+from sigil import kit
+from sigil.plot import label, line, rules
+
+kit.chart([159, 180, 236], rules(y=300, stroke=kit.PALETTE.foreground),
+          label("budget", 0, 300, text_align="left", offset=(0, -6)))
+kit.chart({"held": [1, 2, 4], "asked for": line([2, 3, 4], stroke=kit.PALETTE.ash, stroke_dasharray=(3, 2))})
+```
+
+It fills the room it is given and is 300 by 150 where nothing decides its size. On
+a dark field it is light on dark, as the pieces are; there `place="stretch"` has a
+well give it all its room.
+
 What shows code. `sigil.kit.source(call)` is the words a `lambda` is written
 in, so a specimen is labelled by the call that made it and the two never part,
 and `sigil.kit.listing(*lines, marked=)` is lines of code with the words that
@@ -4038,7 +4098,10 @@ a dimension's `.span`; the `.track` and `.bar` of a meter and a
 gauge, each an `.arc` in a gauge, and each `.part` of a bar that has several; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
 `.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
-`.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A rule after
+`.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A
+`.chart` is drawn in its `color` and in variables its rule states: `chart-marked` and `chart-tint` for the accent and
+the tint under it, `chart-second` and `chart-third` for further series, `chart-words` for its numbers and `chart-ink`
+for its axis; `variables={"chart-marked": ...}` on a call is another for that one. A rule after
 the kit's restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:
 
@@ -4066,8 +4129,8 @@ compared is written to one length of lines.
 ## Plots: `sigil.plot`
 
 `sigil.plot` draws data by two scales, in whatever box layout gives it. It
-is an extra: nothing else in the package needs it, and it is imported by
-its own name. `plot(...)` is one element, made of the layers it is given,
+is an extra, imported by its own name: nothing else in the package needs it
+but `sigil.kit.chart`, which is a plot in the house's look. `plot(...)` is one element, made of the layers it is given,
 the first beneath:
 
 ```python

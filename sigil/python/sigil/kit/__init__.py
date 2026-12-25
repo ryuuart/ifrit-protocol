@@ -13,8 +13,8 @@ every piece is a function that answers an element of :mod:`sigil.elements`:
 - what frames a sheet: :func:`stage`, :func:`columns`, :func:`section`,
   :func:`comparison`, :func:`figure`, :func:`well`, :func:`panel`,
   :func:`title_card`, :func:`instrument` and :func:`thumbnail`;
-- what shows values: :func:`numeral`, :func:`table`, :func:`output`,
-  :func:`meter`, :func:`gauge`, :func:`dial`, :func:`dimension`,
+- what shows values: :func:`numeral`, :func:`table`, :func:`chart`,
+  :func:`output`, :func:`meter`, :func:`gauge`, :func:`dial`, :func:`dimension`,
   :func:`scrollbar`, :func:`timeline`, :func:`strip`, :func:`legend` and
   :func:`console`, with :func:`tag` for the number a thing is spoken of by;
 - what shows code: :func:`listing`, and :func:`source`, which reads the
@@ -30,6 +30,7 @@ look's light, :func:`three_point` bare lights and :func:`orbit_camera` a
 camera that goes round its subject.
 """
 
+from .chart import chart
 from .dial import dial
 from .dimension import dimension
 from .document import PAGE_STYLESHEET, page, page_stylesheet
@@ -45,8 +46,8 @@ from .strip import strip
 from .ticker import ticker
 
 __all__ = [
-    "DARK", "MONO", "PAGE_STYLESHEET", "PALETTE", "PLAIN_STYLESHEET", "Palette", "SANS", "STYLESHEET", "columns",
-    "comparison", "console", "dial", "dimension", "figure", "gauge", "instrument", "legend", "listing", "meter", "numeral",
+    "DARK", "MONO", "PAGE_STYLESHEET", "PALETTE", "PLAIN_STYLESHEET", "Palette", "SANS", "STYLESHEET", "chart",
+    "columns", "comparison", "console", "dial", "dimension", "figure", "gauge", "instrument", "legend", "listing", "meter", "numeral",
     "orbit_camera", "output", "page", "page_stylesheet", "panel", "scrollbar", "section", "source", "stage", "strip",
     "studio", "stylesheet", "table", "tag", "three_point", "thumbnail", "ticker", "timeline", "title_card", "well",
 ]

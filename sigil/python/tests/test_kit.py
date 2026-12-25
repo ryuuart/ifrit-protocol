@@ -86,7 +86,7 @@ def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_
         kit.panel(kit.title_card("Title", eyebrow="Eyebrow", notes=["one"], ruled=True), title="Title", note="Note"),
         kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"),
         kit.meter(0.5, "Load"), kit.gauge(0.5), kit.timeline([0, (1, "end")]), kit.legend([("red", "hot", "note")]),
-        kit.meter((0.5, 0.25)), kit.scrollbar(view=1, content=2), kit.scrollbar(view=1, content=2, orientation="horizontal"),
+        kit.meter((0.5, 0.25)), kit.chart([1, 2]), kit.scrollbar(view=1, content=2), kit.scrollbar(view=1, content=2, orientation="horizontal"),
         kit.console([("one", "warn"), ("two", "fail")]), kit.ticker("one"), kit.strip(["red"]), kit.timeline([], at=0.5), kit.dial(0),
         kit.numeral(1, "px"), kit.numeral("12,345"), kit.numeral(1, "px", minor=True), kit.listing("one"),
         kit.table([("one", 1), ("two", 2)], heads=("name", "count"), marked=0, left=(1,)),
@@ -98,7 +98,8 @@ def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_
 
     sets = carried(whole)
     named = [frozenset(each.selector.split(".")[1:]) for each in kit.STYLESHEET if each.selector != ":root"]
-    assert set().union(*sets) == set().union(*named)
+    # A chart is a plot, which names itself for a rule of an author's.
+    assert set().union(*sets) - {"plot"} == set().union(*named)
     assert [names for names in named if not any(names <= carrying for carrying in sets)] == []
 
 
@@ -315,7 +316,7 @@ def test_a_stylesheet_in_another_palette_changes_the_colours_and_no_distance():
 
     def distances(stylesheet):
         return [{name: value for name, value in each.declared.items()
-                 if name not in ("background", "color", "border_color")} for each in stylesheet]
+                 if name not in ("background", "color", "border_color", "variables")} for each in stylesheet]
 
     assert distances(kit.stylesheet(night)) == distances(kit.STYLESHEET)
 

@@ -108,6 +108,10 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         rule(".cell.heads.measured", padding_left=14),
         # What is grey in a row, its code and its captions, is in the accent where the row is.
         rule(".cell.marked", color=accent, font_weight=700, variables={"kit-ash": accent}),
+        # A plot is given its colours as variables, which it reads where it stands: on a dark field, those of the field.
+        rule(".chart", font_size=10.5, line_height=1.2, color=ink, variables={
+            "chart-ink": ink, "chart-words": ash, "chart-marked": accent, "chart-tint": var("kit-rose", palette.rose),
+            "chart-second": var("kit-cool", palette.cool), "chart-third": var("kit-sky", palette.sky)}, **figures, **face),
         rule(".readings", gap=5, **small),
         rule(".reading", gap=10, justify_content="space-between", align_items="baseline"),
         rule(".output", flex_shrink=0, font_weight=500, color=ink, **figures),

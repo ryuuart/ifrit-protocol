@@ -2,20 +2,23 @@
 
 import datetime
 import math
-import subprocess
-import sys
+import re
+from pathlib import Path
 
 import pytest
 
+import sigil
 from sigil import Graphics, render_cpu, scales, shapes
 from sigil.elements import Tree, box, rule, var
 from sigil.plot import area, axis, bars, dots, label, line, paint, plot, rules
 from sigil.signals import computed, signal
 
 
-def test_the_package_and_its_kit_do_without_the_plot_until_it_is_asked_for():
-    asked = "import sys, sigil, sigil.kit; print([name for name in sys.modules if name.startswith('sigil.plot')])"
-    assert subprocess.run([sys.executable, "-c", asked], capture_output=True, text=True, check=True).stdout == "[]\n"
+def test_nothing_of_the_package_stands_on_the_plot_but_the_kits_chart():
+    package = Path(sigil.__file__).parent
+    named = re.compile(r"^\s*(from|import) sigil\.plot\b|^\s*from sigil import .*\bplot\b", re.MULTILINE)
+    standing = {file.relative_to(package).as_posix() for file in package.rglob("*.py") if named.search(file.read_text())}
+    assert {name for name in standing if not name.startswith("plot/")} == {"kit/chart.py"}
 
 
 def fields(*layers, width=400, height=200, **stated):
