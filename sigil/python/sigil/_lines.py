@@ -1,8 +1,9 @@
-"""The addresses a feed listens to, each on a thread of its own: a port of this machine, a server, a file.
+"""What a feed listens to: a port of this machine, a server or a file, each on a thread of its own, and a source of an author's.
 
 A :class:`_Line` takes messages as they come and keeps trying where there is
 nothing to take them from. It hands on bytes and knows nothing of what they
-say.
+say. A :class:`_Source` is asked for the same, and takes whatever the author's
+own code hands it, from the thread that does.
 """
 
 from __future__ import annotations
@@ -17,10 +18,11 @@ import struct
 import threading
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import Any
 from urllib.parse import SplitResult, unquote, urlsplit
 
-__all__ = ["_Datagrams", "_Line", "_line"]
+__all__ = ["_Datagrams", "_Line", "_Source", "_line"]
 
 # Seconds before an address that did not open, or was lost, is tried again.
 _RETRY = 1.0
@@ -371,6 +373,46 @@ class _File(_Line):
         while True:
             self.prepare()
             self.wait(seconds=_LOOK)
+
+
+class _Source:
+    """A function of an author's own, which is given ``arrive`` and answers what stops it, as something to listen to.
+
+    ``arrived`` is as a line's, with what was handed to ``arrive`` in the
+    place of bytes. ``url`` is what the function is called.
+    """
+
+    def __init__(self, source: Callable[[Callable[[Any], None]], Callable[[], object]], called: str, capacity: int):
+        self.url = called
+        self.arrived: deque[tuple[Any, float, str]] = deque(maxlen=capacity)
+        self.open = False
+        self.error: str | None = None
+        self._closing = False
+        self._source = source
+        self._stop: Callable[[], object] | None = None
+
+    @property
+    def place(self) -> object:
+        return self
+
+    def start(self) -> None:
+        stop = self._source(self.arrive)
+        if not callable(stop):
+            self._closing = True
+            raise TypeError(f"{self.url}() is given to a feed to start what sends messages, and answers what stops that, a function "
+                            f"of no arguments, not {stop!r}: write return line.close, or return a function that ends all it began")
+        self._stop, self.open = stop, True
+
+    def arrive(self, value: Any, /) -> None:
+        """Has a value be heard as a message on the sketch's thread; called from any thread, and in vain once the feed is closed."""
+        if not self._closing:
+            self.arrived.append((value, time.time(), self.url))
+
+    def close(self) -> None:
+        self._closing, self.open = True, False
+        stop, self._stop = self._stop, None
+        if stop is not None:
+            stop()
 
 
 _LINES: dict[str, type[_Line]] = {

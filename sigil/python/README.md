@@ -5984,7 +5984,45 @@ def log():
 | `ws://host/path`, `wss://host/path` | what a WebSocket server sends |
 | `file:path` | the lines a file holds, there before the first frame, then each line added to it; a file written anew is read again from its start |
 
-A feed listens on a thread of its own, so a frame never waits for a
+**Any other source** is a function that is written where an address would be: a controller, a library
+that calls back, a thread of your own. It is called once, as the feed is opened, with `arrive`, starts
+whatever sends, and answers a function of no arguments that stops that:
+
+```python
+from threading import Event, Thread
+
+from sigil import sketch
+from sigil.elements import text
+from sigil.feed import Feed
+from sigil.signals import signal
+
+def ticks(arrive):
+    ended = Event()
+
+    def run():
+        count = 0
+        while not ended.wait(0.5):
+            count += 1
+            arrive(count)
+
+    Thread(target=run, daemon=True).start()
+    return ended.set
+
+@sketch(size=(640, 360))
+def counting():
+    count = signal(0)
+    Feed(ticks, on_message=lambda message: count.set(message.data))
+    return text(count, " ticks")
+```
+
+`arrive(value)` may be called from any thread and answers at once. The value is the `data` of a message,
+as it is or as `decode` makes it, and the message's `origin` is what the source is called. The source is stopped once, as the feed is
+closed, and what it hands over after that is heard by nobody. The function itself is called that once
+alone, so it gives nothing to `use_frame` and makes no things; what it needs of the
+sketch it is handed by something made for that, as a `queue.Queue` that a function of the frame puts into.
+An `async def` is run on such a thread, by `asyncio.run`.
+
+A feed of an address listens on a thread of its own, so a frame never waits for a
 message, and it keeps trying: a server that is not up yet or went away, a
 file that is not there and a port another program holds are tried again
 until they answer. `feed.open` says whether messages can arrive and
@@ -6030,7 +6068,8 @@ message is heard in the next frame and not as it arrives, since a frame is what 
 event loop is there; and every one is heard, in order, as `wsMessageIterable` of that library has
 it, where a signal made of a source keeps the latest alone. That one is `feed.latest`, as
 `createWSMessage` has it, and `feed.open` and `feed.error` are what `createWSState` tells. `listen` is the word of that
-library's event bus, whose answer ends it too.
+library's event bus, whose answer ends it too. A source is what Solid's `from` takes: a function that
+is given what to call and answers what ends it.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time

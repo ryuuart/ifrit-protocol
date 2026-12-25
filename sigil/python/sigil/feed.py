@@ -43,7 +43,7 @@ from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
 from sigil._reports import Site, noted, raised_at
 from sigil.signals import owner as owners
 from sigil.signals.values import Computed, Readable, Signal, _brief
-from ._lines import _Datagrams, _line
+from ._lines import _Datagrams, _Line, _line, _Source
 
 __all__ = ["Feed", "Message", "OscMessage", "json_lines", "osc"]
 
@@ -61,7 +61,7 @@ class Message:
     data: Any
     #: When it arrived, in seconds as ``time.time()`` counts them.
     time_stamp: float
-    #: Where it came from, as an address: ``udp://192.168.1.20:53412``.
+    #: Where it came from, as an address: ``udp://192.168.1.20:53412``, or what a source of your own is called.
     origin: str
 
 
@@ -224,7 +224,13 @@ if TYPE_CHECKING:
 #: A function that hears a message: it takes that, or nothing.
 Hears: TypeAlias = Callable[[Message], object] | Callable[[], object]
 
-#: One while it is called, and what reads the bytes of a message.
+#: What is given ``arrive``, a function to be called with each message, and answers a function of no arguments that stops it.
+Source: TypeAlias = Callable[[Callable[[Any], None]], Callable[[], object]]
+
+#: A source as it is started.
+_STARTING = owners.Place("inside a source, which a feed starts once and which goes on by itself from there",
+                         "call it in the body of the component", later=True)
+#: A function that hears while it is called, and what reads the bytes of a message.
 _HEARING = owners.Place("inside a function that hears a message, which is called for each that arrives",
                         "call it in the body of the component, and have the function here write a signal: what is there for "
                         "every message is given by each(messages, component), of a signal that holds a list of them",
@@ -350,6 +356,27 @@ class _Heard:
 
 # -- the feed -------------------------------------------------------------
 
+def _source_called(source: Any) -> str:
+    """What a source is called, refused where it is written if it cannot be one."""
+    if not callable(source) or isinstance(source, Readable):
+        raise TypeError(f"a feed listens to an address, such as 'udp://0.0.0.0:9000', or to a function that is given arrive and "
+                        f"answers what stops it, not to {_brief.repr(source)}")
+    called = getattr(source, "__name__", None) or _brief.repr(source)
+    if only_begins(source):
+        raise TypeError(f"{called}() is given to a feed to start what sends messages, and is an async def or has a yield in it, so "
+                        "calling it starts nothing: write a plain def that starts a thread, which may run it by asyncio.run, and "
+                        "answers what stops that")
+    if takes(source, 1) != 1:
+        raise TypeError(f"{called}() is given to a feed to start what sends messages, and is called with arrive, a function that "
+                        f"takes each of them, and nothing else: write def {called.strip('<>')}(arrive)")
+    return called
+
+
+def _as_it_is(value: Any) -> Iterator[Any]:
+    """What a source of an author's own handed over is one message, whatever it is."""
+    return iter((value,))
+
+
 _feeds: "weakref.WeakSet[Feed]" = weakref.WeakSet()
 
 
@@ -371,7 +398,25 @@ class Feed:
     what is to follow it, ``text(feed.error)``.
 
     Anywhere else, as in a sketch that is a class, a feed is read with
-    :meth:`read`, and these three are the values there are at that moment. The address says where the messages come from:
+    :meth:`read`, and these three are the values there are at that moment.
+
+    In the place of an address it takes a function, a source of your own. It
+    is called once, as the feed is opened, with ``arrive``, starts whatever
+    sends, and answers a function of no arguments that stops that. ``arrive``
+    may be called from any thread, and what it is given is the data of a
+    message, heard on the sketch's thread as any other is::
+
+        def dials(arrive):
+            port = controller.open(callback=arrive)
+            return port.close
+
+        Feed(dials, on_message=turned)
+
+    It is stopped once, as the feed is closed, and what it hands to ``arrive``
+    after that is heard by nobody. ``decode`` is given what ``arrive`` was, where
+    there is one, and ``delimiter`` is of no use to it.
+
+    An address says where the messages come from:
 
     ``udp://0.0.0.0:9000``
         what is sent to a port of this machine, each datagram a message.
@@ -401,7 +446,7 @@ class Feed:
     ends, and by nothing holding it any more.
     """
 
-    def __init__(self, address: str, /, *, on_message: Hears | None = None, decode: Callable[[bytes], Any] | None = None,
+    def __init__(self, address: str | Source, /, *, on_message: Hears | None = None, decode: Callable[[Any], Any] | None = None,
                  delimiter: bytes | None = b"\n", capacity: int = 1024):
         if delimiter == b"":
             raise ValueError("a delimiter is at least one byte: None takes the bytes as they come")
@@ -411,20 +456,25 @@ class Feed:
             owners.running("Feed(..., on_message=...)",
                            "A sketch that is a class reads the messages in update(self), as in self.feed.read()")
         owner = owners._owner if owners._place is owners.BODY else None
-        self._line = _line(address, delimiter, capacity)
+        self._line: _Line | _Source
+        if isinstance(address, str):
+            self._line, self._named = _line(address, delimiter, capacity), f"Feed({address!r})"
+        else:
+            called = _source_called(address)
+            self._line, self._named = _Source(address, called, capacity), f"Feed({called})"
         self._latest: Message | None = None
         self._unreadable: str | None = None
         self._heard = None if owner is None else _Heard(self, owner)
         if self._heard is not None and on_message is not None:
             _Listener(on_message, owner, f"the on_message of {self._named}", self._heard.listeners)
-        self._decode = decode or _plain
+        self._decode = decode or (_plain if isinstance(address, str) else _as_it_is)
         self._unread: deque[Message] = deque(maxlen=capacity)
         self._warned = False
         # A sketch started again may have left the feed it had in a cycle,
         # which holds the address until the cycle is collected.
         if any(feed._line.place == self._line.place for feed in list(_feeds) if feed._heard is None and not feed._line._closing):
             gc.collect()
-        self._line.start()
+        owners.run(_STARTING, self._line.start)
         _feeds.add(self)
         self._letting_go = weakref.finalize(self, self._line.close)
         if self._heard is not None:
@@ -439,7 +489,7 @@ class Feed:
 
     @property
     def url(self) -> str:
-        """The address, with the port the system picked where it was asked to."""
+        """The address, with the port the system picked where it was asked to, or what a source of your own is called."""
         return self._line.url
 
     @property
@@ -553,10 +603,6 @@ class Feed:
             self._unread += taken
         return taken
 
-    @property
-    def _named(self) -> str:
-        return f"Feed({self.url!r})"
-
     def __enter__(self) -> "Feed":
         return self
 
@@ -564,4 +610,5 @@ class Feed:
         self.close()
 
     def __repr__(self) -> str:
-        return f"Feed({self.url!r}, open={self._is_open})"
+        named = repr(self.url) if isinstance(self._line, _Line) else self.url
+        return f"Feed({named}, open={self._is_open})"

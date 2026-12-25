@@ -165,6 +165,9 @@ def page() -> Element:
     assert_type(feed.latest(), Message | None)
     assert_type(feed.open(), bool)
     text(feed.error)
+    Feed(lambda arrive: lambda: arrive(1), on_message=close)
+    Feed(3)  # pyright: ignore[reportArgumentType]
+    assert_type(feed.listen(print), Callable[[], None])
     Feed("udp://:9000", on_message=lambda one, two: None)  # pyright: ignore[reportArgumentType]
     return box(text("Hello", font_size=32), canvas(swing, height=120), rotate=time)
 

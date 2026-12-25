@@ -17,6 +17,26 @@ from test_feed import LOOPBACK, nothing_is_left_running, send, threads, until  #
 SMALL = {"size": (200, 100), "fps": 10, "target": "cpu"}
 
 
+class Sender:
+    """A source of a test's own, which counts how often it is started and stopped, and hands messages over from a thread of its own."""
+
+    def __init__(self):
+        self.arrive, self.started, self.stopped = None, 0, 0
+
+    def __call__(self, arrive):
+        self.arrive = arrive
+        self.started += 1
+        return self.stop
+
+    def stop(self):
+        self.stopped += 1
+
+    def send(self, *values):
+        sending = threading.Thread(target=lambda: [self.arrive(value) for value in values])
+        sending.start()
+        sending.join()
+
+
 def showing(body):
     """Mounts a page of one component on black."""
     return mount(lambda: column(body(), background="#000000", color="white"), **SMALL)
@@ -302,6 +322,105 @@ def test_what_listen_answers_stops_it_and_a_feed_no_component_opened_is_not_list
             opened[0].listen(hear_nothing_of_the_message)
     with Feed(LOOPBACK) as outside, pytest.raises(RuntimeError, match="was opened outside the body of a component"):
         with showing(lambda: (outside.listen(hear_nothing_of_the_message), box())[1]):
+            pass
+
+
+# -- a source of one's own ------------------------------------------------------------------
+
+
+def test_what_a_source_hands_over_from_another_thread_is_heard_in_order_in_one_frame_and_not_once_its_owner_ended():
+    sender, log = Sender(), []
+
+    def body():
+        Feed(sender, on_message=lambda message: log.append((message.data, threading.current_thread())))
+        return box()
+
+    with showing(body) as page:
+        sender.send(0, 1, 2)
+        assert log == []
+        page.advance()
+        assert log == [(number, threading.current_thread()) for number in (0, 1, 2)]
+        sender.send(3)
+    sender.send(4)
+    assert len(log) == 3 and (sender.started, sender.stopped) == (1, 1)
+
+
+def test_the_source_of_a_row_is_told_to_stop_exactly_once_as_the_row_has_left():
+    names, senders = signal(["one", "two"]), {"one": Sender(), "two": Sender()}
+    log, feeds = [], {}
+
+    def listening(name):
+        feeds[name] = Feed(senders[name], on_message=lambda message: log.append((name, message.data)))
+        on_cleanup(feeds[name].close)
+        return box(width=5, height=5, transition="opacity 1s linear", ending_style={"opacity": 0})
+
+    with showing(lambda: column(each(names, listening))) as page:
+        names.set(["two"])
+        page.advance(5)
+        assert senders["one"].stopped == 0
+        page.advance(10)
+        assert senders["one"].stopped == 1 and not feeds["one"].open() and feeds["two"].open()
+        for sender in senders.values():
+            sender.send(1)
+        page.advance()
+        assert log == [("two", 1)]
+    assert [(sender.started, sender.stopped) for sender in senders.values()] == [(1, 1), (1, 1)]
+
+
+def test_what_a_source_hands_over_is_the_message_whatever_it_is_unless_decode_makes_another_of_it():
+    sender, decoded, numbers = Sender(), Sender(), iter([1, 2])
+    log, feeds = [], []
+
+    def body():
+        feeds.append(Feed(sender, on_message=log.append))
+        Feed(decoded, decode=lambda value: (each for each in range(value)), on_message=log.append)
+        return box()
+
+    with showing(body) as page:
+        sender.send(b"[1]", None, numbers)
+        decoded.send(2)
+        page.advance()
+        assert [message.data for message in log] == [b"[1]", None, numbers, 0, 1]
+        assert log[0].origin == feeds[0].url == repr(sender)
+        assert repr(feeds[0].latest) == f"<Feed({sender!r}).latest>"
+
+
+def test_a_source_serves_a_class_that_reads_and_is_stopped_as_the_feed_is_closed_or_held_by_nothing():
+    sender = Sender()
+    feed = Feed(sender)
+    sender.send(1, 2)
+    assert feed.open and feed.error is None and [message.data for message in feed.read()] == [1, 2] and feed.latest.data == 2
+    feed.close()
+    feed.close()
+    sender.send(3)
+    assert feed.read() == [] and not feed.open and sender.stopped == 1
+    feed = Feed(sender)
+    del feed
+    assert (sender.started, sender.stopped) == (2, 2)
+
+
+def test_what_is_no_source_is_refused_at_its_line_and_so_is_one_that_answers_nothing_to_stop_it_by():
+    async def waiting(arrive):
+        pass
+
+    def answers_nothing(arrive):
+        pass
+
+    def asks_for_nothing():
+        pass
+
+    for given, said in ((3, "or to a function that is given arrive"), (waiting, "asyncio.run"), (signal(1), "not to Signal"),
+                        (answers_nothing, "answers what stops that, a function of no arguments, not None"),
+                        (asks_for_nothing, r"write def asks_for_nothing\(arrive\)")):
+        with pytest.raises(TypeError, match=said):
+            Feed(given)
+
+    def uses_the_frame(arrive):
+        use_frame(lambda frame: arrive(1))
+        return print
+
+    with pytest.raises(RuntimeError, match="use_frame is called inside a source, which a feed starts once"):
+        with showing(lambda: (Feed(uses_the_frame), box())[1]):
             pass
 
 
