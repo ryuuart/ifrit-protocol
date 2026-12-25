@@ -491,27 +491,12 @@ fn made(apps: &SubApps, image: &Handle<Image>) -> Option<wgpu::Texture> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Environment, Material, Mesh, Object, Scene, Texel, World};
-
-    fn world() -> Option<World> {
-        if std::env::var_os("SIGIL_NO_GPU").is_some() {
-            return None;
-        }
-        let instance = wgpu::Instance::default();
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-            .expect("a graphics adapter, or SIGIL_NO_GPU to skip");
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            required_features: adapter.features() - wgpu::Features::all_experimental_mask(),
-            required_limits: adapter.limits(),
-            ..wgpu::DeviceDescriptor::default()
-        }))
-        .expect("a device from the adapter");
-        Some(World::on(instance, adapter, device, queue, 16, 16).expect("a world on the device"))
-    }
+    use crate::world::on_a_device;
+    use crate::{Environment, Material, Mesh, Object, Scene, Texel};
 
     #[test]
     fn a_panorama_is_filtered_again_only_when_it_is_given_pixels_or_another_is_named() {
-        let Some(mut world) = world() else { return };
+        let Some(mut world) = on_a_device() else { return };
         let texels = |color: [u8; 4]| color.repeat(8);
         for name in ["place", "other"] {
             world.set_texture(name, 4, 2, texels([255, 0, 0, 255]), Texel::Color).unwrap();

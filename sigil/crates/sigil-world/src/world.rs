@@ -647,3 +647,22 @@ fn aim(world: &mut bevy::ecs::world::World, view: wgpu::TextureView, width: u32,
         },
     );
 }
+
+/// A small world for a test, or none where `SIGIL_NO_GPU` skips those that
+/// need a graphics device.
+#[cfg(test)]
+pub(crate) fn on_a_device() -> Option<World> {
+    if std::env::var_os("SIGIL_NO_GPU").is_some() {
+        return None;
+    }
+    let instance = wgpu::Instance::default();
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        .expect("a graphics adapter, or SIGIL_NO_GPU to skip");
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_features: adapter.features() - wgpu::Features::all_experimental_mask(),
+        required_limits: adapter.limits(),
+        ..wgpu::DeviceDescriptor::default()
+    }))
+    .expect("a device from the adapter");
+    Some(World::on(instance, adapter, device, queue, 16, 16).expect("a world on the device"))
+}

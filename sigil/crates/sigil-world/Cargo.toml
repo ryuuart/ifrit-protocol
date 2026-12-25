@@ -22,5 +22,9 @@ pollster.workspace = true
 name = "kept"
 harness = false
 
+[[bench]]
+name = "lights"
+harness = false
+
 [lints]
 workspace = true

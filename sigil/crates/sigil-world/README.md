@@ -295,19 +295,22 @@ renders, so of several worlds on a device the one at fault is refused.
   table.
 - Every surface that is lit is drawn with this crate's shader,
   `world/finish.wesl`: Bevy's stages in Bevy's order, with a sheen and with
-  what is seen through a surface added where a material asks for them, and with
-  what Bevy's lighting has wrong put right. An unlit surface keeps Bevy's
-  shader.
+  what is seen through a surface added where a material asks for them. An unlit
+  surface keeps Bevy's shader.
 - Bevy lights a surface in one function that cannot be asked for a part of
-  what it does. Where a part is wrong, `world/mirrored.wesl` works it out with
-  the functions Bevy has for each part and exchanges it: what a surface with a
-  drawn out shine mirrors of its surroundings and of a rectangle of light, and
-  what one that mirrors next to nothing was given of a rectangle.
+  what it does, nor handed a shadow. `world/lit.wesl` goes through the lights
+  in its place, each of them once, with the functions Bevy has for each part:
+  what a lamp, a spot, a sun and the surroundings give is Bevy's. What a
+  rectangle of light gives is worked out in `world/rectangle.wesl`, by Bevy's
+  way and from Bevy's tables but without the list of corners that makes one
+  rectangle cost more than all else of a surface.
 - A soft shadow is this crate's, `world/soft.wesl`, read from Bevy's shadow
-  maps and exchanged for the shadow Bevy lit the surface with. For each point
-  it first looks for bodies in the cone from the point to the whole of the
+  maps. The shader has the part for them only in a scene with a light that has
+  a size and casts shadows, so that one without pays nothing for them. For each
+  point it first looks for bodies in the cone from the point to the whole of the
   light, which says how far off what stands in the way is, and then how much of
-  the light a body that far off covers. Bevy has soft shadows, for all but a
+  the light a body that far off covers: a quarter as many looks as `samples`,
+  and then `samples`. Bevy has soft shadows, for all but a
   rectangle. How wide they are follows from the texels of a map and not from
   the size of the light, and they are eight samples turned about at each pixel
   for the frames before to smooth, which one frame drawn once has none of. A
@@ -491,8 +494,7 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   spot gives the sheen a sun from there gives.
 - The lights of a scene, with their shadows, are gone through again for a
   surface with a sheen, and once more where it has a clear coat as well, so a
-  cloth among many lights costs that much more to shade. The rectangles are
-  gone through twice more for a surface whose shine is drawn out.
+  cloth among many lights costs that much more to shade.
 - Under `anisotropy` a mirrored rectangle of light is as rough as the surface
   and is not drawn out, and the width a lamp's `radius` adds is weighed in the
   shine's brightness as in a round one. Each was meant to be drawn out as a
@@ -591,14 +593,18 @@ is named with it goes, and the test should pass without it.
   rectangle's light with no perspective.
 - `rect_light` in `pbr_lighting.wesl` has every surface mirror all of a
   rectangle that is seen along it, one that mirrors nothing too, where the
-  other lights fall away with it. `beyond_specular` in `world/mirrored.wesl`
-  takes that back; the test is
+  other lights fall away with it. `given` in `world/rectangle.wesl` is told how
+  much of it a surface mirrors; the test is
   `a_surface_that_mirrors_nothing_is_black_under_a_rectangle_seen_along_it` in
   `tests/surfaces.rs`.
+- `rect_light` in `pbr_lighting.wesl` keeps the corners of a rectangle that are
+  above a surface in arrays it writes to at a place told only as it runs, which
+  a graphics device keeps in memory. `world/rectangle.wesl` stands in for it and
+  keeps none; the tests are those in `tests/lights.rs` that look at a
+  rectangle's light.
 - `specular_anisotropy` in `pbr_lighting.wesl` squares a roughness that has
   been squared already. glTF squares it once. The root taken in
-  `world/finish.wesl` goes, with the surroundings and the rectangles that are
-  added apart for it; the tests are
+  `world/lit.wesl` for the lamps and the suns goes; the tests are
   `a_shine_hardly_drawn_out_is_the_round_one` and
   `a_shine_hardly_drawn_out_mirrors_the_surroundings_and_a_rectangle_as_none_does`
   in `tests/surfaces.rs`.
@@ -629,8 +635,11 @@ is named with it goes, and the test should pass without it.
   in for both, told how many samples a light has through its
   `shadow_depth_bias` (`shadows::nudge`), the one number of a light's shadows
   that is free. With a width in the scene's units, a sample count and a map for
-  a rectangle in the renderer, it goes, and no light is worked out twice; the
-  tests are those in `tests/soft_shadows.rs`.
+  a rectangle in the renderer, it goes; the tests are those in
+  `tests/soft_shadows.rs`. Whether a scene has soft shadows at all is told to
+  the shader by the view's `ShadowFilteringMethod` (`World::soften`), since the
+  renderer has no room for a caller's own word in what tells its pipelines
+  apart.
 - Each map of a sun begins at the part of the view it is for, and lays the
   bodies before that flat on its near side, so how far off they are is lost.
   `raise` in `world/shadows.rs` takes the maps of a sun with a size up to the

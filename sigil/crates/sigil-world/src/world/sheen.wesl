@@ -35,7 +35,7 @@ import bevy_pbr::render::{
     pbr_lighting::LAYER_BASE,
     pbr_types::PbrInput,
 };
-import package::world::soft;
+import package::world::{lit, soft};
 import bevy_render::maths::{PI, orthonormalize};
 
 @if(ENVIRONMENT_MAP)
@@ -427,7 +427,7 @@ fn cover(surface: PbrInput, instance: u32, lit: vec4<f32>) -> vec4<f32> {
     bare.material.emissive = vec4(0.0);
     bare.material.specular_transmission = 0.0;
     bare.material.diffuse_transmission = 0.0;
-    over = max(pbr_functions::apply_pbr_lighting(bare).rgb + soft::exchanged(bare, bare), vec3(0.0));
+    over = lit::lit(bare).rgb;
     under -= over;
     let coat_NdotV = max(dot(surface.clearcoat_N, surface.V), 0.0001);
     through_coat -= coat * lighting::F_Schlick(0.04, 1.0, coat_NdotV);

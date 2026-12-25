@@ -4,7 +4,7 @@
 
 use bevy::asset::uuid_handle;
 use bevy::mesh::MeshVertexBufferLayoutRef;
-use bevy::pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline, MeshPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
 use bevy::shader::{Shader, ShaderDefVal};
@@ -16,7 +16,8 @@ pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;
 
 /// The shader of every surface that is lit.
 const FRAGMENT: Handle<Shader> = uuid_handle!("2f0c8d0e-6a5b-4b0f-9b57-0d3f0a1c7e41");
-const MIRRORED: Handle<Shader> = uuid_handle!("0a4bb1f6-52d7-4e0c-8a39-c6e2f7d1936b");
+const LIT: Handle<Shader> = uuid_handle!("0a4bb1f6-52d7-4e0c-8a39-c6e2f7d1936b");
+const RECTANGLE: Handle<Shader> = uuid_handle!("c47b6f10-2e9d-4a83-b5d1-8f3a6c0e9b27");
 const SOFT: Handle<Shader> = uuid_handle!("5e8a1c94-7f23-4d06-96be-2b7c0f4d8a65");
 const THROUGH: Handle<Shader> = uuid_handle!("6d3e9a47-0c1b-4f58-b2a6-71e48c5f90d3");
 const SHEEN: Handle<Shader> = uuid_handle!("b1d7a5c2-93fe-4c39-8a0a-5a6f6c2e9d18");
@@ -32,7 +33,8 @@ impl Plugin for Finishing {
         // A shader is imported by the path it is given here.
         for (handle, source, path) in [
             (FRAGMENT, include_str!("finish.wesl"), "embedded://sigil_world/world/finish.wesl"),
-            (MIRRORED, include_str!("mirrored.wesl"), "embedded://sigil_world/world/mirrored.wesl"),
+            (LIT, include_str!("lit.wesl"), "embedded://sigil_world/world/lit.wesl"),
+            (RECTANGLE, include_str!("rectangle.wesl"), "embedded://sigil_world/world/rectangle.wesl"),
             (SHEEN, include_str!("sheen.wesl"), "embedded://sigil_world/world/sheen.wesl"),
             (SOFT, include_str!("soft.wesl"), "embedded://sigil_world/world/soft.wesl"),
             (THROUGH, include_str!("through.wesl"), "embedded://sigil_world/world/through.wesl"),
@@ -131,6 +133,15 @@ impl MaterialExtension for Added {
             return Ok(());
         }
         let defines = &mut fragment.shader_defs;
+        // What the renderer calls this filter is here a scene with soft
+        // shadows, whose others are filtered as in one without.
+        if key.mesh_key.intersection(MeshPipelineKey::SHADOW_FILTER_METHOD_RESERVED_BITS)
+            == MeshPipelineKey::SHADOW_FILTER_METHOD_TEMPORAL
+        {
+            let told = ShaderDefVal::from("SHADOW_FILTER_METHOD_TEMPORAL");
+            defines.retain(|define| *define != told);
+            defines.extend(["SHADOW_FILTER_METHOD_GAUSSIAN".into(), "SOFT".into()]);
+        }
         let in_range = ShaderDefVal::from("TONEMAP_IN_SHADER");
         if !kind.lit {
             defines.retain(|define| *define != in_range);
@@ -154,5 +165,56 @@ impl MaterialExtension for Added {
             fragment.shader = FRAGMENT;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::app::AppLabel;
+    use bevy::render::RenderApp;
+    use bevy::render::render_resource::{PipelineCache, PipelineDescriptor};
+    use bevy::shader::ShaderDefVal;
+
+    use sigil_core::Color;
+
+    use crate::world::on_a_device;
+    use crate::{Light, Material, Mesh, Object, Scene, Shadows};
+
+    #[test]
+    fn only_a_scene_with_a_light_whose_shadows_are_soft_is_drawn_with_the_part_for_them() {
+        let Some(mut world) = on_a_device() else { return };
+        let mut parts = |radius: f32, shadows: Option<Shadows>| {
+            let lamp = Light::Point {
+                position: [0.0, 3.0, 3.0],
+                color: Color::WHITE,
+                intensity: 10_000.0,
+                range: None,
+                radius,
+                shadows,
+            };
+            let ball = Object {
+                key: "ball".to_owned(),
+                mesh: Mesh::Sphere { radius: 1.0 },
+                material: Material::default(),
+                translation: [0.0; 3],
+                rotation: [0.0, 0.0, 0.0, 1.0],
+                scale: [1.0; 3],
+                instances: None,
+            };
+            world.render(&Scene { lights: vec![lamp], objects: vec![ball], ..Scene::default() }).unwrap();
+            let renderer = world.apps.sub_apps.get(&RenderApp.intern()).unwrap().world();
+            let soft = ShaderDefVal::from("SOFT");
+            let made = renderer.resource::<PipelineCache>().pipelines();
+            made.filter(|made| match &made.descriptor {
+                PipelineDescriptor::RenderPipelineDescriptor(made) => {
+                    made.fragment.as_ref().is_some_and(|fragment| fragment.shader_defs.contains(&soft))
+                }
+                _ => false,
+            })
+            .count()
+        };
+        assert_eq!(parts(0.0, Some(Shadows::default())), 0, "a light with no size");
+        assert_eq!(parts(0.5, None), 0, "one that casts no shadows");
+        assert_eq!(parts(0.5, Some(Shadows::default())), 1, "one with a size that casts them");
     }
 }

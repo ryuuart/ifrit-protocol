@@ -69,6 +69,7 @@ impl World {
         self.see(kept.setting());
         // A sun that casts no shadows asks nothing of how deep the scene is.
         self.look(camera, kept.lights().any(|(_, light)| !matches!(light, Light::Directional { shadows: None, .. })));
+        self.soften(kept.lights().any(|(_, light)| light.is_soft()));
         let anew = std::mem::take(&mut self.anew);
         if !anew.is_empty() {
             kept.repaint(&anew);

@@ -3,6 +3,7 @@
 
 use bevy::camera::{ClearColorConfig, Exposure, Hdr, ScalingMode};
 use bevy::core_pipeline::tonemapping::Tonemapping;
+use bevy::light::ShadowFilteringMethod;
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 
@@ -48,6 +49,21 @@ impl World {
             });
         }
         world.insert_resource(Sight { camera: Some(camera), deep });
+    }
+
+    /// Says whether a light casts soft shadows, which the shader of every
+    /// surface has a part for that costs one without them something as well.
+    ///
+    /// workaround: the renderer tells the pipelines of a view apart by what it
+    /// knows of a view and has no room for more. How shadows are filtered is
+    /// one of those, and of its ways the one that goes by the frames before is
+    /// of no use here, so it stands for that part (`finish.rs`).
+    pub(super) fn soften(&mut self, soft: bool) {
+        let filter = if soft { ShadowFilteringMethod::Temporal } else { ShadowFilteringMethod::Gaussian };
+        let mut entity = self.apps.main.world_mut().entity_mut(self.camera);
+        if entity.get::<ShadowFilteringMethod>() != Some(&filter) {
+            entity.insert(filter);
+        }
     }
 
     /// Has the frame be shown as a setting says, changing only what differs

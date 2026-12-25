@@ -202,6 +202,17 @@ impl Light {
         matches!(self, Self::Directional { .. })
     }
 
+    /// Whether it casts shadows and has a size, by which they are soft.
+    pub(crate) fn is_soft(&self) -> bool {
+        self.shadows().is_some()
+            && match *self {
+                Self::Directional { angular_size: size, .. }
+                | Self::Point { radius: size, .. }
+                | Self::Spot { radius: size, .. } => size > 0.0,
+                Self::Rect { .. } => true,
+            }
+    }
+
     /// The shadows it casts, if it casts any.
     pub fn shadows(&self) -> Option<Shadows> {
         match *self {

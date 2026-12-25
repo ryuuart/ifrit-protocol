@@ -8,12 +8,11 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{
-        alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing, winding_corrected_front_facing,
+        alpha_discard, main_pass_post_lighting_processing, winding_corrected_front_facing,
     },
     pbr_types::{PbrInput, STANDARD_MATERIAL_FLAGS_DOUBLE_SIDED_BIT},
 };
-import package::world::mirrored;
-import package::world::soft;
+import package::world::lit;
 
 @if(SHEEN)
 import package::world::sheen;
@@ -97,33 +96,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     surface.V = seen_aside(surface.V, surface.clearcoat_N);
 }
 
-    var color: vec4<f32>;
-    @if(STANDARD_MATERIAL_ANISOTROPY)
-    var drawn_out = surface;
-@if(STANDARD_MATERIAL_ANISOTROPY) {
-    // workaround: the renderer squares a roughness into the width of a shine,
-    // and squares it once more where the shine is drawn out, which leaves it a
-    // hair wide. The root takes one square back for the lights whose shine is
-    // drawn out. What surrounds the scene is left out with them, and added as
-    // rough as the surface is.
-    drawn_out.material.perceptual_roughness = sqrt(surface.material.perceptual_roughness);
-    drawn_out.diffuse_occlusion = vec3(0.0);
-    drawn_out.specular_occlusion = 0.0;
-    color = apply_pbr_lighting(drawn_out);
-    color += vec4(mirrored::surroundings(surface), 0.0);
-    color += vec4(mirrored::rectangles_as_rough(surface, drawn_out), 0.0);
-}
-@else {
-    color = apply_pbr_lighting(surface);
-}
-    var lit = color.rgb - mirrored::beyond_specular(surface);
-@if(STANDARD_MATERIAL_ANISOTROPY) {
-    lit += soft::exchanged(drawn_out, surface);
-}
-@else {
-    lit += soft::exchanged(surface, surface);
-}
-    color = vec4(max(lit, vec3(0.0)), color.a);
+    var color = lit::lit(surface);
 
     @if(SHEEN)
     color = sheen::cover(surface, in.instance_index, color);
