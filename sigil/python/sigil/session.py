@@ -541,7 +541,7 @@ class Session:
     def _warn_of_failures(self) -> None:
         """Warns of what has come to keep a row out, at the line it was raised at."""
         before, self._failed = self._failed, self._failures()
-        for failure in newly(self._failed, before):
+        for failure in newly(self._failed, {each.said for each in before}):
             said = "".join(traceback.format_exception_only(failure.error)).rstrip()
             linecache.checkcache(failure.file)
             warnings.warn_explicit(f"{said}\nThe sketch goes on with the rows it has.", UserWarning, failure.file, failure.line)

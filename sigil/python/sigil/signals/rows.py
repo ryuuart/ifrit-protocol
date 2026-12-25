@@ -43,6 +43,8 @@ MOST = 100
 
 _numbers = count()
 
+Said: TypeAlias = "tuple[int, tuple[Hashable] | None, type[Exception], str]"
+
 # The keys of a list, and what is wrong with it.
 Known: TypeAlias = "tuple[Sequence[Any], Exception | None]"
 
@@ -103,10 +105,10 @@ class Failure(NamedTuple):
     #: A number of the list's own.
     of: int
 
-    def is_again(self, other: Failure) -> bool:
-        """Whether it says what another one did of the same row of the same list."""
-        return (self.of == other.of and self.row == other.row and type(self.error) is type(other.error)
-                and str(self.error) == str(other.error))
+    @property
+    def said(self) -> Said:
+        """What it says of which row of which list: equal for one that is the same again."""
+        return self.of, self.row, type(self.error), str(self.error)
 
 
 class Row:
@@ -374,7 +376,8 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
     at the end, after what has come to keep rows out since the call.
     """
     problems: list[Exception] = []
-    before = _failing(work, lambda rows: rows.failures)
+    # Not the failures themselves: an error to come holds what is held here, by its frames, for as long as it is kept.
+    before = {each.said for each in _failing(work, lambda rows: rows.failures)}
     for _ in range(MOST):
         if not _told(work):
             break
@@ -413,9 +416,9 @@ def _failing(work: owners.Work, of: Callable[[Rows], list[Failure]]) -> list[Fai
     return [failure for rows in _outermost_first(work.failing) if not rows.owner.rests() for failure in of(rows)]
 
 
-def newly(now: list[Failure], before: list[Failure]) -> list[Failure]:
-    """Those of ``now`` that say what none of ``before`` did."""
-    return [each for each in now if not any(each.is_again(other) for other in before)]
+def newly(now: list[Failure], before: set[Said]) -> list[Failure]:
+    """Those of ``now`` that say what was not said ``before``."""
+    return [each for each in now if each.said not in before]
 
 
 def joined(errors: list[Exception]) -> Exception:

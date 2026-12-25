@@ -447,7 +447,7 @@ class Live:
     def _take_failures(self) -> list[Failure]:
         """Takes what keeps rows of the running function out now, and answers what of it is new."""
         before, self._failures = self._failures, self.session._failures()
-        added = newly(self._failures, before)
+        added = newly(self._failures, {each.said for each in before})
         if added or len(self._failures) != len(before):
             told = []
             for each in self._failures:

@@ -1297,6 +1297,37 @@ def test_a_row_that_failed_is_tried_again_as_the_list_changes_and_told_of_again_
     assert live.error is None and ran[-2:] == ["worse", "c"] and live.session.context.tree.find("worse")
 
 
+@pytest.mark.parametrize("wrong", [
+    lambda shared: 1 / 0, lambda shared: {}, lambda shared: box(shared), lambda shared: text(computed(lambda: {}["bad"])),
+])
+def test_a_list_that_goes_on_changing_beside_a_row_that_cannot_be_there_keeps_nothing_of_those_that_have_gone(wrong):
+    names, made = signal([]), []
+
+    class Kept:
+        pass
+
+    def page():
+        shared = text("shared")
+
+        def component(name):
+            kept = Kept()
+            made.append(weakref.ref(kept))
+            on_cleanup(lambda: kept)
+            return wrong(shared) if name == "bad" else text(name)
+        return column(box(shared), each(names, component))
+
+    with mount(page, **SMALL) as mounted:
+        for turn in range(12):
+            names.set(["bad", str(turn)])
+            try:
+                mounted.advance()
+            except Exception:
+                pass
+        assert mounted._live.error is not None
+        gc.collect()
+        assert len(made) > 12 and sum(kept() is not None for kept in made) <= 4
+
+
 def test_a_test_is_told_once_of_a_row_that_failed_and_goes_on_with_the_others():
     names, ran = signal(["a"]), []
     with listed(names, failing(ran, ("bad", "worse"))) as mounted:
