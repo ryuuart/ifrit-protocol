@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from sigil import _native
@@ -87,6 +87,10 @@ class Kind:
     _unsaid: Mapping[str, Any] = {}
     # What an element of the kind that is a thing is asked besides what every thing is, by name: a function of the thing.
     _answers: Mapping[str, Callable[..., Any]] = {}
+
+    def _given_to_hold(self, element: Any) -> Sequence[Any]:
+        """What an element of the kind was given to hold, by which it is named to its author."""
+        return element.children
 
     def check_content(self, content: Any) -> None:
         """Raises for content that an element of the kind cannot show, saying what it takes.

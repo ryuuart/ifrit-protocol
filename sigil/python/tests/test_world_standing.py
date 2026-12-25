@@ -88,6 +88,23 @@ def test_a_scene_that_is_an_element_is_the_picture_a_world_makes_of_the_same_one
     assert alike(drawn(standing(lambda: scene(*things(), **settings))), afresh(*things(), **settings))
 
 
+def test_a_scene_is_named_by_how_many_things_it_was_given():
+    named = []
+
+    def page():
+        empty = scene()
+        full = scene(sphere(1), group(sphere(1), sphere(1)), key="room")
+        following = scene(sphere(1), classes=computed(lambda: "wide"))
+        named.extend(map(repr, (empty, full, following)))
+        with pytest.raises(ValueError, match="'project' is asked of <scene key='room' with 2 children>"):
+            full.project((0, 0, 0))
+        return box(empty, full, following)
+
+    standing(page).frame()
+    assert named[:2] == ["<scene with 0 children>", "<scene key='room' with 2 children>"]
+    assert named[2].endswith("with 1 children>")
+
+
 def test_the_words_of_every_thing_are_read_as_they_were_written_or_as_they_are_unsaid():
     read = {}
 

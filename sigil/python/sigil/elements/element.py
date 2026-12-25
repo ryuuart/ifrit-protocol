@@ -345,7 +345,7 @@ class Element(Attributes):
     def __repr__(self) -> str:
         named = "".join(f".{name}" for name in sorted(self.classes))
         key = "" if self.key is None else f" key={self.key!r}"
-        return f"<{self.kind.name}{named}{key} with {len(self.children)} children>"
+        return f"<{self.kind.name}{named}{key} with {len(self.kind._given_to_hold(self))} children>"
 
 
 class _Made(Element):
@@ -411,7 +411,7 @@ class _Following(_Made):
             return super().__repr__()
         key = "" if self.key is None else f" key={self.key!r}"
         classes = [dict(each) if each.__class__ is MappingProxyType else each for each in self.classes]
-        return f"<{self.kind.name} classes={classes!r}{key} with {len(self.children)} children>"
+        return f"<{self.kind.name} classes={classes!r}{key} with {len(self.kind._given_to_hold(self))} children>"
 
 
 def _following(element: Element) -> Element:

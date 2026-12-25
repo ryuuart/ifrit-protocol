@@ -106,6 +106,10 @@ class _Scene(Kind):
             raise TypeError("what a scene shows are the things it was given: change those, and have each(...) or "
                             "when(...) answer what comes and goes")
 
+    def _given_to_hold(self, element: Element) -> tuple[Any, ...]:
+        # They are no elements, so the element has no children of its own.
+        return element.content.children
+
     def volatile(self, placed: Placed) -> bool:
         return True
 
