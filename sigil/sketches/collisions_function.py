@@ -2,7 +2,8 @@
 
 The sketch keeps how fast a piece goes and nothing else of it. Where it is, how
 large and how it lies is read of the piece, by the outline it is seen with, so
-what passes through the hole of the ring meets nothing.
+what passes through the hole of the ring meets nothing. A piece that is pressed
+is held: it goes where the pointer goes until the button is let go, and drifts on.
 
 EDIT THESE FIRST: the pieces, in collisions(), each with how fast it goes across, down and round, and its look.
 """
@@ -14,6 +15,7 @@ from math import cos, degrees, inf, sin
 
 from sigil import Frame, Graphics, Path, brush, paths, shapes, sketch, use_frame, use_time
 from sigil.elements import Element, box, canvas, grid, row, rule, text
+from sigil.events import PointerEvent
 from sigil.signals import Readable, Signal, computed, signal
 
 INK, RED = "#141410", "#e4002b"
@@ -36,9 +38,12 @@ class Piece:
     down: float
     turning: float
     face: Element
+    held: bool = False
 
     def drift(self, room: Element, seconds: float):
         """Moves it on, and turns it back from the sides of the room it was seen to pass."""
+        if self.held:
+            return
         self.face.translate_x += self.across * seconds
         self.face.translate_y += self.down * seconds
         self.face.rotate += self.turning * seconds
@@ -46,6 +51,20 @@ class Piece:
         x, y, wide, high = room.shape.bounds()
         self.across = abs(self.across) if left < x else -abs(self.across) if left + width > x + wide else self.across
         self.down = abs(self.down) if top < y else -abs(self.down) if top + height > y + high else self.down
+
+    def take(self, event: PointerEvent):
+        """Holds it: the pointer is kept, so that it is heard of wherever it goes, and the piece behind is not taken too."""
+        self.held = True
+        event.set_pointer_capture()
+        event.stop_propagation()
+
+    def carry(self, event: PointerEvent):
+        if self.held:
+            self.face.translate_x += event.movement_x
+            self.face.translate_y += event.movement_y
+
+    def let_go(self):
+        self.held = False
 
 
 @sketch(size=(1440, 1186), capture_at=16.0)
@@ -70,6 +89,8 @@ def collisions():
 
     for piece in pieces:
         piece.face.classes = ["piece", {"touching": touches(piece, touching)}]
+        piece.face.on_pointer_down, piece.face.on_pointer_move = piece.take, piece.carry
+        piece.face.on_pointer_up = piece.let_go
     return page(room, pieces, touching)
 
 

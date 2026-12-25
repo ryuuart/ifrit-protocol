@@ -643,7 +643,8 @@ def page() -> Element:
     return box(piece(120), piece(320), background="#f4f2ed")
 ```
 
-It is let go as the button comes up, by `event.release_pointer_capture()`, and when
+`sketches/collisions_function.py` has its pieces taken hold of so. The pointer
+is let go as the button comes up, by `event.release_pointer_capture()`, and when
 the thing or what holds it leaves. What was pressed and kept and is let go over the same
 thing is clicked. While it is kept nothing is come over or left, and `:hover` stays
 where it was. Of a body `event.point` is where it is met while the pointer is over it, and

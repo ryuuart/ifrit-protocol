@@ -937,3 +937,37 @@ def test_the_cube_under_the_pointer_is_pink_and_a_click_grows_it_and_another_shr
         page.pointer(0, 0, inside=False)
         page.advance(seconds=6)
         assert "hotpink" in colors()
+
+
+def test_the_track_under_the_pointer_is_lit_and_no_other():
+    with mount(sigil.load(SKETCHES / "tracks_function.py")) as page:
+        page.advance(seconds=1.5)
+        rows = page.find_all(selector=".track")
+        for lit in rows[:2]:
+            page.pointer(*lit.to_global(100, 20))
+            page.advance(2)
+            assert page.find_all(selector=".track:hover") == [lit]
+
+
+def test_a_piece_that_is_pressed_goes_with_the_pointer_until_the_button_is_let_go():
+    with mount(sigil.load(SKETCHES / "collisions_function.py")) as page:
+        page.advance(seconds=1)
+        bar, others = page.find_all(selector=".piece")[1], page.find_all(selector=".piece")
+        others.remove(bar)
+        x, y = bar.to_global(135, 13)
+        page.pointer(x, y, True)
+        page.advance()
+        start = bar.shape.bounds()
+        elsewhere = [piece.shape.bounds() for piece in others]
+        for step in range(1, 11):
+            page.pointer(x + 20 * step, y + 6 * step, True)
+            page.advance()
+        assert bar.shape.bounds()[:2] == pytest.approx((start[0] + 200, start[1] + 60), abs=0.01)
+        assert all(piece.shape.bounds() != before for piece, before in zip(others, elsewhere))
+        page.pointer(x + 200, y + 60, False)
+        page.advance()
+        let_go = bar.shape.bounds()
+        page.pointer(x, y)
+        page.advance(3)
+        across = bar.shape.bounds()[0] - let_go[0]
+        assert 0 < across < 5
