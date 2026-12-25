@@ -124,7 +124,7 @@ class _Taking:
     def look(self, ran: _Ran) -> None:
         """Finds out what is to be put where, or that a body is to run again instead."""
         before, after = self._edits.tops(self._file)
-        if before.others != after.others:
+        if self._edits.does_otherwise(self._file):
             raise _BodyRunsAgain
         for scope in before.all():
             if scope.is_function and scope.code in ran.codes and self._edits.is_other(scope):

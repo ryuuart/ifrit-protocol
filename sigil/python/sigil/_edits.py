@@ -16,7 +16,8 @@ written in it: those that bind its name, those that go on to fill or change
 what it holds, and the loops and conditions that they stand in. What a
 variable holds is also changed by a name that stands for a part of it, as
 ``first = dots[0]`` and ``for dot in dots`` make one, and by a statement that
-is a call of a function which does so. A parameter
+is a call of a function which does so, or a function or class decorated with
+one. A parameter
 begins with what the call of its function has for it, and with its default
 where that leaves it out.
 """
@@ -84,13 +85,15 @@ class Scope:
         #: The modules imported here, by the names they have here.
         self.modules: dict[str, str] = {}
         #: The statements of a file that bind and change no name of it, which are run for what they do.
-        self.others: list[str] = []
+        self.others: list[_Statement] = []
         #: What each name bound here may be a part of, by the names those have.
         self.parts: dict[str, set[str]] = defaultdict(set)
         #: The names of no variable begun here whose value a statement here changes: parameters, and those bound further out.
         self.changes: set[str] = set()
         #: The statements that are a call, made for what it does.
         self.acts: list[tuple[Call, _Statement]] = []
+        #: What is written over the functions and classes defined here, each as the call it makes.
+        self.decorated: list[tuple[Call, _Statement]] = []
         #: The scope it became, or was.
         self.other: Scope | None = None
         self.code: CodeType | None = None
@@ -183,7 +186,11 @@ class _Reader:
             self._parameters(inner, node.args)
             self._block(inner, node.body, ())
             read = node
-        self._note(scope, node.name, _statement([read], within))
+        noted = _statement([read], within)
+        self._note(scope, node.name, noted)
+        for each in node.decorator_list if not isinstance(scope.node, ast.ClassDef) else ():
+            call = each if isinstance(each, ast.Call) else ast.Call(each, [ast.Name(node.name, ast.Load())], [])
+            scope.decorated.append((Call(call, scope), noted))
 
     def _parameters(self, scope: Scope, given: ast.arguments) -> None:
         every = [*given.posonlyargs, *given.args, *given.kwonlyargs, given.vararg, given.kwarg]
@@ -214,7 +221,7 @@ class _Reader:
                 self._note(scope, name, _statement([type(statement)(**{**_fields(statement), "names": [alias]})], within))
         elif isinstance(scope.node, ast.Module) and not names and not (
                 isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)):
-            scope.others.append(noted.text)
+            scope.others.append(noted)
         return noted
 
     def _note(self, scope: Scope, name: str, statement: _Statement) -> None:
@@ -418,35 +425,46 @@ class Edits:
     # -- what calls change ---------------------------------------------------------
 
     def _note_fills(self, version: Mapping[str, _Reader]) -> None:
-        """Has each statement that is a call begin the variables beside it whose value that call changes."""
+        """Has each statement that is a call, and each decorator, begin the variables beside it whose value that call changes."""
         changed: dict[Scope, set[tuple[Scope, str]]] = {}
-        methods = [method for read in version.values() for kind in read.top.inner if isinstance(kind.node, ast.ClassDef)
-                   for method in kind.inner]
         for read in version.values():
             for scope in read.top.all():
                 fills = []
-                for call, statement in scope.acts:
-                    fills += [(name, statement) for where, name in self._changed_by(version, call, changed) if where is scope]
+                for call, statement, decorates in (*((*each, False) for each in scope.acts),
+                                                   *((*each, True) for each in scope.decorated)):
+                    names = {name for where, name in self._changed_by(version, call, changed, decorates) if where is scope}
                     if isinstance(call.node.func, ast.Attribute):
+                        # What an object is told of, as in @kinds.add, is something it may keep.
+                        names |= scope.stand_for(_held_by(call.node.func))
                         # What a method of the sketch's own does is no part of how its class reads, nor of the statement.
-                        run = _statement([each.node for each in methods if each.name == call.node.func.attr], ())
-                        fills += [(name, run) for name in scope.stand_for(_held_by(call.node.func)) if run.text]
-                kept = {each.name for each in scope.inner} | scope.modules.keys()
+                        run = _statement([each.node for each in self._methods(version, call.node.func.attr)], ())
+                        fills += [(name, run) for name in names if run.text]
+                    fills += [(name, statement) for name in names]
+                kept = {each.name for each in scope.inner} | scope.modules.keys() | {
+                    name for name, (module, _) in scope.imported.items() if module not in self._modules}
                 for name, statement in fills:
                     if name in scope.begun and name not in kept and statement not in scope.begun[name]:
                         scope.begun[name].append(statement)
 
-    def _changed_by(self, version: Mapping[str, _Reader], call: Call, changed: dict) -> set[tuple[Scope, str]]:
-        """The variables whose value a call changes, each by where it is bound."""
+    def _changed_by(self, version: Mapping[str, _Reader], call: Call, changed: dict,
+                    decorates: bool = False) -> set[tuple[Scope, str]]:
+        """The variables whose value a call changes, each by where it is bound.
+
+        A call that ``decorates`` runs what it answers too, a function written in the one that is called.
+        """
         node, scope, given = call.node, call.scope, []
         found: set[tuple[Scope, str]] = set()
         function = self._function(version, scope, node.func)
         if function is not None:
-            for where, name in self._changes(version, function, changed):
-                if where is not function:
+            run = [*function.all()] if decorates else [function]
+            for where, name in set().union(*[self._changes(version, each, changed) for each in run]):
+                if where not in run:
                     found.add((where, name))
-                elif (argument := _argument(node, function, name)) is not None:
+                elif where is function and (argument := _argument(node, function, name)) is not None:
                     given += node.args if argument is node else [argument]
+        elif isinstance(node.func, ast.Attribute) and (methods := self._methods(version, node.func.attr)):
+            found |= {(where, name) for each in methods for where, name in self._changes(version, each, changed)
+                      if where is not each}
         elif self._is_unknown(scope, node.func):
             given = [*node.args, *(each.value for each in node.keywords)]
         for name in scope.stand_for(set().union(*map(_held_by, given))):
@@ -489,6 +507,12 @@ class Edits:
             found = [each for each in found[0].inner if each.name == "__init__"]
         return found[0] if len(found) == 1 and isinstance(found[0].node, _FUNCTIONS) else None
 
+    @staticmethod
+    def _methods(version: Mapping[str, _Reader], name: str) -> list[Scope]:
+        """The methods of a name that the classes of the sketch's files have."""
+        return [method for read in version.values() for kind in read.top.inner if isinstance(kind.node, ast.ClassDef)
+                for method in kind.inner if method.name == name]
+
     def _is_unknown(self, scope: Scope, called: ast.expr) -> bool:
         """Whether nothing is known of a function but that it comes from another package, so it may change what it is given."""
         module = None
@@ -504,6 +528,14 @@ class Edits:
             bound = scope.binding(root.id) if isinstance(root, ast.Name) else None
             module = None if bound is None else bound.modules.get(root.id)
         return module is not None and module.split(".")[0] != "sigil" and module not in self._modules
+
+    def does_otherwise(self, file: str) -> bool:
+        """Whether the statements of a file that bind none of its names do otherwise than they did, as what they call does."""
+        before, after = self.tops(file)
+        return [each.text for each in before.others] != [each.text for each in after.others] or any(
+            self.begins_anew(*each) for statement in after.others
+            # What stands under the name of the file is not run where that is imported, as a sketch is.
+            if ("__name__", None) not in statement.reads for each in self._bindings(after, statement.reads))
 
     # -- what was asked ------------------------------------------------------------
 

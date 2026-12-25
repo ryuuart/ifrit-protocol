@@ -5172,7 +5172,7 @@ edited:
   drawn anew, and a computed is worked out again.
 - *What the body ran*, a line of its own or of a component, a function it
   called, or a name at the top of the file that it read, such as the stylesheet
-  it gave, has the body run again, with the clock going on, so that the edit
+  it gave or a table that `@kind` puts functions in, has the body run again, with the clock going on, so that the edit
   shows. Things are made anew then, and what was assigned to them is not, so they
   start as the body has them and come in as they did at first. A signal
   takes up the value it had, and so does a plain variable that a later function
@@ -5194,9 +5194,10 @@ whose call was moved into another function begins anew.
 as it was. Statements in the body that fill or change it count too, with the loop
 they stand in: `dots.append(...)`, `dots[0].x = 5`, `dot.x = 5` in a loop over the
 dots, and `scatter(dots, 9)`, a line that is a call of a function which does so, with
-what that function says; a line that only reads it does not. So does whatever those
-statements read: with `names = signal(START)` an edited `START` begins the names anew. So does an edited
-`__init__` or field what the class made. A parameter begins with what its call gives
+what that function says; a line that only reads it does not. A decorator that puts a
+function in a table counts as such a call, and what the function says with it. So does
+whatever those statements read: with `names = signal(START)` an edited `START` begins
+the names anew. So does an edited `__init__` or field what the class made. A parameter begins with what its call gives
 for it, and with its default where that gives nothing. A variable that holds a thing the
 body made, a maker such as a `Graphics`, or what is open until it is closed, such
 as a file, always has what the new run gave it.
@@ -5538,6 +5539,10 @@ with what is published on the machine now.
   `fill = partial(scatter, dots)` and then `fill(9)`: an edit of that line has the
   body run again, and the dots go on as they were. It was meant to begin them anew,
   and a test should assert that there are 9. Until then call `scatter(dots, 9)`.
+  A class that its base puts in a table, by `__init_subclass__` or a metaclass, is
+  not seen to be in it either, so an edit of one that only the table names is put in
+  place and what the body made of it stands; it was meant to have the body run again,
+  as one that a decorator registers has.
 - Where the body runs again, an object that is none of the sketch's own classes
   and whose method was itself given to be called later, `canvas(chart.draw)`, begins
   anew, since that method is of the new one; one that a function reads by the name

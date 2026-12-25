@@ -688,6 +688,75 @@ def test_a_line_that_only_reads_a_variable_begins_nothing(tmp_path, edit):
     assert page.log == [(4, ["later"] * 3, 4, [6, 6], [11, 3])] and page.reports == []
 
 
+REGISTERED = """
+    import weakref
+    from functools import partial
+
+    KINDS = {}
+
+    def kind(function):
+        KINDS[function.__name__] = function
+        return function
+
+    def named(name):
+        def put(function):
+            KINDS[name] = function
+            return function
+        return put
+
+    def into(table):
+        def put(function):
+            table["card"] = function
+            return function
+        return put
+
+    class Kinds:
+        def add(self, function):
+            KINDS["card"] = function
+            return function
+
+    kinds = Kinds()
+
+    OVER
+    def card():
+        return box(width=1)
+
+    AFTER
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        note("body")
+        turns = 0
+        @use_frame
+        def turn(frame):
+            nonlocal turns
+            turns += 1
+            note((turns, shown.width))
+        shown = BODY
+        return shown
+"""
+
+
+@pytest.mark.parametrize("over, after, body", [
+    ("@kind", "", 'KINDS["card"]()'),
+    ('@named("card")', "", 'KINDS["card"]()'),
+    ("@into(KINDS)", "", 'KINDS["card"]()'),
+    ("@kinds.add", "", 'KINDS["card"]()'),
+    ("", "kind(card)", 'KINDS["card"]()'),
+    ("", 'KINDS["card"] = card', 'KINDS["card"]()'),
+    ("", 'weakref.WeakKeyDictionary().update({}); setattr(kinds, "card", card)', "kinds.card()"),
+], ids=["a decorator", "one that is called", "one given the table", "a method", "a call", "an assignment", "setattr"])
+def test_an_edit_of_what_the_top_of_the_file_registers_shows(tmp_path, over, after, body):
+    source = REGISTERED.replace("OVER", over).replace("AFTER", after).replace("BODY", body)
+    page = Saved(tmp_path, source).step(2)
+    page.log
+    for turns, edit in ((4, ("width=1", "width=2")), (5, ("width=2", "width=3"))):
+        page.save(edit)
+        page.step()
+        assert page.reports == [] and page.log == ["body", (turns, turns - 2)]
+    assert page.reports == []
+
+
 def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):
     page = Saved(tmp_path, DIALS.replace('dial("a", 1), dial("b", 100)', '*[dial(name, 1) for name in ("a", "b")]')).step(2)
     page.log
