@@ -529,8 +529,8 @@ world holds it and returns it.
 | `blur_falloff.py` | a blur whose strength a map decides, by four falloffs |
 | `matte_luma.py` | one matte read by its coverage and by its brightness |
 | `fibonacci.py` | a phyllotaxis and the spiral of squares |
-| `grid_layouts.py` | four ways to place twelve cards |
-| `text_paints.py` | paints that follow the type: ramps and fields on words and on paragraphs |
+| `grid_layouts.py` | the same twelve cards placed four ways: Gerstner's programme of 58 units stepping through its six divisions, a filled grid, a sheared stack and a baseline rhythm, each with the measure it goes by drawn and numbered |
+| `text_paints.py` | paints that follow the type: the unit square of an ink ruled over a wordmark at four sizes, what one line of a word, a paragraph and a long run gets of it, and eight ramps and fields bare, on a word and on body type |
 | `flow_fields.py` | one field of angles read four ways |
 | `nine_slice.py` | a frame cut in nine that keeps its corners at any size |
 | `plots.py` | a line over its area, bars on names and a scatter on a log axis, each one plot of layers |
@@ -550,11 +550,12 @@ world holds it and returns it.
 | `presence.py` | elements that enter, leave and change by transitions |
 | `flowing_text.py` | text round floats and shapes, in columns, and continued through a chain of boxes |
 | `instances.py` | ten thousand marks from one call on the pen, and a cloud of bodies in a world |
+| `mesh_codecs.py` | a ring written as PLY in text and in bytes, points with named properties and a Houdini group, each beside what its file holds and as it is read back |
 | `element_doors.py` | filters, a backdrop filter, masks, corner shapes and a motion path declared on elements |
 | `brushes.py` | the ten stock brushes of `sigil.brush` along one line, and a brush told the hand's pressure and speed, given a tip and a paper, its dabs spaced, scattered, timed and set off, and a hatching, a fill and a ribbon |
 | `path_operations.py` | a star and a circle under each operation of `sigil.paths`, edges moved out and in, lines woven over and under, and three waves plaited along one outline |
-| `cascade.py` | what is inherited: an ink that eases, variables a nearer element states again, a canvas in the type around it |
-| `surface_components.py` | one card on five grounds and contents, a pill of gel among them, its glow and highlight laid by `paint.layer` |
+| `cascade.py` | what is inherited: a card's color on its way from ink to red, a chart of that way, the card's parts as a tree with where each value is stated and how far it is taken, variables a nearer element states again, a canvas in the type around it |
+| `surface_components.py` | one card on five grounds and contents over the calls that made them, a live ground and a gel that is resized read as they go, and the pill of gel taken apart: its lengths as shares of its height, its seven steps of paint alone and together, and six heights in a row |
 | `paint_shelf.py` | a gradient whose focus is off its centre, a sweep between two angles, and a raster of the sketch's own repeated |
 | `pattern_sequence.py` | one striped sett as four patterns, moved, turned, enlarged and crossed with itself |
 | `noise_shelf.py` | five integer mixers written in the sketch, each shown as a field in two colours |
@@ -580,7 +581,7 @@ world holds it and returns it.
 | `p5_fractal_garden.py` | six trunks that fork seven times round one centre, breathing |
 | `brush_dynamics.py` | one wave drawn four times, by the pressure, the tilt, the barrel turn and the speed of a stylus |
 | `crossing_rule.py` | a star of chords, three rings and a braided plaque, each woven by four rules of who passes over |
-| `text_on_path.py` | type on a ring, an arc and a spiral: placed, set off, flipped, stood along the radius and fitted, and a ladder of angles against the exact tangent |
+| `text_on_path.py` | type on a ring, an arc and a spiral, each over its path pulled straight with a mark for every letter: placed by a share of the length, set off, flipped, stood along the radius and fitted; and a ladder of angles against the exact tangent, with the pixels that differ in red |
 | `tategaki.py` | a Japanese paragraph in columns, upright characters, Latin on its side and two-digit numbers set across, settling a character at a time |
 | `paragraph_sheet.py` | seven controls over a block of text: leading, room between blocks, indents, justification, tab stops, where a frame seats its lines, upright columns |
 | `lines_and_forms.py` | lines under, over and through type and whose they are, letters leant, narrowed and thickened by hand, a face's other forms, case, raised spans, and a grade that swells letter by letter |
