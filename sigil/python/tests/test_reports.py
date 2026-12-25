@@ -938,6 +938,47 @@ def test_a_save_that_moves_the_lines_has_the_report_name_where_the_line_is_now(t
     assert f"line {number}, in page\n    return box(box(width=wide)" in report
 
 
+@pytest.mark.parametrize("star, first", [
+    ('raise ValueError("no star")', "ValueError: no star"),
+    ("return text(computed(lambda: {}[name]))", "KeyError: 'bad'"),
+    ('return text(name, width="wide")', "ValueError: in <"),
+    ("return {}", "TypeError: "),
+])
+@pytest.mark.parametrize("refused", [False, True])
+def test_what_stands_for_a_row_that_is_left_out_names_the_lines_as_they_are_after_a_save_that_only_moves_them(
+        tmp_path, star, first, refused):
+    from test_saving import Saved
+    page = Saved(tmp_path, f"""
+        def star(name):
+            if name == "bad":
+                {star}
+            return text(name)
+
+        @sketch
+        def page():
+            names = signal(["a"])
+
+            @use_frame
+            def change(frame):
+                names.set(["a", "bad"])
+
+            return box(each(names, star))
+    """)
+    page.step(5)
+    before = page.live.error
+    assert first in before
+    page.save(("def star(name):", "# One\n# and two.\ndef star(name):"))
+    page.step(3)
+    if refused:
+        # A version that does not run is put back, and with it its lines.
+        page.save(("def star(name):", "# Three.\ndef star(name):"), ("return text(name)", "return text(nome)"))
+        page.step(3)
+        page.save(("# Three.\n", ""), ("return text(nome)", "return text(name)"))
+        page.step(3)
+    now = re.sub(r"line (\d+)", lambda number: f"line {int(number[1]) + 2}", before)
+    assert page.live.error == now
+
+
 @pytest.mark.parametrize("saved_before", [False, True])
 @pytest.mark.parametrize("wrong", ["    return box(shown", "    return bix(shown)"])
 def test_while_a_save_that_fails_is_on_disk_a_report_shows_the_lines_that_run(tmp_path, saved_before, wrong):

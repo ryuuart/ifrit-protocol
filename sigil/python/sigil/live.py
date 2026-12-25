@@ -99,6 +99,8 @@ class Live:
         # What keeps rows of the running function out, and the same as an error says it.
         self._failures: list[Failure] = []
         self._without: str | None = None
+        # Whether the lines that says may have moved since it was made, as another version was taken or put back.
+        self._moved = False
         # Whether the error is of a version that was put back: it stands
         # while the code before it draws, until another version is taken.
         self._rejected = False
@@ -185,7 +187,7 @@ class Live:
         self.generation += 1
         self.error = None
         self._rejected = False
-        self._dirty = self._owed = True
+        self._dirty = self._owed = self._moved = True
 
     def _reload(self, sketch: Sketch) -> None:
         """Gives the running instance a new version's code, keeping its data and its clock."""
@@ -269,6 +271,7 @@ class Live:
         if self._kept is not None:
             self._kept.put_back()
         self._undo = self._took = self._kept = None
+        self._moved = True
         return True
 
     def _load(self) -> None:
@@ -447,11 +450,12 @@ class Live:
     def _take_failures(self) -> list[Failure]:
         """Takes what keeps rows of the running function out now, and answers what of it is new."""
         before, self._failures = self._failures, self.session._failures()
-        added = newly(self._failures, {each.said for each in before})
-        if added or len(self._failures) != len(before):
+        said = [each.said for each in before]
+        if self._moved or said != [each.said for each in self._failures]:
+            self._moved = False
             self._without = (f"making a row failed:\n{told(joined([each.error for each in self._failures]))}"
                              if self._failures else None)
-        return added
+        return newly(self._failures, {*said})
 
     def _tell(self, added: list[Failure]) -> None:
         """Reports what has come to keep rows out, or raises it where a version has not drawn yet, which then is not taken."""

@@ -32,7 +32,7 @@ from functools import partial
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
-from sigil._reports import Raised, Site, begins, beside, blame, is_blamed, lines, of_one, raised_at, unraised, worded
+from sigil._reports import Raised, Site, begins, beside, blame, is_blamed, noted, raised_at, unraised, worded
 from . import owner as owners
 from .pairing import paired
 from .values import Computed, Readable, Signal, Watcher, _again, _brief, _same
@@ -165,7 +165,7 @@ class Row:
             if self.owner.work.begin is not None:
                 self.owner.work.begin(self)
         except BaseException as error:
-            of_one(error, made.called, f"{said} by the component of {made!r}, which is given here:\n{lines(rows.called)}")
+            noted(error, f"{said} by the component of {made!r}, which is given here", rows.called, made.called)
             for problem in self.owner.ended():
                 error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
             raise

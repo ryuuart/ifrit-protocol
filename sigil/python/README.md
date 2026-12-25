@@ -816,6 +816,8 @@ made here:
   told and the others counted.
 - A sketch that returns no element, as where its `return` was forgotten, names the line
   its function begins on, and a thing made at the top of the file that of its call.
+- After a save that moves the lines and changes nothing that ran, what goes on being told,
+  as of a row that is left out, names them where they are now.
 - While a save that does not run is on disk, what runs goes on being told by its own
   lines, as they were read when it was run, and those of the file may be others.
 - In a class, an element named so is the one that `draw` or `setup` wrote, by its own

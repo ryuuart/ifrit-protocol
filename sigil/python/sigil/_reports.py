@@ -26,7 +26,7 @@ from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
 __all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
-           "line_of", "lines", "names_a_line", "of_one", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
+           "line_of", "lines", "names_a_line", "noted", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
            "unfollowed", "unraised", "warn", "worded", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
@@ -55,13 +55,14 @@ Raised = TypeVar("Raised", bound=BaseException)
 _DECORATED = 40
 # What an error holds the words under that it is about.
 _ABOUT = "_sigil_about"
-# Which notes of an error only say which of many it is of, each with what that is called.
-_OF_ONE = "_sigil_of_one"
+# What an error holds its notes of lines under, each with what it says is there, the site, and what it is of is called where
+# it only says which of many that is.
+_NOTED = "_sigil_noted"
 # How a note of these begins its lines, and one of another error that was raised along with the one it is on.
 _FILE = ':\n  File "'
 _BESIDE = "and "
 # What an error says of the lines it was raised on, where whoever shows it knows nothing of these.
-_RAISED = "raised here:\n"
+_RAISED = "raised here"
 # How an error of the package says a name that is meant, and how Python adds another to one of a missing attribute.
 _MENDED = "did you mean '"
 _GUESSED = re.compile(r"\. Did you mean: '[^'\n]*'\?(?=\n?$)")
@@ -201,18 +202,34 @@ def is_blamed(error: BaseException) -> bool:
 def blame(error: Raised, what: str, site: Site) -> Raised:
     """Has an error say ``what`` is on the lines of a site, once: the nearest to the mistake says it first."""
     if site and not is_blamed(error):
-        error.add_note(f"{what}:\n{lines(site)}")
+        noted(error, what, site)
     return error
 
 
-def of_one(error: Raised, called: str, note: str) -> Raised:
-    """Has an error say in a note which of many that are made alike it is of, which is ``called`` so for short.
+def noted(error: BaseException, what: str, site: Site, called: str | None = None) -> None:
+    """Has an error say ``what`` is on the lines of a site, whatever it says already.
 
-    Two that differ in that alone are one mistake, which :func:`beside` says once.
+    ``called`` is for what only says which of many that are made alike the
+    error is of: the short name of that one. Two errors that differ in that
+    alone are one mistake, which :func:`beside` says once.
     """
+    note = f"{what}:\n{lines(site)}"
     error.add_note(note)
-    error.__dict__[_OF_ONE] = {**error.__dict__.get(_OF_ONE, {}), note: called}
-    return error
+    # Not altered in place, since a copy of the error holds the same one.
+    error.__dict__[_NOTED] = {**error.__dict__.get(_NOTED, {}), note: (what, site, called)}
+
+
+def _renew(error: BaseException) -> None:
+    """Has the notes of an error that was kept say the lines as they are now, which a save may have moved."""
+    known = error.__dict__.get(_NOTED)
+    if not known:
+        return
+    notes, error.__notes__, error.__dict__[_NOTED] = error.__notes__, [], {}
+    for note in notes:
+        if note in known:
+            noted(error, *known[note])
+        else:
+            error.add_note(note)
 
 
 def about(error: Raised, *words: str, instead: bool = False) -> Raised:
@@ -258,8 +275,9 @@ def restated(error: BaseException, raised: Raised) -> Raised:
     """Has an error ``raised`` in the place of another, which says more of the same, say the lines and the words that one does."""
     for note in getattr(error, "__notes__", ()):
         raised.add_note(note)
-    if _ABOUT in error.__dict__:
-        raised.__dict__[_ABOUT] = error.__dict__[_ABOUT]
+    for held in (_ABOUT, _NOTED):
+        if held in error.__dict__:
+            raised.__dict__[held] = error.__dict__[held]
     return raised
 
 
@@ -289,20 +307,22 @@ def beside(error: Raised, others: Iterable[BaseException]) -> Raised:
 def _said(error: BaseException) -> tuple[str, ...]:
     """What an error says beside another: itself, the lines it was raised on where those are an author's, and its notes."""
     site, _ = _raised_on(error)
-    raised = (_RAISED + lines(site),) if site else ()
+    raised = (f"{_RAISED}:\n{lines(site)}",) if site else ()
+    _renew(error)
     return f"{type(error).__name__}: {error}", *raised, *getattr(error, "__notes__", ())
 
 
 def _mistake(error: BaseException) -> tuple[str, ...]:
     """What two errors have in common that are of one mistake: what :func:`_said` says, but for which of many each is of."""
-    said, *noted = _said(error)
-    of_one = error.__dict__.get(_OF_ONE, {})
-    return _without_places(said), *(_without_places(note) for note in noted if note not in of_one)
+    said, *notes = _said(error)
+    which = {note for note, (_, _, called) in error.__dict__.get(_NOTED, {}).items() if called is not None}
+    return _without_places(said), *(_without_places(note) for note in notes if note not in which)
 
 
 def _others(same: list[BaseException]) -> str:
     """How many there are of one mistake but for the first, with the first few by name where they have one."""
-    first, *others = [[*error.__dict__.get(_OF_ONE, {}).values()] for error in same]
+    first, *others = [[called for _, _, called in error.__dict__.get(_NOTED, {}).values() if called is not None]
+                      for error in same]
     named = [*dict.fromkeys(called for names in others for called in names if called not in first)][:_SHOWN]
     left = len(others) - len(named)
     return (f"{len(others)} other{'s' if len(others) > 1 else ''}" + (f": {', '.join(named)}" if named else "")
@@ -314,7 +334,10 @@ def unraised(error: BaseException, kept: Raised) -> Raised:
     site, _ = _raised_on(error)
     kept.__traceback__ = kept.__cause__ = kept.__context__ = None
     if site:
-        kept.__notes__ = [_RAISED + lines(site), *getattr(kept, "__notes__", ())]
+        notes = getattr(kept, "__notes__", [])
+        kept.__notes__ = []
+        noted(kept, _RAISED, site)
+        kept.__notes__ += notes
     return kept
 
 
@@ -355,6 +378,7 @@ def names_a_line(error: BaseException) -> bool:
 
 def _itself(error: BaseException) -> list[str]:
     """What an error says, as Python shows it, without the name that Python guesses where the error names the right one."""
+    _renew(error)
     said = traceback.format_exception_only(error)
     return [_GUESSED.sub("", line) for line in said] if _MENDED in str(error) else said
 
