@@ -10,6 +10,8 @@ The pieces, each a module that stands on its own:
     Pages described as trees of elements and styled with CSS.
 ``sigil.elements``
     Sigil's own components: elements laid out in boxes and painted by the drawing verbs.
+``sigil.events``
+    What the handler of a thing is given: a press or a move of the pointer, a turn of the wheel, a key.
 ``sigil.world``
     Lit scenes in three dimensions whose surfaces wear what other makers made.
 ``sigil.video``
