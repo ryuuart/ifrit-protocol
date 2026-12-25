@@ -205,6 +205,10 @@ def error_boundary(component: Callable[[], object], fallback: _Fallback) -> Comp
     it failed, as by ``on_mount(try_again)`` in the fallback, it is tried in
     the next, and the fallback stands until then.
 
+    The fallback stays until that is called, also where the value that
+    failed is right again. To have the part tried whenever a value is
+    another write ``effect(value, try_again, defer=True)`` in the fallback.
+
     What is raised in the fallback goes to the next boundary out, and with none
     is told as it is anywhere else. A row of ``each`` or ``when`` that fails as
     it is made is left out by itself and does not come here: for each of

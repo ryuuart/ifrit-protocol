@@ -993,6 +993,10 @@ def meters() -> Element:
   begin anew; what is to last is made outside. Where it fails again its fallback is
   made anew too. `try_again` is called by a handler, a function of a frame or an effect; in the body of
   the fallback it is refused, and once that fallback is gone it does nothing.
+- **The fallback stays until `try_again` is called,** also where the value that failed is right again. React and
+  Solid 1 have it so; in Solid 2 the part comes back by itself, as here a row does that was left out
+  for a value it shows. To have a part tried whenever something is another, give that to an effect in the
+  fallback, `effect(address, try_again, defer=True)`: `defer=True`, since what it is now is what failed.
 - **A part is tried once in a frame at the most.** One that is asked for in the very frame in which it
   failed is tried in the next, and the fallback stands in the picture between. So a
   fallback that waits for something may ask in every frame, `use_frame(lambda frame: try_again())`, or

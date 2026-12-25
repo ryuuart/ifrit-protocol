@@ -420,6 +420,30 @@ def test_a_fallback_that_tries_again_at_once_has_the_part_run_once_a_frame_and_s
         assert len(log) == 6 + (fails != "later") and page.find("1.0") and page.find_all("waiting") == []
 
 
+def test_a_fallback_stays_where_the_value_is_right_again_and_an_effect_of_it_tries_again_whenever_that_is_another():
+    level, log = signal(0), []
+
+    def part():
+        log.append("runs")
+        return in_content(level)
+
+    def follows(error, try_again):
+        effect(level, try_again, defer=True)
+        return text("follows")
+
+    with mount(lambda: column(error_boundary(lambda: in_content(level), lambda: text("stays")), error_boundary(part, follows)),
+               **SMALL) as page:
+        level.set(1)
+        page.advance(3)
+        assert page.find("stays") and page.find("follows") and log == ["runs"]
+        level.set(0.5)
+        page.advance()
+        # In the very picture in which the value is another.
+        assert page.find("stays") and page.find_all("follows") == [] and page.find("2.0") and log == ["runs"] * 2
+        page.advance(3)
+        assert page.find("stays") and len(log) == 2
+
+
 def test_a_click_on_a_fallback_has_the_part_back_in_the_picture_after_the_one_it_failed_in():
     made = Page(in_content)
     with mount(lambda: made.page(), **SMALL) as page:
