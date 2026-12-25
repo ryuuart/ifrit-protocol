@@ -121,9 +121,8 @@ class _Scene(Kind):
         stage, room = self._shows(placed)
         if room.width <= 0 or room.height <= 0:
             return
-        own = placed.own
         shown = Painter.current(placed._tree._time).content(stage)
-        if own.get("border_radius") or "border_shape" in own:
+        if painting.cuts_content(placed):
             with graphics.layer(clip=painting.content_outline(placed)):
                 graphics.image(shown, *room)
         else:

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from sigil._checked import Vector
 from sigil._checked import numbers as checked
 from sigil.elements import measuring
+from sigil.elements import paint as painting
 from sigil.signals import owner as owners
 from .thing import Vector3
 from .thing import point as a_point
@@ -112,16 +113,18 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
     The nearest comes first, and a body comes once, where it is met first;
     many of one body come once for each of their places that is met. At a
     point of the page what the camera shows nothing of is passed over, and a
-    scene that is not seen there has none.
+    scene that is not seen there, or is cut off there, has none.
     """
     if isinstance(x, numbers.Real) and isinstance(y, numbers.Real):
         checked(x=x, y=y)
         placed: Placed | None = scene._standing()
-        if placed is None or measuring.flattened(placed) is not None or not measuring.displayed(placed):
+        if (placed is None or measuring.flattened(placed) is not None or not measuring.displayed(placed)
+                or measuring.reached(placed, x, y) is None):
             return []
         stage, room = placed.element.kind._shows(placed)
         across, down = _within(scene, "raycast", x, y, measuring.standing(placed), room)
-        if not (0.0 <= across < room.width and 0.0 <= down < room.height):
+        if not (0.0 <= across < room.width and 0.0 <= down < room.height) or (
+                painting.cuts_content(placed) and not painting.content_outline(placed).contains(room.x + across, room.y + down)):
             return []
         found = stage.seen().raycast_from(across, down, room.width, room.height)
     elif isinstance(x, numbers.Real) or isinstance(y, numbers.Real):

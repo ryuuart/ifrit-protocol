@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import sigil
-from sigil import Graphics, Session, sketch, use_frame
+from sigil import Graphics, Session, shapes, sketch, use_frame
 from sigil.elements import box
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
@@ -468,6 +468,36 @@ def test_at_a_point_of_the_page_only_what_the_scene_shows_there_is_met():
 
     standing(page)
     assert asked
+
+
+@pytest.mark.parametrize("cut, shape", [
+    ({"overflow": "hidden"}, {}),
+    ({"overflow": "hidden", "border_radius": 14, "border_width": 3, "rotate": 0.4}, {"rotate": 0.3}),
+    ({"overflow_x": "clip"}, {}),
+    ({}, {"border_radius": 30, "border_width": 4, "padding": 3}),
+    ({"scale": 0.7}, {"border_shape": shapes.star(5)}),
+])
+def test_a_body_is_met_at_a_point_of_the_page_only_where_nothing_cuts_the_scene_off(cut, shape, needs_device):
+    made = []
+
+    def page():
+        wall = plane(50, 50, material=material("red", unlit=True))
+        stage = scene(wall, camera((0, 0, 5)), position="absolute", left=-8, top=12, width=60, height=60, **shape)
+        made[:] = [stage]
+        return box(box(stage, position="absolute", left=10, top=6, width=40, height=40, **cut))
+
+    with mount(page, size=(SIZE, SIZE)) as held_page:
+        shown, seen = held_page.image(), 0
+        for y in range(SIZE):
+            for x in range(SIZE):
+                part = shown.pixel(x, y)[3]
+                # An edge is in part of the pixels it runs through.
+                if part in (0, 255):
+                    met = bool(made[0].raycast(x + 0.5, y + 0.5))
+                    assert met is (part == 255), (x, y)
+                    seen += met
+        assert 200 < seen < SIZE * SIZE / 2
+        assert made[0].raycast(-1, 20) == []
 
 
 @pytest.mark.parametrize("point, named", [((math.nan, 5), "x"), ((5, math.inf), "y"), ((True, 5), "x"), ((5, 1e300), "y")])

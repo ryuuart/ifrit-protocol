@@ -4380,8 +4380,10 @@ def pointed():
   of 0 leaves no more than a line or a point of, and at a point of the page what is
   nearer than the camera's `near`. A body that a scale of 0 flattens one way, as
   `card.scale = (3, 2, 0)` does, is still drawn, and is met as any other. A
-  scene that is not on the page, not displayed or flattened there, and a point beside
-  the scene, answer an empty list. What of the page lies over the scene is not asked:
+  scene that is not on the page, not displayed or flattened there answers an empty
+  list, and so does a point that is beside the scene, off the page, or where a rounded
+  corner of the scene or the `overflow` of a box round it cuts it off. An `opacity` of 0
+  or a mask hides a scene and is not asked. Nor is what of the page lies over it:
   `page.elements_from_point(x, y)` says whether the scene is in front there.
 
 They answer in units of the page, as `frame.pointer` does and as `left` and `top` of

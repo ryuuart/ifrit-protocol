@@ -22,7 +22,7 @@ from . import paint as painting
 from . import transform as transforming
 from .placed import Placed
 
-__all__ = ["contains", "displayed", "flattened", "from_point", "shape", "standing", "touch"]
+__all__ = ["contains", "displayed", "flattened", "from_point", "reached", "shape", "standing", "touch"]
 
 
 def standing(placed: Placed) -> Transform:
@@ -71,17 +71,29 @@ def from_point(placed: Placed, x: float, y: float) -> list[Any]:
     mounted of no thing, a text given as a bare string, counts as the
     element it is in. Off the page there is nothing.
     """
-    if not (0.0 <= x < placed._tree.width and 0.0 <= y < placed._tree.height):
+    point = reached(placed, x, y)
+    if point is None or any(each._leaving or not painting.shown(each) for each in _around(placed)[:-1]):
         return []
-    point: tuple[float, float] | None = (x, y)
-    around = _around(placed)
-    for each in around[:-1]:
-        point = _point_in(each, *point)
-        if point is None or not _holds(each, *point):
-            return []
     found: list[Any] = []
     _find(placed, *point, found)
     return found
+
+
+def reached(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
+    """A point of the page counted in the box an element is in, or ``None`` where nothing the element shows is seen there.
+
+    That is so off the page, where what is round the element cuts it off,
+    and where a transform round it leaves no plane of it. The element
+    itself is not asked.
+    """
+    if not (0.0 <= x < placed._tree.width and 0.0 <= y < placed._tree.height):
+        return None
+    point: tuple[float, float] | None = (x, y)
+    for each in _around(placed)[:-1]:
+        point = _taken_back(_within(each), *point)
+        if point is None or not _holds(each, *point):
+            return None
+    return point
 
 
 def _find(placed: Placed, x: float, y: float, found: list[Any]) -> bool:
