@@ -17,7 +17,7 @@ from sigil.session import Session
 from sigil.signals import computed, each, signal, when
 from sigil.sketch import as_sketch, declared
 from sigil.testing import mount
-from sigil.world import camera, cuboid, directional_light, group, scene, sphere
+from sigil.world import camera, cuboid, directional_light, group, instances, scene, sphere
 
 LEAVING = dict(transition="opacity 1s linear", ending_style={"opacity": 0})
 
@@ -341,6 +341,22 @@ def test_the_things_of_a_scene_are_found_by_the_function_that_makes_them_and_by_
         names.set(["b"])
         shown.advance()
         assert [each.key for each in shown.children(held)] == ["b", None] and shown.children(cube) == []
+
+
+@pytest.mark.parametrize("key", [1, 0, "1", (2, "a"), 1.5])
+def test_a_key_finds_whatever_was_given_it_a_body_as_well_as_an_element(key, needs_device):
+    def page():
+        return column(text("a", key=key), text("b", key="other"),
+                      scene(cuboid(1, 1, 1, key=key), sphere(1, key="other"), group(key=key), instances(sphere(1), [(0, 0, 0)], key=key)))
+
+    with mount(page) as shown:
+        assert [thing.key for thing in shown.find_all(key=key)] == [key] * 4
+        assert [shown.find(selector=kind, key=key).key for kind in ("text", "cuboid", "group", "instances")] == [key] * 4
+        assert shown.outline().count(f"key={key!r}") == 4 and not shown.find_all(key="another")
+        assert shown.find(selector="cuboid").describe().startswith(f"object {key}: ")
+    with pytest.raises(TypeError, match=r"'key' takes a value a dict can hold as a key, .* not \[1\]"), \
+            mount(lambda: scene(cuboid(1, 1, 1, key=[1]))):
+        pass
 
 
 def test_none_and_several_are_refused_with_what_stands(needs_device):

@@ -3767,7 +3767,8 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   into the renderer once, so a large one made once and shown every frame
   costs nothing for its size
 - placement, on every shape: `position`, `rotation` (three turns about x,
-  y, z or a quaternion from `sigil.world.quaternion`), `scale`, `key`;
+  y, z or a quaternion from `sigil.world.quaternion`), `scale`, `key`, which is
+  any value a dict can hold as a key;
   `replace` answers a copy of an object with any of the four stated anew;
   `sigil.world.group` moves several objects as one body
 - one body many times: `sigil.world.instances(body, position, rotation=,
@@ -5775,7 +5776,8 @@ assigns to it and asks where it is as the component does: its `shape`, `place`,
 - **By a selector**, as a rule of a stylesheet has it, where the words change or
   there are none: `page.find(selector=".reading")`. The things of a scene go by
   the function that makes them, `page.find(selector="cuboid")`.
-- **By its key**, `page.find(key="ball")`, a body's too. Given together, all hold.
+- **By its key**, `page.find(key="ball")`, a body's too, as it was given: what has
+  `key=1` is found by `1` and not by `"1"`. Given together, all hold.
 
 `find` raises for none, and for more than one, and shows what stands with those
 it found marked. `find_all` answers every one, in the order they stand, or an
