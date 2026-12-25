@@ -100,37 +100,17 @@ def said(pen, words, x, y, color=GREY, align="left", weight=400, size=11):
 
 def way(time, given_at):
     """Every colour the card has on its way, under the share of the way it has then come, what is to come as a tint."""
-    def draw(pen):
-        left, top, foot = 34, 6.5, pen.height - 20.5
-        scale = (pen.width - left) / SHOWN
-
-        def height(share):
-            return foot - share * (foot - top)
-
-        for share in (0, 0.5, 1):
-            pen.stroke(HAIR)
-            pen.line(left, height(share), pen.width, height(share))
-            said(pen, f"{share:.0%}", 0, height(share) + 4)
+    def colors(pen, field):
         pen.no_stroke()
-        for unit in range(int(pen.width - left)):
-            color, top_of = color_after(unit / scale - given_at), height(share_after(unit / scale - given_at))
-            pen.fill(color if unit / scale <= time else mix(color, PAPER, 0.78, "srgb"))
-            pen.rect(left + unit, top_of, 1, foot - top_of)
-        for second in (0, given_at, given_at + FADE):
-            pen.stroke(INK)
-            pen.line(left + second * scale, foot, left + second * scale, foot + 5)
-            said(pen, f"{second:.2f} s" if second else "0", left + second * scale, foot + 17, align="center")
-        pen.stroke(INK)
-        pen.line(left, foot, pen.width, foot)
-        if time > SHOWN:
-            return
-        now = left + time * scale
-        pen.line(now, top, now, foot)
-        pen.fill(PAPER)
-        pen.stroke_width(2)
-        pen.circle(now, height(share_after(time - given_at)), 5)
+        for left in range(int(field.left), int(field.right)):
+            second = field.x.invert(left)
+            color, top = color_after(second - given_at), field.y(share_after(second - given_at))
+            pen.fill(color if second <= time else mix(color, PAPER, 0.78, "srgb"))
+            pen.rect(left, top, 1, field.bottom - top)
 
-    return canvas(draw, height=262)
+    return kit.chart(lambda second: share_after(second - given_at), colors, at=time, x=(0, SHOWN), y=(0, 1),
+                     x_ticks={0: "0", given_at: f"{given_at:.2f} s", given_at + FADE: f"{given_at + FADE:.2f} s"},
+                     y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=262, variables={"chart-marked": INK})
 
 
 def source_of(placed, name):
