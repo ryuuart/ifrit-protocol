@@ -69,7 +69,7 @@ from numbers import Number
 from reprlib import Repr
 from types import BuiltinMethodType, FunctionType, MemberDescriptorType, MethodType
 from typing import (
-    TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, overload)
+    TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, cast, overload)
 from weakref import ref
 
 from . import owner as owners
@@ -1007,7 +1007,7 @@ def access(value: Value | Readable[Value]) -> Value:
     read once, and warned of. A plain function is answered as it is and
     not called.
     """
-    return value() if isinstance(value, Readable) else value
+    return cast(Value, value() if isinstance(value, Readable) else value)
 
 
 @overload

@@ -98,7 +98,7 @@ def _way(file: str, place: tuple[int | None, int | None, int | None, int | None]
         way.insert(0, within)
 
 
-def _holds(node: ast.AST, place: tuple[Any, ...]) -> bool:
+def _holds(node: Any, place: tuple[Any, ...]) -> bool:
     """Whether a node, or what stands for no place of its own, has a place within it."""
     if not hasattr(node, "lineno"):
         return any(_holds(child, place) for child in ast.iter_child_nodes(node))
