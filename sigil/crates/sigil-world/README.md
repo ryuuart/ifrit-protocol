@@ -493,7 +493,10 @@ renders, so of several worlds on a device the one at fault is refused.
   leans as if it faced less far up or down than it does.
 - A panorama is laid on the six faces of a cube by a pass of this crate, and
   Bevy filters the cube on the device into what a surface mirrors at each
-  roughness. What a matte surface scatters is worked out by a second pass of
+  roughness. It moves the directions a texel looks in by a chance, and its
+  feature `bluenoise_texture`, which takes that from a drawing of noise it
+  carries, is off: that lays the specks of a small bright spot elsewhere and
+  makes them no fewer and no fainter. What a matte surface scatters is worked out by a second pass of
   this crate, from everything on a small level of the cube, each texel weighed
   by how far the surface is turned to it. Bevy filters every frame whatever it
   is given, so it is given the cube in an entity that is gone once the cube
@@ -724,6 +727,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   place was meant to light as the place does. A test should assert that a
   panorama with one spot a thousand times as bright as the rest lights a
   matte ball from that side.
+- A small bright spot in a panorama is mirrored by a rough surface as a strew of
+  specks, since Bevy looks in no more than some hundreds of directions for each
+  texel of what it filters. It was meant to be one soft shine. A test should assert that a metal ball with a
+  `roughness` of 0.5 under a dark panorama with a sun a few degrees across has no
+  pixel much brighter than the mean of those round it.
 - A side of the cube a panorama is made into has 1024 texels at most, so one
   over 4096 wide loses detail, shown or mirrored. A test should assert that
   lines a texel wide in a panorama of 8192 are told apart where it is shown.
