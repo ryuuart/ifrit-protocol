@@ -604,6 +604,14 @@ same things in a new box, or turns the old one back where that is still leaving.
 Solid children are made as they are read, so anew at each opening, but where
 `children(...)` keeps them, which is what this is like.
 
+A list or a condition among them belongs to the caller's body too, so while the wrapper
+is shut, and before it first opens, its rows come and go and their functions under
+`@use_frame` are called: as it opens the list is up to date, and what runs in its rows
+has gone on. For rows that are only there while it is open write the `each` inside the
+component of the `when`, `when(is_open, lambda: box(each(names, star)))`, which makes them
+anew each time it opens. In Solid it is so of a list that is written between the tags too,
+since nothing there is made before the condition holds.
+
 Two that are open at one time cannot hold the same thing: the later one is left out,
 and is named as a row whose component raises is, below. It is made in the frame in which
 the other shuts, so a card may be in the list of one column before it is out of that of

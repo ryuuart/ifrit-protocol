@@ -898,6 +898,28 @@ def test_what_is_in_a_wrapper_goes_on_and_a_list_among_it_is_up_to_date_as_it_op
         assert [what for what in told if what[0] in ("made", "ended")] == [("made", "a"), ("made", "b")]
 
 
+def test_a_list_given_to_a_shut_wrapper_has_rows_that_run_and_one_made_inside_the_condition_has_none_until_it_opens():
+    is_open, names, given, inside = signal(False), signal(["a"]), [], []
+
+    def page():
+        return row(fold(is_open, each(names, noting(given))), when(is_open, lambda: box(each(names, noting(inside)))))
+
+    with mount(page, **SMALL) as mounted:
+        names.set(["b"])
+        mounted.advance(2)
+        assert given == [("made", "a"), ("a", 0.0, 0.0), ("made", "b"), ("b", 0.1, 0.0), ("ended", "a"),
+                         ("b", 0.2, 0.1)] and not inside
+        for _ in range(2):
+            inside.clear()
+            is_open.set(True)
+            mounted.advance()
+            assert inside[0] == ("made", "b") and len(mounted.find_all(key="b")) == 2
+            is_open.set(False)
+            mounted.advance()
+            assert inside[-1] == ("ended", "b") and not mounted.find_all(key="b")
+        assert [what for what in given if "made" in what] == [("made", "a"), ("made", "b")]
+
+
 def test_the_two_sides_of_a_condition_may_hold_the_same_things_in_turn():
     is_wide = signal(True)
 
