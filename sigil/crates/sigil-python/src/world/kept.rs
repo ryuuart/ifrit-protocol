@@ -164,6 +164,18 @@ impl KeptScene {
         let writes = writes.collect::<PyResult<Vec<_>>>()?;
         held(&self.inner).set(writes).map(numbers).map_err(refused)
     }
+
+    /// A point of a body's or a group's own space, in the scene's, as it
+    /// follows from all that was placed until now: nothing is rendered.
+    fn to_global(&self, node: u64, point: [f32; 3]) -> PyResult<[f32; 3]> {
+        held(&self.inner).to_global(node.into(), point).map_err(refused)
+    }
+
+    /// The way back from `to_global`. It is refused of a thing that is
+    /// flattened by a scale of 0.
+    fn to_local(&self, node: u64, point: [f32; 3]) -> PyResult<[f32; 3]> {
+        held(&self.inner).to_local(node.into(), point).map_err(refused)
+    }
 }
 
 fn numbers<Name: Into<u64>>(names: Vec<Name>) -> Vec<u64> {

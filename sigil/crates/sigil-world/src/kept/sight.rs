@@ -62,7 +62,8 @@ impl KeptScene {
         })
     }
 
-    /// The space of what holds a thing, in the scene's own.
+    /// The space of what holds a thing, or the thing's own where it is given
+    /// itself, in the scene's.
     ///
     /// The renderer works out where a body is by the same steps, but only once
     /// a frame is under way, and hands on the scale and the lean of a group. A

@@ -22,6 +22,7 @@ from sigil.signals import Computed, Readable, computed
 from sigil.signals import owner as owners
 from .materials import Material, MaterialThing, _is_drawing
 from .thing import Amount, Numbers, SceneThing, Triple, Vector3, gathered, is_following
+from .thing import point as a_point
 from .values import Quaternion, _after, _numbers, _rotation, _turned, _turns, quaternion
 
 if TYPE_CHECKING:
@@ -163,6 +164,30 @@ class _Placing(SceneThing):
             raise TypeError(f"'quaternion' of {self!r} is four numbers, as quaternion(...) makes them, not {value!r}")
         self._assign("rotation", value)
 
+    def to_global(self, point: Sequence[float] | Vector3 = (0.0, 0.0, 0.0)) -> Vector:
+        """Where a point of its own space is in the scene, through every group it is in: where it is itself, with none given.
+
+        It is true of all that was written before that line, and is asked in
+        a function under ``@use_frame``, since a thing stands in a scene only
+        once the body has returned. three.js calls it ``localToWorld``, and of
+        the thing itself ``getWorldPosition``.
+        """
+        kept, number = self._standing("to_global")
+        return tuple(kept.to_global(number, a_point(point)))
+
+    def to_local(self, point: Sequence[float] | Vector3) -> Vector:
+        """Where a point of the scene is in its own space, the way back from :meth:`to_global`.
+
+        One that a scale of 0 flattens has no one point there, and refuses.
+        three.js calls it ``worldToLocal``.
+        """
+        kept, number = self._standing("to_local")
+        try:
+            return tuple(kept.to_local(number, a_point(point)))
+        except ValueError:
+            raise ValueError(f"'to_local' is asked of {self!r}, which a scale of 0 flattens, its own or that of a group it is "
+                             "in, so no one point of it is there: ask while its scale is another") from None
+
     def replace(self, **given: Any) -> Any:
         raise TypeError(f"replace() makes another of what is a value, and {self!r} is a thing, which changes: assign to "
                         "it, as in ball.position.x = 2, or call its component again for another")
@@ -195,6 +220,12 @@ class Body(_Placing, Object):
     def __init__(self, called: str, **given: Any) -> None:
         super().__init__(**given)
         self._called = called
+
+    def _standing(self, name: str) -> tuple[_native.KeptScene, int]:
+        if self._drawn_at_many:
+            raise ValueError(f"'{name}' is asked of {self!r}, which was given to instances() and is seen nowhere itself: ask "
+                             f"what that answered, as in many.{name}")
+        return super()._standing(name)
 
     def _may_change(self, name: str) -> None:
         super()._may_change(name)

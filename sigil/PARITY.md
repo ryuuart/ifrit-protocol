@@ -184,6 +184,7 @@ well, 181; and with washes that bleed and lines bent by a field as well,
 | Kerning measured from the outlines of a pair | `opticalKerning` | 1 | `font_kerning="optical"` |
 | Room kept before or after every line, for what is drawn there | `ReservedBand` | 1 | `line_margin`, and `inline_boxes` for a box that stands in a line, in a layout of `sigil.text` |
 | A filter on what lies beneath an element | `backdropFilter` | 2 | `backdrop_filter` in CSS's filter functions, on what the tree painted beneath the element inside its outline |
+| Where a point of a scene is seen, and where a thing in groups is in it | `Camera::project` | 1 | in a sketch that is a function `body.to_global()` and `to_local(point)`, of a body and of a group, true of all that was written before |
 
 ## What the ports found
 

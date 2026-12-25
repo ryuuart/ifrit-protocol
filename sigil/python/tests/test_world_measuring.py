@@ -1,0 +1,310 @@
+"""Where the things of a scene are: asked of them when it is needed, true of all that was written before, with no picture."""
+
+import random
+
+import pytest
+
+from sigil import Session, sketch, use_frame
+from sigil.elements import box
+from sigil.signals import computed, each, signal, when
+from sigil.world import camera, cuboid, group, instances, material, plane, quaternion, scene, sphere, torus
+from sigil.world.values import _turned
+
+SIZE = 64
+
+
+def standing(body, size=(SIZE, SIZE)):
+    """A session of a sketch whose function is ``body``, whose first frame has come."""
+    session = Session(sketch(size=size, fps=10)(body))
+    session.frame()
+    return session
+
+
+def held(*things, **settings):
+    """The things of a scene that stands, with nothing drawn of it."""
+    standing(lambda: scene(*[thing() for thing in things], **settings))
+
+
+def near(point, by=1e-4):
+    return pytest.approx(point, abs=by)
+
+
+def by_hand(point, *places):
+    """A point through places from the innermost out, each a position, a rotation and a scale."""
+    for position, rotation, scale in places:
+        scaled = tuple(part * larger for part, larger in zip(point, scale))
+        point = tuple(part + moved for part, moved in zip(_turned(scaled, quaternion(*rotation)), position))
+    return point
+
+
+# -- where a thing is --------------------------------------------------------------
+
+
+def test_a_body_three_groups_deep_is_where_the_product_of_their_places_takes_it_straight_after_an_assignment():
+    seen = []
+
+    def page():
+        ball = sphere(0.2)
+        inner = group(ball)
+        middle = group(inner)
+        outer = group(middle)
+
+        @use_frame
+        def move(frame):
+            places = []
+            for index, thing in enumerate((ball, inner, middle, outer)):
+                thing.position = (1.0 + index, 0.5, -index)
+                thing.rotation.y = 0.4 + index + frame.time
+                thing.rotation.x = 0.3 * index
+                thing.scale = (1.0, 1.2, 0.8 + 0.1 * index)
+                places.append((tuple(thing.position), tuple(thing.rotation), tuple(thing.scale)))
+            seen.append((ball.to_global(), by_hand((0, 0, 0), *places)))
+            seen.append((ball.to_global((0.1, -0.2, 0.3)), by_hand((0.1, -0.2, 0.3), *places)))
+            seen.append((outer.to_global((1, 0, 0)), by_hand((1, 0, 0), places[-1])))
+            outer.position.x += 10
+            x, y, z = seen[-3][0]
+            seen.append((ball.to_global(), (x + 10, y, z)))
+
+        return scene(outer)
+
+    standing(page)
+    assert len(seen) == 4
+    for got, want in seen:
+        assert got == near(want, 1e-5)
+
+
+def test_a_point_taken_to_a_things_own_space_and_back_is_that_point():
+    seen = []
+
+    def page():
+        ball = sphere(0.2, position=(1, 2, 3), rotation=(0.1, 0.2, 0.3), scale=(1, 2, 0.5))
+        arm = group(ball, position=(0, 1, 0), rotation=(0, 0, 1.0))
+
+        @use_frame
+        def ask(frame):
+            seen.append(ball.to_global(ball.to_local((4, 5, 6))))
+            seen.append(arm.to_local(arm.position))
+
+        return scene(arm)
+
+    standing(page)
+    assert seen == [near((4, 5, 6)), near((0, 0, 0))]
+
+
+def test_what_a_thing_follows_is_where_it_is_as_the_signal_is_now():
+    seen = []
+
+    def page():
+        across = signal(1.0)
+        ball = sphere(0.2, position=(across, computed(lambda: across() * 2), 0))
+
+        @use_frame
+        def ask(frame):
+            across.set(5.0)
+            seen.append(ball.to_global())
+            # A place some of whose parts follow is a point as well, by what they are now.
+            seen.append(ball.to_global(ball.position))
+
+        return scene(ball)
+
+    standing(page)
+    assert seen == [near((5, 10, 0)), near((10, 20, 0))]
+
+
+def test_a_question_makes_no_picture_and_the_next_one_shows_what_was_asked_of(needs_device):
+    def page(asks):
+        ball = sphere(0.5, material=material("red", unlit=True))
+        kept = scene(ball, camera((0, 0, 5)), background="black")
+
+        @use_frame
+        def move(frame):
+            ball.position.x = frame.time * 3
+            ball.material.color = "red" if frame.time < 0.05 else "lime"
+            if asks:
+                assert ball.to_global() == near((frame.time * 3, 0, 0))
+
+        return kept
+
+    def pixels(asks):
+        session = Session(sketch(size=(SIZE, SIZE), fps=10)(lambda: page(asks)))
+        return [bytes(session.frame(time).render("device").rgba8()) for time in (0.0, 0.1, 0.2)]
+
+    asked, unasked = pixels(True), pixels(False)
+    assert asked == unasked and len(set(asked)) == 3
+
+
+def test_a_thing_that_stands_nowhere_is_refused_with_where_to_ask():
+    refused = {}
+
+    def page():
+        ball = sphere(0.2, key="ball")
+        one = sphere(0.1, key="one")
+        many = instances(one, [(0, 0, 0), (1, 0, 0)])
+        shown = signal(True)
+        held = group(sphere(0.1), key="held")
+        with pytest.raises(ValueError, match="stands in no scene: it does once the body has returned.*use_frame"):
+            ball.to_global()
+
+        @use_frame
+        def ask(frame):
+            with pytest.raises(ValueError, match=r"given to instances\(\).*many.to_global"):
+                one.to_global()
+            assert many.to_global((1, 0, 0)) == (1, 0, 0)
+            assert held.to_global() == (0, 0, 0)
+            shown.set(False)
+            with pytest.raises(ValueError, match="held.*stands in no scene any more"):
+                held.to_global()
+            shown.set(True)
+            assert held.to_global() == (0, 0, 0)
+            ball.scale = (1, 0, 1)
+            assert ball.to_global((5, 5, 0)) == (5, 0, 0)
+            with pytest.raises(ValueError, match="a scale of 0 flattens"):
+                ball.to_local((0, 0, 0))
+            with pytest.raises(TypeError, match="a point is three numbers"):
+                ball.to_global((1, 2))
+            refused["asked"] = True
+
+        return scene(ball, many, computed(lambda: held if shown() else None))
+
+    standing(page)
+    assert refused["asked"]
+
+
+def test_a_body_whose_component_has_ended_is_refused_in_words_that_say_so():
+    kept = {}
+
+    def page():
+        names = signal(["Vega", "Altair"])
+
+        def ball(name):
+            kept[name] = sphere(0.1, key=name, position=(len(name), 0, 0))
+            return kept[name]
+
+        @use_frame
+        def ask(frame):
+            if not frame.time:
+                return
+            # A list brings and takes its rows after the functions of a frame.
+            assert kept["Vega"].to_global() == (4, 0, 0)
+            names.set(["Altair"])
+            assert kept["Altair"].to_global() == (6, 0, 0)
+
+        return scene(each(names, ball))
+
+    session = standing(page)
+    session.frame(0.1)
+    assert kept["Altair"].to_global() == (6, 0, 0)
+    with pytest.raises(ValueError, match="Vega.*stands in no scene any more: its component has ended"):
+        kept["Vega"].to_global()
+
+
+def test_a_word_that_is_refused_is_said_of_the_picture_and_the_thing_is_asked_as_it_was():
+    seen = []
+
+    def page():
+        ball = sphere(0.2, position=(1, 0, 0))
+
+        @use_frame
+        def ask(frame):
+            if frame.time:
+                ball.position.x = 2
+                ball.quaternion = (0, 0, 0, 0)
+                seen.append(ball.to_global())
+                seen.append(ball.to_global())
+
+        return scene(ball)
+
+    session = standing(page)
+    with pytest.raises(ValueError, match="quaternion of four finite numbers"):
+        session.frame(0.1).render("device")
+    assert seen == [(1, 0, 0), (1, 0, 0)]
+
+
+# -- after anything happened -------------------------------------------------------
+
+NAMES = ("ball", "box", "sheet", "ring", "dots")
+
+
+def pieces():
+    """A body of each name, as a component would make them."""
+    return {"ball": sphere(0.5, key="ball"), "box": cuboid(0.6, 0.8, 1.0, key="box"), "sheet": plane(1.2, 0.7, key="sheet"),
+            "ring": torus(0.6, 0.15, key="ring"),
+            "dots": instances(sphere(0.2), [(-0.5, 0, 0), (0.5, 0.2, 0.1)], key="dots")}
+
+
+def place(thing, state):
+    thing.position, thing.rotation, thing.scale = state
+
+
+def answers(stage, things):
+    """What every thing says of where it is, by its name, or that it stands nowhere."""
+    told = {}
+    for name, thing in things.items():
+        try:
+            told[name] = thing.to_global((0.1, 0.2, 0.3))
+        except ValueError as problem:
+            told[name] = "nowhere" if "stands in no scene" in str(problem) else str(problem)
+    return told
+
+
+def afresh(places, top, within):
+    """What a scene made at once of the same things in the same places answers."""
+    told = {}
+
+    def page():
+        things = pieces()
+        arm = group(*[things[name] for name in within], key="arm")
+        for name, state in places.items():
+            place(arm if name == "arm" else things[name], state)
+        stage = scene(*[things[name] for name in top], arm, camera((0, 0, 6)))
+
+        @use_frame
+        def ask(frame):
+            told.update(answers(stage, {**things, "arm": arm}))
+
+        return stage
+
+    standing(page)
+    return told
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_after_any_history_every_answer_is_that_of_a_scene_made_afresh(seed):
+    chance = random.Random(seed)
+    asked = []
+
+    def somewhere():
+        return (tuple(chance.uniform(-1.5, 1.5) for _ in range(3)), tuple(chance.uniform(-4, 4) for _ in range(3)),
+                tuple(chance.uniform(0.6, 1.4) for _ in range(3)))
+
+    def page():
+        things, top, within = pieces(), signal([]), signal([])
+        arm = group(computed(lambda: [things[name] for name in within()]), key="arm")
+        stage = scene(computed(lambda: [things[name] for name in top()]), arm, camera((0, 0, 6)))
+        places = {name: somewhere() for name in (*NAMES, "arm")}
+        for name, state in places.items():
+            place(arm if name == "arm" else things[name], state)
+
+        @use_frame
+        def happen(frame):
+            for _ in range(chance.randint(1, 5)):
+                if chance.random() < 0.5:
+                    name = chance.choice(list(places))
+                    places[name] = somewhere()
+                    place(arm if name == "arm" else things[name], places[name])
+                else:
+                    shown = chance.sample(NAMES, chance.randint(0, len(NAMES)))
+                    cut = chance.randint(0, len(shown))
+                    top.set(shown[:cut])
+                    within.set(shown[cut:])
+                if chance.random() < 0.7:
+                    asked.append((answers(stage, {**things, "arm": arm}), dict(places), top(), within()))
+
+        return stage
+
+    session = Session(sketch(size=(SIZE, SIZE), fps=10)(page))
+    for step in range(6):
+        session.frame(step / 10)
+    assert len(asked) > 5
+    for told, *state in asked:
+        assert told == afresh(*state)

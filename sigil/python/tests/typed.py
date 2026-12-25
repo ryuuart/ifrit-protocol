@@ -313,6 +313,9 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     ball.position += (1, 0, 0)
     ball.position[0] = 2
     ball.quaternion = (0, 0, angle, 1)
+    assert_type(ball.to_global(), tuple[float, float, float])
+    assert_type(ball.to_local(ball.position), tuple[float, float, float])
+    ball.to_global(3)  # pyright: ignore[reportArgumentType]
     ball.scale = angle
     ball.rotation.x += 0.1
     ball.rotation.y = angle
@@ -327,6 +330,7 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     many = group(ball, None, [cuboid(1, angle, 1)], each(names, lambda name: sphere(len(name))), position=(0, angle, 0))
     assert_type(many, Group)
     many.rotation.y += 1
+    assert_type(many.to_global((1, 0, 0)), tuple[float, float, float])
     assert_type(instances(sphere(1), computed(lambda: [(0, 0, 0)])), Body)
     lamp = directional_light((0, angle, -1), color=shade, intensity=angle)
     lamp.intensity = 3

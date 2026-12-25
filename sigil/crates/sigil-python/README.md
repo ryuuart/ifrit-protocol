@@ -88,6 +88,9 @@ readies a world with it, and `World.counts` tells what the world then did. The
 scene is shared with the world, not copied, so it is readied once a frame,
 after the writes.
 
+What is asked of a `KeptScene` is one call a question: `to_global` and `to_local`
+take a number and a point.
+
 A picture tells the compositor whether it has changed, so that one that
 has not is not rasterised again. A `Picture` counts every time it is
 reached to be changed; the device remembers the picture each name was

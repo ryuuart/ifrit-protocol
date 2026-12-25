@@ -25,6 +25,8 @@ from difflib import get_close_matches
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeAlias, TypeVar
 
+from sigil import _native
+from sigil._checked import Vector, _vector
 from sigil._length import number
 from sigil.color import Color
 from sigil.elements import Element, following
@@ -37,7 +39,7 @@ if TYPE_CHECKING:
     from sigil.elements._declared import Attribute
 
 __all__ = ["Amount", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
-           "is_following", "made", "words"]
+           "is_following", "made", "point", "words"]
 
 Made = TypeVar("Made")
 
@@ -157,6 +159,12 @@ class Shows(Protocol):
     def tell(self, word: str) -> None: ...
 
 
+class Stands(Shows, Protocol):
+    """The place of a thing in what holds it, which is asked where that is."""
+
+    def asked(self) -> tuple[_native.KeptScene, int]: ...
+
+
 class Awaits(Protocol):
     """What is to hold a thing once that has left its place, and is to be told then."""
 
@@ -211,7 +219,9 @@ class SceneThing:
     #: What shows it, each of which is told of what is written.
     _shown: tuple[Shows, ...]
     #: Which of those is its place in what holds it, if anything does. A scene may look through a camera it does not hold.
-    _place: Shows | None = None
+    _place: Stands | None = None
+    #: Whether it stood somewhere before.
+    _left: bool = False
     #: What was refused it because it has a place already, each of which is told once it has left that.
     _awaited: tuple[Awaits, ...] = ()
     #: Whether the body gave it to something to hold.
@@ -361,6 +371,26 @@ class SceneThing:
         """What it is at this moment as text, for reading and for comparing."""
         return self._described(self._words_now())
 
+    def _standing(self, name: str) -> tuple[_native.KeptScene, int]:
+        """The scene it stands in as the engine keeps it, with all that was written until now, and what it is there.
+
+        That is for ``name`` to be asked of it, which is refused where it stands nowhere.
+        """
+        if self._place is None and owners._place is owners.FRAME:
+            # A signal written in this function may be what brings it.
+            for shows in [*owners._owner.work.shows][:1]:
+                shows.catch_up()
+        while (place := self._place) is not None:
+            found = place.asked()
+            # What it is brought up to may have taken it away, or have put it elsewhere.
+            if self._place is place:
+                return found
+        if self._left:
+            raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene any more: its component has ended, or "
+                             "a condition or a list has let go of it. Ask while it is there, in the component that made it")
+        raise ValueError(f"'{name}' is asked of {self!r}, which stands in no scene: it does once the body has returned "
+                         "what holds it, and while no condition leaves it out, so ask in a function under @use_frame")
+
     def _held_by(self, holder: str) -> None:
         """Notes that a body gave it to what holds it, which one thing alone does."""
         if self._held:
@@ -390,6 +420,13 @@ class SceneThing:
     def __repr__(self) -> str:
         key = self._given.get("key")
         return f"{self._called}({'' if key is None else f'key={key!r}'})"
+
+
+def point(given: Sequence[float] | Vector3) -> Vector:
+    """A point of space as three numbers, each part of a thing's own that follows a signal at what that holds now."""
+    if given.__class__ is Vector3:
+        given = given._thing._as_three(given._name, given._thing._now(given._name))
+    return _vector(given, "a point")
 
 
 def words(value: type) -> dict[str, Any]:

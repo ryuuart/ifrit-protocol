@@ -4261,6 +4261,62 @@ else here in these:
 - A plain value assigned over a signal, which ends the following, where a binding
   there would write over the value at its next change.
 
+### Where the things of a scene are
+
+A body in a group in a group stands where all of them take it. That is asked of the
+body when it is needed, in a function under `@use_frame`:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, text
+from sigil.signals import computed, signal
+from sigil.world import cuboid, directional_light, group, scene, sphere
+
+@sketch(size=(640, 360), capture_at=1.0)
+def reaching():
+    ball = sphere(0.3, position=(1.4, 0, 0))
+    arm = group(cuboid(1.4, 0.1, 0.1, position=(0.7, 0, 0)), ball)
+    found = signal((0.0, 0.0, 0.0))
+
+    @use_frame
+    def turn(frame: Frame):
+        arm.rotation.z += frame.delta
+        found.set(ball.to_global())
+
+    return box(scene(arm, directional_light((-1, -1, -2), intensity=9000)),
+               text(computed(lambda: "{:.2f}, {:.2f}, {:.2f}".format(*found())), position="absolute", left=24, top=20),
+               background="#f5f5f2")
+```
+
+- **`thing.to_global(point)`** is where a point of the thing's own space is in the
+  scene, and with no point given where the thing itself is. A body and a group
+  answer it. Of many of one body it is by the space all their places are in.
+- **`thing.to_local(point)`** is the way back: a point of the scene as the thing has
+  it. So what is to come to a point in a turned group is put at
+  `holder.to_local(point)`.
+
+A light and a camera have no space of their own. Their points are in that of what
+holds them, so where a lamp in an arm is comes of `arm.to_global(lamp.position)`.
+
+**An answer is true of what was written before that line,** by assignment or to a
+signal, in the same function too, and no picture is waited for or made. The
+functions of a frame run in the order they were given, so what one asks holds what
+those before it moved. A row of an `each` or a `when` alone comes and goes after
+them all, as it does on the page. In a frame in which nothing is asked nothing is
+worked out. The renderer counts in numbers of about seven digits, and so do the
+answers: `0.1` comes back as `0.10000000149`.
+
+**A thing that stands in no scene refuses,** and says where to ask: every one in the
+body, since the scene holds it once that has returned, one that a condition leaves
+out, and one whose component has ended. So does the body that was given to
+`instances()`, for which what that answered is asked. A scene need not be seen for
+its things to answer. One that a scale of 0 flattens is somewhere, but refuses
+`to_local`, since no one point of it is there.
+
+CSS has no word for any of this. `to_global` and `to_local` are what the page's things
+have for the same, where the scene is the page: three.js's `localToWorld` and
+`worldToLocal`, and `getWorldPosition` where no point is given.
+
 ## Solids: `sigil.solids`
 
 A mesh made from a path or from numbers, or read from a file. Each function answers a

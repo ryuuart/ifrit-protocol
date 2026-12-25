@@ -13,6 +13,7 @@ use crate::{Placing, Texel};
 
 mod changes;
 mod materials;
+mod measuring;
 mod node;
 mod sight;
 

@@ -1300,6 +1300,16 @@ class KeptScene:
         which stop no other.
         """
 
+    def to_global(self, node: int, point: Sequence[float]) -> list[float]:
+        """A point of a body's or a group's own space, in the scene's, as it
+        follows from all that was placed until now: nothing is rendered.
+        """
+
+    def to_local(self, node: int, point: Sequence[float]) -> list[float]:
+        """The way back from `to_global`. It is refused of a thing that is
+        flattened by a scale of 0.
+        """
+
 @final
 class Triangles:
     """Triangles given point by point, read once: a scene that shows them in

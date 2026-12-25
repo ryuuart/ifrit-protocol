@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 from array import array
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from functools import partial
 from itertools import count
 from typing import Any
@@ -164,10 +165,22 @@ class _Standing(_Reading):
         worn = {} if self.material is None else {"material": self.material.present}
         return self.thing._described({**self.present, **worn})
 
+    def asked(self) -> tuple[_native.KeptScene, int]:
+        """The scene as the engine keeps it, brought up to all that was written until now, and what this is there.
+
+        Where that takes the thing away the answer is of nothing: its ``_place`` is another then, or ``None``.
+        """
+        stage = self.stage
+        stage.bring_up()
+        if self.number is None and self.thing._place is self:
+            raise ValueError(f"{self.thing!r} could not be put in the scene, which is said again of the next "
+                             "picture") from next(iter(stage._problems), None)
+        return stage._kept, self.number or 0
+
     def close(self) -> None:
         super().close()
         if self.thing._place is self:
-            self.thing._place = None
+            self.thing._place, self.thing._left = None, True
             for holder in self.thing._awaited:
                 holder.tell()
         if self.holds is not None:
@@ -486,6 +499,35 @@ class Stage:
         if not self._rests():
             self._read()
 
+    def bring_up(self) -> None:
+        """Has the engine hold all that was written until now of what is asked where it is, with no picture made.
+
+        A drawing that a material wears is painted for a picture alone, so
+        a material that is new is there without its drawings until the next
+        one. What is refused is said then too.
+        """
+        self._keep_up()
+        others = not self._settled
+        if not (others or self._changed or self._unstood):
+            return
+        self._put_on()
+        self._write_things()
+        if others:
+            self._look()
+        # Each of what is refused is so again in every reading, and is said once.
+        self._problems = [*{(type(problem), str(problem)): problem for problem in self._problems}.values()]
+        self._drawn = False
+
+    def _put_on(self) -> None:
+        """Adds the materials that are new, for what wears them to stand, and leaves them to be written."""
+        added = [worn for worn in self._repainted if worn.number is None]
+        if added:
+            wearing = Wearing(None)
+            numbers = self._one_by_one(self._kept.add_materials,
+                                       [(worn.material, wearing.material(_bare(worn.present))) for worn in added])
+            for worn, number in zip(added, numbers):
+                worn.number = number
+
     def _wants(self, time: float) -> bool:
         """Whether a picture now would be another than the last: something changed, or a drawing worn in it may have."""
         self._keep_up()
@@ -745,6 +787,11 @@ def _catch_up(stages: list[Stage]) -> None:
             holder.stage._take(holder, things)
     for stage in changed:
         stage._stand_aside()
+
+
+def _bare(material: Material) -> Material:
+    """A material without the drawings it wears."""
+    return replace(material, **{name: None for name, value in vars(material).items() if value.__class__ is Texture})
 
 
 def _places(instances: Any) -> _native.Instances | None:
