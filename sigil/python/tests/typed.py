@@ -290,6 +290,13 @@ def numbered(name: str, place: Readable[int], height: float = 20) -> Element:
     return text(name, translate_y=computed(lambda: height * place()))
 
 
+def coloured(name: str, place: Readable[int]) -> Element:
+    return text(name, color=["red", "green"][assert_type(place.peek(), int) % 2])
+
+
+each(names, coloured)
+
+
 def scaled(name: str, height: float = 20) -> Element:
     return text(name, height=height)
 

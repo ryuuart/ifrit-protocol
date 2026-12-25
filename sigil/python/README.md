@@ -126,6 +126,7 @@ where a thing is seen: *What is to follow a thing*, below.
 | the body | once, before the first frame, and once more at a save that edited what it ran |
 | the component given to `each` | once for each item, when that first appears in the list, and once more when the body it is in runs again; not where the list is put in another order |
 | the `fallback=` given to `each` | once each time the list comes to be empty, and at the start where it is |
+| what reads the place a row's component is given | as a computed, where another order of the list has moved that row |
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
@@ -262,8 +263,11 @@ every whole step the clock has passed since the body ran, with that for
    of the shortest length in use, so that at a step of a display's own pace each
    frame has one, though its frames come a little unevenly.
 3. The other functions under `@use_frame`, in the order they were written.
-4. Lists and conditions: rows are made and let go, and the functions under
-   `@use_frame` of the new ones are called, again until no more appear.
+4. Lists and conditions: rows whose item is gone rest, new ones are made, those that
+   moved are told their place, and the functions under `@use_frame` of the new ones
+   are called, again until no more appear. Rows that nothing shows any more end after
+   the picture. Solid 2 has the new made before the old end too, where Solid 1 ends
+   the old first.
 5. What else was assigned and written since the last picture is brought up:
    live values, the transitions that begin in this frame, the layout.
 6. What `use_bounds` answered is told where its thing is now, what follows that is

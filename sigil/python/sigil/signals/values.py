@@ -292,6 +292,10 @@ class Readable(Generic[Answer]):
         """The value, noted as read by the computed whose function is running."""
         raise NotImplementedError
 
+    def peek(self) -> Answer:
+        """The value, without the read being noted: one reading, which nothing follows."""
+        raise NotImplementedError
+
     if not TYPE_CHECKING:
         # A type checker that knew of it would take any name for an attribute.
         def __getattr__(self, name: str) -> NoReturn:
