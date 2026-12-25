@@ -1,277 +1,562 @@
-"""Two Swiss concert posters on one wall: a table of arcs that draws itself, and a collage of cut film.
+"""Two Swiss concert posters on one wall: a table of arcs that draws itself, and a collage of film.
 
-On the left is the "beethoven" of Josef Müller-Brockmann, set by measure.
-Its rings double in width from the inside out and every arc begins and ends
-on a multiple of 11.25 degrees. Each arc is drawn at an even pace, and each
-ring takes twice as long as the one inside it.
+Both sheets are 90.5 by 128 cm, in one black ink on white stock, and a unit
+on either of them is a millimetre of the printed thing. The left is flat
+mass and the right is made of dots.
+
+On the left is the "beethoven" of Josef Müller-Brockmann, 1955, set by
+measure. Seven rings round one centre double in width from the inside out, a
+quarter of the first apart, and the last of them leaves the sheet. Every arc
+begins and ends on a thirty-second of a circle. The type hangs on the axes
+of the circle: its columns part at the vertical through the centre and its
+first line stands under the horizontal.
 
 On the right is a concert that never was, in the manner Wolfgang Weingart
-had with the process camera twenty years later: films of type and of dot
-screens cut up, laid over one another and printed as they fell. The
-headline is one line of type in five strips which slide out of register over
-a red screen that slips behind them, and lettering creeps round the
-diaphragm of a loudspeaker, over whatever film lies there.
+had with the process camera twenty years later. A loudspeaker and a drum kit,
+lit from the left, are photographed through dot screens. The same speaker is
+in a coarse film and, a step lower, in one of half the pitch. Capitals are
+exposed out of focus beside small type cut flush to its strip. The hairlines
+are the circles of the left sheet, about the same centre, and break into
+beads where they were screened with the picture. The three evenings run down the edge as
+strips between black bars, and the figure at the foot is a bar of music: one
+whole, two halves, four quarters.
+
+The arcs are drawn at an even pace, each ring in twice the time of the one
+inside it, while the films are laid down one after another. Then one fine
+film goes on creeping over another, and a slow moiré goes through the tint.
 
 EDIT THESE FIRST
-  ARCS — every run of the left sheet: its ring, its two radii as shares of the sheet's width, its two angles.
+  UNIT, HOLE, GAP — the width of the first ring, and the empty circle and the white line in units of it.
+  ARCS — every run of the left sheet: its ring and its two angles.
   FIRST_RING — the seconds the innermost ring takes; every ring outward takes twice as long.
-  SLIPS — how far each strip of the headline slides.
-  SCREENS — each dot screen: how far a dot is from the next, how far the screen is turned, its tone at top and foot.
+  COARSE, FINE — how far a dot of each screen is from the next.
+  LEFT to RIGHT, HEAD, FOOT — the verticals of the right sheet, and the head and foot of what is printed on it.
+  EVENINGS — its programme: the day, the title, the players, the hour, the works.
 """
 
-from math import cos, radians, sin, tau
+from dataclasses import dataclass
+from math import atan, cos, hypot, pi, radians, sin, sqrt, tau
+from random import Random
 
-from sigil import Graphics, Path, motion, paths, shapes, sketch, use_time
-from sigil.compositor import shader
-from sigil.elements import Shadow, box, canvas, row, rule, text
-from sigil.fills import turbulence
+from sigil import Gradient, Graphics, Path, motion, shapes, sketch, use_time
+from sigil.compositor import shader, stack
+from sigil.elements import Shadow, box, canvas, linear_gradient, radial_gradient, rule, text
 from sigil.signals import computed
+from sigil.text import layout
+from sigil.world import camera, cuboid, cylinder, directional_light, group, lathe, material, plane, scene, sphere, torus
 
-HEIGHT, GAP = 760, 64                           # both sheets hang this tall, this far apart
-GROTESK = "Akzidenz-Grotesk, Helvetica Neue, Helvetica, Arial"
+SHEET = 905, 1280                               # millimetres
+SCALE = 1080 / SHEET[1]
+WALL = 1760, 1200
+HANGS = 84, WALL[0] - 84 - SHEET[0] * SCALE     # the left edge of each sheet
+TOP = 44
 
-# The left sheet, in shares of its width and its height.
-WIDTH = HEIGHT / 1.4144
-CENTER = 0.2693 * WIDTH, 0.7156 * HEIGHT
-CREAM, INK = "#f5f3ee", "#11100f"
+# The left sheet.
+STOCK, INK = "#eaeae4", "#11191c"
+CENTER = 0.2698 * SHEET[0], 0.7156 * SHEET[1]
+UNIT, HOLE, GAP = 0.0134 * SHEET[0], 26, 0.25
 FIRST_RING, BLANK = 0.12, 0.15                  # seconds, the second of them of bare paper before it begins
-ARCS = [                                        # ring, inner and outer radius, degrees counter-clockwise from the right
-    (0, 0.3480, 0.3607, -33.75, 22.50),
-    (0, 0.3480, 0.3607, -146.25, -135.00),
-    (1, 0.3640, 0.3913, -22.50, 45.00),
-    (1, 0.3640, 0.3913, -157.50, -90.00),
-    (2, 0.3940, 0.4473, 0.00, 78.75),
-    (2, 0.3940, 0.4473, -135.00, -45.00),
-    (3, 0.4500, 0.5560, -150.00, 90.00),
-    (4, 0.5600, 0.7770, -150.00, 45.00),
-    (5, 0.7820, 1.2070, -150.00, 101.25),
+ARCS = [                                        # ring, and two angles in degrees counter-clockwise from the right
+    (0, -33.75, 22.50),
+    (0, -146.25, -135.00),
+    (1, -22.50, 45.00),
+    (1, -157.50, -90.00),
+    (2, 0.00, 78.75),
+    (2, -135.00, -45.00),
+    (3, -150.00, 90.00),
+    (4, -150.00, 45.00),
+    (5, -150.00, 101.25),
+    (6, 45.00, 67.50),
 ]
-IMPRINT = [
-    ("tonhalle",
-     "grosser saal\ndienstag, den 22. februar 1955,\n20.15 uhr\n4. extrakonzert\nder tonhalle-gesellschaft"),
-    ("leitung", "carl schuricht"),
-    ("solist", "wolfgang schneiderhan"),
-    ("beethoven",
-     "ouverture zu «coriolan», op. 62\nviolinkonzert in d-dur, op. 61\nsiebente sinfonie in a-dur, op. 92"),
-    ("vorverkauf", "tonhalle-kasse, hug, jecklin,\nkuoni\nkarten zu fr. 3.50 bis 9.50"),
+TITLE = "beethoven"
+IMPRINT = [                                     # groups half a line apart, of lines that hang under one another
+    [("tonhalle", "grosser saal"), ("", "dienstag, den 22. februar 1955,"), ("", "20.15 uhr"),
+     ("", "4. extrakonzert"), ("", "der tonhalle-gesellschaft")],
+    [("leitung", "carl schuricht"), ("solist", "wolfgang schneiderhan")],
+    [("beethoven", "ouverture zu «coriolan», op. 62"), ("", "violinkonzert in d-dur, op. 61"),
+     ("", "siebente sinfonie in a-dur, op. 92")],
+    [("vorverkauf", "tonhalle-kasse, hug, jecklin,"), ("", "kuoni"), ("", "karten zu fr. 3.50 bis 9.50")],
+]
+LEADING = 0.0125 * SHEET[1]
+
+# The right sheet. Every film, step and line of type begins or ends on one of the verticals.
+PAPER, BLACK = "#eae7e3", "#1d1c1b"
+LEFT, LINES, THIRD, JOIN = 34, 117, 301, 418    # the margin, where lines begin, a step, where the two films meet
+STEP, COLUMN, ENDS, RIGHT = 543, 680, 751, 868  # a step, where the evenings begin, where lines end, the margin
+HEAD, FOOT = 24, 1242
+COARSE, FINE = 5.6, 2.8
+SPEAKER = 418, 690                              # its middle
+EVENINGS = [
+    ("Dienstag, 18. Oktober", "Puls", "Percussion-Ensemble", "19.30 Uhr",
+     ["Varèse: Ionisation", "Cage: First Construction", "Xenakis: Persephassa"]),
+    ("Mittwoch, 19. Oktober", "Raum", "Kammerorchester", "20.00 Uhr",
+     ["Webern: Symphonie op. 21", "Strawinsky: Dumbarton Oaks", "Ives: The Unanswered Question"]),
+    ("Donnerstag, 20. Oktober", "Zeit", "Elektronisches Studio", "18.00 Uhr",
+     ["Stockhausen: Studie II", "Ligeti: Artikulation", "Berio: Thema"]),
 ]
 
-# The right sheet, in units of its own, a thousand across.
-SHEET = 1000, 1400
-PAPER, BLACK, RED = "#eae6d8", "#17201f", "#d94b31"
-DISC = 344, 808
-SLIPS = 2, 9, 9, 9, 2
-SCREENS = {                                     # units, degrees, and two shares of the film that are ink
-    "sound": (5.5, 45, 0.03, 0.62),
-    "fine": (3.7, 15, 0.04, 0.58),
-    "red": (6.5, -15, 0.24, 0.62),
-}
-CUTS = {                                        # each cut film: left, top, width, height, and the outline stretched over them
-    "ground": (153, 170, 847, 1050, "M0 0H850L940 104V760H640L610 1000H60L0 910Z"),
-    "panel": (618, 567, 365, 610, "M0 0H260L390 640H0Z"),
-    "paper band": (-120, 903, 457, 465, "M0 0H110L440 420H330Z"),
-    "red band": (-41, 1053, 345, 347, "M0 0H70L450 410H370Z"),
-}
-PROGRAMME = [
-    ("01 / PULS", "18. OKTOBER\nPERCUSSION\nENSEMBLE\n19.30 UHR"),
-    ("02 / RAUM", "19. OKTOBER\nKAMMER-\nORCHESTER\n20.00 UHR"),
-    ("03 / ZEIT", "20. OKTOBER\nELEKTRONISCHES\nSTUDIO\n18.00 UHR"),
-]
-
-# A tone from one share of ink at the top to another at the foot, in dots that swell till they close into holes.
-SCREEN = """
+# Ink wherever the tone at a point is darker than the screen there: dots that swell, join at their corners into
+# chains, and close to pinholes. An edge in the picture cuts through a dot, as it does under a contact screen.
+FILM = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * frame.resolution / frame.pixel_ratio;
-    let turned = vec2<f32>(p.x * cos(params.angle) - p.y * sin(params.angle),
-                           p.x * sin(params.angle) + p.y * cos(params.angle)) * 6.2831853 / params.pitch;
-    let dots = 0.5 + 0.25 * (cos(turned.x) + cos(turned.y));
-    let ink = mix(params.top, params.foot, uv.y);
-    let soft = 1.6 / (params.pitch * frame.pixel_ratio);
-    return params.ink * smoothstep(-soft, soft, dots - 1.0 + ink);
+    let q = vec2<f32>(p.x - p.y, p.x + p.y) * 0.70710678 / params.pitch;
+    let source = sample(input0, uv);
+    let light = dot(source.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)) + 1.0 - source.a;
+    let ink = clamp((params.white - light) / (params.white - params.black), 0.0, 1.0);
+    let spot = 0.5 - 0.25 * (1.15 * cos(6.2831853 * q.x) + 0.85 * cos(6.2831853 * q.y));
+    let soft = 0.9 / (params.pitch * frame.pixel_ratio);
+    return params.ink * smoothstep(-soft, soft, spot - 1.0 + ink * (1.0 + 2.0 * soft) - soft);
 }
 """
 
 STYLESHEET = [
-    rule(":root", background="#3c3b39", font_family=GROTESK),
-    rule(".sheet", position="absolute", top=40, height=HEIGHT, overflow="hidden",
-         box_shadow=[Shadow(0, 1, 2, color="#0008"), Shadow(0, 10, 26, color="#0008")]),
+    rule(":root", color=BLACK, background=[
+        radial_gradient("#ffffff70", "#ffffff00", at=(420, 120)),
+        linear_gradient("to bottom right", "#dcdcd8", "#c6c6c2")]),
     rule(".place", position="absolute"),
-    rule(".label", position="absolute", top=HEIGHT + 58, gap=4, color="#c2beb6", font_size=12, letter_spacing=0.4),
-    rule(".maker", font_size=14, letter_spacing=0.6),
-    rule(".heavy", font_weight=700, letter_spacing="-0.045em"),
+    rule(".sheet", position="absolute", width=SHEET[0], height=SHEET[1], overflow="hidden"),
+    rule(".caption", position="absolute", font_family="Arial", font_size=10.5, letter_spacing=0.2, color="#4a4b49",
+         white_space="pre"),
 ]
 
 
+# ---- type, set by its ink -------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Face:
+    """A cutting of a grotesque: what it is set in, and how far the ink spreads from every letter, in ems."""
+
+    family: str
+    weight: int
+    spacing: float
+    gain: float
+
+
+BOOK = Face("Arial", 400, 0.018, 0.024)         # the ink brings its stems to those of the medium of 1955
+HEAVY = Face("Helvetica", 700, -0.012, 0.006)
+
+
+def lettering(words: str, face: Face, baseline: float, *, left: float | None = None, right: float | None = None,
+              size: float | None = None) -> tuple[Path, float]:
+    """Words as an outline whose ink, and not whose box, stands on the lines it is given, and the size of them.
+
+    Between a `left` and a `right` with no `size` they are as large as fills it.
+    """
+    words = words.replace(", ", ",\u2009").replace(". ", ".\u2009")
+    outline = layout(words, font_family=face.family, font_size=100, font_weight=face.weight,
+                     letter_spacing=100 * face.spacing)
+    shape, base = outline.outline(), outline.baseline
+    x, _, width, _ = shape.bounds()
+    if size is None:
+        size = 100 * (right - left) / width
+    scale = size / 100
+    start = left - x * scale if left is not None else right - (x + width) * scale
+    return shape.transformed((scale, 0, 0, scale, start, baseline - base * scale)), size
+
+
+def set_type(pen: Graphics, ink: str, words: str, face: Face, baseline: float, **place) -> Path:
+    """Prints a line and answers its outline."""
+    shape, size = lettering(words, face, baseline, **place)
+    pen.fill(ink)
+    if face.gain:
+        pen.stroke(ink)
+        pen.stroke_width(face.gain * size)
+        pen.stroke_linejoin("round")
+    pen.path(shape)
+    pen.no_stroke()
+    return shape
+
+
+def set_sideways(pen: Graphics, ink: str, words: str, face: Face, x: float, foot: float, **place):
+    """A line that reads from the bottom to the top, its baseline at `x`, the `right` of it so far over its `foot`."""
+    with pen.state():
+        pen.translate(x, foot)
+        pen.rotate(-pi / 2)
+        set_type(pen, ink, words, face, 0, left=0, **place)
+
+
+# ---- ink and paper --------------------------------------------------------------------------------------------------
+
+def print_marks(stock: str, seed: int, count: int):
+    """What a large solid shows of the press, in the colour of the stock, so that it is seen on the ink alone.
+
+    They are hickeys, where dust on the blanket kept the ink off.
+    """
+    def draw(pen: Graphics):
+        chance = Random(seed)
+        pen.no_stroke()
+        for _ in range(count):
+            x, y = chance.uniform(0, SHEET[0]), chance.uniform(0, SHEET[1])
+            size, drawn_out = chance.uniform(0.5, 1.2), chance.choice((1, 1, 1.4, 3.5))
+            with pen.layer(opacity=chance.uniform(0.18, 0.5)):
+                pen.fill(stock)
+                pen.ellipse(x, y, size * drawn_out, size * chance.uniform(0.6, 1))
+                if drawn_out == 1 and size > 0.9:           # the speck that made it took ink of its own
+                    pen.fill(INK)
+                    pen.circle(x, y, size * 0.4)
+
+    return drawn(draw)
+
+
+def solid_ink(ink: str, thinner: str):
+    """A large solid, which the rollers gave a little less ink on one side than on the other."""
+    return Gradient.linear(0, 0, *SHEET, [(ink, 0), (thinner, 1)])
+
+
+def film(pitch: float, focus: float = 0.25, white: float = 0.84, black: float = 0.1):
+    """The filter that prints what an element shows through a dot screen, `focus` dots out of focus."""
+    return lambda drawing: shader(FILM, stack(drawing).blurred(focus * pitch), ink=BLACK, pitch=pitch, white=white,
+                                  black=black)
+
+
+def handled(stock: str, seed: int):
+    """Where the sheet was folded and where its corners were rubbed: the ink has cracked off the paper there."""
+    chance = Random(seed)
+    width, height = SHEET
+    fold = 0.952 * height
+    flecks, worn, x = [], [], 0.0
+    while x < width:                            # the fold broke the ink in runs, with whole stretches between them
+        for _ in range(chance.randrange(4, 26)):
+            x += chance.uniform(0.8, 3)
+            flecks.append((x, fold + chance.gauss(0, 0.35), chance.uniform(0.5, 2), chance.uniform(0.15, 0.5)))
+        x += chance.expovariate(1 / 26)
+    for corner_x, corner_y, across, down in ((width, 0, -1, 1), (width, height, -1, -1), (0, height, 1, -1)):
+        reach = chance.uniform(5, 9)
+        edge = [(reach * (1 - step / 8) * chance.uniform(0.8, 1.1), reach * step / 8 * chance.uniform(0.8, 1.1))
+                for step in range(9)]
+        worn.append([(corner_x, corner_y), *((corner_x + across * a, corner_y + down * b) for a, b in edge)])
+        for _ in range(60):
+            along, inward = chance.expovariate(1 / 14), chance.expovariate(1 / 0.5)
+            long, thin = chance.uniform(0.4, 2.4), chance.uniform(0.2, 0.6)
+            if chance.random() < 0.5:
+                flecks.append((corner_x + across * along, corner_y + down * inward, long, thin))
+            else:
+                flecks.append((corner_x + across * inward, corner_y + down * along, thin, long))
+
+    def draw(pen: Graphics):
+        pen.no_stroke()
+        for shade, below in (("#ffffff", -0.6), ("#000000", 0.6)):
+            with pen.layer(opacity=0.06):
+                pen.fill(shade)
+                pen.rect(0, fold + below - 0.6, width, 1.2)
+        pen.fill(stock)
+        pen.path(Path.polygons(worn))
+        pen.instances(Path.ellipse(0, 0, 1, 1), [fleck[:2] for fleck in flecks], scale=[fleck[2:] for fleck in flecks])
+    return drawn(draw)
+
+
+# ---- 1955 -----------------------------------------------------------------------------------------------------------
+
+def ring_edges(ring: int) -> tuple[float, float]:
+    """The inner and the outer radius of a ring: each is twice as wide as the last, and a white line parts them."""
+    inner = HOLE + (2 ** ring - 1) + GAP * ring
+    return inner * UNIT, (inner + 2 ** ring) * UNIT
+
+
 def arc_poster(time):
-    """The measured arcs, and under the title the imprint in two columns that meet at one line."""
-    unit = WIDTH / 720
-    last_ring = ARCS[-1][0]
-    shown = computed(lambda: min(time(), BLANK + FIRST_RING * 2 ** last_ring))
+    """The measured arcs, and the imprint in two columns that meet at the vertical through their centre."""
+    still = BLANK + FIRST_RING * 2 ** ARCS[-1][0]
+    shown = computed(lambda: min(time(), still))
+    x, y = CENTER
 
     def arcs(pen: Graphics):
         pen.no_stroke()
-        pen.fill(INK)
-        for ring, inner, outer, start, end in ARCS:
+        pen.fill(solid_ink(INK, "#182124"))
+        for ring, start, end in ARCS:
             drawn = motion.tween(shown(), 0, end - start, duration=FIRST_RING * 2 ** ring, delay=BLANK, easing="linear")
             if drawn:
-                pen.path(shapes.sector(x=CENTER[0], y=CENTER[1], radius=outer * WIDTH, inner_radius=inner / outer,
+                inner, outer = ring_edges(ring)
+                pen.path(shapes.sector(x=x, y=y, radius=outer, inner_radius=inner / outer,
                                        start=radians(-end), end=radians(drawn - end)))
 
-    return box(
-        canvas(arcs, classes="place", inset=0),
-        text("beethoven", classes="place", left=0.055 * WIDTH, top=0.6 * HEIGHT, font_size=38 * unit),
-        box((row(text(label, width=56 * unit, text_align="end"), text(entries), gap=7 * unit)
-             for label, entries in IMPRINT),
-            classes="place", left=0.175 * WIDTH, top=0.69 * HEIGHT, gap=9 * unit),
-        classes="place", inset=0, background=CREAM, color=INK, font_size=11.5 * unit, letter_spacing=0.2 * unit,
-    )
+    def imprint(pen: Graphics):
+        labels = x - 0.0105 * SHEET[0]
+        size = 0.0105 * SHEET[1]
+        set_type(pen, INK, TITLE, BOOK, 0.6555 * SHEET[1], right=labels, size=3 * size)
+        baseline = y + 0.0072 * SHEET[1]
+        for lines in IMPRINT:
+            for label, entry in lines:
+                if label:
+                    set_type(pen, INK, label, BOOK, baseline, right=labels, size=size)
+                set_type(pen, INK, entry, BOOK, baseline, left=x, size=size)
+                baseline += LEADING
+            baseline += LEADING / 2
+        set_sideways(pen, STOCK, "nach josef müller-brockmann 1955   gezeichnet in sigil", BOOK, 0.9525 * SHEET[0],
+                     0.895 * SHEET[1], size=6.4)
+
+    return [canvas(arcs, classes="place", inset=0), print_marks(STOCK, 5, 46), drawn(imprint), handled(STOCK, 3)]
 
 
-def screen(name, ink):
-    """One of the dot screens in one ink, over the whole of whatever it fills."""
-    pitch, angle, top, foot = SCREENS[name]
-    return shader(SCREEN, ink=ink, pitch=pitch, angle=radians(angle), top=top, foot=foot)
+# ---- 1977 -----------------------------------------------------------------------------------------------------------
+
+def grey(value: float, roughness: float = 0.5, **more):
+    return material((value, value, value), roughness=roughness, **more)
 
 
-def cut(name, *grounds):
-    """A film cut to its outline."""
-    left, top, width, height, outline = CUTS[name]
-    return [box(classes="place", left=left, top=top, width=width, height=height, background=ground,
-                border_shape=Path.from_svg(outline)) for ground in grounds]
+FACING = pi / 2, 0, 0                           # what stands along y, turned to face the camera
 
 
-def word(words, left, top, size, color=BLACK, **declared):
-    """Heavy type set tight, straight on the sheet."""
-    return text(words, classes="place heavy", left=left, top=top, font_size=size, color=color, **declared)
-
-
-def note(words, left, top, size, color=BLACK):
-    return text(words, classes="place", left=left, top=top, font_size=size, color=color, letter_spacing=0.1)
-
-
-def strip(words, left, top, width, size, ink=BLACK, ground=PAPER):
-    """Heavy type on a strip of film cut close to it."""
-    return word(words, left, top, size, ink, width=width, height=size * 1.17, background=ground)
-
-
-def draw_diaphragm(pen: Graphics):
-    """A loudspeaker's cone in thirty-two fine rings, every fourth heavy, that swell where the light falls."""
-    x, y = DISC
-    pen.no_stroke()
-    pen.fill(BLACK)
-    pen.circle(x, y, 290)
-    pen.fill(PAPER)
-    with pen.state():
-        pen.translate(x, y)
-        pen.rotate(-0.6)
-        for ring in range(32):
-            radius, thinnest = 237 - 5.4 * ring, 2.4 if ring % 4 == 0 else 0.8
-            hole = Path.ellipse(0, 0, radius - thinnest, radius - thinnest - 1.6)
-            pen.path(paths.subtract(Path.circle(0, 0, radius), hole))
-    for ink, radius in ((RED, 62), (BLACK, 25), (PAPER, 5)):
-        pen.fill(ink)
-        pen.circle(x, y, radius)
-    pen.instances(Path.circle(0, 0, 4.5), [(x + 181 * cos(bolt * tau / 12), y + 181 * sin(bolt * tau / 12))
-                                           for bolt in range(12)])
-    pen.no_fill()
-    pen.stroke(PAPER)
-    pen.stroke_width(2)
-    pen.circle(x, y, 284)
-
-
-def draw_score(pen: Graphics):
-    """Ruled film in perspective, laid across the disc and the screens."""
-    pen.stroke(BLACK)
-    pen.stroke_width(2)
-    pen.lines([(639 - 7.3 * line, 615 + 23.5 * line, 944, 615 + 23.5 * line) for line in range(13)])
-    pen.stroke_width(1.5)
-    pen.lines([(708 + 43 * line, 612, 624 + 43 * line, 925) for line in range(8)])
-
-
-def film(draw):
-    """A sheet-sized film that one function draws."""
-    return canvas(draw, classes="place", inset=0)
-
-
-def headline(time):
-    """One line of type in five strips, each a window on it that slides by itself."""
-    def strips(**declared):
-        return [box(word("rhythmus", 3, -37 * (index + 1), 201), classes="place", left=65, top=281 + 37 * index,
-                    width=900, height=40 if index < 4 else 37, overflow="hidden",
-                    translate_x=computed(lambda index=index, slip=slip: slip * sin(1.1 * time() + 0.8 * index)),
-                    **declared) for index, slip in enumerate(SLIPS)]
-
-    # A strip runs three units on under the next, and the type is laid again over all the grounds: an edge that falls
-    # between two pixels then has ink on both sides of it and no light line through a letter.
-    return strips(background=PAPER), strips()
-
-
-def collage_poster(time):
-    """The films in the order they were laid down, then those that move."""
-    def draw_lettering(pen: Graphics):
-        pen.no_stroke()
-        pen.fill(PAPER)
-        pen.text_style(GROTESK, 22, font_weight=700, letter_spacing=-1)
-        pen.text_on_path("PULS / IMPULS / RAUM / KLANG / ZEIT / KÖRPER / " * 2, Path.circle(*DISC, 266),
-                         start_offset=f"{0.015 * time():%}", text_length="100%")
-
-    # The grain lies on the hung sheet, not in the units of the films: scaled with them it would beat with the pixels.
-    grain = box(classes="place", inset=0, mix_blend_mode="soft-light", opacity=0.3,
-                background=turbulence("#404040", "#c0c0c0", type="fractalNoise", base_frequency=0.5, num_octaves=2))
-    return box(
-        cut("ground", PAPER),
-        word("tonhalle\nzürich", 35, 24, 37, PAPER),
-        note("NEUE MUSIK\n18—20 OKTOBER\nKONZERTREIHE 04", 731, 33, 14, PAPER),
-        word("ZEIT WIRD FORM", 309, 91, 65, PAPER),
-        word("FORM", 559, 206, 138, "transparent", text_stroke=(1.6, BLACK)),
-        box(classes="place", left=153, top=246, width=623, height=641, background=screen("sound", BLACK)),
-        box(classes="place", left=555, top=164, width=445, height=90, background=screen("fine", BLACK)),
-        cut("panel", PAPER, screen("fine", BLACK)),
-        strip("DREI TAGE / EIN TAKT", 209, 457, 668, 33),
-        strip("percussion. elektronik. kammerorchester.", 239, 495, 690, 19),
-        strip("04", 664, 936, 310, 252, RED, PAPER),
-        word("EINTRITT / 19.30 UHR", 836, 785, 17, width=294, height=31, rotate="-90deg"),
-        film(draw_diaphragm),
-        film(draw_score),
-        strip("RAUM", 665, 652, 278, 64, BLACK, PAPER),
-        strip("KLANG", 624, 741, 321, 64, PAPER, BLACK),
-        strip("KÖRPER", 596, 828, 351, 64, BLACK, PAPER),
-        cut("paper band", PAPER),
-        cut("red band", RED),
-        box(classes="place", left=346, top=1190, width=627, height=181, background=PAPER),
-        strip("PULS", 30, 1044, 231, 73, BLACK, PAPER),
-        strip("IMPULS", 30, 1118, 309, 71, BLACK, PAPER),
-        [(word(title, 363 + 201 * column, 1203, 21),
-          box(classes="place", left=363 + 201 * column, top=1239, width=174, height=3, background=RED),
-          note(details, 363 + 201 * column, 1256, 14)) for column, (title, details) in enumerate(PROGRAMME)],
-        note("RHYTHMUS / EINE TYPOGRAFISCHE PARTITUR", 348, 1377, 11, PAPER),
-        film(draw_lettering),
-        box(classes="place", left=178, top=268, width=775, height=74, background=screen("red", RED),
-            mix_blend_mode="multiply", translate_x=computed(lambda: 6 * sin(0.62 * time()))),
-        headline(time),
-        classes="place", width=SHEET[0], height=SHEET[1], background=BLACK,
-        scale=HEIGHT / SHEET[1], transform_origin="0 0",
-    ), grain
-
-
-def hung(poster, left, width, maker, *lines):
-    """A poster on the wall, over the label that says what it is."""
+def speaker():
+    """A loudspeaker in its rack, a tenth of a metre to the unit, about its own middle."""
+    roll = [(2.3 - 0.42 * step / 10, 0.1 + 0.26 * sin(pi * step / 10)) for step in range(11)]
+    cone = [(1.88 - 1.2 * share, 0.1 - 0.78 * share ** 0.85 + 0.05 * cos(12 * pi * share))
+            for share in (step / 48 for step in range(49))]
+    chassis = group(
+        lathe([(2.86, -0.9), (2.86, 0.2), (2.78, 0.27), (2.36, 0.27), (2.3, 0.1)], material=grey(0.42, 0.35)),
+        lathe(roll, material=grey(0.1, 0.35)), lathe(cone, material=grey(0.17, 0.5, double_sided=True)),
+        position=(0, 0, 0.9), rotation=FACING)
+    screws = [group(cylinder(0.12, 0.12, rotation=FACING, material=grey(0.85, 0.3)),
+                    cuboid(0.18, 0.035, 0.03, position=(0, 0, 0.065), rotation=(0, 0, turn * 3), material=grey(0.03)),
+                    position=(2.58 * cos(turn), 2.58 * sin(turn), 1.2))
+              for turn in (tau * (screw + 0.5) / 8 for screw in range(8))]
     return [
-        box(poster, classes="sheet", left=left, width=width),
-        box(text(maker, classes="maker"), *lines, classes="label", left=left),
+        plane(24, 24, position=(0, 0, -0.25), material=grey(0.86, 0.9)),
+        cuboid(6, 6, 0.25, radius=0.04, position=(0, 0, -0.12), material=grey(0.62, 0.8)),
+        chassis, sphere(0.72, position=(0, 0, 0.12), scale=(1, 1, 0.62), material=grey(0.3, 0.45)), *screws,
+        lathe([(1.0, -0.2), (1.0, 0.24), (0.8, 0.24), (0.3, 0.02)], position=(-2.05, 3.95, 0), rotation=FACING,
+              material=grey(0.2, 0.35, double_sided=True)),
+        sphere(0.27, position=(-2.05, 3.95, 0.1), material=grey(0.08, 0.12)),
+        cuboid(0.5, 12, 0.5, position=(-3.5, 0, 0), material=grey(0.24)),
+        cuboid(9, 0.34, 0.6, position=(-0.5, -3.3, 0), material=grey(0.2)),
+        [cylinder(0.09, 3.4, position=(1.6, 3.5 + 0.42 * bar, 0.12), rotation=(0, 0, pi / 2), material=grey(0.6, 0.3))
+         for bar in range(3)],
     ]
 
 
-@sketch(size=(1280, 900), capture_at=4.5,
-        tags=("Studies/Graphic Design", "Typography/Posters", "Typography/Paths", "Materials/Print"))
+def drum_kit():
+    """Three drums and a cymbal on a tiled floor."""
+    def drum(x, y, z, radius, height, shell):
+        lugs = (tau * lug / 10 for lug in range(10))
+        return group(
+            cylinder(radius, height, material=grey(shell, 0.3)),
+            cylinder(0.985 * radius, 0.04, position=(0, height / 2 + 0.02, 0), material=grey(0.52, 0.8)),
+            [torus(radius, 0.06, position=(0, side * height / 2, 0), material=grey(0.6, 0.3)) for side in (-1, 1)],
+            [cylinder(0.035, height, position=((radius + 0.09) * cos(turn), 0, (radius + 0.09) * sin(turn)),
+                      material=grey(0.8, 0.3)) for turn in lugs],
+            position=(x, y + height / 2, z))
+
+    return [
+        plane(60, 60, rotation=(-pi / 2, 0, 0), material=grey(0.42, 0.95)),
+        [cuboid(0.03, 0.01, 60, position=(line - 8.4, 0, 0), material=grey(0.05)) for line in range(18)],
+        [cuboid(60, 0.01, 0.03, position=(0, 0, line - 9.2), material=grey(0.05)) for line in range(18)],
+        drum(-1.5, 0.5, 0.3, 1.45, 1.2, 0.24), drum(1.35, 0.9, -0.9, 1.05, 0.9, 0.1),
+        drum(2.9, 0.6, 1.1, 0.85, 0.8, 0.35),
+        lathe([(0.02, 0.12), (0.3, 0.1), (0.36, 0.03), (1.5, -0.1), (1.52, -0.13)], position=(-0.1, 2.9, -1.6),
+              rotation=(0.25, 0, 0.12), material=grey(0.25, 0.25, double_sided=True)),
+        cylinder(0.04, 2.9, position=(-0.1, 1.45, -1.6), material=grey(0.2)),
+    ]
+
+
+def photograph(things, light, eye, target, height, ambient: float = 900):
+    """The things as a camera sees them from `eye`, with `height` of their units from top to foot of the picture."""
+    away = hypot(*(there - here for there, here in zip(eye, target, strict=True)))
+    return scene(things, directional_light(light, intensity=9500, shadows=True),
+                 camera(eye, target, fov=2 * atan(height / 2 / away)), ambient_intensity=ambient, background="#ffffff")
+
+
+def window(left: float, top: float, width: float, height: float, *content, stock: str | None = None, **declared):
+    """A cut of film: what of the whole sheet, drawn in the sheet's own millimetres, is seen through it.
+
+    On a `stock` it hides what was laid down before it, and without one its
+    dots fall among those.
+    """
+    cut = box(box(content, classes="place", left=-left, top=-top, width=SHEET[0], height=SHEET[1]),
+              classes="place", inset=0, overflow="hidden", **declared)
+    return box(cut, classes="place", left=left, top=top, width=width, height=height, background=stock)
+
+
+def drawn(draw):
+    return canvas(draw, classes="place", inset=0)
+
+
+def hairlines(ink: str, width: float = 0.9):
+    """The white lines of the left sheet's rings, about its centre."""
+    def draw(pen: Graphics):
+        pen.no_fill()
+        pen.stroke(ink)
+        pen.stroke_width(width)
+        for ring in range(1, 7):
+            pen.circle(*CENTER, ring_edges(ring)[0] - GAP * UNIT / 2)
+    return drawn(draw)
+
+
+def draw_mass(pen: Graphics):
+    """The one black shape: in from the head and the right, stepped, with one corner cut at 45 degrees."""
+    pen.no_stroke()
+    pen.fill(solid_ink("#1b1a19", "#23211f"))
+    pen.polygon([(THIRD, HEAD), (RIGHT, HEAD), (RIGHT, 1066), (ENDS, 1066), (ENDS, 1010), (COLUMN, 1010),
+                 (COLUMN, 500), (ENDS, 500), (ENDS, 274), (STEP, 274), (STEP, 232), (LINES, 232),
+                 (LINES, HEAD + THIRD - LINES)])
+
+
+def draw_bars(pen: Graphics):
+    """A bar of music at 39 degrees off the vertical: one whole, two halves, four quarters."""
+    width = 43
+    gap = width / 8
+    pen.no_stroke()
+    pen.fill(BLACK)
+    with pen.state():
+        pen.translate(LEFT, FOOT - 3 * (width + gap) * sin(radians(39)))
+        pen.rotate(radians(39 - 90))
+        for lane, notes in enumerate((1, 2, 4)):
+            length = (4 * width + 3 * gap - (notes - 1) * gap) / notes
+            for note in range(notes):
+                pen.rect(note * (length + gap), lane * (width + gap), length, width)
+
+
+def draw_evenings(pen: Graphics):
+    """The programme as strips cut flush to their type, with bars of black between them that are never alike."""
+    pen.no_stroke()
+    y = 560
+    for (day, title, players, hour, works), bar in zip(EVENINGS, (31, 19, 36), strict=True):
+        for words, size, height, below in ((day, 15, 21, 2.5), (f"{title}: {players}", 13, 17, 0), (hour, 13, 17, 9),
+                                           *((work, 11, 14.5, 1.2) for work in works)):
+            baseline = y + height / 2 + 0.36 * size
+            shape, _ = lettering(words, HEAVY, baseline, left=COLUMN + 7, size=size)
+            x, _, width, _ = shape.bounds()
+            pen.fill(PAPER)
+            pen.rect(COLUMN, y, x + width + 1.5 - COLUMN, height)
+            set_type(pen, BLACK, words, HEAVY, baseline, left=COLUMN + 7, size=size)
+            y += height + below
+        y += bar
+
+
+def draw_lines(pen: Graphics):
+    """The small type that was set and not screened, each line on the strip it was cut from."""
+    pen.no_stroke()
+    pen.fill(PAPER)
+    pen.rect(THIRD, 432, ENDS - THIRD, 40)
+    pen.rect(ENDS + 38, 262, 38, 248)
+    set_type(pen, BLACK, "Drei Tage Neue Musik, ein Takt", HEAVY, 461, left=THIRD + 4, right=ENDS)
+    set_sideways(pen, BLACK, "Vorverkauf: Tonhalle-Kasse, Hug,", HEAVY, ENDS + 53, 506, right=242)
+    set_sideways(pen, BLACK, "Jecklin, Kuoni. Karten zu Fr. 4.50", HEAVY, ENDS + 70, 506, right=242)
+
+
+def draw_date(pen: Graphics):
+    """The hall and the three days, white out of a second stepped black, and under it what the whole of it is."""
+    pen.no_stroke()
+    pen.fill(BLACK)
+    pen.polygon([(JOIN, 868), (COLUMN + 0.6, 868), (COLUMN + 0.6, 985), (JOIN, 985), (JOIN, 1012), (THIRD, 1012),
+                 (THIRD, 985), (LINES, 985), (LINES, 926), (JOIN, 926)])
+    set_type(pen, PAPER, "Grosser Saal", HEAVY, 912, left=JOIN + 5, right=COLUMN - 5)
+    set_type(pen, PAPER, "18. bis 20. Oktober 1977", HEAVY, 973, left=LINES + 5, right=COLUMN - 5)
+    for line, words in enumerate(("Rhythmus", "eine typografische", "Partitur")):
+        set_type(pen, BLACK, words, HEAVY, FOOT - 32 + 16 * line, left=THIRD, size=13)
+
+
+def draw_printer(pen: Graphics):
+    set_sideways(pen, BLACK, "nach wolfgang weingart   gezeichnet in sigil", BOOK, RIGHT + 12, FOOT, size=6.4)
+
+
+def soft(words: str, ink: str, ground: str, cut: tuple[float, ...], baseline: float, focus: float, **place):
+    """A word exposed `focus` dots out of focus on a ground of its own, upright or, over a `foot`, sideways."""
+    def draw(pen: Graphics):
+        (set_sideways if "foot" in place else set_type)(pen, ink, words, HEAVY, baseline, **place)
+    return window(*cut, drawn(draw), stock=PAPER, background=ground, filter=film(FINE, focus))
+
+
+def picture_of_speaker(pitch: float, line: float, down: float, left: float, top: float, width: float, height: float):
+    """What one cut of film shows of the speaker and of the hairlines over it, the speaker so far `down`."""
+    across, high = COLUMN - LEFT, 790
+    middle = (LEFT + across / 2 - SPEAKER[0]) / 100, (SPEAKER[1] - 232 - high / 2) / 100, 0
+    seen = photograph(speaker(), (0.75, -0.8, -1), (3, 2.2, 14), middle, high / 100)
+    return window(left, top, width, height,
+                  box(seen, classes="place", left=LEFT, top=232 + down, width=across, height=high),
+                  hairlines("#111111", line), background="#ffffff", filter=film(pitch))
+
+
+def picture_of_drums(left: float, top: float, width: float, height: float):
+    seen = photograph(drum_kit(), (0.7, -1.1, -0.55), (0.4, 7, 12), (0.75, 1.25, 0), 3.9)
+    return window(left, top, width, height, box(seen, classes="place", left=left, top=top, width=width, height=height),
+                  background="#ffffff", filter=film(FINE))
+
+
+def tint(time):
+    """Two flat films whose pitches are a twentieth apart, and the moiré between them as the upper one creeps."""
+    pitch = 1.05 * FINE
+    # Half a millimetre a second, a twentieth at a time: a step is under a tenth of a unit, and between two of them
+    # nothing on the wall changes, so nothing is painted.
+    crept = computed(lambda: int(10 * time()) * 0.05 % (pitch * sqrt(2)))
+    upper = window(LEFT - 20, HEAD, THIRD - LEFT + 20, 208, background="#a6a6a6", filter=film(pitch))
+    return [window(LEFT, HEAD, THIRD - LEFT, 208, filter=film(FINE),
+                   background=linear_gradient("200deg", "#c8c8c8", "#8f8f8f")),
+            window(LEFT, HEAD, THIRD - LEFT, 208,
+                   box(upper, classes="place", inset=0, translate_x=crept))]
+
+
+def collage_poster(time):
+    """The films from the lowest to the topmost, and when each was laid down."""
+    def laid(begin: float, x: float, y: float, *films):
+        """Films that come to rest a third of a second after `begin`, from a little way off."""
+        def settling(way):
+            return computed(lambda: motion.tween(time(), way, 0, 0.34, delay=begin, easing="cubic-out"))
+        return box(films, classes="place", inset=0, translate_x=settling(x), translate_y=settling(y),
+                   opacity=computed(lambda: float(time() >= begin)))
+
+    white, wide = "#ffffff", ENDS - LINES
+    return [
+        laid(0.3, 0, -14, tint(time)),
+        laid(0.8, -12, 0, picture_of_speaker(COARSE, 2.4, 0, LEFT, 232, JOIN - LEFT, 760)),
+        laid(1.3, 12, 0, picture_of_speaker(FINE, 1.4, 34, JOIN, 440, COLUMN - JOIN, 560)),
+        laid(1.8, 0, 12, picture_of_drums(JOIN, 985, RIGHT - JOIN, FOOT - 985)),
+        laid(2.1, 0, -10, soft("TONHALLE", "#1a1a1a", "#dedede", (LINES, 214, JOIN - LINES, 70), 272, 0.9,
+                               left=LINES + 4, right=JOIN - 4)),
+        laid(2.3, 0, -10, soft("ZÜRICH", white, "#8a8a8a", (JOIN, 232, ENDS - JOIN, 96), 320, 0.9,
+                               left=JOIN + 6, right=ENDS - 4)),
+        laid(0.55, 0, -16, drawn(draw_mass), window(LINES, HEAD, RIGHT - LINES, 206, hairlines(PAPER, 0.9))),
+        laid(2.6, 14, 0, soft("RHYTHMUS", white, "#747474", (LINES, 330, wide, 104), 424, 1.3,
+                              left=LINES + 6, right=ENDS - 4)),
+        laid(3.0, -8, 0, soft("Konzertreihe 4", white, "#6a6a6a", (LINES, 432, THIRD - LINES, 40), 461, 0.3,
+                              left=LINES + 4, right=THIRD - 5)),
+        laid(3.1, 8, 0, soft("Percussion, Elektronik, Kammerorchester", white, "#6a6a6a",
+                             (THIRD, 472, ENDS - THIRD, 34), 496, 0.25, left=THIRD + 4, right=ENDS)),
+        laid(3.2, 0, 12, soft("Kasse ab 17 Uhr", white, "#6a6a6a", (ENDS, 262, 38, 248), ENDS + 31, 0.3,
+                              foot=506, right=242)),
+        laid(2.9, 0, 8, drawn(draw_lines)),
+        laid(3.3, 0, 10, drawn(draw_date)),
+        laid(3.5, -10, 0, drawn(draw_bars)),
+        laid(3.7, 10, 0, drawn(draw_evenings)),
+        drawn(draw_printer),
+        print_marks(PAPER, 11, 40),
+    ]
+
+
+# ---- the wall -------------------------------------------------------------------------------------------------------
+
+def hung(poster, left: float, stock: str):
+    """A sheet pasted at its head, so that its foot stands a hair off the wall and its shadow opens to the right."""
+    width, height = SHEET[0] * SCALE, SHEET[1] * SCALE
+
+    def shadow(pen: Graphics):
+        pen.no_stroke()
+        for blur, away, ink in ((1.2, 1.5, "#0006"), (5, 5, "#0004")):
+            with pen.layer(blur=blur):
+                pen.fill(ink)
+                foot = height + 0.8 * away
+                pen.polygon([(2, 2), (width + 0.4 * away, 1), (width + away, foot), (4, foot)])
+
+    return [
+        canvas(shadow, classes="place", left=left, top=TOP, width=width + 40, height=height + 40),
+        box(poster, classes="sheet", left=left, top=TOP, background=stock, scale=SCALE, transform_origin="0 0",
+            box_shadow=[Shadow(0.7, 0.7, color="#ffffffb0", inset=True),          # the light along the cut edges
+                        Shadow(-0.7, -0.7, color="#0000002c", inset=True)]),
+    ]
+
+
+@sketch(size=WALL, pixel_ratio=2, capture_at=6,
+        tags=("Studies/Graphic Design", "Typography/Posters", "Worlds/Studio", "Materials/Print"))
 def tonhalle_posters():
     time = use_time()
-    collage_width = HEIGHT * SHEET[0] / SHEET[1]
-    left = (1280 - WIDTH - GAP - collage_width) / 2
+    widths = "  ".join(f"{2 ** ring * UNIT:.0f}" for ring in range(6))
+    under = TOP + SHEET[1] * SCALE + 22
     return box(
-        hung(arc_poster(time), left, WIDTH, "josef müller-brockmann", "beethoven — tonhalle zürich, 1955",
-             "measured arc table · rings double 1:2:4:8:16"),
-        hung(collage_poster(time), left + WIDTH + GAP, collage_width, "after wolfgang weingart",
-             "rhythmus — kunstkredit basel 1976/77", "cut register strips · layered dot screens"),
+        hung(arc_poster(time), HANGS[0], STOCK),
+        hung(collage_poster(time), HANGS[1], PAPER),
+        text("after Josef Müller-Brockmann, 1955", classes="caption", left=HANGS[0], top=under),
+        text(f"90.5 × 128 cm    rings {widths} mm", classes="caption", left=HANGS[0] + CENTER[0] * SCALE, top=under),
+        text("after Wolfgang Weingart, the 1970s", classes="caption", left=HANGS[1], top=under),
+        text(f"90.5 × 128 cm    screens {COARSE} and {FINE} mm, 45°", classes="caption", left=HANGS[1] + JOIN * SCALE,
+             top=under),
         stylesheet=STYLESHEET,
     )
