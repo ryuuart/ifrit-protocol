@@ -470,6 +470,7 @@ world holds it and returns it.
 | --- | --- |
 | `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
 | `hello_function.py` | the same circle and greeting as a function: elements made once, and a canvas drawn in every frame because it reads the time |
+| `turning_function.py` | a scene as an element: one component called twice for two cubes that turn, one of them as large as a value that follows the time |
 | `hello_cards.py` | three cards, a wave the pen draws every frame and a number that counts, on one page |
 | `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
 | `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |
