@@ -39,6 +39,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import current_thread, get_ident
+from types import MethodType
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, TypeVar
 
 from sigil._called import NEVER_RUNS, check_ran, only_begins, takes
@@ -367,6 +368,11 @@ class _Heard:
         value: Computed[Any] = Computed(getattr(self, f"_{name}"))
         value._called = f"{self.feed._named}.{name}"
         return value
+
+    def have_source_of(self, holder: object) -> None:
+        """Has the source, a method that has not been started, be that of another object."""
+        assert isinstance(self.address, MethodType) and isinstance(self.feed._line, _Source)
+        self.address = self.feed._line.source = MethodType(self.address.__func__, holder)
 
     def begin_source(self, before: Feed | None) -> None:
         """Starts the source that the feed was given, or has it await the line of one of the version before."""

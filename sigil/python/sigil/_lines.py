@@ -427,7 +427,8 @@ class _Source(_Arrivals):
         self.open = False
         self.error: str | None = None
         self._closing = False
-        self._source = source
+        #: The function, called once.
+        self.source = source
         self._stop: Callable[[], object] | None = None
 
     @property
@@ -435,7 +436,7 @@ class _Source(_Arrivals):
         return self
 
     def start(self) -> None:
-        stop = self._source(self.arrive)
+        stop = self.source(self.arrive)
         if not callable(stop):
             self._closing = True
             raise TypeError(f"{self.url}() is given to a feed to start what sends messages, and answers what stops that, a function "

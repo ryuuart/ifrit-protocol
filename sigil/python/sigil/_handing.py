@@ -233,13 +233,15 @@ class Handing:
         elif isinstance(then, partial):
             parts = [(then.func, now.func), (then.args, now.args), *((then.keywords.get(name), each) for name, each in now.keywords.items())]
         elif isinstance(then, types.MethodType):
+            if self._edits.asks_an_edited_method([now.__name__]):
+                return False
             parts = [(then.__self__, now.__self__), (then.__func__, now.__func__)]
         elif isinstance(then, types.FunctionType):
             parts = [(_defaults(then).get(name), each) for name, each in _defaults(now).items()]
             parts += [(_content(before), _content(after)) for before, after in zip(then.__closure__ or (), now.__closure__ or ())]
             parts += [(then.__globals__[name], now.__globals__[name]) for name in _names(now.__code__)
                       if name in then.__globals__ and name in now.__globals__]
-            if not self._are_one(then, now):
+            if not self._are_one(then, now) or self._edits.asks_an_edited_method(_names(now.__code__)):
                 return False
         elif isinstance(then, type):
             return then.__qualname__ == now.__qualname__
@@ -277,10 +279,13 @@ class Handing:
             self._lists[now] = then
             anew = self._edits.is_listed_anew(self._edits.call(*now.site[-1]) if now.site else None, self._led(now.site))
             self._once(variables, now, None, now.go_through, then.made.given, now.made.given, anew)
+        # The object that a source is a method of is a variable that the feed holds, for the source to go on by it.
+        sources = {id(each.address): each for each in after.work.feeds
+                   if each.owner is after and isinstance(each.address, types.MethodType)}
         pairs = []
         for then, now in self._pairs(*([(each, each) for each in _held(owner)] for owner in (before, after))):
             pairs.append((then.function, now.function))
-            self._functions(then.function, now, variables, anchors)
+            self._functions(then.function, now, variables, anchors, sources.get(id(now.function)))
         self._hand(variables, anchors)
         frames = {id(called.function): called for called in before.frames}
         for then, now in pairs:
@@ -382,8 +387,11 @@ class Handing:
             self._dealt[id(holder), which] = holder
             variables.append(variable)
 
-    def _functions(self, before: Any, given: Given, variables: list[tuple], anchors: list) -> None:
-        """Pairs what two functions hold that are one: their variables, what is bound to them, and the object a method is of."""
+    def _functions(self, before: Any, given: Given, variables: list[tuple], anchors: list, source_of: Any = None) -> None:
+        """Pairs what two functions hold that are one: their variables, what is bound to them, and the object a method is of.
+
+        That is taken as it is for the source of a feed, ``source_of``, and is filled for any other.
+        """
         led = self._led(given.site)
         call = self._edits.call(*given.site[-1]) if given.site else None
         waiting, seen = [(before, given.function)], set()
@@ -401,8 +409,12 @@ class Handing:
                     waiting.append((old, new))
                 waiting.append((then.func, now.func))
             elif isinstance(then, types.MethodType) and isinstance(now, types.MethodType):
-                anchors.append((then.__self__, now.__self__, None if call is None else self._edits.is_asked_anew(
-                    call, now.__name__, led)))
+                asked = None if call is None else self._edits.is_asked_anew(call, now.__name__, led)
+                if source_of is not None and now is given.function:
+                    self._once(variables, source_of, None, source_of.have_source_of, then.__self__, now.__self__,
+                               self._is_made_otherwise(type(now.__self__)) if asked is None else asked)
+                else:
+                    anchors.append((then.__self__, now.__self__, asked))
                 waiting.append((then.__func__, now.__func__))
             elif isinstance(then, types.FunctionType) and isinstance(now, types.FunctionType):
                 scope = self._edits.after(now.__code__)

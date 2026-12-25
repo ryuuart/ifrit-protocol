@@ -6061,7 +6061,10 @@ at every run tells it the time: a function of the frame puts `frame.time` into a
 answers in another that it has sent what is due, and the next frame hears it. `sketches/departures_function.py` does so.
 
 Over a save a source goes on as an address does, where it is given at the same place, nothing of
-it was edited nor of what it reads, and the variables it holds are ones that the save hands on. Another is started anew, and the one before stopped once the new version has
+it was edited nor of what it reads and calls, and what it holds is what the new version has too: a number, a queue, an
+object of a class of the sketch's that holds such things. A method is a source as a function is: `Feed(desk.open)` goes on
+where `Feed(lambda arrive: desk.open(arrive))` does. A signal and a computed are others in the new version, and so is an
+object that holds one, or a file, or that has given another of its methods to be called later. Any other source is started anew, and the one before stopped once the new version has
 drawn, so for a frame both run. A queue the two take from is the same one: stop each by an `Event` of its own, as
 above, and not by something put into the queue, which the other may take.
 

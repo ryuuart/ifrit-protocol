@@ -168,6 +168,56 @@ def test_what_a_source_reads_is_part_of_it(played):
     assert page.log == ["started", "started", "stopped"]
 
 
+DESK = """
+    from test_feed_saving import ARRIVES
+    from sigil.feed import Feed
+    RATE = 1
+
+    class Desk:
+        def __init__(self):
+            self.opened = 0
+
+        def rate(self):
+            return 1
+
+        def open(self, arrive):
+            self.opened += 1
+            ARRIVES.append(arrive)
+            note(("started", self.opened, self.rate() * RATE))
+            return lambda: note("stopped")
+
+    DESK = Desk()
+
+    def through(arrive):
+        return DESK.open(arrive)
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        desk = Desk()
+        Feed(SOURCE, on_message=lambda message: note(message.data))
+        return box(width=5)
+"""
+
+
+@pytest.mark.parametrize("source", ["DESK.open", "through", "desk.open", "lambda arrive: desk.open(arrive)"])
+def test_a_source_that_is_a_method_goes_on_as_one_that_calls_it_does_and_starts_anew_where_what_it_runs_was_edited(played, source):
+    page = played(DESK.replace("SOURCE", source)).step()
+    arrive, = ARRIVES
+    for number in range(3):
+        arrive(2 * number)
+        page.save((f"width={5 + number}", f"width={6 + number}"))
+        arrive(2 * number + 1)
+        page.step(2)
+    assert page.log == [("started", 1, 1), *range(6)] and ARRIVES == [arrive] and page.reports == []
+    page.save(("return 1", "return 2")).step()
+    assert page.log == [("started", 2, 2), "stopped"]
+    page.save(("RATE = 1", "RATE = 5"), ("width=8", "width=9")).step()
+    assert page.log == [("started", 3, 10), "stopped"]
+    # The one it is a method of is made anew where what makes it was edited.
+    page.save(("self.opened = 0", "self.opened = 10")).step()
+    assert page.log == [("started", 11, 10), "stopped"]
+
+
 def test_a_source_and_what_puts_into_the_queue_it_takes_from_hold_the_same_one_after_a_save(played):
     page = played("""
         from contextlib import suppress
