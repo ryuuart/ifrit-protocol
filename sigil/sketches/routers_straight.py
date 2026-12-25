@@ -134,12 +134,12 @@ SHARED = [("2  4", 120, HIGH), ("2  5  6", 210, LOW - 1)]  # where several run i
 # The sheet.
 
 
-def field(*layers, named=True, under=(), font_size=10.5, **declared):
+def field(*layers, named=True, under=(), font_size=10, **declared):
     """The two boxes, by name where there is room, with layers over them, on the units the wires are given in."""
     half, tall = 33, 14
     boxes = [(path(Path.rect(x - half, y - tall, 2 * half, 2 * tall), fill=PAPER),
               named and label(name, x + side * half, y + side * tall, text_align="left" if side < 0 else "right",
-                              text_baseline="top" if side < 0 else "bottom", offset=(-7 * side, -3 * side)))
+                              text_baseline="top" if side < 0 else "bottom", offset=(-7 * side, -4 * side)))
              for name, (x, y, *_), side in (("source", SOURCE, -1), ("target", TARGET, 1))]
     return kit.well(plot(under, boxes, *layers, view_box=(0, 6, 328, 170)), place="stretch", font_size=font_size, **declared)
 
