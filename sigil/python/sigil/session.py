@@ -33,6 +33,7 @@ from . import _files, _native
 from . import compositor as composition
 from ._device import device, forget, has_device
 from ._handing import Handing
+from ._reports import begins, blame
 from .clock import Clock
 from .component import Component
 from .compositor import is_maker
@@ -405,9 +406,10 @@ class Session:
         if self._set_up is not None:
             self.context.tree.render(self._set_up)
         elif returned is not None:
-            raise TypeError(f"{type(instance).__name__}.setup() returns nothing, or a description of what the sketch "
-                            f"shows, one element such as box(...), not {returned!r}: a maker is held on the sketch "
-                            f"and returned from draw()")
+            problem = TypeError(f"{type(instance).__name__}.setup() returns nothing, or a description of what the sketch "
+                                f"shows, one element such as box(...), not {returned!r}: a maker is held on the sketch "
+                                f"and returned from draw()")
+            raise blame(problem, "it is written here", begins(getattr(instance, "setup", None)))
 
     def finish(self) -> None:
         """Runs ``finish`` and lets the instance go."""
@@ -566,9 +568,10 @@ class Session:
         elif isinstance(product, composition.Layer):
             product = composition.stack(product)
         elif not (isinstance(product, composition.Node) or is_maker(product)):
-            raise TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
-                            "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Video, a Guest, or a "
-                            f"composition such as stack(...) or layer(...) of them, not {product!r}")
+            problem = TypeError("draw() returns nothing to show self.context.canvas, or what it shows: a description, "
+                                "one element such as box(...), or a Graphics, a Tree, a Page, a World, a Video, a Guest, or a "
+                                f"composition such as stack(...) or layer(...) of them, not {product!r}")
+            raise blame(problem, "it is written here", begins(getattr(self.instance, "draw", None)))
         if self._set_up is not None:
             described = context._described()
             if described is not None and all(held is not self._set_up for held in described.root.element.children):

@@ -24,7 +24,6 @@ for the one thread that runs the sketch.
 from __future__ import annotations
 
 import linecache
-import os
 import sys
 import warnings
 from collections.abc import Callable
@@ -99,8 +98,8 @@ class TopOfFile(Place):
     def __init__(self) -> None:
         super().__init__("at the top of the file, which runs before any component does",
                          "call it in the body of the component")
-        #: What was called first of all that made a thing, and the file and the line of the statement it was called for.
-        self.made: tuple[str, str, int] | None = None
+        #: What was called first of all that made a thing, and the statement it was called for.
+        self.made: tuple[str, Site] | None = None
 
     def making(self, what: str) -> None:
         if self.made is None:
@@ -109,14 +108,14 @@ class TopOfFile(Place):
                 frame = frame.f_back
             # What a module of the package keeps of its own is no sketch's.
             if frame is not None and not frame.f_code.co_filename.startswith(PACKAGE):
-                self.made = what, frame.f_code.co_filename, frame.f_lineno
+                self.made = what, ((frame.f_code, frame.f_lasti),)
 
     def refuse(self) -> None:
         """Refuses what was made, now that the sketch turned out to be a function."""
         if self.made is not None:
-            what, file, line = self.made
-            raise RuntimeError(f"{what}(...) is called {self.where}, where what it makes would belong to no "
-                               f"component: {self.instead} ({os.path.basename(file)}, line {line})")
+            what, site = self.made
+            raise blame(RuntimeError(f"{what}(...) is called {self.where}, where what it makes would belong to no "
+                                     f"component: {self.instead}"), "it is called here", site)
 
 
 # The owner of the sketch that is being run, and where its code is running: ``None`` where no sketch that is a

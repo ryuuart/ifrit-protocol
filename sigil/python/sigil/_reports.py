@@ -22,7 +22,7 @@ from types import CodeType
 from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary
 
-__all__ = ["PACKAGE", "Site", "about", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "renewed",
+__all__ = ["PACKAGE", "Site", "about", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "renewed",
            "restated", "told"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
@@ -36,6 +36,8 @@ Site: TypeAlias = tuple[tuple[CodeType, int], ...]
 
 Raised = TypeVar("Raised", bound=BaseException)
 
+# How many lines the decorators over a function are looked through for the function itself.
+_DECORATED = 40
 # What an error holds the words under that it is about.
 _ABOUT = "_sigil_about"
 # How a note of these begins its lines, and one of another error that was raised along with the one it is on.
@@ -56,6 +58,20 @@ def renewed(codes: dict[CodeType, CodeType]) -> None:
             _RENEWED[before] = now
 
 
+def begins(function: object) -> Site:
+    """Where a function of an author's begins, as a site that an error of what it answered is blamed on."""
+    code = getattr(function, "__code__", None)
+    return () if code is None or code.co_filename.startswith(PACKAGE) else ((code, 0),)
+
+
+def _line_of_def(code: CodeType) -> int:
+    """The line that says ``def``, below the decorators a function begins with."""
+    for line in range(code.co_firstlineno, code.co_firstlineno + _DECORATED):
+        if linecache.getline(code.co_filename, line).lstrip().startswith(("def ", "async def ")):
+            return line
+    return code.co_firstlineno
+
+
 def lines(site: Site) -> str:
     """The calls of a site as Python shows those of a traceback."""
     shown = []
@@ -65,10 +81,11 @@ def lines(site: Site) -> str:
             seen.add(code)
             code = _RENEWED[code]
         line, last, column, end = next(islice(code.co_positions(), offset // 2, None), (code.co_firstlineno, None, None, None))
+        linecache.checkcache(code.co_filename)
         if column == end:
             # Where a function begins is no one place on its line.
+            line = last = _line_of_def(code)
             column = end = None
-        linecache.checkcache(code.co_filename)
         shown.append(traceback.FrameSummary(code.co_filename, line or code.co_firstlineno, code.co_name,
                                             end_lineno=last, colno=column, end_colno=end))
     return "".join(traceback.format_list(shown)).rstrip("\n")

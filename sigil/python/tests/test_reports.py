@@ -423,6 +423,23 @@ def test_a_save_that_moves_the_lines_has_the_report_name_where_the_line_is_now(t
     assert f"line {number}, in page\n    return box(box(width=wide)" in report
 
 
+@pytest.mark.parametrize("source, name, said", [
+    ("@sketch\ndef page():  #1\n    box()\n", "page", "not None: is a return missing?"),
+    ("@sketch(\n    size=(320, 160),\n)\ndef page():  #1\n    return box(), box()\n", "page", "the one element that fills"),
+    ("LOGO = box(width=3)  #1\n@sketch\ndef page():\n    return box(LOGO)\n", "<module>", "call it in the body"),
+    ("@sketch\nclass Page:\n    def setup(self):  #1\n        return 3\n", "setup", "setup() returns nothing, or"),
+    ("@sketch\nclass Page:\n    def draw(self):  #1\n        return 3\n", "draw", "draw() returns nothing to show"),
+])
+def test_a_function_that_answers_no_element_is_told_by_the_line_it_begins_on(tmp_path, capsys, source, name, said):
+    path = tmp_path / "page.py"
+    path.write_text(HEAD + source)
+    assert cli.main(["render", str(path), "-o", str(tmp_path / "page.png")]) == 2
+    told = capsys.readouterr().err
+    number = next(number for number, line in enumerate(path.read_text().splitlines(), 1) if line.endswith("#1"))
+    assert said in told and told.count(f'File "{path}", line {number}, in {name}\n') == 1, told
+    assert told.count("  File ") == 1 and "Traceback" not in told, told
+
+
 def test_the_command_line_tells_a_sketchs_mistake_by_its_lines_alone(tmp_path, capsys):
     path = tmp_path / "page.py"
     path.write_text(HEAD + "@sketch\ndef page():\n    return box(width='wide')\n")

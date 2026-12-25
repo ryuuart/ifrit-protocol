@@ -30,7 +30,7 @@ from typing import Iterable, Iterator
 from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
-from sigil._reports import Raised, about, beside, blame
+from sigil._reports import Raised, about, begins, beside, blame
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
@@ -2041,8 +2041,7 @@ def _refuse_no_place(layout: Layout, placed: Placed) -> None:
 
 def _arranged(layout: Layout, error: Raised) -> Raised:
     """An error of what a layout's ``arrange`` answered or gave, with the line that begins."""
-    code = getattr(type(layout).arrange, "__code__", None)
-    return error if code is None else blame(error, "it arranges here", ((code, 0),))
+    return blame(error, "it arranges here", begins(type(layout).arrange))
 
 
 def _read(layout: Layout, element: Element, styled: Element, matched: stylesheets.Matched, sizes: tuple):

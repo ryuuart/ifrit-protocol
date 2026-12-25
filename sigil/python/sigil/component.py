@@ -25,6 +25,7 @@ from sigil.signals import owner as owners
 from sigil.signals import rows
 from . import frame
 from ._handing import Handing
+from ._reports import begins, blame
 from .context import Context
 
 __all__ = ["Component", "use_time"]
@@ -56,9 +57,10 @@ class Component:
         self._time.set(self.context.clock.time)
         shown = self.owner.run(self._function)
         if not isinstance(shown, Element):
-            raise TypeError(f"{self._function.__name__}() returns the one element that fills the frame, such as "
+            problem = TypeError(f"{self._function.__name__}() returns the one element that fills the frame, such as "
                             f"box(...), not {shown!r}" + (
                                 f": {getattr(shown, '_goes_in', 'put it in one, box(...)')}" if shown is not None else ": is a return missing?"))
+            raise blame(problem, "it is written here", begins(self._function))
         self._bring_up_first()
         self._shown = shown
         self.context.tree._follows_drawings = True

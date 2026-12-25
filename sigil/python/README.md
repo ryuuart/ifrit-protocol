@@ -507,6 +507,8 @@ made here:
 - A computed that raises names its own line, and then that of the thing that follows it.
 - What a row's component raises, or a thing in it is refused, names the `each` or the
   `when` too.
+- A sketch that returns no element, as where its `return` was forgotten, names the line
+  its function begins on, and a thing made at the top of the file that of its call.
 - In a class, an element named so is the one that `draw` or `setup` wrote, by its own
   line alone.
 
