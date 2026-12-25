@@ -94,7 +94,7 @@ def each(
     _check_component("each", component, "one item")
     made = Made("each", items, component)
     if place is owners.BODY:
-        rows = Rows(made, partial(_known, items),
+        rows = Rows(made, _known,
                     lambda item: (made._replace(row=(item,)), partial(component, item)), (component,))
         return _computed(lambda: [*rows.children()], made)
     # The rows of the last run by their items. Taken in one step, once all of the next is known.
@@ -168,7 +168,7 @@ def when(condition: Readable[object], component: Callable[[], object],
         sides[False] = Made("when", condition, fallback, (None,), fallback=True), fallback
     known = Computed(lambda: tuple(side for side in sides if side is bool(condition())))
     if place is owners.BODY:
-        rows = Rows(made, lambda: (known(), None), sides.__getitem__, tuple(function for _, function in sides.values()))
+        rows = Rows(made, lambda _: (known(), None), sides.__getitem__, tuple(function for _, function in sides.values()))
         return _computed(lambda: next(iter(rows.children()), None), made)
     present: tuple[bool, Computed[Any]] | None = None
 

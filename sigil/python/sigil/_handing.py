@@ -2,8 +2,9 @@
 
 The body makes everything anew, and then each variable takes up the value it
 had, unless the statements that begin it were edited. A variable is one that
-a function which runs later holds, or a name at the top of a file: nothing
-else of a body is there any more once that has run.
+a function which runs later holds, by its name, as a default argument or bound
+with ``partial``; what a list or a condition goes through; or a name at the top
+of a file. Nothing else of a body is there any more once that has run.
 
 - What is a plain value, a number or a list of them or an object that holds
   nothing of the run, is taken as it is: the variable holds the very same one.
@@ -11,6 +12,10 @@ else of a body is there any more once that has run.
   is written the value the old one had. A list, a dictionary, a tuple or an
   object of the sketch's own classes that holds signals or functions is gone
   through in the same way, item by item and attribute by attribute.
+- What was one object is one after, wherever it is held. So where the old one
+  cannot be taken, as where a method of the new one is what is called in every
+  frame, whatever held the old one holds the new, which has all that the old
+  one did.
 - What belongs to the run before is left behind, with whatever holds it: a
   thing, a maker, and what is open until it is closed. Such a variable
   has what the new run gave it.
@@ -21,6 +26,7 @@ the same values.
 
 from __future__ import annotations
 
+import copy
 import gc
 import types
 import weakref
@@ -39,8 +45,9 @@ from .compositor import is_maker
 
 __all__ = ["Handing", "code_of"]
 
-# What a value holds: signals, functions of the sketch or what one works out, and what belongs to the run.
-_SIGNALS, _FUNCTIONS, _RUN = 1, 2, 4
+# What a value holds: signals, what is another in the new version, as a function of the sketch and what one works out are
+# and whatever else something was found to stand for, and what belongs to the run.
+_SIGNALS, _OTHERS, _RUN = 1, 2, 4
 
 # What holds nothing that matters here, and is met most.
 _PLAIN = (int, float, complex, str, bytes, bool, type(None), type(Ellipsis), range, slice, types.ModuleType,
@@ -137,7 +144,10 @@ class Handing:
                 if scope is body and name in old:
                     self._variable(variables, scope, name, old[name], cell, {body: None})
         lists = [[(rows, Given(rows.made.component, rows.site)) for rows in owner.lists] for owner in (before, after)]
-        self._lists |= {now: then for then, now in self._pairs(*lists)}
+        for then, now in self._pairs(*lists):
+            self._lists[now] = then
+            anew = self._edits.is_listed_anew(self._edits.call(*now.site[-1]) if now.site else None, self._led(now.site))
+            self._once(variables, now, None, now.go_through, then.made.given, now.made.given, anew)
         pairs = []
         for then, now in self._pairs(*([(each, each) for each in _held(owner)] for owner in (before, after))):
             pairs.append((then.function, now.function))
@@ -294,13 +304,16 @@ class Handing:
             if anew and type(old) is type(new) and not isinstance(old, _PLAIN):
                 # What holds the old one as well is to hold the new.
                 self._note(old, new)
+        # What a method is of is not another, so that takes over what the old one held; and it is that wherever else the
+        # old one is held, in another of these too, so all are known before any is filled.
+        fill = []
         for old, new, anew in anchors:
-            # What a method is of is not another, so that takes over what the old one held.
             if id(old) not in self._stands and old is not new and not isinstance(old, _PLAIN):
-                if self._is_made_otherwise(type(new)) if anew is None else anew:
-                    self._note(old, new)
-                else:
-                    self._handed(self._anchor, old, new)
+                self._note(old, new)
+                if type(old) is type(new) and not (self._is_made_otherwise(type(new)) if anew is None else anew):
+                    fill.append((old, new))
+        for old, new in fill:
+            self._handed(self._filled, old, new)
         # Signals first, since those are known by themselves wherever else one is held.
         for write, old, new, anew in sorted(variables, key=lambda each: not isinstance(each[1], Signal)):
             if not anew:
@@ -329,13 +342,10 @@ class Handing:
             self._noted.append(id(old))
         self._stands[id(old)] = old, new
 
-    def _anchor(self, old: Any, new: Any) -> Any:
-        if type(old) is not type(new):
-            self._note(old, new)
-        elif self._holds(old) & _RUN:
+    def _filled(self, old: Any, new: Any) -> Any:
+        if self._holds(old) & _RUN:
             raise _Left
-        elif not self._taken_over(old, new):
-            self._note(old, new)
+        self._taken_over(old, new)
         return new
 
     def _value(self, old: Any, new: Any) -> Any:
@@ -360,44 +370,56 @@ class Handing:
         if not holds:
             self._note(old, old)
             return old
-        if new is not _NOTHING and type(old) is type(new):
-            if isinstance(old, tuple):
-                items = self._items(old, new)
-                return type(new)(*items) if hasattr(new, "_fields") else type(new)(items)
-            if self._taken_over(old, new):
-                return new
+        alike = new is not _NOTHING and type(old) is type(new)
+        if isinstance(old, tuple):
+            items = self._items(old, new if alike else ())
+            return type(old)(*items) if hasattr(old, "_fields") else type(old)(items)
+        if alike and self._taken_over(old, new):
+            return new
         if new is not _NOTHING and self._stays(old, new):
             self._note(old, new)
             return new
-        if holds == _SIGNALS and type(old) is not type(new):
+        if holds == _SIGNALS and not alike:
             # It came to be as the sketch ran, so no thing of the new run follows what stands for it there.
             self._note(old, old)
             return old
+        if not alike and (isinstance(old, (list, deque, dict, set)) or self._is_own(type(old))):
+            # It came to be so as well, and holds what is another now.
+            made = copy.copy(old)
+            if self._taken_over(old, made, new=False):
+                return made
         raise _Left
 
     def _items(self, old: Any, new: Any) -> list:
         there = [*new, *[_NOTHING] * (len(old) - len(new))]
         return [self._value(item, other) for item, other in zip(old, there)]
 
-    def _taken_over(self, old: Any, new: Any) -> bool:
-        """Has a list, a dictionary or an object of the sketch's own take over what another held; says whether it is one."""
+    def _taken_over(self, old: Any, into: Any, new: bool = True) -> bool:
+        """Has a list, a dictionary or an object of the sketch's own take over what another held; says whether it is one.
+
+        That is one of the new version, whose parts stand where the old ones
+        did, or with ``new`` false a copy, whose parts say nothing.
+        """
         if isinstance(old, (list, deque)):
-            self._note(old, new)
-            items = self._items(old, new)
-            self._writes.append(lambda: (new.clear(), new.extend(items)))
+            self._note(old, into)
+            items = self._items(old, into if new else ())
+            self._writes.append(lambda: (into.clear(), into.extend(items)))
         elif isinstance(old, dict):
-            self._note(old, new)
-            held = {name: self._value(value, new.get(name, _NOTHING)) for name, value in old.items()}
-            self._writes.append(lambda: (new.clear(), new.update(held)))
-        elif isinstance(old, set) and not self._holds(old):
-            # Nothing says which member of one is which of the other, and none needs to be told where all are plain.
-            self._note(old, new)
-            self._writes.append(lambda: (new.clear(), new.update(old)))
-        elif self._is_own(type(new)):
-            self._note(old, new)
-            present = dict(_attributes(new))
+            self._note(old, into)
+            there = into if new else {}
+            held = [(self._value(name, _NOTHING), value) for name, value in old.items()]
+            held = {name: self._value(value, there.get(name, _NOTHING)) for name, value in held}
+            self._writes.append(lambda: (into.clear(), into.update(held)))
+        elif isinstance(old, set) and all(id(each) in self._stands or not self._holds(each) for each in old):
+            # Nothing says which member of one is which of the other, and none needs to be told of one that is known.
+            self._note(old, into)
+            members = [self._value(each, _NOTHING) for each in old]
+            self._writes.append(lambda: (into.clear(), into.update(members)))
+        elif self._is_own(type(into)):
+            self._note(old, into)
+            present = dict(_attributes(into)) if new else {}
             for name, value in _attributes(old):
-                self._writes.append(partial(object.__setattr__, new, name, self._value(value, present.get(name, _NOTHING))))
+                self._writes.append(partial(object.__setattr__, into, name, self._value(value, present.get(name, _NOTHING))))
         else:
             return False
         return True
@@ -429,15 +451,17 @@ class Handing:
             if isinstance(each, _PLAIN) or id(each) in seen or type(each).__module__.partition(".")[0] == "numpy":
                 continue
             seen.add(id(each))
-            if isinstance(each, Signal):
-                known = self._stands.get(id(each))
-                found |= _SIGNALS if known is None or known[1] is each or each is value else _FUNCTIONS
+            known = self._stands.get(id(each))
+            if known is not None and known[1] is not each and each is not value:
+                found |= _OTHERS
+            elif isinstance(each, Signal):
+                found |= _SIGNALS
                 waiting.append(each._value)
             elif isinstance(each, Computed):
-                found |= _FUNCTIONS
+                found |= _OTHERS
             elif isinstance(each, types.FunctionType):
                 if id(each.__globals__) in self._globals:
-                    found |= _FUNCTIONS
+                    found |= _OTHERS
                 else:
                     waiting += [_content(cell) for cell in each.__closure__ or ()]
             elif isinstance(each, types.MethodType):
@@ -445,12 +469,12 @@ class Handing:
             elif isinstance(each, type):
                 # A class that the new version has no more of the same is the code of the one before.
                 if each.__module__ in self._modules and each not in self._classes:
-                    found |= _FUNCTIONS
+                    found |= _OTHERS
             elif isinstance(each, (Element, Owner, *_GOING)) or self._is_of_the_run(each):
                 return _RUN
             else:
                 if type(each).__module__ in self._modules and type(each) not in self._classes:
-                    found |= _FUNCTIONS
+                    found |= _OTHERS
                 waiting += [part for part in gc.get_referents(each) if part is not type(each)]
         return found
 

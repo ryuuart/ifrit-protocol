@@ -377,15 +377,19 @@ class Edits:
         the name of the one meant. Where that is not written there, nor in
         one other place, it is not known and answered with ``False``.
         """
-        def binds(call: Call) -> bool:
+        def binds(call: Call, of: Scope | None = scope) -> bool:
             bound = call.node.args[0] if call.node.args else None
-            return len(call.node.args) == count + 1 and (
-                bound is scope.node or getattr(bound, "id", None) == scope.name)
+            return of is not None and len(call.node.args) == count + 1 and (
+                bound is of.node or getattr(bound, "id", None) == of.name)
 
         within = {id(node) for node in ast.walk(given.node)}
         calls = [call for call in given.scope.calls if binds(call)]
         calls = [call for call in calls if id(call.node) in within] or calls
-        return len(calls) == 1 and self._reads_otherwise(calls[0], lambda node: node.args[which + 1] if isinstance(
+        if len(calls) != 1:
+            return False
+        if calls[0].other is None or not binds(calls[0].other, scope.other):
+            return True
+        return self._reads_otherwise(calls[0], lambda node: node.args[which + 1] if isinstance(
             which, int) else next((each.value for each in node.keywords if each.arg == which), node), led)
 
     def is_asked_anew(self, given: Call, method: str, led: Led) -> bool | None:
@@ -396,11 +400,19 @@ class Edits:
 
         return None if asked(given.node) is given.node else self._reads_otherwise(given, asked, led)
 
+    def is_listed_anew(self, given: Call | None, led: Led) -> bool:
+        """Whether what a call of ``each`` or ``when`` is given first is another than it was, or cannot be told."""
+        def first(node: ast.Call) -> ast.expr:
+            if getattr(node.func, "id", getattr(node.func, "attr", None)) not in ("each", "when"):
+                return node
+            return next(iter((*node.args, *(each.value for each in node.keywords if each.arg in ("items", "condition")))), node)
+
+        return given is None or self._reads_otherwise(given, first, led)
+
     def _reads_otherwise(self, call: Call, part: Callable[[ast.Call], ast.expr], led: Led) -> bool:
         """Whether a part of a call was edited, or reads what begins otherwise."""
         now = part(call.node)
-        if call.other is None or len(call.node.args) != len(call.other.node.args) or (
-                ast.dump(now) != ast.dump(part(call.other.node))):
+        if call.other is None or ast.dump(now) != ast.dump(part(call.other.node)):
             return True
         return self._reaches_an_edit(self._bindings(call.scope, _statement([now], ()).reads), led)
 

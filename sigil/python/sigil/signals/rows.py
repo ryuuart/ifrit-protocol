@@ -102,7 +102,8 @@ class Row:
 class Rows:
     """The rows of one ``each`` or ``when`` in the body of ``owner``'s component.
 
-    ``known`` answers the keys listed now, in order and no two equal, and
+    ``known`` answers, for what ``made`` was given, the keys listed now, in
+    order and no two equal, and
     what is wrong with the list, or ``None``; where the keys cannot be told it
     raises. It is run as the function of a computed is. ``row`` answers, for a key, what its row says of itself
     and the component to run for it. ``components`` are those there are, as
@@ -111,13 +112,13 @@ class Rows:
 
     __slots__ = ("made", "owner", "components", "site", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
 
-    def __init__(self, made: Made, known: Callable[[], Known],
+    def __init__(self, made: Made, known: Callable[[Any], Known],
                  row: Callable[[Any], tuple[Made, Callable[[], object]]],
                  components: tuple[Callable[..., object], ...]) -> None:
         owner = owners._owner
         assert owner is not None, "rows are made in the body of a component"
         self.made, self.owner, self.components, self.site = made, owner, components, owners.here()
-        self._known: Computed[Known] = Computed(known)
+        self._known: Computed[Known] = Computed(lambda: known(self.made.given))
         self._row = row
         self._watcher: Watcher[Known] = Watcher(self._known, self._hear)
         # Each row by its key, those on their way out among them.
@@ -127,6 +128,11 @@ class Rows:
         self._seen: tuple[object, frozenset[Hashable]] = (None, frozenset())
         owner.lists.append(self)
         self._hear()
+
+    def go_through(self, given: object) -> None:
+        """Has another collection, or another signal or computed, listed in the place of what was given."""
+        self.made = self.made._replace(given=given)
+        self._known._run_again()
 
     def row(self, key: Hashable) -> Row | None:
         """The row of a key that is listed, or ``None`` where there is none."""

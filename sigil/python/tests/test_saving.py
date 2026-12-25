@@ -448,6 +448,64 @@ def test_an_argument_bound_with_partial_is_what_is_written_now(tmp_path):
     assert page.log == [[2, 6]]
 
 
+DISCS = """
+    from functools import partial
+
+    @dataclass(eq=False)
+    class Disc:
+        x: float
+        def turn(self, frame): note(("shown", self.x))
+
+    def follow(disc, frame): note(("shown", disc.x))
+
+    def face(disc, wide=30):
+        circle = box(width=wide)
+        HOW
+        return circle
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        pad = 1
+        discs = [Disc(0), Disc(100)]
+        chosen, by_name = {discs[0]}, {"one": discs[0], discs[1]: "two"}
+        lead = discs[1]
+
+        @use_frame
+        def move(frame):
+            for disc in discs: disc.x += 1
+            if len(discs) == 2:
+                discs.append(Disc(200))
+            note(("one", discs[0] in chosen, by_name["one"] is discs[0], by_name[discs[1]], lead is discs[1]))
+
+        return box(LISTED, padding=pad)
+"""
+
+
+@pytest.mark.parametrize("shown", ["*[face(disc) for disc in discs]", "each(discs, face)", "each(tuple(discs), face)"],
+                         ids=["called for each", "a list", "a tuple"])
+@pytest.mark.parametrize("how", ["use_frame(lambda frame: follow(disc, frame))", "use_frame(partial(follow, disc))",
+                                 "use_frame(lambda frame, disc=disc: follow(disc, frame))", "use_frame(disc.turn)"],
+                         ids=["closure", "partial", "default argument", "method"])
+def test_what_was_one_object_before_a_save_is_one_after_it(tmp_path, how, shown):
+    page = Saved(tmp_path, DISCS.replace("HOW", how).replace("LISTED", shown)).step(2)
+    page.log
+    for index, edit in enumerate([("pad = 1", "pad = 2"), ("(width=wide)", "(width=wide, height=3)"), ("wide=30", "wide=40")]):
+        page.save(edit)
+        page.step()
+        moved = 4 + index
+        added = [("shown", 199 + moved)] if shown == "each(discs, face)" else []
+        assert page.log == [("one", True, True, "two", True), ("shown", moved), ("shown", 100 + moved), *added]
+    assert page.reports == []
+
+
+def test_objects_whose_beginning_was_edited_are_the_new_ones_everywhere(tmp_path):
+    page = Saved(tmp_path, DISCS.replace("HOW", "use_frame(disc.turn)").replace("LISTED", "each(discs, face)")).step(2)
+    page.log
+    page.save(("[Disc(0), Disc(100)]", "[Disc(50), Disc(500)]"))
+    page.step()
+    assert page.log == [("one", True, True, "two", True), ("shown", 51), ("shown", 501)]
+
+
 def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):
     page = Saved(tmp_path, DIALS.replace('dial("a", 1), dial("b", 100)', '*[dial(name, 1) for name in ("a", "b")]')).step(2)
     page.log
