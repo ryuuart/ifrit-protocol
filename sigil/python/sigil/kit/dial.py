@@ -41,9 +41,12 @@ class _Round:
     def __call__(self, graphics: Graphics) -> None:
         radius = min(graphics.width, graphics.height) / 2
         graphics.translate(graphics.width / 2, graphics.height / 2)
+        # A tick is filled with the colour of the words round it, and an outline would be black.
+        graphics.no_stroke()
         for tick in range(self.ticks):
             long = tick % 6 == 0
             length = radius * (0.2 if long else 0.1)
             with graphics.state():
                 graphics.rotate(math.tau * tick / self.ticks)
-                graphics.rect(radius - length, -0.5, length, 1)
+                thickness = 1.5 if long else 1
+                graphics.rect(radius - length, -thickness / 2, length, thickness)

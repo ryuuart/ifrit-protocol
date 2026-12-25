@@ -27,8 +27,9 @@ def listing(*lines: Any, marked: str | Sequence[str] = (), accent: Color = PALET
 
         kit.listing("met = scene.raycast(x, y)", "met[0].point", marked=("raycast", "point"))
 
-    ``accent`` is the colour of those words, for a sheet in another palette
-    or a dark field: a stretch of a text takes no colour from a rule.
+    ``accent`` is the colour of those words, to be given on a sheet in
+    another palette and in a dark field (``accent=kit.DARK.warm``): a
+    stretch of a text takes no colour from a rule.
     """
     words = sorted((marked,) if isinstance(marked, str) else marked, key=len, reverse=True)
 

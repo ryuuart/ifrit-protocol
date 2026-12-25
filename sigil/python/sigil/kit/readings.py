@@ -14,15 +14,17 @@ of a ``.console`` carries the name of its level.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping
 from functools import lru_cache
-from typing import Any, Iterable, Mapping, Unpack
+from typing import Any, Unpack
 
 from sigil import shapes
 from sigil.elements import Element, box, row, rule, text
-from sigil.elements.keywords import PieceKeywords
-from sigil.signals import Readable
+from sigil.elements.keywords import PieceKeywords, Words
+from sigil.signals import Readable, computed, each
 from sigil._angle import read as read_angle
-from .pieces import followed, line, piece
+from .numbers import numbered, signed
+from .pieces import followed, line, piece, present
 
 __all__ = ["console", "gauge", "legend", "meter", "output", "scrollbar", "timeline"]
 
@@ -32,7 +34,7 @@ def output(readings: Mapping[str, Any], **declared: Unpack[PieceKeywords]) -> El
     return piece("readings", tuple(_reading(name, value) for name, value in readings.items()), declared)
 
 
-def meter(share: float | Readable[float], label: Any = None, reading: Any = None, *, bar: Any = None,
+def meter(share: float | Readable[float], label: Words = None, reading: Words = None, *, bar: Any = None,
           **declared: Unpack[PieceKeywords]) -> Element:
     """A bar as long as a share of its track, with a name over its left end and a reading over its right.
 
@@ -46,7 +48,7 @@ def meter(share: float | Readable[float], label: Any = None, reading: Any = None
     ), declared)
 
 
-def gauge(share: float | Readable[float], reading: Any = None, *, start: float | str = "-225deg", end: float | str = "45deg",
+def gauge(share: float | Readable[float], reading: Words = None, *, start: float | str = "-225deg", end: float | str = "45deg",
           inner_radius: float = 5 / 6, bar: Any = None, **declared: Unpack[PieceKeywords]) -> Element:
     """A dial: an arc as far round its track as a share of it, with a reading in the middle.
 
@@ -63,7 +65,7 @@ def gauge(share: float | Readable[float], reading: Any = None, *, start: float |
     return piece("gauge", (
         box(classes="track arc", border_shape=_band(start, end, inner_radius)),
         box(classes="bar arc", border_shape=followed(reached, share), **_filled(bar)),
-        text(reading, classes="output") if reading is not None else None,
+        text(signed(reading), classes="output") if reading is not None else None,
     ), declared)
 
 
@@ -103,53 +105,64 @@ def timeline(marks: Iterable[float | tuple[float, str]], *, at: float | Readable
     ), declared)
 
 
-def legend(entries: Iterable[tuple], **declared: Unpack[PieceKeywords]) -> Element:
+def legend(entries: Iterable[tuple] | Readable[Iterable[tuple]], **declared: Unpack[PieceKeywords]) -> Element:
     """What each colour stands for: a list of ``(colour, name)`` or ``(colour, name, note)``.
 
     In the place of a colour an entry may give whatever a box is filled
     with, or an element, which is shown as it is. ``flex_direction="row"``
-    runs the entries across.
+    runs the entries across. A signal or a computed of the entries is
+    followed as they come and go.
     """
-    return piece("legend", tuple(
-        row(color if isinstance(color, Element) else box(classes="swatch", background=color),
-            *(text(words, classes=name) for name, words in zip(("label", "caption"), said)), classes="entry")
-        for color, *said in entries
-    ), declared)
+    def entry(given: tuple) -> Element:
+        color, *said = given
+        return row(color if isinstance(color, Element) else box(classes="swatch", background=color),
+                   *(text(words, classes=name) for name, words in zip(("label", "caption"), said)), classes="entry")
+
+    return piece("legend", (_each(entries, entry),), declared)
 
 
-def console(rows: Iterable[Any | tuple[Any, Any]], *, visible: int | None = None,
+def console(rows: Iterable[Words | tuple[Words, Any]] | Readable[Iterable[Any]], *, visible: int | None = None,
             levels: Mapping[str, Any] | None = None, **declared: Unpack[PieceKeywords]) -> Element:
     """Lines in one voice, the last ``visible`` of those given, each in the colour of its level.
 
     A row is its text, or ``(text, level)`` with the level a name. The
     stylesheet colours ``warn`` and ``fail``; ``levels`` gives colours to
-    those or to names of the sketch's own.
+    those or to names of the sketch's own. A signal or a computed of the
+    rows is followed as it gains and loses them.
     """
     if visible is not None and visible < 0:
         raise ValueError(f"'visible' is a number of rows, not {visible!r}")
-    shown = list(rows)
-    if visible is not None:
-        shown = shown[max(0, len(shown) - visible):]
+
+    def last(rows: Iterable[Any]) -> list[Any]:
+        rows = list(rows)
+        return rows if visible is None else rows[max(0, len(rows) - visible):]
+
     if levels:
         given = declared.pop("stylesheet", None)
         colors = [rule(f".{name}", color=color) for name, color in levels.items()]
         declared["stylesheet"] = colors if given is None else [*colors, given]
-    return piece("console", tuple(
-        text(each[0], classes=each[1] or None) if isinstance(each, tuple) else text(each) for each in shown
-    ), declared)
+    return piece("console", (_each(followed(last, rows), lambda given: text(
+        given[0], classes=given[1] or None) if isinstance(given, tuple) else text(given)),), declared)
+
+
+def _each(items: Any, made: Callable[[Any], Element]) -> Any:
+    """An element for each item there is, or for each there is at the time where they come and go."""
+    if not isinstance(items, Readable):
+        return [made(item) for item in items]
+    return each(computed(lambda: numbered(items())), lambda item: made(item[0]))
 
 
 def _reading(name: Any, value: Any) -> Element:
     """A name at the left edge and its measured value, where there is one, at the right."""
-    return row(text(name if name is not None else ""), text(value, classes="output") if value is not None else None,
+    return row(text(name if name is not None else ""), text(signed(value), classes="output") if value is not None else None,
                classes="reading")
 
 
 def _mark(mark: float | tuple[float, str]) -> Element:
     """A tick at its share of the rail, with its name centred under it."""
     at, name = mark if isinstance(mark, tuple) else (mark, None)
-    name = line("eyebrow", name)
-    return box(box(classes="tick" if name else "tick minor"), name, left=followed(_along, at), classes="mark")
+    tick = followed(lambda name: "tick" if present(name) else "tick minor", name)
+    return box(box(classes=tick), line("eyebrow", name), left=followed(_along, at), classes="mark")
 
 
 def _share(value: float) -> float:

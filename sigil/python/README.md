@@ -3572,15 +3572,22 @@ tree.render(kit.stage(
 - *Colour.* `sigil.kit.PALETTE` has them by name: the ground `background`, the
   flat field `cell` a specimen stands on, the ink `foreground` of words and
   `figure` of what is drawn, the grey `ash` of what is said beside, and the
-  hairline `rule`. `warm`, a red, is the one accent: it is for what is live,
-  what changed or what is being spoken of, and everything else is ink or grey.
-  `cool`, `rose` and `sky` tell further things apart and are no other hue.
+  hairline `rule`, which fills nothing but a track. `warm`, a red, is the one
+  accent: it is for what is live, what changed or what is being spoken of, and
+  everything else is ink or grey. `rose` is a tint to lay behind something in
+  the accent. `cool`, a dark grey, and `sky`, a middle one, are for further
+  bars, dots and shapes that a sheet must tell apart.
 - *Rules.* A heavy one lies over a section and under the title of a sheet that
   opens with none, and a hairline between the rows of a table.
 - *Type.* A large tight title, one very large figure where a sheet is about a
-  value, a bold heading of the size of the text, and small lines of 11 or 12
-  units beside them: a note, a label, a caption, and code in a face of one
-  width. Figures in a table and a figure that is live are all of one width.
+  value, a bold heading of 15 units, and small lines of 11 to 13 beside them: a
+  note, a label, a caption, and code in a face of one width. All of these are in
+  the look's own face, whatever face the sheet is set in. Figures in a table and
+  a figure that is live are all of one width.
+- *The title* keeps to one line over the first eight columns: it is 64 units
+  high, 48 where it is longer than 26 letters and 38 where it is longer than
+  34. Those are sizes for a sheet about 1200 wide, and a wider one has room for
+  `rule(".title", font_size=72)`, or `.title.long` where the title is that.
 - *A dark field* is for what gives off light, which paper cannot show:
   `kit.well(..., dark=True)` is one dark module of a sheet that stays paper, and
   what stands in it is set light on dark, in the colours of `sigil.kit.DARK`.
@@ -3613,21 +3620,24 @@ def loudness():
 What frames a sheet:
 
 - `sigil.kit.stage(*content, title, subtitle, footer)` is the whole
-  surface: a title with its subtitle beside it, over content that takes the
+  surface: a title with its subtitle beside it, from the ninth column on or
+  under it where there is no room, over content that takes the
   room left. A heavy rule lies under the title, or the rule of the section the
   content opens with, and a hairline over the footer; `ruled=False` draws
   neither.
 - `sigil.kit.columns(*parts, spans=(8, 4))` sets parts side by side on the
   sheet's twelve columns, each as many of them wide as `spans` says, or all
   of one width. What comes to more than twelve goes on in a further row.
-- `sigil.kit.section(heading, *content, note, code)` is content under a rule
-  and a heading, a sentence beside the heading and the words of code that
-  made it at the far edge. `minor=True` is the lesser register, under a thin
+- `sigil.kit.section(heading, *content, index, note, code)` is content under a
+  rule and a heading, a sentence beside the heading and the words of code that
+  made it at the far edge. `index` is a number before the heading, light on ink. `minor=True` is the lesser register, under a thin
   rule, for a part of a section or of a well.
 - `sigil.kit.comparison(*figures)` sets figures side by side in columns of
   one width.
 - `sigil.kit.figure(*content, index, label, code, caption)` is content under its
-  name and the setting that made it, over its caption. `index` is the number it
+  name, with the setting that made it, over its caption. The setting stands
+  under a well, an image or a canvas, so the wells of a comparison start at one
+  height, and over content of any other sort. `index` is the number it
   is spoken of by, light on ink. A picture with a name and a remark is a
   `figure` round a `well`.
 - `sigil.kit.well(*content)` is the flat field a specimen is shown on. An
@@ -3648,17 +3658,22 @@ What shows a value. A share is a number from 0 to 1, and one beyond
 either end is read as that end:
 
 - `sigil.kit.numeral(value, unit, label, caption)` is one figure as large as a
-  sheet has them, in the accent: the value the sheet is about.
-  `minor=True` is a smaller one in ink, for one of several.
+  sheet has them, in the accent: the value the sheet is about. Three digits and
+  a sign fit four columns of a sheet 1200 wide, and more than four characters
+  are set smaller. `minor=True` is a smaller one in ink, for one of several. A
+  keyword of type (`color`, `font_size`, `letter_spacing`) is of the figure, and
+  any other of the box round it.
 - `sigil.kit.table(rows, heads=, marked=)` is rows under hairlines, the first
   column at the left and the others ranged right. A cell is words, a number, a
   signal or an element, and the row in the place `marked`, counted from 0, is
-  set in the accent. The first column takes the room the others leave, unless
+  set in the accent; a place with no row is refused. `rows` may be a signal of
+  rows, and then the table has the rows it has now. The first column takes the room the others leave, unless
   `grid_template_columns` says otherwise.
 - `sigil.kit.output(readings)` lists measured values from a dict, each
   name at the left and its value at the right. A value is shown as it is
   given, so Python's own format says how many digits:
-  `f"{seconds:.2f} s"`.
+  `f"{seconds:.2f} s"`. Here, in a table and in a numeral the hyphen before a
+  digit is drawn as a minus.
 - `sigil.kit.meter(share, label, reading)` is a bar over its track and
   `sigil.kit.gauge(share, reading)` an arc round one, whose track runs from
   `start` to `end` round a hole whose `inner_radius` is a share of its own.
@@ -3675,7 +3690,7 @@ either end is read as that end:
   of `(colour, name)` or `(colour, name, note)`, and
   `sigil.kit.console(rows, visible=)` the last rows of a list, each text or
   `(text, level)`: the stylesheet sets `warn` and `fail` in the accent, and
-  `levels=` colours any other.
+  `levels=` colours any other. Either may be given a signal of its list.
 - `sigil.kit.ticker(*content, scrolled=, gap=)` is a row that runs past a
   window with no seam. `scrolled` is how many units it has run to the
   left, and the loop is as long as the row is laid out.
@@ -3693,7 +3708,8 @@ kit.ticker("DOOR OPEN", "REVISION 12", scrolled=40 * time, gap=18)
 What shows code. `sigil.kit.source(call)` is the words a `lambda` is written
 in, so a specimen is labelled by the call that made it and the two never part,
 and `sigil.kit.listing(*lines, marked=)` is lines of code with the words that
-do the work in the accent:
+do the work in the accent, which is `accent=kit.DARK.warm` where the lines stand
+in a dark well:
 
 ```python
 CALLS = [lambda: blur(badge, 3), lambda: invert(badge)]
@@ -3727,15 +3743,15 @@ the name of the keyword that gave it (`.title`, `.subtitle`, `.footer`,
 `.heading`, `.note`, `.label`, `.code`, `.caption`, `.eyebrow`, `.index`,
 `.unit`). A measured value is `.output`, in a line that is `.reading`, in a list
 that is `.readings`. The parts are classes too: `.header`, a stage's title with
-its subtitle, `.content`, what a stage holds, `.column`, one part of the columns,
+its subtitle in a `.title_row`, `.content`, what a stage holds, `.column`, one part of the columns,
 and `.head`, the line over a section or a numbered figure; `.titles`, the
 lines of a panel or a title card, `.titled`, a panel's title with its note,
 and `.notes`; a numeral's `.number`; a table's `.cell`, with `.measured` after
 the first column, `.heads` and `.marked`; the `.track` and `.bar` of a meter and a
 gauge, each an `.arc` in a gauge; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
-`.entry` and `.swatch`; a ticker's `.run`. `.minor`, `.long`, `.far`, `.dark`, `.ruled`
-and `.horizontal` stand beside another class, as in `.heading.minor`. A rule after
+`.entry` and `.swatch`; a ticker's `.run`. `.minor`, `.long`, `.longer`, `.far`,
+`.under`, `.dark`, `.ruled` and `.horizontal` stand beside another class, as in `.heading.minor`. A rule after
 the kit's restyles a piece wherever it stands, a keyword on a call restyles that
 one, and `classes=` adds a class of the sketch's own beside the piece's:
 
@@ -3753,12 +3769,12 @@ well holds at its top left, which `sigil.kit.PLAIN_STYLESHEET` is by itself.
 that `sigil.kit.page` frames carries the same classes, `.stage`, `.header`,
 `.title`, `.subtitle`, `.content` and `.footer`, and its CSS styles the
 `.section` with its `.head`, `.heading`, `.note` and `.code`, the `.label`,
-`.caption`, `.output`, `.index`, `.number` and `.table`, and the `.well`, `.dark` or
-not, that a page writes itself; `.acting` is a word of code in the accent, and the
-palette is there as custom properties, `var(--warm)`. A line
-that wraps in one figure of a comparison moves what is under it in that
-figure alone, so settings to be compared are written to one length of
-lines.
+`.caption`, `.output`, `.index` and `.number`, and the `.well`, that a page
+writes itself. A heavy rule lies under its title unless the first thing in it is
+a `.section`, and `ruled=False` draws no rule. The palette is there as custom
+properties, `var(--warm)`. A name or a caption that wraps in one figure of a
+comparison moves what is under it in that figure alone, so what is to be
+compared is written to one length of lines.
 
 ## Plots: `sigil.plot`
 
@@ -6473,6 +6489,27 @@ with what is published on the machine now.
   test should assert that `dot.shape.bounds()` in a function under `@use_frame`
   is the box of the pixels of the very picture that follows. Until then move by
   hand, by assignment, what has to be measured to the frame.
+- A span takes a colour and no custom property, so the words `sigil.kit.listing`
+  marks are of the accent on paper wherever the lines stand. It was meant to
+  follow the palette, as the kit's other pieces do. A test should assert that a
+  marked word in `kit.well(kit.listing(...), dark=True)` is drawn in
+  `kit.DARK.warm`. Until then give `accent=kit.DARK.warm` there.
+- The figures of a `sigil.kit.comparison` share no rows, since a grid has no
+  `subgrid`: where one name wraps, its well starts lower than the others. The
+  parts of all of them were meant to stand level. A test should assert that the
+  wells of two figures, one with a name of two lines, have one top.
+- Some sketches lay their own colours over the kit's stylesheet and were drawn for a
+  dark ground, so on paper their words are too pale to read, or a panel of theirs is lost
+  against the sheet: `cjk_rules`, `live_settling`, `rich_slot_reserve`, `cascade`,
+  `cue_deck`, `ember_decode`, `python_market_tape`, `mesh_codecs`, `text_on_path`,
+  `text_paints`, `grid_layouts`, `surface_components`, `resource_hub`, `border_weave`,
+  `routers_straight`, `place_repeat_tiles`, `fibonacci`, `noise_shelf`, `noise_sheet`,
+  `live_values`, `shapes`, `page_of_time`, `contour_poses`, `area_lights`, `filters`,
+  `web_panel`, `page_stamps`, `paragraph_sheet`, `bound_lane`, `motion_engine`,
+  `decay_step`, `frame_grid`, `optical_kerning`, `coverage_boundary`,
+  `python_instrument_board`, `plots` and `instances`. Each was meant to be read as
+  the rest are. A look at its still, and no test, says when it is. Until one is laid out
+  anew, `kit.stylesheet(kit.DARK)` in place of `kit.STYLESHEET` gives it a dark ground.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has

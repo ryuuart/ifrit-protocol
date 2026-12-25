@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 
 from sigil import kit
+from sigil import page as html
 from sigil.elements import Element, Span, Tree, box, rule
-from sigil.signals import computed, signal
+from sigil.signals import computed, each, signal, when
 
 
 def mounted(piece: Element, *rules, width: float = 660, height: float = 400) -> Tree:
@@ -36,7 +37,7 @@ def test_each_piece_says_what_it_was_given_in_order_and_nothing_for_what_it_was_
         (kit.stage("body"), ["body"]),
         (kit.section("Heading", "one", "two", note="Note"), ["Heading", "Note", "one", "two"]),
         (kit.section("Heading", "one", note="Note", code="made()"), ["Heading", "Note", "made()", "one"]),
-        (kit.section("Heading"), ["Heading"]),
+        (kit.section("Heading", index=2), ["2", "Heading"]),
         (kit.columns("one", "two"), ["one", "two"]),
         (kit.figure("body", index="01", label="Label", code="code=1", caption="Caption"),
          ["01", "Label", "code=1", "body", "Caption"]),
@@ -70,19 +71,20 @@ def test_each_piece_says_what_it_was_given_in_order_and_nothing_for_what_it_was_
 
 
 def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_styles_one():
-    whole = kit.stage(
+    whole = box(kit.stage(title="A title of a few words more"), kit.stage(
         kit.comparison(
             kit.figure(kit.well("body", dark=True), kit.output({"Count": 3}), index="01", label="Label", code="code=1",
-                       caption="Caption")),
+                       caption="Caption"),
+            kit.figure(kit.well("body"), code="code=1")),
         kit.columns(kit.section("Heading", note="Note", code="code=1"), kit.section("Heading", minor=True)),
         kit.panel(kit.title_card("Title", eyebrow="Eyebrow", notes=["one"], ruled=True), title="Title", note="Note"),
         kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"),
         kit.meter(0.5, "Load"), kit.gauge(0.5), kit.timeline([0, (1, "end")]), kit.legend([("red", "hot", "note")]),
         kit.scrollbar(view=1, content=2), kit.scrollbar(view=1, content=2, orientation="horizontal"),
         kit.console([("one", "warn"), ("two", "fail")]), kit.ticker("one"), kit.timeline([], at=0.5), kit.dial(0),
-        kit.numeral(1, "px"), kit.numeral(1, "px", minor=True), kit.listing("one"),
+        kit.numeral(1, "px"), kit.numeral("12,345"), kit.numeral(1, "px", minor=True), kit.listing("one"),
         kit.table([("one", 1), ("two", 2)], heads=("name", "count"), marked=0),
-        title="A title of more than a few words", subtitle="Subtitle", footer="Footer")
+        title="A title that has a good deal more to say of itself", subtitle="Subtitle", footer="Footer"))
 
     def carried(element: Element) -> list[frozenset[str]]:
         return [frozenset(element.classes)] + [names for child in element.children for names in carried(child)]
@@ -150,8 +152,20 @@ def test_a_stage_that_opens_with_a_section_has_that_sections_rule_and_no_other_u
     section = kit.section("Heading")
     for opening in (section, box(section, "beside"), kit.columns(section, "beside"), kit.section("Heading", minor=True)):
         assert ruled(kit.stage(opening, title="Title")) == []
-    for opening in ("body", box("body", section), computed(lambda: section)):
+    for opening in ([section], (each for each in [section]), [None, False, [[], section]], computed(lambda: [None, section]),
+                    when(signal(True), lambda: section), kit.columns(each(["one"], kit.section), spans=(12,))):
+        assert ruled(kit.stage(opening, title="Title")) == []
+    for opening in ("body", box("body", section), computed(lambda: "body"), ["body", section]):
         assert ruled(kit.stage(opening, title="Title")) == [(0, 0, 3, 0)]
+
+
+def test_a_stage_draws_the_rule_under_its_title_again_once_the_section_that_opened_it_is_gone():
+    shown = signal(True)
+    tree = mounted(kit.stage(when(shown, lambda: kit.section("Heading")), "body", title="Title"))
+    assert every(tree.root, "ruled") == []
+    shown.set(False)
+    tree.lay_out()
+    assert [each.border for each in every(tree.root, "ruled")] == [(0, 0, 3, 0)]
 
 
 def test_a_subtitle_stands_beside_a_title_it_has_room_by_and_under_one_it_has_not():
@@ -163,10 +177,70 @@ def test_a_subtitle_stands_beside_a_title_it_has_room_by_and_under_one_it_has_no
     assert (stands(900), stands(260)) == (True, False)
 
 
-def test_a_title_of_many_words_is_set_smaller_so_that_it_stays_on_one_line():
-    sizes = [every(mounted(kit.stage(title=title)).root, "title")[0].inherited["font_size"]
-             for title in ("A short one", "One that has rather more to say")]
-    assert sizes[0] > sizes[1]
+def test_a_subtitle_starts_on_the_ninth_of_the_twelve_columns_whatever_it_and_the_title_say():
+    def starts(title, subtitle, width):
+        tree = mounted(kit.stage(kit.columns("wide", box(key="narrow"), spans=(8, 4)), title=title, subtitle=subtitle), width=width)
+        beside, = every(tree.root, "subtitle")
+        return beside.bounds[0] - tree.bounds("narrow")[0], beside.bounds[1]
+
+    for width in (900, 1200, 1480):
+        for title, subtitle in (("Solids", "Few words"), ("Six ways", "A good many words, which go on " * 4)):
+            off, _ = starts(title, subtitle, width)
+            assert abs(off) <= 1
+
+
+@pytest.mark.parametrize("title", [
+    "Lines, faces and all forms", "Borders, outlines and strokes round", "Six ways to place a thought upon one sheet",
+    "漢字と仮名のあいだの組み方", "漢字と仮名のあいだのアキの組み方"])
+def test_a_title_is_set_smaller_the_more_it_says_so_that_it_keeps_to_one_line_beside_a_subtitle(title):
+    tree = mounted(kit.stage(title=title, subtitle="Beside it"), width=1200)
+    (named,), (beside,) = every(tree.root, "title"), every(tree.root, "subtitle")
+    size = named.inherited["font_size"]
+    assert size < every(mounted(kit.stage(title="Short")).root, "title")[0].inherited["font_size"] or len(title) < 27
+    assert named.bounds[3] < 1.5 * size
+    assert beside.bounds[0] > named.bounds[0] + 700
+
+
+def test_what_frames_a_sheet_is_in_the_looks_face_whatever_face_the_sheet_is_in():
+    tree = mounted(kit.stage(
+        kit.section("Heading", kit.figure(box(key="held"), index="1", label="Label", caption="Caption"), note="Note"),
+        kit.numeral(1), kit.table([("one", 1)]), kit.panel(eyebrow="Eyebrow"), title="Title", subtitle="Subtitle", footer="Footer"),
+        rule(":root", font_family="Palatino"), rule(".caption", font_family="Menlo"), height=900)
+    face = {name: every(tree.root, name)[0].inherited["font_family"] for name in (
+        "title", "subtitle", "heading", "note", "index", "label", "eyebrow", "number", "cell", "footer")}
+    assert set(face.values()) == {every(mounted(box(classes="stage")).root, "stage")[0].inherited["font_family"]}
+    assert "Palatino" in str(tree.find("held").inherited["font_family"])
+    assert "Menlo" in str(every(tree.root, "caption")[0].inherited["font_family"])
+
+
+def test_the_wells_of_a_comparison_start_at_one_height_however_long_the_settings_said_of_them_are():
+    def well(**said):
+        return kit.figure(kit.well(height=40), label="Label", **said)
+
+    tree = mounted(kit.comparison(well(), well(code="short=1"), well(code="a_long_setting=1, " * 6, caption="Caption")))
+    assert {each.bounds[1] for each in every(tree.root, "well")} == {every(tree.root, "well")[0].bounds[1]}
+    # Over a list the words of code introduce it, and stand before it.
+    assert words(mounted(kit.figure("one", "two", label="Label", code="code=1")).root) == ["Label", "code=1", "one", "two"]
+    assert words(mounted(kit.figure(kit.well("one"), label="Label", code="code=1", caption="Caption")).root) == [
+        "Label", "one", "code=1", "Caption"]
+
+
+def test_the_code_of_a_section_stands_at_its_far_edge():
+    code, = every(mounted(kit.section("Heading", note="Note", code="made()")).root, "far")
+    assert code.bounds[0] + code.bounds[2] == pytest.approx(660, abs=1)
+
+
+def test_a_line_that_follows_a_signal_takes_no_room_while_that_says_nothing():
+    said = signal("Label")
+    tree = mounted(kit.figure(box(key="held", height=10), label=said, caption="Caption"))
+    assert tree.bounds("held")[1] > 0
+    for nothing in ("", None):
+        said.set(nothing)
+        tree.lay_out()
+        assert tree.bounds("held")[1] == 0
+    said.set("Label")
+    tree.lay_out()
+    assert tree.bounds("held")[1] > 0
 
 
 def test_columns_share_twelve_with_one_gutter_and_go_on_in_a_further_row():
@@ -189,6 +263,7 @@ def test_a_dark_well_sets_the_pieces_in_it_light_on_dark_and_what_is_beside_it_a
     names, tracks = every(tree.root, "reading"), every(tree.root, "track")
     assert [each.color for each in names] == [kit.DARK.ash, kit.PALETTE.ash]
     assert [each.own["background"] for each in tracks] == [kit.DARK.rule, kit.PALETTE.rule]
+    assert [each.own["background"] for each in every(tree.root, "bar")] == [kit.DARK.warm, kit.PALETTE.warm]
     well, = every(tree.root, "well")
     assert (well.own["background"], well.color) == (kit.DARK.background, kit.DARK.foreground)
 
@@ -233,19 +308,29 @@ def test_a_page_and_a_tree_name_the_same_parts_by_the_same_classes():
     """What one stylesheet calls a part the other does too, so what is learnt of one is known of both."""
     on_a_page = set(re.findall(r"\.([a-z]+)", re.sub(r"\{.*?\}", "", kit.PAGE_STYLESHEET, flags=re.DOTALL)))
     in_a_tree = {name for each in kit.STYLESHEET for name in each.selector.split(".")}
-    # A stretch of code takes its colour from the piece that sets it, and in HTML from a class.
-    assert on_a_page - in_a_tree == {"acting"}
+    assert on_a_page <= in_a_tree
     frame = kit.page("body", title="Title", subtitle="Subtitle", footer="Footer")
     header, *others = frame.children
     carried = {each.attributes["class"] for each in (frame, header, *header.children, *others)}
-    assert carried == {"stage", "header", "title", "subtitle", "content", "footer"}
+    assert carried == {"stage", "header ruled", "title", "subtitle", "content", "footer ruled"}
+
+
+def test_a_page_draws_its_rules_as_a_stage_does():
+    def rules(*content, **said):
+        header, _, footer = kit.page(*content, title="Title", footer="Footer", **said).children
+        return ["ruled" in each.attributes["class"].split() for each in (header, footer)]
+
+    section = html.div(html.h2("Heading", classes="heading"), classes="section")
+    assert rules("body") == rules(html.div("body", section)) == [True, True]
+    assert rules(section) == rules([None, html.div(section)]) == [False, True]
+    assert rules("body", ruled=False) == [False, False]
 
 
 def test_a_close_stylesheet_differs_from_a_roomy_one_in_the_size_of_its_title_and_its_margins():
     close = {each.selector: each.declared for each in kit.stylesheet(spacious=False)}
     roomy = {each.selector: each.declared for each in kit.STYLESHEET}
     assert {name for name in roomy if close[name] != roomy[name]} == {
-        ".stage", ".title", ".title.long", ".subtitle", ".header.ruled", ".footer.ruled"}
+        ".stage", ".title", ".title.long", ".title.longer", ".subtitle", ".header.ruled", ".footer.ruled"}
     assert close[".title"]["font_size"] < roomy[".title"]["font_size"]
     assert kit.page_stylesheet(spacious=False) != kit.PAGE_STYLESHEET
 

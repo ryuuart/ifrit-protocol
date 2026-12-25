@@ -1,33 +1,48 @@
 """The pieces that set numbers large or in columns: one figure that is live, and a table of many.
 
 A ``.numeral`` is its ``.number`` with a ``.unit``, between a ``.label`` and a
-``.caption``. A ``.table`` is one grid of ``.cell``: a cell after the first
-column is ``.measured``, one of the heads ``.heads`` and one of the row that
-is spoken of ``.marked``.
+``.caption``; a figure of more than four characters is ``.number.long``. A
+``.table`` is one grid of ``.cell``: a cell after the first column is
+``.measured``, one of the heads ``.heads`` and one of the row that is spoken
+of ``.marked``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+import re
+from collections.abc import Hashable, Iterable, Sequence
 from typing import Any, Unpack
 
 from sigil.elements import Element, box, row, text
-from sigil.elements.keywords import PieceKeywords
-from sigil.signals import Readable
+from sigil.elements.keywords import PieceKeywords, Words
+from sigil.signals import Readable, computed, each
 from .pieces import followed, line, piece
 
-__all__ = ["numeral", "table"]
+__all__ = ["numeral", "numbered", "signed", "table"]
+
+# What of a numeral's keywords is said of its figure and not of the box round it and its lines.
+_OF_TYPE = ("color", "font_family", "font_size", "font_stretch", "font_style", "font_variation_settings", "font_weight",
+            "letter_spacing", "line_height")
 
 
-def numeral(value: Any, unit: Any = None, *, label: Any = None, caption: Any = None, minor: bool = False,
+def numeral(value: Words, unit: Words = None, *, label: Words = None, caption: Words = None, minor: bool = False,
             **declared: Unpack[PieceKeywords]) -> Element:
     """One figure as large as a sheet has them, in the accent, with its unit beside it and a line over and under.
 
     It is for the value a sheet is about, which is live. ``minor`` is the
-    lesser register, in ink, for one of several.
+    lesser register, in ink, for one of several. A figure of up to four
+    characters is set the largest and a longer one smaller, and neither is
+    held to the column it stands in: a figure that is to keep one size, or
+    has more than six characters, states its ``font_size``, which with
+    ``color`` and the other words for type is said of the figure alone::
+
+        kit.numeral(reading, "px", font_size=90)
     """
     register = " minor" if minor else ""
-    number = text(value, classes=f"number{register}")
+    of_type = {name: declared.pop(name) for name in _OF_TYPE if name in declared}
+    value = signed(value)
+    size = [] if minor else [{"long": followed(lambda words: len(str(words)) > 4, value)}]
+    number = text(value, classes=[*f"number{register}".split(), *size], **of_type)
     unit = line(f"number{register} unit", unit)
     return piece("numeral", (
         line("label", label),
@@ -36,26 +51,87 @@ def numeral(value: Any, unit: Any = None, *, label: Any = None, caption: Any = N
     ), declared)
 
 
-def table(rows: Iterable[Sequence[Any]], *, heads: Sequence[Any] | None = None, marked: int | Readable[int] | None = None,
-          **declared: Unpack[PieceKeywords]) -> Element:
+def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]]], *, heads: Sequence[Words] | None = None,
+          marked: int | Readable[int | None] | None = None, **declared: Unpack[PieceKeywords]) -> Element:
     """Rows under hairlines, what each is about at the left and what was measured of it in columns ranged right.
 
     A cell is words, a number, a signal of either or an element. ``heads``
     names the columns, and ``marked`` is the place of the row that is spoken
     of, counted from 0, which is set in the accent. The first column takes
     the room the others leave; ``grid_template_columns`` says otherwise.
+
+    ``rows`` may be a signal or a computed of the rows, for a table that
+    gains and loses them. A row of it is made when it first appears, so what
+    changes in a row that stays is a signal in its cell.
     """
+    if isinstance(rows, Readable):
+        return _following(rows, heads, marked, declared)
     rows = [tuple(cells) for cells in rows]
+    if marked is not None and not isinstance(marked, Readable) and marked not in range(len(rows)):
+        raise ValueError(f"'marked' is the place of one of the table's {len(rows)} rows, counted from 0, not {marked!r}")
+    return piece("table", (
+        _heads(heads),
+        [_cells(cells, followed(lambda marked, place=place: marked == place, marked))
+         for place, cells in enumerate(_even(rows, heads))],
+    ), {"grid_template_columns": _tracks(rows, heads), **declared})
+
+
+def _following(rows: Readable, heads: Sequence[Any] | None, marked: Any, declared: Any) -> Element:
+    """A table whose rows come and go."""
+    listed = computed(lambda: numbered(_even([tuple(cells) for cells in rows()], heads)))
+    places = computed(lambda: {row: place for place, row in enumerate(listed())})
+
+    def shown(row: tuple[tuple, int]) -> list[Element]:
+        return _cells(row[0], followed(lambda marked, places: marked is not None and places.get(row) == marked, marked, places))
+
+    return piece("table", (_heads(heads), each(listed, shown)), {
+        "grid_template_columns": _tracks(None, heads) if heads is not None else computed(lambda: _tracks(rows(), None)),
+        **declared})
+
+
+def numbered(items: Iterable[Hashable]) -> list[tuple[Any, int]]:
+    """Items that may be equal, each with how many like it came before, so that no two are."""
+    met: dict[Any, int] = {}
+    listed = []
+    for item in items:
+        met[item] = met.get(item, -1) + 1
+        listed.append((item, met[item]))
+    return listed
+
+
+def signed(words: Any) -> Any:
+    """What is said of a value, with the sign of what is below zero as wide as a figure, where a hyphen is a stroke."""
+    if isinstance(words, Readable):
+        return computed(lambda: signed(words()))
+    if isinstance(words, bool) or not isinstance(words, (str, int, float)):
+        return words
+    given = str(words)
+    shown = re.sub(r"(?<![\w.)])-(?=\.?\d)", "\N{MINUS SIGN}", given)
+    return words if shown == given else shown
+
+
+def _even(rows: list[tuple], heads: Sequence[Any] | None) -> list[tuple]:
+    """The rows as they are given, where each has a cell for every column."""
     count = len(heads) if heads is not None else len(rows[0]) if rows else 0
     for cells in rows:
         if len(cells) != count:
             raise ValueError(f"every row of a table has {count} cells, as its first line does, not {len(cells)}: {cells!r}")
-    others = f" repeat({count - 1}, auto)" if count > 1 else ""
-    return piece("table", (
-        [_cell(column, words, "heads") for column, words in enumerate(heads)] if heads is not None else None,
-        [_cell(column, words, {"marked": followed(lambda marked, place=place: marked == place, marked)})
-         for place, cells in enumerate(rows) for column, words in enumerate(cells)],
-    ), {"grid_template_columns": f"minmax(0px, 1fr){others}", **declared})
+    return rows
+
+
+def _tracks(rows: Any, heads: Sequence[Any] | None) -> str:
+    """The columns of a table: the first as wide as is left, and each other as wide as what it holds."""
+    first = heads if heads is not None else next(iter(rows), ())
+    return " ".join(["minmax(0px, 1fr)", *["auto"] * (len(tuple(first)) - 1)])
+
+
+def _heads(heads: Sequence[Any] | None) -> list[Element] | None:
+    return None if heads is None else [_cell(column, words, "heads") for column, words in enumerate(heads)]
+
+
+def _cells(cells: tuple, marked: Any) -> list[Element]:
+    """The cells of one row, in the accent where it is the one that is spoken of."""
+    return [_cell(column, signed(words) if column else words, {"marked": marked}) for column, words in enumerate(cells)]
 
 
 def _cell(column: int, content: Any, beside: Any) -> Element:

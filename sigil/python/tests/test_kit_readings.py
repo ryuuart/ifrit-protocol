@@ -4,9 +4,10 @@ import math
 
 import pytest
 
-from sigil import _native, kit
+from sigil import _native, kit, sketch
 from sigil.elements import Element, Tree, box, rule
 from sigil.signals import computed, signal
+from sigil.testing import mount
 
 
 def mounted(*pieces: Element, width: float = 200, height: float = 200) -> Tree:
@@ -90,6 +91,44 @@ def test_a_numeral_is_far_larger_than_what_is_said_of_it_and_a_minor_one_stands_
     assert size(whole, "number") > 3 * size(kit.numeral(12, minor=True), "number") > 6 * size(whole, "caption")
     number, unit = every(mounted(whole).root, "number")
     assert unit.bounds[0] >= number.bounds[0] + number.bounds[2]
+    feet = [each.bounds[1] + each.text.lines[0].baseline + each.padding[0] for each in (number, unit)]
+    assert feet[0] == pytest.approx(feet[1], abs=1)
+
+
+def test_a_figure_of_more_than_four_characters_is_set_smaller_now_or_when_it_comes_to_be():
+    def size(tree):
+        return every(tree.root, "number")[0].inherited["font_size"]
+
+    reading = signal("99.9")
+    tree = mounted(kit.numeral(reading))
+    large = size(tree)
+    reading.set("100.1")
+    tree.lay_out()
+    assert large > size(tree) == size(mounted(kit.numeral("100.1"))) > size(mounted(kit.numeral("100.1", minor=True)))
+
+
+def test_what_a_call_says_of_a_numerals_type_is_said_of_its_figure_and_the_rest_of_the_whole_piece():
+    tree = mounted(kit.numeral("1234567", "px", label="Label", font_size=40, color="#00ff00", padding=10))
+    (piece,), (number, unit), (label,) = (every(tree.root, name) for name in ("numeral", "number", "label"))
+    assert (number.inherited["font_size"], number.color) == (40, "#00ff00")
+    assert unit.color == kit.PALETTE.warm and label.color == kit.PALETTE.foreground
+    assert label.bounds[:2] == (10, 10) and piece.bounds[0] == 0
+
+
+def test_the_type_of_a_table_and_of_a_meter_is_what_the_call_says():
+    tree = mounted(kit.table([("one", 1)], font_size=20), kit.meter(0.5, "Load", "50%", font_size=20))
+    assert [each.inherited["font_size"] for name in ("cell", "output") for each in every(tree.root, name)] == [20, 20, 20]
+
+
+def test_a_value_below_zero_has_the_sign_of_a_figure_and_a_hyphen_between_words_stays_one():
+    def said(piece, name):
+        return str(every(mounted(piece).root, name)[-1].element.content)
+
+    assert [said(kit.numeral(value), "number") for value in (-12, "-12°", "+3", "2020-12", "A-1", 4)] == [
+        "\u221212", "\u221212°", "+3", "2020-12", "A-1", "4"]
+    assert said(kit.table([("one -1", -0.5)]), "cell") == "\u22120.5"
+    assert said(kit.output({"Offset": "x -3"}), "output") == "x \u22123"
+    assert str(every(mounted(kit.table([("one -1", 1)])).root, "cell")[0].element.content) == "one -1"
 
 
 def test_a_table_keeps_every_column_to_one_edge_and_sets_the_row_that_is_spoken_of_in_the_accent():
@@ -99,11 +138,63 @@ def test_a_table_keeps_every_column_to_one_edge_and_sets_the_row_that_is_spoken_
     for column in range(3):
         edges = [cell.bounds[0] + (cell.bounds[2] if column else 0) for cell in cells[column::3]]
         assert edges == [edges[0]] * 3
+        # What is ranged right is the words and not their cells alone: a line of them ends where its cell does.
+        for cell in cells[column:6:3] if column else ():
+            assert cell.text.lines[0].left + cell.text.lines[0].width == pytest.approx(cell.bounds[2] - 14, abs=0.6)
+    assert [cell.border[0] for cell in cells] == [0] * 3 + [1] * 6
     assert cells[2].bounds[0] + cells[2].bounds[2] == 200
     assert [cell.color for cell in cells[3::3]] == [kit.PALETTE.foreground, kit.PALETTE.warm]
     assert tree.bounds("own")[2:] == (30, 8)
     with pytest.raises(ValueError, match="cells"):
         kit.table([("one", 1), ("two",)])
+    for nowhere in (-1, 2):
+        with pytest.raises(ValueError, match="'marked'"):
+            kit.table(rows, marked=nowhere)
+
+
+def test_the_rows_of_a_list_that_comes_and_goes_are_followed_by_the_pieces_that_show_one():
+    """A body runs once, so a log that grows is a signal of rows."""
+    given, place = signal([("one", 1), ("two", 2)]), signal(1)
+
+    def pieces(rows, marked):
+        def said(row):
+            return f"{row[0]} {row[1]}"
+
+        def of(made):
+            return computed(lambda: made(rows())) if callable(rows) else made(rows)
+
+        lines = of(lambda rows: [(said(row), "warn") if row[1] == 2 else said(row) for row in rows])
+        entries = of(lambda rows: [("red", *map(str, row)) for row in rows])
+        return box(kit.table(rows, heads=("name", "count"), marked=marked), kit.table(rows), kit.console(lines, visible=3),
+                   kit.legend(entries), width=300)
+
+    def shown(rows, marked):
+        return sketch(size=(300, 900))(lambda: box(pieces(rows, marked), stylesheet=kit.STYLESHEET))
+
+    with mount(shown(given, place)) as page:
+        for rows, marked in (([("one", 1), ("two", 2)], 1), ([("two", 2), ("one", 1), ("two", 2), ("three", 3)], 0), ([], None),
+                             ([("four", 4)], 0), ([("four", 4), ("five", 2), ("four", 4)], 2)):
+            given.set(rows)
+            place.set(marked)
+            page.advance(1)
+            with mount(shown(rows, marked)) as fresh:
+                assert page.image().to_png() == fresh.image().to_png()
+
+
+def test_a_dials_ticks_are_in_the_colour_of_the_words_round_it_the_sixth_of_them_longer():
+    def tick(tree, angle, inward):
+        (round_, ), shown = every(tree.root, "round"), _native.render_cpu(tree.paint(), 200, 200, 1.0, None, True)
+        x, y, across, _ = round_.bounds
+        reach = across / 2 - inward
+        return shown.pixel(int(x + across / 2 + reach * math.cos(angle)), int(y + across / 2 + reach * math.sin(angle)))[:3]
+
+    for dark in (False, True):
+        tree = mounted(kit.well(kit.dial("45deg"), dark=dark, padding=20))
+        ink, ground = ((244, 242, 237), (12, 12, 11)) if dark else ((20, 20, 16), (226, 222, 210))
+        for angle, inward, there in ((0, 2, True), (0, 6, True), (math.tau / 12, 6, False), (math.tau / 48, 2, False)):
+            seen = tick(tree, angle, inward)
+            nearer = sum(abs(a - b) for a, b in zip(seen, ink)) < sum(abs(a - b) for a, b in zip(seen, ground))
+            assert nearer == there, (dark, angle, inward, seen)
 
 
 def test_a_dials_hand_reaches_from_the_middle_of_its_round_the_way_the_angle_says():
@@ -127,15 +218,18 @@ def test_a_piece_given_a_signal_shows_what_it_would_if_it_were_given_the_value_i
             kit.dial(share), kit.listing(words, marked="4"),
             kit.section(words, kit.figure(kit.well(words), index=words, label=words, code=words, caption=words), note=words,
                         code=words),
-            kit.panel(eyebrow=words, title=words, note=words), kit.title_card(words, eyebrow=words, subtitle=words))
+            kit.panel(eyebrow=words, title=words, note=words), kit.title_card(words, eyebrow=words, subtitle=words),
+            kit.stage(title=words, subtitle=words, footer=words, height=200))
 
-    share, place = signal(0.25), signal(0)
-    tree = mounted(pieces(share, computed(lambda: f"{share():.0%}"), place), height=1600)
+    share, words, place = signal(0.25), signal("25%"), signal(0)
+    tree = mounted(pieces(share, words, place), height=2400)
     tree.paint()
-    for now, marked in ((0.45, 1), (0, 0), (1, 1)):
+    for now, said, marked in ((0.45, "45%", 1), (0, "0% of all there is to be read", 0), (1, "A great deal more, by all that is known", 1),
+                              (0.4, "", 1), (0.4, "4", 0)):
         share.set(now)
+        words.set(said)
         place.set(marked)
-        fresh = mounted(pieces(now, f"{now:.0%}", marked), height=1600)
+        fresh = mounted(pieces(now, said, marked), height=2400)
         assert tree.paint().transcript() == fresh.paint().transcript()
 
 

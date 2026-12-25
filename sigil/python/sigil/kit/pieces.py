@@ -17,19 +17,20 @@ piece says may be a signal or a computed, and is followed.
 
 A piece's class is its own name, and each line it sets carries the name
 of the keyword that gave it: ``.stage`` with ``.title``, ``.subtitle`` and
-``.footer``; ``.section`` with ``.heading``, ``.note`` and ``.code``;
+``.footer``; ``.section`` with ``.index``, ``.heading``, ``.note`` and ``.code``;
 ``.figure`` with ``.index``, ``.label``, ``.code`` and ``.caption``;
 ``.panel`` with ``.eyebrow``, ``.title`` and ``.note``; ``.title_card`` with
 those and ``.notes``; ``.comparison``; ``.columns``; ``.well``. What has no
-such name is ``.header``, the title of a stage with its subtitle;
+such name is ``.header``, the title of a stage with its subtitle, which stand in
+its ``.title_row``;
 ``.content``, what a stage holds; ``.column``, one part of the columns;
 ``.head``, the line a section or a figure is headed by; ``.titles``, the
 lines of a panel or a title card, and ``.titled``, a panel's title with its
 note. A section, a heading or a title in the lesser register is
-``.minor`` beside its own class, a title of many words is ``.title.long``,
-a well that is a dark field is ``.well.dark``, the code at the far edge of a
-section is ``.code.far``, and whatever a rule is drawn
-along is ``.ruled``. A rule after the kit's restyles a piece everywhere,
+``.minor`` beside its own class, a title of many words is ``.title.long``
+or ``.title.longer``, a well that is a dark field is ``.well.dark``, the code at the far edge of a
+section is ``.code.far`` and that under a field ``.code.under``, and whatever
+a rule is drawn along is ``.ruled``. A rule after the kit's restyles a piece everywhere,
 and a keyword on one call restyles that one::
 
     kit.stage(content, stylesheet=[kit.STYLESHEET, rule(".well", background="#ffffff"), rule(".content", gap=40)])
@@ -38,34 +39,38 @@ and a keyword on one call restyles that one::
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, Unpack
 
 from sigil.elements import Element, box, canvas, row, text
-from sigil.elements.keywords import PieceKeywords
+from sigil.elements.keywords import PieceKeywords, Words
 from sigil.signals import Readable, computed
-from .look import SHORT_TITLE
+from .look import title_classes
 
-__all__ = ["columns", "comparison", "figure", "followed", "line", "panel", "piece", "section", "stage", "title_card", "well"]
+__all__ = ["columns", "comparison", "figure", "followed", "line", "panel", "piece", "present", "section", "stage", "title_card", "well"]
 
 # How content stands in a well, as the settings of a box whose children stack downward.
 _PLACES = {"start": "flex-start", "center": "center", "end": "flex-end", "stretch": "stretch"}
 
 
-def stage(*content: Any, title: Any = None, subtitle: Any = None, footer: Any = None, ruled: bool = True,
+def stage(*content: Any, title: Words = None, subtitle: Words = None, footer: Words = None, ruled: bool = True,
           **declared: Unpack[PieceKeywords]) -> Element:
     """The whole surface: a title with its subtitle beside it, over content that takes the room left, a footer under.
 
     ``ruled`` draws a heavy rule under the title and a hairline over the
     footer. Content that opens with a section has the section's own rule
-    there, and no other is drawn. A subtitle that finds no room beside the
-    title stands under it.
+    there, and no other is drawn. The title stands on the first eight of the
+    sheet's twelve columns and the subtitle on the last four; one that finds
+    no room beside the title stands under it. A title is set smaller where
+    it has more than 26 letters, and again where it has more than 34.
     """
-    headed = _present(title) or _present(subtitle)
+    held = box(*content, classes="content")
+    headed = present(title) or present(subtitle)
     return piece("stage", (
-        box(line(_register("title", title), title), line("subtitle", subtitle),
-            classes=_ruled("header", ruled and not _opens_with_a_section(content))) if headed else None,
-        box(*content, classes="content"),
+        box(box(_titled(title), line("subtitle", subtitle), classes="title_row"),
+            classes=["header", {"ruled": _parted_by_a_rule(held.children) if ruled else False}],
+            display=_while_said(title, subtitle)) if headed else None,
+        held,
         line(_ruled("footer", ruled), footer),
     ), declared)
 
@@ -88,38 +93,47 @@ def columns(*parts: Any, spans: Sequence[int] | None = None, **declared: Unpack[
                                   for part, span in zip(parts, spans)), declared)
 
 
-def section(heading: Any, *content: Any, note: Any = None, code: Any = None, minor: bool = False,
+def section(heading: Words, *content: Any, index: Words = None, note: Words = None, code: Words = None, minor: bool = False,
             **declared: Unpack[PieceKeywords]) -> Element:
     """Content under a rule and a heading, with a note beside the heading and what made it at the far edge.
 
-    ``note`` is a sentence of what is shown and ``code`` the words of code
-    that made it; each goes to a line of its own where there is no room
+    ``index`` is a number or a letter the section is spoken of by, set light
+    on ink before its heading. ``note`` is a sentence of what is shown and
+    ``code`` the words of code that made it; each goes to a line of its own where there is no room
     beside. ``minor`` is the lesser register, with a thin rule, for a part
     of a section or of a well.
     """
     register = " minor" if minor else ""
     return piece(f"section{register}", (
-        box(line(f"heading{register}", heading), line("note", note), line("code far", code), classes="head"),
+        box(line("index", index), line(f"heading{register}", heading), line("note", note), line("code far", code), classes="head"),
         content,
     ), declared)
 
 
 def comparison(*figures: Any, **declared: Unpack[PieceKeywords]) -> Element:
-    """Figures side by side in columns of one width."""
+    """Figures side by side in columns of one width.
+
+    Fields that stand under a name of one line each start at one height,
+    since what is said of them stands under them.
+    """
     return piece("comparison", figures, declared)
 
 
-def figure(*content: Any, index: Any = None, label: Any = None, code: Any = None, caption: Any = None,
+def figure(*content: Any, index: Words = None, label: Words = None, code: Words = None, caption: Words = None,
            **declared: Unpack[PieceKeywords]) -> Element:
-    """Content with its name and the setting that made it over it, and a caption under.
+    """Content with its name over it, the setting that made it, and a caption under.
 
     ``index`` is a number or a letter the figure is spoken of by, set light
-    on ink before its name.
+    on ink before its name. ``code`` stands under a well or a picture, so
+    that the wells of a comparison start at one height however long the
+    settings are, and over content of any other sort, which it introduces.
     """
     named = line("label", label)
-    if _present(index):
-        named = box(line("index", index), named, classes="head")
-    return piece("figure", (named, line("code", code), content, line("caption", caption)), declared)
+    if present(index):
+        named = box(line("index", index), named, classes="head", display=_while_said(index, label))
+    pictured = _is_a_picture(content)
+    said = line("code under" if pictured else "code", code)
+    return piece("figure", (named, *((content, said) if pictured else (said, content)), line("caption", caption)), declared)
 
 
 def well(*content: Any, place: str | None = None, dark: bool = False, **declared: Unpack[PieceKeywords]) -> Element:
@@ -139,7 +153,7 @@ def well(*content: Any, place: str | None = None, dark: bool = False, **declared
         for each in content), declared)
 
 
-def panel(*content: Any, eyebrow: Any = None, title: Any = None, note: Any = None, ruled: bool = False,
+def panel(*content: Any, eyebrow: Words = None, title: Words = None, note: Words = None, ruled: bool = False,
           **declared: Unpack[PieceKeywords]) -> Element:
     """A flat field with lines of its own: a small one over a title, a note at the title's far edge, and content under.
 
@@ -148,13 +162,14 @@ def panel(*content: Any, eyebrow: Any = None, title: Any = None, note: Any = Non
     named, noted = line("title minor", title), line("note", note)
     beside = row(named, box(noted), classes="titled") if named and noted else (named, noted)
     return piece("panel", (
-        box(line("eyebrow", eyebrow), beside, classes=_ruled("titles", ruled), flex_grow=0)
-        if any(map(_present, (eyebrow, title, note))) else None,
+        box(line("eyebrow", eyebrow), beside, classes=_ruled("titles", ruled), flex_grow=0,
+            display=_while_said(eyebrow, title, note))
+        if any(map(present, (eyebrow, title, note))) else None,
         content,
     ), declared)
 
 
-def title_card(title: Any, *, eyebrow: Any = None, subtitle: Any = None, notes: Iterable[Any] = (), ruled: bool = False,
+def title_card(title: Words, *, eyebrow: Words = None, subtitle: Words = None, notes: Iterable[Any] = (), ruled: bool = False,
                **declared: Unpack[PieceKeywords]) -> Element:
     """A title between a small line over it and a subtitle under, with notes ranged at the far edge, foot to foot.
 
@@ -170,9 +185,19 @@ def title_card(title: Any, *, eyebrow: Any = None, subtitle: Any = None, notes: 
 # What every piece is made with.
 
 
-def line(classes: str, words: Any) -> Element | None:
-    """A line of text carrying the classes it is styled by, or nothing where there are no words."""
-    return text(words, classes=classes) if _present(words) else None
+def line(classes: Any, words: Words) -> Element | None:
+    """A line of text carrying the classes it is styled by, or nothing where there are no words.
+
+    A line that follows a signal takes no room while that has none.
+    """
+    if not isinstance(words, Readable):
+        return text(words, classes=classes) if present(words) else None
+    return text(words, classes=classes, display=_while_said(words))
+
+
+def _while_said(*words: Any) -> Any:
+    """The ``display`` of what holds some lines: its own while any of them says something, and none while none does."""
+    return followed(lambda *words: None if any(map(present, words)) else "none", *words)
 
 
 def piece(name: str, children: tuple, declared: PieceKeywords | dict[str, Any]) -> Element:
@@ -192,14 +217,14 @@ def followed(answer: Callable[..., Any], *values: Any) -> Any:
     return computed(lambda: answer(*(value() if isinstance(value, Readable) else value for value in values)))
 
 
-def _present(words: Any) -> bool:
-    """Whether there is anything to say. What follows a signal is there, whatever it says now."""
+def present(words: Any) -> bool:
+    """Whether there is anything to say. What follows a signal may have, whatever it says now."""
     return isinstance(words, Readable) or (words is not None and words != "")
 
 
-def _register(name: str, words: Any) -> str:
-    """A title's class, with the one that sets it smaller where it has many words."""
-    return f"{name} long" if isinstance(words, str) and len(words) > SHORT_TITLE else name
+def _titled(words: Words) -> Element | None:
+    """A stage's title, with the class that sets it smaller where it has many words, now or later."""
+    return line(followed(title_classes, words), words)
 
 
 def _ruled(name: str, ruled: bool) -> str:
@@ -207,16 +232,60 @@ def _ruled(name: str, ruled: bool) -> str:
     return f"{name} ruled" if ruled else name
 
 
-def _opens_with_a_section(content: Any) -> bool:
-    """Whether what stands at the top left of some content is a section, whose rule is there already."""
-    while content:
-        first = content[0]
-        if not isinstance(first, Element):
-            return False
-        if not isinstance(first.classes, Readable) and "section" in first.classes:
+def _parted_by_a_rule(content: Any) -> bool | Readable[bool]:
+    """Whether a rule is wanted over some content: not where what stands at its top left is a section, which has its own.
+
+    What comes and goes is asked again whenever it does.
+    """
+    try:
+        return not _opens_with_a_section(content, _still)
+    except _Followed:
+        return computed(lambda: not _opens_with_a_section(content, _now))
+
+
+class _Followed(Exception):
+    """Something was met whose value is a signal's or a computed's."""
+
+
+def _still(value: Any) -> Any:
+    if isinstance(value, Readable):
+        raise _Followed
+    return value
+
+
+def _now(value: Any) -> Any:
+    while isinstance(value, Readable):
+        value = value()
+    return value
+
+
+def _opens_with_a_section(content: Any, read: Callable[[Any], Any]) -> bool:
+    """Whether the first element in some content, or the first in that, is a section."""
+    first = next(_each(content, read), None)
+    while isinstance(first, Element):
+        if "section" in read(first.classes):
             return True
-        content = first.children
+        first = next(_each(first.children, read), None)
     return False
+
+
+def _each(content: Any, read: Callable[[Any], Any]) -> Iterator[Any]:
+    """What is there of some content, in order and out of the lists it comes in."""
+    content = read(content)
+    if isinstance(content, (list, tuple)):
+        for part in content:
+            yield from _each(part, read)
+    elif content is not None and content is not False:
+        yield content
+
+
+def _is_a_picture(content: Any) -> bool:
+    """Whether some content is one field or one picture and nothing else."""
+    content = [*_each(content, lambda value: value)]
+    if len(content) != 1 or not isinstance(content[0], Element):
+        return False
+    classes = content[0].classes
+    return content[0].kind.name in ("image", "canvas") or (not isinstance(classes, Readable) and "well" in classes)
 
 
 def _placed(place: str) -> dict[str, str]:
@@ -229,4 +298,4 @@ def _placed(place: str) -> dict[str, str]:
         # A row of a grid takes the height there is, where what stacks downward is only as tall as it is.
         return {"display": "grid", "align_items": "stretch", "justify_content": "stretch",
                 "justify_items": _PLACES[across]}
-    return {"justify_content": _PLACES["start" if down == "stretch" else down], "align_items": _PLACES[across]}
+    return {"justify_content": _PLACES[down], "align_items": _PLACES[across]}
