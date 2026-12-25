@@ -7,7 +7,7 @@ use common::histories::{EYE, Look, Said, at, ball, lamp, mount, setting, thing};
 use common::{Opened, SIZE};
 use sigil_core::Color;
 use sigil_world::{
-    Alpha, Error, Instances, KeptScene, Light, Material, Mesh, NodeId, Place, Placing, Property, Ray, Rotation, Shadows,
+    Alpha, Error, Instances, KeptScene, Light, Material, Mesh, NodeId, Place, Placing, Property, Ray, Rotation, Shadows, Thing,
     Transmission,
 };
 
@@ -207,4 +207,35 @@ fn saying_again_what_is_so_of_whether_a_thing_is_seen_changes_nothing() {
     assert_eq!(scene.revision(), revision);
     hide(&mut scene, &nodes, &[0], false);
     assert_eq!(scene.revision(), revision + 1);
+}
+
+#[test]
+fn hidden_lights_are_not_counted_among_those_a_scene_can_have_until_they_are_shown() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let maps = world.device().0.limits().max_texture_array_layers as usize;
+    let [sun, lamp, spot, window] = lamps();
+    // More of each than there may be, of which the first is seen: ten suns, a
+    // map for each spot, and six for each lamp and each rectangle.
+    for (light, count, says) in [(sun, 11, "11 suns"), (lamp, maps / 6 + 1, "point lights"), (spot, maps + 1, "spot lights"), (window, maps / 6 + 1, "rectangles")] {
+        let one = [floor(), Said::Light(light.clone())];
+        let alone = drawn(&opened, &one, &[]);
+        let many: Vec<_> = std::iter::once(floor()).chain(vec![Said::Light(light.clone()); count]).collect();
+        let (mut scene, nodes) = scene_of(&many);
+        let others: Vec<_> = (2..=count).collect();
+        hide(&mut scene, &nodes, &others, false);
+        assert!(world.render_kept(&mut scene).unwrap() == alone, "{says}");
+        hide(&mut scene, &nodes, &others, true);
+        let refused = world.render_kept(&mut scene).unwrap_err().to_string();
+        assert!(refused.contains(says), "{refused}");
+        hide(&mut scene, &nodes, &others, false);
+        assert!(world.render_kept(&mut scene).unwrap() == alone, "{says}, hidden again");
+
+        // In a group that is hidden they are too.
+        let (mut scene, _) = scene_of(&one);
+        let group = scene.mount(None, vec![Thing::Group(Vec::new())]).unwrap()[0];
+        assert_eq!(scene.set(vec![(group, Property::Visible(false))]).unwrap(), []);
+        let _ = scene.mount(Some(group), vec![Thing::Light(light); count]).unwrap();
+        assert!(world.render_kept(&mut scene).unwrap() == alone, "{says}, in a hidden group");
+    }
 }

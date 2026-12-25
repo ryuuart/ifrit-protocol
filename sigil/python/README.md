@@ -4277,7 +4277,8 @@ falls on, from where the bodies are in that frame. Nothing of it is Python: a
 component that made a light has run once, and assigning `window.width = 3` in a
 frame, or giving it a signal, is all that a softer shadow takes. A scene may
 have as many lights that cast shadows as the graphics device has shadow maps
-for, hundreds on most, and one with more is refused by that number.
+for, hundreds on most, and one with more is refused by that number. A light that
+is hidden takes none and is not counted.
 
 That many are for lights with no size. A soft shadow is worked out for every
 point its light falls on, from dozens of places of the light, so each such
@@ -4290,10 +4291,11 @@ second.
 
 A scene has at most ten directional lights, with shadows or without, for each
 of them reaches everything there is and the renderer works through a list of
-that length for every point it lights. One with more is refused. No soft shadow
-needs several: `angular_size=` on one gives it, and light from all round is an
-`environment`. The other lights reach as far as their `range`, and there may be
-any number of them.
+that length for every point it lights. One with more is refused in the picture
+that would show them; hidden ones are not counted, so a scene may hold twenty and
+show a few by turns. No soft shadow needs several: `angular_size=` on one gives
+it, and light from all round is an `environment`. The other lights reach as far
+as their `range`, and there may be any number of them.
 
 **What surrounds a scene lights it too.** `ambient_intensity` is light from
 every side, in candela per square metre: 80 of white unless given. With an

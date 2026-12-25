@@ -99,8 +99,11 @@ them. Nothing hidden is drawn, casts a shadow, lights anything or is met by a
 ray, and a frame is what it would be without it. It stays all it is: its name,
 its place, its mesh, its material and its pipelines, so nothing is made when it
 is shown again, and where it is and the box round it are told all the while. A
-hidden light still counts among the suns there may be. A camera is not hidden,
-and sees the same from a group that is.
+camera is not hidden, and sees the same from a group that is.
+
+How many lights there may be is asked as a scene is rendered, of those that are
+not hidden, since a light is hidden or shown after it is mounted and a hidden one
+takes nothing of what Bevy has to give. A scene may hold any number.
 
 A scene is seen through its camera. With several, one is named, or the scene is
 not drawn; the name goes with the camera when that is let go. A scene with none
@@ -110,9 +113,8 @@ A name is never given twice. In `place`, `set` and `set_materials` the name of
 a thing or a material that was let go is passed over and answered, and every
 other write goes through, so a write that comes too late stops no other. Every other mistake refuses the whole
 call and leaves the scene as it was: a place that is no number, a mesh, a
-material, a light or a camera that cannot be drawn, more suns than the renderer
-draws, a property that a thing of that kind has not, a material to wear that
-is not there; and in `mount`, `order`, `release` and `release_materials`, which
+material, a light or a camera that cannot be drawn, a property that a thing of
+that kind has not, a material to wear that is not there; and in `mount`, `order`, `release` and `release_materials`, which
 say what there is and how it is held, any unknown name.
 Each is an `Error` that tells what is wrong with which.
 
@@ -242,8 +244,9 @@ Among what is refused are:
 - a light's `radius` under 0, an `angular_size` that is not from 0 to less
   than half a turn, and a rectangle with no width or height
 - shadows of no `samples` or more than 256, and a `normal_bias` under 0
-- more lights that cast shadows than the device has shadow maps for
-- more than ten directional lights. Bevy writes that number into the layout of
+- more lights that cast shadows than the device has shadow maps for, those that
+  are hidden not counted
+- more than ten directional lights that are not hidden. Bevy writes that number into the layout of
   what its shaders read of a view and into the shaders themselves, so it is no
   setting. Lamps, spots and rectangles are kept in lists of any length, and are
   short only of shadow maps

@@ -1,11 +1,9 @@
 //! What a scene is seen through and lit by, and where that is in the scene.
 
-use std::collections::HashMap;
-
 use bevy::math::Vec3;
 use bevy::transform::components::GlobalTransform;
 
-use super::{KeptScene, Kind, NodeId, Property};
+use super::{KeptScene, Kind, NodeId};
 use crate::camera::{Projected, Ray, View};
 use crate::error::{Error, Result};
 use crate::scene::{Camera, Light};
@@ -89,23 +87,5 @@ impl KeptScene {
         let Some(parent) = parent else { return GlobalTransform::IDENTITY };
         let inwards = self.outwards(parent).map(|node| self.nodes[node].placing.transform());
         inwards.fold(GlobalTransform::IDENTITY, |inner, outer| GlobalTransform::from(outer) * inner)
-    }
-
-    /// How many suns stand in the scene.
-    pub(super) fn suns(&self) -> usize {
-        self.lights().filter(|(_, light)| light.is_sun()).count()
-    }
-
-    /// How many suns there will be once some writes are made.
-    pub(super) fn suns_after(&self, writes: &[(NodeId, Property)]) -> usize {
-        let lights = writes.iter().filter_map(|(id, property)| match property {
-            Property::Light(light) => Some((*id, light)),
-            _ => None,
-        });
-        let written: HashMap<NodeId, &Light> = lights.collect();
-        if !written.values().any(|light| light.is_sun()) {
-            return 0;
-        }
-        self.lights().filter(|(id, light)| written.get(id).unwrap_or(light).is_sun()).count()
     }
 }

@@ -571,12 +571,7 @@ fn a_light_or_a_camera_that_cannot_be_is_refused_whole() {
     assert_eq!(other, Err(Error::Unfit { node: light, is: "a light", what: "a camera" }));
     says(scene.place(&[(light, at([1.0; 3]))]).unwrap_err(), "its own position".to_owned());
     assert_eq!(scene.mount(Some(camera), Vec::new()), Err(Error::HoldsNothing { node: camera, is: "a camera" }));
-
-    let suns = |count: usize| vec![Thing::Group(vec![Thing::Light(sun([0.0, -1.0, 0.0])); count])];
-    says(scene.mount(None, suns(11)).unwrap_err(), "11 suns".to_owned());
     assert_eq!(scene.revision(), revision);
-    let _ = scene.mount(None, suns(10)).unwrap();
-    says(scene.set(vec![(light, Property::Light(sun([1.0; 3])))]).unwrap_err(), "11 suns".to_owned());
 }
 
 /// Two balls and a sheet of glass before each.

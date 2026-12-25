@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use slotmap::SlotMap;
 
 use crate::error::{Error, Result};
-use crate::refusals::{check_camera, check_light, check_mesh, check_setting, check_suns};
+use crate::refusals::{check_camera, check_light, check_mesh, check_setting};
 use crate::scene::{Setting, worn};
 use crate::{Placing, Texel};
 
@@ -134,11 +134,9 @@ impl KeptScene {
             return Ok(Vec::new());
         }
         let mut count = 0;
-        let mut suns = self.suns();
         for thing in &things {
-            self.check(thing, &mut count, &mut suns)?;
+            self.check(thing, &mut count)?;
         }
-        check_suns(suns)?;
         let mut named = Vec::with_capacity(count);
         for thing in things {
             self.stand(parent, thing, &mut named);
@@ -313,7 +311,6 @@ impl KeptScene {
                 }
             }
         }
-        check_suns(self.suns_after(&writes))?;
         let mut gone = Vec::new();
         for (id, property) in writes {
             let Some(node) = self.nodes.get_mut(id) else {
@@ -363,20 +360,17 @@ impl KeptScene {
     }
 
     /// Refuses a thing that cannot stand in the scene, by its place among all
-    /// that are mounted with it, counted from 1, and counts the suns.
-    fn check(&self, thing: &Thing, count: &mut usize, suns: &mut usize) -> Result<()> {
+    /// that are mounted with it, counted from 1.
+    fn check(&self, thing: &Thing, count: &mut usize) -> Result<()> {
         *count += 1;
         let whose = format_args!("thing {count} of those mounted");
         match thing {
-            Thing::Group(things) => things.iter().try_for_each(|thing| self.check(thing, count, suns)),
+            Thing::Group(things) => things.iter().try_for_each(|thing| self.check(thing, count)),
             Thing::Body(body) => {
                 check_mesh(&body.mesh, whose)?;
                 self.known_material(body.material).map(|_| ())
             }
-            Thing::Light(light) => {
-                *suns += usize::from(light.is_sun());
-                check_light(light, whose)
-            }
+            Thing::Light(light) => check_light(light, whose),
             Thing::Camera(camera) => check_camera(camera, whose),
         }
     }

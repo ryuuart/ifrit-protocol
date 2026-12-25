@@ -981,6 +981,23 @@ def test_a_thing_may_come_hidden_and_be_shown_by_an_assignment(needs_device):
     assert made["ball"].describe().startswith("hidden object sphere")
 
 
+def test_a_hidden_light_is_not_counted_among_the_ten_suns_a_scene_can_have(needs_device):
+    every = signal(False)
+
+    def suns(count):
+        others = [directional_light((-1, -2, -1), visible=every) for _ in range(count - 1)]
+        return scene(sphere(1), directional_light((-1, -2, -1)), *others, background="#000")
+
+    alone = drawn(standing(lambda: suns(1)))
+    session = standing(lambda: suns(11))
+    assert drawn(session) == alone
+    every.set(True)
+    with pytest.raises(ValueError, match="the scene has 11 suns"):
+        drawn(session)
+    every.set(False)
+    assert drawn(session) == alone
+
+
 def test_what_is_hidden_goes_on_running_and_is_told_where_it_is_while_what_a_condition_leaves_out_ends():
     there, heard, asked = signal(True), [], {}
 
