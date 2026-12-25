@@ -422,8 +422,8 @@ renders, so of several worlds on a device the one at fault is refused.
   curve is drawn over the surface's own light, and what is seen through it is
   added after. Bevy passes over what stands before the glass where it is told
   how deep the frame is, by a `DepthPrepass`, which draws each opaque body twice.
-  The camera has one only while glass is seen before a background that covers,
-  and Bevy's answer there, that nothing is, becomes what is straight behind the
+  The camera has one only while glass is seen before a background that covers or
+  a panorama that is shown, and Bevy's answer there, that nothing is, becomes what is straight behind the
   glass, or two pixels beside that where the edge of what stands there goes
   through the pixel. The copy is a texture in the format that is decoded as it is read
   (`world/through.rs`), where Bevy would make one of plain numbers, as the
@@ -661,7 +661,7 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   and finds nothing nearer past the edge of the frame, whose last points it reads.
   A test should assert that a red sheet before a rough ball leaves no pixel of
   the ball redder than it is green by more than one does before a clear one.
-- Over a see-through background what stands before glass is in what is seen
+- Over a see-through background, with no panorama shown, what stands before glass is in what is seen
   through it, where the view is bent or blurred. It was meant to be left out, as
   it is before a background that covers. A test should assert of a scene with a
   background of no alpha that a red sheet before a thick ball of glass is not

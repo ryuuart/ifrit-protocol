@@ -17,7 +17,7 @@ use super::shadows::Reach;
 use super::turns::Turns;
 use crate::refusals::{check_shadowed, check_suns};
 use crate::kept::{Changed, KeptScene, Kind, MaterialId, NodeId};
-use crate::scene::{Light, Material};
+use crate::scene::{Light, Material, Setting};
 use crate::Body;
 
 /// How many times at most the frame is copied for what is seen through a
@@ -179,7 +179,9 @@ impl World {
         if let Some(sheer) = taken.sheer {
             self.take_turns(kept, &sheer);
         }
-        self.tell_what_stands_before_glass(kept.setting().background.a == 1.0);
+        let Setting { background, environment, .. } = kept.setting();
+        let panorama = environment.as_ref().is_some_and(|environment| environment.shown);
+        self.tell_what_stands_before_glass(background.a == 1.0 || panorama);
         Ok(())
     }
 
@@ -403,8 +405,9 @@ impl World {
     /// is seen through, which tells the shader what stands before that. Every
     /// opaque body is then drawn twice.
     ///
-    /// Not over a background that is see-through: there the shader could not
-    /// tell a place it is to pass over from one with nothing in it.
+    /// Not over a background that is see-through, unless a panorama that is shown
+    /// has the frame `covered` all the same: there the shader could not tell a
+    /// place it is to pass over from one with nothing in it.
     fn tell_what_stands_before_glass(&mut self, covered: bool) {
         let mut camera = self.apps.main.world_mut().entity_mut(self.camera);
         let told = covered && camera.contains::<ScreenSpaceTransmission>();

@@ -585,6 +585,30 @@ fn the_edge_of_what_stands_before_glass_is_the_edge_it_is_without_the_glass_and_
 }
 
 #[test]
+fn a_scene_with_glass_before_a_shown_panorama_is_the_same_over_any_background() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let place = (0..32 * 16).flat_map(|at| if at % 32 < 16 { [40, 90, 200, 255] } else { [220, 200, 90, 255] }).collect();
+    world.set_texture("place", 32, 16, place, Texel::Color).unwrap();
+    let environment = Environment { texture: "place".to_owned(), brightness: WHITE, rotation: 0.0, shown: true };
+    for roughness in [0.0, 0.4] {
+        let transmission = Some(Transmission { thickness: 3.0, ..Transmission::default() });
+        let glass = ball(Material { transmission, ior: 1.5, roughness, ..clear() });
+        // What stands before the ball is in the way of what is bent through it.
+        let red = Object {
+            translation: [2.1, 0.0, 2.0],
+            ..object("sheet", Mesh::Rectangle { width: 4.0, height: 9.0 }, unlit(Color::rgb(1.0, 0.0, 0.0)))
+        };
+        let mut scene = under(sun(0.0), vec![glass, red]);
+        scene.environment = Some(environment.clone());
+        scene.background = BLACK;
+        let covering = world.render(&scene).unwrap();
+        scene.background = Color::TRANSPARENT;
+        assert!(world.render(&scene).unwrap() == covering, "at a roughness of {roughness}");
+    }
+}
+
+#[test]
 fn rough_glass_blurs_what_is_behind_it_alike_in_any_unit() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
