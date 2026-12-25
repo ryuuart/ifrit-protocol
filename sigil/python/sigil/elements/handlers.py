@@ -13,7 +13,7 @@ import inspect
 from collections.abc import Callable
 from difflib import get_close_matches
 from functools import partial
-from types import FunctionType, MethodType
+from types import AsyncGeneratorType, CoroutineType, FunctionType, GeneratorType, MethodType
 from typing import TYPE_CHECKING, Any, TypeAlias, TypedDict
 
 from sigil.events import KeyEvent, PointerEvent, WheelEvent
@@ -82,6 +82,9 @@ HANDLER = owners.Place("inside a handler, such as the function given to on_click
 # of a running sketch are kept with it.
 _heard: set[str] = set()
 
+_NEVER_RUNS = ("which is an async def or has a yield in it, and nothing waits for one, so it would never run: write a plain def, and "
+               "have what is to go on over time be done by a function under @use_frame")
+
 # Each word without its strokes, and what others call the same.
 _PLAIN = {name.replace("_", ""): name for name in NAMES}
 _OTHERS = {"ondblclick": "on_double_click", "ontap": "on_click", "onpress": "on_pointer_down", "onhover": "on_pointer_enter",
@@ -119,6 +122,10 @@ def checked(name: str, function: Any, of: object) -> Any:
     if not callable(function):
         raise TypeError(f"'{name}' of {of!r} takes a function to call when that happens, not {function!r}: give it without "
                         f"calling it, as in {name}=grow, or {name}=lambda: choose(row)")
+    # Of an object that is called, what it is called by.
+    runs = function if inspect.isroutine(function) or isinstance(function, partial) else type(function).__call__
+    if inspect.iscoroutinefunction(runs) or inspect.isgeneratorfunction(runs) or inspect.isasyncgenfunction(runs):
+        raise TypeError(f"'{name}' of {of!r} is given {function!r}, {_NEVER_RUNS}")
     if _takes(function) is None:
         named = getattr(function, "__name__", "it").replace("<lambda>", "it")
         raise TypeError(f"'{name}' of {of!r} calls its function with the event, or with nothing where that takes nothing, and "
@@ -164,10 +171,12 @@ def heard(work: owners.Work, *names: str) -> bool:
 def call(function: Any, event: object) -> None:
     """Calls a handler with what happened, or with nothing where it asks for nothing."""
     # Asked each time, since a save may have given the very function other code.
-    if _takes(function):
-        function(event)
-    else:
-        function()
+    answered = function(event) if _takes(function) else function()
+    if isinstance(answered, (CoroutineType, GeneratorType, AsyncGeneratorType)):
+        # It is of a function that this one called, and is ended so that nothing else tells of it.
+        if not isinstance(answered, AsyncGeneratorType):
+            answered.close()
+        raise TypeError(f"the handler answers what {answered.__name__}() made, {_NEVER_RUNS}")
 
 
 def _takes(function: Any) -> int | None:

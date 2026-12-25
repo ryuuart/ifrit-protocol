@@ -1,6 +1,7 @@
 """The words a thing is given a handler by: which are taken, what of them is refused, and what assigning one does."""
 
 import typing
+from functools import partial
 
 import pytest
 
@@ -115,6 +116,43 @@ def test_what_is_called_already_and_what_asks_for_more_are_refused_where_they_ar
             box(on_click=lambda event, row: None)
 
     body(tried)
+
+
+async def later(event=None):
+    pass
+
+
+def by_and_by():
+    yield
+
+
+async def both():
+    yield
+
+
+class Waits:
+    async def __call__(self, event):
+        pass
+
+
+@pytest.mark.parametrize("function", [later, by_and_by, both, partial(later, None), Waits()], ids=["async", "yield", "both", "partial", "object"])
+def test_a_function_that_nothing_would_wait_for_is_refused_where_it_is_given(function):
+    def tried():
+        with pytest.raises(TypeError, match="'on_click' of .* never run: write a plain def"):
+            box(on_click=function)
+        with pytest.raises(TypeError, match="'on_click' of .* never run"):
+            cuboid(1, 1, 1).on_click = function
+
+    body(tried)
+
+
+@pytest.mark.parametrize("function", [later, by_and_by, both])
+def test_a_handler_that_calls_one_and_answers_it_is_told_so_as_it_is_called(function):
+    with mount(lambda: box(on_click=lambda: function()), size=(100, 100)) as page:
+        page.click(50, 50)
+        with pytest.raises(TypeError, match=rf"what {function.__name__}\(\) made, .* never run"):
+            page.advance()
+        assert page.warnings == []
 
 
 def test_a_kind_that_declares_such_a_word_itself_is_refused():

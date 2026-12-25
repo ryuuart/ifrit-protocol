@@ -522,7 +522,9 @@ Every element is given one so, and in a scene every body, `group(...)` and
   new one. What was given is read back by the same word.
 - **It is a function and no value**: `on_click=count` for a signal, and
   `on_click=grow()` for a function that was called already, are refused with what
-  to write. `onClick` and `on_clicked` are refused with `on_click`. A rule states
+  to write. So is an `async def`, and a function with a `yield` in it, which nothing
+  would wait for: what goes on over time is done by a function under `@use_frame`.
+  `onClick` and `on_clicked` are refused with `on_click`. A rule states
   none, and a light and a camera, which nothing points at, take none.
 
 **Everything under the pointer hears, the nearest first.** An event goes to the
