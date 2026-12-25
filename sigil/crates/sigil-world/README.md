@@ -381,7 +381,7 @@ renders, so of several worlds on a device the one at fault is refused.
   device keeps in memory and not in registers. Bevy has no disc of light, in
   `bevy_light` or in its shaders. A disc is given to it as a `RectLight` whose
   `height` is less than nothing, a number it hands to the shader as it is. By
-  that the shader knows a disc, and goes round it as a shape of 24 sides that is
+  that the shader knows a disc, and goes round it as a shape of 48 sides that is
   as large.
 - A soft shadow is worked out in `world/soft.wesl`, from Bevy's shadow
   maps. The shader has the part for them only in a scene with a light that has
@@ -697,11 +697,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - The lights of a scene, with their shadows, are gone through again for a
   surface with a sheen, and once more where it has a clear coat as well, so a
   cloth among many lights costs that much more to shade.
-- Under `anisotropy` a mirrored rectangle of light is as rough as the surface
-  and is not drawn out, and the width a lamp's `radius` adds is weighed in the
+- Under `anisotropy` a mirrored rectangle or disc of light is as rough as the
+  surface and is not drawn out, and the width a lamp's `radius` adds is weighed in the
   shine's brightness as in a round one. Each was meant to be drawn out as a
-  sun's shine is. A test should assert that a rectangle too small to be told
-  from a point is mirrored in brushed metal as a lamp there is.
+  sun's shine is. A test should assert that a rectangle or a disc too
+  small to be told from a point is mirrored in brushed metal as a lamp there is.
 - What a surface mirrors when it is seen along itself falls off with its
   `specular` only near 0: at a half it is still nearly whole, since Bevy
   takes all but the faintest surface to mirror everything there. glTF has it

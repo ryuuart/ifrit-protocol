@@ -108,10 +108,10 @@ fn filled(corners: mat4x3<f32>, is_round: bool, N: vec3<f32>, V: vec3<f32>, draw
 
 /// How many sides a disc of light is gone round by. With as many a mirror shows
 /// it round.
-const SIDES: u32 = 24;
+const SIDES: u32 = 48;
 /// How far a corner of a shape of so many sides is from its middle, where the
 /// disc that is as large reaches one.
-const CORNER: f32 = 1.0057436;
+const CORNER: f32 = 1.0014303;
 
 /// As `filled`, for a disc by its middle and by how far it reaches from there two ways.
 fn filled_round(middle: vec3<f32>, across: vec3<f32>, up: vec3<f32>) -> f32 {
