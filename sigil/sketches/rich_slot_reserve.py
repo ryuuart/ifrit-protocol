@@ -21,7 +21,8 @@ from collections import Counter
 from typing import NamedTuple
 
 from sigil import kit, sketch
-from sigil.elements import Tree, box, canvas, row, rule, text
+from sigil.elements import Tree, canvas, row, rule, text
+from sigil.plot import label
 from sigil.text import InlineBox, TextLayout, layout
 
 MEASURE = 288
@@ -36,7 +37,7 @@ PAPER = kit.PALETTE.background
 # Spaced as the interface face asks at this size.
 TYPE = dict(font_family="system-ui", font_size=14, letter_spacing=0.15)
 TIMES = 4.28  # how much larger two of the lines are shown, which ends the field between two words of each
-STYLESHEET = [kit.STYLESHEET, rule(".measured", justify_content="center", white_space="nowrap")]
+STYLESHEET = [kit.STYLESHEET, rule(".measured", justify_content="center", white_space="nowrap"), rule(".track", height=9)]
 
 SLOT = "\ufffc"
 PLACE = f"Place {SLOT} into the line. It moves with the words and keeps its full width when the paragraph wraps."
@@ -169,67 +170,18 @@ def enlarged(paragraph, size=TIMES):
 def by_drop(least=-8, most=22):
     """How deep a line is for every drop of the smaller and the taller box, with the three paragraphs on their lines."""
     small, tall = BOXES[0][2][1], BOXES[-1][2][1]
-
-    def draw(pen):
-        right, foot, low, high = pen.width - 34, pen.height - 24, LINE.height - 1.5, tall - least + 4
-
-        def at(drop, depth):
-            return (drop - least) / (most - least) * right, foot - (depth - low) / (high - low) * (foot - 6)
-
-        pen.text_style(kit.SANS, 11, font_variant_numeric="tabular-nums")
-        pen.no_stroke()
-        for depth, words in ((LINE.height, f"{LINE.height:.1f}"), (tall, f"{tall}"), (tall - least, f"{tall - least}")):
-            y = at(0, depth)[1]
-            pen.fill(kit.PALETTE.rule)
-            pen.rect(0, y, right, 1)
-            pen.fill(GREY)
-            pen.text_align("right")
-            pen.text(words, pen.width, y + 4)
-        pen.fill(INK)
-        pen.rect(0, foot, right, 1.5)
-        pen.text_align("center")
-        for drop in range(least, most + 1, 2):
-            named = drop % 4 == 0
-            pen.fill(INK)
-            pen.rect(at(drop, 0)[0], foot, 1, 7 if named else 4)
-            pen.fill(GREY)
-            if named:
-                pen.text(f"{drop}".replace("-", "−"), max(6, at(drop, 0)[0]), foot + 19)
-        pen.fill(INK)
-        pen.text_align("right")
-        pen.text("drop", pen.width, foot + 19)
-        pen.no_fill()
-        for height, color, wide in ((small, INK, 2), (tall, RED, 3)):
-            pen.stroke(color)
-            pen.stroke_width(wide)
-            pen.polygon([at(step / 4, sum(reach(height, step / 4))) for step in range(4 * least, 4 * most + 1)],
-                        closed=False)
-        pen.no_stroke()
-        for index, (_, _, (_, height, drop)) in enumerate(BOXES, 1):
-            x, y = at(drop, sum(reach(height, drop)))
-            pen.fill(RED if height == tall else INK)
-            pen.rect(x - 8, y - 8, 16, 16)
-            pen.fill(PAPER)
-            pen.text_style(font_weight=700)
-            pen.text_align("center")
-            pen.text(f"{index}", x, y + 4)
-
-    return canvas(draw, height=162)
+    return kit.chart(
+        {f"{height} px high": lambda drop, height=height: sum(reach(height, drop)) for height in (small, tall)},
+        *(label(f"{index}", drop, sum(reach(height, drop)), background=RED if height == tall else INK, color=PAPER,
+                padding=(2, 5), font_weight=700) for index, (*_, (_, height, drop)) in enumerate(BOXES, 1)),
+        marked=f"{tall} px high", names_at=12, x=(least, most), y=(LINE.height - 1.5, tall - least + 4),
+        x_ticks=range(least, most + 1, 4), y_ticks=(LINE.height, tall, tall - least), y_tick_format=".1f", height=162)
 
 
 def sums(paragraph, longest):
     """A paragraph's depth as a bar, on the scale of the ``longest``: what its type asks in ink, and the room made in red."""
     asked = LINE.height * len(paragraph.baselines)
-
-    def draw(pen):
-        unit = pen.width / longest
-        pen.no_stroke()
-        pen.fill(INK)
-        pen.rect(0, 0, asked * unit, 9)
-        pen.fill(RED)
-        pen.rect(asked * unit, 0, (paragraph.depth - asked) * unit, 9)
-
-    return canvas(draw, width="100%", height=9)
+    return kit.meter((asked / longest, (paragraph.depth - asked) / longest), bar=(INK, RED), width="100%")
 
 
 def counted(paragraph):
@@ -267,8 +219,7 @@ class RichSlotReserve:
                             note=f"Two lines of paragraph 3, {TIMES} times as large. The second holds no box, and opens as far."),
                 kit.section("What it adds to every line", kit.numeral(
                     f"{deep - LINE.height:.1f}", "px",
-                    caption=f"over the {LINE.height:.1f} px its type asks. Below, how deep a line is for each drop of the box: "
-                            f"{BOXES[0][2][1]} px high in black, {BOXES[-1][2][1]} in red."),
+                    caption=f"over the {LINE.height:.1f} px its type asks. Below, how deep a line is for each drop of the box."),
                             by_drop(), code="deep - LINE.height", gap=14),
                 spans=(8, 4)),
             cases("A box in the line",
