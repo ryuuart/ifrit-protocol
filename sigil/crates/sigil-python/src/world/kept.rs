@@ -1,0 +1,179 @@
+//! A scene whose things exist from one frame to the next, written to from
+//! Python in whole batches.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use pyo3::buffer::PyBuffer;
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyList, PyTuple};
+use sigil_world::{Body, NodeId, Placing, Property, Rotation, Thing};
+
+use super::{read_material, read_mesh, read_places, read_setting};
+use crate::convert::rows;
+
+/// How deep groups may be in each other where they are mounted at once. Each
+/// is read by a call within that for the one it is in, and a list that holds
+/// itself would have no end.
+const DEEPEST: usize = 200;
+
+/// The bodies and groups of a scene, each mounted once and named by a
+/// number. A world shows it once it is readied with it.
+#[pyclass(module = "sigil._native", frozen)]
+pub(crate) struct KeptScene {
+    /// Shared with each world that is readied to render it.
+    inner: Arc<Mutex<sigil_world::KeptScene>>,
+}
+
+impl KeptScene {
+    pub(super) fn shared(&self) -> Arc<Mutex<sigil_world::KeptScene>> {
+        Arc::clone(&self.inner)
+    }
+}
+
+/// The scene itself, for as long as it is written to or read. A write is
+/// done whole or not at all, so one that was cut short left nothing half
+/// written.
+pub(super) fn held(scene: &Mutex<sigil_world::KeptScene>) -> MutexGuard<'_, sigil_world::KeptScene> {
+    scene.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) fn refused(error: sigil_world::Error) -> PyErr {
+    PyValueError::new_err(error.to_string())
+}
+
+#[pymethods]
+impl KeptScene {
+    #[new]
+    fn new() -> Self {
+        Self { inner: Arc::default() }
+    }
+
+    fn __len__(&self) -> usize {
+        held(&self.inner).len()
+    }
+
+    /// States everything of the scene but its things: a dictionary as
+    /// `World.stage` takes one, with no `objects`.
+    fn set_setting(&self, setting: &Bound<'_, PyDict>) -> PyResult<()> {
+        held(&self.inner).set_setting(read_setting(setting)?).map_err(refused)
+    }
+
+    /// Adds things, the last of those the group `parent` holds or of those
+    /// the scene itself does, each on the origin of what holds it. A body
+    /// is `(mesh, material, instances)`, each as an object described to
+    /// `World.stage` has it, and a group is a list of things. Answers a
+    /// number for every one, a group's before those of what it holds.
+    fn mount(&self, parent: Option<u64>, things: &Bound<'_, PyList>) -> PyResult<Vec<u64>> {
+        let things = read_things(things, 0)?;
+        let named = held(&self.inner).mount(parent.map(Into::into), things).map_err(refused)?;
+        Ok(numbers(named))
+    }
+
+    /// States the whole of what the group `parent` holds, or the scene
+    /// itself, in order. One that another group held goes over to this one,
+    /// with the placing it has. None that was held here may be left out: let
+    /// go of it first.
+    fn order(&self, parent: Option<u64>, children: Vec<u64>) -> PyResult<()> {
+        held(&self.inner).order(parent.map(Into::into), &nodes(children)).map_err(refused)
+    }
+
+    /// Lets go of things, each with all it holds.
+    fn release(&self, things: Vec<u64>) -> PyResult<()> {
+        held(&self.inner).release(&nodes(things)).map_err(refused)
+    }
+
+    /// Says where things are in what holds them. `nodes` is a buffer of
+    /// 64-bit whole numbers, the things, and `rows` one of 64-bit numbers
+    /// with a row for each: where it is (x, y, z), its rotation, and its scale
+    /// along each axis. The rotation is three angles, in radians, about x, then
+    /// y, then z, or four numbers, a quaternion (x, y, z, w), the same for
+    /// every row. Answers the numbers of those that were let go, which stop
+    /// no other.
+    fn place(&self, py: Python<'_>, nodes: PyBuffer<u64>, rows: PyBuffer<f64>) -> PyResult<Vec<u64>> {
+        let things = nodes.to_vec(py)?;
+        let placings = placings(py, &rows, things.len())?;
+        let places: Vec<_> = things.into_iter().map(NodeId::from).zip(placings).collect();
+        held(&self.inner).place(&places).map(numbers).map_err(refused)
+    }
+
+    /// Gives bodies a property each, as `(node, property, value)` where the
+    /// property is `"mesh"`, `"material"` or `"instances"` and the value is
+    /// as `mount` takes it. Answers the numbers of those that were let go,
+    /// which stop no other.
+    fn set(&self, writes: Vec<(u64, String, Bound<'_, PyAny>)>) -> PyResult<Vec<u64>> {
+        let writes = writes.into_iter().map(|(node, property, value)| {
+            let property = match property.as_str() {
+                "mesh" => Property::Mesh(read_mesh(value.cast()?)?),
+                "material" => Property::Material(read_material(value.cast()?)?),
+                "instances" => Property::Instances(read_places(&value)?),
+                other => {
+                    return Err(PyValueError::new_err(format!(
+                        "'{other}' is not a property of a body: use mesh, material or instances"
+                    )));
+                }
+            };
+            Ok((node.into(), property))
+        });
+        let writes = writes.collect::<PyResult<Vec<_>>>()?;
+        held(&self.inner).set(writes).map(numbers).map_err(refused)
+    }
+}
+
+fn numbers(nodes: Vec<NodeId>) -> Vec<u64> {
+    nodes.into_iter().map(Into::into).collect()
+}
+
+fn nodes(numbers: Vec<u64>) -> Vec<NodeId> {
+    numbers.into_iter().map(Into::into).collect()
+}
+
+fn read_things(from: &Bound<'_, PyList>, depth: usize) -> PyResult<Vec<Thing>> {
+    if depth > DEEPEST {
+        return Err(PyValueError::new_err(format!("groups mounted at once are {DEEPEST} deep in each other at the most")));
+    }
+    let things = from.iter().map(|thing| {
+        if let Ok(group) = thing.cast::<PyList>() {
+            return read_things(group, depth + 1).map(Thing::Group);
+        }
+        let Ok((mesh, material, instances)) = thing.extract::<(Bound<'_, PyTuple>, Bound<'_, PyDict>, Bound<'_, PyAny>)>()
+        else {
+            return Err(PyTypeError::new_err(format!(
+                "a thing to mount is a body, (mesh, material, instances), or a list of things, not {}",
+                thing.repr()?
+            )));
+        };
+        Ok(Thing::Body(Box::new(Body {
+            mesh: read_mesh(&mesh)?,
+            material: read_material(&material)?,
+            instances: read_places(&instances)?,
+        })))
+    });
+    things.collect()
+}
+
+/// The rows of a batch of places, nine or ten numbers each by how their
+/// rotation is written.
+fn placings(py: Python<'_>, given: &PyBuffer<f64>, count: usize) -> PyResult<Vec<Placing>> {
+    let three = |x: f64, y: f64, z: f64| [x, y, z].map(|part| part as f32);
+    let numbers = given.item_count();
+    if numbers == count * 9 {
+        let placing = |[x, y, z, about_x, about_y, about_z, across, up, deep]: [f64; 9]| Placing {
+            position: three(x, y, z),
+            rotation: Rotation::Turns([about_x, about_y, about_z]),
+            scale: three(across, up, deep),
+        };
+        Ok(rows("rows", py, given)?.into_iter().map(placing).collect())
+    } else if numbers == count * 10 {
+        let placing = |[x, y, z, i, j, k, w, across, up, deep]: [f64; 10]| Placing {
+            position: three(x, y, z),
+            rotation: Rotation::Quaternion([i, j, k, w].map(|part| part as f32)),
+            scale: three(across, up, deep),
+        };
+        Ok(rows("rows", py, given)?.into_iter().map(placing).collect())
+    } else {
+        Err(PyValueError::new_err(format!(
+            "'rows' holds nine numbers a thing, or ten with a rotation of four, not {numbers} for {count}"
+        )))
+    }
+}

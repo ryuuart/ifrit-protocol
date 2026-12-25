@@ -1220,6 +1220,57 @@ class Instances:
     def __new__(cls, places: Buffer, colors: Buffer | None = None) -> Instances: ...
     def __len__(self) -> int: ...
 
+_Mesh = tuple[Any, ...]
+_KeptBody = tuple[_Mesh, dict[str, Any], Instances | None]
+_KeptThing = _KeptBody | list["_KeptThing"]
+
+@final
+class KeptScene:
+    """The bodies and groups of a scene, each mounted once and named by a
+    number. A world shows it once it is readied with it.
+    """
+    def __new__(cls) -> KeptScene: ...
+    def __len__(self) -> int: ...
+    def set_setting(self, setting: dict[str, Any]) -> None:
+        """States everything of the scene but its things: a dictionary as
+        `World.stage` takes one, with no `objects`.
+        """
+
+    def mount(self, parent: int | None, things: list[_KeptThing]) -> list[int]:
+        """Adds things, the last of those the group `parent` holds or of those
+        the scene itself does, each on the origin of what holds it. A body
+        is `(mesh, material, instances)`, each as an object described to
+        `World.stage` has it, and a group is a list of things. Answers a
+        number for every one, a group's before those of what it holds.
+        """
+
+    def order(self, parent: int | None, children: Sequence[int]) -> None:
+        """States the whole of what the group `parent` holds, or the scene
+        itself, in order. One that another group held goes over to this one,
+        with the placing it has. None that was held here may be left out: let
+        go of it first.
+        """
+
+    def release(self, things: Sequence[int]) -> None:
+        """Lets go of things, each with all it holds."""
+
+    def place(self, nodes: Buffer, rows: Buffer) -> list[int]:
+        """Says where things are in what holds them. `nodes` is a buffer of
+        64-bit whole numbers, the things, and `rows` one of 64-bit numbers
+        with a row for each: where it is (x, y, z), its rotation, and its
+        scale along each axis. The rotation is three angles, in radians, about
+        x, then y, then z, or four numbers, a quaternion (x, y, z, w), the same
+        for every row. Answers the numbers of those that were let go, which
+        stop no other.
+        """
+
+    def set(self, writes: Sequence[tuple[int, str, _Mesh | dict[str, Any] | Instances | None]]) -> list[int]:
+        """Gives bodies a property each, as `(node, property, value)` where the
+        property is `"mesh"`, `"material"` or `"instances"` and the value is
+        as `mount` takes it. Answers the numbers of those that were let go,
+        which stop no other.
+        """
+
 @final
 class Triangles:
     """Triangles given point by point, read once: a scene that shows them in
@@ -1254,4 +1305,17 @@ class World:
         forgotten. A texture is read as colour where a material wears it
         as its colour or its light and where it is the environment, and as
         numbers where a material wears it as its surface map or its normals.
+        """
+
+    def stage_kept(self, scene: KeptScene, textures: dict[str, Image | str], width: int, height: int) -> None:
+        """Readies a kept scene to be rendered as `stage` does a described one.
+        What is written to it afterwards is drawn once it is readied again.
+        """
+
+    def counts(self) -> dict[str, int]:
+        """What the world did for its renderer since it was made, by name:
+        `placed`, the things that stood already and were placed elsewhere;
+        `meshes` and `painted`, the meshes and the materials of bodies that
+        were made or written; and `measured`, the times how deep the scene is
+        was worked out.
         """

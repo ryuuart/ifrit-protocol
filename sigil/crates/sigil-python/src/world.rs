@@ -1,7 +1,7 @@
 //! A scene in three dimensions read from Python values and rendered.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use pyo3::buffer::PyBuffer;
@@ -10,13 +10,17 @@ use pyo3::intern;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 use sigil_world::{
-    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Environment, Light, Material, Mesh, Object, Place, Scene, Sheen, Texel,
-    Tonemap, Transmission,
+    Alpha, Ambient, Anisotropy, Camera, Clearcoat, Counts, Environment, Light, Material, Mesh, Object, Place, Scene, Setting,
+    Sheen, Texel, Tonemap, Transmission,
 };
 
 use crate::convert::{color, colors, failed, refused, rows};
 use crate::device::Device;
 use crate::picture::Image;
+
+mod kept;
+
+pub(crate) use kept::KeptScene;
 
 /// How many different things worlds have been readied to render, all
 /// worlds together, so that no two of them go by one number.
@@ -105,7 +109,7 @@ pub(crate) struct World {
     /// what its bytes were read as.
     shown: HashMap<String, (u64, Texel)>,
     /// The scene the world was last readied to render.
-    staged: Option<Scene>,
+    staged: Option<Staged>,
     /// The surface of the frame each texture name is filled from, and what
     /// it is read as.
     worn: Vec<(String, String, Texel)>,
@@ -116,6 +120,26 @@ pub(crate) struct World {
     /// A number for what the world was last readied to render, apart
     /// from the surfaces it wears.
     version: u64,
+}
+
+/// What a world was readied to render.
+enum Staged {
+    /// A scene described whole.
+    Described(Scene),
+    /// A scene that is kept, and the number its writes went by.
+    Kept { scene: Arc<Mutex<sigil_world::KeptScene>>, revision: u64 },
+}
+
+impl PartialEq for Staged {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Described(one), Self::Described(other)) => one == other,
+            (Self::Kept { scene: one, revision: of_one }, Self::Kept { scene: other, revision: of_other }) => {
+                Arc::ptr_eq(one, other) && of_one == of_other
+            }
+            _ => false,
+        }
+    }
 }
 
 impl World {
@@ -146,7 +170,7 @@ impl World {
         surfaces: &HashMap<String, sigil_compositor::Region>,
         versions: &HashMap<String, u64>,
     ) -> sigil_core::Result<()> {
-        let Some(scene) = &self.staged else {
+        let Some(staged) = &self.staged else {
             return Err(sigil_core::Error::new("a world is rendered once it has been given a scene"));
         };
         for (name, surface, texel) in &self.worn {
@@ -165,7 +189,10 @@ impl World {
                 None => self.filled.remove(name),
             };
         }
-        self.inner.render_into(scene, target)
+        match staged {
+            Staged::Described(scene) => self.inner.render_into(scene, target),
+            Staged::Kept { scene, .. } => self.inner.render_kept_into(&mut kept::held(scene), target),
+        }
     }
 }
 
@@ -220,21 +247,50 @@ impl World {
         height: u32,
     ) -> PyResult<()> {
         let scene = read_scene(scene)?;
+        let texels = scene.textures().map_err(kept::refused)?;
+        self.ready(Staged::Described(scene), &texels, textures, width, height)
+    }
+
+    /// Readies a kept scene to be rendered as `stage` does a described one.
+    /// What is written to it afterwards is drawn once it is readied again.
+    fn stage_kept(
+        &mut self,
+        scene: &KeptScene,
+        textures: &Bound<'_, PyDict>,
+        width: u32,
+        height: u32,
+    ) -> PyResult<()> {
+        let scene = scene.shared();
+        let (texels, revision) = {
+            let mut kept = kept::held(&scene);
+            (kept.textures().map_err(kept::refused)?.clone(), kept.revision())
+        };
+        self.ready(Staged::Kept { scene, revision }, &texels, textures, width, height)
+    }
+
+    /// What the world did for its renderer since it was made, by name:
+    /// `placed`, the things that stood already and were placed elsewhere;
+    /// `meshes` and `painted`, the meshes and the materials of bodies that
+    /// were made or written; and `measured`, the times how deep the scene is
+    /// was worked out.
+    fn counts(&self) -> HashMap<&'static str, u64> {
+        let Counts { placed, meshes, painted, measured } = self.inner.counts();
+        HashMap::from([("placed", placed), ("meshes", meshes), ("painted", painted), ("measured", measured)])
+    }
+}
+
+impl World {
+    /// Readies a scene that wears `texels`, given as `textures`.
+    fn ready(
+        &mut self,
+        staged: Staged,
+        texels: &HashMap<String, Texel>,
+        textures: &Bound<'_, PyDict>,
+        width: u32,
+        height: u32,
+    ) -> PyResult<()> {
         let resized = self.inner.size() != (width, height);
         self.inner.resize(width, height).map_err(refused)?;
-        let mut texels: HashMap<&str, Texel> = HashMap::new();
-        let surroundings = scene.environment.iter().map(|around| (around.texture.as_str(), Texel::Color));
-        let materials = scene.objects.iter().flat_map(|object| {
-            let colors = object.material.colors().map(|name| (name, Texel::Color));
-            colors.chain(object.material.data().map(|name| (name, Texel::Data)))
-        });
-        for (name, texel) in materials.chain(surroundings) {
-            if texels.insert(name, texel).is_some_and(|before| before != texel) {
-                return Err(PyValueError::new_err(format!(
-                    "the texture '{name}' is worn both as colour and as a map of numbers"
-                )));
-            }
-        }
         let mut given = HashMap::with_capacity(textures.len());
         let mut worn = Vec::new();
         let mut names = std::collections::HashSet::with_capacity(textures.len());
@@ -264,13 +320,13 @@ impl World {
         }
         self.inner.retain_textures(|name| names.contains(name));
         self.filled.retain(|name, _| names.contains(name));
-        let same = !resized && self.shown == given && self.worn == worn && self.staged.as_ref() == Some(&scene);
+        let same = !resized && self.shown == given && self.worn == worn && self.staged.as_ref() == Some(&staged);
         if !same {
             self.version = READIED.fetch_add(1, Ordering::Relaxed);
         }
         self.shown = given;
         self.worn = worn;
-        self.staged = Some(scene);
+        self.staged = Some(staged);
         Ok(())
     }
 }
@@ -328,12 +384,19 @@ fn given_color<'py>(from: &Bound<'py, PyDict>, name: &Bound<'py, PyString>) -> P
 }
 
 fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
+    let objects: Vec<Bound<'_, PyDict>> = field(from, key!(from, "objects"))?;
+    let objects = objects.iter().map(read_object).collect::<PyResult<_>>()?;
+    let Setting { camera, background, ambient, environment, lights, exposure, bloom, tonemap } = read_setting(from)?;
+    Ok(Scene { camera, background, ambient, environment, lights, objects, exposure, bloom, tonemap })
+}
+
+/// All a description says but its objects.
+fn read_setting(from: &Bound<'_, PyDict>) -> PyResult<Setting> {
     let camera: Bound<'_, PyDict> = field(from, key!(from, "camera"))?;
     let ambient: Bound<'_, PyDict> = field(from, key!(from, "ambient"))?;
     let lights: Vec<Bound<'_, PyDict>> = field(from, key!(from, "lights"))?;
-    let objects: Vec<Bound<'_, PyDict>> = field(from, key!(from, "objects"))?;
     let tonemap: String = field(from, key!(from, "tonemap"))?;
-    Ok(Scene {
+    Ok(Setting {
         camera: Camera {
             position: field(&camera, key!(camera, "position"))?,
             target: field(&camera, key!(camera, "target"))?,
@@ -351,7 +414,6 @@ fn read_scene(from: &Bound<'_, PyDict>) -> PyResult<Scene> {
         },
         environment: given::<Bound<'_, PyDict>>(from, key!(from, "environment"))?.map(|around| read_environment(&around)).transpose()?,
         lights: lights.iter().map(read_light).collect::<PyResult<_>>()?,
-        objects: objects.iter().map(read_object).collect::<PyResult<_>>()?,
         exposure: field(from, key!(from, "exposure"))?,
         bloom: field(from, key!(from, "bloom"))?,
         tonemap: match tonemap.as_str() {
@@ -441,9 +503,13 @@ fn read_object(from: &Bound<'_, PyDict>) -> PyResult<Object> {
 
 /// The places an object is drawn at, which only one drawn at many has.
 fn read_instances(from: &Bound<'_, PyDict>) -> PyResult<Option<sigil_world::Instances>> {
-    let Some(given) = from.get_item(key!(from, "instances"))?.filter(|given| !given.is_none()) else {
+    from.get_item(key!(from, "instances"))?.map_or(Ok(None), |given| read_places(&given))
+}
+
+fn read_places(given: &Bound<'_, PyAny>) -> PyResult<Option<sigil_world::Instances>> {
+    if given.is_none() {
         return Ok(None);
-    };
+    }
     let Ok(instances) = given.cast::<Instances>() else {
         return Err(PyTypeError::new_err(format!(
             "the places an object is drawn at are given as Instances, not as {}",

@@ -50,5 +50,5 @@ mod _native {
     #[pymodule_export]
     use crate::video::{MissingProgramError, Playback, Video, VideoWriter};
     #[pymodule_export]
-    use crate::world::{Instances, Triangles, World};
+    use crate::world::{Instances, KeptScene, Triangles, World};
 }

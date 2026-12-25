@@ -17,7 +17,7 @@ and the other wrapped classes:
 | `Boxes` | `sigil-layout`, with `sigil-elements` for the texts of its leaves |
 | `Tree` | `sigil-elements`' tree of what is painted: each part of an element goes by a number of its own, and those of several are added together |
 | `Node`, `Device` | `sigil-compositor`, with `sigil-picture`'s GPU rasteriser |
-| `World`, `Triangles` | `sigil-world` |
+| `World`, `KeptScene`, `Triangles`, `Instances` | `sigil-world` |
 | `Syphon`, `SyphonReader` | `sigil-syphon`, on a Mac: a publication a finished frame's `Texture` is published through, and a reader that keeps another program's newest frame as a `Texture` |
 | `Video`, `Playback`, `VideoWriter` | `sigil-video`: an open file whose frames at any times are `Texture`s, where on it a moment of a clock falls, and a file being written |
 | `parse_color`, `parse_duration`, `set_reporter` | `sigil-core` |
@@ -75,6 +75,16 @@ surface of the frame, which the world then reads where the compositor
 made it. A mesh of triangles in the scene is a `Triangles`, which reads
 its points once when it is made, so a scene that shows the same one in
 every frame hands the renderer the same lists without reading them.
+
+A `KeptScene` is a scene whose things exist from one frame to the next.
+`mount` adds bodies and groups and answers a number for each, and what is
+written to them crosses in two calls a frame however many are written to:
+`place` takes a buffer of the numbers and one of rows, a position, a rotation
+and a scale each, and `set` one list of `(node, property, value)`. Each answers
+the numbers of things that were let go, which stop no other. `World.stage_kept`
+readies a world with it, and `World.counts` tells what the world then did. The
+scene is shared with the world, not copied, so it is readied once a frame,
+after the writes.
 
 A picture tells the compositor whether it has changed, so that one that
 has not is not rasterised again. A `Picture` counts every time it is
