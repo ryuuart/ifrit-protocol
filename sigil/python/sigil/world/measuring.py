@@ -124,7 +124,7 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
         stage, room = placed.element.kind._shows(placed)
         across, down = _within(scene, "raycast", x, y, measuring.standing(placed), room)
         if not (0.0 <= across < room.width and 0.0 <= down < room.height) or (
-                painting.cuts_content(placed) and not painting.content_outline(placed).contains(room.x + across, room.y + down)):
+                painting._cuts_content(placed) and not painting.content_outline(placed).contains(room.x + across, room.y + down)):
             return []
         found = stage.seen().raycast_from(across, down, room.width, room.height)
     elif isinstance(x, numbers.Real) or isinstance(y, numbers.Real):

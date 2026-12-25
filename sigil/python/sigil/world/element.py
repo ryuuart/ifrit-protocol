@@ -122,7 +122,7 @@ class _Scene(Kind):
         if room.width <= 0 or room.height <= 0:
             return
         shown = Painter.current(placed._tree._time).content(stage)
-        if painting.cuts_content(placed):
+        if painting._cuts_content(placed):
             with graphics.layer(clip=painting.content_outline(placed)):
                 graphics.image(shown, *room)
         else:

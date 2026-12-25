@@ -190,7 +190,7 @@ def _band(near: float, far: float, extent: float, point) -> _native.Path:
     return path
 
 
-def cuts_content(placed: Placed) -> bool:
+def _cuts_content(placed: Placed) -> bool:
     """Whether an element's content is cut to less than its room by a rounded corner or a shape."""
     return bool(placed.own.get("border_radius")) or "border_shape" in placed.own
 
