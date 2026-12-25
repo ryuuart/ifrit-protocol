@@ -499,9 +499,9 @@ class Feed:
     One that is opened in the body of a component belongs to that, and is
     closed as the component ends. There ``on_message`` is a function that
     hears every message once, in the order they came, and up to ``capacity``
-    of them in a frame: it is called on the sketch's thread, at the start of a frame and before the functions under
-    :func:`~sigil.use_frame`, with the :class:`Message`, or with nothing where
-    it takes nothing. What it writes is in the picture of that frame::
+    of them in a frame: it is called on the sketch's thread, at the start of a
+    frame and before the functions under :func:`~sigil.use_frame`, with the
+    :class:`Message`, or with nothing where it takes nothing. What it writes is in the picture of that frame::
 
         level = signal(0.0)
         Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
@@ -526,7 +526,9 @@ class Feed:
         Feed(dials, on_message=turned)
 
     It is stopped once, as the feed is closed, and what it hands to ``arrive``
-    after that is heard by nobody. ``decode`` is given what ``arrive`` was, where
+    after that is heard by nobody. Where a save has the body run again it goes
+    on once that has run, and until then the feed is not open and its latest
+    is ``None``. ``decode`` is given what ``arrive`` was, where
     there is one, and ``delimiter`` is of no use to it.
 
     An address says where the messages come from:

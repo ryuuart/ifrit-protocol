@@ -162,6 +162,39 @@ def test_a_source_that_was_edited_starts_anew_and_the_one_before_is_stopped_once
     assert page.log == ["stopped", 2]
 
 
+@pytest.mark.parametrize("address, in_the_body", [("ticks", (False, None)), ('"udp://127.0.0.1:PORT"', (True, 1))],
+                         ids=["a source", "an address"])
+def test_what_a_feed_says_after_a_save_is_as_it_was_in_every_frame_and_for_a_source_not_yet_in_the_body(played, address, in_the_body):
+    port = free_port()
+    page = played("""
+        from test_feed_saving import ARRIVES
+        from sigil.feed import Feed
+
+        def ticks(arrive):
+            ARRIVES.append(arrive)
+            return lambda: None
+
+        def said(feed):
+            latest = feed.latest.peek()
+            return feed.open.peek(), latest and latest.data
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            feed = Feed(ADDRESS)
+            note(said(feed))
+            use_frame(lambda frame: note(said(feed)))
+            return box(width=5)
+    """.replace("ADDRESS", address).replace("PORT", str(port))).step()
+    if ARRIVES:
+        ARRIVES[0](1)
+    else:
+        post(port, 1)
+    page.step()
+    page.log
+    page.save(("width=5", "width=6")).step(2)
+    assert page.log == [in_the_body, (True, 1), (True, 1)]
+
+
 def test_what_a_source_reads_is_part_of_it(played):
     page = played(HEARS.replace("ARRIVES.append(arrive)", "ARRIVES.append(arrive); SPEED")).step()
     page.save(("width=5", "width=6"), ("SPEED = 1", "SPEED = 3")).step()
