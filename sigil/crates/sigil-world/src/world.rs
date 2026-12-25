@@ -40,6 +40,7 @@ mod turns;
 mod view;
 
 use described::Described;
+use lights::ForgetPlugin;
 use meshes::Meshes;
 use shadows::{DepthPlugin, Measured};
 use sky::SkyPlugin;
@@ -202,6 +203,7 @@ impl World {
             app.add_plugins(SkyPlugin);
             app.add_plugins(TurnsPlugin);
             app.add_plugins(DepthPlugin);
+            app.add_plugins(ForgetPlugin);
             // The device is shared, so what it objects to may be another
             // library's doing and is no reason to stop rendering worlds:
             // the objection is kept, and the render it fell in refuses

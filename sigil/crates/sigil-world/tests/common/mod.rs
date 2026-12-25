@@ -51,6 +51,13 @@ impl Opened {
         )
     }
 
+    /// How many buffers, textures and groups of them the device holds.
+    pub fn holds(&self) -> [usize; 3] {
+        let report = self.instance.generate_report().expect("a device of this machine tells what it holds");
+        let held = report.hub_report();
+        [&held.buffers, &held.textures, &held.bind_groups].map(|kind| kind.num_allocated)
+    }
+
     /// A texture as a composition hands one over: encoded numbers, which
     /// can also be viewed as sRGB.
     pub fn texture(&self, width: u32, height: u32) -> wgpu::Texture {

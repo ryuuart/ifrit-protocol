@@ -364,14 +364,6 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   ask.
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.
-- A scene whose sun or spot light casts shadows and changes from one frame
-  to the next takes more memory with every frame, some tens of kilobytes a
-  light, until the world is let go. Any change to a scene's lights replaces
-  all of them, and the renderer keeps buffers for each light that ever cast
-  a shadow. It was meant to keep those of the lights there are. A test should
-  render some hundred frames of a sun that turns and assert that the device
-  holds no more buffers after the last than after the tenth. Setting a light
-  that is still of its kind anew, on the entity it has, would do it.
 - Any change to a kept scene's camera or lights is a new `Setting`, stated
   whole, and only a body and a group have a name. A light was meant to be
   mounted, placed in a group and changed as a body is. A test should assert that
@@ -539,3 +531,9 @@ is named with it goes, and the test should pass without it.
   its mesh or its material is new, and lose their order when one is.
   `world/turns.rs` tells them each frame; the tests are the first two in
   `tests/kept.rs`.
+- `prepare_preprocess_bind_groups` in `gpu_preprocess.rs` keeps the groups of
+  buffers it made for every map of a light's shadows, and never lets go of
+  those of a light that is gone. `ForgetPlugin` in `world/lights.rs` drops
+  them each frame; the test is
+  `the_device_holds_no_more_after_hundreds_of_lights_that_came_and_went` in
+  `tests/memory.rs`.
