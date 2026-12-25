@@ -55,20 +55,40 @@ def star(side: float, steps, **declared):
 # The sheet.
 
 SIZES = [(90, 90), (180, 90), (90, 180)]
-#: How much of a corner a path of the smallest box leaves out of each size, across and down, and how much the function does.
-CUTS = {"Path": [(CUT * width / 90, CUT * height / 90) for width, height in SIZES], "Function": [(CUT, CUT)] * len(SIZES)}
+
+
+def stretched(width: float, height: float) -> Path:
+    """The path of the smallest box, as a box of another size that has it for its shape stretches it."""
+    outline = tag(*SIZES[0])
+    left, top, wide, high = outline.bounds()
+    return outline.transformed((width / wide, 0, 0, height / high, -left * width / wide, -top * height / high))
+
+
+def cut(outline: Path) -> tuple[int, int]:
+    """How much an outline leaves out of the corner of its box at the top left, across and down, read from its points."""
+    points = outline.points()
+    return round(min(x for x, y in points if y < 0.01)), round(min(y for x, y in points if x < 0.01))
+
+
+#: What each outline cuts off in a box of every size.
+CUTS = {name: [cut(outline(*size)) for size in SIZES] for name, outline in (("Path", stretched), ("Function", tag))}
+
+
+def measured(across: float, down: float, *said, offset: float):
+    """What is left out of a corner at 0, 0, across and down, marked in red by how much it is or by what is said of it."""
+    over, beside = said or (across, down)
+    return (dimension(over, (0, 0), (across, 0), offset=offset, color=RED),
+            dimension(beside, (0, 0), (0, down), anchor="left", offset=offset, color=RED))
 
 
 def tried(shape, cuts):
-    """A shape in a box of every size, with what it leaves out of the first corner marked in red."""
+    """A shape in a box of every size, with what it leaves out of the first corner marked."""
     return kit.well((
         box(text(f"{width} × {height}"),
-            plot(dimension(f"{across:g}", (0, 0), (across, 0), offset=12),
-                 dimension(f"{down:g}", (0, 0), (0, down), anchor="left", offset=12),
-                 view_box=(0, 0, width, height), position="absolute", inset=-3, color=RED, font_size=11),
+            plot(measured(*left_out, offset=8), origin=(-3, -3), position="absolute", inset=0, font_size=11),
             width=width, height=height, align_items="center", justify_content="center", position="relative",
             background=PAPER, border_width=3, border_color=INK, border_shape=shape)
-        for (width, height), (across, down) in zip(SIZES, cuts)),
+        for (width, height), left_out in zip(SIZES, cuts)),
         flex_direction="row", height=246, gap=52, align_items="center", padding=(22, 0, 0, 36))
 
 
@@ -89,17 +109,19 @@ def filled(fill):
 @sketch(size=(1200, 1684))
 def shape_and_steps():
     word = {"font_size": 84, "color": RED}
-    corner = plot(path(tag(180, 180), stroke_width=3), dimension("across", (0, 0), (CUT, 0), offset=10, color=RED),
-                  dimension("down", (0, 0), (0, CUT), anchor="left", offset=10, color=RED),
-                  view_box=(-34, -18, 100, 78), clip=True, height=118, font_size=11)
+    corner = plot(
+        path(Path.polygon([(0, CUT), (0, 0), (CUT, 0)], closed=False), stroke=RED, stroke_width=1, stroke_dasharray=(3, 3),
+             shape_rendering="crisp-edges"),
+        path(tag(180, 180), stroke_width=3, shape_rendering="crisp-edges"), measured(CUT, CUT, "across", "down", offset=10),
+        origin=(50, 32), unit=1.5, clip=True, height=118, font_size=11)
     return kit.stage(
         kit.columns(
             kit.section("The steps apart", kit.comparison((
                 kit.figure(kit.well(star(330, [step], skew_y="-15deg", scale_x=0.42), height=404, padding=(0, 0, 24)),
                            index=number, label=step[0], code=kit.source(step[2]), caption=step[1])
                 for number, step in enumerate(STEPS, 1)), gap=0),
-                note="From the back to the front.", code="paint=[…]"),
-            kit.section("Laid down in one box", kit.well(star(300, STEPS), height=332),
+                note="From the back to the front, on one outline.", code="paint=[…]"),
+            kit.section("Laid down in one box", kit.figure(kit.well(star(280, STEPS), height=308), label="All four"),
                         kit.section("Step 3, as it is written", kit.listing(kit.source(hatch), marked="placed.outline", font_size=11),
                                     minor=True),
                         code="border_shape=STAR"),
