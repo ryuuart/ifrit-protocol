@@ -39,7 +39,7 @@ from typing import NamedTuple
 
 from sigil import kit, scales, sketch
 from sigil.elements import box, row, rule, span, text
-from sigil.plot import area, axis, dots, label, line, plot, rules
+from sigil.plot import area, axis, dots, label, line, rules
 from sigil.text import layout
 
 LIVE = False
@@ -65,7 +65,6 @@ WELL = ("open", "ok", "replaying")  # the states of a source that brings what it
 STYLESHEET = [
     kit.STYLESHEET,
     rule(".title", font_size=72),
-    rule(".plot", font_size=10.5, font_variant_numeric="tabular-nums"),
     rule(".tape", display="grid", grid_template_columns=f"repeat({NEWEST}, minmax(0px, 1fr))", gap=2, height=54,
          font_variant_numeric="tabular-nums"),
     rule(".trade", background=kit.PALETTE.cell, padding=(9, 12), gap=3, font_size=12),
@@ -162,10 +161,8 @@ def lines(trades, prices, fallen):
     margin = max(0.12 * (high - low), 0.5)
     up = (low - margin, high + margin)
     along = (0, max(count - 1, 1))
-    ticks = tuple(range(count - 1, -1, -60)) if trades else ()
-
-    def ago(place):
-        return f"{place - count + 1:+.0f}".replace("-", "−") if place < count - 1 else "newest"
+    ticks = {place: f"−{count - 1 - place}" for place in range(count - 61, -1, -60)}
+    ticks[along[1]] = "newest" if trades else "–"
 
     decimals = 0 if up[1] - up[0] > 4 else 2
     tagged = [(prices[0], INK), (prices[-1], fallen)] if trades else []
@@ -181,49 +178,42 @@ def lines(trades, prices, fallen):
         return label(f"{price:,.2f}", along[1], price, text_align="left", offset=(6, 0), color=PAPER, background=fill,
                      padding=(2, 5), font_weight=700)
 
-    yield kit.figure(plot(
-        axis("y", anchor="right", ticks=6, tick_format=named, grid=True, line=False, tick_size=0, tick_padding=11, margin=66),
-        axis("x", ticks=ticks, tick_format=ago, margin=24),
-        [area(prices, base=prices[0], fill=kit.PALETTE.rose if fallen == RED else kit.PALETTE.cell, curve="step-after"),
-         rules(y=prices[0], stroke=INK),
-         line(prices, stroke=fallen, stroke_width=2, curve="step-after"),
-         dots([(count - 1, prices[-1])], radius=4.5, fill=fallen)] if trades else None,
-        [tag(*each) for each in tagged],
-        x=along, y=up, height=226), label="Trade by trade, from the first in black to the newest")
+    def numbers(**said):
+        """The numbers at the right, in as much room however long they come to be."""
+        return axis("y", anchor="right", grid=True, line=False, tick_size=0, tick_padding=11, margin=66, color=GREY, **said)
+
+    yield kit.figure(kit.chart(
+        numbers(ticks=6, tick_format=named),
+        *[area(prices, base=prices[0], fill=kit.PALETTE.rose if fallen == RED else kit.PALETTE.cell, curve="step-after"),
+          rules(y=prices[0], stroke=INK),
+          line(prices, stroke=fallen, stroke_width=2, curve="step-after"),
+          dots([(count - 1, prices[-1])], radius=4.5, fill=fallen)] if trades else (),
+        *(tag(*each) for each in tagged), x=along, y=up, x_ticks=ticks, y_ticks=(), height=226),
+        label="Trade by trade, from the first in black to the newest")
     step = next((step for step in STEPS if up[1] - up[0] <= 26 * step), STEPS[-1])
-    yield kit.figure(plot(axis("x", ticks=(), line=False, margin=24), tally(Counter(round(price / step) for price in prices), step),
-                          x=(0, 1), y=up, height=226),
+    struck = Counter(round(price / step) for price in prices)
+    commonest = max(struck.values(), default=1)
+    yield kit.figure(kit.chart([], tally(struck, step), x=(0, commonest), y=up, height=226, y_ticks=(),
+                               x_ticks={0: "0", commonest: f"{commonest}" if trades else "–"}),
                      label=f"How many in each {step:g} USDT" if trades else "How many at each price")
     # Each line is ten times the one under it, up to the first that no trade shown is over.
     most = max(0, ceil(log10(max((trade.size for trade in trades), default=1))))
-    yield kit.figure(plot(
-        axis("y", anchor="right", ticks=[10 ** power for power in range(-4, most + 1)], tick_format="g", grid=True, line=False,
-             tick_size=0, tick_padding=11, margin=66),
-        axis("x", ticks=ticks, tick_format=ago, margin=24),
+    yield kit.figure(kit.chart(
+        numbers(ticks=[10 ** power for power in range(-4, most + 1)], tick_format="g"),
         *(dots([(place, trade.size) for place, trade in enumerate(trades) if trade.side == side], **look)
           for side, look in (("sell", dict(radius=2.2, fill=INK)), ("buy", dict(radius=3, fill=PAPER, stroke=INK)))),
-        x=along, y=scales.log((0.00001, 1.5 * 10 ** most)), height=144),
+        x=along, y=scales.log((0.00001, 1.5 * 10 ** most)), x_ticks=ticks, y_ticks=(), height=144),
         label="How much each was, in bitcoin, a ring for each that was bought. Each line is ten times the one under it")
     yield kit.figure(split(trades), label="Sold and bought")
 
 
 def tally(struck, step):
-    """A bar at each price as long as the number of trades struck near it, over a line from none to the most."""
-    most = max(struck.values(), default=0)
-
+    """A bar at each price as long as the number of trades struck near it."""
     def draw(graphics, field):
-        foot, wide = field.bottom, field.right - field.left
         graphics.no_stroke()
         graphics.fill(INK)
         for place, times in struck.items():
-            graphics.rect(field.left, round(field.y(place * step)) - 3, max(2, wide * times / most), 6)
-        graphics.rect(field.left, foot, wide, 1)
-        graphics.rect(field.left, foot, 1, 6)
-        graphics.rect(field.right - 1, foot, 1, 6)
-        graphics.fill(GREY)
-        for words, x, align in (("0", field.left, "left"), (f"{most}" if most else "", field.right, "right")):
-            graphics.text_align(align)
-            graphics.text(words, x, foot + 20)
+            graphics.rect(field.left, round(field.y(place * step)) - 3, max(2, field.x(times) - field.left), 6)
 
     return draw
 
@@ -233,8 +223,7 @@ def split(trades):
     amounts = {side: [trade.size for trade in trades if trade.side == side] for side in WEIGHTS}
     whole = sum(trade.size for trade in trades) or 1
     return box(
-        row(box(width=f"{100 * sum(amounts['sell']) / whole}%", background=INK), box(flex_grow=1),
-            height=14, border=(1.5, "solid", INK)),
+        kit.meter(sum(amounts["sell"]) / whole, bar=INK),
         kit.table([(text(name, font_weight=WEIGHTS[side]), len(amounts[side]), f"{sum(amounts[side]):.5f}")
                    for name, side in (("sold", "sell"), ("bought", "buy"))], heads=("", "trades", "bitcoin")),
         gap=12)
@@ -258,9 +247,8 @@ def arriving(trades):
     return [
         kit.numeral(f"{rate(trades):.1f}" if trades else "–", "a second", minor=True, font_size=64,
                     caption=f"over the last {RATE_WINDOW} seconds; under it, the trades of each second"),
-        row([box(text(counted[second] or "", font_size=10.5), box(height=max(1, 60 * counted[second] / most), background=INK),
-                 text(f"{second % 60:02}" if trades else "–", font_size=10.5, color=GREY), gap=4, flex_grow=1, flex_basis=0,
-                 align_items="stretch", text_align="center") for second in seconds], gap=4, align_items="flex-end", height=94),
+        kit.chart({second: counted[second] or None for second in seconds}, mark="bar", y=(0, most), height=94,
+                  x_tick_format=lambda second: f"{second % 60:02}" if trades else "–"),
     ]
 
 
