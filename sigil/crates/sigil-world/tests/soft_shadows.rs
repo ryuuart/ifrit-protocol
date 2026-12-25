@@ -287,6 +287,24 @@ fn what_is_within_a_ball_of_light_casts_no_shadow() {
 }
 
 #[test]
+fn what_holds_a_bulb_from_outside_its_light_shades_only_where_it_is_outside() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    // An arm that reaches from within the ball of the light far out to one side.
+    let arm = Object {
+        translation: [1.4, 0.0, HIGH - 0.4],
+        ..object("arm", Mesh::Box { size: [3.2, 0.5, 0.05], radius: 0.0 }, matte())
+    };
+    let [_, (_, lamp), ..] = sized(0.5, casting());
+    let mut scene = sheet(matte(), vec![arm], vec![lamp]);
+    scene.camera.position = [0.0, 0.0, 3.0];
+    let held = light(pixel(&world.render(&scene).unwrap(), 32, 32))[0];
+    scene.objects.truncate(1);
+    let bare = light(pixel(&world.render(&scene).unwrap(), 32, 32))[0];
+    assert!(held > 0.7 * bare, "under the light {held} is left of {bare}");
+}
+
+#[test]
 fn a_shadow_is_dark_at_the_foot_of_its_caster_under_a_low_window() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");

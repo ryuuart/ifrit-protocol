@@ -371,7 +371,9 @@ renders, so of several worlds on a device the one at fault is refused.
   surface.
 - What is within the ball of a lamp or a spot is left out of its shadow map by
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
-  each map, which is flat, and would leave out what stands beside the ball too.
+  each map, which is flat, and would leave out what stands beside the ball too, and
+  layers (`RenderLayers`), which leave out whole bodies: one that holds a bulb and
+  reaches into the ball would darken all that is behind it.
 - A rectangle of light that casts shadows holds a black lamp in its middle, by
   whose shadow map the shader finds what is before the rectangle. Bevy hands the
   shader nothing that says whose a lamp is, so the two are told by where they
