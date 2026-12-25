@@ -348,8 +348,8 @@ that moves things needs, `intersects` is the word of three.js for it, and
 `to_local` and `to_global` are its `worldToLocal` and `localToWorld`, as React
 Three Fiber's sketches use them, where the page is the world.
 
-`sketches/collisions_function.py` is discs that bounce off one another, stepped
-so and moved by hand.
+`sketches/collisions_function.py` is pieces of many shapes that drift, turn, and
+are asked in every frame what they touch.
 
 **A thing is made in the body.** One made at the top of the file, in a
 computed, in a drawing, or in a cleanup would belong to nothing or be made

@@ -482,7 +482,7 @@ world holds it and returns it.
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
 | `live_values.py` | elements described once that follow signals: a dial of the sketch's own, its figure, a class that turns it warm, a line that names the loudest |
 | `collisions.py` | elements that react to each other, described once: discs that bounce off one another, each counting its collisions, warming as the count rises, flashing when struck, ringed while another is close and while none has been struck as often |
-| `collisions_function.py` | the same discs as a function: plain data stepped apart from the pictures, and each disc's element moved by assigning to it |
+| `collisions_function.py` | pieces of several shapes that drift and turn as a function has them, each asked where it is seen and what it touches: red while two overlap, what they share drawn over them, a count of the meetings, and a ring round the front one under a point that travels |
 | `rows_function.py` | a list whose rows come, go and change places by the clock, each a component that runs once, turns its own mark and rests on its way out |
 | `tracks_function.py` | a list of tracks that grows as it plays, to be edited while it does: a save keeps every track there is |
 | `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
