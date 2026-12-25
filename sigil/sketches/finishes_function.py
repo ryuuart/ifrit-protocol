@@ -175,8 +175,8 @@ def page(turn: Readable[float], picture):
                 text("from the middle, more than 0 to the right. The word is as black as its ground, and is read where the lamp is mirrored."),
                 text("What the board wears", classes="heading", border_top=(1, "solid", INK), padding_top=8),
                 grid(*(worn(*each) for each in WORN),
-                     box(text(str(len(WORN)), font_size=74, font_weight=700, line_height=0.8, color=RED),
-                         text("drawings, one material", classes="note"), gap=8, justify_content="flex-end", height=83),
+                     box(text(str(len({what for _, what in WORN})), font_size=74, font_weight=700, line_height=0.8, color=RED),
+                         text(f"drawings for {len(WORN)} maps", classes="note"), gap=8, justify_content="flex-end", height=83),
                      classes="three"),
                 gap=9, classes="four band"),
             classes="columns",
@@ -307,7 +307,7 @@ def coats():
             ("none", "roughness=0.75", coated()),
             ("half", "clearcoat_texture=stripes", coated(clearcoat_texture=amount(stripes))),
             ("rippled", "clearcoat_normal_texture=dents",
-             coated(clearcoat=1, clearcoat_normal_texture=normal(height(dents, shoulder=6), depth=3))))
+             coated(clearcoat_normal_texture=normal(height(dents, shoulder=6), depth=3))))
 
 
 def brushings():
@@ -351,7 +351,7 @@ def glasses():
                      sphere(1.15, material=material(roughness=0, transmission=1, thickness=2.3, ior=1.5, **made)),
                      camera((0, 0, 10), orthographic=2.8), environment=ROOM, tonemap="none", height=170)
 
-    return ("material(transmission=1)", "Blue is bent further than red. The word is 20 over the Abbe number.",
+    return ("material(transmission=1, thickness=2.3)", "Blue is bent further than red. The word is 20 over the Abbe number.",
             ("0", "dispersion=0", glass()), ("8", "dispersion=8", glass(dispersion=8)))
 
 
