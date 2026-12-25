@@ -253,7 +253,7 @@ def use_frame(function: Any = None, /, *, time_step: float | None = None) -> Any
         _check(function)
         called = _Called(function, time_step, owner)
         owner.frames.append(called)
-        owner.given.append(function)
+        owner.give(function)
         owner.work.calls[called] = None
         return function
 

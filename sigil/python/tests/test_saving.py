@@ -271,6 +271,62 @@ def test_what_begins_anew_in_one_component_leaves_the_others_as_they_were(tmp_pa
     assert noted == [("Drums", 102, 2), ("Bass", 102, 2), ("Keys", 101, 1)]
 
 
+DIALS = """
+    def dial(name, speed):
+        angle = 0
+        hand = box(width=5, height=5)
+        @use_frame
+        def turn(frame):
+            nonlocal angle
+            angle += speed
+            note((name, angle))
+        return hand
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        pad = 1
+        def star(name):
+            turns = 0
+            @use_frame
+            def look(frame):
+                nonlocal turns
+                turns += 1
+                note((name, turns))
+            return box()
+        return box(
+            dial("a", 1), dial("b", 100), each(["c", "d"], star), padding=pad)
+"""
+
+
+@pytest.mark.parametrize("edits, noted", [
+    ([('dial("a", 1),', 'dial("z", 0), dial("a", 1),')], [("z", 0), ("a", 4), ("b", 400), ("c", 4), ("d", 4)]),
+    ([('dial("a", 1), ', '')], [("b", 400), ("c", 4), ("d", 4)]),
+    ([('dial("a", 1), dial("b", 100)', 'dial("b", 100), dial("a", 1)')], [("b", 400), ("a", 4), ("c", 4), ("d", 4)]),
+    ([('dial("a", 1), dial("b", 100)', '*[dial("a", 1)], dial("b", 100)')], [("a", 4), ("b", 400), ("c", 4), ("d", 4)]),
+    ([('dial("b", 100)', 'dial("b", 200)')], [("a", 4), ("b", 500), ("c", 4), ("d", 4)]),
+    ([('each(["c", "d"], star)', 'each(["q"], star), each(["c", "d"], star)')],
+     [("a", 4), ("b", 400), ("q", 1), ("c", 4), ("d", 4)]),
+], ids=["one put first", "the first taken out", "two put about", "one moved into a list", "one edited", "a list put first"])
+@pytest.mark.parametrize("before", [[], [("angle += speed", "angle  +=  speed"), ("angle = 0", "angle = 0\n        # A line.")]],
+                         ids=["at once", "after one taken in place"])
+def test_what_one_call_of_a_component_built_up_goes_on_with_that_call(tmp_path, edits, noted, before):
+    page = Saved(tmp_path, DIALS).step(2)
+    if before:
+        page.save(*before)
+    page.log
+    page.save(*edits)
+    page.step()
+    assert page.log == noted and page.reports == []
+
+
+def test_what_a_loop_calls_goes_on_in_the_order_of_the_loop(tmp_path):
+    page = Saved(tmp_path, DIALS.replace('dial("a", 1), dial("b", 100)', '*[dial(name, 1) for name in ("a", "b")]')).step(2)
+    page.log
+    page.save(('for name in ("a", "b")', 'for name in ("a", "b", "z")'))
+    page.step()
+    assert page.log == [("a", 4), ("b", 4), ("z", 1), ("c", 4), ("d", 4)]
+
+
 def test_a_value_that_holds_a_thing_or_something_open_is_not_handed_on(tmp_path):
     page = Saved(tmp_path, """
         @sketch(size=(20, 20), fps=10)

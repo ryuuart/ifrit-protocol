@@ -27,14 +27,14 @@ import weakref
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator
 from functools import partial
-from typing import Any
+from typing import Any, TypeVar
 
 from sigil.elements.clean import same
 from sigil.elements.element import Element
 from sigil.signals import Computed, Signal
-from sigil.signals.owner import Owner
-from sigil.signals.rows import Row
-from ._edits import Edits, Scope
+from sigil.signals.owner import Given, Owner, Site
+from sigil.signals.rows import Row, Rows
+from ._edits import Call, Edits, Scope
 from .compositor import is_maker
 
 __all__ = ["Handing", "code_of"]
@@ -47,6 +47,8 @@ _PLAIN = (int, float, complex, str, bytes, bool, type(None), type(Ellipsis), ran
           types.BuiltinFunctionType, weakref.ref)
 _GOING = (types.GeneratorType, types.CoroutineType, types.AsyncGeneratorType, types.FrameType)
 _NOTHING = object()
+
+T = TypeVar("T")
 
 
 class _Left(Exception):
@@ -63,9 +65,9 @@ def code_of(function: Any) -> types.CodeType | None:
     return function.__code__ if isinstance(function, types.FunctionType) else None
 
 
-def _held(owner: Owner) -> list:
+def _held(owner: Owner) -> list[Given]:
     """The functions a body gave to be called later, which are what holds its variables, and the components of its lists."""
-    return [*owner.given, *(component for rows in owner.lists for component in rows.components)]
+    return [*owner.given, *(Given(component, rows.site) for rows in owner.lists for component in rows.components)]
 
 
 class Handing:
@@ -94,6 +96,10 @@ class Handing:
         # The cells of the new version that were dealt with.
         self._dealt: set[int] = set()
         self._owners: dict[Owner, Owner] = {}
+        # The calls each site was, by the codes and the offsets that make it.
+        self._sites: dict[tuple, tuple[Call | None, ...]] = {}
+        # The list each list of the new version was.
+        self._lists: dict[Rows, Rows] = {}
 
     # -- whose values ------------------------------------------------------------
 
@@ -112,14 +118,8 @@ class Handing:
 
     def row(self, row: Row) -> None:
         """Hands on what the later functions of a row hold, where the version before had a row of its key."""
-        outer = self._owners.get(row.rows.owner)
-        if outer is None:
-            return
-        # Of the lists with that component in that body, the one that comes as this does.
-        component = row.rows.made.component
-        index = [rows for rows in row.rows.owner.lists if code_of(rows.made.component) == code_of(component)].index(row.rows)
-        alike = [rows for rows in outer.lists if self._are_one(rows.made.component, component)]
-        before = alike[index].row(row.key) if index < len(alike) else None
+        rows = self._lists.get(row.rows)
+        before = None if rows is None else rows.row(row.key)
         if before is not None and self._are_one(before.component, row.component):
             self._owner(before.owner, row.owner, row.component)
 
@@ -130,13 +130,16 @@ class Handing:
         variables: dict[int, tuple] = {}
         anchors: list[tuple[object, object]] = []
         # A variable of the body itself is known by its name, whichever functions hold it.
-        old = {name: cell for function in _held(before) for scope, name, cell in self._cells(function, self._edits.before)
+        old = {name: cell for function, _ in _held(before) for scope, name, cell in self._cells(function, self._edits.before)
                if body is not None and scope is body.other}
-        for function in _held(after):
+        for function, _ in _held(after):
             for scope, name, cell in self._cells(function, self._edits.after):
                 if scope is body and name in old:
                     self._variable(variables, scope, name, old[name], cell)
-        pairs = list(self._pairs(_held(before), _held(after)))
+        lists = [[(rows, Given(rows.made.component, rows.site)) for rows in owner.lists] for owner in (before, after)]
+        self._lists |= {now: then for then, now in self._pairs(*lists)}
+        pairs = [(then.function, now.function) for then, now in self._pairs(*([(each, each) for each in _held(owner)]
+                                                                              for owner in (before, after)))]
         for then, now in pairs:
             self._functions(then, now, variables, anchors)
         self._hand(list(variables.values()), anchors)
@@ -149,18 +152,43 @@ class Handing:
 
     # -- functions and what they hold ----------------------------------------------
 
-    def _pairs(self, before: list, after: list) -> Iterator[tuple[Any, Any]]:
-        """The functions of two bodies that are one, in the order they were given."""
-        waiting: dict[types.CodeType, deque] = {}
-        for function in before:
-            code = code_of(function)
-            if code is not None:
-                waiting.setdefault(code, deque()).append(function)
-        for function in after:
-            code = code_of(function)
-            scope = None if code is None else self._edits.after(code)
-            if scope is not None and scope.other is not None and waiting.get(scope.other.code):
-                yield waiting[scope.other.code].popleft(), function
+    def _pairs(self, before: list[tuple[T, Given]], after: list[tuple[T, Given]]) -> Iterator[tuple[T, T]]:
+        """What two bodies gave that is one, each with the function it was given with.
+
+        Two are where the functions are and the calls that led to them, so
+        what one component made is not taken for what another call of it did.
+        Those that one call led to, as in a loop, are taken in their order.
+        """
+        # The call that gives the function itself may be another where the function is edited in it.
+        for last in (None, -1):
+            waiting: dict[tuple, deque[T]] = {}
+            for each, (function, site) in before:
+                waiting.setdefault((code_of(function), self._calls(site[:last], True)), deque()).append(each)
+            left = []
+            for each, given in after:
+                code = code_of(given.function)
+                scope = None if code is None else self._edits.after(code)
+                known = None
+                if scope is not None and scope.other is not None:
+                    known = waiting.get((scope.other.code, self._calls(given.site[:last], False)))
+                if known:
+                    one = known.popleft()
+                    yield one, each
+                else:
+                    left.append((each, given))
+            remaining = {id(each) for some in waiting.values() for each in some}
+            before, after = [each for each in before if id(each[0]) in remaining], left
+
+    def _calls(self, site: Site, before: bool) -> tuple[Call | None, ...]:
+        """The calls that led to a function, each as that of the version before."""
+        known = before, *[(id(code), offset) for code, offset in site]
+        calls = self._sites.get(known)
+        if calls is None:
+            found = [self._edits.call(code, offset, before) for code, offset in site]
+            # One that was in no version before is itself, which is none of that.
+            calls = tuple([call if before or call is None else call.other or call for call in found])
+            self._sites[known] = calls
+        return calls
 
     def _are_one(self, before: Any, after: Any) -> bool:
         then, now = code_of(before), code_of(after)

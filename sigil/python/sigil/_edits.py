@@ -3,9 +3,11 @@
 Both versions are read as their text, which is parsed and compiled here and
 never run. Each function of the one is paired with the function of the other
 that it became, by where it is written, its name and the order of those of
-one name. From that :class:`Edits` answers two questions:
+one name; and each call in it with the call it became, by how the two read.
+From that :class:`Edits` answers these questions:
 
 - which code a function has now, and whether that is other code than it had
+- which call of the other version one that ran is
 - whether a variable begins otherwise than it did: whether the statements
   that begin it read otherwise, or anything that they read begins otherwise
 
@@ -18,13 +20,14 @@ begins with the calls of its function.
 from __future__ import annotations
 
 import ast
-from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping
+from collections import defaultdict, deque
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from difflib import SequenceMatcher
+from itertools import islice
 from types import CodeType
 from typing import NamedTuple
 
-__all__ = ["Edits", "Scope", "codes"]
+__all__ = ["Call", "Edits", "Scope", "codes"]
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _COMPREHENSIONS = {ast.ListComp: "<listcomp>", ast.SetComp: "<setcomp>", ast.DictComp: "<dictcomp>",
@@ -44,6 +47,16 @@ class _Statement(NamedTuple):
     reads: frozenset[_Read]
 
 
+class Call:
+    """A call, as it is written in a scope."""
+
+    def __init__(self, node: ast.Call, scope: Scope) -> None:
+        self.node, self.scope = node, scope
+        self.statement = _statement([node], ())
+        #: The call it became, or was.
+        self.other: Call | None = None
+
+
 class Scope:
     """What names are bound in: a file, a class, or a function, which a lambda and a comprehension are too."""
 
@@ -57,6 +70,8 @@ class Scope:
         self.parameters: set[str] = set()
         #: The names it says are bound further out.
         self.elsewhere: dict[str, ast.stmt] = {}
+        #: The calls that are written in it and in no scope within it, each before those that are in it.
+        self.calls: list[Call] = []
         #: What is imported here from a module, by the name it has here: the module, and the name it has there.
         self.imported: dict[str, tuple[str, str]] = {}
         #: The statements of a file that bind and change no name of it, which are run for what they do.
@@ -94,7 +109,9 @@ class _Reader:
 
     def __init__(self, text: str, file: str, code: CodeType | None) -> None:
         # By the name that is called, or by a name and the attribute of it that is.
-        self.calls: dict[_Read, list[tuple[Scope, _Statement]]] = defaultdict(list)
+        self.calls: dict[_Read, list[Call]] = defaultdict(list)
+        # By the line and the column that a call ends at, which no two do at one.
+        self.ends: dict[tuple[int | None, int | None], Call] = {}
         tree = ast.parse(text, file)
         self.top = Scope(tree, None, file)
         self._block(self.top, tree.body, ())
@@ -201,10 +218,12 @@ class _Reader:
             # A call for what it does, such as items.append(3), goes on to fill what the name holds.
             names |= {root for root in [_root(node.value.func)] if root is not None and root in scope.begun}
         if isinstance(node, ast.Call):
+            call = self.ends[node.end_lineno, node.end_col_offset] = Call(node, scope)
+            scope.calls.append(call)
             if isinstance(node.func, ast.Name):
-                self.calls[node.func.id, None].append((scope, _statement([node], ())))
+                self.calls[node.func.id, None].append(call)
             elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
-                self.calls[node.func.value.id, node.func.attr].append((scope, _statement([node], ())))
+                self.calls[node.func.value.id, node.func.attr].append(call)
         for part in ast.iter_child_nodes(node):
             self._look(scope, part, names)
 
@@ -296,6 +315,9 @@ class Edits:
                                      for texts, compiled in zip((before, after), codes))
         for file in self._before.keys() & self._after.keys():
             _pair(self._before[file].top, self._after[file].top)
+            # One that was moved, as from a loop into a comprehension, reads as it did.
+            _pair_by(*([call for scope in read.top.all() for call in scope.calls] for read in (
+                self._before[file], self._after[file])), lambda call: call.statement.text)
         # The scope of each code, by the file and by what the code is, which no two of one file are alike in.
         self._scopes = [{(file, scope.code): scope for file, read in version.items() for scope in read.top.all()
                          if scope.code is not None} for version in (self._before, self._after)]
@@ -309,6 +331,14 @@ class Edits:
     def after(self, code: CodeType) -> Scope | None:
         """The scope that a code of the new version is written as."""
         return self._scopes[1].get((code.co_filename, code))
+
+    def call(self, code: CodeType, offset: int, before: bool = False) -> Call | None:
+        """The call that an instruction makes, of the old version or the new, or ``None`` where what it does is not written as one."""
+        read = (self._before if before else self._after).get(code.co_filename)
+        if read is None:
+            return None
+        _, line, _, column = next(islice(code.co_positions(), offset // 2, None))
+        return read.ends.get((line, column))
 
     def tops(self, file: str) -> tuple[Scope, Scope]:
         """What stands at the top of a file, as it was and as it is."""
@@ -334,7 +364,7 @@ class Edits:
         """
         return not self._called(self._after, scope) or self._reaches_an_edit(self._calls(scope))
 
-    def _called(self, version: Mapping[str, _Reader], scope: Scope) -> list[tuple[Scope, _Statement]]:
+    def _called(self, version: Mapping[str, _Reader], scope: Scope) -> list[Call]:
         """The calls of a function in all the files of a version, by its name or as an attribute of its module."""
         names = [(scope.name, None), *((module, scope.name) for module, file in self._modules.items() if file == scope.file)]
         return [call for read in version.values() for name in names for call in read.calls.get(name, ())]
@@ -371,11 +401,11 @@ class Edits:
         """The names that the calls of a function read, with ``None`` among them where those were edited."""
         calls = self._called(self._after, scope)
         then = [] if scope.other is None else self._called(self._before, scope.other)
-        if [each.text for _, each in calls] != [each.text for _, each in then]:
+        if [each.statement.text for each in calls] != [each.statement.text for each in then]:
             return [None]
         # What the function itself reads is no part of what it is called with.
-        return [bound for where, each in calls for bound in self._bindings(
-            where, [read for read in each.reads if scope.name not in read])]
+        return [bound for each in calls for bound in self._bindings(
+            each.scope, [read for read in each.statement.reads if scope.name not in read])]
 
     def _bindings(self, scope: Scope, reads: Iterable[_Read]) -> list[tuple[Scope, str] | None]:
         found: list[tuple[Scope, str] | None] = []
@@ -403,3 +433,32 @@ def _pair(before: Scope, after: Scope) -> None:
         for _, start, end, first, last in matcher.get_opcodes():
             for one, other in zip(old[start:end], new[first:last]):
                 _pair(one, other)
+    _pair_calls(before.calls, after.calls)
+
+
+def _pair_calls(before: list[Call], after: list[Call]) -> None:
+    """Pairs the calls of two scopes that are one: those that read alike first, and then those edited where they stand."""
+    edited = []
+    texts = [[each.statement.text for each in calls] for calls in (before, after)]
+    for kind, start, end, first, last in SequenceMatcher(None, *texts, False).get_opcodes():
+        if kind == "equal":
+            for one, other in zip(before[start:end], after[first:last]):
+                one.other, other.other = other, one
+        elif kind == "replace":
+            edited.append((before[start:end], after[first:last]))
+    # One that was moved reads as it did.
+    _pair_by(before, after, lambda call: call.statement.text)
+    for old, new in edited:
+        _pair_by(old, new, lambda call: ast.dump(call.node.func))
+
+
+def _pair_by(before: list[Call], after: list[Call], known: Callable[[Call], str]) -> None:
+    """Pairs, in order, the calls with no other that are known by the same."""
+    waiting: dict[str, deque[Call]] = defaultdict(deque)
+    for one in before:
+        if one.other is None:
+            waiting[known(one)].append(one)
+    for other in after:
+        if other.other is None and waiting[known(other)]:
+            one = waiting[known(other)].popleft()
+            one.other, other.other = other, one

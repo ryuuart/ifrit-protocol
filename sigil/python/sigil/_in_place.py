@@ -25,7 +25,7 @@ from functools import partial
 from typing import Any
 
 from sigil.signals import Computed
-from sigil.signals.owner import Owner
+from sigil.signals.owner import Owner, Site
 from . import reload
 from ._edits import Edits, Scope
 from ._handing import code_of
@@ -50,10 +50,11 @@ def take_in_place(edits: Edits, file: str, owner: Owner, body: Callable[[], obje
     """
     taking = _Taking(edits, file, running, saved)
     try:
-        taking.look(_Ran(owner, body, edits.tops(file)[0]))
+        ran = _Ran(owner, body, edits.tops(file)[0])
+        taking.look(ran)
     except _BodyRunsAgain:
         return None
-    return taking.take()
+    return taking.take(ran.owners)
 
 
 class _Ran:
@@ -64,13 +65,16 @@ class _Ran:
         self.codes: set[types.CodeType] = set()
         self.reads: set[str] = set()
         self.asks: set[str] = set()
+        #: The owner of each body, the outermost first.
+        self.owners: list[Owner] = [owner]
         functions = {scope.name: scope.code for scope in top.inner if isinstance(scope.node, _DEFINED)}
         methods = [(scope, method) for scope in top.inner if isinstance(scope.node, ast.ClassDef) for method in scope.inner]
-        later, waiting, owners = set(), [code_of(body)], [owner]
-        for each in owners:
-            later |= {code_of(function) for function in each.given}
+        later, waiting = set(), [code_of(body)]
+        # The list grows as it is walked.
+        for each in self.owners:
+            later |= {code_of(function) for function, _ in each.given}
             waiting += [code_of(component) for rows in each.lists for component in rows.components]
-            owners += [row for rows in each.lists for row in rows.owners()]
+            self.owners += [row for rows in each.lists for row in rows.owners()]
         while waiting:
             code = waiting.pop()
             if code is None or code in self.codes or code.co_filename != top.file:
@@ -231,11 +235,12 @@ class _Taking:
 
     # -- the taking ------------------------------------------------------------------
 
-    def take(self) -> Callable[[], None]:
+    def take(self, owners: list[Owner]) -> Callable[[], None]:
         """Puts everything in its place, and answers what puts back what was there."""
         undo: list[Callable[[], object]] = []
-        codes = {scope.code: scope.other.code for scope in self._edits.tops(self._file)[0].all()
-                 if scope.is_function and scope.other is not None and None not in (scope.code, scope.other.code)}
+        paired = {scope.code: scope for scope in self._edits.tops(self._file)[0].all()
+                  if scope.other is not None and None not in (scope.code, scope.other.code)}
+        codes = {code: scope.other.code for code, scope in paired.items() if scope.is_function}
         functions = [each for each in gc.get_objects() if type(each) is types.FunctionType
                      and each.__globals__ is self._running and each.__code__ in codes]
 
@@ -246,6 +251,7 @@ class _Taking:
 
         try:
             self._put(functions, codes, undo)
+            self._lead(owners, {code: scope.other.code for code, scope in paired.items()}, undo)
             _work_out_again(functions)
         except BaseException:
             revert()
@@ -279,6 +285,21 @@ class _Taking:
         reload.adopt((self._running[name], value) for name, value in self._saved.items()
                      if isinstance(value, type) and value.__module__ == self._saved.get("__name__")
                      and isinstance(self._running.get(name), type) and self._running[name] is not value)
+
+
+    @staticmethod
+    def _lead(owners: list[Owner], codes: dict[types.CodeType, types.CodeType], undo: list[Callable[[], object]]) -> None:
+        """Has what the bodies gave be known by the calls that led to it as they are written now."""
+        def led(site: Site) -> Site:
+            # What a body ran does what it did, so an instruction is where it was.
+            return tuple([(codes.get(code, code), offset) for code, offset in site])
+
+        for owner in owners:
+            undo.append(partial(setattr, owner, "given", owner.given))
+            owner.given = [each._replace(site=led(each.site)) for each in owner.given]
+            for rows in owner.lists:
+                undo.append(partial(setattr, rows, "site", rows.site))
+                rows.site = led(rows.site)
 
 
 def _defined(top: Scope, name: str) -> Scope | None:

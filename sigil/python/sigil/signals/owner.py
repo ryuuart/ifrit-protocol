@@ -29,14 +29,26 @@ import sys
 import warnings
 from collections.abc import Callable
 from types import CodeType, FrameType
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeAlias, TypeVar
 
-__all__ = ["Owner", "Place", "on_cleanup"]
+__all__ = ["Given", "Owner", "Place", "Site", "on_cleanup"]
 
 Function = TypeVar("Function", bound=Callable[[], object])
 
 # The directory of the package, whose own frames are passed over to find the author's.
 _PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
+
+
+# The calls of the author's that were under way in a body, the outermost first: the code each is written in, and the
+# offset of the instruction there.
+Site: TypeAlias = "tuple[tuple[CodeType, int], ...]"
+
+
+class Given(NamedTuple):
+    """A function that a body gave to be called later, and where in the body that was."""
+
+    function: Any
+    site: Site
 
 
 class Place:
@@ -143,7 +155,7 @@ def run(place: Place, function: Callable[..., Any], *given: Any) -> Any:
 def give(*functions: Any) -> None:
     """Notes functions that the body which is running gives to be called later."""
     if _place is BODY and _owner is not None:
-        _owner.given += functions
+        _owner.give(*functions)
 
 
 class Work:
@@ -180,7 +192,8 @@ class Owner:
     ``frames`` those it gave to be called in every frame, and ``lists`` the
     lists and conditions its body made, each with the owners of its rows.
     ``given`` is every function the body gave to be called later, those
-    among them, in the order it did, but for the components of its lists.
+    among them, in the order it did, but for the components of its lists,
+    each with the calls that led to it.
 
     The owner of a sketch has no other round it. That of a ``row`` is within
     ``outer``, that of the component whose body made the list, and is
@@ -196,7 +209,7 @@ class Owner:
         self.cleanups: list[Callable[[], object]] = []
         self.frames: list[Any] = []
         self.lists: list[Any] = []
-        self.given: list[Any] = []
+        self.given: list[Given] = []
         # What the body read itself, by the code that did and the signal, each with its lines. Those that were read in
         # order to write are let go of as the signal is written.
         self._reads: dict[tuple[CodeType, object], dict[int, None]] = {}
@@ -210,6 +223,11 @@ class Owner:
             return answered
         finally:
             self._reads = {}
+
+    def give(self, *functions: Any) -> None:
+        """Notes functions that the body, which is running, gives to be called later."""
+        site = here()
+        self.given += [Given(function, site) for function in functions]
 
     def rests(self) -> bool:
         """Whether the row it is of, or one round it, is on its way out."""
@@ -266,6 +284,17 @@ def raise_all(errors: list[Exception], several: str) -> None:
         raise errors[0]
     if errors:
         raise ExceptionGroup(several, errors)
+
+
+def here() -> Site:
+    """Where in a body its code is now: the author's calls that are under way, from the one the body itself makes inwards."""
+    calls: list[tuple[CodeType, int]] = []
+    frame: FrameType | None = sys._getframe(1)
+    while frame is not None and frame.f_code is not Owner.run.__code__:
+        if not frame.f_code.co_filename.startswith(_PACKAGE):
+            calls.append((frame.f_code, frame.f_lasti))
+        frame = frame.f_back
+    return tuple(reversed(calls))
 
 
 def read_in_body(source: object) -> None:
@@ -325,5 +354,5 @@ def on_cleanup(function: Function) -> Function:
                         "as in on_cleanup(file.close)")
     owner = running("on_cleanup()", "A sketch that is a class closes what it opened in finish(self)")
     owner.cleanups.append(function)
-    owner.given.append(function)
+    owner.give(function)
     return function

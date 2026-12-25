@@ -106,17 +106,17 @@ class Rows:
     what is wrong with the list, or ``None``; where the keys cannot be told it
     raises. It is run as the function of a computed is. ``row`` answers, for a key, what its row says of itself
     and the component to run for it. ``components`` are those there are, as
-    the author gave them.
+    the author gave them, and ``site`` the calls that led to the list.
     """
 
-    __slots__ = ("made", "owner", "components", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
+    __slots__ = ("made", "owner", "components", "site", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
 
     def __init__(self, made: Made, known: Callable[[], Known],
                  row: Callable[[Any], tuple[Made, Callable[[], object]]],
                  components: tuple[Callable[..., object], ...]) -> None:
         owner = owners._owner
         assert owner is not None, "rows are made in the body of a component"
-        self.made, self.owner, self.components = made, owner, components
+        self.made, self.owner, self.components, self.site = made, owner, components, owners.here()
         self._known: Computed[Known] = Computed(known)
         self._row = row
         self._watcher: Watcher[Known] = Watcher(self._known, self._hear)
