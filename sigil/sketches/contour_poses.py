@@ -26,7 +26,7 @@ EDIT THESE FIRST
 from math import cos, degrees, radians, remainder, sin, tau
 
 from sigil import Path, arrange, kit, paths, shapes, sketch
-from sigil.elements import Tree, box
+from sigil.elements import box, canvas, text
 from sigil.plot import label
 
 STATIONS = 24
@@ -149,19 +149,15 @@ def large(wide, high, scale, x, y):
             graphics.rotate(here.angle)
             outlined(graphics, RED, 3)
             graphics.line(0, 0, 0, -scale * ASIDE)
-            graphics.line(0, 0, 124, 0)
-            graphics.polygon([(115, -6), (124, 0), (115, 6)], closed=False)
+            graphics.line(0, 0, 52, 0)
+            graphics.polygon([(44, -5), (52, 0), (44, 5)], closed=False)
             filled(graphics, RED)
             graphics.circle(0, 0, 6)
             graphics.circle(0, -scale * ASIDE, 4)
 
-        # The seam, ringed, with the way it sets off.
-        with graphics.state():
-            graphics.scale(scale)
-            graphics.apply(arrange.on_path(STAR, 0).transform)
-            outlined(graphics, RED, 3 / scale)
-            graphics.circle(0, 0, 9 / scale)
-            graphics.line(0, 0, 56 / scale, 0)
+        # The seam, ringed.
+        outlined(graphics, RED, 3)
+        graphics.circle(*(scale * each for each in STAR.point_at_length(0)[:2]), 9)
 
         filled(graphics, INK)
         graphics.text_style(kit.SANS, 12)
@@ -173,6 +169,7 @@ def large(wide, high, scale, x, y):
         graphics.fill(RED)
         graphics.text_style(kit.SANS, 12, font_weight=700)
         graphics.text(f"{AT}", scale * here.x - 16, scale * here.y - 22)
+        graphics.text(f"{degrees(here.angle):.1f}°", scale * here.x + 32, scale * here.y - 14)
         graphics.text(f"0 and {LENGTH:.1f}", 0, scale * STAR.point_at_length(0)[1] - 22)
 
     def numbered(number, corner):
@@ -189,12 +186,46 @@ def large(wide, high, scale, x, y):
         draw, (numbered(number, corner) for number, corner in enumerate(CORNERS, 1)),
         box("The outline sets off from the ringed seam and goes round clockwise. A number on ink is a corner. "
             "x and y are counted from the middle, to the right and down.",
+            by_the_middle(here, aside, width=270, high=146, scale=2.3),
             said("How far along", f"{AT}", f"AT = {AT}", f"units, {AT / LENGTH:.1%} of the way"),
             said("Where it is", f"{here.x:.1f}, {here.y:.1f}", "place.x, place.y"),
             said("Which way it runs", f"{degrees(here.angle):.1f}°", "place.angle"),
             said(f"{ASIDE} units aside", f"{aside[0]:.1f}, {aside[1]:.1f}", f"transform.apply(0, -{ASIDE})"),
             position="absolute", right=16, top=14, bottom=16, width=270, font_size=12, justify_content="space-between"),
         height=high, position="relative")
+
+
+def by_the_middle(here, aside, width, high, scale):
+    """The place and the one aside of it, each as far from the middle of the star as it says, on the outline round them."""
+    across, down = 34, high - 24
+
+    def at(x, y):
+        return across + scale * x, down + scale * y
+
+    def draw(graphics):
+        graphics.translate(across, down)
+        # Of the outline only the side the place is on, from the corner before it.
+        with graphics.layer(clip=Path.rect(scale * CORNERS[1][3].x, -down, width, high)), graphics.state():
+            graphics.scale(scale)
+            outlined(graphics, FAINT, 1.5 / scale)
+            graphics.path(STAR)
+        outlined(graphics, INK, 1.5)
+        graphics.line(-5, 0, 5, 0)
+        graphics.line(0, -5, 0, 5)
+        outlined(graphics, RED, 2)
+        graphics.line(scale * here.x, scale * here.y, scale * aside[0], scale * aside[1])
+        filled(graphics, RED)
+        graphics.circle(scale * here.x, scale * here.y, 4.5)
+        graphics.circle(scale * aside[0], scale * aside[1], 3)
+
+    level = 6 / scale  # the lines stand clear of the marks they measure from
+    return box(
+        canvas(draw, position="absolute", inset=0),
+        kit.dimension(f"x {here.x:.1f}", start=at(0, level), end=at(here.x, level), flex_direction="column-reverse"),
+        kit.dimension(f"y {here.y:.1f}", start=at(here.x, here.y + level), end=at(here.x, 0), flex_direction="row-reverse"),
+        text(f"{ASIDE}", position="absolute", left=at(aside[0], 0)[0] + 8, top=at(0, (here.y + aside[1]) / 2)[1] - 8, font_size=11,
+             font_weight=700, color=RED),
+        text("middle", position="absolute", left=0, top=down - 24, font_size=11), position="relative", height=high)
 
 
 def centred(number, x, y):
@@ -242,10 +273,10 @@ HEADINGS, JUMPS = headings()
 def heading(high):
     """Which way the star runs against the distance along it, over the stretches near a corner and between two."""
     def marked(graphics, field):
-        for color, stretches in ((RED, NEAR), (INK, BETWEEN)):
+        for color, stretches in ((TINT, NEAR), (INK, BETWEEN)):
             filled(graphics, color)
             for start, end in stretches:
-                graphics.rect(field.x(start) + 1, field.bottom - 9, field.x(end) - field.x(start) - 2, 9)
+                graphics.rect(field.x(start) + 1, field.bottom - 6, field.x(end) - field.x(start) - 2, 6)
         for distance, low, top in JUMPS:
             outlined(graphics, RED, 4)
             graphics.line(field.x(distance), field.y(low), field.x(distance), field.y(top))
@@ -446,48 +477,47 @@ def cell(label, code, caption, shown):
 @sketch(size=(1440, 2040), capture_at=0.05, tags=("Geometry/Paths",))
 class ContourPoses:
     def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
-        self.tree.render(kit.stage(
+        return kit.stage(
             kit.columns(
                 kit.section("The star by the distance along it", large(900, 560, 2.9, 292, 296),
-                            note=f"A small tick is 10 units. In red, what is asked at {AT}.",
+                            note=f"A small tick is 10 units. In red, the seam, and what is asked at {AT}.",
                             code=f"place = arrange.on_path(star, {AT})"),
                 measured(), spans=(8, 4)),
             kit.section("The way it heads, pulled straight", heading(230),
                         note=f"Round the star once is a full turn. A corner is where the heading jumps by more than "
-                             f"{degrees(TURN):.0f}°. At the foot, red is within {WINDOW} units of one, black is between two.",
+                             f"{degrees(TURN):.0f}°. At the foot, tinted is within {WINDOW} units of one, black is between two.",
                         code="abs(turn) > TURN"),
             kit.columns(
                 kit.section("Dealt evenly, and past the ends", kit.comparison(
-                    cell("Stations", f"arrange.along(star, {STATIONS})", f"{STATIONS} equal steps. Each tick is square to the outline.",
+                    cell("Stations", f"arrange.along(star, {STATIONS})", f"{STATIONS} equal steps, ticks square to it.",
                          stations()),
-                    cell("Held at the ends", "star.point_at_length(distance)", "Of twelve, the four past an end stand at it.",
+                    cell("Held at the ends", "star.point_at_length(distance)", "Each red dot is two, held at an end.",
                          past_the_ends(lambda distance: arrange.Placement(*STAR.point_at_length(distance)),
                                        lambda share: min(1, max(0, share)), 1)),
-                    cell("Going round again", "arrange.on_path(star, distance)", "The same twelve, carried on over the seam.",
+                    cell("Going round again", "arrange.on_path(star, distance)", "The same, carried on over the seam.",
                          past_the_ends(lambda distance: arrange.on_path(STAR, distance), lambda share: share % 1, -1)),
-                ), index=1, note=f"The last two from −0.2 to 1.2 times the length, dotted {BESIDE} units aside."),
+                ), note=f"The last two from −0.2 to 1.2 times the length, dotted {BESIDE} units aside."),
                 kit.section("Cut at its corners", kit.comparison(
-                    cell("Found", "corners(star)", "The way come to each in black, the way left in red.", tangents()),
+                    cell("Found", "corners(star)", "Come to in black, and left in red.", tangents()),
                     cell("Near one", f"near(corners, {WINDOW})", f"The outline within {WINDOW} units of a turn.",
                          kept(NEAR, RED)),
                     cell("Between two", f"between(corners, {WINDOW})", "What the windows leave of it.", kept(BETWEEN, INK)),
-                ), index=2, note="What is near a corner and what is between two come to the whole length.")),
+                ), note="What is near a corner and what is between two come to the whole length.")),
             kit.columns(
                 kit.section("A line moved aside", kit.comparison(
                     cell("By a constant", f"displace(hexagon, {RAIL})", "Outside a corner it goes round in an arc.",
                          rail(RAIL, f"{RAIL}")),
                     cell("By a wave", "displace(hexagon, wave)", f"Up to {SWING} units out, and as far in.",
                          rail(wave, f"±{SWING}")),
-                    cell("A wave as a width", "band(wave)", "Where the wave is nought the band pinches shut.",
+                    cell("A wave as a width", "Band(wave)", "It pinches shut where the wave is 0.",
                          on_hexagon(WAVED, f"0–{SWING}")),
-                ), index=3, note="Black is the hexagon, red the line one rule walks."),
+                ), note="Black is the hexagon, red the line one rule walks."),
                 kit.section("A band on one side", kit.comparison(
-                    cell("Astride", f'band({RAIL}, "both")', "Half of the width on each side.",
+                    cell("Astride", f'Band({RAIL}, "both")', "Half of the width on each side.",
                          on_hexagon(BOTH, f"{RAIL / 2:g} + {RAIL / 2:g}")),
-                    cell("Outside", f'band({RAIL}, "outside")', "The hexagon is the inner edge.", on_hexagon(OUTSIDE, f"{RAIL} out")),
-                    cell("Inside", f'band({RAIL}, "inside")', "The hexagon is the outer edge.", on_hexagon(INSIDE, f"{RAIL} in")),
-                ), index=4, note=f"{RAIL} units wide in each.")),
+                    cell("Outside", f'Band({RAIL}, "outside")', "The hexagon is the inner edge.", on_hexagon(OUTSIDE, f"{RAIL} out")),
+                    cell("Inside", f'Band({RAIL}, "inside")', "The hexagon is the outer edge.", on_hexagon(INSIDE, f"{RAIL} in")),
+                ), note=f"{RAIL} units wide in each.")),
             kit.columns(
                 kit.section("How far aside, by the distance along the hexagon", kit.chart(
                     {"constant": lambda distance: RAIL, "wave": wave}, x=(0, HEXAGON.length()), y=(-SWING, RAIL), marked="wave",
@@ -502,7 +532,5 @@ class ContourPoses:
             subtitle="How far along an outline a place lies is one number. It says where the place is, which way the line "
                      "runs there and which way is aside.",
             footer="A rail is the same walk with a distance aside, and a band is the room between two rails.",
-        ))
-
-    def draw(self):
-        return self.tree
+            stylesheet=kit.STYLESHEET,
+        )
