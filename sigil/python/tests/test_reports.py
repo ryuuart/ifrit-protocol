@@ -935,7 +935,7 @@ def test_a_misspelt_word_of_a_rule_made_an_error_refuses_the_stylesheet_each_tim
         warnings.simplefilter("error")
         for _ in range(3):
             sheet.set([*wrong])
-            with pytest.raises(UserWarning, match="did you mean 'width'"):
+            with pytest.raises(RuntimeError, match="UserWarning: .* did you mean 'width'"):
                 mounted.advance()
 
 
