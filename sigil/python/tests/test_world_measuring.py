@@ -541,6 +541,36 @@ def test_either_form_of_raycast_is_refused_in_the_body_and_a_frame_in_which_the_
     assert asked
 
 
+def test_a_ray_through_a_scene_whose_component_has_ended_is_refused_and_a_point_of_the_page_finds_nothing_there():
+    asked = []
+
+    def page():
+        on, made = signal(True), []
+
+        def room():
+            made.append(scene(plane(9, 9), camera((0, 0, 5))))
+            return made[0]
+
+        @use_frame
+        def ask(frame):
+            (stage,) = made
+            if not frame.time:
+                assert len(stage.raycast(32, 32)) == len(stage.raycast((0, 0, 5), (0, 0, -1))) == 1
+                on.set(False)
+                return
+            assert stage.raycast(32, 32) == []
+            with pytest.raises(ValueError, match="'raycast' is asked of .*whose component has ended.*in the component that made it"):
+                stage.raycast((0, 0, 5), (0, 0, -1))
+            asked.append(True)
+
+        return box(when(on, room))
+
+    session = standing(page)
+    session.frame(0.1)
+    session.frame(0.2)
+    assert len(asked) == 2
+
+
 def test_a_question_before_the_first_picture_leaves_a_material_its_drawings(needs_device):
     def page(asks):
         drawing = Graphics(8, 8)

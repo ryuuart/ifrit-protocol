@@ -336,6 +336,8 @@ class Stage:
         self.width = self.height = 1.0
         self.scale = 1.0
         self._owner = owners._owner
+        #: Whether the component that made it has ended, and with it all that is known of what stood here.
+        self.ended = False
         self._kept = _native.KeptScene()
         self._renderer: _native.World | None = None
         # What was told of since it was last read, and what each reading refused.
@@ -396,6 +398,7 @@ class Stage:
 
     def end(self) -> None:
         """Follows nothing more, and lets go of everything in it."""
+        self.ended = True
         self._root.close()
         if self._aside is not None:
             self._aside.close()

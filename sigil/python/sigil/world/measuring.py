@@ -136,6 +136,10 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
     else:
         stage = scene.content
         stage.bring_up()
+        # What was written may be what ends it.
+        if stage.ended:
+            raise ValueError(f"'raycast' is asked of {scene!r}, whose component has ended, and nothing stands in it any more: "
+                             "ask while it is there, in the component that made it")
         found = stage._kept.raycast(a_point(x), a_point(y))
     return [Intersection(distance, tuple(point), tuple(normal), stage.thing(body), instance)
             for distance, point, normal, body, instance in found]
