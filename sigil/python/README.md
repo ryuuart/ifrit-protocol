@@ -680,7 +680,9 @@ def watches():
   before the live values are worked out; a function under `@use_frame` that ran
   earlier in that frame had the place of before. A row on its way out keeps the place it
   had. An argument with a default is not counted: `def star(name, size=24)` is given
-  the name alone.
+  the name alone. Neither is `*args`, so a decorator that calls the component as
+  `function(*args)` is written with `functools.wraps(function)`, which says what that
+  takes.
 - **What a row reads is there.** `flights()[number]` in a row of `each(flights,
   flight)` is never worked out for a number that is not in `flights` any more, and
   so it is with a list inside a row, one that comes back while it leaves too.

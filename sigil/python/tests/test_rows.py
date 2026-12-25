@@ -1,5 +1,6 @@
 """The rows of a list and of a condition in a body: when a component runs, and when what it made rests and ends."""
 
+import functools
 import gc
 import random
 import weakref
@@ -610,6 +611,28 @@ def test_a_component_with_a_default_second_argument_or_only_one_is_handed_the_it
 
     with mount(page, **SMALL):
         assert handed == [("a", 20), ("b",), ("d", 1), ("e", ()), ("none",)]
+
+
+def test_a_decorator_round_a_component_hands_its_place_on_where_it_says_what_that_takes():
+    def framed(component):
+        @functools.wraps(component)
+        def shown(*given):
+            return box(component(*given))
+        return shown
+
+    def unsaid(component):
+        return lambda *given: box(component(*given))
+
+    def star(name, place):
+        return text(name, computed(lambda: str(place())))
+
+    names = signal(["a", "b"])
+    with listed(names, framed(star)) as mounted:
+        names.set(["b", "a"])
+        mounted.advance()
+        assert mounted.words() == "b0 a1"
+    with pytest.raises(TypeError, match="missing 1 required positional argument: 'place'"), listed(names, unsaid(star)):
+        pass
 
 
 # -- equal items ---------------------------------------------------------------------------

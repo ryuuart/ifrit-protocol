@@ -83,7 +83,9 @@ def each(
             return text(computed(lambda: f"{place() + 1}. {name}"))
 
     An argument with a default is not counted, so ``def track(name,
-    height=20)`` is given the name alone.
+    height=20)`` is given the name alone. Neither is ``*args``: a decorator
+    that hands those on to the component is written with
+    ``functools.wraps``, for what that takes to be known.
 
     An item is known by itself, and what cannot be hashed is refused. Two
     that are equal are two rows, ``each([*"hello"], letter)`` five of them:
