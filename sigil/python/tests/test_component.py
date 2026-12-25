@@ -552,7 +552,8 @@ def test_a_sketch_runs_on_another_thread_than_the_one_that_imported_the_package(
         except Exception as error:
             raised.append(str(error))
 
-    # What the extension made is let go of on the thread that it was made on.
+    # What the extension made is let go of on the thread that it was made on: that of the tests before here, and this one's there.
+    gc.collect()
     running = threading.Thread(target=lambda: (run(), gc.collect()))
     running.start()
     running.join()
