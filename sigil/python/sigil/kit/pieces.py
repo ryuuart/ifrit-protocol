@@ -247,7 +247,18 @@ def _parted_by_a_rule(content: Any) -> bool | Readable[bool]:
     try:
         return not _opens_with_a_section(content, _still)
     except _Followed:
-        return computed(lambda: not _opens_with_a_section(content, _now))
+        return computed(lambda: _is_parted_now(content))
+
+
+def _is_parted_now(content: Any) -> bool:
+    """Whether a rule is wanted at this moment. Content that fails has none of its own, and raises where it is shown.
+
+    To raise here too would fail the header, which no boundary round that content covers.
+    """
+    try:
+        return not _opens_with_a_section(content, _now)
+    except Exception:
+        return True
 
 
 class _Followed(Exception):

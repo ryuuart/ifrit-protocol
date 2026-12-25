@@ -1,6 +1,7 @@
 """The kit's pieces: what each says, how the one stylesheet styles them and how a rule or a keyword restyles one."""
 
 import re
+import warnings
 from functools import lru_cache
 from pathlib import Path
 
@@ -8,8 +9,8 @@ import pytest
 
 from sigil import kit, loader
 from sigil import page as html
-from sigil.elements import Element, Span, Tree, box, rule
-from sigil.signals import computed, each, signal, when
+from sigil.elements import Element, Span, Tree, box, rule, text
+from sigil.signals import computed, each, error_boundary, signal, when
 from sigil.testing import mount
 
 from conftest import boxed, pixels
@@ -185,6 +186,45 @@ def test_a_stage_draws_the_rule_under_its_title_again_once_the_section_that_open
     shown.set(False)
     tree.lay_out()
     assert [each.border for each in every(tree.root, "ruled")] == [(0, 0, 3, 0)]
+
+
+@pytest.mark.parametrize("starts", [0, 1])
+def test_a_part_that_fails_first_in_a_stage_gives_way_to_its_fallback_and_the_stage_goes_on(starts):
+    level = signal(starts)
+
+    def broken(error, try_again):
+        return kit.section("No reading", box("again", key="again", on_click=try_again))
+
+    def page():
+        return kit.stage(error_boundary(lambda: box(computed(lambda: f"{1 / level():.0f} a second")), broken), "the rest",
+                         title="Title", stylesheet=kit.STYLESHEET)
+
+    def shown(mounted):
+        return mounted.words(), len(mounted.find_all(selector=".header.ruled"))
+
+    with warnings.catch_warnings(record=True), mount(page) as mounted:
+        if starts:
+            assert shown(mounted) == ("Title 1 a second the rest", 1)
+            level.set(0)
+            mounted.advance()
+        assert shown(mounted) == ("Title No reading again the rest", 0)
+        [warned] = mounted.warnings
+        assert "ZeroDivisionError" in str(warned.message)
+        level.set(2)
+        mounted.click("again")
+        mounted.advance()
+        assert shown(mounted) == ("Title 0 a second the rest", 1)
+
+
+def test_a_row_that_fails_first_in_a_stage_is_told_of_as_the_row_and_the_others_come():
+    names, values = signal(["a"]), {"a": 1, "b": 2}
+    with mount(lambda: kit.stage(each(names, lambda name: box(computed(lambda: values[name]), classes="value")), title="Title")) as mounted:
+        names.set(["unknown", "a", "b"])
+        with pytest.raises(RuntimeError, match=r"in <box.value .* a child follows .*KeyError: 'unknown'") as told:
+            mounted.advance()
+        assert "ruled" not in str(told.value) + "".join(told.value.__notes__)
+        mounted.advance()
+        assert mounted.words() == "Title 1 2"
 
 
 def test_a_subtitle_stands_beside_a_title_it_has_room_by_and_under_one_it_has_not():
