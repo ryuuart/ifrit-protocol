@@ -8,6 +8,7 @@ import sigil
 from sigil import sketch, use_frame
 from sigil.arrange import Rectangle
 from sigil.elements import box, canvas, rule, span, text
+from sigil.glyphs import Move
 from sigil.signals import computed, each, signal
 from sigil.testing import mount
 from sigil.text import Paragraph, TextLayout
@@ -344,6 +345,28 @@ def test_what_is_on_its_way_is_measured_as_it_is_to_be():
         shown.advance(seconds=0.5)
         assert 100 < card.place.width < 200
         assert card.measure() == (200, 60)
+
+
+def test_a_text_that_shows_a_flow_is_measured_with_none_of_it():
+    kept = []
+
+    @sketch(size=SIZE)
+    def page():
+        kept.extend((text(PASSAGE, flow_into="story", flow_from="story", width=100, height=30, font_size=16),
+                     text(flow_from="story", width=100, font_size=16)))
+        return box(*kept, align_items="flex-start")
+
+    with mount(page):
+        _, second = kept
+        assert second.bounds.height > 40 and second.measure(100) == (100, 0)
+
+
+def test_the_rectangle_of_words_that_a_move_puts_elsewhere_is_where_they_are_set():
+    page, found = words_in(lambda: text("moving", font_size=20, color="#ff0000", move=lambda piece: Move((0, 60))))
+    with mount(page, pixel_ratio=1, target="cpu") as shown:
+        spot, = found[0].text_rects(0, 6)
+        _, top, _, _ = painted(shown.image())
+        assert spot.y == 0 and top > spot.y + spot.height
 
 
 def test_a_width_that_is_no_width_is_refused():

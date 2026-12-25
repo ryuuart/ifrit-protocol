@@ -387,9 +387,10 @@ def joined():
   an `each` or a `when`. A drawing that reads it runs again only where the thing has
   moved, and only what is asked for costs anything.
 - **In a function under `@use_frame` `at()` is what the last picture showed,** and
-  what follows it stands there as that picture had it. That is the one exception to
-  *an answer is true of what was written before that line*: after `card.width = 120`
-  the `bounds` of the card are 120 wide, and those of a bar whose width is
+  what follows it stands there as that picture had it. That is one of the two exceptions
+  to *an answer is true of what was written before that line*, the other being the rows
+  of lists and conditions, told of below. After `card.width = 120` the `bounds` of the
+  card are 120 wide, and those of a bar whose width is
   `computed(lambda: at().width / 2)` are still the last picture's until this frame is
   laid out. Work from the card itself there, `card.bounds.width / 2`.
 - Functions under `@use_frame` run in the order they were written, so one that asks
@@ -484,7 +485,8 @@ def marked():
   rectangle, and a range past the text is refused. Letters that the type draws as
   one shape, as most do with `fi`, have an equal share of it each, so any letter that
   is seen has a rectangle; an accent, or a part of an emoji, has the whole of what it
-  is seen in. What is put there by `left` and
+  is seen in. It is where the words are set, so what a `move=` does to each letter is
+  not in it, and a large first letter has a rectangle one line tall (*Known limits*). What is put there by `left` and
   `top` in something else than the page is put at `holder.to_local(spot.x, spot.y)`.
 - **`thing.text`** is the `TextLayout` it is set as: its `lines`, each with its
   `start`, `end`, `baseline` and `width`, its `glyphs`, and `text`, all the
@@ -495,7 +497,9 @@ def marked():
   a room `width` wide, or as wide as it wants: in the type, the colour and the
   stylesheets it stands in, once what changes in it has come to its end. Nothing
   that stands is touched. What it states of its own size is in that, so of a box
-  that opens and closes by its `height`, ask what is in it.
+  that opens and closes by its `height`, ask what is in it. By itself it shows no flow,
+  so a text with `flow_from=` has no height but what it states: measure the words that
+  are sent there.
 - **`thing.computed_style`** is what each declaration has come to, by the same names,
   to be read: what rules, what holds it and transitions make of it, half way at
   half the time. A colour is four numbers from 0 to 1, `currentcolor` with them, and
@@ -6509,6 +6513,13 @@ with what is published on the machine now.
   of them belongs to a piece.
 - An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
   the edge of the room also where the lines beside it are centred.
+- `thing.text_rects` answers the rectangle of an `initial_letter` as wide as the letter
+  and one line tall, from the top of its first line, though the letter reaches down
+  over as many lines as it says. A marker behind the first words so ends in the middle
+  of it. It was meant to be the room the letter takes. A test should assert that with
+  `span("T", initial_letter=3)` first in a text the pixels of the T lie in
+  `text_rects(0, 1)[0]`. Until then make that marker as tall as the lines the letter is
+  beside, which `text_rects` of the words on them says.
 - The columns of a vertical text go on from one part of a page to the next in a
   layout of `sigil.text`, through `Flow.columns` and `Flow.frames`, and not in
   `sigil.elements`: `column_count` and `column_width` say nothing of one, where in

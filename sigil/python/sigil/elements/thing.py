@@ -334,7 +334,8 @@ class Thing(Element):
         space that a line was broken at takes no room, and a range of nothing
         has no rectangle. Letters drawn as one shape, as many a face has
         ``fi``, have an equal share of it each, and an accent or a part of an
-        emoji has the whole of what it is seen in. Where words of the other direction part what was
+        emoji has the whole of what it is seen in. It is where the words are
+        set, before a ``move`` has put each letter elsewhere. Where words of the other direction part what was
         asked for on a line there is one for each part, from left to right.
         One that is not displayed has none, and one that stands nowhere is
         refused.
@@ -358,6 +359,8 @@ class Thing(Element):
         opened to its words, or a text before it is fitted in a room. With no
         width it is no wider than the page. A place of its own, such as
         ``left`` with ``position="absolute"``, takes nothing off the room.
+        By itself it shows no flow, so a text with ``flow_from`` is as tall as
+        it states and no more: measure the words that are sent into the flow.
         Nothing that stands is touched, and nothing is laid out again. What
         stands nowhere is refused: before the thing is there,
         ``sigil.text.Paragraph(words, ...).measure(width)`` measures text.
