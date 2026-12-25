@@ -178,8 +178,10 @@ class Work:
     once. ``shows`` are what holds the things rows answered and is no tree,
     as a scene does, each with a ``catch_up`` that lets go of what has left.
     ``begin`` is called with each row as it is made, once its body has
-    run, or is ``None``. ``stand`` has each element that a signal written
-    since brought or took be mounted or let go, for one to be asked where it
+    run, or is ``None``. ``check`` is called before that with what the body
+    answered, and raises where nothing can show it, or is ``None``. ``stand``
+    has each element that a signal written since brought or took be mounted or
+    let go, for one to be asked where it
     is, or is ``None`` where nothing is mounted for the sketch, and
     ``trees`` are those the bodies made themselves. ``observed``
     are the live values of where things are, as :mod:`sigil.elements.observed`
@@ -189,8 +191,8 @@ class Work:
     what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "failing", "warned", "shows", "begin", "stand", "trees", "observed",
-                 "cut_off", "rows")
+    __slots__ = ("turn", "calls", "told", "leaving", "failing", "warned", "shows", "begin", "check", "stand", "trees",
+                 "observed", "cut_off", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -201,6 +203,7 @@ class Work:
         self.warned: set[tuple[str, int]] = set()
         self.shows: dict[Any, None] = {}
         self.begin: Callable[[Any], object] | None = None
+        self.check: Callable[[Any], object] | None = None
         self.stand: Callable[[], object] | None = None
         self.trees: WeakSet[Any] = WeakSet()
         self.observed: dict[Any, None] = {}

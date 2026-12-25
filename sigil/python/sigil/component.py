@@ -20,7 +20,7 @@ from collections.abc import Callable
 from contextlib import suppress
 
 from sigil.arrange import Rectangle
-from sigil.elements.element import Element
+from sigil.elements.element import Element, check_answer
 from sigil.elements.observed import observe
 from sigil.elements.thing import Thing
 from sigil.elements.tree import Tree
@@ -46,6 +46,7 @@ class Component:
         #: What the body made, and what it gave to be called later.
         self.owner = owners.Owner(function.__name__, self._time)
         self.owner.work.stand, self.owner.work.rows = self._stand, self._bring_rows
+        self.owner.work.check = check_answer
         #: What hands on the values of a version before, where there was one, once the body has run.
         self.handing: Handing | None = None
         # What the body returned, once it has.
@@ -115,7 +116,7 @@ class Component:
         frame.call(self.owner.work, self.context)
 
     def failures(self) -> list[rows.Failure]:
-        """What keeps rows out that are listed now, while all the others go on."""
+        """What keeps rows out that are listed now, while all the others go on, or a list from being shown as it is now."""
         return rows.failures(self.owner.work)
 
     def _stand(self) -> None:

@@ -675,9 +675,9 @@ def watches():
 - **Two equal items are two rows.** `each([*"hello"], letter)` shows five, and a
   list that loses one `l` ends one row. Which row an item has as the list changes is
   told under *A list and a condition*.
-- **A row whose component raises keeps no other out.** A list that becomes `a, bad,
-  c` shows `a` and `c`, each at its place, and what the body of `bad` had made has
-  ended. A host names the row, what was raised and the line in the component for as
+- **A row whose component raises, or answers what is no child, keeps no other out.** A
+  list that becomes `a, bad, c` shows `a` and `c`, each at its place, and what the body
+  of `bad` had made has ended. A host names the row, what was raised and the line in the component for as
   long as the row is listed, reports it once and goes on; a still is drawn without it
   and warned of; in a test `advance` raises it once, and the next one goes on. The
   component is run for that item again whenever the list changes, and by a save.
@@ -685,6 +685,14 @@ def watches():
   another row fails is not taken. In Solid the error goes up to the boundary round
   the list, which shows its own fallback in the place of all of it; there is no
   boundary here.
+- **A live value of a new row that raises keeps the list as it was.** The body of
+  `flight` has run by the time `text(computed(lambda: flights()[number]))` is first
+  worked out, so where that raises nothing of the change is shown, neither the other new
+  rows nor that some have gone. A host reports it once and names the row and what was
+  raised for as long as it is so, and the change is shown once the value can be worked
+  out, or the list has changed to one where all can. What may be missing is asked for
+  so that it does not raise, `flights().get(number, "")`. A row that is there already
+  goes on showing the last value it had.
 - **A list that is refused,** as one that holds a dictionary is, leaves the rows
   there were of the items that are in the list still, and makes none. Those of
   items that are gone rest and leave as ever. It is told as a row that failed is, and
@@ -3795,8 +3803,9 @@ page there is, and once more as another comes.
 
 **What is refused**, an item that cannot be hashed or a component that raises or answers
 what is no child, changes nothing of the list where no body holds it, and the error
-names the list and the item. In a body a row that fails keeps no other out, as *A
-sketch that is a function* tells. Given to either, a function that is not a computed is refused,
+names the list and the item. In a body a row whose component raises or answers what is
+no child keeps no other out, and a live value in a new row that raises keeps the list as
+it was, as *A sketch that is a function* tells. Given to either, a function that is not a computed is refused,
 `each(lambda: ..., card)`, and so is an element where the component goes, which is
 given without calling it.
 
@@ -6467,6 +6476,13 @@ with what is published on the machine now.
   refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
   above the function, is refused with the advice to call `sphere` in the body.
   `material(...)` made there is taken, and `instances(BALL, ...)` too.
+- In a sketch that is a function, a live value that raises as it is first worked out
+  in a new row of an `each` holds back the whole change of the list: one that becomes
+  `a, bad, c` goes on showing `a` alone, and says why for as long as it does. It was
+  meant to leave that row out and no other, as where the component itself raises. A
+  test should assert that `a` and `c` are shown, that `bad` is named with what was
+  raised, and that it comes once the value can be worked out. Until then have the
+  value answer something where its item is missing, as `flights().get(number, "")` does.
 - A change that jumps as it begins, one with a delay below 0 or an easing such as
   `steps(4, start)`, is asked in the function that stated it as it was before the
   jump, which the picture of that frame shows already. It was meant to be where

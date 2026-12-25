@@ -225,11 +225,13 @@ class _Holder:
     that it ends once they do not. The scene is at a ``depth`` of 0 and a
     group one deeper than what holds it. ``awaits`` are the things it is
     given too that stand elsewhere, each of which tells it once it has left
-    there. One that is ``closed`` holds and follows nothing any more.
+    there. ``refused`` is the list or the row whose things it could not take,
+    which is told so for as long as it holds what it did before. One that is
+    ``closed`` holds and follows nothing any more.
     """
 
     __slots__ = ("stage", "given", "name", "depth", "number", "things", "follows", "shown", "ordered", "awaits",
-                 "closed")
+                 "refused", "closed")
 
     def __init__(self, stage: Stage, given: tuple[Any, ...], name: str, depth: int = 0) -> None:
         self.stage, self.given, self.name, self.depth = stage, given, name, depth
@@ -241,6 +243,7 @@ class _Holder:
         #: The numbers in the order the engine has them.
         self.ordered: list[int] = []
         self.awaits: dict[SceneThing, None] = {}
+        self.refused: Any = None
         self.closed = False
         self.tell()
 
@@ -252,6 +255,7 @@ class _Holder:
         found: dict[SceneThing, None] = {}
         rows: set[Any] = set()
         values: dict[Any, Any] = {}
+        self._refuse(None, None)
 
         def take(things: Iterable[Any]) -> None:
             for each in things:
@@ -260,7 +264,11 @@ class _Holder:
                     values[each] = self._value(each)
                     if is_row(each):
                         rows.add(each)
-                    take(gathered((values[each],), self.name, read=True))
+                    try:
+                        take(gathered((values[each],), self.name, read=True))
+                    except Exception as problem:
+                        self._refuse(each, problem)
+                        raise
                 elif each in found:
                     raise ValueError(f"{each!r} is twice in {self.name}: a thing stands in one place, so call its "
                                      "component again for another")
@@ -276,6 +284,16 @@ class _Holder:
             row._made.shown.add(self.number)
         self.shown = rows
         return found
+
+    def _refuse(self, source: Any, problem: Exception | None) -> None:
+        """Tells a list or a row that its things are not taken for a ``problem``, the innermost alone, or that none is refused any more."""
+        if problem is None:
+            if self.refused is not None:
+                self.refused._made.refuse(self.number, None)
+                self.refused = None
+        elif self.refused is None and source._made is not None and source._made.refuse is not None:
+            self.refused = source
+            source._made.refuse(self.number, problem)
 
     def _value(self, source: Any) -> Any:
         watcher = self.follows.watchers.get(source)
@@ -298,6 +316,7 @@ class _Holder:
 
     def close(self) -> None:
         self.closed = True
+        self._refuse(None, None)
         self.wait({})
         self.follows.close()
         for row in self.shown:

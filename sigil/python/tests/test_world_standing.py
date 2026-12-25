@@ -10,6 +10,7 @@ import pytest
 from sigil import Graphics, Session, kit, on_cleanup, sketch, use_frame, use_time
 from sigil import world as space
 from sigil.elements import box, linear_gradient, row, text
+from sigil.live import Live
 from sigil.signals import computed, each, signal, when
 from sigil.world.values import _turned
 from sigil.world import (
@@ -786,6 +787,23 @@ def refused(body, error, match):
         standing(body).frame()
 
 
+@pytest.mark.parametrize("wrong, says", [(lambda ball: text("bad"), "an element is beside a scene and not in it"),
+                                         (lambda ball: [ball, ball], "is twice in scene")])
+def test_a_list_of_a_scene_that_cannot_be_shown_is_told_of_for_as_long_as_that_has_the_one_before(wrong, says):
+    names, reports = signal(["a"]), []
+    page = lambda: scene(each(names, lambda name: wrong(sphere(1)) if name == "bad" else sphere(1, key=name)), camera())
+    live = Live(sketch=sketch(size=(SIZE, SIZE), fps=10)(page), report=reports.append)
+    live.step(0.1)
+    names.set(["a", "bad"])
+    for _ in range(10):
+        live.step(0.1)
+        assert says in live.error and len(reports) == 1
+    names.set(["a", "c"])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
 def test_what_cannot_be_is_refused_where_it_is_written_with_what_to_write():
     refused(lambda: sphere(1), TypeError, r"returns the one element .* not sphere\(\): .*stand in a scene, scene\(\.\.\.\)")
     refused(lambda: box(sphere(1)), TypeError, r"not sphere\(\): .*stand in a scene, scene\(\.\.\.\)")
@@ -798,7 +816,7 @@ def test_what_cannot_be_is_refused_where_it_is_written_with_what_to_write():
         yield directional_light()
 
     refused(lambda: scene(each(signal([1]), one_by_one)), TypeError,
-            r"scene\(\.\.\.\) was answered <generator .*: return a list of the things, and do not yield them")
+            r"a component answered <generator .*: return a list of the things, and do not yield them")
     refused(lambda: scene(sphere(1, material="red")), TypeError, r"give material=material\(color=\.\.\.\)")
     refused(lambda: scene(environment=Graphics(4, 2), ambient_intensity=5), ValueError, "drop ambient_intensity")
     refused(lambda: scene(tonemap="film"), ValueError, "'film' is not a tonemap")

@@ -1069,6 +1069,73 @@ def test_a_row_whose_component_raises_keeps_no_other_out_and_is_named_with_its_l
     assert live.error is None and len(reports) == 1
 
 
+@pytest.mark.parametrize("answer, says", [
+    (lambda: {"name": "bad"}, "a dict or a set holds nothing in an order"), (lambda: [text("bad"), text], "call it"),
+    (lambda: object(), "a child is an element, text or a list of them"),
+    (lambda: (text(letter) for letter in "bad"), "return a list of the things, and do not yield them"),
+])
+def test_a_row_that_answers_what_is_no_child_keeps_no_other_out_and_is_named_for_as_long_as_it_is_listed(answer, says):
+    names, told, reports = signal(["a"]), [], []
+
+    def star(name):
+        shown = noting(told)(name)
+        return answer() if name == "bad" else shown
+
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, star), key="page")), target="cpu",
+                report=reports.append)
+    live.step(0.1)
+    names.set(["a", "bad", "c"])
+    for _ in range(10):
+        live.step(0.1)
+        assert [row.key for row in live.session.context.tree.find("page").children] == ["a", "c"]
+        assert says in live.error and "answered by the component of row 'bad' of each(" in live.error
+        assert f"star) (test_rows.py, line {star.__code__.co_firstlineno})" in live.error
+    assert len(reports) == 1 and says in reports[0] and ("ended", "bad") in told and "bad" not in {what[0] for what in told}
+    names.set(["a", "c"])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
+def test_a_list_kept_back_by_a_live_value_of_a_new_row_is_told_of_for_as_long_as_it_shows_the_one_before():
+    names, cities, reports = signal(["a"]), signal({"a": "Rome", "c": "Oslo"}), []
+    live = Live(sketch=sketch(size=(200, 90), fps=10)(
+        lambda: column(each(names, lambda name: text(computed(lambda: cities()[name]))), text(use_time()), key="page")),
+        target="cpu", report=reports.append)
+    live.step(0.1)
+    names.set(["a", "bad", "c"])
+    for _ in range(10):
+        live.step(0.1)
+        assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["Rome"]
+        assert "row 'bad' of each(" in live.error and "KeyError: 'bad'" in live.error and live.status()["error"] == live.error
+    assert len(reports) == 1
+    cities.set({**cities(), "bad": "Bergen"})
+    live.step(0.1)
+    assert [row.shows for row in live.session.context.tree.find("page").children[:-1]] == ["Rome", "Bergen", "Oslo"]
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
+def test_a_row_kept_out_since_its_thing_stands_elsewhere_is_told_of_until_it_has_that():
+    left, right = signal(["card"]), signal([])
+
+    def page():
+        cards = {"card": text("card")}
+        return row(box(each(left, cards.get), key="left"), box(each(right, cards.get), key="right"))
+
+    with mount(page, **SMALL) as mounted:
+        right.set(["card"])
+        with pytest.raises(ValueError, match="is shown in two places"):
+            mounted.advance()
+        for _ in range(10):
+            mounted.advance()
+            assert "is shown in two places" in mounted._live.error
+            assert "raised for row 'card' of each(Signal(['card']), get), which is left out" in mounted._live.error
+        left.set([])
+        mounted.advance()
+        assert mounted.children(mounted.find(key="right")) == [mounted.find("card")] and mounted._live.error is None
+
+
 def test_a_row_that_failed_is_tried_again_as_the_list_changes_and_told_of_again_only_where_it_says_another_thing():
     names, ran, wrong, reports = signal([]), [], ["bad", "worse"], []
     live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, failing(ran, wrong)))),

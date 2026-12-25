@@ -144,7 +144,7 @@ def each(
 
     if place is owners.BODY:
         rows = Rows(made, known, brought, (component,) if fallback is None else (component, fallback))
-        return _computed(lambda: [*rows.children()], made)
+        return _computed(lambda: [*rows.children()], made._replace(refuse=rows.refuse))
     # The items of the last run and their rows. Taken in one step, once all of the next is known.
     present: tuple[tuple[Any, ...], list[Computed[Any]]] = (), []
     # The rows of runs before that are still shown: a list without them was refused, or they are on their way out. What
@@ -254,7 +254,7 @@ def when(condition: Readable[object], component: Callable[[], object],
     if place is owners.BODY:
         rows = Rows(made, lambda _: (known(), None), lambda side, _: (*sides[side], None),
                     tuple(function for _, function in sides.values()))
-        return _computed(lambda: next(iter(rows.children()), None), made)
+        return _computed(lambda: next(iter(rows.children()), None), made._replace(refuse=rows.refuse))
     present: tuple[bool, Computed[Any]] | None = None
 
     def shown() -> Computed[Any] | None:
