@@ -6,13 +6,14 @@ import textwrap
 import warnings
 import weakref
 from functools import partial
-from itertools import permutations
+from itertools import combinations, permutations
+from math import cos
 
 import pytest
 from conftest import SKETCHES
 
 import sigil
-from sigil import guest, live, on_cleanup, sketch, testing, use_frame, use_time
+from sigil import guest, live, on_cleanup, paths, sketch, testing, use_frame, use_time
 from sigil.elements import Placed, box, canvas, column, ruby, span, text
 from sigil.session import Session
 from sigil.signals import computed, each, signal, when
@@ -664,37 +665,59 @@ def test_the_cubes_of_turning_turn_by_their_speeds_and_the_second_goes_with_the_
     with mount(sigil.load(SKETCHES / "turning_function.py")) as shown:
         assert shown.find("2 calls") and shown.find("frame 1")
         first, second = shown.children(shown.find_all(selector="scene")[0])[:2]
-        still = [cube.rotation.y for cube in shown.find_all(selector="cuboid")[2:]]
-        shown.advance(seconds=2)
-        assert (first.rotation.y, second.rotation.y) == pytest.approx((0.9 * 2, 0.6 * 2))
-        assert (first.rotation.x, second.rotation.x) == pytest.approx((0.9, 0.6))
-        assert shown.find("frame 121") and shown.find("2.00 s", selector=".note")
-        assert [cube.rotation.y for cube in shown.find_all(selector="cuboid")[2:]] == still
+        samples = shown.find_all(selector="model")[2:]
+        still = [(tuple(cube.rotation), tuple(cube.scale)) for cube in samples]
+        assert len(still) == 9
+        for seconds in range(4):
+            if seconds:
+                shown.advance(seconds=1)
+            assert (first.rotation.y, second.rotation.y) == pytest.approx((0.9 * seconds, 0.6 * seconds))
+            assert (first.rotation.x, second.rotation.x) == pytest.approx((0.45 * seconds, 0.3 * seconds))
+            size = 1.25 - 0.35 * cos(1.2 * seconds)
+            assert tuple(second.scale) == pytest.approx((size, size, size)) and tuple(first.scale) == (1, 1, 1)
+            assert shown.words(shown.find(selector=".huge")) == f"{size:.2f}"
+            assert shown.find(f"frame {60 * seconds + 1}") and shown.find(f"{seconds}.00 s", selector=".figure")
+        assert [(tuple(cube.rotation), tuple(cube.scale)) for cube in samples] == still
 
 
 def test_the_pieces_of_collisions_are_marked_as_they_touch_and_as_the_pointer_comes_over_them():
-    with mount(sigil.load(SKETCHES / "collisions_function.py")) as shown:
-        pieces, field = shown.find_all(selector=".piece"), shown.find(selector=".field")
-        assert len(pieces) == 7 and shown.find("The point, until a pointer comes")
+    names = ["Ring", "Bar", "Square", "Pill", "Wedge", "Disc", "Leaf"]
+    with mount(sigil.load(SKETCHES / "collisions_function.py"), pixel_ratio=1) as shown:
+        pieces, room = shown.find_all(selector=".piece"), shown.find(selector=".room")
+        # The first entry of the table is its heading, and the others are the pieces in their order.
+        entries = shown.find_all(selector=".entry")[1:]
+        assert len(pieces) == len(entries) == len(names) and shown.find("The point")
         met = 0
         for _ in range(40):
             shown.advance(seconds=0.25)
-            touching = {id(piece) for piece in pieces if any(piece.intersects(other) for other in pieces if other is not piece)}
-            assert {id(piece) for piece in shown.find_all(selector=".piece.touching")} == touching
+            pairs = [pair for pair in combinations(pieces, 2) if pair[0].intersects(pair[1])]
+            touching = [piece for piece in pieces if any(piece in pair for pair in pairs)]
+            assert shown.find_all(selector=".piece.touching") == touching
+            assert shown.words(shown.find(selector=".numeral")) == str(len(pairs))
             met += len(touching)
         assert met
-        x, y = field.to_global(1, 1)
-        shown.pointer(x, y)
-        shown.advance()
-        assert shown.find("The pointer") and shown.find("over nothing") and not shown.find_all(selector=".piece.pointed")
+
+        def ringed(piece):
+            """Whether the line that is drawn round a piece in front is in the picture, all the way round."""
+            picture, line = shown.image(), paths.offset(piece.shape, 6)
+            places = [line.point_at_length(line.length() * step / 80) for step in range(80)]
+            return sum(max(picture.pixel(int(x), int(y))[:3]) < 70 for x, y, _ in places) > 0.8 * len(places)
+
+        def marked_at(x, y):
+            """The pieces at a point, front first, once the page is seen to mark the one in front and no other."""
+            shown.pointer(x, y)
+            shown.advance()
+            # Where the pieces stand in that very frame.
+            under = [pieces.index(thing) for thing in room.elements_from_point(x, y) if thing in pieces]
+            assert shown.find("The pointer") and shown.find("over " + (", ".join(names[index] for index in under) or "nothing"))
+            assert [entries.index(entry) for entry in shown.find_all(selector=".entry.pointed")] == under[:1]
+            assert [index for index, piece in enumerate(pieces) if ringed(piece)] == under[:1]
+            return under
+
+        assert marked_at(*room.to_global(1, 1)) == []
         pointed = set()
         for piece in pieces:
             x, y, width, height = piece.shape.bounds()
             for across, down in ((0.5, 0.5), (0.5, 0.1), (0.3, 0.7)):
-                shown.pointer(x + across * width, y + down * height)
-                shown.advance()
-                # Where the pieces stand in that very frame.
-                front = field.elements_from_point(x + across * width, y + down * height)[:1]
-                assert shown.find_all(selector=".piece.pointed") == [each for each in front if each in pieces]
-                pointed.update(map(id, front))
-        assert len(pointed) > 5
+                pointed.update(marked_at(x + across * width, y + down * height)[:1])
+        assert len(pointed) == len(pieces)
