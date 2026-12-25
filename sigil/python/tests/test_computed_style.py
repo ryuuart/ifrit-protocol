@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from sigil import Image, sketch, use_frame
+from sigil import Gradient, Image, sketch, use_frame
 from sigil.elements import Shadow, Stroke, box, image, linear_gradient, row, rule, text
 from sigil.testing import mount
 
@@ -43,7 +43,7 @@ def style_of(made):
     ("overflow", "hidden", "hidden"), ("overflow_x", "hidden", "hidden"), ("grid_row", "1 / 3", "1 / 3"),
     # Numbers and words as they are.
     ("opacity", 0.5, 0.5), ("flex_grow", 2, 2.0), ("z_index", 3, 3.0), ("aspect_ratio", 1.5, 1.5), ("line_height", 1.5, 1.5),
-    ("line_height", "2em", "32.0px"), ("offset_rotate", "reverse", "auto 180deg"), ("offset_rotate", "90deg", math.pi / 2),
+    ("line_height", "2em", "32px"), ("line_height", "24px", "24px"), ("line_height", "1.1em", "17.6px"), ("offset_rotate", "reverse", "auto 180deg"), ("offset_rotate", "90deg", math.pi / 2),
     ("position", "relative", "relative"), ("font_weight", 700, 700.0), ("transition_duration", ["1s", "2s"], (1.0, 2.0)),
     ("background_blend_mode", "multiply", "multiply"),
 ])
@@ -58,6 +58,22 @@ def test_a_paint_that_is_no_colour_is_answered_as_it_is():
     look = style_of(dict(background=["red", fade], box_shadow=cast, stroke="red"))
     assert look.background == (RED, fade) and look.box_shadow == (cast,)
     assert isinstance(look.stroke[0], Stroke) and look.stroke[0].paint == "red"
+
+
+@pytest.mark.parametrize("fade", [linear_gradient("currentcolor", "blue"), "radial-gradient(currentcolor, blue)",
+                                  "conic-gradient(currentcolor, blue)"])
+def test_the_colour_of_a_thing_in_its_gradient_or_its_stroke_goes_with_what_is_answered_to_another_thing(fade):
+    look = style_of(dict(color="red", background=fade, stroke="currentcolor", text_stroke="1px currentcolor"))
+    assert look.background.stops == ((RED, 0.0), ("blue", 1.0))
+    assert look.stroke[0].paint == look.text_stroke.paint == RED and look.text_stroke.width == 1
+    taken = style_of(dict(color="white", background=look.background, stroke=look.stroke, text_stroke=look.text_stroke))
+    assert (taken.background, taken.stroke, taken.text_stroke) == (look.background, look.stroke, look.text_stroke)
+
+
+def test_a_gradient_that_names_a_colour_which_is_a_gradient_itself_is_answered_as_it_is():
+    fade = linear_gradient("currentcolor", "blue")
+    look = style_of(dict(color=Gradient.linear(0, 0, 9, 0, [("red", 0), ("blue", 1)]), background=fade))
+    assert look.background == fade
 
 
 @pytest.mark.parametrize(("name", "answered"), [

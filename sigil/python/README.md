@@ -498,7 +498,8 @@ def marked():
   that opens and closes by its `height`, ask what is in it.
 - **`thing.computed_style`** is what each declaration has come to, by the same names,
   to be read: what rules, what holds it and transitions make of it, half way at
-  half the time. A colour is four numbers from 0 to 1, `currentcolor` with them. A
+  half the time. A colour is four numbers from 0 to 1, `currentcolor` with them, and
+  in a gradient or a stroke that has the thing's colour too. A
   length is a number, and an angle is one of radians. `width`, `height`, `padding`,
   the border's widths and those of each side are what the layout came to. Any other
   percentage is text, `"10%"`, as is a `line_height` that is a length, `"24px"`,

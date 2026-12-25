@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import replace
 from difflib import get_close_matches
 from typing import TYPE_CHECKING, Any
 
+from sigil import _length as lengths
 from sigil import color as colors
 from . import covering, flowing, shorthand, style, transition
+from .ink import CURRENT
 from .initial import _WORKED_OUT, initial
 from .kind import TEXT
 from .placed import Placed
@@ -44,8 +47,9 @@ class ComputedStyle(ComputedAttributes):
 
     - A colour is four numbers from 0 to 1, red, green, blue and opacity,
       ``currentcolor`` with them: ``red, green, blue, _ = look.background``.
-      A paint that is no colour, such as a gradient, is that, and several
-      layers are a tuple of what each is.
+      A paint that is no colour, such as a gradient, is that, with those
+      numbers where it says ``currentcolor``, and several layers are a tuple
+      of what each is.
     - ``width`` and ``height`` are those of the box, border included, and
       ``padding`` and ``border_width`` and their sides what they take: what
       the layout came to, in numbers.
@@ -162,6 +166,12 @@ class ComputedStyle(ComputedAttributes):
             return value
         if value == () and self._unstated(name) == "none":
             return "none"
+        if name in ("stroke", "text_stroke") and isinstance(value, tuple):
+            strokes = tuple(replace(each, paint=self._ink(each.paint)) for each in value)
+            # The line round letters is one, all the way round and along the middle of each outline.
+            return strokes if name == "stroke" else replace(strokes[0], start=None, end=None, corners=None, align=None)
+        if name == "line_height" and isinstance(value, str) and _NUMBER.fullmatch(value):
+            return lengths.written(float(value.removesuffix("px"))) + "px"
         if name in _LISTED:
             return value[0] if isinstance(value, tuple) and len(value) == 1 else value
         if name == "offset_rotate":
@@ -180,7 +190,18 @@ class ComputedStyle(ComputedAttributes):
             return colors.rgba(value)
         if _is_color(value):
             return colors.rgba(value)
-        return tuple(map(self._color, value)) if isinstance(value, (tuple, list)) else value
+        return tuple(map(self._color, value)) if isinstance(value, (tuple, list)) else self._ink(value)
+
+    def _ink(self, paint: Any) -> Any:
+        """A paint as it is, with the thing's colour where it says ``currentcolor``, which would be another's on another thing."""
+        if paint == CURRENT if isinstance(paint, str) else any(stop == CURRENT for stop, _ in getattr(paint, "stops", ())):
+            color = self._color(CURRENT)
+            if isinstance(paint, str):
+                return color
+            # A gradient is refused a stop that is itself a paint.
+            return replace(paint, stops=tuple((color if stop == CURRENT else stop, place) for stop, place in paint.stops)
+                           ) if _is_color(color) else paint
+        return paint
 
 
 def _is_color(value: Any) -> bool:
