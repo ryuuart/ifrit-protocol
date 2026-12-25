@@ -193,6 +193,102 @@ def test_a_later_function_that_takes_up_a_variable_has_the_body_run_again(tmp_pa
     assert page.log == ["body", (4, 8, 5, 2, 1)] and page.reports == []
 
 
+INKS = """
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        note("body")
+        dot = box(width=20, height=20, GIVEN)
+        LATER
+        turns = 0
+
+        @use_frame
+        def turn(frame):
+            nonlocal turns
+            turns += 1
+            note(turns)
+
+        return dot
+"""
+
+
+@pytest.mark.parametrize("given, later", [
+    ('background=lambda width, height: "#ff0000"', "pass"),
+    ('background=["#00000000", lambda width, height: "#ff0000"]', "pass"),
+    ("", 'dot.background = lambda width, height: "#ff0000"'),
+], ids=["given", "in a list", "assigned"])
+def test_an_edit_of_a_function_that_a_declaration_is_given_is_taken_in_place(tmp_path, given, later):
+    page = Saved(tmp_path, INKS.replace("GIVEN", given).replace("LATER", later)).step(2)
+    assert page.live.image.pixel(10, 10) == (255, 0, 0, 255)
+    page.log
+    page.save(("#ff0000", "#0000ff"))
+    page.step()
+    assert page.log == [4] and page.live.image.pixel(10, 10) == (0, 0, 255, 255) and page.reports == []
+
+
+CACHED = """
+    from functools import cache, lru_cache
+
+    STEP, ASKED = 1, []
+
+    def told(function):
+        def wrapper(value):
+            return function(value)
+        return wrapper
+
+    def counted(function):
+        seen = {}
+        def wrapper(value):
+            return seen.setdefault(value, function(value))
+        return wrapper
+
+    class Scale:
+        @cache
+        def by(self, value): return value * 2
+    scale = Scale()
+
+    OVER
+    def slow(value, more=0):
+        ASKED.append(value)
+        return value + STEP + more
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        note("body")
+        turns = 0
+
+        @use_frame
+        def turn(frame):
+            nonlocal turns
+            turns += 1
+            note((turns, slow(1), len(ASKED), scale.by(3)))
+
+        return box()
+"""
+
+
+@pytest.mark.parametrize("edit, answered, by", [
+    (("+ STEP", "+ 10 * STEP"), 11, 6), (("STEP, ASKED = 1", "STEP, ASKED = 5"), 6, 6), (("more=0", "more=3"), 5, 6),
+    (("value * 2", "value * 5"), 2, 15),
+], ids=["what it does", "what it reads", "a default", "a method"])
+@pytest.mark.parametrize("over", ["@cache", "@lru_cache(maxsize=4)", "@cache\n    @told", "@told"],
+                         ids=["cache", "lru_cache", "two", "a decorator of the sketch"])
+def test_an_edit_of_a_decorated_function_that_only_later_code_calls_is_taken_in_place(tmp_path, over, edit, answered, by):
+    page = Saved(tmp_path, CACHED.replace("OVER", over)).step(2)
+    page.log
+    page.save(edit)
+    page.step(2)
+    assert [(each[0], each[1], each[3]) for each in page.log] == [(4, answered, by), (5, answered, by)]
+    assert page.reports == []
+
+
+def test_a_decorator_that_keeps_what_a_function_answered_begins_with_the_edited_one(tmp_path):
+    page = Saved(tmp_path, CACHED.replace("OVER", "@counted")).step(2)
+    page.log
+    page.save(("+ STEP", "+ 10 * STEP"))
+    page.step()
+    assert [each[:2] for each in page.log if each != "body"] == [(4, 11)] and page.reports == []
+
+
 def test_an_edited_cleanup_is_what_runs_at_the_end(tmp_path):
     page = Saved(tmp_path, COUNTS)
     page.save(('note("ended")', 'note("closed")'))

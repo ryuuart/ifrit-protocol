@@ -5166,10 +5166,11 @@ else; a restart begins everything over.** What becomes of a save goes by what wa
 edited:
 
 - *Code that runs later*, a function under `@use_frame` or `on_cleanup`, a
-  drawing, the function of a computed, or something at the top of the file that
-  only those use, is put in the place of the code that runs. The body is not run
+  drawing, a function given for a declaration such as `background`, the function
+  of a computed, or something at the top of the file that only those use, is put in the place of the code that runs. The body is not run
   again: every variable, signal and thing goes on as it is, what is drawn is
-  drawn anew, and a computed is worked out again. A function that no longer reads
+  drawn anew, a computed is worked out again, and what `functools.cache` kept of a
+  function that answers otherwise now is let go of. A function that no longer reads
   a variable of the body is one of these edits. One that now reads a variable of
   the body that it did not is not: the run there was kept nothing for it to read,
   so the body runs again.
@@ -5546,6 +5547,11 @@ with what is published on the machine now.
   not seen to be in it either, so an edit of one that only the table names is put in
   place and what the body made of it stands; it was meant to have the body run again,
   as one that a decorator registers has.
+- An edited function that only later code calls has the body run again where a
+  decorator over it made something else of it than `functools.cache` does or a
+  function that calls it and holds nothing more, such as one that keeps what it
+  answered in a dictionary, or an object of another package: that may have been made
+  of what the function did before.
 - Where the body runs again, an object that is none of the sketch's own classes
   and whose method was itself given to be called later, `canvas(chart.draw)`, begins
   anew, since that method is of the new one; one that a function reads by the name

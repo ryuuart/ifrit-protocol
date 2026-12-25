@@ -15,7 +15,10 @@ from __future__ import annotations
 
 import os
 import warnings
+from collections.abc import Iterable
 from difflib import get_close_matches
+from functools import partial
+from types import FunctionType, MethodType
 from typing import Any
 
 from sigil import io
@@ -164,6 +167,8 @@ class Thing(Element):
         if place is owners.DRAWING or place is owners.COMPUTED:
             raise RuntimeError(f"'{name}' of {self!r} is assigned {place.where}: assign it in a function under "
                                "@use_frame, or give it a signal or a computed to follow")
+        if place is owners.BODY:
+            _give_functions((value,))
         if name in _GIVEN:
             self._note(name, self._give(name, value))
         elif name in elements._SEVERAL and not following.holds(value):
@@ -338,7 +343,17 @@ def over(element: Element) -> Element:
         return element
     if element.painters is not None:
         owners.give(*element.painters)
+    _give_functions(element._declared.values())
     return _stand(object.__new__(Thing), element)
+
+
+def _give_functions(values: Iterable[Any]) -> None:
+    """Notes the functions among what a body declares, which are asked as the thing is drawn."""
+    for value in values:
+        if value.__class__ in (tuple, list):
+            _give_functions(value)
+        elif value.__class__ in (FunctionType, MethodType, partial):
+            owners.give(value)
 
 
 def _changes(properties: Any, durations: Any, easings: Any, delays: Any, behaviors: Any) -> str:

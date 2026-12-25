@@ -21,7 +21,7 @@ import gc
 import types
 from collections.abc import Callable, Iterator, Mapping
 from enum import Enum
-from functools import partial
+from functools import lru_cache, partial
 from typing import Any
 
 from sigil.signals import Computed
@@ -33,6 +33,9 @@ from ._handing import code_of
 __all__ = ["take_in_place"]
 
 _DEFINED = (ast.FunctionDef, ast.AsyncFunctionDef)
+#: What functools.cache and functools.lru_cache make of a function.
+_Cached = type(lru_cache(len))
+_CONSTANT = (type(None), bool, int, float, complex, str, bytes)
 
 
 class _BodyRunsAgain(Exception):
@@ -123,6 +126,8 @@ class _Taking:
         self._names: dict[str, Any] = {}
         self._classes: list[tuple[type, type]] = []
         self._defaults: list[tuple[types.FunctionType, types.FunctionType]] = []
+        # What keeps the answers of functions that answer otherwise now.
+        self._caches: list[Any] = []
 
     def look(self, ran: _Ran) -> None:
         """Finds out what is to be put where, or that a body is to run again instead."""
@@ -147,17 +152,27 @@ class _Taking:
         if both and isinstance(new.node, _DEFINED) and _is_plain(old) and _is_plain(new) and isinstance(
                 then, types.FunctionType) and isinstance(now, types.FunctionType):
             # Its code is given to it with every other's.
-            if ast.dump(old.node.args) != ast.dump(new.node.args) or self._reads_anew(after, new.node.args):
-                self._refuse(name in ran.reads)
-                self._settled(now.__defaults__), self._settled(now.__kwdefaults__)
-                self._defaults.append((then, now))
+            self._default(name, then, now, old, new, ran)
             return
         anew = name not in after.begun or name not in before.begun or self._edits.begins_anew(after, name)
+        if both and anew and isinstance(new.node, _DEFINED) and not any(
+                self._reads_anew(after, each) for each in new.node.decorator_list) and (
+                [ast.dump(each) for each in old.node.decorator_list] == [ast.dump(each) for each in new.node.decorator_list]):
+            wrapped, over = _wrapped(then, old.code)
+            made, _ = _wrapped(now, new.code)
+            if wrapped is not None and made is not None:
+                # What decorates it goes on, over the very function, whose code is given to it with every other's.
+                self._refuse(name in ran.reads)
+                self._default(name, wrapped, made, old, new, ran)
+                self._caches += over
+                return
         if both and isinstance(new.node, ast.ClassDef) and isinstance(then, type) and isinstance(now, type) and not (
                 issubclass(then, Enum)):
             others = _others(old, new) | {
                 method.name for method in old.inner if method.other is not None and None not in (method.code, method.other.code)
                 and method.code.co_freevars != self._code(method.other).co_freevars}
+            self._caches += [value for method, value in vars(then).items() if isinstance(value, _Cached)
+                             and method in new.begun and self._edits.begins_anew(new, method)]
             if anew or others:
                 self._refuse(anew and name in ran.reads or any(ran.runs(new, method) for method in others))
                 self._check(now)
@@ -166,6 +181,14 @@ class _Taking:
             self._refuse(name in ran.reads)
             if name in self._saved:
                 self._names[name] = self._settled(now)
+
+    def _default(self, name: str, then: types.FunctionType, now: types.FunctionType, old: Scope, new: Scope,
+                 ran: _Ran) -> None:
+        """Has a function at the top of the file take the defaults it has now, where those are others."""
+        if ast.dump(old.node.args) != ast.dump(new.node.args) or self._reads_anew(new.outer, new.node.args):
+            self._refuse(name in ran.reads)
+            self._settled(now.__defaults__), self._settled(now.__kwdefaults__)
+            self._defaults.append((then, now))
 
     def _refuse(self, wrong: bool) -> None:
         if wrong:
@@ -258,12 +281,12 @@ class _Taking:
         def revert() -> None:
             for each in reversed(undo):
                 each()
-            _work_out_again(functions)
+            self._work_out_again(functions)
 
         try:
             self._put(functions, codes, undo)
             self._lead(owners, {code: self._code(scope.other) for code, scope in paired.items()}, undo)
-            _work_out_again(functions)
+            self._work_out_again(functions)
         except BaseException:
             revert()
             raise
@@ -297,6 +320,15 @@ class _Taking:
                      if isinstance(value, type) and value.__module__ == self._saved.get("__name__")
                      and isinstance(self._running.get(name), type) and self._running[name] is not value)
 
+    def _work_out_again(self, functions: list) -> None:
+        """Has every computed of some functions run its function at the next read, and what keeps answers ask for them again."""
+        for each in self._caches:
+            each.cache_clear()
+        held = gc.get_referrers(*functions) if functions else []
+        bound = [each for each in held if isinstance(each, (types.MethodType, partial))]
+        for each in [*held, *(gc.get_referrers(*bound) if bound else ())]:
+            if isinstance(each, Computed):
+                each._run_again()
 
     @staticmethod
     def _lead(owners: list[Owner], codes: dict[types.CodeType, types.CodeType], undo: list[Callable[[], object]]) -> None:
@@ -361,10 +393,25 @@ def _functions(value: Any) -> list[types.FunctionType | None]:
     return found if all(each is None or isinstance(each, types.FunctionType) for each in found) and any(found) else []
 
 
-def _work_out_again(functions: list) -> None:
-    """Has every computed of some functions run its function at the next read."""
-    held = gc.get_referrers(*functions) if functions else []
-    bound = [each for each in held if isinstance(each, (types.MethodType, partial))]
-    for each in [*held, *(gc.get_referrers(*bound) if bound else ())]:
-        if isinstance(each, Computed):
-            each._run_again()
+def _wrapped(value: Any, code: types.CodeType | None) -> tuple[types.FunctionType | None, list[Any]]:
+    """The function of a code that a value made by its decorators runs, with the caches over it.
+
+    None is answered for a value that holds anything but the function and
+    plain constants, since that may have been made of what it did before.
+    """
+    caches = []
+    while code is not None:
+        if isinstance(value, _Cached):
+            caches.append(value)
+            value = value.__wrapped__
+        elif not isinstance(value, types.FunctionType):
+            break
+        elif value.__code__ == code:
+            return value, caches
+        else:
+            held = [each.cell_contents for each in value.__closure__ or ()]
+            further = [each for each in held if isinstance(each, (types.FunctionType, _Cached))]
+            if len(further) != 1 or not all(each is further[0] or isinstance(each, _CONSTANT) for each in held):
+                break
+            value = further[0]
+    return None, []
