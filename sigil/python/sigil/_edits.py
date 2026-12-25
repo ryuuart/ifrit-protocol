@@ -1,0 +1,405 @@
+"""What was edited between two versions of a sketch's files.
+
+Both versions are read as their text, which is parsed and compiled here and
+never run. Each function of the one is paired with the function of the other
+that it became, by where it is written, its name and the order of those of
+one name. From that :class:`Edits` answers two questions:
+
+- which code a function has now, and whether that is other code than it had
+- whether a variable begins otherwise than it did: whether the statements
+  that begin it read otherwise, or anything that they read begins otherwise
+
+The statements that begin a variable are those outside every function
+written in it: those that bind its name, those that go on to fill or change
+what it holds, and the loops and conditions that they stand in. A parameter
+begins with the calls of its function.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping
+from difflib import SequenceMatcher
+from types import CodeType
+from typing import NamedTuple
+
+__all__ = ["Edits", "Scope", "codes"]
+
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+_COMPREHENSIONS = {ast.ListComp: "<listcomp>", ast.SetComp: "<setcomp>", ast.DictComp: "<dictcomp>",
+                   ast.GeneratorExp: "<genexpr>"}
+_SCOPES = (*_FUNCTIONS, ast.ClassDef, ast.Lambda, *_COMPREHENSIONS)
+#: The methods of a class that say how one of it begins.
+_BEGINS = {"__new__", "__init__", "__post_init__"}
+
+#: A name that is read, with the attribute asked of it where one is.
+_Read = tuple[str, str | None]
+
+
+class _Statement(NamedTuple):
+    """One statement of those that begin a variable: how it reads, with what it stands in, and the names it reads."""
+
+    text: str
+    reads: frozenset[_Read]
+
+
+class Scope:
+    """What names are bound in: a file, a class, or a function, which a lambda and a comprehension are too."""
+
+    def __init__(self, node: ast.AST, outer: Scope | None, file: str) -> None:
+        self.node, self.outer, self.file = node, outer, file
+        self.name = getattr(node, "name", None) or _COMPREHENSIONS.get(type(node), "<lambda>")
+        self.inner: list[Scope] = []
+        #: The statements that begin each name bound here, in the order they are written.
+        self.begun: dict[str, list[_Statement]] = defaultdict(list)
+        #: The names it is called with, or goes through.
+        self.parameters: set[str] = set()
+        #: The names it says are bound further out.
+        self.elsewhere: dict[str, ast.stmt] = {}
+        #: What is imported here from a module, by the name it has here: the module, and the name it has there.
+        self.imported: dict[str, tuple[str, str]] = {}
+        #: The statements of a file that bind and change no name of it, which are run for what they do.
+        self.others: list[str] = []
+        #: The scope it became, or was.
+        self.other: Scope | None = None
+        self.code: CodeType | None = None
+
+    @property
+    def is_function(self) -> bool:
+        return not isinstance(self.node, (ast.Module, ast.ClassDef))
+
+    def binding(self, name: str) -> Scope | None:
+        """The scope that a name read here is bound in, ``None`` for one that no scope of the file binds."""
+        scope: Scope | None = self
+        while scope is not None:
+            if isinstance(scope.elsewhere.get(name), ast.Global):
+                while scope.outer is not None:
+                    scope = scope.outer
+            if (scope is self or not isinstance(scope.node, ast.ClassDef)) and name not in scope.elsewhere and (
+                    name in scope.parameters or name in scope.begun):
+                return scope
+            scope = scope.outer
+        return None
+
+    def all(self) -> Iterator[Scope]:
+        """This one and every one in it, each before those that are in it."""
+        yield self
+        for scope in self.inner:
+            yield from scope.all()
+
+
+class _Reader:
+    """Reads a file's text into its scopes, and the calls of each name, wherever in the file they are."""
+
+    def __init__(self, text: str, file: str, code: CodeType | None) -> None:
+        # By the name that is called, or by a name and the attribute of it that is.
+        self.calls: dict[_Read, list[tuple[Scope, _Statement]]] = defaultdict(list)
+        tree = ast.parse(text, file)
+        self.top = Scope(tree, None, file)
+        self._block(self.top, tree.body, ())
+        # A module that was imported was compiled apart from whatever imported it.
+        self._give_codes(code or compile(text, file, "exec", dont_inherit=True))
+
+    # -- the statements of a scope ---------------------------------------------
+
+    def _block(self, scope: Scope, statements: list[ast.stmt], within: tuple[_Statement, ...]) -> None:
+        for statement in statements:
+            if isinstance(statement, (*_FUNCTIONS, ast.ClassDef)):
+                self._defined(scope, statement, within)
+                continue
+            if isinstance(statement, (ast.Global, ast.Nonlocal)):
+                scope.elsewhere |= dict.fromkeys(statement.names, statement)
+                continue
+            blocks = [(name, value) for name, value in ast.iter_fields(statement)
+                      if name in ("body", "orelse", "finalbody", "handlers", "cases")]
+            heads = [value for name, value in ast.iter_fields(statement) if name not in dict(blocks)]
+            if not blocks:
+                self._begins(scope, statement, [statement], within)
+                continue
+            # What stands in a loop or a condition begins otherwise where that does.
+            head = self._begins(scope, statement, heads, within)
+            for _, block in blocks:
+                for part in block:
+                    if isinstance(part, ast.stmt):
+                        self._block(scope, [part], (*within, head))
+                    else:
+                        case = self._begins(scope, part, [value for name, value in ast.iter_fields(part) if name != "body"],
+                                            within)
+                        self._block(scope, part.body, (*within, head, case))
+
+    def _defined(self, scope: Scope, node, within: tuple[_Statement, ...]) -> None:
+        outside = [*node.decorator_list, *(node.bases + node.keywords if isinstance(node, ast.ClassDef) else [node.args])]
+        for part in outside:
+            self._look(scope, part, set())
+        inner = Scope(node, scope, scope.file)
+        scope.inner.append(inner)
+        if isinstance(node, ast.ClassDef):
+            self._block(inner, node.body, ())
+            read = _without_methods(node)
+        else:
+            self._parameters(inner, node.args)
+            self._block(inner, node.body, ())
+            read = node
+        self._note(scope, node.name, _statement([read], within))
+
+    def _parameters(self, scope: Scope, given: ast.arguments) -> None:
+        every = [*given.posonlyargs, *given.args, *given.kwonlyargs, given.vararg, given.kwarg]
+        scope.parameters |= {each.arg for each in every if each is not None}
+
+    def _begins(self, scope: Scope, statement: ast.AST, parts: list, within: tuple[_Statement, ...]) -> _Statement:
+        """Notes a statement, or the head of one that holds others, for each name it binds or changes, and answers it."""
+        nodes = [each for part in parts for each in (part if isinstance(part, list) else [part]) if isinstance(each, ast.AST)]
+        noted, names = _statement(nodes, within), set()
+        for node in nodes:
+            self._look(scope, node, names)
+        if isinstance(statement, ast.ExceptHandler) and statement.name:
+            names.add(statement.name)
+        for name in names - scope.parameters - scope.elsewhere.keys():
+            if not isinstance(statement, (ast.Import, ast.ImportFrom)):
+                self._note(scope, name, noted)
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            for alias in statement.names:
+                name = alias.asname or alias.name.split(".")[0]
+                if isinstance(statement, ast.ImportFrom) and statement.module is not None:
+                    scope.imported[name] = statement.module, alias.name
+                self._note(scope, name, _statement([type(statement)(**{**_fields(statement), "names": [alias]})], within))
+        elif isinstance(scope.node, ast.Module) and not names and not (
+                isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)):
+            scope.others.append(noted.text)
+        return noted
+
+    def _note(self, scope: Scope, name: str, statement: _Statement) -> None:
+        scope.begun[name].append(statement)
+
+    def _look(self, scope: Scope, node: ast.AST, names: set[str]) -> None:
+        """Goes through what is written in a scope itself, for the names bound and changed, the calls, and the scopes in it."""
+        if isinstance(node, _SCOPES):
+            inner = Scope(node, scope, scope.file)
+            scope.inner.append(inner)
+            if isinstance(node, ast.Lambda):
+                self._parameters(inner, node.args)
+                self._look(scope, node.args, names)
+                self._look(inner, node.body, set())
+            else:
+                bound: set[str] = set()
+                for generator in node.generators:
+                    self._look(inner, generator.target, bound)
+                inner.parameters |= bound
+                for part in ast.iter_child_nodes(node):
+                    self._look(inner, part, set())
+            return
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            names.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            names.add(node.rest)
+        elif isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names |= {root for root in [_root(node)] if root is not None and root in scope.begun}
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+            # A call for what it does, such as items.append(3), goes on to fill what the name holds.
+            names |= {root for root in [_root(node.value.func)] if root is not None and root in scope.begun}
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                self.calls[node.func.id, None].append((scope, _statement([node], ())))
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                self.calls[node.func.value.id, node.func.attr].append((scope, _statement([node], ())))
+        for part in ast.iter_child_nodes(node):
+            self._look(scope, part, names)
+
+    # -- the code of a scope -----------------------------------------------------
+
+    def _give_codes(self, code: CodeType) -> None:
+        written: dict[tuple[str, int], list[Scope]] = defaultdict(list)
+        for scope in self.top.all():
+            if scope.outer is not None:
+                decorators = getattr(scope.node, "decorator_list", None)
+                first = decorators[0] if decorators else scope.node
+                written[scope.name, first.lineno].append(scope)
+        compiled: dict[tuple[str, int], list[CodeType]] = defaultdict(list)
+        self.top.code = code
+        for each in codes(code):
+            compiled[each.co_name, each.co_firstlineno].append(each)
+        for key, scopes in written.items():
+            # Some are not compiled apart, as a list comprehension may not be, and then none of that line's are.
+            if len(scopes) == len(compiled[key]):
+                for scope, each in zip(scopes, compiled[key]):
+                    scope.code = each
+
+
+def codes(code: CodeType) -> Iterator[CodeType]:
+    """Every code within a code, each before those within it."""
+    for constant in code.co_consts:
+        if isinstance(constant, CodeType):
+            yield constant
+            yield from codes(constant)
+
+
+def _fields(node: ast.AST) -> dict:
+    return dict(ast.iter_fields(node))
+
+
+def _root(node: ast.expr) -> str | None:
+    """The name that attributes and items are asked of, one after another."""
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def _statement(nodes: Iterable[ast.AST], within: tuple[_Statement, ...]) -> _Statement:
+    text, reads = [each.text for each in within], [each.reads for each in within]
+    found: set[_Read] = set()
+    for node in nodes:
+        text.append(ast.dump(node))
+        for part in ast.walk(node):
+            if isinstance(part, ast.Attribute) and isinstance(part.value, ast.Name):
+                found.add((part.value.id, part.attr))
+            elif isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load):
+                found.add((part.id, None))
+    return _Statement("\n".join(text), frozenset(found).union(*reads))
+
+
+def _without_methods(node: ast.ClassDef) -> ast.ClassDef:
+    """A class with none of the methods that say nothing of how one of it begins."""
+    kept = [part for part in node.body if not isinstance(part, _FUNCTIONS) or part.name in _BEGINS]
+    return ast.ClassDef(**{**_fields(node), "body": kept or [ast.Pass()]})
+
+
+def _own(code: CodeType) -> tuple:
+    """What a code does itself: that of the functions within it is left out, and so are the lines it stands on."""
+    return (code.co_code, code.co_names, code.co_varnames, code.co_freevars, code.co_cellvars, code.co_flags,
+            code.co_argcount, code.co_posonlyargcount, code.co_kwonlyargcount, code.co_exceptiontable,
+            tuple(_constant(each) for each in code.co_consts))
+
+
+def _constant(value: object) -> object:
+    if isinstance(value, CodeType):
+        return "code", value.co_name
+    if isinstance(value, (tuple, frozenset)):
+        return type(value).__name__, tuple(sorted(map(repr, value)) if isinstance(value, frozenset) else map(_constant, value))
+    return type(value).__name__, repr(value)
+
+
+class Edits:
+    """What was edited between the files ``before`` and ``after``, each the text of every file by its path.
+
+    ``modules`` are the names under which the files beside the sketch's own
+    are imported, each with its path. ``codes`` are what files were compiled
+    to, before and after, where that is known.
+    """
+
+    def __init__(self, before: Mapping[str, str], after: Mapping[str, str], modules: Mapping[str, str] = {},
+                 codes: tuple[Mapping[str, CodeType], Mapping[str, CodeType]] = ({}, {})) -> None:
+        self._modules = modules
+        self._before, self._after = ({file: _Reader(text, file, compiled.get(file)) for file, text in texts.items()}
+                                     for texts, compiled in zip((before, after), codes))
+        for file in self._before.keys() & self._after.keys():
+            _pair(self._before[file].top, self._after[file].top)
+        # The scope of each code, by the file and by what the code is, which no two of one file are alike in.
+        self._scopes = [{(file, scope.code): scope for file, read in version.items() for scope in read.top.all()
+                         if scope.code is not None} for version in (self._before, self._after)]
+        # Whether each name of a scope of the new version that was asked for begins otherwise.
+        self._anew: dict[tuple[Scope, str], bool] = {}
+
+    def before(self, code: CodeType) -> Scope | None:
+        """The scope that a code of the old version was written as."""
+        return self._scopes[0].get((code.co_filename, code))
+
+    def after(self, code: CodeType) -> Scope | None:
+        """The scope that a code of the new version is written as."""
+        return self._scopes[1].get((code.co_filename, code))
+
+    def tops(self, file: str) -> tuple[Scope, Scope]:
+        """What stands at the top of a file, as it was and as it is."""
+        return self._before[file].top, self._after[file].top
+
+    @staticmethod
+    def is_other(scope: Scope) -> bool:
+        """Whether a function does itself otherwise than the one it was, or became."""
+        other = scope.other
+        return other is None or scope.code is None or other.code is None or _own(scope.code) != _own(other.code)
+
+    def begins_anew(self, scope: Scope, name: str) -> bool:
+        """Whether a name bound in a scope of the new version begins otherwise than it did."""
+        known = self._anew.get((scope, name))
+        if known is None:
+            known = self._anew[scope, name] = self._reaches_an_edit([(scope, name)])
+        return known
+
+    def is_called_otherwise(self, scope: Scope) -> bool:
+        """Whether the calls of a function, by its name in any file, are others than they were, or read what begins otherwise.
+
+        They are, of one that is called by its name nowhere, since nothing is known of those.
+        """
+        return not self._called(self._after, scope) or self._reaches_an_edit(self._calls(scope))
+
+    def _called(self, version: Mapping[str, _Reader], scope: Scope) -> list[tuple[Scope, _Statement]]:
+        """The calls of a function in all the files of a version, by its name or as an attribute of its module."""
+        names = [(scope.name, None), *((module, scope.name) for module, file in self._modules.items() if file == scope.file)]
+        return [call for read in version.values() for name in names for call in read.calls.get(name, ())]
+
+    def _reaches_an_edit(self, waiting: list[tuple[Scope, str] | None]) -> bool:
+        """Whether any of some names begins otherwise, or any that the statements that begin it read, and so on."""
+        seen = set(waiting)
+        # The list grows as it is walked.
+        for each in waiting:
+            if each is None or self._anew.get(each):
+                return True
+            for further in self._begun_by(*each):
+                if further not in seen:
+                    seen.add(further)
+                    waiting.append(further)
+        return False
+
+    def _begun_by(self, scope: Scope, name: str) -> list[tuple[Scope, str] | None]:
+        """The names that the statements beginning a name read, with ``None`` among them where those were edited."""
+        if scope.other is None:
+            return [None]
+        if name in scope.parameters:
+            return self._calls(scope)
+        now, then = scope.begun.get(name, []), scope.other.begun.get(name, [])
+        if [each.text for each in now] != [each.text for each in then]:
+            return [None]
+        module, there = scope.imported.get(name, (None, name))
+        found = self._beside(module, there)
+        for each in now:
+            found += self._bindings(scope, each.reads)
+        return found
+
+    def _calls(self, scope: Scope) -> list[tuple[Scope, str] | None]:
+        """The names that the calls of a function read, with ``None`` among them where those were edited."""
+        calls = self._called(self._after, scope)
+        then = [] if scope.other is None else self._called(self._before, scope.other)
+        if [each.text for _, each in calls] != [each.text for _, each in then]:
+            return [None]
+        # What the function itself reads is no part of what it is called with.
+        return [bound for where, each in calls for bound in self._bindings(
+            where, [read for read in each.reads if scope.name not in read])]
+
+    def _bindings(self, scope: Scope, reads: Iterable[_Read]) -> list[tuple[Scope, str] | None]:
+        found: list[tuple[Scope, str] | None] = []
+        for read, attribute in reads:
+            bound = scope.binding(read)
+            if bound is not None:
+                found += [(bound, read)] if attribute is None else self._beside(read, attribute)
+        return found
+
+    def _beside(self, module: str | None, name: str) -> list[tuple[Scope, str] | None]:
+        """A name of a file beside the sketch, where the module is one."""
+        read = self._after.get(self._modules.get(module, "")) if module is not None else None
+        return [] if read is None else [(read.top, name)]
+
+
+def _pair(before: Scope, after: Scope) -> None:
+    """Pairs two scopes that are one, and those in them: of one name those that read alike first, and the rest in order."""
+    before.other, after.other = after, before
+    named: dict[str, tuple[list[Scope], list[Scope]]] = defaultdict(lambda: ([], []))
+    for which, scope in enumerate((before, after)):
+        for inner in scope.inner:
+            named[inner.name][which].append(inner)
+    for old, new in named.values():
+        matcher = SequenceMatcher(None, [ast.dump(scope.node) for scope in old], [ast.dump(scope.node) for scope in new], False)
+        for _, start, end, first, last in matcher.get_opcodes():
+            for one, other in zip(old[start:end], new[first:last]):
+                _pair(one, other)

@@ -212,6 +212,11 @@ class Drawing:
             parts &= ~_CONTENT
         self._marks[placed] = self._marks.get(placed, 0) | parts
 
+    def renew(self) -> None:
+        """Has all that is drawn for every element drawn anew, since the functions that draw may be others."""
+        for placed in self._placed.values():
+            self.mark(placed, _EVERY)
+
     def rest(self, placed) -> None:
         """An element is on its way out: what a followed function drew for it stands, and the function is not run."""
         if placed in self._runs:

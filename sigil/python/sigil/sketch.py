@@ -37,8 +37,10 @@ from __future__ import annotations
 
 import inspect
 import os
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
+from types import CodeType, ModuleType
 from typing import TYPE_CHECKING, Any, TypeVar, overload
 
 if TYPE_CHECKING:
@@ -109,6 +111,21 @@ def _settings(given: dict) -> Settings:
     return Settings(**given)
 
 
+@dataclass(frozen=True)
+class _Read:
+    """What a sketch was read from: the text of its file and of those it imported from beside itself, by their paths."""
+
+    texts: dict[str, str]
+    #: What its own file was compiled to.
+    code: CodeType
+    #: The modules those beside it are, by the names they are imported under.
+    modules: dict[str, ModuleType]
+
+    def bring_back(self) -> None:
+        """Has the modules answer an import again, where a later reading of the file put others in their place."""
+        sys.modules.update(self.modules)
+
+
 @dataclass
 class Sketch:
     """A sketch as declared: its settings, and its function or its class."""
@@ -120,6 +137,8 @@ class Sketch:
     path: str | None = None
     #: The module namespace the sketch lives in, when it has one.
     namespace: dict | None = field(default=None, repr=False)
+    # What it was read from, for a save to be told from what ran before.
+    _read: _Read | None = field(default=None, repr=False)
 
     @property
     def name(self) -> str:

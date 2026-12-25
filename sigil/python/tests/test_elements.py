@@ -789,7 +789,7 @@ def test_an_image_element_takes_its_source_size_and_shows_a_maker():
     shown = tree.picture().transcript()
     assert shown.count("#336699") == 2
 
-    with pytest.raises(TypeError, match="shows an Image, a maker or a composition"):
+    with pytest.raises(TypeError, match="shows a picture file, an Image, a maker or a composition"):
         image(object(), width=10, height=10)
 
 

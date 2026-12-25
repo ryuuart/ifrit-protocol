@@ -1,0 +1,568 @@
+"""What a save of a sketch that is a function changes, and what goes on as it was."""
+
+import os
+import textwrap
+
+import pytest
+
+from sigil.live import Live
+
+
+class Saved:
+    """A sketch file that is played live, with what the sketch noted in ``LOG`` as it ran."""
+
+    def __init__(self, folder, source, **beside):
+        self.path = folder / "page.py"
+        self.source = HEAD + textwrap.dedent(source)
+        self.reports, self._later = [], 0
+        for name, text in beside.items():
+            (folder / f"{name}.py").write_text(textwrap.dedent(text))
+        self.path.write_text(self.source)
+        self.live = Live(self.path, target="cpu", report=self.reports.append)
+        self.live.step(0.0)
+
+    def save(self, *edits, file=None):
+        """Replaces texts of the file, each a pair, and has it read again."""
+        path = self.path if file is None else self.path.parent / file
+        source = self.source if file is None else path.read_text()
+        for old, new in edits:
+            assert source.count(old) == 1, f"{old!r} is there {source.count(old)} times"
+            source = source.replace(old, new)
+        if file is None:
+            self.source = source
+        path.write_text(source)
+        self._later += 2
+        stamp = path.stat().st_mtime + self._later
+        os.utime(path, (stamp, stamp))
+        assert self.live.poll()
+
+    def step(self, times=1):
+        for _ in range(times):
+            self.live.step(0.1)
+        return self
+
+    @property
+    def log(self):
+        """What was noted since it was last asked."""
+        noted, NOTED[:] = [*NOTED], []
+        return noted
+
+
+NOTED = []
+
+HEAD = """from dataclasses import dataclass, field
+from enum import Enum
+import random
+from test_saving import NOTED
+from sigil import Frame, on_cleanup, sketch, use_frame, use_time
+from sigil.elements import box, canvas, rule, text
+from sigil.signals import computed, each, signal, when
+note = NOTED.append
+"""
+
+
+@pytest.fixture(autouse=True)
+def nothing_noted():
+    NOTED.clear()
+
+
+COUNTS = """
+    STEP = 1
+    INK = "#ff0000"
+
+    class Tally:
+        made = 0
+        def __init__(self, first):
+            self.total = first
+        def add(self, by):
+            self.total += by
+
+    def doubled(value):
+        return 2 * value
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        note("body")
+        count, plain, tally = signal(0), [], Tally(100)
+        times = 0
+        dot = box(width=5, height=5)
+        twice = computed(lambda: doubled(count()))
+
+        @use_frame
+        def turn(frame):
+            nonlocal times
+            count.set(count.peek() + STEP)
+            times += 1
+            plain.append(times)
+            tally.add(1)
+            dot.translate_x = times
+            note((count.peek(), times, len(plain), tally.total, twice.peek()))
+
+        @on_cleanup
+        def ended():
+            note("ended")
+
+        def draw(pen):
+            count()
+            pen.no_stroke(); pen.fill(INK); pen.rect(0, 0, 20, 20)
+
+        return box(canvas(draw, height=10), dot)
+"""
+
+
+@pytest.mark.parametrize("edit, noted, ink", [
+    (("+ STEP)", "+ 10 * STEP)"), (13, 4, 4, 104, 26), "red"),
+    (("STEP = 1", "STEP = 5"), (8, 4, 4, 104, 16), "red"),
+    (("self.total += by", "self.total += 10 * by"), (4, 4, 4, 113, 8), "red"),
+    (("return 2 * value", "return 3 * value"), (4, 4, 4, 104, 12), "red"),
+    (("doubled(count())", "doubled(count()) + 1"), (4, 4, 4, 104, 9), "red"),
+    (("pen.fill(INK)", 'pen.fill("#00ff00")'), (4, 4, 4, 104, 8), "lime"),
+    (('INK = "#ff0000"', 'INK = "#00ff00"'), (4, 4, 4, 104, 8), "lime"),
+    (("def add(self", "def left(self): return 0\n    def add(self"), (4, 4, 4, 104, 8), "red"),
+    (("    STEP = 1".strip(), "# a line\n\nSTEP = 1"), (4, 4, 4, 104, 8), "red"),
+], ids=["frame", "constant", "method", "function", "computed", "drawing", "drawn constant", "new method", "comment"])
+def test_an_edit_of_code_that_runs_later_is_taken_in_place_and_all_goes_on_as_it_was(tmp_path, edit, noted, ink):
+    page = Saved(tmp_path, COUNTS).step(2)
+    assert page.log == ["body", (1, 1, 1, 101, 2), (2, 2, 2, 102, 4), (3, 3, 3, 103, 6)]
+    session, shown = page.live.session, page.live.session.context.tree.root
+    page.save(edit)
+    page.step()
+    # The body was not run again, nothing ended, and what it made is what is shown.
+    assert page.log == [noted] and page.live.session is session and session.context.tree.root is shown
+    assert page.live.image.pixel(10, 5) == ((255, 0, 0, 255) if ink == "red" else (0, 255, 0, 255))
+    assert page.live.generation == 2 and page.reports == []
+    # Only what is written now is what a restart begins with.
+    page.live.restart()
+    page.step()
+    assert page.log[:2] == ["ended", "body"]
+
+
+def test_an_edited_cleanup_is_what_runs_at_the_end(tmp_path):
+    page = Saved(tmp_path, COUNTS)
+    page.save(('note("ended")', 'note("closed")'))
+    page.step()
+    page.live.session.finish()
+    assert page.log[-1] == "closed"
+
+
+def test_code_taken_in_place_that_fails_is_put_back_and_the_state_goes_on(tmp_path):
+    page = Saved(tmp_path, COUNTS).step(2)
+    page.save(("times += 1", "times += 1 / 0"), ("STEP = 1", "STEP = 7"))
+    page.step(2)
+    assert "ZeroDivisionError" in page.live.error and len(page.reports) == 1
+    assert page.live.namespace["STEP"] == 1 and "ended" not in page.log
+    page.save(("times += 1 / 0", "times += 1"), ("STEP = 7", "STEP = 1"))
+    page.step()
+    assert page.live.error is None and page.log[-1][1:3] == (5, 5)
+
+
+def test_an_edit_of_the_body_runs_it_again_and_every_untouched_variable_takes_up_its_value(tmp_path):
+    page = Saved(tmp_path, COUNTS).step(2)
+    page.log
+    page.save(("width=5, height=5", 'width=8, height=8, background="#0000ff"'))
+    assert page.log == ["body"]
+    page.step()
+    # The version before ends once, after the new one drew.
+    assert page.log == [(4, 4, 4, 104, 8), "ended"]
+    assert page.live.image.pixel(10, 15) == (0, 0, 255, 255)
+    page.step()
+    assert page.log == [(5, 5, 5, 105, 10)] and page.reports == []
+
+
+@pytest.mark.parametrize("edit, noted", [
+    (("signal(0), []", "signal(50), []"), (51, 4, 1, 101, 102)),
+    (("times = 0", "times = 20"), (4, 21, 4, 104, 8)),
+    (("times = 0", "times = 0\n    plain.append(7)"), (4, 4, 2, 104, 8)),
+    (("self.total = first", "self.total = first + 500"), (1, 4, 1, 601, 2)),
+], ids=["signal", "number", "what fills it", "how one is made"])
+def test_a_variable_whose_beginning_was_edited_begins_from_what_is_written_now(tmp_path, edit, noted):
+    page = Saved(tmp_path, COUNTS).step(2)
+    page.log
+    page.save(edit)
+    page.step()
+    assert page.log == ["body", noted, "ended"]
+
+
+def test_a_variable_begins_anew_where_what_its_beginning_reads_was_edited(tmp_path):
+    page = Saved(tmp_path, """
+        START = [1, 2]
+        def first(): return 10 * len(START)
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            items, other = signal(START), 5
+            tens = first()
+            @use_frame
+            def turn(frame):
+                nonlocal other, tens
+                other += 1; tens += 1
+                items.set([*items.peek(), 0])
+                note((len(items.peek()), other, tens))
+            return box()
+    """).step()
+    assert page.log == [(3, 6, 21), (4, 7, 22)]
+    page.save(("START = [1, 2]", "START = [1, 2, 3]"))
+    page.step()
+    # One statement begins the first two, so both are begun anew.
+    assert page.log == [(4, 6, 31)]
+
+
+TRACKS = """
+    START = ["Drums", "Bass"]
+    STYLE = [rule(".track", height=10, color="transparent", background="#ff0000")]
+
+    @sketch(size=(40, 60), fps=10, name="tracks")
+    def tracks():
+        names = signal(START)
+        made = 0
+
+        @use_frame
+        def record(frame):
+            nonlocal made
+            if made < 2 and frame.time > 0:
+                made += 1
+                names.set([*names.peek(), f"Track {made}"])
+
+        def track(name):
+            note(f"made {name}")
+            level, seen = signal(0), 0
+            muted = signal(False)
+
+            @use_frame
+            def follow(frame):
+                nonlocal seen
+                seen += 1
+                level.set(level.peek() + 1)
+                note((name, level.peek(), seen))
+
+            on_cleanup(lambda: note(f"ended {name}"))
+            return text(name, computed(lambda: f"{level()}"), classes="track")
+
+        return box(each(names, track), stylesheet=STYLE)
+"""
+
+
+def test_rows_that_were_added_are_there_after_a_save_and_one_more_has_no_name_twice(tmp_path):
+    page = Saved(tmp_path, TRACKS).step(3)
+    page.log
+    page.save(('background="#ff0000"', 'background="#00ff00"'))
+    names = ["Drums", "Bass", "Track 1", "Track 2"]
+    assert page.log == [f"made {name}" for name in names]
+    page.step()
+    # Each row goes on with what it had.
+    assert page.log == [("Drums", 5, 5), ("Bass", 5, 5), ("Track 1", 4, 4), ("Track 2", 3, 3),
+                        "ended Track 2", "ended Track 1", "ended Bass", "ended Drums"]
+    assert [page.live.image.pixel(39, 10 * row + 1) for row in range(5)] == [(0, 255, 0, 255)] * 4 + [(0, 0, 0, 0)]
+    page.save(("made < 2", "made < 3"))
+    page.step(2)
+    assert [each for each in page.log if isinstance(each, str)] == ["made Track 3"] and page.reports == []
+
+
+def test_what_begins_anew_in_one_component_leaves_the_others_as_they_were(tmp_path):
+    page = Saved(tmp_path, TRACKS).step(3)
+    page.log
+    page.save(("level, seen = signal(0), 0", "level = signal(100)\n        seen = 0"))
+    page.step()
+    assert [each for each in page.log if isinstance(each, tuple)] == [
+        ("Drums", 101, 1), ("Bass", 101, 1), ("Track 1", 101, 1), ("Track 2", 101, 1)]
+    page.save(('names = signal(START)', 'names = signal([*START, "Keys"])'))
+    page.step()
+    noted = [each for each in page.log if isinstance(each, tuple)]
+    # The names begin anew, and the rows that both have go on; the count of those that were made does too.
+    assert noted == [("Drums", 102, 2), ("Bass", 102, 2), ("Keys", 101, 1)]
+
+
+def test_a_value_that_holds_a_thing_or_something_open_is_not_handed_on(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            log = open(__file__)
+            on_cleanup(log.close)
+            chosen, dots, count = signal(None), [], signal(0)
+            a, b = box(width=5, height=5), box(width=5, height=5)
+            @use_frame
+            def turn(frame):
+                count.set(count.peek() + 1)
+                chosen.set(b)
+                dots.append(a)
+                note((count.peek(), len(dots), chosen.peek() is b, dots[0] is a, log.closed))
+            return box(a, b)
+    """).step(2)
+    page.log
+    page.save(("box(a, b)", "box(b, a)"))
+    page.step(2)
+    assert page.log == [(4, 1, True, True, False), (5, 2, True, True, False)]
+
+
+def test_objects_of_the_sketchs_own_that_hold_signals_take_over_what_theirs_held(tmp_path):
+    page = Saved(tmp_path, """
+        class Phase(Enum):
+            NIGHT, DAY = 0, 1
+
+        @dataclass
+        class Fader:
+            level: object = field(default_factory=lambda: signal(0))
+            moves: int = 0
+            phase: Phase = Phase.NIGHT
+
+        @sketch(size=(40, 20), fps=10)
+        def page():
+            faders = {"a": Fader(), "b": Fader()}
+            levels = [signal(0), signal(0)]
+            seed = random.Random(3)
+            def shown(level):
+                return canvas(lambda pen: (pen.no_stroke(), pen.fill("#ff0000"), pen.rect(0, 0, level(), 5)), height=5)
+            @use_frame
+            def turn(frame):
+                for fader in [*faders.values()]:
+                    fader.moves += 1
+                    fader.phase = Phase.DAY
+                    fader.level.set(fader.level.peek() + 4)
+                levels[1].set(levels[1].peek() + 5)
+                if len(faders) == 2:
+                    faders["c"] = Fader()
+                note(([each.level.peek() for each in faders.values()], faders["a"].moves, faders["a"].phase is Phase.DAY,
+                      levels[1].peek(), seed.random()))
+            return box(shown(faders["a"].level), shown(levels[1]))
+    """).step(2)
+    expected = [([4, 4, 0], 1, True, 5), ([8, 8, 4], 2, True, 10), ([12, 12, 8], 3, True, 15), ([16, 16, 12], 4, True, 20)]
+    before = page.log
+    page.save(("return box(shown", "return box(gap=0, *[]) if False else box(shown"))
+    page.step()
+    noted = before + page.log
+    assert [each[:-1] for each in noted] == expected and len({each[-1] for each in noted}) == 4
+    # What is shown follows what the frame function writes.
+    assert [page.live.image.pixel(x, 2)[0] for x in (14, 18)] == [255, 0]
+    assert [page.live.image.pixel(x, 7)[0] for x in (18, 22)] == [255, 0]
+
+
+def test_what_simulates_and_what_counts_is_taken_as_it_is(tmp_path):
+    pytest.importorskip("numpy")
+    page = Saved(tmp_path, """
+        from collections import deque
+        from functools import partial
+        from types import SimpleNamespace
+        import numpy
+        from sigil import Graphics
+        from sigil.elements import image
+        from sigil.physics import Points, gravity
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            points, last = Points([(5, 0)], time_step=0.05), deque(maxlen=2)
+            cells, dice, state = numpy.zeros(3), numpy.random.default_rng(4), SimpleNamespace(turns=0)
+            layer = Graphics(5, 5)
+
+            def add(total, frame):
+                state.turns += 1
+                total[0] += 1
+
+            use_frame(partial(add, cells))
+
+            @use_frame(time_step=0.05)
+            def step(frame):
+                points.step(frame.delta, gravity(10))
+
+            @use_frame
+            def turn(frame):
+                last.append(state.turns)
+                layer.clear("#ff0000")
+                note((round(points.time, 2), list(last), float(cells[0]), dice.random()))
+
+            return box(image(layer))
+    """).step(2)
+    before = page.log
+    page.save(("box(image", "box(gap=1, *[image"), ("(layer))", "(layer)])"))
+    page.step(2)
+    noted = before + page.log
+    assert page.reports == []
+    assert [each[:3] for each in noted] == [(0.0, [1], 1.0), (0.1, [1, 2], 2.0), (0.2, [2, 3], 3.0), (0.3, [3, 4], 4.0),
+                                            (0.4, [4, 5], 5.0)]
+    assert len({each[-1] for each in noted}) == 5 and page.live.image.pixel(2, 2) == (255, 0, 0, 255)
+
+
+def test_the_component_of_a_condition_and_its_fallback_go_on_as_rows_do(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            on = signal(False)
+            def part(name):
+                turns = 0
+                @use_frame
+                def turn(frame):
+                    nonlocal turns
+                    turns += 1
+                    note((name, turns))
+                return box()
+            @use_frame
+            def switch(frame):
+                on.set(frame.time > 0.15)
+            return box(when(on, lambda: part("on"), fallback=lambda: part("off")))
+    """).step(1)
+    page.save(("return box(when", "return box(gap=2, *[when"), ('part("off")))', 'part("off"))])'))
+    page.step(2)
+    assert page.log == [("off", 1), ("off", 2), ("on", 1), ("on", 2)]
+
+
+def test_a_method_given_to_be_called_goes_on_with_the_object_it_is_of(tmp_path):
+    page = Saved(tmp_path, """
+        class Ball:
+            def __init__(self, x):
+                self.x = x
+            def move(self, frame):
+                self.x += 1
+                note(self.x)
+            def draw(self, pen):
+                pen.no_stroke(); pen.fill("#ff0000"); pen.rect(self.x, 0, 1, 5)
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            ball = Ball(3)
+            use_frame(ball.move)
+            return box(canvas(ball.draw, height=5))
+    """).step()
+    page.save(("height=5))", "height=6))"))
+    page.step()
+    assert page.log == [4, 5, 6] and page.live.image.pixel(6, 2) == (255, 0, 0, 255)
+    page.save(("self.x += 1", "self.x += 2"))
+    page.step()
+    assert page.log == [8]
+    page.save(("Ball(3)", "Ball(9)"))
+    page.step()
+    assert page.log == [11]
+
+
+def test_a_version_that_cannot_go_on_from_the_values_it_is_given_begins_anew(tmp_path):
+    source = """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            where, kind = signal(0), "a"
+            on_cleanup(lambda: note("ended"))
+            @use_frame
+            def turn(frame):
+                where.set(where.peek() + 1)
+                note(where.peek())
+            return box(each(computed(lambda: [where() // 3]), lambda index: text(["one", "two"][index])), when(where, box))
+    """
+    page = Saved(tmp_path, source).step(3)
+    assert page.log == [1, 2, 3, 4]
+    # A row of the second name is there, which the new version has none for.
+    page.save(('["one", "two"]', '["one"]'))
+    page.step()
+    assert page.log == ["ended", 1, "ended"] and page.live.error is None
+    assert len(page.reports) == 1 and "page began anew" in page.reports[0] and "IndexError" in page.reports[0]
+    page.step()
+    assert page.log == [2]
+
+
+def test_a_version_that_fails_in_its_first_frame_begins_anew_and_only_then_has_failed(tmp_path):
+    page = Saved(tmp_path, """
+        HISTORY = []
+        class Kept:
+            size = 1
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            count, other = signal(0), 1
+            @use_frame
+            def turn(frame):
+                HISTORY.append(count.peek())
+                count.set(count.peek() + other)
+                note(count.peek())
+            return box()
+    """).step(3)
+    running = page.live.session
+    page.log
+    page.save(("other = signal(0), 1", "other = signal(0), 1; most = 3"), ("note(count.peek())", "note([5, 6, 7][count.peek()])"))
+    page.step()
+    assert page.log == [6] and page.live.error is None and "IndexError" in page.reports[0]
+    # What stood at the top of the file begun anew as well.
+    assert page.live.namespace["HISTORY"] == [0]
+    # One that fails with nothing given to it too is a failure, and what ran goes on.
+    running = page.live.session
+    page.save(("most = 3", "most = 4"), ("size = 1", "size = 2"), ("note([5, 6, 7][count.peek()])", "note([][0])"))
+    page.step(2)
+    assert "IndexError" in page.live.error and page.live.session is running
+    assert page.log == [7] and page.live.namespace["Kept"].size == 1
+
+
+def test_a_restart_begins_everything_from_the_file(tmp_path):
+    page = Saved(tmp_path, """
+        SEEN = []
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            count = signal(0)
+            @use_frame
+            def turn(frame):
+                SEEN.append(1)
+                count.set(count.peek() + 1)
+                note((count.peek(), len(SEEN), frame.time))
+            return box()
+    """).step(2)
+    page.live.restart()
+    page.live.step(0.0)
+    assert page.log[-2:] == [(3, 3, pytest.approx(0.2)), (1, 1, 0.0)]
+
+
+def test_a_step_of_its_own_goes_on_being_counted_from_where_it_was(tmp_path):
+    source = """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            @use_frame(time_step=0.25)
+            def step(frame):
+                note(round(frame.time, 3))
+            return box(width=3)
+    """
+    page = Saved(tmp_path, source).step(4)
+    page.save(("width=3", "width=4"))
+    page.step(4)
+    assert page.log == [0.25, 0.5, 0.75]
+
+
+def test_a_file_beside_the_sketch_that_is_saved_has_the_body_run_again_and_go_on(tmp_path):
+    parts = """
+        from test_saving import NOTED
+        from sigil import use_frame
+        from sigil.elements import text
+        from sigil.signals import signal
+        MOST = 5
+        class Dial:
+            def __init__(self): self.turned = 0
+            def turn(self): self.turned += 1
+        def knob(dial):
+            level = signal(0)
+            @use_frame
+            def turn(frame):
+                dial.turn()
+                level.set(level.peek() + 1)
+                NOTED.append((level.peek(), dial.turned, MOST))
+            return text(level)
+    """
+    page = Saved(tmp_path, """
+        from parts import Dial, knob
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            dial = Dial()
+            return box(knob(dial))
+    """, parts=parts).step()
+    assert page.log == [(1, 1, 5), (2, 2, 5)]
+    page.save(("return box(knob", "return box(gap=3, *[knob"), ("(dial))", "(dial)])"))
+    page.step()
+    assert page.log == [(3, 3, 5)]
+    page.save(("self.turned += 1", "self.turned += 10"), ("MOST = 5", "MOST = 6"), file="parts.py")
+    page.step()
+    assert page.log == [(4, 13, 6)] and page.reports == []
+
+
+def test_another_sketch_function_in_the_file_begins_from_the_start(tmp_path):
+    page = Saved(tmp_path, COUNTS).step(2)
+    page.log
+    page.save(("def page()", "def other()"))
+    page.step()
+    assert page.log == ["body", (1, 1, 1, 101, 2), "ended"]
+
+
+def test_only_the_settings_of_the_sketch_may_be_edited(tmp_path):
+    page = Saved(tmp_path, COUNTS).step(2)
+    page.log
+    page.save(("size=(20, 20)", "size=(30, 20)"))
+    page.step()
+    assert page.log == [(4, 4, 4, 104, 8)] and page.live.image.width == 30

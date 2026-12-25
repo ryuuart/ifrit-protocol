@@ -122,8 +122,8 @@ canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
 | What | Runs |
 | --- | --- |
 | the top of the file | once, when it is opened, and once at each save |
-| the body | once, before the first frame, and once at each save |
-| the component given to `each` | once for each item, when that first appears in the list; not where the list is put in another order |
+| the body | once, before the first frame, and once more at a save that edited what it ran |
+| the component given to `each` | once for each item, when that first appears in the list, and once more when the body it is in runs again; not where the list is put in another order |
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
@@ -314,8 +314,8 @@ signal in order to write it, `names.set([*names(), "Hat"])`, is not warned of.
 
 **What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
 of no arguments called once when its component ends. The body of the sketch ends
-when that is closed or started again, when a saved version of it has taken its
-place, and also when it raises after that line. A row ends when it is
+when that is closed or started again, when a save has had it run again and that
+new run has drawn, and also when it raises after that line. A row ends when it is
 gone, and before the body it is in does. The last one given is called first, and
 one that raises stops none of the others.
 
@@ -5140,13 +5140,46 @@ an interrupt or an exit stops the loop. Frames are due a period of `fps`
 apart, so a frame that ends late shortens the wait for the next rather
 than putting every later one back.
 
-A sketch that is a function is saved otherwise: its body runs again, with the
-clock going on from where it is, so what it had written into its signals
-begins anew. The version before goes on until the new one has drawn a frame,
-and its cleanups run then, after the new body has. A new version that fails
-to be read, in its body or in its first frame ends, its cleanups run, and the
-one before it never stopped. A restart ends the running one first, and its
-clock begins at zero.
+**In a sketch that is a function a save changes what was edited, and nothing
+else; a restart begins everything over.** What becomes of a save goes by what was
+edited:
+
+- *Code that runs later*, a function under `@use_frame` or `on_cleanup`, a
+  drawing, the function of a computed, or something at the top of the file that
+  only those use, is put in the place of the code that runs. The body is not run
+  again: every variable, signal and thing goes on as it is, what is drawn is
+  drawn anew, and a computed is worked out again.
+- *What the body ran*, a line of its own or of a component, a function it
+  called, or a name at the top of the file that it read, such as the stylesheet
+  it gave, has the body run again, with the clock going on, so that the edit
+  shows. Things are made anew then, and what was assigned to them is not, so they
+  start as the body has them and come in as they did at first. A signal
+  takes up the value it had, and so does a plain variable that a later function
+  holds, and a name at the top of the file. The rows of a list are run for the
+  list as it had become, and each goes on with what it had. The steps of a
+  `time_step` are counted on.
+
+`python -m sigil watch sketches/tracks_function.py` is a list to try both on.
+
+**A variable begins anew where the statement that begins it was edited.** With
+`count = signal(0)` saved as `count = signal(10)` it is 10, and everything else is
+as it was. Statements in the body that fill or change it, `dots.append(...)`, count
+too, with the loop they stand in, and so does whatever those read: with
+`names = signal(START)` an edited `START` begins the names anew. So does an edited
+`__init__` or field what the class made. A variable that holds a thing the
+body made, a maker such as a `Graphics`, or what is open until it is closed, such
+as a file, always has what the new run gave it.
+
+The version before goes on until the new one has drawn a frame, and its cleanups
+run then, once, after the new body has. A new version that raises, in a row or in
+its first frame, with values it was given begins anew without them, which is
+reported. Only one that fails then too, or is not read, or fails in its body,
+is given up: its cleanups run, and the one before it never stopped. Code that was put in
+place and fails in its first frame is put back. A function under another name is
+another sketch and begins from its start, and so does one declared at a prompt.
+
+A restart ends the running one, runs the file again from its top as it was last
+taken, and starts the clock at zero.
 
 Such a sketch has its functions under `@use_frame` called in every frame, and a
 frame in which nothing it shows is another is not drawn: `Live.step` answers
@@ -5461,6 +5494,19 @@ with what is published on the machine now.
   enumeration in the file that names the same members with the same values
   stays the one it was, its methods too; of one that names others, a member
   held from before the save is none.
+- In a sketch that is a function the classes of a module beside it are changed
+  in place too, but any edit of such a module has the body run again, though
+  only code that runs later was edited. A class written inside a function or
+  inside another class is another at each run of the body, so a variable that
+  holds one of its objects begins anew.
+- What a body ran is told from its text. A function that it handed to
+  `computed`, `canvas` or `use_frame` and also called itself is taken for one
+  that runs later, and one it asked for by a text, `getattr(self, name)`, is not
+  seen. What the body made of either then stands until a restart.
+- Where the body runs again, an object that is none of the sketch's own classes
+  and whose method was itself given to be called later, `canvas(chart.draw)`, or
+  that was bound with `partial`, begins anew; one that a function reads by the
+  name of its variable goes on.
 - The live preview sends each frame to a browser or a window through
   the CPU: it shows a sketch as it is edited, not at the pace of a
   window that shares the sketch's device.

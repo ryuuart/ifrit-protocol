@@ -4,9 +4,11 @@
 or anything it imported from beside itself changes. Reading it again does
 not start it again: the running instance keeps its data and its clock and
 takes the new code, and ``setup`` does not run; only :meth:`Live.restart`
-finishes the instance and starts a new one. A sketch that is a function has
-no instance to give new code to: the body of its new version runs, on the
-same clock, and once that has drawn the version before it ends. A version that fails to load
+finishes the instance and starts a new one. A sketch that is a function goes
+on in the same way where only code that runs later was edited. Where
+something its body ran was, the body runs again, on the same clock and with
+the values that the variables had, and once that has drawn the version before
+it ends. A version that fails to load
 or to draw never replaces one that worked: the last good code runs on,
 the last good frame stays up, and the failure is reported once.
 
@@ -21,9 +23,12 @@ import os
 import sys
 import time
 import traceback
+from collections.abc import Callable
 
 from . import _bound, guest, loader, reload
+from ._handing import Handing
 from ._native import Image
+from ._saving import Save, goes_on
 from .session import Drawn, Session
 from .sketch import Sketch, _from_namespace
 
@@ -77,10 +82,14 @@ class Live:
         self._stamps: dict[str, float] = {}
         # Whether a frame is due though the clock did not move, and whether that is to have a picture whatever it shows.
         self._dirty = self._owed = True
-        # What puts the code that last drew back, while a new version has not drawn yet.
+        # What puts the code that last drew back, while a new version has not drawn yet; and what puts back each piece
+        # of code that versions since then gave to what goes on running.
         self._undo = None
+        self._patches: list[Callable[[], None]] = []
         # The session that last drew, while another that takes its place has not.
         self._outgoing: Session | None = None
+        # The version that took up the values of the one before and has not drawn yet, to begin anew where it cannot.
+        self._took: Sketch | None = None
         # Whether the error is of a version that was put back: it stands
         # while the code before it draws, until another version is taken.
         self._rejected = False
@@ -94,14 +103,15 @@ class Live:
 
     # -- versions ---------------------------------------------------------
 
-    def _start(self, sketch: Sketch) -> None:
+    def _start(self, sketch: Sketch, handing: Handing | None = None) -> None:
         """Runs a sketch from its ``setup``, on a clock that starts where the live clock is.
 
         One that takes the place of another ends that first. Where either is
         a function, the other goes on until the new one has drawn, and stays
-        where that fails.
+        where that fails. ``handing`` gives a function the values of another.
         """
         session = Session(sketch)
+        session._handing = handing
         session.context.clock.jump(self.playback.time)
         if self.session is not None:
             session.context.pointer = self.session.context.pointer
@@ -133,7 +143,8 @@ class Live:
 
     def _settle(self) -> None:
         """Holds on to the version that runs: nothing of the one before it is needed any more."""
-        self._undo = None
+        self._undo = self._took = None
+        self._patches.clear()
         if self._outgoing is not None:
             outgoing, self._outgoing = self._outgoing, None
             self._end(outgoing)
@@ -156,6 +167,9 @@ class Live:
     def _reload(self, sketch: Sketch) -> None:
         """Gives the running instance a new version's code, keeping its data and its clock."""
         session = self.session
+        if goes_on(session.sketch, sketch):
+            self._save(sketch)
+            return
         if sketch._is_function or session.sketch._is_function:
             self._start(sketch)
             return
@@ -175,6 +189,55 @@ class Live:
 
         self._undo = revert
         self._taken()
+
+    def _save(self, sketch: Sketch) -> None:
+        """Puts what was edited of a running function in its place, or has its body run again with the values it had."""
+        save = Save(self.session, sketch)
+        undo = save.in_place()
+        if undo is not None:
+            self._patches.append(undo)
+            self._taken()
+            return
+        undo = save.patch()
+        handing = save.handing()
+        try:
+            self._start(sketch, handing)
+        except _STOPPING:
+            raise
+        except BaseException:
+            undo()
+            if not handing.handed:
+                raise
+            self._begin_anew(sketch)
+        else:
+            self._patches.append(undo)
+            self._took = sketch if handing.handed else None
+
+    def _begin_anew(self, sketch: Sketch) -> None:
+        """Starts a version that failed with the values it was given once more, without them."""
+        problem = sys.exception()
+        # Read once more, since the values were given to the names at the top of its file too.
+        sketch = loader.load(sketch.path, sketch._read.texts[sketch.path])
+        undo = Save(self.session, sketch).patch()
+        try:
+            self._start(sketch)
+        except BaseException:
+            undo()
+            raise
+        self._patches.append(undo)
+        self._report(f"{sketch.name} began anew, since its new version could not go on from the values it had: "
+                     + f"{type(problem).__name__}: {problem}")
+
+    def _put_back(self) -> bool:
+        """Puts back the version that last drew, where another took its place and has not drawn; says whether one had."""
+        if self._undo is None and not self._patches:
+            return False
+        while self._patches:
+            self._patches.pop()()
+        if self._undo is not None:
+            self._undo()
+        self._undo = self._took = None
+        return True
 
     def _load(self) -> None:
         try:
@@ -261,10 +324,17 @@ class Live:
 
     def restart(self) -> None:
         """Finishes the running instance and starts a new one from ``setup``, at time zero."""
+        # Read before anything is let go, so that what runs runs on where the file cannot be.
+        sketch = self._read_again()
         self.playback.time = 0.0
         self._settle()
-        self.session.restart()
+        self.session.restart(sketch)
         self._taken()
+
+    def _read_again(self) -> Sketch | None:
+        """The running function as its file was read first, with nothing at the top of it changed since, or ``None``."""
+        sketch = self.session.sketch
+        return None if sketch._read is None else loader.load(sketch.path, sketch._read.texts[sketch.path])
 
     def touch(self) -> None:
         """Says something changed that the next frame should show, though the clock did not move."""
@@ -302,10 +372,20 @@ class Live:
         except _STOPPING:
             raise
         except BaseException:
+            took = self._took
+            if took is not None:
+                self._put_back()
+                try:
+                    self._begin_anew(took)
+                except _STOPPING:
+                    raise
+                except BaseException:
+                    self._fail("starting " + took.name)
+                    self._rejected = True
+                self._dirty = self._owed = True
+                return self.step(0.0)
             self._fail("drawing a frame")
-            if self._undo is not None:
-                self._undo()
-                self._undo = None
+            if self._put_back():
                 self._rejected = True
                 self._dirty = True
             self._owed = True

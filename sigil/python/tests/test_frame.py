@@ -261,7 +261,7 @@ def test_a_frame_function_is_called_no_more_once_the_sketch_has_ended():
 
     session = paged(page)
     session.frame(0.0)
-    owner = session.instance._owner
+    owner = session.instance.owner
     assert len(owner.frames) == 1
     session.finish()
     assert told == [1] and owner.frames == []

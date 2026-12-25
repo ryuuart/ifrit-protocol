@@ -562,6 +562,13 @@ class Computed(Readable[Answer]):
                     _tell(_mark(step))
             raise
 
+    def _run_again(self) -> None:
+        """Has the function run at the next read, whatever it read, since it is another than it was."""
+        self._sources[_OTHER] = _NO_VERSION
+        if self._state == _CURRENT:
+            self._state = _STALE
+            _tell(_mark(self))
+
     def _changes(self) -> Iterator[Computed[Any] | None]:
         """Yields what must be brought up to date to know whether the function must run.
 
@@ -642,6 +649,10 @@ class Computed(Readable[Answer]):
         else:
             stands = repr(self._value)
         return f"Computed({name}: {stands})"
+
+
+# Stands among what a computed read where its function is to run again. No version of it is ever read.
+_OTHER: Signal[None] = Signal(None)
 
 
 class Watcher(Generic[Answer]):
@@ -790,4 +801,6 @@ def signal(value: Value) -> Signal[Value]:
 
 def computed(function: Callable[[], Answer]) -> Computed[Answer]:
     """A computed of ``function``, which takes no arguments. Serves as a decorator."""
+    if owners._place is owners.BODY:
+        owners.give(function)
     return Computed(function)

@@ -1006,6 +1006,11 @@ class Tree:
                 raise
         placed.repaint()
 
+    def _renew(self) -> None:
+        """Has every element placed and drawn anew, since code of a sketch that does either may be another."""
+        self._drawing.renew()
+        self._stale = True
+
     def _remeasure(self, placed: Placed) -> None:
         """Marks an element whose content is to be measured anew before the tree next lays out, and runs nothing."""
         self._marked[placed] = None

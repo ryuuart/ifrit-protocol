@@ -1,0 +1,423 @@
+"""The values a sketch's new version takes over from the one that runs, where its body runs again.
+
+The body makes everything anew, and then each variable takes up the value it
+had, unless the statements that begin it were edited. A variable is one that
+a function which runs later holds, or a name at the top of a file: nothing
+else of a body is there any more once that has run.
+
+- What is a plain value, a number or a list of them or an object that holds
+  nothing of the run, is taken as it is: the variable holds the very same one.
+- A signal is not, since the things of the new run follow the new one: that
+  is written the value the old one had. A list, a dictionary, a tuple or an
+  object of the sketch's own classes that holds signals or functions is gone
+  through in the same way, item by item and attribute by attribute.
+- What belongs to the run before is left behind, with whatever holds it: a
+  thing, a maker, and what is open until it is closed. Such a variable
+  has what the new run gave it.
+
+Nothing of the version before is changed, but that the two then hold some of
+the same values.
+"""
+
+from __future__ import annotations
+
+import gc
+import types
+import weakref
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator
+from functools import partial
+from typing import Any
+
+from sigil.elements.clean import same
+from sigil.elements.element import Element
+from sigil.signals import Computed, Signal
+from sigil.signals.owner import Owner
+from sigil.signals.rows import Row
+from ._edits import Edits, Scope
+from .compositor import is_maker
+
+__all__ = ["Handing", "code_of"]
+
+# What a value holds: signals, functions of the sketch or what one works out, and what belongs to the run.
+_SIGNALS, _FUNCTIONS, _RUN = 1, 2, 4
+
+# What holds nothing that matters here, and is met most.
+_PLAIN = (int, float, complex, str, bytes, bool, type(None), type(Ellipsis), range, slice, types.ModuleType,
+          types.BuiltinFunctionType, weakref.ref)
+_GOING = (types.GeneratorType, types.CoroutineType, types.AsyncGeneratorType, types.FrameType)
+_NOTHING = object()
+
+
+class _Left(Exception):
+    """A value is left behind."""
+
+
+def code_of(function: Any) -> types.CodeType | None:
+    """The code of what an author gave to be called: a function, a method, either with arguments bound, or an object."""
+    while isinstance(function, partial):
+        function = function.func
+    function = getattr(function, "__func__", function)
+    if not isinstance(function, types.FunctionType):
+        function = getattr(type(function), "__call__", None)
+    return function.__code__ if isinstance(function, types.FunctionType) else None
+
+
+def _held(owner: Owner) -> list:
+    """The functions a body gave to be called later, which are what holds its variables, and the components of its lists."""
+    return [*owner.given, *(component for rows in owner.lists for component in rows.components)]
+
+
+class Handing:
+    """Hands the values of one version to the next, whose files differ by ``edits``.
+
+    ``before`` and ``after`` are the namespaces of the sketch's file and of
+    those beside it, by the path of each, and ``owner`` that of the old
+    body. The classes the two share are to be given their new code first.
+    :meth:`body` is called once the new body has run, and :meth:`row` with
+    each row as it is made.
+    """
+
+    def __init__(self, edits: Edits, before: dict[str, dict], after: dict[str, dict], owner: Owner) -> None:
+        self._edits, self._before, self._after, self._outermost = edits, before, after, owner
+        # The names of the modules the sketch's own classes are of.
+        self._modules = {namespace.get("__name__") for namespace in (*before.values(), *after.values())}
+        self._globals = {id(namespace) for namespace in before.values()}
+        self._classes = {value for namespace in after.values() for value in namespace.values() if isinstance(value, type)}
+        #: Whether any variable took up a value that is another than the new version began it with.
+        self.handed = False
+        # What stands for each object of the version before, by its identity, with that object, so that it stays known.
+        self._stands: dict[int, tuple[object, object]] = {}
+        # What is to be written once all that a variable holds is known to be handed on, and what was noted since then.
+        self._writes: list[Callable[[], object]] = []
+        self._noted: list[int] = []
+        # The cells of the new version that were dealt with.
+        self._dealt: set[int] = set()
+        self._owners: dict[Owner, Owner] = {}
+
+    # -- whose values ------------------------------------------------------------
+
+    def body(self, after: Owner, component: Any) -> None:
+        """Hands on what the later functions of a sketch's body hold, and what stands at the top of its files."""
+        self._note(self._outermost.time, after.time)
+        self._owner(self._outermost, after, component)
+        for file, namespace in self._after.items():
+            if file in self._before:
+                top = self._edits.tops(file)[1]
+                old = self._before[file]
+                self._hand([(partial(namespace.__setitem__, name), old[name], namespace[name],
+                             self._edits.begins_anew(top, name))
+                            for name in list(top.begun) if name in old and name in namespace
+                            and not isinstance(namespace[name], types.ModuleType)])
+
+    def row(self, row: Row) -> None:
+        """Hands on what the later functions of a row hold, where the version before had a row of its key."""
+        outer = self._owners.get(row.rows.owner)
+        if outer is None:
+            return
+        # Of the lists with that component in that body, the one that comes as this does.
+        component = row.rows.made.component
+        index = [rows for rows in row.rows.owner.lists if code_of(rows.made.component) == code_of(component)].index(row.rows)
+        alike = [rows for rows in outer.lists if self._are_one(rows.made.component, component)]
+        before = alike[index].row(row.key) if index < len(alike) else None
+        if before is not None and self._are_one(before.component, row.component):
+            self._owner(before.owner, row.owner, row.component)
+
+    def _owner(self, before: Owner, after: Owner, component: Any) -> None:
+        self._owners[after] = before
+        code = code_of(component)
+        body = None if code is None else self._edits.after(code)
+        variables: dict[int, tuple] = {}
+        anchors: list[tuple[object, object]] = []
+        # A variable of the body itself is known by its name, whichever functions hold it.
+        old = {name: cell for function in _held(before) for scope, name, cell in self._cells(function, self._edits.before)
+               if body is not None and scope is body.other}
+        for function in _held(after):
+            for scope, name, cell in self._cells(function, self._edits.after):
+                if scope is body and name in old:
+                    self._variable(variables, scope, name, old[name], cell)
+        pairs = list(self._pairs(_held(before), _held(after)))
+        for then, now in pairs:
+            self._functions(then, now, variables, anchors)
+        self._hand(list(variables.values()), anchors)
+        frames = {id(called.function): called for called in before.frames}
+        for then, now in pairs:
+            called = frames.get(id(then))
+            for each in after.frames if called is not None else ():
+                if each.function is now:
+                    each.go_on(called)
+
+    # -- functions and what they hold ----------------------------------------------
+
+    def _pairs(self, before: list, after: list) -> Iterator[tuple[Any, Any]]:
+        """The functions of two bodies that are one, in the order they were given."""
+        waiting: dict[types.CodeType, deque] = {}
+        for function in before:
+            code = code_of(function)
+            if code is not None:
+                waiting.setdefault(code, deque()).append(function)
+        for function in after:
+            code = code_of(function)
+            scope = None if code is None else self._edits.after(code)
+            if scope is not None and scope.other is not None and waiting.get(scope.other.code):
+                yield waiting[scope.other.code].popleft(), function
+
+    def _are_one(self, before: Any, after: Any) -> bool:
+        then, now = code_of(before), code_of(after)
+        scope = None if now is None else self._edits.after(now)
+        return scope is not None and scope.other is not None and then is not None and scope.other.code == then
+
+    def _cells(self, function: Any, written: Callable[[types.CodeType], Scope | None]) -> Iterator[tuple[Scope, str, Any]]:
+        """The variables a function holds, and the functions it holds do: where each is bound, its name and its cell."""
+        waiting, seen = [function], set()
+        while waiting:
+            function = waiting.pop()
+            while isinstance(function, partial):
+                function = function.func
+            function = getattr(function, "__func__", function)
+            if not isinstance(function, types.FunctionType) or id(function) in seen:
+                continue
+            seen.add(id(function))
+            scope = written(function.__code__)
+            if scope is None:
+                continue
+            for name, cell in zip(function.__code__.co_freevars, function.__closure__ or ()):
+                content = _content(cell)
+                bound = None if scope.outer is None else scope.outer.binding(name)
+                if bound is not None and content is not _NOTHING:
+                    yield bound, name, cell
+                waiting.append(content)
+
+    def _variable(self, variables: dict[int, tuple], scope: Scope, name: str, old: Any, new: Any) -> None:
+        """Notes the cell of a variable of the new version, with what it held in the one before."""
+        then, now = _content(old), _content(new)
+        if id(new) in self._dealt or then is _NOTHING or now is _NOTHING:
+            return
+        self._dealt.add(id(new))
+        anew = self._edits.is_called_otherwise(scope) if name in scope.parameters else self._edits.begins_anew(scope, name)
+        variables[id(new)] = partial(setattr, new, "cell_contents"), then, now, anew
+
+    def _functions(self, before: Any, after: Any, variables: dict[int, tuple], anchors: list) -> None:
+        """Pairs what two functions hold that are one: their variables, and the object that a method is of."""
+        waiting, seen = [(before, after)], set()
+        while waiting:
+            then, now = waiting.pop()
+            if id(now) in seen or not self._are_one(then, now):
+                continue
+            seen.add(id(now))
+            if isinstance(then, partial) and isinstance(now, partial):
+                anchors += zip(then.args, now.args)
+                anchors += [(then.keywords[name], now.keywords[name]) for name in then.keywords.keys() & now.keywords.keys()]
+                waiting.append((then.func, now.func))
+            elif isinstance(then, types.MethodType) and isinstance(now, types.MethodType):
+                anchors.append((then.__self__, now.__self__))
+                waiting.append((then.__func__, now.__func__))
+            elif isinstance(then, types.FunctionType) and isinstance(now, types.FunctionType):
+                anchors += zip(then.__defaults__ or (), now.__defaults__ or ())
+                scope = self._edits.after(now.__code__)
+                cells = dict(zip(then.__code__.co_freevars, then.__closure__ or ()))
+                for name, cell in zip(now.__code__.co_freevars, now.__closure__ or ()):
+                    if name in cells and name != "__class__":
+                        waiting.append((_content(cells[name]), _content(cell)))
+                        bound = scope.outer.binding(name)
+                        if bound is not None and bound.other is not None:
+                            self._variable(variables, bound, name, cells[name], cell)
+            elif type(then) is type(now) and self._is_own(type(now)):
+                anchors.append((then, now))
+
+    # -- values ----------------------------------------------------------------------
+
+    def _hand(self, variables: list[tuple], anchors: Iterable[tuple[object, object]] = ()) -> None:
+        """Hands on variables, each what writes it, what it held, what it holds now and whether it begins anew."""
+        for _, old, new, anew in variables:
+            if anew and type(old) is type(new) and not isinstance(old, _PLAIN):
+                # What holds the old one as well is to hold the new.
+                self._note(old, new)
+        for old, new in anchors:
+            # What a function is bound to is not another, so that takes over what the old one held.
+            if id(old) not in self._stands and old is not new and not isinstance(old, _PLAIN):
+                self._handed(self._anchor, old, new)
+        # Signals first, since those are known by themselves wherever else one is held.
+        for write, old, new, anew in sorted(variables, key=lambda each: not isinstance(each[1], Signal)):
+            if not anew:
+                value = self._handed(self._value, old, new)
+                if value is not new and value is not _NOTHING:
+                    self.handed = self.handed or not same(value, new)
+                    write(value)
+        self._noted.clear()
+
+    def _handed(self, find: Callable[[Any, Any], Any], old: Any, new: Any) -> Any:
+        """What a variable is to hold, once all it takes to has been written, or that it is left with what it has."""
+        self._writes, self._noted = [], []
+        try:
+            value = find(old, new)
+        except _Left:
+            for each in self._noted:
+                del self._stands[each]
+            return _NOTHING
+        for write in self._writes:
+            write()
+        self.handed = self.handed or bool(self._writes)
+        return value
+
+    def _note(self, old: object, new: object) -> None:
+        if id(old) not in self._stands:
+            self._noted.append(id(old))
+        self._stands[id(old)] = old, new
+
+    def _anchor(self, old: Any, new: Any) -> Any:
+        if isinstance(old, Signal):
+            return self._value(old, new)
+        kind = type(new)
+        if type(old) is not kind or self._is_own(kind) and self._is_made_otherwise(kind):
+            self._note(old, new)
+        elif self._holds(old) & _RUN:
+            raise _Left
+        elif getattr(old, "dtype", None) is not None and getattr(old, "shape", None) == new.shape and old.dtype == new.dtype:
+            self._note(old, new)
+            self._writes.append(partial(new.__setitem__, ..., old))
+        elif not self._taken_over(old, new):
+            self._note(old, new)
+        return new
+
+    def _value(self, old: Any, new: Any) -> Any:
+        """What stands in the new version for a value of the one before, where ``new`` is what it has in its place."""
+        if old is new or isinstance(old, _PLAIN):
+            return old
+        known = self._stands.get(id(old))
+        if known is not None:
+            return known[1]
+        if isinstance(old, Signal) and isinstance(new, Signal):
+            self._note(old, new)
+            try:
+                value = self._value(old._value, new._value)
+                if not same(value, new._value):
+                    self._writes.append(partial(new.set, value))
+            except _Left:
+                pass
+            return new
+        holds = self._holds(old)
+        if holds & _RUN:
+            raise _Left
+        if not holds:
+            self._note(old, old)
+            return old
+        if new is not _NOTHING and type(old) is type(new):
+            if isinstance(old, tuple):
+                items = self._items(old, new)
+                return type(new)(*items) if hasattr(new, "_fields") else type(new)(items)
+            if self._taken_over(old, new):
+                return new
+        if new is not _NOTHING and self._stays(old, new):
+            self._note(old, new)
+            return new
+        if holds == _SIGNALS and type(old) is not type(new):
+            # It came to be as the sketch ran, so no thing of the new run follows what stands for it there.
+            self._note(old, old)
+            return old
+        raise _Left
+
+    def _items(self, old: Any, new: Any) -> list:
+        there = [*new, *[_NOTHING] * (len(old) - len(new))]
+        return [self._value(item, other) for item, other in zip(old, there)]
+
+    def _taken_over(self, old: Any, new: Any) -> bool:
+        """Has a list, a dictionary or an object of the sketch's own take over what another held; says whether it is one."""
+        if isinstance(old, (list, deque)):
+            self._note(old, new)
+            items = self._items(old, new)
+            self._writes.append(lambda: (new.clear(), new.extend(items)))
+        elif isinstance(old, dict):
+            self._note(old, new)
+            held = {name: self._value(value, new.get(name, _NOTHING)) for name, value in old.items()}
+            self._writes.append(lambda: (new.clear(), new.update(held)))
+        elif isinstance(old, set) and not self._holds(old):
+            # Nothing says which member of one is which of the other, and none needs to be told where all are plain.
+            self._note(old, new)
+            self._writes.append(lambda: (new.clear(), new.update(old)))
+        elif self._is_own(type(new)):
+            self._note(old, new)
+            present = dict(_attributes(new))
+            for name, value in _attributes(old):
+                self._writes.append(partial(object.__setattr__, new, name, self._value(value, present.get(name, _NOTHING))))
+        else:
+            return False
+        return True
+
+    def _stays(self, old: Any, new: Any) -> bool:
+        """Whether a function, or what one works out, is the very same one in the new version, where nothing is handed on."""
+        if isinstance(old, Computed) and isinstance(new, Computed):
+            old, new = old._function, new._function
+        return self._are_one(old, new)
+
+    def _is_own(self, kind: type) -> bool:
+        """Whether a class is one of the sketch's files."""
+        return kind in self._classes and kind.__module__ in self._modules
+
+    def _is_made_otherwise(self, kind: type) -> bool:
+        """Whether the calls that make objects of a class are others than they were."""
+        for file, namespace in self._after.items():
+            top = self._edits.tops(file)[1]
+            if namespace.get(kind.__name__) is kind and kind.__name__ in top.begun:
+                made = next((scope for scope in top.inner if scope.name == kind.__name__), None)
+                return made is None or self._edits.begins_anew(top, kind.__name__) or self._edits.is_called_otherwise(made)
+        return True
+
+    def _holds(self, value: Any) -> int:
+        """What there is in a value, however deep, that matters to whether it is handed on."""
+        found, waiting, seen = 0, [value], set()
+        while waiting:
+            each = waiting.pop()
+            if isinstance(each, _PLAIN) or id(each) in seen or type(each).__module__.partition(".")[0] == "numpy":
+                continue
+            seen.add(id(each))
+            if isinstance(each, Signal):
+                known = self._stands.get(id(each))
+                found |= _SIGNALS if known is None or known[1] is each or each is value else _FUNCTIONS
+                waiting.append(each._value)
+            elif isinstance(each, Computed):
+                found |= _FUNCTIONS
+            elif isinstance(each, types.FunctionType):
+                if id(each.__globals__) in self._globals:
+                    found |= _FUNCTIONS
+                else:
+                    waiting += [_content(cell) for cell in each.__closure__ or ()]
+            elif isinstance(each, types.MethodType):
+                waiting += each.__func__, each.__self__
+            elif isinstance(each, type):
+                # A class that the new version has no more of the same is the code of the one before.
+                if each.__module__ in self._modules and each not in self._classes:
+                    found |= _FUNCTIONS
+            elif isinstance(each, (Element, Owner, *_GOING)) or self._is_of_the_run(each):
+                return _RUN
+            else:
+                if type(each).__module__ in self._modules and type(each) not in self._classes:
+                    found |= _FUNCTIONS
+                waiting += [part for part in gc.get_referents(each) if part is not type(each)]
+        return found
+
+    def _is_of_the_run(self, value: Any) -> bool:
+        """Whether a value draws, or is open until it is closed. An object of the sketch's own is what it holds."""
+        kind = type(value)
+        if kind.__module__ in self._modules:
+            return False
+        return is_maker(value) or hasattr(kind, "__exit__") or callable(getattr(kind, "close", None))
+
+
+def _content(cell: Any) -> Any:
+    try:
+        return cell.cell_contents
+    except ValueError:
+        return _NOTHING
+
+
+def _attributes(value: Any) -> Iterator[tuple[str, Any]]:
+    """What an object holds by name, in its dictionary and in the slots of its classes."""
+    yield from getattr(value, "__dict__", {}).items()
+    for kind in type(value).__mro__:
+        for name, member in vars(kind).items():
+            if isinstance(member, types.MemberDescriptorType):
+                try:
+                    yield name, member.__get__(value, type(value))
+                except AttributeError:
+                    pass

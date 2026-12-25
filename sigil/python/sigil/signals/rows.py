@@ -69,16 +69,20 @@ def called(component: object) -> str:
 class Row:
     """One row: the ``key`` it is of, the ``owner`` of what its body made, and ``child``, a computed of what that answered.
 
+    ``component`` is the function its body is, as the author gave it.
+
     ``leaving`` says that its key is no longer listed.
     """
 
-    __slots__ = ("rows", "key", "owner", "child", "leaving")
+    __slots__ = ("rows", "key", "owner", "component", "child", "leaving")
 
     def __init__(self, rows: Rows, key: Hashable, made: Made, component: Callable[[], object]) -> None:
-        self.rows, self.key, self.leaving = rows, key, False
+        self.rows, self.key, self.component, self.leaving = rows, key, made.component, False
         self.owner = owners.Owner(called(made.component), rows.owner.time, rows.owner, self)
         try:
             answered = self.owner.run(component)
+            if self.owner.work.begin is not None:
+                self.owner.work.begin(self)
         except BaseException as error:
             error.add_note(f"raised by the component of {made!r}")
             for problem in self.owner.ended():
@@ -97,17 +101,19 @@ class Rows:
 
     ``known`` answers the keys listed now, in order and no two equal, or
     raises what is wrong with the list; it is run as the function of a
-    computed is. ``made`` answers, for a key, what its row says of itself
-    and the component to run for it.
+    computed is. ``row`` answers, for a key, what its row says of itself
+    and the component to run for it. ``components`` are those there are, as
+    the author gave them.
     """
 
-    __slots__ = ("made", "owner", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
+    __slots__ = ("made", "owner", "components", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
 
     def __init__(self, made: Made, known: Callable[[], Sequence[Any]],
-                 row: Callable[[Any], tuple[Made, Callable[[], object]]]) -> None:
+                 row: Callable[[Any], tuple[Made, Callable[[], object]]],
+                 components: tuple[Callable[..., object], ...]) -> None:
         owner = owners._owner
         assert owner is not None, "rows are made in the body of a component"
-        self.made, self.owner = made, owner
+        self.made, self.owner, self.components = made, owner, components
         self._known: Computed[Sequence[Any]] = Computed(known)
         self._row = row
         self._watcher: Watcher[Sequence[Any]] = Watcher(self._known, self._hear)
@@ -118,6 +124,15 @@ class Rows:
         self._seen: tuple[object, frozenset[Hashable]] = (None, frozenset())
         owner.lists.append(self)
         self._hear()
+
+    def row(self, key: Hashable) -> Row | None:
+        """The row of a key that is listed, or ``None`` where there is none."""
+        row = self._rows.get(key)
+        return None if row is None or row.leaving else row
+
+    def owners(self) -> list[owners.Owner]:
+        """The owner of each row there is, those on their way out among them."""
+        return [row.owner for row in self._rows.values()]
 
     @property
     def children(self) -> Readable[tuple[Computed[Any], ...]]:

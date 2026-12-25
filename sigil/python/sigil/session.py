@@ -32,6 +32,7 @@ from sigil.signals import owner as owners
 from . import _files, _native
 from . import compositor as composition
 from ._device import device, forget, has_device
+from ._handing import Handing
 from .clock import Clock
 from .component import Component
 from .compositor import is_maker
@@ -324,6 +325,8 @@ class Session:
         # where a description that was refused has left its tree with none; until the first
         # frame that finds another in the tree.
         self._set_up: Element | None = None
+        # What hands on the values of a version before to a function, until it is started.
+        self._handing: Handing | None = None
         self._stream = next(_streams)
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
@@ -365,6 +368,8 @@ class Session:
         make = self.sketch.make
         instance = Component(make) if self.sketch._is_function else make()
         instance.context = self.context
+        if self.sketch._is_function:
+            instance.handing, self._handing = self._handing, None
         self.instance = instance
         if self._fewer_collections:
             _fewer_collections.hold()

@@ -140,6 +140,12 @@ def run(place: Place, function: Callable[..., Any], *given: Any) -> Any:
         return function(*given)
 
 
+def give(*functions: Any) -> None:
+    """Notes functions that the body which is running gives to be called later."""
+    if _place is BODY and _owner is not None:
+        _owner.given += functions
+
+
 class Work:
     """What is kept for the whole of one sketch, by all its owners together.
 
@@ -150,10 +156,11 @@ class Work:
     ``leaving`` the rows on their way out, both as
     :mod:`sigil.signals.rows` keeps them. ``warned`` has each line that was
     warned of, by its file, so that the many rows of one component say it
-    once.
+    once. ``begin`` is called with each row as it is made, once its body has
+    run, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned")
+    __slots__ = ("turn", "calls", "told", "leaving", "warned", "begin")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -161,6 +168,7 @@ class Work:
         self.told: dict[Any, None] = {}
         self.leaving: dict[Any, None] = {}
         self.warned: set[tuple[str, int]] = set()
+        self.begin: Callable[[Any], object] | None = None
 
 
 class Owner:
@@ -171,13 +179,15 @@ class Owner:
     functions it gave to :func:`on_cleanup`, as they were given,
     ``frames`` those it gave to be called in every frame, and ``lists`` the
     lists and conditions its body made, each with the owners of its rows.
+    ``given`` is every function the body gave to be called later, those
+    among them, in the order it did, but for the components of its lists.
 
     The owner of a sketch has no other round it. That of a ``row`` is within
     ``outer``, that of the component whose body made the list, and is
     ``depth`` owners deep.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "_reads", "_writes")
+    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "given", "_reads", "_writes")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
@@ -186,6 +196,7 @@ class Owner:
         self.cleanups: list[Callable[[], object]] = []
         self.frames: list[Any] = []
         self.lists: list[Any] = []
+        self.given: list[Any] = []
         # What the body read itself, by the code and the line that did, and what it wrote, by the code.
         self._reads: dict[tuple[CodeType, int, object], None] = {}
         self._writes: set[tuple[CodeType, object]] = set()
@@ -218,6 +229,7 @@ class Owner:
         for each in self.frames:
             self.work.calls.pop(each, None)
         self.frames.clear()
+        self.given.clear()
         while self.lists:
             errors += self.lists.pop().ended()
         with At(CLEANUP, self):
@@ -295,8 +307,8 @@ def on_cleanup(function: Function) -> Function:
 
     It is for closing what the component opened and the package knows
     nothing of, such as a file or a task. The body of the sketch ends when
-    that is closed or started again, when a new version of it that was
-    saved has drawn, and also when it raises after this was called. The
+    that is closed or started again, when a save had it run again and that
+    run has drawn, and also when it raises after this was called. The
     component of a row, given to ``each`` or ``when``, ends when all it
     showed has gone, and before what it is in. Of several functions the
     last one given is called first::
@@ -314,4 +326,5 @@ def on_cleanup(function: Function) -> Function:
                         "as in on_cleanup(file.close)")
     owner = running("on_cleanup()", "A sketch that is a class closes what it opened in finish(self)")
     owner.cleanups.append(function)
+    owner.given.append(function)
     return function

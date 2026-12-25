@@ -742,6 +742,7 @@ PAGE = """
     @sketch(size=(20, 20))
     def page():
         time = use_time()
+        name = "{name}"
         HISTORY.append(time.peek())
         on_cleanup(lambda: open({log!r}, "a").write("{name} ended\\n"))
         def draw(pen):
@@ -768,7 +769,8 @@ def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path)
     assert log.read_text().splitlines() == ["first drew"]
     assert live.step(0.2).image().pixel(5, 5) == (0, 255, 0, 255)
     assert log.read_text().splitlines() == ["first drew", "second drew", "first ended"]
-    assert live.namespace["HISTORY"] == [0.2] and live.playback.time == pytest.approx(0.4)
+    # What stood at the top of the file is what it was, and not what the body wrote as it ran again.
+    assert live.namespace["HISTORY"] == [0.0] and live.playback.time == pytest.approx(0.4)
 
     # A version that is replaced before it drew ends then, and the one that last drew once the next has.
     write(path, page("third", "#0000ff"), later=4)
@@ -780,7 +782,7 @@ def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path)
     assert log.read_text().splitlines()[4:] == ["fourth drew", "second ended"]
     live.restart()
     assert log.read_text().splitlines()[6:] == ["fourth ended"]
-    assert live.playback.time == 0.0 and live.namespace["HISTORY"][-1] == 0.0
+    assert live.playback.time == 0.0 and live.namespace["HISTORY"] == [0.0]
     assert reports == []
 
 
@@ -840,7 +842,7 @@ def test_a_cleanup_that_raises_at_a_save_is_reported_and_the_new_version_runs(tm
     reports = []
     live = Live(path, target="cpu", report=reports.append)
     live.step(0.0)
-    write(path, source.replace("#ff0000", "#00ff00"), later=2)
+    write(path, source.replace("#ff0000", "#00ff00").replace("#000000", "#111111"), later=2)
     live.poll()
     assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
     assert len(reports) == 1 and "ending the version before failed" in reports[0] and "ZeroDivisionError" in reports[0]

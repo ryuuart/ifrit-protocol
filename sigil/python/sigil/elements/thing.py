@@ -327,6 +327,8 @@ def over(element: Element) -> Element:
     """The thing an element just made in a body is."""
     if element.__class__ is Thing:
         return element
+    if element.painters is not None:
+        owners.give(*element.painters)
     return _stand(object.__new__(Thing), element)
 
 

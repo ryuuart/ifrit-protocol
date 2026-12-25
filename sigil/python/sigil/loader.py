@@ -2,7 +2,8 @@
 
 Each read runs the file in a namespace of its own, so reading a file again
 after an edit gives a sketch that owes nothing to the one before it; a
-live host then gives the running sketch that new code. The modules a
+live host then gives the running sketch that new code, for which one that is
+a function keeps the text it was read from. The modules a
 sketch imports from beside itself are read afresh too.
 """
 
@@ -11,7 +12,9 @@ from __future__ import annotations
 import itertools
 import os
 import sys
+import tokenize
 import types
+from dataclasses import replace
 
 from sigil.signals import owner as owners
 from . import _files
@@ -75,7 +78,18 @@ def load(path: str | os.PathLike, source: str | None = None) -> Sketch:
     sketch = declaring._from_namespace(module.__dict__, path)
     if sketch._is_function:
         top.refuse()
+        sketch = replace(sketch, _read=_read(path, source, code))
     return sketch
+
+
+def _read(path: str, source: str, code: types.CodeType) -> declaring._Read:
+    """What a file was read from, now that it was run and what it imports from beside itself is there."""
+    modules = {name: sys.modules[name] for name in _brought[path] if (sys.modules[name].__file__ or "").endswith(".py")}
+    texts = {path: source}
+    for module in modules.values():
+        with tokenize.open(module.__file__) as file:
+            texts[module.__file__] = file.read()
+    return declaring._Read(texts, code, modules)
 
 
 def empty(**settings) -> Sketch:

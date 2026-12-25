@@ -125,6 +125,8 @@ def text(*parts: Words, key: Hashable | object = None, classes: Classes | object
     place = owners._place
     if place is not None:
         place.making("text")
+        if move is not None:
+            owners.give(move)
     # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
     options = (_TEXT_AS_UNASKED if (text_wrap == "wrap" and max_lines is None and text_overflow == "clip"
                                     and text_indent == 0.0 and text_indent is not False
@@ -165,6 +167,8 @@ def canvas(draw: Callable[[Graphics], object] | Readable[Any], *, key: Hashable 
         made = _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes))
         return made if place is None else over(made)
     CANVAS.check_content(draw)
+    if place is not None:
+        owners.give(draw)
     made = _described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes)
     return made if place is None else over(made)
 

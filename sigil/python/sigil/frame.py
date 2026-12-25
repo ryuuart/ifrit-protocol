@@ -100,6 +100,13 @@ class _Called:
         if self.time_step is not None:
             self._taken += int(self._passed(time) + TOLERANCE)
 
+    def go_on(self, before: _Called) -> None:
+        """Goes on from where ``before`` has come to, whose place it takes: with its steps, and with a frame that is not its first."""
+        if self.time_step == before.time_step:
+            self._origin, self._taken = before._origin, before._taken
+        if before._last is not None:
+            self._last = -1
+
     def _passed(self, time: float) -> float:
         """How many steps have passed since the last that was taken."""
         assert self.time_step is not None
@@ -216,6 +223,7 @@ def use_frame(function: Any = None, /, *, time_step: float | None = None) -> Any
         _check(function)
         called = _Called(function, time_step, owner)
         owner.frames.append(called)
+        owner.given.append(function)
         owner.work.calls[called] = None
         return function
 
