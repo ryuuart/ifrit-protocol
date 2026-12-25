@@ -478,7 +478,7 @@ def test_a_place_asked_where_only_signals_are_followed_is_warned_of_once_with_wh
         page.advance(seconds=0.3)
     said = [str(each.message) for each in warned]
     # A step of paint runs in every picture, and so does a function under @use_frame: they are told what is so.
-    assert len(said) == 2 and all("not as the thing is moved: ask in a function under @use_frame" in each for each in said)
+    assert len(said) == 2 and all("not as the thing is moved: ask in the body for at = use_bounds(thing) and read at() here" in each for each in said)
     assert sorted(each.split(" of ")[0] for each in said) == ["'bounds'", "'shape'"]
     assert all(each.filename == __file__ for each in warned)
 

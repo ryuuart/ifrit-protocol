@@ -90,7 +90,7 @@ from . import (
 from ._native import (
     Gradient, Image, Path, Pattern, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
 )
-from .component import use_time
+from .component import use_bounds, use_time
 from .context import Context
 from .draw import Graphics
 from .frame import Frame, use_frame
@@ -106,7 +106,7 @@ __all__ = [
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
     "motion", "on_cleanup", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
-    "solids", "surface", "text", "use_frame", "use_time", "video", "world",
+    "solids", "surface", "text", "use_bounds", "use_frame", "use_time", "video", "world",
 ]
 
 

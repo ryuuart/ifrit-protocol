@@ -35,7 +35,8 @@ from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
 from sigil.signals import Watcher, signal
-from . import clean, decorating, measuring
+from sigil.signals import owner as owners
+from . import clean, decorating, measuring, observed
 from . import outline as outlines
 from . import paint as painting
 from . import slots
@@ -184,6 +185,8 @@ class Tree:
         # Whether a function that draws what an element shows is asked again only once something it read has changed,
         # as in the tree of a sketch that is a function, and not in every paint.
         self._follows_drawings = False
+        # What is kept for the sketch that is a function whose tree this is, where the bounds it follows are.
+        self._work: owners.Work | None = None
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
@@ -1511,9 +1514,9 @@ class Tree:
         """Has everything under way show what it does ``now``, each element after those it is in.
 
         ``before_the_picture`` is while what the picture of that time shows
-        may still be stated otherwise. What no picture has shown yet is left
-        as it is then, so that nothing it is stated to show meanwhile is a
-        change that takes time.
+        may still be stated otherwise. What no picture has shown yet is still
+        known for that then, so that nothing it is stated to show meanwhile is
+        a change that takes time.
         """
         if not before_the_picture:
             self._unshown.clear()
@@ -1522,9 +1525,7 @@ class Tree:
             left = []
             try:
                 for placed in sorted(self._moving, key=depth):
-                    if placed in self._unshown:
-                        self._waiting = True
-                    elif placed in self._moving and self._advanced(placed, now):
+                    if placed in self._moving and self._advanced(placed, now):
                         left.append(placed)
             finally:
                 if left:
@@ -1786,17 +1787,35 @@ class Tree:
             self._catch_up()
         if self._root is None:
             return True
-        self._advance(time)
-        self._watch()
-        self.lay_out()
+        self._bring_to(time)
         return bool(self._moving) or self._drawing.wants(time)
+
+    def _bring_to(self, now: float | None) -> None:
+        """Has all that is mounted stand as the picture of a time shows it, and what follows where things are seen with it."""
+        work = self._work
+        if work is None or not work.observed or self._busy not in (None, "painting"):
+            self._advance(now)
+            self._watch()
+            self.lay_out()
+            return
+
+        def lay_out() -> None:
+            self._advance(now, before_the_picture=True)
+            self._watch()
+            self.lay_out()
+
+        # What was written in between is brought up as it is laid out again, as before a paint.
+        busy, self._busy = self._busy, None
+        try:
+            observed.settle(self, work, lay_out)
+        finally:
+            self._busy = busy
+            self._unshown.clear()
 
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         if self._root is None:
             return _native.Picture(), {}
-        self._advance(painter.time if painter is not None and painter.told else self._time)
-        self._watch()
-        self.lay_out()
+        self._bring_to(painter.time if painter is not None and painter.told else self._time)
         drawing, before = self._drawing, self._drawing.picture
         picture, parts = drawing.whole(), {}
         self._counts.kept += picture is before

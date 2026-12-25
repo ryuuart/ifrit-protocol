@@ -1,0 +1,90 @@
+"""Where things are seen, as live values: told after a layout, and what follows them laid out again until none is another.
+
+A question asked of a thing is answered once. What a body asks to be told of
+for good is an :class:`Observed`, whose value is written here, between the
+layout of a frame and its picture. What follows it may be read by the layout
+in its turn, a wire that is drawn as well as a bar that is half as wide as a
+card, so a frame goes round: it is laid out, each value that is another now is
+written, what follows those is brought up, and it is laid out again. The
+chain of what follows what is as long as the sketch made it, so nothing is
+known of it beforehand, and only what never comes to rest is cut off.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from sigil.arrange import Rectangle
+from sigil.signals import Signal
+from sigil.signals import owner as owners
+from . import measuring
+from .element import Element
+
+__all__ = ["NOWHERE", "Observed", "observe", "settle"]
+
+#: Where a thing is that is not there.
+NOWHERE = Rectangle(0.0, 0.0, 0.0, 0.0)
+
+# The most rounds a frame goes, or one more than there are values where that is more: every chain that ends does so by then.
+MOST = 100
+
+
+class Observed:
+    """The bounds of a thing as a live value, which the component that asked for it owns.
+
+    It is not told of while that is a row on its way out, whose values
+    stand as they were.
+    """
+
+    __slots__ = ("thing", "value", "owner", "line")
+
+    def __init__(self, thing: Any, owner: owners.Owner, line: tuple[str, int]) -> None:
+        self.thing, self.owner = thing, owner
+        self.value: Signal[Rectangle] = Signal(NOWHERE)
+        #: The file and the line it was asked for on.
+        self.line = line
+
+    def now(self, tree: Any) -> Rectangle:
+        """Where the thing is in the tree as that is laid out."""
+        placed = self.thing._mounted
+        return NOWHERE if placed is None or placed._tree is not tree else measuring.bounds(placed)
+
+
+def observe(thing: Element, owner: owners.Owner, line: tuple[str, int]) -> Observed:
+    """Has the bounds of a thing be told to a component, until that ends."""
+    observed = Observed(thing, owner, line)
+    owner.observed.append(observed)
+    owner.work.observed[observed] = None
+    return observed
+
+
+def settle(tree: Any, work: owners.Work, lay_out: Callable[[], None]) -> None:
+    """Lays out a tree, and again after each value that is another then was written, until none is."""
+    lay_out()
+    late: dict[Observed, None] = {}
+    rounds = 0
+    while moved := [(each, now) for each in work.observed
+                    if not each.owner.rests() and (now := each.now(tree)) != each.value.peek()]:
+        rounds += 1
+        most = max(MOST, len(work.observed) + 1)
+        if rounds > most // 2:
+            late.update(dict.fromkeys(each for each, _ in moved))
+        if rounds == most:
+            # What was told last is what is shown, so that each value is of the layout that what follows it was in.
+            _warn(work, [each for each in work.observed if each in late], rounds)
+            return
+        for each, now in moved:
+            each.value._hold(now)
+        if work.rows is not None:
+            work.rows()
+        lay_out()
+
+
+def _warn(work: owners.Work, going: list[Observed], rounds: int) -> None:
+    """Says once which values never come to rest."""
+    things = " and ".join(f"use_bounds({each.thing!r})" for each in going)
+    owners.warn_at(work, *going[0].line,
+                   f"{things} {'never comes' if len(going) == 1 else 'never come'} to rest: what follows it moves it "
+                   f"again, round and round, and after {rounds} rounds the picture shows what the last came to. Have it "
+                   "followed by nothing that its own place or size comes from")

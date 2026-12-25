@@ -301,16 +301,22 @@ class Thing(Element):
         if (place is owners.COMPUTED or place is owners.DRAWING) and values._reads is not None:
             # What runs again as a signal is another does not as this is. A step of paint, which notes nothing, runs in
             # every picture.
-            owners.warn_here(f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: ask in a "
-                             "function under @use_frame, and hand the answer on by a signal")
+            owners.warn_here(f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: ask in the "
+                             "body for at = use_bounds(thing) and read at() here, or ask in a function under "
+                             "@use_frame and hand the answer on by a signal")
         if self._placed is None and place is owners.FRAME and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
-        placed = self._last if self._placed is None else self._placed
+        placed = self._mounted
         if placed is None:
             return None
         # What it is brought up to may take it away.
         placed._tree._stand_as_shown()
+        return self._mounted
+
+    @property
+    def _mounted(self) -> Placed | None:
+        """Where it is mounted, or while it is on its way out where it was, as it was last laid out."""
         return self._last if self._placed is None else self._placed
 
     def _where(self, name: str) -> Placed:
@@ -319,7 +325,8 @@ class Thing(Element):
         if placed is None:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
-                             "function under @use_frame")
+                             "function under @use_frame, or have what follows it read use_bounds(thing), which is zeros "
+                             "until then")
         return placed
 
     # -- changing ---------------------------------------------------------------

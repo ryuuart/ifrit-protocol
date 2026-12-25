@@ -511,6 +511,7 @@ world holds it and returns it.
 | `kit_pieces.py` | the house's pieces: a stage, a section, a comparison of figures, each a well and an output |
 | `generated_fills.py` | the stock fills of `sigil.fills` on swatches, on text and on a stroke |
 | `wires.py` | boxes joined by each kind of wire, wires through runs of stops, and curves through points |
+| `wires_function.py` | the same wires between boxes that move, turn, grow and are scaled, each with its length and the boxes' sizes under it: all of it follows where the boxes are seen, and nothing is written in a frame |
 | `glyph_effects.py` | a line of text per effect of `sigil.glyphs`, each caught in mid-flight |
 | `filters.py` | one badge under every filter of `sigil.filters` |
 | `masks_and_tiles.py` | a picture masked by a word and by a gradient, a tile repeated each way, a region cut from a sheet |

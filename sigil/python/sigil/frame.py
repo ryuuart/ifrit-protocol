@@ -233,7 +233,10 @@ def use_frame(function: Any = None, /, *, time_step: float | None = None) -> Any
     ``delta``. That is for a simulation, which comes to the same at a time
     however many frames there were. All the steps of a frame, of whatever
     lengths, are taken in the order of their times and before the functions
-    that have none are called; those are called in the order they were given.
+    that have none are called; those are called in the order they were given,
+    so one that asks where a thing is before the function that moves it is a
+    picture behind. What only follows a thing needs none:
+    :func:`~sigil.use_bounds` tells it.
 
     A step may be taken a little before its time, by 1/240 of a second at
     most and by no more than a quarter of the shortest length in use. So

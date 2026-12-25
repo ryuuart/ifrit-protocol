@@ -117,7 +117,8 @@ is part of the body, and may use whatever the body may.
 sketch's clock as a live value: `time()` is another in every frame. It goes
 wherever a signal goes, `box(rotate=time)`, and is read in the function of a
 canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
-*Values that change* tells of.
+*Values that change* tells of. `sigil.use_bounds(card)` is asked likewise, for
+where a thing is seen: *What is to follow a thing*, below.
 
 | What | Runs |
 | --- | --- |
@@ -261,8 +262,11 @@ every whole step the clock has passed since the body ran, with that for
    `@use_frame` of the new ones are called, again until no more appear.
 5. What else was assigned and written since the last picture is brought up:
    live values, the transitions that begin in this frame, the layout.
-6. The drawings that read something which is another now.
-7. The picture, where anything it shows is another.
+6. What `use_bounds` answered is told where its thing is now, what follows that is
+   brought up, rows of lists and conditions with it, and the page is laid out
+   again, until nothing is told of another.
+7. The drawings that read something which is another now.
+8. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -346,8 +350,62 @@ large as that is now.
 **It is asked in a function under `@use_frame`,** or in a step of `paint=`, which
 runs in every picture. A computed and the drawing of a `canvas` are run again as a
 signal they read is another, and a thing that moves is none, so one that asks there
-says nothing of where the thing goes next: that is warned of, once for each line.
-Ask in a function under `@use_frame`, and hand the answer on by a signal.
+says nothing of where the thing goes next: that is warned of, once for each line,
+and `use_bounds` is what to write.
+
+**What is to follow a thing asks for it once,** in the body. `at = use_bounds(card)`
+is a live value, the thing's `bounds` whenever `at()` is read, and it goes wherever
+a signal goes:
+
+```python
+from sigil import Graphics, route, sketch, use_bounds, use_time
+from sigil.elements import box, canvas, text
+from sigil.signals import computed
+
+@sketch(size=(640, 360))
+def joined():
+    time = use_time()
+    card = box(position="absolute", left=60, top=60, width=120, height=60, background="#30363d", rotate=time)
+    other = box(position="absolute", left=420, top=220, width=90, height=40, background="#30363d")
+    at, to = use_bounds(card), use_bounds(other)
+
+    def wire(pen: Graphics):
+        pen.no_fill()
+        pen.stroke("#efb87e")
+        pen.path(route.wire(at(), to(), gap=4))
+
+    size = text(computed(lambda: f"{at().width:.0f} wide"))
+    return box(card, other, size, canvas(wire, position="absolute", inset=0),
+               background="#101820", color="#e6edf3", padding=20)
+```
+
+- **It is told once a frame is laid out, and before its picture,** so what follows
+  it is right in the picture that moved the thing, the first among them, however
+  long the chain is: a drawing, a text, a width that the layout reads, the rows of
+  an `each` or a `when`. A drawing that reads it runs again only where the thing has
+  moved, and only what is asked for costs anything.
+- **In a function under `@use_frame` `at()` is what the last picture showed,** and
+  what follows it stands there as that picture had it. That is the one exception to
+  *an answer is true of what was written before that line*: after `card.width = 120`
+  the `bounds` of the card are 120 wide, and those of a bar whose width is
+  `computed(lambda: at().width / 2)` are still the last picture's until this frame is
+  laid out. Work from the card itself there, `card.bounds.width / 2`.
+- Functions under `@use_frame` run in the order they were written, so one that asks
+  a thing before the function that moves it is a picture behind. What only follows
+  needs no function, and `use_bounds` has no such order.
+- **While the thing is not there it is a rectangle of zeros,** before it first is and
+  after it has gone alike. While it is on its way out it is where that is seen. It
+  ends with the component that asked, and rests with a row on its way out.
+- **Two that move each other** as they follow one another are laid out until they
+  come to rest. Those that never do are shown as they are after 100 rounds, or one
+  more than there are of these values where that is more, and are warned of once, by
+  their names and the line that asked.
+
+A class asks `self.context.tree.bounds(key)` in each frame in its place. The name is
+React's way of saying it, `use_` and what is given. What it does is what
+`createElementBounds` does for Solid, and not what `useBounds` of drei does, which
+fits a camera to what it holds. `sketches/wires_function.py` is boxes that move, turn
+and grow with the wires between them, and writes nothing in any frame.
 
 A row alone comes and goes later, in step 4. In the function that wrote the
 signal, one that a list or a condition brings is not there yet, and one that they

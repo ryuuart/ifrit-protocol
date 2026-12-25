@@ -16,7 +16,7 @@ from math import sin
 from typing import Any, Unpack, assert_type
 
 import sigil
-from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame, use_time
+from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_bounds, use_frame, use_time
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
@@ -100,6 +100,10 @@ assert_type(page(), Element)
 def moving() -> Element:
     level = signal(0.5)
     dot = box(width=10)
+    at = use_bounds(dot)
+    assert_type(at, Readable[Rectangle])
+    assert_type(at().width, float)
+    dot.height = computed(lambda: at().width / 2)
 
     @use_frame
     def follow(frame: Frame) -> None:

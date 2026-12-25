@@ -1,0 +1,393 @@
+"""Where a thing is seen as a live value, ``use_bounds``: when it is told, what follows it, how often it goes round, and when it ends."""
+
+import pathlib
+import random
+import warnings
+
+import pytest
+
+import sigil
+from sigil import Session, route, sketch, use_bounds, use_frame
+from sigil.arrange import Rectangle
+from sigil.elements import box, canvas, row, text
+from sigil.signals import computed, each, signal, when
+from sigil.testing import mount
+
+SKETCHES = pathlib.Path(__file__).resolve().parents[2] / "sketches"
+SIZE = (300, 200)
+GONE = Rectangle(0, 0, 0, 0)
+
+
+def mounted(body, **given):
+    return mount(body, size=SIZE, fps=10, **given)
+
+
+# -- the promise, and its exception --------------------------------------------------------
+
+
+def test_an_answer_holds_what_was_written_before_it_and_what_follows_use_bounds_stands_as_the_last_picture_had_it():
+    said, shown = [], []
+
+    def body():
+        card, direct = box(width=60, height=20), signal(20)
+        at = use_bounds(card)
+        follows, bar = box(width=direct, height=5), box(width=computed(lambda: at().width / 2), height=5)
+
+        @use_frame
+        def write(frame):
+            if frame.time > 0:
+                card.width = 120
+                direct.set(60)
+                said.append((card.bounds.width, follows.bounds.width, bar.bounds.width, at().width))
+                # The way out is to work from the thing itself.
+                said.append(card.bounds.width / 2)
+        shown.extend((card, follows, bar))
+        return box(card, follows, bar, align_items="flex-start")
+
+    with mounted(body) as page:
+        assert [each.bounds.width for each in shown] == [60, 20, 30]
+        page.advance()
+        assert said == [(120, 60, 30, 60), 60]
+        assert [each.bounds.width for each in shown] == [120, 60, 60]
+
+
+def test_it_is_told_of_every_way_a_thing_moves_in_the_picture_that_shows_it():
+    """By an assignment, by a transform of what it is in, by its transition, by a sibling that grows and by the frame's size."""
+    seen = []
+
+    def body():
+        grows = box(height=10)
+        card = box(width="50%", height=20, transition="opacity 1s, scale 300ms linear")
+        holder = box(card)
+        at = use_bounds(card)
+        mark = box(position="absolute", left=computed(lambda: at().x), top=computed(lambda: at().y),
+                   width=computed(lambda: at().width), height=computed(lambda: at().height))
+
+        @use_frame
+        def move(frame):
+            step = round(frame.time * 10)
+            grows.height = 10 + 10 * (step // 2)
+            holder.rotate = 0.1 * (step // 3)
+            card.scale = 1 if step < 4 else 0.5
+        seen.extend((card, mark))
+        return box(grows, holder, mark)
+
+    with mounted(body) as page:
+        places = set()
+        for _ in range(12):
+            card, mark = seen
+            # A layout puts a box on whole units.
+            assert mark.place[:4] == pytest.approx(tuple(card.bounds), abs=1) and card.bounds.width > 0
+            places.add(mark.place[:4])
+            page.advance()
+    assert len(places) > 8
+
+
+def test_the_first_picture_of_what_follows_is_where_it_belongs_whatever_its_transition():
+    def body():
+        card = box(width=100, height=20)
+        at = use_bounds(card)
+        return box(card, box(key="bar", width=computed(lambda: at().width / 2), height=5, transition="width 1s linear"),
+                   align_items="flex-start")
+
+    with mounted(body) as page:
+        bar = page.find(key="bar")
+        assert bar.bounds.width == 50
+        page.advance()
+        assert bar.bounds.width == 50
+
+
+# -- the rounds ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("length", [12, 130])
+def test_a_chain_of_siblings_each_as_wide_as_the_one_before_it_and_one_more_is_right_in_the_first_picture(length):
+    links = []
+
+    def body():
+        links.append(box(width=5, height=1))
+        for _ in range(length):
+            before = use_bounds(links[-1])
+            links.append(box(width=computed(lambda before=before: before().width + 1), height=1))
+        return box(links, align_items="flex-start")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with mounted(body) as page:
+            assert [link.bounds.width for link in links] == [5 + number for number in range(length + 1)]
+            counted = page.counts
+            page.advance(3)
+            assert page.counts.arranged == counted.arranged
+
+
+def test_two_that_move_each_other_and_come_to_rest_do_so_in_one_picture_and_say_nothing():
+    def body():
+        one, other = box(height=10), box(height=10)
+        at, to = use_bounds(one), use_bounds(other)
+        one.width, other.width = computed(lambda: 40 + round(to().width) // 2), computed(lambda: round(at().width) // 2)
+        return row(one, other, key="holder")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with mounted(body) as page:
+            one, other = page.find(key="holder").children
+            width = one.bounds.width
+            assert width == 40 + other.bounds.width // 2 and other.bounds.width == width // 2 > 20
+
+
+def test_a_loop_that_never_comes_to_rest_ends_with_one_warning_that_names_the_two_where_they_were_asked_for():
+    def body():
+        still = box(width=10, height=10)
+        one, other = box(text("one"), width=10, height=10), box(text("two"), text("three"), height=10)
+        use_bounds(still)
+        at, to = use_bounds(one), use_bounds(other)
+        one.width, other.width = computed(lambda: to().width + 1), computed(lambda: at().width + 1)
+        return row(still, one, other)
+
+    with pytest.warns(UserWarning) as warned, mounted(body) as page:
+        arranged = page.counts.arranged
+        page.advance(5)
+    said, = [str(each.message) for each in warned]
+    assert said.startswith("use_bounds(<box with 1 children>) and use_bounds(<box with 2 children>) never come to rest: ")
+    assert "after 100 rounds" in said and 100 <= arranged <= 105
+    assert warned[0].filename == __file__ and "use_bounds(one)" in open(__file__).read().split("\n")[warned[0].lineno - 1]
+
+
+# -- lists, conditions and drawings that follow -----------------------------------------------
+
+
+def test_the_rows_of_a_list_and_a_condition_that_follow_come_in_the_picture_that_moved_them_with_their_functions_called():
+    called, dots = [], []
+
+    def body():
+        card = box(width=20, height=10)
+        at = use_bounds(card)
+
+        def dot(number):
+            made = box(width=1, height=1)
+            dots.append(made)
+
+            @use_frame
+            def put(frame):
+                made.width = 5
+                called.append((number, round(frame.time, 1)))
+            return made
+
+        @use_frame
+        def grow(frame):
+            card.width = 20 + 100 * frame.time
+        return box(card, row(each(computed(lambda: [*range(int(at().width // 10))]), dot)),
+                   when(computed(lambda: at().width > 35), lambda: text("wide")))
+
+    with mounted(body) as page:
+        for count in (2, 3, 4):
+            assert [each.bounds.width for each in dots] == [5] * count
+            assert len(page.find_all("wide")) == (count == 4)
+            page.advance()
+    assert called[:3] == [(0, 0.0), (1, 0.0), (0, 0.1)] and called[4] == (2, 0.1)
+
+
+def test_a_drawing_that_reads_it_is_run_again_only_as_it_moves_and_a_frame_where_nothing_did_is_no_picture():
+    ran = []
+
+    def body():
+        card = box(width=20, height=20)
+        at = use_bounds(card)
+
+        def mark(pen):
+            ran.append(at())
+            pen.no_stroke()
+            pen.fill("#ffffff")
+            pen.rect(*at())
+
+        @use_frame
+        def move(frame):
+            card.translate_x = 40 if frame.time > 0.35 else 0
+        return box(canvas(mark, position="absolute", inset=0), card, background="#000000")
+
+    with mounted(body, target="cpu") as page:
+        # Once it is known where the card is, and not before that.
+        assert ran == [(0, 0, 20, 20)] and page.image().pixel(10, 10)[0] == 255
+        arranged = page.counts.arranged
+        assert page.advance(3) == 0 and page.advance(3) == 1
+        assert ran == [(0, 0, 20, 20), (40, 0, 20, 20)] and page.image().pixel(50, 10)[0] == 255
+        assert page.counts.arranged == arranged
+
+
+def test_a_frame_in_which_nobody_asks_for_one_measures_nothing(monkeypatch):
+    from sigil.elements import measuring
+
+    def body():
+        card = box(width=20, height=20)
+
+        @use_frame
+        def move(frame):
+            card.translate_x += 1
+        return box(card)
+
+    asked = []
+    seen = measuring.bounds
+    monkeypatch.setattr(measuring, "bounds", lambda placed: asked.append(placed) or seen(placed))
+    with mounted(body) as page:
+        arranged = page.counts.arranged
+        page.advance(3)
+        assert not asked and page.counts.arranged == arranged
+
+
+# -- a thing that is not there ----------------------------------------------------------------
+
+
+def test_it_is_zeros_before_a_thing_is_there_and_after_it_has_gone_and_where_it_is_seen_while_it_leaves():
+    said = []
+
+    def body():
+        there = signal(False)
+        card = box(width=60, height=20, transition="scale 300ms linear", ending_style=dict(scale=0), transform_origin=(0, 0))
+        at = use_bounds(card)
+
+        @use_frame
+        def turn(frame):
+            step = round(frame.time * 10)
+            there.set(1 <= step < 3 or step >= 8)
+            said.append(at())
+        return box(when(there, lambda: card), align_items="flex-start")
+
+    with mounted(body) as page:
+        page.advance(10)
+    # Each is of the picture before: there from 1 on, leaving from 3 on, gone at 6, and there again from 8 on.
+    assert [each.width for each in said] == pytest.approx([0, 0, 60, 60, 60, 40, 20, 0, 0, 60, 60])
+    assert said[0] == said[7] == GONE
+
+
+def test_a_thing_that_has_gone_and_one_that_never_came_give_the_same_picture():
+    def page(steps):
+        def body():
+            there = signal(steps[0])
+            card = box(width=60, height=20)
+            at = use_bounds(card)
+            use_frame(lambda frame: there.set(steps[min(round(frame.time * 10), len(steps) - 1)]))
+            return box(when(there, lambda: card), box(width=computed(lambda: 10 + at().width / 2), height=20, background="#ffffff"),
+                       background="#000000", align_items="flex-start")
+
+        with mounted(body, target="cpu") as page:
+            page.advance(len(steps))
+            return bytes(page.image().rgba8())
+
+    assert page([True, True, False]) == page([False]) != page([True]) == page([True, False, True])
+
+
+# -- whose it is -------------------------------------------------------------------------------
+
+
+def test_it_ends_with_the_row_that_asked_and_rests_while_that_is_on_its_way_out():
+    kept = {}
+
+    def body():
+        card, listed = box(width=20, height=10), signal(["a", "b"])
+
+        def follower(name):
+            at = kept[name] = use_bounds(card)
+            return box(width=computed(lambda: at().width), height=5, transition="opacity 200ms", ending_style=dict(opacity=0))
+
+        @use_frame
+        def grow(frame):
+            card.width = 20 + 100 * frame.time
+            if frame.time > 0.15:
+                listed.set(["b"])
+        return box(card, each(listed, follower))
+
+    session = Session(sketch(size=SIZE, fps=10)(body))
+    session.start()
+    work = session.instance.owner.work
+    widths = []
+    for moment in range(7):
+        session.frame(moment / 10).render("cpu")
+        widths.append((kept["a"]().width, kept["b"]().width, len(work.observed)))
+    assert [width for width, *_ in widths] == pytest.approx([20, 30, 30, 30, 30, 30, 30])
+    assert [width for _, width, _ in widths] == pytest.approx([20, 30, 40, 50, 60, 70, 80])
+    assert [count for *_, count in widths] == [2, 2, 2, 2, 1, 1, 1]
+    session.finish()
+    assert not work.observed
+
+
+def test_it_is_asked_in_a_body_of_a_thing_and_refused_elsewhere_with_what_to_write():
+    with pytest.raises(RuntimeError, match=r"use_bounds\(\) is called outside the body.*self.context.tree.bounds\(key\)"):
+        use_bounds(box())
+
+    def body():
+        with pytest.raises(TypeError, match=r"takes a thing that the body made, not 'card': write card = box"):
+            use_bounds("card")
+        card = box()
+
+        @use_frame
+        def ask(frame):
+            with pytest.raises(RuntimeError, match="is called inside a function under @use_frame"):
+                use_bounds(card)
+        return box(card)
+
+    with mounted(body):
+        pass
+
+
+# -- a kept page and one made anew ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_after_any_history_a_page_that_follows_is_the_one_made_anew(seed):
+    chance = random.Random(seed)
+    states = [dict(width=chance.randrange(10, 90), left=chance.randrange(0, 40), rotate=chance.choice([0, 0, 0.4]),
+                   there=chance.random() < 0.7, listed=chance.sample("abcd", chance.randrange(5))) for _ in range(6)]
+
+    def page(states):
+        def body():
+            state = signal(states[0])
+            card = box(width=20, height=12, background="#ff0000")
+            holder = box(when(computed(lambda: state()["there"]), lambda: card), padding=3)
+            at = use_bounds(card)
+
+            def follower(name):
+                chip = box(width=computed(lambda: 5 + at().width / 3), height=6, background="#00ff00")
+                beside = use_bounds(chip)
+                return row(chip, box(width=computed(lambda: beside().x + beside().width / 2), height=6, background="#0000ff"))
+
+            def wire(pen):
+                pen.stroke("#ffffff")
+                pen.line(at().x, at().y, at().x + at().width, at().y + at().height)
+
+            @use_frame
+            def write(frame):
+                now = states[min(round(frame.time * 10), len(states) - 1)]
+                card.width, holder.margin_left, holder.rotate = now["width"], now["left"], now["rotate"]
+                state.set(now)
+            return box(holder, each(computed(lambda: state()["listed"]), follower), canvas(wire, position="absolute", inset=0),
+                       background="#000000", align_items="flex-start")
+
+        with mounted(body, target="cpu") as page:
+            page.advance(len(states))
+            return bytes(page.image().rgba8())
+
+    for count in range(1, len(states) + 1):
+        assert page(states[:count]) == page(states[count - 1:count]), states[:count]
+
+
+# -- a sketch of it ------------------------------------------------------------------------------
+
+
+def test_the_wires_of_the_sketch_begin_and_end_at_their_boxes_in_every_picture():
+    def lit(picture, x, y):
+        """Whether the colour of a wire is within two units of a point."""
+        return any(picture.pixel(int(x) + a, int(y) + b)[0] > 200 for a in range(-2, 3) for b in range(-2, 3))
+
+    with mount(sigil.load(SKETCHES / "wires_function.py"), pixel_ratio=1, target="cpu") as page:
+        assert page.find(selector=".title") and not page._session().instance.owner.work.calls
+        for _ in range(4):
+            picture, boxes = page.image(), page.find_all(selector=".end")
+            sizes = [page.words(each).split() for each in page.find_all(selector=".numbers")]
+            assert len(boxes) == 16 and len(sizes) == 8
+            for at, to, said in zip(boxes[::2], boxes[1::2], sizes, strict=True):
+                shown = [f"{each.bounds.width:.0f} × {each.bounds.height:.0f}" for each in (at, to)]
+                assert (" ".join(said[:3]), " ".join(said[-3:])) == tuple(shown)
+            # The straight wire leaves the third pair on the line between their middles, and the first by a side.
+            path = route.wire(boxes[4].bounds, boxes[5].bounds, kind="straight", gap=4)
+            assert lit(picture, *path.point_at_length(3)[:2]) and lit(picture, *path.point_at_length(path.length() - 3)[:2])
+            page.advance(seconds=1.3)
