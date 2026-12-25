@@ -125,6 +125,76 @@ fn a_wide_shadow_is_as_smooth_as_it_is_with_the_most_samples() {
     }
 }
 
+/// A lamp, a spot and a sun whose light comes in low over a floor with a ball,
+/// a board that leans and a post on it, each with a `radius` seen from the floor.
+fn low(kind: usize, radius: f32, aside: [f32; 2]) -> Scene {
+    // The light, and the ways across and up it, seen from the middle of the floor.
+    let (from, across, up) = ([-4.0, 0.0, 2.2], [0.0, 1.0, 0.0], [0.482, 0.0, 0.876]);
+    let position = [0, 1, 2].map(|part| from[part] + across[part] * aside[0] + up[part] * aside[1]);
+    let (color, target, shadows) = (Color::WHITE, [0.0; 3], casting());
+    let away = position.iter().map(|part| part * part).sum::<f32>();
+    let intensity = 0.7 * WHITE * PI * 4.0 * PI * away;
+    let light = match kind {
+        0 => Light::Directional {
+            direction: position.map(|part| -part),
+            color,
+            illuminance: 0.7 * WHITE * PI,
+            angular_size: 2.0 * (radius / away.sqrt()).atan(),
+            shadows,
+        },
+        1 => Light::Point { position, color, intensity, range: None, radius, shadows },
+        _ => Light::Spot {
+            position,
+            target,
+            color,
+            intensity,
+            range: None,
+            inner_cone_angle: 0.8,
+            outer_cone_angle: 0.9,
+            radius,
+            shadows,
+        },
+    };
+    let over = vec![
+        Object { translation: [-0.5, 0.45, 0.25], ..object("ball", Mesh::Sphere { radius: 0.25 }, matte()) },
+        Object {
+            translation: [0.45, -0.4, 0.2],
+            rotation: [0.0, -0.3, 0.0, 0.954],
+            ..object("board", Mesh::Box { size: [0.7, 0.6, 0.04], radius: 0.0 }, matte())
+        },
+        Object { translation: [-0.6, -0.5, 0.3], ..object("post", Mesh::Box { size: [0.08, 0.08, 0.6], radius: 0.0 }, matte()) },
+    ];
+    let mut scene = sheet(matte(), over, vec![light]);
+    scene.camera.position = [0.0, -2.0, 4.0];
+    scene.camera.orthographic = Some(2.4);
+    scene
+}
+
+#[test]
+fn a_soft_shadow_is_the_sum_of_sharp_ones_from_all_over_a_light_that_comes_in_low() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    for (kind, what) in ["a sun", "a lamp", "a spot"].into_iter().enumerate() {
+        let shown = world.render(&low(kind, 0.4, [0.0; 2])).unwrap();
+        const PARTS: usize = 80;
+        let mut summed = vec![0.0; shown.len() / 4];
+        for part in 0..PARTS {
+            let out = 0.4 * ((part as f32 + 0.5) / PARTS as f32).sqrt();
+            let (down, along) = (part as f32 * 2.399_963).sin_cos();
+            let sharp = world.render(&low(kind, 0.0, [out * along, out * down])).unwrap();
+            for (sum, pixel) in summed.iter_mut().zip(sharp.chunks(4)) {
+                *sum += light([pixel[0]; 4])[0] / PARTS as f32;
+            }
+        }
+        let apart: Vec<_> = shown.chunks(4).zip(&summed).map(|(pixel, sum)| light([pixel[0]; 4])[0] - sum).collect();
+        // A surface that leaned into its own shadow would be darker all over.
+        let mean = apart.iter().sum::<f32>() / apart.len() as f32;
+        assert!(mean.abs() < 0.004, "under {what} the scene is {mean} off as bright as it should be");
+        let spread = (apart.iter().map(|apart| apart * apart).sum::<f32>() / apart.len() as f32).sqrt();
+        assert!(spread < 0.016, "the shadows of {what} are {spread} off the sum of those from all over it");
+    }
+}
+
 #[test]
 fn a_light_with_no_size_casts_a_sharp_shadow_that_asks_for_no_samples() {
     let Some(opened) = Opened::new() else { return };

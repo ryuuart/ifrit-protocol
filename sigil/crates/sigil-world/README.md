@@ -187,10 +187,11 @@ a lamp or a spot, such as its bulb, is not in its way, and what is outside it,
 such as its shade, is. `Shadows::default()` is good for a scene of any size
 under a lamp, a spot or a rectangle, and under a sun for one that is a few
 units across or more (see the known limits); `samples` is how many places of a
-light with a size are asked whether they are seen, from 1 to 256, and
+light with a size are asked whether they are seen, from 1 to 256 and by eights
+for all but a rectangle, and
 `normal_bias` how many texels of a map a surface is lifted off itself, so that
 it does not shade itself: `None` is half of one for a light with a size, whose
-map is held against the plane of the surface, and 1.8 for one with none. A
+map is held against the surface as it leans, and 1.8 for one with none. A
 device has a number of shadow maps to give, and a scene that asks for more is
 refused by the number of lights it has them for: a lamp and a rectangle are of
 one count, and the spots of another, of which each sun takes four.
@@ -343,19 +344,30 @@ renders, so of several worlds on a device the one at fault is refused.
   rectangle of light gives is worked out in `world/rectangle.wesl`, by Bevy's
   way and from Bevy's tables but without the list of corners that makes one
   rectangle cost more than all else of a surface.
-- A soft shadow is this crate's, `world/soft.wesl`, read from Bevy's shadow
+- A soft shadow is worked out in `world/soft.wesl`, from Bevy's shadow
   maps. The shader has the part for them only in a scene with a light that has
   a size and casts shadows, so that one without pays nothing for them. For each
   point it first looks for bodies in the cone from the point to the whole of the
   light, which says how far off what stands in the way is, and then how much of
-  the light a body that far off covers: a quarter as many looks as `samples`,
-  and then `samples`. Bevy has soft shadows, for all but a
-  rectangle. None is as wide as the light's size asks for: a lamp's
-  (`sample_shadow_cubemap_pcss`) is a small constant share of that, a spot's
-  (`sample_shadow_map_pcss`) is counted in texels of its map, and a sun's goes by
-  how far off the far side of its map is. And they are eight samples turned
-  about at each pixel for the frames before to smooth, which one frame drawn
-  once has none of. A light with no size keeps Bevy's own shadow untouched.
+  the light a body that far off covers, in as many places as `samples`. For a
+  lamp, a spot and a sun Bevy's functions do both, those that look for what is
+  in the way (`search_for_blockers_in_shadow_cubemap` and
+  `search_for_blockers_in_shadow_map`) and those that filter
+  (`sample_shadow_cubemap_jittered` and `sample_shadow_map_jimenez_fourteen`).
+  Each of them looks in eight places that lie one way, and holds all eight against
+  one depth, so that by itself it leaves grain, and has a wide shadow lie over
+  every surface that leans. So they are asked many times over, on discs each
+  wider than the last and each turned on from the last, and for a depth as much
+  nearer the light as the surface comes to be within the disc, but never past
+  halfway to what is in the way.
+- Bevy's finished soft shadows, made of the same functions, are not as wide as the
+  light's size asks for: a lamp's (`sample_shadow_cubemap_pcss`) is a small
+  constant share of that, a spot's (`sample_shadow_map_pcss`) is counted in
+  texels of its map, and a sun's goes by how far off the far side of its map is.
+  A light with no size keeps Bevy's own shadow untouched.
+- A rectangle of light is no disc, so its shadow is looked for in places of this
+  crate's own, laid evenly over the rectangle and each held against the plane of the
+  surface.
 - What is within the ball of a lamp or a spot is left out of its shadow map by
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
   each map, which is flat, and would leave out what stands beside the ball too.
@@ -716,10 +728,11 @@ is named with it goes, and the test should pass without it.
 - The soft shadows of `shadow_sampling.wesl` are not as wide as the light is
   large, by constants of its own for a lamp and a spot, and are too few samples
   to be drawn once; a rectangle of light has no shadow map at all.
-  `world/soft.wesl` stands in for both, told how many samples a light has through its
+  `world/soft.wesl` calls the functions under the first with the width, the turns
+  and the lean they lack, and stands in for the second. It is told how many samples a light has through its
   `shadow_depth_bias` (`shadows::nudge`), the one number of a light's shadows
   that is free. With a width in the scene's units, a sample count and a map for
-  a rectangle in the renderer, it goes; the tests are those in
+  a rectangle in the renderer, both go; the tests are those in
   `tests/soft_shadows.rs`. Whether a scene has soft shadows at all is told to
   the shader by the view's `ShadowFilteringMethod` (`World::soften`), since
   `MeshPipelineKey`, by which the renderer tells the pipelines of a view apart,
