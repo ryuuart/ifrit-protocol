@@ -3987,7 +3987,9 @@ otherwise and at most 256: more take the grain out of a very wide shadow and
 cost as much more. `shadow_normal_bias=` is how many texels of the shadow map a
 surface is lifted off itself, 1.8 unless it says otherwise: fewer let a shadow
 begin nearer to its caster, too few have surfaces shade themselves. A bulb
-modelled inside a light's own `radius` does not stand in its way.
+modelled inside a light's own `radius` does not stand in its way, and a shade
+round it keeps the light in however close it comes, so long as it stands
+outside that `radius`.
 
 ```python
 from math import radians

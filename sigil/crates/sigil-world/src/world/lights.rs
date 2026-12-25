@@ -1,6 +1,7 @@
 //! The lights of a scene made into the renderer's.
 
 use std::collections::HashSet;
+use std::f32::consts::FRAC_PI_4;
 
 use bevy::light::SunDisk;
 use bevy::pbr::{BinUnpackingBindGroups, UniformAllocationBindGroups};
@@ -80,7 +81,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
                 shadow_maps_enabled: casts,
                 shadow_normal_bias: shadows.normal_bias,
                 shadow_depth_bias: shadows::nudge(shadows, radius > 0.0, finer),
-                shadow_map_near_z: radius.max(shadows::NEAREST),
+                shadow_map_near_z: shadows::nearest(radius, FRAC_PI_4),
                 ..default()
             });
         }
@@ -95,7 +96,7 @@ pub(super) fn light_up(entity: &mut EntityWorldMut<'_>, light: &Light, finer: bo
                 shadow_maps_enabled: casts,
                 shadow_normal_bias: shadows.normal_bias,
                 shadow_depth_bias: shadows::nudge(shadows, radius > 0.0, finer),
-                shadow_map_near_z: radius.max(shadows::NEAREST),
+                shadow_map_near_z: shadows::nearest(radius, outer_cone_angle),
                 ..default()
             });
         }
@@ -125,7 +126,7 @@ fn shade_rectangle(entity: &mut EntityWorldMut<'_>, shadows: Option<Shadows>, ra
         shadow_maps_enabled: true,
         shadow_normal_bias: shadows.normal_bias,
         shadow_depth_bias: shadows::nudge(shadows, true, finer),
-        shadow_map_near_z: shadows::NEAREST,
+        shadow_map_near_z: shadows::nearest(0.0, FRAC_PI_4),
         ..default()
     };
     match held {

@@ -35,10 +35,19 @@ pub(super) fn nudge(shadows: Shadows, sized: bool, finer: bool) -> f32 {
     if sized { samples as f32 / COUNTED } else { 0.0 }
 }
 
-/// How close to a lamp or a spot a body still casts its shadow: closer than
-/// anything in a scene. A shadow map holds how near a body is as a fraction
-/// of this, in numbers as fine for a small one as for a large.
-pub(super) const NEAREST: f32 = 1.0e-6;
+/// How far off the near side is of a map a lamp or a spot sees through, which
+/// is `half_angle` wide from its middle to its side: as far as leaves the ball
+/// the light comes from before the map, but for its corners, which lie on it.
+/// The shader of what casts shadows, `cast.wesl`, tells how large the ball is by
+/// this and leaves out the rest of it.
+///
+/// A body casts its shadow however close it is to a light with no size: closer
+/// than anything in a scene. A map holds how near a body is as a fraction of
+/// this, in numbers as fine for a small one as for a large.
+pub(super) fn nearest(radius: f32, half_angle: f32) -> f32 {
+    const CLOSEST: f32 = 1.0e-6;
+    (radius / (1.0 + 2.0 * half_angle.tan().powi(2)).sqrt()).max(CLOSEST)
+}
 
 /// The furthest a scene is counted as going back, beyond which numbers this
 /// size leave a renderer nothing to divide.

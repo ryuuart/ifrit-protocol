@@ -151,7 +151,8 @@ A light of any kind casts shadows where its `shadows` are `Some(Shadows)`. One
 that has a size casts them soft: sharp where a body stands on what it shades,
 and wider the further they fall and the larger the light is, in the scene's own
 units. One that has none casts them sharp all over. What is within the ball of
-a lamp or a spot, such as its bulb, is not in its way. `Shadows::default()` is
+a lamp or a spot, such as its bulb, is not in its way, and what is outside it,
+such as its shade, is. `Shadows::default()` is
 good for a scene of any size; `samples` is how many places of a light with a
 size are asked whether they are seen, from 1 to 256, and `normal_bias` how many
 texels of a map a surface is lifted off itself, so that it does not shade
@@ -315,6 +316,9 @@ renders, so of several worlds on a device the one at fault is refused.
   the size of the light, and they are eight samples turned about at each pixel
   for the frames before to smooth, which one frame drawn once has none of. A
   light with no size keeps Bevy's own shadow untouched.
+- What is within the ball of a lamp or a spot is left out of its shadow map by
+  the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
+  each map, which is flat, and would leave out what stands beside the ball too.
 - A rectangle of light that casts shadows holds a black lamp in its middle, by
   whose shadow map the shader finds what is before the rectangle.
 - At the edge of a body the way it faces, carried between the points of its

@@ -217,6 +217,52 @@ fn what_is_within_a_ball_of_light_casts_no_shadow() {
 }
 
 #[test]
+fn a_shade_just_outside_a_ball_of_light_keeps_the_light_in() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).expect("a world on the device it is handed");
+    let radius = 0.5;
+    // Four walls round the light, and a bulb that fills nearly all of it.
+    let walls = (0..4).map(|side| {
+        let (across, deep) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][side];
+        let off = 1.2 * radius;
+        Object {
+            translation: [across * off, deep * off, HIGH],
+            ..object(&format!("wall {side}"), Mesh::Box {
+                size: [if deep == 0.0 { 0.02 } else { 2.0 * off }, if across == 0.0 { 0.02 } else { 2.0 * off }, 6.0],
+                radius: 0.0,
+            }, matte())
+        }
+    });
+    let bulb = Object {
+        translation: [0.0, 0.0, HIGH],
+        ..object("bulb", Mesh::Sphere { radius: 0.95 * radius }, matte())
+    };
+    let shade: Vec<_> = walls.chain([bulb]).collect();
+    // The camera is between the light and the sheet, of which it sees the corners.
+    let mut corners = |light, over: Vec<Object>| {
+        let mut scene = sheet(matte(), over, vec![light]);
+        scene.objects[0].mesh = Mesh::Rectangle { width: 40.0, height: 40.0 };
+        scene.camera.position = [0.0, 0.0, 4.0];
+        scene.camera.orthographic = Some(24.0);
+        let frame = world.render(&scene).unwrap();
+        [(1, 1), (32, 1), (62, 32), (62, 62)].map(|(x, y)| pixel(&frame, x, y)[0])
+    };
+    for (what, light) in sized(radius, casting()).into_iter().skip(1).take(2) {
+        // A spot as wide as a renderer has them, so that it lights what the lamp does.
+        let light = match light {
+            Light::Spot { position, target, color, intensity, range, radius, shadows, .. } => {
+                let (inner_cone_angle, outer_cone_angle) = (1.4, 1.5);
+                Light::Spot { position, target, color, intensity, range, inner_cone_angle, outer_cone_angle, radius, shadows }
+            }
+            light => light,
+        };
+        let (open, shaded) = (corners(light.clone(), vec![]), corners(light, shade.clone()));
+        assert!(open.iter().all(|part| *part > 20), "{what} with no shade lights the corners: {open:?}");
+        assert!(shaded.iter().all(|part| *part <= 1), "{what} in its shade lets light by: {shaded:?}");
+    }
+}
+
+#[test]
 fn a_kept_scene_draws_the_soft_shadow_a_fresh_one_does() {
     let Some(opened) = Opened::new() else { return };
     let mut kept = opened.world(SIZE, SIZE).expect("a world on the device it is handed");

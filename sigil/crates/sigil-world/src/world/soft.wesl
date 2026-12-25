@@ -60,8 +60,6 @@ struct Source {
     /// The way the plane it lies in faces, to what is lit.
     facing: vec3<f32>,
     round: bool,
-    /// How near to its middle nothing is in its way.
-    clear: f32,
 }
 
 /// The shadow map of a light that shines from one place.
@@ -79,6 +77,9 @@ struct Map {
 /// each is known, and not only its depth, so that a flat surface that leans
 /// is found to lie in its own plane.
 struct Texels {
+    /// Whether the map tells anything of that direction, which one of a spot
+    /// does of what it sees alone.
+    known: bool,
     /// What the map holds: its near side over how far off a body is along the
     /// axis it tells depths by.
     held: vec4<f32>,
@@ -100,6 +101,7 @@ fn texels_at(place: vec2<f32>, size: f32) -> Texels {
     let within = fract(place * size - 0.5);
     let rest = 1.0 - within;
     var texels: Texels;
+    texels.known = true;
     texels.weight = vec4(rest.x * within.y, within.x * within.y, within.x * rest.y, rest.x * rest.y);
     texels.aside = (vec4(0.0, 1.0, 1.0, 0.0) - within.x) * (2.0 / size);
     texels.below = (vec4(1.0, 1.0, 0.0, 0.0) - within.y) * (2.0 / size);
@@ -128,7 +130,7 @@ fn texels_a_side(map: Map) -> f32 {
     return f32(textureDimensions(view_bindings::point_shadow_textures).x);
 }
 
-/// What a map has in some direction. Beside what a spot sees it has nothing.
+/// What a map has in some direction.
 fn seen(map: Map, way: vec3<f32>, size: f32) -> Texels {
     var texels: Texels;
     if map.spot {
@@ -142,9 +144,7 @@ fn seen(map: Map, way: vec3<f32>, size: f32) -> Texels {
             place,
             map.layer,
         );
-        if any(abs(place - 0.5) > vec2(0.5)) || turned.z >= 0.0 {
-            texels.held = vec4(0.0);
-        }
+        texels.known = all(abs(place - 0.5) <= vec2(0.5)) && turned.z < 0.0;
         texels.far = far;
         texels.right = map.turned[0] * map.tangent;
         texels.down = -map.turned[1] * map.tangent;
@@ -210,6 +210,7 @@ fn visible(source: Source, map: Map, P: vec3<f32>, N: vec3<f32>, lift: f32, coun
 
     let start = vec2(cos(chance.x * PI_2), sin(chance.x * PI_2));
     let looks = max(count / 4u, 4u);
+    var looked = 0.0;
     var found = 0.0;
     var fraction = 0.0;
     var turn = start;
@@ -224,6 +225,10 @@ fn visible(source: Source, map: Map, P: vec3<f32>, N: vec3<f32>, lift: f32, coun
         at *= source.half * near_light / (1.0 - near_light);
         let asked = way + source.across * at.x + source.up * at.y;
         let texels = seen(map, asked, size);
+        if !texels.known {
+            continue;
+        }
+        looked += 1.0;
         let off = map.near / max(texels.held, vec4(1.0e-30));
         // A body that is there is `raised` over the surface and `passed` of
         // the way from it to the light.
@@ -239,8 +244,7 @@ fn visible(source: Source, map: Map, P: vec3<f32>, N: vec3<f32>, lift: f32, coun
         } else {
             within = max(abs(level), abs(upright)) <= vec4(1.05);
         }
-        let past = off * length(asked) > vec4(source.clear * texels.far);
-        let shades = select(vec4(0.0), vec4(1.0), (raised > vec4(lift)) & (passed > vec4(0.0)) & within & past);
+        let shades = select(vec4(0.0), vec4(1.0), (raised > vec4(lift)) & (passed > vec4(0.0)) & within);
         found += dot(shades, vec4(1.0));
         fraction += dot(shades, passed);
     }
@@ -266,18 +270,20 @@ fn visible(source: Source, map: Map, P: vec3<f32>, N: vec3<f32>, lift: f32, coun
         if height + dot(place, under) <= 0.0 && height > 0.0 {
             continue;
         }
-        counted += 1.0;
         let asked = way + source.across * (place.x * kernel.x) + source.up * (place.y * kernel.y);
         let texels = seen(map, asked, size);
+        if !texels.known {
+            continue;
+        }
+        counted += 1.0;
         let raised = (height - lift) * texels.held + map.near * along(N, dot(place, leaning) - height, texels);
         let passed = depth * texels.held - map.near * along(source.facing, depth, texels);
-        let past = vec4(map.near * length(asked)) > source.clear * texels.far * texels.held;
-        lit += 1.0 - dot(select(vec4(0.0), vec4(1.0), (raised > vec4(0.0)) & (passed > vec4(0.0)) & past), texels.weight);
+        lit += 1.0 - dot(select(vec4(0.0), vec4(1.0), (raised > vec4(0.0)) & (passed > vec4(0.0))), texels.weight);
     }
     if counted == 0.0 {
         return 1.0;
     }
-    return mix(1.0, lit / counted, sure(found, looks));
+    return mix(1.0, lit / counted, sure(found, looked));
 }
 
 /// A place of a disc, `out` from its middle in some direction, laid over a
@@ -294,8 +300,8 @@ fn onto_square(direction: vec2<f32>, out: f32) -> vec2<f32> {
 /// its way found one. There are such points along the outside of a shadow, and
 /// beside each is one whose looks missed it all: the shadow is to have come
 /// to nothing where that begins.
-fn sure(found: f32, looks: u32) -> f32 {
-    return saturate(found / (SURE * f32(looks)));
+fn sure(found: f32, looks: f32) -> f32 {
+    return saturate(found / (SURE * looks));
 }
 
 /// How far a surface is lifted off itself before it is looked for in a map: as
@@ -336,7 +342,7 @@ fn of_lamp(light_id: u32, spot: bool, P: vec3<f32>, N: vec3<f32>, frag_coord: ve
         let toward = normalize(middle - P);
         let beside = orthonormalize(toward);
         let map = map_of(light_id, spot);
-        let source = Source(middle, beside[0], beside[1], vec2(radius), -toward, true, radius);
+        let source = Source(middle, beside[0], beside[1], vec2(radius), -toward, true);
         let lift = lifted((*light).shadow_normal_bias, N, toward) * depth_along(map, P - middle);
         return visible(source, map, P, N, lift, count, frag_coord);
     }
@@ -381,7 +387,6 @@ fn of_rectangle(
             vec2(rectangle.width, rectangle.height) * 0.5,
             facing,
             false,
-            0.0,
         );
         let lift = lifted((*light).shadow_normal_bias, N, normalize(-way)) * depth_along(map, way);
         return visible(source, map, P, N, lift, samples_of((*light).shadow_depth_bias), frag_coord);
@@ -451,7 +456,7 @@ fn of_sun_in(light_id: u32, cascade: u32, P: vec3<f32>, N: vec3<f32>, count: u32
         let raised = dot(at, rises.xy) + texels.aside * (rises.x / scale.x) + texels.below * (rises.y / scale.y) + off * rises.z;
         lit += 1.0 - dot(select(vec4(0.0), vec4(1.0), (raised > vec4(lift)) & (off > vec4(0.0))), texels.weight);
     }
-    return mix(1.0, lit / f32(count), sure(found, looks));
+    return mix(1.0, lit / f32(count), sure(found, f32(looks)));
 }
 
 /// The depths of the texels round a place of one of the suns' maps.

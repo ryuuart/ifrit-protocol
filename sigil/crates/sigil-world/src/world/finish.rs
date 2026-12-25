@@ -6,7 +6,7 @@ use bevy::asset::uuid_handle;
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline, MeshPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
+use bevy::render::render_resource::{AsBindGroup, FragmentState, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
 use bevy::shader::{Shader, ShaderDefVal};
 
 use super::view::color;
@@ -16,6 +16,8 @@ pub(super) type Finish = ExtendedMaterial<StandardMaterial, Added>;
 
 /// The shader of every surface that is lit.
 const FRAGMENT: Handle<Shader> = uuid_handle!("2f0c8d0e-6a5b-4b0f-9b57-0d3f0a1c7e41");
+/// The shader of what a surface puts into a shadow map.
+const CAST: Handle<Shader> = uuid_handle!("81f4c2b7-3d6e-4a19-a05c-e97d2b46f813");
 const LIT: Handle<Shader> = uuid_handle!("0a4bb1f6-52d7-4e0c-8a39-c6e2f7d1936b");
 const RECTANGLE: Handle<Shader> = uuid_handle!("c47b6f10-2e9d-4a83-b5d1-8f3a6c0e9b27");
 const SOFT: Handle<Shader> = uuid_handle!("5e8a1c94-7f23-4d06-96be-2b7c0f4d8a65");
@@ -33,6 +35,7 @@ impl Plugin for Finishing {
         // A shader is imported by the path it is given here.
         for (handle, source, path) in [
             (FRAGMENT, include_str!("finish.wesl"), "embedded://sigil_world/world/finish.wesl"),
+            (CAST, include_str!("cast.wesl"), "embedded://sigil_world/world/cast.wesl"),
             (LIT, include_str!("lit.wesl"), "embedded://sigil_world/world/lit.wesl"),
             (RECTANGLE, include_str!("rectangle.wesl"), "embedded://sigil_world/world/rectangle.wesl"),
             (SHEEN, include_str!("sheen.wesl"), "embedded://sigil_world/world/sheen.wesl"),
@@ -124,14 +127,18 @@ impl MaterialExtension for Added {
         key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         let kind = key.bind_group_data;
+        // The passes that find shadows come this way too, and are of a
+        // surface's shape and not its light. The renderer has no shader of
+        // fragments there for a surface with no holes.
+        if descriptor.vertex.shader_defs.contains(&ShaderDefVal::from("PREPASS_PIPELINE")) {
+            let shader_defs = descriptor.vertex.shader_defs.clone();
+            let cast = descriptor.fragment.get_or_insert_with(|| FragmentState { shader_defs, ..default() });
+            cast.shader = CAST;
+            return Ok(());
+        }
         let Some(fragment) = &mut descriptor.fragment else {
             return Ok(());
         };
-        // The passes that find depths and shadows come this way too, and are
-        // of a surface's shape and not its light.
-        if fragment.shader_defs.contains(&ShaderDefVal::from("PREPASS_PIPELINE")) {
-            return Ok(());
-        }
         let defines = &mut fragment.shader_defs;
         // What the renderer calls this filter is here a scene with soft
         // shadows, whose others are filtered as in one without.
