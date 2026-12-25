@@ -428,7 +428,7 @@ class Thing(Element):
         It is where it is on its way out too, unless it stands in another place already. ``name`` is what is asked of it.
         """
         values._warn_of_passing(
-            lambda where: values._asked_once(name, self, where) if name in _OF_LOOKS or name in self._element.kind._answers else
+            lambda where: values._asked_once(name, self, where) if not self._may_follow(name) else
             f"'{name}' of {self!r} is asked {where} and not as the thing is moved: "
             + ("ask in the body for hold = use_bounds(thing) and count from hold().x and hold().y here, "
                "or where it is turned or scaled " if name in _OF_POINTS else
@@ -444,6 +444,10 @@ class Thing(Element):
         placed._tree._stand_as_shown()
         return self._mounted
 
+    def _may_follow(self, name: str) -> bool:
+        """Whether what is asked may be followed by ``use_bounds``, which tells of the thing's box on the page and nothing else."""
+        return name not in _OF_LOOKS and name not in self._element.kind._answers
+
     @property
     def _mounted(self) -> Placed | None:
         """Where it is mounted, or while it is on its way out where it was, as it was last laid out."""
@@ -456,7 +460,7 @@ class Thing(Element):
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
                              "function under @use_frame" + (
-                                 "" if name in _OF_LOOKS else ", or count from the corner of hold = use_bounds(thing), "
+                                 "" if not self._may_follow(name) else ", or count from the corner of hold = use_bounds(thing), "
                                  "hold().x and hold().y, which are zeros until then" if name in _OF_POINTS else
                                  ", or have what follows it read use_bounds(thing), which is zeros until then"))
         return placed
