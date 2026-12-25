@@ -31,6 +31,9 @@ EACH, LASTS = 0.26, 1.0
 SWEEP, SPECKLE, BLOTCH = 0.28, 0.30, 0.42
 FINE, COARSE = 3, 16.7
 INK, EMBER, WHITE_HOT = (0.96, 0.91, 0.82), (1, 0.47, 0.13), (1.0, 0.92, 0.72)
+SETTLES = 0.055  # how far past its threshold a pixel has settled
+GLOWS, WHITENS = (1.25, 9.0), (0.55, 30.0)  # how strong each light of the edge is, and how fast it falls off round the threshold
+COOLS = 0.35  # how much of the ember is gone where the pixel has settled
 
 LOOP = 9.6
 LETTERS_AT, WORDS_AT = 0.35, 1.4  # when each line begins to burn in
@@ -57,10 +60,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     // Below 0 the pixel has not caught, at 0 it is burning, and above it has settled.
     let past = through - dot(params.weights, vec3(unit.b, speckle, blotch));
     let begun = smoothstep(0.0, 0.03, through);
-    let settled = smoothstep(0.0, 0.055, past);
-    let ember = 1.25 * exp(-9.0 * abs(past)) * begun * (1.0 - 0.35 * settled);
-    let white_hot = exp(-30.0 * abs(past)) * begun;
-    let light = params.ink * settled + params.ember * ember + params.white_hot * 0.55 * white_hot;
+    let settled = smoothstep(0.0, params.settles, past);
+    let ember = params.glows.x * exp(-params.glows.y * abs(past)) * begun * (1.0 - params.cools * settled);
+    let white_hot = exp(-params.whitens.y * abs(past)) * begun;
+    let light = params.ink * settled + params.ember * ember + params.white_hot * params.whitens.x * white_hot;
     let shown = sample(input0, uv).a * clamp(settled + ember + white_hot, 0.0, 1.0);
     return vec4(min(light, vec3(1.0)), 1.0) * shown;
 }
@@ -107,6 +110,16 @@ class Burning:
         return (self.begins + begins, self.begins + begins + LASTS,
                 OFF_AT + (self.lasts - begins - LASTS) * back, OFF_AT + (self.lasts - begins) * back)
 
+    def going(self, time):
+        """What the line is doing at a moment of the loop, in a sentence."""
+        if time < self.begins + self.lasts:
+            return f"One begins every {EACH:g} s and burns for {LASTS:g} s." if EACH else f"All burn at once, for {LASTS:g} s."
+        if time < OFF_AT:
+            return f"All have burned in, and stand until {OFF_AT:g} s."
+        if time < OFF_AT + OFF_LASTS:
+            return f"They burn off again, {'the last first, ' if EACH else ''}all in {OFF_LASTS:g} s."
+        return f"All have burned off, until the loop of {LOOP:g} s begins again."
+
     def burned(self, beats, weights=WEIGHTS):
         """The line as far as it has burned."""
         self.schedule.clear()
@@ -116,7 +129,7 @@ class Burning:
             self.schedule.fill(Gradient.linear(x, 0, x + width, 0, [((through, seed, 0), 0), ((through, seed, 1), 1)]))
             self.schedule.rect(x, y, width, height)
         return image(shader(BURN, self.letters, self.schedule, ink=INK, ember=EMBER, white_hot=WHITE_HOT, weights=weights,
-                            cells=(FINE, COARSE)), **self.size)
+                            cells=(FINE, COARSE), settles=SETTLES, glows=GLOWS, whitens=WHITENS, cools=COOLS), **self.size)
 
 
 def percent(through):
@@ -174,14 +187,19 @@ def chart(line, time, room=22, names=66, spans=()):
             said(f"{corners[0]:.2f} s", *((names - 10, top + 13, LOOK.ash, "right") if room < 30 else (0, top + 27)))
             pen.fill(LOOK.cell)
             pen.polygon(outline)
-            pen.fill(color)
+            pen.fill(LOOK.figure)
             pen.polygon([*(corner for corner in outline if corner[0] < now[0]), now, (now[0], bottom)])
+            if alight(through):
+                # The slope it is on: the one it burns in on until it has burned in, and after that the one it burns off on.
+                slope = outline[:1] if time < corners[1] else [(outline[2][0], bottom), outline[2]]
+                pen.fill(color)
+                pen.polygon([*slope, now, (now[0], bottom)])
             pen.stroke(LOOK.rule)
             pen.line(0, bottom, pen.width, bottom)
         pen.no_stroke()
         pen.fill(LOOK.warm)
         pen.rect(at(time) - 1, 14, 2, foot - 14)
-        for name, start, lasts in spans:
+        for name, start, lasts in (span for span in spans if span[2]):
             said(f"{name} {lasts:g} s", at(start) - 6, foot + 15, align="right")
             pen.stroke(LOOK.figure)
             pen.line(at(start), foot + 11, at(start + lasts), foot + 11)
@@ -196,23 +214,30 @@ def light(pen):
     wide, high = pen.width, pen.height - 20
 
     def settled(past):
-        return motion.smoothstep(0, 0.055, past)
+        return motion.smoothstep(0, SETTLES, past)
 
-    curves = (("settled", INK, settled, 0.32, 1.06),
-              ("ember", EMBER, lambda past: 1.25 * exp(-9 * abs(past)) * (1 - 0.35 * settled(past)), -0.22, 0.32),
-              ("white hot", WHITE_HOT, lambda past: 0.55 * exp(-30 * abs(past)), -0.14, 0.05))
+    def falling(past, strength, fall):
+        return strength * exp(-fall * abs(past))
+
+    curves = (("settled", INK, settled, 2, None, 0.32, 1.06),
+              ("ember", EMBER, lambda past: falling(past, *GLOWS) * (1 - COOLS * settled(past)), 2, None, -0.22, 0.32),
+              ("white hot", WHITE_HOT, lambda past: falling(past, *WHITENS), 1, (3, 2), 0.135, WHITENS[0] - 0.13))
     pen.text_style(kit.SANS, 10.5)
-    for name, color, curve, x, y in curves:
+    for name, color, curve, thick, dashes, x, y in curves:
         pen.no_fill()
         pen.stroke(color)
-        pen.stroke_width(2)
+        pen.stroke_width(thick)
+        pen.stroke_dasharray(dashes)
         pen.polygon([(wide * step / 200, high * (1 - curve(step / 250 - 0.4) / 1.3)) for step in range(201)], closed=False)
         pen.no_stroke()
         pen.fill(color)
         pen.text_align("center")
         pen.text(name, wide * (x + 0.4) / 0.8, high * (1 - y / 1.3) - 4)
-    pen.stroke(kit.DARK.ash)
     pen.stroke_width(1)
+    pen.stroke_dasharray(None)
+    pen.stroke(kit.DARK.ash)
+    # From the peak of the white to its name, over the curves between them.
+    pen.line(wide * 0.51, high * (1 - WHITENS[0] / 1.3), wide * 0.585, high * (1 - WHITENS[0] / 1.3))
     pen.line(0, high, wide, high)
     for past, align in ((-0.4, "left"), (-0.2, "center"), (0, "center"), (0.2, "center"), (0.4, "right")):
         x = wide * (past + 0.4) / 0.8
@@ -224,7 +249,7 @@ def light(pen):
         pen.text(f"{past:+.1f}".replace("-", "\N{MINUS SIGN}") if past else "0", x, high + 16)
 
 
-@sketch(size=(1200, 1510), capture_at=2.4, duration=LOOP)
+@sketch(size=(1200, 1512), capture_at=2.4, duration=LOOP)
 class EmberDecode:
     def setup(self):
         self.name = Burning(NAME, "characters", LETTERS_AT, **LETTER)
@@ -245,23 +270,24 @@ class EmberDecode:
         return kit.stage(
             kit.section("Letter by letter", kit.well(
                 box(self.name.burned(letters), *(bar(unit, through) for unit, through in zip(self.name.units, letters)),
-                    position="relative", margin_bottom=26, **self.name.size), dark=True, classes="burn", padding_top=8),
+                    position="relative", margin_bottom=26, **self.name.size), dark=True, classes="burn", padding=(0, 35, 26)),
                 note="Each letter has its own clock. The bars read back the schedule that drives the burn.",
                 code="shader(BURN, letters, schedule, …)"),
             kit.columns(
                 kit.section("When each letter burns", chart(self.name, time, spans=(
                     ("EACH", LETTERS_AT + EACH, EACH), ("LASTS", LETTERS_AT + self.name.lasts - LASTS, LASTS), ("OFF_LASTS", OFF_AT, OFF_LASTS))),
-                            note=f"In one after another, and from {OFF_AT:g} s off again, the last first.",
+                            note=f"In {'one after another' if EACH else 'all at once'}, and from {OFF_AT:g} s off again{', the last first' if EACH else ''}.",
                             code="motion.beat(progress, …)"),
                 kit.section("Letters alight", kit.numeral(f"{counts[0][0]}", f"of {len(letters)}",
-                                                          caption=f"One begins every {EACH:g} s and burns for {LASTS:g} s."),
+                                                          caption=self.name.going(time)),
                             kit.table([("Burned in", *(whole for _, whole, _ in counts)), ("Alight", *(some for some, _, _ in counts)),
                                        ("Dark", *(count - some - whole for some, whole, count in counts))],
                                       heads=("Now", "letters", "words"), marked=1), code=f"{time:.2f} s"),
                 spans=(8, 4)),
             kit.columns(
                 kit.section("Word by word", kit.well(burned, *(
-                    kit.figure(image(shader(CHANNEL, self.remark.schedule, channel=channel), width=width, height=18), caption=said)
+                    kit.figure(image(shader(CHANNEL, self.remark.schedule, channel=channel), width=width, height=18, outline=f"1px solid {kit.DARK.rule}"),
+                               caption=said)
                     for channel, said in (((1, 0, 0), "unit.r, how far through its burn a word is"),
                                           ((0, 1, 0), "unit.g, a number of its own, so that no two burn alike"),
                                           ((0, 0, 1), "unit.b, how far across the word a pixel is"))),
