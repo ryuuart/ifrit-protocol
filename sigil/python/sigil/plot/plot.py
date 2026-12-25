@@ -67,10 +67,19 @@ class _Plot:
         asked = [layer.margins(self.x, self.y, width, height, set_text) for layer in self.layers if isinstance(layer, Layer)]
         left, top, right, bottom = (max((margins.get(side, 0.0) for margins in asked), default=0.0)
                                     for side in ("left", "top", "right", "bottom"))
+        # Words that ask for more than there is leave the data a share of it, so that what is wrong is seen.
+        left, right = _within(left, right, width)
+        top, bottom = _within(top, bottom, height)
         left, top = float(round(left)), float(round(top))
         right, bottom = float(round(width - right)), float(round(height - bottom))
         return Field(self.x.replace(range=(left, right)), self.y.replace(range=(bottom, top)), left, top, right,
                      bottom, color, set_text, variables)
+
+
+def _within(before: float, after: float, length: float) -> tuple[float, float]:
+    """The room taken at two ends of a length, both less by one measure where they leave under a fifth of it between them."""
+    most = 0.8 * length
+    return (before, after) if before + after <= most else (before * most / (before + after), after * most / (before + after))
 
 
 def _paint(graphics, layers: Iterable, field: Field) -> None:
@@ -122,7 +131,7 @@ def _found(name: str, layers: Sequence[Layer], x: Scale | None, y: Scale | None)
     return scales.time(ends) if isinstance(ends[0], datetime.date) else scales.linear(ends, nice=True)
 
 
-# What a plot keeps in its element's state: each line of text it shows, set.
+# What a plot keeps in its element's state: the text it shows, set.
 _SET = "set"
 
 
@@ -153,10 +162,10 @@ class _PlotKind(Kind):
         graphics.text_style(**placed.depends)
         before, now = placed.state.get(_SET, {}), {}
 
-        def set_text(words: str) -> typesetting.TextLayout:
-            found = now.get(words)
+        def set_text(words: str, width: float | None = None) -> typesetting.TextLayout:
+            found = now.get((words, width))
             if found is None:
-                found = now[words] = before.get(words) or typesetting.layout(words, **placed.depends)
+                found = now[words, width] = before.get((words, width)) or _set(words, width, placed.depends)
             return found
 
         placed.element.content.paint(graphics, width, height, placed.color, set_text, placed.inherited["variables"])
@@ -188,6 +197,11 @@ def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False,
     return Element(_PLOT, content=content, classes=classes, **declared)
 
 
+def _set(words: str, width: float | None, type: Mapping) -> typesetting.TextLayout:
+    """Words in a type: one line of them, or lines broken at a width, within a word that is wider than it."""
+    return typesetting.layout(words, **(type if width is None else {**type, "overflow_wrap": "anywhere"}), width=width)
+
+
 def _now(given: Any) -> Any:
     """What a signal or a computed has now, and anything else as it is."""
     return given() if isinstance(given, Readable) else given
@@ -205,11 +219,11 @@ def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = Fal
         graphics.translate(left, top)
         color = graphics._state.fill
         typed = graphics._state.type
-        kept: dict[str, typesetting.TextLayout] = {}
+        kept: dict[tuple[str, float | None], typesetting.TextLayout] = {}
 
-        def set_text(words: str) -> typesetting.TextLayout:
-            if words not in kept:
-                kept[words] = typesetting.layout(words, **typed)
-            return kept[words]
+        def set_text(words: str, width: float | None = None) -> typesetting.TextLayout:
+            if (words, width) not in kept:
+                kept[words, width] = _set(words, width, typed)
+            return kept[words, width]
 
         _Plot.of(layers, x, y, clip).paint(graphics, width, height, "#ffffff" if color is None else color, set_text)

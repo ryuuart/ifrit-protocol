@@ -395,3 +395,57 @@ def test_a_plot_given_signals_shows_what_it_would_if_it_were_given_the_values_th
     fresh = Tree(300, 200)
     fresh.render(plot(axis("y"), [line([1, 3, 2]), rules(y=3)], x=(0, 2), y=(0, 3)))
     assert tree.paint().transcript() == fresh.paint().transcript()
+
+
+def test_a_mark_that_is_crisp_has_its_level_and_upright_edges_on_whole_units():
+    class Pen(Graphics):
+        def rect(self, left, top, width, height, *radii):
+            drawn.append((left, top, width, height))
+
+        def path(self, path, *more):
+            drawn.append(path.bounds())
+
+    def seen(*layers, **stated):
+        drawn.clear()
+        paint(Pen(100, 100), *layers, **stated)
+        return [*drawn]
+
+    drawn = []
+    heights = {"a": 1.23, "b": 0.001, "c": 0, "d": 2}
+    crisp, plain = (seen(bars(heights, shape_rendering=name), y=(0, 2)) for name in ("crisp-edges", "auto"))
+    assert all(edge == int(edge) for bar in crisp for edge in bar) and not all(edge == int(edge) for bar in plain for edge in bar)
+    assert len({width for _, _, width, _ in crisp}) == 1 and [height for *_, height in crisp] == [62, 1, 0, 100]
+    # A line two units wide has its middle between two of them, and one of one unit in the middle of one.
+    for width, share in ((2, 0.0), (1, 0.5)):
+        (_, top, _, high), = seen(line([1.234, 1.234], stroke_width=width, shape_rendering="crisp-edges"), y=(0, 2))
+        assert top % 1 == share and high == 0
+    # What slopes is where its data puts it.
+    sloped = [seen(line([0.123, 1.234, 0.5], shape_rendering=name), y=(0, 2)) for name in ("crisp-edges", "auto")]
+    assert sloped[0] == sloped[1]
+    with pytest.raises(ValueError, match="'shape_rendering' is 'auto' or 'crisp-edges'"):
+        line([1, 2], shape_rendering="crisp")
+
+
+def test_an_axis_stands_off_the_plot_by_its_offset_and_ranges_its_words_at_the_side_it_is_told():
+    assert fields(axis("x"), x=(0, 1)).bottom - fields(axis("x", offset=7), x=(0, 1)).bottom == 7
+
+    def ends(**stated):
+        placed = []
+
+        class Pen(Graphics):
+            def text(self, content, left, top, **options):
+                placed.append((round(left, 2), round(left + content.width, 2)))
+
+        paint(Pen(200, 100), axis("y", anchor="right", ticks=(1, 10_000), **stated), y=(0, 10_000))
+        return [[place[end] for place in placed] for end in (0, 1)]
+
+    lefts, _ = ends()
+    _, rights = ends(text_align="right")
+    assert len(set(lefts)) == 1 and len(set(rights)) == 1 and rights[0] == pytest.approx(200, abs=1)
+    with pytest.raises(ValueError, match="'text_align' is 'left' or 'right' for an axis of y"):
+        axis("x", text_align="right")
+
+
+def test_words_that_ask_for_more_than_there_is_leave_the_data_a_share_of_the_plot():
+    field = fields(axis("y", tick_format="a good many words of {}"), y=(0, 1), width=60)
+    assert field.right - field.left == pytest.approx(0.2 * 60, abs=1)
