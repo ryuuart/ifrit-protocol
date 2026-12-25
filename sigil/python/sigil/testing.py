@@ -265,16 +265,19 @@ class Mounted:
 
             first, second = page.children(page.find(selector="scene"))[:2]
         """
-        if thing is None:
-            holder: Any = self._root()
-        elif isinstance(thing, SceneThing):
-            holder = thing
-        else:
-            self._root()
-            holder = thing if isinstance(thing, Placed) else getattr(thing, "_placed", None)
-            if holder is None:
-                raise ValueError(f"{thing!r} stands nowhere on the frame: ask a thing that find() answers")
-        return [*{id(found): found for found in map(_thing, _held(holder)) if found is not thing}.values()]
+        return [*{id(found): found for found in map(_thing, _held(self._stands(thing))) if found is not thing}.values()]
+
+    def words(self, thing: Any = None) -> str:
+        """The words a thing shows now, as :meth:`find` would find it by them; of the frame, all that are shown.
+
+        Of what holds texts they are the words of each, in the order they
+        stand in, with a space between two. Where none are shown they are
+        ``""``::
+
+            assert page.words(page.find(selector=".reading")) == "4 beats"
+        """
+        holder = self._stands(thing)
+        return " ".join(shows for each in (holder, *(each for each, _ in self._standing(holder))) if (shows := _words(each)))
 
     def outline(self) -> str:
         """What stands, a line for each thing under what holds it: its kind, its classes, its key and the words it shows."""
@@ -295,13 +298,23 @@ class Mounted:
             written.append(f"  and {rest} more, which outline() has too")
         return "\n".join(written)
 
-    def _standing(self) -> Iterator[tuple[Placed | SceneThing, int]]:
-        """Everything that stands, each with how many others it is in, in the order of the tree."""
+    def _stands(self, thing: Any) -> Any:
+        """What a thing stands as, which is the thing itself in a scene; of ``None``, the frame."""
+        root = self._root()
+        if thing is None:
+            return root
+        holder = thing if isinstance(thing, (Placed, SceneThing)) else getattr(thing, "_placed", None)
+        if holder is None:
+            raise ValueError(f"{thing!r} stands nowhere on the frame: ask a thing that find() answers")
+        return holder
+
+    def _standing(self, holder: Any = None) -> Iterator[tuple[Placed | SceneThing, int]]:
+        """Everything that stands on the frame or in ``holder``, each with how many others it is in, in the order of the tree."""
         def walk(holder: Placed | SceneThing, depth: int) -> Iterator[tuple[Placed | SceneThing, int]]:
             for each in _held(holder):
                 yield each, depth
                 yield from walk(each, depth + 1)
-        return walk(self._root(), 0)
+        return walk(self._root() if holder is None else holder, 0)
 
     def _root(self) -> Placed:
         """The frame as what holds the element the body returned, with all that was written until now."""

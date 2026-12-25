@@ -285,6 +285,25 @@ def test_words_are_all_a_text_shows_and_a_pattern_is_found_in_them():
         assert shown.find_all("one") == shown.find_all("hidden") == shown.find_all("in hidden") == []
 
 
+def test_the_words_of_a_thing_are_all_it_shows_whatever_they_are(needs_device):
+    long, count = "it's " * 30, signal(4)
+
+    def page():
+        return column(text(count, " beats", classes="reading"), text(long, key="long"), box("bare ", key="bare"), box(key="none"),
+                      box(text("gone"), display="none", key="hidden"), scene(cuboid(1, 1, 1), height=20))
+
+    with mount(page) as shown:
+        reading = shown.find(selector=".reading")
+        assert shown.words(reading) == "4 beats"
+        count.set(5)
+        assert shown.words(reading) == "5 beats" and shown.find(shown.words(reading)) is reading
+        assert shown.words(shown.find(key="long")) == long.strip() and shown.words(shown.find(key="bare")) == "bare"
+        for each in (shown.find(key="none"), shown.find(key="hidden"), shown.find(selector="cuboid")):
+            assert shown.words(each) == ""
+        # Of what holds several, and of the frame, they are those of each in turn.
+        assert shown.words() == shown.words(shown.children()[0]) == f"5 beats {long}bare"
+
+
 def test_what_a_signal_brings_is_found_before_the_next_frame_and_a_new_row_with_it():
     count, names = signal(1), signal(["a"])
     with mount(lambda: column(text(count, " left"), each(names, text))) as shown:
@@ -358,6 +377,7 @@ def test_a_long_page_is_cut_in_a_refusal_but_for_what_was_found():
     (lambda shown: shown.advance(seconds=-1), "runs forward"),
     (lambda shown: shown.pointer("a", 1), "x"),
     (lambda shown: shown.children(box()), "ask a thing that find"),
+    (lambda shown: shown.words("4 beats"), "ask a thing that find"),
     (lambda shown: mount(lambda level: box()).__enter__(), r"mount\(lambda: <lambda>\(\.\.\.\)\)"),
     (lambda shown: mount(box()).__enter__(), r"write mount\(counter\)"),
     (lambda shown: mount("page.py").__enter__(), "takes a component, a function"),
@@ -446,14 +466,12 @@ def test_a_list_goes_from_every_order_to_every_other_among_what_stands_beside_it
     with mount(lambda: column(map(text, before), each(names, text), map(text, after))) as shown:
         page, = shown.children()
 
-        def words():
-            return [line.split("'")[1] for line in shown.outline().splitlines()[1:]]
         for first in orders:
             for second in orders:
                 for order in (first, second):
                     names.set(order)
                     shown.advance()
-                assert words() == [*before, *second, *after]
+                assert [*map(shown.words, shown.children(page))] == [*before, *second, *after]
                 # They stand on the page in that order too.
                 tops = [thing.place.y for thing in shown.children(page)]
                 assert tops == sorted(tops) and len({*tops}) == len(tops)
