@@ -71,7 +71,8 @@ impl KeptScene {
     /// What is met is what would be seen from where the ray starts: a surface
     /// is met on its front, and on its back where its material is
     /// `double_sided`. One that a scale of 0 flattens to a sheet is seen, and
-    /// is met as any other; one that is left a line or a point is neither.
+    /// is met as any other; one that is left a line or a point is neither, nor
+    /// is one that is not visible, or is in a group that is not.
     pub fn raycast(&self, ray: &Ray) -> Result<Vec<Intersection>> {
         let (origin, direction) = (DVec3::from(ray.origin.map(f64::from)), DVec3::from(ray.direction.map(f64::from)));
         let Some(direction) = direction.try_normalize().filter(|_| origin.is_finite()) else {
@@ -105,6 +106,9 @@ impl KeptScene {
     fn meet(&self, held: &[NodeId], space: GlobalTransform, cast: &Cast, found: &mut Vec<Intersection>) {
         for &id in held {
             let node = &self.nodes[id];
+            if !node.visible {
+                continue;
+            }
             let stands = || space * node.placing.transform();
             match &node.kind {
                 Kind::Group(held) => self.meet(held, stands(), cast, found),

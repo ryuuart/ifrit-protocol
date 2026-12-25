@@ -58,6 +58,27 @@ struct Dress {
     bodies: Option<Bodies>,
 }
 
+/// Where a thing is in what holds it, and whether it is there to see with that.
+type Placed = (Transform, Visibility);
+
+/// What the renderer passes down to all that is held in what has it: a thing is
+/// there to see where what holds it is, or nothing of it is.
+fn seen(visible: bool) -> Visibility {
+    if visible { Visibility::Inherited } else { Visibility::Hidden }
+}
+
+/// Writes what changed of how a thing that stood already does, and counts
+/// those that are elsewhere.
+fn put(entity: &mut EntityWorldMut<'_>, (transform, visibility): Placed, changed: Changed, placed: &mut u64) {
+    if changed.contains(Changed::PLACED) {
+        *placed += 1;
+        entity.insert(transform);
+    }
+    if changed.contains(Changed::VISIBLE) {
+        entity.insert(visibility);
+    }
+}
+
 impl Stands {
     /// Every entity the thing is drawn as.
     fn drawn(&self) -> &[Entity] {
@@ -76,7 +97,9 @@ impl World {
         let camera = kept.seen_from()?;
         self.see(kept.setting());
         // A sun that casts no shadows asks nothing of how deep the scene is.
-        self.look(camera, kept.lights().any(|(_, light)| !matches!(light, Light::Directional { shadows: None, .. })));
+        let deep = |(id, light): (NodeId, &Light)| !matches!(light, Light::Directional { shadows: None, .. }) && kept.shown(id);
+        self.look(camera, kept.lights().any(deep));
+        // A hidden light counts, so that no pipeline is built when it is shown.
         self.soften(kept.lights().any(|(_, light)| light.is_soft()));
         let anew = std::mem::take(&mut self.anew);
         if !anew.is_empty() {
@@ -101,23 +124,28 @@ impl World {
             match &node.kind {
                 Kind::Body(body) => {
                     let material = kept.material(body.material);
-                    self.stand_body(*id, body, material, node.placing.transform(), *changed);
+                    self.stand_body(*id, body, material, (node.placing.transform(), seen(node.visible)), *changed);
                 }
                 Kind::Group(_) => {
-                    carried |= changed.intersects(Changed::PLACED | Changed::HELD);
-                    self.stand_group(*id, node.placing.transform(), *changed);
+                    carried |= changed.intersects(Changed::PLACED | Changed::HELD | Changed::VISIBLE);
+                    self.stand_group(*id, (node.placing.transform(), seen(node.visible)), *changed);
                 }
-                Kind::Light(light) => self.stand_light(*id, light, aimed(light, &kept.space(node.parent)), *changed),
+                Kind::Light(light) => {
+                    let stands = (aimed(light, &kept.space(node.parent)), seen(kept.shown(*id)));
+                    self.stand_light(*id, light, stands, *changed);
+                }
                 // The world has one camera and looks through the scene's by turns.
                 Kind::Camera(_) => {}
             }
         }
         // A light in a group is where the group takes it. It is no child of the
-        // group's to the renderer, which would have it scaled as the group is.
+        // group's to the renderer, which would have it scaled as the group is,
+        // and so it is not hidden with the group by the renderer either.
         if carried {
             for (id, light) in kept.lights() {
                 if let Some(parent) = kept.node(id).parent {
-                    self.stand_light(id, light, aimed(light, &kept.space(Some(parent))), Changed::PLACED);
+                    let stands = (aimed(light, &kept.space(Some(parent))), seen(kept.shown(id)));
+                    self.stand_light(id, light, stands, Changed::PLACED);
                 }
             }
         }
@@ -200,18 +228,18 @@ impl World {
         }
     }
 
-    fn stand_group(&mut self, id: NodeId, transform: Transform, changed: Changed) {
+    fn stand_group(&mut self, id: NodeId, stands: Placed, changed: Changed) {
         let world = self.apps.main.world_mut();
         if changed.contains(Changed::NEW) {
-            let entity = world.spawn((transform, Visibility::default())).id();
+            let entity = world.spawn(stands).id();
             let _ = self.standing.insert(id, Stands { entity, dress: None });
-        } else if changed.contains(Changed::PLACED) {
-            self.counts.placed += 1;
-            world.entity_mut(self.standing[id].entity).insert(transform);
+        } else {
+            put(&mut world.entity_mut(self.standing[id].entity), stands, changed, &mut self.counts.placed);
         }
     }
 
-    fn stand_light(&mut self, id: NodeId, light: &Light, transform: Transform, changed: Changed) {
+    fn stand_light(&mut self, id: NodeId, light: &Light, stands: Placed, changed: Changed) {
+        let (transform, visibility) = stands;
         let world = self.apps.main.world_mut();
         let written = changed.intersects(Changed::NEW | Changed::LIGHT);
         self.counts.lights += u64::from(written);
@@ -225,6 +253,9 @@ impl World {
                     self.counts.placed += 1;
                     entity.insert(transform);
                 }
+                if entity.get::<Visibility>() != Some(&visibility) {
+                    entity.insert(visibility);
+                }
                 if written {
                     light_up(&mut entity, light, finer);
                 }
@@ -232,13 +263,13 @@ impl World {
             }
             entity.despawn();
         }
-        let mut entity = world.spawn(transform);
+        let mut entity = world.spawn(stands);
         light_up(&mut entity, light, finer);
         let entity = entity.id();
         let _ = self.standing.insert(id, Stands { entity, dress: None });
     }
 
-    fn stand_body(&mut self, id: NodeId, body: &Body, of: &Material, transform: Transform, changed: Changed) {
+    fn stand_body(&mut self, id: NodeId, body: &Body, of: &Material, stands: Placed, changed: Changed) {
         let Self { apps, standing, painted, meshes, textures, counts, .. } = self;
         let world = apps.main.world_mut();
         let colored = body.instances.as_ref().is_some_and(|instances| instances.colors().is_some());
@@ -290,10 +321,7 @@ impl World {
         let entity = match stood.filter(|_| dress.bodies.is_some() == body.instances.is_some()) {
             Some(entity) => {
                 let mut entity = world.entity_mut(entity);
-                if changed.contains(Changed::PLACED) {
-                    counts.placed += 1;
-                    entity.insert(transform);
-                }
+                put(&mut entity, stands, changed, &mut counts.placed);
                 if entity.get::<Reach>() != Some(&reach) {
                     entity.insert(reach);
                 }
@@ -305,10 +333,10 @@ impl World {
                 }
                 dress.bodies = body.instances.is_some().then(Bodies::default);
                 if body.instances.is_some() {
-                    world.spawn((transform, Visibility::default(), reach)).id()
+                    world.spawn((stands, reach)).id()
                 } else {
                     let worn = (Mesh3d(dress.mesh.handle.clone()), MeshMaterial3d(dress.material.clone()));
-                    world.spawn((worn, transform, reach)).id()
+                    world.spawn((worn, stands, reach)).id()
                 }
             }
         };
@@ -352,7 +380,7 @@ impl World {
         let drawn = sheer.iter().flat_map(|id| self.standing[*id].drawn()).copied();
         world.insert_resource(Turns(drawn.collect()));
         let glasses = sheer.iter().filter(|id| {
-            kept.node(**id).body().is_some_and(|body| kept.material(body.material).seen_through())
+            kept.node(**id).body().is_some_and(|body| kept.material(body.material).seen_through()) && kept.shown(**id)
         });
         let steps = glasses.map(|id| self.standing[*id].drawn().len()).sum::<usize>().min(LAYERS);
         let mut camera = world.entity_mut(self.camera);
@@ -364,5 +392,59 @@ impl World {
         } else {
             camera.insert(ScreenSpaceTransmission { steps, quality: ScreenSpaceTransmissionQuality::High });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::app::AppLabel;
+    use bevy::render::RenderApp;
+    use bevy::render::render_resource::PipelineCache;
+    use sigil_core::Color;
+
+    use crate::world::{Counts, World, on_a_device};
+    use crate::{Body, Camera, Instances, KeptScene, Light, Material, Mesh, Place, Property, Shadows, Thing, Transmission};
+
+    /// What was made since a world started, and how many pipelines it has.
+    fn made(world: &World) -> (Counts, usize) {
+        let cache = world.apps.sub_apps.get(&RenderApp.intern()).expect("the renderer runs");
+        (Counts { measured: 0, ..world.counts() }, cache.world().resource::<PipelineCache>().pipelines().count())
+    }
+
+    #[test]
+    fn what_is_hidden_and_shown_again_has_nothing_made_for_it() {
+        let Some(mut world) = on_a_device() else { return };
+        let mut scene = KeptScene::new();
+        let glass = Material { transmission: Some(Transmission::default()), ..Material::default() };
+        let materials = scene.add_materials(vec![Material::default(), glass]).unwrap();
+        let place = Place { translation: [0.0; 3], rotation: [0.0, 0.0, 0.0, 1.0], scale: [1.0; 3] };
+        let many = Instances::new(vec![place; 2], Some(vec![Color::WHITE; 2])).unwrap();
+        let body = |material: usize, instances: Option<Instances>| {
+            Thing::Body(Body { mesh: Mesh::Sphere { radius: 0.5 }, material: materials[material], instances })
+        };
+        let (color, shadows) = (Color::WHITE, Some(Shadows::default()));
+        let point = Light::Point { position: [1.0, 3.0, 2.0], color, intensity: 90_000.0, range: None, radius: 0.3, shadows };
+        let sun = Light::Directional { direction: [-1.0, -2.0, -1.0], color, illuminance: 2_000.0, angular_size: 0.0, shadows };
+        let things = vec![
+            Thing::Camera(Camera::default()),
+            body(0, None),
+            body(0, Some(many)),
+            body(1, None),
+            Thing::Light(point),
+            Thing::Group(vec![body(0, None), Thing::Light(sun)]),
+        ];
+        let nodes = scene.mount(None, things).unwrap();
+        let first = world.render_kept(&mut scene).unwrap();
+        let mut set = |world: &mut World, visible: bool| {
+            let writes = nodes[1..6].iter().map(|node| (*node, Property::Visible(visible))).collect();
+            assert_eq!(scene.set(writes).unwrap(), []);
+            world.render_kept(&mut scene).unwrap()
+        };
+        assert!(set(&mut world, false) != first);
+        let hidden = made(&world);
+        assert!(set(&mut world, true) == first);
+        assert_eq!(made(&world), hidden);
+        let _ = set(&mut world, false);
+        assert_eq!(made(&world), hidden);
     }
 }

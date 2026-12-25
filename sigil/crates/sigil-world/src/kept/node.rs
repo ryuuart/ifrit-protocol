@@ -72,7 +72,7 @@ pub struct Body {
     pub instances: Option<Instances>,
 }
 
-/// One property of a body, or all of a light or a camera, as it is from now
+/// One property of a thing, or all of a light or a camera, as it is from now
 /// on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Property {
@@ -82,6 +82,10 @@ pub enum Property {
     Instances(Option<Instances>),
     Light(Light),
     Camera(Camera),
+    /// Whether a body, a group or a light is there to see. One that is not
+    /// stays all it is and draws, shades and lights nothing, no ray meets it,
+    /// and neither does any of it come of what it holds.
+    Visible(bool),
 }
 
 impl Property {
@@ -93,6 +97,7 @@ impl Property {
             Self::Instances(_) => "instances",
             Self::Light(_) => "a light",
             Self::Camera(_) => "a camera",
+            Self::Visible(_) => "whether it is visible",
         }
     }
 }
@@ -100,7 +105,7 @@ impl Property {
 bitflags! {
     /// What became another of a thing since a world last showed it.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub(crate) struct Changed: u8 {
+    pub(crate) struct Changed: u16 {
         /// All of it: no world has shown it.
         const NEW = 1;
         const PLACED = 1 << 1;
@@ -112,6 +117,7 @@ bitflags! {
         const INSTANCES = 1 << 5;
         const LIGHT = 1 << 6;
         const CAMERA = 1 << 7;
+        const VISIBLE = 1 << 8;
     }
 }
 
@@ -124,6 +130,8 @@ pub(crate) struct Node {
     /// order, and may leave some out.
     pub(super) position: u32,
     pub(crate) placing: Placing,
+    /// Whether it is there to see, for as long as all it is in is.
+    pub(crate) visible: bool,
     pub(crate) kind: Kind,
     /// While there is anything here, the thing is in the scene's list of
     /// those that changed.

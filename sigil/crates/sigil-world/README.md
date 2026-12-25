@@ -57,7 +57,7 @@ and a frame costs what was written since the one before.
 | `order` | states the whole of what a group or the scene holds, in order; one that another held goes over with all it holds |
 | `release` | lets go of things, each with all it holds |
 | `place` | says where bodies and groups are: a list of names, each with a `Placing` |
-| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those |
+| `set` | gives things a property each: a list of names with a `Property`, a mesh, one of the scene's materials or instances for a body, the whole of a light or a camera for one of those, and whether a body, a group or a light is visible |
 | `add_materials` | adds a list of `Material`s for bodies to wear, and answers a name for each |
 | `set_materials` | makes materials others: a list of their names, each with a `Material` |
 | `release_materials` | lets go of materials |
@@ -91,6 +91,15 @@ it, so in a group that moves or turns it goes along, a rectangle of light and
 the camera's `up` rolled with it. How far a light reaches and how large it is,
 and all a camera has but its points, are in the scene's own units however large
 its group is scaled.
+
+A body, a group or a light that is given `Property::Visible(false)` is hidden,
+and a group hides all it holds with it, what says otherwise of itself among
+them. Nothing hidden is drawn, casts a shadow, lights anything or is met by a
+ray, and a frame is what it would be without it. It stays all it is: its name,
+its place, its mesh, its material and its pipelines, so nothing is made when it
+is shown again, and where it is and the box round it are told all the while. A
+hidden light still counts among the suns there may be. A camera is not hidden,
+and sees the same from a group that is.
 
 A scene is seen through its camera. With several, one is named, or the scene is
 not drawn; the name goes with the camera when that is let go. A scene with none
@@ -380,6 +389,10 @@ renders, so of several worlds on a device the one at fault is refused.
   hand on the group's scale and lean to it. Where it is in the world is worked
   out here (`KeptScene::space`), and the camera's place with it: when it is
   written to, or a group moved.
+- What is hidden has Bevy's `Visibility::Hidden`, and all else of a body or a group
+  `Inherited`, so what is in a hidden group is hidden by Bevy, which passes that down
+  as it does where things are. A light in a group is told apart, as its place is and
+  for the same reason (`KeptScene::shown`).
 - A body or a group is an entity, and one in a group is a child of the group's,
   so where it is in the world is worked out by Bevy, for what moved. A body
   with instances is a parent whose bodies are its children.
