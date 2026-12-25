@@ -413,6 +413,32 @@ def test_the_source_of_a_function_with_a_name_is_its_lines_from_the_margin_witho
 
     assert kit.source(named) == 'def named():\n    """All there is of it."""'
 
+    def spaced():
+        """What it is for."""
+
+        return """
+at the margin
+    and in"""
+
+    assert kit.source(spaced) == 'def spaced():\n    return """\nat the margin\n    and in"""'
+
+
+def test_the_source_of_a_function_loaded_again_is_as_it_was_edited_where_only_a_comment_was(tmp_path):
+    file = tmp_path / "edited.py"
+
+    def loaded(words):
+        file.write_text(f"def drawn():\n    # {words}\n    return 1\n")
+        found = {}
+        exec(compile(file.read_text(), str(file), "exec"), found)
+        return found["drawn"]
+
+    before = loaded("first words")
+    assert "# first words" in kit.source(before)
+    after = loaded("later words, edited")
+    assert "# later words, edited" in kit.source(after)
+    # What was loaded before the edit is still what it was.
+    assert "# first words" in kit.source(before)
+
 
 def test_a_listing_sets_its_marked_words_in_the_accent_wherever_they_stand_and_the_longest_first():
     def marked(*lines, **said):

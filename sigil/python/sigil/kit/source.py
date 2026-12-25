@@ -8,7 +8,6 @@ import re
 from collections.abc import Callable, Sequence
 from functools import lru_cache
 from inspect import unwrap
-from textwrap import dedent
 from types import CodeType
 from typing import Any, Unpack
 
@@ -67,15 +66,37 @@ def source(call: Callable[..., object]) -> str:
     code = getattr(unwrap(call), "__code__", None)
     if code is None:
         raise ValueError(f"source() reads a function, not {call!r}")
-    words = _written(code.co_filename, code) if code.co_name == "<lambda>" else _defined(code.co_filename, code)
+    words = (_written if code.co_name == "<lambda>" else _defined)(_Loaded(code))
     if not words:
         raise ValueError(f"the source of {call!r} is in no file")
     return words
 
 
+class _Loaded:
+    """A piece of code as it was loaded, which one that says the same is not: a comment may have changed between the two.
+
+    The words of one are read when they are first asked for and kept for as
+    long as there are not a thousand others asked for since. A file that is
+    edited is loaded again as other code, whose words are then read.
+    """
+
+    __slots__ = ("code",)
+
+    def __init__(self, code: CodeType) -> None:
+        self.code = code
+
+    def __hash__(self) -> int:
+        return id(self.code)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Loaded) and self.code is other.code
+
+
 @lru_cache(maxsize=1024)
-def _defined(file: str, code: CodeType) -> str:
-    """The lines of a function that was defined by name, without its documentation, read once as those of a lambda are."""
+def _defined(loaded: _Loaded) -> str:
+    """The lines of a function that was defined by name, without its documentation."""
+    code = loaded.code
+    file = code.co_filename
     linecache.checkcache(file)
     lines = linecache.getlines(file)
     written = "".join(lines)
@@ -86,14 +107,26 @@ def _defined(file: str, code: CodeType) -> str:
             shown = range(node.lineno, node.end_lineno + 1)
             documented, *stated = node.body
             if ast.get_docstring(node) is not None and stated and node.lineno < documented.lineno and documented.end_lineno < stated[0].lineno:
-                shown = [line for line in shown if not documented.lineno <= line <= documented.end_lineno]
-            return dedent("".join(lines[line - 1] for line in shown)).rstrip()
+                first = documented.end_lineno + 1
+                while not lines[first - 1].strip():
+                    first += 1
+                shown = [line for line in shown if not documented.lineno <= line < first]
+            margin, stands = lines[node.lineno - 1][:node.col_offset], set()
+            for held in ast.walk(node):
+                # The lines of a string that reach past the function's own margin are of the string, and stand as they are.
+                if isinstance(held, (ast.Constant, ast.JoinedStr)):
+                    within = range(held.lineno + 1, held.end_lineno + 1)
+                    if any(lines[line - 1].strip() and not lines[line - 1].startswith(margin) for line in within):
+                        stands.update(within)
+            return "".join(lines[line - 1] if line in stands else lines[line - 1].removeprefix(margin) for line in shown).rstrip()
     return ""
 
 
 @lru_cache(maxsize=1024)
-def _written(file: str, code: CodeType) -> str:
-    """The words a piece of code was made from, read once: what is loaded after an edit is other code."""
+def _written(loaded: _Loaded) -> str:
+    """The words a piece of code was made from."""
+    code = loaded.code
+    file = code.co_filename
     # Each instruction knows where it is written; those that belong to the lambda as a whole are at no column of it.
     written = [place for place in code.co_positions() if None not in place and place[2:] != (0, 0)]
     first, start = min((line, column) for line, _, column, _ in written)
