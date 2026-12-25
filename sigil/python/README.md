@@ -1667,7 +1667,10 @@ Nor does either go into a text by an f-string or `format()`: `f"{count} pressed"
 raises `TypeError` at its line, since the text would have the signal's own name in
 it and never change. `text(count, " pressed")` follows it, `f"{count()} pressed"`
 has the value of that moment, and for looking at one `f"{count!r}"`, `str(count)`
-and `print(count)` say what it is and holds.
+and `print(count)` say what it is and holds. Those are for reading a program by, and
+Python has no way to refuse them where a picture is meant: `"%s" % count`,
+`str(count) + " pressed"`, `f"{count!s}"` and a `string.Template` give the page the text
+`Signal(3)`, which never changes. Write `count()` there too, inside a computed.
 
 None of the three is to be extended, and a class that does is refused where
 it is written. A class with more to it holds a signal or a computed, and
