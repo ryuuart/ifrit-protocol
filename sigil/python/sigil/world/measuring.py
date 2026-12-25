@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from sigil._checked import Vector
-from sigil._length import number
+from sigil._checked import numbers as checked
 from sigil.elements import measuring
 from sigil.signals import owner as owners
 from .thing import Vector3
@@ -75,7 +75,7 @@ def _seen(scene: Thing, name: str) -> tuple[Stage, Transform, Rectangle]:
 def _within(scene: Thing, name: str, x: float, y: float, whole: Transform, room: Rectangle) -> tuple[float, float]:
     """A point of the page counted from the upper left corner of the room a scene is seen in."""
     try:
-        across, down = whole.inverse().apply(number("x", x), number("y", y))
+        across, down = whole.inverse().apply(x, y)
     except ValueError:
         raise ValueError(f"'{name}' is asked of {scene!r}, which is flattened on the page by a scale of 0, so nothing is seen "
                          "at a point of it: ask while its scale is another") from None
@@ -100,6 +100,7 @@ def ray(scene: Thing, x: float, y: float) -> Ray:
     It starts at the camera, or on the plane that is on where it has no
     perspective. three.js has it as ``raycaster.setFromCamera(point, camera)``.
     """
+    checked(x=x, y=y)
     stage, whole, room = _seen(scene, "ray")
     origin, direction = stage.seen().ray(*_within(scene, "ray", x, y, whole, room), room.width, room.height)
     return Ray(tuple(origin), tuple(direction))
@@ -114,6 +115,7 @@ def raycast(scene: Thing, x: float | Sequence[float] | Vector3, y: float | Seque
     scene that is not seen there has none.
     """
     if isinstance(x, numbers.Real) and isinstance(y, numbers.Real):
+        checked(x=x, y=y)
         placed: Placed | None = scene._standing()
         if placed is None or measuring.flattened(placed) is not None or not measuring.displayed(placed):
             return []

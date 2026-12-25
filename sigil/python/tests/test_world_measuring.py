@@ -470,6 +470,27 @@ def test_at_a_point_of_the_page_only_what_the_scene_shows_there_is_met():
     assert asked
 
 
+@pytest.mark.parametrize("point, named", [((math.nan, 5), "x"), ((5, math.inf), "y"), ((True, 5), "x"), ((5, 1e300), "y")])
+def test_a_point_of_the_page_that_is_no_finite_number_is_refused_as_that_and_not_of_the_scene(point, named):
+    asked = []
+
+    def page():
+        stage = scene(sphere(1), camera((0, 0, 5)))
+
+        @use_frame
+        def ask(frame):
+            for question in (stage.raycast, stage.ray):
+                with pytest.raises((TypeError, ValueError), match=f"'{named}'") as refused:
+                    question(*point)
+                assert "flattened" not in str(refused.value)
+                asked.append(str(refused.value))
+
+        return stage
+
+    standing(page)
+    assert len(asked) == 2 and asked[0] == asked[1]
+
+
 def test_a_question_before_the_first_picture_leaves_a_material_its_drawings(needs_device):
     def page(asks):
         drawing = Graphics(8, 8)
