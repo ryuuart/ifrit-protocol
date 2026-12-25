@@ -333,10 +333,11 @@ renders, so of several worlds on a device the one at fault is refused.
   is passed over with a warning for any other.
 - Bevy draws an edge in two, four or eight samples, and the
   graphics devices of the Mac have no eight. Its `Fxaa` and `Smaa`
-  smooth a finished frame of one sample a pixel. They find edges by contrast, so
-  they pale the thin strokes of small type on the drawings that bodies wear, and
-  a bar less than a pixel wide, which such a frame holds as a row of dashes,
-  stays dashes. Its smoothing over time goes by the frames before, and one drawn
+  smooth a finished frame, once the samples of each pixel are mixed. They find
+  edges by contrast, so they pale the thin strokes of small type on the drawings
+  that bodies wear, over four samples a pixel as over one. Over one, which is what
+  `Smaa` is made for, a bar less than a pixel wide is a row of dashes before they
+  come to it and stays one. Its smoothing over time goes by the frames before, and one drawn
   once has none. So the finer frame is this crate's.
 - Bevy brings a frame with no bloom into range in the shader of each
   surface, an unlit one with the rest. Objects wear Bevy's material with one

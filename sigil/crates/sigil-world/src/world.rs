@@ -161,10 +161,12 @@ pub enum Samples {
     //
     // The renderer has nothing between the two that serves. Eight samples it
     // knows, and the graphics devices of the Mac do not have. Its `Fxaa` and its
-    // `Smaa` smooth a finished picture, which holds one sample of each pixel: a
-    // bar less than a pixel wide is a row of dashes there already and stays one,
-    // and the thin strokes of small type are taken for edges and paled. What goes
-    // by the frames before has none to go by in one drawn once.
+    // `Smaa` smooth a finished picture, whose samples are one number a pixel by
+    // then, and find edges by contrast: the thin strokes of small type are taken
+    // for edges and paled, however many samples there were. Over one sample a
+    // pixel, which is what `Smaa` is made for, a bar less than a pixel wide is a
+    // row of dashes already and stays one. What goes by the frames before has none
+    // to go by in one drawn once.
     Sixteen,
 }
 
