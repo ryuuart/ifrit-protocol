@@ -97,11 +97,12 @@ class Thing(Element):
     A signal or a computed assigned is followed from then on. A plain value
     assigned over one ends that, and says so once.
 
-    A thing stands in one place. Assigning to one that stands nowhere, not
+    A thing stands in one place at a time: another element may be given it
+    once the component that gave it to the first has ended. Assigning to one that stands nowhere, not
     yet or no longer, shows nothing until it stands somewhere.
     """
 
-    __slots__ = ("_element", "_written", "_placed", "_last", "_given", "__weakref__")
+    __slots__ = ("_element", "_written", "_placed", "_last", "_holders", "__weakref__")
 
     #: What it states, as the element a tree mounts, without what was assigned since.
     _element: Element
@@ -112,7 +113,7 @@ class Thing(Element):
     #: Where it stood last, while that is on its way out and is still seen.
     _last: Placed | None
     #: Whether the body gave it to an element to hold.
-    _given: bool
+    _holders: owners.Holders
 
     def __init__(self, *given: Any, **declared: Any) -> None:
         # An element made by its class is a thing in a body too.
@@ -620,11 +621,12 @@ def _stand(thing: Thing, element: Element) -> Element:
     if owners._place is owners.BODY:
         for child in element.children:
             if child.__class__ is Thing:
-                if child._given:
+                holders = owners.held_by_one_more(child._holders)
+                if holders is None:
                     raise ValueError(f"{child!r} is given to {element!r}, and stands in another already: a thing "
                                      "stands in one place, so call its component again for another")
-                child._given = True
-    thing._element, thing._written, thing._placed, thing._last, thing._given = element, {}, None, None, False
+                child._holders = holders
+    thing._element, thing._written, thing._placed, thing._last, thing._holders = element, {}, None, None, ()
     return thing
 
 

@@ -956,6 +956,31 @@ def lamps(told, around=()):
     return [point_light(place, color=told.color, intensity=40_000)]
 
 
+def test_a_group_that_opens_and_closes_holds_the_same_bodies_again_with_what_was_assigned_meanwhile(needs_device):
+    is_open, made = signal(True), []
+
+    def fold(*things):
+        return group(when(is_open, lambda: group(*things, position=(0.5, 0, 0))))
+
+    around = lambda: (directional_light((-1, -2, -1.5)), camera((0, 0, 8)))
+
+    def page():
+        made.extend(shape(kind, material=material("#c33", roughness=0.5)) for kind in ("ball", "block"))
+        return scene(fold(*made), *around(), background="#556")
+
+    session = standing(page)
+    session.frame()
+    for turn in (1, 2):
+        is_open.set(False)
+        assert alike(drawn(session), afresh(*around(), background="#556"), 3)
+        made[1].position = (turn, 1, 0)
+        is_open.set(True)
+        expected = afresh(group([shape("ball", material=material("#c33", roughness=0.5)),
+                                 shape("block", material=material("#c33", roughness=0.5), position=(turn, 1, 0))],
+                                position=(0.5, 0, 0)), *around(), background="#556")
+        assert alike(drawn(session), expected, 3)
+
+
 def test_equal_items_are_bodies_of_their_own_in_a_scene(needs_device):
     colors, made = signal(["#c33", "#36c", "#c33"]), []
 

@@ -187,8 +187,9 @@ class SceneThing:
     computed assigned is followed from then on, and a plain value assigned
     over one ends that and says so once.
 
-    A thing stands in one place: a scene, or a group that does. It goes with
-    the component whose body made it.
+    A thing stands in one place at a time: a scene, or a group that does,
+    and another once the component that gave it to the first has ended. It
+    goes with the component whose body made it.
     """
 
     #: How each word it takes is read, by its name.
@@ -214,14 +215,14 @@ class SceneThing:
     _place: Shows | None = None
     #: What was refused it because it has a place already, each of which is told once it has left that.
     _awaited: tuple[Awaits, ...] = ()
-    #: Whether the body gave it to something to hold.
-    _held: bool
+    #: The components whose bodies gave it to something to hold.
+    _holders: owners.Holders
     #: What it holds itself, which only a group does.
     _holds: tuple[Any, ...] = ()
 
     def __init__(self, **given: Any) -> None:
         own = self.__dict__
-        own["_given"], own["_shown"], own["_held"] = dict(self._unsaid), (), False
+        own["_given"], own["_shown"], own["_holders"] = dict(self._unsaid), (), ()
         for name, value in given.items():
             self._given[name] = self._taken(name, value)
 
@@ -362,11 +363,12 @@ class SceneThing:
         return self._described(self._words_now())
 
     def _held_by(self, holder: str) -> None:
-        """Notes that a body gave it to what holds it, which one thing alone does."""
-        if self._held:
+        """Notes that a body gave it to what holds it, which one thing alone does at a time."""
+        holders = owners.held_by_one_more(self._holders)
+        if holders is None:
             raise ValueError(f"{self!r} is given to {holder}, and stands in another already: a thing stands in one "
                              "place, so call its component again for another")
-        self._held = True
+        self._holders = holders
 
     def _noted(self) -> tuple[partial[None], tuple[Any, ...]]:
         """What gives back all that is written of it now, and what is written there and held in it."""

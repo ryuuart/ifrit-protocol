@@ -7,7 +7,7 @@ import weakref
 import pytest
 
 from sigil import on_cleanup, sketch, use_frame, use_time
-from sigil.elements import box, canvas, column, text
+from sigil.elements import box, canvas, column, row, text
 from sigil.live import Live
 from sigil.session import Session
 from sigil.signals import Readable, computed, each, signal, when
@@ -808,6 +808,129 @@ def test_a_condition_that_turns_back_while_its_panel_leaves_shows_the_panel_it_h
         assert mounted.find(key="panel") is shown and ran == ["panel"]
 
 
+# -- a thing that is held again ------------------------------------------------------------------
+
+
+def fold(is_open, *children, **declared):
+    """A wrapper that shows what it is given while a signal is true."""
+    return box(when(is_open, lambda: box(*children, key="open", **declared)), key="fold")
+
+
+@pytest.mark.parametrize("declared", [{}, LEAVING])
+def test_a_wrapper_opened_closed_and_opened_again_shows_the_same_things_with_what_was_assigned_meanwhile(declared):
+    is_open, made, ran = signal(True), {}, []
+
+    def page():
+        for name in "ab":
+            made[name] = box(key=name, width=10, height=10, background="#ff0000")
+        use_frame(lambda frame: ran.append(1))
+        return column(fold(is_open, *made.values(), **declared), background="#000000")
+
+    with mount(page, pixel_ratio=1, **SMALL) as mounted:
+        for turn in range(1, 4):
+            is_open.set(False)
+            mounted.advance(12)
+            assert not mounted.find_all(key="a") and mounted.children(mounted.find(key="fold")) == []
+            made["b"].width = 10 * turn + 10
+            is_open.set(True)
+            mounted.advance(12)
+            assert mounted.children(mounted.find(key="open")) == [made["a"], made["b"]]
+            assert made["b"].bounds == (0, 10, 10 * turn + 10, 10) and mounted.image().pixel(10 * turn + 5, 15) == RED
+
+
+def test_what_is_in_a_wrapper_goes_on_and_a_list_among_it_is_up_to_date_as_it_opens():
+    is_open, names, told = signal(True), signal(["a"]), []
+    with mount(lambda: fold(is_open, each(names, noting(told)), text("words")), **SMALL) as mounted:
+        first = mounted.find(key="a")
+        is_open.set(False)
+        mounted.advance()
+        names.set(["b", "a"])
+        mounted.advance()
+        is_open.set(True)
+        mounted.advance()
+        inside, = mounted.children(mounted.find(key="fold"))
+        assert mounted.children(inside) == [mounted.find(key="b"), first, mounted.find("words")]
+        assert [what for what in told if what[0] in ("made", "ended")] == [("made", "a"), ("made", "b")]
+
+
+def test_the_two_sides_of_a_condition_may_hold_the_same_things_in_turn():
+    is_wide = signal(True)
+
+    def page():
+        made.extend(box(key=name, width=10, height=10) for name in "ab")
+        return box(when(is_wide, lambda: row(*made, key="wide"), fallback=lambda: column(*made, key="tall")))
+
+    made = []
+    with mount(page, **SMALL) as mounted:
+        for wide in (False, True, False, True):
+            is_wide.set(wide)
+            mounted.advance()
+            holder = mounted.find(key="wide" if wide else "tall")
+            assert mounted.children(holder) == made and made[1].bounds == ((10, 0, 10, 10) if wide else (0, 10, 10, 10))
+
+
+def test_a_side_on_its_way_out_is_seen_as_it_was_while_the_other_holds_its_things_and_has_them_again_as_it_turns_back():
+    is_wide, made = signal(True), []
+
+    def page():
+        made.append(box(key="a", width=10, height=10, background="#ff0000"))
+        return column(when(is_wide, lambda: row(*made, key="wide", **LEAVING),
+                           fallback=lambda: column(*made, key="tall", padding_left=30)), background="#000000")
+
+    with mount(page, pixel_ratio=1, **SMALL) as mounted:
+        wide = mounted.find(key="wide")
+        is_wide.set(False)
+        mounted.advance(2)
+        assert mounted.leaving() == [wide] and mounted.children(mounted.find(key="tall")) == made
+        assert 0 < mounted.image().pixel(5, 5)[0] < 255 and mounted.image().pixel(35, 15) == RED
+        is_wide.set(True)
+        mounted.advance(12)
+        assert mounted.find(key="wide") is wide and mounted.children(wide) == made and mounted.image().pixel(5, 5) == RED
+
+
+def test_two_wrappers_open_at_one_time_are_refused_the_same_thing_and_one_after_the_other_are_not():
+    which = signal("one")
+
+    def page():
+        shared = box(key="shared", width=10, height=10)
+        return box(*(box(when(computed(lambda name=name: which() in (name, "both")), lambda: box(shared)), key=name)
+                     for name in ("one", "other")))
+
+    with mount(page, **SMALL) as mounted:
+        for name in ("other", "one", "other"):
+            which.set(name)
+            mounted.advance()
+            inside, = mounted.children(mounted.find(key=name))
+            assert mounted.children(inside) == [mounted.find(key="shared")]
+        which.set("both")
+        with pytest.raises(ValueError, match="<box key='shared'.* is given to <box .*, and stands in another already.*call its component again"):
+            mounted.advance()
+        mounted.advance()
+        assert mounted.find(key="shared")
+
+
+def test_a_thing_whose_holder_failed_may_be_held_by_the_next():
+    wrong, names = [True], signal([])
+
+    def page():
+        shared = box(key="shared")
+
+        def holds(name):
+            held = box(shared)
+            if wrong.pop() if wrong else False:
+                raise ValueError("not this time")
+            return held
+        return box(each(names, holds))
+
+    with mount(page, **SMALL) as mounted:
+        names.set(["a"])
+        with pytest.raises(ValueError, match="not this time"):
+            mounted.advance()
+        names.set(["b"])
+        mounted.advance()
+        assert mounted.find(key="shared")
+
+
 # -- refused ------------------------------------------------------------------------------------
 
 
@@ -1185,6 +1308,47 @@ def test_a_list_of_many_equal_items_after_any_history_shows_what_a_new_page_of_i
                 assert bytes(kept.image().rgba8()) == bytes(fresh.image().rgba8())
                 assert sorted(alive.values()) == sorted(names() or [])
     assert equal > 300
+
+
+def test_lists_in_wrappers_that_open_and_close_show_after_any_history_what_a_new_page_does():
+    """Equal items, other orders, empty lists and their fallbacks, in folds of things that are assigned to open or shut."""
+    fills = {"a": "#ff0000", "b": "#00ff00", "c": "#0000ff"}
+
+    def shown(names, is_open, widths, made):
+        def bar(name, place):
+            moves = LEAVING if name == "b" else {}
+            return box(height=3, background=fills[name], width=computed(lambda: 10 + 5 * place()), **moves)
+
+        def page():
+            made.extend(box(width=width, height=2, background="#ffffff") for width in widths)
+            lists = [each(each_names, bar, fallback=lambda: box(width=60, height=2, background="#ffff00", **LEAVING))
+                     for each_names in names]
+            return column(fold(is_open[0], made[0], lists[0]), fold(is_open[1], fold(is_open[2], *made[1:], lists[1]), **LEAVING),
+                          background="#000000")
+        return mount(page, **SMALL)
+
+    for seed in range(15):
+        pick = random.Random(seed)
+        names, is_open, made = [signal([]), signal(None)], [signal(pick.random() < 0.5) for _ in range(3)], []
+        with shown(names, is_open, [20, 30, 40], made) as kept:
+            for _ in range(20):
+                chance = pick.random()
+                if chance < 0.4:
+                    changed = pick.choice(is_open)
+                    changed.set(not changed.peek())
+                elif chance < 0.6:
+                    pick.choice(made).width = pick.randrange(5, 60)
+                else:
+                    listing = [name for name in pick.choice(names).peek() or [] if pick.random() < 0.7]
+                    listing += pick.choices("abc", k=pick.randrange(4))
+                    pick.shuffle(listing)
+                    pick.choice(names).set(listing or None)
+                kept.advance(pick.choice([1, 1, 4]))
+            with shown([signal(each_names.peek()) for each_names in names], [signal(each_open.peek()) for each_open in is_open],
+                       [thing.width for thing in made], []) as fresh:
+                fresh.advance(12)
+                kept.advance(12)
+                assert bytes(kept.image().rgba8()) == bytes(fresh.image().rgba8()), seed
 
 
 def test_a_list_that_stands_asks_for_no_picture_and_one_that_changed_does():

@@ -196,8 +196,10 @@ def orbit():
   where it is, so assigning one always is.
 - **A signal or a computed assigned is followed** from then on. A plain value
   assigned over one ends that, with one warning.
-- **A thing stands in one place.** Giving it to a second element is refused:
-  call its component again for another. One that a signal or a row gives a second
+- **A thing stands in one place at a time.** Giving it to a second element is refused
+  while the first has it: call its component again for another. Once the component
+  whose body gave it to an element has ended, or is on its way out, it may be given to
+  the next, as a wrapper that opens and shuts does, below. One that a signal or a row gives a second
   place is refused there, and goes on in its first; it stands in the other once
   it has left that. Measuring it, `tree.measure(dot)`, gives it none. A thing a condition or a list has taken
   away may still be assigned to; that shows nothing, and is no error.
@@ -572,6 +574,32 @@ computed, in a drawing, or in a cleanup would belong to nothing or be made
 again and again, and is refused with where to write it. What is there only
 while a condition holds is given by `when(condition, component)`, and what is
 there for every item of a list by `each(items, component)`.
+
+**A wrapper takes things and shows them.** It is a function that is given them, and
+what it shows only at times it puts in a `when`:
+
+```python
+from sigil import sketch
+from sigil.elements import Element, box, text
+from sigil.signals import Readable, signal, when
+
+def fold(is_open: Readable[bool], *children: Element):
+    return box(when(is_open, lambda: box(*children)))
+
+@sketch(size=(320, 200))
+def notes():
+    is_open = signal(True)
+    return fold(is_open, text("First"), text("Second"))
+```
+
+The things in it are made once, by whoever calls it, and belong to that body. While
+it is shut they stand nowhere, what they follow is not worked out, and the functions
+that body gave to `use_frame` are called as ever; what is assigned to them meanwhile is
+seen as it opens. Each opening runs the component of the `when` and puts the very
+same things in a new box, or turns the old one back where that is still leaving. In
+Solid children are made as they are read, so anew at each opening, but where
+`children(...)` keeps them, which is what this is like. Two that are open at one time
+cannot hold the same thing.
 
 **A row is a component of its own.** What is given to `each` or `when` has a body
 that runs once, as the sketch's has, and may do whatever that may: make things,
@@ -4444,10 +4472,11 @@ def turning():
   given is seen nowhere itself, so an assignment to that is refused, but for its
   material, which is theirs: `dot.material.color` and `many.material.color` are one.
 - **What comes and goes** is what `each` and `when` answer, in the scene or in a
-  group: `scene(each(names, ball), when(lit, lamp))`. A body stands in one place,
-  and one a component made ends with that component. One made in the body that
+  group: `scene(each(names, ball), when(lit, lamp))`. A body stands in one place at
+  a time, and one a component made ends with that component. One made in the body that
   has left may come back, as `computed(lambda: held if shown() else None)` has a
-  group do with all that is in it; while it is gone, nothing it follows is worked
+  group do with all that is in it, and may be held by a new group each time,
+  `when(is_open, lambda: group(*bodies))`; while it is gone, nothing it follows is worked
   out. One that a signal takes from one group or scene and gives to another goes in
   one frame, in whatever order they were written. A scene holds its things
   whether or not it is seen itself. A light and a camera may stand in a group too, and are carried by it.

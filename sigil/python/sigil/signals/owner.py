@@ -31,7 +31,7 @@ import warnings
 from collections.abc import Callable
 from types import CodeType, FrameType
 from typing import Any, NamedTuple, TypeAlias, TypeVar
-from weakref import WeakSet
+from weakref import WeakSet, ref
 
 __all__ = ["Given", "Owner", "Place", "Site", "on_cleanup"]
 
@@ -44,6 +44,10 @@ _PACKAGE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + os.sep
 # The calls of the author's that were under way in a body, the outermost first: the code each is written in, and the
 # offset of the instruction there.
 Site: TypeAlias = "tuple[tuple[CodeType, int], ...]"
+
+
+# The components whose bodies gave a thing to what holds it.
+Holders: TypeAlias = "tuple[ref[Owner], ...]"
 
 
 class Given(NamedTuple):
@@ -221,7 +225,8 @@ class Owner:
     ``depth`` owners deep.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended", "_reads")
+    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended", "_reads",
+                 "__weakref__")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
@@ -299,6 +304,19 @@ class Owner:
                     f"a signal is read here in the body of {self.name}, which runs once, so what is made of the value "
                     "never changes: give the signal itself, as in text(count, \" pressed\"), or a computed, as in "
                     "text(computed(lambda: f\"{count()} pressed\")); count.peek() says that one reading is meant")
+
+
+def held_by_one_more(holders: Holders) -> Holders | None:
+    """The bodies that gave a thing to something, now that the one running does, or ``None`` where another has it still.
+
+    One that has ended has it no more, and neither has one on its way out,
+    whose things may come into what is shown in its stead.
+    """
+    assert _owner is not None and _place is BODY, "a thing is given in the body of a component"
+    standing = [each for each in holders if (owner := each()) is not None and not owner.has_ended]
+    if any((owner := each()) is not None and not owner.rests() for each in standing):
+        return None
+    return (*standing, ref(_owner))
 
 
 def raise_all(errors: list[Exception], several: str) -> None:
