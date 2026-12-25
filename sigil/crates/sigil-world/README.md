@@ -566,7 +566,10 @@ says of `KHR_materials_iridescence` and of `KHR_materials_dispersion` that it
 has neither. Both are here. `world/film.wesl` is the Khronos sample renderer's
 sum of the waves a film mirrors, answered as what the surface mirrors head on,
 which is what every light, every rectangle and the surroundings are told of it
-(`HeadOn` in `world/lit.wesl`) and what a glass keeps back. `world/through.wesl`
+(`HeadOn` in `world/lit.wesl`) and what a glass keeps back. That sum does not
+come to the bare surface as a film thins away, so one under 20 nanometres is
+brought in with its thickness: at 0, and where a drawing of the thickness is
+black, the surface is as it is without. `world/through.wesl`
 looks through a body with a `dispersion` three times, at the index of each colour.
 
 Bevy has the first two of these for a clearcoat, under

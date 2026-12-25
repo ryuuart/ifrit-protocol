@@ -34,6 +34,9 @@ fn film_of(instance: u32, uv: vec2<f32>) -> Film {
     film.strength *= drawn.x;
     film.thickness *= drawn.y;
 }
+    // A film far thinner than a wave is none. The sum of the waves does not
+    // come to the bare surface as one thins away, so it is brought in by hand.
+    film.strength *= smoothstep(0.0, 20.0, film.thickness);
     return film;
 }
 
@@ -63,13 +66,8 @@ fn seen_as(path: f32, late: vec3<f32>) -> vec3<f32> {
 /// What a film over a surface that mirrors `head_on` mirrors, seen at an angle of
 /// which `along` is the cosine.
 fn mirrored(film: Film, head_on: vec3<f32>, along: f32) -> vec3<f32> {
-    // A film thinner than any wave is none.
-    let ior = mix(1.0, film.ior, smoothstep(0.0, 0.03, film.thickness));
-    let inside_squared = 1.0 - (1.0 - along * along) / (ior * ior);
-    if inside_squared < 0.0 {
-        return vec3(1.0);
-    }
-    let inside = sqrt(inside_squared);
+    let ior = film.ior;
+    let inside = sqrt(1.0 - (1.0 - along * along) / (ior * ior));
     // The face of the film, and the face of what is under it.
     let face = F_Schlick_vec(between(vec3(ior), 1.0), 1.0, along);
     let root = sqrt(clamp(head_on, vec3(0.0), vec3(0.9999)));

@@ -112,14 +112,36 @@ fn a_film_over_what_is_no_metal_mirrors_the_colours_the_measure_gives() {
 fn a_film_that_is_none_or_has_no_thickness_leaves_the_surface_as_it_is() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();
+    world.set_texture("black", 1, 1, vec![255, 0, 0, 255], Texel::Data).unwrap();
     let steel = Material { color: Color::rgb(0.8, 0.75, 0.7), metallic: 1.0, roughness: 0.2, ..Material::default() };
-    let bare = mirrored(&mut world, steel.clone(), 0.5);
-    for film in [
-        Iridescence { factor: 0.0, ..Iridescence::default() },
-        Iridescence { thickness: 0.0, ..Iridescence::default() },
-    ] {
-        let got = mirrored(&mut world, Material { iridescence: Some(film), ..steel.clone() }, 0.5);
-        assert!(got.iter().zip(bare).all(|(got, bare)| (got - bare).abs() < 0.02), "{got:?} and not {bare:?}");
+    let lacquer = Material { color: Color::rgb(0.08, 0.08, 0.06), roughness: 0.2, ..Material::default() };
+    for (surface, aside) in [&steel, &lacquer].into_iter().flat_map(|look| [0.0, 0.5, 1.0, 1.3].map(|aside| (look, aside))) {
+        let bare = mirrored(&mut world, surface.clone(), aside);
+        for (film, drawn) in [
+            (Iridescence { factor: 0.0, ..Iridescence::default() }, None),
+            (Iridescence { thickness: 0.0, ..Iridescence::default() }, None),
+            (Iridescence::default(), Some("black".to_owned())),
+        ] {
+            let look = Material { iridescence: Some(film), iridescence_texture: drawn, ..surface.clone() };
+            let got = mirrored(&mut world, look, aside);
+            assert!(got.iter().zip(bare).all(|(got, bare)| (got - bare).abs() < 0.005), "seen {aside} aside: {got:?} and not {bare:?}");
+        }
+    }
+}
+
+#[test]
+fn a_film_that_thickens_from_nothing_comes_in_without_a_step() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    let mut before: Option<[f64; 3]> = None;
+    for thickness in 0..40 {
+        let film = Iridescence { thickness: thickness as f32, ior: 1.33, ..Iridescence::default() };
+        let look = Material { color: Color::rgb(0.8, 0.8, 0.8), metallic: 1.0, iridescence: Some(film), ..Material::default() };
+        let got = mirrored(&mut world, look, 1.3);
+        if let Some(before) = before {
+            assert!(got.iter().zip(before).all(|(got, before)| (got - before).abs() < 0.03), "at {thickness}: {before:?}, then {got:?}");
+        }
+        before = Some(got);
     }
 }
 

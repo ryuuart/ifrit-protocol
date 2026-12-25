@@ -4927,7 +4927,8 @@ out, as beside a `metallic_texture`:
 - `iridescence_texture` is where a film is, and
   `iridescence_thickness_texture` how thick it is: a drawing made with
   `sigil.surface.amount(drawing, outside=0.3)` runs from three tenths of
-  `iridescence_thickness` to the whole of it
+  `iridescence_thickness` to the whole of it. Where it is black, and with an
+  `iridescence_thickness` of 0, there is no film
 
 ```python
 from sigil import Graphics
