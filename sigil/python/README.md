@@ -3703,7 +3703,8 @@ kit.section("Ask the scene", kit.listing("met = scene.raycast(x, y)", "met[0].po
 ```
 
 **A scene.** `sigil.kit.studio(*things, reach=, floor=)` is a `scene` in the
-look's light: a soft key from the upper left, a window behind, and a pale room
+look's light: a soft key from over the viewer's left shoulder, which shows a face
+turned to the viewer in its own colour, a window behind, and a pale room
 round it all that a smooth surface mirrors. `reach` is how far the subject comes
 from the middle of the scene, and the lamps stand off by it, so a subject of any
 size is lit alike. `floor` is how high a ground lies for it to throw its shadow

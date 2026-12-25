@@ -5,7 +5,7 @@ import math
 import pytest
 
 from sigil import kit
-from sigil.world import World, camera, material, sphere
+from sigil.world import World, camera, cuboid, material, sphere
 
 
 def test_a_studio_lights_a_subject_of_any_size_alike():
@@ -33,9 +33,18 @@ def test_a_body_in_a_studio_throws_a_shadow_with_a_soft_edge_on_its_ground(needs
     shown.render(kit.studio(sphere(0.5, position=(0, 0.9, 0), material=material("#222222")),
                             camera((0, 12, 0.01), (0, 0, 0), orthographic=5), reach=1, floor=0))
     image = shown.image()
-    # Seen from above, the key comes from the left and in front, so the shadow lies to the right of the body and behind it.
-    along = [image.pixel(48 + step, 48 - step)[0] for step in range(0, 46)]
-    ground, dark = along[-1], min(along[14:])
-    between = [value for value in along[along.index(dark, 14):] if dark + 4 < value < ground - 4]
-    assert dark < ground - 25
+    # Seen from above, the key comes from in front and a little to the left, so the shadow lies behind the body and to the right.
+    across = [image.pixel(x, 28)[0] for x in range(96)]
+    ground, dark = min(across[20], across[90]), min(across[40:80])
+    between = [value for value in across[across.index(dark):90] if dark + 4 < value < ground - 4]
+    assert dark < ground - 20
     assert len(between) >= 3
+
+
+def test_a_studio_shows_a_face_that_is_turned_to_the_viewer_in_the_colour_it_was_given(needs_device):
+    for lean in (0, math.radians(14)):
+        shown = World(64, 64)
+        shown.render(kit.studio(cuboid(1.6, 1.6, 0.4, rotation=(-lean, 0, 0), material=material(kit.PALETTE.warm, roughness=0.5)),
+                                camera((0, 0, 6), fov=0.3), reach=1.2, floor=-1.2))
+        red, green, blue = shown.image().pixel(32, 32)[:3]
+        assert red > 205 and max(green, blue) < 70

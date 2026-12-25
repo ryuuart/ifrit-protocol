@@ -29,7 +29,7 @@ __all__ = ["orbit_camera", "studio", "three_point"]
 
 def studio(*things: Any, reach: float = 2.0, floor: float | None = None, ground: Color = PALETTE.cell,
            **stated: Any) -> SceneElement:
-    """A scene in the look's light: a soft key from the upper left, a window behind, and a pale room round it all.
+    """A scene in the look's light: a soft key from over the viewer's left shoulder, a window behind, and a pale room round it.
 
     ``reach`` is how far the subject comes from the middle of the scene, in
     units, and the lamps stand off by it, so a subject of any size is lit
@@ -40,17 +40,18 @@ def studio(*things: Any, reach: float = 2.0, floor: float | None = None, ground:
 
         kit.studio(sphere(0.8, material=clay), camera((0, 3, 6), fov=0.5), reach=1.5, floor=-0.8)
 
+    A face turned to the viewer is lit and shows the colour it was given.
     The lamps have a size, so shadows are soft and near a body they are
     sharp. What a smooth surface mirrors is the room and its two windows.
     """
     if not (math.isfinite(reach) and reach > 0):
         raise ValueError(f"a subject reaches more than 0 units from the middle of a studio, not {reach!r}")
     away, window = 11.0 * reach / 2, 6.0 * reach / 2
-    around = (-0.44 * away, 0.8 * away, 0.4 * away)
+    around = (-0.4 * away, 0.72 * away, 0.74 * away)
     return scene(
         *things,
         # A lamp as large as this one speckles a thin body at the usual distance from its own shadow.
-        spot_light(around, radius=0.1 * away, intensity=lumens(2300, away), inner_cone_angle=0.45, outer_cone_angle=1.25,
+        spot_light(around, radius=0.1 * away, intensity=lumens(3900, away), inner_cone_angle=0.7, outer_cone_angle=1.25,
                    shadows=True, shadow_normal_bias=6),
         rect_light((0.7 * window, window, -0.8 * window), width=0.8 * window, height=0.35 * window,
                    intensity=lumens(500, 1.46 * window, width=0.8 * window, height=0.35 * window)),
@@ -70,7 +71,7 @@ def _room() -> Environment:
     pen.fill("white")
     pen.rect(140, 70, 150, 160)
     pen.rect(620, 60, 240, 90)
-    return environment(pen, intensity=520)
+    return environment(pen, intensity=560)
 
 
 def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg", *,
