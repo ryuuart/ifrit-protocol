@@ -109,8 +109,8 @@ Where a thing is follows from what was placed, so it is told at any time, with n
 world and nothing rendered, and is true of the last write. A light and a camera
 have no space of their own and refuse to be asked, and so does a thing that is
 flattened of the way back. What a frame shows where goes by the camera as it is now,
-not as the renderer last had it, and by the renderer's own matrices. `Projected`
-says besides whether the point is in front.
+not as the renderer last had it, and is told by Bevy's own `Camera`, which is made
+for the question. `Projected` says besides whether the point is in front.
 
 A ray meets a body on the triangles that are drawn of it, on the side that would be
 seen, and so at each pixel of a frame what is met first is what is drawn there, but for

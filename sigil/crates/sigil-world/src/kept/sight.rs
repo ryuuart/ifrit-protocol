@@ -66,7 +66,7 @@ impl KeptScene {
     /// there. With a perspective it starts at the camera, and with none on the
     /// plane the camera is on.
     pub fn ray(&self, at: [f32; 2], size: [f32; 2]) -> Result<Ray> {
-        Ok(View::new(&self.seen_from()?, size)?.ray(at).0)
+        Ok(View::new(&self.seen_from()?, size)?.ray(at)?.0)
     }
 
     /// Every light, whether it changed or not.

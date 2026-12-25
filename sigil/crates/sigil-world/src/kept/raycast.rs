@@ -85,7 +85,7 @@ impl KeptScene {
     /// through it. What the camera shows nothing of, nearer than its `near` or
     /// past the `far` of one with no perspective, is passed over.
     pub fn raycast_from(&self, at: [f32; 2], size: [f32; 2]) -> Result<Vec<Intersection>> {
-        let (Ray { origin, direction }, [nearest, furthest]) = View::new(&self.seen_from()?, size)?.ray(at);
+        let (Ray { origin, direction }, [nearest, furthest]) = View::new(&self.seen_from()?, size)?.ray(at)?;
         Ok(self.met(&Cast {
             origin: DVec3::from(origin.map(f64::from)),
             direction: DVec3::from(direction.map(f64::from)).normalize(),
